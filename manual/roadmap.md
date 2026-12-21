@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.225.0** | 2026-12-21 | [Writing by hand](/notes-and-editor#handwriting). Open a space in the note and write with a pen or finger. Done turns it into an image you can write on again. |
 | **v0.224.3** | 2026-12-21 | [Tables the way papers draw them](/notes-and-editor#table-look). Heavy lines above and below, a thin one under the heading. Numbers line up, and PDF and Word carry the table's name. |
 | **v0.224.0** | 2026-12-21 | [Skills choose where they apply](/ai-chat-and-ask#skill-where-to-use). Add your field's conventions to procedure extraction, topics, recording summaries and handwriting reading. The output format stays fixed. |
 | **v0.223.0** | 2026-12-21 | [Runs from instruments and robots](/instruments). Control software sends each run; you import a series into one note, one row per run. The instrument cannot read or change notes. |
