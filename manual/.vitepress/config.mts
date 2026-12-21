@@ -85,6 +85,7 @@ const enSidebar = [
         text: 'Answers and search',
         collapsed: true,
         items: [
+          { text: 'How much of a table to index', link: '/evaluations/table-search-limit' },
           { text: 'Asking another AI about past conversations', link: '/evaluations/ai-conversation-recall' },
           { text: 'What reaches the AI', link: '/evaluations/what-reaches-the-ai' },
           { text: 'Research before answering', link: '/evaluations/research-before-answering' },
@@ -238,6 +239,7 @@ const jaSidebar = [
         text: '答えと検索',
         collapsed: true,
         items: [
+          { text: '表を検索に載せる量', link: '/ja/evaluations/table-search-limit' },
           { text: '過去の会話のことを別の AI に聞く', link: '/ja/evaluations/ai-conversation-recall' },
           { text: 'AI に届くもの', link: '/ja/evaluations/what-reaches-the-ai' },
           { text: 'じっくり調べてから答える', link: '/ja/evaluations/research-before-answering' },

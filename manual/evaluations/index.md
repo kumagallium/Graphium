@@ -18,6 +18,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| At most 200,000 characters of one table (CSV, TSV, Excel) go into the search, counted from the top after leaving out rows of numbers (v0.225.1) | Measured with CSV only. With a made-up file of about 40 MB where every row has a different sample name, memory grew by 79 MB with a limit of 2 million characters and by 8 MB with 200,000. Tables of numbers added almost nothing either way | [How much of a table to index](/evaluations/table-search-limit) (2026-12-21) |
 | In the desktop app, `bge-m3` on your computer is the default embedding model for finding by meaning (v0.99.0) | I compared how often each model finds the right passage | [Embedding models](/evaluations/embedding-models) (2026-10-27) |
 | **Research before answering** is off by default | The result split by model. With Claude Opus 5 the score rose by 8 points out of 30. With `gpt-oss-120b` the score did not rise and made-up facts increased | [Research before answering](/evaluations/research-before-answering) (2026-11-05) |
 | The provenance tools stay inside "Research before answering". @ links are read as connections without direction (v0.120.2) | I checked whether they can answer questions about steps and lineage | [Provenance tools](/evaluations/provenance-tools) (2026-11-05) |
@@ -123,6 +124,7 @@ I also keep results that did not work out, points I could not settle, and points
 | Giving number-only step titles ("Step 2") to the transcription as hints when writing by voice | Not adopted. 17 of 56 were heard correctly (33 with no hints). More than 30 became a sentence that only repeated the hint, such as "Step 2 Step 2 Step 2", and what was said disappeared | [Are short reply words heard correctly when I write by voice?](/evaluations/voice-reply-hearing) |
 | Asking for the place of each line in the same request as the transcription | Not adopted. gemma-4-31B split table cells into separate lines and mixed margin notes into the body, and Claude Opus 5.5 and 4.7 each lost something small (a line, two `[?]` marks) | [Can an AI point to where each transcribed line is on the photo?](/evaluations/handwriting-line-position) |
 | Having the AI answer a cell of a paper table by row and column number alone | Not adopted. On a built sample, a row shifted down by one and a value went into another item (6 of 36 with gemma-4-31B, 1 with Claude Opus 4.7). Also reading the item at the left of the cell and the column heading above it, and checking them against the table, removed the values that went into another cell | [Can handwriting on a printed plan be put back, from a photo, where it was written and into table cells?](/evaluations/paper-notes-placement) |
+| Indexing up to 2 million characters of one table | Not adopted. One made-up CSV of about 40 MB added 79 MB of memory | [How much of a table to index](/evaluations/table-search-limit) |
 
 ## How I measure
 
@@ -146,6 +148,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-21 | [How much text from one table should go into the search?](/evaluations/table-search-limit) | Answers and search |
 | 2026-12-21 | [Can an AI point to where each transcribed line is on the photo?](/evaluations/handwriting-line-position) | Importing images and data |
 | 2026-12-21 | [When I write by voice, can fewer of my records end up in the chat?](/evaluations/voice-ask-mistakes) | Voice input |
 | 2026-12-21 | [Does a skill for your field change procedure extraction, and does it break anything?](/evaluations/skills-in-procedure-extraction) | Papers and plans |
