@@ -233,13 +233,28 @@ describe("体裁", () => {
     expect(xml.match(/w:ascii="MS Gothic"/g)?.length).toBe(2);
   });
 
-  it("表は灰色の罫線とセルの内側の余白を持つ", async () => {
+  it("表は論文の形: 上と下が太い線・見出しの下が細い線・ほかの線は無い", async () => {
     const { xml } = await build([
-      { type: "table", props: {}, content: { type: "tableContent", rows: [{ cells: [[text("a")], [text("b")]] }] }, children: [] },
+      {
+        type: "table", props: {}, children: [],
+        content: { type: "tableContent", rows: [{ cells: [[text("h1")], [text("h2")]] }, { cells: [[text("a")], [text("b")]] }] },
+      },
     ]);
     expect(xml).toContain("<w:tblCellMar>");
-    expect(xml).toMatch(/<w:insideH [^>]*w:color="BFBFBF"/);
-    expect(xml).not.toMatch(/<w:tblBorders>[\s\S]*w:color="auto"[\s\S]*<\/w:tblBorders>/);
+    const tbl = xml.match(/<w:tblBorders>[\s\S]*?<\/w:tblBorders>/)?.[0] ?? "";
+    expect(tbl).toMatch(/<w:top [^>]*w:val="single"[^>]*w:sz="12"/);
+    expect(tbl).toMatch(/<w:bottom [^>]*w:val="single"[^>]*w:sz="12"/);
+    for (const side of ["left", "right", "insideH", "insideV"]) {
+      expect(tbl, side).toMatch(new RegExp(`<w:${side} [^>]*w:val="none"`));
+    }
+    // 見出しの下の細い線は 1 行目のセルにだけ付く（2 列ぶん）
+    const cellRules = xml.match(/<w:tcBorders>[\s\S]*?<\/w:tcBorders>/g) ?? [];
+    expect(cellRules.length).toBe(2);
+    for (const rule of cellRules) expect(rule).toMatch(/<w:bottom [^>]*w:val="single"[^>]*w:sz="6"/);
+    // 見出しは塗らず、指定が無くても 1 行目を太字にする
+    expect(xml).not.toContain('w:fill="F2F2F2"');
+    const firstRow = xml.match(/<w:tr>[\s\S]*?<\/w:tr>/)?.[0] ?? xml.match(/<w:tr [\s\S]*?<\/w:tr>/)?.[0] ?? "";
+    expect(firstRow).toContain("<w:b/>");
   });
 });
 
