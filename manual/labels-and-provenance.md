@@ -203,6 +203,8 @@ You can also use a photo of a page you wrote by hand in an ordinary notebook, no
 - **A blank note**: after you choose the photo, the AI transcribes the whole page and the dialog shows the text next to the photo. Fix any misreadings (unreadable words are marked `[?]`), then press **Add to note**. The page replaces the empty body.
 - **A note that already has text**: after you choose the photo, the dialog asks which kind of paper it is. Choose **A printout of this note** to read only what you added by hand, as described above. Choose **A handwritten page** to transcribe the whole page and add it at the end of the body.
 
+#### Finding a line on the photo <Badge type="tip" text="Added in v0.225.0 (2026-12-21)" /> {#find-line-on-photo}
+
 While you check the text, the photo shows where each line was written:
 
 - Put the cursor on any line. That line is framed on the photo and enlarged below it, together with the lines around it.
