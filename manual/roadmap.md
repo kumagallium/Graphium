@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.225.1** | 2026-12-21 | [Find old Office files and tables by their contents](/materials-and-citations#searching-tables). `⌘K` finds CSV files, Excel sheets and old .doc, .xls and .ppt files by the words inside them, including the ones you already have. <!--chip: Search inside tables--> |
 | **v0.225.0** | 2026-12-21 | [Writing by hand](/notes-and-editor#handwriting). Open a space in the note and write with a pen or finger. Done turns it into an image you can write on again. |
 | **v0.224.3** | 2026-12-21 | [Tables the way papers draw them](/notes-and-editor#table-look). Heavy lines above and below, a thin one under the heading. Numbers line up, and PDF and Word carry the table's name. |
 | **v0.224.0** | 2026-12-21 | [Skills choose where they apply](/ai-chat-and-ask#skill-where-to-use). Add your field's conventions to procedure extraction, topics, recording summaries and handwriting reading. The output format stays fixed. |
