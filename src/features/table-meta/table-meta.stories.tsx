@@ -6,7 +6,7 @@
 //   拡大表示（⤢）ボタンはどのテーブルにも出る
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SandboxEditor } from "../../base/editor";
 import "../../app.css";
 import {
@@ -92,6 +92,8 @@ function TableMetaDemoInner({
   datetimeColumn,
   caption,
   calcWrites,
+  marginTop = 280,
+  tableId = TABLE_ID,
 }: {
   content: any[];
   /** 計算ブロックからの書き戻し（ストーリーでは計算ブロックを置かず、宣言だけ流し込む） */
@@ -99,6 +101,10 @@ function TableMetaDemoInner({
   /** 日時が自動で入る列の名前。null なら付けない（ふつうのテーブル） */
   datetimeColumn: string | null;
   caption: string;
+  /** 上の余白。メニューを開いて確かめないストーリー（見た目の比較）では詰める */
+  marginTop?: number;
+  /** 表のブロック id。1 画面に表を並べるストーリーでは表ごとに変える */
+  tableId?: string;
 }) {
   const editorRef = useRef<any>(null);
   const store = useTableMetaStore();
@@ -106,17 +112,19 @@ function TableMetaDemoInner({
   storeRef.current = store;
   // 拡大表示（実アプリと同じ配線: ⤢ → 読み取り専用スナップショット → モーダル）
   const [expandData, setExpandData] = useState<TableExpandData | null>(null);
+  // 表を並べるストーリーでは外枠が複数あるので、層には自分の外枠を渡す
+  const [wrapperEl, setWrapperEl] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (datetimeColumn !== null) {
-      store.addColumnType(TABLE_ID, datetimeColumn, "datetime-auto");
+      store.addColumnType(tableId, datetimeColumn, "datetime-auto");
       // 実アプリはノートを開いたときに行数をエディタ単位で記録する。ここでも同じ状態に
       // しないと最初の行追加が「初見」扱いになり、日時が入らない
       // （エディタの公開は子の effect なので、ここより先に editorRef に入っている）
-      primeLogTableRowTracking(editorRef.current, content, [TABLE_ID], {
+      primeLogTableRowTracking(editorRef.current, content, [tableId], {
         columnNameOf: () => datetimeColumn,
       });
     }
-    if (caption) store.setCaption(TABLE_ID, caption);
+    if (caption) store.setCaption(tableId, caption);
     if (calcWrites) store.setCalcWriteback("calc-demo", calcWrites);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -127,10 +135,11 @@ function TableMetaDemoInner({
     // data-label-wrapper: caption-layer のポータル先。実アプリでは note-app の
     // エディタ外枠に付いている（無いと層が root を見つけられず何も描かない）
     <div
+      ref={setWrapperEl}
       data-label-wrapper
       style={{
         maxWidth: 680,
-        marginTop: 280,
+        marginTop,
         border: "1px solid #e5e7eb",
         borderRadius: 12,
         padding: "28px 8px 8px",
@@ -155,6 +164,7 @@ function TableMetaDemoInner({
       />
       <TableCaptionLayer
         editorRef={editorRef}
+        wrapperEl={wrapperEl}
         onExpand={(blockId, displayName) => {
           const data = readTableData(editorRef.current?.getBlock?.(blockId));
           if (data) setExpandData({ name: displayName, ...data });
@@ -279,7 +289,7 @@ export const ExpandModal: StoryObj = {
 };
 
 /** 1 行目を基準に、下の行を計算で埋めた表（量論表と同じ形を、パンのベーカーズ％で） */
-function bakersTable(lead: string) {
+function bakersTable(lead: string, id: string = TABLE_ID) {
   const rows = [
     ["材料", "ベーカーズ%", "重さ (g)"],
     ["小麦粉", "100", "500"],
@@ -290,7 +300,7 @@ function bakersTable(lead: string) {
   return [
     { type: "paragraph", content: cell(lead) },
     {
-      id: TABLE_ID,
+      id,
       type: "table",
       content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
     },
@@ -339,6 +349,48 @@ export const CalcWrittenWholeColumn: StoryObj = {
           ]}
         />
       </EditorProviders>
+    </ErrorBoundary>
+  ),
+};
+
+// ── 論文型の表の見た目 ──
+// 上と下が太い線・見出しの下が細い線・ほかの線は無い、という論文で一般的な表の形（app.css）。
+// 画面ではセルの境目が分かるよう薄い格子を重ね、PDF・Word では薄い格子だけを消す。
+// 下の段は、印刷のときと同じく --table-grid を透明にして、出力の見た目を画面で見比べる
+
+function PaperLookRow({ scope, label, printed }: { scope: string; label: string; printed: boolean }) {
+  return (
+    <section style={{ marginBottom: 28 }}>
+      <div style={{ fontSize: 13, color: "var(--ink-3)", marginBottom: 6 }}>{label}</div>
+      <div style={printed ? ({ "--table-grid": "transparent" } as CSSProperties) : undefined}>
+        <EditorProviders>
+          <TableMetaDemoInner
+            content={bakersTable("本文の段落。", `paper-look-${scope}`)}
+            datetimeColumn={null}
+            caption="配合"
+            marginTop={0}
+            tableId={`paper-look-${scope}`}
+            calcWrites={[
+              {
+                tableBlockId: `paper-look-${scope}`,
+                column: "重さ (g)",
+                texts: ["500", "350", "10", "5"],
+                skipRows: ["小麦粉"],
+              },
+            ]}
+          />
+        </EditorProviders>
+      </div>
+    </section>
+  );
+}
+
+export const PaperLook: StoryObj = {
+  name: "論文型の表（画面と PDF・Word）",
+  render: () => (
+    <ErrorBoundary>
+      <PaperLookRow scope="screen" label="画面（薄い格子つき）" printed={false} />
+      <PaperLookRow scope="print" label="PDF・Word（薄い格子なし）" printed />
     </ErrorBoundary>
   ),
 };
