@@ -7,12 +7,12 @@
 // 受け皿の約束は「Markdown はノートに、PDF・Office・画像・CSV は素材になります」の
 // 1 文。PowerPoint (.pptx) と Excel (.xlsx) は Word (.docx) と同じく素材として
 // 登録し、run-intake 側で office-import（pptx.ts / xlsx.ts）による展開まで行う。
-// 旧形式（.doc / .xls / .ppt）はバイナリ形式で展開が効かないため引き続き対象外
-// （件数だけ見せる）。
+// 旧形式（.doc / .xls / .ppt）も素材として登録する。シートや画像への展開はしないが、
+// 本文の文字は全文の索引に載る（lexical-search が lib/legacy-office で読む）。
 
 import { isMarkdownFile } from "../markdown-import/import";
 import { DELIMITED_EXTENSIONS } from "../data-import/file-kind";
-import { mimeToMediaType, isModernOfficeEntry } from "../asset-browser/media-index";
+import { mimeToMediaType } from "../asset-browser/media-index";
 import type { IntakeFile } from "./types";
 
 export type ClassifiedIntakeFiles = {
@@ -98,15 +98,13 @@ export function classifyIntakeFiles(files: IntakeFile[]): ClassifiedIntakeFiles 
     }
     const mime = f.type || guessMimeType(f.name);
     const mediaType = mimeToMediaType(mime, f.name);
-    // "document" は Word/Excel/PowerPoint をまとめた型だが、ちゃんと展開できるのは
-    // .docx / .pptx / .xlsx まで。旧バイナリ形式（.doc / .xls / .ppt）はここで弾く
     if (
       mediaType === "pdf" ||
       mediaType === "image" ||
       mediaType === "audio" ||
       mediaType === "video" ||
       mediaType === "data" ||
-      (mediaType === "document" && isModernOfficeEntry({ type: mediaType, mimeType: mime }))
+      mediaType === "document"
     ) {
       materials.push(f);
       continue;

@@ -16,6 +16,8 @@ import { extractPdfTextNode } from "./pdf-text-node";
 import { describeLinkedFile, readMediaIndex } from "./sources";
 import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, wikiDir } from "./vault";
 import { extractDocxText } from "../lib/docx-text";
+import { isLegacyOfficeMime } from "../lib/legacy-office";
+import { extractLegacyOfficeText, LegacyOfficeError, type LegacyOfficeFailure } from "../lib/legacy-office/extract";
 import { parseConversationFileId } from "../lib/conversation/types";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -190,14 +192,20 @@ function pageRange(pageStarts: number[] | undefined, start: number, end: number)
 
 /** 資料の全文（窓に切る前）。断る場合は message の先頭に安定した語（UNKNOWN_SOURCE など）を置く */
 export type FullSourceText =
-  | { ok: true; title: string; text: string; pageStarts?: number[]; kind: "note" | "pdf" | "document" | "url" | "conversation" }
+  | { ok: true; title: string; text: string; pageStarts?: number[]; legacyOffice?: boolean; kind: "note" | "pdf" | "document" | "url" | "conversation" }
   | { ok: false; message: string };
 
 /**
  * 資料の全文を解決する（get_source_text と手順の課題が共有する。キャッシュも共有）。
- * 対象: 通常のノート・ナレッジのページ・PDF / Word（.docx）素材・素材に登録した URL・取り込んだ AI との会話
+ * 対象: 通常のノート・ナレッジのページ・PDF / Word（.docx）素材・素材に登録した URL・取り込んだ AI との会話。
+ * legacyOffice を渡したときだけ、旧形式の Office（.doc / .xls / .ppt）も読む。手順・トピックの課題には渡さない
+ * （上付き・下付きが残らず、「1×10⁵」と「1×105」を見分けられないまま記録になるため）
  */
-export async function resolveFullSourceText(sourceId: string, root = resolveGraphiumRoot()): Promise<FullSourceText> {
+export async function resolveFullSourceText(
+  sourceId: string,
+  root = resolveGraphiumRoot(),
+  options: { legacyOffice?: boolean } = {},
+): Promise<FullSourceText> {
   const parsed = parseExternalSource(sourceId);
 
   // 種類ごとの事前確認と、キャッシュの鍵（ファイルの mtime）
@@ -208,12 +216,15 @@ export async function resolveFullSourceText(sourceId: string, root = resolveGrap
     const media = readMediaIndex(root).get(parsed.key);
     const file = findMediaFile(parsed.key, root);
     if (!media && !file) return { ok: false, message: refuse("UNKNOWN_SOURCE", `資料が見つかりません: ${sourceId}`) };
+    if (parsed.kind === "document" && options.legacyOffice && isLegacyOfficeMime(media?.mimeType)) {
+      return readLegacyOffice(sourceId, media?.name ?? sourceId, file);
+    }
     if (parsed.kind === "document" && media?.mimeType !== DOCX_MIME) {
       return {
         ok: false,
         message: refuse(
           "UNSUPPORTED_FORMAT",
-          `この形式（${media?.mimeType ?? "不明"}）は文字起こしできません。Word（.docx）だけに対応しています。`,
+          `この形式（${media?.mimeType ?? "不明"}）は文字起こしできません。Word（.docx）${options.legacyOffice ? "と旧形式の Office（.doc / .xls / .ppt）" : ""}だけに対応しています。`,
         ),
       };
     }
@@ -275,6 +286,30 @@ export async function resolveFullSourceText(sourceId: string, root = resolveGrap
   return { ok: true, kind, ...extracted };
 }
 
+const LEGACY_FAILURE_TEXT: Record<LegacyOfficeFailure, string> = {
+  encrypted: "パスワードで保護されています",
+  "unsupported-version": "対応していない古い版です（Word 95 以前・Excel 4.0 以前など）",
+  "not-legacy-office": "旧形式の Office ファイルではありません",
+  corrupt: "読み取れませんでした（壊れています）",
+};
+
+function readLegacyOffice(sourceId: string, title: string, file: string | null): FullSourceText {
+  if (!file) return { ok: false, message: refuse("UNKNOWN_SOURCE", `${sourceId}: ${REASON_TEXT.deleted}`) };
+  const key = `${sourceId}@${mtimeOf(file)}`;
+  let extracted = cacheGet(key);
+  if (!extracted) {
+    try {
+      extracted = { title, text: extractLegacyOfficeText(new Uint8Array(readFileSync(file))) };
+    } catch (err) {
+      const why = err instanceof LegacyOfficeError ? LEGACY_FAILURE_TEXT[err.reason] : err instanceof Error ? err.message : String(err);
+      return { ok: false, message: refuse("EXTRACT_FAILED", `${sourceId}: ${why}`) };
+    }
+    if (!extracted.text) return { ok: false, message: refuse("EXTRACT_FAILED", `${sourceId}: ${REASON_TEXT.empty}`) };
+    cacheSet(key, extracted);
+  }
+  return { ok: true, kind: "document", legacyOffice: true, ...extracted };
+}
+
 /** 資料の本文を解決して窓で返す。断る場合は先頭に安定した語（UNKNOWN_SOURCE など）を置く */
 export async function getSourceText(
   input: SourceTextInput,
@@ -282,12 +317,15 @@ export async function getSourceText(
 ): Promise<string> {
   const { sourceId } = input;
   const size = Math.max(MIN_WINDOW_CHARS, Math.floor(input.windowChars ?? DEFAULT_WINDOW_CHARS));
-  const extracted = await resolveFullSourceText(sourceId, root);
+  const extracted = await resolveFullSourceText(sourceId, root, { legacyOffice: true });
   if (!extracted.ok) return extracted.message;
 
   const { title, text, pageStarts } = extracted;
   const windows = splitIntoWindows(text, { size, overlap: WINDOW_OVERLAP });
   const notes: string[] = [];
+  if (extracted.legacyOffice) {
+    notes.push("（旧形式の Office なので文字だけを読んでいます。上付き・下付きは残らず「10⁵」が「105」に、Excel の日付は通し番号になります）");
+  }
 
   let windowIndex = Math.floor(input.window ?? 0);
   if (input.page !== undefined) {
@@ -368,7 +406,7 @@ export async function searchSourceText(
   const pattern = queryPattern(query);
   if (!pattern) return refuse("EMPTY_QUERY", "探す語句を指定してください");
   const size = Math.max(MIN_WINDOW_CHARS, Math.floor(input.windowChars ?? DEFAULT_WINDOW_CHARS));
-  const extracted = await resolveFullSourceText(sourceId, root);
+  const extracted = await resolveFullSourceText(sourceId, root, { legacyOffice: true });
   if (!extracted.ok) return extracted.message;
 
   const { title, text, pageStarts } = extracted;

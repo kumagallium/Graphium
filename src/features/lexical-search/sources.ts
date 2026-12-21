@@ -9,7 +9,8 @@
 
 import { sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import type { NoteIndexEntry } from "../navigation/index-file";
-import { isWordDocxEntry, type MediaIndexEntry } from "../asset-browser/media-index";
+import { isLegacyOfficeEntry, isWordDocxEntry, type MediaIndexEntry } from "../asset-browser/media-index";
+import { LEGACY_OFFICE_TEXT_VERSION } from "../../lib/legacy-office";
 import { conversationsInSearchBudget } from "./conversation-chunks";
 import type { DesiredSource } from "./service";
 import type { SharedEntry } from "../../lib/storage/shared";
@@ -48,6 +49,8 @@ export type AssetTextPlan =
   | { mode: "inline"; text: string; altText?: string }
   | { mode: "pdf" }
   | { mode: "docx" }
+  /** 旧形式の Office（.doc / .xls / .ppt）。loader が lib/legacy-office で読む */
+  | { mode: "legacyOffice" }
   /** 録音・動画の文字起こし（素材のそばの transcript.json）。loader が読む */
   | { mode: "transcript" }
   /** AI との会話の本文（取り込みのときに保存したテキスト）。loader が読む */
@@ -58,7 +61,8 @@ export type AssetTextPlan =
  * - 画像: OCR テキストがあるものだけ（fingerprint = テキストのハッシュ）
  * - URL: Reader の抜粋があるものだけ（同上）
  * - PDF: すべて（fingerprint = uploadedAt。テキストは loader が抽出する）
- * - Word（.docx）: ocrText が無いものすべて（PDF と同じ考え方。旧形式 .doc は mammoth で読めないので除外）
+ * - Word（.docx）: ocrText が無いものすべて（PDF と同じ考え方）
+ * - 旧形式の Office（.doc / .xls / .ppt）: すべて（fingerprint = 読み方の版 + uploadedAt）
  * - AI との会話: 新しい会話から字数の上限まで（fingerprint = 題と来歴のハッシュ。本文は loader が読む）
  * アーカイブ済み素材は対象外。
  */
@@ -112,6 +116,10 @@ export function desiredAssetSources(
         if (includeDocx && m.type === "document" && isWordDocxEntry(m)) {
           desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `docx:${m.uploadedAt ?? ""}` });
           plans.set(m.fileId, { mode: "docx" });
+          names.set(m.fileId, m.name);
+        } else if (isLegacyOfficeEntry(m)) {
+          desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `legacy-office:${LEGACY_OFFICE_TEXT_VERSION}:${m.uploadedAt ?? ""}` });
+          plans.set(m.fileId, { mode: "legacyOffice" });
           names.set(m.fileId, m.name);
         }
         continue;
