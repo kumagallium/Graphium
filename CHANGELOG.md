@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.224.4](https://github.com/kumagallium/Graphium/compare/v0.224.3...v0.224.4) - 2026-12-21
+
+- [fix] iPad: describe why the camera and saving to Photos are used by @kumagallium in https://github.com/kumagallium/Graphium/pull/2453
+- [docs] Manual: show asking the AI about a PDF from the material's full view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2457
+- [docs] Manual: badges for number columns and printed table names (v0.224.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2454
+- [docs] Manual: keep short row labels on one line in Japanese tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2459
+- [fix] Instrument inbox: keep arrival order for runs received in the same millisecond by @kumagallium in https://github.com/kumagallium/Graphium/pull/2460
+- [fix] Word export: repeat a table's heading row on each page and close the gap in °C by @kumagallium in https://github.com/kumagallium/Graphium/pull/2461
+- [fix] Show chat failures beside a note the same short way as the standalone chat by @kumagallium in https://github.com/kumagallium/Graphium/pull/2455
+- [fix] Group export and share items in the note menu behind two rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2456
+
 ## [v0.224.3](https://github.com/kumagallium/Graphium/compare/v0.224.2...v0.224.3) - 2026-12-21
 
 - [fix] iPad: say why a request to an AI on the network failed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2427
