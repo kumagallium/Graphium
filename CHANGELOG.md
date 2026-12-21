@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.222.10](https://github.com/kumagallium/Graphium/compare/v0.222.9...v0.222.10) - 2026-12-21
+
+- [fix] Find in note: pressing Cmd+F again returns the cursor to the search box by @kumagallium in https://github.com/kumagallium/Graphium/pull/2428
+
 ## [v0.222.9](https://github.com/kumagallium/Graphium/compare/v0.222.8...v0.222.9) - 2026-12-21
 
 - [feat] iPad: connect to a keyless AI on a computer on the same network by @kumagallium in https://github.com/kumagallium/Graphium/pull/2420
