@@ -69,6 +69,11 @@ export const FONT_MONO = { ascii: "Courier New", hAnsi: "Courier New", eastAsia:
  * ☑ だけ絵文字の形になる（macOS の Word で確認）。Office に入っている書体を名指しする
  */
 const FONT_MARK = { ascii: "MS Gothic", hAnsi: "MS Gothic", eastAsia: "MS Gothic", cs: "MS Gothic" };
+/**
+ * 「°」の書体。本文の Yu Gothic では全角の幅になり、「°C」が「°　C」と離れて見える
+ * （macOS の Word で確認）ので、この 1 文字だけ欧文の書体にする
+ */
+const FONT_DEGREE = { ascii: "Arial", hAnsi: "Arial", eastAsia: "Arial", cs: "Arial" };
 const CODE_FILL = "F2F2F2";
 /**
  * 表の線の色。表は論文で一般的な形にする（上と下は太い線、見出しの下は細い線、ほかの線は無い。
@@ -243,24 +248,31 @@ function numberedDefinition(reference: string, level: number, start: number): Nu
 
 type RunBase = { bold?: boolean; size?: number; style?: string; color?: string };
 
-function textRuns(raw: string, styles: Record<string, any>, base: RunBase): TextRun[] {
+export function textRuns(raw: string, styles: Record<string, any> = {}, base: RunBase = {}): TextRun[] {
   const cleaned = cleanXmlText(raw).replace(/\r\n?/g, "\n");
   const code = Boolean(styles.code);
   const color = resolveColor(COLOR_TEXT, styles.textColor) ?? base.color;
   const fill = resolveColor(COLOR_BACKGROUND, styles.backgroundColor) ?? (code ? CODE_FILL : undefined);
   const lines = cleaned.split("\n");
-  return lines.map(
-    (line, i) =>
+  // 「°」だけ書体を変えるため、その前後で分ける（コードは等幅の書体のまま）
+  const pieces = lines.flatMap((line, i) =>
+    (code ? [line] : line.split(/(°)/).filter((s, _, all) => s !== "" || all.length === 1)).map((text, j) => ({
+      text,
+      lineBreak: i > 0 && j === 0,
+    })),
+  );
+  return pieces.map(
+    ({ text, lineBreak }) =>
       new TextRun({
-        text: line,
-        ...(i > 0 ? { break: 1 } : {}),
+        text,
+        ...(lineBreak ? { break: 1 } : {}),
         bold: Boolean(styles.bold) || base.bold || undefined,
         italics: Boolean(styles.italic) || undefined,
         underline: styles.underline ? {} : undefined,
         strike: Boolean(styles.strike) || undefined,
         superScript: styles.superscript ? true : undefined,
         subScript: !styles.superscript && styles.subscript ? true : undefined,
-        font: code ? FONT_MONO : undefined,
+        font: code ? FONT_MONO : text === "°" ? FONT_DEGREE : undefined,
         color,
         size: base.size,
         style: base.style,
@@ -732,7 +744,10 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
         c++;
       }
     }
-    tableRows.push(new TableRow({ children: cells }));
+    // ページをまたぐ長い表では、見出し行を次のページの先頭にも繰り返す。
+    // 下の行まで結合した見出しは、結合の途中で切れるので繰り返さない
+    const repeatHeader = r === 0 && rows.length > 1 && placed[0].every((p) => p.rowspan === 1);
+    tableRows.push(new TableRow({ children: cells, ...(repeatHeader ? { tableHeader: true } : {}) }));
   }
 
   const outer = { style: BorderStyle.SINGLE, size: TABLE_RULE_OUTER, color: COLOR_TABLE_RULE };
