@@ -780,7 +780,7 @@ import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
-import { VoiceWritingButton, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
+import { VoiceWritingButton, VoiceWritingToolIcon, requestVoiceWritingToggle, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
 import { buildVoiceAskProposal } from "./features/voice-writing/ask-bridge";
 import type { VoiceAsk } from "./features/voice-writing/controller";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
@@ -8961,6 +8961,7 @@ function NoteEditorInner({
   // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンに届かなくなるため。
   // 上のバーの同じボタンは、そのぶん出さない（同じ入口を 2 か所に置かない）
   const canWriteNote = !isWikiDoc && !isSkillDoc && !readOnlyPage;
+  const canVoiceWrite = canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed });
   const noteTools = useMemo<NoteTool[]>(() => {
     if (!canWriteNote) return [];
     const tools: NoteTool[] = [];
@@ -8990,6 +8991,15 @@ function NoteEditorInner({
         },
       });
     }
+    // 声で書く。上のバーのマイクを押したのと同じ切り替え（始める前の保存・録音中の扱いはボタン側が持つ）
+    if (canVoiceWrite) {
+      tools.push({
+        id: "voice",
+        icon: <VoiceWritingToolIcon />,
+        label: t("voiceWriting.start"),
+        onClick: requestVoiceWritingToggle,
+      });
+    }
     tools.push({
       id: "more",
       icon: <MoreHorizontal size={20} />,
@@ -8998,7 +9008,7 @@ function NoteEditorInner({
       onClick: () => editorRef.current?.getExtension(SuggestionMenu)?.openSuggestionMenu("/"),
     });
     return tools;
-  }, [canWriteNote, inkUpload, aiAvailable, agentConfigured, ensureFileId, t]);
+  }, [canWriteNote, canVoiceWrite, inkUpload, aiAvailable, agentConfigured, ensureFileId, t]);
   const toolsInDock = isTouchDevice() && noteTools.length > 0;
 
   const canTranscribeImages = aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage;
@@ -9502,7 +9512,7 @@ function NoteEditorInner({
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
-        {canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed }) && (
+        {canVoiceWrite && (
           <VoiceWritingButton
             noteId={fileId}
             // 保存前の新しいノートでも出す。始めるときに保存し、id が付いてから書き始める

@@ -80,6 +80,18 @@ const ERROR_SHOW_MS = 5_000;
 /** ネイティブメニューとキー入力が同じ押下で二重に届いても、切り替えを 1 回にする間隔 */
 const TOGGLE_GUARD_MS = 400;
 
+/** ほかの場所（触る端末の右下の道具）から、このボタンを押したのと同じ切り替えを頼む合図 */
+const TOGGLE_EVENT = "graphium:voice-writing-toggle";
+export function requestVoiceWritingToggle(): void {
+  window.dispatchEvent(new Event(TOGGLE_EVENT));
+}
+
+/** 右下の道具に並べるマイクの絵。声で書いている間は止める印にする（ボタンと同じ見分け方） */
+export function VoiceWritingToolIcon({ size = 20 }: { size?: number }) {
+  const active = isVoiceWritingActive(useVoiceWriting());
+  return active ? <Square size={size} className="fill-current text-destructive" /> : <Mic size={size} />;
+}
+
 const buttonClass =
   "text-muted-foreground hover:bg-muted hover:text-foreground transition-colors aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
 
@@ -329,9 +341,11 @@ export function VoiceWritingButton({
       guarded();
     };
     document.addEventListener("keydown", handler);
+    window.addEventListener(TOGGLE_EVENT, guarded);
     const off = onMenuAction("voice-writing", guarded);
     return () => {
       document.removeEventListener("keydown", handler);
+      window.removeEventListener(TOGGLE_EVENT, guarded);
       off();
     };
   }, [toggle]);
