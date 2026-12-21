@@ -390,6 +390,7 @@ function InkBlockView({ block, editor }: ViewProps) {
       <div
         ref={toolbarRef}
         className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-2 py-1.5"
+        style={full ? { touchAction: "none" } : undefined}
         {...tapHandlers}
       >
         <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground" onClick={onTitleTap}>
@@ -505,7 +506,10 @@ function InkBlockView({ block, editor }: ViewProps) {
           </Button>
         </div>
       </div>
-      <div className={cn("relative", full && "min-h-0 flex-1 overflow-y-auto")}>
+      <div
+        className={cn("relative", full && "min-h-0 flex-1 overflow-y-auto overscroll-contain")}
+        {...(full ? { "data-ink-scroll": "" } : {})}
+      >
         {surface}
         {!flags.has && (
           <p className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm" style={{ color: "#8a8f98" }}>

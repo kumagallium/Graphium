@@ -103,6 +103,9 @@ function scrollParentOf(el: HTMLElement): HTMLElement {
   let node = el.parentElement;
   while (node) {
     const overflowY = getComputedStyle(node).overflowY;
+    // 画面いっぱいのときの紙の入れ物。中身が収まっていても、ここで止める
+    // （外へ抜けると、ページごと送られて、上の道具の列が画面の外へ出る）
+    if (node.hasAttribute("data-ink-scroll")) return node;
     if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
     node = node.parentElement;
   }
