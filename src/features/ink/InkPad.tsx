@@ -51,7 +51,12 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
   const strokesRef = useRef<readonly InkStroke[]>([]);
   const redoRef = useRef<InkStroke[][]>([]);
   const undoRef = useRef<(readonly InkStroke[])[]>([]);
-  const activeRef = useRef<{ pointerId: number; stroke: InkStroke | null; erasedFrom: readonly InkStroke[] | null } | null>(null);
+  const activeRef = useRef<{
+    pointerId: number;
+    pointerType: string;
+    stroke: InkStroke | null;
+    erasedFrom: readonly InkStroke[] | null;
+  } | null>(null);
   const penSeenRef = useRef(false);
   const sizeRef = useRef({ width: 0, height: 0 });
   const [counts, setCounts] = useState({ strokes: 0, undo: 0, redo: 0 });
@@ -70,10 +75,20 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
 
   const context = useCallback(() => canvasRef.current?.getContext("2d") ?? null, []);
 
+  /**
+   * 紙を塗り直して、筆跡をぜんぶ描く。書いている途中の線も描く
+   * （途中で画面の大きさが変わって描き直しになっても、書きかけが消えないように）
+   */
+  const paint = useCallback((ctx: CanvasRenderingContext2D) => {
+    redrawAll(ctx, strokesRef.current, sizeRef.current);
+    const writing = activeRef.current?.stroke;
+    if (writing) drawStrokeIncrement(ctx, writing, 0);
+  }, []);
+
   const repaint = useCallback(() => {
     const ctx = context();
-    if (ctx) redrawAll(ctx, strokesRef.current, sizeRef.current);
-  }, [context]);
+    if (ctx) paint(ctx);
+  }, [context, paint]);
 
   /** 筆跡の列を入れ替える（取り消しの履歴に今の列を積む） */
   const commit = useCallback(
@@ -100,6 +115,10 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
     setError("");
     setTouched(false);
     syncCounts();
+    // スラッシュメニューを打ったあとのキーボードを、先に引っ込める。出たままだと、書き始めた瞬間に
+    // 引っ込んで画面の大きさが変わり、紙の描き直しが書いている最中に走る（iPad）
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement) focused.blur();
   }, [open, syncCounts]);
 
   // 書く面の大きさにキャンバスを合わせる（画素は devicePixelRatio 倍。座標は CSS px のまま使う）
@@ -113,21 +132,25 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
       const width = Math.max(1, Math.floor(rect.width));
       const height = Math.max(1, Math.floor(rect.height));
       const ratio = Math.min(3, window.devicePixelRatio || 1);
+      const pixelWidth = Math.round(width * ratio);
+      const pixelHeight = Math.round(height * ratio);
+      // 大きさが同じなら触らない（width・height を入れ直すだけでキャンバスは消える）
+      if (canvas.width === pixelWidth && canvas.height === pixelHeight && sizeRef.current.width === width) return;
       sizeRef.current = { width, height };
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      redrawAll(ctx, strokesRef.current, sizeRef.current);
+      paint(ctx);
     };
     fit();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     observer?.observe(surface);
     return () => observer?.disconnect();
-  }, [open]);
+  }, [open, paint]);
 
   const pointOf = (event: { clientX: number; clientY: number; pointerType: string; pressure: number }) => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -146,10 +169,19 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (saving || activeRef.current) return;
+    if (saving) return;
     if (event.pointerType === "pen") penSeenRef.current = true;
     // ペンで書き始めたあとの指は手のひらとみなして無視する
     if (event.pointerType === "touch" && penSeenRef.current) return;
+    const current = activeRef.current;
+    if (current) {
+      // 先に置いた手のひら（指）が線を書きかけているところへペンが来たら、手のひらの線を捨ててペンで書く。
+      // それ以外（2 本目の指など）は無視する
+      if (!(event.pointerType === "pen" && current.pointerType === "touch")) return;
+      if (current.erasedFrom) strokesRef.current = current.erasedFrom;
+      activeRef.current = null;
+      repaint();
+    }
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -157,12 +189,12 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
     setTouched(true);
     const pt = pointOf(event);
     if (tool === "eraser") {
-      activeRef.current = { pointerId: event.pointerId, stroke: null, erasedFrom: strokesRef.current };
+      activeRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, stroke: null, erasedFrom: strokesRef.current };
       eraseHere(pt.x, pt.y);
       return;
     }
     const stroke: InkStroke = { color, width: penWidth, points: [pt] };
-    activeRef.current = { pointerId: event.pointerId, stroke, erasedFrom: null };
+    activeRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, stroke, erasedFrom: null };
     const ctx = context();
     if (ctx) drawStrokeIncrement(ctx, stroke, 0);
   };
@@ -197,6 +229,13 @@ export function InkPad({ open, onClose, onDone }: InkPadProps) {
     const active = activeRef.current;
     if (!active || active.pointerId !== event.pointerId) return;
     activeRef.current = null;
+    // 指の線を OS が取り消した（手のひらと判定した・システムの操作に取られた）ときは、その線を残さない。
+    // ペンの線は取り消されても、書いたところまでを残す
+    if (event.type === "pointercancel" && active.pointerType === "touch") {
+      if (active.erasedFrom) strokesRef.current = active.erasedFrom;
+      repaint();
+      return;
+    }
     if (active.stroke) {
       const ctx = context();
       if (ctx) finishStroke(ctx, active.stroke);
