@@ -14,10 +14,11 @@ import {
 } from "./api";
 import { initialAutoStopState, stepAutoStop, type AutoStopState } from "./auto-stop";
 import { cleanVoiceText } from "./clean-text";
+import { micErrorKind } from "./error-kind";
 import { buildVoiceHint, currentVoiceHintTerms } from "./hint-terms";
 
 export type VoiceInputStatus = "idle" | "recording" | "transcribing";
-export type VoiceInputError = "model-missing" | "no-speech" | "no-device" | "failed";
+export type VoiceInputError = "model-missing" | "no-speech" | "no-device" | "mic-denied" | "failed";
 
 /** エラー表示を自動で消すまでの時間 */
 const ERROR_CLEAR_MS = 6000;
@@ -86,7 +87,7 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
       setStatusBoth("idle");
       // 別の欄が録音中（busy）は黙って無視する
       if (msg.includes("busy")) return;
-      setError(msg.includes("no-input-device") ? "no-device" : "failed");
+      setError(micErrorKind(msg));
     }
   }, [available, setStatusBoth]);
 
@@ -126,7 +127,7 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
       onVoiceError((e) => {
         if (statusRef.current !== "recording") return;
         cancel();
-        setError(errText(e.message).includes("no-input-device") ? "no-device" : "failed");
+        setError(micErrorKind(errText(e.message)));
       }),
     );
     return () => {

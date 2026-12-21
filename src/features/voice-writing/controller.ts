@@ -14,6 +14,7 @@ import {
   stopVoiceInput,
 } from "../voice-input/api";
 import { initialAutoStopState, stepAutoStop, type AutoStopState } from "../voice-input/auto-stop";
+import { micErrorKind } from "../voice-input/error-kind";
 import { cleanVoiceText } from "../voice-input/clean-text";
 import { buildVoiceHint, currentVoiceHintTerms, VOICE_HINT_MAX_CHARS } from "../voice-input/hint-terms";
 import { parseProposalReply, parseVoiceUtterance, type VoiceAction } from "./commands";
@@ -659,7 +660,7 @@ async function listen(s: Session): Promise<void> {
   } catch (e) {
     s.recording = false;
     const msg = errText(e);
-    end(s, msg.includes("busy") ? "busy" : msg.includes("no-input-device") ? "no-device" : "failed");
+    end(s, msg.includes("busy") ? "busy" : micErrorKind(msg));
     return;
   }
   // 開始を待つ間に stop / 終了されていたら、始まった録音を捨てる
@@ -835,7 +836,7 @@ export async function startVoiceWriting({
   keep(
     onVoiceError((e) => {
       if (current !== s || !s.recording) return;
-      end(s, errText(e.message).includes("no-input-device") ? "no-device" : "failed");
+      end(s, micErrorKind(errText(e.message)));
     }),
   );
 

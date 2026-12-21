@@ -6588,7 +6588,8 @@ feedback form, the backup manifest, the heartbeat file). PROV export, version
 seals and MCP keep the `package.json` version, and the newer-note guard compares
 the document format version, not the app version. iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
 export compliance flag (only HTTPS and the system's standard encryption are
-used), and the microphone and local network prompts. The template also bundles
+used), the background audio mode (a recording continues when the screen turns
+off), and the microphone and local network prompts. The template also bundles
 `src-tauri/ios/Localizations/{en,ja,ko}.lproj/InfoPlist.strings`, so iPadOS shows
 those two prompts in the system language; keep the English strings the same as
 `Info.ios.plist`. Before each iOS build,
@@ -6778,6 +6779,22 @@ verified lock file. The folder is bundled as a resource and is not in git.
   process and the app reloads the page. So the block saves the note before a run (waiting at most
   5 seconds), and leaves a marker while it runs; after a reload the block says the last run crashed
   (`features/python-block/run-marker.ts`). Quitting the app during a run leaves the same marker.
+
+#### Recording and voice input on iPad
+
+Voice notes, voice input and on-device transcription use the same code as on macOS: `cpal` for the
+microphone and `whisper.cpp` with Metal. `src-tauri/src/ios_audio.rs` holds what only iPadOS needs.
+
+- **Microphone only.** iPadOS does not give an app the sound of other apps, so the "record the other
+  side" choice is not shown (`features/meeting-recorder/capture-system.ts`). The WAV keeps its two
+  channels, with silence on the system side.
+- **Permission and audio session.** The app asks for the microphone at first use and does not start
+  when it is refused. The audio session is active only while something records, and it mixes with
+  sound played in the app.
+- **The GPU is not available in the background.** A recording continues with the screen off, but
+  transcription waits. A calculation that was running when the app left the foreground is discarded
+  and run again. Live transcription stops after an hour of waiting audio, so that iPadOS does not end
+  the app for its memory use; the recording is kept and can be transcribed later.
 
 ## 5. Sharing and Library
 

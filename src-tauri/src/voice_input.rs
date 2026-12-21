@@ -29,7 +29,7 @@ const MIN_SAMPLES: usize = SAMPLE_RATE * 3 / 10;
 /// モデルを読み込んだままにしておく時間（秒）
 const ENGINE_IDLE_SECS: u64 = 180;
 /// 音量を画面へ送る間隔（ミリ秒）
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const LEVEL_INTERVAL_MS: u128 = 100;
 
 struct Recording {
@@ -110,9 +110,9 @@ fn push_capped(buf: &mut Vec<f32>, samples: &[f32]) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// マイクの録音（macOS / Windows）
+// マイクの録音（macOS / Windows / iPad）
 // ---------------------------------------------------------------------------
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 mod capture {
     use super::*;
     use crate::meeting_audio::dsp;
@@ -132,6 +132,9 @@ mod capture {
     fn run(app: &tauri::AppHandle, stop: &AtomicBool) -> Result<Vec<f32>, String> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
         use cpal::SampleFormat;
+
+        #[cfg(target_os = "ios")]
+        let _session = crate::ios_audio::begin()?;
 
         let host = cpal::default_host();
         let device = host.default_input_device().ok_or_else(|| "no-input-device".to_string())?;
@@ -216,7 +219,7 @@ mod capture {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
 mod capture {
     use super::*;
 

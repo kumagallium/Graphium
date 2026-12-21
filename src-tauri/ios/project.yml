@@ -1,10 +1,11 @@
 # iPad 版の Xcode プロジェクトのひな形（XcodeGen）。`pnpm tauri ios init` がこれから src-tauri/gen/apple を作る。
 # gen/apple は署名のチームが入るので git に置かない。変えたいことはこのひな形に書く。
 #
-# 元は Tauri CLI 2.12.4 のひな形（crates/tauri-cli/templates/mobile/ios/project.yml）。変えた点は 3 つ:
+# 元は Tauri CLI 2.12.4 のひな形（crates/tauri-cli/templates/mobile/ios/project.yml）。変えた点は 4 つ:
 #   - TARGETED_DEVICE_FAMILY: "2" — 最初の版は iPad だけで出す（iPhone は次の版）
 #   - PrivacyInfo.xcprivacy をアプリに入れる（プライバシーの申告）
 #   - Localizations/*.lproj の InfoPlist.strings をアプリに入れる（許可の説明を日英韓で）
+#   - Accelerate.framework をつなぐ（文字起こしの whisper.cpp が使う。つながないとリンクで止まる）
 # Tauri CLI を上げたときは、元のひな形との差を見て取り込むこと。
 name: {{app.name}}
 options:
@@ -112,6 +113,7 @@ targets:
         embed: false{{/each}}{{#if ios-vendor-frameworks}}{{~#each ios-vendor-frameworks}}
       - framework: {{this}}{{/each}}{{/if}}{{#if ios-vendor-sdks}}{{~#each ios-vendor-sdks}}
       - sdk: {{prefix-path this}}{{/each}}{{/if}}
+      - sdk: Accelerate.framework
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
