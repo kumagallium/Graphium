@@ -5,6 +5,7 @@ import { apiBase } from "../../lib/platform";
 import { aiErrorFromResponse } from "../../lib/ai-error";
 import { t } from "../../i18n";
 import type { GenerationLanguage } from "../../lib/language";
+import type { AppliedSkill } from "../skill/skill-purpose";
 import { toAsciiJson } from "../../lib/ascii-json";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { choosePaperNotesModel, type PaperModelChoice } from "./vision-model";
@@ -112,6 +113,8 @@ export async function readPaperNotes(params: {
   flowBoxes?: { title: string }[] | null;
   /** 工程のメモを入れられる画面か。false のときは箱の書き込みでも boxMemo を付けない */
   canBoxMemo?: boolean;
+  /** 利用者のスキル（用途 handwriting、明示したものだけ）。0 件なら送らない */
+  skills?: AppliedSkill[];
 }): Promise<{
   records: PaperRecord[];
   model: string;
@@ -137,6 +140,7 @@ export async function readPaperNotes(params: {
         }
       : {}),
     image: params.image,
+    ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
     ...(model ? { model } : {}),
   })) as { entries?: unknown; model?: unknown };
   const entries = Array.isArray(json.entries) ? (json.entries as ServerEntry[]) : [];
@@ -274,6 +278,8 @@ export async function transcribePaperPage(params: {
   image: PreparedImage;
   language: GenerationLanguage;
   signal?: AbortSignal;
+  /** 利用者のスキル（用途 handwriting、明示したものだけ）。0 件なら送らない */
+  skills?: AppliedSkill[];
 }): Promise<{
   markdown: string;
   model: string;
@@ -285,6 +291,7 @@ export async function transcribePaperPage(params: {
   const json = (await postPaperNotes("transcribe", choice, params.signal, {
     language: params.language,
     image: params.image,
+    ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
     ...(model ? { model } : {}),
   })) as { markdown?: unknown; model?: unknown };
   return {

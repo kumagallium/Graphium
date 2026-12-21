@@ -443,6 +443,7 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
           language: generationLanguage,
           notes,
           ...(maskSensitive ? { mask: { terms: getMeetingSettings().maskTerms } } : {}),
+          skills: getMeetingNoteActions()?.explicitSkills?.("summary"),
           onProgress,
         });
         const doc = buildSummaryDoc(result, utterances, base);
@@ -700,7 +701,11 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
         setSummaryError(t("meetingBlock.summaryNoUtterances"));
         return;
       }
-      const result = await summarizeMeeting({ utterances, language: generationLanguage });
+      const result = await summarizeMeeting({
+        utterances,
+        language: generationLanguage,
+        skills: getMeetingNoteActions()?.explicitSkills?.("summary"),
+      });
       if (insertSummary(editor, linkStore, block, result, summaryLabels()) === null) {
         setSummaryError(t("meetingBlock.summaryNothingFound"));
       }

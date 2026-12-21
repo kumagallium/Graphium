@@ -5,6 +5,8 @@
 // ここに関数を登録し、ブロックはそれを呼ぶ（currentNoteTitleForHint と同じ流儀）。
 // サイドピークの中のブロックからは使わない（派生の線をメインのノートに誤って足さないため）。
 
+import type { AppliedSkill, SkillPurpose } from "../skill/skill-purpose";
+
 export type MeetingNoteActions = {
   /** このブロックがメインエディタのものか（サイドピークの中では「メモを取る」を出さない） */
   isMainEditor: (editor: unknown) => boolean;
@@ -24,6 +26,11 @@ export type MeetingNoteActions = {
    * ノートが無い（消した・ゴミ箱）なら false
    */
   appendToNote: (noteId: string, blocks: any[], links?: NoteMentionLink[]) => Promise<boolean>;
+  /**
+   * purpose に効かせるスキル（用途を明示したものだけ）。録音の要約に足す。
+   * ブロックは NoteApp のスキル一覧に直接は届かないので、メインエディタが渡す。無ければ足さない
+   */
+  explicitSkills?: (purpose: SkillPurpose) => AppliedSkill[];
 };
 
 /** 足すブロックのうち sourceBlockId のブロックから、targetNoteId のノートへの @ リンク */

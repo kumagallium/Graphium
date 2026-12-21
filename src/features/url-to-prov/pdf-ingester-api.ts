@@ -9,6 +9,7 @@ import { extractPdfText, capForSingleCall } from "../wiki/pdf-text-extractor";
 import { getProcedureLLMModel, getProcedureModelName } from "../settings/store";
 import type { ProvIngesterBlock } from "./prov-note-builder";
 import type { ProvVocabulary } from "./label-vocabulary";
+import type { AppliedSkill } from "../skill/skill-purpose";
 import { t } from "../../i18n";
 
 export type IngestPdfResult = {
@@ -48,6 +49,8 @@ export async function ingestPdfToProv(
   fileName: string,
   language: string = "en",
   vocabulary?: ProvVocabulary,
+  // 利用者のスキル（用途 procedure）。0 件なら body に入れない
+  skills?: AppliedSkill[],
 ): Promise<IngestPdfResult> {
   const extracted = await extractPdfText(blob);
 
@@ -76,6 +79,7 @@ export async function ingestPdfToProv(
       title,
       language,
       ...(vocabulary ? { vocabulary } : {}),
+      ...(skills && skills.length > 0 ? { skills } : {}),
       ...(getProcedureModelName() ? { model: getProcedureModelName() } : {}),
     }),
   });

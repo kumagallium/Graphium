@@ -2,9 +2,10 @@
 // プロンプトテンプレートの一覧表示・新規作成・削除
 
 import { useMemo, useState } from "react";
-import { Wrench, Search, Trash2, Plus, Zap, Lock, RotateCcw, Pencil, Sparkles } from "lucide-react";
+import { Wrench, Search, Trash2, Plus, Lock, RotateCcw, Pencil, Sparkles } from "lucide-react";
 import type { GraphiumFile, SkillMeta } from "../../lib/document-types";
 import type { SkillMetaSummary } from "./skill-service";
+import { effectiveSkillPurposes, type SkillPurpose } from "./skill-purpose";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
@@ -29,7 +30,8 @@ type SkillEntry = {
   id: string;
   title: string;
   description: string;
-  availableForIngest: boolean;
+  /** 効かせる用途（ナレッジスキーマは空。別の経路で常に渡るため） */
+  purposes: SkillPurpose[];
   modifiedAt: string;
   systemSkillId?: string;
   language?: GenerationLanguage;
@@ -46,7 +48,7 @@ type Props = {
   onBack: () => void;
   onDeleteSkill: (skillId: string) => Promise<void>;
   onNewSkill: () => void;
-  /** 編集ダイアログを開く（説明・Ingest 自動適用・言語・タイトルの修正） */
+  /** 編集ダイアログを開く（説明・使う場面・言語・タイトルの修正） */
   onEditSkill: (skillId: string) => void;
   /** システムスキルをデフォルト内容に戻す */
   onResetSystemSkill?: (skillId: string) => Promise<void>;
@@ -77,7 +79,7 @@ export function SkillListView({
           id: f.id,
           title: isKnowledgeSchema ? t("skill.knowledgeSchema") : meta.title,
           description: isKnowledgeSchema ? t("skill.knowledgeSchemaDescription") : meta.description,
-          availableForIngest: meta.availableForIngest,
+          purposes: isKnowledgeSchema ? [] : effectiveSkillPurposes(meta),
           modifiedAt: f.modifiedTime,
           systemSkillId: meta.systemSkillId,
           language: meta.language,
@@ -205,9 +207,11 @@ export function SkillListView({
                           <span>{t("skill.newerDefaultBadge")}</span>
                         </span>
                       )}
-                      {entry.availableForIngest && (
-                        <span data-tooltip={t("skill.autoApplyBadge")}><Zap size={12} className="text-amber-500 shrink-0" /></span>
-                      )}
+                      {entry.purposes.map((purpose) => (
+                        <span key={purpose} className="px-1.5 py-0.5 rounded text-[9px] bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800">
+                          {t(`skill.purpose.${purpose}`)}
+                        </span>
+                      ))}
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-[10px] text-muted-foreground">

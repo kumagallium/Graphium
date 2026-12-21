@@ -8,6 +8,7 @@ import { fetchPdfUrl, isPdfUrlError } from "../../lib/pdf-url";
 import { getProcedureLLMModel, getProcedureModelName } from "../settings/store";
 import type { ProvIngesterBlock } from "./prov-note-builder";
 import type { ProvVocabulary } from "./label-vocabulary";
+import type { AppliedSkill } from "../skill/skill-purpose";
 
 export type IngestUrlResult = {
   title: string;
@@ -44,6 +45,8 @@ export async function ingestUrlToProv(
   url: string,
   language: string = "en",
   vocabulary?: ProvVocabulary,
+  // 利用者のスキル（用途 procedure）。0 件なら body に入れない
+  skills?: AppliedSkill[],
 ): Promise<IngestUrlResult> {
   const res = await fetch(`${apiBase()}/prov/ingest-url`, {
     method: "POST",
@@ -52,6 +55,7 @@ export async function ingestUrlToProv(
       url,
       language,
       ...(vocabulary ? { vocabulary } : {}),
+      ...(skills && skills.length > 0 ? { skills } : {}),
       ...(getProcedureModelName() ? { model: getProcedureModelName() } : {}),
     }),
   });
@@ -62,7 +66,7 @@ export async function ingestUrlToProv(
     if (!isPdfUrlError(err)) throw err;
     // PDF を指す URL は、PDF の素材と同じ道で読む（出典は URL のまま残す）
     const [{ blob, fileName }, { ingestPdfToProv }] = await Promise.all([fetchPdfUrl(url), import("./pdf-ingester-api")]);
-    return { ...(await ingestPdfToProv(blob, fileName, language, vocabulary)), sourceUrl: url };
+    return { ...(await ingestPdfToProv(blob, fileName, language, vocabulary, skills)), sourceUrl: url };
   }
 
   return res.json();

@@ -19,6 +19,7 @@ import { logPaperInput } from "./paper-input-log";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import type { MemoGeneratedBy, MemoSourceEdge } from "../mobile-capture";
 import { buildPaperFlow, buildPlanPaperFlow, type PaperBoxTarget, type PaperFlow } from "./flow";
+import type { AppliedSkill } from "../skill/skill-purpose";
 import { prepareImage, readPaperNotes, transcribePaperPage, type PreparedImage } from "./read-service";
 import { isBlankDocument } from "./blank-note";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
@@ -56,6 +57,8 @@ export type PaperNotesDialogProps = {
   onNotify?: (message: string) => void;
   /** 写真を素材として保存する（素材の索引への登録まで含む。fm.handleUploadAsset） */
   uploadAsset?: (file: File) => Promise<{ fileId: string }>;
+  /** 読み取りに足すスキル（用途 handwriting、明示したものだけ）。読み取りを始めるたびに呼ぶ。無ければ足さない */
+  getSkills?: () => AppliedSkill[];
   /** 工程の図（ステップ間の矢印）の元になるグラフ。開いたときに 1 回読む。無ければ矢印は読まない */
   getFlowGraph?: () => FlowGraphData | null;
   /** 矢印（線）のメモを保存する。失敗は reject。無ければ矢印のメモは提案しない（読むだけの画面） */
@@ -80,7 +83,7 @@ export type PaperNotesDialogProps = {
 
 type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
 
-export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo }: PaperNotesDialogProps) {
+export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo, getSkills }: PaperNotesDialogProps) {
   const language = toGenerationLanguage(useLocaleSubscription());
   const [stage, setStage] = useState<PaperNotesStage>("pick");
   const [images, setImages] = useState<PaperImageOption[]>([]);
@@ -217,7 +220,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
         }
         if (ac.signal.aborted) return;
         if (mode === "page") {
-          const page = await transcribePaperPage({ image, language, signal: ac.signal });
+          const page = await transcribePaperPage({ image, language, signal: ac.signal, skills: getSkills?.() });
           if (ac.signal.aborted) return;
           setPageText(page.markdown);
           setPageRead(page.markdown);
@@ -232,6 +235,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           image,
           language,
           signal: ac.signal,
+          skills: getSkills?.(),
           // 図が印刷されていて、線のメモかステップ（工程）のメモを残せるときだけ図を送る（矢印が 0 本なら空の並び）。
           // 残せない画面では送らない（今までの読みのまま）。工程の図のときは箱の一覧も送る
           flow:

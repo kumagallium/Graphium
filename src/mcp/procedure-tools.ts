@@ -76,6 +76,7 @@ import { agentLabelFor, resolveAuthor } from "./upkeep/actor";
 import { getFlags } from "./upkeep/index-store";
 import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
 import { stampDocumentVersion } from "../lib/document-version";
+import { loadSkillSectionFor } from "./skill-loader";
 
 /** これより短い本文は手順を取り出せない（アプリの /ingest-url・/ingest-pdf と同じ 50 字） */
 export const MIN_PROCEDURE_TEXT_CHARS = 50;
@@ -156,7 +157,8 @@ export async function startProcedureTask(
   const language: GenerationLanguage = input.language ?? "ja";
   // 既存の名前（頻出の手順・材料・装置…）をプロンプトに載せる。アプリと同じ集め方
   const vocabulary = collectLabelVocabulary(readNoteIndex(root)?.notes);
-  const systemPrompt = buildProvIngesterSystemPrompt(language, vocabulary);
+  // 利用者のスキル（用途「手順の抽出」）を末尾に足す。無ければプロンプトは変わらない
+  const systemPrompt = buildProvIngesterSystemPrompt(language, vocabulary) + loadSkillSectionFor(root, language, "procedure");
 
   // AI との会話は上の対象の確認で断っているので、ここには来ない（型の上でも外す）
   if (full.kind === "conversation") {

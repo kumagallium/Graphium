@@ -8,6 +8,8 @@ export {
   buildSkillPromptSection,
   buildSystemSkillDocument,
   pickActiveSkills,
+  pickSkillsFor,
+  summarizeSkillPurposes,
 } from "./skill-service";
 export { SYSTEM_SKILLS, getSystemSkillById } from "./system-skills";
 export type { SystemSkillId, SystemSkillDefinition } from "./system-skills";
