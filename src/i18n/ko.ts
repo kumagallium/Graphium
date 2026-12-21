@@ -535,7 +535,7 @@ export const ko: Record<string, string> = {
   "aiError.callTimeout": "AI가 5분 동안 답하지 않았고, 다시 보내도 답이 없었습니다. 연결한 서비스가 혼잡하거나 멈춘 것 같습니다. 잠시 후 다시 시도하거나 설정 → AI에서 다른 모델을 골라 주세요.",
   "aiError.outputTruncated": "모델의 응답이 한도에서 잘렸습니다. 추론하는 도중에 한도를 다 쓴 것으로 보입니다. 이 컴퓨터에서 실행하는 모델(LM Studio 등)이라면 컨텍스트 길이를 늘리거나 추론(thinking)을 끄고, 그렇지 않다면 다른 모델을 써 보세요.",
   "aiError.embeddingFailedTitle": "임베딩을 생성하지 못하고 있습니다",
-  "aiError.embeddingFailedHint": "해결될 때까지 인용 검색과 중복 판정은 단순 텍스트 일치로 대신합니다. 설정 → AI의 '임베딩 모델'을 확인해 주세요. '임베딩 테스트' 버튼으로 연결을 확인할 수 있습니다.",
+  "aiError.embeddingFailedHint": "해결될 때까지 검색은 단순 텍스트 일치로 대신합니다. 설정 → AI의 '임베딩 모델'을 확인해 주세요.",
 
   // ── AI チャット ──
   "aiChat.title": "AI 채팅",
@@ -3743,6 +3743,7 @@ export const ko: Record<string, string> = {
   "prov.exportPlanHint": "이 계획과 공정 노트들의 내력을 W3C PROV와 P-Plan 형식으로 함께 저장합니다.",
   "prov.exportPlanFailed": "계획의 내력을 내보내지 못했습니다. 다시 시도해 주세요.",
   "menu.exportHeading": "내보내기",
+  "menu.shareHeading": "공유",
   "prov.exportDisabled": "내보낼 내력 데이터가 없습니다",
 
   // ── Team-shared storage Share / Unshare (Phase 2a) ──

@@ -51,7 +51,7 @@ Reading every window costs AI calls roughly in proportion to the source's length
 
 ## Adding a note to knowledge
 
-The main entry point is the **Add to Knowledge** chip in the note editor header (it also appears in the side peek and in the note's header menu). Click it and the AI reads the note, extracts claims from it, and — separately — routes the note's own text into one or more topics.
+The main entry point is **Add to Knowledge** in the note's `⋯` menu at the top right (the side peek has it as a chip in its header). Choose it and the AI reads the note, extracts claims from it, and — separately — routes the note's own text into one or more topics. Once the note is in, the header shows an **In Knowledge** chip — click it to open the page.
 
 Whenever a topic is created or revised this way and unchecked statements remain, the toast adds a dedicated line — press **Open source check** there to open the **Upkeep** screen, where **Tidy up for me** or **Check against sources yourself** can check them (this line doesn't appear if you've turned on automatic source-checking in Settings, since a check already runs on its own then).
 

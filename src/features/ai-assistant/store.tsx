@@ -3,6 +3,21 @@
 
 import { ReactNode, createContext, useCallback, useContext, useState } from "react";
 import type { ChatMessage, ScopeChat } from "../../lib/document-types";
+import { aiErrorCodeOf } from "../../lib/ai-error-codes";
+
+/** 失敗の元のエラーコードと生のメッセージ（利用者には「くわしく」の中にだけ出す） */
+export type AiErrorInfo = { code?: string; raw?: string };
+
+/**
+ * 失敗から表示用の情報を取り出す（既知のコードと、元のメッセージ）。
+ * ノート以外のチャット（素材・共有ノート）が setError に添える。添えないと種類分けが
+ * 言い換え済みの文の文字列判定になり、認証切れでも「もう一度送る」が出てしまう。
+ */
+export function aiErrorInfoOf(err: unknown): AiErrorInfo {
+  const code = aiErrorCodeOf(err);
+  const raw = err instanceof Error ? err.message : String(err);
+  return { ...(code ? { code } : {}), raw };
+}
 
 export type AiAssistantState = {
   /** 引用元ブロックIDリスト */
@@ -13,6 +28,8 @@ export type AiAssistantState = {
   loading: boolean;
   /** エラーメッセージ */
   error: string | null;
+  /** 失敗の中身（種類の判定と「くわしく」用）。error と一緒に入り、一緒に消える */
+  errorInfo: AiErrorInfo | null;
   /** チャット履歴 */
   messages: ChatMessage[];
   /** アクティブなチャット ID */
@@ -33,7 +50,7 @@ export type AiAssistantActions = {
   /** ローディング状態を設定 */
   setLoading: (loading: boolean) => void;
   /** エラーを設定 */
-  setError: (error: string | null) => void;
+  setError: (error: string | null, info?: AiErrorInfo) => void;
   /**
    * メッセージを追加。chatId を渡すと activeChatId が未発行のときだけその id を
    * 採用する（チャット実行のアプリレベル管理が、送信前に応答の書き戻し先 id を
@@ -79,6 +96,7 @@ export type AiAssistantActions = {
       forkedFrom: ScopeChat["forkedFrom"] | null;
       running: boolean;
       error?: string;
+      errorInfo?: AiErrorInfo;
     },
   ) => void;
   /**
@@ -96,7 +114,11 @@ export type AiAssistantActions = {
     opts?: { keepLoading?: boolean },
   ) => void;
   /** チャット run の失敗を反映する。対象チャット表示中のみエラー文言を出す */
-  applyChatRunError: (chatId: string, error: string, opts?: { keepLoading?: boolean }) => void;
+  applyChatRunError: (
+    chatId: string,
+    error: string,
+    opts?: { keepLoading?: boolean; info?: AiErrorInfo },
+  ) => void;
 };
 
 export type AiAssistantStore = AiAssistantState & AiAssistantActions & {
@@ -111,6 +133,7 @@ const INITIAL_STATE: AiAssistantState = {
   quotedMarkdown: "",
   loading: false,
   error: null,
+  errorInfo: null,
   messages: [],
   activeChatId: null,
   chats: [],
@@ -196,6 +219,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
         quotedMarkdown: params.quotedMarkdown,
         loading: false,
         error: null,
+        errorInfo: null,
         messages: [],
         activeChatId: null,
         sessionId: null,
@@ -210,8 +234,8 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
     setState((prev) => ({ ...prev, loading }));
   }, []);
 
-  const setError = useCallback((error: string | null) => {
-    setState((prev) => ({ ...prev, error, loading: false }));
+  const setError = useCallback((error: string | null, info?: AiErrorInfo) => {
+    setState((prev) => ({ ...prev, error, errorInfo: error ? (info ?? null) : null, loading: false }));
   }, []);
 
   const addMessage = useCallback((message: ChatMessage, chatId?: string) => {
@@ -246,6 +270,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
         sessionId: null,
         forkedFrom: { chatId: current.id, messageIndex: index },
         error: null,
+        errorInfo: null,
       };
     });
   }, []);
@@ -265,6 +290,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
         sourceBlockIds: chat.scopeType === "page" ? [] : [chat.scopeBlockId],
         quotedMarkdown: "",
         error: null,
+        errorInfo: null,
         sessionId: chat.generatedBy?.sessionId ?? null,
         forkedFrom: chat.forkedFrom ?? null,
       };
@@ -289,6 +315,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
       sessionId: null,
       forkedFrom: null,
       error: null,
+      errorInfo: null,
     }));
   }, []);
 
@@ -303,6 +330,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
       sourceBlockIds: [],
       quotedMarkdown: "",
       error: null,
+      errorInfo: null,
     }));
   }, []);
 
@@ -316,6 +344,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
         forkedFrom: ScopeChat["forkedFrom"] | null;
         running: boolean;
         error?: string;
+        errorInfo?: AiErrorInfo;
       },
     ) => {
       setState((prev) => ({
@@ -335,6 +364,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
         forkedFrom: opts.forkedFrom ?? null,
         loading: opts.running,
         error: opts.error ?? null,
+        errorInfo: opts.error != null ? (opts.errorInfo ?? null) : null,
       }));
     },
     [],
@@ -352,6 +382,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
             sessionId,
             loading: false,
             error: null,
+            errorInfo: null,
           };
         }
         // 応答待ち中に別チャットへ切り替えた場合: 応答は元チャット（chats 内）にのみ
@@ -364,12 +395,12 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
   );
 
   const applyChatRunError = useCallback(
-    (chatId: string, error: string, opts?: { keepLoading?: boolean }) => {
+    (chatId: string, error: string, opts?: { keepLoading?: boolean; info?: AiErrorInfo }) => {
       setState((prev) => {
         if (prev.activeChatId !== chatId) {
           return { ...prev, loading: opts?.keepLoading ? prev.loading : false };
         }
-        return { ...prev, loading: false, error };
+        return { ...prev, loading: false, error, errorInfo: opts?.info ?? null };
       });
     },
     [],

@@ -174,7 +174,7 @@ describe("Word として読める（mammoth）", () => {
     ]);
     const h = await html(buf);
     expect(h).toContain("<table>");
-    expect(h).toMatch(/<td[^>]*colspan="2"[^>]*>[\s\S]*H2/);
+    expect(h).toMatch(/<th[^>]*colspan="2"[^>]*>[\s\S]*H2/);
     expect(h).toMatch(/<td[^>]*rowspan="2"[^>]*>[\s\S]*A/);
     for (const t of ["H1", "B", "C", "D", "E", "短い"]) expect(h).toContain(t);
   });
@@ -278,6 +278,34 @@ describe("体裁", () => {
     // 量の見出しと 500 g。350 g は利用者が選んだ中央のまま
     expect(xml.match(/<w:jc w:val="right"\/>/g)?.length).toBe(2);
     expect(xml.match(/<w:jc w:val="center"\/>/g)?.length).toBe(1);
+  });
+
+  it("見出し行は次のページにも繰り返す。下の行まで結合した見出しは繰り返さない", async () => {
+    const cell = (s: string, props = {}) => ({ type: "tableCell", props, content: [text(s)] });
+    const table = (rows: unknown[]) => ({
+      type: "table", props: {}, children: [], content: { type: "tableContent", rows },
+    });
+    const plain = await build([
+      table([{ cells: [cell("材料"), cell("量")] }, { cells: [cell("粉"), cell("500 g")] }]),
+    ]);
+    expect(plain.xml.match(/<w:tblHeader\/>/g)?.length).toBe(1);
+    expect(plain.xml.indexOf("<w:tblHeader/>")).toBeLessThan(plain.xml.indexOf("材料"));
+    const merged = await build([
+      table([{ cells: [cell("材料", { rowspan: 2 }), cell("量")] }, { cells: [cell("500 g")] }]),
+    ]);
+    expect(merged.xml).not.toContain("<w:tblHeader");
+  });
+
+  it("「°」だけ欧文の書体にし、改行や空の行は変えない", async () => {
+    const { xml } = await build([{ type: "paragraph", props: {}, content: [text("850 °C\n\n45°")], children: [] }]);
+    const body = xml.slice(xml.indexOf("850"));
+    expect(xml.match(/w:ascii="Arial"[^>]*\/>(?:(?!<w:t[ >]).)*<w:t[^>]*>°<\/w:t>/g)?.length).toBe(2);
+    expect(body).toMatch(/>C<\/w:t>/);
+    expect(body.match(/<w:br\/>/g)?.length).toBe(2);
+    const code = await build([{ type: "codeBlock", props: {}, content: [text("90°")], children: [] }]);
+    expect(code.xml).toContain("90°");
+    const titled = await build([], { title: "850 °C の焼成" });
+    expect(titled.xml).toMatch(/w:ascii="Arial"[^>]*\/>(?:(?!<w:t[ >]).)*<w:t[^>]*>°<\/w:t>/);
   });
 });
 

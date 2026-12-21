@@ -258,7 +258,7 @@ Use the note chat panel while you are writing and want the AI to see (or write i
 
 `⌘K` is another way in: press it from anywhere, including with a note open, and choose **Ask AI: "..."** (or `⌘Enter`) to start one of these note-independent conversations without leaving where you are. See [The Composer](#the-composer-k) below.
 
-## When the AI can't answer {#when-the-ai-cant-answer}
+## When the AI can't answer <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" /> {#when-the-ai-cant-answer}
 
 If a chat fails, Graphium does not stop at the error. A short line above the input says why: **Couldn't reach the AI**, **The AI usage limit was reached**, **The AI rejected the credentials**, or **No AI is set up yet**.
 
@@ -270,6 +270,8 @@ Under it sits one button:
 
 - **Open AI settings** when no AI is set up or the credentials were rejected. It takes you to the AI tab.
 - **Send again** for everything else. It sends the same question once more. Your message is not repeated in the conversation.
+
+A chat beside a note fails the same way, except that it shows no list of records.
 
 ## Asking how to use Graphium <Badge type="tip" text="Added in v0.158.0 (2026-11-24)" /> {#asking-how-to-use-graphium}
 

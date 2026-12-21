@@ -530,7 +530,7 @@ export const en: Record<string, string> = {
   "aiError.callTimeout": "The AI did not answer within 5 minutes, and a second try did not answer either. The provider seems busy or stuck. Try again later, or choose a different model in Settings → AI.",
   "aiError.outputTruncated": "The model's reply was cut off at its limit, probably while it was still thinking. For a model on this computer (LM Studio and the like), raise the context length or turn thinking off; otherwise try another model.",
   "aiError.embeddingFailedTitle": "Embedding generation is failing",
-  "aiError.embeddingFailedHint": "Citation search and duplicate detection fall back to plain text matching until this is fixed. Check the Embedding model in Settings → AI — the Test embedding button verifies the connection.",
+  "aiError.embeddingFailedHint": "Until this is fixed, search matches plain text. Check the Embedding model in Settings → AI.",
 
   // ── AI チャット ──
   "aiChat.title": "AI Chat",
@@ -3894,6 +3894,7 @@ export const en: Record<string, string> = {
   "prov.exportPlanHint": "Saves the provenance of this plan and its operation notes together as W3C PROV and P-Plan.",
   "prov.exportPlanFailed": "Could not export the plan provenance. Please try again.",
   "menu.exportHeading": "Export",
+  "menu.shareHeading": "Share",
   "prov.exportDisabled": "No provenance data to export",
 
   // ── Team-shared storage Share / Unshare (Phase 2a) ──
