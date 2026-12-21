@@ -48,6 +48,11 @@ describe("cloneEditorContent", () => {
     expect(clone.textContent).toContain("本文");
   });
 
+  it("声で書くの目印（チャットに送りました）を落とす", () => {
+    const editor = makeEditor(`<div class="bn-block-group"><div class="gm-voice-ask-mark">チャットに送りました</div><p>本文</p></div>`);
+    expect(cloneEditorContent(editor).textContent?.trim()).toBe("本文");
+  });
+
   it("draggable な画像ブロックの本体は残す（ProseMirror が中身の無いブロックに付ける）", () => {
     const editor = makeEditor(`
       <div class="bn-block-content" data-content-type="image" draggable="true">
