@@ -26,6 +26,7 @@ import { mcpAppBlock } from "./mcp-app";
 import { diagramBlock } from "./diagram";
 import { htmlPreviewBlock } from "./html-preview";
 import { pythonBlock } from "./python";
+import { inkBlock } from "./ink";
 import { normalizeCodeLanguage } from "../lib/code-language";
 
 // この配列に載せるのは「BlockNote が知らないブロック型」だけ。
@@ -52,6 +53,7 @@ export const customBlockEntries: CustomBlockEntry[] = [
   diagramBlock,
   htmlPreviewBlock,
   pythonBlock,
+  inkBlock,
 ];
 
 export const CUSTOM_BLOCK_TYPES: ReadonlySet<string> = new Set(

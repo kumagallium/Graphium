@@ -75,6 +75,7 @@ import {
 } from "../../blocks/remote-content";
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
 import { getCommonSlashMenuItems, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { InkHost } from "../ink/InkHost";
 import {
   DEFAULT_MEDIA_SLASH_KEYS,
   MediaPickerModal,
@@ -3246,6 +3247,9 @@ function SidePeekInner({
           onDismiss={() => setPastedUrl(null)}
         />
       )}
+
+      {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。画面全体に出る */}
+      <InkHost editor={sidePeekEditor} upload={uploadFile} />
 
       {/* スラッシュメニューのピッカーモーダル。
           SidePeek overlay (z-index:100) より前面に出すため、
