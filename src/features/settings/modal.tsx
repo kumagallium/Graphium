@@ -23,6 +23,7 @@ import { ChevronLeft,
   Download,
   Smartphone,
   Scissors,
+  Cpu,
   Share2,
 } from "lucide-react";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
@@ -174,6 +175,7 @@ import {
 import { getMobileAppUrl } from "../mobile-capture/inbox/app-url";
 import { MobileConnectQrCard } from "../mobile-capture/inbox/MobileConnectQrCard";
 import { WebClipSettings } from "../web-clip/WebClipSettings";
+import { InstrumentSettings } from "../instrument-runs/InstrumentSettings";
 
 /**
  * 設定モーダルの寸法。タブに依らず固定（中身で決めるとタブごとに動く）。
@@ -2822,6 +2824,16 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 details={<p>{t("webClip.settings.help")}</p>}
               >
                 <WebClipSettings />
+              </SettingSection>
+
+              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
+              <SettingSection
+                icon={Cpu}
+                title={t("instrument.settings.title")}
+                summary={t("instrument.settings.summary")}
+                details={<p>{t("instrument.settings.help")}</p>}
+              >
+                <InstrumentSettings />
               </SettingSection>
             </SettingsGroup>
 

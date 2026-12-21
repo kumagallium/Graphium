@@ -5928,6 +5928,60 @@ tab. See §6.1 for the pairing token. For the Chrome Web Store,
 live in `extensions/chrome/store/`, and the extension's privacy policy is
 `public/web-clip-privacy.html`.
 
+**Instruments and robots.** A furnace's or a robot's control software can
+send each run's result to the local sidecar at
+`POST http://127.0.0.1:<port>/api/instrument/runs` (JSON: `series`,
+optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
+`aborted`, `startedAt` /
+`endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
+an `idempotencyKey`). Each instrument is registered by name in Settings →
+Storage → Receive from instruments and robots and gets its own token (§6.1).
+The sidecar only drops the run into
+`<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
+series, title, status, times), `<run id>.body.json` (parameters and note)
+and `<run id>.csv` (the result table); the same `idempotencyKey` from the same
+instrument lands on the same files, so a retry never makes a second run, and a
+run still waiting is replaced by what was sent last (answered `updated`). An
+instrument can therefore send a run as `running` when it starts and send it
+again with the same key and the result when it ends. Only waiting runs are
+replaced: a run already imported is no longer in the inbox, so nothing in a
+note changes, and a result sent again after its import is dropped at the next
+import rather than applied. A replacement is written in full before it takes
+the earlier run's place, so a failed write leaves the earlier run as it was.
+When the app removes a run after importing or dismissing it, it names the
+version it read (`DELETE /api/instrument/inbox/:id?rev=`); a run replaced since
+then is kept (409) and shows up again. An import re-reads each run first and
+skips any that went back to `running` or moved to another series meanwhile. The key must be unique per run for each instrument. The app polls
+`GET /api/instrument/inbox` (every 10 seconds, every 60 when the inbox is empty,
+and on focus), which returns the summaries only, and shows the runs on the
+import screen, grouped by instrument and series. A run's parameters, note and
+table are read with `GET /api/instrument/inbox/:id` only when it is imported.
+`src/features/instrument-runs/` turns a group into a note only when the user
+presses Import: the first import creates one note per series in an
+"Instrument runs/<instrument name>" folder (a runs table with one row per run and one column per
+parameter, then one section per run with its result table and the CSV kept as a
+material), and later imports append rows, new parameter columns and run
+sections to the same note. Runs that are still `queued` or `running` are shown
+but not imported; they stay in the inbox until the instrument sends their
+result. Which note belongs to which series, and which runs
+were already taken in, live in `appdata/instrument-series.json`, so a run
+sent again after its import is removed without a second copy. The series
+note is not written while it is open in the editor (the import waits with a
+notice), because autosave would overwrite it. Cells that a spreadsheet would
+read as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage
+return, unless the whole cell is a number such as `-1.5` or `3e-4`) are
+prefixed with `'`, in the note's tables and in the CSV kept as a material (the
+CSV is not rewritten: the `'` is inserted at the start of those cells only, so
+comment lines, quoted line breaks and spacing stay as sent). The runs table
+takes at most 100 parameter columns (further parameters go to that run's note
+cell as `name=value`). A result becomes a table only up to 500 rows, 100
+columns and 5,000 cells, and one import puts at most 50,000 result cells into
+the note; anything beyond is kept only as the CSV material, so a note cannot
+grow too large to open. The edit is recorded as `instrument_run_adopt` with the instrument as
+the agent ([DATA_MODEL.md §2.4](./DATA_MODEL.md#24-document-provenance-edit-log)).
+The route exists only where the Node server runs (desktop app, self-hosting),
+not on Vercel.
+
 ### 4.3 Self-hosted (Docker)
 
 - Entry: `docker-compose.yml` (or `docker-compose.standalone.yml` for the
@@ -7201,7 +7255,8 @@ pid and, for a `?challenge=`, the proof described under the per-launch
 secret), and the extension's endpoints
 (`POST /api/clip`, `GET /api/clip/ping`, `POST /api/clip/pair`,
 `POST /api/clip/pair/:id`), which are guarded by `X-Graphium-Clip-Token` and the
-`Origin` rule below. With no token set (desktop sidecar, dev) nothing is
+`Origin` rule below, and the instruments' endpoints (`POST /api/instrument/runs`,
+`GET /api/instrument/ping`), which are guarded by `X-Graphium-Instrument-Token`. With no token set (desktop sidecar, dev) nothing is
 checked. The browser frontend adds the header to every request whose target is
 the API (`installApiAuthFetch`, `src/lib/api-auth-fetch.ts`) and never to another
 origin. At start-up the server warns loudly when it listens beyond loopback
@@ -7350,6 +7405,34 @@ DNS rebinding. The app-facing endpoints (`GET /api/clip/inbox`,
 `X-Graphium-Token` when `GRAPHIUM_AUTH_TOKEN` is set. Bodies are capped at
 1 MB, text at 50,000 characters, URLs at 2,048 characters and http(s) only,
 and at most 1,000 clips wait in the inbox.
+
+**Instrument tokens.** `POST /api/instrument/runs` is the second route meant
+to be called from outside the app, by instrument control software. Each
+registered instrument has its own token `<deviceId>.<secret>` (256-bit secret),
+sent as `X-Graphium-Instrument-Token`. The sidecar keeps only the SHA-256 of the
+secret in `<DATA_DIR>/instrument/devices.json` (mode 0600) and compares in
+constant time, so the token is shown once, at registration, and cannot be shown
+again; a lost token means deleting the instrument and registering it again.
+Deleting an instrument also deletes its waiting runs. The run's id is derived
+from the instrument id and its `idempotencyKey`, so one instrument cannot
+overwrite another instrument's runs. The header is absent from the CORS
+`allowHeaders` list and a run must be `application/json`, so a web page cannot
+send one (its preflight fails), and a page's `Origin` is refused by
+`isAllowedWriteOrigin` anyway. The token only tells instruments apart; it is not
+a boundary against other programs on the same computer, which can call the
+app-facing endpoints (`GET` / `POST /api/instrument/devices`,
+`DELETE /api/instrument/devices/:id`, `GET /api/instrument/inbox`,
+`GET` / `DELETE /api/instrument/inbox/:id`) without `Origin`, as they can every other
+route; those follow the storage API's rule, `X-Graphium-Token` when
+`GRAPHIUM_AUTH_TOKEN` is set. Bodies are capped at 1 MB, the result table at
+500,000 characters, the note at 10,000, parameters at 50 flat scalar values
+(names such as `__proto__` are refused), at most 50 instruments, and waiting
+runs at 1,000 and 50 MB per instrument and 5,000 and 200 MB in all (`507`
+beyond that; runs do not expire). The limits are counted from file names and
+sizes, without reading the runs, so a full inbox does not slow the sidecar
+down. The sidecar listens on loopback only, so an instrument on another
+machine cannot send; opening it to a LAN would need a separate listener and is
+not provided.
 
 **Saved keys stay with their server.** `GET /api/models` never returns a key,
 and the server will not send a saved key somewhere new. `POST

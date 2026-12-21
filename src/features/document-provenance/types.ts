@@ -152,7 +152,17 @@ export type EditActivityType =
    *  使ったモデルの表示名。分からなければ「AI」）。下書きは確定するまでノートに入らないので、この種類の版が
    *  あること自体が人の承認を表す。used に `chat:<チャットの id>` が入る（分かるとき）。
    *  旧版のアプリは未知の種類をラベル無変換で表示するだけなので互換性は壊れない（上の注記のとおり）。 */
-  | "ai_draft_adopt";
+  | "ai_draft_adopt"
+  /** 装置・ロボット（の制御ソフト）が書き込み API で送った実行の結果を、利用者が受け取り待ちから取り込んだ。
+   *  結果を出したのは装置なので instrument agent に紐づく（agentLabel は登録した装置名）。
+   *  取り込みは利用者が押したときだけ起きるので、この種類の版があること自体が人の承認を表す（ai_revision_adopt と同じ形）。
+   *  used に `instrument-run:<受け取りの id>` が入る。装置の測定値は作り直せないので、hasHumanEditHistory には数える。
+   *  設計: docs/internal/instrument-write-design-2026-12.md */
+  | "instrument_run_adopt";
+
+/** 書き手の種類。instrument は装置・ロボットの制御ソフト（prov:SoftwareAgent）。
+ *  旧版のアプリは未知の種類を人でも AI でもないものとして表示するだけで、読み込みは壊れない */
+export type EditAgentType = "human" | "ai" | "instrument";
 
 /** prov:Activity — 編集操作 */
 export type EditActivity = {
@@ -202,7 +212,7 @@ export type AuthorIdentity = {
 /** prov:Agent — 編集者 */
 export type EditAgent = {
   id: string;
-  type: "human" | "ai";
+  type: EditAgentType;
   label: string;
   /** Google アカウントのメールアドレス（人間エージェントの識別用） */
   email?: string;

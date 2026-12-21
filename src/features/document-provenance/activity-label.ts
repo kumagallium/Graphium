@@ -29,6 +29,7 @@ export function activityTypeLabelKey(type: string): string | null {
     case "source_date_set": return "history.type.sourceDateSet";
     case "ai_revision_adopt": return "history.type.aiRevisionAdopt";
     case "ai_draft_adopt": return "history.type.aiDraftAdopt";
+    case "instrument_run_adopt": return "history.type.instrumentRunAdopt";
     default: return null;
   }
 }
