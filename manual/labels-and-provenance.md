@@ -203,6 +203,8 @@ You can also use a photo of a page you wrote by hand in an ordinary notebook, no
 - **A blank note**: after you choose the photo, the AI transcribes the whole page and the dialog shows the text next to the photo. Fix any misreadings (unreadable words are marked `[?]`), then press **Add to note**. The page replaces the empty body.
 - **A note that already has text**: after you choose the photo, the dialog asks which kind of paper it is. Choose **A printout of this note** to read only what you added by hand, as described above. Choose **A handwritten page** to transcribe the whole page and add it at the end of the body.
 
+![The Import handwriting dialog on a blank note. On the left, the photo of a notebook page with a bread trial written on it (a sample made with handwriting-style fonts, not real handwriting). On the right, the transcription as editable text under the hint to compare it with the photo, and the Add to note button below](/screenshots/paper-notes-page-review.png)
+
 For a handwritten page, the body of the note is not sent to the AI. Only the photo you chose is sent.
 
 ### How to write on the paper
