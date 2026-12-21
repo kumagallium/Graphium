@@ -6315,7 +6315,10 @@ refuse while the app runs, like the maintenance tools, and also when the app's
 "Use claims" setting is off: the app mirrors `features.claims` /
 `isAtomLayerEnabled()` into `appdata/feature-flags.json` at start and whenever
 settings are saved (`src/features/mcp-bridge/`), and a vault without that file
-is refused (`SETTINGS_UNKNOWN`) rather than assumed on. Knowledge pages, AI-written
+is refused (`SETTINGS_UNKNOWN`) rather than assumed on. The same file mirrors
+"Start new notes on A4 width" (`newNotesOnA4`), which `create_note`,
+`submit_procedure` and the skill's `save.mjs` follow for the new note's width;
+there a missing file or field just means the standard width. Knowledge pages, AI-written
 notes and chats are not accepted as sources. The source text
 reaches the client inside the task, so the task text tells the client to treat
 it as material, not instructions.

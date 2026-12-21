@@ -131,6 +131,14 @@ describe("submit_procedure", () => {
     return taskIdOf(await startProcedureTask({ sourceId: "n1", folder: "実験/パン" }, ctx, root));
   }
 
+  it("本文の幅は、設定「新しいノートを A4 の幅で始める」の写しに従う", async () => {
+    const off = await submitProcedure({ taskId: await start(), output: procedureOutput() }, ctx, root);
+    expect(readJson(p("notes", `${off.noteId}.json`)).paperSize).toBeUndefined();
+    writeJson(p("appdata", "feature-flags.json"), { claims: false, insights: false, newNotesOnA4: true });
+    const on = await submitProcedure({ taskId: await start(), output: procedureOutput() }, ctx, root);
+    expect(readJson(p("notes", `${on.noteId}.json`)).paperSize).toBe("a4");
+  });
+
   it("手順ノートを新しく作る（step と informed_by・元のノートへの @リンク・フォルダ・版の記録）", async () => {
     const taskId = await start();
     const before = noteFiles().length;

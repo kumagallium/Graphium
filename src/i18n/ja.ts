@@ -484,7 +484,7 @@ export const ja: Record<string, string> = {
   "settings.zoom.select": "画面の倍率",
   "settings.noteWidth.title": "ノートの幅",
   "settings.newNotesOnA4": "新しいノートを A4 の幅で始める",
-  "settings.newNotesOnA4.help": "自分で始めるノート（白紙・テンプレート・取り込み）に効きます。ほかのノートから作ったノートは元のノートに、共有から取り込んだノートは共有した人の設定に従います。",
+  "settings.newNotesOnA4.help": "自分で始めるノート（白紙・テンプレート・取り込み）と、外の AI が MCP で作るノートに効きます。ほかのノートから作ったノートは元のノートに、共有から取り込んだノートは共有した人の設定に従います。",
   "settings.bulkWidth.toA4": "これまでのノートも A4 にする",
   "settings.bulkWidth.toStandard": "A4 のノートをすべて標準に戻す",
   "settings.bulkWidth.help": "ノートの幅だけを書き換えます。更新日時と履歴は変わりません。",
