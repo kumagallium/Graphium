@@ -12,8 +12,10 @@ export const FEEDBACK_FORM_URL =
 export const FEEDBACK_ENTRY_VERSION = "entry.1193188919";
 export const FEEDBACK_ENTRY_OS = "entry.1474525107";
 
-/** OS の大まかな種類と、デスクトップ版かブラウザ版か。機種名や細かい版は入れない */
-export function feedbackOsLabel(platform: string, desktop: boolean): string {
+/** OS の大まかな種類と、デスクトップ版・iPad 版・ブラウザ版のどれか。機種名や細かい版は入れない */
+export function feedbackOsLabel(platform: string, desktop: boolean, ipadApp = false): string {
+  // iPad のアプリは isTauri() が true で、platform も "MacIntel" を返すことがある
+  if (ipadApp) return "iPadOS (app)";
   let os = "Other";
   if (/Mac|iPhone|iPad/i.test(platform)) os = /iPhone|iPad/i.test(platform) ? "iOS" : "macOS";
   else if (/Win/i.test(platform)) os = "Windows";
@@ -33,12 +35,13 @@ export function buildFeedbackUrl(version: string, os: string): string {
 
 /** 押したときだけ呼ぶ。版を読み、ブラウザでフォームを開く */
 export async function openFeedbackForm(): Promise<void> {
-  const [{ getAppVersion }, { isTauri }, { openExternalUrl }] = await Promise.all([
+  const [{ getAppVersion }, { isTauri }, { openExternalUrl }, { getInProcessBackend }] = await Promise.all([
     import("../../lib/updater"),
     import("../../lib/platform"),
     import("../../lib/external-link"),
+    import("../../lib/in-process-backend"),
   ]);
   const version = await getAppVersion().catch(() => "");
   const platform = typeof navigator !== "undefined" ? navigator.platform || navigator.userAgent : "";
-  await openExternalUrl(buildFeedbackUrl(version, feedbackOsLabel(platform, isTauri())));
+  await openExternalUrl(buildFeedbackUrl(version, feedbackOsLabel(platform, isTauri(), getInProcessBackend() !== null)));
 }

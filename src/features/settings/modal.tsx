@@ -2816,6 +2816,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <MobileConnectQrCard url={mobileAppUrl} />
               </SettingSection>
 
+              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
+                  iPad 版には外から届く口が無いので出さない */}
+              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
+              <>
               {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
               <SettingSection
                 icon={Scissors}
@@ -2835,6 +2839,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               >
                 <InstrumentSettings />
               </SettingSection>
+              </>
+              )}
             </SettingsGroup>
 
             {/* ── 詳しい設定 ──
@@ -4904,7 +4910,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
             {/* ── 外の AI からノートを使う ──
              *  上の「外部ツールとの接続」とは向きが逆（Graphium がサーバーになり、外のアシスタントが
-             *  ノートを見に来る）。混ぜると取り違えるので別の束にする。登録の流れは AssistantConnect が持つ */}
+             *  ノートを見に来る）。混ぜると取り違えるので別の束にする。登録の流れは AssistantConnect が持つ。
+             *  iPad 版はサーバーになれない（外のアプリから呼ばれる口が無い）ので出さない */}
+            {!__GRAPHIUM_IN_PROCESS_CORE__ && (
             <SettingsGroup
               storageKey="ai-assistant-connect"
               title={t("settings.group.assistantConnect.title")}
@@ -4912,6 +4920,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             >
               <AssistantConnect />
             </SettingsGroup>
+            )}
 
               </>
             )}

@@ -6746,6 +6746,13 @@ instead, such as "iCloud Drive › Graphium" or "On My iPad › Lab"
 English are turned into the user's language by
 `src/lib/storage/ipad-folder-error.ts`; a reason it does not know is shown as is.
 
+**Wording.** The dictionaries are written for a computer. An iPad build rewrites
+them once at load time (`src/i18n/ipad.ts`): fixed rules turn "this computer"
+into "this iPad" and "click" into "tap", and a short table replaces the texts
+that would be untrue on an iPad, such as what permanent deletion does. The
+desktop and web wording is not touched. Settings that need a program outside the
+app to call Graphium (Web clip, using notes from another AI app) are not shown.
+
 **Updates.** The App Store delivers updates, so an iPad build has no updater
 (`hasDesktopUpdater()` in `src/lib/updater.ts`). The settings say that updates
 come from the App Store, and the banner for a note written by a newer version
