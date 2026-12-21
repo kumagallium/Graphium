@@ -82,11 +82,14 @@ Graphium は `⌘⇧N`（Windows/Linux は `Ctrl+Shift+N`）を「新規ノー�
 
 <Badge type="tip" text="v0.101.5 (2026-10-28) で追加" /> 横のパネルのヘッダーの右端にも `⋯` メニューがあります。全画面と同じように使える項目が並びます。
 
-- **Markdown（.md）** と **リンクをコピー**
+- **Markdown（.md）** と **Word（.docx）**
+- まだナレッジに追加していないノートでは、**ナレッジに追加**。
 - 通常のノート（アーカイブ・ゴミ箱に入っていないもの）では、**アーカイブ** と **ゴミ箱へ移動**。アーカイブとゴミ箱は、ピークでノートを保存して閉じてから行います。
-- 横に開いた[ナレッジ](/ja/knowledge-layer)のページでは、**Markdown（.md）** と **リンクをコピー** が使えます。
+- 横に開いた[ナレッジ](/ja/knowledge-layer)のページでは、**Markdown（.md）** と **Word（.docx）** が使えます。
 
-![ノートの横のパネルの ⋯ メニュー（Markdown（.md）・リンクをコピー・アーカイブ・ゴミ箱へ移動）](/screenshots/side-peek-menu.png)
+リンクのコピーは、`⋯` の左にあるリンクのアイコンを押します。全画面と同じです。
+
+![ノートの横のパネルの ⋯ メニュー（Markdown（.md）・Word（.docx）・ナレッジに追加・アーカイブ・ゴミ箱へ移動）。⋯ の左にリンクのアイコン](/screenshots/side-peek-menu.png)
 
 ### 別ウィンドウで開く <Badge type="tip" text="v0.130.0 (2026-11-13) で追加" /> {#open-in-a-separate-window}
 

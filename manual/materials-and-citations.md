@@ -483,7 +483,7 @@ The mention is a plain link — no AI runs until you actually ask something.
 
 ### Pasting a copied link <Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> {#pasting-a-copied-link}
 
-You can also start from the thing you want to link. Press the link icon at the top right of a note in the full view, or open the `⋯` menu and choose **Copy link** — on a note or a [Knowledge](/knowledge-layer) page (in the full view or the side peek), or on a material (PDF, Word, data file, or image; in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
+You can also start from the thing you want to link. On a note or a [Knowledge](/knowledge-layer) page, press the link icon to the left of `⋯` at the top right (in the full view or the side peek). On a material (PDF, Word, data file, or image), open the `⋯` menu and choose **Copy link** (in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
 
 ![Copy link in the ⋯ menu of a material's side peek](/screenshots/material-copy-link.png)
 
