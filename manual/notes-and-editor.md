@@ -210,6 +210,7 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 | **Bookmark** | "Display URL as a card" |
 | **Data** | "Insert a .csv / .txt / .dat as a table" |
 | **Memo** | "Insert from saved memos" |
+| **Handwriting** | "Open a space in the note to write with a pen or finger" — see [Writing by hand](#handwriting) |
 
 ### Notes
 
@@ -762,6 +763,44 @@ Annotations belong to the image block in this note. Pasting the same image into 
 <Badge type="tip" text="Added in v0.218.0 (2026-12-11)" /> The note list search also looks at the text of annotations, including the text annotations on charts. A row found only through an annotation shows a small "annotation" badge.
 
 Charts take annotations too, with the same toolbar; on a chart they stay with the data and are included in exports. See [Charts](#the-time-series-table-and-charts).
+
+### Writing by hand {#handwriting}
+
+Open a handwriting space inside the note and write with a pen, a finger or the mouse. Press **Done** and the space becomes an image, which also goes into your materials.
+
+![A handwriting space open in the note, below the line "Crumb is open near the crust." The toolbar on top has Pen, Eraser, three colors, two thicknesses, Undo, Redo, a shrink-the-paper button, an expand button and Done. The paper below has a drawing of a bread cross-section, an oval with small circles for air pockets, and a red arrow pointing to two wavy lines that stand in for text.](/screenshots/handwriting-space.png)
+
+**Opening it**
+
+- **Handwriting** in the slash menu ("Open a space in the note to write with a pen or finger"). It goes right below the line with the cursor.
+- The pen button at the top of the note (**Handwriting (open a space to write in the note)**). It goes below the line with the cursor, or at the end if you have not put the cursor in the note.
+
+**Tools in the space**
+
+- **Pen** and **Eraser (removes the strokes you touch)**.
+- **Color**: black, red, blue.
+- **Thickness**: fine, bold.
+- **Undo** and **Redo**.
+- **Shrink the paper to write wider**: the paper shrinks so you can write wider in the same space. Pinching with two fingers shrinks it the same way. Press again (**Bring the paper back up**) to restore it.
+- **Expand to the full screen**: the space fills the screen. **Back into the note** returns it.
+- Drag the bottom edge to **change the height**. The next space opens at the height you chose last.
+
+**Pen and finger**
+
+- Once you have used a pen such as Apple Pencil on a device, the pen writes and a finger scrolls the note. A resting palm leaves no mark.
+- On a device where no pen has been used yet, a finger or the mouse can write too.
+
+**Write on it again**
+
+Select a handwriting image and **Write on it again** appears in the toolbar. Press it to return to a space with the strokes. The stroke data is kept inside the image, and the image file stays in your materials. **Write on it again** may not appear on images made before this feature, or images re-saved by another tool.
+
+**Turning it into text**
+
+Select a finished handwriting image and the toolbar shows **Turn into text (AI reads it; you check before it goes below)**. Press it and the AI reads the image, then a screen opens for you to check the transcription. When you add it, the text goes right below the image, and the image stays, folded. The button appears when an [AI model](/ai-setup) is connected. To bring in a photo of notes written on paper, use **Import handwriting** in [Bringing handwritten notes on paper into steps](/labels-and-provenance#paper-notes).
+
+**On touch devices**
+
+On touch devices, the writing tools gather in a circle at the bottom right of the screen. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. The pen button at the top of the note does not appear on these devices. While the keyboard is up, the tools sit just above it, already open. **Import handwriting** and **Write by voice** appear only when they are available.
 
 ## Templates
 
