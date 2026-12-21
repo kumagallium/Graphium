@@ -29,7 +29,7 @@
  * - 保存は "Saved" を待つ（"Unsaved" を写さない）
  */
 import { chromium } from "playwright";
-import { mkdirSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync, readdirSync, readFileSync } from "fs";
 import { resolve, dirname, join } from "path";
 import { fileURLToPath } from "url";
 
@@ -346,8 +346,17 @@ async function shootCrossNote() {
 
 // ── 7. add-to-knowledge-chip ────────────────────────────────────
 async function shootChip() {
+  // 「ナレッジに追加」はメニューの中に移った。ヘッダーには追加済みのときだけ「In Knowledge」のチップが出るので、
+  // 追加済みの見本ノート（Trial 4）のヘッダーを撮る。右隣にリンクのコピーのアイコンが並ぶ
   const { ctx, page } = await newSession();
-  await openNote(page, ID.chain);
+  await ctx.addInitScript(() => {
+    localStorage.setItem("graphium-llm-models", JSON.stringify([{ id: "m1", name: "Claude Sonnet", provider: "anthropic", modelId: "claude-sonnet", apiKey: "dummy", apiBase: null }]));
+  });
+  const dir = join(dataDir, "notes");
+  const hit = readdirSync(dir).find((f) => f.endsWith(".json") && JSON.parse(readFileSync(join(dir, f), "utf8")).title === "Trial 4 - fermenting at 28 C");
+  if (!hit) throw new Error("Trial 4 の見本ノートが見つからない");
+  await openNote(page, hit.replace(/\.json$/, ""));
+  await page.getByText(/In Knowledge/).first().waitFor({ state: "visible", timeout: 20000 });
   await waitSaved(page);
   // ヘッダー（高さ 44px）だけを切り抜く。これより下は Steps の見出しとロボットのアイコンが写り込む
   await shotBox(page, "add-to-knowledge-chip", { x: 634, y: 0, width: 646, height: 44 });

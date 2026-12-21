@@ -22,14 +22,14 @@ const base: NoteHeaderMenuProps = {
   onSaveAsTemplate: noop,
   onArchive: noop,
   onDelete: noop,
-  onCopyLink: noop,
   onShare: noop,
   onShareTemplate: noop,
   onToggleFullWidth: noop,
   onToggleA4: noop,
-  // ヘッダーにチップが出ている普通のノート（ナレッジの項目はメニューに出さない）
+  // 追加前のノート。「ナレッジに追加」はメニューの中にある（ヘッダーには出ない）
   onIngestToWiki: noop,
-  knowledgeInChip: true,
+  knowledgeChipShown: true,
+  inKnowledge: false,
   t,
 };
 
@@ -63,16 +63,22 @@ export default meta;
 
 type Story = StoryObj<typeof NoteHeaderMenu>;
 
-/** 共有の中がリンクのコピーだけなので、「共有」の行は作らずそのまま出る */
+/** 共有の中が「チームと共有」だけなので、「共有」の行は作らずそのまま出る */
 export const Plain: Story = {
   name: "ふつうのノート",
-  args: { ...base, onShare: undefined, onShareTemplate: undefined },
+  args: { ...base, onShareTemplate: undefined },
 };
 
 /** 共有の中が複数。「共有」の行を押すと開く */
 export const Shared: Story = {
   name: "共有中のノート",
   args: { ...base, isShared: true, onMoveShared: noop },
+};
+
+/** ナレッジに追加済み。ヘッダーに「ナレッジ化済み」のチップが出るので、メニューには出さない */
+export const InKnowledge: Story = {
+  name: "ナレッジ化済みのノート",
+  args: { ...base, inKnowledge: true, onOpenKnowledge: noop },
 };
 
 /** 計画ノート。「書き出す」の中に「計画の PROV を書き出す」が増える */

@@ -59,17 +59,17 @@ describe("NoteHeaderMenu", () => {
 
   it("共有が 2 つ以上なら 1 行にまとめ、押すと開く", () => {
     const onShare = vi.fn();
-    openMenu(base({ onCopyLink: vi.fn(), onShare }));
-    expect(screen.queryByText(t("share.copyLink"))).toBeNull();
+    openMenu(base({ onShare, onShareTemplate: vi.fn() }));
+    expect(screen.queryByText(t("share.shareToTeam"))).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: t("menu.shareHeading") }));
     fireEvent.click(screen.getByText(t("share.shareToTeam")));
     expect(onShare).toHaveBeenCalledTimes(1);
   });
 
   it("共有が 1 つだけなら束ねず直接出す", () => {
-    openMenu(base({ onCopyLink: vi.fn() }));
+    openMenu(base({ onShare: vi.fn() }));
     expect(screen.queryByRole("button", { name: t("menu.shareHeading") })).toBeNull();
-    expect(screen.getByText(t("share.copyLink"))).toBeTruthy();
+    expect(screen.getByText(t("share.shareToTeam"))).toBeTruthy();
   });
 
   it("共有が 0 なら行ごと出さない", () => {
@@ -77,17 +77,27 @@ describe("NoteHeaderMenu", () => {
     expect(screen.queryByRole("button", { name: t("menu.shareHeading") })).toBeNull();
   });
 
-  it("チップが出る条件ではナレッジの項目を出さず、出ない条件では残す", () => {
-    const withChip = base({ onIngestToWiki: vi.fn(), knowledgeInChip: true });
-    openMenu(withChip);
-    expect(screen.queryByText(t("knowledge.addToKnowledge"))).toBeNull();
-    cleanup();
-    openMenu(base({ onIngestToWiki: vi.fn(), knowledgeInChip: false }));
+  it("メニューに「リンクをコピー」は無い（ヘッダーのアイコンにある）", () => {
+    openMenu(base({ onShare: vi.fn(), onShareTemplate: vi.fn() }));
+    fireEvent.click(screen.getByRole("button", { name: t("menu.shareHeading") }));
+    expect(screen.queryByText(t("share.copyLink"))).toBeNull();
+  });
+
+  it("追加前は、チップの条件でもメニューに「ナレッジに追加」が出る", () => {
+    openMenu(base({ onIngestToWiki: vi.fn(), knowledgeChipShown: true, inKnowledge: false }));
     expect(screen.getByText(t("knowledge.addToKnowledge"))).toBeTruthy();
   });
 
+  it("追加済みでチップが出るときはメニューに出さず、チップが出ない条件では残す", () => {
+    openMenu(base({ onIngestToWiki: vi.fn(), knowledgeChipShown: true, inKnowledge: true }));
+    expect(screen.queryByText(t("knowledge.alreadyInKnowledge"))).toBeNull();
+    cleanup();
+    openMenu(base({ onIngestToWiki: vi.fn(), knowledgeChipShown: false, inKnowledge: true }));
+    expect(screen.getByText(t("knowledge.alreadyInKnowledge"))).toBeTruthy();
+  });
+
   it("区切り線が続いたり、先頭・末尾に来たりしない", () => {
-    openMenu(base({ onDeriveWholeNote: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(), onCopyLink: vi.fn(), onShare: vi.fn() }));
+    openMenu(base({ onDeriveWholeNote: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(), onShare: vi.fn(), onShareTemplate: vi.fn(), onIngestToWiki: vi.fn() }));
     const panel = screen.getByText(t("common.save")).closest("div[class*=fixed]")!;
     // 区画は <div> で包まれ、区切り線はその先頭にだけ入る。先頭の区画に線は無く、区画は空にならない
     const sections = Array.from(panel.children) as HTMLElement[];
@@ -100,7 +110,7 @@ describe("NoteHeaderMenu", () => {
   });
 
   it("共有の行も、開き直すと閉じた状態に戻る", () => {
-    openMenu(base({ onCopyLink: vi.fn(), onShare: vi.fn() }));
+    openMenu(base({ onShare: vi.fn(), onShareTemplate: vi.fn() }));
     const row = () => screen.getByRole("button", { name: t("menu.shareHeading") });
     fireEvent.click(row());
     expect(row().getAttribute("aria-expanded")).toBe("true");
@@ -135,7 +145,7 @@ describe("NoteHeaderMenu", () => {
   });
 
   it("ナレッジの項目が消えて区画が空になっても、区切り線は続かず末尾に出ない", () => {
-    openMenu(base({ onIngestToWiki: vi.fn(), knowledgeInChip: true }));
+    openMenu(base({ onIngestToWiki: vi.fn(), knowledgeChipShown: true, inKnowledge: true }));
     const panel = screen.getByText(t("common.save")).closest("div[class*=fixed]")!;
     const sections = Array.from(panel.children);
     // 区画は「保存」と「書き出す」の 2 つ。線は 2 区画のあいだの 1 本だけ

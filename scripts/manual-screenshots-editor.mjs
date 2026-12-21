@@ -582,7 +582,12 @@ async function putNote(id, mutate) {
 // ------------------------------------------------------------------ note-more-menu
 // 保存済みノートの右上 ⋯ メニュー（Full width / A4・保存・書き出し・複製など）
 figures["note-more-menu"] = async () => {
-  const id = await findNoteId(TRIAL3);
+  // ナレッジに追加前のノートで撮る（追加前は「ナレッジに追加」がメニューの中に出る。追加済みはヘッダーのチップ）。
+  // 見本の Trial 3 は追加済みなので、写しを別 id で作り、撮影のあとに消す
+  const src = await findNoteId(TRIAL3);
+  const id = crypto.randomUUID();
+  const doc = await (await fetch(`${API}/notes/${src}`)).json();
+  await fetch(`${API}/notes/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(doc) });
   const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1280, height: 1100 }, models: SAMPLE_MODELS });
   await page.waitForTimeout(1500);
   await page.getByRole("button", { name: "Menu", exact: true }).first().click();
@@ -598,6 +603,7 @@ figures["note-more-menu"] = async () => {
   await page.waitForTimeout(300);
   await shoot(page, "note-more-menu", await clipOf(page, panel, 14));
   await ctx.close();
+  await fetch(`${API}/notes/${id}`, { method: "DELETE" });
 };
 
 // ブロックのヘルパー（隔離データへ直接書くノート用。型は GraphiumDocument version 6）

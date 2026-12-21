@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import {
   Archive, ArchiveRestore, BookOpen, BookPlus, Check, ChevronDown, ChevronRight, ClipboardList,
   FileDown, FileText, FileType, FolderInput, GitBranch, GitPullRequestArrow, LayoutTemplate,
-  Link2, MoreHorizontal, MoveHorizontal, Pin, RectangleVertical, Save, Share2, Sparkles, Trash2,
+  MoreHorizontal, MoveHorizontal, Pin, RectangleVertical, Save, Share2, Sparkles, Trash2,
   UploadCloud,
 } from "lucide-react";
 import { useFloatingPlacement } from "@/ui/floating-position";
@@ -95,8 +95,6 @@ export type NoteHeaderMenuProps = {
   onWithdrawProposal?: () => void;
   /** このノートが提案として共有済みか（項目の文言が「提案を更新」になる） */
   isProposalShared?: boolean;
-  /** このノートへのリンク（URL）をクリップボードにコピーする。別ノートに貼るとメンション化される。 */
-  onCopyLink?: () => void;
   /** 本文をフル幅表示しているか（Notion の Full width 相当）。ON でチェックを表示 */
   fullWidth?: boolean;
   /** フル幅表示の切り替え。undefined なら項目ごと隠す（アーカイブ/ゴミ箱ノート） */
@@ -107,10 +105,10 @@ export type NoteHeaderMenuProps = {
   onToggleA4?: () => void;
   t: (key: string) => string;
   /**
-   * ヘッダーに「ナレッジに追加／ナレッジ化済み」のチップが出ているか。
-   * 出ているときは同じ入口をメニューに重ねない。
+   * ヘッダーに「ナレッジ化済み」のチップが出る条件か。追加済み（inKnowledge）でチップが出るときは、
+   * メニューに「ナレッジ化済み」を重ねない。追加前の「ナレッジに追加」は、いつもメニューに出す。
    */
-  knowledgeInChip?: boolean;
+  knowledgeChipShown?: boolean;
 };
 
 export function NoteHeaderMenu({
@@ -156,16 +154,14 @@ export function NoteHeaderMenu({
   onUpdateShared,
   onWithdrawProposal,
   isProposalShared,
-  onCopyLink,
   fullWidth,
   onToggleFullWidth,
   paperA4,
   onToggleA4,
-  knowledgeInChip,
+  knowledgeChipShown,
   t,
 }: NoteHeaderMenuProps) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   // 「書き出す」「共有」の行の開閉。メニューを開き直したら閉じた状態に戻す
   const [exportOpen, setExportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -411,27 +407,9 @@ export function NoteHeaderMenu({
       : [],
   );
 
-  // 5. 人に渡す（リンク・共有・提案）。2 つ以上あれば 1 行「共有」にまとめる。
+  // 5. 人に渡す（共有・提案。リンクのコピーはヘッダーのアイコン）。2 つ以上あれば 1 行「共有」にまとめる。
   //    1 つだけなら束ねず直接出す（1 つのために 1 手増やさない）
   const shareItems: ReactNode[] = [
-    onCopyLink && (
-      <button
-        key="copyLink"
-        className={itemClass}
-        onClick={() => {
-          onCopyLink();
-          setCopied(true);
-          // コピーしたことが分かるよう少し見せてから閉じる
-          setTimeout(() => {
-            setCopied(false);
-            setOpen(false);
-          }, 1000);
-        }}
-      >
-        {copied ? <Check size={14} /> : <Link2 size={14} />}
-        {copied ? t("share.linkCopied") : t("share.copyLink")}
-      </button>
-    ),
     // 提案として共有している間は「チームと共有」を出さない。
     // 1 つの手元ノートが 2 通の封筒を指せないため（呼び出し側で undefined にする）
     onShare && (
@@ -528,9 +506,9 @@ export function NoteHeaderMenu({
     ]);
   }
 
-  // 6. ナレッジ。ヘッダーにチップがあるときは同じ入口を重ねない
+  // 6. ナレッジ。追加前はここが入口。追加済みでヘッダーにチップがあるときは重ねない
   sections.push([
-    onIngestToWiki && !isWikiDoc && !knowledgeInChip && (
+    onIngestToWiki && !isWikiDoc && !(inKnowledge && knowledgeChipShown) && (
       inKnowledge ? (
         <button
           key="inKnowledge"

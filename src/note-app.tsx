@@ -660,6 +660,7 @@ import { setProvGraphData } from "./features/ai-assistant/prov-graph-tools";
 import { useLexicalIndexSync } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
 import { NoteHeaderMenu } from "./features/note-header/NoteHeaderMenu";
+import { CopyLinkButton } from "./features/note-header/CopyLinkButton";
 import { checkValidity } from "./features/world-grounding";
 import { saveWorldValidity } from "./features/world-grounding/save";
 import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, alignAnswerMarkdown, type ProvIngesterBlock } from "./features/url-to-prov";
@@ -5473,6 +5474,17 @@ function NoteEditorInner({
     return () => document.removeEventListener("keydown", handler);
   }, [handleExportPdf]);
 
+  // このノート（Knowledge なら #knowledge/<種別>/<id>）を開ける URL をコピーする。
+  // 外部に貼ればそのページを開け、Graphium の別ノートに貼ると @リンクになる。ヘッダーのリンクのアイコンが使う
+  const copyNoteLink = fileId
+    ? () => {
+        const url = isWikiDoc
+          ? buildKnowledgeLink(initialDoc?.wikiMeta?.kind ?? "concept", fileId)
+          : buildNoteLink(fileId);
+        void navigator.clipboard?.writeText(url);
+      }
+    : undefined;
+
   // ── Markdown エクスポートハンドラー ──
   // PDF と同じくエディタの現在内容（未保存の編集含む）が対象。
   const handleExportMarkdown = useCallback(async () => {
@@ -8817,7 +8829,7 @@ function NoteEditorInner({
         {!isWikiDoc && aiAvailable && agentConfigured && isStandardTierEnabled() && (
           <KnowledgeStatusChip
             wikiEntries={wikiEntriesForCurrentNote}
-            onAdd={onIngestToWiki}
+            // 追加前の「ナレッジに追加」はヘッダーに出さない（入口はメニューの中）。onAdd を渡さなければ追加済みのときだけ出る
             onOpen={(wikiNoteId) => onNavigateNote(wikiNoteId)}
             disabled={!fileId || saving}
           />
@@ -8906,6 +8918,7 @@ function NoteEditorInner({
             onAsk={handleVoiceAsk}
           />
         )}
+        {copyNoteLink && <CopyLinkButton onCopy={copyNoteLink} t={t} />}
         <NoteHeaderMenu
           onSave={saveNow}
           onTakeSnapshot={
@@ -8942,8 +8955,8 @@ function NoteEditorInner({
               : undefined
           }
           onIngestToWiki={onIngestToWiki}
-          // ヘッダーの KnowledgeStatusChip と同じ条件。チップがあるときはメニューに同じ入口を重ねない
-          knowledgeInChip={!isWikiDoc && !!aiAvailable && !!agentConfigured && isStandardTierEnabled()}
+          // ヘッダーの KnowledgeStatusChip と同じ条件。追加済みでチップが出ているときは、メニューに「ナレッジ化済み」を重ねない
+          knowledgeChipShown={!isWikiDoc && !!aiAvailable && !!agentConfigured && isStandardTierEnabled()}
           ingestDisabled={!fileId || saving}
           onDeriveWholeNote={onDeriveWholeNote && !isWikiDoc ? onDeriveWholeNote : undefined}
           deriveDisabled={!fileId || saving || derivingDisabled}
@@ -9001,18 +9014,6 @@ function NoteEditorInner({
           }
           isShared={isShared}
           shareBusy={shareBusy}
-          onCopyLink={
-            fileId
-              ? () => {
-                  // このノート（Knowledge なら #knowledge/<種別>/<id>）を開ける URL をコピー。
-                  // 外部に貼ればそのページを開け、Graphium の別ノートに貼ると @リンクになる。
-                  const url = isWikiDoc
-                    ? buildKnowledgeLink(initialDoc?.wikiMeta?.kind ?? "concept", fileId)
-                    : buildNoteLink(fileId);
-                  void navigator.clipboard?.writeText(url);
-                }
-              : undefined
-          }
           fullWidth={fullWidth}
           onToggleFullWidth={
             // read-only（アーカイブ/ゴミ箱）では保存できないため項目ごと隠す
