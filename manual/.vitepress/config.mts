@@ -36,6 +36,7 @@ const enSidebar = [
       { text: 'Materials & citations', link: '/materials-and-citations' },
       { text: 'Mobile capture', link: '/mobile' },
       { text: 'Web clip', link: '/web-clip' },
+      { text: 'Instruments & robots', link: '/instruments' },
     ],
   },
   {
@@ -185,6 +186,7 @@ const jaSidebar = [
       { text: '素材と引用', link: '/ja/materials-and-citations' },
       { text: 'スマホでの記録', link: '/ja/mobile' },
       { text: 'Web クリップ', link: '/ja/web-clip' },
+      { text: '装置・ロボットから', link: '/ja/instruments' },
     ],
   },
   {

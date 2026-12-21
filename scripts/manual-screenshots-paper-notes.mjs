@@ -6,6 +6,7 @@
  *   paper-notes-result        写真 2 枚を入れて保存したあとのノート
  *   paper-notes-cells-review  表のセルを入れる一覧（入れるセルのある行を選んだ状態）
  *   paper-notes-cells-result  写真 2 枚を入れて保存したあとのノート（表の空欄に値が入る）
+ *   paper-notes-page-review   白紙のノートで手書きのページの写真を選んだあとの、書き起こしを確かめる画面（英語 UI）
  *
  * AI は呼ばない。POST /api/paper-notes/read を横取りして、写真ごとに記録しておいた読み取り結果
  * （アプリの API が返した entries。行の位置 after・セル cell 付き）をそのまま返す。
@@ -15,6 +16,8 @@
  *   <写真>.jpg と read-<写真の名前>.json（例: IMG_1391-upright.jpg と read-IMG_1391-upright.json）
  *   - 手書き: IMG_1391-upright.jpg / IMG_1392-upright.jpg（ノート paper-a）
  *   - セル:   sheet-B-1.jpg / sheet-B-2.jpg（ノート paper-b）
+ *   - ページ: notebook-page.jpg と transcribe-notebook-page.md（白紙のノート paper-page。
+ *             POST /api/paper-notes/transcribe を横取りして、この Markdown を返す）
  * ノート paper-a（食パンの試作計画）・paper-b（食パンの試作計画 2 回目）は、隔離 DATA_DIR の notes/ に
  * 先に置いておく。素材とノートは公開リポジトリには入れない（測定の記録のほうにある）。
  *
@@ -27,7 +30,7 @@
  * オプション:
  *   --port <port>    アプリのポート（既定 5981）
  *   --assets <dir>   写真と読み取りの記録の置き場（必須）
- *   --only <name>    handwriting（手書きの 2 枚）か cells（セルの 2 枚）
+ *   --only <name>    handwriting（手書きの 2 枚）・cells（セルの 2 枚）・page（手書きのページの 1 枚）
  *   --out <dir>      出力先（既定 manual/public/screenshots）
  *
  * 罠:
@@ -117,7 +120,7 @@ async function openNote(id, title) {
 /** 写真を 1 枚読ませ、一覧が出るまで待つ。戻り値は「ノートに入れる」のボタン */
 async function readPhoto(photo) {
   currentPhoto = basename(photo, ".jpg");
-  await page.getByRole("button", { name: "紙の写真から入れる" }).click();
+  await page.getByRole("button", { name: "手書きを取り込む" }).click();
   await page.locator('input[type=file][accept="image/*"]').setInputFiles(join(assets, photo));
   const apply = page.getByRole("button", { name: "ノートに入れる", exact: true });
   await apply.waitFor({ timeout: 60000 });
@@ -176,6 +179,55 @@ async function cells() {
   await shoot("paper-notes-cells-result");
 }
 
+// 手書きのページ（手書き風の書体で作った試料）を白紙のノートに入れる。英語 UI。書き起こしを確かめる画面を撮る
+async function handwrittenPage() {
+  console.log("== page");
+  const record = join(assets, "transcribe-notebook-page.md");
+  const enCtx = await browser.newContext({
+    viewport: VIEWPORT,
+    deviceScaleFactor: 2,
+    locale: "en-US",
+    serviceWorkers: "block",
+  });
+  await enCtx.addInitScript((models) => {
+    localStorage.setItem("graphium_locale", "en");
+    localStorage.setItem("graphium-llm-models", JSON.stringify(models));
+    localStorage.setItem("graphium-zoom-hint-dismissed", "1");
+  }, MODELS);
+  await enCtx.route("**/api/paper-notes/transcribe", async (route) => {
+    if (!existsSync(record)) {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: `no record: ${record}` }) });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ markdown: readFileSync(record, "utf8").trim(), model: "claude-opus-5-5" }),
+    });
+  });
+  const p = await enCtx.newPage();
+  p.on("pageerror", (e) => console.log("  pageerror", String(e).slice(0, 200)));
+  const url = `${BASE}#note/paper-page`;
+  await p.goto(url, { waitUntil: "domcontentloaded" });
+  const start = p.getByRole("button", { name: /Open Graphium|Graphium を開始/ });
+  await start.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  if (await start.isVisible().catch(() => false)) await start.click();
+  await p.waitForTimeout(800);
+  await p.goto(`${BASE}#notes`, { waitUntil: "domcontentloaded" });
+  await p.goto(url, { waitUntil: "domcontentloaded" });
+  await p.locator(".bn-editor").first().waitFor({ timeout: 20000 });
+  await p.waitForTimeout(1500);
+  await p.getByRole("button", { name: "Import handwriting" }).click();
+  await p.locator('input[type=file][accept="image/*"]').setInputFiles(join(assets, "notebook-page.jpg"));
+  await p.getByRole("button", { name: "Add to note", exact: true }).waitFor({ timeout: 60000 });
+  await p.waitForTimeout(800);
+  const path = join(OUT, "paper-notes-page-review.png");
+  await p.screenshot({ path });
+  console.log(`  ✓ ${path}`);
+  await enCtx.close();
+}
+
 if (!only || only === "handwriting") await handwriting();
 if (!only || only === "cells") await cells();
+if (!only || only === "page") await handwrittenPage();
 await browser.close();

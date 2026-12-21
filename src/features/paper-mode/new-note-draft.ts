@@ -4,7 +4,9 @@
 // エディタ側（NoteEditorInner）が個人の設定「新しいノートを A4 の幅で始める」を読んで
 // 本文の幅を決める。どの入口も同じ判定（newNoteBodyWidth）を通る。
 // 自分で始めるノート（白紙・テンプレート・取り込み・計画の表の行から作るノート）が対象。
-// 派生は元のノートの幅に従い（buildDerivedDocument など）、MCP・共有の fork・ナレッジは通らない。
+// MCP（create_note・submit_procedure）と save-to-graphium スキルが作るノートも同じ設定に従う
+// （localStorage を読めないので、写しの appdata/feature-flags.json から読む）。
+// 派生は元のノートの幅に従い（buildDerivedDocument など）、共有の fork・ナレッジは通らない。
 
 import type { GraphiumDocument, PaperSize } from "../../lib/document-types";
 import { bodyWidthToDocFields, newNoteBodyWidth } from "./body-width";

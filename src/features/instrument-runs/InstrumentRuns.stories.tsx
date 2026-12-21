@@ -59,6 +59,31 @@ export const Section: StoryObj = {
   ),
 };
 
+/** 待ち・実行中の実行が混ざった状態（終わった分だけ取り込める）。マニュアルの図にも使う */
+export const SectionWithRunning: StoryObj = {
+  render: () => (
+    <Frame>
+      <InstrumentRunSection
+        groups={groupRuns([
+          ...RUNS.slice(0, 3),
+          run({ title: "245 °C, 36 min", status: "running", parameters: { temp_C: 245, time_min: 36 } }),
+          run({
+            deviceId: PROOFER,
+            deviceName: "Proofing cabinet",
+            series: "Cold proof",
+            title: "4 °C, 48 h",
+            status: "queued",
+            parameters: { temp_C: 4, hours: 48 },
+          }),
+        ])}
+        busy={null}
+        onAdopt={() => {}}
+        onDismiss={() => {}}
+      />
+    </Frame>
+  ),
+};
+
 export const SectionNoteOpen: StoryObj = {
   render: () => {
     const groups = groupRuns(RUNS);
