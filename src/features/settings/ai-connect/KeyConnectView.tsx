@@ -6,6 +6,7 @@
 //
 // 見た目だけの部品。取得の状態（phase）は props で受けて描くだけ。
 
+import { useImeEnterGuard } from "../../../hooks/use-ime-enter-guard";
 import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Input } from "@ui/form-field";
@@ -86,6 +87,7 @@ export function KeyConnectView({
   onAdd,
   initialAdvancedOpen = false,
 }: KeyConnectViewProps) {
+  const ime = useImeEnterGuard();
   const t = useT();
   const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
   const label = "mb-1.5 block text-xs font-medium text-foreground";
@@ -131,9 +133,10 @@ export function KeyConnectView({
               spellCheck={false}
               value={lan.address}
               onChange={(e) => lan.onAddressChange(e.target.value)}
+              {...ime.compositionHandlers}
               onKeyDown={(e) => {
                 // 変換を確定する Enter ではつながない（入力途中の番地で宛先の確認が出てしまう）
-                if (e.key === "Enter" && !e.nativeEvent.isComposing && lan.address.trim()) lan.onConnect();
+                if (e.key === "Enter" && !ime.isImeKey(e) && lan.address.trim()) lan.onConnect();
               }}
               placeholder="192.168.1.10"
               className="font-mono text-sm"

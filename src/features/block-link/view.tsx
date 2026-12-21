@@ -6,6 +6,7 @@
 // 選択すると informed_by リンクが生成される。
 // ──────────────────────────────────────────────
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLinkStore } from "./store";
@@ -57,6 +58,7 @@ export function PrevStepLinkDropdown({
   anchorRect: { top: number; left: number };
   onClose: () => void;
 }) {
+  const ime = useImeEnterGuard();
   const t = useT();
   const { addLink, getOutgoing } = useLinkStore();
   const [candidates, setCandidates] = useState<HeadingCandidate[]>([]);
@@ -127,7 +129,10 @@ export function PrevStepLinkDropdown({
           autoFocus
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
+          {...ime.compositionHandlers}
           onKeyDown={(e) => {
+            // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+            if (ime.isImeKey(e)) return;
             if (e.key === "Escape") onClose();
             if (e.key === "Enter" && filtered.length === 1) {
               handleSelect(filtered[0].blockId);

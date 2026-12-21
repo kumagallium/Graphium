@@ -10,6 +10,7 @@
 // テーブルには拡大表示ボタンだけを出す — 名前を付ける入口は ⠿ メニューの
 // 「テーブルに名前を付ける」で、そこから編集要求が来たときだけ入力欄を出す。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarClock, Calculator, FileText, Lock, Maximize2 } from "lucide-react";
@@ -165,6 +166,7 @@ export function TableCaptionLayer({
       if (timer) clearTimeout(timer);
     };
   }, []);
+  const ime = useImeEnterGuard();
   const [draft, setDraft] = useState("");
   // 宣言順の都合で、折りたたみ判定を effect から参照するための ref
   const isCollapsedRef = useRef<(pos: CaptionPos) => boolean>(() => false);
@@ -564,8 +566,11 @@ export function TableCaptionLayer({
               placeholder={displayName || t("tableMeta.namePlaceholder")}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={() => commit(blockId)}
+              {...ime.compositionHandlers}
               onKeyDown={(e) => {
                 e.stopPropagation();
+                // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+                if (ime.isImeKey(e)) return;
                 if (e.key === "Enter") commit(blockId);
                 if (e.key === "Escape") setEditing(null);
               }}
