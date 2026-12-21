@@ -4713,6 +4713,7 @@ extra pages out (DATA_MODEL §7.1 and §8, "Fields a build does not know").
 | Closing a peek, switching notes, unmounting | The editor itself, in its layout-effect cleanup | Yes |
 | Opening the same note somewhere else | The opener asks the live editor to flush, then waits for the queue | Yes |
 | Desktop: closing the window, or the app relaunching itself after applying an update (macOS only, via `relaunch_via_launchd`) | `app-close-requested` handler (`src/lib/flush-on-exit.ts`) | Yes, up to a time limit |
+| Desktop: **Restart now** for an update prepared in the background | `updater.ts` calls `flushEditorsBeforeExit`, then relaunches; the update is applied by the next process, which has no edits yet | Yes, up to a time limit |
 | Desktop: applying an update, on either OS | `updater.ts`'s `install()` calls `flushEditorsBeforeExit` right before `update.install()`, before the installer can end the process | Yes, up to a time limit |
 | Desktop: the OS ending the app (macOS Dock "Quit", log out, shut down; Windows log off, shut down, Task Manager "End task") | Nothing — the app never sees the request | No, edits since the last autosave are lost |
 | Web: closing the tab, reloading | `pagehide` / `visibilitychange` start the write; `beforeunload` holds the page | Only while the confirmation is shown |
@@ -5507,6 +5508,30 @@ The same `src/` tree is built four different ways.
   the updater plugin's `std::process::exit(0)` ends the process as soon as
   the installer launches, before `update.install()` returns to the
   frontend (see §3.4 "Unsaved edits")
+- Updates are prepared in the background and applied at the next launch
+  (`src-tauri/src/auto_update.rs`, setting `autoUpdateInstall`, on by
+  default). After a scheduled check finds a release, `auto_update_prepare`
+  downloads the package to `<app local data>/updates/` together with the
+  release manifest. At the next launch, `apply_on_startup` runs first in
+  Tauri's `setup`, before any note data is touched, restores the update
+  with `restore_update`, installs it and reopens the app. It is applied at
+  launch rather than at exit because an exit can be part of an OS shutdown,
+  which would cut the installer off halfway. The rules:
+  - Neither the saved manifest nor the package is trusted. The plugin
+    verifies the signature, and that it is bound to the announced version,
+    right before installing. A download is cut off at 500 MB, because the
+    manifest that names its URL is unsigned
+  - Each version is tried once. The attempt is recorded before installing,
+    so a failing update cannot stop the app from starting; the banner with
+    a button takes over
+  - Every running instance holds a shared lock on `updates/instance.lock`,
+    and applying needs the exclusive one. The Windows installer force-quits
+    `Graphium.exe`, so applying while another instance is open would lose
+    its unsaved edits
+  - Updates are applied at most once every 24 hours, except those that
+    include a security fix for the running version
+  - Nothing is prepared when replacing the app would need an administrator
+    (for example under `Program Files`), or in `tauri dev`
 - AI / Knowledge features run inside the app via a Node sidecar:
   `scripts/fetch-node.mjs` downloads Node 22 and renames it to
   `binaries/graphium-server-<triple>[.exe]` so Tauri can spawn it as a

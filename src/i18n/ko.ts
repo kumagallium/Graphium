@@ -3176,6 +3176,9 @@ export const ko: Record<string, string> = {
   // ── 自動更新 ──
   "updater.available": "Graphium {version} 버전을 쓸 수 있습니다",
   "updater.install": "다시 시작해서 업데이트",
+  "updater.ready": "Graphium {version} 버전이 준비되었습니다. 다음에 열 때 업데이트됩니다",
+  "updater.readySecurity": "보안 수정이 포함된 Graphium {version} 버전이 준비되었습니다. 다음에 열 때 업데이트됩니다",
+  "updater.restartNow": "지금 다시 시작",
   "updater.installing": "내려받는 중…",
   "updater.downloading": "내려받는 중… {percent}%",
   "updater.downloadingBytes": "내려받는 중… {mb} MB",
@@ -3232,6 +3235,8 @@ export const ko: Record<string, string> = {
   "settings.about.autoCheckDisabledNote": "업데이트 자동 확인이 꺼져 있습니다. 아래 버튼으로 직접 확인해 주세요.",
   "settings.about.autoCheckToggle": "업데이트 자동 확인",
   "settings.about.autoCheckToggleHelp": "켜면 시작할 때와 24시간마다 업데이트 서버에 접속합니다. 끄면 Graphium이 스스로 접속하지 않지만, 보안 업데이트 알림도 받지 못하므로 아래 버튼으로 직접 확인해 주세요.",
+  "settings.about.autoInstallToggle": "다음에 열 때 업데이트",
+  "settings.about.autoInstallToggleHelp": "새 버전을 백그라운드에서 내려받아 두었다가 다음에 Graphium을 열 때 업데이트합니다. 업데이트는 하루에 최대 한 번이며, 보안 수정은 바로 준비합니다. 끄면 알림의 버튼을 눌러 직접 업데이트합니다.",
   "settings.about.webNote": "업데이트 확인은 데스크톱 앱에서만 할 수 있습니다.",
   "ipad.folderError.gone": "폴더를 찾을 수 없습니다(삭제되었거나 연결되지 않은 드라이브에 있습니다)",
   "ipad.folderError.notFolder": "선택한 항목은 폴더가 아닙니다",

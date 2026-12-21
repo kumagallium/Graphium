@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 
+// 新しい版を裏で取得し、次の起動で入れ替える
+#[cfg(desktop)]
+mod auto_update;
 // UI の拡大縮小（WebView 本来のページズーム。倍率・記憶・コマンドは ui_zoom.rs）
 mod backup_folder;
 // 鍵と通信の土台。デスクトップ版の画面に、使わない命令を足さないよう iOS だけで組み込む（macOS は試験だけ）
@@ -4961,6 +4964,33 @@ fn current_bundle_path() -> Result<PathBuf, String> {
     Ok(bundle.to_path_buf())
 }
 
+/// このプロセスが消えるのを待って、`.app` を launchd 経由で開き直す準備をする（終了は呼び出し側）
+#[cfg(target_os = "macos")]
+fn open_bundle_after_exit() -> Result<(), String> {
+    let bundle = current_bundle_path()?;
+    // パスにスペースや引用符が入っていても壊れないようシングルクォートで包む
+    let quoted = format!("'{}'", bundle.to_string_lossy().replace('\'', r"'\''"));
+    let pid = std::process::id();
+    // 自分が消えるまで最大 10 秒待ってから open する。待ち切っても open は
+    // 投げる（前面に出るだけで害はない）。
+    // プロセスが消えた直後は、LaunchServices がまだ起動中と見なして open が -600 で
+    // 失敗することがある（PC が忙しいと起きやすい）。そのまま諦めるとアプリが消えたまま
+    // 戻らないので、通るまで試す。
+    let script = format!(
+        "for _ in $(seq 1 100); do kill -0 {pid} 2>/dev/null || break; sleep 0.1; done; \
+         for _ in $(seq 1 20); do /usr/bin/open -a {quoted} && break; sleep 0.5; done"
+    );
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("再起動コマンドの起動に失敗: {e}"))?;
+    Ok(())
+}
+
 /// アプリを launchd 経由で起動し直す（macOS 専用）。
 ///
 /// Tauri の `relaunch()` は今のプロセスから新しいバイナリを spawn する。平常時は
@@ -4981,24 +5011,7 @@ fn current_bundle_path() -> Result<PathBuf, String> {
 fn relaunch_via_launchd(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let bundle = current_bundle_path()?;
-        // パスにスペースや引用符が入っていても壊れないようシングルクォートで包む
-        let quoted = format!("'{}'", bundle.to_string_lossy().replace('\'', r"'\''"));
-        let pid = std::process::id();
-        // 自分が消えるまで最大 10 秒待ってから open する。待ち切っても open は
-        // 投げる（前面に出るだけで害はない）。
-        let script = format!(
-            "for _ in $(seq 1 100); do kill -0 {pid} 2>/dev/null || break; sleep 0.1; done; \
-             /usr/bin/open -a {quoted}"
-        );
-        Command::new("/bin/sh")
-            .arg("-c")
-            .arg(script)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("再起動コマンドの起動に失敗: {e}"))?;
+        open_bundle_after_exit()?;
 
         // 既存の終了経路（CloseRequested → sidecar 停止 → shutdown_ack）に乗せる。
         // ウィンドウが取れないときだけ直接落とす。
@@ -6849,6 +6862,10 @@ pub fn run() {
             print_webview,
             set_background_work_active,
             relaunch_via_launchd,
+            #[cfg(desktop)]
+            auto_update::auto_update_prepare,
+            #[cfg(desktop)]
+            auto_update::auto_update_discard,
             start_native_sidecar,
             stop_native_sidecar,
             ui_zoom::get_ui_zoom,
@@ -6897,6 +6914,9 @@ pub fn run() {
         .manage(ScanCancelState::default())
         .manage(PlaceState::default())
         .setup(|app| {
+            // 取得済みの更新があれば、データに触る前に入れ替えて開き直す（入れ替えたら戻らない）
+            #[cfg(desktop)]
+            auto_update::apply_on_startup(app.handle());
             // iPad: 覚えた保存先フォルダを開き直す。ファイルを読む前に済ませる
             #[cfg(target_os = "ios")]
             ios_storage::restore();
