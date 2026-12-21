@@ -489,7 +489,7 @@ export const ko: Record<string, string> = {
   "settings.zoom.select": "화면 배율",
   "settings.noteWidth.title": "노트 너비",
   "settings.newNotesOnA4": "새 노트를 A4 너비로 시작",
-  "settings.newNotesOnA4.help": "직접 시작하는 노트(빈 노트, 템플릿, 가져오기)에 적용됩니다. 파생 노트는 원본 노트를, 공유에서 가져온 노트는 공유한 사람의 설정을 따릅니다.",
+  "settings.newNotesOnA4.help": "직접 시작하는 노트(빈 노트, 템플릿, 가져오기)와 외부 AI가 MCP로 만드는 노트에 적용됩니다. 파생 노트는 원본 노트를, 공유에서 가져온 노트는 공유한 사람의 설정을 따릅니다.",
   "settings.bulkWidth.toA4": "기존 노트도 A4로 바꾸기",
   "settings.bulkWidth.toStandard": "A4 노트를 모두 표준으로 되돌리기",
   "settings.bulkWidth.help": "노트 너비만 바꿉니다. 수정 날짜와 편집 이력은 그대로입니다.",

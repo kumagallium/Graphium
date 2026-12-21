@@ -484,7 +484,7 @@ export const en: Record<string, string> = {
   "settings.zoom.select": "Zoom level",
   "settings.noteWidth.title": "Note width",
   "settings.newNotesOnA4": "Start new notes on A4 width",
-  "settings.newNotesOnA4.help": "Applies to notes you start yourself: blank, from a template, or imported. Derived notes follow their source note, and notes imported from a share follow the person who shared them.",
+  "settings.newNotesOnA4.help": "Applies to notes you start yourself (blank, from a template, or imported) and to notes an outside AI creates through MCP. Derived notes follow their source note, and notes imported from a share follow the person who shared them.",
   "settings.bulkWidth.toA4": "Also switch existing notes to A4",
   "settings.bulkWidth.toStandard": "Switch all A4 notes back to standard",
   "settings.bulkWidth.help": "Only the note width is rewritten. Modified dates and history stay as they are.",

@@ -187,8 +187,10 @@ type GraphiumDocument = {
   // (localStorage, off by default) is on and the user starts the note themselves
   // (blank, from a template, imported, or created from a plan-table row; a
   // template/import that already carries fullWidth or paperSize keeps it).
-  // Derived notes copy the source note's width; MCP-made notes, shared forks and
-  // knowledge (Wiki) notes never get it from the setting.
+  // Notes made through MCP (create_note, submit_procedure) or by the
+  // save-to-graphium skill follow the same setting, read from its mirror in
+  // appdata/feature-flags.json. Derived notes copy the source note's width; shared
+  // forks and knowledge (Wiki) notes never get it from the setting.
   // The settings buttons "Also switch existing notes to A4" / "Switch all A4
   // notes back to standard" rewrite this field (and drop fullWidth when setting
   // it) in place via the storage provider: doc.modifiedAt and the revision history
@@ -5226,7 +5228,7 @@ Graphium/
     ├── note-revision-offer-<id>.json # { version: 1, id, noteId, client, model?, reason?, offeredAt, base: { title, blocks }, proposed: { title, blocks }, summary: { replaced, inserted, deleted, titleChanged } } — an assistant's proposed edits to one note (MCP propose_note_revision). `base` is page 1 as it was when proposed, `proposed` the same page with the edits applied; the app diffs base / current / proposed and applies only what the person selects. Deleted when adopted or dismissed, or after 14 days; at most 50 pending; mode 0600 (src/features/note-revision-offer/offer-file.ts)
     ├── mcp-knowledge-tasks.json    # tasks handed out by start_claim_task / submit_claims (claim and rewrite tasks: taskId, kind, source id, input hash, existing-claim short ids (extended by find_claims_for_task), the handed-out text for a URL source, createdAt, doneAt?) — MCP only, expire after 24 h (ARCHITECTURE.md §4.4)
     ├── mcp-insight-coverage.json   # { version: 1, round, startedAt, covered: claimId[], seeds: claimId[], pending: [bundles handed out, not yet submitted] } — which claims the MCP insight tools have covered in the current round; a bundle counts as covered only once its candidates are accepted (MCP only)
-    ├── feature-flags.json          # { claims, insights, updatedAt } — the app's "Use claims" / insights settings mirrored at start and on every settings save, read by the MCP claim tools (the app does not read it back)
+    ├── feature-flags.json          # { claims, insights, newNotesOnA4, updatedAt } — the app's "Use claims" / insights / "Start new notes on A4 width" settings mirrored at start and on every settings save, read by the MCP tools and the save-to-graphium skill (the app does not read it back). A missing newNotesOnA4 (written by an older app) means off
     ├── graph-layouts.json          # saved manual graph arrangements (§5.4)
     ├── ai-usage-<YYYYMMDD>-<app|mcp>-<session>.json  # pages AI cited (app chats) or opened (MCP get_note / get_topic): ids, times and groups only (§2.4 "AI usage records")
     ├── captures.json               # the memo list, CaptureIndex { version: 1, updatedAt, captures: CaptureEntry[] } (§2.7) — written by the app, read by the MCP export_prov

@@ -20,8 +20,10 @@ import type { BlockLink } from "../lib/block-link-types";
 import type { GraphiumDocument } from "../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../lib/document-version";
 import { makeProps, markdownToBlocks, parseInlineContent, type Block } from "./markdown-to-blocks";
+import { newNoteWidthDocFields } from "../features/paper-mode/new-note-draft";
 import { normalizeFolderScope } from "../features/note-context/folder-scope";
 import { normalizeSourceDateKind, parseSourceDate, type SourceDateKind } from "../lib/source-date";
+import { startsNewNotesOnA4 } from "./feature-flags";
 import { notesDir, readNote, resolveGraphiumRoot } from "./vault";
 import { checkPanelCount, markdownWithPanelsToBlocks, remainingPanelBlocks, type PanelPlacement } from "./app-panel-blocks";
 
@@ -181,6 +183,8 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
     source: "human",
     createdAt: now,
     modifiedAt: now,
+    // 本文の幅は、アプリの設定「新しいノートを A4 の幅で始める」に従う（写しから読む）
+    ...newNoteWidthDocFields(startsNewNotesOnA4(root)),
   });
   const folder = normalizeFolderScope(input.folder);
   if (folder) doc.noteContexts = [folder];

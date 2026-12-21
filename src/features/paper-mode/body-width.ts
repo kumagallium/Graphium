@@ -81,7 +81,7 @@ export function toggleA4Choice(cur: BodyWidth): BodyWidth {
  *
  * 呼ぶのは「自分で始める」入口（白紙・テンプレート・取り込み・計画の表の行から作るノート）。
  * AI 派生・ブロックからの派生は呼ばない（元のノートの幅を引き継ぐ。buildDerivedDocument）。
- * MCP・共有の fork・ナレッジも呼ばない。
+ * 共有の fork・ナレッジも呼ばない。MCP が作るノートは写しの設定を読んで呼ぶ（src/mcp/feature-flags.ts）。
  */
 export function newNoteBodyWidth(startOnA4: boolean): BodyWidth {
   return startOnA4 ? { fullWidth: false, paperSize: "a4" } : STANDARD_BODY_WIDTH;
