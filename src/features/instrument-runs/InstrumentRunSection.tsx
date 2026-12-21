@@ -52,7 +52,9 @@ export function InstrumentRunSection({ groups, busy, onAdopt, onDismiss, notices
               <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                 <div className="text-foreground font-medium [overflow-wrap:anywhere]">{group.series}</div>
                 <div className="text-muted-foreground" data-testid="instrument-run-device">
-                  {t("instrument.row.from", { device: group.deviceName, count: String(group.runs.length) })}
+                  {group.runs.length === 1
+                    ? t("instrument.row.fromOne", { device: group.deviceName })
+                    : t("instrument.row.from", { device: group.deviceName, count: String(group.runs.length) })}
                 </div>
                 <div className="text-muted-foreground">
                   {counts.map(([s, n]) => t(`instrument.status.${s}` as never) + ` ${n}`).join(" · ")}

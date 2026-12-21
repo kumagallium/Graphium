@@ -6205,6 +6205,7 @@ export const ja: Record<string, string> = {
   "instrument.section.rule": "登録した装置・ロボットが送ってきた結果です。シリーズ（同じ名前で送られた一続きの実行）ごとに 1 つのノートにまとめます。取り込むまでノートには入りません。期限で消えることはありません",
   "instrument.untitledRun": "実行 {n}",
   "instrument.row.from": "{device} から · {count} 件",
+  "instrument.row.fromOne": "{device} から · 1 件",
   "instrument.row.more": " ほか {count} 件",
   "instrument.status.queued": "待ち",
   "instrument.status.running": "実行中",

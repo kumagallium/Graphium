@@ -6202,6 +6202,7 @@ export const en: Record<string, string> = {
   "instrument.section.rule": "Results sent by instruments and robots you registered. Each series (runs sent under the same name) is gathered into one note. Nothing goes into a note until you import it. Runs do not expire",
   "instrument.untitledRun": "Run {n}",
   "instrument.row.from": "From {device} · {count} runs",
+  "instrument.row.fromOne": "From {device} · 1 run",
   "instrument.row.more": " and {count} more",
   "instrument.status.queued": "Queued",
   "instrument.status.running": "Running",

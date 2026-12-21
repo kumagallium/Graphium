@@ -5938,6 +5938,7 @@ export const ko: Record<string, string> = {
   "instrument.section.rule": "등록한 장치·로봇이 보낸 결과입니다. 시리즈(같은 이름으로 보낸 일련의 실행)마다 하나의 노트로 모읍니다. 가져오기 전에는 노트에 들어가지 않습니다. 기한이 지나도 사라지지 않습니다",
   "instrument.untitledRun": "실행 {n}",
   "instrument.row.from": "{device}에서 · {count}건",
+  "instrument.row.fromOne": "{device}에서 · 1건",
   "instrument.row.more": " 외 {count}건",
   "instrument.status.queued": "대기",
   "instrument.status.running": "실행 중",

@@ -5935,7 +5935,8 @@ optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
 `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
-Storage → Receive from instruments and robots and gets its own token (§6.1).
+Storage → Send from your phone or browser → Receive from instruments and
+robots and gets its own token (§6.1).
 The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
 series, title, status, times), `<run id>.body.json` (parameters and note)
@@ -7433,9 +7434,11 @@ route; those follow the storage API's rule, `X-Graphium-Token` when
 runs at 1,000 and 50 MB per instrument and 5,000 and 200 MB in all (`507`
 beyond that; runs do not expire). The limits are counted from file names and
 sizes, without reading the runs, so a full inbox does not slow the sidecar
-down. The sidecar listens on loopback only, so an instrument on another
-machine cannot send; opening it to a LAN would need a separate listener and is
-not provided.
+down. The desktop sidecar listens on loopback only, so an instrument on another
+machine cannot send to the desktop app; opening it to a LAN would need a
+separate listener and is not provided. A self-hosted server that binds a
+network address (the Docker image does) is reachable from other machines the
+same way the rest of its API is, and the token is what admits a run.
 
 **Saved keys stay with their server.** `GET /api/models` never returns a key,
 and the server will not send a saved key somewhere new. `POST
