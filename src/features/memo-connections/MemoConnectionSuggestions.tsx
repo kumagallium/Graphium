@@ -6,8 +6,7 @@
 // 候補の選び方・保存先は持たない（呼び出し側が渡す）。
 
 import { useState } from "react";
-import { Spline, X } from "lucide-react";
-import { IconButton } from "@/ui/icon-button";
+import { Spline } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "../../lib/format-datetime";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -40,8 +39,6 @@ export type MemoConnectionSuggestionsProps = {
   onNoteChange: (key: string, note: string) => void;
   /** 相手のメモを開く（任意） */
   onOpen?: (candidateId: string) => void;
-  /** 外れの候補を外す（任意）。渡すと、残す前の候補に小さな × が出る */
-  onDismiss?: (key: string) => void;
   /**
    * 開いている側のメモ（組の相手）をいつ添えるか。
    * - "kept"（既定）: 残したあとだけ。残す前は「つなげる」ボタンのツールチップで分かる
@@ -136,7 +133,6 @@ export function MemoConnectionSuggestions({
   onToggle,
   onNoteChange,
   onOpen,
-  onDismiss,
   showOwn = "kept",
   variant = "section",
   collapseAfter,
@@ -227,18 +223,6 @@ export function MemoConnectionSuggestions({
                 <span className="whitespace-nowrap">{formatDateTime(candidate.createdAt)}</span>
               </span>
               <span className="-mr-1.5 inline-flex shrink-0 items-center gap-0.5">
-                {onDismiss && !kept && (
-                  <IconButton
-                    type="button"
-                    size="sm"
-                    aria-label={t("memoConnection.dismiss")}
-                    tooltipUsage={t("memoConnection.dismissHint")}
-                    className="text-text-tertiary"
-                    onClick={() => onDismiss(key)}
-                  >
-                    <X />
-                  </IconButton>
-                )}
                 {/* 文字のボタン（アイコンは小さいと読めず、鎖は URL のリンクに見えるため。2026-12-04 に決定） */}
                 <button
                   type="button"

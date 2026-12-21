@@ -1978,8 +1978,6 @@ export const en: Record<string, string> = {
   "memoConnection.keepWith": "Connects this to “{text}”. Find it again in Connections, under Memos on the left",
   "memoConnection.keepShort": "Connect",
   "memoConnection.keptShort": "Connected",
-  "memoConnection.dismiss": "Not a match",
-  "memoConnection.dismissHint": "This memo will not be suggested here again",
   "memoConnection.more": "{count} more",
   "memoConnection.less": "Show less",
   "memoConnection.addNote": "Add a note",

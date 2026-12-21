@@ -14,7 +14,6 @@ import {
   useMemoConnectionCandidatePairs,
 } from "./candidates";
 import {
-  dismissMemoConnection,
   setMemoConnectionKept,
   setMemoConnectionNote,
   useMemoConnections,
@@ -84,10 +83,6 @@ export function useMemoConnectionsForMemos(
             if (c) void setMemoConnectionKept(c.own.id, c.candidate.id, saved[key] === undefined, via, c.origin);
           }}
           onNoteChange={(key, note) => void setMemoConnectionNote(key, note)}
-          onDismiss={(key) => {
-            const c = byKey.get(key);
-            if (c) void dismissMemoConnection(c.own.id, c.candidate.id, via, c.origin);
-          }}
         />
       );
     },

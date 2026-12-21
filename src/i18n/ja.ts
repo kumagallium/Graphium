@@ -1978,8 +1978,6 @@ export const ja: Record<string, string> = {
   "memoConnection.keepWith": "「{text}」とつなげます。左の「メモ」の下の「つながり」で見返せます",
   "memoConnection.keepShort": "つなげる",
   "memoConnection.keptShort": "つなげた",
-  "memoConnection.dismiss": "候補から外す",
-  "memoConnection.dismissHint": "このメモは、ここにはもう出しません",
   "memoConnection.more": "ほか {count} 件",
   "memoConnection.less": "たたむ",
   "memoConnection.addNote": "一言を足す",

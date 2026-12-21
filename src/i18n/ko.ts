@@ -1875,8 +1875,6 @@ export const ko: Record<string, string> = {
   "memoConnection.keepWith": "「{text}」와 연결합니다. 왼쪽 「메모」 아래의 「연결」에서 다시 볼 수 있습니다",
   "memoConnection.keepShort": "연결하기",
   "memoConnection.keptShort": "연결됨",
-  "memoConnection.dismiss": "후보에서 빼기",
-  "memoConnection.dismissHint": "이 메모는 여기에 다시 보여 주지 않습니다",
   "memoConnection.more": "외 {count}건",
   "memoConnection.less": "접기",
   "memoConnection.addNote": "한마디 덧붙이기",

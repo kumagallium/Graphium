@@ -41,7 +41,7 @@ export type MemoConnectionFile = {
   updatedAt: string;
   // 残した組
   connections: Record<string, MemoConnectionRecord>;
-  // 候補から外した組
+  /** 以前の版の × で候補から外した組。いまは増えないが、読んで候補に出さない・書くときも落とさない */
   dismissed: Record<string, { at: string }>;
   // 履歴。古い順。上限 5000
   log: MemoConnectionLogEntry[];
@@ -157,26 +157,6 @@ export function applyNote(file: MemoConnectionFile, key: string, note: string, a
     updatedAt: at,
     connections: { ...file.connections, [key]: { ...rec, note: trimmed } },
     log: appendLog(file.log, { key, action: "note", at }),
-  };
-}
-
-/** 候補から外した組に足す。すでにあれば、また残している組なら同じ参照を返す */
-export function applyDismiss(
-  file: MemoConnectionFile,
-  a: string,
-  b: string,
-  at: string,
-  via?: string,
-  origin?: MemoConnectionOrigin,
-): MemoConnectionFile {
-  if (a === b) return file;
-  const key = memoConnectionKey(a, b);
-  if (file.connections[key] !== undefined || file.dismissed[key] !== undefined) return file;
-  return {
-    ...file,
-    updatedAt: at,
-    dismissed: { ...file.dismissed, [key]: { at } },
-    log: appendLog(file.log, { key, action: "dismiss", at, ...(via ? { via } : {}), ...(origin ? { origin } : {}) }),
   };
 }
 
@@ -386,11 +366,6 @@ export function setMemoConnectionKept(a: string, b: string, on: boolean, via?: s
 /** 残した組のメモ（ひとこと）を書く。空で消す */
 export function setMemoConnectionNote(key: string, note: string): Promise<void> {
   return mutate((at) => (f) => applyNote(f, key, note, at));
-}
-
-/** 組を候補から外す */
-export function dismissMemoConnection(a: string, b: string, via?: string, origin?: MemoConnectionOrigin): Promise<void> {
-  return mutate((at) => (f) => applyDismiss(f, a, b, at, via, origin));
 }
 
 // ── 画面から使う hook ──

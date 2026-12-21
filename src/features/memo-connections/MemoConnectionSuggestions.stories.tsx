@@ -90,13 +90,11 @@ function Live({
   showOwn?: "kept" | "always" | "never";
 }) {
   const [saved, setSaved] = useState<Record<string, SavedMemoConnection>>(initial);
-  const [dismissed, setDismissed] = useState<string[]>([]);
   return (
     <MemoConnectionSuggestions
-      candidates={candidates.filter((c) => !dismissed.includes(c.key))}
+      candidates={candidates}
       saved={saved}
       showOwn={showOwn}
-      onDismiss={(key) => setDismissed((cur) => [...cur, key])}
       onToggle={(key) =>
         setSaved((cur) => {
           if (cur[key] === undefined) return { ...cur, [key]: {} };
@@ -168,12 +166,11 @@ const MORE_CANDIDATES: MemoConnectionCandidate[] = [
 
 function LiveInline({ candidates }: { candidates: readonly MemoConnectionCandidate[] }) {
   const [saved, setSaved] = useState<Record<string, SavedMemoConnection>>({});
-  const [dismissed, setDismissed] = useState<string[]>([]);
   return (
     <MemoConnectionSuggestions
       variant="inline"
       collapseAfter={2}
-      candidates={candidates.filter((c) => !dismissed.includes(c.key))}
+      candidates={candidates}
       saved={saved}
       onToggle={(key) =>
         setSaved((cur) => {
@@ -184,7 +181,6 @@ function LiveInline({ candidates }: { candidates: readonly MemoConnectionCandida
         })
       }
       onNoteChange={(key, note) => setSaved((cur) => ({ ...cur, [key]: note ? { note } : {} }))}
-      onDismiss={(key) => setDismissed((cur) => [...cur, key])}
     />
   );
 }
