@@ -36,6 +36,11 @@ export const ThinkingWithoutTools: Story = {
   render: () => <ThinkingIndicator chatId="story-empty" />,
 };
 
+/** 長く待っているとき（1 分を過ぎると、止められることを添える） */
+export const ThinkingForLong: Story = {
+  render: () => <ThinkingIndicator chatId="story-long" since={new Date(Date.now() - 95_000).toISOString()} />,
+};
+
 /** 道具を呼び終えるたびに 1 行ずつ並ぶ */
 export const ThinkingWithSteps: Story = {
   render: () => {

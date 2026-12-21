@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from "fflate";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   isDocumentNote,
@@ -29,6 +30,32 @@ function makeDoc(partial: Partial<GraphiumDocument>): GraphiumDocument {
     pages: [makePage([])],
     ...partial,
   } as GraphiumDocument;
+}
+
+// mammoth はブラウザ版が { arrayBuffer }、Node 版が { buffer } を受ける。製品はブラウザ版なので、テストでは読み替える
+vi.mock("mammoth", async (importOriginal) => {
+  const original = (await importOriginal()) as { default: { convertToHtml: (input: unknown, options: unknown) => unknown } };
+  return {
+    convertToHtml: (input: { arrayBuffer: ArrayBuffer }, options: unknown) =>
+      original.default.convertToHtml({ buffer: Buffer.from(input.arrayBuffer) }, options),
+  };
+});
+
+/** 段落だけの最小の .docx */
+function docxBlob(paragraphs: string[]): Blob {
+  const body = paragraphs.map((p) => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`).join("");
+  const bytes = zipSync({
+    "[Content_Types].xml": strToU8(
+      '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    ),
+    "_rels/.rels": strToU8(
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    ),
+    "word/document.xml": strToU8(
+      `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
+    ),
+  });
+  return new Blob([bytes as BlobPart]);
 }
 
 describe("isDocumentNote / docMediaFileId", () => {
@@ -447,10 +474,59 @@ describe("assembleCitedAssetContext", () => {
 
   it("メモも全文も無ければ null", async () => {
     const md = await assembleCitedAssetContext(
-      { fileId: "doc-1", name: "x.docx", type: "document" },
+      { fileId: "img-1", name: "x.png", type: "image" },
       { captureIndex: null, provider: { getMediaBlobUrl: async () => "" } },
     );
     expect(md).toBeNull();
+  });
+
+  it("Word 素材は本文を取り出して渡す", async () => {
+    const md = await assembleCitedAssetContext(
+      { fileId: "doc-1", name: "原稿.docx", type: "document" },
+      {
+        captureIndex: null,
+        provider: { getMediaBlobUrl: async () => "" },
+        loadBlob: async () => docxBlob(["はじめに", "焼成温度を変えて比べた。"]),
+      },
+    );
+    expect(md).toContain("## 引用文書: 原稿.docx（ドキュメント）");
+    expect(md).toContain("焼成温度を変えて比べた。");
+  });
+
+  it("本文を読めない Word は、黙って飛ばさず読めなかったことを伝える（メモが長くても残る）", async () => {
+    const captureIndex: CaptureIndex = {
+      version: 1,
+      updatedAt: "now",
+      captures: [{ id: "m1", text: "あ".repeat(30_000), createdAt: "t", sourceAsset: { fileId: "doc-1", type: "document" } }],
+    };
+    for (const index of [null, captureIndex]) {
+      const md = await assembleCitedAssetContext(
+        { fileId: "doc-1", name: "壊れた.docx", type: "document" },
+        { captureIndex: index, provider: { getMediaBlobUrl: async () => "" }, loadBlob: async () => new Blob(["PK\u0003\u0004broken"]) },
+      );
+      expect(md).toContain("この素材の本文を渡せていません");
+    }
+  });
+
+  it("保存先から URL が取れない Word は、アプリ自身のページを読みに行かない", async () => {
+    const md = await assembleCitedAssetContext(
+      { fileId: "doc-1", name: "x.docx", type: "document" },
+      { captureIndex: null, provider: { getMediaBlobUrl: async () => "" } },
+    );
+    expect(md).toContain("ファイルを読み取れなかったため");
+  });
+
+  it("文字の無い PDF（スキャンだけ）も、読めなかったことを伝える", async () => {
+    const md = await assembleCitedAssetContext(
+      { fileId: "pdf-scan", name: "scan.pdf", type: "pdf" },
+      {
+        captureIndex: null,
+        provider: { getMediaBlobUrl: async () => "" },
+        loadBlob: async () => new Blob(),
+        extractPdfText: async () => ({ text: "" }),
+      },
+    );
+    expect(md).toContain("文字が見つからなかったため");
   });
 
   it("URL 素材は loadUrlText の本文を組み立てる", async () => {

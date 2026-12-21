@@ -23,6 +23,7 @@ import { HTML_BLOCK_MAX_BYTES, isHtmlMaterial } from "../custom-blocks/html-bloc
 import { plainLabel } from "../linked-files/link-safe";
 import { isPlaceUrl, parsePlaceUrl } from "../linked-files/link-url";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
+import type { OfficeTextFailure, OfficeTextResult } from "./office-material-text";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 
@@ -263,6 +264,43 @@ async function loadDataFullText(
   }
 }
 
+/** Office の素材（Word / Excel / PowerPoint）の本文を読む。読めないときは理由を返す */
+async function loadOfficeFullText(
+  fileId: string,
+  deps: Pick<PdfLoadDeps, "provider" | "loadBlob">,
+): Promise<OfficeTextResult> {
+  try {
+    let blob: Blob;
+    if (deps.loadBlob) {
+      blob = await deps.loadBlob(fileId);
+    } else {
+      const url = await deps.provider.getMediaBlobUrl(fileId);
+      // URL が空のまま fetch すると、アプリ自身のページを読んでしまう
+      if (!url) return { ok: false, reason: "unreadable" };
+      blob = await fetch(url).then((r) => r.blob());
+    }
+    const { extractOfficeMaterialText } = await import("./office-material-text");
+    return await extractOfficeMaterialText(blob);
+  } catch {
+    return { ok: false, reason: "unreadable" };
+  }
+}
+
+const UNREADABLE_REASONS: Record<OfficeTextFailure, string> = {
+  "too-large": "ファイルが大きすぎるため",
+  encrypted: "パスワードで保護されているため",
+  "no-text": "文字が見つからなかったため（画像だけのファイルなど）",
+  unreadable: "ファイルを読み取れなかったため",
+};
+
+/**
+ * 添付した素材の本文を渡せなかったときの一文。黙って何も渡さないと、AI は「共有されていない」と答え、
+ * 利用者には理由も次の手も分からない
+ */
+function unreadableMaterialText(reason: OfficeTextFailure): string {
+  return `（${UNREADABLE_REASONS[reason]}、この素材の本文を渡せていません。中身を推測で補わず、本文を読めなかったことと理由を利用者に伝え、必要な部分の文章をチャットに貼ってもらうよう案内してください）`;
+}
+
 /**
  * 自作の HTML の素材を文字として読む。カスタムブロックの上限（512 KB）を超える・読めないときは、
  * 読めなかったことを AI に伝える一文を返す（空にすると、AI が HTML を見ないまま作り直してしまう）
@@ -435,8 +473,10 @@ export async function assembleCitedAssetContext(
   // 全文: PDF は抽出、URL は Reader 経由の本文→抽出済み抜粋の順でフォールバック。
   // データ素材（区切りテキスト）は本文そのものがテキストなのでそのまま渡す
   // （長すぎる分は budgetChars で切られる）。
-  // docx 等は素材本体からの本文抽出経路が無いためメモのみ（本文は取り込んでノート化して初めて入る）。
+  // Word / Excel / PowerPoint は本文の文字を取り出す（図は渡らない）。
+  // PDF と Office で本文を読めなかったときは、黙って飛ばさず、読めなかったことを渡す。
   let fullText: string | undefined;
+  let unreadable: OfficeTextFailure | undefined;
   // 自作の HTML の素材（カスタムブロックの本体）は、呼び出し側が求めたときだけ、AI が直せるよう中身をそのまま渡す。
   // 途中で切ると HTML が壊れるので、メモの予算とは別枠で全部載せる（大きすぎる HTML は、読めなかったと伝える）
   if (asset.includeHtmlSource && isHtmlMaterial({ type: asset.type, mimeType: asset.mimeType, name: asset.name })) {
@@ -457,6 +497,12 @@ export async function assembleCitedAssetContext(
       extractPdfText: deps.extractPdfText,
       loadBlob: deps.loadBlob,
     });
+    if (fullText === undefined) unreadable = "unreadable";
+    else if (!fullText.trim()) unreadable = "no-text";
+  } else if (asset.type === "document") {
+    const result = await loadOfficeFullText(asset.fileId, { provider: deps.provider, loadBlob: deps.loadBlob });
+    if (result.ok) fullText = result.text;
+    else unreadable = result.reason;
   } else if (asset.type === "data") {
     fullText = await loadDataFullText(asset.fileId, {
       provider: deps.provider,
@@ -474,18 +520,20 @@ export async function assembleCitedAssetContext(
     if (!fullText && asset.excerpt) fullText = asset.excerpt;
   }
 
-  if (memos.length === 0 && !fullText) return null;
+  if (memos.length === 0 && !fullText && !unreadable) return null;
 
   const mediumLabel =
     asset.type === "pdf" ? "PDF"
     : asset.type === "url" ? (asset.sourceUrl && isPlaceUrl(asset.sourceUrl) ? "リンクした素材" : "URL")
     : asset.type === "data" ? "データ"
     : "ドキュメント";
-  return formatCitedDocument(
+  const formatted = formatCitedDocument(
     { title: asset.name, mediumLabel, memos, knowledge: [], fullText },
     deps.budgetChars ?? DEFAULT_BUDGET_CHARS,
     deps.scope ?? DEFAULT_GROUNDING_SCOPE,
   );
+  // メモの予算とは別枠で足す（メモが長くても、読めなかったことは必ず伝える）
+  return unreadable ? `${formatted}\n\n### 原文\n${unreadableMaterialText(unreadable)}` : formatted;
 }
 
 /** チャットに添付されたノート（素材添付を除く）の最小情報。AttachedNote のサブセット */
