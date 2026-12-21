@@ -3,8 +3,11 @@
 // 旧 MediaDetailModal から分離して、MaterialSidePeek / MaterialFullView 等で再利用できるようにしたもの。
 
 import { useEffect, useRef, useState } from "react";
+import { Pencil } from "lucide-react";
+import { IconButton } from "@/ui/icon-button";
 import { getActiveProvider } from "../../lib/storage/registry";
-import type { MediaIndexEntry } from "./media-index";
+import { memoIdOfPeekEntry, type MediaIndexEntry } from "./media-index";
+import { MemoEditor, type EditMemoHandler } from "./MemoEditor";
 import { PdfViewer } from "./PdfViewer";
 import { UrlReaderView } from "./UrlReaderView";
 import { LinkedFileView } from "../linked-files/LinkedFileView";
@@ -137,7 +140,16 @@ export type MediaPreviewProps = {
  * メモピーク（type === "memo"）: buildMemoPeekEntry が組んだ transient エントリの
  * 本文をそのまま表示する。素材と違い実体ファイルが無いので blob 解決は不要。
  */
-function MemoPreviewCard({ entry }: { entry: MediaIndexEntry }) {
+export function MemoPreviewCard({
+  entry,
+  onEditMemo,
+}: {
+  entry: MediaIndexEntry;
+  /** メモの書き直し（オプション）。渡すと編集ボタンが出る */
+  onEditMemo?: EditMemoHandler;
+}) {
+  const t = useT();
+  const [editing, setEditing] = useState(false);
   return (
     <div
       style={{
@@ -154,9 +166,29 @@ function MemoPreviewCard({ entry }: { entry: MediaIndexEntry }) {
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, color: "var(--ink-3)", fontSize: 12 }}>
         <span aria-hidden>🗒️</span>
         <span>{new Date(entry.uploadedAt).toLocaleString()}</span>
+        {onEditMemo && !editing && (
+          <IconButton
+            type="button"
+            size="sm"
+            aria-label={t("memo.edit")}
+            data-tooltip={t("memo.edit")}
+            className="ml-auto text-text-tertiary"
+            onClick={() => setEditing(true)}
+          >
+            <Pencil />
+          </IconButton>
+        )}
       </div>
       <div style={{ whiteSpace: "pre-wrap", fontSize: 14, lineHeight: 1.8, color: "var(--ink-1, var(--color-foreground))" }}>
-        {entry.memoText ?? ""}
+        {onEditMemo && editing ? (
+          <MemoEditor
+            memo={{ id: memoIdOfPeekEntry(entry), text: entry.memoText ?? "" }}
+            onEdit={onEditMemo}
+            onClose={() => setEditing(false)}
+          />
+        ) : (
+          entry.memoText ?? ""
+        )}
       </div>
     </div>
   );

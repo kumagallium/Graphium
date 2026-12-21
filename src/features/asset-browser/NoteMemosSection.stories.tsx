@@ -105,6 +105,7 @@ export const Mixed: Story = {
         noteTitle="実験ノート 7/23"
         captureIndex={captureIndex}
         onDeleteMemo={(id) => console.log("[NoteMemosSection] delete:", id)}
+        onEditMemo={async (id, text) => console.log("[NoteMemosSection] edit:", id, text)}
         onCreateMemo={async (text) => console.log("[NoteMemosSection] create:", text)}
         onHighlightBlock={(blockId) =>
           console.log("[NoteMemosSection] highlight:", blockId)
@@ -191,6 +192,7 @@ export const AttachedAndQuoted: Story = {
         captureIndex={clipIndex}
         onCreateMemo={async (text) => console.log("[NoteMemosSection] create:", text)}
         onDeleteMemo={(id) => console.log("[NoteMemosSection] delete:", id)}
+        onEditMemo={async (id, text) => console.log("[NoteMemosSection] edit:", id, text)}
         onHighlightBlock={(blockId) => console.log("[NoteMemosSection] highlight:", blockId)}
         quotedMemos={[
           { blockId: "q1", captureId: "cap_clip_1" },

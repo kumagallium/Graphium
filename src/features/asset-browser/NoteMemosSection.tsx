@@ -39,6 +39,7 @@ import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
 import { MemoItemFooter } from "./MemoItemFooter";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import { MemoComposer } from "./MemoComposer";
+import { MemoEditor, useMemoEditing, type EditMemoHandler } from "./MemoEditor";
 import { useMemoConnectionsForMemos } from "../memo-connections/MemoConnectionsSection";
 import { useT } from "../../i18n";
 
@@ -51,6 +52,8 @@ export type NoteMemosSectionProps = {
   captureIndex?: CaptureIndex | null;
   /** メモ削除（オプション）。渡されない場合は削除ボタン非表示 */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。渡されない場合は編集ボタン非表示。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /**
    * 入力欄から直接メモを追加（オプション）。渡されると上部に textarea が出る。
    * 親が sourceNote の付与・state 反映を担当する想定。
@@ -144,12 +147,14 @@ export function NoteMemosSection({
   noteTitle,
   captureIndex,
   onDeleteMemo,
+  onEditMemo,
   onCreateMemo,
   onHighlightBlock,
   resolveBlockLabel,
   quotedMemos,
 }: NoteMemosSectionProps) {
   const t = useT();
+  const editing = useMemoEditing();
   const memos = useMemo(
     () => filterMemosByNote(captureIndex, noteFileId),
     [captureIndex, noteFileId],
@@ -332,15 +337,22 @@ export function NoteMemosSection({
                         </span>
                       </span>
                     )}
-                    <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                      {memo.text}
-                    </p>
-                    {/* 操作は下の行に集める（本文の右に並べると本文が狭くなる） */}
-                    <MemoItemFooter
-                      memo={memo}
-                      reactions
-                      onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
-                    />
+                    {onEditMemo && editing.isEditing(memo.id) ? (
+                      <MemoEditor memo={memo} onEdit={onEditMemo} onClose={() => editing.stop(memo.id)} />
+                    ) : (
+                      <>
+                        <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                          {memo.text}
+                        </p>
+                        {/* 操作は下の行に集める（本文の右に並べると本文が狭くなる） */}
+                        <MemoItemFooter
+                          memo={memo}
+                          reactions
+                          onEdit={onEditMemo && (() => editing.start(memo.id))}
+                          onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
+                        />
+                      </>
+                    )}
                     {renderConnections(memo.id)}
                   </div>
                 </div>
@@ -382,7 +394,7 @@ export function NoteMemosSection({
                         <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                           {memo.text}
                         </p>
-                        {/* 削除はメモギャラリーで（引用している側から元のメモを消さない） */}
+                        {/* 編集・削除は元のメモの側で（引用している側から元のメモを変えない。本文の引用も追従しない） */}
                         <MemoItemFooter memo={memo} reactions />
                       </div>
                     </div>

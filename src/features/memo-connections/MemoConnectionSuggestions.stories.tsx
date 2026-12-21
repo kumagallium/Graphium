@@ -203,6 +203,7 @@ export const InlineUnderMemo: Story = {
       memos={captureIndex.captures}
       reactions
       onDeleteMemo={() => {}}
+      onEditMemo={() => {}}
       renderBelow={(id) => {
         const list = [...CANDIDATES, ...MORE_CANDIDATES].filter((c) => c.own.id === id);
         return list.length > 0 ? <LiveInline candidates={list} /> : null;
@@ -281,6 +282,7 @@ export const ManualEnglish: Story = {
       memos={EN_INDEX.captures}
       reactions
       onDeleteMemo={() => {}}
+      onEditMemo={() => {}}
       renderBelow={(id) => {
         const list = EN_CANDIDATES.filter((c) => c.own.id === id);
         return list.length > 0 ? <LiveInline candidates={list} /> : null;

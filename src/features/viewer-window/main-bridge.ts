@@ -12,7 +12,7 @@
 //      本文の幅の一括変更、保守の取り消しが、同じウィンドウのサイドピークと同じ口で別ウィンドウへ届く。
 //      別ウィンドウの保存は、サイドピークの保存と同じ後処理（索引と doc キャッシュの更新）に流す
 //
-// 3. 別ウィンドウのグラフとメモのパネルからの依頼（graph-request / memo-create / memo-delete）。
+// 3. 別ウィンドウのグラフとメモのパネルからの依頼（graph-request / memo-create / memo-edit / memo-delete）。
 //    実処理は deps が持つ。ここは返事を必ず返すことだけを担う（決まりごとは lib/viewer-window.ts）
 //
 // 書き出しを頼んだとき（flush）の待ち方:
@@ -54,6 +54,8 @@ export type ViewerMainBridgeDeps = {
   getNoteGraph?: (noteId: string) => Promise<ViewerNoteGraph | null>;
   /** 別ウィンドウのメモのパネルから頼まれたメモを作る（成否を返す） */
   createMemo?: (req: ViewerMemoCreateRequest) => Promise<boolean>;
+  /** 別ウィンドウのメモのパネルから頼まれたメモを書き直す（成否を返す） */
+  editMemo?: (memoId: string, text: string) => Promise<boolean>;
   /** 別ウィンドウのメモのパネルから頼まれたメモを消す */
   deleteMemo?: (memoId: string) => Promise<void> | void;
   /** テスト用の差し替え口 */
@@ -270,6 +272,18 @@ export function installViewerMainBridge(deps: ViewerMainBridgeDeps): () => void 
         if (!deps.createMemo) return reply(false);
         void Promise.resolve()
           .then(() => deps.createMemo!(req))
+          .then((ok) => reply(ok === true), () => reply(false));
+        return;
+      }
+      case "memo-edit": {
+        const { nonce, memoId, text } = msg;
+        const reply = (ok: boolean) => {
+          if (disposed) return;
+          send({ type: "memo-result", nonce, ok });
+        };
+        if (!deps.editMemo) return reply(false);
+        void Promise.resolve()
+          .then(() => deps.editMemo!(memoId, text))
           .then((ok) => reply(ok === true), () => reply(false));
         return;
       }

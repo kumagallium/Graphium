@@ -95,5 +95,6 @@ export {
 
 export { NoteMemosSection, filterMemosByNote } from "./NoteMemosSection";
 export type { NoteMemosSectionProps } from "./NoteMemosSection";
+export type { EditMemoHandler } from "./MemoEditor";
 export { MemoBlockLayer } from "./MemoBlockLayer";
 export type { MemoBlockLayerProps } from "./MemoBlockLayer";

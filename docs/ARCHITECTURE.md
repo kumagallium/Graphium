@@ -4900,7 +4900,8 @@ The same `src/` tree is built four different ways.
   load every note or write the memo index: the graph is built by `main`
   and sent over (`graph-request` → `graph-data`, `computeNoteGraph` in
   `use-file-manager.ts`), and memos are read from the capture index but
-  created and deleted by `main` (`memo-create` / `memo-delete`, with
+  created, edited and deleted by `main` (`memo-create` / `memo-edit` /
+  `memo-delete`, with
   `captures-changed` telling the viewer to re-read). The other
   right-panel tabs depend on `NoteApp` state and stay in `main`.
   When `main` closes a note it stays "held" until its closing save has

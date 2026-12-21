@@ -2317,6 +2317,11 @@ export function normalizeMediaIndex(index: MediaIndex): MediaIndex {
  * transient エントリを組む。media-index には保存されない（buildUrlPeekEntry と同じ流儀）。
  * fileId は "memo:<captureId>"（external-source.ts の来歴規約と同じ形）。
  */
+/** メモのピークの仮エントリ（buildMemoPeekEntry）から、メモの id を取り出す */
+export function memoIdOfPeekEntry(entry: Pick<MediaIndexEntry, "fileId">): string {
+  return entry.fileId.replace(/^memo:/, "");
+}
+
 export function buildMemoPeekEntry(capture: {
   id: string;
   text: string;

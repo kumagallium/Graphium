@@ -233,8 +233,8 @@ export type ViewerMemoCreateRequest = {
 
 // グラフとメモ（別ウィンドウの右パネル）の決まりごと:
 //   - 別ウィンドウは全ノートの本文を読まない。グラフはメインが作って返す（graph-request → graph-data）
-//   - メモの索引を書くのはメインだけ。別ウィンドウは読むだけで、作成・削除はメインに頼む
-//     （memo-create / memo-delete → memo-result）。索引が変わったら captures-changed で知らせる
+//   - メモの索引を書くのはメインだけ。別ウィンドウは読むだけで、作成・書き直し・削除はメインに頼む
+//     （memo-create / memo-edit / memo-delete → memo-result）。索引が変わったら captures-changed で知らせる
 //   - 依頼は nonce で返事と突き合わせる（返事が来なければ、別ウィンドウ側が時間切れとして扱う）
 
 /** 別ウィンドウ → メイン */
@@ -260,6 +260,8 @@ export type ViewerToMainMessage =
   | { type: "graph-request"; nonce: string; id: string }
   /** メモを作ってほしい（返事は memo-result） */
   | ({ type: "memo-create"; nonce: string } & ViewerMemoCreateRequest)
+  /** メモを書き直してほしい（返事は memo-result） */
+  | { type: "memo-edit"; nonce: string; memoId: string; text: string }
   /** メモを消してほしい（返事は memo-result） */
   | { type: "memo-delete"; nonce: string; memoId: string };
 
@@ -289,7 +291,7 @@ export type MainToViewerMessage =
   | { type: "external-doc"; id: string; doc: GraphiumDocument }
   /** graph-request の返事。作れなかったときは data が null */
   | { type: "graph-data"; nonce: string; id: string; data: NoteGraphData | null; lineageTree: LineageNode | null }
-  /** memo-create / memo-delete の返事 */
+  /** memo-create / memo-edit / memo-delete の返事 */
   | { type: "memo-result"; nonce: string; ok: boolean }
   /** メモの索引が変わった（別ウィンドウは読み直す） */
   | { type: "captures-changed" };

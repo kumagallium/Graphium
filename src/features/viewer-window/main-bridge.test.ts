@@ -247,6 +247,28 @@ describe("installViewerMainBridge のグラフとメモの依頼", () => {
     none.dispose();
   });
 
+  it("memo-edit が editMemo を呼び、成否を返す。例外・依存なしは ok:false", async () => {
+    const cases: Array<[Parameters<typeof setup>[1], boolean]> = [
+      [{ editMemo: async () => true }, true],
+      [{ editMemo: async () => false }, false],
+      [{ editMemo: () => { throw new Error("x"); } }, false],
+      [undefined, false],
+    ];
+    for (const [deps, ok] of cases) {
+      const b = setup(50, deps);
+      b.viewer({ type: "memo-edit", nonce: "e1", memoId: "c1", text: "直した" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(results(b)).toEqual([{ type: "memo-result", nonce: "e1", ok }]);
+      b.dispose();
+    }
+    const editMemo = vi.fn(async () => true);
+    const b = setup(50, { editMemo });
+    b.viewer({ type: "memo-edit", nonce: "e2", memoId: "c1", text: "直した" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(editMemo).toHaveBeenCalledWith("c1", "直した");
+    b.dispose();
+  });
+
   it("memo-delete が deleteMemo を呼ぶ。例外・依存なしは ok:false", async () => {
     const deleteMemo = vi.fn();
     const b = setup(50, { deleteMemo });

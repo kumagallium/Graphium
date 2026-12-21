@@ -1291,6 +1291,8 @@ type NoteEditorProps = {
   ) => Promise<void>;
   /** 右パネル「Memos」タブからメモを削除する */
   onDeleteNoteMemo?: (memoId: string) => void;
+  /** メモの書き直し（右パネル・メモのサイドピーク）。失敗したら reject する */
+  onEditMemo?: import("./features/asset-browser").EditMemoHandler;
   /** エディタ参照を親に伝播するコールバック */
   onEditorRef?: (editor: any) => void;
   /** Knowledge に追加コールバック */
@@ -1889,6 +1891,7 @@ function NoteEditorInner({
   onCreateEdgeMemo,
   onCreateMemoOnNote,
   onDeleteNoteMemo,
+  onEditMemo,
   onEditorRef,
   onIngestToWiki,
   onDeriveWholeNote,
@@ -9700,6 +9703,7 @@ function NoteEditorInner({
               onNavigateNote(noteId);
             }}
             captureIndex={captureIndexProp}
+            onEditMemo={onEditMemo}
             onCreateMemo={onCreateAssetMemo && !readOnlyPage ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
             onOpenMemo={onOpenMemoSource}
             onSaveSelectionAsMemo={peekSelectionMemo}
@@ -9734,6 +9738,7 @@ function NoteEditorInner({
               onNavigateNote(noteId);
             }}
             captureIndex={captureIndexProp}
+            onEditMemo={onEditMemo}
             onCreateMemo={onCreateAssetMemo && !readOnlyPage ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
             onOpenMemo={onOpenMemoSource}
             onSaveSelectionAsMemo={peekSelectionMemo}
@@ -9961,6 +9966,7 @@ function NoteEditorInner({
                     captureIndex={captureIndexProp ?? null}
                     onCreateMemo={onCreateNoteMemo}
                     onDeleteMemo={onDeleteNoteMemo}
+                    onEditMemo={onEditMemo}
                     // メモ選択 → 該当ブロックを履歴差分と同じ機構でハイライト
                     onHighlightBlock={(blockId) =>
                       setHighlightBlockIds(blockId ? [blockId] : [])
@@ -11267,6 +11273,20 @@ export function NoteApp() {
       return true;
     },
     [capture.handleCreateCaptureEntry, pushMemoToast],
+  );
+  /** 右パネル・サイドピークでの書き直し。失敗したら reject し、書き直しの欄が文を残して知らせる */
+  const editMemoInPanel = useCallback(
+    async (memoId: string, text: string) => {
+      if (!(await capture.handleEditCapture(memoId, text))) throw new Error("memo edit failed");
+    },
+    [capture.handleEditCapture],
+  );
+  /** ギャラリー・モバイルの詳細での書き直し。欄は先に閉じるので、失敗は右下のピルで知らせる */
+  const editMemoInGallery = useCallback(
+    async (memoId: string, text: string) => {
+      if (!(await capture.handleEditCapture(memoId, text))) pushMemoToast("failed");
+    },
+    [capture.handleEditCapture, pushMemoToast],
   );
   /**
    * 素材についてのメモ（sourceAsset のみ）を書く小窓・書く欄用。保存に失敗したら reject して、
@@ -12809,12 +12829,15 @@ export function NoteApp() {
     );
   const viewerDeleteMemoRef = useRef(capture.handleDeleteCapture);
   viewerDeleteMemoRef.current = capture.handleDeleteCapture;
+  const viewerEditMemoRef = useRef(capture.handleEditCapture);
+  viewerEditMemoRef.current = capture.handleEditCapture;
   useEffect(
     () =>
       installViewerMainBridge({
         onSaved: (id, doc) => handleViewerSavedRef.current(id, doc),
         getNoteGraph: (id) => viewerGraphRef.current(id),
         createMemo: (req) => viewerCreateMemoRef.current(req),
+        editMemo: (memoId, text) => viewerEditMemoRef.current(memoId, text),
         deleteMemo: (memoId) => viewerDeleteMemoRef.current(memoId),
       }),
     [],
@@ -20362,6 +20385,7 @@ export function NoteApp() {
             }}
             captureIndex={capture.captureIndex}
             onDeleteMemo={capture.handleDeleteCapture}
+            onEditMemo={editMemoInPanel}
             onCreateMemoForAsset={(assetEntry, text) => {
               // Memos タブの入力欄・一覧の小窓から保存されたメモも sourceAsset を埋める
               // ことで、Quote→Memo と同じ扱いで素材↔メモを辿れるようにする。
@@ -20540,7 +20564,7 @@ export function NoteApp() {
             onArchiveMemo={capture.handleArchiveCapture}
             onEditMemoContexts={capture.handleEditCaptureContexts}
             noteFolders={noteFolderNames}
-            onEditMemo={capture.handleEditCapture}
+            onEditMemo={editMemoInGallery}
             onNavigateNote={(noteId) => {
               // knowledgedInto は直接 ingest 化後は wiki:<id> を記録する（ノートではなく
               // ナレッジが生成されるため）。旧フローで記録された生ノート ID とも共存。
@@ -21118,7 +21142,7 @@ export function NoteApp() {
             loading={capture.captureLoading}
             onCreateCapture={capture.handleCreateCapture}
             onDeleteCapture={capture.handleDeleteCapture}
-            onEditCapture={capture.handleEditCapture}
+            onEditCapture={editMemoInGallery}
             onUploadMedia={fm.handleUploadMedia}
             onAddUrlBookmark={fm.handleAddUrlBookmark}
             onRefresh={async () => {
@@ -21622,6 +21646,7 @@ export function NoteApp() {
             }}
             memoContextRef={noteMemoContextRef}
             onDeleteNoteMemo={capture.handleDeleteCapture}
+            onEditMemo={editMemoInPanel}
             onEditorRef={(editor) => { noteEditorRef.current = editor; }}
             isWikiDoc={fm.activeDoc?.source === "ai"}
             aiAvailable={aiAvailable ?? false}
@@ -21796,6 +21821,7 @@ export function NoteApp() {
             return res;
           }}
           captureIndex={capture.captureIndex}
+          onEditMemo={editMemoInPanel}
           onCreateMemo={(entry, text) => createAssetMemo({ fileId: entry.fileId, type: entry.type }, text)}
           onOpenMemo={handleOpenMemoSource}
           onSaveSelectionAsMemo={listPeekUrlUnregistered ? undefined : (source) => { void saveSelectionMemo(source); }}
