@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.222.9](https://github.com/kumagallium/Graphium/compare/v0.222.8...v0.222.9) - 2026-12-21
+
+- [feat] iPad: connect to a keyless AI on a computer on the same network by @kumagallium in https://github.com/kumagallium/Graphium/pull/2420
+- [chore] iPad: start the App Store version at 1.0.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2423
+- [fix] iPad: show the permission prompts in Japanese and Korean by @kumagallium in https://github.com/kumagallium/Graphium/pull/2424
+- [fix] Asset graph: readable when one material has hundreds of pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2425
+
 ## [v0.222.8](https://github.com/kumagallium/Graphium/compare/v0.222.7...v0.222.8) - 2026-12-20
 
 - [fix] Read bottom-to-top sideways text in OCR by @kumagallium in https://github.com/kumagallium/Graphium/pull/2418
