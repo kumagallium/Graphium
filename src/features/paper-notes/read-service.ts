@@ -11,9 +11,11 @@ import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { choosePaperNotesModel, type PaperModelChoice } from "./vision-model";
 import { badOutputMessage } from "../meeting-recorder/bad-output";
 import { isFillableCell, lastLineOfStep, toServerOutline, withCellPrefix, type PaperPlaceLine } from "./outline";
+import type { LineBox } from "./page-lines";
 import type { PaperRecord, PaperStep } from "./types";
 
-export type PreparedImage = { data: string; mediaType: "image/jpeg" };
+/** 送る写真。width / height は縮めたあとの画素数（行の位置を画素で答えるモデルに伝える） */
+export type PreparedImage = { data: string; mediaType: "image/jpeg"; width?: number; height?: number };
 
 const MAX_EDGE = 2000;
 const JPEG_QUALITY = 0.85;
@@ -65,7 +67,7 @@ export async function prepareImage(blob: Blob): Promise<PreparedImage> {
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(d.source, 0, 0, width, height);
     const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-    return { data: dataUrl.slice(dataUrl.indexOf(",") + 1), mediaType: "image/jpeg" };
+    return { data: dataUrl.slice(dataUrl.indexOf(",") + 1), mediaType: "image/jpeg", width, height };
   } finally {
     d.close();
   }
@@ -235,11 +237,11 @@ export async function readPaperNotes(params: {
 }
 
 /**
- * 紙の写真のサーバー呼び出し（read / transcribe で共通）。
+ * 紙の写真のサーバー呼び出し（read / transcribe / locate で共通）。
  * 413・MODEL_NO_VISION・502 を利用者向けの文言にし、ほかの失敗は AI のエラーにする。成功したら本文の JSON を返す
  */
 async function postPaperNotes(
-  path: "read" | "transcribe",
+  path: "read" | "transcribe" | "locate",
   choice: PaperModelChoice,
   signal: AbortSignal | undefined,
   body: Record<string, unknown>,
@@ -299,6 +301,31 @@ export async function transcribePaperPage(params: {
     model: (typeof json.model === "string" && json.model) || model,
     fellBack: choice.fellBackFrom && model ? { from: choice.fellBackFrom, to: model } : null,
   };
+}
+
+/** 位置を聞く行数の上限（サーバーの MAX_PAGE_LINES と同じ） */
+const MAX_LOCATE_LINES = 300;
+
+/**
+ * 書き起こした各行が写真のどこにあるかを聞く。返すのは markdown の行と同じ並び（分からない行は null）。
+ * 書き起こしとは別に呼ぶ（同じ呼び出しで答えさせると、書き起こしのほうが崩れるモデルがある）
+ */
+export async function locatePaperPageLines(params: {
+  image: PreparedImage;
+  markdown: string;
+  signal?: AbortSignal;
+}): Promise<LineBox[]> {
+  const lines = params.markdown.split("\n");
+  const none = lines.map(() => null);
+  if (lines.length > MAX_LOCATE_LINES) return none;
+  const choice = await choosePaperNotesModel();
+  const json = (await postPaperNotes("locate", choice, params.signal, {
+    image: params.image,
+    lines,
+    ...(choice.name ? { model: choice.name } : {}),
+  })) as { lineBoxes?: unknown };
+  const boxes = json.lineBoxes;
+  return Array.isArray(boxes) && boxes.length === lines.length ? boxes.map((b) => (isBox(b) ? b : null)) : none;
 }
 
 /** 送るヘッダー。Web 版は選んだモデルの設定を載せる（ほかのモデルのキーは載せない） */
