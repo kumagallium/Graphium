@@ -764,7 +764,7 @@ Annotations belong to the image block in this note. Pasting the same image into 
 
 Charts take annotations too, with the same toolbar; on a chart they stay with the data and are included in exports. See [Charts](#the-time-series-table-and-charts).
 
-### Writing by hand {#handwriting}
+### Writing by hand <Badge type="tip" text="Added in v0.225.0 (2026-12-21)" /> {#handwriting}
 
 Open a handwriting space inside the note and write with a pen, a finger or the mouse. Press **Done** and the space becomes an image, which also goes into your materials.
 
