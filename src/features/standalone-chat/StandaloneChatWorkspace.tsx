@@ -10,13 +10,13 @@
 //
 // デスクトップの幅（md 以上）では、会話の右に全体グラフを並べられる（renderGraph）。
 // AI が答えに使ったページがグラフで光る。開閉はヘッダーのボタンで、端末ごとに覚える。
-// 窓が狭くても出せる（グラフは枠に合わせて縮む）。まだ選んでいないときだけ、
-// GRAPH_DEFAULT_OPEN_WIDTH 未満では閉じて始める（会話が窮屈にならないように）。
+// 窓が狭くても出せる（グラフは枠に合わせて縮む）。まだ選んでいないときは、窓の幅によらず
+// 閉じて始める（まず会話と入力欄だけを見せる。使うときは右上のボタンで開く）。
 
 import { useEffect, useState, type ReactNode } from "react";
 import { PanelLeft, Waypoints } from "lucide-react";
 import { Breadcrumb } from "../../components/Breadcrumb";
-import { useIsDesktop, useMediaQuery } from "../../hooks/use-media-query";
+import { useIsDesktop } from "../../hooks/use-media-query";
 import { useT } from "../../i18n";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import { CHAT_GRAPH_PANEL_DEFAULT_WIDTH, useChatGraphPanelWidth } from "../../hooks/use-resizable-width";
@@ -29,14 +29,9 @@ import type { FolderNode } from "../note-context/folder-tree-model";
 import type { StandaloneChat, StandaloneChatSummary } from "./types";
 import type { ChatAppPanel, ChatImageRef } from "../../lib/document-types";
 
-/**
- * まだ開閉を選んでいないとき、グラフを開いて始める画面幅。以前は 1280px 未満では
- * グラフ自体を出さず、デスクトップ版の既定の窓（1200px）では開く手段も無かった
- */
-export const GRAPH_DEFAULT_OPEN_WIDTH = 1024;
 const GRAPH_OPEN_KEY = "graphium.standaloneChat.graphOpen";
 
-/** 覚えている開閉。まだ選んでいなければ null（画面幅で決める） */
+/** 覚えている開閉。まだ選んでいなければ null（閉じて始める） */
 function readGraphOpen(): boolean | null {
   try {
     const v = localStorage.getItem(GRAPH_OPEN_KEY);
@@ -60,6 +55,7 @@ export function StandaloneChatWorkspace({
   activeChat,
   loading,
   error,
+  failure,
   onSelectChat,
   onNewChat,
   onDeleteChat,
@@ -96,6 +92,8 @@ export function StandaloneChatWorkspace({
   activeChat: StandaloneChat | null;
   loading: boolean;
   error?: string;
+  /** 失敗の案内。渡されたときは赤い error 枠の代わりに入力欄の上へ出す */
+  failure?: ReactNode;
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onDeleteChat?: (chatId: string) => void;
@@ -176,9 +174,9 @@ export function StandaloneChatWorkspace({
   const showChat = isDesktop || mobilePane === "chat";
 
   // 全体グラフを並べる（デスクトップの幅で、呼び出し側がグラフを渡したときだけ）
-  const roomy = useMediaQuery(`(min-width: ${GRAPH_DEFAULT_OPEN_WIDTH}px)`);
   const [chosenOpen, setChosenOpen] = useState(readGraphOpen);
-  const graphOpen = chosenOpen ?? roomy;
+  // 開閉を選ぶまでは閉じて始める（最初は会話と入力欄だけ）
+  const graphOpen = chosenOpen ?? false;
   const setGraphOpen = (open: boolean) => {
     setChosenOpen(open);
     writeGraphOpen(open);
@@ -252,6 +250,7 @@ export function StandaloneChatWorkspace({
               messages={activeChat?.messages ?? []}
               loading={loading}
               error={error}
+              failure={failure}
               attachedNotes={attachedNotes}
               onRemoveAttachedNote={onRemoveAttachedNote}
               onSend={(text, images) => onSend(text, scope, folder, images)}

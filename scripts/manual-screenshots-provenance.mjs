@@ -221,6 +221,8 @@ async function newSession({ mobile = false, height = 800, width = 1280 } = {}) {
     localStorage.setItem("graphium_locale", "en");
     localStorage.setItem("graphium-zoom-hint-dismissed", "1");
     localStorage.setItem("graphium:graphSelectionLearned", "1");
+    // AI モデルを表示専用で seed する（無いと検索専用の姿になり、AI の行・範囲チップが出ない）
+    localStorage.setItem("graphium-llm-models", JSON.stringify([{ id: "m1", name: "Claude Sonnet", provider: "anthropic", modelId: "claude-sonnet", apiKey: "dummy", apiBase: null }]));
   });
   const page = await ctx.newPage();
   return { ctx, page };

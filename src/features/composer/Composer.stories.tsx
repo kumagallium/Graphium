@@ -1,12 +1,12 @@
 // Composer（Cmd+K）のビジュアル確認用ストーリー
-// 現状 UI は Ask 単機能なので、入力有り / 発見カード有り の 2 ストーリーだけ提供。
+// 検索の箱として見せる（言葉が空のときは入力欄と最近のノートだけ）。
 // モード切替 UI は持っていないため、他モードの表示確認は不要。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { LocaleProvider } from "@/i18n";
 import { Composer } from "./Composer";
-import type { ComposerMode, ComposerSubmission, DiscoveryCard } from "./types";
+import type { ComposerMode, ComposerSubmission } from "./types";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
 
@@ -18,7 +18,7 @@ const meta: Meta<typeof Composer> = {
     docs: {
       description: {
         component:
-          "Cmd+K で開くグローバル Composer（Ask 単機能）。送信は右パネル Chat に流れるが、本ストーリーは配線なしのシェルで、submit と発見カード選択は console に流れる。",
+          "Cmd+K で開くグローバル Composer（Ask 単機能）。送信は右パネル Chat に流れるが、本ストーリーは配線なしのシェルで、submit はログに流れる。",
       },
     },
   },
@@ -26,7 +26,6 @@ const meta: Meta<typeof Composer> = {
 export default meta;
 
 type Args = {
-  showDiscoveryCards?: boolean;
   /** 検索ソース。指定すると検索 UI（ノートリスト + AI 質問アクション）が出る */
   withSearch?: boolean;
   /** 初期入力。検索結果プレビューを楽に確認したいとき用 */
@@ -38,6 +37,8 @@ type Args = {
   /** true にするとノート・素材行の既定がサイドピークになり、右端に「全画面で開く」「素材ギャラリーで開く」が出る
    *  （エディタから開いたときの姿）。今開いているノートの想定で、先頭の 1 件だけは既定がジャンプ */
   withPeek?: boolean;
+  /** true にするとパン作りの見本ノートで検索する */
+  bread?: boolean;
 };
 
 const sampleNotes: NoteIndexEntry[] = [
@@ -102,6 +103,46 @@ const sampleIndex: GraphiumIndex = {
   version: 6,
   updatedAt: "2026-04-25T10:00:00.000Z",
   notes: sampleNotes,
+};
+
+/** パン作りの見本の見本（パン作り） */
+const breadNotes: NoteIndexEntry[] = [
+  {
+    noteId: "n-bread-proof",
+    title: "食パンの二次発酵 35℃ と 28℃ の比較",
+    modifiedAt: "2026-12-18T10:00:00.000Z",
+    createdAt: "2026-12-10T00:00:00.000Z",
+    headings: [],
+    labels: [],
+    outgoingLinks: [],
+    source: "human",
+  },
+  {
+    noteId: "n-bread-wholewheat",
+    title: "全粒粉 30% の吸水率メモ",
+    modifiedAt: "2026-12-15T08:00:00.000Z",
+    createdAt: "2026-12-05T00:00:00.000Z",
+    headings: [],
+    labels: [],
+    outgoingLinks: [],
+    source: "human",
+  },
+  {
+    noteId: "n-bread-rye",
+    title: "ライ麦サワー種の起こし方",
+    modifiedAt: "2026-12-12T08:00:00.000Z",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    headings: [{ blockId: "h1", text: "二次発酵の前に確かめること", level: 2 }],
+    labels: [],
+    outgoingLinks: [],
+    source: "human",
+  },
+];
+
+const breadIndex: GraphiumIndex = {
+  version: 6,
+  updatedAt: "2026-12-18T10:00:00.000Z",
+  notes: breadNotes,
 };
 
 /** サムネイルの見え方を確認するためのダミー画像（data URL なのでプロバイダ解決を通らない） */
@@ -185,45 +226,16 @@ const bulkIndex: GraphiumIndex = {
 };
 
 function Harness({
-  showDiscoveryCards = false,
   withSearch = false,
   initialPrompt = "",
   canAskAi = true,
   bulk = false,
   withPeek = false,
+  bread = false,
 }: Args) {
   const [mode, setMode] = useState<ComposerMode>("ask");
   const [prompt, setPrompt] = useState(initialPrompt);
   const [log, setLog] = useState<string[]>([]);
-
-  const sampleCards: DiscoveryCard[] = showDiscoveryCards
-    ? [
-        {
-          id: "continue",
-          title: "続きを書く",
-          hint: "直前の段落を踏まえた次の一文",
-          action: { kind: "continue-writing" },
-        },
-        {
-          id: "summarize",
-          title: "このノートを要約する",
-          hint: "見出し単位で 3 行にまとめる",
-          action: { kind: "summarize-note" },
-        },
-        {
-          id: "visualize",
-          title: "PROV を可視化",
-          hint: "現在のノートの来歴グラフを開く",
-          action: { kind: "visualize-prov" },
-        },
-        {
-          id: "claim",
-          title: "Concept Wiki を作る",
-          hint: "頻出キーワードから Concept ノートを下書き",
-          action: { kind: "make-concept-wiki" },
-        },
-      ]
-    : [];
 
   return (
     <LocaleProvider>
@@ -261,11 +273,7 @@ function Harness({
             setPrompt("");
           }}
           onClose={() => setLog((prev) => [...prev, "close (dismissed)"])}
-          discoveryCards={sampleCards}
-          onDiscoveryCardSelect={(card) =>
-            setLog((prev) => [...prev, `card: ${card.id} (${card.action.kind})`])
-          }
-          noteIndex={withSearch ? (bulk ? bulkIndex : sampleIndex) : null}
+          noteIndex={withSearch ? (bread ? breadIndex : bulk ? bulkIndex : sampleIndex) : null}
           onNoteSelect={
             withSearch
               ? (noteId, source) =>
@@ -300,12 +308,6 @@ export const Default: StoryObj<Args> = {
   name: "初期状態（入力のみ）",
   render: (args) => <Harness {...args} />,
   args: {},
-};
-
-export const WithDiscoveryCards: StoryObj<Args> = {
-  name: "発見カード付き",
-  render: (args) => <Harness {...args} />,
-  args: { showDiscoveryCards: true },
 };
 
 export const SearchEmpty: StoryObj<Args> = {
@@ -361,12 +363,12 @@ export const SearchImageOcr: StoryObj<Args> = {
 export const SearchOnlyNoNote: StoryObj<Args> = {
   name: "検索専用（ノート以外の画面から開いたとき）",
   render: (args) => <Harness {...args} />,
-  args: { withSearch: true, initialPrompt: "XRD", canAskAi: false, showDiscoveryCards: true },
+  args: { withSearch: true, initialPrompt: "XRD", canAskAi: false },
   parameters: {
     docs: {
       description: {
         story:
-          "一覧・素材ギャラリー・Wiki ハブなど、ノートの編集面が出ていないところから Cmd+K を押した姿。送信先が開いているノートに紐づくため AI 質問は成立しないので、AI 行・発見カード・grounding チップを畳んで検索だけを残す（発見カードを on にしていても出ない）。",
+          "一覧・素材ギャラリー・Wiki ハブなど、ノートの編集面が出ていないところから Cmd+K を押した姿。送信先が開いているノートに紐づくため AI 質問は成立しないので、AI の行を出さず検索だけを残す。",
       },
     },
   },
@@ -395,6 +397,36 @@ export const SearchKnowledgeAndShowMore: StoryObj<Args> = {
       description: {
         story:
           "ノート（自分のページ）とナレッジ（AI のページ）は別の段で数える。ノートは 8 件、ナレッジは 5 件で切り、残りは各段の末尾に「さらに N 件を表示」が出る。↑↓ で選んで Enter（またはクリック）するとその段だけ展開する。",
+      },
+    },
+  },
+};
+
+// ── 検索の箱としての見え方（パン作りの見本） ──
+
+export const SearchLookEmpty: StoryObj<Args> = {
+  name: "検索の箱 — 入力空",
+  render: (args) => <Harness {...args} />,
+  args: { withSearch: true, bread: true },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "入力欄の左は虫眼鏡。入力欄と最近のノートだけが見える。",
+      },
+    },
+  },
+};
+
+export const SearchLookTyped: StoryObj<Args> = {
+  name: "検索の箱 — 言葉あり（AI の行）",
+  render: (args) => <Harness {...args} />,
+  args: { withSearch: true, bread: true, initialPrompt: "二次発酵" },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "言葉を打つと、検索結果の下のアクションに「記録で探す」「AI に質問」の行が出る。",
       },
     },
   },
