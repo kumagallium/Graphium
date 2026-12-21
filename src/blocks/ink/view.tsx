@@ -1,0 +1,297 @@
+// 手書きの欄（試作）
+//
+// ノートの中に開く白い紙。ペン（Apple Pencil・スタイラス）・指・マウスで、その場に書く。
+// 前後の本文を見ながら書けるよう、全画面にはしない。書き進めると下に伸びる。
+//
+// - 書いている間の筆跡は、このブロックの props（strokes）に持つ。ノートを閉じても書きかけが残る
+// - 「書き終える」で、筆跡のまわりを切り出した PNG を素材に保存し、標準の画像ブロックに替える
+//   （書き出し・素材の一覧・画像の文字の読み取りがそのまま効く）
+// - 読むだけのノート（アーカイブ・ゴミ箱・共有の閲覧）では、書いた線を見せるだけ
+
+import { createReactBlockSpec } from "@blocknote/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Eraser, PenLine, Redo2, Undo2 } from "lucide-react";
+import { Button, ExperimentalMark, IconButton } from "../../ui";
+import { cn } from "@/lib/utils";
+import { t, useLocaleSubscription } from "../../i18n";
+import { InkSurface, type InkSurfaceHandle, type InkSurfaceState, type InkTool } from "../../features/ink/InkSurface";
+import {
+  INK_MIN_HEIGHT,
+  grownHeight,
+  inkFileName,
+  parseStrokes,
+  serializeStrokes,
+  type InkStroke,
+} from "../../features/ink/ink-model";
+import { strokesToPngBlob } from "../../features/ink/ink-render";
+import { getInkUpload, replaceInkWithImage } from "../../features/ink/insert-ink-image";
+
+// インクの色は「紙に書いた色」で、画面の明暗に合わせて変えない（書き出した画像と同じ色で見せる）
+const INK_COLORS = [
+  { id: "black", value: "#1f2328", labelKey: "ink.colorBlack" },
+  { id: "red", value: "#c0392b", labelKey: "ink.colorRed" },
+  { id: "blue", value: "#1f5fbf", labelKey: "ink.colorBlue" },
+] as const;
+
+const PEN_WIDTHS = [
+  { id: "fine", value: 2.2, labelKey: "ink.widthFine" },
+  { id: "bold", value: 4.5, labelKey: "ink.widthBold" },
+] as const;
+
+/** 書き終わってからノートへ書き込むまでの待ち（ms）。続けて書いている間は書き込まない */
+const SAVE_DELAY_MS = 600;
+
+type ViewProps = { block: any; editor: any };
+
+function InkBlockView({ block, editor }: ViewProps) {
+  // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
+  useLocaleSubscription();
+  const editable = editor.isEditable !== false;
+  const blockId: string = block.id;
+  const savedText = String(block.props?.strokes ?? "");
+  const savedHeight = Number(block.props?.height) || INK_MIN_HEIGHT;
+
+  const surfaceRef = useRef<InkSurfaceHandle | null>(null);
+  // 自分がノートへ書いた文字列。props がこれと違えば、外から入れ替わった（読み込み・ノート側の取り消し）
+  const writtenRef = useRef(savedText);
+  const [strokes, setStrokes] = useState<readonly InkStroke[]>(() => parseStrokes(savedText));
+  const latestRef = useRef<readonly InkStroke[]>(strokes);
+  const [height, setHeight] = useState(() => grownHeight(strokes, savedHeight));
+  const heightRef = useRef(height);
+  const [flags, setFlags] = useState({ has: strokes.length > 0, undo: false, redo: false });
+  const [tool, setTool] = useState<InkTool>("pen");
+  const [color, setColor] = useState<string>(INK_COLORS[0].value);
+  const [penWidth, setPenWidth] = useState<number>(PEN_WIDTHS[0].value);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (savedText === writtenRef.current) return;
+    writtenRef.current = savedText;
+    const next = parseStrokes(savedText);
+    latestRef.current = next;
+    setStrokes(next);
+    setFlags((prev) => ({ ...prev, has: next.length > 0 }));
+    const h = grownHeight(next, savedHeight);
+    heightRef.current = h;
+    setHeight(h);
+  }, [savedText, savedHeight]);
+
+  /** 書きかけをノートへ書き込む（ブロックがもう無ければ何もしない） */
+  const flush = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const text = serializeStrokes(latestRef.current);
+    if (text === writtenRef.current) return;
+    try {
+      const current = editor.getBlock?.(blockId);
+      if (!current || editor.isEditable === false) return;
+      writtenRef.current = text;
+      editor.updateBlock(current, { props: { strokes: text, height: heightRef.current } });
+    } catch {
+      // ノートが閉じられた直後など。書きかけは次に開いたときの props までで残る
+    }
+  }, [editor, blockId]);
+
+  // 閉じるとき（別のノートへ移る・欄を消す）に、待っている書き込みを済ませる
+  useEffect(() => () => flush(), [flush]);
+
+  const onChange = useCallback(
+    (state: InkSurfaceState) => {
+      latestRef.current = state.strokes;
+      setError("");
+      setFlags((prev) => {
+        const next = { has: state.strokes.length > 0, undo: state.canUndo, redo: state.canRedo };
+        return prev.has === next.has && prev.undo === next.undo && prev.redo === next.redo ? prev : next;
+      });
+      // 下の端に近づいたら、欄を伸ばす（縮めはしない）
+      const grown = grownHeight(state.strokes, heightRef.current);
+      if (grown !== heightRef.current) {
+        heightRef.current = grown;
+        setHeight(grown);
+      }
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    [flush],
+  );
+
+  const done = async () => {
+    if (saving) return;
+    const current = latestRef.current;
+    if (current.length === 0) {
+      // 何も書いていない欄は、そのまま片づける
+      if (timerRef.current) clearTimeout(timerRef.current);
+      const self = editor.getBlock?.(blockId);
+      if (self) editor.removeBlocks([self]);
+      return;
+    }
+    const upload = getInkUpload(editor);
+    if (!upload) {
+      setError(t("ink.saveFailed"));
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      flush();
+      const size = surfaceRef.current?.getSize() ?? { width: 0, height: heightRef.current };
+      const result = await strokesToPngBlob(current, size);
+      if (!result) throw new Error("no image");
+      const name = inkFileName(t("ink.filePrefix"), new Date());
+      const url = await upload(new File([result.blob], name, { type: "image/png" }));
+      if (!replaceInkWithImage(editor, blockId, { url, name, cssWidth: result.cssWidth })) throw new Error("no block");
+    } catch {
+      // 書いたものは残したまま、もう一度押せるようにする
+      setError(t("ink.saveFailed"));
+      setSaving(false);
+    }
+  };
+
+  const surface = useMemo(
+    () => (
+      <InkSurface
+        ref={surfaceRef}
+        strokes={strokes}
+        height={height}
+        tool={tool}
+        color={color}
+        penWidth={penWidth}
+        readOnly={!editable || saving}
+        onChange={onChange}
+      />
+    ),
+    [strokes, height, tool, color, penWidth, editable, saving, onChange],
+  );
+
+  if (!editable) {
+    return (
+      <div data-test="ink-block" contentEditable={false} className="w-full overflow-hidden rounded-lg border border-border">
+        {surface}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-test="ink-block"
+      contentEditable={false}
+      className="w-full overflow-hidden rounded-lg border border-border bg-background"
+      // 道具を押してもエディタの選択・キーボードを動かさない
+      style={{ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+          {t("ink.title")}
+          <ExperimentalMark />
+        </span>
+        <div className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+        <div className="flex items-center gap-1" role="group" aria-label={t("ink.tools")}>
+          <IconButton
+            aria-label={t("ink.pen")}
+            tooltip={t("ink.pen")}
+            aria-pressed={tool === "pen"}
+            className={cn(tool === "pen" && "bg-accent text-accent-foreground")}
+            onClick={() => setTool("pen")}
+          >
+            <PenLine />
+          </IconButton>
+          <IconButton
+            aria-label={t("ink.eraser")}
+            tooltip={t("ink.eraser")}
+            aria-pressed={tool === "eraser"}
+            className={cn(tool === "eraser" && "bg-accent text-accent-foreground")}
+            onClick={() => setTool("eraser")}
+          >
+            <Eraser />
+          </IconButton>
+        </div>
+        <div className="flex items-center gap-1.5" role="group" aria-label={t("ink.color")}>
+          {INK_COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-label={t(c.labelKey)}
+              aria-pressed={tool === "pen" && color === c.value}
+              data-tooltip={t(c.labelKey)}
+              onClick={() => {
+                setColor(c.value);
+                setTool("pen");
+              }}
+              className={cn(
+                "h-6 w-6 rounded-full border border-border transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                tool === "pen" && color === c.value && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+              )}
+              style={{ backgroundColor: c.value }}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-1" role="group" aria-label={t("ink.width")}>
+          {PEN_WIDTHS.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              aria-label={t(w.labelKey)}
+              aria-pressed={tool === "pen" && penWidth === w.value}
+              data-tooltip={t(w.labelKey)}
+              onClick={() => {
+                setPenWidth(w.value);
+                setTool("pen");
+              }}
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                tool === "pen" && penWidth === w.value && "bg-accent",
+              )}
+            >
+              <span className="block rounded-full bg-current" style={{ width: 16, height: w.value }} />
+            </button>
+          ))}
+        </div>
+        <div className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+        <IconButton aria-label={t("ink.undo")} tooltip={t("ink.undo")} disabled={!flags.undo} onClick={() => surfaceRef.current?.undo()}>
+          <Undo2 />
+        </IconButton>
+        <IconButton aria-label={t("ink.redo")} tooltip={t("ink.redo")} disabled={!flags.redo} onClick={() => surfaceRef.current?.redo()}>
+          <Redo2 />
+        </IconButton>
+        <div className="ml-auto flex items-center gap-2">
+          {error && (
+            <span className="text-xs text-destructive" role="alert">
+              {error}
+            </span>
+          )}
+          <Button size="sm" onClick={done} disabled={saving}>
+            {saving ? t("ink.saving") : t("ink.done")}
+          </Button>
+        </div>
+      </div>
+      <div className="relative">
+        {surface}
+        {!flags.has && (
+          <p className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm" style={{ color: "#8a8f98" }}>
+            {t("ink.emptyHint")}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export const InkBlock = createReactBlockSpec(
+  {
+    type: "ink" as const,
+    propSchema: {
+      // 書きかけの筆跡（features/ink/ink-model の serializeStrokes の形）
+      strokes: { default: "" },
+      // 紙の高さ（CSS px）。書き進めると伸びる
+      height: { default: INK_MIN_HEIGHT },
+    },
+    content: "none" as const,
+  },
+  {
+    render: (props) => <InkBlockView block={props.block} editor={props.editor} />,
+  },
+);

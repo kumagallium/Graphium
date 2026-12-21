@@ -349,6 +349,7 @@ load time.
 | **9** | Same shape as 8; no migration. Written only for a note that has an `mcpApp` block an outside assistant placed through MCP and the person has not opened yet (`openGate: "ai"`). Builds from v0.219.0 to v0.220.x know version 8 but not this, so they open a version 9 note read-only. See §8, "Version 9". |
 | **10** | Same shape as 9; no migration. Written only for a note that has a `calc` block sharing its variables (`scope: "note"`). Builds up to v0.221.7 do not know this, so they open a version 10 note read-only. See §8, "Version 10". |
 | **11** | Same shape as 10; no migration. Written only for a note that has an `mcpApp` block recording where its input came from (`inputSources`) or which server version drew it (`serverReport`). Builds up to v0.222.0 do not know these, so they open a version 11 note read-only. See §8, "Version 11". |
+| **12** | Same shape as 11; no migration. Written only for a note that has a handwriting space still being written (an `ink` block). Builds up to v0.224.1 do not know the block, so they open a version 12 note read-only. See §8, "Version 12". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
@@ -6662,7 +6663,7 @@ Turning the setting off in every block takes the note back to a lower version on
 Builds up to v0.222.0 do not know the `inputSources` and `serverReport` props of an `mcpApp` block (§2.8). Such a
 build would drop them on save: the figure stays, but it would no longer say which table it came from or warn when the
 table changes, and the server version it was drawn with would be gone. A note that contains the following is therefore
-written as 11 (`level: 11`; `MAX_DOCUMENT_VERSION` is 11) and those builds open it read-only:
+written as 11 (`level: 11`) and those builds open it read-only:
 
 | Added in | What makes a note version 11 | What an older build would lose |
 |---|---|---|
@@ -6670,6 +6671,22 @@ written as 11 (`level: 11`; `MAX_DOCUMENT_VERSION` is 11) and those builds open 
 | the release after v0.222.0 | an `mcpApp` block with a non-empty `serverReport` | the name and version the server reported when the figure was drawn |
 
 Drawing the block again with values typed by hand, from a server that reports no version, takes the note back to a lower version on the next save.
+
+### Version 12
+
+Builds up to v0.224.1 do not know the `ink` block, the handwriting space a person opens inside a note. Its props are
+`strokes` (the strokes written so far: a JSON array of `{ c: color, w: width, p: [x, y, pressure, …] }`, coordinates in
+CSS px from the top-left of the space) and `height` (the height of the space in CSS px; it grows as the writing nears
+the bottom). Such a build would drop the whole block on load and the writing would be gone on save. A note that
+contains the following is therefore written as 12 (`level: 12`; `MAX_DOCUMENT_VERSION` is 12) and those builds open it
+read-only:
+
+| Added in | What makes a note version 12 | What an older build would lose |
+|---|---|---|
+| the release after v0.224.1 | an `ink` block | the handwriting that has not been finished yet |
+
+The block is a draft. **Done** saves the writing as a PNG in the note's media and replaces the block with a standard
+`image` block, so the note goes back to a lower version on the next save, and a finished note has no `ink` block.
 
 ### Blocks a build does not know
 

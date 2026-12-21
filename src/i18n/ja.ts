@@ -6096,7 +6096,7 @@ export const ja: Record<string, string> = {
 
   // ── 手書き（書く画面） ──
   "slash.ink": "手書き",
-  "slash.inkSub": "ペンや指で書いて、画像として入れる",
+  "slash.inkSub": "ノートの中に、ペンや指で書く欄を開く",
   "ink.title": "手書き",
   "ink.tools": "道具",
   "ink.pen": "ペン",
@@ -6110,15 +6110,12 @@ export const ja: Record<string, string> = {
   "ink.widthBold": "太い",
   "ink.undo": "元に戻す",
   "ink.redo": "やり直す",
-  "ink.clear": "ぜんぶ消す",
-  "ink.done": "ノートに入れる",
-  "ink.saving": "入れています…",
-  "ink.saveFailed": "入れられませんでした。もう一度押してください",
-  "ink.discardConfirm": "書いたものを捨てて閉じますか？",
-  "ink.discard": "捨てる",
-  "ink.keepWriting": "書き続ける",
-  "ink.emptyHint": "ここに書きます",
+  "ink.done": "書き終える",
+  "ink.saving": "画像にしています…",
+  "ink.saveFailed": "画像にできませんでした。もう一度押してください",
+  "ink.emptyHint": "ここに書きます。指で送ると、前後の本文が見えます",
   "ink.filePrefix": "手書き",
+  "ink.buttonHint": "手書き（ノートの中に書く欄を開く）",
 
   // ── Python ブロック ──
   "slash.python": "Python",

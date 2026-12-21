@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PRESSURE,
+  INK_MAX_HEIGHT,
+  INK_MIN_HEIGHT,
+  grownHeight,
+  parseStrokes,
+  serializeStrokes,
   distanceToSegment,
   eraseAt,
   exportLayout,
@@ -124,5 +129,59 @@ describe("素材のファイル名", () => {
     const name = inkFileName("手書き", new Date(2026, 11, 21, 9, 5));
     expect(name).toBe("手書き 2026-12-21 09.05.png");
     expect(name).not.toContain(":");
+  });
+});
+
+describe("筆跡を文字列にする", () => {
+  const strokes: InkStroke[] = [
+    { color: "#1f2328", width: 2.2, points: [{ x: 10.04, y: 20.06, p: 0.512 }, { x: 30, y: 40, p: 1 }] },
+    { color: "#c0392b", width: 4.5, points: [{ x: 5, y: 6, p: 0.5 }] },
+  ];
+
+  it("往復で形が戻る（座標は小数 1 桁、筆圧は 2 桁に丸める）", () => {
+    const back = parseStrokes(serializeStrokes(strokes));
+    expect(back).toEqual([
+      { color: "#1f2328", width: 2.2, points: [{ x: 10, y: 20.1, p: 0.51 }, { x: 30, y: 40, p: 1 }] },
+      { color: "#c0392b", width: 4.5, points: [{ x: 5, y: 6, p: 0.5 }] },
+    ]);
+  });
+
+  it("筆跡が無ければ空文字。空文字・壊れた文字列・配列でないものは空の筆跡", () => {
+    expect(serializeStrokes([])).toBe("");
+    expect(parseStrokes("")).toEqual([]);
+    expect(parseStrokes("{broken")).toEqual([]);
+    expect(parseStrokes('{"c":"#000"}')).toEqual([]);
+    expect(parseStrokes(42)).toEqual([]);
+  });
+
+  it("壊れた筆跡・点は捨て、読めた分だけ返す。筆圧は 0〜1 に収める", () => {
+    const text = JSON.stringify([
+      { c: "#000", w: 2, p: [1, 2, 5, "x", 4, 0.5, 7, 8, -1] },
+      { c: 1, w: 2, p: [1, 2, 0.5] },
+      { c: "#000", w: 2, p: [] },
+      null,
+    ]);
+    expect(parseStrokes(text)).toEqual([
+      { color: "#000", width: 2, points: [{ x: 1, y: 2, p: 1 }, { x: 7, y: 8, p: 0 }] },
+    ]);
+  });
+});
+
+describe("欄を下に伸ばす", () => {
+  const at = (y: number): InkStroke[] => [{ color: "#000", width: 2, points: [{ x: 10, y, p: 0.5 }] }];
+
+  it("筆跡が無い・下に余白があるときは伸ばさない。下限より小さい高さは下限にする", () => {
+    expect(grownHeight([], 280)).toBe(280);
+    expect(grownHeight(at(100), 280)).toBe(280);
+    expect(grownHeight([], 50)).toBe(INK_MIN_HEIGHT);
+  });
+
+  it("下の端に近づいたら 240px ずつ伸ばす", () => {
+    expect(grownHeight(at(200), 280)).toBe(520);
+    expect(grownHeight(at(700), 280)).toBe(1000);
+  });
+
+  it("上限で止まる", () => {
+    expect(grownHeight(at(99999), 280)).toBe(INK_MAX_HEIGHT);
   });
 });

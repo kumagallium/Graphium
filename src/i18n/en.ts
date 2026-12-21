@@ -6093,7 +6093,7 @@ export const en: Record<string, string> = {
 
   // ── Handwriting (ink pad) ──
   "slash.ink": "Handwriting",
-  "slash.inkSub": "Write with a pen or finger and insert it as an image",
+  "slash.inkSub": "Open a space in the note to write with a pen or finger",
   "ink.title": "Handwriting",
   "ink.tools": "Tools",
   "ink.pen": "Pen",
@@ -6107,15 +6107,12 @@ export const en: Record<string, string> = {
   "ink.widthBold": "Bold",
   "ink.undo": "Undo",
   "ink.redo": "Redo",
-  "ink.clear": "Clear all",
-  "ink.done": "Insert into note",
-  "ink.saving": "Inserting…",
-  "ink.saveFailed": "Couldn't insert it. Press the button again",
-  "ink.discardConfirm": "Discard what you wrote and close?",
-  "ink.discard": "Discard",
-  "ink.keepWriting": "Keep writing",
-  "ink.emptyHint": "Write here",
+  "ink.done": "Done",
+  "ink.saving": "Making an image…",
+  "ink.saveFailed": "Couldn't make the image. Try again.",
+  "ink.emptyHint": "Write here. Scroll with a finger to see the note around it",
   "ink.filePrefix": "Handwriting",
+  "ink.buttonHint": "Handwriting (open a space to write in the note)",
 
   // ── Python block ──
   "slash.python": "Python",

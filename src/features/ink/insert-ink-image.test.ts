@@ -1,21 +1,38 @@
 import { describe, expect, it, vi } from "vitest";
-import { inkPreviewWidth, insertInkImage, isSlashOnlyBlock } from "./insert-ink-image";
-import { inkSlashItem, setInkPadCallback } from "./slash-item";
+import {
+  canInsertInk,
+  getInkUpload,
+  inkPreviewWidth,
+  insertInkBlock,
+  isSlashOnlyBlock,
+  markInkEditorFocused,
+  replaceInkWithImage,
+  setInkUpload,
+} from "./insert-ink-image";
+import { inkSlashItem } from "./slash-item";
+import { INK_MIN_HEIGHT } from "./ink-model";
 
-function fakeEditor(blocks: any[]) {
-  return {
-    document: blocks,
-    getBlock: (id: string) => blocks.find((b) => b.id === id),
-    insertBlocks: vi.fn(),
+const para = (id: string, text = "") => ({
+  id,
+  type: "paragraph",
+  content: text ? [{ type: "text", text, styles: {} }] : [],
+});
+
+function fakeEditor(doc: any[], cursorId?: string) {
+  const editor = {
+    document: doc,
+    getTextCursorPosition: () => ({ block: doc.find((b) => b.id === cursorId) }),
+    getBlock: (id: string) => doc.find((b) => b.id === id),
+    insertBlocks: vi.fn((blocks: any[]) => blocks.map((b, i) => ({ ...b, id: `new${i}` }))),
     removeBlocks: vi.fn(),
+    replaceBlocks: vi.fn(),
   };
+  return editor;
 }
 
-const image = { url: "local-media://abc", name: "手書き.png", cssWidth: 300 };
-
-describe("画像ブロックの表示幅", () => {
-  it("書いた幅をそのまま使い、上限と下限で切る", () => {
-    expect(inkPreviewWidth(300)).toBe(300);
+describe("画像の表示幅", () => {
+  it("書いた幅を使い、小さすぎ・大きすぎは丸める", () => {
+    expect(inkPreviewWidth(475.4)).toBe(475);
     expect(inkPreviewWidth(40)).toBe(160);
     expect(inkPreviewWidth(2000)).toBe(720);
     expect(inkPreviewWidth(Number.NaN)).toBe(720);
@@ -23,70 +40,94 @@ describe("画像ブロックの表示幅", () => {
 });
 
 describe("スラッシュだけの段落", () => {
-  it("空・スラッシュだけは true、本文があれば false", () => {
-    expect(isSlashOnlyBlock({ type: "paragraph", content: [] })).toBe(true);
-    expect(isSlashOnlyBlock({ type: "paragraph", content: [{ type: "text", text: "/", styles: {} }] })).toBe(true);
-    expect(isSlashOnlyBlock({ type: "paragraph", content: [{ type: "text", text: "メモ", styles: {} }] })).toBe(false);
-  });
-  it("段落でないブロックは消さない", () => {
-    expect(isSlashOnlyBlock({ type: "image", content: undefined })).toBe(false);
-    expect(isSlashOnlyBlock({ type: "heading", content: [] })).toBe(false);
+  it("空・スラッシュだけは true、文字があれば false、段落以外は false", () => {
+    expect(isSlashOnlyBlock(para("a"))).toBe(true);
+    expect(isSlashOnlyBlock(para("a", "/"))).toBe(true);
+    expect(isSlashOnlyBlock(para("a", "メモ"))).toBe(false);
+    expect(isSlashOnlyBlock({ id: "h", type: "heading", content: [] })).toBe(false);
+    expect(isSlashOnlyBlock(null)).toBe(false);
   });
 });
 
-describe("手書きを画像ブロックとして入れる", () => {
-  it("押したブロックのすぐ下に、標準の画像ブロックとして入れる", () => {
-    const anchor = { id: "b1", type: "paragraph", content: [{ type: "text", text: "条件", styles: {} }] };
-    const editor = fakeEditor([anchor]);
-    expect(insertInkImage(editor, "b1", image)).toBe(true);
-    expect(editor.insertBlocks).toHaveBeenCalledWith(
-      [{ type: "image", props: { url: image.url, name: image.name, previewWidth: 300 } }],
-      anchor,
-      "after",
+describe("保存の口（エディタごと）", () => {
+  it("登録したエディタだけが入れられる。外すと入れられない", () => {
+    const main = {};
+    const peek = {};
+    const upload = vi.fn(async () => "local-media://f1");
+    setInkUpload(main, upload);
+    expect(canInsertInk(main)).toBe(true);
+    expect(canInsertInk(peek)).toBe(false);
+    expect(getInkUpload(main)).toBe(upload);
+    setInkUpload(main, null);
+    expect(canInsertInk(main)).toBe(false);
+    expect(getInkUpload(main)).toBeNull();
+  });
+});
+
+describe("手書きの欄を入れる", () => {
+  const inkBlock = [{ type: "ink", props: { strokes: "", height: INK_MIN_HEIGHT } }];
+
+  it("スラッシュ: カーソルの行の下に入れる。文字のある行は消さない", () => {
+    const doc = [para("a", "手順 1"), para("b", "手順 2")];
+    const editor = fakeEditor(doc, "a");
+    expect(insertInkBlock(editor, "cursor")).toBe("new0");
+    expect(editor.insertBlocks).toHaveBeenCalledWith(inkBlock, doc[0], "after");
+    expect(editor.removeBlocks).not.toHaveBeenCalled();
+  });
+
+  it("スラッシュ: カーソルの行がスラッシュだけなら、置き換える", () => {
+    const doc = [para("a", "手順 1"), para("b", "/")];
+    const editor = fakeEditor(doc, "b");
+    insertInkBlock(editor, "cursor");
+    expect(editor.insertBlocks).toHaveBeenCalledWith(inkBlock, doc[1], "after");
+    expect(editor.removeBlocks).toHaveBeenCalledWith([doc[1]]);
+  });
+
+  it("ボタン: カーソルを置いたことが無ければ末尾に入れ、末尾の空行は消さない", () => {
+    const doc = [para("a", "手順 1"), para("b")];
+    const editor = fakeEditor(doc, "a");
+    insertInkBlock(editor, "auto");
+    expect(editor.insertBlocks).toHaveBeenCalledWith(inkBlock, doc[1], "after");
+    expect(editor.removeBlocks).not.toHaveBeenCalled();
+  });
+
+  it("ボタン: カーソルを置いたことがあれば、その行の下に入れる", () => {
+    const doc = [para("a", "手順 1"), para("b", "手順 2")];
+    const editor = fakeEditor(doc, "a");
+    markInkEditorFocused(editor);
+    insertInkBlock(editor, "auto");
+    expect(editor.insertBlocks).toHaveBeenCalledWith(inkBlock, doc[0], "after");
+  });
+
+  it("ノートに空行 1 つだけのときは、その行を消さない（文書を空にしない）", () => {
+    const doc = [para("a")];
+    const editor = fakeEditor(doc, "a");
+    insertInkBlock(editor, "cursor");
+    expect(editor.removeBlocks).not.toHaveBeenCalled();
+  });
+
+  it("スラッシュ項目は、押したエディタに欄を入れる", () => {
+    const doc = [para("a", "/")];
+    const editor = fakeEditor([...doc, para("b", "x")], "a");
+    inkSlashItem.onItemClick(editor as any);
+    expect(editor.insertBlocks).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("書き終えた欄を画像に替える", () => {
+  it("欄を画像ブロックに置き換える", () => {
+    const ink = { id: "ink1", type: "ink", props: {} };
+    const editor = fakeEditor([para("a", "x"), ink]);
+    expect(replaceInkWithImage(editor, "ink1", { url: "local-media://f1", name: "手書き.png", cssWidth: 400 })).toBe(true);
+    expect(editor.replaceBlocks).toHaveBeenCalledWith(
+      [ink],
+      [{ type: "image", props: { url: "local-media://f1", name: "手書き.png", previewWidth: 400 } }],
     );
-    expect(editor.removeBlocks).not.toHaveBeenCalled();
   });
 
-  it("スラッシュだけのブロックは置き換える", () => {
-    const anchor = { id: "b1", type: "paragraph", content: [{ type: "text", text: "/", styles: {} }] };
-    const editor = fakeEditor([anchor]);
-    insertInkImage(editor, "b1", image);
-    expect(editor.removeBlocks).toHaveBeenCalledWith([anchor]);
-  });
-
-  it("押したブロックが無くなっていたら末尾に入れ、何も消さない", () => {
-    const last = { id: "b9", type: "paragraph", content: [] };
-    const editor = fakeEditor([{ id: "b1", type: "paragraph", content: [] }, last]);
-    expect(insertInkImage(editor, "gone", image)).toBe(true);
-    expect(editor.insertBlocks.mock.calls[0][1]).toBe(last);
-    expect(editor.removeBlocks).not.toHaveBeenCalled();
-  });
-
-  it("入れる先が無ければ false", () => {
-    expect(insertInkImage(fakeEditor([]), null, image)).toBe(false);
-    expect(insertInkImage(null, null, image)).toBe(false);
-  });
-});
-
-describe("スラッシュメニューの「手書き」", () => {
-  it("押されたエディタに登録した口だけを、カーソルのブロックを添えて呼ぶ", () => {
-    const main = { getTextCursorPosition: () => ({ block: { id: "m1" } }) };
-    const peek = { getTextCursorPosition: () => ({ block: { id: "p1" } }) };
-    const openMain = vi.fn();
-    const openPeek = vi.fn();
-    setInkPadCallback(main, openMain);
-    setInkPadCallback(peek, openPeek);
-    inkSlashItem.onItemClick(peek);
-    expect(openPeek).toHaveBeenCalledWith("p1");
-    expect(openMain).not.toHaveBeenCalled();
-  });
-
-  it("登録を外したエディタでは何も起きない", () => {
-    const editor = { getTextCursorPosition: () => ({ block: { id: "x" } }) };
-    const open = vi.fn();
-    setInkPadCallback(editor, open);
-    setInkPadCallback(editor, null);
-    inkSlashItem.onItemClick(editor);
-    expect(open).not.toHaveBeenCalled();
+  it("欄がもう無ければ何もしない", () => {
+    const editor = fakeEditor([para("a", "x")]);
+    expect(replaceInkWithImage(editor, "ink1", { url: "u", name: "n", cssWidth: 400 })).toBe(false);
+    expect(editor.replaceBlocks).not.toHaveBeenCalled();
   });
 });

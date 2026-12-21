@@ -1,0 +1,354 @@
+// 手書きの紙（キャンバス 1 枚）。ペン・指・マウスの動きを受けて線を描く。
+//
+// ノートの中の手書きの欄（blocks/ink）が使う。道具の選択（ペン・消しゴム・色・太さ）は親が持ち、
+// ここは「書く・消す・取り消す」と、指で送る動きだけを受け持つ。
+//
+// 役割の分け方（iPad）: ペンは書く、指は送る。1 度でもペンを使った端末では、紙の上の指は
+// 書かずにノートを送る（置いた手のひらの跡も付かない）。ペンをまだ使っていない端末
+// （指やマウスだけの環境）では、指・マウスで書ける。
+
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import {
+  eraseAt,
+  isTooClose,
+  normalizePressure,
+  type InkPoint,
+  type InkStroke,
+} from "./ink-model";
+import { drawStrokeIncrement, finishStroke, redrawAll } from "./ink-render";
+
+export type InkTool = "pen" | "eraser";
+
+export type InkSurfaceState = { strokes: readonly InkStroke[]; canUndo: boolean; canRedo: boolean };
+
+export type InkSurfaceHandle = {
+  undo: () => void;
+  redo: () => void;
+  getStrokes: () => readonly InkStroke[];
+  /** 書く面の大きさ（CSS px） */
+  getSize: () => { width: number; height: number };
+};
+
+type Props = {
+  /** 外から入れる筆跡（読み込み・ノート側の取り消し）。同じ配列なら何もしない */
+  strokes: readonly InkStroke[];
+  /** 紙の高さ（CSS px）。幅は親の幅いっぱい */
+  height: number;
+  tool: InkTool;
+  color: string;
+  penWidth: number;
+  /** 読むだけ（書けない・消せない） */
+  readOnly?: boolean;
+  /** 筆跡が変わるたび（1 画書いた・消した・取り消した） */
+  onChange: (state: InkSurfaceState) => void;
+};
+
+const ERASER_RADIUS = 10;
+const PEN_SEEN_KEY = "graphium.ink.penSeen";
+
+// 「この端末でペンを使ったことがあるか」。使ったことがあれば、紙の上の指は送る動きにする。
+// 開き直しても覚えておく（最初の 1 画より前に指で送ろうとして、線を引いてしまわないように）
+let penSeen: boolean | null = null;
+function hasPenBeenSeen(): boolean {
+  if (penSeen === null) {
+    try {
+      penSeen = window.localStorage.getItem(PEN_SEEN_KEY) === "1";
+    } catch {
+      penSeen = false;
+    }
+  }
+  return penSeen;
+}
+function markPenSeen() {
+  if (penSeen) return;
+  penSeen = true;
+  try {
+    window.localStorage.setItem(PEN_SEEN_KEY, "1");
+  } catch {
+    // 覚えられなくても、この起動の間は効く
+  }
+}
+/** テスト用: 覚えた「ペンを使った」を忘れる */
+export function __resetPenSeenForTest() {
+  penSeen = false;
+  try {
+    window.localStorage.removeItem(PEN_SEEN_KEY);
+  } catch {
+    // 何もしない
+  }
+}
+
+/** 縦に送れるいちばん近い親（無ければページ全体） */
+function scrollParentOf(el: HTMLElement): HTMLElement {
+  let node = el.parentElement;
+  while (node) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;
+    node = node.parentElement;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+}
+
+type Active =
+  | { kind: "draw"; pointerId: number; pointerType: string; stroke: InkStroke }
+  | { kind: "erase"; pointerId: number; pointerType: string; erasedFrom: readonly InkStroke[] }
+  | { kind: "scroll"; pointerId: number; pointerType: string; lastY: number; target: HTMLElement };
+
+export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurface(
+  { strokes, height, tool, color, penWidth, readOnly = false, onChange },
+  ref,
+) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const strokesRef = useRef<readonly InkStroke[]>(strokes);
+  const undoRef = useRef<Array<readonly InkStroke[]>>([]);
+  const redoRef = useRef<Array<readonly InkStroke[]>>([]);
+  const activeRef = useRef<Active | null>(null);
+  const sizeRef = useRef({ width: 0, height: 0 });
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const context = useCallback(() => canvasRef.current?.getContext("2d") ?? null, []);
+
+  /** 紙を塗り直して、筆跡をぜんぶ描く。書いている途中の線も描く（途中の描き直しで書きかけを消さない） */
+  const paint = useCallback((ctx: CanvasRenderingContext2D) => {
+    redrawAll(ctx, strokesRef.current, sizeRef.current);
+    const active = activeRef.current;
+    if (active?.kind === "draw") drawStrokeIncrement(ctx, active.stroke, 0);
+  }, []);
+
+  const repaint = useCallback(() => {
+    const ctx = context();
+    if (ctx) paint(ctx);
+  }, [context, paint]);
+
+  const emit = useCallback(() => {
+    onChangeRef.current({
+      strokes: strokesRef.current,
+      canUndo: undoRef.current.length > 0,
+      canRedo: redoRef.current.length > 0,
+    });
+  }, []);
+
+  const commit = useCallback(
+    (next: readonly InkStroke[], previous: readonly InkStroke[] = strokesRef.current) => {
+      undoRef.current.push(previous);
+      redoRef.current = [];
+      strokesRef.current = next;
+      emit();
+    },
+    [emit],
+  );
+
+  // 外から筆跡が入れ替わったとき（読み込み・ノート側の取り消し）。自分が出した配列なら何もしない
+  useEffect(() => {
+    if (strokes === strokesRef.current) return;
+    strokesRef.current = strokes;
+    repaint();
+  }, [strokes, repaint]);
+
+  // 紙の大きさに合わせてキャンバスを作り直す（大きさが同じなら触らない: 入れ直すだけで消える）
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const canvas = canvasRef.current;
+    if (!wrap || !canvas) return;
+    const fit = () => {
+      const rect = wrap.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const h = Math.max(1, Math.round(height));
+      const ratio = Math.min(3, window.devicePixelRatio || 1);
+      const pixelWidth = Math.round(width * ratio);
+      const pixelHeight = Math.round(h * ratio);
+      if (canvas.width === pixelWidth && canvas.height === pixelHeight) return;
+      sizeRef.current = { width, height: h };
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${h}px`;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      paint(ctx);
+    };
+    fit();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    observer?.observe(wrap);
+    return () => observer?.disconnect();
+  }, [height, paint]);
+
+  // 紙の上のタッチの既定の動作（長押しの選択・拡大鏡）を止める。置いた手のひらがこれらを起こすと、
+  // 書いているペンの線が OS に取り消されて途切れる。React の touch の受け手では止められない（passive）
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || readOnly) return;
+    const stop = (event: Event) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    const names = ["touchstart", "touchmove", "touchend", "gesturestart", "selectstart"] as const;
+    for (const name of names) canvas.addEventListener(name, stop, { passive: false });
+    return () => {
+      for (const name of names) canvas.removeEventListener(name, stop);
+    };
+  }, [readOnly]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      undo: () => {
+        const previous = undoRef.current.pop();
+        if (!previous) return;
+        redoRef.current.push(strokesRef.current);
+        strokesRef.current = previous;
+        repaint();
+        emit();
+      },
+      redo: () => {
+        const next = redoRef.current.pop();
+        if (!next) return;
+        undoRef.current.push(strokesRef.current);
+        strokesRef.current = next;
+        repaint();
+        emit();
+      },
+      getStrokes: () => strokesRef.current,
+      getSize: () => sizeRef.current,
+    }),
+    [repaint, emit],
+  );
+
+  const pointOf = (event: { clientX: number; clientY: number; pointerType: string; pressure: number }): InkPoint => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    return {
+      x: event.clientX - (rect?.left ?? 0),
+      y: event.clientY - (rect?.top ?? 0),
+      p: normalizePressure(event.pointerType, event.pressure),
+    };
+  };
+
+  const eraseHere = (x: number, y: number) => {
+    const next = eraseAt(strokesRef.current, x, y, ERASER_RADIUS);
+    if (next === strokesRef.current) return;
+    strokesRef.current = next;
+    repaint();
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (readOnly) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.pointerType === "pen") markPenSeen();
+    const fingerScrolls = event.pointerType === "touch" && hasPenBeenSeen();
+    const current = activeRef.current;
+    if (current) {
+      // 先に置いた手（送っている・書きかけている指）のところへペンが来たら、ペンを優先する。
+      // 指が書きかけた線は捨てる。それ以外（2 本目の指など）は無視する
+      if (!(event.pointerType === "pen" && current.pointerType === "touch")) return;
+      if (current.kind === "erase") strokesRef.current = current.erasedFrom;
+      activeRef.current = null;
+      repaint();
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (fingerScrolls) {
+      activeRef.current = {
+        kind: "scroll",
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        lastY: event.clientY,
+        target: scrollParentOf(event.currentTarget),
+      };
+      return;
+    }
+    const pt = pointOf(event);
+    if (tool === "eraser") {
+      activeRef.current = {
+        kind: "erase",
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        erasedFrom: strokesRef.current,
+      };
+      eraseHere(pt.x, pt.y);
+      return;
+    }
+    const stroke: InkStroke = { color, width: penWidth, points: [pt] };
+    activeRef.current = { kind: "draw", pointerId: event.pointerId, pointerType: event.pointerType, stroke };
+    const ctx = context();
+    if (ctx) drawStrokeIncrement(ctx, stroke, 0);
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const active = activeRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    if (active.kind === "scroll") {
+      // 指の動きの分だけノートを送る（紙は touch-action: none なので、送りは自分で行う）
+      active.target.scrollTop -= event.clientY - active.lastY;
+      active.lastY = event.clientY;
+      return;
+    }
+    // 1 フレームにまとめられた途中の点も拾う（速く書いたときに線が角ばらない）
+    const native = event.nativeEvent;
+    const events = typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
+    const samples = events.length > 0 ? events : [native];
+    if (active.kind === "erase") {
+      for (const sample of samples) {
+        const pt = pointOf(sample);
+        eraseHere(pt.x, pt.y);
+      }
+      return;
+    }
+    const pts = active.stroke.points;
+    const from = pts.length;
+    for (const sample of samples) {
+      const pt = pointOf(sample);
+      if (!isTooClose(pts[pts.length - 1], pt)) pts.push(pt);
+    }
+    if (pts.length === from) return;
+    const ctx = context();
+    if (ctx) drawStrokeIncrement(ctx, active.stroke, from);
+  };
+
+  const endPointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const active = activeRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    activeRef.current = null;
+    if (active.kind === "scroll") return;
+    // 指の線を OS が取り消した（手のひらと判定した・システムの操作に取られた）ときは、その線を残さない。
+    // ペンの線は取り消されても、書いたところまでを残す
+    if (event.type === "pointercancel" && active.pointerType === "touch") {
+      if (active.kind === "erase") strokesRef.current = active.erasedFrom;
+      repaint();
+      return;
+    }
+    if (active.kind === "draw") {
+      const ctx = context();
+      if (ctx) finishStroke(ctx, active.stroke);
+      commit([...strokesRef.current, active.stroke]);
+      return;
+    }
+    // 消しゴム: 1 回のなぞりで消した分を、取り消し 1 回で戻せるようにまとめて積む
+    if (active.erasedFrom !== strokesRef.current) commit(strokesRef.current, active.erasedFrom);
+  };
+
+  return (
+    // 紙は画面の明暗に関係なく白。書き出した画像と同じ見た目にする
+    <div ref={wrapRef} style={{ position: "relative", width: "100%", height, backgroundColor: "#ffffff", overflow: "hidden" }}>
+      <canvas
+        ref={canvasRef}
+        data-testid="ink-canvas"
+        style={{
+          display: "block",
+          touchAction: readOnly ? "auto" : "none",
+          cursor: readOnly ? "default" : tool === "eraser" ? "cell" : "crosshair",
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endPointer}
+        onPointerCancel={endPointer}
+        onContextMenu={(event) => event.preventDefault()}
+      />
+    </div>
+  );
+});

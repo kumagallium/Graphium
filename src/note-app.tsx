@@ -760,7 +760,9 @@ import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
-import { InkPadHost } from "./features/ink/InkPadHost";
+import { InkHost } from "./features/ink/InkHost";
+import { InkButton } from "./features/ink/InkButton";
+import { insertInkBlock } from "./features/ink/insert-ink-image";
 import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
@@ -9429,6 +9431,26 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* 手書きの欄をノートの中に開く（AI は要らない。普通のノートだけ）。カーソルの場所、無ければ末尾 */}
+        {!isWikiDoc && !isSkillDoc && !readOnlyPage && inkUpload && (
+          <InkButton
+            onClick={() => {
+              const editor = editorRef.current;
+              if (!editor) return;
+              const id = insertInkBlock(editor, "auto");
+              // 出ているキーボードを引っ込め、開いた欄が見えるところまで送る
+              const active = document.activeElement;
+              if (active instanceof HTMLElement) active.blur();
+              if (id) {
+                requestAnimationFrame(() => {
+                  document
+                    .querySelector(`[data-id="${id}"]`)
+                    ?.scrollIntoView({ block: "center", behavior: "smooth" });
+                });
+              }
+            }}
+          />
+        )}
         {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
         {aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
           <PaperNotesButton
@@ -10037,7 +10059,7 @@ function NoteEditorInner({
           />
         )}
         {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。読むだけのページでは開かない */}
-        <InkPadHost editor={mainEditor} upload={readOnlyPage ? undefined : inkUpload} />
+        <InkHost editor={mainEditor} upload={readOnlyPage ? undefined : inkUpload} />
         {paperNotesOpen && (
           <PaperNotesDialog
             open

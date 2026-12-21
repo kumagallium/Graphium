@@ -136,3 +136,70 @@ export function inkFileName(prefix: string, now: Date): string {
   const time = `${pad(now.getHours())}.${pad(now.getMinutes())}`;
   return `${prefix} ${date} ${time}.png`;
 }
+
+// ── 筆跡を文字列にする（書きかけの欄をノートに保存するため） ──
+//
+// 形: [{ c: 色, w: 太さ, p: [x, y, 筆圧, x, y, 筆圧, …] }]。座標は小数 1 桁、筆圧は 2 桁に丸める
+// （画面で見分けの付かない桁を落として、ノートのファイルを太らせない）
+
+const round = (value: number, digits: number) => {
+  const f = 10 ** digits;
+  return Math.round(value * f) / f;
+};
+
+export function serializeStrokes(strokes: readonly InkStroke[]): string {
+  if (strokes.length === 0) return "";
+  return JSON.stringify(
+    strokes.map((s) => ({
+      c: s.color,
+      w: s.width,
+      p: s.points.flatMap((pt) => [round(pt.x, 1), round(pt.y, 1), round(pt.p, 2)]),
+    })),
+  );
+}
+
+/** 文字列から筆跡を読む。壊れた入力は捨て、読めた筆跡だけを返す（ノートを開けなくしない） */
+export function parseStrokes(text: unknown): InkStroke[] {
+  if (typeof text !== "string" || text.trim() === "") return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const out: InkStroke[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { c, w, p } = item as { c?: unknown; w?: unknown; p?: unknown };
+    if (typeof c !== "string" || typeof w !== "number" || !Number.isFinite(w) || !Array.isArray(p)) continue;
+    const points: InkPoint[] = [];
+    for (let i = 0; i + 2 < p.length; i += 3) {
+      const [x, y, pr] = [p[i], p[i + 1], p[i + 2]];
+      if (![x, y, pr].every((n) => typeof n === "number" && Number.isFinite(n))) continue;
+      points.push({ x, y, p: Math.min(1, Math.max(0, pr)) });
+    }
+    if (points.length > 0) out.push({ color: c, width: w, points });
+  }
+  return out;
+}
+
+/** 欄の高さの下限・上限と、書き進めたときに伸ばす幅（CSS px） */
+export const INK_MIN_HEIGHT = 280;
+export const INK_MAX_HEIGHT = 6000;
+const INK_GROW_MARGIN = 96;
+const INK_GROW_STEP = 240;
+
+/**
+ * 書き進めて下の端に近づいたら、欄を伸ばす。今の高さで足りていれば同じ値を返す。
+ * 筆跡のいちばん下から余白 96px を切ったら、240px ずつ足す（上限まで）
+ */
+export function grownHeight(strokes: readonly InkStroke[], height: number): number {
+  const bounds = strokesBounds(strokes);
+  const current = Math.min(INK_MAX_HEIGHT, Math.max(INK_MIN_HEIGHT, height));
+  if (!bounds) return current;
+  const bottom = bounds.y + bounds.height;
+  let next = current;
+  while (bottom > next - INK_GROW_MARGIN && next < INK_MAX_HEIGHT) next = Math.min(INK_MAX_HEIGHT, next + INK_GROW_STEP);
+  return next;
+}

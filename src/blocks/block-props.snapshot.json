@@ -154,6 +154,21 @@
     }
    }
   },
+  "ink": {
+   "content": "none",
+   "props": {
+    "height": {
+     "default": 280,
+     "values": null,
+     "type": null
+    },
+    "strokes": {
+     "default": "",
+     "values": null,
+     "type": null
+    }
+   }
+  },
   "math": {
    "content": "none",
    "props": {
