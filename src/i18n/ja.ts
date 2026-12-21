@@ -3319,6 +3319,9 @@ export const ja: Record<string, string> = {
   // ── 自動更新 ──
   "updater.available": "Graphium {version} が利用可能です",
   "updater.install": "再起動して更新",
+  "updater.ready": "Graphium {version} の準備ができました。次に開いたときに更新されます",
+  "updater.readySecurity": "Graphium {version} の準備ができました。セキュリティの修正を含みます。次に開いたときに更新されます",
+  "updater.restartNow": "今すぐ再起動",
   "updater.installing": "ダウンロード中...",
   "updater.downloading": "ダウンロード中... {percent}%",
   "updater.downloadingBytes": "ダウンロード中... {mb} MB",
@@ -3374,6 +3377,8 @@ export const ja: Record<string, string> = {
   "settings.about.autoCheckDisabledNote": "自動での更新確認はオフです。下のボタンから手動で確認できます。",
   "settings.about.autoCheckToggle": "更新を自動で確認する",
   "settings.about.autoCheckToggleHelp": "オンのとき、起動時と 24 時間ごとに更新サーバーへ問い合わせます。オフにすると Graphium から自動で接続しなくなりますが、セキュリティ更新のお知らせも届かなくなるため、下のボタンで手動確認してください。",
+  "settings.about.autoInstallToggle": "次に開いたときに更新する",
+  "settings.about.autoInstallToggleHelp": "新しいバージョンを裏でダウンロードしておき、次に Graphium を開いたときに更新します。更新は多くても 1 日 1 回です（セキュリティの修正はすぐに準備します）。オフにすると、更新のたびにお知らせのボタンを押す形になります。",
   "settings.about.webNote": "更新の確認はデスクトップ版でのみ利用できます。",
   "ipad.folderError.gone": "フォルダが見つかりません（消されたか、外されたドライブにあります）",
   "ipad.folderError.notFolder": "選んだものはフォルダではありません",

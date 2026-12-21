@@ -3319,6 +3319,9 @@ export const en: Record<string, string> = {
   // ── 自動更新 ──
   "updater.available": "Graphium {version} is available",
   "updater.install": "Restart to update",
+  "updater.ready": "Graphium {version} is ready. It will be installed the next time you open Graphium",
+  "updater.readySecurity": "Graphium {version} is ready and includes a security fix. It will be installed the next time you open Graphium",
+  "updater.restartNow": "Restart now",
   "updater.installing": "Downloading...",
   "updater.downloading": "Downloading... {percent}%",
   "updater.downloadingBytes": "Downloading... {mb} MB",
@@ -3375,6 +3378,8 @@ export const en: Record<string, string> = {
   "settings.about.autoCheckDisabledNote": "Automatic update checks are off. Use the button below to check manually.",
   "settings.about.autoCheckToggle": "Check for updates automatically",
   "settings.about.autoCheckToggleHelp": "When on, Graphium contacts the update server on launch and every 24 hours. Turn it off and Graphium never connects on its own — but you will get no automatic notification of security updates, so check manually with the button below.",
+  "settings.about.autoInstallToggle": "Update the next time Graphium opens",
+  "settings.about.autoInstallToggleHelp": "Downloads a new version in the background and installs it the next time you open Graphium. This happens at most once a day, except for security fixes, which are prepared right away. When off, you update by pressing the button in the notice.",
   "settings.about.webNote": "Update checks are only available in the desktop app.",
   "ipad.folderError.gone": "The folder can no longer be found (it was deleted or is on a drive that is not connected)",
   "ipad.folderError.notFolder": "The chosen item is not a folder",
