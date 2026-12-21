@@ -26,6 +26,7 @@ export function DocumentSearchBar({ editor }: DocumentSearchBarProps) {
       total={state.total}
       current={state.current}
       caseSensitive={state.caseSensitive}
+      focusKey={state.focusKey}
       onQueryChange={setQuery}
       onToggleCaseSensitive={toggleCaseSensitive}
       onNext={next}

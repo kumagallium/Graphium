@@ -736,6 +736,7 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
           total={search.state.total}
           current={search.state.current}
           caseSensitive={search.state.caseSensitive}
+          focusKey={search.state.focusKey}
           capped={search.state.capped}
           onQueryChange={search.setQuery}
           onToggleCaseSensitive={search.toggleCaseSensitive}
