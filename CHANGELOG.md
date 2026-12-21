@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.224.3](https://github.com/kumagallium/Graphium/compare/v0.224.2...v0.224.3) - 2026-12-21
+
+- [fix] iPad: say why a request to an AI on the network failed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2427
+- [fix] iPad: stop talking about a computer by @kumagallium in https://github.com/kumagallium/Graphium/pull/2431
+- [feat] iPad: voice notes, voice input and on-device transcription by @kumagallium in https://github.com/kumagallium/Graphium/pull/2438
+- [feat] Search without AI when chat fails; simpler Cmd+K box and chat screen by @kumagallium in https://github.com/kumagallium/Graphium/pull/2450
+- [feat] Writing by voice: leave a mark where a sentence went to the chat, and send fewer records there by @kumagallium in https://github.com/kumagallium/Graphium/pull/2448
+- [feat] Tables: right-align number columns and print the table's name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2452
+
 ## [v0.224.2](https://github.com/kumagallium/Graphium/compare/v0.224.1...v0.224.2) - 2026-12-21
 
 - [docs] Manual: badge for the table look (v0.224.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2446
