@@ -1479,6 +1479,69 @@ the current document, and the operation is appended to the provenance
 log as a `snapshot_restore` activity — so a restore is itself part of
 the history rather than a rewrite of it.
 
+#### Handwritten signatures on a note
+
+A person can sign a note by hand (`src/features/note-signature/`). A signature
+binds a name, a role and a drawn signature to the content of the note at that
+moment. It does **not** prove who signed: the name is self-declared, the same
+as `SealManifest.author`.
+
+Each signature is one self-contained **signature envelope**
+(`format: "graphium-signature/1"`), so it can be checked without the note's
+snapshots or seals (those stay on the device):
+
+| Field | Content |
+|---|---|
+| `format` | `"graphium-signature/1"` |
+| `id` / `noteId` / `title` | which note, at signing time |
+| `signedAt` | device clock (reference; the receipt's time is the authority) |
+| `signer` | `{ name }`, self-declared |
+| `role` | `"author"` \| `"reviewer"` \| `"witness"` |
+| `contentHash` | the same hash a snapshot uses (`computePageHash(pages[0])`) |
+| `document` | the full `GraphiumDocument` that was signed |
+| `ink` | `{ strokes, width, height }`: the drawn signature, in the stroke format of the handwriting block |
+| `generator?` | `{ appVersion, projectionVersion }` |
+
+As with the seal file, the envelope is passed through `JSON.stringify` exactly
+once and that string is the truth; `sigHash` is the SHA-256 of its UTF-8
+bytes. One RFC 3161 receipt is requested for `sigHash` (same authority and
+same verification as a seal; no OpenTimestamps proof). A receipt that does not
+verify against the envelope is not stored; a failed request stays `pending`
+and is retried when the note is opened, backing off to once in 7 days after 5
+failures.
+
+App-data keys:
+
+| Key | Content |
+|---|---|
+| `signature-index-<noteId>` | `SignatureRecord[]`, the light list shown in the note header |
+| `signature-<id>` | the envelope, as a string |
+| `signature-receipt-<id>` | the RFC 3161 receipt, base64 |
+
+```ts
+type SignatureRecord = {
+  id: string;
+  noteId: string;
+  signedAt: string;
+  signerName: string;
+  role: "author" | "reviewer" | "witness";
+  contentHash: string;
+  sigHash: string;
+  snapshotId?: string;   // the snapshot taken together with the signature
+  receipt?: { endpoint: string; status: "pending" | "confirmed"; updatedAt: string; failures?: number };
+  withdrawnAt?: string;  // withdrawn by the user; envelope and receipt are kept
+};
+```
+
+- Signing also takes a snapshot (labelled with the signer and role), so the
+  signed content can be opened and compared from the history panel. The
+  signature does not depend on it: the envelope carries the document itself.
+- "Changed after signing" is derived, not stored: the current
+  `contentHash` is compared with the record's.
+- Withdrawing sets `withdrawnAt`. Nothing is deleted.
+- The note file, the note index and `StorageProvider` are unchanged; a build
+  without this feature simply ignores the keys.
+
 #### Maintenance run records (undo copies)
 
 Maintenance operations that a person starts on Knowledge pages are
