@@ -31,12 +31,17 @@ export async function fetchInstrumentRun(id: string): Promise<InstrumentRun | nu
   return body?.run ?? null;
 }
 
-/** 受け取り待ちから消す（取り込んだ・見送った） */
-export async function removeInstrumentRun(id: string): Promise<void> {
-  const res = await fetch(`${apiBase()}/instrument/inbox/${encodeURIComponent(id)}`, {
+/**
+ * 受け取り待ちから消す（取り込んだ・見送った）。
+ * rev は読んだときの版（runRev）。そのあと装置が同じ鍵で置き換えていたら消さずに残す（409 は失敗にしない）。
+ */
+export async function removeInstrumentRun(id: string, rev?: string): Promise<void> {
+  const query = rev ? `?rev=${encodeURIComponent(rev)}` : "";
+  const res = await fetch(`${apiBase()}/instrument/inbox/${encodeURIComponent(id)}${query}`, {
     method: "DELETE",
     headers: serverAuthHeaders(),
   });
+  if (res.status === 409) return;
   if (!res.ok) throw new Error(`remove run failed: ${res.status}`);
 }
 

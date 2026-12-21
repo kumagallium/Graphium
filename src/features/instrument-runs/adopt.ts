@@ -8,6 +8,7 @@
 // 取り込んだ実行の id も台帳に覚え、同じ実行が送り直されても二重に入れない。
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { runRev } from "./types";
 import {
   appendRunsToSeriesNote,
   buildSeriesNote,
@@ -59,8 +60,8 @@ export type AdoptDeps = {
   loadNote: (noteId: string) => Promise<GraphiumDocument>;
   /** 閉じているノートに足して保存する。来歴は instrument_run_adopt */
   saveNote: (noteId: string, doc: GraphiumDocument, prevPage: GraphiumDocument["pages"][number] | null, provenance: AdoptProvenance) => Promise<void>;
-  /** 受け取り待ちから消す */
-  removeRun: (runId: string) => Promise<void>;
+  /** 受け取り待ちから消す。rev を渡すと、読んだあとに置き換わっていた実行は消さずに残す */
+  removeRun: (runId: string, rev?: string) => Promise<void>;
   labels: SeriesLabels;
 };
 
@@ -81,7 +82,7 @@ export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<A
   const adopted = new Set(known?.adoptedRunIds ?? []);
   const runs = group.runs.filter((r) => !adopted.has(r.id));
   if (runs.length === 0) {
-    for (const r of group.runs) await deps.removeRun(r.id);
+    for (const r of group.runs) await deps.removeRun(r.id, runRev(r));
     return { status: "alreadyAdopted", count: group.runs.length };
   }
   if (known && deps.isNoteOpen(known.noteId)) return { status: "noteOpen", noteId: known.noteId };
@@ -120,11 +121,14 @@ export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<A
   const latest = await deps.readRegistry();
   latest.series[group.key] = { noteId, tableBlockId, adoptedRunIds: ids };
   await deps.writeRegistry(latest);
-  for (const r of group.runs) await deps.removeRun(r.id);
+  for (const r of group.runs) await deps.removeRun(r.id, runRev(r));
   return { status: "adopted", noteId, createdNote, count: runs.length };
 }
 
 /** 見送る（受け取り待ちから消すだけ。ノートには何も入れない） */
-export async function dismissRunGroup(group: RunGroup, removeRun: (id: string) => Promise<void>): Promise<void> {
-  for (const r of group.runs) await removeRun(r.id);
+export async function dismissRunGroup(
+  group: RunGroup,
+  removeRun: (id: string, rev?: string) => Promise<void>,
+): Promise<void> {
+  for (const r of group.runs) await removeRun(r.id, runRev(r));
 }

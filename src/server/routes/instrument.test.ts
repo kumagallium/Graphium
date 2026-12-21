@@ -197,6 +197,43 @@ describe("実行の受け取り", () => {
     expect(kept.tableChars).toBe(1000);
   });
 
+  it("置き換えの書き込みに失敗したら断り、前の実行はそのまま残る。別名のファイルも残さない", async () => {
+    const { id, token } = await register();
+    const first = await send({ series: "c", status: "running", idempotencyKey: "k", results: { table: "a\n1\n" } }, token);
+    const runId = ((await first.json()) as { id: string }).id;
+    const inboxPath = join(dir, "instrument", "inbox", id);
+    const { chmodSync } = await import("node:fs");
+    // フォルダを書けなくして、書き込みの失敗（ディスクが満杯など）を起こす
+    chmodSync(inboxPath, 0o500);
+    try {
+      const res = await send({ series: "c", status: "succeeded", idempotencyKey: "k" }, token);
+      expect(res.status).toBe(507);
+    } finally {
+      chmodSync(inboxPath, 0o700);
+    }
+    expect(readdirSync(inboxPath).sort()).toEqual([`${runId}.body.json`, `${runId}.csv`, `${runId}.json`]);
+    const kept = (await (await app.request(`/inbox/${runId}`)).json()) as { run: Record<string, unknown> };
+    expect(kept.run.status).toBe("running");
+    expect(kept.run.table).toBe("a\n1\n");
+  });
+
+  it("消す口に版（rev）を付けると、読んだあとに置き換わった実行は消さずに 409 を返す", async () => {
+    const { token } = await register();
+    const first = await send({ series: "c", status: "succeeded", idempotencyKey: "k", title: "A" }, token);
+    const runId = ((await first.json()) as { id: string }).id;
+    const seen = (await inbox())[0];
+    const rev = String(seen.updatedAt ?? seen.receivedAt);
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await send({ series: "c", status: "succeeded", idempotencyKey: "k", title: "B" }, token)).status).toBe(200);
+    const stale = await app.request(`/inbox/${runId}?rev=${encodeURIComponent(rev)}`, { method: "DELETE" });
+    expect(stale.status).toBe(409);
+    const now = (await inbox())[0];
+    expect(now.title).toBe("B");
+    const fresh = await app.request(`/inbox/${runId}?rev=${encodeURIComponent(String(now.updatedAt))}`, { method: "DELETE" });
+    expect(fresh.status).toBe(200);
+    expect(await inbox()).toHaveLength(0);
+  });
+
   it("鍵は装置ごとに分ける", async () => {
     const a = await register("A");
     const b = await register("B");

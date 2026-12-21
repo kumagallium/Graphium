@@ -156,8 +156,8 @@ function devicesPath(): string {
   return join(rootDir(), "devices.json");
 }
 
-function writePrivate(path: string, text: string): void {
-  // 書きかけのファイルを読ませないよう、別名で書いてから置き換える
+/** 別名で書いておく（まだ置き換えない）。返すのは別名のパス */
+function stagePrivate(path: string, text: string): string {
   const tmp = `${path}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(tmp, text, { encoding: "utf8", mode: 0o600 });
   try {
@@ -165,7 +165,33 @@ function writePrivate(path: string, text: string): void {
   } catch {
     // Windows 等で失敗しても動作は続ける
   }
-  renameSync(tmp, path);
+  return tmp;
+}
+
+function writePrivate(path: string, text: string): void {
+  // 書きかけのファイルを読ませないよう、別名で書いてから置き換える
+  renameSync(stagePrivate(path, text), path);
+}
+
+/**
+ * 複数のファイルを、全部書けたときだけ置き換える。
+ * 途中で書けなければ（ディスクが満杯など）別名のファイルを消して投げ、前のファイルはそのまま残す。
+ */
+function writePrivateAll(files: Array<{ path: string; text: string }>): void {
+  const staged: Array<{ tmp: string; path: string }> = [];
+  try {
+    for (const f of files) staged.push({ tmp: stagePrivate(f.path, f.text), path: f.path });
+  } catch (e) {
+    for (const s of staged) {
+      try {
+        unlinkSync(s.tmp);
+      } catch {
+        // 消せなくても、上限の勘定は装置を消せば戻る
+      }
+    }
+    throw e;
+  }
+  for (const s of staged) renameSync(s.tmp, s.path);
 }
 
 function readDevices(): StoredDevice[] {
@@ -462,13 +488,22 @@ deviceApp.post(
     ) {
       return c.json({ error: "Inbox is full. Open Graphium and import or dismiss pending runs." }, 507);
     }
-    // 置き換えは、前のファイルを消してから書く（前の表が残らないように）。ここまで await が無いので、
-    // 一覧や 1 件の読み出しが半端な状態を見ることはない
-    if (replacing) removeRunFiles(dir, run.id);
-    // 表と本文を先に書き、要約を最後に書く（要約が見えた時点でほかもそろっている）
-    if (table) writePrivate(join(dir, `${run.id}.csv`), table);
-    writePrivate(join(dir, `${run.id}.body.json`), runBody);
-    writePrivate(final, JSON.stringify({ ...summary, ...(table ? { tableChars: table.length } : {}) }));
+    // 全部を別名で書けてから置き換える（書けなければ前の実行がそのまま残る）。表と本文を先に、
+    // 要約を最後に置く。ここまで await が無いので、一覧や 1 件の読み出しが半端な状態を見ることはない
+    try {
+      writePrivateAll([
+        ...(table ? [{ path: join(dir, `${run.id}.csv`), text: table }] : []),
+        { path: join(dir, `${run.id}.body.json`), text: runBody },
+        { path: final, text: JSON.stringify({ ...summary, ...(table ? { tableChars: table.length } : {}) }) },
+      ]);
+    } catch {
+      return c.json({ error: "Could not store the run" }, 507);
+    }
+    // 表の無い実行に、前の表（置き換え前・書きかけの残り）が混ざらないようにする
+    if (!table) {
+      const stale = join(dir, `${run.id}.csv`);
+      if (existsSync(stale)) unlinkSync(stale);
+    }
     return replacing ? c.json({ ok: true, id: run.id, updated: true }, 200) : c.json({ ok: true, id: run.id }, 201);
   },
 );
@@ -546,6 +581,20 @@ app.get("/inbox/:id", appAuth, (c) => {
 app.delete("/inbox/:id", appAuth, (c) => {
   const id = c.req.param("id") ?? "";
   if (!RUN_ID_RE.test(id)) return c.json({ error: "Invalid id" }, 400);
+  // rev（アプリが読んだときの版）が付いていて、そのあと装置が同じ鍵で置き換えていたら消さない。
+  // 利用者が見ていない中身を、取り込み・見送りの後片付けで黙って消さないため
+  const rev = c.req.query("rev");
+  if (rev) {
+    const dir = findRunDir(id);
+    if (dir) {
+      try {
+        const cur = JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")) as Partial<InstrumentRun>;
+        if ((cur.updatedAt ?? cur.receivedAt) !== rev) return c.json({ error: "Run changed", changed: true }, 409);
+      } catch {
+        // 壊れた要約は消してよい
+      }
+    }
+  }
   // 書きかけで要約が無いまま残ったファイルも消せるよう、どの装置のフォルダも見る
   for (const deviceId of deviceDirs()) removeRunFiles(deviceInboxDir(deviceId), id);
   return c.json({ ok: true });

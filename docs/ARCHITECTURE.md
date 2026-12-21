@@ -5945,7 +5945,13 @@ run still waiting is replaced by what was sent last (answered `updated`). An
 instrument can therefore send a run as `running` when it starts and send it
 again with the same key and the result when it ends. Only waiting runs are
 replaced: a run already imported is no longer in the inbox, so nothing in a
-note changes. The key must be unique per run for each instrument. The app polls
+note changes, and a result sent again after its import is dropped at the next
+import rather than applied. A replacement is written in full before it takes
+the earlier run's place, so a failed write leaves the earlier run as it was.
+When the app removes a run after importing or dismissing it, it names the
+version it read (`DELETE /api/instrument/inbox/:id?rev=`); a run replaced since
+then is kept (409) and shows up again. An import re-reads each run first and
+skips any that went back to `running` or moved to another series meanwhile. The key must be unique per run for each instrument. The app polls
 `GET /api/instrument/inbox` (every 10 seconds, every 60 when the inbox is empty,
 and on focus), which returns the summaries only, and shows the runs on the
 import screen, grouped by instrument and series. A run's parameters, note and

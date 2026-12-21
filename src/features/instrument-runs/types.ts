@@ -29,6 +29,11 @@ export type InstrumentRun = {
   updatedAt?: string;
 };
 
+/** 実行の版（置き換えられるたびに変わる）。受け取り待ちから消すときに、読んだ版と同じかを確かめるのに使う */
+export function runRev(run: { receivedAt: string; updatedAt?: string }): string {
+  return run.updatedAt ?? run.receivedAt;
+}
+
 /** 登録した装置（合言葉は持たない） */
 export type InstrumentDevice = {
   id: string;

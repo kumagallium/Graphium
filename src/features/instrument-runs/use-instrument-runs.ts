@@ -83,11 +83,15 @@ export function useInstrumentRuns(options: { enabled: boolean; deps: InstrumentR
         // 待ち・実行中の実行は取り込まず、受け取り待ちに残す（終わったら同じ鍵で置き換わる）
         const ready = group.runs.filter(isRunFinished);
         if (ready.length === 0) throw new Error("no finished run");
-        const full = await Promise.all(ready.map((r) => fetchInstrumentRun(r.id)));
-        // 読み直すあいだに「実行中」へ戻ったものは、今回は取り込まない
-        const missing = ready.filter((_, i) => !full[i] || !isRunFinished(full[i] as InstrumentRun)).map((r) => r.id);
-        if (missing.length > 0) throw new Error(`run not readable: ${missing.join(", ")}`);
-        return await adoptRunGroup({ ...group, runs: full as InstrumentRun[] }, {
+        const fetched = await Promise.all(ready.map((r) => fetchInstrumentRun(r.id)));
+        // 一覧を見たあとに装置が置き換えて、「実行中」へ戻った・別のシリーズへ移った・消えた実行は、
+        // 今回は取り込まない（受け取り待ちに残り、次の一覧で正しい場所に出る）
+        const full = fetched.filter(
+          (r): r is InstrumentRun =>
+            !!r && isRunFinished(r) && r.series === group.series && r.deviceId === group.deviceId,
+        );
+        if (full.length === 0) throw new Error("the runs changed; open the import screen again");
+        return await adoptRunGroup({ ...group, runs: full }, {
           ...depsRef.current,
           readRegistry,
           writeRegistry,
