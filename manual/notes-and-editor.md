@@ -841,7 +841,7 @@ Send `m` into the *Weight* column with **⇥**. The *Flour* row keeps the value 
 
 Everything below applies to any table in a note, whatever it started as.
 
-### How a table looks {#table-look}
+### How a table looks <Badge type="tip" text="Changed in v0.224.1 (2026-12-21)" /> {#table-look}
 
 A table is drawn the way tables usually are in papers: a heavy line above and below, a thin line under the first row, and no other lines. The first row is bold.
 
