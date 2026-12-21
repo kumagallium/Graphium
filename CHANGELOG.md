@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.225.2](https://github.com/kumagallium/Graphium/compare/v0.225.1...v0.225.2) - 2026-12-21
+
+- [fix] iPad: drop the prototype badge by @kumagallium in https://github.com/kumagallium/Graphium/pull/2475
+- [fix] iPad: keep the cursor out of the note when tapping handwriting tools by @kumagallium in https://github.com/kumagallium/Graphium/pull/2476
+- [docs] Manual: badges and roadmap row for searching old Office files and tables (v0.225.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2473
+- [docs] Manual: how the search limit for one table was chosen by @kumagallium in https://github.com/kumagallium/Graphium/pull/2474
+- [fix] Ask AI about Word, Excel and PowerPoint materials; keep the chat responsive with long pasted text by @kumagallium in https://github.com/kumagallium/Graphium/pull/2477
+
 ## [v0.225.1](https://github.com/kumagallium/Graphium/compare/v0.225.0...v0.225.1) - 2026-12-21
 
 - [docs] Manual: badge for repeated table headings in Word (v0.224.4) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2462
