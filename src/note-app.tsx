@@ -769,6 +769,7 @@ import { InkHost } from "./features/ink/InkHost";
 import { InkButton } from "./features/ink/InkButton";
 import { openInkSpace } from "./features/ink/insert-ink-image";
 import { NoteToolsDock, isTouchDevice, openMenuNearDock, type NoteTool } from "./features/note-tools/NoteToolsDock";
+import { installTouchHoverGuard } from "./features/note-tools/touch-hover-guard";
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { insertPhotoBlock, pickImage } from "./features/note-tools/insert-photo";
 import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
@@ -9046,6 +9047,12 @@ function NoteEditorInner({
     return tools;
   }, [canWriteNote, canVoiceWrite, inkUpload, uploadAsset, aiAvailable, agentConfigured, ensureFileId, t]);
   const toolsInDock = isTouchDevice() && noteTools.length > 0;
+  // 触る端末: 1 回目のタップが「乗っただけ」になり、キーボードが出ない・ボタンが反応しないのを防ぐ
+  const touchDevice = isTouchDevice();
+  useEffect(() => {
+    if (!touchDevice) return;
+    return installTouchHoverGuard();
+  }, [touchDevice]);
 
   const canTranscribeImages = aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage;
   useEffect(() => {
