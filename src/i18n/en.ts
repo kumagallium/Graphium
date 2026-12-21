@@ -1908,6 +1908,7 @@ export const en: Record<string, string> = {
   "aiChat.verb.prompt.counterexample": "Try to find counterexamples or conditions under which the claims and insights cited in this note would not hold.",
   "aiChat.verb.prompt.analogy": "Point out analogous cases or patterns from adjacent fields that resemble the claims and insights cited in this note, and note what could transfer.",
   "aiChat.thinking": "Thinking...",
+  "aiChat.stillWaiting": "Still waiting for the AI. Long text can take a few minutes. You can stop it with the stop button.",
   "aiChat.toolStep.searching": "Looking things up...",
   "aiChat.toolStep.summary": "How the AI looked it up ({count})",
   "aiChat.toolStep.hits": "{count} found",
