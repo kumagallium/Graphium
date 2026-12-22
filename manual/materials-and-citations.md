@@ -175,7 +175,7 @@ Whatever order files sit in inside a dropped folder carries over as Graphium fol
 
 Obsidian vaults work as they are. `[[wikilinks]]` are resolved first against files in the same batch, then against your existing notes and knowledge entries by title, and images they reference come along too. Links that cannot be resolved stay as plain text.
 
-### Check the amount before a large intake {#check-before-a-large-intake}
+### Check the amount before a large intake <Badge type="tip" text="Added in v0.225.4 (2026-12-22)" /> {#check-before-a-large-intake}
 
 When you choose 500 files or more, or 1 GB or more in total, a confirmation screen appears before anything is brought in. Smaller intakes start right away, as before.
 

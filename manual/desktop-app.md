@@ -59,7 +59,7 @@ You can move the data folder anywhere — even into a Dropbox, Google Drive, or 
 
 ## Updating
 
-Graphium checks for updates automatically on launch and every 24 hours. When it finds one, it downloads it in the background and installs it the next time you open Graphium. There is nothing to press.
+Graphium checks for updates automatically on launch and every 24 hours. When it finds one, it downloads it in the background and installs it the next time you open Graphium. There is nothing to press. <Badge type="tip" text="Added in v0.225.3 (2026-12-21)" />
 
 - When the new version is ready, a banner says "Graphium x.x.x is ready. It will be installed the next time you open Graphium". You can close the banner and keep working, or press **Restart now**. Unsaved edits are written out before the restart.
 - On the launch that installs the update, Graphium takes a little longer to open. On Windows, a small progress window appears.
