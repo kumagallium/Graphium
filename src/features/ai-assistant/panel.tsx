@@ -6,6 +6,7 @@ import { hiddenKnowledgeKinds } from "../settings/store";
 import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
+import { SourceLinkButton } from "./source-link-button";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { rehypeSupSub } from "./rehype-sup-sub";
@@ -1582,17 +1583,8 @@ function replaceSourceLinks(
     const ref = titleToRef.get(title);
     const open = ref ? openHandlerFor(ref, handlers) : null;
     if (open) {
-      const glyph = ref!.startsWith("asset:") ? "📄" : ref!.startsWith("note:") ? "📝" : ref!.startsWith("shared:") ? "🤝" : "📎";
       parts.push(
-        <button
-          key={`${keyPrefix}-src-${n++}`}
-          type="button"
-          onClick={(e) => { e.stopPropagation(); open(); }}
-          data-tooltip={tStatic("aiChat.openSource", { title })}
-          className="inline-flex items-center gap-0.5 px-1 mx-0.5 text-xs text-violet-700 hover:text-violet-900 underline decoration-dotted underline-offset-2 hover:bg-violet-50 rounded transition-colors align-baseline"
-        >
-          {glyph}{title}
-        </button>,
+        <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} sourceRef={ref!} onOpen={open} />,
       );
     } else {
       parts.push(match[0]);

@@ -12,6 +12,8 @@ import type { Rect } from "@/ui/floating-position";
 import { useT } from "../../i18n";
 import { useImeEnterGuard } from "@/hooks/use-ime-enter-guard";
 import { validateFolderPath } from "./folder-tree-model";
+import { TrustMenuItems } from "../source-trust/TrustMenuItems";
+import type { SourceTrust } from "../source-trust/trust";
 
 export type FolderMenuProps = {
   /** 対象フォルダの path（"親" または "親/子"） */
@@ -31,6 +33,13 @@ export type FolderMenuProps = {
   /** 開いた瞬間のモード。既定は "menu"。"rename" なら最初から入力欄を出す
    *（ギャラリーの鉛筆アイコンなど、メニューを経ずに直接改名したい呼び出し用） */
   initialMode?: "menu" | "rename";
+  /** このフォルダに付いている「AI の扱い」の印（印なしは null）。onSetTrust とあわせて渡す */
+  trust?: SourceTrust | null;
+  /**
+   * 「AI の扱い」を変えたとき。渡されたときだけ 2 行（信頼できる・参照しない）を出す。
+   * 付いている行をもう一度押すと null（印なし）が来る
+   */
+  onSetTrust?: (path: string, next: SourceTrust | null) => void;
 };
 
 export function FolderMenu({
@@ -43,6 +52,8 @@ export function FolderMenu({
   onRename,
   onDelete,
   initialMode = "menu",
+  trust = null,
+  onSetTrust,
 }: FolderMenuProps) {
   const t = useT();
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
@@ -85,6 +96,18 @@ export function FolderMenu({
               <Pencil size={14} className="text-muted-foreground shrink-0" />
               <span>{t("nav.renameFolder")}</span>
             </button>
+          )}
+          {onSetTrust && (
+            // 押したら閉じる（確認は出さない。いつでも付け直せるので、迷わず押せることを優先）
+            <div className="my-1 py-1 border-y border-border">
+              <TrustMenuItems
+                trust={trust}
+                onChange={(next) => {
+                  onSetTrust(path, next);
+                  onClose();
+                }}
+              />
+            </div>
           )}
           {onDelete && (
             <button
