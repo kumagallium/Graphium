@@ -59,7 +59,7 @@
 
 ![全画面で開いた PDF と、右の AI に質問パネルに出ている質問と答え](/screenshots/material-ask-ai.png)
 
-### チャットにファイルを添える {#attaching-files-to-a-chat}
+### チャットにファイルを添える <Badge type="tip" text="v0.226.3 (2026-12-22) で追加" /> {#attaching-files-to-a-chat}
 
 ![ノートを開かないチャット。題の下に Word の素材のチップが 1 つ付き、入力欄で @ を打つと素材の候補が出ている](/screenshots/chat-attach-files.png)
 

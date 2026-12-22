@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.226.3** | 2026-12-22 | [Adding files to a chat](/ai-chat-and-ask#attaching-files-to-a-chat). Drop a Word or PDF file onto the chat input: it goes into materials and you can ask about it there. `@` picks materials too. |
 | **v0.226.0** | 2026-12-22 | [Adding from any screen](/materials-and-citations#add-from-any-screen). The round button at the bottom right keeps a memo, a photo or video, a recording or a URL on the spot. Same place on every screen, on a computer too. <!--chip: Capture now--> |
 | **v0.225.4** | 2026-12-22 | [Check the amount before a large intake](/materials-and-citations#check-before-a-large-intake). See counts and sizes by type and leave some out, such as videos. Time left shows while it runs. |
 | **v0.225.3** | 2026-12-21 | [Updates install themselves](/desktop-app#updating). A new version downloads in the background and is installed the next time you open the app. You can turn it off. |
