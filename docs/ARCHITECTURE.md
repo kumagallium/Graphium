@@ -5491,9 +5491,10 @@ The same `src/` tree is built four different ways.
   raises no event the frontend can see, so `printAndWait` resolves as soon
   as the panel is open and the print tree is left in the DOM — it sits
   off-screen and is discarded at the start of the next print
-- Long jobs that run inside the webview — the intake's import loop and the
-  OCR queue that follows it — hold the `set_background_work_active` command
-  on for as long as they run (`src/lib/background-work.ts`, reference
+- Long jobs that run inside the webview — the intake's import loop, the
+  bulk OCR queue, meeting recording, and knowledge generation / upkeep jobs
+  (held while the ingest toast has a queued / running row) — hold the
+  `set_background_work_active` command on for as long as they run (`src/lib/background-work.ts`, reference
   counted, so overlapping jobs switch it on once and off once). On macOS,
   WKWebView treats a window that sits on another Space or behind another
   app as not visible: it drops the WebContent process to background
@@ -5504,8 +5505,9 @@ The same `src/` tree is built four different ways.
   a private WKWebView setting that is skipped if a future macOS drops it)
   is turned off and an occlusion-change notification is posted so the
   visibility is re-evaluated at once rather than at the next occlusion
-  change; the process also opts out of App Nap, still allowing idle system
-  sleep. It is not left on permanently because a hidden window would keep
+  change; the process also opts out of App Nap and holds off idle system
+  sleep (`NSActivityOptions::UserInitiated`; display sleep, lid close and
+  manual sleep are not prevented), so a recording no longer lets the Mac idle-sleep either. The frontend sends `false` once at startup to clear a hold left over from a page reload. It is not left on permanently because a hidden window would keep
   running animations and timers at full speed. A minimized window is
   outside occlusion detection and is still throttled. The command is a
   no-op on other platforms. The Objective-C calls use `objc2` /

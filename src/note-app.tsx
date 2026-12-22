@@ -5,6 +5,7 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
 import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone, PenLine, ScanText, Camera, MoreHorizontal } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
+import { holdBackgroundWork } from "./lib/background-work";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
 import { newerVersionUpdateAction, runNewerVersionUpdate } from "./features/note-version-gate/update-action";
@@ -598,7 +599,7 @@ import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
 import { useHashRouter, readPeekFromHash, type AppRoute, type RouteActions } from "./hooks/use-hash-router";
 import {
   WikiListView, WikiLogView, WikiLintView, type WikiLintTab, WikiBanner, WikiContextDrawer, findRelatedBySharedSources,
-  IngestToast, stampIngestTimings, type IngestToastState, type IngestToastItem, type IngestStage, type IngestStageStatus,
+  IngestToast, stampIngestTimings, isIngestBusy, type IngestToastState, type IngestToastItem, type IngestStage, type IngestStageStatus,
   ingestNote, backfillFrames, ingestFromUrl, ingestFromChat, ingestFromPdf, ingestFromDocx, ingestFromConversation, ingestFromMultiSource,
   extractPlainTextFromDoc,
   type MultiSourcePart,
@@ -10849,6 +10850,12 @@ export function NoteApp() {
   const setIngestToast = useCallback((update: SetStateAction<IngestToastState>) => {
     setIngestToastRaw((prev) => stampIngestTimings(prev, typeof update === "function" ? update(prev) : update));
   }, []);
+  // ナレッジ化が走っている間は裏作業を保持する（ウィンドウが隠れても WebView を止めず、Mac をスリープさせない）
+  const ingestBusy = isIngestBusy(ingestToast);
+  useEffect(() => {
+    if (!ingestBusy) return;
+    return holdBackgroundWork();
+  }, [ingestBusy]);
   const ingestQueueRef = useRef<{ noteId: string; noteTitle: string; doc: import("./lib/document-types").GraphiumDocument }[]>([]);
   const ingestRunningRef = useRef(false);
   // 話題（topic）の段の直列化キューと、直前の実行が作った話題の控え（runSourceTopicStageForNoteApp 参照）
@@ -15809,9 +15816,8 @@ export function NoteApp() {
   );
 
   // Ingest キューを処理する関数
-  const processIngestQueue = useCallback(async () => {
-    if (ingestRunningRef.current) return;
-    ingestRunningRef.current = true;
+  // 本体（実行中フラグは外側の processIngestQueue が持つ。途中で例外が出ても finally で戻る）
+  const runIngestQueue = useCallback(async () => {
     const abortController = new AbortController();
     ingestAbortRef.current.add(abortController);
     const signal = abortController.signal;
@@ -16116,7 +16122,6 @@ export function NoteApp() {
         updateStage("lint", "skipped", tStatic("ingest.aborted"));
       }
       ingestAbortRef.current.delete(abortController);
-      ingestRunningRef.current = false;
       return;
     }
 
@@ -16254,7 +16259,6 @@ export function NoteApp() {
           updateStage("atomize", "skipped", tStatic("ingest.aborted"));
           updateStage("lint", "skipped", tStatic("ingest.aborted"));
           ingestAbortRef.current.delete(abortController);
-          ingestRunningRef.current = false;
           return;
         }
         console.error("Atomize failed:", err);
@@ -16335,8 +16339,25 @@ export function NoteApp() {
     }
 
     ingestAbortRef.current.delete(abortController);
-    ingestRunningRef.current = false;
   }, [fm, visibleWikiFiles, capture.handleRecordKnowledged, currentExistingWikiRefs]);
+
+  // Ingest キューの入口。多重起動を防ぎ、終わったら（例外でも）フラグを戻す。
+  // 走っている最後の段（話題段の完了待ち・atomize・lint）の間に積まれた項目は、
+  // ここで再確認して拾う（拾わないと queued のまま居座り、裏作業の保持も残る）
+  const processIngestQueueRef = useRef<() => Promise<void>>(async () => {});
+  const processIngestQueue = useCallback(async () => {
+    if (ingestRunningRef.current) return;
+    ingestRunningRef.current = true;
+    try {
+      await runIngestQueue();
+    } finally {
+      ingestRunningRef.current = false;
+      if (ingestQueueRef.current.length > 0) {
+        queueMicrotask(() => { void processIngestQueueRef.current(); });
+      }
+    }
+  }, [runIngestQueue]);
+  processIngestQueueRef.current = processIngestQueue;
 
   const enqueueIngest = useCallback((noteId: string, noteTitle: string, doc: import("./lib/document-types").GraphiumDocument) => {
     // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）。
