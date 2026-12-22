@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.226.9](https://github.com/kumagallium/Graphium/compare/v0.226.8...v0.226.9) - 2026-12-22
+
+- [feat] Color formulas in the calc block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2524
+
 ## [v0.226.8](https://github.com/kumagallium/Graphium/compare/v0.226.7...v0.226.8) - 2026-12-22
 
 - [feat] Show what a material holds right in its side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2518
