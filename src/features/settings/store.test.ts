@@ -929,6 +929,27 @@ describe("文字起こしモデルの「自動では取り直さない」印", (
   });
 });
 
+describe("aiImageRead — 入れた画像を AI でも読む", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("既定はオフ。保存された値が true そのもの以外（文字列・数・配列）ならオフのまま", async () => {
+    const { isAiImageReadEnabled, setAiImageReadEnabled } = await import("./store");
+    expect(isAiImageReadEnabled()).toBe(false);
+    for (const bad of ["true", 1, [true], {}, null]) {
+      localStorage.setItem("graphium-settings", JSON.stringify({ aiImageRead: bad }));
+      expect(isAiImageReadEnabled()).toBe(false);
+    }
+    localStorage.setItem("graphium-settings", "{壊れた JSON");
+    expect(isAiImageReadEnabled()).toBe(false);
+    setAiImageReadEnabled(true);
+    expect(isAiImageReadEnabled()).toBe(true);
+    setAiImageReadEnabled(false);
+    expect("aiImageRead" in loadSettings()).toBe(false);
+  });
+});
+
 describe("imageReadModel — 素材の画像を AI で読むときのモデル", () => {
   beforeEach(() => {
     localStorage.clear();

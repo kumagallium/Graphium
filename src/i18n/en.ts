@@ -5165,6 +5165,7 @@ export const en: Record<string, string> = {
   "settings.aiImageRead.details": "They are read one at a time in the background; after three failures in a row it stops and sends nothing for ten minutes. The reading is kept with the material; the on-device reading is kept for search. A small model can write plausible text that is not on the page. For images that are already here, select them in the material list and choose Read with AI.",
   "settings.imageReadModel.label": "Model for reading with AI",
   "settings.imageReadModel.summary": "Used for Read with AI on a material and for the readings made while the setting above is on. Left empty, it uses the advanced work model",
+  "settings.imageReadModel.missingHint": "This model can't be found. Until you pick another, AI reading won't work.",
   "settings.imageReadModel.help": "Smarter models read handwriting more accurately. A small model can write plausible text that is not on the page. If you pick a model that cannot read images, the reading goes to whichever of the advanced, standard and light work models can. Handwriting brought into a note is read by the advanced work model, not by this one.",
   "bulk.aiRead": "Read with AI",
   "asset.bulkAiReadTitle": "Send the selected images to the AI you set up to be read. It reads handwriting too. The reading is kept with the material.",

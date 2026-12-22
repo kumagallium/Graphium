@@ -127,6 +127,12 @@ export function enqueueAiRead(
   if (source === "auto" && deps.now() < pausedUntil) return;
   // 利用者が押したら、続いた失敗の数え直しから始める（直したあとに 1 枚目で止まらないように）
   if (source === "user") consecutive = 0;
+  // 利用者が押した画像が auto で待っていたら、利用者の依頼に替える
+  // （auto のままだと、あとで設定をオフにしたときに押した分まで外れる）
+  if (source === "user") {
+    const asked = new Set(targets.map((t) => t.fileId));
+    queue = queue.map((q) => (q.source === "auto" && asked.has(q.fileId) ? { ...q, source: "user" } : q));
+  }
   const pending = new Set(queue.map((t) => t.fileId));
   const fresh: Item[] = [];
   for (const t of targets) {

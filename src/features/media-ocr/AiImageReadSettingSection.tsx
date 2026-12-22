@@ -72,7 +72,7 @@ export function AiImageReadModelView({
       </div>
       {missing && (
         <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-          {t("settings.modelMissingHint", { fallback: t("meeting.aiModelSameAsPrecise") })}
+          {t("settings.imageReadModel.missingHint")}
         </p>
       )}
     </SettingSection>

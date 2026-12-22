@@ -115,6 +115,20 @@ describe("enqueueAiRead", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it("auto で待っている画像を利用者が押したら、設定をオフにしても読む", async () => {
+    let releaseFirst = () => {};
+    const read = vi.fn(async (t: { fileId: string }) => {
+      if (t.fileId === "a") await new Promise<void>((r) => (releaseFirst = r));
+      return { text: "x", model: "m" };
+    });
+    enqueueAiRead([{ fileId: "a" }, { fileId: "b" }, { fileId: "c" }], lang, read, "auto");
+    enqueueAiRead([{ fileId: "b" }], lang, read, "user");
+    env.allowed = false;
+    releaseFirst();
+    await idle();
+    expect(read.mock.calls.map((c) => c[0].fileId)).toEqual(["a", "b"]);
+  });
+
   it("auto で一度送った画像は、もう auto では送らない（押せば読める）", async () => {
     const read = vi.fn(async () => null);
     enqueueAiRead([{ fileId: "a" }], lang, read, "auto");
