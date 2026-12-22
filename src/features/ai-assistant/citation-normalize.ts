@@ -172,6 +172,36 @@ export function convertCitationsToSourceRefs(
 }
 
 /**
+ * 回答を「ナレッジに残す」ときの、タイトル → 参照の対応を作る。
+ *
+ * 画面の引用リンク（panel.tsx の useSourceLinks）はノートの索引の題でも解決するので、保存側も
+ * 同じところまで引けないと、リンクになっていた引用が出典に残らない。
+ * このセッションで注入した分（sessionMap）を優先し、足りない題だけ索引から補う。索引で
+ * 同じ題が複数あって 1 つに決まらないものは解決しない（間違った出典を付けないため）。
+ * ナレッジのページと通常ノートが同じ題なら、画面と同じくナレッジのページを採る。
+ *
+ * notes はゴミ箱・アーカイブを除いた索引の一覧を渡す。
+ */
+export function titleRefsForSave(
+  sessionMap: ReadonlyMap<string, string>,
+  notes: ReadonlyArray<{ noteId: string; title: string; wikiKind?: string; source?: string }>,
+): Map<string, string> {
+  const wikis = new Map<string, string | null>();
+  const plain = new Map<string, string | null>();
+  for (const n of notes) {
+    if (!n.title || n.source === "skill") continue;
+    const bucket = n.wikiKind ? wikis : plain;
+    const ref = n.wikiKind ? n.noteId : `note:${n.noteId}`;
+    bucket.set(n.title, bucket.has(n.title) ? null : ref);
+  }
+  const map = new Map(sessionMap);
+  for (const [title, ref] of [...wikis, ...[...plain].filter(([t]) => !wikis.has(t))]) {
+    if (ref && !map.has(title)) map.set(title, ref);
+  }
+  return map;
+}
+
+/**
  * 実際に引用できた内部ノート（Wiki）を「ノート内の知識」トレーリングリストとして
  * 本文末尾に付ける。引用が 1 件も無ければ何も付けない（候補一覧の機械的な流し込みは
  * しない＝「引用していないのに参照したと主張する」誤表示を防ぐ）。

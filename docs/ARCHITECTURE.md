@@ -3313,7 +3313,7 @@ Notes:
   or contradicts the answer, not merely for topical overlap), is revised
   with `reviseTopicFromSource` (told to keep answering its question), is a
   Wiki Linter target (`WikiSnapshot.kind: "answer"`, same empty/
-  missing-source/sources-gone rules as a Topic), can be rebuilt from sources
+  missing-source rules as a Topic, but never auto-archived), can be rebuilt from sources
   via `rebuildTopicFromSources`/`planTopicRebuild` (kind preserved), and is
   covered by source check. See
   [DATA_MODEL.md §3.1c](./DATA_MODEL.md) for the field-level detail.

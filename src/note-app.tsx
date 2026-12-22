@@ -874,7 +874,7 @@ import { useListSearchHotkey } from "./hooks/use-list-search-hotkey";
 import { Composer, useComposer, type ComposerSubmission } from "./features/composer";
 import { setVoiceHintSource } from "./features/voice-input/hint-terms";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
-import { convertCitationsToSourceRefs } from "./features/ai-assistant/citation-normalize";
+import { convertCitationsToSourceRefs, titleRefsForSave } from "./features/ai-assistant/citation-normalize";
 import { EmptyNoteGuide } from "./features/onboarding";
 
 import type { GraphiumFile } from "./lib/document-types";
@@ -6443,7 +6443,7 @@ function NoteEditorInner({
   // トピック（新形式）と同じ出典つきページの組み立てを使い回す:
   //   1. cleanSuggestionText で PROV マーカー・引用フッターを除去
   //   2. normalizeWikiCitations 済みの [Source: "title"] 引用を、解決済みタイトル→id マップ
-  //      （getSourceTitleToRefMap）で [[source:<id>]] に置き換える。解決できない引用は
+  //      （getSourceTitleToRefMap。足りない分はノートの索引の題）で [[source:<id>]] に置き換える。解決できない引用は
   //      文字のまま残す（根拠不明の言い切りにしない）
   //   3. タイトルは問い（ユーザーの質問）そのもの。切り詰めは既存のタイトル規則
   //      （deriveSuggestionTitle）に合わせる
@@ -6452,7 +6452,7 @@ function NoteEditorInner({
       if (!onCreateAnswerNote) return null;
       const cleaned = cleanSuggestionText(answer);
       if (!cleaned.trim()) return null;
-      const titleToRef = getSourceTitleToRefMap();
+      const titleToRef = titleRefsForSave(getSourceTitleToRefMap(), noteIndex?.notes ?? []);
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // それまでの会話を渡して、タイトル・本文とも単体で読める形に書き起こす
       // （指示語・省略の解決。タイトルは deriveSuggestionTitle と違い会話の文脈を補える）。
@@ -12177,7 +12177,7 @@ export function NoteApp() {
       if (!aiUiEnabled) return null;
       const cleaned = cleanSuggestionText(answer);
       if (!cleaned.trim()) return null;
-      const titleToRef = getSourceTitleToRefMap();
+      const titleToRef = titleRefsForSave(getSourceTitleToRefMap(), fm.noteIndex?.notes ?? []);
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // ノート内チャットの handleSaveChatAsAnswer と同じ書き起こし（タイトルも含む）。
       // 失敗時は markdown（元の回答文字列）・deriveSuggestionTitle(question) をそのまま

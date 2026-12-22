@@ -6,6 +6,7 @@ import {
   appendMcpErrors,
   appendToolChanges,
   convertCitationsToSourceRefs,
+  titleRefsForSave,
 } from "./citation-normalize";
 
 // Retriever が注入する wikiContext を模した fixture。
@@ -286,5 +287,42 @@ describe("appendToolChanges", () => {
     expect(appendToolChanges("回答", [{ server: "web", tool: "fetch" }, { server: "web", tool: "crawl" }], "変わった")).toBe(
       "回答\n\n---\nℹ️ 変わった\n\n  - web: fetch\n  - web: crawl",
     );
+  });
+});
+
+describe("titleRefsForSave", () => {
+  const notes = [
+    { noteId: "n1", title: "焼成条件" },
+    { noteId: "n2", title: "同じ題" },
+    { noteId: "n3", title: "同じ題" },
+    { noteId: "w1", title: "粒成長", wikiKind: "claim" },
+    { noteId: "n4", title: "粒成長" },
+    { noteId: "s1", title: "スキル", source: "skill" },
+  ];
+
+  it("セッションに無い題はノートの索引で補う", () => {
+    const map = titleRefsForSave(new Map(), notes);
+    expect(map.get("焼成条件")).toBe("note:n1");
+    const { sources } = convertCitationsToSourceRefs('根拠 [Source: "焼成条件"]', map);
+    expect(sources).toEqual([{ id: "note:n1", title: "焼成条件" }]);
+  });
+
+  it("同じ題が複数あって 1 つに決まらないものは解決しない", () => {
+    expect(titleRefsForSave(new Map(), notes).has("同じ題")).toBe(false);
+  });
+
+  it("セッションで検索した分を優先する（同じ題が複数あっても）", () => {
+    const session = new Map([["同じ題", "note:n3"], ["焼成条件", "asset:a1"]]);
+    const map = titleRefsForSave(session, notes);
+    expect(map.get("同じ題")).toBe("note:n3");
+    expect(map.get("焼成条件")).toBe("asset:a1");
+    // 渡した対応は書き換えない
+    expect(session.size).toBe(2);
+  });
+
+  it("ナレッジのページと通常ノートが同じ題なら、画面と同じくページを採る。スキルは引かない", () => {
+    const map = titleRefsForSave(new Map(), notes);
+    expect(map.get("粒成長")).toBe("w1");
+    expect(map.has("スキル")).toBe(false);
   });
 });

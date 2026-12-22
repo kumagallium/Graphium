@@ -3247,14 +3247,19 @@ same `derivedFromNotes` id space, same References block — built through
   `reviseTopicFromSource` (with an added instruction that the page
   keeps answering its question), appears in `buildWikiSnapshots` /
   `WikiSnapshot.kind` and is covered by the Wiki Linter's local checks
-  (empty-answer via `derivedFromClaims`+`derivedFromNotes`,
-  `missing-source`, `sources-gone` auto-archive) the same way a Topic
-  is, is a target for "Rebuild from sources"
+  (empty-answer via `derivedFromClaims`+`derivedFromNotes` and
+  `missing-source`) the same way a Topic is, is a target for "Rebuild from sources"
   (`rebuildTopicFromSources` / `planTopicRebuild`, kind preserved), and
   is included in source check (`buildSourceCheckStatements`,
   `sourceCheckLlmCallsFor`, `useAutoSourceCheck`). A source that already
   cites the Answer page (`derivedFromNotes`) is always revised on
   re-ingest regardless of the router's decision, same as a Topic.
+- **Never auto-archived (2026-12-23).** `detectAutoArchivable` skips
+  `answer` for both `empty-topic` and `sources-gone`. The user asked for
+  the page to be kept, and an answer with no citations has no sources.
+- **Sources at save time.** Titles the session map can't resolve are
+  looked up in the note index (`titleRefsForSave`); a title shared by
+  several entries of the same kind is left unresolved.
 - **Creation paths.** As of 2026-09-18 there are two ways to create an
   Answer page, both calling `buildSourceBackedWikiDocument("answer",
   ...)` so the resulting page is indistinguishable once saved:
