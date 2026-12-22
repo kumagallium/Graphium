@@ -740,7 +740,7 @@ export const ja: Record<string, string> = {
   "calc.fn.polyfit.sig": "polyfit(x, y, 次数)",
   "calc.fn.polyfit.desc": "多項式で近似する",
   "calc.fn.polyval.sig": "polyval(近似, x)",
-  "calc.fn.polyval.desc": "近似した式で x の値を出す",
+  "calc.fn.polyval.desc": "近似した式で x の値を出す。近似(x) とも書ける",
   "calc.fn.r2.sig": "r2(近似)",
   "calc.fn.r2.desc": "近似の決定係数 R²",
   "calc.fn.coeffs.sig": "coeffs(近似)",

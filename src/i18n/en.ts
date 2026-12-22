@@ -740,7 +740,7 @@ export const en: Record<string, string> = {
   "calc.fn.polyfit.sig": "polyfit(x, y, degree)",
   "calc.fn.polyfit.desc": "Fit a polynomial",
   "calc.fn.polyval.sig": "polyval(fit, x)",
-  "calc.fn.polyval.desc": "Evaluate a fit at x",
+  "calc.fn.polyval.desc": "Evaluate a fit at x. Also written fit(x)",
   "calc.fn.r2.sig": "r2(fit)",
   "calc.fn.r2.desc": "R² of a fit",
   "calc.fn.coeffs.sig": "coeffs(fit)",

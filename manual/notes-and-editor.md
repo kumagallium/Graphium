@@ -244,7 +244,9 @@ Your last-used mode is remembered on this device. Formulas are stored as LaTeX a
 
 A formula shows the reader what you did. **Calculation** (`/calculation`) actually does the arithmetic — the weighing, the dilution, the yield you would otherwise work out on a phone calculator and type in as a bare number.
 
-A block normally shows its results as a table. **Edit** opens the formulas, and **Close** goes back to the table. A block you have just added starts with the formulas open.
+A block normally lists its formulas as typeset math: the `# name` written at the end of a line on the left, the formula in the middle, and the answer on the right. A division becomes a fraction, and names such as `kappa` or `sigma` become Greek letters. Columns and fits appear in the table and plot below. Click a formula or **Edit** to open the formula box and rewrite from that line; **Close** goes back to the typeset list. A block you have just added starts with the formula box open. A line that cannot be typeset is shown as you wrote it. In someone else's note in a shared folder, formulas are shown as written.
+
+![A closed calculation block: names on the left, typeset formulas in the middle and answers on the right, with the hydration formula drawn as a fraction](/screenshots/calc-formulas.png)
 
 <Badge type="tip" text="Changed in v0.222.3 (2026-12-18)" /> In the formulas, write one expression per line. A long formula wraps at the width of the box, with the rest of it indented a little. The answer appears at the right end of the line you are writing and the line under the pointer, and updates as you type; the table below shows the values of every line at once. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
@@ -275,7 +277,7 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 
 | Result of the line | How it appears |
 |---|---|
-| A single value (`target = 5 g`) | Name and value, side by side |
+| A single value (`target = 5 g`) | The value, to the right of its formula. While the formula box is open, name and value are listed side by side below |
 | A column (array), whether read from a table or calculated | One column of a table with matching rows: **Input**, **Intermediate**, **Result**, from left to right |
 | A `polyfit` | A small plot of the measured points and the fitted line |
 
@@ -284,7 +286,7 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 - Columns measured at different points go into separate tables, even when they have the same number of rows
 - The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
 - A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
-- PDF and print include both the formulas and the results. A wide table is scaled down so that every column fits
+- PDF and print include both the formulas and the results. Formulas are typeset as on screen. A wide table is scaled down so that every column fits
 
 #### Using the results in a chart or the source table <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#chart-from-calculation}
 
@@ -387,7 +389,7 @@ ZT = col("Electrical","S")^2 * col("Electrical","sigma") * col("Electrical","T")
 | Function | What it does |
 |---|---|
 | `polyfit(x, y, degree)` | Fits a polynomial by least squares. The result line reads `degree 4 fit  R²=0.9999` — the degree you chose and how well it fits. Point at the line to see the range it is good for and how many points went in (`Fitted over 300–800 (11 points)`). |
-| `polyval(fit, x)` | Reads the fit back at `x`. Give it a whole column and you get a whole column, ready to write back into the other table. |
+| `polyval(fit, x)` | Reads the fit back at `x`. Give it a whole column and you get a whole column, ready to write back into the other table. Calling the name of the fit like a function, `c(x)`, means the same. |
 | `coeffs(fit)` | The coefficients in the original scale, highest power first — the form a paper wants. |
 | `r2(fit)` | The coefficient of determination on its own. |
 | `linspace(start, stop, count)` | Evenly spaced numbers, for drawing a fitted curve more finely than the measured points. |

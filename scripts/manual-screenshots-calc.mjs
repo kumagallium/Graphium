@@ -81,6 +81,20 @@ const SHOTS = [
     chart: { x: "water", y: "loss" },
   },
   {
+    // 本文（notes-and-editor.md「Calculation」）の冒頭。式の欄を閉じている間の、数式の見た目
+    name: "calc-formulas",
+    calcName: "Dough for two loaves",
+    source: [
+      "flour = 500 g  # Flour",
+      "water = 340 g  # Water",
+      "salt = 9 g  # Salt",
+      "hydration = water / flour * 100  # Hydration (%)",
+      "dough = flour + water + salt  # Dough weight",
+      "loaf = dough / 2  # One loaf",
+    ].join("\n"),
+    closed: true,
+  },
+  {
     // 本文（notes-and-editor.md「Calculation」）の BaTiO₃ 5 g の秤量の表と同じ 5 行
     name: "calc-block",
     source: [

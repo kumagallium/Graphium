@@ -199,6 +199,39 @@ describe("多項式フィットで測定温度をそろえる", () => {
     expect(exports.kappaE).toHaveLength(3);
   });
 
+  it("近似は fit(T) の形でも呼べて、polyval と同じ値になる", async () => {
+    const source = [
+      "c = polyfit([1, 2, 3], [2, 4, 6], 1)",
+      "a = polyval(c, 2.5)",
+      "b = c(2.5)",
+      // 列・入れ子・関数の定義の中でも同じ
+      "cols = c([1.5, 2.5])",
+      "nested = c(c(1))",
+      "f(T) = c(T) * 10",
+      "viaF = f(2.5)",
+      // 範囲の外は、同じように注意が出る
+      "outside = c(100)",
+    ].join("\n");
+    const { lines, exports } = await evaluateSource(source, undefined, ["cols"]);
+    expect(lines.map((r) => r.kind)).toEqual(["value", "value", "value", "value", "value", "value", "value", "value"]);
+    expect(lines[2].text).toBe(lines[1].text);
+    expect(exports.cols).toHaveLength(2);
+    expect(Number(lines[4].text)).toBeCloseTo(4, 6);
+    expect(Number(lines[6].text)).toBeCloseTo(50, 6);
+    expect(lines[7].warn).toBeTruthy();
+  });
+
+  it("関数の引数が近似と同じ名前なら、引数のほうを指す", async () => {
+    const source = ["c = polyfit([1, 2, 3], [2, 4, 6], 1)", "g(x) = x * 2", "apply(c, x) = c(x)", "r = apply(g, 4)"].join("\n");
+    const { lines } = await evaluateSource(source);
+    expect(lines[3]).toMatchObject({ kind: "value", text: "8" });
+  });
+
+  it("近似でない値を関数の形で呼ぶと、今までどおりエラーになる", async () => {
+    const { lines } = await evaluateSource(["a = 3", "a(2)"].join("\n"));
+    expect(lines[1].kind).toBe("error");
+  });
+
   it("警告は行をまたいで持ち越さない", async () => {
     const source = [
       "c = polyfit([1, 2, 3], [1, 2, 3], 1)",
