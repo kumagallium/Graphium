@@ -117,6 +117,25 @@ describe("standalone-chat/store", () => {
     expect(loaded?.messages[0].content).toBe(longQuestion);
   });
 
+  it("attachedAssetIds は保存・読み込みで保たれ、持たない旧データはそのまま読める", async () => {
+    const provider = makeProvider();
+    const chat = makeChat({ attachedNoteIds: ["note-1"], attachedAssetIds: ["asset-1", "asset-2"] });
+    await saveStandaloneChat(provider, chat);
+    const loaded = await loadStandaloneChat(provider, chat.id);
+    expect(loaded?.attachedAssetIds).toEqual(["asset-1", "asset-2"]);
+    expect(loaded?.attachedNoteIds).toEqual(["note-1"]);
+
+    const old = makeChat();
+    await saveStandaloneChat(provider, old);
+    expect((await loadStandaloneChat(provider, old.id))?.attachedAssetIds).toBeUndefined();
+  });
+
+  it("createStandaloneChat は素材の添付を引き継ぎ、無いときは欄を作らない", () => {
+    expect(createStandaloneChat(["n"], ["a"]).attachedAssetIds).toEqual(["a"]);
+    expect(createStandaloneChat(["n"])).not.toHaveProperty("attachedAssetIds");
+    expect(createStandaloneChat(undefined, [])).not.toHaveProperty("attachedAssetIds");
+  });
+
   it("createStandaloneChat は保存せず空の会話を返す", async () => {
     const provider = makeProvider();
     const chat = createStandaloneChat(["note-1"]);

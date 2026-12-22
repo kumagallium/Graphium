@@ -2023,6 +2023,12 @@ export const ja: Record<string, string> = {
   "chatImages.dropHere": "ここに画像をドロップ",
   "chatImages.unavailable": "この端末には無い画像です",
   "chatImages.editNote": "画像は添えたまま送り直します",
+  "chatFiles.attach": "ファイルを添える",
+  "chatFiles.attachHint": "ファイルを添える（画像・PDF・Word など。ドロップでも入ります）",
+  "chatFiles.dropHere": "ここにファイルをドロップ",
+  "chatFiles.putting": "入れています",
+  "chatFiles.unsupported": "このファイルは添えられません（画像・PDF・Word・Excel・PowerPoint・CSV など）",
+  "chatFiles.putFailed": "{name} を素材に入れられませんでした",
   "standaloneChat.hideNav": "一覧を隠す",
   "standaloneChat.showNav": "一覧を表示",
   "standaloneChat.showGraph": "グラフを横に並べる",
@@ -5051,6 +5057,7 @@ export const ja: Record<string, string> = {
 
   // AI チャット・派生ノート
   "aiChat.mentionHint": "(@でページ参照)",
+  "aiChat.mentionHintAssets": "(@でノート・素材を参照)",
   "aiDerived.quoteHeading": "引用",
   "aiDerived.questionHeading": "質問",
   "aiDerived.answerHeading": "回答",
