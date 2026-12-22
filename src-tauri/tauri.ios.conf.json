@@ -1,6 +1,6 @@
 {
   "build": {
-    "beforeBuildCommand": "pnpm build"
+    "beforeBuildCommand": "node scripts/fetch-pyodide.mjs && node scripts/ios-icons.mjs && pnpm build"
   },
   "app": {
     "windows": [
@@ -13,6 +13,13 @@
   },
   "bundle": {
     "externalBin": [],
-    "resources": []
+    "resources": {
+      "pyodide/": "pyodide/"
+    },
+    "iOS": {
+      "template": "src-tauri/ios/project.yml",
+      "minimumSystemVersion": "26.0",
+      "bundleVersion": "1"
+    }
   }
 }

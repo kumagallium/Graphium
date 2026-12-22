@@ -31,7 +31,7 @@
 //     Enter・クリックで今のノートを開いたままサイドピークに開く（リンクの無いものを隣に置く。線は張らない）。
 //     そこへ移る（ノートは全画面・素材はギャラリー）のは行の右端のボタンか ⇧+Enter
 //   - `canAskAi=false`（ノートの編集面が出ていないところから開いたとき）は
-//     AI 行・発見カード・verb メニュー・grounding チップを畳んで検索専用にする。
+//     AI 行を出さず検索専用にする。
 //     送信先がその時開いているノートに紐づくため、質問だけは成立しない
 //
 // compose / insert-prov / insert-media の実装は呼び出し側（note-app.tsx）の
@@ -40,9 +40,9 @@
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Bot, History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
+import { History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
 import { useT } from "@/i18n";
-import type { ComposerMode, ComposerSubmission, DiscoveryCard } from "./types";
+import type { ComposerMode, ComposerSubmission } from "./types";
 import { DEFAULT_GROUNDING_SCOPE, type GroundingScope } from "../../lib/grounding-scope";
 import { GroundingScopeChip } from "./GroundingScopeChip";
 import { WebSearchMissingHint } from "./WebSearchMissingHint";
@@ -76,11 +76,10 @@ import { getSharedNoteContexts, useSharedLibrary } from "../sharing/shared-libra
 import { getSharedRoot, getSharedAiEnabled } from "../../lib/storage/shared/config";
 import { isTauri } from "../../lib/platform";
 import type { SharedEntry } from "../../lib/storage/shared";
-import { CORE_VERBS, AUX_VERBS, buildVerbPrompt, type VerbDef } from "./verbs";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import { formatShortcut } from "../../lib/shortcut-label";
 import { VoiceInputButton } from "../voice-input/VoiceInputButton";
 import { appendVoiceText } from "../voice-input/clean-text";
-import { formatShortcut } from "../../lib/shortcut-label";
 
 type ComposerProps = {
   open: boolean;
@@ -92,9 +91,6 @@ type ComposerProps = {
   onModeChange?: (mode: ComposerMode) => void;
   onSubmit: (submission: ComposerSubmission) => void;
   onClose: () => void;
-  /** Ask モードの発見カード（直近文脈から呼び出し側が組み立てる） */
-  discoveryCards?: DiscoveryCard[];
-  onDiscoveryCardSelect?: (card: DiscoveryCard) => void;
   /** ノート一覧（検索ソース） */
   noteIndex?: GraphiumIndex | null;
   /** ノート行を選んだときのジャンプハンドラ。未指定時は検索 UI を出さない */
@@ -126,13 +122,10 @@ type ComposerProps = {
   /** その行をサイドピークで開けるか。今開いているノート自身は false にする
    *  （同じノートを 2 つのエディタで開くと保存が競合する）。未指定時はすべて開ける */
   canOpenNoteInPeek?: (noteId: string) => boolean;
-  /** 現在開いているノートの引用（knowledge link）数。
-   *  J1.5: 入力空のとき 0 → 発見カード（既存）/ 1+ → verb メニューを前面に出す。 */
-  citationCount?: number;
   /**
    * AI に質問できる状態か（既定 true）。
    * ノートの編集面が出ていないところから開いたときは false で、
-   * AI 行・発見カード・verb メニュー・grounding チップを出さず検索専用にする。
+   * AI 行を出さず検索専用にする。
    * 送信先（composerSubmitRef）が開いているノートに紐づくため。
    */
   canAskAi?: boolean;
@@ -152,8 +145,7 @@ type ResultRow =
   | { kind: "shared"; hit: SharedHit }
   | { kind: "media"; hit: MediaHit }
   | { kind: "records" }
-  | { kind: "ask-ai" }
-  | { kind: "card"; card: DiscoveryCard };
+  | { kind: "ask-ai" };
 
 // 各段の表示件数・展開後の上限は sections.ts。検索は大きめの limit で呼び、ここで切る
 // （総数が分からないと「さらに N 件」が出せない）
@@ -166,8 +158,6 @@ export function Composer(props: ComposerProps) {
     onPromptChange,
     onSubmit,
     onClose,
-    discoveryCards,
-    onDiscoveryCardSelect,
     noteIndex,
     onNoteSelect,
     mediaIndex,
@@ -180,7 +170,6 @@ export function Composer(props: ComposerProps) {
     canInsertCitation = false,
     onNoteOpenInPeek,
     canOpenNoteInPeek,
-    citationCount,
     canAskAi = true,
     onSeeInRecords,
   } = props;
@@ -320,22 +309,7 @@ export function Composer(props: ComposerProps) {
   const sharedHits = sharedSlice.visible;
   const mediaHits = mediaSlice.visible;
 
-  const cards = useMemo(() => discoveryCards ?? [], [discoveryCards]);
-  // 入力空のときだけ発見カードを出す（検索結果が出ているときは候補が二重になり邪魔）。
-  // 検索専用で開いたときはカード自体が AI への導線なので出さない。
-  const showCards = isEmptyQuery && cards.length > 0 && canAskAi;
-
-  // J1.5: 引用ブロック（knowledge link）の有無で空入力時の中段を切り替える。
-  //   引用 0 → 発見カード（既存維持・破壊性ゼロ）
-  //   引用 1+ → verb メニューを前面に出し、発見カードは小さく下に添える
-  const hasCitations = (citationCount ?? 0) > 0;
-  const showVerbMenu = isEmptyQuery && hasCitations && canAskAi;
-
-  // verb に添える任意コメント（即発火だが補足を一言足せる）
-  const [verbComment, setVerbComment] = useState("");
-
-  // 結果行を組み立てる: ノート一覧 + 画像 + 末尾 AI アクション + 発見カード
-  // 発見カードもキーボードで選べるように同じ rows 配列にまとめる
+  // 結果行を組み立てる: ノート一覧 + 画像 + 末尾のアクション（記録で探す・AI に質問）
   const rows = useMemo<ResultRow[]>(() => {
     // 並び順は描画順と一致させる: ノート → ナレッジ → メモ → 共有 → 素材（各段の末尾に「さらに」）
     const list: ResultRow[] = hits.map((hit) => ({ kind: "note", hit }));
@@ -368,16 +342,11 @@ export function Composer(props: ComposerProps) {
     if (!isEmptyQuery && canAskAi) {
       list.push({ kind: "ask-ai" });
     }
-    if (showCards) {
-      for (const card of cards) {
-        list.push({ kind: "card", card });
-      }
-    }
     return list;
   }, [
     hits, knowledgeHits, memoHits, sharedHits, mediaHits,
     noteSlice.more, knowledgeSlice.more, memoSlice.more, sharedSlice.more, mediaSlice.more,
-    isEmptyQuery, showCards, cards, canAskAi, onSeeInRecords,
+    isEmptyQuery, canAskAi, onSeeInRecords,
   ]);
 
   // 入力が変わるたびに、AI の行を除いた先頭にハイライトを戻す。AI の行しか無いときは
@@ -401,11 +370,6 @@ export function Composer(props: ComposerProps) {
     setExpanded((prev) => (prev.size === 0 ? prev : new Set()));
   }, [prompt, open]);
 
-  // 閉じたら verb コメントを破棄（次に開いたときに前回の入力を残さない）
-  useEffect(() => {
-    if (!open) setVerbComment("");
-  }, [open]);
-
   // 開いた瞬間にフォーカス
   useEffect(() => {
     if (!open) return;
@@ -428,21 +392,9 @@ export function Composer(props: ComposerProps) {
   const submitAi = () => {
     if (!canAskAi) return;
     if (trimmed.length === 0) return;
+    // 選んだ範囲（既定は DEFAULT_GROUNDING_SCOPE）で送る
     onSubmit({ mode, prompt: trimmed, scope });
   };
-
-  // verb 押下 → プロンプトテンプレート + 任意コメントを組み立て、既存 Ask 経路に流す。
-  // 出力（サイドピーク・提案ブロック・手動取り込み）は後続 PR で差し替える。
-  const submitVerb = (def: VerbDef) => {
-    const prompt = buildVerbPrompt(
-      t(def.promptKey),
-      verbComment,
-      t("composer.verb.commentLabel"),
-    );
-    setVerbComment("");
-    onSubmit({ mode, prompt, verb: def.id, scope });
-  };
-
   // ノート・ナレッジ・素材行をサイドピークで開けるときだけ、開く関数を返す（その行の既定の動きになる）
   const peekActionFor = (row: ResultRow | undefined): (() => void) | undefined => {
     if (row?.kind === "media") {
@@ -468,10 +420,6 @@ export function Composer(props: ComposerProps) {
     const peek = peekActionFor(row);
     if (peek) {
       peek();
-      return;
-    }
-    if (row.kind === "card") {
-      onDiscoveryCardSelect?.(row.card);
       return;
     }
     if (row.kind === "more") {
@@ -635,8 +583,9 @@ export function Composer(props: ComposerProps) {
             }}
             aria-hidden
           >
-            {/* 検索専用で開いたときは AI のアイコンを出さない（できないことを示さない） */}
-            {canAskAi ? <Bot size={14} /> : <Search size={14} />}
+            {/* 検索の箱として見せる。AI が使えるときも AI のアイコンにはしない
+                （AI の箱に見えて「トークンが切れると何もできない」と受け取られるのを避ける） */}
+            <Search size={14} />
             <span
               style={{
                 fontFamily: "ui-monospace, 'SF Mono', monospace",
@@ -652,7 +601,7 @@ export function Composer(props: ComposerProps) {
             onChange={(e) => onPromptChange(e.target.value)}
             {...compositionHandlers}
             onKeyDown={handleKeyDown}
-            placeholder={canAskAi ? t("composer.placeholder") : t("composer.placeholderSearchOnly")}
+            placeholder={t("composer.placeholderSearchOnly")}
             type="text"
             autoComplete="off"
             spellCheck={false}
@@ -681,39 +630,6 @@ export function Composer(props: ComposerProps) {
           />
         </div>
 
-        {/* ショートカット表示 */}
-        <div
-          style={{
-            padding: "0 16px 10px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            // 3 セグメント化でチップが縮まないため、狭い幅ではチップを 2 行目に落とす
-            //（wrap が無いと左のヒントが数 px 幅まで潰れて縦柱に崩れる）
-            flexWrap: "wrap",
-            gap: 10,
-          }}
-        >
-          <span
-            style={{
-              fontSize: 10,
-              color: "var(--ink-4)",
-              fontFamily: "var(--mono)",
-            }}
-          >
-            ↑↓ {t("composer.search.hintFilters")}
-            {canAskAi && <> · {formatShortcut(["mod", "Enter"], { macSeparator: "+" })} {t("composer.kbd.submit")}</>}
-            {(onNoteOpenInPeek || onMediaOpenInPeek) && <> · Enter {t("composer.kbd.openInPeek")} · {formatShortcut(["shift", "Enter"], { macSeparator: "+" })} {t("composer.kbd.openFull")}</>} · Esc {t("composer.kbd.close")}
-          </span>
-          {/* 折返しで 2 行目に落ちたときも右寄せを保つ。
-              grounding は AI 送信時に何を根拠にするかの設定なので検索専用では出さない */}
-          {canAskAi && (
-            <span style={{ marginLeft: "auto" }}>
-              <GroundingScopeChip value={scope} onChange={setScope} />
-            </span>
-          )}
-        </div>
-
         {/* 外部参照選択時、Web 検索手段が無い構成への警告（設定への導線つき・× で閉じられる） */}
         {canAskAi && scope === "external" && webSearch === "missing" && !webSearchHintDismissed && (
           <div style={{ padding: "0 16px 10px" }}>
@@ -721,8 +637,7 @@ export function Composer(props: ComposerProps) {
           </div>
         )}
 
-        {/* 結果リスト（onNoteSelect 未配線のときは出さない）
-            cards だけの場合（空入力 + カードのみ）は別ブロックで描画するためここはスキップ */}
+        {/* 結果リスト（onNoteSelect 未配線のときは出さない） */}
         {onNoteSelect && (hits.length > 0 || knowledgeHits.length > 0 || !isEmptyQuery) && (
           <div
             style={{
@@ -868,91 +783,30 @@ export function Composer(props: ComposerProps) {
                   const askIndex = rows.findIndex((r) => r.kind === "ask-ai");
                   if (askIndex < 0) return null;
                   return (
-                    <AskAiRow
-                      query={trimmed}
-                      label={t("composer.search.askAi", { query: trimmed })}
-                      active={askIndex === activeIndex}
-                      onMouseEnter={() => setActiveIndex(askIndex)}
-                      onClick={submitAi}
-                    />
+                    <>
+                      <AskAiRow
+                        query={trimmed}
+                        label={t("composer.search.askAi", { query: trimmed })}
+                        active={askIndex === activeIndex}
+                        onMouseEnter={() => setActiveIndex(askIndex)}
+                        onClick={submitAi}
+                      />
+                      {/* 送る前に決める範囲（Web かナレッジか）。AI の行のすぐ下・右寄せ（行の外の別要素） */}
+                      <div
+                        data-testid="composer-ask-ai-scope"
+                        style={{
+                          display: "flex",
+                          justifyContent: "flex-end",
+                          padding: "0 16px 6px",
+                        }}
+                      >
+                        <GroundingScopeChip value={scope} onChange={setScope} />
+                      </div>
+                    </>
                   );
                 })()}
               </>
             )}
-          </div>
-        )}
-
-        {/* verb メニュー（J1.5: 引用 1+ のとき前面に出す）。クリックで即発火 */}
-        {showVerbMenu && (
-          <VerbMenu
-            citationCount={citationCount ?? 0}
-            comment={verbComment}
-            onCommentChange={setVerbComment}
-            onPick={submitVerb}
-          />
-        )}
-
-        {/* 発見カード — 入力空のときだけ。rows に含まれているのでキーボードで選べる。
-            verb メニューが出ているときは補助扱いとして下に小さく添える */}
-        {showCards && (
-          <div
-            style={{
-              borderTop: "1px solid var(--rule-2)",
-              padding: "8px 12px 10px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 1,
-              opacity: showVerbMenu ? 0.7 : 1,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 10,
-                color: "var(--ink-3)",
-                fontFamily: "var(--mono)",
-                padding: "2px 4px 4px",
-              }}
-            >
-              {t("composer.discoveryHint")}
-            </div>
-            {rows.map((row, i) => {
-              if (row.kind !== "card") return null;
-              const active = i === activeIndex;
-              return (
-                <button
-                  key={row.card.id}
-                  type="button"
-                  onMouseEnter={() => setActiveIndex(i)}
-                  data-composer-active={active ? "true" : undefined}
-                  onClick={() => activateRow(row)}
-                  className="composer-discovery-card"
-                  style={{
-                    textAlign: "left",
-                    padding: "5px 8px",
-                    background: active ? "var(--paper-2)" : "transparent",
-                    border: "none",
-                    borderLeft: active ? "2px solid var(--forest)" : "2px solid transparent",
-                    borderRadius: "var(--r-1)",
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "baseline",
-                    gap: 8,
-                    font: "inherit",
-                    width: "100%",
-                  }}
-                >
-                  <span style={{ color: "var(--ink-3)", fontSize: 12, flexShrink: 0 }}>›</span>
-                  <span style={{ fontSize: 13, color: "var(--ink-2)", lineHeight: 1.5 }}>
-                    {row.card.title}
-                  </span>
-                  {row.card.hint && (
-                    <span style={{ fontSize: 11, color: "var(--ink-3)", lineHeight: 1.5 }}>
-                      — {row.card.hint}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
           </div>
         )}
       </div>
@@ -1153,6 +1007,20 @@ function NoteRow({ hit, active, onMouseEnter, onClick, onOpenFull }: NoteRowProp
             }}
           >
             @{entry.author}
+          </span>
+        )}
+        {/* 選択中の行だけに添える操作のヒント（横に開ける構成なら ⇧↵ の移動も案内） */}
+        {active && (
+          <span
+            data-testid="composer-note-key-hint"
+            style={{
+              fontSize: 10,
+              color: "var(--ink-4)",
+              flexShrink: 0,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {onOpenFull ? t("composer.note.keyHintPeek") : t("composer.note.keyHintOpen")}
           </span>
         )}
       </button>
@@ -1499,7 +1367,7 @@ function MediaRow({ hit, active, onMouseEnter, onClick, onOpenInGallery }: Media
 
 /** 画像以外の素材の行頭アイコン（サムネイルの代わり・同じ枠サイズ） */
 function MediaTypeIcon({ type }: { type: MediaIndexEntry["type"] }) {
-  const glyph = type === "pdf" ? "📕" : type === "url" ? "🔗" : type === "document" ? "📝" : "📎";
+  const glyph = type === "pdf" ? "📕" : type === "url" ? "🔗" : type === "document" ? "📝" : type === "data" ? "🧾" : "📎";
   return (
     <span
       aria-hidden
@@ -1723,114 +1591,6 @@ function AskAiRow({ label, active, onMouseEnter, onClick }: AskAiRowProps) {
       >
         ↵
       </span>
-    </button>
-  );
-}
-
-// ── verb メニュー（R2） ──
-// 引用 1+ のノートで「集合を精査する動詞」を提示する。core 3 + aux 3 の 2 段組 +
-// 任意コメント欄。各ボタンは即発火で onPick(def) を呼ぶ。
-
-type VerbMenuProps = {
-  citationCount: number;
-  comment: string;
-  onCommentChange: (value: string) => void;
-  onPick: (def: VerbDef) => void;
-};
-
-function VerbMenu({ citationCount, comment, onCommentChange, onPick }: VerbMenuProps) {
-  const t = useT();
-  return (
-    <div
-      style={{
-        borderTop: "1px solid var(--rule-2)",
-        padding: "10px 16px 12px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
-    >
-      <div
-        style={{
-          fontSize: 11,
-          color: "var(--forest)",
-          fontFamily: "var(--mono)",
-        }}
-      >
-        ⚡ {t("composer.verb.title", { count: String(citationCount) })}
-      </div>
-
-      {/* core verb（集合精査） */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {CORE_VERBS.map((def) => (
-          <VerbButton
-            key={def.id}
-            label={t(def.labelKey)}
-            primary
-            onClick={() => onPick(def)}
-          />
-        ))}
-      </div>
-
-      {/* 区切り */}
-      <div style={{ height: 1, background: "var(--rule-2)", margin: "1px 0" }} aria-hidden />
-
-      {/* aux verb（発想を広げる） */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {AUX_VERBS.map((def) => (
-          <VerbButton key={def.id} label={t(def.labelKey)} onClick={() => onPick(def)} />
-        ))}
-      </div>
-
-      {/* 任意コメント */}
-      <input
-        type="text"
-        value={comment}
-        onChange={(e) => onCommentChange(e.target.value)}
-        placeholder={t("composer.verb.commentPlaceholder")}
-        autoComplete="off"
-        style={{
-          marginTop: 2,
-          width: "100%",
-          border: "1px solid var(--rule-2)",
-          borderRadius: "var(--r-1)",
-          outline: "none",
-          background: "var(--paper-2)",
-          padding: "5px 8px",
-          fontSize: 12,
-          color: "var(--ink)",
-          fontFamily: "inherit",
-        }}
-      />
-    </div>
-  );
-}
-
-type VerbButtonProps = {
-  label: string;
-  primary?: boolean;
-  onClick: () => void;
-};
-
-function VerbButton({ label, primary, onClick }: VerbButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="composer-verb-btn"
-      style={{
-        padding: "5px 10px",
-        fontSize: 12.5,
-        lineHeight: 1.3,
-        cursor: "pointer",
-        borderRadius: "var(--r-1)",
-        border: `1px solid ${primary ? "var(--forest)" : "var(--rule)"}`,
-        background: primary ? "var(--forest)" : "transparent",
-        color: primary ? "var(--paper)" : "var(--ink-2)",
-        fontFamily: "inherit",
-      }}
-    >
-      {label}
     </button>
   );
 }

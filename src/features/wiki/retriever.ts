@@ -55,6 +55,23 @@ export function clampEmbedQuery(text: string): string {
   return trimmed.length > MAX_EMBED_QUERY_CHARS ? trimmed.slice(0, MAX_EMBED_QUERY_CHARS) : trimmed;
 }
 
+/** 語彙検索に渡すクエリが、これを超えたら前後だけを残す（文字数） */
+export const MAX_LEXICAL_QUERY_CHARS = 1000;
+const LONG_QUERY_HEAD_CHARS = 500;
+const LONG_QUERY_TAIL_CHARS = 300;
+
+/**
+ * 長い文章を貼った質問を、語彙検索に渡せる長さにする。
+ * 語彙検索は同期で、時間は「語の数 × 断片の数」に比例する。原稿を丸ごと貼ると画面が何秒も固まる
+ * （合成データの実測: 4 万字 × 4,000 断片で約 9 秒。資料が多いほど延びる）。
+ * 質問は貼った文章の前か後ろに書かれるので、両端を残す。AI に渡す本文は切らない（検索に使う言葉だけ）
+ */
+export function clampLexicalQuery(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAX_LEXICAL_QUERY_CHARS) return trimmed;
+  return `${trimmed.slice(0, LONG_QUERY_HEAD_CHARS)}\n${trimmed.slice(-LONG_QUERY_TAIL_CHARS)}`;
+}
+
 /** 注入する断片の共通形（Wiki セクション / ノート本文 / 素材 / 共有エントリ） */
 export type RetrievedPassage = {
   kind: "wiki" | "note" | "asset" | "shared";
@@ -163,7 +180,7 @@ function lexicalHits(
   limit: number = LEXICAL_CANDIDATES,
 ): LexicalHit[] {
   try {
-    return lexicalSearch.search(userMessage, {
+    return lexicalSearch.search(clampLexicalQuery(userMessage), {
       kinds,
       limit,
       excludeSourceIds: excludeIds,
@@ -497,7 +514,7 @@ export async function retrieveWikiContextFallback(
       return null;
     }
 
-    const query = userMessage.toLowerCase();
+    const query = clampLexicalQuery(userMessage).toLowerCase();
     // 件数の上限は掛けない（採否は formatRetrievedContext の文字数予算に任せる）。
     // スコア降順に並べておけば、budget が切る位置も関連度の高い方から残る。
     const matched = allRecords

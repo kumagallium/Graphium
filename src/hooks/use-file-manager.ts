@@ -6,6 +6,7 @@ import { hiddenKnowledgeKinds } from "../features/settings/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasAnyFrame } from "../features/wiki/merge-frame";
 import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "../lib/document-types";
+import type { SkillPurpose } from "../features/skill/skill-purpose";
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
 import { migrateToLatest } from "../lib/document-migration";
@@ -24,6 +25,7 @@ import {
   decideSystemSkillNormalization,
   isKnowledgeSchemaListedButNotLoaded,
   loadKnowledgeSchemaPrompt,
+  summarizeSkillPurposes,
   type SkillMetaSummary,
 } from "../features/skill/skill-service";
 import {
@@ -427,6 +429,7 @@ export function useFileManager(authenticated: boolean) {
               title: doc.title,
               description: doc.skillMeta?.description ?? "",
               availableForIngest: doc.skillMeta?.availableForIngest ?? true,
+              purposes: summarizeSkillPurposes(doc.skillMeta),
               systemSkillId: doc.skillMeta?.systemSkillId,
               language: doc.skillMeta?.language,
             });
@@ -542,6 +545,7 @@ export function useFileManager(authenticated: boolean) {
                   title: doc.title,
                   description: doc.skillMeta?.description ?? "",
                   availableForIngest: doc.skillMeta?.availableForIngest ?? true,
+                  purposes: summarizeSkillPurposes(doc.skillMeta),
                   systemSkillId: doc.skillMeta?.systemSkillId,
                   language: doc.skillMeta?.language,
                 });
@@ -3906,6 +3910,11 @@ export function useFileManager(authenticated: boolean) {
         sources?: string[];
         /** false なら設定「新しいノートを A4 の幅で始める」を当てない（共有の fork は共有した人の幅のまま） */
         widthFromSettings?: boolean;
+        /**
+         * 最初の版の活動の種類と書き手。省略時は human_derivation（元ファイルからの抽出は人の派生）。
+         * 装置の結果の取り込みは instrument_run_adopt ＋装置名（features/instrument-runs）
+         */
+        activity?: { type: EditActivityType; agentLabel?: string };
       },
     ): Promise<string> => {
       // 本文の幅: 取り込んだ doc 自身が幅を持てばそれ、無ければ設定に従う
@@ -3916,8 +3925,13 @@ export function useFileManager(authenticated: boolean) {
       doc = await recordRevision(
         doc,
         null,
-        "human_derivation",
-        options?.sources?.length ? { sources: options.sources } : undefined,
+        options?.activity?.type ?? "human_derivation",
+        options?.sources?.length || options?.activity?.agentLabel
+          ? {
+              ...(options?.sources?.length ? { sources: options.sources } : {}),
+              ...(options?.activity?.agentLabel ? { agentLabel: options.activity.agentLabel } : {}),
+            }
+          : undefined,
       );
       doc = normalizeTableRowIdentities(doc);
       const newFileId = await createFile(doc.title, doc);
@@ -4139,6 +4153,7 @@ export function useFileManager(authenticated: boolean) {
             title: savedDoc.title,
             description: savedDoc.skillMeta?.description ?? "",
             availableForIngest: savedDoc.skillMeta?.availableForIngest ?? true,
+            purposes: summarizeSkillPurposes(savedDoc.skillMeta),
             systemSkillId: savedDoc.skillMeta?.systemSkillId,
             language: savedDoc.skillMeta?.language,
             // 編集保存では新デフォルト通知は解消しない（Reset するまで残す）
@@ -4226,6 +4241,7 @@ export function useFileManager(authenticated: boolean) {
             title: doc.title,
             description: doc.skillMeta?.description ?? "",
             availableForIngest: doc.skillMeta?.availableForIngest ?? true,
+            purposes: summarizeSkillPurposes(doc.skillMeta),
             systemSkillId: doc.skillMeta?.systemSkillId,
             language: doc.skillMeta?.language,
           });
@@ -4291,6 +4307,7 @@ export function useFileManager(authenticated: boolean) {
             title: updated.title,
             description: updated.skillMeta?.description ?? "",
             availableForIngest: updated.skillMeta?.availableForIngest ?? true,
+            purposes: summarizeSkillPurposes(updated.skillMeta),
             systemSkillId: updated.skillMeta?.systemSkillId,
             language: updated.skillMeta?.language,
           });
@@ -4331,6 +4348,7 @@ export function useFileManager(authenticated: boolean) {
           title: doc.title,
           description: doc.skillMeta?.description ?? "",
           availableForIngest: doc.skillMeta?.availableForIngest ?? true,
+          purposes: summarizeSkillPurposes(doc.skillMeta),
         });
         return next;
       });
@@ -4352,7 +4370,7 @@ export function useFileManager(authenticated: boolean) {
   const handleUpdateSkillMeta = useCallback(
     async (
       skillId: string,
-      values: { title: string; description: string; availableForIngest: boolean; language?: GenerationLanguage }
+      values: { title: string; description: string; availableForIngest: boolean; purposes?: SkillPurpose[]; language?: GenerationLanguage }
     ) => {
       try {
         const base = docCacheRef.current.get(`skill:${skillId}`) ?? (await loadSkillFile(skillId));
@@ -4364,7 +4382,8 @@ export function useFileManager(authenticated: boolean) {
           next.set(skillId, {
             title: doc.title,
             description: values.description,
-            availableForIngest: values.availableForIngest,
+            availableForIngest: doc.skillMeta?.availableForIngest ?? values.availableForIngest,
+            purposes: summarizeSkillPurposes(doc.skillMeta),
             systemSkillId: doc.skillMeta?.systemSkillId,
             language: doc.skillMeta?.language,
           });

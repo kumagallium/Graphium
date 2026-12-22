@@ -21,6 +21,7 @@ import { ConnectChooserView, type LocalProviderId } from "./ConnectChooserView";
 import { SimpleAiEntryView } from "./SimpleAiEntryView";
 import { KeyConnectView, type KeyConnectPhase } from "./KeyConnectView";
 import { ConnectionFileImport, type ImportModelSpec } from "../ai-connection-file/ConnectionFileImport";
+import { lanBaseFromInput } from "./lan-base";
 import type { ExistingModel } from "../ai-connection-file/format";
 
 /** 入力画面に渡す、つなぎ先の決まりごと */
@@ -32,6 +33,8 @@ type Target = {
   apiBaseTemplate: string;
   keyHelpUrl: string;
   keyless?: boolean;
+  /** 手元のモデルのアプリ（iPad では同じネットワークのパソコンの番地を聞くときの案内とポートに使う） */
+  localApp?: LocalProviderId;
   /** 一覧にあれば最初に選んでおくモデル */
   preferredModel?: string;
   /** ふだん使いの系統（正規表現） */
@@ -39,12 +42,21 @@ type Target = {
 };
 
 const LOCAL_TARGETS: Record<LocalProviderId, Target> = {
-  lmstudio: { provider: "openai-compatible", name: "LM Studio", apiBaseTemplate: "http://localhost:1234/v1", keyHelpUrl: "", keyless: true },
-  ollama: { provider: "openai-compatible", name: "Ollama", apiBaseTemplate: "http://localhost:11434/v1", keyHelpUrl: "", keyless: true },
+  lmstudio: { provider: "openai-compatible", name: "LM Studio", apiBaseTemplate: "http://localhost:1234/v1", keyHelpUrl: "", keyless: true, localApp: "lmstudio" },
+  ollama: { provider: "openai-compatible", name: "Ollama", apiBaseTemplate: "http://localhost:11434/v1", keyHelpUrl: "", keyless: true, localApp: "ollama" },
 };
 
 /** キーの要らない接続先にも、一覧取得の API はキーを求めるので中身のない値を送る（LM Studio・Ollama は見ない） */
 export const KEYLESS_PLACEHOLDER = "local";
+const LOCAL_PORTS: Record<LocalProviderId, number> = { lmstudio: 1234, ollama: 11434 };
+
+/**
+ * iPad では中核が画面の中にあり、外への通信は Rust が登録した宛先にだけ出す。鍵の要らない接続先も、
+ * OS のシートで宛先を確かめてもらって鍵なしの札（引換券）を作る。iPad の中では AI は動かないので、
+ * 宛先は同じネットワークのパソコンの番地を聞く
+ */
+const LAN_ONLY = __GRAPHIUM_IN_PROCESS_CORE__;
+
 /** キーを貼ってから確かめに行くまでの待ち（打ち間違いの途中で何度も呼ばない） */
 const CHECK_DELAY_MS = 600;
 
@@ -92,7 +104,10 @@ export function AiConnectFlow({
   onOpenDesktopDownload,
 }: AiConnectFlowProps) {
   const [importing, setImporting] = useState(false);
-  const [showAll, setShowAll] = useState(!simpleFirst);
+  // iPad では簡易画面を飛ばす。簡易画面の 3 つの答えのうち、ChatGPT と Copilot は iPad の中核に無い道
+  // （models-subscriptions）で動かず、残る 1 つだけでは問いにならないため
+  const simple = simpleFirst && !__GRAPHIUM_IN_PROCESS_CORE__;
+  const [showAll, setShowAll] = useState(!simple);
   const { locale, t } = useLocale();
   const [target, setTarget] = useState<Target | null>(null);
   const [apiKey, setApiKey] = useState("");
@@ -101,6 +116,9 @@ export function AiConnectFlow({
   const [displayName, setDisplayName] = useState("");
   const [phase, setPhase] = useState<KeyConnectPhase>({ kind: "idle" });
   const [adding, setAdding] = useState(false);
+  // iPad: 入力中の番地と、宛先を確かめてもらって受け取った鍵なしの引換券
+  const [lanAddress, setLanAddress] = useState("");
+  const [lanTicket, setLanTicket] = useState("");
   const requestId = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const shownTarget = useRef(target);
@@ -119,7 +137,10 @@ export function AiConnectFlow({
     setTarget(next);
     setApiKey("");
     setAccountId("");
-    setApiBase(templateNeedsAccountId(next.apiBaseTemplate) ? "" : next.apiBaseTemplate);
+    // iPad の手元のモデルは localhost に向けない（番地を入れてもらう）
+    setApiBase(templateNeedsAccountId(next.apiBaseTemplate) || (LAN_ONLY && next.keyless) ? "" : next.apiBaseTemplate);
+    setLanAddress("");
+    setLanTicket("");
     setDisplayName("");
     setPhase({ kind: "idle" });
   };
@@ -135,7 +156,39 @@ export function AiConnectFlow({
     });
 
   // キー（とアカウント ID）がそろったら、少し待ってから自動で一覧を取る
-  const effectiveKey = target?.keyless ? KEYLESS_PLACEHOLDER : apiKey.trim();
+  const effectiveKey = target?.keyless ? (LAN_ONLY ? lanTicket : KEYLESS_PLACEHOLDER) : apiKey.trim();
+  const lan =
+    LAN_ONLY && target?.keyless && target.localApp
+      ? {
+          app: target.localApp,
+          address: lanAddress,
+          confirmed: !!lanTicket,
+          onAddressChange: (v: string) => {
+            // 番地を変えたら、確かめた宛先とは別なので引換券を捨てる
+            setLanAddress(v);
+            setLanTicket("");
+            setApiBase("");
+            // 前の番地への注意（「iPad の中では動きません」など）を残さない
+            setPhase({ kind: "idle" });
+          },
+          onConnect: async () => {
+            const parsed = lanBaseFromInput(lanAddress, LOCAL_PORTS[target.localApp!]);
+            if (!parsed.ok) {
+              setPhase({ kind: "error", message: t(`settings.aiConnect.lan.error.${parsed.reason}`) });
+              return;
+            }
+            try {
+              const { promptForCredential } = await import("../../../in-process/key-prompt");
+              const ticket = await promptForCredential({ kind: "openai-compatible", base: parsed.base, keyless: true });
+              if (!ticket) return;
+              setApiBase(parsed.base);
+              setLanTicket(ticket);
+            } catch (err) {
+              setPhase({ kind: "error", message: typeof err === "string" ? err : err instanceof Error ? err.message : String(err) });
+            }
+          },
+        }
+      : undefined;
   const accountIdMissing = !!target && templateNeedsAccountId(target.apiBaseTemplate) && !apiBase;
   useEffect(() => {
     if (!target || !effectiveKey || accountIdMissing) {
@@ -170,7 +223,9 @@ export function AiConnectFlow({
     </div>
   );
 
-  if (importing && importModels) {
+  // 接続ファイルの中の鍵は画面の JS に載るので、鍵を画面に渡さない端末（iPad）では読み込ませない
+  const canImportFile = !!importModels && !__GRAPHIUM_IN_PROCESS_CORE__;
+  if (importing && importModels && canImportFile) {
     return wrap(
       <ConnectionFileImport
         existing={existingModels}
@@ -187,7 +242,7 @@ export function AiConnectFlow({
         onConnectChatGpt={onConnectChatGpt}
         onConnectCopilot={onConnectCopilot}
         onPickCustom={onPickCustom}
-        onImportFile={importModels ? () => setImporting(true) : undefined}
+        onImportFile={canImportFile ? () => setImporting(true) : undefined}
         onShowAll={() => setShowAll(true)}
         onOpenDesktopDownload={onOpenDesktopDownload ?? (() => {})}
         onOpenCopilotSettings={onOpenCopilotSettings}
@@ -198,7 +253,7 @@ export function AiConnectFlow({
   if (!target) {
     return wrap(
       <>
-      {simpleFirst && (
+      {simple && (
         // 簡易表示から来たときだけ、1 問の画面へ戻れるようにする
         // 置き場所（設定の空の状態）が中央寄せなので、行ごと左に寄せる
         <div className="mb-2 text-left">
@@ -216,9 +271,10 @@ export function AiConnectFlow({
         onConnectChatGpt={onConnectChatGpt}
         onConnectCopilot={onConnectCopilot}
         onPickCloud={openCloud}
+        // 手元のモデル（LM Studio・Ollama）はキーの要らない接続。iPad では同じネットワークのパソコンのものにつなぐ
         onPickLocal={(id) => open(LOCAL_TARGETS[id])}
         onPickCustom={onPickCustom}
-        onImportFile={importModels ? () => setImporting(true) : undefined}
+        onImportFile={canImportFile ? () => setImporting(true) : undefined}
         existingGroups={existingGroups}
         onPickExisting={onPickExisting}
         onOpenCopilotSettings={onOpenCopilotSettings}
@@ -232,9 +288,11 @@ export function AiConnectFlow({
   return wrap(
     <KeyConnectView
       providerName={target.name}
+      provider={target.provider}
       keyHelpUrl={target.keyHelpUrl}
       needsAccountId={templateNeedsAccountId(target.apiBaseTemplate)}
       keyless={target.keyless}
+      lan={lan}
       apiKey={apiKey}
       accountId={accountId}
       apiBase={apiBase}

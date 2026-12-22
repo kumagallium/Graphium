@@ -25,7 +25,7 @@ self.onmessage = async (ev) => {
     textBytes += size;
     list.push(line);
   };
-  const result = { kind: "result", stdout: "", stderr: "", images: [], packages: [], imported: [], reads: [], writes: [] };
+  const result = { kind: "result", stdout: "", stderr: "", images: [], packages: [], imported: [], missing: [], reads: [], writes: [] };
   try {
     post({ kind: "status", phase: "loading-runtime" });
     // classic worker: importScripts は CORS を要らず、CSP の script-src（RT）だけで通る
@@ -41,7 +41,12 @@ self.onmessage = async (ev) => {
     post({ kind: "status", phase: "loading-packages" });
     // lock にある依存だけ読む（micropip で PyPI から入れる道は作らない）
     // 「Loading …」の案内は出力に混ぜない（読み込みの失敗だけ stderr へ）
-    await pyodide.loadPackagesFromImports(code, { messageCallback: () => {}, errorCallback: take(err) });
+    // 読み込みに失敗しても止めない（何が読めなかったかを下で数え、コードは import の所で自分のエラーを出す）
+    try {
+      await pyodide.loadPackagesFromImports(code, { messageCallback: () => {}, errorCallback: take(err) });
+    } catch (e) {
+      take(err)(String(e && e.message ? e.message : e));
+    }
     pyodide.runPython(\`
 import sys, io, base64, warnings, math, numbers, json
 from collections.abc import Mapping
@@ -178,6 +183,15 @@ def __graphium_figs(max_count, max_bytes):
     plt.close("all")
     return imgs
 \`);
+    // 配布には載っているのに、ここでは読み込めなかったもの（同梱していない・取れなかった）
+    try {
+      const lockPkgs = (pyodide._api && pyodide._api.lockfile_packages) || {};
+      const loaded = pyodide.loadedPackages || {};
+      const wanted = pyodide.pyodide_py.code.find_imports(code).toJs();
+      result.missing = Object.keys(lockPkgs)
+        .filter((n) => !(n in loaded) && Array.isArray(lockPkgs[n].imports) && lockPkgs[n].imports.some((i) => wanted.indexOf(i) >= 0))
+        .slice(0, 20);
+    } catch (e) {}
     // 利用者のコードを動かす前に、通信の口を塞ぐ（二重の守り）。CSP で止まっても、WKWebView では fetch が例外にならず
     // 60 秒の時間切れまで固まるので、実行環境（RT）宛て以外は、その場で TypeError にする。パッケージの読み込み（RT 宛て）は通す。
     // 差し替えは書き換え・削除できない形にして、利用者のコードから戻せないようにする
@@ -276,11 +290,12 @@ def __graphium_figs(max_count, max_bytes):
 
 /**
  * Python の隔離ページの HTML。rt は実行環境の URL（末尾は /）、nonce は CSP と同じ値。
- * Python のコードは中の Worker で動く
+ * Python のコードは中の Worker で動く。proof は sandbox-page.ts と同じ（渡したときだけ ready に付く）
  */
-export function buildPythonPage({ rt, nonce }: { rt: string; nonce: string }): string {
+export function buildPythonPage({ rt, nonce, proof }: { rt: string; nonce: string; proof?: string }): string {
   // < をエスケープして script の中の文字列として安全に埋め込む
   const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+  const proofField = proof ? `, proof: ${json(proof)}` : "";
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>Python</title></head>
 <body>
@@ -329,7 +344,7 @@ export function buildPythonPage({ rt, nonce }: { rt: string; nonce: string }): s
       if (m.kind === "status") {
         parent.postMessage({ type: "graphium:python-status", token: token, phase: m.phase }, "*");
       } else if (m.kind === "result") {
-        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, packages: m.packages, imported: m.imported, error: m.error, repr: m.repr, reads: m.reads, writes: m.writes }, "*");
+        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, packages: m.packages, imported: m.imported, missing: m.missing, error: m.error, repr: m.repr, reads: m.reads, writes: m.writes }, "*");
       }
     };
     worker.onerror = function (ev) {
@@ -341,7 +356,7 @@ export function buildPythonPage({ rt, nonce }: { rt: string; nonce: string }): s
   var beat = function () {
     parent.postMessage({ type: "graphium:mcp-sandbox-alive", token: token }, "*");
   };
-  parent.postMessage({ type: "graphium:mcp-sandbox-ready", token: token }, "*");
+  parent.postMessage({ type: "graphium:mcp-sandbox-ready", token: token${proofField} }, "*");
   beat();
   setInterval(beat, 1000);
 })();

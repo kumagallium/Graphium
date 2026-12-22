@@ -14,6 +14,9 @@ describe("feedbackOsLabel", () => {
     expect(feedbackOsLabel("Linux x86_64", false)).toBe("Linux (web)");
     expect(feedbackOsLabel("iPhone", false)).toBe("iOS (web)");
     expect(feedbackOsLabel("", false)).toBe("Other (web)");
+    // iPad のアプリ（platform は Mac と同じ値のことがある）
+    expect(feedbackOsLabel("MacIntel", true, true)).toBe("iPadOS (app)");
+    expect(feedbackOsLabel("iPad", true, true)).toBe("iPadOS (app)");
   });
 });
 

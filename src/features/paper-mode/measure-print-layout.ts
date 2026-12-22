@@ -183,13 +183,11 @@ export function collectPageBlocks(editorEl: Element, originTop: number): PageBlo
         } else if (type === "pageBreak") {
           blocks.push({ id, kind: "break", ...span });
         } else if (type === "table") {
-          const table = content.querySelector("table");
           blocks.push({
             id,
             kind: "table",
             ...span,
             rows: collectRows(content, originTop),
-            tableHeight: table ? table.getBoundingClientRect().height : undefined,
             ...(hasScrollBox(content) ? { scrollBox: true } : {}),
           });
         } else if (isFigureContent(content)) {
@@ -273,26 +271,129 @@ export async function measurePageBreaks(options: {
 }
 
 /**
- * 印刷の木で、見出しだけがページの末尾に残る所に break-before: page を付ける（WebKit のときだけ）。
- * Chromium は見出しの break-after: avoid で自分で送るが、WebKit はこれを無視する（print-engine.ts）。
- * 目安の線と同じ計算（keepHeadingWithNext）で送る見出しを決めるので、線と印刷が揃う。
+ * 印刷の木で、エンジンが自分では送らない所に break-before: page を付ける。
+ *   - 見出しだけがページの末尾に残る所: その見出し（keptWithNext）。WebKit は見出しの break-after: avoid を
+ *     無視する。Chromium も、見出しの直後が表だと表の中の行の区切りで分けてしまい、見出しが残る
+ *   - 表の行を丸ごと次のページへ送る所（WebKit だけ）: その行の所で表を分ける（forceBefore。
+ *     row が無ければ表のブロックごと）。WebKit は行の break-inside も break-before も無視する。
+ *     Chromium は行の break-inside: avoid で自分で送る
+ * 目安の線と同じ計算で付ける所を決めるので、線と印刷が揃う。
  * printNote が組んだ木（画像を待ち、図に break-inside を付けたあと）に対して呼ぶ。付けた数を返す
  */
-export function applyKeptHeadingBreaks(
+export function applyPrintPageBreaks(
   root: HTMLElement,
   editorClone: Element,
   engine: PrintEngine = detectPrintEngine(),
 ): number {
-  if (engine !== "webkit") return 0;
-  const kept = new Set(pageBreaksOfTree(root, editorClone, engine).filter((br) => br.keptWithNext).map((br) => br.blockId));
-  if (kept.size === 0) return 0;
-  let count = 0;
+  const forced = pageBreaksOfTree(root, editorClone, engine).filter((br) => br.keptWithNext || br.forceBefore);
+  if (forced.length === 0) return 0;
+  const outers = new Map<string, HTMLElement>();
   for (const outer of editorClone.querySelectorAll<HTMLElement>('[data-node-type="blockOuter"]')) {
-    if (!kept.has(outer.getAttribute("data-id") ?? "")) continue;
-    outer.style.breakBefore = "page";
-    outer.style.pageBreakBefore = "always";
+    const id = outer.getAttribute("data-id");
+    if (id) outers.set(id, outer);
+  }
+  let count = 0;
+  // 表の行で送る所は、表ごとにまとめてその行の所で表を分ける
+  const rowsByBlock = new Map<string, number[]>();
+  for (const br of forced) {
+    const outer = outers.get(br.blockId);
+    if (!outer) continue;
+    if (br.row !== undefined) {
+      rowsByBlock.set(br.blockId, [...(rowsByBlock.get(br.blockId) ?? []), br.row]);
+      continue;
+    }
+    setBreakBefore(outer);
     count++;
   }
+  for (const [id, rows] of rowsByBlock) {
+    const content = outers.get(id)?.querySelector<HTMLElement>(".bn-block-content");
+    if (content) count += splitTableAtRows(content, rows);
+  }
+  return count;
+}
+
+function setBreakBefore(el: HTMLElement): void {
+  el.style.breakBefore = "page";
+  el.style.pageBreakBefore = "always";
+}
+
+/**
+ * 印刷の木の表を、rows の各行の所で分け、分けた後ろの表に break-before: page を付ける。
+ * WebKit は表の行に付けた break-before も break-inside も効かせないので、行から次のページを
+ * 始めるには表を分けるしかない。列の幅は分ける前の実際の幅に固定する（分けた表で折り返しが
+ * 変わると、測った行の高さとずれる）。結合したセルがある表・縮めた表（fitTables の zoom）は
+ * 幅を揃えられないので分けない（WebKit がその場で分けるのに任せる）。分けた数を返す
+ */
+export function splitTableAtRows(content: HTMLElement, rows: number[]): number {
+  const table = content.querySelector<HTMLTableElement>("table");
+  if (!table || table.style.zoom) return 0;
+  const wrapper = (table.closest(".tableWrapper") as HTMLElement | null) ?? table;
+  if (!content.contains(wrapper)) return 0;
+  const trs = [...table.querySelectorAll<HTMLTableRowElement>("tr")];
+  if (trs.length === 0) return 0;
+  if (trs.some((tr) => [...tr.cells].some((c) => c.colSpan > 1 || c.rowSpan > 1))) return 0;
+  const widths = [...trs[0].cells].map((c) => c.getBoundingClientRect().width);
+  if (widths.length === 0 || trs.some((tr) => tr.cells.length !== widths.length)) return 0;
+  const tableWidth = table.getBoundingClientRect().width;
+  const colgroup = () => {
+    const group = document.createElement("colgroup");
+    for (const w of widths) {
+      const col = document.createElement("col");
+      col.style.width = `${w}px`;
+      group.appendChild(col);
+    }
+    return group;
+  };
+  const fix = (t: HTMLTableElement) => {
+    t.querySelectorAll(":scope > colgroup").forEach((g) => g.remove());
+    t.insertBefore(colgroup(), t.firstChild);
+    t.style.tableLayout = "fixed";
+    t.style.width = `${tableWidth}px`;
+  };
+  fix(table);
+  // 分け目の側の包みの余白（.tableWrapper の上下の padding）は落とす。前半の下の余白がページから
+  // はみ出すと、改ページの前にそれだけのページができる。後半はページの頭から行が始まる
+  const atSplit = (el: HTMLElement, side: "top" | "bottom") => {
+    if (wrapper === table) return;
+    if (side === "top") el.style.paddingTop = "0";
+    else el.style.paddingBottom = "0";
+  };
+  const lastBottom = getComputedStyle(wrapper).paddingBottom;
+  let count = 0;
+  // 後ろの行から分ける（前の行の番号が変わらない）。分けた表は元の表のすぐ後ろに順に並ぶ
+  for (const row of [...new Set(rows)].sort((a, b) => b - a)) {
+    if (row <= 0 || row >= trs.length) continue;
+    const rest = trs.slice(row).filter((tr) => table.contains(tr));
+    if (rest.length === 0) continue;
+    const nextWrapper = wrapper === table ? null : (wrapper.cloneNode(false) as HTMLElement);
+    const nextTable = table.cloneNode(false) as HTMLTableElement;
+    fix(nextTable);
+    // 続きの表の先頭の行は見出し行ではない。「表の 1 行目」に付く見出し行の色（app.css）を当てない
+    nextTable.dataset.printContinued = "true";
+    const body = document.createElement("tbody");
+    for (const tr of rest) body.appendChild(tr);
+    nextTable.appendChild(body);
+    // .tableWrapper の中に .tableWrapper-inner がある形は、その入れ子も写す
+    let holder: HTMLElement = nextTable;
+    if (nextWrapper) {
+      const inner: HTMLElement = nextWrapper;
+      for (let el = table.parentElement; el && el !== wrapper; el = el.parentElement) {
+        const copy = el.cloneNode(false) as HTMLElement;
+        copy.appendChild(holder);
+        holder = copy;
+      }
+      inner.appendChild(holder);
+      holder = inner;
+    }
+    atSplit(holder, "top");
+    // 後ろから分けるので、最初に作るのが最後の部分（元の下の余白を持つ）
+    if (count === 0) holder.style.paddingBottom = lastBottom;
+    else atSplit(holder, "bottom");
+    setBreakBefore(holder);
+    wrapper.after(holder);
+    count++;
+  }
+  if (count > 0) atSplit(wrapper, "bottom");
   return count;
 }
 
@@ -306,10 +407,11 @@ export function pageBreaksOfTree(root: HTMLElement, editorClone: Element, engine
   // WebKit は文書の幅（はみ出す表などがあればその幅）を印字の幅に合わせて拡大・縮小する
   const layoutWidth = Math.max(rect.width, root.scrollWidth);
   return computePageBreaks(blocks, printPageContentHeight(engine, layoutWidth), {
-    // WebKit は見出しを送らないが、印刷の木に break-before: page を付けて同じにする（applyKeptHeadingBreaks）
+    // WebKit は見出しも表の行も送らないが、印刷の木に break-before: page を付けて同じにする（applyPrintPageBreaks）
     keepHeadingWithNext: true,
     scrollBoxesAreUnits: engine === "webkit",
     webkitTableRows: engine === "webkit",
+    forceRowBreaks: engine === "webkit",
     avoidLimit: PRINT_PAGE_CONTENT_HEIGHT_PX,
   });
 }

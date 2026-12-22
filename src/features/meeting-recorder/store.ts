@@ -4,6 +4,7 @@
 // 状態機械: idle → confirming → starting → recording → stopping → idle（+ error）
 
 import * as api from "./api";
+import { canCaptureSystem } from "./capture-system";
 import { t as tStatic } from "../../i18n";
 import { getMeetingSettings } from "../settings/store";
 import { ensureTranscribeModel, getModelDownloadState } from "./model-auto-download";
@@ -453,7 +454,7 @@ export async function openConfirm(): Promise<void> {
   void attachListeners();
   set({ phase: "confirming", error: null, stopReason: null, permission: null });
   try {
-    const permission = await api.getPermission({ request: false, captureSystem: state.captureSystem });
+    const permission = await api.getPermission({ request: false, captureSystem: canCaptureSystem() && state.captureSystem });
     if (getState().phase === "confirming") set({ permission });
   } catch {
     // 権限が読めなくても開始は試せる（失敗は start 側で拾う）
@@ -501,11 +502,16 @@ export async function start(attachToBlockId?: string, noteTitle?: string): Promi
   set({ phase: "starting", error: null, blockStart: attachToBlockId ?? null });
   void attachListeners();
   try {
-    const captureSystem = state.captureSystem;
+    const captureSystem = canCaptureSystem() && state.captureSystem;
     const permission = await api.getPermission({ request: true, captureSystem });
     // 相手の声を録らないときは画面収録の権限を見ない
     if (captureSystem && permission.screen === "denied") {
       set({ phase: "error", permission, error: { kind: "permissionDenied", context: "start" } });
+      return;
+    }
+    // iPad で録れるのはマイクだけ。断られていたら、無音を録らずに案内する
+    if (!canCaptureSystem() && permission.mic === "denied") {
+      set({ phase: "error", permission, error: { kind: "micDenied", context: "start" } });
       return;
     }
     const ms = getMeetingSettings();

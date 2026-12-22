@@ -188,6 +188,8 @@ export function buildPlanDocument(params: {
   folders?: string[];
   words: PlanNoteWords;
   model?: string | null;
+  /** 計画づくりに使ったスキルの題（来歴に残す。0 件なら欄を書かない） */
+  skills?: string[];
 }): PlanDocumentResult {
   const { plan, words } = params;
   // 題はノートの題（doc.title）として出るので、本文に H1 は置かない
@@ -264,7 +266,16 @@ export function buildPlanDocument(params: {
     kind: "plan",
     ...(params.folders && params.folders.length > 0 ? { noteContexts: params.folders } : {}),
     ...(noteLinks.length > 0 ? { noteLinks } : {}),
-    ...(params.model ? { generatedBy: { agent: "graphium-plan", sessionId: "", model: params.model } } : {}),
+    ...(params.model
+      ? {
+          generatedBy: {
+            agent: "graphium-plan",
+            sessionId: "",
+            model: params.model,
+            ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
+          },
+        }
+      : {}),
     createdAt: now,
     modifiedAt: now,
   });

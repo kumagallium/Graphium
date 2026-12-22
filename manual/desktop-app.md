@@ -18,7 +18,7 @@ The desktop app is the full Graphium experience: your notes become real files on
 | AI features | Not available — no backend | Included, starts with the app |
 | Sharing to a team folder | Not available | Yes |
 | Receiving mobile captures | Not available (sending works) | Yes |
-| Updates | Always latest on page reload | Automatic check at launch and every 24 hours |
+| Updates | Always latest on page reload | Prepared in the background and installed the next time you open the app |
 
 ## Downloads
 
@@ -59,11 +59,23 @@ You can move the data folder anywhere — even into a Dropbox, Google Drive, or 
 
 ## Updating
 
-Graphium checks for updates automatically on launch and every 24 hours. When a new version is available, a banner appears at the top of the window — "Graphium x.x.x is available" — with a **Restart to update** button, next to **Check for updates**, which looks again (the banner goes away if you turn out to be current). Clicking it downloads the update, installs it, and relaunches the app automatically. While the update downloads, the banner shows the progress, and if anything fails the error appears right on the banner so you can simply try again. The banner keeps showing the version it found at check time, so if an even newer release has come out since, click the banner's **Check for updates** button to refresh it to the latest version before installing.
+Graphium checks for updates automatically on launch and every 24 hours. When it finds one, it downloads it in the background and installs it the next time you open Graphium. There is nothing to press.
+
+- When the new version is ready, a banner says "Graphium x.x.x is ready. It will be installed the next time you open Graphium". You can close the banner and keep working, or press **Restart now**. Unsaved edits are written out before the restart.
+- On the launch that installs the update, Graphium takes a little longer to open. On Windows, a small progress window appears.
+- This happens at most once a day, because releases can come out several times a day. An update that includes a security fix is prepared right away.
+- If another Graphium window from a separate launch is still running, the update waits for a later launch.
+- Each download is about 70 MB on Windows and 130 MB on macOS.
+
+To choose the moment yourself, turn off **Update the next time Graphium opens** in Settings → **About**. An update that was already downloaded is discarded.
+
+### Updating with the button
+
+The banner with a button appears when that setting is off, when the background update could not be prepared or installed, or when Graphium is installed somewhere that needs an administrator's permission to change. When a new version is available, a banner appears at the top of the window — "Graphium x.x.x is available" — with a **Restart to update** button, next to **Check for updates**, which looks again (the banner goes away if you turn out to be current). Clicking it downloads the update, installs it, and relaunches the app automatically. While the update downloads, the banner shows the progress, and if anything fails the error appears right on the banner so you can simply try again. The banner keeps showing the version it found at check time, so if an even newer release has come out since, click the banner's **Check for updates** button to refresh it to the latest version before installing.
 
 ![An update banner reading Graphium 0.109.0 is available, with Check for updates and Restart to update buttons.](/screenshots/update-banner.png)
 
-When the version you are using is missing a security fix, the banner reads "Graphium x.x.x is available. It includes a security fix" and gains a **What's fixed** link, which opens the list under [Updates that include a security fix](/security#security-updates). Whether to update is still up to you, as with any other update.
+When the version you are using is missing a security fix, the banner reads "Graphium x.x.x is available. It includes a security fix" and gains a **What's fixed** link, which opens the list under [Updates that include a security fix](/security#security-updates). With the background update on, the banner says the new version is ready instead, with the same link.
 
 ![An update banner reading Graphium 0.109.0 is available. It includes a security fix, with a What's fixed link next to the Check for updates and Restart to update buttons.](/screenshots/update-banner-security.png)
 
@@ -87,7 +99,7 @@ The desktop app adds a native menu bar (menu labels are always in English, regar
 | **Backend** | **Restart Backend** — restarts the bundled AI backend without restarting the app |
 | **Help** | **About Graphium** · **Release Notes** |
 
-**Export PROV-JSON-LD** in the File menu exports the open note. **Export plan provenance** is not in the File menu — it lives in a Plan note's **⋯** menu, where it only shows up for plan notes.
+**Export PROV-JSON-LD** in the File menu exports the open note. **Export plan provenance** is not in the File menu — it lives in the **Export** row of a Plan note's **⋯** menu, where it only shows up for plan notes.
 
 ## Desktop shortcuts
 
@@ -104,7 +116,7 @@ A few shortcuts are worth knowing on the desktop (see [Shortcuts](/shortcuts) fo
 
 In the desktop app, `⌘⇧M` is also registered as the **New Memo** item in the File menu, so it fires reliably even when the editor would otherwise swallow the keystroke — and you can discover it from the menu bar.
 
-<Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> The keys are pressed together — `−` is the minus key and `+` is the plus key (`;` without Shift on JIS keyboards). The zoom steps run from 50% to 150% (in a narrow window the top steps are skipped so the layout does not switch to the mobile one), and the whole window changes together, sidebar and panels included. Graphium remembers the level after you close the app. You can also pick it in Settings → **Display & Language** → **Zoom**. If your screen feels cramped — Windows laptops at 150% display scaling show less than you might expect — try zooming out to 90%.
+<Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> The keys are pressed together — `−` is the minus key and `+` is the plus key (`;` without Shift on JIS keyboards). The zoom steps run from 50% to 150% (in a narrow window the top steps are skipped so the layout does not switch to the mobile one), and the whole window changes together, sidebar and panels included. Graphium remembers the level after you close the app. On macOS, printing always lays the note out at 100% whatever the level, so the page-break guides on an A4 note match the printout. You can also pick it in Settings → **Display & Language** → **Zoom**. If your screen feels cramped — Windows laptops at 150% display scaling show less than you might expect — try zooming out to 90%.
 
 ::: tip
 External links in notes and citations open in your default OS browser, not inside the app window.

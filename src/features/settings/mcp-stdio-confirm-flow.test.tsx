@@ -60,7 +60,7 @@ async function openPasteForm() {
   const { SettingsModal } = await import("./modal");
   render(
     <LocaleProvider>
-      <SettingsModal isOpen onClose={() => {}} initialTab="ai" />
+      <SettingsModal isOpen onClose={() => {}} initialTab="connections" />
     </LocaleProvider>,
   );
   fireEvent.click(await screen.findByRole("button", { name: /Add MCP server/ }));

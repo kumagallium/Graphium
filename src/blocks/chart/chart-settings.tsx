@@ -8,6 +8,7 @@
 // 保存形式は従来どおりフラットな series 配列で、まとめるのは表示だけ。
 // UI ニュートラル色は design.md のトークン、寸法は 8pt 格子から。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   X,
@@ -1051,6 +1052,7 @@ function FigureTypeRow({
   /** 型を当てた直後（系列が入れ替わるので、開いている系列の行を閉じる用） */
   onApplied: () => void;
 }) {
+  const ime = useImeEnterGuard();
   const locale = useLocaleSubscription();
   const custom = useCustomChartTypes();
   const canStore = chartTypesAvailable();
@@ -1273,8 +1275,9 @@ function FigureTypeRow({
               className="gph-settings-input"
               style={{ ...styles.input, flex: 1, minWidth: 0 }}
               onChange={(e) => setSaveDraft({ name: e.target.value, askReplace: false })}
+              {...ime.compositionHandlers}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) void commitSave(saveDraft.name, false);
+                if (e.key === "Enter" && !ime.isImeKey(e)) void commitSave(saveDraft.name, false);
               }}
             />
             <button

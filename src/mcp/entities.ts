@@ -12,9 +12,11 @@ import { allEntries } from "./search";
 import { resolveGraphiumRoot } from "./vault";
 
 export {
+  ENTITY_KINDS,
   ENTITY_LABELS,
   normalizeEntityText,
   type EntityGroup,
+  type EntityKind,
   type EntityLabel,
   type EntityOccurrence,
   type FindNotesUsingQuery,

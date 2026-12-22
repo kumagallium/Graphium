@@ -1,4 +1,4 @@
-// 別ウィンドウ側から、メインへ頼みごとをして返事を待つ（グラフ・メモの作成・メモの削除）。
+// 別ウィンドウ側から、メインへ頼みごとをして返事を待つ（グラフ・メモの作成・書き直し・削除）。
 // 頼みごとには nonce を付け、同じ nonce の返事だけを受ける。返事が来なければ時間切れとして扱う
 // （決まりごとは lib/viewer-window.ts の「グラフとメモ」）。
 
@@ -76,6 +76,11 @@ function matchMemoResult(msg: MainToViewerMessage, nonce: string): { value: bool
 /** メインにメモを作ってもらう。作れた true。失敗・返事が来なかったときは false */
 export function requestMemoCreate(req: ViewerMemoCreateRequest, deps: ViewerRequestDeps = {}): Promise<boolean> {
   return request<boolean>((nonce) => ({ type: "memo-create", nonce, ...req }), matchMemoResult, false, deps);
+}
+
+/** メインにメモを書き直してもらう。保存できた true。失敗・返事が来なかったときは false */
+export function requestMemoEdit(memoId: string, text: string, deps: ViewerRequestDeps = {}): Promise<boolean> {
+  return request<boolean>((nonce) => ({ type: "memo-edit", nonce, memoId, text }), matchMemoResult, false, deps);
 }
 
 /** メインにメモを消してもらう。消せた true。失敗・返事が来なかったときは false */

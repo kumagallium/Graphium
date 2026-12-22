@@ -8,6 +8,7 @@
 //   （削除は全画面のメモタブで）。項目を押すとメモのピークを開く（onOpenMemo）
 // - onCreate が無いときは書く欄を出さず、読むだけ（アーカイブ・ゴミ箱のノートなど）
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useEffect, useRef, type ReactNode } from "react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import type { Rect } from "../../ui/floating-position";
@@ -33,7 +34,7 @@ export type MemoPopoverProps = {
   /** 表示するメモ（並びは呼び出し側が決める。新しい順を想定） */
   memos: CaptureEntry[];
   /** メモを書く。渡さなければ書く欄を出さない（読むだけ） */
-  onCreate?: (text: string) => void | Promise<void>;
+  onCreate?: (text: string) => MemoCreateResult;
   placeholder?: string;
   /** メモの項目を押したとき（メモのピークを開く等）。小窓は閉じる */
   onOpenMemo?: (memoId: string) => void;

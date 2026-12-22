@@ -92,7 +92,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 # 会議録音: macOS/Windows のみ。再生音は pinray（macOS=ScreenCaptureKit, Windows=WGC 経由の音声）、
-# マイクは cpal。他 OS は meeting_audio.rs のスタブが "unsupported platform" を返す。
+# マイクは cpal（iPad も同じ。下の iOS の節）。他 OS は meeting_audio.rs のスタブが "unsupported platform" を返す。
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 cpal = "0.18"
 pinray = "=0.2.7"
@@ -110,7 +110,24 @@ features = ["metal"]
 [target.'cfg(target_os = "windows")'.dependencies.whisper-rs]
 version = "0.16"
 
-# iOS の画面の上端を揃える（ios_layout.rs）。版は tauri が引いているものに揃える
+# iOS も Metal。GPU の計算は表に出ているときだけ（ios_audio.rs）
+[target.'cfg(target_os = "ios")'.dependencies.whisper-rs]
+version = "0.16"
+features = ["metal"]
+
+# iOS: 画面の上端（ios_layout.rs）と、鍵と通信の土台（core_host.rs）。objc2 系の版は tauri が引いているものに揃える
 [target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+cpal = "0.18"
 objc2 = "0.6"
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIColor"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "block2", "AVAudioApplication", "AVAudioSession", "AVAudioSessionTypes"] }
+objc2-foundation = { version = "0.3", features = ["block2", "NSArray", "NSData", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-uniform-type-identifiers", "UIAlertController", "UIDocumentPickerViewController", "UIApplication", "UIColor", "UIControl", "UIResponder", "UITextField", "UITextInput", "UITextInputTraits", "UIView", "UIViewController"] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
+security-framework = "3"
+url = "2"
+
+# core_host.rs の試験は macOS でも回す（配布物には入らない）
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+security-framework = "3"
+url = "2"

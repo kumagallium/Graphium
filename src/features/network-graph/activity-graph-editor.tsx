@@ -13,6 +13,7 @@
 // 毎レンダーでグラフ全体が再構築されてしまう。
 // ──────────────────────────────────────────────
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import {
   useCallback,
   useMemo,
@@ -149,9 +150,9 @@ export function ActivityGraphEditor({
   /** 線（つながり）のメモの一覧を引く元。noteId と一緒に渡すと、メモのある線に印が付く */
   captureIndex?: CaptureIndex | null;
   /** 線にメモを書く。無ければ小窓は読むだけ */
-  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => MemoCreateResult;
   /** ステップ（ブロック）にメモを書く（ブロックのメモと同じ保存）。無ければステップの小窓は読むだけ */
-  onCreateStepMemo?: (text: string, block: { blockId: string; blockText: string }) => void | Promise<void>;
+  onCreateStepMemo?: (text: string, block: { blockId: string; blockText: string }) => MemoCreateResult;
   /** 小窓の一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 }) {

@@ -114,6 +114,7 @@
         "@id": "graphium:note/media-blocks"
       },
       "graphium:blockId": "m-meeting",
+      "prov:type": "graphium:Transcription",
       "graphium:engine": "whisper.cpp"
     },
     {

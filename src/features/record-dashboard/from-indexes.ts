@@ -8,6 +8,7 @@
 //     文字起こしブロックか、ただの音声ブロックかを持たない。索引だけでは見分けられないので札にしない
 //   - スマホで書いた文字のメモ: メモは書いた端末を持たない
 //   - 共有ライブラリの記録: 別の置き場（SharedEntry）なので、ここでは扱わない
+import { connectedNoteId } from "../memo-connections/memo-connection-store";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { isPlaceUrl } from "../linked-files/link-url";
 import type { CaptureEntry } from "../mobile-capture/capture-store";
@@ -267,13 +268,20 @@ export function buildRecords(sources: RecordSources): RecordItem[] {
     if (c.deletedAt || c.archivedAt) continue;
     items.push(memoToRecord(c));
   }
-  // 残したつながり: 2 つのメモがどちらも残っているものだけ（片方が消えたものは一覧の側で見る）
+  // 残したつながり: 両方（メモ・ノート）が残っているものだけ（片方が消えたものは一覧の側で見る）
   if (sources.connections && sources.connections.length > 0) {
     const byId = new Map(sources.captures.map((c) => [c.id, c] as const));
+    const notesById = new Map(sources.notes.map((n) => [n.noteId, n] as const));
+    const textOf = (id: string): string | null => {
+      const noteId = connectedNoteId(id);
+      if (noteId !== null) return notesById.get(noteId)?.title ?? null;
+      const memo = byId.get(id);
+      return memo && !memo.deletedAt ? memo.text : null;
+    };
     for (const rec of sources.connections) {
-      const a = byId.get(rec.a);
-      const b = byId.get(rec.b);
-      if (!a || !b || a.deletedAt || b.deletedAt) continue;
+      const a = textOf(rec.a);
+      const b = textOf(rec.b);
+      if (a === null || b === null) continue;
       items.push({
         id: `connection:${rec.key}`,
         kind: "memo",
@@ -281,8 +289,8 @@ export function buildRecords(sources: RecordSources): RecordItem[] {
         origin: "connection",
         who: { type: "self" },
         // 探す言葉は 2 つのメモと一言のどれにも当たる
-        text: [a.text, b.text, rec.note ?? ""].filter(Boolean).join("\n"),
-        pair: { a: a.text, b: b.text, ...(rec.note ? { note: rec.note } : {}) },
+        text: [a, b, rec.note ?? ""].filter(Boolean).join("\n"),
+        pair: { a, b, ...(rec.note ? { note: rec.note } : {}) },
       });
     }
   }

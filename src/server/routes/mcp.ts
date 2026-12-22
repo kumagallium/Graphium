@@ -17,8 +17,10 @@
 
 import { Hono } from "hono";
 import { resolveTestTimeout, testMCPServer, type MCPServerInfo } from "../services/mcp.js";
+import { host } from "../host/index.js";
 import { toHeaderRecord } from "../services/env.js";
 import { normalizeStdioCwd } from "../services/stdio-cwd-shape.js";
+import { isValidPackageName, isValidPackageVersion, type PackageRegistry } from "../../lib/mcp-package-pin.js";
 
 const app = new Hono();
 
@@ -109,7 +111,7 @@ async function fetchRegistryPage(search: string): Promise<{ servers: unknown[]; 
   url.searchParams.set("search", search);
   url.searchParams.set("version", "latest");
   url.searchParams.set("limit", String(REGISTRY_PAGE_SIZE));
-  const res = await fetch(url, {
+  const res = await (host.net.fetch ?? fetch)(url, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
   });
@@ -126,10 +128,13 @@ async function fetchRegistryPage(search: string): Promise<{ servers: unknown[]; 
  * 結果は絞った問い合わせのものから順につなぐ。重複の除去・並べ方・中身の解釈（リモートで
  * 繋がるか・どのキーが要るか）はアプリ側の mcp-connect/registry.ts が持つ。
  * more は、取り切れていないものがあるか（続きのページがある・一部の問い合わせが失敗した）。
+ * exact=1 のときは語を言い換えず 1 回だけ聞く（用途の入口で選んだ候補を名前そのもので引く。
+ * 言い換えると io.github.* の全件のような別物が混ざる）。
  */
 app.get("/registry", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-  const terms = registrySearchTerms(q);
+  const exact = c.req.query("exact") === "1";
+  const terms = exact ? (q.length >= REGISTRY_MIN_SEARCH ? [q] : []) : registrySearchTerms(q);
   if (terms.length === 0) return c.json({ servers: [], more: false });
   const pages = await Promise.allSettled(terms.map(fetchRegistryPage));
   const ok = pages.flatMap((p) => (p.status === "fulfilled" ? [p.value] : []));
@@ -139,6 +144,49 @@ app.get("/registry", async (c) => {
     return c.json({ error: reason instanceof Error ? reason.message : String(reason) }, 502);
   }
   return c.json({ servers: ok.flatMap((p) => p.servers), more: failed !== undefined || ok.some((p) => p.more) });
+});
+
+/** 配布元の最新の版を聞く先。行き先はこの 2 つに固定する（任意 URL を中継する口にしない） */
+const PACKAGE_INDEX = { pypi: "https://pypi.org", npm: "https://registry.npmjs.org" } as const;
+const PACKAGE_INDEX_TIMEOUT_MS = 10_000;
+
+/** 配布元に最新の版を聞く。読めない・版の形でないときは null */
+async function fetchLatestPackageVersion(registry: PackageRegistry, name: string): Promise<string | null> {
+  const url =
+    registry === "pypi"
+      ? new URL(`/pypi/${encodeURIComponent(name)}/json`, PACKAGE_INDEX.pypi)
+      : // @scope/name の / は %2F にする（npm の取り決め）
+        new URL(`/${name.startsWith("@") ? "@" + encodeURIComponent(name.slice(1)) : encodeURIComponent(name)}/latest`, PACKAGE_INDEX.npm);
+  const res = await (host.net.fetch ?? fetch)(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(PACKAGE_INDEX_TIMEOUT_MS),
+    redirect: "error",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`package index returned ${res.status}`);
+  const data = (await res.json()) as { info?: { version?: unknown }; version?: unknown } | null;
+  const version = registry === "pypi" ? data?.info?.version : data?.version;
+  return typeof version === "string" && isValidPackageVersion(version) ? version : null;
+}
+
+/**
+ * GET /api/mcp/package-latest?registry=pypi|npm&name=<パッケージ名> — 配布元（pypi.org / registry.npmjs.org）の
+ * 最新の版を返す。版を固定して起動する MCP サーバーに「新しい版があります」と出すためだけに使う。
+ * 名前は登録の入口と同じ文字の決まりで確かめ、返す版も版の文字だけに絞る。何も書き換えない
+ * （更新は画面で利用者が押し、起動するコマンドを確かめてから設定に書く）。
+ * { version: null } は、配布元に無い・版が読めないとき。
+ */
+app.get("/package-latest", async (c) => {
+  const registry = c.req.query("registry");
+  const name = (c.req.query("name") ?? "").trim();
+  if ((registry !== "pypi" && registry !== "npm") || !isValidPackageName(registry, name)) {
+    return c.json({ error: "registry and a valid package name are required" }, 400);
+  }
+  try {
+    return c.json({ version: await fetchLatestPackageVersion(registry, name) });
+  } catch (e) {
+    return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  }
 });
 
 export default app;

@@ -15,9 +15,9 @@ type Props = {
 export function WebSearchMissingHint({ onDismiss }: Props) {
   const t = useT();
   const openAiSettings = () => {
-    // panel.tsx / MissingApiKeyBanner と同じ間接化イベント。MCP セクションは AI タブ内。
+    // panel.tsx / MissingApiKeyBanner と同じ間接化イベント。検索の MCP サーバーは「連携」タブで足す
     window.dispatchEvent(
-      new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }),
+      new CustomEvent("graphium-open-settings", { detail: { tab: "connections" } }),
     );
   };
   return (

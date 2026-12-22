@@ -39,6 +39,63 @@ export function resolveProxiedImageSrc(html: string, base: string): string {
   return out;
 }
 
+/** 読み込みを後回しにした画像の、元の属性名ごとの控え（data-graphium-src / data-graphium-href） */
+const DEFERRED_PREFIX = "data-graphium-";
+
+/**
+ * 画像の URL をブラウザに読ませず、控えの属性に移す。
+ * バックエンドが画面と同じプロセスにあるときは image-proxy の URL をブラウザが読めないので、
+ * 描画したあとに loadDeferredImages で中身を取って入れる。
+ */
+export function deferProxiedImageSrc(html: string): string {
+  let out = html;
+  for (const attr of PROXIED_ATTRS) {
+    out = out.split(` ${attr}="/api${IMAGE_PROXY_MARK}`).join(` ${DEFERRED_PREFIX}${attr}="/api${IMAGE_PROXY_MARK}`);
+  }
+  return out;
+}
+
+/**
+ * 控えた URL（無ければ undefined）。表示中の blob: から元の画像をたどるのにも使う。
+ * 同じ名前の属性は記事の側も書けるので、image-proxy 宛て以外は無かったことにする。
+ */
+export function deferredImageUrl(el: Element, attr: (typeof PROXIED_ATTRS)[number] = "src"): string | undefined {
+  const url = el.getAttribute(`${DEFERRED_PREFIX}${attr}`);
+  return url?.startsWith(`/api${IMAGE_PROXY_MARK}`) ? url : undefined;
+}
+
+/** 控えた画像の中身を上から順に（同時に 4 件まで）取って入れる。戻り値を呼ぶと止めて片付ける */
+export function loadDeferredImages(root: ParentNode, fetchImage: typeof fetch = (...a) => fetch(...a)): () => void {
+  const controller = new AbortController();
+  const urls: string[] = [];
+  const queue = PROXIED_ATTRS.flatMap((attr) =>
+    [...root.querySelectorAll(`[${DEFERRED_PREFIX}${attr}]`)].flatMap((el) => {
+      const url = el.tagName.toLowerCase() === "a" ? undefined : deferredImageUrl(el, attr);
+      return url ? [{ el, attr, url }] : [];
+    }),
+  );
+  const worker = async () => {
+    for (let item = queue.shift(); item && !controller.signal.aborted; item = queue.shift()) {
+      try {
+        const res = await fetchImage(item.url, { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        const objectUrl = URL.createObjectURL(blob);
+        urls.push(objectUrl);
+        item.el.setAttribute(item.attr, objectUrl);
+      } catch {
+        // 取れない画像は、代替の文字（alt）だけを見せる
+      }
+    }
+  };
+  for (let i = 0; i < 4; i++) void worker();
+  return () => {
+    controller.abort();
+    for (const url of urls) URL.revokeObjectURL(url);
+  };
+}
+
 /**
  * image-proxy 経由の URL から元のリモート URL を取り出す。プロキシ URL でなければそのまま返す。
  *

@@ -13,8 +13,8 @@ afterEach(() => {
 });
 
 const AT = "2026-01-01T00:00:00.000Z";
-const EMPTY = /残したつながりは、まだありません|No kept connections yet/;
-const MISSING = /このメモは、もうありません|This memo no longer exists/;
+const EMPTY = /つなげたメモは、まだありません|No connected memos yet/;
+const MISSING = /もうありません|No longer exists/;
 const REMOVE = /^(外す|Remove)$/;
 
 function renderList(items: MemoConnectionListItem[], onRemove = vi.fn()) {

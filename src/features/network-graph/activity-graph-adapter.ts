@@ -13,7 +13,7 @@
 //   ダイヤモンドノードと同じ抽出規則）
 // ──────────────────────────────────────────────
 
-import { extractRelations, isSystemActivity, type ProvJsonLd, type ProvJsonLdNode, type ProvAttribute } from "../prov-generator/generator";
+import { extractRelations, isCalculationNode, isSystemActivity, type ProvJsonLd, type ProvJsonLdNode, type ProvAttribute } from "../prov-generator/generator";
 import { t } from "../../i18n";
 
 export type ActivityIoKind = "material" | "tool" | "output";
@@ -581,14 +581,25 @@ export function provDocToFlowGraph(doc: ProvJsonLd | null): FlowGraphData {
     graph.filter((n) => n["@type"] === "prov:Activity" && isSystemActivity(n)).map((n) => n["@id"]),
   );
   const systemMade = new Set<string>();
+  // 派生をたどって広げる元。文字起こしが作ったブロックから書き出した要約・清書は、それ自体も
+  // 自動の産物なので広げる。計算が作った値から派生したもの（書き戻し先の表・チャート）は
+  // 利用者が置いたブロックで、そこへ引いたリンクは手順の線なので広げない
+  const spreadFrom = new Set<string>();
+  const calcActivityIds = new Set(
+    graph.filter((n) => n["@type"] === "prov:Activity" && n["prov:type"] === "graphium:Calculation").map((n) => n["@id"]),
+  );
   for (const r of relations) {
-    if (r["@type"] === "prov:wasGeneratedBy" && systemActivityIds.has(r.to)) systemMade.add(r.from);
+    if (r["@type"] === "prov:wasGeneratedBy" && systemActivityIds.has(r.to)) {
+      systemMade.add(r.from);
+      if (!calcActivityIds.has(r.to)) spreadFrom.add(r.from);
+    }
   }
   // 派生をたどって広げる（段落 → 要約の項目のように 2 段以上になる）
-  for (let changed = systemMade.size > 0; changed; ) {
+  for (let changed = spreadFrom.size > 0; changed; ) {
     changed = false;
     for (const r of relations) {
-      if (r["@type"] === "prov:wasDerivedFrom" && systemMade.has(r.to) && !systemMade.has(r.from)) {
+      if (r["@type"] === "prov:wasDerivedFrom" && spreadFrom.has(r.to) && !spreadFrom.has(r.from)) {
+        spreadFrom.add(r.from);
         systemMade.add(r.from);
         changed = true;
       }
@@ -599,6 +610,8 @@ export function provDocToFlowGraph(doc: ProvJsonLd | null): FlowGraphData {
     if (r["@type"] !== "prov:wasDerivedFrom") continue;
     if (isSyntheticResult(r.from) || isSyntheticResult(r.to)) continue;
     if (systemMade.has(r.to)) continue;
+    // 計算の来歴（書き戻したあとの表の版など）はステップのフローに出さない
+    if (isCalculationNode(r.from) || isCalculationNode(r.to)) continue;
     const derived = collectEntity(r.from); // 派生した側
     const origin = collectEntity(r.to); // 派生元
     if (!derived || !origin) continue;

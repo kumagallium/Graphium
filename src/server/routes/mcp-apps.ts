@@ -8,13 +8,14 @@
 // 書き込み系なので、他のサイト・Origin: null からは app.ts の検査で 403 になる。
 
 import { Hono } from "hono";
-import { callMcpTool, listMcpResources, listMcpToolDefinitions, listMcpToolInfo, readMcpResource, redactQuery, toolInfoFromDefinition } from "../services/mcp.js";
+import { callMcpTool, callMcpToolWithServerInfo, listMcpResources, listMcpToolDefinitions, listMcpToolInfo, readMcpResource, redactQuery, toolInfoFromDefinition } from "../services/mcp.js";
 import { buildChatMcpServers } from "../services/chat-mcp-servers.js";
 import { createModel } from "../services/llm.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { runAgentLoop } from "../services/agent-loop.js";
 import { FILL_ARGS_SYSTEM_PROMPT, buildFillArgsUserMessage, parseFillArgsOutput } from "../services/mcp-app-fill.js";
 import { FILL_REQUEST_MAX_CHARS, checkFilledArgs } from "../../lib/mcp-app-fill.js";
+import { toServerReport } from "../../lib/mcp-server-report.js";
 import {
   RESOURCE_LIST_LIMITS,
   RESOURCE_LIST_MAX,
@@ -117,6 +118,8 @@ app.post("/resource", async (c) => {
           ...(strList(cspRaw.resourceDomains) ? { resourceDomains: strList(cspRaw.resourceDomains) } : {}),
         }
       : undefined;
+    // 外のページの埋め込み（frameDomains）は未対応。ドメインの中身は渡さず、宣言があるという真偽だけ画面へ渡す
+    const frameDomainsDeclared = isObject(cspRaw) && !!strList(cspRaw.frameDomains);
     const permissions = pick("permissions");
     const prefersBorder = pick("prefersBorder");
     // 画面が承認の判定（readOnly）と呼び出しの可否（visibility）に使う、そのサーバーの道具の一覧
@@ -133,6 +136,7 @@ app.post("/resource", async (c) => {
       html: content.text,
       tools,
       ...(csp && Object.keys(csp).length > 0 ? { csp } : {}),
+      ...(frameDomainsDeclared ? { frame_domains_declared: true } : {}),
       ...(isObject(permissions) ? { permissions } : {}),
       ...(typeof prefersBorder === "boolean" ? { prefers_border: prefersBorder } : {}),
     });
@@ -369,13 +373,23 @@ app.post("/call-tool", async (c) => {
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), CALL_TIMEOUT_MS);
+    const timeout = new Promise<never>((_, reject) => {
+      ctrl.signal.addEventListener("abort", () => reject(new Error("Tool call timeout")));
+    });
+    // 片方の道だけが待つので、待たれなかった側で拒否が浮かないようにする
+    timeout.catch(() => {});
+    // ノートの道具のブロックの「描く」は、結果と一緒に相手の名乗り（名前と版）を受け取る。
+    // パネルの中からの呼び出しは、結果だけ（枠に名乗りを渡さない）
+    if (body.with_server_report === true) {
+      try {
+        const { result, serverInfo } = await Promise.race([callMcpToolWithServerInfo(server, name, args, ctrl.signal), timeout]);
+        return c.json({ result, serverReport: toServerReport(serverInfo) });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     try {
-      const result = await Promise.race([
-        callMcpTool(server, name, args, ctrl.signal),
-        new Promise<never>((_, reject) => {
-          ctrl.signal.addEventListener("abort", () => reject(new Error("Tool call timeout")));
-        }),
-      ]);
+      const result = await Promise.race([callMcpTool(server, name, args, ctrl.signal), timeout]);
       return c.json(result);
     } finally {
       clearTimeout(timer);

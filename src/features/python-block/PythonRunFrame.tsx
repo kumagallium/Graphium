@@ -5,11 +5,13 @@
 //  - 親がするのは「この枠の window からの ready を受け、code（と、コードが使うときはノートの表の写し）を 1 回渡す」だけ。ほかの送信元は受けない
 //  - 枠からの結果・進行は、event.source がこの枠の window で、token が ready の token と一致するものだけ受ける
 //  - 生きている印が途切れたら枠を外す（mcp-apps/frame-watch.ts）。隔離ページに届かなければ 5 秒で説明
+//  - 切符で出す端末（iPad）では、ready の証明が合うまでコードも表も渡さない（mcp-apps/isolated-frame.ts）
 //  - 結果は 1 つの枠につき 1 回だけ受ける（2 回目以降は捨てる）
 //  - 枠は見せない（出力は親が描く）。止める・時間切れは、親が枠を外す（Worker が止まる）
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PYTHON_FRAME_SANDBOX, SANDBOX_READY_TYPE, htmlGateFor } from "../mcp-apps/sandbox";
+import { frameReadyIsTrusted, needsFrameProof, useFrameSrc } from "../mcp-apps/isolated-frame";
 import { logFrameLost, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
 import {
   PYTHON_READY_TIMEOUT_MS,
@@ -22,7 +24,8 @@ import {
   type PythonTablesPayload,
 } from "./python";
 
-export type PythonFrameProblem = "unreachable" | "navigated";
+/** lost: 隔離ページの口を別のアプリに取られた。アプリを開き直すまで使えない */
+export type PythonFrameProblem = "unreachable" | "navigated" | "lost";
 
 export function PythonRunFrame({
   code,
@@ -39,6 +42,9 @@ export function PythonRunFrame({
   onProblem: (problem: PythonFrameProblem) => void;
 }) {
   const [iframeEl, setIframeEl] = useState<HTMLIFrameElement | null>(null);
+  // 切符の URL は 1 回限りなので、届かなかったら新しい切符で 1 回だけやり直す
+  const [attempt, setAttempt] = useState(0);
+  const frameSrc = useFrameSrc(String(attempt), true, (issuer) => issuer.issuePython(), pythonSandboxSrc);
   const watchRef = useRef<FrameWatch | null>(null);
   const readyRef = useRef(false);
   // 1 つの枠で結果を受けるのは 1 回だけ（枠の中のコードが結果を何度も送っても、2 回目以降は捨てる）
@@ -65,6 +71,11 @@ export function PythonRunFrame({
         if (gate.next() === "navigated") {
           logFrameLost("python-block", "second-ready");
           cbRef.current.onProblem("navigated");
+          return;
+        }
+        // 頼んだ隔離ページではないものが応えている。コードも表も渡さない
+        if (!frameReadyIsTrusted(iframeEl, data)) {
+          cbRef.current.onProblem("unreachable");
           return;
         }
         // 生きている印（token）を持たない隔離ページでは遷移を見張れないので、動かさない
@@ -117,17 +128,27 @@ export function PythonRunFrame({
 
   // 隔離ページに届かない環境: ready が来なければ説明にする
   useEffect(() => {
+    readyRef.current = false;
     const timer = setTimeout(() => {
-      if (!readyRef.current) cbRef.current.onProblem("unreachable");
+      if (readyRef.current) return;
+      if (needsFrameProof() && attempt === 0) setAttempt(1);
+      else cbRef.current.onProblem("unreachable");
     }, PYTHON_READY_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [attempt]);
 
+  const failed = frameSrc.status === "failed" ? (frameSrc.lost ? "lost" : "unreachable") : null;
+  useEffect(() => {
+    if (failed) cbRef.current.onProblem(failed);
+  }, [failed]);
+
+  if (frameSrc.status !== "ready") return null;
   return (
     <iframe
+      key={attempt}
       ref={setIframeEl}
       title="Python"
-      src={pythonSandboxSrc()}
+      src={frameSrc.src}
       sandbox={PYTHON_FRAME_SANDBOX}
       referrerPolicy="no-referrer"
       data-test="python-frame"

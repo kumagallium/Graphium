@@ -13,6 +13,8 @@
 // - 小窓の起点は矩形（線は SVG なので要素ではなく矩形で持つ）。印を押したときは印の矩形、
 //   押した位置の点（線を押して開くとき）。同じ線の小窓が開いている間に印を押すと閉じる
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { Eraser, Pencil, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
@@ -38,7 +40,7 @@ export type UseEdgeMemosInput = {
   noteFileId: string | null | undefined;
   captureIndex: CaptureIndex | null | undefined;
   /** メモを書く（保存に失敗したら reject する。書く欄が文を残す）。無ければ読むだけ */
-  onCreateMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  onCreateMemo?: (text: string, edge: MemoSourceEdge) => MemoCreateResult;
   /** 一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 };
@@ -55,6 +57,7 @@ function EdgeMemoPopover({
 }: Omit<ComponentProps<typeof MemoPopover>, "headerAction" | "children"> & {
   actions?: EdgePopoverActions;
 }) {
+  const ime = useImeEnterGuard();
   const t = useT();
   const { onClose } = popoverProps;
   // 名前の入力中の値（null = 入力欄を開いていない）
@@ -141,9 +144,10 @@ function EdgeMemoPopover({
             autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            {...ime.compositionHandlers}
             onKeyDown={(e) => {
-              // 日本語入力の変換確定の Enter で保存しない（WebKit は keyCode 229 も見る）
-              if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) {
+              // 日本語入力の変換確定の Enter で保存しない（form の送信も止める）
+              if (e.key === "Enter" && ime.isImeKey(e)) {
                 e.preventDefault();
                 return;
               }

@@ -7,12 +7,12 @@
 // 受け皿の約束は「Markdown はノートに、PDF・Office・画像・CSV は素材になります」の
 // 1 文。PowerPoint (.pptx) と Excel (.xlsx) は Word (.docx) と同じく素材として
 // 登録し、run-intake 側で office-import（pptx.ts / xlsx.ts）による展開まで行う。
-// 旧形式（.doc / .xls / .ppt）はバイナリ形式で展開が効かないため引き続き対象外
-// （件数だけ見せる）。
+// 旧形式（.doc / .xls / .ppt）も素材として登録する。シートや画像への展開はしないが、
+// 本文の文字は全文の索引に載る（lexical-search が lib/legacy-office で読む）。
 
 import { isMarkdownFile } from "../markdown-import/import";
 import { DELIMITED_EXTENSIONS } from "../data-import/file-kind";
-import { mimeToMediaType, isModernOfficeEntry } from "../asset-browser/media-index";
+import { mimeToMediaType } from "../asset-browser/media-index";
 import type { IntakeFile } from "./types";
 
 export type ClassifiedIntakeFiles = {
@@ -82,36 +82,42 @@ export function guessMimeType(fileName: string): string {
   return EXTENSION_TO_MIME[ext] ?? "";
 }
 
+/** 取り込みの種類。確認の画面で「種類ごとに外す」単位になる（document は PDF と Office） */
+export type IntakeKind = "note" | "document" | "image" | "video" | "audio" | "data";
+
+/**
+ * 1 ファイルの種類。対象外（隠しファイル・未対応形式）は null。
+ * classifyIntakeFiles と確認の画面（preflight.ts）が同じ規則を使うよう、判定はここ 1 か所に置く
+ */
+export function intakeKindOf(f: Pick<IntakeFile, "path" | "name" | "type">): IntakeKind | null {
+  if (isHiddenPath(f.path)) return null;
+  if (isMarkdownFile(f)) return "note";
+  const mime = f.type || guessMimeType(f.name);
+  const mediaType = mimeToMediaType(mime, f.name);
+  switch (mediaType) {
+    case "pdf":
+    case "document":
+      return "document";
+    case "image":
+    case "video":
+    case "audio":
+    case "data":
+      return mediaType;
+    default:
+      return null;
+  }
+}
+
 export function classifyIntakeFiles(files: IntakeFile[]): ClassifiedIntakeFiles {
   const notes: IntakeFile[] = [];
   const materials: IntakeFile[] = [];
   const skipped: IntakeFile[] = [];
 
   for (const f of files) {
-    if (isHiddenPath(f.path)) {
-      skipped.push(f);
-      continue;
-    }
-    if (isMarkdownFile(f)) {
-      notes.push(f);
-      continue;
-    }
-    const mime = f.type || guessMimeType(f.name);
-    const mediaType = mimeToMediaType(mime, f.name);
-    // "document" は Word/Excel/PowerPoint をまとめた型だが、ちゃんと展開できるのは
-    // .docx / .pptx / .xlsx まで。旧バイナリ形式（.doc / .xls / .ppt）はここで弾く
-    if (
-      mediaType === "pdf" ||
-      mediaType === "image" ||
-      mediaType === "audio" ||
-      mediaType === "video" ||
-      mediaType === "data" ||
-      (mediaType === "document" && isModernOfficeEntry({ type: mediaType, mimeType: mime }))
-    ) {
-      materials.push(f);
-      continue;
-    }
-    skipped.push(f);
+    const kind = intakeKindOf(f);
+    if (kind === null) skipped.push(f);
+    else if (kind === "note") notes.push(f);
+    else materials.push(f);
   }
 
   return { notes, materials, skipped };

@@ -336,4 +336,40 @@ describe("書き起こしを確かめる段（pageReview）", () => {
     view({ fellBack: { from: "gpt-oss-120b", to: "Gemma 4" } });
     expect(screen.getByTestId("paper-notes-fell-back").textContent).toContain("Gemma 4");
   });
+
+  const located = { photoUrl: "blob:x", pageText: "a\nb [?] c\nd\n[?]", locating: "done", lineBoxes: [[0, 0.1, 0.5, 0.05], [0, 0.2, 0.5, 0.05], null, [0, 0.4, 0.5, 0.05]] };
+  const next = () => fireEvent.click(screen.getAllByRole("button").find((b) => /^(次へ|Next)$/.test(b.textContent ?? "")) as Element);
+
+  it("「次へ」で [?] を順に選び、写真のその行に枠を出す。最後の次は最初に戻る", () => {
+    view(located);
+    const area = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(screen.queryByTestId("paper-notes-box")).toBeNull();
+    next();
+    expect(area.value.slice(area.selectionStart, area.selectionEnd)).toBe("[?]");
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("20%");
+    next();
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("40%");
+    next();
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("20%");
+  });
+
+  it("[?] の無い行でも、カーソルを置けば枠が出る。位置の分からない行では出さない", () => {
+    view(located);
+    const area = screen.getByRole("textbox") as HTMLTextAreaElement;
+    area.setSelectionRange(1, 1);
+    fireEvent.select(area);
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("10%");
+    area.setSelectionRange(10, 10);
+    fireEvent.select(area);
+    expect(screen.queryByTestId("paper-notes-box")).toBeNull();
+  });
+
+  it("位置が取れなくても [?] への移動と「ノートに入れる」は使える", () => {
+    const { onApply } = view({ ...located, locating: "failed", lineBoxes: [] });
+    next();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).selectionStart).toBe(4);
+    expect(screen.queryByTestId("paper-notes-box")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button").find((b) => /ノートに入れる|Add to note/.test(b.textContent ?? "")) as Element);
+    expect(onApply).toHaveBeenCalledTimes(1);
+  });
 });

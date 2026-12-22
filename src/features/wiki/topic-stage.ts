@@ -38,6 +38,7 @@ import { findSameTitleTopic, sameTopicTitle } from "../../lib/topic-title-key";
 import { mapWithConcurrency } from "../../lib/map-with-concurrency";
 import { isAbortError } from "../../lib/abort-error";
 import { aiErrorCodeOf } from "../../lib/ai-error-codes";
+import type { AppliedSkill } from "../skill/skill-purpose";
 import { saveWikiWithRetry } from "./claim-topic-link";
 // wiki-topic-writer.ts はプロンプト文字列を組むだけの純関数（サーバー専用の依存を持たない）
 // なので client バンドルへそのまま import してよい（wiki-linter からの再 export と同じ扱い）。
@@ -158,6 +159,8 @@ export type ConsolidateExistingTopicsDeps = {
    * 以前は任意で、一覧・バナー・点検からの統合が渡し忘れ、本文の統合が毎回断られていた。
    */
   knowledgeSchema: string;
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。トピックの改訂・統合に足す。未指定なら足さない */
+  skills?: AppliedSkill[];
   log?: (...args: unknown[]) => void;
   /**
    * 組（残す側 1 件）ごとに呼ばれ、その組で使う保存・ゴミ箱送りの関数を返す（保守の操作の記録用）。
@@ -340,6 +343,7 @@ export async function applyTopicMerges(
               deps.model,
               deps.knowledgeSchema,
               noteFailure,
+              deps.skills,
             );
         if (mergedBody) {
           const sourceRefs = await collectSourceRefs(refIds, deps);
@@ -411,6 +415,7 @@ export async function applyTopicMerges(
             locale: deps.locale,
             model: deps.model,
             knowledgeSchema: deps.knowledgeSchema,
+            skills: deps.skills,
             log: deps.log,
           });
           if (rebuildResult.rebuilt) {
@@ -595,6 +600,8 @@ export type SourceTopicStageDeps = {
   model?: string;
   /** この実行で共通に使う、保存済み Knowledge Schema 本文（route-topics / revise-topic は無いと 400 なので必須） */
   knowledgeSchema: string;
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。トピックの改訂に足す。未指定なら足さない */
+  skills?: AppliedSkill[];
   /**
    * 資料 id から「タイトル + 全文」を解決する（出典照合の resolveSourceText と同じ入口を
    * 呼び出し側が注入する想定）。ゴミ箱・未検出などで読めない資料は undefined を返す
@@ -869,6 +876,7 @@ export async function runSourceTopicStage(
               noteFailure,
               undefined,
               noteModel,
+              deps.skills,
             );
             if (!revisedBody) {
               // 停止で改訂が返らなかった場合は失敗に数えない
@@ -912,6 +920,7 @@ export async function runSourceTopicStage(
                 model: deps.model,
                 generatedByModel: source.generatedByModel,
                 knowledgeSchema: deps.knowledgeSchema,
+                skills: deps.skills,
                 // 中断シグナルはわざと渡さない。途中で止めると、そこまでに読めた資料だけで
                 // 組み直したページを保存してしまい、残りの資料の分が消える（移行は 1 回きり）
                 log: deps.log,
@@ -954,6 +963,7 @@ export async function runSourceTopicStage(
             noteFailure,
             undefined,
             noteModel,
+            deps.skills,
           );
           if (!revisedBody) {
             if (deps.signal?.aborted) return;
@@ -1115,6 +1125,7 @@ export async function runSourceTopicStage(
                 model: deps.model,
                 generatedByModel: source.generatedByModel,
                 knowledgeSchema: deps.knowledgeSchema,
+                skills: deps.skills,
                 log: deps.log,
                 signal: deps.signal,
               },
@@ -1149,6 +1160,7 @@ export async function runSourceTopicStage(
             noteFailure,
             undefined,
             noteModel,
+            deps.skills,
           );
           if (!revisedBody) {
             // 停止で改訂が返らなかった場合は失敗に数えない。
@@ -1192,6 +1204,7 @@ export async function runSourceTopicStage(
               noteFailure,
               undefined,
               noteModel,
+              deps.skills,
             );
             if (revisedBody && state) {
               touched.set(existingId, { ...state, body: revisedBody });
@@ -1215,6 +1228,7 @@ export async function runSourceTopicStage(
             noteFailure,
             undefined,
             noteModel,
+            deps.skills,
           );
           if (!revisedBody) {
             // 停止で改訂が返らなかった場合は失敗に数えない。
@@ -1323,6 +1337,8 @@ export type RebuildTopicFromSourcesDeps = {
   generatedByModel?: string;
   /** 保存済み Knowledge Schema（revise-topic は無いと 400 なので必須） */
   knowledgeSchema: string;
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。トピックの改訂に足す。未指定なら足さない */
+  skills?: AppliedSkill[];
   /** 資料の見取り図を作る（資料が複数窓に分かれたときだけ呼ぶ）。未指定なら見取り図なしで続行する */
   surveySource?: (
     source: { title: string; text: string },
@@ -1415,6 +1431,7 @@ export async function rebuildTopicFromSources(
         noteFailure,
         undefined,
         (model) => { reportedModel ??= model; },
+        deps.skills,
       );
       if (!revised) {
         log("トピック改訂に失敗し飛ばした:", sourceId, "窓", win.index);

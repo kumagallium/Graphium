@@ -273,3 +273,88 @@ describe("McpLocalView: 見た目だけ", () => {
     expect(screen.queryByRole("button", { name: INSTALL })).toBeNull();
   });
 });
+
+describe("McpConnectFlow: 名前を知らなくても探せる（用途の入口と説明の言葉）", () => {
+  const server = (name: string, title: string) => ({ server: { ...pypiResult.server, name, title } });
+
+  it("用途のボタンは、選んだ候補を名前そのもので引き、語で探した結果をその下に出す", async () => {
+    const searchRegistry = vi.fn(async (q: string, opts?: { exact?: boolean }): Promise<RegistrySearchResponse> => {
+      if (opts?.exact) return { servers: q === "io.github.antvis/mcp-server-chart" ? [server(q, "AntV Chart")] : [], more: false };
+      // 語の検索にも選んだ候補が混ざって返る（下の一覧には二度出さない）
+      return { servers: [server("io.github.antvis/mcp-server-chart", "AntV Chart"), server(`io.github.example/${q}-tool`, `${q} tool`)], more: false };
+    });
+    renderFlow({ searchRegistry });
+    fireEvent.click(screen.getByRole("button", { name: /^(Draw figures|図を描く)$/ }));
+
+    expect(await screen.findByText(/Picked by Graphium|Graphium が選んだ候補/)).toBeTruthy();
+    expect(screen.getAllByText("AntV Chart")).toHaveLength(1);
+    expect(screen.getByText("chart tool")).toBeTruthy();
+    // 選んだ候補は言い換えずに聞く
+    expect(searchRegistry).toHaveBeenCalledWith("io.github.antvis/mcp-server-chart", { exact: true });
+    expect(screen.getByRole("button", { name: /^(Draw figures|図を描く)$/ }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("説明の言葉は打っただけでは探さず、Enter で AI が言い換えた語で探す", async () => {
+    vi.useFakeTimers();
+    try {
+      const searchRegistry = vi.fn(async (q: string): Promise<RegistrySearchResponse> => ({ servers: [server(`io.github.example/${q}`, `${q} server`)], more: false }));
+      const suggestTerms = vi.fn(async () => ({ terms: ["chart", "plot"] }));
+      renderFlow({ searchRegistry, suggestTerms });
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "図を書くもの" } });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+      expect(searchRegistry).not.toHaveBeenCalled();
+      expect(suggestTerms).not.toHaveBeenCalled();
+      expect(screen.getByText(/Press Enter to search by description|説明の言葉は Enter で探します/)).toBeTruthy();
+
+      await act(async () => void fireEvent.submit(screen.getByRole("textbox").closest("form")!));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      expect(suggestTerms).toHaveBeenCalledWith("図を書くもの");
+      expect(searchRegistry.mock.calls.map((c) => c[0])).toEqual(["chart", "plot"]);
+      expect(screen.getByText("chart server")).toBeTruthy();
+      expect(screen.getByText("plot server")).toBeTruthy();
+      expect(screen.getByText(/chart, plot/)).toBeTruthy();
+
+      // 同じ言葉でもう一度 Enter しても、AI は呼び直さない
+      await act(async () => void fireEvent.submit(screen.getByRole("textbox").closest("form")!));
+      expect(suggestTerms).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("AI が設定されていなければ、名前か用途のボタンで探すよう案内する", async () => {
+    const searchRegistry = vi.fn(async () => ({ servers: [], more: false }));
+    renderFlow({ searchRegistry, suggestTerms: vi.fn(async () => ({ error: "no-model" as const })) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "論文を探すもの" } });
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    expect(await screen.findByText(/needs an AI model set up|AI の設定が要ります/)).toBeTruthy();
+    expect(searchRegistry).not.toHaveBeenCalled();
+  });
+
+  it("英語の数語はまず名前で探し、0 件なら Enter で AI に言い換えて探す", async () => {
+    const searchRegistry = vi.fn(async (q: string): Promise<RegistrySearchResponse> =>
+      q === "draw-charts" ? { servers: [], more: false } : { servers: [server(`io.github.example/${q}`, `${q} server`)], more: false },
+    );
+    const suggestTerms = vi.fn(async () => ({ terms: ["chart"] }));
+    renderFlow({ searchRegistry, suggestTerms });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "draw charts" } });
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    expect(await screen.findByText(/Press Enter and AI will turn it|Enter を押すと、AI が/)).toBeTruthy();
+    expect(suggestTerms).not.toHaveBeenCalled();
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    expect(await screen.findByText("chart server")).toBeTruthy();
+    expect(suggestTerms).toHaveBeenCalledWith("draw charts");
+  });
+});
+
+describe("McpConnectFlow: AI が失敗したとき", () => {
+  it("一覧が取れないのとは別の文言で知らせ、Registry には聞かない", async () => {
+    const searchRegistry = vi.fn(async () => ({ servers: [], more: false }));
+    renderFlow({ searchRegistry, suggestTerms: vi.fn(async () => ({ error: "failed" as const })) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "図を書くもの" } });
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    expect(await screen.findByText(/couldn't turn that into search words|AI で言い換えられませんでした/)).toBeTruthy();
+    expect(screen.queryByText(/Couldn't load the list|一覧を取れませんでした/)).toBeNull();
+    expect(searchRegistry).not.toHaveBeenCalled();
+  });
+});

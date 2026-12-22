@@ -59,7 +59,8 @@ describe("計算ブロックの間の変数", () => {
   it("上の変数を使い、上を直すと下の結果も変わる。借りた名前を見せる", async () => {
     const { container } = mount([calc("a", "D = 2 g"), calc("b", "y = D * 3")]);
     await waitFor(() => expect(resultsOf("b")).toEqual(["6 g"]));
-    expect(block(container, 1).querySelector('[data-test="calc-borrowed"]')?.textContent).toContain("D");
+    // 借りた名前は、ブロックの下の「この計算の流れ」に出る（見出しの「上から」はやめた）
+    await waitFor(() => expect(block(container, 1).querySelector("[data-calc-lineage]")?.textContent).toContain("D"));
     editor.updateBlock("a", { props: { source: "D = 5 g" } });
     await waitFor(() => expect(resultsOf("b")).toEqual(["15 g"]));
   });

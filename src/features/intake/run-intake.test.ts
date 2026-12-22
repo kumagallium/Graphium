@@ -105,18 +105,18 @@ describe("runIntake", () => {
     expect(outcome.notes).toBe(1);
   });
 
-  it("skippedByExt が拡張子ごとに数えられる（旧形式 .ppt/.xls は対象外のまま）", async () => {
+  it("skippedByExt が拡張子ごとに数えられる", async () => {
     const files = [
-      otherFile("a.ppt"),
-      otherFile("b.ppt"),
-      otherFile("c.xls"),
+      otherFile("a.zip"),
+      otherFile("b.zip"),
+      otherFile("c.lzh"),
       otherFile("d.bak"),
     ];
     const deps = makeDeps();
 
     const outcome = await runIntake(files, deps, () => {});
 
-    expect(outcome.skippedByExt).toEqual({ ".ppt": 2, ".xls": 1, ".bak": 1 });
+    expect(outcome.skippedByExt).toEqual({ ".zip": 2, ".lzh": 1, ".bak": 1 });
   });
 
   it("materialsExisting が uploadAsset の duplicate:true 件数を数える", async () => {
@@ -634,5 +634,59 @@ describe("runIntake の素材フォルダ（登録済みの扱い）", () => {
     await runIntake([imgFile("Vault/photos/fig.png")], deps, () => {});
 
     expect(setAssetFolder).not.toHaveBeenCalled();
+  });
+});
+
+describe("runIntake: 空き・埋め込み画像の範囲・残り時間の材料", () => {
+  const sized = (name: string, bytes: number, type = "application/pdf"): IntakeFile =>
+    ({ ...intakeFileFrom(new File([new Uint8Array(bytes)], name, { type }), name), size: bytes });
+
+  it("保存先の空きが予備（2 GiB）を割り込む素材からは入れずに止め、残りの件数を返す", async () => {
+    const { SPACE_RESERVE_BYTES } = await import("./run-intake");
+    const deps = makeDeps({ freeBytes: async () => SPACE_RESERVE_BYTES + 250 });
+    const outcome = await runIntake([sized("a.pdf", 100), sized("b.pdf", 100), sized("c.pdf", 100), sized("d.pdf", 100)], deps, () => {});
+    // a, b で 200 使い、c（100）は残り 50 に入らない
+    expect(deps.uploadAsset).toHaveBeenCalledTimes(2);
+    expect(outcome.materials).toBe(2);
+    expect(outcome.stoppedForSpace).toBe(2);
+    expect(outcome.failed).toEqual([]);
+  });
+
+  it("登録済み（duplicate）はコピーしないので、空きの見積もりから引かない", async () => {
+    const { SPACE_RESERVE_BYTES } = await import("./run-intake");
+    const uploadAsset = vi.fn(async (_file: File) => ({ duplicate: true }));
+    const deps = makeDeps({ uploadAsset, freeBytes: async () => SPACE_RESERVE_BYTES + 150 });
+    const outcome = await runIntake([sized("a.pdf", 100), sized("b.pdf", 100), sized("c.pdf", 100)], deps, () => {});
+    expect(uploadAsset).toHaveBeenCalledTimes(3);
+    expect(outcome.stoppedForSpace).toBeUndefined();
+  });
+
+  it("空きが分からない（null）ときは止めない", async () => {
+    const deps = makeDeps({ freeBytes: async () => null });
+    const outcome = await runIntake([sized("a.pdf", 100), sized("b.pdf", 100)], deps, () => {});
+    expect(outcome.materials).toBe(2);
+    expect(outcome.stoppedForSpace).toBeUndefined();
+  });
+
+  it("resolveFrom を渡すと、Markdown の埋め込み画像を探す範囲がそれになる（種類を外した画像も見つかる）", async () => {
+    const deps = makeDeps();
+    const md = mdFile("a.md");
+    const png = sized("fig.png", 10, "image/png");
+    await runIntake([md], deps, () => {}, { resolveFrom: [md, png] });
+    const ctx = (deps.importMarkdown as ReturnType<typeof vi.fn>).mock.calls[0][2] as { allFiles: IntakeFile[] };
+    expect(ctx.allFiles).toEqual([md, png]);
+    // 外した画像そのものは素材としては入れない
+    expect(deps.uploadAsset).not.toHaveBeenCalled();
+  });
+
+  it("大きさが分からないファイルが 1 件でもあれば、進捗にバイト数を付けない（件数で見積もらせる）", async () => {
+    const unknown: IntakeFile = { ...sized("b.pdf", 100), size: undefined };
+    const seen: IntakeProgress[] = [];
+    await runIntake([sized("a.pdf", 100), unknown], makeDeps(), (p) => seen.push(p));
+    expect(seen.every((p) => p.totalBytes === undefined)).toBe(true);
+
+    const all: IntakeProgress[] = [];
+    await runIntake([sized("a.pdf", 100), sized("b.pdf", 300)], makeDeps(), (p) => all.push(p));
+    expect(all[all.length - 1]).toMatchObject({ doneBytes: 400, totalBytes: 400 });
   });
 });

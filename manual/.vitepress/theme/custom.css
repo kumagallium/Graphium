@@ -186,3 +186,17 @@
 .vp-doc tr:has(.tier-light) td { background: var(--vp-c-tip-soft); }
 .vp-doc tr:has(.tier-standard) td { background: var(--vp-c-note-soft); }
 .vp-doc tr:has(.tier-advanced) td { background: var(--vp-c-warning-soft); }
+
+/* 日本語の表: どの字の間でも折れるので、右の列が長いと左の見出し列が 1〜2 字幅まで縮む。
+   6 字分（＋左右の余白 32px）を確保する。英語は単語で折れないので対象にしない */
+.vp-doc:lang(ja) th:first-child,
+.vp-doc:lang(ja) td:first-child {
+  min-width: calc(6em + 32px);
+}
+/* 狭い画面では、横スクロールになる表を増やさないよう 4 字分に抑える */
+@media (max-width: 640px) {
+  .vp-doc:lang(ja) th:first-child,
+  .vp-doc:lang(ja) td:first-child {
+    min-width: calc(4em + 32px);
+  }
+}

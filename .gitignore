@@ -89,3 +89,5 @@ src-tauri/gen/apple/
 # iOS 向けにコンパイルすると書き出される（中身は依存から作り直せる）
 src-tauri/gen/schemas/iOS-schema.json
 src-tauri/gen/schemas/mobile-schema.json
+# iPad に同梱する Python（scripts/fetch-pyodide.mjs が置く）
+src-tauri/pyodide/

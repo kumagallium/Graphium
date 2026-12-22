@@ -66,3 +66,29 @@ export function sourcesAbove(sources: readonly CalcSource[], blockId: string): C
   const at = sources.findIndex((s) => s.id === blockId);
   return at < 0 ? null : sources.slice(0, at);
 }
+
+/** 行の右の注釈（`k = … # 熱伝導率` の「熱伝導率」）。文字列（表名・列名）の中の # は数えない */
+export function trailingComment(line: string): string | undefined {
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "#") return line.slice(i + 1).trim() || undefined;
+  }
+  return undefined;
+}
+
+/** 行が作る名前と、それが関数の定義か（`f(a) = …`）。名前を作らない行は null */
+export function definedBy(line: string): { name: string; isFunction: boolean } | null {
+  const m = DEFINES.exec(line);
+  if (!m) return null;
+  return { name: m[1], isFunction: /^\s*[^\s(=]+\s*\(/.test(line) };
+}
+
+/** 文字列（表名・列名）と注釈を除いた、行に出てくる名前（出てきた順・重複あり） */
+export function namesInLine(line: string): string[] {
+  return namesIn(line);
+}

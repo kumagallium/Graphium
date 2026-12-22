@@ -18,6 +18,7 @@ import { PDFJS_DOC_OPTIONS } from "../../lib/pdfjs-config";
 import { useT } from "../../i18n";
 import { apiBase, isTauri } from "../../lib/platform";
 import { getVerifiedTauriApiToken } from "../../lib/api-auth-fetch";
+import { getInProcessBackend } from "../../lib/in-process-backend";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { MediaIndexEntry } from "./media-index";
 import { SelectionPill, type CitationSource } from "./SelectionPill";
@@ -120,6 +121,27 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
       // blob:/data: 等のローカル URL はそのまま使う。
       if (/^https?:\/\//i.test(entry.url)) {
         const proxied = `${apiBase()}/url/pdf-proxy?url=${encodeURIComponent(entry.url)}`;
+        if (getInProcessBackend()) {
+          // バックエンドが同じプロセスにある: URL を pdf.js に読ませられないので、中身を取ってから渡す
+          const controller = new AbortController();
+          let objectUrl: string | null = null;
+          void fetch(proxied, { signal: controller.signal })
+            .then(async (res) => {
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const blob = await res.blob();
+              if (cancelled) return;
+              objectUrl = URL.createObjectURL(blob);
+              setBlobUrl(objectUrl);
+            })
+            .catch(() => {
+              if (!cancelled) setError(t("asset.pdfFetchFailed"));
+            });
+          return () => {
+            cancelled = true;
+            controller.abort();
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+          };
+        }
         if (isTauri()) {
           // デスクトップ版: pdf.js は fetch の包みを通らないことがあるので、合言葉を自分で付けさせる。
           // 合言葉なしの pdf-proxy は公開の宛先しか取らない（LAN・ループバック上の PDF が開けない）。
@@ -714,6 +736,7 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
           total={search.state.total}
           current={search.state.current}
           caseSensitive={search.state.caseSensitive}
+          focusKey={search.state.focusKey}
           capped={search.state.capped}
           onQueryChange={search.setQuery}
           onToggleCaseSensitive={search.toggleCaseSensitive}

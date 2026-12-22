@@ -314,7 +314,7 @@ export function IntakeReceptacle({
         ref={filesInputRef}
         type="file"
         multiple
-        accept=".md,.markdown,.pdf,.docx,.doc,.pptx,.xlsx,.txt,.csv,.tsv,.dat,image/*,audio/*,video/*"
+        accept=".md,.markdown,.pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.txt,.csv,.tsv,.dat,image/*,audio/*,video/*"
         className="hidden"
         onChange={(e) => {
           const files = toIntakeFiles(e.target.files ?? []);

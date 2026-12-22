@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-18
 
 Graphium is an open-source, local-first note editor with provenance tracking. This privacy policy explains how the application handles your data.
 
@@ -42,6 +42,12 @@ The desktop app also runs a small local server on your own computer (`127.0.0.1`
 
 If you point the desktop app's save folder at a synced cloud folder (Google Drive / iCloud / Dropbox / etc.), your OS-level cloud sync will replicate the files to that provider. Graphium itself does not send your notes to any cloud storage. The one exception is the phone capture screen: only if you connect your own Google Drive or OneDrive there, the files you send from the phone queue go into a `Graphium/Inbox` folder of your Google Drive, or an `Apps/Graphium/Inbox` folder of your OneDrive (see "What goes over the network" in the [manual](https://kumagallium.github.io/Graphium/manual/storage-and-sync#what-goes-over-the-network)).
 
+## iPad App
+
+- **Where notes are saved:** in Graphium's folder on the iPad, or in a folder you choose with the Files picker (iCloud Drive, On My iPad, or a file server). If you choose iCloud Drive, Apple's service syncs the files. Graphium itself never sends your notes anywhere.
+- **AI and external tools:** when you add an AI service or an external tool (MCP server), Graphium shows the destination and what will be sent (what you asked and the conversation, the contents of notes, materials and knowledge the AI reads, and files you attach; for a tool, what each tool call needs) and asks for your consent before adding it. Data is sent only to destinations you agreed to, and only when you ask the AI for something.
+- **API keys:** typed into a system sheet and stored only in this device's Keychain. The app's web view cannot read them.
+
 ## Third-Party Services
 
 Graphium has no storage or sign-in service of its own, and your notes are not stored with any third party. Connections to outside services fall into three groups. The manual lists each one with what it sends, when it runs and how to stop it: [What goes over the network](https://kumagallium.github.io/Graphium/manual/storage-and-sync#what-goes-over-the-network).
@@ -52,7 +58,7 @@ Graphium has no storage or sign-in service of its own, and your notes are not st
 
 If you configure an LLM provider (optional, opt-in) for AI features, your prompts are sent to that provider per their terms — Graphium does not relay or log this traffic. On the macOS desktop app, the API key you enter is stored in the macOS Keychain rather than on disk. The first launch of a version that supports Keychain storage automatically migrates any previously-stored plaintext key out of `models.json` and into the Keychain.
 
-If you connect external tools (MCP servers), Graphium talks to them when you test a connection and when the AI chat lists or uses their tools, sending what each tool call needs. When you search **Search the official list** in Settings, the search words (and nothing else) are sent to the official MCP Registry (`registry.modelcontextprotocol.io`) through the Graphium backend. When you connect a checked tool that offers a key check (Tavily), the key is sent once to that tool's own API (`api.tavily.com/usage`) to confirm it before saving.
+If you connect external tools (MCP servers), Graphium talks to them when you test a connection and when the AI chat lists or uses their tools, sending what each tool call needs. When you search **Search the official list** in Settings, the search words (and nothing else) are sent to the official MCP Registry (`registry.modelcontextprotocol.io`) through the Graphium backend. If you search by a description (for example "draw charts") and press Enter, that text is first sent to the AI model you set up, to turn it into search words; the words it returns are then sent to the registry the same way. When you connect a checked tool that offers a key check (Tavily), the key is sent once to that tool's own API (`api.tavily.com/usage`) to confirm it before saving.
 
 When you press **Seal as evidence** on a saved point in a note's history, a value computed from its content (a 32-byte SHA-256 hash) is sent to timestamp services (FreeTSA, and the public OpenTimestamps calendars) through the Graphium backend. The text and media are not sent. The OpenTimestamps calendars receive that hash mixed with a random value, so they cannot match it with the one sent to FreeTSA. According to its usage policy (https://freetsa.org/freetsa.html), FreeTSA does not store the hashes it timestamps and records only the sending IP address, to detect and investigate abuse. Requests identify themselves as Graphium (with its version) in the User-Agent. The services can see the sending IP address, the time and the User-Agent. Later, to complete the proof and check it, Graphium asks the calendars whether it is confirmed and fetches Bitcoin block information (`blockstream.info`, `mempool.space`). Nothing is sent until you press the button, and the web build, which has no backend, sends nothing.
 

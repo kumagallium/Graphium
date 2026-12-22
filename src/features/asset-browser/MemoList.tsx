@@ -3,17 +3,21 @@
 // 同じ見た目で並べるための共通部品。付け先（素材・ノート・つながり）に依存しない。
 //
 // 並びは呼び出し側が決める（filterMemosByAsset は新しい順で返す）。
-// 削除ボタンは onDeleteMemo があるときだけ、項目を押す動作は onOpenMemo があるときだけ出す。
+// 編集ボタンは onEditMemo、削除ボタンは onDeleteMemo があるときだけ、項目を押す動作は onOpenMemo があるときだけ出す。
 
 import type { KeyboardEvent, ReactNode } from "react";
 import { FileText } from "lucide-react";
 import type { CaptureEntry } from "../mobile-capture";
 import { MemoItemFooter } from "./MemoItemFooter";
+import { MemoEditor, useMemoEditing, type EditMemoHandler } from "./MemoEditor";
+import { splitMemoBody } from "./memo-body";
 
 export type MemoListProps = {
   memos: CaptureEntry[];
   /** メモ削除（オプション）。渡されない場合は削除ボタン非表示 */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。渡されない場合は編集ボタン非表示。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /** 項目を押したときの動作（オプション）。渡されると項目が押せる見た目になる */
   onOpenMemo?: (memoId: string) => void;
   /** メモが 0 件のときに出す中身。省略時は何も出さない */
@@ -24,17 +28,10 @@ export type MemoListProps = {
   renderBelow?: (memoId: string) => ReactNode;
 };
 
-/**
- * メモ本文と出典行を分ける。
- * フォーマット: `<本文>\n\n— <source>`（最後の区切りで分ける）。区切りが無ければ出典なし。
- */
-export function splitMemoBody(text: string): { body: string; sourceLine: string | null } {
-  const idx = text.lastIndexOf(`\n\n— `);
-  if (idx < 0) return { body: text, sourceLine: null };
-  return { body: text.slice(0, idx), sourceLine: text.slice(idx + 2) };
-}
+export { splitMemoBody };
 
-export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reactions, renderBelow }: MemoListProps) {
+export function MemoList({ memos, onDeleteMemo, onEditMemo, onOpenMemo, emptyContent, reactions, renderBelow }: MemoListProps) {
+  const editing = useMemoEditing();
   if (memos.length === 0) {
     if (!emptyContent) return null;
     return (
@@ -81,39 +78,46 @@ export function MemoList({ memos, onDeleteMemo, onOpenMemo, emptyContent, reacti
                 style={{ marginTop: 3, color: "var(--color-text-tertiary)", flexShrink: 0 }}
               />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  style={{ cursor: openable ? "pointer" : undefined }}
-                  {...(openable
-                    ? {
-                        role: "button",
-                        tabIndex: 0,
-                        onClick: () => onOpenMemo?.(memo.id),
-                        onKeyDown: handleKeyDown,
-                        "data-test": "memoListItem",
-                      }
-                    : {})}
-                >
-                  <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{body}</p>
-                  {sourceLine && (
-                    <p
-                      style={{
-                        margin: "4px 0 0",
-                        fontSize: 11,
-                        color: "var(--color-text-tertiary)",
-                        fontStyle: "italic",
-                      }}
+                {onEditMemo && editing.isEditing(memo.id) ? (
+                  <MemoEditor memo={memo} onEdit={onEditMemo} onClose={() => editing.stop(memo.id)} />
+                ) : (
+                  <>
+                    <div
+                      style={{ cursor: openable ? "pointer" : undefined }}
+                      {...(openable
+                        ? {
+                            role: "button",
+                            tabIndex: 0,
+                            onClick: () => onOpenMemo?.(memo.id),
+                            onKeyDown: handleKeyDown,
+                            "data-test": "memoListItem",
+                          }
+                        : {})}
                     >
-                      {sourceLine}
-                    </p>
-                  )}
-                </div>
-                {/* 項目を開く操作の外に置く（押しても項目は開かない） */}
-                <MemoItemFooter
-                  memo={memo}
-                  page={memo.sourceAsset?.pageNumber}
-                  reactions={reactions}
-                  onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
-                />
+                      <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{body}</p>
+                      {sourceLine && (
+                        <p
+                          style={{
+                            margin: "4px 0 0",
+                            fontSize: 11,
+                            color: "var(--color-text-tertiary)",
+                            fontStyle: "italic",
+                          }}
+                        >
+                          {sourceLine}
+                        </p>
+                      )}
+                    </div>
+                    {/* 項目を開く操作の外に置く（押しても項目は開かない） */}
+                    <MemoItemFooter
+                      memo={memo}
+                      page={memo.sourceAsset?.pageNumber}
+                      reactions={reactions}
+                      onEdit={onEditMemo && (() => editing.start(memo.id))}
+                      onDelete={onDeleteMemo && (() => onDeleteMemo(memo.id))}
+                    />
+                  </>
+                )}
                 {renderBelow?.(memo.id)}
               </div>
             </div>

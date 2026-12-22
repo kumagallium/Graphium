@@ -40,6 +40,7 @@ const baseMetas = new Map<string, SkillMetaSummary>([
     title: "Literature Reviewer",
     description: "先行研究を要約し、観点と限界を抽出する",
     availableForIngest: false,
+    purposes: ["knowledge", "procedure", "summary"],
   }],
 ]);
 

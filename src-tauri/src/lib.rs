@@ -15,11 +15,27 @@ use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 
+// 新しい版を裏で取得し、次の起動で入れ替える
+#[cfg(desktop)]
+mod auto_update;
 // UI の拡大縮小（WebView 本来のページズーム。倍率・記憶・コマンドは ui_zoom.rs）
 mod backup_folder;
+// 鍵と通信の土台。デスクトップ版の画面に、使わない命令を足さないよう iOS だけで組み込む（macOS は試験だけ）
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod core_host;
+// 隔離ページの口。組み込み方は core_host と同じ（iOS だけ。macOS は試験だけ）
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod sandbox_host;
 mod export_folder;
 #[cfg(target_os = "ios")]
+mod ios_audio;
+#[cfg(target_os = "ios")]
 mod ios_layout;
+// iPad の保存先フォルダ（「ファイル」の選択画面で選び、ブックマークで開き直す）
+#[cfg(target_os = "ios")]
+mod ios_storage;
 mod meeting_audio;
 mod meeting_transcribe;
 mod model_download;
@@ -29,11 +45,12 @@ mod ocr_engine;
 mod ocr_models;
 // dialog プラグインの mobile 版には pick_folder が無い。
 // 呼び出し側を変えないよう同名のメソッドを足し、常にキャンセル（None）として返す
-#[cfg(mobile)]
+// （iOS は pick_folder_native が「ファイル」の選択画面を出すので使わない）
+#[cfg(all(mobile, not(target_os = "ios")))]
 trait PickFolderCompat {
     fn pick_folder<F: FnOnce(Option<tauri_plugin_dialog::FilePath>) + Send + 'static>(self, f: F);
 }
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "ios")))]
 impl<R: tauri::Runtime> PickFolderCompat for tauri_plugin_dialog::FileDialogBuilder<R> {
     fn pick_folder<F: FnOnce(Option<tauri_plugin_dialog::FilePath>) + Send + 'static>(self, f: F) {
         f(None);
@@ -1082,6 +1099,20 @@ fn get_graphium_root() -> Result<GraphiumRootInfo, String> {
 #[tauri::command]
 fn set_graphium_root(window: tauri::WebviewWindow, path: Option<String>) -> Result<GraphiumRootInfo, String> {
     require_main_window(&window)?;
+    // iPad はアプリの外のパスを書いても開けない。選ぶのは ios_choose_storage_folder だけで、ここは既定に戻すだけ
+    #[cfg(target_os = "ios")]
+    {
+        if path.as_deref().is_some_and(|p| !p.trim().is_empty()) {
+            return Err("On iPad, choose the folder with the folder picker.".into());
+        }
+        ios_storage::forget();
+    }
+    write_graphium_root(path)?;
+    get_graphium_root()
+}
+
+/// 保存先を設定ファイルに書く。`None` か空文字なら既定に戻す。無いフォルダは作る
+fn write_graphium_root(path: Option<String>) -> Result<(), String> {
     let mut config = read_app_config()?;
     match path {
         Some(p) if !p.trim().is_empty() => {
@@ -1097,7 +1128,7 @@ fn set_graphium_root(window: tauri::WebviewWindow, path: Option<String>) -> Resu
     write_app_config(&config)?;
     // 新しい保存先に旧形式（拡張子なし）メディアがあれば拡張子を付与する
     migrate_media_extensions();
-    get_graphium_root()
+    Ok(())
 }
 
 // --- 旧 Drive レイアウトの検知・移行（v0.4 で OAuth 撤去） ---
@@ -3298,6 +3329,81 @@ async fn read_scanned_file(
     .map_err(|e| format!("ファイル読み取りタスク失敗: {e}"))?
 }
 
+/// stat_scanned_files が 1 回に受ける件数の上限
+const STAT_SCANNED_MAX: usize = 2000;
+/// stat を分けるスレッド数（NAS は 1 件ごとの往復が遅いので並べて待つ）
+const STAT_SCANNED_THREADS: usize = 8;
+
+/// 許可リストを通ったパスだけ大きさを読む。通らない・読めない・通常ファイルでない
+/// ものは None。シンボリックリンクは辿らない（symlink_metadata）。
+/// 入力と同じ順・同じ長さで返す。
+fn stat_allowlisted_sizes(allowed: Vec<Option<PathBuf>>) -> Vec<Option<u64>> {
+    let n = allowed.len();
+    let mut out: Vec<Option<u64>> = vec![None; n];
+    if n == 0 {
+        return out;
+    }
+    let chunk = n.div_ceil(STAT_SCANNED_THREADS);
+    std::thread::scope(|scope| {
+        for (paths, slots) in allowed.chunks(chunk).zip(out.chunks_mut(chunk)) {
+            scope.spawn(move || {
+                for (path, slot) in paths.iter().zip(slots.iter_mut()) {
+                    *slot = path.as_ref().and_then(|p| {
+                        let meta = fs::symlink_metadata(p).ok()?;
+                        meta.is_file().then_some(meta.len())
+                    });
+                }
+            });
+        }
+    });
+    out
+}
+
+/// 許可リストを通ったパスだけ残す（通らないものは None）。
+fn filter_allowlisted(guard: &HashSet<PathBuf>, paths: &[String]) -> Vec<Option<PathBuf>> {
+    paths
+        .iter()
+        .map(|p| {
+            let candidate = PathBuf::from(p);
+            is_path_allowlisted(guard, &candidate).then_some(candidate)
+        })
+        .collect()
+}
+
+/// 取り込み前の確認用に、走査で見つけたファイルの大きさを返す。
+/// read_scanned_file と同じ許可リストを通ったパスだけ読む（通らないものは None）。
+/// 走査自体は stat をしない設計なので、必要なときだけここで別に読む。
+#[tauri::command]
+async fn stat_scanned_files(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<Option<u64>>, String> {
+    if paths.len() > STAT_SCANNED_MAX {
+        return Err(format!("一度に調べられるのは {STAT_SCANNED_MAX} 件までです"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let allowed = {
+            let state = app.state::<ScanAllowlistState>();
+            let guard = state.0.lock().unwrap();
+            filter_allowlisted(&guard, &paths)
+        };
+        Ok(stat_allowlisted_sizes(allowed))
+    })
+    .await
+    .map_err(|e| format!("サイズ確認タスク失敗: {e}"))?
+}
+
+/// 取り込みのコピー先（データフォルダ）があるディスクの空き（バイト）。分からなければ None。
+#[tauri::command]
+async fn data_dir_free_bytes() -> Result<Option<u64>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = media_dir()?;
+        Ok(resilient_wav::free_bytes(&dir))
+    })
+    .await
+    .map_err(|e| format!("空き容量の確認タスク失敗: {e}"))?
+}
+
 /// "sha256:<64 hex>" のチェック。
 fn validate_hash(hash: &str) -> Result<(), String> {
     let prefix = "sha256:";
@@ -4669,17 +4775,162 @@ fn shared_blob_delete(root: String, hash: String) -> Result<(), String> {
 /// Rust から開くしかない（wry の print が `printOperationWithPrintInfo` を呼ぶ）。
 /// Windows の WebView2 は `window.print()` を解釈するので、そちらは JS に戻す。
 ///
-/// パネルを閉じたことはフロントに伝わらない（wry が完了セレクタを渡していない）。
-/// 呼び出し側は「パネルを開いた」までで完了扱いにすること。
+/// macOS では wry の print を使わず、同じ呼び出し（`printOperationWithPrintInfo`・余白 0・
+/// ウィンドウのシート）を自前で行う。印刷の間だけ UI の倍率（ページズーム）を 1.0 にして、
+/// 印刷が終わってから元に戻すため（`macos_print`）。
+///
+/// パネルを閉じたことはフロントに伝わらない。呼び出し側は「パネルを開いた」までで完了扱いにすること。
+///
+/// `job_name` は「PDF として保存」のファイル名の初期値（ノートの題）。macOS では印刷ジョブの
+/// 名前として渡す（渡さないとウィンドウの題 "Graphium" が入る）。Windows はフロントがページの
+/// 題を差し替えるので、ここでは使わない。
 #[tauri::command]
-fn print_webview(window: tauri::WebviewWindow) -> Result<(), String> {
+fn print_webview(window: tauri::WebviewWindow, job_name: Option<String>) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = &job_name;
+
     #[cfg(target_os = "macos")]
-    return window.print().map_err(|e| format!("印刷パネルを開けません: {e}"));
+    return {
+        let app = window.app_handle().clone();
+        window
+            .with_webview(move |webview| {
+                // with_webview の中身はメインスレッドで走る
+                macos_print::run(webview.inner(), webview.ns_window(), app, job_name);
+            })
+            .map_err(|e| format!("印刷パネルを開けません: {e}"))
+    };
 
     #[cfg(not(target_os = "macos"))]
     return window
         .eval("window.print()")
         .map_err(|e| format!("印刷パネルを開けません: {e}"));
+}
+
+/// 印刷（macOS）。印刷の間だけ UI の倍率を 1.0 にする。
+///
+/// WebKit はページズームを掛けたまま印刷を組むので、UI の倍率（1.5 など）によって印刷の
+/// 中身がわずかに変わる（2026-12-18、A4 の企画書で、倍率 1.5 のときだけ表と次の見出しの間に
+/// 約 23px の隙間が増え、次の項目が 1 つ次のページへ送られた。倍率 1 の印刷は改ページの目安と
+/// 17 か所すべて一致した）。印刷の結果が UI の倍率で変わらないよう、印刷は常に 1.0 で組む。
+///
+/// 戻すのは印刷が終わってから（`didRunSelector`）。印刷を始めた直後に戻すと、パネルが閉じた
+/// あとの実際の印刷が元の倍率で組まれる（同日に確かめた）。そのため別スレッドでの印刷
+/// （`setCanSpawnSeparateThread`）は使わない（完了の知らせを、印刷を終えたメインスレッドで受ける）。
+#[cfg(target_os = "macos")]
+mod macos_print {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, Bool, NSObject};
+    use objc2::{class, define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
+    use std::cell::RefCell;
+    use std::ffi::c_void;
+
+    /// 印刷が終わるまで持っておくもの（完了の受け手・倍率を戻す WebView・倍率を読む先）
+    struct Pending {
+        _delegate: Retained<PrintDone>,
+        webview: Retained<AnyObject>,
+        app: tauri::AppHandle,
+    }
+
+    thread_local! {
+        // メインスレッドからしか触らない
+        static PENDING: RefCell<Option<Pending>> = const { RefCell::new(None) };
+    }
+
+    define_class!(
+        // SAFETY: NSObject は派生に条件が無く、Drop も実装しない
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "GraphiumPrintDone"]
+        struct PrintDone;
+
+        impl PrintDone {
+            #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            fn did_run(&self, _op: *mut AnyObject, _success: Bool, _context: *mut c_void) {
+                restore_zoom();
+            }
+        }
+    );
+
+    impl PrintDone {
+        fn new(mtm: MainThreadMarker) -> Retained<Self> {
+            let this = Self::alloc(mtm).set_ivars(());
+            // SAFETY: NSObject の init
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
+    /// 印刷が終わった: 今の UI の倍率に戻す（印刷中に倍率が変えられていても、記憶している値に揃う）
+    fn restore_zoom() {
+        let Some(pending) = PENDING.with(|slot| slot.borrow_mut().take()) else {
+            return;
+        };
+        let level = super::ui_zoom::current_level(&pending.app);
+        // SAFETY: 生きている WKWebView に、メインスレッドから setPageZoom: を送る（wry の set_zoom と同じ）
+        unsafe {
+            let _: () = msg_send![&*pending.webview, setPageZoom: level];
+        }
+    }
+
+    /// `webview` は WKWebView、`ns_window` はそれを載せた NSWindow。メインスレッドで呼ぶこと。
+    pub fn run(
+        webview: *mut c_void,
+        ns_window: *mut c_void,
+        app: tauri::AppHandle,
+        job_name: Option<String>,
+    ) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        if webview.is_null() || ns_window.is_null() {
+            return;
+        }
+        // SAFETY: wry が渡す生きた WKWebView / NSWindow で、メインスレッドから触っている
+        unsafe {
+            let Some(view) = Retained::retain(webview as *mut AnyObject) else {
+                return;
+            };
+            let window = &*(ns_window as *const AnyObject);
+            // macOS 11 から。無ければ何もしない（wry と同じ）
+            let can_print: bool =
+                msg_send![&*view, respondsToSelector: sel!(printOperationWithPrintInfo:)];
+            if !can_print {
+                return;
+            }
+            // 前の印刷の完了がまだ来ていなければ、先にその倍率を戻しておく
+            restore_zoom();
+
+            let _: () = msg_send![&*view, setPageZoom: 1.0f64];
+
+            let info: Retained<AnyObject> = msg_send![class!(NSPrintInfo), sharedPrintInfo];
+            let _: () = msg_send![&*info, setTopMargin: 0.0f64];
+            let _: () = msg_send![&*info, setRightMargin: 0.0f64];
+            let _: () = msg_send![&*info, setBottomMargin: 0.0f64];
+            let _: () = msg_send![&*info, setLeftMargin: 0.0f64];
+            let op: Retained<AnyObject> = msg_send![&*view, printOperationWithPrintInfo: &*info];
+            // 「PDF として保存」のファイル名の初期値になる（既定はウィンドウの題）
+            if let Some(name) = job_name.filter(|n| !n.trim().is_empty()) {
+                let ns_name = objc2_foundation::NSString::from_str(&name);
+                let _: () = msg_send![&*op, setJobTitle: &*ns_name];
+            }
+
+            let delegate = PrintDone::new(mtm);
+            let delegate_ptr: *const PrintDone = &*delegate;
+            PENDING.with(|slot| {
+                *slot.borrow_mut() = Some(Pending {
+                    _delegate: delegate,
+                    webview: view,
+                    app,
+                });
+            });
+            let _: () = msg_send![
+                &*op,
+                runOperationModalForWindow: window,
+                delegate: delegate_ptr,
+                didRunSelector: sel!(printOperationDidRun:success:contextInfo:),
+                contextInfo: std::ptr::null_mut::<c_void>()
+            ];
+        }
+    }
 }
 
 /// 取り込みなど長い処理の間、ウィンドウが隠れても WebView を止めさせない（macOS）。
@@ -4788,6 +5039,33 @@ fn current_bundle_path() -> Result<PathBuf, String> {
     Ok(bundle.to_path_buf())
 }
 
+/// このプロセスが消えるのを待って、`.app` を launchd 経由で開き直す準備をする（終了は呼び出し側）
+#[cfg(target_os = "macos")]
+fn open_bundle_after_exit() -> Result<(), String> {
+    let bundle = current_bundle_path()?;
+    // パスにスペースや引用符が入っていても壊れないようシングルクォートで包む
+    let quoted = format!("'{}'", bundle.to_string_lossy().replace('\'', r"'\''"));
+    let pid = std::process::id();
+    // 自分が消えるまで最大 10 秒待ってから open する。待ち切っても open は
+    // 投げる（前面に出るだけで害はない）。
+    // プロセスが消えた直後は、LaunchServices がまだ起動中と見なして open が -600 で
+    // 失敗することがある（PC が忙しいと起きやすい）。そのまま諦めるとアプリが消えたまま
+    // 戻らないので、通るまで試す。
+    let script = format!(
+        "for _ in $(seq 1 100); do kill -0 {pid} 2>/dev/null || break; sleep 0.1; done; \
+         for _ in $(seq 1 20); do /usr/bin/open -a {quoted} && break; sleep 0.5; done"
+    );
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("再起動コマンドの起動に失敗: {e}"))?;
+    Ok(())
+}
+
 /// アプリを launchd 経由で起動し直す（macOS 専用）。
 ///
 /// Tauri の `relaunch()` は今のプロセスから新しいバイナリを spawn する。平常時は
@@ -4808,24 +5086,7 @@ fn current_bundle_path() -> Result<PathBuf, String> {
 fn relaunch_via_launchd(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let bundle = current_bundle_path()?;
-        // パスにスペースや引用符が入っていても壊れないようシングルクォートで包む
-        let quoted = format!("'{}'", bundle.to_string_lossy().replace('\'', r"'\''"));
-        let pid = std::process::id();
-        // 自分が消えるまで最大 10 秒待ってから open する。待ち切っても open は
-        // 投げる（前面に出るだけで害はない）。
-        let script = format!(
-            "for _ in $(seq 1 100); do kill -0 {pid} 2>/dev/null || break; sleep 0.1; done; \
-             /usr/bin/open -a {quoted}"
-        );
-        Command::new("/bin/sh")
-            .arg("-c")
-            .arg(script)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("再起動コマンドの起動に失敗: {e}"))?;
+        open_bundle_after_exit()?;
 
         // 既存の終了経路（CloseRequested → sidecar 停止 → shutdown_ack）に乗せる。
         // ウィンドウが取れないときだけ直接落とす。
@@ -4972,34 +5233,20 @@ async fn backup_to_folder(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<Option<backup_folder::BackupSummary>, String> {
-    use tauri_plugin_dialog::DialogExt;
-
     // 全データを外へ写すので、メインウィンドウからだけ受ける（viewer は外から来た内容を含む）
     require_main_window(&window)?;
 
     // 二重起動を先に断る（ダイアログを開く前）
     let guard = backup_folder::RunGuard::acquire()?;
 
-    // pick_folder はコールバック式。save_bytes_with_dialog と同じく mpsc で受ける
-    let (tx, rx) = std::sync::mpsc::channel();
     // 何を選ばせているのかをダイアログに出す。題は固定（画面から渡させない）
-    app.dialog()
-        .file()
-        .set_title("Choose where to put the Graphium backup")
-        .pick_folder(move |path| {
-            let _ = tx.send(path);
-        });
-    let selected = rx
-        .recv()
-        .map_err(|e| format!("フォルダ選択ダイアログの結果取得に失敗: {e}"))?;
-    let Some(picked) = selected else {
+    let Some(dest_parent) =
+        pick_folder_native(&app, &window, "Choose where to put the Graphium backup", false).await?
+    else {
         return Ok(None);
     };
     // ダイアログを開いている間に届いた取り消しは、これから始める分には効かせない
     backup_folder::CANCEL.store(false, std::sync::atomic::Ordering::SeqCst);
-    let dest_parent = picked
-        .into_path()
-        .map_err(|e| format!("保存先パスの解決に失敗: {e}"))?;
     let root = graphium_root()?;
     let app_version = app.package_info().version.to_string();
 
@@ -5038,28 +5285,15 @@ async fn export_folder_begin(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<Option<export_folder::ExportFolderStart>, String> {
-    use tauri_plugin_dialog::DialogExt;
-
     require_main_window(&window)?;
     // 選択中の 2 回目は断る（この関数を抜けるまで持つ）
     let _picking = export_folder::PickGuard::acquire()?;
-    let (tx, rx) = std::sync::mpsc::channel();
     // 題は固定（画面から渡させない）
-    app.dialog()
-        .file()
-        .set_title("Choose where to put the Graphium export")
-        .pick_folder(move |path| {
-            let _ = tx.send(path);
-        });
-    let selected = rx
-        .recv()
-        .map_err(|e| format!("フォルダ選択ダイアログの結果取得に失敗: {e}"))?;
-    let Some(picked) = selected else {
+    let Some(picked) =
+        pick_folder_native(&app, &window, "Choose where to put the Graphium export", false).await?
+    else {
         return Ok(None);
     };
-    let picked = picked
-        .into_path()
-        .map_err(|e| format!("保存先パスの解決に失敗: {e}"))?;
     let root = graphium_root()?;
     let name = export_folder::export_folder_name();
     let (dir, folder_name) = export_folder::create_export_dir(&root, &picked, &name)?;
@@ -5883,17 +6117,38 @@ fn stat_in_places(places: &[Place], item: &LinkRef) -> LinkStat {
 }
 
 /// OS のフォルダ選択を開き、選ばれたパスを返す（キャンセルは None）。
-/// save_bytes_with_dialog と同じく、コールバック＋mpsc で受ける（blocking_* は使わない）。
-fn pick_folder_with_dialog(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let (tx, rx) = std::sync::mpsc::channel();
-    app.dialog().file().pick_folder(move |p| {
-        let _ = tx.send(p);
-    });
-    let selected = rx.recv().map_err(|e| format!("選択ダイアログの結果取得に失敗: {e}"))?;
-    match selected {
-        None => Ok(None),
-        Some(p) => p.into_path().map(Some).map_err(|e| format!("パスの解決に失敗: {e}")),
+/// デスクトップ版はダイアログ部品（コールバック＋mpsc で受ける。blocking_* は使わない）。
+/// iPad はダイアログ部品がフォルダを選べないので「ファイル」の選択画面（ios_storage）。
+/// remember: iPad で札を覚え、次の起動でも開けるようにするか（設定に残る場所だけ true）。
+/// title: 空ならダイアログの題を付けない（iPad の選択画面には題が無い）
+#[cfg_attr(target_os = "ios", allow(unused_variables))]
+async fn pick_folder_native(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    title: &str,
+    remember: bool,
+) -> Result<Option<PathBuf>, String> {
+    #[cfg(target_os = "ios")]
+    {
+        return ios_storage::pick_folder_path(window, remember).await;
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let _ = (window, remember);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut builder = app.dialog().file();
+        if !title.is_empty() {
+            builder = builder.set_title(title);
+        }
+        builder.pick_folder(move |p| {
+            let _ = tx.send(p);
+        });
+        let selected = rx.recv().map_err(|e| format!("選択ダイアログの結果取得に失敗: {e}"))?;
+        match selected {
+            None => Ok(None),
+            Some(p) => p.into_path().map(Some).map_err(|e| format!("パスの解決に失敗: {e}")),
+        }
     }
 }
 
@@ -6024,7 +6279,8 @@ async fn place_register(
     let inner = state.0.clone();
     let data_dir = graphium_root().ok();
     let config_dir = app.path().app_config_dir().ok();
-    let Some(picked) = pick_folder_with_dialog(&app)? else {
+    // 場所は設定に残るので、iPad では札を覚えて次の起動でも開けるようにする
+    let Some(picked) = pick_folder_native(&app, &window, "", true).await? else {
         return Ok(None);
     };
     tauri::async_runtime::spawn_blocking(move || -> Result<Option<PlaceInfo>, String> {
@@ -6531,8 +6787,37 @@ async fn place_reveal(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // sidecar の無い端末では、隔離ページを Rust の口から出す（画面を作る前に番号を取り、CSP に書く）
+    #[cfg(target_os = "ios")]
+    let sandbox = sandbox_host::start(&mut context);
     let commands: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
+            #[cfg(target_os = "ios")]
+            core_host::core_store_load,
+            #[cfg(target_os = "ios")]
+            core_host::core_store_write,
+            #[cfg(target_os = "ios")]
+            core_host::credential_prompt,
+            #[cfg(target_os = "ios")]
+            ios_storage::ios_choose_storage_folder,
+            #[cfg(target_os = "ios")]
+            ios_storage::ios_storage_folder_error,
+            #[cfg(target_os = "ios")]
+            ios_storage::ios_pick_folder,
+            #[cfg(target_os = "ios")]
+            ios_storage::ios_folder_errors,
+            #[cfg(target_os = "ios")]
+            core_host::credential_list,
+            #[cfg(target_os = "ios")]
+            core_host::credential_delete,
+            #[cfg(target_os = "ios")]
+            core_host::net_fetch,
+            #[cfg(target_os = "ios")]
+            core_host::net_fetch_cancel,
+            #[cfg(target_os = "ios")]
+            sandbox_host::sandbox_ticket,
             meeting_audio::meeting_rec_permission,
             meeting_audio::meeting_rec_open_screen_settings,
             meeting_audio::meeting_rec_start,
@@ -6626,6 +6911,8 @@ pub fn run() {
             scan_directory,
             cancel_scan,
             read_scanned_file,
+            stat_scanned_files,
+            data_dir_free_bytes,
             app_ready,
             open_viewer_window,
             viewer_open_in_main,
@@ -6652,6 +6939,10 @@ pub fn run() {
             print_webview,
             set_background_work_active,
             relaunch_via_launchd,
+            #[cfg(desktop)]
+            auto_update::auto_update_prepare,
+            #[cfg(desktop)]
+            auto_update::auto_update_discard,
             start_native_sidecar,
             stop_native_sidecar,
             ui_zoom::get_ui_zoom,
@@ -6700,9 +6991,22 @@ pub fn run() {
         .manage(ScanCancelState::default())
         .manage(PlaceState::default())
         .setup(|app| {
+            // 取得済みの更新があれば、データに触る前に入れ替えて開き直す（入れ替えたら戻らない）
+            #[cfg(desktop)]
+            auto_update::apply_on_startup(app.handle());
+            // iPad: 覚えた保存先フォルダを開き直す。ファイルを読む前に済ませる
+            #[cfg(target_os = "ios")]
+            ios_storage::restore();
+            #[cfg(target_os = "ios")]
+            ios_storage::restore_folders();
+            #[cfg(target_os = "ios")]
+            if let Some(host) = sandbox {
+                app.manage(host);
+            }
             #[cfg(target_os = "ios")]
             if let Some(window) = app.get_webview_window("main") {
                 ios_layout::keep_below_system_strip(&window);
+                ios_audio::watch_background();
             }
             let _ = BOOT_AT.set(std::time::Instant::now());
             // ウィンドウのサイズ・位置を前回終了時の状態に復元する（デスクトップのみ）。
@@ -6919,7 +7223,7 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             // どの終了経路でもハートビートを残さない（失敗は握る）
@@ -8084,6 +8388,31 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // '..' を含む細工パスは文字列として一致しないので拒否される。
         let traversal = PathBuf::from(format!("{}/../etc/passwd", root.display()));
         assert!(!is_path_allowlisted(&allow, &traversal));
+    }
+
+    /// 大きさの確認は許可リストを通ったものだけ。外のパス・無いファイル・フォルダは None
+    #[test]
+    fn stat_allowlisted_sizes_returns_none_outside_allowlist() {
+        let tmp = ScanTestDir::new("stat");
+        let root = &tmp.path;
+        fs::write(root.join("ok.txt"), b"12345").unwrap();
+        fs::write(root.join("not-scanned.txt"), b"x").unwrap();
+        fs::create_dir_all(root.join("dir")).unwrap();
+
+        let mut allow: HashSet<PathBuf> = HashSet::new();
+        allow.insert(root.join("ok.txt"));
+        allow.insert(root.join("missing.txt"));
+        allow.insert(root.join("dir"));
+
+        let asked: Vec<String> = ["ok.txt", "not-scanned.txt", "missing.txt", "dir"]
+            .iter()
+            .map(|n| root.join(n).to_string_lossy().to_string())
+            .collect();
+        let sizes = stat_allowlisted_sizes(filter_allowlisted(&allow, &asked));
+        assert_eq!(sizes[0], Some(5));
+        assert_eq!(sizes[1], None, "許可リスト外は読まない");
+        assert_eq!(sizes[2], None, "無いファイルは None");
+        assert_eq!(sizes[3], None, "フォルダは None");
     }
 
     /// 実 NAS での計測用ベンチ。GRAPHIUM_SCAN_BENCH_ROOT が未設定なら何もしない

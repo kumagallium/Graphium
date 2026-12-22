@@ -578,6 +578,11 @@ export type Settings = {
    */
   autoUpdateCheck: boolean;
   /**
+   * 見つけた更新を裏で取得し、次の起動で入れ替えるかどうか（既定 ON）。
+   * autoUpdateCheck が OFF のときは働かない。
+   */
+  autoUpdateInstall: boolean;
+  /**
    * ノート本文の外部メディアを常に読み込むかどうか（既定 OFF = 読み込まない）。
    *
    * ON にすると、本文の image / video / audio ブロックが持つ http(s) の URL を、
@@ -675,6 +680,7 @@ const DEFAULT_SETTINGS: Settings = {
   usdJpyRate: 150,
   atomizeIngestBudget: 3,
   autoUpdateCheck: true,
+  autoUpdateInstall: true,
   allowRemoteContent: false,
   newNotesOnA4: false,
 };
@@ -1032,6 +1038,8 @@ function loadStoredSettings(): Settings {
       // 未保存・壊れた値は既定 ON に倒す（更新はセキュリティ修正の配信経路でもあるため）
       autoUpdateCheck:
         typeof parsed.autoUpdateCheck === "boolean" ? parsed.autoUpdateCheck : true,
+      autoUpdateInstall:
+        typeof parsed.autoUpdateInstall === "boolean" ? parsed.autoUpdateInstall : true,
       // 未保存・壊れた値は既定 OFF（＝読み込まない）に倒す。ここを true に倒すと、
       // 設定が壊れているだけで本文の外部 URL へ接続してしまう。
       allowRemoteContent:
@@ -1649,6 +1657,12 @@ export function isAutoGroundingEnabled(): boolean {
  */
 export function isAutoUpdateCheckEnabled(): boolean {
   return loadSettings().autoUpdateCheck !== false;
+}
+
+/** 更新を裏で取得し、次の起動で入れ替えるか（自動の確認が OFF なら常に false） */
+export function isAutoUpdateInstallEnabled(): boolean {
+  const settings = loadSettings();
+  return settings.autoUpdateCheck !== false && settings.autoUpdateInstall !== false;
 }
 
 /**

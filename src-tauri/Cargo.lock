@@ -1830,6 +1830,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "block2",
  "cpal",
  "dirs 6.0.0",
  "fastembed",
@@ -1841,14 +1842,17 @@ dependencies = [
  "ndarray",
  "objc2",
  "objc2-app-kit",
+ "objc2-avf-audio",
  "objc2-foundation",
  "objc2-ui-kit",
+ "objc2-uniform-type-identifiers",
  "objc2-vision",
  "ort",
  "pinray",
  "reqwest",
  "rubato",
  "rustls",
+ "security-framework",
  "serde",
  "serde_json",
  "sha2",
@@ -1863,6 +1867,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "tempfile",
  "trash",
+ "url",
  "uuid",
  "whisper-rs",
  "windows-sys 0.61.2",
@@ -3072,6 +3077,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13a380031deed8e99db00065c45937da434ca987c034e13b87e4441f9e4090be"
 dependencies = [
  "bitflags 2.11.0",
+ "block2",
  "objc2",
  "objc2-foundation",
 ]
@@ -3320,6 +3326,7 @@ dependencies = [
  "objc2-core-text",
  "objc2-foundation",
  "objc2-quartz-core",
+ "objc2-uniform-type-identifiers",
  "objc2-user-notifications",
 ]
 

@@ -129,6 +129,29 @@ function withFirstPageId(doc: GraphiumDocument, id: string): GraphiumDocument {
   return { ...doc, pages: [{ ...doc.pages[0], id }, ...doc.pages.slice(1)] };
 }
 
+describe("利用者が付けた用途（purposes）の引き継ぎ", () => {
+  it("既定に戻しても、言語を切り替えても、purposes と旧い版向けの欄が消えない", async () => {
+    const def = definition("default-voice-ja");
+    const stored = await storedSkill(def);
+    const withPurposes: GraphiumDocument = {
+      ...stored,
+      skillMeta: { ...stored.skillMeta!, purposes: ["procedure", "summary"], availableForIngest: false },
+    };
+    const reset = buildResetSystemSkillDocument(await buildSystemSkillDocument(def), withPurposes);
+    expect(reset.skillMeta?.purposes).toEqual(["procedure", "summary"]);
+    expect(reset.skillMeta?.availableForIngest).toBe(false);
+    const ks = definition("knowledge-schema", "en");
+    const switched = buildLanguageSwitchedSystemSkillDocument(await buildSystemSkillDocument(ks), withPurposes);
+    expect(switched.skillMeta?.purposes).toEqual(["procedure", "summary"]);
+  });
+
+  it("昔のスキル（purposes が無い）には欄を足さない", async () => {
+    const def = definition("default-voice-ja");
+    const reset = buildResetSystemSkillDocument(await buildSystemSkillDocument(def), await storedSkill(def));
+    expect("purposes" in (reset.skillMeta ?? {})).toBe(false);
+  });
+});
+
 describe("既定に戻す（buildResetSystemSkillDocument）", () => {
   it.each(ALL_DEFINITIONS)("%s: 見本に足したものを、すべて残す", async (_name, def) => {
     const seeded = withFutureFields(await storedSkill(def));

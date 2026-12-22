@@ -27,13 +27,30 @@ Whichever starting point you use, the note you have open is passed as background
 
 When a chat starts from blocks or a selection, the passed content stays visible at the top of the panel under **Quote**, so you always know what the conversation is about.
 
+## Questions about the notes you cite {#verb-buttons}
+
+On a note that cites claims or insights, the chat panel shows six one-click questions while it is still empty, under the heading **Ask the AI about N citations**. They are not shown on a note with no citations, nor once the conversation has started. Each one starts a new chat about the cited set, with the cited claims and insights passed to the AI as context; a chat you already had is kept in the chat list.
+
+| Group | Buttons |
+|---|---|
+| Examine the cited set | **Find contradictions** · **Point out gaps** · **Next validation** |
+| Broaden the direction | **Alternative approach** · **Counterexample** · **Analogies nearby** |
+
+![The note's chat panel before the first message: under the heading "Ask the AI about 1 citations", three filled buttons (Find contradictions, Point out gaps, Next validation) and three outlined ones (Alternative approach, Counterexample, Analogies nearby)](/screenshots/chat-verbs.png)
+
+These are the questions that get sharper as your citation set grows — a single LLM prompt can't check *your* claims against each other, but this can.
+
 ## Referencing notes and materials with @
 
 Type `@` in the chat input to search your notes and knowledge pages and attach one as context — the input hints at this with "(@ to reference notes)". Attached items appear as chips above the input and are sent with your next message.
 
 If the attached note was created from a PDF, web page, or Word document, Graphium prioritizes what you distilled from it — your memos and derived knowledge — and falls back to the original text, so the AI answers from your reading rather than a cold document.
 
-Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF or web page directly. These conversations are saved per material and are there when you come back.
+Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters. If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
+
+When a reply takes a while, the elapsed time appears next to **Thinking...**. You can stop it with the stop button.
+
+![A PDF open in full view, with a question and its answer in the Ask AI panel on the right](/screenshots/material-ask-ai.png)
 
 ## Adding images to a message <Badge type="tip" text="Added in v0.111.0 (2026-11-03)" /> {#adding-images-to-a-message}
 
@@ -71,7 +88,7 @@ The **Grounding** chip next to the input controls what evidence the AI draws on.
 
 **This note** is the default: answers stay pinned to what you explicitly cited, which is what you want while writing.
 
-What the cross-search in **Internal** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
+What the cross-search in **Internal** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text, [older Office files](/materials-and-citations#older-office-files), [CSV and Excel tables](/materials-and-citations#searching-tables) — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
 
 ### Letting the AI research before answering <Badge type="tip" text="Added in v0.93.0 (2026-10-21)" /> {#letting-the-ai-search-again}
 
@@ -103,7 +120,7 @@ How much it helps, and with which models, is measured in [Research before answer
 
 ## Web search in chat <Badge type="tip" text="Added in v0.16.6 (2026-06-30)" />
 
-Choosing **External** forces a web search. To give Graphium one, register a search MCP server (such as Tavily) in Settings → **AI**, inside the collapsed **Connect external tools (MCP)** group.
+Choosing **External** forces a web search. To give Graphium one, register a search MCP server (such as Tavily) in Settings → **Connections**, inside the **Connect external tools (MCP)** group.
 
 So you can tell where a statement comes from, sources at the end of an answer are labeled **📓 From your notes** for internal citations and **🌐 Web sources** for pages found on the web. Clicking an internal citation opens what it points at — a knowledge page or a note in the side peek, or an asset in the material peek.
 
@@ -117,7 +134,7 @@ Some MCP servers return a tool's result as a panel you can work with (an MCP App
 
 ![A panel with the structure of caffeine under a chat answer](/screenshots/chat-mcp-app-panel.png)
 
-To use one, register an MCP server that has panels in Settings → **AI**, under **Connect external tools (MCP)**, and ask in the chat. If the AI answers without using the tool, mentioning the server by name helps.
+To use one, register an MCP server that has panels in Settings → **Connections**, under **Connect external tools (MCP)**, and ask in the chat. If the AI answers without using the tool, mentioning the server by name helps.
 
 - **Panels come back when you reopen the chat.** The tool's input and result are kept with the conversation and handed to the panel again; the tool is not called again. A result larger than 512 KB is not kept, so that panel does not come back
 - **Panels fit the chat.** Graphium tells the panel how tall the visible chat is, so a panel that honours it fits on one screen
@@ -125,8 +142,11 @@ To use one, register an MCP server that has panels in Settings → **AI**, under
 - **When a panel wants to read a file or other resource from its server, it asks too.** You see which panel (tool name) wants to read where, in full and exactly as requested (characters other than plain letters, digits and symbols are shown as \u{…}). Reading the panel's own parts does not ask. Another range of the same source (differing only in the trailing start and length) is not asked again. A source you refused is not asked about again while that panel stays open. When a panel wants to see the server's list, it asks once for that panel. A panel asks at most 3 times; after that it is stopped without asking. A panel can read only its own server's resources, up to 20 MB at a time
 - **When a panel wants to open a link, you only see the URL.** It opens in your browser when you press **Open**
 - **When a panel wants to write in the chat, a box appears under it.** "This panel wants to write this in the chat" shows the full text; check it and press **Put in input**. It only goes into the input box — sending is up to you. If the panel has something selected (a pinned group, for example), that is added as a visible "(Panel state: …)" line
+- **Some panels can open larger.** A panel that supports a full-screen view shows an **Open larger** button at its top right. It then fills the window, and **Back to normal size** in the bar at the top returns it. A panel can also ask to open larger when you use it. Graphium accepts that request only while the panel has focus, that is, after you touched it
+- **When a panel tries to save a file, Graphium asks below the panel.** You see the file's name, type and size, and it is saved only when you press **Save**. A panel can save only content it holds itself (Graphium does not fetch a linked file for it). The limit is 5 files and 50 MB in one request
+- **A panel that asks for something Graphium does not support yet says so.** Camera, microphone, location, embedding outside pages, a floating window and calling the AI from the panel are not supported. When a panel asks for one of these, one line below the panel tells you. Only that part does not work
 - **Panels work like an ordinary web page.** A map panel can draw its globe, and a PDF panel remembers the page you were reading, because each server's panels get a storage area of their own that is kept between sessions. The remembered things stay apart from your notes and from other servers' panels. If a panel stays blank or a different state sticks, **Clear panel storage** under that server in Settings → **AI** → **MCP Servers** erases what its panels remember (open panels of that server reload). If the erasing cannot finish, the panels can no longer see it, but the disk space may not be freed. On the macOS desktop app, what a panel remembers is forgotten when the app is closed
-- **You can turn the own-place frame off.** Settings → **AI** → **MCP Servers** has **Open panels in their own place** (on by default). Turn it off to open every panel in the restricted frame as before. Even when it is off, **Clear panel storage** and removing a server briefly open the panel service so the data is really erased, then close it again. If the service cannot be opened, Settings says it could not clear. If the own-place frame cannot be used, the panel opens in the restricted frame and one line under it says why
+- **You can turn the own-place frame off.** Settings → **Connections** → **MCP Servers** has **Open panels in their own place** (on by default). Turn it off to open every panel in the restricted frame as before. Even when it is off, **Clear panel storage** and removing a server briefly open the panel service so the data is really erased, then close it again. If the service cannot be opened, Settings says it could not clear. If the own-place frame cannot be used, the panel opens in the restricted frame and one line under it says why
 - **When a panel's declaration is only partly used, one line under it says so.** If a server asks to reach an address Graphium never allows (a local or private address, an overly broad group of sites, a malformed one), that address is skipped and the line "Some declared addresses aren't used" appears with the reason
 - **Copying works only in panels whose server says they copy**
 - **You can keep a panel in a note** <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> — press **Keep panel in note** under it and it becomes a block in a note. See [Custom blocks](/notes-and-editor#tool-panels)
@@ -208,7 +228,7 @@ Conversations live on this device, in app data — never mixed into a note file,
 
 ### Seeing what the AI read and used {#seeing-what-the-ai-read-and-used}
 
-The chat screen shows your [Global Graph](/labels-and-provenance#graph-views-beyond-one-note) beside the conversation, so you can see where the AI went for each answer. The button at the right end of the header shows or hides it, and Graphium remembers your choice. Until you choose, it starts hidden in a window narrower than 1024px. The graph itself does not move while you talk; only the pages the AI touches change. Only those pages show their titles — hover over any other point to see its title.
+The chat screen shows your [Global Graph](/labels-and-provenance#graph-views-beyond-one-note) beside the conversation, so you can see where the AI went for each answer. The button at the right end of the header shows or hides it, and Graphium remembers your choice. Until you choose, it starts hidden. The graph itself does not move while you talk; only the pages the AI touches change. Only those pages show their titles — hover over any other point to see its title.
 
 | What you see | What it means |
 |---|---|
@@ -239,6 +259,21 @@ The graph also shows the scope you set. The header names it (for example *Intern
 Use the note chat panel while you are writing and want the AI to see (or write into) that note. Use the sidebar chat when the question is not about any one note — general questions, working things out, or checking something across everything you have written.
 
 `⌘K` is another way in: press it from anywhere, including with a note open, and choose **Ask AI: "..."** (or `⌘Enter`) to start one of these note-independent conversations without leaving where you are. See [The Composer](#the-composer-k) below.
+
+## When the AI can't answer <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" /> {#when-the-ai-cant-answer}
+
+If a chat fails, Graphium does not stop at the error. A short line above the input says why: **Couldn't reach the AI**, **The AI usage limit was reached**, **The AI rejected the credentials**, or **No AI is set up yet**.
+
+Records that match the same words appear below, up to three. Select one to read it in the side peek without leaving the chat. Finding records never uses the AI.
+
+**Details** comes next, closed by default. It holds the error text the server returned, for working out the cause.
+
+Under it sits one button:
+
+- **Open AI settings** when no AI is set up or the credentials were rejected. It takes you to the AI tab.
+- **Send again** for everything else. It sends the same question once more. Your message is not repeated in the conversation.
+
+A chat beside a note fails the same way, except that it shows no list of records.
 
 ## Asking how to use Graphium <Badge type="tip" text="Added in v0.158.0 (2026-11-24)" /> {#asking-how-to-use-graphium}
 
@@ -427,22 +462,20 @@ If you run the same calculation again and again, keep the tables and the Calcula
 
 Press `⌘K` (`Ctrl+K` on Windows/Linux) to open the Composer — one input for both "find a note" and "ask the AI". The AI half needs a registered AI model; the search half does not. `Esc` closes it. The **Search** button at the top of the left nav opens the same Composer.
 
-The placeholder says it all: **Find a note or ask AI...**
+The box looks like a search box: a magnifying glass on the left and the placeholder **Find a note or an asset...**. Searching never uses the AI. Only the **Ask AI** row after the results, or `⌘Enter`, sends your words to it. Right after it opens, you see the input and your recent notes and Knowledge pages — no hints, suggestions or buttons.
 
-Both halves are live everywhere — not only while editing a note. Open `⌘K` from the note list, the materials gallery, the Knowledge hub, or with nothing open at all, and you can still search *and* ask the AI a fresh question. The verb buttons and one-click suggestion cards described below are the exception: they need a note open that cites claims or insights, since their prompts are built from that note's cited set. The search-only form still appears when no AI model is registered at all <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> — the search half needs no AI, so `⌘K` still opens.
-
-![Composer palette with the verb menu on a note with citations](/screenshots/composer-verbs.png)
+Both halves are live everywhere — not only while editing a note. Open `⌘K` from the note list, the materials gallery, the Knowledge hub, or with nothing open at all, and you can still search *and* ask the AI a fresh question. The search-only form still appears when no AI model is registered at all <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> — the search half needs no AI, so `⌘K` still opens.
 
 ### Finding notes
 
-As you type, matching notes appear instantly, searched by title, headings, labels, and author — and by the words in the note body, through the same on-device full-text index the AI chat uses <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" />. A body match shows an excerpt around the matched words under the title, so you can tell why a note is listed before opening it. Title and heading matches rank above body-only matches. Two filter tokens narrow the list, as the footer hints ("#label / @author to filter"):
+As you type, matching notes appear instantly, searched by title, headings, labels, and author — and by the words in the note body, through the same on-device full-text index the AI chat uses <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" />. A body match shows an excerpt around the matched words under the title, so you can tell why a note is listed before opening it. Title and heading matches rank above body-only matches. Two filter tokens narrow the list:
 
 | Token | Filters by |
 |---|---|
 | `#label` | Notes containing that label |
 | `@author` | Notes by that author |
 
-Your own notes and the AI's Knowledge pages (Topics, Claims, Summaries, and so on) are listed separately, under **Notes** and **Knowledge**, so a busy Knowledge layer never pushes your own notes off the list. <Badge type="tip" text="Added in v0.98.1 (2026-10-27)" /> Each section shows its top matches — 8 notes, 5 Knowledge pages, 4 memos, 4 shared entries, 4 assets — and ends with **Show N more** when there are more; choose it (with the mouse, or `↑`/`↓` and `Enter`) to expand that section in place, up to 50; if there are still more, a line under it suggests adding words to narrow the search. With an empty input you get **Recent notes** and **Recent Knowledge**. Press `Enter` to open the highlighted note.
+Your own notes and the AI's Knowledge pages (Topics, Claims, Summaries, and so on) are listed separately, under **Notes** and **Knowledge**, so a busy Knowledge layer never pushes your own notes off the list. <Badge type="tip" text="Added in v0.98.1 (2026-10-27)" /> Each section shows its top matches — 8 notes, 5 Knowledge pages, 4 memos, 4 shared entries, 4 assets — and ends with **Show N more** when there are more; choose it (with the mouse, or `↑`/`↓` and `Enter`) to expand that section in place, up to 50; if there are still more, a line under it suggests adding words to narrow the search. With an empty input you get **Recent notes** and **Recent Knowledge**. Press `Enter` to open the highlighted note. A small hint at the right end of the highlighted row says what the keys do: **↵ open alongside · ⇧↵ go there** while you are editing a note, **↵ open** otherwise.
 
 <Badge type="tip" text="Added in v0.102.0 (2026-10-29)" /> While you are editing a note, choosing a note or Knowledge row — a click or `Enter` — opens it in the side peek next to the note you are writing, so you can look at two notes side by side without linking them. If a peek is already open, its note is replaced. Nothing is recorded as a link, so the provenance graph is unchanged. To move to the note instead, use **Open full screen**, the button at the right end of the row, or press `⇧Enter` (`Shift+Enter`). The row of the note you are editing, and every row when no note is being edited (the notes list, for example), still open full screen.
 
@@ -458,7 +491,7 @@ Like assets, memos stay out of the empty-input view and out of `#label` / `@auth
 
 ### Finding assets <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> {#finding-images}
 
-Assets are searched alongside the notes and listed under **Assets**. Images you have [read with OCR](/materials-and-citations#reading-text-from-images-ocr) match on their file name and on the words read out of them; PDFs, URLs, and documents match on their name and on their text (the text of a PDF or Word file, the slides of a PowerPoint file, the excerpt and description of a URL) through the same full-text index <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" />. Each row carries a thumbnail — or a type icon for non-images — and an excerpt around the match, so two similar screenshots, or two papers, are told apart before you open either.
+Assets are searched alongside the notes and listed under **Assets**. Images you have [read with OCR](/materials-and-citations#reading-text-from-images-ocr) match on their file name and on the words read out of them; PDFs, URLs, documents and data files match on their name and on their text (the text of a PDF or Word file, the slides of a PowerPoint file, the text of [older Office files](/materials-and-citations#older-office-files), the words in [CSV and Excel tables](/materials-and-citations#searching-tables), the excerpt and description of a URL) through the same full-text index <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" />. Each row carries a thumbnail — or a type icon for non-images — and an excerpt around the match, so two similar screenshots, or two papers, are told apart before you open either.
 
 Selecting one opens the materials gallery on that asset's tab, with the asset in the side peek — rather than jumping to a note. <Badge type="tip" text="Added in v0.102.0 (2026-10-29)" /> While you are editing a note, it opens in the side peek next to the note instead — the same peek you get by clicking an `@` mention of the asset — and **Open in materials gallery**, the button at the right end of the row, or `⇧Enter` (`Shift+Enter`) takes you to the gallery. One asset can be used by several notes, or by none, and the peek lists the notes that use it.
 
@@ -468,22 +501,11 @@ Assets stay out of the empty-input view and out of `#label` / `@author` queries;
 
 ### Asking the AI
 
-The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel.
-
-### Verb buttons on notes with citations
-
-On a note that cites claims or insights, opening the Composer with an empty input shows a set of one-click questions about the cited set, under the heading **Ask the AI (this note + N citations)**. Unlike a typed question, these go straight to the open note's chat panel (the same one in the right-hand panel), because their prompts are built from that note's own cited claims and insights:
-
-| Group | Buttons |
-|---|---|
-| Examine the cited set | **Find contradictions** · **Point out gaps** · **Next validation** |
-| Broaden the direction | **Alternative approach** · **Counterexample** · **Analogies nearby** |
-
-An optional text field ("Add a note to steer the AI (optional)") lets you add one line of guidance; clicking a verb fires immediately. These are the questions that get sharper as your citation set grows — a single LLM prompt can't check *your* claims against each other, but this can.
+The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel. Once you have typed something, the chip sits just under the **Ask AI** row, right-aligned and without a label, with **External**, **Internal** and **This note** to choose from. Pick what the AI should draw on before you send.
 
 ## Skills: saved prompt templates
 
-A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can apply automatically. Open **Skill** in the bottom section of the left nav, under the tabs (it sits in the same place in every tab, and appears once an AI model is registered), to see them. Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
+A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can add to the AI's instructions. Open **Skill** in the bottom section of the left nav, under the tabs (it sits in the same place in every tab, and appears once an AI model is registered), to see them. Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
 
 Each skill's **Edit** dialog controls:
 
@@ -491,8 +513,46 @@ Each skill's **Edit** dialog controls:
 |---|---|
 | Description | Shown as a label in the list ("not sent to the AI — the AI reads the prompt body") |
 | **Language** | **All languages** / **Japanese** / **English** — "Applied only when the generation language matches." |
-| **Auto-apply on Ingest** | When on, the skill's prompt is automatically appended as instructions when Graphium generates knowledge from your notes — and in AI chat conversations |
+| **Where to use** | Check the places where the skill applies: **Chat**, **Knowledge**, **Procedure extraction**, **Recording summary**, **Handwriting reading**. The list and the banner on an open skill show the places you picked |
 
 Skills are ordinary documents: click one to edit its prompt body like any note.
 
-The built-in **Knowledge Schema** is the exception to auto-apply: Graphium always supplies its saved body as a separate instruction when an assistant helps with Knowledge, or when Topics, Answers, and Claims are generated. The first saved default follows the UI language at creation time and does not change when you later switch the UI. To replace it deliberately, open the Schema and use the confirmed **Switch to Japanese** or **Switch to English** action; the previous body stays recoverable in History. It defines structure, citations, revision, and upkeep rather than writing voice; it can be edited and reset like a system skill, but cannot be deleted. <Badge type="tip" text="Added in v0.81.1 (2026-09-18)" />
+![The New Skill dialog for a bakery skill: title, description, language, and Where to use with only Procedure extraction checked](/screenshots/skill-where-to-use.png)
+
+### Where a skill applies <Badge type="tip" text="Added in v0.224.0 (2026-12-21)" /> {#skill-where-to-use}
+
+In the places you check, the skill's text is **added to the end** of the instructions Graphium sends to the AI. It does not replace Graphium's own instructions.
+
+| Place | What the skill reaches |
+|---|---|
+| **Chat** | AI chat |
+| **Knowledge** | Rewriting and merging Topics, summaries of materials, rewriting Answers (Q&A), and extracting Claims (from notes, and from PDF, Word, URL and AI conversations) |
+| **Procedure extraction** | Making a procedure note from a URL, PDF or Word file, and the steps part of an experiment plan made from a chat answer |
+| **Recording summary** | The summary of a recording, and making it again. Not applied when hiding names and contacts is on for that recording, so a skill cannot undo the hiding |
+| **Handwriting reading** | Reading paper annotations, and transcribing a handwritten page |
+
+What does not change:
+
+- **The output format.** The JSON shape, the kinds of labels and the way citations are written stay as Graphium defines them. If a skill asks for another format, that part is ignored.
+- **Judging steps.** Skills do not reach duplicate checks, source checks, upkeep checks, sorting into Topics, translation, or cleaning up transcripts. Their defaults were set by measuring, so they are not open.
+- **When no skill applies**, the instructions are the same as before.
+
+A skill written for one field may meet a material from another. Graphium tells the AI to ignore a skill when the material is outside the field the skill describes. This is an instruction, not a guarantee.
+
+A procedure note or experiment plan made with skills keeps their titles (the stored field is `generatedBy.skills`). A shared copy of the note does not carry these titles. Claude and other tools that use Graphium through MCP get the same skills when they extract procedures or write Topics.
+
+For example, a baking team might write a skill for **Procedure extraction** and **Knowledge** like this:
+
+```
+Always keep the baking temperature and time as step conditions.
+Name the operations "mix", "proof", "shape", "bake" and "cool".
+Write flour as a material, and its protein content as an attribute.
+```
+
+Then a recipe PDF gives steps that carry the temperature and time, and a Topic about proofing uses the same terms.
+
+**Skills made before this setting existed.** They keep their old reach until you choose the places again: chat, plus extracting Claims from notes, adding to an existing page, and regenerating. This includes the two built-in voice skills. The list shows **Chat** and **Knowledge** for them. Newer places, such as writing Topics, do not reach them until you open the skill and save the places once. A skill you make now applies exactly where you check.
+
+I measured a skill for procedure extraction on materials papers. The result and the skill text I used are in [Skills in procedure extraction](/evaluations/skills-in-procedure-extraction).
+
+The built-in **Knowledge Schema** is not one of these: Graphium always supplies its saved body as a separate instruction when an assistant helps with Knowledge, or when Topics, Answers, and Claims are generated. The first saved default follows the UI language at creation time and does not change when you later switch the UI. To replace it deliberately, open the Schema and use the confirmed **Switch to Japanese** or **Switch to English** action; the previous body stays recoverable in History. It defines structure, citations, revision, and upkeep rather than writing voice; it can be edited and reset like a system skill, but cannot be deleted. <Badge type="tip" text="Added in v0.81.1 (2026-09-18)" />

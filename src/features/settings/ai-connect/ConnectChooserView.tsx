@@ -31,7 +31,8 @@ export type ConnectChooserViewProps = {
   /** GitHub Copilot のワンクリック接続（デスクトップのみ。無ければ行を出さない） */
   onConnectCopilot?: () => void;
   onPickCloud: (provider: FreeProvider) => void;
-  onPickLocal: (id: LocalProviderId) => void;
+  /** 無いときは「手元で動かす」の行を出さない（iPad） */
+  onPickLocal?: (id: LocalProviderId) => void;
   /** 登録済みの接続先（同じ接続先に別のモデルを足す）。空なら行を出さない */
   existingGroups?: { id: string; label: string }[];
   onPickExisting?: (id: string) => void;
@@ -194,10 +195,11 @@ export function ConnectChooserView({
         </div>,
       )}
 
-      {expandable(
+      {onPickLocal && expandable(
         "local",
-        t("settings.aiConnect.local.title"),
-        t("settings.aiConnect.local.summary"),
+        // iPad の中では AI は動かないので、同じネットワークのパソコンで動かしているものにつなぐ
+        t(__GRAPHIUM_IN_PROCESS_CORE__ ? "settings.aiConnect.lan.title" : "settings.aiConnect.local.title"),
+        t(__GRAPHIUM_IN_PROCESS_CORE__ ? "settings.aiConnect.lan.summary" : "settings.aiConnect.local.summary"),
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
             {LOCAL_PROVIDERS.map((p) => (

@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { getMeetingAiLLMModel, getMeetingAiModelName } from "../settings/store";
 import { badOutputMessage } from "./bad-output";
 import type { GenerationLanguage } from "../../lib/language";
+import type { AppliedSkill } from "../skill/skill-purpose";
 
 /** そのまま 1 行で見せる文言のエラー（「要約できませんでした」で包まない） */
 export class SummaryMessageError extends Error {}
@@ -91,6 +92,8 @@ type SummaryParams = {
   notes?: string;
   /** 名前などを伏せる（ブロックのチェック）。terms は設定の「必ず伏せる語」 */
   mask?: { terms: string };
+  /** 利用者のスキル（用途 summary、明示したものだけ）。0 件なら送らない */
+  skills?: AppliedSkill[];
 };
 
 function readTopics(v: unknown): SummaryTopic[] {
@@ -133,6 +136,7 @@ async function summarizeOnce(params: SummaryParams, utterances: SummaryUtterance
       utterances,
       ...(params.notes ? { notes: params.notes } : {}),
       ...(params.mask ? { mask: true, maskTerms: params.mask.terms } : {}),
+      ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
       ...modelField(),
     }),
   });
@@ -175,6 +179,7 @@ async function mergeOnce(params: SummaryParams, joined: SummaryResult, overviews
           ...(overviews.length > 1 ? { overviews } : {}),
         },
         ...(params.mask ? { mask: true, maskTerms: params.mask.terms } : {}),
+        ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
         ...modelField(),
       }),
     });

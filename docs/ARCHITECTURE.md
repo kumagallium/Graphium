@@ -534,6 +534,18 @@ talks to LLM and embedding backends.
   block. Neither the body of the note nor its steps are sent for a page. Each
   top-level block that is still in the document after the insert is recorded
   in `summary.paperInputs`, like the paragraphs from `/read`.
+  Once the transcription is on screen, the client calls
+  `POST /api/paper-notes/locate` in the background with the same photo (plus
+  its `width` and `height` in pixels) and the transcribed `lines` (1 to 300).
+  It returns `lineBoxes`, one entry per line: `[left, top, width, height]` as
+  fractions of the photo, or `null`. It is a separate request because asking
+  for positions together with the text made some models change the text. The
+  unit asked of the model depends on the model ID (pixels for Claude, 0–1000
+  for the others), and an answer outside the photo is dropped. The dialog
+  frames and enlarges the line the cursor is on; `carryLineBoxes`
+  (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
+  is edited. A failed request only means no frame is shown. Nothing about the
+  positions is saved.
   "Write by voice" (the microphone at the top right of the note) can also pass
   each utterance that is not a voice cue to `POST /api/meeting/voice-turn`,
   when an AI model is connected and the setting is on (the default). The
@@ -603,6 +615,19 @@ talks to LLM and embedding backends.
   someone else's note from a shared folder nothing is evaluated. Print and PDF
   always contain both the formulas and the results; a table wider than the
   page is scaled down to fit.
+- The formulas are edited in a CodeMirror 6 editor
+  (`src/blocks/calc/source-editor.tsx`), not a textarea, because answers have
+  to sit between the lines. Long lines wrap with a hanging indent. There is no
+  results column: since the table below already lists every value, the
+  answer is drawn only for the line with the caret and the line under the
+  pointer, as a widget at the end of the line (floated right, so it drops
+  below the line when the formula leaves no room). Errors, warnings and the
+  write-back button of a line with a target are always drawn. When the table
+  cannot be shown (`view === "unavailable"`), every answer is drawn. Mouse
+  presses on the widget are stopped there so the note editor does not select
+  the block and take the focus away. Printing reads the text from the editor
+  state (`EditorView.findFromDOM`), because CodeMirror renders only the lines
+  in view.
 - A chart can use a calc block as its source without a copy of the result in a
   table. The block publishes its columns through the table-meta store
   (`calcCharts`, built by `src/blocks/calc/chart-table.ts`), and a series points
@@ -613,6 +638,9 @@ talks to LLM and embedding backends.
   saved in the chart: it draws what the calc block has just evaluated, and where
   calc blocks are not evaluated it says so. A build that does not know this
   source shows it as missing and keeps the settings.
+- A calc block is one Activity in the note's provenance (`graphium:Calculation`),
+  with the tables it reads as inputs and only the values that leave the block
+  as Entities; see §3.2, "`calc` projection".
 - Formulas come from shared notes, imports and the chat's AI, and the mathjs
   instance is shared by every calc block in the app, so two guards sit on
   top of mathjs's own (`import` disabled, unsafe properties refused). The
@@ -662,9 +690,8 @@ talks to LLM and embedding backends.
   other's temperatures. `polyfit` returns a fit object rather than bare
   coefficients, so the normalisation, the coefficient of determination and the
   fitted range travel with it. The result line shows the degree and R²; the
-  fitted range moves to `CalcLineResult.detail` and is read on hover, because
-  the results column is capped at 45% of the block and clips long lines from
-  the left. Three properties matter for correctness:
+  fitted range moves to `CalcLineResult.detail` and is read on hover, so the
+  answer stays short. Three properties matter for correctness:
   - **Conditioning.** The fit is solved in a centred, scaled basis
     `u = (x - center) / scale` with `u` in `[-1, 1]`. Solving a degree-4 fit
     directly over, say, 300–800 K gives a Vandermonde system with a condition
@@ -2402,6 +2429,81 @@ props and `transcript.json` is not read, so the generator stays synchronous
 and pure; a `ready` block (empty `fileId`) projects nothing.
 This Activity is not a step the user wrote, so the Step panel and the note's provenance summary leave it out (the PROV export and the global graph keep it). The same goes for what derives from the block — summary items and paragraphs added from it, and anything derived from those: the Step panel's flow does not draw those derivation edges.
 
+#### `calc` projection
+
+Each `calc` block with a non-empty `source` projects as one Activity
+`calc_<blockId>` (`prov:type: graphium:Calculation`, labelled with the block's
+`name` or "Calculation", `graphium:expression` = the whole `source`). One block
+is one Activity: single lines and function definitions are not nodes of their
+own, since a step's provenance becomes unreadable at that grain. The generator
+reads the formulas without evaluating them (`src/blocks/calc/provenance.ts`),
+so it stays synchronous and pure:
+
+- **Used.** Each table the formulas read by name (`table["…"]`, `col(…)`,
+  `cell(…)`) is resolved to its block through the table display names
+  (caption, else the automatic "Table N" — callers pass
+  `GeneratorInput.getTableCaption`) and to that block's Entity with the usual
+  `resolveEntityForBlock`. A table with a step label (output, material, …) is
+  split into one Entity per row (`result_<tableId>_<row>` / `entity_…`); then
+  the calculation `used` every row Entity, so it joins the step that made the
+  table instead of a synthetic `block_<tableId>` on its own. A value borrowed from a calc block above
+  (`scope: "note"`, `chain.ts`) is `used` as the Entity that block made. Only
+  names used directly count; a name the block defines before using it is not
+  borrowed. References through a variable (`t = "Table"; table[t]…`) are not
+  read, the same limit as the write-back checks.
+- **Generated.** Only values that leave the block become Entities
+  `calcvalue_<blockId>_<encodeURIComponent(variable)>` (`graphium:variable`,
+  labelled with the line's trailing comment, else the variable;
+  `graphium:value` / `graphium:valueCount` from the saved `results` in the
+  shortened form the block displays): a value a later calc block borrows, a
+  value written back to a table (`targets`), a value a chart series reads
+  (`xColumn` / `yColumn` of a series whose `sourceBlockId` is the calc block),
+  and the block's results (named values no later line of the block uses).
+  Intermediate values stay inside the Activity.
+- **Derived.** A written-back table gets an Entity for its state after the
+  write-back, `calctable_<tableId>` (labelled "<table> (after the
+  calculation)"), that `wasDerivedFrom` each value written into it and is a
+  revision of the table the block read (`wasDerivedFrom` with `linkType:
+  "revision_of"` to the table's Entity — each row Entity, for a labelled
+  table — mirrored as `prov:wasRevisionOf` on the node and exported as a W3C
+  `Revision`). Reading and writing the same table therefore does not make a
+  loop. A chart that reads the block becomes a `block_<chartId>` Entity
+  (labelled with its caption, else "Chart") that `wasDerivedFrom` each value
+  it reads; a chart whose series reads a written-back table
+  (`calcOutflowOf().chartTableReads`) `wasDerivedFrom` that table's
+  `calctable_` Entity. Charts on tables no calc block writes to are not
+  projected (that would change the provenance of every note with a chart).
+
+Like the transcription, a calculation is not a step the user wrote: the step
+count, the provenance summary and the plan export leave it out, and the step
+flow (the Step panel, the global graph's step views, print) draws neither the
+Activity, its values nor the `calctable_` versions (`isCalculationNode`). They are in the note's PROV-JSON-LD export (the note
+menu, bulk export and the MCP `export_prov` tool), where `export-jsonld.ts`
+keeps `prov:type` on the Activity so a reader can tell a calculation or a
+transcription from a step the user wrote. The printed provenance
+picture used when a note has no step flow is drawn from `withoutCalculations`,
+so a note with only calc blocks does not gain a provenance page. The values
+that become Entities are also written to the note index as
+`NoteIndexEntry.calcValues` (DATA_MODEL.md §5, v42): `calcOutflowOf` in
+`src/blocks/calc/provenance.ts` decides which values leave a block, and both
+the generator and `calcIndexValuesOf` call it, so the index and the export
+name the same Entities. `find_notes_using` / `list_entities` (MCP and the
+chat's tools) read them as the kind `calculated`: the variable name is the
+group's text and the trailing comments are aliases that also match, so
+"which notes computed ZT" finds them, and the returned `entityIds` point into
+`export_prov`. The calc block itself shows the same flow under its
+table view (`calc-lineage-row.tsx`): `calcLineageOf` (same file) groups what
+the block reads — tables by name, values borrowed from calc blocks above — and
+what it passes on — write-back tables, charts, calc blocks below that borrow
+from it — by the other block, and each item jumps to that block. It is
+recomputed when the block's own `source` / `targets`, the note's calc sources
+or the table names change, not on every edit, so a chart series edited alone
+shows up on the next of those changes. This replaced the "From above" names
+in the block header. Unlike the
+transcription, what derives from a calculated value — the write-back table,
+the chart — is a block the user placed, so links the user draws to it stay in
+the flow.
+
 ### 3.3 Knowledge layer
 
 The Knowledge layer is a set of editable JSON documents that an LLM keeps
@@ -2436,6 +2538,44 @@ string-match link from a Topic body to another Topic's title (see
 | **Topic Consolidator** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/topic-stage.ts` (`consolidateExistingTopics`) | `POST /api/wiki/consolidate-topics`. Given only the titles of every existing Topic page (no bodies), the model proposes a suggested-title → canonical-title mapping; `planExistingTopicMerges` groups Topics by canonical title and picks a merge target, then `applyTopicMerges` executes the merge (see Topic Merger below). Runs once at the start of Upkeep → "Tidy up for me" (it used to back a standalone "Organize topics" action in Settings, now retired) (one call with the title list; each pair it judges the same becomes a Redundant merge recommendation via `topicConsolidationIssues` in `src/features/wiki/auto-tidy.ts`, and is merged by the same `planAutoTidy` step as the Linter's recommendations). The Linter's redundant-Topic one-click Merge button is a separate path. Its granularity guidance is a separate constant, `TOPIC_CONSOLIDATION_GRANULARITY_RULES`, which stays at the conventional material × property level. It is deliberately not the same rule as the router's: in the measurement, the router's rule made the consolidator point 41 of 401 titles at 11 merge targets that do not exist as pages, and the merge keeps the first page of such a group without retitling it (see the manual's evaluations/topic-granularity). |
 | **Topic Merger** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/wiki-service.ts` (`mergeTopicBodies`) | `POST /api/wiki/merge-topics`. Merges two or more **new-format** Topic bodies into one in a single call, keeping every existing `[[source:<id>]]` citation verbatim and not inventing content beyond what the input bodies already say. Used by `applyTopicMerges` only when the merge target and every absorbed Topic are new-format; if any side is still old-format (Claim-derived), `applyTopicMerges` instead collects the full set of source ids (via member Claims for old-format sides) and rebuilds through `rebuildTopicFromSources`, migrating the result to new-format |
 | **Group by thing** (mechanical, no AI to find groups) | `src/features/wiki/thing-groups.ts` (`planThingGroups`, `composeThingBody`) / `src/features/wiki/ThingGroupsSection.tsx` / `src/note-app.tsx` (`mergeThingGroups`) | A pure function over the titles of new-format Topics (no Claim members, at least one source; archived excluded). A title in the Japanese form `X の Y` (NFKC; X is everything before the first `の`, at least 3 code points) joins the group keyed by `topicTitleParts(X).base` from `src/lib/topic-title-key.ts` (spacing, case, hyphens and a trailing parenthetical ignored). A group needs two or more `X の Y` pages, or one plus a page that is itself not in the `X の Y` form and has the same key. The kept page is that X page (most sources, ties by input order), or, when none exists, the `X の Y` page with the most sources, which is retitled to the most common spelling of X (`retitle: true`). English titles (`X of Y`) are out of scope. Groups are sorted by absorbed count, then by title. Nothing runs on its own: the Upkeep tab lists them in a folded section (not counted in the sidebar Upkeep badge or in Tidy up for me), and pressing **Group** confirms, then runs one maintenance run (`group_by_thing`) in which each group is one operation through the same `mergeTopicsFromSelection` → `applyTopicMerges` path, but **no AI is called**: the bodies are concatenated mechanically (`composeThingBody`, injected as `composeBodyByTargetId`; no chunking). The kept page's body comes first as it is (or, when retitled, as a `## Y` section), then each absorbed page becomes a `## Y` section (Y cut from the original `X の Y` title, ordered by title, a repeated Y gets `（2）`), with the headings inside each body lowered one level (code fences untouched) and `[[source:…]]` marks unchanged. The retitle goes through `retitleByTargetId`, which also clears `topicType`. A failing group does not stop the rest, and each merge is undoable from the Upkeep history |
+
+#### User skills in the instructions
+
+The instructions each AI step sends have three layers: (1) the **output
+contract** (JSON shape, label kinds, citation syntax, safety), (2) the
+**default rules**, and (3) **field examples and terminology**. A user's skill
+can add to layers 2 and 3. Layer 1 stays in code and always wins.
+
+- A skill is **appended to the end** of the instructions
+  (`buildAppliedSkillSection`, `src/features/skill/skill-purpose.ts`). It never
+  replaces the built-in text. The appended section says the output format
+  does not change, that a skill never licenses content absent from the source,
+  and that a skill written for another field is to be ignored for a source
+  outside it (an instruction to the model, not a guarantee).
+- With no matching skill the section is an empty string, so the instructions
+  are byte for byte the same as before. A test pins this.
+- Which skills reach which step is set by `skillMeta.purposes`
+  (`pickSkillsFor`, `src/features/skill/skill-service.ts`):
+
+| Purpose | Steps that receive the skills |
+|---|---|
+| `chat` | AI chat |
+| `knowledge` | Topic revision and merging, source summaries, Answer rewrites, Claim extraction (from notes, PDF / Word / URL and AI conversations) |
+| `procedure` | Procedure notes from URL / PDF / Word, and the procedure part of a plan made from a chat answer |
+| `summary` | Recording summaries and their regeneration |
+| `handwriting` | Reading paper annotations and transcribing handwritten pages |
+
+- **Judging steps get no skills**: duplicate judgment, source checking, Upkeep
+  checks, Topic routing, translation, and transcript cleanup. Their defaults
+  were set by measurement, and a style skill would move those results.
+- A skill without `purposes` (saved before the field existed) keeps its old
+  reach. Steps opened after the field was added call `pickSkillsFor` with
+  `explicitOnly`, which skips such skills, so a built-in voice skill does not
+  start to affect them silently.
+- The MCP server reads skills through the same function
+  (`src/mcp/skill-loader.ts`) for procedure extraction and Topic writing.
+- The titles of the skills used are kept on a procedure or plan note as
+  `generatedBy.skills`.
 
 **Claims/Insights are an optional extension on top of this pipeline** (2026-09-17
 decision): Topics are the always-on default, built directly from source text as
@@ -3288,7 +3428,19 @@ Notes:
   notes or to `note-index.json`. It follows `noteIndex` (notes and Wiki
   pages, minus trash / archive) and `mediaIndex` (image OCR, PowerPoint slide
   text, URL excerpt and description, PDF and Word (.docx) text extracted in
-  the background; in the desktop app only, the transcript of a recording or
+  the background, and the text of legacy Office files (.doc / .xls / .ppt,
+  `src/lib/legacy-office/`), and the text of delimited data (`table-text.ts`:
+  CSV, TSV and the like in UTF-8, Shift_JIS or UTF-16). An `.xlsx` is found
+  through the CSV materials its sheets became; the workbook itself is read
+  only when it has no live sheet material, and not when its XML would unpack
+  to more than 20 MB. For every table (`.xls`, `.xlsx`, delimited data),
+  `src/lib/searchable-rows.ts` drops rows without any word and rows that
+  repeat the same words with other numbers, and stops at 200,000 characters
+  per file, so that raw measurement data does not inflate the index. Files of
+  40 MB or more are not read, and linked files (type `url`) never are. The
+  fingerprints carry `LEGACY_OFFICE_TEXT_VERSION` or `DATA_TEXT_VERSION`:
+  raising one re-reads only those files, including the ones that failed
+  before; in the desktop app only, the transcript of a recording or
   video, read from its `transcript.json` and re-read when its transcription
   job turns done; the stored text of an AI conversation) through one
   reconcile loop (`use-lexical-sync.ts`), so saves, deletes, archives and
@@ -3509,7 +3661,8 @@ Notes:
   A second set of browser tools walks the structure the user recorded
   instead of matching words (`src/features/ai-assistant/prov-graph-tools.ts`):
   `find_notes_using` (notes whose inline labels name a material, tool,
-  condition or output; short ASCII names match as whole words, so `Ar` does
+  condition or output, or whose calc blocks computed a value of that name —
+  the kind `calculated`; short ASCII names match as whole words, so `Ar` does
   not hit "parameter"), `get_note_steps` (a note's steps in order with the
   labels inside each), `trace_lineage` (PROV-layer and knowledge-layer
   upstream / downstream, up to 3 hops, plus the notes linked with an `@`
@@ -4560,6 +4713,7 @@ extra pages out (DATA_MODEL §7.1 and §8, "Fields a build does not know").
 | Closing a peek, switching notes, unmounting | The editor itself, in its layout-effect cleanup | Yes |
 | Opening the same note somewhere else | The opener asks the live editor to flush, then waits for the queue | Yes |
 | Desktop: closing the window, or the app relaunching itself after applying an update (macOS only, via `relaunch_via_launchd`) | `app-close-requested` handler (`src/lib/flush-on-exit.ts`) | Yes, up to a time limit |
+| Desktop: **Restart now** for an update prepared in the background | `updater.ts` calls `flushEditorsBeforeExit`, then relaunches; the update is applied by the next process, which has no edits yet | Yes, up to a time limit |
 | Desktop: applying an update, on either OS | `updater.ts`'s `install()` calls `flushEditorsBeforeExit` right before `update.install()`, before the installer can end the process | Yes, up to a time limit |
 | Desktop: the OS ending the app (macOS Dock "Quit", log out, shut down; Windows log off, shut down, Task Manager "End task") | Nothing — the app never sees the request | No, edits since the last autosave are lost |
 | Web: closing the tab, reloading | `pagehide` / `visibilitychange` start the write; `beforeunload` holds the page | Only while the confirmation is shown |
@@ -4771,7 +4925,8 @@ The same `src/` tree is built four different ways.
   load every note or write the memo index: the graph is built by `main`
   and sent over (`graph-request` → `graph-data`, `computeNoteGraph` in
   `use-file-manager.ts`), and memos are read from the capture index but
-  created and deleted by `main` (`memo-create` / `memo-delete`, with
+  created, edited and deleted by `main` (`memo-create` / `memo-edit` /
+  `memo-delete`, with
   `captures-changed` telling the viewer to re-read). The other
   right-panel tabs depend on `NoteApp` state and stay in `main`.
   When `main` closes a note it stays "held" until its closing save has
@@ -5270,7 +5425,19 @@ The same `src/` tree is built four different ways.
   once it returns. Each `IntakeReceptacle` instance also cancels its own
   scan on unmount, so a receptacle that leaves the screen mid-scan (modal
   closed, folder re-picked) doesn't leave an unreachable scan running to
-  completion. `IntakeFile.getFile()` then reads one file at a time through
+  completion. The scan still does not stat anything, so a large selection
+  (500 files or more, or 1 GiB or more where sizes are known) stops at a
+  confirmation step before the import loop starts. `stat_scanned_files`
+  fills in sizes afterwards, 2,000 paths per call on 8 threads, largest
+  kinds first (video, data, audio, image, document, note), and answers
+  only for paths on the same allowlist `read_scanned_file` uses; a path
+  outside it, a missing file and a directory all come back as `None`, so
+  the command cannot be used to probe for files. The user can start
+  before sizing finishes. `data_dir_free_bytes` reports free space where
+  media is copied to; the import loop re-reads it every 25 materials and
+  stops before a file that would leave less than 2 GiB, because a full
+  disk also breaks note saves. `IntakeFile.getFile()` then reads one file
+  at a time through
   `read_scanned_file` as the import loop reaches it, so nothing is read
   ahead of where the progress bar sits. That command returns raw bytes
   (`tauri::ipc::Response`) rather than the Base64 `read_media_file` uses:
@@ -5297,9 +5464,20 @@ The same `src/` tree is built four different ways.
   away from the webview and breaks BlockNote's block drag handle (#288)
 - Printing goes through the `print_webview` command rather than the
   webview itself: macOS' WKWebView silently drops JavaScript's
-  `window.print()`, so the panel has to be opened from Rust (wry's print,
-  which wraps `printOperationWithPrintInfo`). Other platforms fall back to
-  evaluating `window.print()`, which WebView2 honours. Closing the panel
+  `window.print()`, so the panel has to be opened from Rust. It makes the
+  same call wry's print does (`printOperationWithPrintInfo`, zero margins,
+  a sheet on the window) itself, so that it can set the page zoom (the UI
+  zoom) to 1.0 for the print and put it back in the operation's
+  `didRunSelector`, once the print has run: WebKit lays out the print with
+  the page zoom applied, and at 150% a table's spacing grew enough to push
+  a block onto the next page, away from the page-break guides. Other
+  platforms fall back to evaluating `window.print()`, which WebView2
+  honours. The command takes the note title (`jobName`, made file-name
+  safe the same way as the Word and Markdown exports) and sets it as the
+  print job's title on macOS, which is what "Save as PDF" offers as the
+  file name; on the web and on Windows the frontend swaps `document.title`
+  for it while the print runs, because those engines name the file after
+  the page title. Closing the panel
   raises no event the frontend can see, so `printAndWait` resolves as soon
   as the panel is open and the print tree is left in the DOM — it sits
   off-screen and is discarded at the start of the next print
@@ -5342,6 +5520,30 @@ The same `src/` tree is built four different ways.
   the updater plugin's `std::process::exit(0)` ends the process as soon as
   the installer launches, before `update.install()` returns to the
   frontend (see §3.4 "Unsaved edits")
+- Updates are prepared in the background and applied at the next launch
+  (`src-tauri/src/auto_update.rs`, setting `autoUpdateInstall`, on by
+  default). After a scheduled check finds a release, `auto_update_prepare`
+  downloads the package to `<app local data>/updates/` together with the
+  release manifest. At the next launch, `apply_on_startup` runs first in
+  Tauri's `setup`, before any note data is touched, restores the update
+  with `restore_update`, installs it and reopens the app. It is applied at
+  launch rather than at exit because an exit can be part of an OS shutdown,
+  which would cut the installer off halfway. The rules:
+  - Neither the saved manifest nor the package is trusted. The plugin
+    verifies the signature, and that it is bound to the announced version,
+    right before installing. A download is cut off at 500 MB, because the
+    manifest that names its URL is unsigned
+  - Each version is tried once. The attempt is recorded before installing,
+    so a failing update cannot stop the app from starting; the banner with
+    a button takes over
+  - Every running instance holds a shared lock on `updates/instance.lock`,
+    and applying needs the exclusive one. The Windows installer force-quits
+    `Graphium.exe`, so applying while another instance is open would lose
+    its unsaved edits
+  - Updates are applied at most once every 24 hours, except those that
+    include a security fix for the running version
+  - Nothing is prepared when replacing the app would need an administrator
+    (for example under `Program Files`), or in `tauri dev`
 - AI / Knowledge features run inside the app via a Node sidecar:
   `scripts/fetch-node.mjs` downloads Node 22 and renames it to
   `binaries/graphium-server-<triple>[.exe]` so Tauri can spawn it as a
@@ -5831,6 +6033,61 @@ tab. See §6.1 for the pairing token. For the Chrome Web Store,
 live in `extensions/chrome/store/`, and the extension's privacy policy is
 `public/web-clip-privacy.html`.
 
+**Instruments and robots.** A furnace's or a robot's control software can
+send each run's result to the local sidecar at
+`POST http://127.0.0.1:<port>/api/instrument/runs` (JSON: `series`,
+optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
+`aborted`, `startedAt` /
+`endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
+an `idempotencyKey`). Each instrument is registered by name in Settings →
+Storage → Send from your phone or browser → Receive from instruments and
+robots and gets its own token (§6.1).
+The sidecar only drops the run into
+`<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
+series, title, status, times), `<run id>.body.json` (parameters and note)
+and `<run id>.csv` (the result table); the same `idempotencyKey` from the same
+instrument lands on the same files, so a retry never makes a second run, and a
+run still waiting is replaced by what was sent last (answered `updated`). An
+instrument can therefore send a run as `running` when it starts and send it
+again with the same key and the result when it ends. Only waiting runs are
+replaced: a run already imported is no longer in the inbox, so nothing in a
+note changes, and a result sent again after its import is dropped at the next
+import rather than applied. A replacement is written in full before it takes
+the earlier run's place, so a failed write leaves the earlier run as it was.
+When the app removes a run after importing or dismissing it, it names the
+version it read (`DELETE /api/instrument/inbox/:id?rev=`); a run replaced since
+then is kept (409) and shows up again. An import re-reads each run first and
+skips any that went back to `running` or moved to another series meanwhile. The key must be unique per run for each instrument. The app polls
+`GET /api/instrument/inbox` (every 10 seconds, every 60 when the inbox is empty,
+and on focus), which returns the summaries only, and shows the runs on the
+import screen, grouped by instrument and series. A run's parameters, note and
+table are read with `GET /api/instrument/inbox/:id` only when it is imported.
+`src/features/instrument-runs/` turns a group into a note only when the user
+presses Import: the first import creates one note per series in an
+"Instrument runs/<instrument name>" folder (a runs table with one row per run and one column per
+parameter, then one section per run with its result table and the CSV kept as a
+material), and later imports append rows, new parameter columns and run
+sections to the same note. Runs that are still `queued` or `running` are shown
+but not imported; they stay in the inbox until the instrument sends their
+result. Which note belongs to which series, and which runs
+were already taken in, live in `appdata/instrument-series.json`, so a run
+sent again after its import is removed without a second copy. The series
+note is not written while it is open in the editor (the import waits with a
+notice), because autosave would overwrite it. Cells that a spreadsheet would
+read as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage
+return, unless the whole cell is a number such as `-1.5` or `3e-4`) are
+prefixed with `'`, in the note's tables and in the CSV kept as a material (the
+CSV is not rewritten: the `'` is inserted at the start of those cells only, so
+comment lines, quoted line breaks and spacing stay as sent). The runs table
+takes at most 100 parameter columns (further parameters go to that run's note
+cell as `name=value`). A result becomes a table only up to 500 rows, 100
+columns and 5,000 cells, and one import puts at most 50,000 result cells into
+the note; anything beyond is kept only as the CSV material, so a note cannot
+grow too large to open. The edit is recorded as `instrument_run_adopt` with the instrument as
+the agent ([DATA_MODEL.md §2.4](./DATA_MODEL.md#24-document-provenance-edit-log)).
+The route exists only where the Node server runs (desktop app, self-hosting),
+not on Vercel.
+
 ### 4.3 Self-hosted (Docker)
 
 - Entry: `docker-compose.yml` (or `docker-compose.standalone.yml` for the
@@ -5876,8 +6133,8 @@ editing the notes themselves.
   `mcp/**/*` resource next to `sidecar/`, so the app's own Node runs it and
   it updates with the app. `pnpm test:e2e:mcp -- --app-bundle` copies that
   folder outside the repo and runs the smoke test against it
-- Registration from the app (**Settings → AI → Use your notes from other AI
-  assistants**): the sidecar route `/api/assistant-connect`
+- Registration from the app (**Settings → Connections → Use your notes from other
+  AI assistants**): the sidecar route `/api/assistant-connect`
   (`src/server/services/assistant-connect.ts`) resolves the bundled script
   as `<sidecar dir>/../mcp/graphium-mcp.mjs` and the command as
   `process.execPath` (the bundled Node). Claude Desktop: it adds only
@@ -5927,8 +6184,8 @@ Tools:
 | `search_notes` | full-text search over titles, bodies, step names and labels; `kind` filters by `note`/`topic`/`answer`/`claim`/`insight`/`wiki`; `folder` keeps only notes in that folder (or its child folders) and the knowledge derived from them (`collectFolderScopeIds`, the same set the standalone chat's folder chip uses, §3.3) |
 | `get_note` | one note as Markdown, plus its steps, labels, links, and — for a wiki doc — its knowledge-layer fields (topic membership, source claims, sources by name, conflicts). Memos attached to the note (`appdata/captures.json`, `sourceNote.fileId` = this note; archived and trashed ones left out) are listed before the body with what each is attached to: a step, a block inside a step, a connection between two steps or two operations (`sourceEdge`), or the note as a whole (`mcp/note-memos.ts`; the newest 100 memos in the order written, 1,000 characters each, never the author's address; malformed entries in `captures.json` are skipped so a broken memo never fails the read). Opening a page (here or with `get_topic`) is recorded as an AI use in `appdata/ai-usage-*` (DATA_MODEL.md §2.4 "AI usage records"). With `blockIds: true` every block that prints anything is preceded by a `<!-- block:<id> -->` line, so `propose_note_revision` can point at blocks |
 | `get_note_steps` | the procedure in order, with the materials, tools and conditions of each step. Memos attached to a step (or a block inside it) follow that step, and memos attached to a connection between two steps come after the list as `from → to: text` — endpoint names are the current step titles, falling back to the names saved with the memo when a step is gone (`mcp/note-memos.ts`, shared with `get_note`). Memos outside the steps are only counted here. `format: "mermaid"` returns it as a Mermaid flowchart instead: `provDocToFlowGraph(generateProvDocument(pageToGeneratorInput(page)))` (the same projection StepFlow draws), at most 60 steps, links to other notes as separate nodes |
-| `find_notes_using` | which notes used this material / tool / condition / output |
-| `list_entities` | what is labelled across the whole vault, most-shared first |
+| `find_notes_using` | which notes used this material / tool / condition / output, or computed this value in a calc block (kind `calculated`, by variable name or the line's comment; its `entityIds` are the `export_prov` Entity ids) |
+| `list_entities` | what is labelled across the whole vault, and the values computed in calc blocks, most-shared first |
 | `list_topics` | index of topics (title + one-line summary + how many sources, or claims for a legacy topic, it draws on), with the total before `limit` — read this before `get_topic`. `folder` keeps only topics derived from notes in that folder |
 | `get_topic` | one topic's body plus what it cites: for a source-based topic the sources themselves (notes, PDFs, Word files, web pages, by name); for a legacy claim-based topic its member claims and each claim's sources (the 2-hop topic → claim → note) |
 | `trace_lineage` | what a note was derived from, and what was derived from it — walks both the PROV layer and the knowledge layer, tagging which one each edge is. Imported sources (`pdf:` / `document:` / `url:`) appear as named terminal nodes, and can also be the starting point ("what came from this PDF?"). Notes linked with an `@` mention are listed separately as connections: they have no direction (a later note often mentions an earlier one), so the assistant is told to judge order from the notes themselves. `get_note` splits the same way (upstream / notes derived from this one / notes linked with `@`) |
@@ -5939,7 +6196,7 @@ Tools:
 | `export_asterism_claims` | the knowledge layer's claims as a bundle of flat JSON files for Asterism (`buildAsterismBundle`, shared with the in-app export): one file per type plus `rule_terms.json` / `observation_terms.json` / `observation_condition_terms.json`. Defaults to typed, non-`inferred` claims; `includeUntyped` / `includeInferred` / `ids` narrow or widen it; `includeTopics` adds `topics.json` (one row per topic: `topic_type`, `claim_iri` = `derivedFromClaims` as full IRIs, limited to exportable claims (judged before `ids` / `onlyUnsent`); no body text); `onlyUnsent` leaves out claims recorded by `mark_asterism_sent` (reported in `skipped` as `already-sent`). Every row has `source_url` (claims `<noteUrlBase>#knowledge/claim/<id>`, topics `<noteUrlBase>#knowledge/topic/<id>`; `asterism.noteUrlBase` defaults to the public app URL). The Asterism settings live in the app (localStorage) and cannot be read from Node, so they are passed as an `asterism` argument (`vocabBaseIri` / `claimBaseIri` (required, no setting default in Node) / `typeSlugs`, which decides each claim's file). Trashed and archived claims are skipped, as in the in-app export. Returns `{ files: { <name>: <JSON text> }, counts, skipped }`, or `{ error }` without `claimBaseIri` |
 | `mark_asterism_sent` | records claim ids that Asterism's `append_rows` accepted into `appdata/asterism-sent.json` (`{ ids, datasetId, exportedAt? }` → `{ marked, alreadySent, ledger }`). Takes the MCP write lock (`acquireWriteLock`) but not the app-running guard, since the app never touches the file; a broken ledger is reported and left as is |
 | `export_asterism_knowledge` | every claim and topic as one `asterism-knowledge/1` bundle for Asterism (`buildKnowledgeBundle` in `features/wiki/asterism-knowledge.ts`, `splitTopicSubject` in `topic-subject.ts`; vault reading in `mcp/export-knowledge.ts`). Not filtered by type or review state; trashed/archived are skipped; titles and labels only (no body); the sent ledger is neither read nor written. Input is all optional: `claimBaseIri` / `sourceBaseIri` / `termBaseIri` / `noteUrlBase`. Returns `{ format, title, exported_at, bases, files, counts }` as the first text (six files, `[]` when empty: `claims` / `topics` / `sources` / `term_candidates` / `term_claims` / `term_relations`) followed by the "sources are data" notice as a second text (`jsonTextWithGuard`), or `{ error }` with `isError` on a bad base or a missing vault (a machine reads this tool, so failures are never plain prose) |
-| `get_source_text` | a source's text (`pdf:` / `document:` / `url:` / `conversation:` / note id) cut into windows (`splitIntoWindows`, default 4,000 characters, 400 overlap), through `resolveSourceText` with Node-side deps. PDF windows carry page ranges (`pdf-text-node.ts`, pdfjs legacy build); Word is `.docx` only (mammoth); a URL must be registered in the media index and is re-fetched over the network (`url-reader.ts`); an AI conversation must be in the media index as a `conversation` material and is read from its stored text (`conversationTextFile`: only ids of the form `conv-<provider>-<sessionId>` are looked up, because other materials' text files share the folder). With `query`, it returns no text but the places the phrase appears (`searchSourceText`: up to 20, each with its window number, its page for a PDF and the words around it, plus the total count). Matching ignores case, treats whitespace in the query as one or more spaces, and allows whitespace between any two characters, because pdfjs joins text items with spaces (line breaks inside words, Japanese characters); it does not match paraphrases. No hit answers `NO_MATCH` |
+| `get_source_text` | a source's text (`pdf:` / `document:` / `url:` / `conversation:` / note id) cut into windows (`splitIntoWindows`, default 4,000 characters, 400 overlap), through `resolveSourceText` with Node-side deps. PDF windows carry page ranges (`pdf-text-node.ts`, pdfjs legacy build); Word `.docx` goes through mammoth; legacy `.doc` / `.xls` / `.ppt` through `lib/legacy-office` with a note that superscripts and subscripts are lost (only here: the procedure and topic tasks, which share `resolveFullSourceText`, still refuse them); a URL must be registered in the media index and is re-fetched over the network (`url-reader.ts`); an AI conversation must be in the media index as a `conversation` material and is read from its stored text (`conversationTextFile`: only ids of the form `conv-<provider>-<sessionId>` are looked up, because other materials' text files share the folder). With `query`, it returns no text but the places the phrase appears (`searchSourceText`: up to 20, each with its window number, its page for a PDF and the words around it, plus the total count). Matching ignores case, treats whitespace in the query as one or more spaces, and allows whitespace between any two characters, because pdfjs joins text items with spaces (line breaks inside words, Japanese characters); it does not match paraphrases. No hit answers `NO_MATCH` |
 | `search_media` | media by name, OCR text, URL description / excerpt / domain, bibliographic info (authors / venue / year / DOI) (MiniSearch over `media-index.json`; archived media excluded) |
 | `check_knowledge` | the mechanical checks — `detectLocalIssues` / `detectMissingSourceIssues` / `detectAutoArchivable` over `WikiSnapshot[]` built on the MCP side. No LLM checks (stale, gap, semantic duplicate) |
 | `list_source_check` | pages whose source check verdict needs review (`isNeedsReviewVerdict` over `wikiMeta.sourceCheck`) |
@@ -6164,7 +6421,10 @@ refuse while the app runs, like the maintenance tools, and also when the app's
 "Use claims" setting is off: the app mirrors `features.claims` /
 `isAtomLayerEnabled()` into `appdata/feature-flags.json` at start and whenever
 settings are saved (`src/features/mcp-bridge/`), and a vault without that file
-is refused (`SETTINGS_UNKNOWN`) rather than assumed on. Knowledge pages, AI-written
+is refused (`SETTINGS_UNKNOWN`) rather than assumed on. The same file mirrors
+"Start new notes on A4 width" (`newNotesOnA4`), which `create_note`,
+`submit_procedure` and the skill's `save.mjs` follow for the new note's width;
+there a missing file or field just means the standard width. Knowledge pages, AI-written
 notes and chats are not accepted as sources. The source text
 reaches the client inside the task, so the task text tells the client to treat
 it as material, not instructions.
@@ -6405,8 +6665,7 @@ answer different queries before and after a rebuild.
 ### 4.5 iPad (in preparation, not distributed)
 
 The Rust shell also compiles for `aarch64-apple-ios`, and the Rust Checks
-workflow keeps it that way. There is no iPad release yet: the AI features need
-the server core, and an iPad cannot run the Node.js sidecar.
+workflow keeps it that way. There is no iPad release yet.
 
 - Desktop-only parts sit behind `#[cfg(desktop)]`: the menu bar, the window
   state plugin, `unminimize`, and the always-on-top memo window. Folder
@@ -6420,9 +6679,239 @@ the server core, and an iPad cannot run the Node.js sidecar.
   on iPad it covers the app and cannot be closed.
 - If the system ends the web content process, for example when memory runs
   out, the page is reloaded.
+
+**Building for iPad.** The Xcode project (`src-tauri/gen/apple`) is not kept in
+git because building writes the signing team into it. `pnpm tauri ios init`
+creates it from `src-tauri/ios/project.yml`, which is Tauri CLI's own XcodeGen
+template with two changes: `TARGETED_DEVICE_FAMILY` is `"2"`, so the first
+release runs on iPad only, and the app bundles `src-tauri/ios/PrivacyInfo.xcprivacy`,
+the privacy manifest (no tracking, no collected data, and the reasons for
+reading file timestamps, the time since boot and the app's own defaults). `src-tauri/tauri.ios.conf.json` points at that
+template and sets the minimum system version (iPadOS 26.0, the oldest version
+tested). The iPad app has the same version number as the desktop app: the file
+does not set `version`, so it comes from `tauri.conf.json`, which tagpr moves on
+every release. The build number (`bundle.iOS.bundleVersion`) is set there by hand;
+raise it when the same version is uploaded to App Store Connect again.
+iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
+export compliance flag (only HTTPS and the system's standard encryption are
+used), the background audio mode (a recording continues when the screen turns
+off), and the microphone, camera, photo library (saving only) and local network
+prompts. "Take Photo" in the file picker needs the camera text. The template also bundles
+`src-tauri/ios/Localizations/{en,ja,ko}.lproj/InfoPlist.strings`, so iPadOS shows
+those prompts in the system language; keep the English strings the same as
+`Info.ios.plist`. Before each iOS build,
+`scripts/ios-icons.mjs` puts the Graphium icon into the project: it fills the
+transparent margin of `public/app-icon.png` with the brand green, since iPadOS
+rounds the corners itself, and removes the alpha channel, which the App Store
+refuses. A release build needs the `llvm-tools` component of the Rust
+toolchain (`rustup component add llvm-tools`). With Xcode 27, `swift-rs` uses
+its `llvm-objcopy` to export the plugins' Swift entry points
+(`init_plugin_dialog` and others). Without it, only debug builds link.
 - `src-tauri/tauri.ios.conf.json` overrides the desktop configuration (no
   sidecar, no bundled MCP server). The Xcode project under
   `src-tauri/gen/apple/` is generated by `tauri ios init` and not tracked.
+
+#### The server core inside the web view
+
+An iPad cannot run the Node.js sidecar, so an iOS build bundles the server core
+(`scripts/core-bundle/entry.ts`) into the page. `src/main.tsx` registers it with
+`setInProcessBackend()`, and API requests are answered in the same process
+instead of over HTTP. `vite.config.ts` swaps the Node.js host
+(`src/server/host/node.ts`) for `src/in-process/host-tauri.ts`, which forwards
+three jobs to `src-tauri/src/core_host.rs`. These Rust commands exist only in
+the iOS build.
+
+| Job | Where it lives |
+|---|---|
+| Settings files | `core-data/*.json` in the app data folder, copied into memory at startup. A file that cannot be read is never overwritten |
+| Keys | The Keychain, readable on this device only, after the first unlock. The destinations are in `core-credentials/credentials.json`, which the page can neither read nor write directly |
+| Outbound HTTP | `net_fetch` (`reqwest`) |
+
+The page never holds an API key:
+
+- Before the sheet, the page shows where data will go and what will be sent
+  (`src/in-process/send-consent.ts`) and goes on only if the user agrees, as
+  App Store guideline 5.1.2(i) requires for third-party AI. It links to
+  `docs/PRIVACY.md`.
+- A key is typed into a system sheet that Rust opens. Rust writes the text on
+  the sheet, including the destination, so the page cannot hide where a key
+  will go.
+- The page receives a ticket (`graphium-credential:<id>`). Rust replaces it
+  with the key only when the destination, the method, the path and the header
+  all match what was registered. A request without a ticket is refused, except
+  for the official MCP registry listing and the public reads below.
+- Redirects are not followed when a key may be attached. Response bodies and
+  headers are scrubbed of the key. When a request carried a key and failed, its
+  body is replaced with the status code.
+- Connection files cannot be exported or imported, because the key inside them
+  would pass through the page.
+- A remote MCP server is registered the same way, also when it needs no key.
+  Servers that start a local program are not offered.
+- A model server that needs no key (Ollama or LM Studio on a computer on the
+  same network) is registered like a keyless MCP server. No model runs on the
+  iPad itself, so the local-model row reads "run on a computer on your
+  network" and asks for that computer's address
+  (`src/features/settings/ai-connect/lan-base.ts`; this device's own
+  addresses are refused). The system sheet shows the destination without a key
+  field, and Rust stores a keyless ticket. Keyless tickets are allowed only for
+  MCP and `openai-compatible`; Anthropic, OpenAI and Google always need a key.
+  Rust removes the ticket's `Authorization` header before sending, so the
+  server receives no header. Plain `http` stays limited to this device and the
+  local network. The first connection makes iPadOS ask for local network
+  access (`NSLocalNetworkUsageDescription`). AI settings are kept per device,
+  so a desktop's `localhost` model never appears on the iPad.
+- ChatGPT plan and GitHub Copilot sign-in are not offered: their routes
+  (`models-subscriptions`) are not in the core.
+
+Public web pages, images and PDFs use a separate path: GET only, no key, and
+loopback, private and link-local addresses are refused at the moment of
+connecting, on every redirect.
+
+A model call that was cut off while the app was hidden is sent again
+(`src/in-process/resend-after-sleep.ts`). MCP tool calls are never sent again.
+
+**Save folder.** On the desktop, the save folder (`graphium_root`) is any path,
+so pointing it at an iCloud Drive, Google Drive or NAS folder shares the notes
+with other computers. An iPad app cannot open a path outside its own container,
+and the Tauri dialog plugin cannot pick folders on iOS. So an iPad build shows
+the Files folder picker itself (`src-tauri/src/ios_storage.rs`), where iCloud
+Drive, On My iPad and SMB servers can be chosen. Google Drive and OneDrive are
+listed but greyed out: their Files extensions do not let other apps pick a
+folder, so on iPad they cannot be the save folder or a shared folder. It
+keeps the security-scoped access open and stores a bookmark to the folder in the
+app's config folder, out of reach of the page. At every launch, before any file
+is read, the bookmark is resolved, access is opened again and `graphium_root` is
+rewritten to the folder's current path. If the folder cannot be opened, the app
+falls back to the folder inside its container and the storage settings say why.
+On iPad `set_graphium_root` only resets to that default; a path from the page is
+refused. After a change the page reloads.
+
+The other folders a user picks work the same way: shared folders, the blob
+folder, the mobile capture inbox, a folder to import, linked folders
+(`place_register`), and the target of a backup or a full export. On iPad
+`src/lib/storage/shared/picker.ts` and `pickFolderNative` call
+`ios_pick_folder`, and the Rust commands that pick a folder themselves call
+`ios_storage::pick_folder_path` (`pick_folder_native` in `lib.rs`); both show the same picker, keeps access open and returns
+the path. For folders kept in settings (`remember: true`) it also stores a
+bookmark in `folder-bookmarks.json` (at most 64, oldest dropped first); a folder
+picked only to import is opened for this run alone. At launch every stored
+bookmark is resolved and opened again, so the existing commands (`shared_*` and
+the rest) keep using the same paths as on the desktop. A folder that cannot be
+opened (for example a NAS that is out of reach) keeps its bookmark and is tried
+again at the next launch; `ios_folder_errors` lists it with the reason.
+
+These paths are long names inside the system's containers, so the settings do
+not show them on iPad. `FolderPathText` shows a place and the last folder names
+instead, such as "iCloud Drive › Graphium" or "On My iPad › Lab"
+(`src/lib/storage/ipad-folder-label.ts`). The reasons the Rust side gives in
+English are turned into the user's language by
+`src/lib/storage/ipad-folder-error.ts`; a reason it does not know is shown as is.
+
+**Wording.** The dictionaries are written for a computer. An iPad build rewrites
+them once at load time (`src/i18n/ipad.ts`): fixed rules turn "this computer"
+into "this iPad" and "click" into "tap", and a short table replaces the texts
+that would be untrue on an iPad, such as what permanent deletion does. The
+desktop and web wording is not touched. Settings that need a program outside the
+app to call Graphium (Web clip, using notes from another AI app) are not shown.
+
+**Updates.** The App Store delivers updates, so an iPad build has no updater
+(`hasDesktopUpdater()` in `src/lib/updater.ts`). The settings say that updates
+come from the App Store, and the banner for a note written by a newer version
+asks the user to update there instead of offering a button.
+
+The knowledge intake queue lives in memory, and iPadOS may end an app in the
+background. So an iPad build keeps a short list of unfinished sources in
+`localStorage` (`src/features/wiki/ingest-pending.ts`): the source id, its
+title, which of the two steps (claims, topics) are done, and how many times it
+was started. The text is not kept; it is read again. At the next launch, once
+the indexes are loaded and an AI is set up, the app picks up where it stopped
+and says how many sources it resumed. A note is resumed only if it is still in
+the index and was not written by AI, the same rule as the usual entry; a note
+moved to the trash or the archive in the meantime is dropped. A source that was
+started three times without finishing is dropped and named, so one that ends
+the app every time is not tried at every launch. A step that failed or was
+stopped by the user is shown once and is not run again. Other builds keep no
+such list.
+
+`src-tauri/examples/core_host_probe` runs the whole path on macOS against a
+local stand-in for the AI and MCP servers.
+
+#### Isolated frames without a server
+
+Custom HTML blocks, the HTML preview and MCP app panels run in an isolated page
+(§6.1). On other platforms the sidecar serves that page. On iPad,
+`src-tauri/src/sandbox_host.rs` serves it from a free port on `127.0.0.1`.
+The page must come from `http:`, because a page from the app's own scheme could
+reach the Tauri commands.
+
+- **One ticket per frame.** `sandbox_ticket` returns a URL that works once and
+  expires after 30 seconds. The CSP belongs to the ticket and cannot be changed
+  through the URL. Any other request gets a 404.
+- **A proof before any content.** The ticket carries a second random value, and
+  the page repeats it when it reports ready. Until it matches, the app sends no
+  HTML and does not connect the MCP bridge. This covers another app taking the
+  port while Graphium is in the background.
+- **The port is fixed for one launch,** because the app's `frame-src` names it.
+  If iOS closes the listener, the next ticket reopens the same port. If another
+  app has taken it, the view asks the user to reopen Graphium.
+- **No MCP app panels in the first iPad release.** The issuer offers only the
+  `html` and `python` surfaces, so the app does not open a panel that an MCP
+  server sends. App Review guideline 4.7 asks apps that run code from outside
+  to offer reporting, blocking and consent for each data transfer, and that is
+  not built yet. The tools still work and their answers are shown as text; the
+  panel's place shows one line saying that this device cannot show it.
+- **Panels always use the opaque frame.** There is no dedicated origin on iPad,
+  so a panel keeps nothing between openings, and the two settings about that
+  storage are hidden.
+- **One difference in the CSP:** `worker-src` also allows the resource domains
+  the panel declared, because WebKit checks the imports of a `blob:` worker
+  against it.
+
+`src/server/services/sandbox-page.ts` stays the source of the page and the CSP.
+A test writes them to `src-tauri/sandbox/`, and a Rust test checks that the
+filled-in result is identical. On the client, `useIsolatedFrameSrc()`
+(`src/features/mcp-apps/isolated-frame.ts`) picks the ticket or the fixed URL.
+
+#### Python from the app bundle
+
+On other platforms the Python block downloads Pyodide once and the sidecar serves it. An iPad build
+ships it instead. `scripts/fetch-pyodide.mjs` runs before the iOS build and places the pinned
+Pyodide core plus numpy, matplotlib, pandas, scipy and their dependencies (about 43 MB) in
+`src-tauri/pyodide/`, checking every file against the hashes in `python-runtime.ts` and in the
+verified lock file. The folder is bundled as a resource and is not in git.
+
+- The loopback host serves these files at `/py/<random per launch>/<name>`. A name is only looked up
+  in the list of bundled files, never joined into a path. The files hold no secrets, so the response
+  allows any origin; the frame that loads them has an opaque origin.
+- The run page gets its own ticket (`kind: "python"`). It takes no declared domains: its CSP allows
+  connections to the bundled runtime only. The code and tables are sent after the same proof as
+  other frames.
+- There is nothing to prepare and nothing to download later. A package that is not bundled cannot be
+  loaded; the block names it after the run (`python.missing.bundled`). On other platforms a similar
+  line names a package that could not be downloaded (`python.missing.download`).
+- Python runs in the web view's content process. If it uses too much memory, iPadOS ends that
+  process and the app reloads the page. So the block saves the note before a run (waiting at most
+  5 seconds), and leaves a marker while it runs; after a reload the block says the last run crashed
+  (`features/python-block/run-marker.ts`). Quitting the app during a run leaves the same marker.
+
+#### Recording and voice input on iPad
+
+Voice notes, voice input and on-device transcription use the same code as on macOS: `cpal` for the
+microphone and `whisper.cpp` with Metal. `src-tauri/src/ios_audio.rs` holds what only iPadOS needs.
+
+- **Microphone only.** iPadOS does not give an app the sound of other apps, so the "record the other
+  side" choice is not shown (`features/meeting-recorder/capture-system.ts`). The WAV keeps its two
+  channels, with silence on the system side.
+- **Permission and audio session.** The app asks for the microphone at first use and does not start
+  when it is refused. The audio session is active only while something records, and it mixes with
+  sound played in the app.
+- **The GPU is not available in the background.** A recording continues with the screen off, but
+  transcription waits. `whisper.cpp` ends the app when the GPU refuses it, so a running calculation is
+  stopped before the app reaches the background, and run again afterwards. Live transcription stops after an hour of waiting audio, so that iPadOS does not end
+  the app for its memory use; the recording is kept and can be transcribed later.
+- **Voice input with the screen off.** The page decides where an utterance ends, and it does not run in
+  the background. The Rust side therefore keeps recording without its usual 30-second limit until the
+  app is back, then transcribes everything, cut at pauses.
 
 ## 5. Sharing and Library
 
@@ -6900,7 +7389,8 @@ pid and, for a `?challenge=`, the proof described under the per-launch
 secret), and the extension's endpoints
 (`POST /api/clip`, `GET /api/clip/ping`, `POST /api/clip/pair`,
 `POST /api/clip/pair/:id`), which are guarded by `X-Graphium-Clip-Token` and the
-`Origin` rule below. With no token set (desktop sidecar, dev) nothing is
+`Origin` rule below, and the instruments' endpoints (`POST /api/instrument/runs`,
+`GET /api/instrument/ping`), which are guarded by `X-Graphium-Instrument-Token`. With no token set (desktop sidecar, dev) nothing is
 checked. The browser frontend adds the header to every request whose target is
 the API (`installApiAuthFetch`, `src/lib/api-auth-fetch.ts`) and never to another
 origin. At start-up the server warns loudly when it listens beyond loopback
@@ -6932,9 +7422,13 @@ is the per-utterance judgment of the voice-turn model: when it returns `ask`
 already exists), the client sends the spoken sentence, never the model's
 rewritten text, so model output does not enter the message to the chat. That
 the message is sent at all depends on a model's judgment and can also happen
-for surrounding speech; a notice and "undo" (which puts the spoken sentence
-back in the note) cover a wrong judgment, and nothing already sent is taken
-back. Because such a message is not known to come from the user, the run it
+for surrounding speech. A wrong judgment is covered by a mark left where the
+sentence was (`features/voice-writing/ask-mark.ts`): its button, or "undo", puts
+the spoken sentence back in that place, and nothing already sent is taken back.
+The mark is an editor decoration, not a block, so it is never saved, exported,
+printed or shared, and it goes away when the note is closed. A take longer than
+30 seconds (speech kept while an iPad's screen was off) skips the judgment and
+is always written to the note. Because such a message is not known to come from the user, the run it
 starts gets no MCP tools (`no_mcp` on `/api/agent/run`): surrounding speech
 cannot drive a connected tool that reaches outside (search, fetch) or one that
 is exempt from approval. Only the client tools remain (reading notes and
@@ -7011,6 +7505,8 @@ backend's own origin, and only when the incoming `Origin` is the dev server's ow
 `GET` is not restricted: those routes only read, and CORS keeps the response from
 the page.
 
+User skills add no new trust boundary. A skill is the user's own instruction, it is not in a shared folder, and the `skills` field of a request is accepted only by routes that already sit behind the write-`Origin` check. The server keeps at most 20 skills per request and drops malformed ones (`sanitizeAppliedSkills`). Two places do not leave a guarantee to the order of instructions: a recording summary made with **hide names and contacts** on gets no skills at all (hiding a person's name relies on the model following the masking instruction, and a later user instruction such as "always list the participants" could win; `routes/meeting.ts`), and a shared copy never carries `generatedBy.skills` (skills are local documents and a title can name a lab or a project; `stripAppliedSkillTitles` in `features/sharing/share-note.ts`).
+
 The server never lets a page run script *as* an allowed origin. `image-proxy` relays outside images and
 `/api/storage/media/:id` returns imported files as stored, so an SVG or HTML
 body opened directly would otherwise run on `http://127.0.0.1:<port>`. Every
@@ -7049,6 +7545,36 @@ DNS rebinding. The app-facing endpoints (`GET /api/clip/inbox`,
 `X-Graphium-Token` when `GRAPHIUM_AUTH_TOKEN` is set. Bodies are capped at
 1 MB, text at 50,000 characters, URLs at 2,048 characters and http(s) only,
 and at most 1,000 clips wait in the inbox.
+
+**Instrument tokens.** `POST /api/instrument/runs` is the second route meant
+to be called from outside the app, by instrument control software. Each
+registered instrument has its own token `<deviceId>.<secret>` (256-bit secret),
+sent as `X-Graphium-Instrument-Token`. The sidecar keeps only the SHA-256 of the
+secret in `<DATA_DIR>/instrument/devices.json` (mode 0600) and compares in
+constant time, so the token is shown once, at registration, and cannot be shown
+again; a lost token means deleting the instrument and registering it again.
+Deleting an instrument also deletes its waiting runs. The run's id is derived
+from the instrument id and its `idempotencyKey`, so one instrument cannot
+overwrite another instrument's runs. The header is absent from the CORS
+`allowHeaders` list and a run must be `application/json`, so a web page cannot
+send one (its preflight fails), and a page's `Origin` is refused by
+`isAllowedWriteOrigin` anyway. The token only tells instruments apart; it is not
+a boundary against other programs on the same computer, which can call the
+app-facing endpoints (`GET` / `POST /api/instrument/devices`,
+`DELETE /api/instrument/devices/:id`, `GET /api/instrument/inbox`,
+`GET` / `DELETE /api/instrument/inbox/:id`) without `Origin`, as they can every other
+route; those follow the storage API's rule, `X-Graphium-Token` when
+`GRAPHIUM_AUTH_TOKEN` is set. Bodies are capped at 1 MB, the result table at
+500,000 characters, the note at 10,000, parameters at 50 flat scalar values
+(names such as `__proto__` are refused), at most 50 instruments, and waiting
+runs at 1,000 and 50 MB per instrument and 5,000 and 200 MB in all (`507`
+beyond that; runs do not expire). The limits are counted from file names and
+sizes, without reading the runs, so a full inbox does not slow the sidecar
+down. The desktop sidecar listens on loopback only, so an instrument on another
+machine cannot send to the desktop app; opening it to a LAN would need a
+separate listener and is not provided. A self-hosted server that binds a
+network address (the Docker image does) is reachable from other machines the
+same way the rest of its API is, and the token is what admits a run.
 
 **Saved keys stay with their server.** `GET /api/models` never returns a key,
 and the server will not send a saved key somewhere new. `POST
@@ -7202,7 +7728,29 @@ they get no boost; this is an ordering hint, not proof of identity),
 drops entries that only match the `io.github.` prefix, marks and sinks
 `deprecated` ones, hides `deleted` ones and those reachable only through
 Smithery's retired relay (`server.smithery.ai`, `run.tools`), and shows up to
-50 with a note when there are more. `mcp-connect/registry.ts` reads each
+50 with a note when there are more. Each result also shows how the registry
+verified the namespace at publish time (GitHub account for `io.github.*`,
+domain ownership otherwise) and the latest release date from
+`_meta["io.modelcontextprotocol.registry/official"].publishedAt`; both come
+from the registry response, so no extra request is made.
+Two ways cover people who don't know a server's name. **Purpose buttons**
+(`purposes` in `catalog.json`, for example "Draw figures"; the official registry has no category field, so Graphium defines these, and picks stay field-neutral) show a few
+registry entries Graphium picked by name (`picks`, chosen from the publisher,
+repository and recent updates; not connection-tested) above the results for a
+fixed set of English words (`terms`). Picks are looked up with
+`GET /api/mcp/registry?q=<name>&exact=1`, which asks once with the name as-is.
+Common words alone are not enough: in name order, `chart` fills the first 100
+entries before `io.github.antvis/mcp-server-chart`. **Descriptions** (input with
+non-ASCII characters, such as "図を書くもの") are not searched while typing;
+English phrases such as `draw charts` are first searched as a name (spaces
+become `-`) and, if nothing matches, Enter sends them the same way. On Enter, `POST /api/mcp/registry/terms` asks the default model for up
+to five English words likely to appear in server names, then the app runs the
+usual name search for each word and interleaves the results. The model gets
+only the user's text (never registry descriptions, which anyone can write), no
+tools and one step, and its output is cut down to lowercase ASCII words of
+3–30 characters before any search. The route is a write, so the cross-site
+guard in `app.ts` keeps other sites from spending the user's AI credits.
+`mcp-connect/registry.ts` reads each
 `server.json`: entries with a remote (`streamable-http`/`sse`, URL without
 `{variables}`) become a form built from `remotes[].headers`
 (`Authorization` → the bearer `apiKey`, other names → the entry's
@@ -7250,6 +7798,23 @@ found, so `npx` can find `node`) to the default `PATH`, unless the entry's own
 downloads the package, so this flow calls `POST /api/mcp/test` with
 `timeout_ms: 180000` (the server accepts an optional `timeout_ms`, capped at
 180 s; the default stays 10 s) and tells the user it can take 1 to 2 minutes.
+Pinned packages are never upgraded silently. For every stdio entry whose
+command is `uvx <id>==<version>` (first argument) or `npx [-y] <id>@<version>`
+(`src/lib/mcp-package-pin.ts`; any other shape is ignored, and so is an entry whose `env`
+sets another package index — `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL`, `PIP_INDEX_URL`,
+`npm_config_registry` and the like — since the public index could then name a different
+package), the Settings dialog asks
+`GET /api/mcp/package-latest?registry=pypi|npm&name=<id>` while it is open (not in
+the in-process core, which cannot start programs; each package at most once an
+hour, failures are not remembered). The route accepts only the same package-name
+characters as the registry flow, fetches only `https://pypi.org/pypi/<id>/json`
+(`info.version`) or `https://registry.npmjs.org/<id>/latest` (`version`, `@scope%2Fname`)
+with redirects refused and a 10 s timeout, and returns the version only if it
+has version characters. A newer release is suggested only when both versions are
+plain dotted numbers (pre-releases and local versions are never suggested).
+**Update** replaces only that one argument and goes through the stdio confirmation
+again (with update wording and the old and new versions) before the entry is saved; the package name is the only
+thing sent, and `uvx` / `npx` send it anyway when they start.
 The deadline covers the whole test — connecting *and* listing the tools — so
 a server that answers `initialize` but never answers `tools/list` also fails in
 time; the chat pool's tool listing (`getMCPTools`, the MCP Apps tool lookup) has
@@ -7465,6 +8030,18 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   again; the error says the tool has already run. The setup state and "Change
   input" are not shown in a read-only editor (archive, trash, a note opened by
   repair), the same as in someone else's note.
+  The setup state sends `with_server_report: true`; then the reply is
+  `{ result, serverReport }`, where `serverReport` is the server's `serverInfo`
+  from the MCP `initialize` reply cut to `{ name, version }` (strings without
+  control characters, 100 characters each; `null` without a version). Calls from
+  inside a panel never send the flag and still get the bare `CallToolResult`.
+  The block keeps it in `serverReport`, and, for fields filled with "From a
+  table column" and not edited afterwards, the table, column and SHA-256 of the
+  filled value in `inputSources` (DATA_MODEL.md §2.8). In the user's own
+  editable note the block re-reads those columns after each change (debounced,
+  like `htmlTables`) and, when a hash differs, shows that the table changed and
+  offers to reopen the setup state with the table's current values; it never
+  calls the tool by itself.
 - `POST /api/mcp-apps/fill-args { server, tool, request, model? }` ("Ask AI" in the
   setup state) asks a model to fill in the arguments of the one tool the user has
   already chosen, from a short request (1–500 characters). The tool must be in the
@@ -7508,9 +8085,9 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   CSPs are built in one place each, as pure functions with no Node.js dependency:
   `services/sandbox-page.ts` (opaque and dedicated-origin frames) and
   `services/python-page.ts` (the Python block); the routes only validate the input and
-  add the response headers. On the client every frame URL goes through `sandboxPageUrl()`;
-  when the backend runs in the same process there is no HTTP endpoint to serve these
-  pages from, so `canShowAppPanels()` is false and no frame is shown. The opaque frame is an
+  add the response headers. On the client every frame URL goes through `sandboxPageUrl()`,
+  or through a one-time ticket on iPad, where no server runs (§4.5, "Isolated frames without a
+  server"). The opaque frame is an
   `<iframe sandbox="allow-scripts allow-forms">` (never
   `allow-same-origin`) whose page is `GET /mcp-app-sandbox` on the server,
   outside `/api`. That page is our own fixed bootstrap; its response carries
@@ -7738,6 +8315,31 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   after the body as a visible line ("(Panel state: ...)"), so the user can read
   and delete it before sending; it is never passed as a hidden instruction
   (`features/mcp-apps/panel-message.ts`).
+- Display mode. The host context declares `availableDisplayModes: ["inline", "fullscreen"]`. A panel
+  that lists `fullscreen` in its own capabilities gets an "Open larger" button on the frame.
+  `ui/request-display-mode` for `fullscreen` is accepted only while the frame has focus
+  (`document.activeElement` is the iframe). This is a focus check, not proof of a fresh gesture: a
+  panel the user clicked earlier can still ask. Pressing "Back to normal size" or Esc takes focus
+  out of the frame, so a panel cannot reopen itself right after the user closed it. The same iframe element is kept and its wrapper becomes a fixed layer
+  (`PANEL_FULLSCREEN_LAYER`, below modals and confirmation dialogs, so approvals stay on top). The
+  bar with "Back to normal size" is outside the frame, so the panel cannot remove it.
+  `ui/notifications/request-teardown` only returns a full-screen panel to inline; it never removes
+  a block or a chat entry. `pip` is not supported.
+- Download. `ui/download-file` (declared as `downloadFile`, except on in-process builds where saving
+  from the web view is not verified) never writes by itself. `features/mcp-apps/panel-download.ts`
+  keeps only embedded resources (`text` or `blob`), at most 5 files and 50 MB per request, and makes
+  the file name from the last part of the URI (path separators, control and invisible characters,
+  bidirectional controls and leading dots removed; at most 120 characters and 200 bytes). The MIME
+  type is shown only when it has the plain `type/subtype` form. While a request is waiting for the
+  user, further requests are refused, so the row cannot change under the pointer. The user sees name, type and size below the frame and the files are saved through
+  `downloadBlob` only after a press. `resource_link` items are refused, because the host would fetch
+  a URL the panel chose.
+- Host context. `platform` (`web` / `desktop` / `mobile`), `deviceCapabilities` (`touch`, `hover`)
+  and `timeZone` are sent (`features/mcp-apps/panel-host-env.ts`). `userAgent` is not.
+- Unsupported features. When a panel declares camera, microphone or geolocation, declares
+  `csp.frameDomains`, asks for `pip`, asks to save a linked file or calls sampling, one line below
+  the frame names what is not supported (`features/mcp-apps/panel-unsupported.ts`). For
+  `frameDomains` the server route sends only a flag (`frame_domains_declared`), not the domains.
 - Clipboard. Every frame drawn by `McpAppPanel` always gets `allow="clipboard-write"`,
   whether or not the resource declares `_meta.ui.permissions.clipboardWrite` (so a
   "Copy" button works without a declaration, and so does a custom block's own HTML or a
@@ -8541,10 +9143,12 @@ uses the app icon; the manual selects light or dark logos for its theme.
 | Copilot CLI (optional, downloaded at first use) | The official `github/copilot-cli` release (pinned version), fetched by the Node server with `fetch` and verified with `node:crypto` SHA-256 before it is unpacked under the data directory; nothing is bundled and no dependency is added. Skipped entirely when a working CLI is already installed |
 | uv (optional, downloaded when the user asks) | The official `astral-sh/uv` release (pinned version), fetched and verified the same way as the Copilot CLI (shared `services/verified-download.ts`) and unpacked under the data directory; nothing is bundled, nothing is added to `PATH`, and no dependency is added. Used for `uvx` only when the user has none of their own; a machine that never pressed the button makes no request |
 | Public-suffix check (server) | `tldts` (MIT, no dependencies) in `services/panel-domains.ts`, used only by the panel server's declaration rules (the old `/mcp-app-sandbox` rules are unchanged): a panel's declared `*.` wildcard is dropped when it sits directly under a public suffix (`*.co.uk`, `*.github.io`). Server-side only, not in the web bundle |
+| Code editing (calc formulas) | CodeMirror 6 (`@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, all MIT) for the calc block's formula box only: line decorations and widgets put each answer at the end of its line, which a textarea cannot do. No language package is used; comments are marked by a small decoration in `src/blocks/calc/source-editor.tsx` |
 | Full-text search | MiniSearch (MIT, zero dependencies) as the BM25 core of `features/lexical-search/`; tokenization by the platform's `Intl.Segmenter` — no dictionary shipped, no WASM |
 | Diagrams | `mermaid` 12.3.0 (MIT, exact version pinned). It is bundled into a separate file, `assets/mermaid-frame/mermaid-frame-entry-*.js` (about 680 KB plus one chunk per diagram type, about 5 MB for the folder, loaded on demand), built by Vite as `?worker&url` (`worker.format: "es"`). It is loaded into a CSP-restricted same-origin frame only when the first figure is drawn, so it is not part of the first load and not in the service worker's precache (the Web version cannot cache it for offline use, because an `about:blank` frame bypasses the service worker, so offline the figure shows its text). Every call goes through `lib/mermaid-render.ts` with the guards in §6.1 |
+| Legacy Office text | Own readers in `src/lib/legacy-office/` (compound file container, BIFF5/BIFF8, Word 97-2003 piece table, PowerPoint persist directory), text only, no dependency, no DOM or Node API, so the web view and the MCP server share them. Considered instead (December 2026): SheetJS (`.xls` only; the npm release 0.18.5 has unfixed advisories and the fixed releases are published outside npm), `word-extractor` (`.doc` only, needs Node's `Buffer`), and no maintained npm package for `.ppt`. The input is untrusted: every read is bounds-checked, sector chains and nesting are capped, output stops at two million characters, and any failure is a `LegacyOfficeError` that leaves the file registered without text |
 | Word export | `docx` (MIT, pinned to 9.15.1). BlockNote's official docx exporter (`@blocknote/xl-docx-exporter`) is GPL-3.0 or commercial only, which cannot coexist with Apache-2.0 distribution, so it is not used: blocks are lowered to standard blocks first and the file is assembled in `features/docx-export/`. Custom blocks are lowered through the same registry as the Markdown export (`src/blocks/markdown.ts`). Images are embedded only when the bytes are already local; external URLs are never fetched. Formulas are written as Word equations (OMML): KaTeX, the renderer the editor already uses, parses the LaTeX and emits MathML, and `features/docx-export/mathml-to-omml.ts` maps that to OMML with our own code (the ready-made `mathml2omml` is LGPL-3.0, so it is not used). The decision is per formula and all-or-nothing: if any element has no mapping (matrices, aligned lines, equation numbers, boxes) or KaTeX cannot parse the source, the whole formula falls back to its LaTeX text, so a file never carries a half-converted equation. The library is not part of the initial bundle — it is loaded (dynamic `import()`) when the user exports |
-| Printing / PDF | The platform's own print pipeline, no PDF library. A print-only tree is built in `features/pdf-export/print-note.ts` and everything else is hidden by the print section of `app.css`, so the output keeps selectable text and the user gets a preview before saving. The web build calls `window.print()`; the desktop build opens the panel from Rust (`print_webview`, see §4). On an A4 note (`paperSize: "a4"`) the page-break guide lines are worked out by building the same tree off-screen (`.graphium-print-measure`, same width and CSS as the print root) and replaying the browser's page-splitting rules on the measured blocks (`features/paper-mode/measure-print-layout.ts`, `page-breaks.ts`). The rules depend on the engine that prints (`print-engine.ts`): Chromium (web, Windows) uses a 267 mm page and keeps a heading with what follows; WebKit (the macOS desktop app's WKWebView; Safari is detected the same way but was not measured) lays a page out at 1.25 × the A4 sheet (about 744 × 1052 CSS px, because the `@page` margins sit inside `@media print`), ignores `break-after: avoid` on headings (the print tree gets `break-before: page` on the headings the guides move, `applyKeptHeadingBreaks`, so both engines keep a heading with what follows), does not split a scroll box (the table wrapper, a code block) that fits on one page, and when it splits a longer table it starts the next page inside the cell padding and splits a cell's lines one by one. A page break block (`pageBreak`, DATA_MODEL.md §2.12) gets `break-after: page` in print, and the guides start the next page after it (keeping the next block's top margin, as both engines do after a forced break); the result is drawn by `PageGuides` on the desk (the grey area) to the left and right of the screen sheet, in a layer beside the sheet (it never overlaps the sheet), so nothing is drawn over the text, and it never touches the editor DOM. |
+| Printing / PDF | The platform's own print pipeline, no PDF library. A print-only tree is built in `features/pdf-export/print-note.ts` and everything else is hidden by the print section of `app.css`, so the output keeps selectable text and the user gets a preview before saving. The web build calls `window.print()`; the desktop build opens the panel from Rust (`print_webview`, see §4). On an A4 note (`paperSize: "a4"`) the page-break guide lines are worked out by building the same tree off-screen (`.graphium-print-measure`, same width and CSS as the print root) and replaying the browser's page-splitting rules on the measured blocks (`features/paper-mode/measure-print-layout.ts`, `page-breaks.ts`). The rules depend on the engine that prints (`print-engine.ts`): Chromium (web, Windows) uses a 267 mm page and keeps a heading with what follows; WebKit (the macOS desktop app's WKWebView; Safari is detected the same way but was not measured) lays a page out at 1.25 × the A4 sheet (about 744 × 1052 CSS px, because the `@page` margins sit inside `@media print`), ignores `break-after: avoid` on headings, does not split a code block that fits on one page (its box is a flex item of BlockNote's `.bn-block-content`, which is `display: flex`, and WebKit keeps a flex item that fits on one page whole; an `overflow-x: auto` box on its own is split), and ignores `break-inside: avoid` and `break-before: page` on table rows. Tables are split between rows, never moved whole to the next page (print and measure trees drop the flex on table blocks); a row is kept whole unless it is taller than a page; where to break a table on purpose is up to a page break block. `applyPrintPageBreaks` gives the print tree the breaks the engine would not make by itself, from the same calculation as the guides: `break-before: page` on a heading the guides move (Chromium too leaves a heading behind when a table follows it), and on WebKit, where a row is moved to the next page, it splits the table there into two tables with the same fixed column widths, the second one starting a new page (marked `data-print-continued`, so that its first row is not styled as the header row). A page break block (`pageBreak`, DATA_MODEL.md §2.12) gets `break-after: page` in print, and the guides start the next page after it (keeping the next block's top margin, as both engines do after a forced break); the result is drawn by `PageGuides` on the desk (the grey area) to the left and right of the screen sheet, in a layer beside the sheet (it never overlaps the sheet), so nothing is drawn over the text, and it never touches the editor DOM. |
 
 ## 8. Source map
 

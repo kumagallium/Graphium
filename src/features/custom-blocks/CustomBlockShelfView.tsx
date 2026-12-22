@@ -294,7 +294,10 @@ export function CustomBlockShelfView({
 
   const handleArchive = async (group: ShelfEntry<MediaIndexEntry>) => {
     if (!onArchive) return;
-    if (!(await confirmAction(t("customBlockShelf.archiveConfirm", { name: group.name }), { destructive: true }))) return;
+    if (!(await confirmAction(t("customBlockShelf.archiveConfirm", { name: group.name }), {
+      // 削除ではないので赤いボタンにしない。押すと何が起きるかをボタンの文言でも示す
+      confirmLabel: t("customBlockShelf.action.archive"),
+    }))) return;
     await onArchive(group.versions);
   };
 

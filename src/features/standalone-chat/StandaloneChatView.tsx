@@ -5,7 +5,8 @@
 // ナレッジに残す・編集&再実行・回答の再生成・分岐は文書に依存しないので配線する。
 // 挿入・置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
 
-import { useCallback, useRef } from "react";
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
+import { useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { NavBackButton } from "../../components/NavBackButton";
 import { ChatBubble, type SourceLinkHandlers } from "../ai-assistant/panel";
@@ -29,6 +30,7 @@ export function StandaloneChatView({
   messages,
   loading,
   error,
+  failure,
   attachedNotes,
   onRemoveAttachedNote,
   onSend,
@@ -55,6 +57,8 @@ export function StandaloneChatView({
   messages: ChatMessage[];
   loading: boolean;
   error?: string;
+  /** 失敗の案内。渡されたときは赤い error 枠の代わりに入力欄の上へ出す */
+  failure?: ReactNode;
   attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
   /** images は保存済みの画像の参照（入力欄が送る直前に保存する） */
@@ -94,6 +98,7 @@ export function StandaloneChatView({
   folderScope?: FolderScopeControl;
 }) {
   const t = useT();
+  const dockAvoidRef = useDockAvoid();
   // パネルの「チャットで続ける」を、下の入力欄（StandaloneChatComposer）に入れる受け口（入れるだけで送らない）
   const composeRef = useRef<((text: string) => void) | null>(null);
   const handleComposeFromPanel = useCallback((text: string) => {
@@ -153,6 +158,7 @@ export function StandaloneChatView({
               loading={loading}
               onStop={onStop}
               error={error}
+            failure={failure}
               aiConfigured={aiConfigured}
               scope={scope}
               onScopeChange={onScopeChange}
@@ -224,18 +230,20 @@ export function StandaloneChatView({
             streaming={loading && i === messages.length - 1}
           />
         ))}
-        {loading && <ThinkingIndicator chatId={chatId} />}
+        {loading && <ThinkingIndicator chatId={chatId} since={messages[messages.length - 1]?.timestamp} />}
         </div>
       </div>
 
       {/* 入力エリア — 一覧の先頭に置いた入力欄（StandaloneChatComposer）と同じ部品 */}
       <div className="border-t border-border p-3">
-        <div className="mx-auto w-full max-w-[46rem]">
+        {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンに重なる幅のときは、丸がこの上へよける */}
+        <div ref={dockAvoidRef} className="mx-auto w-full max-w-[46rem]">
           <StandaloneChatComposer
             onSend={onSend}
             loading={loading}
             onStop={onStop}
             error={error}
+            failure={failure}
             aiConfigured={aiConfigured}
             scope={scope}
             onScopeChange={onScopeChange}

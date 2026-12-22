@@ -2,7 +2,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useLocale } from "../../../i18n";
-import { CURATED_SERVERS, curatedText, curatedToOption } from "./catalog";
+import { CURATED_SERVERS, MCP_PURPOSES, MCP_PURPOSES_CHECKED_AT, curatedText, curatedToOption, purposeLabel } from "./catalog";
 import { McpKeyView, McpPickView, type McpKeyViewProps, type McpPickViewProps } from "./McpConnectView";
 import { McpLocalView, type McpLocalViewProps } from "./McpLocalView";
 import { toRegistryResults, type LocalOption } from "./registry";
@@ -28,6 +28,7 @@ const pickArgs = {
   canSearch: true,
   onComposingChange: noop,
   onSearch: noop,
+  onPickPurpose: noop,
   onPickCurated: noop,
   onPickRegistry: noop,
   onPickLocal: noop,
@@ -49,7 +50,8 @@ const results = toRegistryResults([
 function Pick(props: Partial<McpPickViewProps>) {
   const { locale } = useLocale();
   const curated = CURATED_SERVERS.map((server) => ({ server, text: curatedText(server, locale) }));
-  return <McpPickView {...pickArgs} curated={curated} {...props} />;
+  const purposes = MCP_PURPOSES.map((p) => ({ id: p.id, label: purposeLabel(p, locale) }));
+  return <McpPickView {...pickArgs} curated={curated} purposes={purposes} purposesCheckedAt={MCP_PURPOSES_CHECKED_AT} {...props} />;
 }
 
 /** 1 枚目: 厳選の接続先と、まだ探していない検索欄 */
@@ -58,6 +60,46 @@ export const PickStart: StoryObj = { render: () => <Pick /> };
 /** 1 枚目: 公式レジストリを探したところ（繋げるもの → このパソコンで動かすもの → 詳しい設定が要るものの順） */
 export const PickSearched: StoryObj = {
   render: () => <Pick query="search" search={{ kind: "done", results, more: true }} />,
+};
+
+// 用途の入口で選んだ候補（2026-12-18 に公式レジストリが返した形）
+const figurePicks = toRegistryResults([
+  { server: { name: "io.github.antvis/mcp-server-chart", description: "A Model Context Protocol server for generating charts using AntV.", version: "1.0.0", packages: [{ registryType: "npm", identifier: "@antv/mcp-server-chart", version: "0.9.0-beta.1", transport: { type: "stdio" } }] }, _meta: { "io.modelcontextprotocol.registry/official": { status: "active", publishedAt: "2026-11-20T00:00:00Z" } } },
+  { server: { name: "io.github.DayuanJiang/next-ai-drawio", title: "Next AI Draw.io", description: "draw.io diagrams your AI agent draws on a live browser canvas.", version: "0.4.15", packages: [{ registryType: "npm", identifier: "@next-ai-drawio/mcp-server", version: "0.4.15", transport: { type: "stdio" } }] }, _meta: { "io.modelcontextprotocol.registry/official": { status: "active", publishedAt: "2026-12-17T00:00:00Z" } } },
+]);
+const figureOthers = toRegistryResults([
+  { server: { name: "io.github.adewale/agentic-mermaid", title: "Agentic Mermaid", description: "Render and validate Mermaid diagrams.", remotes: [{ type: "streamable-http", url: "https://mermaid.example.com/mcp" }] } },
+  { server: { name: "app.conceptviz/diagrams", description: "Generate diagrams from text.", remotes: [{ type: "streamable-http", url: "https://diagrams.example.com/mcp" }] } },
+]);
+const figures = MCP_PURPOSES.find((p) => p.id === "figures")!;
+
+/** 1 枚目: 用途のボタン（図を描く）を押したところ。選んだ候補が上、語で探した結果が下 */
+export const PickByPurpose: StoryObj = {
+  render: () => (
+    <Pick
+      search={{ kind: "done", picks: figurePicks, results: figureOthers, more: true, via: { kind: "purpose", id: figures.id, terms: figures.terms } }}
+    />
+  ),
+};
+
+/** 1 枚目: 説明の言葉を打っているところ（Enter で AI が名前の語に言い換える） */
+export const PickDescribe: StoryObj = {
+  render: () => <Pick query="図を書くもの" search={{ kind: "describe" }} />,
+};
+
+/** 1 枚目: AI が言い換えた語で探したところ */
+export const PickAiTerms: StoryObj = {
+  render: () => (
+    <Pick
+      query="図を書くもの"
+      search={{ kind: "done", results: [...figurePicks, ...figureOthers], more: false, via: { kind: "ai", terms: ["chart", "plot", "diagram", "mermaid"] } }}
+    />
+  ),
+};
+
+/** 1 枚目: 説明の言葉で探したが、AI が設定されていない */
+export const PickNoModel: StoryObj = {
+  render: () => <Pick query="図を書くもの" search={{ kind: "noModel" }} />,
 };
 
 /** 1 枚目: Tavily は追加済み */

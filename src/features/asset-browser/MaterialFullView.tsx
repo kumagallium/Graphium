@@ -12,7 +12,8 @@
 //   - Asset graph は full mode の **デフォルトで開く**（利用可能なら）
 //   - Metadata は右パネルのタブとして提供（Graph と相互排他）
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Network, Info, StickyNote, Bot } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useT } from "../../i18n";
@@ -25,10 +26,17 @@ import type { CitationSource } from "./SelectionPill";
 import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
 import { MaterialMetadataSection } from "./material-metadata-section";
+import { ResizeHandle } from "../../components/ResizeHandle";
+import {
+  RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+  RIGHT_PANEL_FLEX_MIN_WIDTH,
+  useRightPanelWidth,
+} from "../../hooks/use-resizable-width";
 import { AssetMemosSection } from "./AssetMemosSection";
+import type { EditMemoHandler } from "./MemoEditor";
 import type { CaptureIndex } from "../mobile-capture";
 import { AiAssistantPanel, type AttachedNote } from "../ai-assistant/panel";
-import { useAiAssistant } from "../ai-assistant/store";
+import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
 import { useAppDataChatPersistence } from "../ai-assistant/use-app-data-chat-persistence";
 import { assetChatsKey } from "./asset-chat-store";
 import { assembleCitedAssetContext } from "../ai-assistant/cited-document-context";
@@ -39,6 +47,7 @@ import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getGenerationLanguage } from "../../i18n";
 import { localizeAiError } from "../../lib/ai-error";
+import { isAbortError } from "../../lib/abort-error";
 import { DEFAULT_GROUNDING_SCOPE } from "../../lib/grounding-scope";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
@@ -95,11 +104,13 @@ export type MaterialFullViewProps = {
   captureIndex?: CaptureIndex | null;
   /** Memos タブからメモを削除する */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /**
    * Memos タブの入力欄から新規メモを追加する。
    * 親側で sourceAsset の付与・トースト等を行う想定。
    */
-  onCreateMemo?: (text: string) => void | Promise<void>;
+  onCreateMemo?: (text: string) => MemoCreateResult;
 };
 
 export function MaterialFullView({
@@ -131,9 +142,12 @@ export function MaterialFullView({
   onSaveImageAsAsset,
   captureIndex,
   onDeleteMemo,
+  onEditMemo,
   onCreateMemo,
 }: MaterialFullViewProps) {
   const t = useT();
+  // 右パネルの幅はノートの右パネルと同じ記憶を使う（どちらで変えても両方そろう）
+  const rightPanelResize = useRightPanelWidth();
   const aiAssistant = useAiAssistant();
   const graphAvailable = shouldShowAssetGraph(entry, mediaIndex);
 
@@ -144,21 +158,29 @@ export function MaterialFullView({
   );
 
   // 素材特化の AI チャット送信。ノート編集の重い handleAiChatSubmit（chatRunManager 経由）とは
-  // 別に、その素材の本文（PDF 全文 / URL 抜粋）だけを文脈に載せる軽量版。会話は既存の aiAssistant
+  // 別に、その素材の本文（PDF・Office の全文 / URL の本文）だけを文脈に載せる軽量版。会話は既存の aiAssistant
   // ストアを共有する（履歴一覧の新規チャットで park すれば分離できる）。
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const handleAssetChatStop = useCallback(() => {
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+  }, []);
   const handleAssetChatSubmit = useCallback(
-    async (question: string) => {
+    async (question: string, rewindIndex?: number) => {
       if (!isAgentConfigured()) {
-        aiAssistant.setError(t("settings.aiNotConfigured"));
+        aiAssistant.setError(t("settings.aiNotConfigured"), { code: "NO_MODEL_REGISTERED" });
         return;
       }
       const chatId = aiAssistant.activeChatId ?? crypto.randomUUID();
-      aiAssistant.addMessage(
-        { role: "user", content: question, timestamp: new Date().toISOString() },
-        chatId,
-      );
-      aiAssistant.setLoading(true);
+      const userMessage = { role: "user" as const, content: question, timestamp: new Date().toISOString() };
+      // 送り直し・再生成は、その位置から先を捨てて置き換える（足すと同じ質問が二重になる）
+      if (rewindIndex !== undefined) aiAssistant.rewriteFrom(rewindIndex, userMessage, chatId);
+      else aiAssistant.addMessage(userMessage, chatId);
+      // setError は loading も落とす。順序を逆にすると、待っている印も停止ボタンも出ない
       aiAssistant.setError(null);
+      aiAssistant.setLoading(true);
+      const controller = new AbortController();
+      chatAbortRef.current = controller;
       try {
         const assetCtx = await assembleCitedAssetContext(
           {
@@ -195,7 +217,7 @@ export function MaterialFullView({
           message,
           language: getGenerationLanguage(),
           options: { max_turns: 5, ...(selectedModel ? { model: selectedModel } : {}) },
-        });
+        }, controller.signal);
         const { appendToolChanges } = await import("../ai-assistant/citation-normalize");
         aiAssistant.addMessage(
           {
@@ -207,8 +229,10 @@ export function MaterialFullView({
           chatId,
         );
       } catch (err) {
-        aiAssistant.setError(localizeAiError(err));
+        // 停止は「やめた」であってエラーではない（文言を出さない）
+        if (!isAbortError(err)) aiAssistant.setError(localizeAiError(err), aiErrorInfoOf(err));
       } finally {
+        if (chatAbortRef.current === controller) chatAbortRef.current = null;
         aiAssistant.setLoading(false);
       }
     },
@@ -328,7 +352,21 @@ export function MaterialFullView({
         {noteSidePeek}
 
         {rightTab && (
-          <div className="w-[480px] shrink-0 border-l border-border bg-muted flex flex-col overflow-hidden relative z-10">
+          <div
+            // overflow-hidden は内側の枠に掛ける（ここに掛けるとドラッグハンドルの当たり判定が切れる）
+            className="border-l border-border bg-muted flex flex-col relative z-10"
+            style={{
+              width: rightPanelResize.widthStyle ?? RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+              minWidth: RIGHT_PANEL_FLEX_MIN_WIDTH,
+            }}
+          >
+            {/* 左端のドラッグハンドル。左へドラッグで広げる・ダブルクリックで既定の幅 */}
+            <ResizeHandle
+              handleProps={rightPanelResize.handleProps}
+              isResizing={rightPanelResize.isResizing}
+              label={t("sidePeek.resizeHandle")}
+            />
+            <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
             <div className="px-3 py-2 border-b border-border flex items-center gap-2">
               <span className="text-xs font-bold tracking-wide text-foreground">
                 {rightTab === "graph"
@@ -343,7 +381,8 @@ export function MaterialFullView({
             <div className={cn("flex-1", rightTab === "chat" ? "min-h-0 flex flex-col" : "overflow-auto")}>
               {rightTab === "chat" && (
                 <AiAssistantPanel
-                  onSubmit={(q) => handleAssetChatSubmit(q)}
+                  onSubmit={(q, _attached, _scope, rewindIndex) => handleAssetChatSubmit(q, rewindIndex)}
+                  onStop={handleAssetChatStop}
                   pendingAttachment={assetAttachment}
                   noteIndex={null}
                 />
@@ -374,9 +413,11 @@ export function MaterialFullView({
                   entry={entry}
                   captureIndex={captureIndex}
                   onDeleteMemo={onDeleteMemo}
+                  onEditMemo={onEditMemo}
                   onCreateMemo={onCreateMemo}
                 />
               )}
+            </div>
             </div>
           </div>
         )}
@@ -435,7 +476,7 @@ export function MaterialFullView({
               「AI に質問」タブごと隠す。Provider の aiAvailable が実体
               （AssetGalleryView → note-app の aiUiEnabled）。 */}
           {/* リンクした素材（置き場のファイル）は中身を読んでいないので「AI に質問」は出さない */}
-          {aiAssistant.aiAvailable && (entry.type === "pdf" || (entry.type === "url" && !isPlaceUrl(entry.url))) && (
+          {aiAssistant.aiAvailable && (entry.type === "pdf" || entry.type === "document" || (entry.type === "url" && !isPlaceUrl(entry.url))) && (
             <button
               onClick={() => toggleRight("chat")}
               data-tooltip={t("asset.askAi")}

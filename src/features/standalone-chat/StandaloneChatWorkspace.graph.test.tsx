@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// チャットの横の全体グラフ: 窓が狭くても出せる。まだ選んでいなければ 1024px 未満は閉じて始める
+// チャットの横の全体グラフ: 窓が狭くても出せる。まだ選んでいなければ閉じて始める（窓が広くても）
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -7,7 +7,7 @@ vi.mock("./StandaloneChatView", () => ({ StandaloneChatView: () => <div data-tes
 vi.mock("./StandaloneChatNav", () => ({ StandaloneChatNav: () => <div data-testid="chat-nav" /> }));
 
 import { LocaleProvider } from "../../i18n";
-import { GRAPH_DEFAULT_OPEN_WIDTH, StandaloneChatWorkspace } from "./StandaloneChatWorkspace";
+import { StandaloneChatWorkspace } from "./StandaloneChatWorkspace";
 
 let width = 1200;
 function stubWidth(w: number) {
@@ -54,14 +54,14 @@ describe("チャットの横の全体グラフの出し方", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => cleanup());
 
-  it("デスクトップ版の既定の窓（1200px）でもグラフが出る（以前は 1280px 未満で出なかった）", () => {
-    stubWidth(1200);
+  it("まだ選んでいなければ、広い窓でも閉じて始める", () => {
+    stubWidth(1600);
     renderWorkspace();
-    expect(screen.queryByTestId("chat-graph")).not.toBeNull();
+    expect(screen.queryByTestId("chat-graph")).toBeNull();
   });
 
-  it(`まだ選んでいなければ ${GRAPH_DEFAULT_OPEN_WIDTH}px 未満は閉じて始め、ボタンで開ける`, () => {
-    stubWidth(900);
+  it("まだ選んでいなければ閉じて始め、ボタンで開ける（デスクトップ版の既定の窓 1200px でも）", () => {
+    stubWidth(1200);
     renderWorkspace();
     expect(screen.queryByTestId("chat-graph")).toBeNull();
     const button = screen.getByRole("button", { pressed: false });

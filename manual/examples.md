@@ -68,7 +68,7 @@ An experiment written as steps. Marking the inputs, tools and outputs turns the 
 
 ### Calculation note {#calc}
 
-![The calculation block in the sample note, reading table columns and writing each material's mass back to the table](/screenshots/example-calc.png)
+![The calculation block in the sample note: the total mass, and a table that goes from the molar ratio of each material to its mass](/screenshots/example-calc.png)
 
 Values in a table and the calculations that use them, in one place. Change a number and the result follows.
 

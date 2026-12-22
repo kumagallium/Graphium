@@ -20,6 +20,8 @@ import {
   setWikiKindMap,
   setWikiTopicMembers,
   clampEmbedQuery,
+  clampLexicalQuery,
+  MAX_LEXICAL_QUERY_CHARS,
   wrapMaterialFrame,
   formatRetrievedContext,
   type RetrievedPassage,
@@ -283,6 +285,20 @@ describe("種別分けの表示は RRF 融合順の採否を変えない（予�
     // 予算超過で下位の topic は丸ごと弾かれる（kind 優先で先に処理されて残ってしまってはいけない）
     expect(ctx).not.toContain("--- Topics ---");
     expect(ctx).not.toContain("Topic low title");
+  });
+});
+
+describe("clampLexicalQuery", () => {
+  it("ふつうの質問はそのまま", () => {
+    expect(clampLexicalQuery("  塩の割合は？ ")).toBe("塩の割合は？");
+  });
+
+  it("原稿を貼った質問は、前と後ろに書かれた質問の両方を残して短くする", () => {
+    const body = "本文".repeat(20_000);
+    const q = clampLexicalQuery(`題の候補を出して\n${body}\n短めの題がよい`);
+    expect(q.length).toBeLessThanOrEqual(MAX_LEXICAL_QUERY_CHARS);
+    expect(q).toContain("題の候補を出して");
+    expect(q).toContain("短めの題がよい");
   });
 });
 

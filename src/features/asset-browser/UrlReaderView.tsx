@@ -23,7 +23,14 @@ import { ensureCachedPreviewImage } from "./preview-image";
 import { SelectionPill, type CitationSource, type PillState } from "./SelectionPill";
 import { UrlPreviewCard } from "./url-preview-card";
 import { buildTextFragment } from "./text-fragment";
-import { resolveProxiedImageSrc, unwrapProxiedImageUrl } from "./reader-image-src";
+import { getInProcessBackend } from "../../lib/in-process-backend";
+import {
+  deferProxiedImageSrc,
+  deferredImageUrl,
+  loadDeferredImages,
+  resolveProxiedImageSrc,
+  unwrapProxiedImageUrl,
+} from "./reader-image-src";
 import { PdfViewer } from "./PdfViewer";
 import { FindInMaterialButton } from "./FindInMaterial";
 
@@ -253,9 +260,18 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
   // Tauri では http://127.0.0.1:3001/api/... になる。早期 return より前に呼ぶ必要が
   // あるので status を見て分岐する。
   const articleHtml = useMemo(
-    () => (status.kind === "ready" ? resolveProxiedImageSrc(status.article.content, apiBase()) : ""),
+    () => {
+      if (status.kind !== "ready") return "";
+      return getInProcessBackend()
+        ? deferProxiedImageSrc(status.article.content)
+        : resolveProxiedImageSrc(status.article.content, apiBase());
+    },
     [status],
   );
+  useEffect(() => {
+    if (!articleHtml || !getInProcessBackend() || !articleRef.current) return;
+    return loadDeferredImages(articleRef.current);
+  }, [articleHtml]);
 
   // ── 記事内画像 → Graphium 保存 ──
   // 本文は dangerouslySetInnerHTML なので、article コンテナ上のイベント委譲で
@@ -279,7 +295,7 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
     // 本文の src は image-proxy 経由に書き換わっているので元の URL に戻す。
     // そのまま渡すと保存側（note-app）が「プロキシ URL をさらにプロキシに包む」形になり、
     // ファイル名の導出も壊れる。
-    const src = unwrapProxiedImageUrl(img.currentSrc || img.src);
+    const src = unwrapProxiedImageUrl(deferredImageUrl(img) ?? (img.currentSrc || img.src));
     // data:/blob: はプロキシで取り込めない（外部 http(s) 画像のみ対象）
     if (!/^https?:/i.test(src)) return;
     const rect = img.getBoundingClientRect();

@@ -61,6 +61,14 @@ export type HostNet = {
    * 上限を自分で決められない端末は、標準の fetch をそのまま返してよい（上限は端末まかせになる）。
    */
   createLongWaitFetch(timeoutMs: number): typeof globalThis.fetch;
+  /** 標準の fetch の代わり。外へ直接出られない場所（WebView の中）だけが持つ。無ければ標準の fetch を使う */
+  fetch?: typeof globalThis.fetch;
+  /**
+   * 公開の Web を読むだけの fetch（鍵なし・GET だけ）。外へ直接出られない場所だけが持つ。
+   * リダイレクトは init.redirect に従い、辿るときは 1 段ずつ宛先を確かめること。Response.url に応答した URL を入れること。
+   * 内向きの番地を止めたときは、name が "BlockedTargetError" の Error を投げること。
+   */
+  fetchPublic?: typeof globalThis.fetch;
   /**
    * ホスト名を引いて、返ってきたアドレスを全部返す。引けない・timeoutMs 待っても返らないときは投げる。
    * 名前を引く手段が無い端末は null を返す。そのとき中核（services/safe-fetch.ts）は、

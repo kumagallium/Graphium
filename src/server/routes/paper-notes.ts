@@ -3,6 +3,8 @@
 //   利用者がつないだ Vision モデルに渡し、手書きの書き込みを（文字・付け先・種類・自信のない部分・位置）で返す。
 //   結果は提案で、各ステップへ入れるのは利用者が一覧で確かめたあと（クライアント側）。
 // POST /api/paper-notes/transcribe — 手書きのノート 1 ページの写真を Markdown に書き起こす（白紙のノート向け）。
+// POST /api/paper-notes/locate — 書き起こした各行が写真のどこにあるかを返す（確かめる画面で写真に印を付ける）。
+//   書き起こしと同じ呼び出しで答えさせると、モデルによって表や横の書き込みの写し方が崩れるので分けてある。
 // 画像は base64 だけ受ける。URL を渡されても取りに行かない（任意の宛先へ要求が出るのを防ぐ）。
 
 import { Hono, type Context } from "hono";
@@ -10,10 +12,15 @@ import { createModel } from "../services/llm.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { runAgentLoop } from "../services/agent-loop.js";
 import {
+  MAX_PAGE_LINES,
+  buildPaperLocateSystemPrompt,
   buildPaperNotesSystemPrompt,
   buildPaperPageSystemPrompt,
+  paperLineUnitFor,
+  parsePaperLocateOutput,
   parsePaperNotesOutput,
   parsePaperPageOutput,
+  pickPaperPageLines,
   sanitizePaperFlow,
   sanitizePaperFlowBoxes,
   sanitizePaperOutline,
@@ -23,6 +30,7 @@ import { MAX_IMAGE_BASE64_LENGTH, isAcceptableImageData } from "../services/chat
 import { modelAcceptsImages } from "../../lib/model-vision.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
+import { appendSkillSection } from "../services/skill-section.js";
 
 const app = new Hono();
 
@@ -30,7 +38,7 @@ const app = new Hono();
 const PAPER_MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /**
- * 写真とモデルの検査（/read と /transcribe で共通）。
+ * 写真とモデルの検査（/read・/transcribe・/locate で共通）。
  * 通らなければ返すべき応答を返す。base64 以外（URL・data: 接頭辞など）は通さない
  */
 function checkImageAndModel(
@@ -63,7 +71,7 @@ function checkImageAndModel(
 
 app.post("/read", async (c) => {
   const body = await c.req
-    .json<{ model?: string; language?: string; steps?: unknown; outline?: unknown; flow?: unknown; image?: unknown }>()
+    .json<{ model?: string; language?: string; steps?: unknown; outline?: unknown; flow?: unknown; image?: unknown; skills?: unknown }>()
     .catch(() => null);
   if (!body || typeof body !== "object") return c.json({ error: "Invalid JSON body." }, 400);
 
@@ -92,7 +100,11 @@ app.post("/read", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildPaperNotesSystemPrompt(language, steps, outline, flow, boxes),
+      systemPrompt: appendSkillSection(
+        buildPaperNotesSystemPrompt(language, steps, outline, flow, boxes),
+        body.skills,
+        "handwriting",
+      ),
       messages: [
         {
           role: "user" as const,
@@ -123,7 +135,7 @@ app.post("/read", async (c) => {
 });
 
 app.post("/transcribe", async (c) => {
-  const body = await c.req.json<{ model?: string; language?: string; image?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ model?: string; language?: string; image?: unknown; skills?: unknown }>().catch(() => null);
   if (!body || typeof body !== "object") return c.json({ error: "Invalid JSON body." }, 400);
   if (!isGenerationLanguage(body.language)) {
     return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
@@ -137,7 +149,7 @@ app.post("/transcribe", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildPaperPageSystemPrompt(body.language),
+      systemPrompt: appendSkillSection(buildPaperPageSystemPrompt(body.language), body.skills, "handwriting"),
       messages: [
         {
           role: "user" as const,
@@ -161,6 +173,58 @@ app.post("/transcribe", async (c) => {
     return c.json({ markdown, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
     console.error("paper-notes transcribe error:", err);
+    return c.json(errorBody(err), 500);
+  }
+});
+
+/** 送る写真の長辺は 2000px（クライアントの縮小）。それを大きく超える申告は受けない */
+const MAX_DECLARED_EDGE = 10_000;
+const isEdge = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) <= MAX_DECLARED_EDGE;
+
+app.post("/locate", async (c) => {
+  const body = await c.req.json<{ model?: string; image?: unknown; lines?: unknown }>().catch(() => null);
+  if (!body || typeof body !== "object") return c.json({ error: "Invalid JSON body." }, 400);
+  const lines = body.lines;
+  if (!Array.isArray(lines) || lines.length === 0 || lines.length > MAX_PAGE_LINES || !lines.every((l) => typeof l === "string")) {
+    return c.json({ error: `lines must be 1 to ${MAX_PAGE_LINES} strings.` }, 400);
+  }
+  const checked = checkImageAndModel(c, body.image, body.model);
+  if ("response" in checked) return checked.response;
+  const { image, modelConfig } = checked;
+  const { width, height } = body.image as { width?: unknown; height?: unknown };
+  if (!isEdge(width) || !isEdge(height)) return c.json({ error: "image.width and image.height are required." }, 400);
+  const picked = pickPaperPageLines(lines);
+  if (picked.length === 0) return c.json({ lineBoxes: lines.map(() => null) });
+
+  try {
+    const size = { width, height };
+    const unit = paperLineUnitFor(modelConfig.modelId);
+    const model = await createModel(modelConfig);
+    const result = await runAgentLoop({
+      model,
+      modelId: modelConfig.modelId,
+      systemPrompt: buildPaperLocateSystemPrompt(unit, size),
+      messages: [
+        {
+          role: "user" as const,
+          content: [
+            { type: "text", text: picked.map((l, i) => `${i + 1}: ${l.text}`).join("\n") },
+            { type: "image", image: image.data, mediaType: image.mediaType },
+          ],
+        },
+      ],
+      maxSteps: 1,
+      feature: "paperNotes.locate",
+      modelConfig,
+      abortSignal: c.req.raw.signal,
+      temperature: 0,
+    });
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
+    const lineBoxes = parsePaperLocateOutput(result.message ?? "", picked, lines.length, unit, size);
+    if (lineBoxes === null) return c.json({ error: "The AI's reply could not be read." }, 502);
+    return c.json({ lineBoxes, model: result.model, tokenUsage: result.tokenUsage });
+  } catch (err) {
+    console.error("paper-notes locate error:", err);
     return c.json(errorBody(err), 500);
   }
 });

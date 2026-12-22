@@ -96,6 +96,7 @@ There are several routes, all ending in the same library:
 | Links already in a note | Clicking a link that is not registered yet — for example one written into the note by an AI chat answer — opens the side peek with an **Add to materials** button in the header. Review the page first, then register it: the URL joins the **URLs** gallery and appears in graphs. Nothing is registered automatically |
 | Slash menu **Bookmark** / **PDF** | Insert a URL card or an embedded PDF viewer directly as a block |
 | Gallery buttons | **Upload** (Images, Data, Videos, Audio), **Add URL** (URLs), and **Add PDF** / **Add Word** under the **⋯** menu in Documents — add materials without touching any note |
+| The circle at the bottom right | From any screen, add photos and videos, a recording or a URL to your materials, without touching any note — see [Adding from any screen](#add-from-any-screen) below |
 | Bring in what you already have | One intake sheet takes in files and folders you already have on disk — see [Bring in what you already have](#bring-in-what-you-already-have) below |
 | Bring in AI conversations | In the desktop app, your Claude Code conversations can be kept as materials — see [Bring in AI conversations](#bring-in-ai-conversations) below |
 | Files an assistant offers | In the desktop app, an assistant such as ChatGPT can offer a file you attached in a chat. It waits in the corner and at the top of **Bring in** until you choose **Bring in** or **Decline** — see [Files you attach in a chat](/mcp-server#files-you-attach-in-a-chat) |
@@ -106,11 +107,51 @@ Word files get extra care: the built-in preview converts formats browsers cannot
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
 
+### Adding from any screen {#add-from-any-screen}
+
+There is a round button at the bottom right of the screen. It sits in the same place on every screen: Home, materials, knowledge, the graph. Press it and four things to add line up.
+
+This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
+
+![The round button opened at the bottom right of the Home screen. From the left: icons for Write a memo, Add a photo or video to materials, Record audio to materials and Add a URL to materials, with the close button at the right end. Behind it, Home lists today's records, a photo (crumb-cross-section.png) and a memo, with the calendar and the search field on the right.](/screenshots/capture-dock-open.png)
+
+| Button | Where it goes |
+|---|---|
+| **Write a memo** | Memos. The same window as `⌘⇧M` opens, and the memo attaches to the note or material you are looking at |
+| **Add a photo or video to materials** | **Images** and **Videos** in your materials. You can pick several at once. On an iPad you can also take one on the spot |
+| **Record audio to materials** | **Audio** in your materials. You record on the spot (up to 10 minutes). The button is not listed where recording is not possible |
+| **Add a URL to materials** | **URLs** in your materials. The **Register URL** window opens |
+
+- What you add does not go into a note. To use it in a note later, pick it from `@` or `/`.
+- While a chat is open, the circle moves above the chat's input area. It does not cover the send button.
+- On a touch device with a note open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead. **Write a memo** stays, at the left end of the tools.
+- While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
+- On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
+
+### Finding tables by their contents <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#searching-tables}
+
+The words inside a CSV, TSV or other delimited file, and inside an Excel file, are searchable from `⌘K`: sheet names, column names, and the text in the cells. The sheets of an `.xlsx` show up as their CSV materials. Tables that were already in your library are read in the background after you update the app. Japanese files saved in Shift_JIS are read too.
+
+Measurement data can run to millions of rows, so not every row goes into the search:
+
+- Rows that hold only numbers are left out. You can find a table by the words in it, not by a measured value.
+- When rows repeat the same words and only the numbers differ, the first one is kept.
+- At most 200,000 characters are kept per file, from the top. That is about 6,000 rows of 30 characters. [How I chose this limit](/evaluations/table-search-limit).
+- A file of 40 MB or more is searchable only by its name. So is a [linked file](#linked-read), whose contents Graphium does not copy.
+
+### Older Office files (.doc, .xls, .ppt) <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#older-office-files}
+
+Files saved in the format Word, Excel and PowerPoint used until 2003 become materials too, one by one or with a whole folder. Their text is searchable from `⌘K`, like the text of a `.docx`. Files that were already in your library are read in the background after you update the app.
+
+- **What is read**: the text of a Word file, the cells of every sheet and the text boxes of an Excel file, and the text of each PowerPoint slide. For search, at most two million characters are read from a Word or PowerPoint file, and Excel sheets follow [the rules for tables](#searching-tables). Dates in Excel cells are read as Excel's internal day numbers, so searching for a date does not find them.
+- **What is not**: superscripts and subscripts (10⁵ is read as 105), pictures, and speaker notes. There is no preview. Open the file in its own app to see it as it looks, and save it as `.docx`, `.xlsx` or `.pptx` to use the features described above.
+- **Files that cannot be read** are still registered, but only their name is searchable: files protected with a password, damaged files, files of 40 MB or more, and formats older than Word 97, Excel 5.0 and PowerPoint 97.
+
 ### Turning an Excel file's calculations into a note <Badge type="tip" text="Added in v0.212.0 (2026-12-09)" /> {#excel-calculations-to-a-note}
 
 An `.xlsx` that calculates with formulas — like the template a lab has passed down for years — can become a note, calculations included. Choose **Turn the calculations into a note** from the Excel material's menu.
 
-![A note made from an Excel file of bread trials (two sheets): the Dough and Loaf tables, then the calc block Excel calculations. The text above it says that 4 of 4 columns match the values Excel saved on every row, and that Change from last trial (%), which reads the row above, is not moved yet](/screenshots/excel-calc-note.png)
+![A note made from an Excel file of bread trials (two sheets): the Dough and Loaf tables with calculator marks on the calculated columns, then the calc block Excel calculations with its table of inputs and results. The text above it says that 4 of 4 columns match the values Excel saved on every row, and that Change from last trial (%), which reads the row above, is not moved yet](/screenshots/excel-calc-note.png)
 
 - Each sheet becomes a table named after the sheet. Two header rows (Thickness with 1–5 underneath, and units such as "(mm)") become column names like "Thickness 1" and a unit
 - Sheets that read each other by row keep their tables' rows lined up
@@ -126,13 +167,25 @@ There are four ways in: **Bring in** in the sidebar, the **Bring in files** chip
 
 ![The intake screen on the Files tab, next to the AI conversations tab, with buttons to choose a folder or files](/screenshots/intake-receptacle.png)
 
-The rule is one sentence: **Markdown becomes notes. PDF, Office files, images and CSV become materials.** Audio, video, and delimited data (`.csv` / `.tsv` / `.txt` / `.dat`) are materials too. A `.pptx` or `.xlsx` is expanded on the way in — see above. Old-style `.doc` / `.xls` / `.ppt` files are not taken in yet — the report lists them by extension and count instead of dropping them silently. The same goes for anything else Graphium can't open, such as archives or files without an extension. Hidden files and folders (names starting with `.`, such as `.git` or `.obsidian`) are left out.
+The rule is one sentence: **Markdown becomes notes. PDF, Office files, images and CSV become materials.** Audio, video, and delimited data (`.csv` / `.tsv` / `.txt` / `.dat`) are materials too. A `.pptx` or `.xlsx` is expanded on the way in — see above. The older `.doc` / `.xls` / `.ppt` are registered as they are, and [their text becomes searchable](#older-office-files). Anything Graphium can't open, such as archives or files without an extension, is not taken in; the report lists those by extension and count instead of dropping them silently. Hidden files and folders (names starting with `.`, such as `.git` or `.obsidian`) are left out.
 
 In the desktop app, choosing a folder never reads files of a type Graphium can't take in, so a folder of old data full of such files is still quick to go through. Up to 500,000 files that can be taken in are handled in one go; for anything larger, the app asks whether to bring in the first 500,000 or choose a smaller folder.
 
 Whatever order files sit in inside a dropped folder carries over as Graphium folders, for both notes and materials. The name of the folder you dropped is not used as a folder itself.
 
 Obsidian vaults work as they are. `[[wikilinks]]` are resolved first against files in the same batch, then against your existing notes and knowledge entries by title, and images they reference come along too. Links that cannot be resolved stay as plain text.
+
+### Check the amount before a large intake {#check-before-a-large-intake}
+
+When you choose 500 files or more, or 1 GB or more in total, a confirmation screen appears before anything is brought in. Smaller intakes start right away, as before.
+
+The screen lists the number of files and the total size for each type: videos, images, documents, notes, audio and data. Types you uncheck are not brought in. You can, for example, bring in the documents and leave the videos where they are. Images that a note refers to still come in with that note, even when images are unchecked.
+
+Bringing files in copies them, so Graphium's storage location needs as much free space as you selected. The desktop app also shows the free space right now, and says so when there may not be enough. Files that are already in your library are not copied again, so you can still start. If free space is about to drop below 2 GB partway through, the intake stops there and the report shows how many files are left. The browser version can't check free space, so it shows no comparison and doesn't stop partway.
+
+When you choose a folder in the desktop app, the counts appear first and the sizes fill in afterwards. While it is still counting, the screen says **Calculating…**. On a network drive this can take a while. You can start without waiting for it to finish.
+
+Once the intake starts, a line such as **About N min left** appears under the progress bar. It is an estimate from the actual speed so far, and it doesn't appear in the first moments.
 
 When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures, and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
 
@@ -366,7 +419,7 @@ Every material carries its own workspace. In full view, the right panel has four
 | Tab | What it shows |
 |---|---|
 | **Memos** | Memos attached to this material — quotes you saved plus anything you write in the box |
-| **Asset graph** | A graph of the notes that use this material and the knowledge made from it; click a node to open it |
+| **Asset graph** | A graph of the notes that use this material and the knowledge made from it; click a node to open it. Hover a node to dim the rest and read its full title. When one material has many pages (a long review can produce hundreds of topics), titles are hidden while zoomed out; zoom in and the nodes spread apart and the titles appear |
 | **Metadata** | File details, and per-type actions like **Extract embedded images** |
 | **Ask AI** | A chat scoped to this material — ask questions about the document (needs AI) |
 
@@ -434,7 +487,7 @@ Graphium can read the text inside any image — instrument screenshots, plots, p
 
 <Badge type="tip" text="Added in v0.145.0 (2026-11-18)" /> On macOS, the desktop app also keeps a second reading from the operating system's own text recognition, only for search; what is shown, copied and exported does not change.
 
-The measurements are in [OCR engines compared](/evaluations/ocr-engines).
+The measurements are in [OCR engines compared](/evaluations/ocr-engines). Whether labels inside figures are read is in [Does OCR skip the labels inside figures?](/evaluations/ocr-figure-labels).
 
 Three ways in:
 
@@ -464,7 +517,7 @@ The mention is a plain link — no AI runs until you actually ask something.
 
 ### Pasting a copied link <Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> {#pasting-a-copied-link}
 
-You can also start from the thing you want to link. Open the `⋯` menu and choose **Copy link** — on a note or a [Knowledge](/knowledge-layer) page (in the full view or the side peek), or on a material (PDF, Word, data file, or image; in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
+You can also start from the thing you want to link. On a note or a [Knowledge](/knowledge-layer) page, press the link icon to the left of `⋯` at the top right (in the full view or the side peek). On a material (PDF, Word, data file, or image), open the `⋯` menu and choose **Copy link** (in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
 
 ![Copy link in the ⋯ menu of a material's side peek](/screenshots/material-copy-link.png)
 

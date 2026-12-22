@@ -6,6 +6,7 @@ import type {
   RevisionEntity,
   EditActivity,
   EditActivityType,
+  EditAgentType,
   AuthorIdentity,
   VoiceInputRecord,
   PaperInputRecord,
@@ -38,6 +39,16 @@ export function isHumanActivityType(activityType: EditActivityType): boolean {
 }
 
 /**
+ * activityType の書き手の種類。人の操作は human、装置の結果の取り込みは instrument、それ以外は ai。
+ * recordRevision のエージェント分類に使う。
+ */
+export function agentTypeForActivity(activityType: EditActivityType): EditAgentType {
+  if (isHumanActivityType(activityType)) return "human";
+  if (activityType === "instrument_run_adopt") return "instrument";
+  return "ai";
+}
+
+/**
  * ドキュメントの来歴に「人間による編集」が一度でも記録されているか。
  * AI が本文を書き換える直前にスナップショットを取るかどうかの判定に使う
  * （AI が作ったまま人が触っていないページでは取らない）。
@@ -45,8 +56,10 @@ export function isHumanActivityType(activityType: EditActivityType): boolean {
 export function hasHumanEditHistory(provenance: DocumentProvenance | undefined): boolean {
   if (!provenance) return false;
   // 取り消しは人の操作だが、人が書いた内容を持たない（取り消しただけのページを「人が編集したページ」にしない）
+  // 装置の結果の取り込みも数える（書き手は装置だが、取り込んだのは人。測定値は作り直せないので、
+  // AI が書き換える前の版を残して守る。設計: docs/internal/instrument-write-design-2026-12.md）
   return provenance.activities.some(
-    (a) => isHumanActivityType(a.type) && a.type !== "maintenance_undo",
+    (a) => (isHumanActivityType(a.type) && a.type !== "maintenance_undo") || a.type === "instrument_run_adopt",
   );
 }
 
@@ -67,7 +80,7 @@ function nextId(prefix: string, existing: { id: string }[]): string {
 /** エージェントが存在しなければ追加（email / author があれば更新） */
 function ensureAgent(
   provenance: DocumentProvenance,
-  type: "human" | "ai",
+  type: EditAgentType,
   label: string,
   email?: string,
   author?: AuthorIdentity,
@@ -83,7 +96,8 @@ function ensureAgent(
     return existing.id;
   }
 
-  const baseId = type === "human" ? HUMAN_AGENT_ID : `agent_ai_${label.replace(/[^a-z0-9]/gi, "_")}`;
+  const baseId =
+    type === "human" ? HUMAN_AGENT_ID : `agent_${type}_${label.replace(/[^a-z0-9]/gi, "_")}`;
   // 同じ ID の別の agent（記号・非 ASCII だけ違うモデル名、外で仕込まれた type 違いなど）には結びつけない。
   // その agent に email / author を書き込まないよう、衝突しない ID（末尾に _2, _3…）で新しく作る。既にある agent の ID は変えない
   let id = baseId;
@@ -170,8 +184,8 @@ export async function recordRevision(
   const contentHash = await computePageHash(currentPage);
 
   // エージェント登録
-  const agentType = isHumanActivityType(activityType) ? "human" : "ai";
-  const label = agentLabel ?? (agentType === "human" ? "user" : "ai");
+  const agentType = agentTypeForActivity(activityType);
+  const label = agentLabel ?? (agentType === "human" ? "user" : agentType);
   // author は人間エージェントにのみ付与（AI には self-asserted identity を持たせない）
   const effectiveAuthor = agentType === "human" ? author : undefined;
   const agentId = ensureAgent(provenance, agentType, label, email, effectiveAuthor);

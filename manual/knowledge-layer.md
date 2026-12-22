@@ -51,7 +51,7 @@ Reading every window costs AI calls roughly in proportion to the source's length
 
 ## Adding a note to knowledge
 
-The main entry point is the **Add to Knowledge** chip in the note editor header (it also appears in the side peek and in the note's header menu). Click it and the AI reads the note, extracts claims from it, and — separately — routes the note's own text into one or more topics.
+The main entry point is **Add to Knowledge** in the note's `⋯` menu at the top right (the side peek has it in its `⋯` menu too). Choose it and the AI reads the note, extracts claims from it, and — separately — routes the note's own text into one or more topics. Once the note is in, the header shows an **In Knowledge** chip — click it to open the page.
 
 Whenever a topic is created or revised this way and unchecked statements remain, the toast adds a dedicated line — press **Open source check** there to open the **Upkeep** screen, where **Tidy up for me** or **Check against sources yourself** can check them (this line doesn't appear if you've turned on automatic source-checking in Settings, since a check already runs on its own then).
 
@@ -64,10 +64,9 @@ Other routes into knowledge:
 | Note list | Select multiple notes, then **Add to Knowledge** in the bar that appears. A **Knowledge** column shows which notes are already in. Notes already in knowledge and unchanged since are dropped automatically here (not when adding a single note from its header) |
 | [Materials](/materials-and-citations) | Select URLs / PDFs / Word files in the gallery, then **Add to Knowledge**; memos can be ingested directly too. Materials already in knowledge are dropped here the same way (a single material's own button still re-ingests it, after any batch already running), and the rest are read one at a time, so each one sees the claims the previous ones added and extends them instead of creating near-copies |
 | [AI chat](/ai-chat-and-ask) | **Make Knowledge** on an answer (see below) |
-| The Composer (`⌘K`, `Ctrl+K` on Windows/Linux) | The **Add this note to Knowledge** suggestion card |
 
 ::: tip
-Ingestion is always something you trigger — Graphium never turns notes into knowledge behind your back. Skills marked **Auto-apply on Ingest** let you inject your own standing instructions (terminology, style) into every run.
+Ingestion is always something you trigger — Graphium never turns notes into knowledge behind your back. By default only Topics are made, and a skill reaches Topics only if you checked **Knowledge** under **Where to use**. Such skills let you add your own standing instructions (terminology, style) to every run. See [Skills](/ai-chat-and-ask#skills-saved-prompt-templates).
 
 Two built-in skills define the default writing voice (Japanese / English). When an app update ships an improved default, skills you never edited pick it up automatically. If you have edited one, an **Update available** badge appears in the skill list instead, and **Reset to default** replaces your version with the new content. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 

@@ -42,3 +42,19 @@ export function setPythonArchiveUnusedCallback(editor: object | null | undefined
 export function getPythonArchiveUnusedCallback(editor: object | null | undefined): PythonArchiveUnused | undefined {
   return editor ? archiveCallbacks.get(editor) : undefined;
 }
+
+// 実行の前に、未保存の編集を書き終える口（ホストが登録する）。Python は画面と同じプロセスのメモリを使うので、
+// 使いすぎると画面ごと落ちうる。登録の無いエディタ（SidePeek など）では待たない
+export type PythonSaveFirst = () => Promise<void>;
+
+const saveFirstCallbacks = new WeakMap<object, PythonSaveFirst>();
+
+export function setPythonSaveFirstCallback(editor: object | null | undefined, cb: PythonSaveFirst | null): void {
+  if (!editor) return;
+  if (cb) saveFirstCallbacks.set(editor, cb);
+  else saveFirstCallbacks.delete(editor);
+}
+
+export function getPythonSaveFirstCallback(editor: object | null | undefined): PythonSaveFirst | undefined {
+  return editor ? saveFirstCallbacks.get(editor) : undefined;
+}

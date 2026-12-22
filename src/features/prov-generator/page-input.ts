@@ -51,5 +51,6 @@ export function pageToGeneratorInput(page: GraphiumPage): GeneratorInput {
     labels: toLabelsMap(page),
     links: collectPageLinks(page),
     mediaInlineLabels: toMediaInlineLabelsMap(page),
+    getTableCaption: (blockId) => page.tableMeta?.[blockId]?.caption ?? "",
   };
 }

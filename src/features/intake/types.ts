@@ -19,6 +19,11 @@ export type IntakeFile = {
   name: string;
   /** MIME。ネイティブ走査では空文字になることがあるので、利用側は拡張子推定にフォールバックすること */
   type: string;
+  /**
+   * バイト数。分かるときだけ持つ（ブラウザ経路は File から取れる）。デスクトップの走査は
+   * NAS で 1 件ごとの往復を避けるため stat をしないので持たず、確認の画面が必要なときだけ別に調べる
+   */
+  size?: number;
   /** 実体を取り出す。ネイティブ走査ではこれが呼ばれた瞬間に初めてファイルを読む */
   getFile: () => Promise<File>;
 };
@@ -29,6 +34,11 @@ export type IntakeFile = {
  * 「N 件は対象外」に足せるよう、ここに載せて runIntake まで運ぶ
  */
 export type IntakeSelectionExtra = {
+  /**
+   * Markdown の埋め込み画像を探す範囲。確認の画面で種類を外した後でも、外す前の全ファイルを
+   * 渡すことで、ノートが参照している画像は一緒に入る。無ければ取り込むファイル自身から探す
+   */
+  resolveFrom?: IntakeFile[];
   /** 走査の段階で外した対象外ファイルの内訳（".log" → 件数） */
   preSkippedByExt?: Record<string, number>;
 };
@@ -50,6 +60,7 @@ export function toIntakeFiles(files: FileList | File[]): IntakeFile[] {
       path: relativePath && relativePath.length > 0 ? relativePath : file.name,
       name: file.name,
       type: file.type,
+      size: file.size,
       // DOM 経路では既に読み込み済みの File を包むだけ。同じ File を
       // 何度返しても再読み込みは起きないので、そのまま毎回同じ参照を返す
       getFile: async () => file,
