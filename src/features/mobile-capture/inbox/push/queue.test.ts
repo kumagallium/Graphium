@@ -322,6 +322,51 @@ describe("drainPushQueue", () => {
     expect((await drainPushQueue(stubPusher(okPush))).pushed).toHaveLength(1);
   });
 
+  it("does not send an item removed while an earlier upload was still running", async () => {
+    const [, second] = await enqueuePushFiles([
+      new File(["a"], "a.pdf", { type: "application/pdf" }),
+      new File(["b"], "b.pdf", { type: "application/pdf" }),
+    ]);
+    const sent: string[] = [];
+    const pusher = stubPusher(async (file) => {
+      // 1 件目を送っている間に、2 件目が猶予を過ぎて消える
+      if (sent.length === 0) {
+        holdPushQueueItem(second.id);
+        await removePushQueueItem(second.id);
+        releasePushQueueItem(second.id);
+      }
+      sent.push(file.name);
+      return okPush(file);
+    });
+
+    await drainPushQueue(pusher);
+
+    expect(sent).toHaveLength(1);
+    expect((await getPushQueueSnapshot()).items).toHaveLength(1);
+  });
+
+  it("sends an item restored after the running drain had skipped it", async () => {
+    const [first, second] = await enqueuePushFiles([
+      new File(["a"], "a.pdf", { type: "application/pdf" }),
+      new File(["b"], "b.pdf", { type: "application/pdf" }),
+      new File(["c"], "c.pdf", { type: "application/pdf" }),
+    ]);
+    const sent: string[] = [];
+    const pusher = stubPusher(async (file) => {
+      if (sent.length === 0) holdPushQueueItem(second.id);
+      // 3 件目を送っている（2 件目は飛ばした後）ときに「元に戻す」
+      else if (sent.length === 1) releasePushQueueItem(second.id);
+      sent.push(file.name);
+      return okPush(file);
+    });
+
+    const result = await drainPushQueue(pusher);
+
+    expect(result.pushed).toHaveLength(3);
+    expect(result.pushed[0].id).toBe(first.id);
+    expect(result.pushed[2].id).toBe(second.id);
+  });
+
   it("returns busy for a concurrent drain instead of double-sending", async () => {
     await enqueuePushFiles([new File(["a"], "a.jpg", { type: "image/jpeg" })]);
     let release!: () => void;
