@@ -67,6 +67,14 @@ function lockedColumns(rects: CellRect[], rules: TableProtection | undefined): S
     if (r.row !== 0 || !names.has(r.node.textContent.trim())) continue;
     for (let c = r.col; c < r.col + r.colspan; c++) locked.add(c);
   }
+  // 日時の列の見出しが消えている間も、日時は入り続ける。どの列とみなすかは自動記入と同じ
+  // （空の見出しが 1 つだけならその列、それ以外は先頭列。log-table/auto-timestamp.ts）
+  const headers = rects.filter((r) => r.row === 0);
+  const auto = [...(rules?.autoColumns ?? [])];
+  if (auto.length > 0 && !headers.some((r) => auto.includes(r.node.textContent.trim()))) {
+    const blank = headers.filter((r) => r.node.textContent.trim() === "");
+    locked.add(blank.length === 1 ? blank[0].col : 0);
+  }
   return locked;
 }
 
@@ -185,7 +193,7 @@ function addRowAndMove(editor: any, blockId: string, column: number): boolean {
 
 /**
  * 表の次のブロック（入れ子なら次の兄弟）へ移る。文字を打てないブロック（画像・区切り線・
- * 数式・段組みなど）や、次が無いときは、表の直後に空の段落を作る。打てないブロックへ移ると
+ * 数式・段組みなど）や別の表（見出しのセルに入ってしまう）、次が無いときは、表の直後に空の段落を作る。打てないブロックへ移ると
  * ブロックごと選ばれて、続く Backspace で消えるため
  */
 function leaveTable(editor: any, blockId: string): boolean {
@@ -193,7 +201,7 @@ function leaveTable(editor: any, blockId: string): boolean {
   const following = editor.getTextCursorPosition().nextBlock;
   const content = following && editor.schema.blockSchema[following.type]?.content;
   const target =
-    content === "inline" || content === "table"
+    content === "inline"
       ? following
       : editor.insertBlocks([{ type: "paragraph" }], blockId, "after")[0];
   editor.setTextCursorPosition(target.id, "start");

@@ -120,6 +120,13 @@ describe("行を足す", () => {
     });
   }
 
+  it("日時の列の見出しが消えていても、その列には入らない", () => {
+    setup([["", "Sample"], ["2026-12-23 08:00", "a"]], { columns: { Time: ["datetime-auto"] } });
+    goto(3);
+    press("Tab");
+    expect(cursor()).toEqual([2, 1]);
+  });
+
   it("計算が書く列も、移る先にしない", () => {
     setup([["result", "input"], ["1", "a"]], {
       calcWrites: [{ tableBlockId: "t", column: "result", texts: ["1"] }],
@@ -172,6 +179,7 @@ describe("表から出る", () => {
     for (const [name, block] of [
       ["画像", { type: "image" }],
       ["区切り線", { type: "divider" }],
+      ["別の表", { type: "table", content: { type: "tableContent", rows: [{ cells: ["h"] }] } }],
     ] as const) {
       it(`次が${name}なら、表の直後に段落を作って移る${nested ? "（入れ子）" : ""}`, () => {
         setup([["a"], [""]], { after: [{ id: "x", ...block }], nested });
