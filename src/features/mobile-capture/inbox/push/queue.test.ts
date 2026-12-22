@@ -23,6 +23,8 @@ import { IDBFactory } from "fake-indexeddb";
 import {
   HISTORY_MAX_SENT,
   clearPushQueue,
+  holdPushQueueItem,
+  releasePushQueueItem,
   drainPushQueue,
   enqueuePushFiles,
   getPushQueueFiles,
@@ -307,6 +309,17 @@ describe("drainPushQueue", () => {
     expect(result.aborted).toBe("auth");
     expect(pusher.pushMock).not.toHaveBeenCalled();
     expect((await getPushQueueSnapshot()).items).toHaveLength(1);
+  });
+
+  it("does not send an item held for removal, and sends it once released", async () => {
+    const [meta] = await enqueuePushFiles([new File(["x"], "a.jpg", { type: "image/jpeg" })]);
+    expect(holdPushQueueItem(meta.id)).toBe(true);
+
+    expect((await drainPushQueue(stubPusher(okPush))).pushed).toHaveLength(0);
+    expect((await getPushQueueSnapshot()).items[0].status).toBe("pending");
+
+    releasePushQueueItem(meta.id);
+    expect((await drainPushQueue(stubPusher(okPush))).pushed).toHaveLength(1);
   });
 
   it("returns busy for a concurrent drain instead of double-sending", async () => {

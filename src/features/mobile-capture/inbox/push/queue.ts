@@ -227,6 +227,22 @@ async function updateRecord(id: string, patch: Partial<PushQueueRecord>): Promis
   });
 }
 
+// ── 送信の保留 ──
+
+/** 削除を待っている id（「元に戻す」の数秒間）。送らない。メモリだけなので、閉じれば解ける。 */
+const heldIds = new Set<string>();
+
+/** 送信の対象から一時的に外す。すでに送り始めていれば false。 */
+export function holdPushQueueItem(id: string): boolean {
+  if (activeId === id) return false;
+  heldIds.add(id);
+  return true;
+}
+
+export function releasePushQueueItem(id: string): void {
+  heldIds.delete(id);
+}
+
 // ── 状態購読 ──
 
 let draining = false;
@@ -490,6 +506,8 @@ export async function drainPushQueue(
       .sort(sortByEnqueuedAt);
 
     for (const record of records) {
+      // 走っている最中にゴミ箱を押されたものも、順番が来た時点で外れる
+      if (heldIds.has(record.id)) continue;
       if (record.nextAttemptAt !== undefined && record.nextAttemptAt > Date.now()) {
         result.deferred.push(record.id);
         continue;
