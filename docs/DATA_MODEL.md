@@ -5015,6 +5015,73 @@ this turned a 12-second freeze on every opening into one on the first
 opening only. Losing the entry (cleared storage, quota exceeded) only
 means laying out again. The reset button drops it together with the pins.
 
+### 5.5 How AI treats a source: `TrustFile`
+
+Another appdata file (`ai-trust.json`; `.graphium-ai-trust.json` on Google
+Drive) holds the marks a person puts on folders, notes and materials to say
+how AI should treat them. There are two marks; no mark is the default and
+changes nothing.
+
+```ts
+const TRUST_FILE_VERSION = 1;
+
+type SourceTrust = "trusted" | "excluded";   // "Trusted" / "Don't reference"
+
+type TrustFile = {
+  version: number;
+  updatedAt?: string;                         // ISO
+  folders: Record<string, SourceTrust>;       // key: folder path, trimmed and lowercased
+  notes: Record<string, SourceTrust>;         // key: noteId (notes and Knowledge pages)
+  media: Record<string, SourceTrust>;         // key: material fileId
+};
+```
+
+Code: `src/features/source-trust/` (`trust-file-format.ts` for the shape,
+`trust-resolve.ts` for the rule, `trust-store.ts` for reading and writing,
+`ai-gate.ts` for the app's AI paths) and `src/mcp/trust.ts` for the MCP
+server.
+
+The marks are not fields of the note or media index. Those indexes are
+rebuilt from the files, and a rebuild must not be able to drop an
+`excluded` mark; keeping them in one file also lets every AI path apply
+one rule. Nothing is written into a note's JSON.
+
+**What a mark covers** (`trust-resolve.ts`, one pure function used by the
+app and the MCP server):
+
+1. A file's own mark wins over any folder mark.
+2. Without its own mark, a file takes the mark of the folders it is in. A
+   folder without its own mark takes its parent's.
+3. When a file's folders disagree, `excluded` wins.
+4. A material's folders are the ones set on it plus the folders of the
+   notes that use it — the same folders the materials list shows it under.
+5. A Knowledge page (claim, topic, insight, answer) ignores folder marks.
+   It is left out when it has its own `excluded` mark, or when **every**
+   source it derives from (`derivedFromNotes` / `derivedFromClaims`,
+   followed to a fixed point) is left out. A page built from a mix of
+   left-out and other sources stays, and may still carry sentences that
+   came from the left-out source.
+
+**What `excluded` does.** The file is not handed to AI on any path: chat
+context and the tools the chat model can call, explicit `@` attachments,
+making knowledge, topic rewriting, source checks, lint, and every MCP
+tool (to an MCP client the file does not exist: it is not listed, not
+found by search, and cannot be read by id). The file itself is untouched.
+It still appears in lists and in the person's own search. The chat input
+shows how many sources are being left out.
+
+**What `trusted` does.** It is shown next to the source in an answer. It
+does not change ranking or what is retrieved.
+
+**Reading rules.** A missing file means no marks. Unknown values are
+dropped entry by entry and the rest is kept, whatever `version` says, so
+that a newer or older build never silently loses an `excluded` mark. If
+the file exists but cannot be read, the app does not send a chat and the
+MCP tools return an error instead of continuing without the marks.
+Renaming a folder moves its marks (and its children's); deleting a folder
+drops them. A build that predates this file ignores it and hands every
+source to AI as before.
+
 ## 6. Storage providers
 
 ### 6.1 The `StorageProvider` interface
@@ -5288,6 +5355,7 @@ Graphium/
     ├── mcp-insight-coverage.json   # { version: 1, round, startedAt, covered: claimId[], seeds: claimId[], pending: [bundles handed out, not yet submitted] } — which claims the MCP insight tools have covered in the current round; a bundle counts as covered only once its candidates are accepted (MCP only)
     ├── feature-flags.json          # { claims, insights, newNotesOnA4, updatedAt } — the app's "Use claims" / insights / "Start new notes on A4 width" settings mirrored at start and on every settings save, read by the MCP tools and the save-to-graphium skill (the app does not read it back). A missing newNotesOnA4 (written by an older app) means off
     ├── graph-layouts.json          # saved manual graph arrangements (§5.4)
+    ├── ai-trust.json               # how AI treats folders, notes and materials: "trusted" / "excluded" marks (§5.5). Written by the app, read by the MCP server
     ├── ai-usage-<YYYYMMDD>-<app|mcp>-<session>.json  # pages AI cited (app chats) or opened (MCP get_note / get_topic): ids, times and groups only (§2.4 "AI usage records")
     ├── captures.json               # the memo list, CaptureIndex { version: 1, updatedAt, captures: CaptureEntry[] } (§2.7) — written by the app, read by the MCP export_prov
     ├── models/whisper/ggml-<size>.bin  # desktop only: whisper model, SHA-256 verified. Downloaded when transcription is first needed:
