@@ -554,7 +554,7 @@ function MemoCard({
 
   return (
     <div
-      className={`bg-card border rounded-lg p-4 group relative flex flex-col hover:border-primary/30 transition-colors cursor-pointer ${
+      className={`bg-card border rounded-lg p-4 group relative flex flex-col hover:border-primary/30 transition-colors cursor-pointer [@media(hover:none)]:pt-11 ${
         selected ? "border-primary" : "border-border"
       }`}
       onMouseEnter={() => onMouseEnter(index)}
@@ -567,7 +567,7 @@ function MemoCard({
           input 自体は pointer-events-none にして、mousedown を包む要素で拾う
           （距離ゼロでも即トグル + そのままドラッグで範囲選択に入るため） */}
       <div
-        className={`absolute top-2 left-2 z-10 rounded bg-card cursor-pointer transition-opacity ${
+        className={`gph-touch-show gph-touch-target absolute top-2 left-2 z-10 rounded bg-card cursor-pointer transition-opacity ${
           selected || showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100"
         }`}
         data-tooltip={t("memo.dragToRangeSelect")}
@@ -649,14 +649,14 @@ function MemoCard({
       {/* ほかの操作は hover のときだけ、右上に重ねて出す（左上のチェックと対）。
           下の行に並べると幅を取るので、本文の上に bg-card の小さな帯で出す */}
       <div
-        className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded bg-card shadow-sm border border-border/60 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity"
+        className="gph-touch-show gph-touch-actions absolute top-2 right-2 z-10 flex items-center gap-1 rounded bg-card shadow-sm border border-border/60 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity"
         onClick={(e) => e.stopPropagation()}
       >
           {onInsert && (
             <button
               onClick={(e) => { e.stopPropagation(); onInsert(); }}
               disabled={insertDisabled}
-              className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+              className="gph-touch-target p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
               data-tooltip={t("memo.insert")}
               aria-label={t("memo.insert")}
             >
@@ -666,7 +666,7 @@ function MemoCard({
           {onArchive && (
             <button
               onClick={(e) => { e.stopPropagation(); onArchive(); }}
-              className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+              className="gph-touch-target p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
               data-tooltip={t("memo.archive")}
               aria-label={t("memo.archive")}
             >
@@ -676,7 +676,7 @@ function MemoCard({
           {onDelete && (
             <button
               onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+              className="gph-touch-target p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
               data-tooltip={t("common.delete")}
               aria-label={t("common.delete")}
             >
@@ -1425,11 +1425,11 @@ export function MemoGalleryView({
                       {formatDateTime(entry.createdAt)}
                     </td>
                     <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="gph-touch-actions flex items-center justify-end gap-1">
                         {onArchiveMemo && (
                           <button
                             onClick={() => onArchiveMemo(entry.id)}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
                             data-tooltip={t("memo.archive")}
                             aria-label={t("memo.archive")}
                           >
@@ -1439,7 +1439,7 @@ export function MemoGalleryView({
                         {onDeleteMemo && (
                           <button
                             onClick={() => onDeleteMemo(entry.id)}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                             data-tooltip={t("common.delete")}
                             aria-label={t("common.delete")}
                           >

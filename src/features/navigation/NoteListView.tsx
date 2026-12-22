@@ -1189,7 +1189,7 @@ export function NoteListView({
                             pos: { top: rect.bottom + 4, left: rect.left, anchorRect: rect },
                           });
                         }}
-                        className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                        className="gph-touch-show opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
                         data-tooltip={t("nav.addContext")}
                       >
                         ＋ {t("nav.noteContexts")}
@@ -1279,11 +1279,11 @@ export function NoteListView({
                   {/* 個別アクション（ホバーで表示: アーカイブ / 削除） */}
                   {(onDeleteNotes || onArchiveNotes) && (
                     <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="gph-touch-actions flex items-center justify-end gap-1">
                         {onArchiveNotes && (
                           <button
                             onClick={() => { void onArchiveNotes([entry.noteId]); }}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
                             data-tooltip={t("nav.archive")}
                             aria-label={t("nav.archive")}
                           >
@@ -1293,7 +1293,7 @@ export function NoteListView({
                         {onDeleteNotes && (
                           <button
                             onClick={() => setDeleteTarget([entry.noteId])}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                             data-tooltip={t("nav.delete")}
                             aria-label={t("nav.delete")}
                           >

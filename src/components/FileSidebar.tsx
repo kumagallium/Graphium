@@ -1211,7 +1211,7 @@ export function FileSidebar({
                 <button
                   onClick={onShowMemos}
                   className={`w-full flex items-center gap-2 pl-2 py-1 rounded text-sm transition-colors ${
-                    !onNewMemo ? "pr-2" : memosActive ? "pr-7" : "pr-7 md:pr-2"
+                    !onNewMemo ? "pr-2" : memosActive ? "pr-7" : "pr-7 md:pr-2 md:[@media(hover:none)]:pr-7"
                   } ${
                     memosActive
                       ? "bg-primary/10 text-primary font-semibold"
@@ -1234,10 +1234,10 @@ export function FileSidebar({
                     onClick={onNewMemo}
                     aria-label={t("sidebar.newMemoTooltip", { shortcut: formatShortcut(MEMO_SHORTCUT, { macSeparator: "+" }) })}
                     data-tooltip={t("sidebar.newMemoTooltip", { shortcut: formatShortcut(MEMO_SHORTCUT, { macSeparator: "+" }) })}
-                    className={`absolute right-1 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
+                    className={`gph-touch-target absolute right-1 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
                       memosActive
                         ? "opacity-100"
-                        : "opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                        : "gph-touch-show opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
                     }`}
                   >
                     <Plus size={14} />

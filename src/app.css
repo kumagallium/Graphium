@@ -2037,6 +2037,37 @@ body[data-note-tools-dock] .fixed.right-6.bottom-6 {
   margin-bottom: calc(64px + var(--gph-toast-shift-bottom, 0px));
 }
 
+/* 触る端末（hover が無い）の行・カードの操作ボタン。hover で出すボタンは PC だけの作りなので、
+   触る端末では最初から見せる。「透明なのに押せる」を作らない（余白に触れただけでメモが消える） */
+@media (hover: none) {
+  .gph-touch-show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* 見せる必要が無いボタンは、透明なあいだは押せなくする */
+  .gph-touch-inert {
+    pointer-events: none;
+  }
+  /* 隣り合うボタンは間を空け、当たり判定を見た目の外まで広げる（間の半分ずつ。重ならない） */
+  .gph-touch-actions {
+    column-gap: 12px;
+  }
+  .gph-touch-target::after {
+    content: "";
+    position: absolute;
+    inset: -8px -6px;
+  }
+}
+
+@layer base {
+  @media (hover: none) {
+    /* absolute で置くボタンは utilities の指定が勝つように、base に置く */
+    :where(.gph-touch-target) {
+      position: relative;
+    }
+  }
+}
+
 /* 右下のトースト: チャットの入力欄など、よける部品があるときは左か上へずれる。
    fixed の要素は margin のぶん right / bottom から離れるので、各トーストの bottom-* を変えずにずらせる。
    値は features/note-tools/toast-avoid.ts が入れる */
