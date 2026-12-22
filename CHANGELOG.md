@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.226.8](https://github.com/kumagallium/Graphium/compare/v0.226.7...v0.226.8) - 2026-12-22
+
+- [feat] Show what a material holds right in its side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2518
+- [feat] Read scanned PDFs with OCR at ingest and explain intake failures plainly by @kumagallium in https://github.com/kumagallium/Graphium/pull/2512
+- Bump mammoth from 1.12.0 to 1.12.3 in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/kumagallium/Graphium/pull/2487
+
 ## [v0.226.7](https://github.com/kumagallium/Graphium/compare/v0.226.6...v0.226.7) - 2026-12-22
 
 - [fix] Keep an empty bullet a bullet when an IME conversion is confirmed in it on macOS by @kumagallium in https://github.com/kumagallium/Graphium/pull/2517
