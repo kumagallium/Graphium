@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.226.10](https://github.com/kumagallium/Graphium/compare/v0.226.9...v0.226.10) - 2026-12-22
+
+- [feat] Show calc formulas as typeset math by @kumagallium in https://github.com/kumagallium/Graphium/pull/2527
+- [fix] Say "share variables" plainly in the Japanese calc block label by @kumagallium in https://github.com/kumagallium/Graphium/pull/2528
+
 ## [v0.226.9](https://github.com/kumagallium/Graphium/compare/v0.226.8...v0.226.9) - 2026-12-22
 
 - [feat] Color formulas in the calc block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2524
