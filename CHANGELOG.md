@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.228.0](https://github.com/kumagallium/Graphium/compare/v0.227.1...v0.228.0) - 2026-12-22
+
+- [feat] Keep versions of a material an assistant redraws by @kumagallium in https://github.com/kumagallium/Graphium/pull/2544
+
 ## [v0.227.1](https://github.com/kumagallium/Graphium/compare/v0.227.0...v0.227.1) - 2026-12-22
 
 - [fix] Show the mobile formatting bar's overflow with faded edges instead of a scrollbar line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2539
