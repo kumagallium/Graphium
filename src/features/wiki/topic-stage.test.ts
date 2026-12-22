@@ -122,6 +122,8 @@ function makeSourceDeps(
     locale: "ja",
     knowledgeSchema: "schema",
     resolveSource: vi.fn(async () => undefined),
+    // 改訂のモデルの同時数は問い合わせない（素の fetch のモックを壊さない）
+    resolveReviseParallel: async () => undefined,
     log: vi.fn(),
     ...overrides,
   };
@@ -882,7 +884,7 @@ describe("runSourceTopicStage", () => {
   // ── 同じ窓の改訂は同時に走る（窓どうし・資料どうしは直列のまま）──
 
   /** revise-topic の fetch を「解決を手で待たせる」形にし、同時に走っている本数を数える */
-  function makeGatedReviseFetch(route: (routeCall: number) => { update: string[]; create: string[] }) {
+  function makeGatedReviseFetch(route: (routeCall: number) => { update: string[]; create: string[]; omittedTopics?: number }) {
     let routeCalls = 0;
     let inFlight = 0;
     let maxInFlight = 0;
@@ -929,6 +931,70 @@ describe("runSourceTopicStage", () => {
     expect(gate.maxInFlight).toBe(TOPIC_REVISE_CONCURRENCY);
     expect(result).toMatchObject({ updated: 6, failed: 0 });
     expect(deps.handleSaveWikiFile).toHaveBeenCalledTimes(6);
+  });
+
+  it("改訂のモデルの同時数 2 なら、改訂は同時 2 本まで（窓 1 枚）", async () => {
+    const ids = ["t1", "t2", "t3", "t4", "t5"];
+    const { deps, docs } = makeSourceDeps({
+      existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })),
+      resolveReviseParallel: async () => 2,
+    });
+    for (const id of ids) docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, "## 定義\n旧本文", []));
+    const gate = makeGatedReviseFetch(() => ({ update: ids, create: [] }));
+
+    const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: "本文" }], deps);
+    await gate.releaseAll();
+    const result = await run;
+
+    expect(gate.maxInFlight).toBe(2);
+    expect(result).toMatchObject({ updated: 5, failed: 0 });
+  });
+
+  it("同時数 2 なら、複数窓でも新規作成側も同時 2 本まで。omittedTopics は最大値が結果に載る", async () => {
+    const ids = ["t1", "t2"];
+    const { deps, docs } = makeSourceDeps({
+      existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })),
+      resolveReviseParallel: async () => 2,
+    });
+    for (const id of ids) docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, "## 定義\n旧本文", []));
+    const gate = makeGatedReviseFetch((n) => ({ update: [], create: ["新1", "新2", "新3", "新4", `新${n}x`], omittedTopics: n === 1 ? 7 : 3 }));
+
+    const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: LONG_TEXT }], deps);
+    await gate.releaseAll();
+    const result = await run;
+
+    expect(gate.maxInFlight).toBe(2);
+    expect(result.omittedExistingTopics).toBe(7);
+  });
+
+  it("新規作成だけの窓 1 枚でも、同時数 2 なら同時 2 本まで", async () => {
+    const { deps } = makeSourceDeps({ resolveReviseParallel: async () => 2 });
+    const gate = makeGatedReviseFetch(() => ({ update: [], create: ["新1", "新2", "新3", "新4"] }));
+    const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: "本文" }], deps);
+    await gate.releaseAll();
+    await run;
+    expect(gate.maxInFlight).toBe(2);
+  });
+
+  it("同時数が分からない（undefined）・調べで例外のときは 4 本", async () => {
+    for (const resolveReviseParallel of [async () => undefined, async () => { throw new Error("x"); }]) {
+      const ids = ["t1", "t2", "t3", "t4", "t5"];
+      const { deps, docs } = makeSourceDeps({ existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })), resolveReviseParallel });
+      for (const id of ids) docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, "## 定義\n旧本文", []));
+      const gate = makeGatedReviseFetch(() => ({ update: ids, create: [] }));
+      const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: "本文" }], deps);
+      await gate.releaseAll();
+      await run;
+      expect(gate.maxInFlight).toBe(4);
+    }
+  });
+
+  it("omittedTopics が無ければ omittedExistingTopics も付かない", async () => {
+    const { deps } = makeSourceDeps();
+    const gate = makeGatedReviseFetch(() => ({ update: [], create: [] }));
+    const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: "本文" }], deps);
+    await gate.releaseAll();
+    expect((await run).omittedExistingTopics).toBeUndefined();
   });
 
   it("reviseConcurrency: 1 なら従来どおり 1 本ずつ", async () => {

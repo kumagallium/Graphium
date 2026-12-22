@@ -24,6 +24,7 @@ import {
   rebuildSourceTopicDocument,
   rebuildSourceBackedWikiDocument,
   routeTopicsForSource,
+  fetchReviseParallel,
   reviseTopicFromSource,
   mergeTopicBodies,
   type ExistingTopicRef,
@@ -575,6 +576,11 @@ export type SourceTopicStageResult = {
   createdTopics: { id: string; title: string }[];
   /** 触れた（作成・改訂・移行の）話題 id（トーストの「出典照合する」導線・未照合件数の対象） */
   touchedTopicIds: string[];
+  /**
+   * 1 回の振り分けで、モデルの入力に収まらず一覧に載せなかった既存トピックの数の最大値
+   * （無い・0 なら全部載せた。完了表示に件数を出す）
+   */
+  omittedExistingTopics?: number;
 };
 
 export type SourceTopicStageDeps = {
@@ -646,6 +652,11 @@ export type SourceTopicStageDeps = {
    * 未指定なら TOPIC_REVISE_CONCURRENCY。1 にすると従来どおり 1 本ずつ。
    */
   reviseConcurrency?: number;
+  /**
+   * 改訂に使うモデルのサーバーが同時に処理できる数を調べる（テスト用の差し替え口）。
+   * 未指定なら fetchReviseParallel(deps.model, deps.signal)。分からなければ undefined
+   */
+  resolveReviseParallel?: () => Promise<number | undefined>;
   log?: (...args: unknown[]) => void;
 };
 
@@ -655,8 +666,9 @@ export type SourceTopicStageDeps = {
  * 同じ窓の中では、改訂は話題ごとに別のページを読んで別の本文を書くので互いに依存しない
  * （振り分けの結果を待ってから始まり、窓どうしは前の窓の本文を受け取るので直列のまま）。
  * 実測では方法の章で 1 窓あたり約 17 回の改訂が直列に走っていたのが、長い資料の時間の正体
- * だった。上限を設けるのは AI の提供元の同時接続数を使い切らないため（ローカルモデルは
- * 1 本ずつしか処理しないので上げても速くならない）。設定にはしない。
+ * だった。上限を設けるのは AI の提供元の同時接続数を使い切らないため。ローカルのモデルは
+ * 同時に処理できる数が決まっているので、改訂に使うモデルのサーバーがそれを知らせてきたとき
+ * （llama.cpp の同時枠数。/model-capacity の parallel）は、その数まで。設定にはしない。
  */
 export const TOPIC_REVISE_CONCURRENCY = 4;
 
@@ -786,7 +798,17 @@ export async function runSourceTopicStage(
   const log = deps.log ?? (() => {});
   const existingTopicRefs = [...deps.existingTopicRefs];
   const noteFailure = failureRecorder(result);
-  const reviseConcurrency = Math.max(1, Math.floor(deps.reviseConcurrency ?? TOPIC_REVISE_CONCURRENCY));
+  let reviseConcurrency = Math.max(1, Math.floor(deps.reviseConcurrency ?? TOPIC_REVISE_CONCURRENCY));
+  // 改訂に使うモデルのサーバーが同時に処理できる数を知らせてきたとき（llama.cpp）は、その数まで。
+  // 振り分けとは別のモデルになりうるので、改訂のモデルで 1 回だけ聞く。失敗は今までどおりの本数
+  try {
+    const parallel = await (deps.resolveReviseParallel ?? (() => fetchReviseParallel(deps.model, deps.signal)))();
+    if (typeof parallel === "number" && Number.isInteger(parallel) && parallel > 0) {
+      reviseConcurrency = Math.min(reviseConcurrency, parallel);
+    }
+  } catch {
+    // 調べられなくても今までどおり
+  }
 
   for (const source of sources) {
     // 停止は資料の境目でも見る（資料を何本も渡されたとき、残りに入らない）
@@ -832,6 +854,7 @@ export async function runSourceTopicStage(
       const rr = rerouteSameTitleCreates(route, existingTopicRefs, log);
       route = rr.route;
       result.reroutedToExisting += rr.rerouted;
+      if (route.omittedTopics && route.omittedTopics > (result.omittedExistingTopics ?? 0)) result.omittedExistingTopics = route.omittedTopics;
 
       // ルーターの結果に加え、今回の資料を既に引用済みの新形式トピックは必ず改訂対象に
       // 含める（和集合。ルーターは資料 1 本ずつしか見ないため、既存の引用が古くなっても
@@ -1074,6 +1097,7 @@ export async function runSourceTopicStage(
       const rr = rerouteSameTitleCreates(route, existingTopicRefs, log);
       route = rr.route;
       result.reroutedToExisting += rr.rerouted;
+      if (route.omittedTopics && route.omittedTopics > (result.omittedExistingTopics ?? 0)) result.omittedExistingTopics = route.omittedTopics;
 
       const existingIds = new Set(existingTopicRefs.map((t) => t.id));
       for (const [id, type] of Object.entries(route.types)) if (existingIds.has(id) && !typeById.has(id)) typeById.set(id, type);
@@ -1577,6 +1601,9 @@ export function mergeSourceTopicStageResults(results: SourceTopicStageResult[]):
     merged.createdTopics.push(...r.createdTopics);
     merged.touchedTopicIds.push(...r.touchedTopicIds);
     if (r.failureError !== undefined) noteFailure(r.failureError);
+    if (r.omittedExistingTopics && r.omittedExistingTopics > (merged.omittedExistingTopics ?? 0)) {
+      merged.omittedExistingTopics = r.omittedExistingTopics;
+    }
   }
   return merged;
 }

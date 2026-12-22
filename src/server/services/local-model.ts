@@ -46,7 +46,7 @@ export function isNearbyApiBase(apiBase: string | null | undefined): boolean {
 }
 
 /** エラーの文（cause・応答の本文も）をまとめて小文字にする */
-function errorText(err: unknown): string {
+export function errorText(err: unknown): string {
   const parts: string[] = [];
   let cur: unknown = err;
   for (let i = 0; i < 4 && cur; i++) {

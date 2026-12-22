@@ -3860,6 +3860,8 @@ export type TopicRouteResult = {
   createTypes: Record<string, TopicType>;
   /** 未分類だった既存トピック id → 種類 */
   types: Record<string, TopicType>;
+  /** モデルの入力に収まらず、一覧に載せなかった既存トピックの数（古いサーバーは返さない） */
+  omittedTopics?: number;
 };
 
 /**
@@ -3882,7 +3884,7 @@ export async function routeTopicsForSource(
 ): Promise<TopicRouteResult> {
   // トピックの振り分けは軽い処理の段（2026-11-14 に標準から移した。10B 級でも基準点の 9 割以上）
   const { headers, body: modelBody } = wikiModelRequest("light", model);
-  type RouteAnswer = { update?: string[]; create?: string[]; createTypes?: Record<string, unknown>; types?: Record<string, unknown> };
+  type RouteAnswer = { update?: string[]; create?: string[]; createTypes?: Record<string, unknown>; types?: Record<string, unknown>; omittedTopics?: unknown };
   // 本文を読み終えるまでを 1 回として守る（ヘッダーだけ返って本文が止まる場合も切る）
   const data = await callWithStallGuard("route-topics", signal, timeoutMs, TOPIC_ROUTING_RETRIES, async (reqSignal) => {
     const res = await fetch(`${apiWiki()}/route-topics`, {
@@ -3904,7 +3906,43 @@ export async function routeTopicsForSource(
   // 既存トピックの種類は、存在する id だけ受け取る（LLM の幻覚 id は捨てる）
   const types: Record<string, TopicType> = {};
   for (const [id, type] of Object.entries(data.types ?? {})) if (existingIds.has(id) && isTopicType(type)) types[id] = type;
-  return { update, create, createTypes, types };
+  const omittedTopics = typeof data.omittedTopics === "number" && data.omittedTopics > 0 ? data.omittedTopics : undefined;
+  return { update, create, createTypes, types, ...(omittedTopics ? { omittedTopics } : {}) };
+}
+
+/** 改訂に使うモデルの容量の問い合わせの待ち時間の上限（5 秒） */
+const REVISE_PARALLEL_TIMEOUT_MS = 5_000;
+
+/**
+ * 改訂に使うモデル（標準の段）のサーバーが同時に処理できる数を問い合わせる（/api/wiki/model-capacity）。
+ * llama.cpp の枠数など。分からない・失敗・形が違うときは undefined（呼び出し側は今までどおりの本数）
+ */
+export async function fetchReviseParallel(model?: string, signal?: AbortSignal): Promise<number | undefined> {
+  try {
+    const { headers, body: modelBody } = wikiModelRequest("standard", model);
+    const ctrl = new AbortController();
+    const onOuterAbort = () => ctrl.abort();
+    if (signal?.aborted) ctrl.abort();
+    else signal?.addEventListener("abort", onOuterAbort);
+    const timer = setTimeout(() => ctrl.abort(), REVISE_PARALLEL_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${apiWiki()}/model-capacity`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ...modelBody }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return undefined;
+      const data = (await res.json()) as { parallel?: unknown } | null;
+      const p = data?.parallel;
+      return typeof p === "number" && Number.isInteger(p) && p > 0 ? p : undefined;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onOuterAbort);
+    }
+  } catch {
+    return undefined;
+  }
 }
 
 /** 知見とトピックを結ぶ判定 1 回の待ち時間の上限。取り込みの列を止め続けないために切る */
