@@ -618,6 +618,8 @@ export const ja: Record<string, string> = {
   "calc.placeholder": "例: target = 5 g",
   "calc.clickToCopy": "クリックでコピー",
   "calc.copied": "コピーしました",
+  "calc.copyMath": "数式としてコピー",
+  "calc.copyMathSkipped": "コピーしました（長すぎる式 {n} 行は入っていません）",
   "calc.errorMark": "?",
   "calc.fitSummary": "{degree}次フィット  R²={r2}",
   "calc.fitDetail": "範囲 {min}〜{max}（{n}点）でフィットしました",

@@ -117,6 +117,30 @@ describe("計算ブロックの見せ方", () => {
     expect(formulasShown(el())).toBe(true);
   });
 
+  it("数式としてコピーを押すと、式が数式ブロックの形でクリップボードに入る。開いている間は出さない", async () => {
+    const { container } = mount([calc("a", "# 材料\nD = 2 g # 重さ\nE = D / 4")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(el().querySelector('[data-test="calc-copy-math-btn"]')).toBeTruthy());
+    const set = vi.fn();
+    (document as any).execCommand = vi.fn(() => {
+      const e = new Event("copy", { bubbles: true, cancelable: true }) as any;
+      e.clipboardData = { setData: set };
+      document.body.dispatchEvent(e);
+      return true;
+    });
+    fireEvent.click(el().querySelector('[data-test="calc-copy-math-btn"]')!);
+    await waitFor(() => expect(set).toHaveBeenCalled());
+    const sent = Object.fromEntries(set.mock.calls) as Record<string, string>;
+    expect(sent["text/plain"].split("\n\n")).toHaveLength(2);
+    expect(sent["text/plain"]).toContain("\\frac");
+    // このテストのエディタは数式ブロックを持たないので、ブロックの形（blocknote/html）は置かれない
+    expect(sent["text/html"].match(/data-content-type="math"/g)).toHaveLength(2);
+    // 計算ブロックそのものは変わらない（写すだけ）
+    expect(el().querySelector("[data-calc-math]")).toBeTruthy();
+    fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
+    expect(el().querySelector('[data-test="calc-copy-math-btn"]')).toBeNull();
+  });
+
   it("読むだけの画面では、数式の行は押せない", async () => {
     const saved = { results: JSON.stringify([{ kind: "value", text: "2 g" }]) };
     const { container } = mount([calc("a", "D = 2 g # 重さ", saved)], { editable: false });

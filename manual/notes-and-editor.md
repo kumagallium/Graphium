@@ -248,6 +248,8 @@ A block normally lists its formulas as typeset math: the `# name` written at the
 
 ![A closed calculation block: names on the left, typeset formulas in the middle and answers on the right, with the hydration formula drawn as a fraction](/screenshots/calc-formulas.png)
 
+To quote the formulas in a report, press **Copy as math** (the Σ button in the block's header, shown while the block is closed) and paste into a note. Each formula line arrives as its own [math block](#math); delete the ones you do not need. The pasted blocks are copies: they hold the formula only, not the answer, and do not change when you edit the calculation. Pasted into another app, the same formulas arrive as TeX between `$$`.
+
 <Badge type="tip" text="Changed in v0.222.3 (2026-12-18)" /> In the formulas, write one expression per line. A long formula wraps at the width of the box, with the rest of it indented a little. The answer appears at the right end of the line you are writing and the line under the pointer, and updates as you type; the table below shows the values of every line at once. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
 | Line | Result |

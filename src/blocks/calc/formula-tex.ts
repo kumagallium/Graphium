@@ -73,7 +73,7 @@ const GREEK = new Set([
 ]);
 
 /** \text{…} の中に置く文字を守る */
-function escapeText(text: string): string {
+export function escapeText(text: string): string {
   return text.replace(/[\\{}$&#^_%~]/g, (c) => (c === "\\" ? "\\textbackslash{}" : c === "^" ? "\\textasciicircum{}" : c === "~" ? "\\textasciitilde{}" : `\\${c}`));
 }
 

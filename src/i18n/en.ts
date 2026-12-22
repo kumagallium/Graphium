@@ -618,6 +618,8 @@ export const en: Record<string, string> = {
   "calc.placeholder": "e.g. target = 5 g",
   "calc.clickToCopy": "Click to copy",
   "calc.copied": "Copied",
+  "calc.copyMath": "Copy as math",
+  "calc.copyMathSkipped": "Copied ({n} over-long formulas left out)",
   "calc.errorMark": "?",
   "calc.fitSummary": "degree {degree} fit  R²={r2}",
   "calc.fitDetail": "Fitted over {min}–{max} ({n} points)",

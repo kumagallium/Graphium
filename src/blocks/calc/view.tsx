@@ -27,7 +27,7 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
+import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Sigma } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { buildCalcView, sliceView, type CalcView } from "./table-view";
 import { CalcTableView } from "./calc-table-view";
@@ -38,6 +38,7 @@ import type { CalcChartTable } from "../../features/table-meta/types";
 import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, definedBy, sourcesAbove } from "./chain";
 import { CalcFormulaView } from "./calc-formula-view";
 import { formulaLines, type FormulaLine, type FormulaMath } from "./formula-tex";
+import { mathBlocksOf, mathHtml, mathLatexOf, mathPlainText, writeMathClipboard } from "./copy-as-math";
 import { loadMathJs } from "./mathjs-loader";
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import {
@@ -536,6 +537,22 @@ export const CalcBlock = createReactBlockSpec(
         setTimeout(() => setCopiedLine((cur) => (cur === index ? null : cur)), 1200);
       };
 
+      // 見えている数式を、数式ブロックとして写す（報告書のノートへ貼る用。計算とはつながらない）
+      const [mathCopied, setMathCopied] = useState<{ skipped: number } | null>(null);
+      const copyAsMath = async () => {
+        const { latex, skipped } = mathLatexOf(formula ?? []);
+        if (latex.length === 0) return;
+        let internal: string | null = null;
+        try {
+          internal = (props.editor as any).blocksToFullHTML(mathBlocksOf(latex));
+        } catch {
+          internal = null;
+        }
+        if (!(await writeMathClipboard({ internal, html: mathHtml(latex), plain: mathPlainText(latex) }))) return;
+        setMathCopied({ skipped });
+        setTimeout(() => setMathCopied(null), skipped > 0 ? 4000 : 1200);
+      };
+
       const lines = draft.split("\n");
       const empty = draft.trim() === "";
 
@@ -700,6 +717,25 @@ export const CalcBlock = createReactBlockSpec(
                   </button>
                 </div>
               </AnchoredPortal>
+            )}
+            {mathShown && (
+              <button
+                type="button"
+                data-calc-ui
+                data-test="calc-copy-math-btn"
+                aria-label={t("calc.copyMath")}
+                data-tooltip={
+                  !mathCopied
+                    ? t("calc.copyMath")
+                    : mathCopied.skipped > 0
+                      ? t("calc.copyMathSkipped", { n: String(mathCopied.skipped) })
+                      : t("calc.copied")
+                }
+                onClick={() => void copyAsMath()}
+                style={{ ...styles.helpBtn, marginLeft: "auto" }}
+              >
+                {mathCopied ? <Check size={14} strokeWidth={2} /> : <Sigma size={14} strokeWidth={2} />}
+              </button>
             )}
             {view !== "unavailable" && (
               <button
