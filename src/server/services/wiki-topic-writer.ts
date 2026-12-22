@@ -395,7 +395,9 @@ Short sentences. No "This topic discusses..." framing.${ja ? `
 
 ## Language
 
-Output in: ${generationLanguageName(language)}`;
+Output in: ${generationLanguageName(language)}
+
+Write EVERY sentence of the body in that language, even when the source text is in another language — state what the source says in the output language, do not copy source sentences as they are. The only text that stays in the source's language is the passage after \`|\` inside a citation.`;
 }
 
 /**
