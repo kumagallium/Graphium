@@ -3117,6 +3117,9 @@ export const en: Record<string, string> = {
   "asset.deleteConfirmTitle": "Delete media",
   "asset.deleteConfirmMessage": "Delete \"{name}\"? This moves it to trash and removes it from all notes.",
   "asset.deleting": "Deleting...",
+  "asset.deleteFailed": "Couldn't delete “{name}”",
+  "asset.bulkDeleteFailed": "Couldn't delete {count} item(s) (still selected)",
+  "trash.deleteFailed": "Couldn't delete. Please try again",
   "asset.archiveRecommendTitle": "This media is in use",
   "asset.archiveRecommendMessage": "\"{name}\" is referenced by {noteCount} notes and {snapshotCount} saved versions. Deleting it will break those references. Archiving hides it from the library while keeping existing references working.",
   "asset.archiveRecommendMessageWithTemplates": "\"{name}\" is referenced by {noteCount} notes, {snapshotCount} saved versions and {templateCount} of your templates. Deleting it will break those references. Archiving hides it from the library while keeping existing references working.",
@@ -4214,6 +4217,7 @@ export const en: Record<string, string> = {
 
   // Skill 一覧・ダイアログ
   "skill.resetConfirm": "Reset this skill to its default content. Continue?",
+  "skill.deleteConfirm": "Delete “{name}”? It won't go to Trash and can't be undone.",
   "skill.systemBadgeTooltip": "Built-in system skill (cannot be deleted)",
   "skill.languageTooltip": "Applies to: {language}",
   "skill.langAll": "All languages",

@@ -103,9 +103,11 @@ export function SkillListView({
     );
   }, [skillEntries, searchQuery]);
 
-  const handleDelete = async (e: React.MouseEvent, skillId: string) => {
+  // スキルの削除はゴミ箱を通らず保存領域から直接消える（元に戻せない）ので、必ず確認してから消す
+  const handleDelete = async (e: React.MouseEvent, skillId: string, title: string) => {
     e.stopPropagation();
     if (deletingId) return;
+    if (!(await confirmAction(t("skill.deleteConfirm", { name: title }), { destructive: true }))) return;
     setDeletingId(skillId);
     try {
       await onDeleteSkill(skillId);
@@ -246,7 +248,7 @@ export function SkillListView({
                       )
                     ) : (
                       <button
-                        onClick={(e) => handleDelete(e, entry.id)}
+                        onClick={(e) => handleDelete(e, entry.id, entry.title)}
                         disabled={deletingId === entry.id}
                         className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                         data-tooltip={t("common.delete")}

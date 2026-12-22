@@ -2969,6 +2969,9 @@ export const ko: Record<string, string> = {
   "asset.deleteConfirmTitle": "미디어 삭제",
   "asset.deleteConfirmMessage": "'{name}' 파일을 삭제하시겠습니까? 휴지통으로 옮겨지고 모든 노트에서 빠집니다.",
   "asset.deleting": "삭제하는 중…",
+  "asset.deleteFailed": "“{name}”을(를) 삭제하지 못했습니다",
+  "asset.bulkDeleteFailed": "{count}개를 삭제하지 못했습니다(선택된 채로 두었습니다)",
+  "trash.deleteFailed": "삭제하지 못했습니다. 다시 시도해 주세요",
   "asset.archiveRecommendTitle": "사용 중인 미디어입니다",
   "asset.archiveRecommendMessage": "'{name}' 파일은 노트 {noteCount}개와 저장한 버전 {snapshotCount}개에서 참조되고 있습니다. 삭제하면 그 참조가 깨집니다. 아카이브하면 라이브러리에서는 숨겨지지만 기존 참조는 계속 동작합니다.",
   "asset.archiveRecommendMessageWithTemplates": "'{name}' 파일은 노트 {noteCount}개, 저장한 버전 {snapshotCount}개, 내 템플릿 {templateCount}개에서 참조되고 있습니다. 삭제하면 그 참조가 깨집니다. 아카이브하면 라이브러리에서는 숨겨지지만 기존 참조는 계속 동작합니다.",
@@ -4063,6 +4066,7 @@ export const ko: Record<string, string> = {
 
   // Skill 一覧・ダイアログ
   "skill.resetConfirm": "이 스킬을 기본 내용으로 되돌립니다. 계속하시겠습니까?",
+  "skill.deleteConfirm": "“{name}”을(를) 삭제할까요? 휴지통으로 가지 않으며 되돌릴 수 없습니다.",
   "skill.systemBadgeTooltip": "앱에 포함된 시스템 스킬(삭제할 수 없음)",
   "skill.languageTooltip": "적용 언어: {language}",
   "skill.langAll": "모든 언어",
