@@ -110,6 +110,10 @@
   --color-warning: #b45309;
   --color-warning-bg: #fffbeb;
   --color-warning-border: #fde68a;
+  /* 式の色分け（計算ブロック）。白地で 4.5:1 以上。PROV のラベル色とは別に持つ */
+  --color-syntax-string: #2b5581;
+  --color-syntax-number: #8a5a12;
+  --color-syntax-function: #6f42c1;
   /* PROV-DM ラベル色 */
   --color-label-activity: #5b8fb9;
   --color-label-activity-bg: #eaf1f6;
