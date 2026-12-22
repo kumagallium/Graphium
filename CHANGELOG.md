@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.226.6](https://github.com/kumagallium/Graphium/compare/v0.226.5...v0.226.6) - 2026-12-22
+
+- [docs] Manual: mark adding files to a chat as added, with a roadmap row (v0.226.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2515
+- [fix] Accept image drop and paste in a note opened in the side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2513
+
 ## [v0.226.5](https://github.com/kumagallium/Graphium/compare/v0.226.4...v0.226.5) - 2026-12-22
 
 - [feat] Python block can write a whole table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2504
