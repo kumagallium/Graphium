@@ -23,9 +23,10 @@ onlyBuiltDependencies:
   - esbuild
   - msw
 
-# BlockNote の core に当てるパッチ（@ メニューの IME 対応 #1128）。厳密な版をキーにするので、
+# BlockNote に当てるパッチ（core: @ メニューの IME 対応 #1128／react: 横スクロールした表の行・列の追加ボタンを見えている範囲に合わせる）。厳密な版をキーにするので、
 # BlockNote を上げるたびに再移植する（手順は docs/internal/blocknote-upgrade.md）。
 # 0.54 までは package.json の pnpm.patchedDependencies に置いていたが、pnpm 10 は
 # `pnpm patch-commit` がこちらに書く（そのとき YAML のコメントを全部消すので、書き戻すこと）。
 patchedDependencies:
   "@blocknote/core@0.56.0": patches/@blocknote__core@0.56.0.patch
+  "@blocknote/react@0.56.0": patches/@blocknote__react@0.56.0.patch
