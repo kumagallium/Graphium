@@ -69,6 +69,16 @@ export function useDockAvoid(): (element: HTMLElement | null) => void {
   }, []);
 }
 
+/** よける部品の今の一覧（右下のトーストも同じ部品をよける。toast-avoid.ts） */
+export function getAvoidedElements(): HTMLElement[] {
+  return [...avoidElements];
+}
+/** よける部品が増えた・減ったときに呼ぶ関数を登録する。戻り値で外す */
+export function subscribeAvoided(listener: () => void): () => void {
+  avoidListeners.add(listener);
+  return () => avoidListeners.delete(listener);
+}
+
 type Box = { left: number; top: number; right: number; bottom: number };
 /**
  * 右下の角（corner）に置いた丸が、よける部品に重なるなら、その部品の上へ上げた角を返す。

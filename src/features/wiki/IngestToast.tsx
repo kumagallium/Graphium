@@ -269,7 +269,7 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
         onClick={() => setMinimized(false)}
         data-tooltip={t("ingest.expand")}
         aria-label={t("ingest.expand")}
-        className={`fixed bottom-4 right-4 z-[9999] flex items-center gap-1.5 rounded-full border shadow-lg pl-3 pr-2 py-1.5 transition-all duration-300 ${toneClasses} ${fadeClasses}`}
+        className={`gph-toast fixed bottom-4 right-4 z-[9999] flex items-center gap-1.5 rounded-full border shadow-lg pl-3 pr-2 py-1.5 transition-all duration-300 ${toneClasses} ${fadeClasses}`}
       >
         {hasActive ? (
           <Loader2 size={12} className="animate-spin text-primary shrink-0" />
@@ -295,7 +295,7 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
 
   return (
     <div
-      className={`fixed bottom-4 right-4 z-[9999] w-80 rounded-lg border shadow-lg transition-all duration-300 ${toneClasses} ${fadeClasses}`}
+      className={`gph-toast fixed bottom-4 right-4 z-[9999] w-80 rounded-lg border shadow-lg transition-all duration-300 ${toneClasses} ${fadeClasses}`}
     >
       {/* ヘッダー */}
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border/50">

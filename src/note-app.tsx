@@ -775,6 +775,7 @@ import { installTouchHoverGuard } from "./features/note-tools/touch-hover-guard"
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { insertPhotoBlock, pickImage, pickPhotosAndVideos } from "./features/note-tools/insert-photo";
 import { CaptureDock, memoNoteTool, onNewMemoRequest } from "./features/note-tools/CaptureDock";
+import { useToastAvoidance } from "./features/note-tools/toast-avoid";
 import { AudioRecorderSheet } from "./features/mobile-capture/AudioRecorderSheet";
 import { isAudioRecordingSupported } from "./features/mobile-capture/audio-recorder";
 import { UrlBookmarkModal } from "./features/asset-browser/UrlBookmarkModal";
@@ -9625,13 +9626,13 @@ function NoteEditorInner({
           <div
             role="status"
             data-test="stepPanelNotice"
-            className={`pointer-events-none fixed right-6 z-[300] flex max-w-[min(420px,calc(100vw-48px))] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md ${versionToast || aiTitleToast ? "bottom-32" : "bottom-6"}`}
+            className={`gph-toast pointer-events-none fixed right-6 z-[300] flex max-w-[min(420px,calc(100vw-48px))] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md ${versionToast || aiTitleToast ? "bottom-32" : "bottom-6"}`}
           >
             {t("panel.provAutoOpenOffNotice")}
           </div>
         )}
         {versionToast && (
-          <div className="pointer-events-none fixed bottom-6 right-6 z-[300] flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md">
+          <div className="gph-toast pointer-events-none fixed bottom-6 right-6 z-[300] flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md">
             <Pin size={14} className="shrink-0 text-primary" aria-hidden />
             {versionToast}
           </div>
@@ -9710,7 +9711,7 @@ function NoteEditorInner({
         {aiTitleToast && (
           <div
             role="status"
-            className={`fixed right-6 z-[300] flex max-w-[min(420px,calc(100vw-48px))] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md ${versionToast ? "bottom-20" : "bottom-6"}`}
+            className={`gph-toast fixed right-6 z-[300] flex max-w-[min(420px,calc(100vw-48px))] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md ${versionToast ? "bottom-20" : "bottom-6"}`}
           >
             <Sparkles size={14} className="shrink-0 text-primary" aria-hidden />
             <span className="min-w-0 flex-1 truncate" title={aiTitleToast.kind === "done" ? aiTitleToast.next : aiTitleToast.message}>
@@ -10532,6 +10533,8 @@ function describeMaintenanceError(err: unknown): string {
 
 export function NoteApp() {
   const { authenticated, loading: authLoading, initFailure, provider: storageProvider } = useStorage();
+  // 右下のトーストが、チャットの入力欄・送信ボタンに重ならないよう左か上へずらす
+  useToastAvoidance();
   // ノート一覧で選んだノートの書き出し（中身を選ぶ画面を開いている対象）
   const [exportTarget, setExportTarget] = useState<string[] | null>(null);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
@@ -21888,7 +21891,7 @@ export function NoteApp() {
             版トーストと同じ見え方・置き場所にする */}
         {sharedNotice && (
           <div
-            className="pointer-events-none fixed bottom-6 right-6 z-[300] flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md"
+            className="gph-toast pointer-events-none fixed bottom-6 right-6 z-[300] flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md"
             role="status"
             data-testid="shared-notice"
           >

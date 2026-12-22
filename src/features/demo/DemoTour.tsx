@@ -72,7 +72,7 @@ export function DemoTour() {
     <aside
       data-demo-tour
       aria-label={t("demo.tour.label")}
-      className="fixed bottom-4 right-4 z-[80] w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-background p-3 text-sm shadow-lg"
+      className="gph-toast fixed bottom-4 right-4 z-[80] w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-background p-3 text-sm shadow-lg"
     >
       <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
         <span>{t("demo.tour.stepOf", { n: String(index + 1), total: String(steps.length) })}</span>

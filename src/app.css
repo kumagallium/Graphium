@@ -1930,3 +1930,11 @@ body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, 
 body[data-note-tools-dock] .fixed.right-6.bottom-6 {
   margin-bottom: 64px;
 }
+
+/* 右下のトースト: チャットの入力欄など、よける部品があるときは左か上へずれる。
+   fixed の要素は margin のぶん right / bottom から離れるので、各トーストの bottom-* を変えずにずらせる。
+   値は features/note-tools/toast-avoid.ts が入れる */
+.gph-toast {
+  margin-right: var(--gph-toast-shift-right, 0px);
+  margin-bottom: var(--gph-toast-shift-bottom, 0px);
+}

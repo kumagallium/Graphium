@@ -195,7 +195,7 @@ export function OpenedCopyNoticeView({
   t: ReturnType<typeof useT>;
 }) {
   return (
-    <div className="fixed bottom-4 right-4 z-[9999] w-[360px] max-w-[calc(100vw-2rem)] flex flex-col gap-2">
+    <div className="gph-toast fixed bottom-4 right-4 z-[9999] w-[360px] max-w-[calc(100vw-2rem)] flex flex-col gap-2">
       {items.map((item) => {
         const running = busy === item.entry.fileId;
         return (

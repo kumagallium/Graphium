@@ -44,7 +44,7 @@ export function RemoteImportToast({ state }: { state: RemoteImportToastState }) 
 
   return (
     <div
-      className={`fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border shadow-lg pl-3 pr-3.5 py-1.5 text-xs transition-all duration-300 ${tone}`}
+      className={`gph-toast fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border shadow-lg pl-3 pr-3.5 py-1.5 text-xs transition-all duration-300 ${tone}`}
       role="status"
     >
       {active ? (
