@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.226.1](https://github.com/kumagallium/Graphium/compare/v0.226.0...v0.226.1) - 2026-12-22
+
+- [test] Keep a screenshot, trace and browser/API log when the save-path e2e smoke fails by @kumagallium in https://github.com/kumagallium/Graphium/pull/2496
+- [fix] Keep the window responsive while a slow shared folder is read by @kumagallium in https://github.com/kumagallium/Graphium/pull/2320
+
 ## [v0.226.0](https://github.com/kumagallium/Graphium/compare/v0.225.4...v0.226.0) - 2026-12-22
 
 - [docs] Manual: mark connecting memos with @ as added in v0.225.3 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2492
