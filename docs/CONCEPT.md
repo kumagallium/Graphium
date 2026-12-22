@@ -375,6 +375,11 @@ am making.
   that **isn't locked into any single tool**. Graphium is one
   implementation among possible others, and I want to keep that humility in
   the design.
+- I build Graphium as **research**. The app is the apparatus for testing a
+  question. What I expect to outlast the app is what the people who used it
+  told me, and what I measured and confirmed. Those measurements are kept in
+  the manual's
+  [Evaluations](https://kumagallium.github.io/Graphium/manual/evaluations/).
 - I want to **build** something I can live with for years, not something
   that ships easily this quarter. When I get something wrong, I will admit
   it as I notice it.
