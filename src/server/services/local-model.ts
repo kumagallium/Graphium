@@ -122,14 +122,23 @@ export function isLocalUnavailableError(err: unknown): boolean {
  * クラウドの接続先（OpenAI 互換・Anthropic など）の言い回しも拾う
  */
 export function isContextOverflowError(err: unknown): boolean {
-  if (isLocalCapacityError(err)) return true;
   const text = errorText(err);
+  // 判定の順序:
+  // 1. 「要求 1 回が上限より大きい」形は、縮めれば通るので文脈超過として扱う。OpenAI・Groq の
+  //    「Request too large … on tokens per min (TPM): Limit 6000, Requested 9000 … reduce your message size」。
+  //    ただし累積型（直前までの使用量が足されている: 「Used」を含む）は、縮めても待たないと通らないので除く
+  const singleRequestTooLarge =
+    /request too large|reduce your message size|reduce the length/.test(text) && !/\bused\b/.test(text);
+  if (singleRequestTooLarge) return true;
+  // 2. 累積型のレート制限・クォータは、似た言い回しを含んでも文脈超過ではない（縮めてやり直しても直らない）
+  if (/rate.?limit|too many requests|quota|tokens per min|\b(tpm|rpm)\b/.test(text)) return false;
+  // 3. ローカルの枠不足とクラウドの文脈超過の言い回し
+  if (isLocalCapacityError(err)) return true;
   return (
     text.includes("context_length_exceeded") ||
     text.includes("prompt is too long") ||
     text.includes("input is too long") ||
     text.includes("too many tokens") ||
-    text.includes("request too large") ||
     /(input|prompt|request).{0,40}exceeds?.{0,40}(limit|tokens)/.test(text)
   );
 }
@@ -151,7 +160,10 @@ export async function fetchLoadedContext(
     return null;
   }
   try {
-    const res = await fetchImpl(`${origin}/api/v0/models`, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetchImpl(`${origin}/api/v0/models`, {
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "error", // 別のホストへ運ばれないよう、リダイレクトは追わない
+    });
     if (!res.ok) return null;
     const json = (await res.json()) as { data?: unknown };
     if (!Array.isArray(json.data)) return null;

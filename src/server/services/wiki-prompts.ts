@@ -26,6 +26,11 @@ export type IngestPromptInput = {
    * MCP の課題は会話に残って積み上がるので、小さい値を渡して関係の深い上位だけに絞る
    */
   existingBudgetTokens?: number;
+  /**
+   * 指示文 + 一覧 + 本文の入力全体の上限（目安トークン）。省略時は INGEST_INPUT_BUDGET_TOKENS。
+   * 文脈の小さいモデルでは、呼び出し側がモデルの枠から出した小さい値を渡す
+   */
+  inputBudgetTokens?: number;
 };
 
 export type IngestPrompt = {
@@ -66,7 +71,7 @@ export function buildIngestPrompt(input: IngestPromptInput): IngestPrompt {
   const existingIndex = buildExistingClaimIndex(
     existingWikis,
     `${input.noteTitle ?? ""}\n${input.noteContent}`,
-    Math.min(INGEST_INPUT_BUDGET_TOKENS - fixedTokens, input.existingBudgetTokens ?? Number.POSITIVE_INFINITY),
+    Math.min((input.inputBudgetTokens ?? INGEST_INPUT_BUDGET_TOKENS) - fixedTokens, input.existingBudgetTokens ?? Number.POSITIVE_INFINITY),
   );
   return { systemPrompt: buildPrompt(existingIndex), userMessage, existingIndex };
 }
