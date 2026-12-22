@@ -2,7 +2,7 @@
  * マニュアル用スクリーンショット撮影（Web クリップ）
  *
  * 次の図を実アプリと実際の拡張機能から撮る（パン作りの世界観・英語 UI）:
- *   web-clip-note       「Web clips」フォルダにできたページのノート（ブックマーク＋引用 3 つ）
+ *   web-clip-memos      「Web clips」フォルダの URL 素材を横のパネルで開き、メモの小窓（クリップ 3 件）
  *   web-clip-settings   設定 → Storage → Send from your phone or browser の「Web clip」節（コードは伏せた状態）
  *   web-clip-pair       拡張機能からの接続の申し込みを許可するか尋ねるダイアログ
  *   web-clip-extension  拡張機能の設定画面（Connect to Graphium を押して番号が出たところ）
@@ -45,10 +45,10 @@ const API = `http://127.0.0.1:${api}/api`;
 mkdirSync(OUT, { recursive: true });
 const want = (name) => only.length === 0 || only.includes(name);
 
-// ── クリップを送る（拡張機能と同じ口）。ノートの図を撮るときだけ（撮り直しで引用が増えないように） ──
+// ── クリップを送る（拡張機能と同じ口）。メモの図を撮るときだけ（撮り直しでメモが増えないように） ──
 const { code } = await (await fetch(`${API}/clip/pairing`)).json();
 const token = code.slice(code.indexOf(".") + 1);
-const clips = !want("web-clip-note") ? [] : [
+const clips = !want("web-clip-memos") ? [] : [
   ["Gluten develops as flour hydrates; kneading only speeds it up.", "2026-11-03T09:00:00Z"],
   ["An autolyse of 20–30 minutes makes the dough easier to shape.", "2026-11-03T09:02:00Z"],
   ["Stop kneading when the dough passes the windowpane test.", "2026-11-03T09:05:00Z"],
@@ -95,38 +95,57 @@ for (let i = 0; i < 30; i++) {
   await page.waitForTimeout(1000);
 }
 
-if (want("web-clip-note")) {
-  const noteId = await page.evaluate(async (apiBase) => {
-    const res = await fetch(`${apiBase}/storage/notes`);
-    const files = await res.json();
-    for (const f of files) {
-      const doc = await (await fetch(`${apiBase}/storage/notes/${f.id}`)).json();
-      if (doc.title === "How kneading builds gluten") return f.id;
-    }
-    return null;
-  }, "/api");
-  if (!noteId) throw new Error("clip note not found");
-  await page.goto(`${BASE}#note/${noteId}`, { waitUntil: "domcontentloaded" });
-  await page.locator(".bn-editor").first().waitFor({ state: "visible", timeout: 20000 });
-  await page.waitForTimeout(3000);
-  await page.addStyleTag({ content: ".bn-side-menu { visibility: hidden !important; }" });
-  // 題・フォルダのチップ・ブックマーク・引用の範囲
-  const editor = page.locator(".bn-editor").first();
-  const box = await editor.boundingBox();
-  // 同じ文字列は上部バー・本文の題・ブックマークの 3 か所にある。本文の題（エディタより上で最も近いもの）を選ぶ
-  const matches = page.getByText("How kneading builds gluten", { exact: true });
-  let title = matches.first();
-  for (let i = 0; i < (await matches.count()); i++) {
-    const b = await matches.nth(i).boundingBox();
-    if (b && b.y > 60 && b.y < box.y) title = matches.nth(i);
-  }
-  const tbox = await title.boundingBox();
-  const top = Math.max(0, (tbox?.y ?? box.y) - 8);
-  await page.screenshot({
-    path: join(OUT, "web-clip-note.png"),
-    clip: { x: box.x - 24, y: top, width: Math.min(box.width + 48, 760), height: box.y + box.height - top + 24 },
+if (want("web-clip-memos")) {
+  // 見本の URL（bread.example）は実在しないので、Reader の取得は見本の記事で返す
+  await page.route("**/api/url/reader", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        url: "https://bread.example/guides/kneading",
+        title: "How kneading builds gluten",
+        byline: null,
+        siteName: "bread.example",
+        lang: "en",
+        content:
+          "<p>Flour and water start forming gluten the moment they meet. Kneading lines the strands up so the dough can hold gas.</p>" +
+          "<p>Rest the dough for 20–30 minutes before kneading, and stop when a thin piece stretches without tearing.</p>",
+        textContent: "",
+        excerpt: "",
+        leadImage: null,
+        fetchedAt: "2026-11-03T09:00:00Z",
+      }),
+    }),
+  );
+  await page.goto(`${BASE}#assets/url`, { waitUntil: "domcontentloaded" });
+  await page.getByText("How kneading builds gluten", { exact: true }).first().click();
+  // 横のパネルのヘッダーにある付箋のボタン（件数つき）
+  const chip = page.locator("[data-memo-chip]").last();
+  await chip.waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForTimeout(1500);
+  await chip.click();
+  const input = page.getByPlaceholder(/Write a memo/).last();
+  await input.waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForTimeout(600);
+  const peek = await chip.evaluateHandle((el) => {
+    let n = el;
+    while (n && n.parentElement && n.getBoundingClientRect().width < 360) n = n.parentElement;
+    return n;
   });
-  console.log("saved web-clip-note.png");
+  const pbox = await peek.asElement().boundingBox();
+  const pop = await input.evaluateHandle((el) => {
+    let n = el;
+    while (n && n.parentElement && getComputedStyle(n).position !== "fixed" && getComputedStyle(n).position !== "absolute") n = n.parentElement;
+    return n;
+  });
+  const qbox = await pop.asElement().boundingBox();
+  const x = Math.max(0, Math.min(pbox.x, qbox.x) - 8);
+  const right = Math.min(1280, Math.max(pbox.x + pbox.width, qbox.x + qbox.width) + 8);
+  await page.screenshot({
+    path: join(OUT, "web-clip-memos.png"),
+    clip: { x, y: 0, width: right - x, height: qbox.y + qbox.height + 1 },
+  });
+  console.log("saved web-clip-memos.png");
 }
 
 if (want("web-clip-settings")) {

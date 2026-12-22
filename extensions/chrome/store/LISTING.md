@@ -32,7 +32,7 @@ Images (re-generate with `node scripts/chrome-web-store-assets.mjs` after re-tak
 ```
 Graphium Web Clip sends what you read in Chrome to Graphium, the note app with provenance tracking, running on your own computer.
 
-Select a sentence on any page and click the toolbar icon (or press Option+Shift+C on macOS, Ctrl+Shift+Y on Windows, or right-click → Clip to Graphium). The selection becomes a memo in Graphium, with the page as its source, and is added as a quote to that page's note in the "Web clips" folder. Clip the same page again and the quote is appended to the same note. With nothing selected, the page itself is saved as a bookmark.
+Select a sentence on any page and click the toolbar icon (or press Option+Shift+C on macOS, Ctrl+Shift+Y on Windows, or right-click → Clip to Graphium). The selection becomes a memo in Graphium, with the page as its source. The page is kept once in the "Web clips" folder, and every memo you clip from it gathers there. With nothing selected, the page itself is kept.
 
 • Works with HTML papers, articles and documentation. In Chrome's PDF viewer, use the right-click menu.
 • Connect once: press "Connect to Graphium", check that Graphium shows the same 4-digit number, and press Allow.
@@ -50,7 +50,7 @@ Source code: https://github.com/kumagallium/Graphium/tree/main/extensions/chrome
 ```
 Graphium Web クリップは、Chrome で読んだところを、あなたのコンピューターで動いている Graphium（来歴を記録するノートアプリ）に送る拡張機能です。
 
-ページの文を選んでツールバーのアイコンを押します（macOS は Option+Shift+C、Windows は Ctrl+Shift+Y、右クリックの「Graphium にクリップ」でも同じです）。選んだ文はそのページを出典にしたメモになり、「Web clips」フォルダにあるそのページのノートへ引用として入ります。同じページから続けてクリップすると、同じノートに追記されます。何も選ばずに押すと、ページをブックマークとして残します。
+ページの文を選んでツールバーのアイコンを押します（macOS は Option+Shift+C、Windows は Ctrl+Shift+Y、右クリックの「Graphium にクリップ」でも同じです）。選んだ文は、そのページを出典にしたメモになります。ページは「Web clips」フォルダに 1 件だけ残り、同じページからクリップしたメモはそこに集まります。何も選ばずに押すと、ページだけを残します。
 
 • HTML 版の論文、記事、ドキュメントで使えます。Chrome で開いた PDF では右クリックメニューを使ってください。
 • つなぐのは 1 回だけ。「Graphium とつなぐ」を押し、Graphium に同じ 4 桁の番号が出ていることを確かめて「許可する」を押します。
@@ -68,7 +68,7 @@ Graphium のデスクトップ版（macOS / Windows）か、セルフホスト�
 ### Single purpose
 
 ```
-Send text the user selects in Chrome (or the current page's URL and title) to the Graphium note app running on the user's own computer, where it is saved as a memo and a quote in a note.
+Send text the user selects in Chrome (or the current page's URL and title) to the Graphium note app running on the user's own computer, where it is saved as a memo on that page.
 ```
 
 ### Permission justifications
@@ -114,6 +114,6 @@ https://kumagallium.github.io/Graphium/web-clip-privacy.html
 
 ```
 This extension talks only to the Graphium desktop app on 127.0.0.1, so it does nothing visible without the app.
-To test: install Graphium (https://github.com/kumagallium/Graphium/releases/latest), start it, open the extension's options (right-click the toolbar icon → Options), press "Connect to Graphium", then press "Allow" in Graphium. Select text on any web page and click the toolbar icon; a note appears in Graphium's "Web clips" folder.
+To test: install Graphium (https://github.com/kumagallium/Graphium/releases/latest), start it, open the extension's options (right-click the toolbar icon → Options), press "Connect to Graphium", then press "Allow" in Graphium. Select text on any web page and click the toolbar icon; a memo appears in Graphium, attached to the page in the "Web clips" folder of its materials.
 No account or sign-in is needed.
 ```

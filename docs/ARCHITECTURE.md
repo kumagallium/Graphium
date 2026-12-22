@@ -6014,14 +6014,15 @@ the sidecar only drops it into `<DATA_DIR>/clip/inbox/<id>.json`. The app
 polls `GET /api/clip/inbox` (every few seconds and on focus), and
 `src/features/web-clip/` turns each clip into existing records: the URL
 becomes a URL material (matched by DOI, then by the URL without `#…` and
-tracking parameters), the selection becomes a memo whose `sourceAsset` is
-that material, and the memo is appended as a quote (`quote` block +
-`page.memoQuotes`) to one note per page in a "Web clips" folder — created on
-the first clip, remembered in `MediaIndexEntry.webClip.noteId`. When that note
-is open in the editor the quote goes in through the editor (the same pending
-insert the memo list uses) so autosave does not overwrite it. Only the app
-writes memos and notes; the sidecar never touches them, because the memo
-index is saved as a whole and two writers would lose each other's changes.
+tracking parameters) in a "Web clips" folder, and the selection becomes a
+memo whose `sourceAsset` is that material. No note is created: the memos of a
+page are read from the material (the memo button in its side peek). Earlier
+versions also appended each memo as a quote to one note per page; those notes
+are left as they are. Within one poll the app remembers the materials it has
+just registered, so two clips from the same page never register the page
+twice even when the index it reads is a render behind. Only the app writes
+memos and materials; the sidecar never touches them, because the memo index
+is saved as a whole and two writers would lose each other's changes.
 The app acknowledges each clip with `DELETE /api/clip/inbox/:id` after the
 memo exists. When Graphium is closed the extension keeps clips in
 `chrome.storage.local` (up to 200) and resends them later. The extension asks
@@ -9193,7 +9194,7 @@ people most often need to find.
 | Linked files (materials that point at a file in a registered data place; state check, open / show in folder) | `src/features/linked-files/`, `src/features/settings/DataPlacesSection.tsx`, the `place_*` block in `src-tauri/src/lib.rs` (§4.2; DATA_MODEL.md §6.5) |
 | Mobile capture inbox (phone → desktop media) | `src/features/mobile-capture/inbox/` |
 | AI conversations as materials (reader, route, bring-in section, preview) | `src/lib/conversation/`, `src/server/services/claude-code-sessions.ts`, `src/server/routes/conversations.ts`, `src/features/conversation-import/`, `src/features/intake/`, `src/features/asset-browser/ConversationPreview.tsx` (§3.4) |
-| Web clip (browser extension → memo → note per page) | `extensions/chrome/`, `src/features/web-clip/`, `src/server/routes/clip.ts` |
+| Web clip (browser extension → URL material + memo) | `extensions/chrome/`, `src/features/web-clip/`, `src/server/routes/clip.ts` |
 | Material-science benchmark harness | `tests/benchmark/material-science/` |
 | Release notes UI | `src/features/release-notes/` |
 | Tauri integration | `src-tauri/src/lib.rs`, `src/lib/menu-events.ts` |

@@ -124,7 +124,7 @@ type GraphiumDocument = {
   // folder (localised "Translations" / "Procedures") plus the source
   // material's folders; a plan made from a chat answer (kind: "plan") and its
   // operation notes go to "Procedures"; a new voice note goes to "Voice notes";
-  // web clips go to "Web clips". See
+  // notes made by Web clip in earlier versions are in "Web clips". See
   // `src/features/note-context/generated-folders.ts`.
   // A folder never makes a note a plan: that is `kind` below.
   noteContexts?: string[];
@@ -2203,11 +2203,12 @@ index and is not yet written into the PROV export.
 
 **Web clips: `MediaIndexEntry.webClip`.** A URL material created or reused by
 the browser extension's Web clip carries `webClip: { noteId?, doi? }`.
-`noteId` is the note the clips from that page are appended to (one note per
-page, in the "Web clips" folder); when that note is gone (deleted or in the
-trash) the next clip creates a new one and overwrites `noteId`. `doi` is read
-from the page's `citation_doi` / `dc.identifier` / `prism.doi` meta and lets a
-clip from another URL of the same paper land on the same material and note.
+`noteId` is only found on materials clipped by earlier versions, which also
+kept one note per page (in the "Web clips" folder) and appended each clip to
+it as a quote; clips no longer create or update that note, and the field is
+left as written. `doi` is read from the page's `citation_doi` /
+`dc.identifier` / `prism.doi` meta and lets a clip from another URL of the
+same paper land on the same material.
 The field is optional and older indexes simply lack it (the media index
 version is unchanged). Each clipped selection is an ordinary memo: its text is
 `<selection>\n\n— <page title>`, `createdAt` is the time it was clipped, and

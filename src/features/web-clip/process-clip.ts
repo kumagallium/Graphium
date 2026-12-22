@@ -1,45 +1,24 @@
-// 届いたクリップ 1 件を、メモ・URL 素材・ノートへ振り分ける。
+// 届いたクリップ 1 件を、URL 素材とメモへ振り分ける。
 //
 // 書き込みはすべて依存注入（note-app が既存のハンドラを渡す）。ここは順番と分岐だけを持つ:
-//   1. URL 素材を探す（DOI → 正規化 URL）。無ければ「Web クリップ」フォルダに登録する
+//   1. URL 素材を探す（DOI → 正規化 URL）。無ければ「Web clips」フォルダに登録する
 //   2. 範囲を選んでいればメモを作る（出典＝URL 素材・作成時刻＝クリップした時刻）
-//   3. まとめ先のノートが無ければ作る（ブックマーク＋最初の引用）。あれば末尾に引用を足す
-//      — 開いて編集中のノートは外から書くと自動保存に上書きされるので、エディタ経由で入れる
+//
+// ノートは作らない（v0.112.0〜は URL ごとのノートへ引用を足していたが、使うほど中身の薄い
+// ノートが増えるので外した）。メモは URL 素材に付くので、素材のピークでページごとに読める。
+// 前の版が作ったノートは利用者のデータなので、そのまま残す。
 
-import type { GraphiumDocument } from "../../lib/document-types";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
 import type { CaptureEntry, MemoSourceAsset } from "../mobile-capture/capture-store";
-import {
-  appendClipQuote,
-  buildClipMemoText,
-  buildClipNoteDocument,
-  clipTitle,
-  findClipUrlEntry,
-  type WebClip,
-} from "./clip-note";
+import { buildClipMemoText, clipTitle, findClipUrlEntry, normalizeClipUrl, type WebClip } from "./clip-note";
 
 export type ProcessClipDeps = {
   /** いまの素材索引（登録直後の分も見えるよう、呼ぶたびに最新を返す） */
   getMediaIndex: () => Pick<MediaIndex, "media"> | null;
   /** URL 素材を登録する（handleAddUrlBookmark） */
   addUrlEntry: (entry: MediaIndexEntry) => void;
-  /** URL 素材の一部を書き換える（まとめ先ノートの記録） */
-  patchUrlEntry: (fileId: string, patch: Partial<MediaIndexEntry>) => Promise<void> | void;
   /** メモを作り、作ったメモを返す */
   createMemo: (args: { text: string; createdAt: string; sourceAsset: MemoSourceAsset; folder: string }) => Promise<CaptureEntry>;
-  /** メモが使われたノートを記録する（メモの usedIn） */
-  recordMemoUsage: (captureId: string, noteId: string, noteTitle: string) => void;
-  /** ノートが今も使えるか（削除・ゴミ箱なら false） */
-  noteExists: (noteId: string) => boolean;
-  /** 新しいノートを作り、id を返す */
-  createNote: (doc: GraphiumDocument) => Promise<string>;
-  /** そのノートがいまエディタで開かれているか */
-  isNoteOpen: (noteId: string) => boolean;
-  /** 開いているノートの末尾へ、エディタ経由で引用を入れる */
-  insertIntoOpenNote: (memo: CaptureEntry) => void;
-  /** 閉じているノートを読む・保存する */
-  loadNote: (noteId: string) => Promise<GraphiumDocument>;
-  saveNote: (noteId: string, doc: GraphiumDocument) => Promise<void>;
   /** 新しい URL 素材の id・ドメイン・favicon */
   newUrlEntryId: () => string;
   domainOf: (url: string) => string;
@@ -47,19 +26,27 @@ export type ProcessClipDeps = {
 };
 
 export type ProcessClipResult = {
-  noteId: string;
-  noteTitle: string;
+  /** メモが付いた URL 素材 */
+  fileId: string;
+  /** 知らせに出す名前（URL 素材の名前） */
+  title: string;
   memoId?: string;
-  /** ノートを新しく作ったか */
-  createdNote: boolean;
+  /** URL 素材を新しく登録したか */
+  createdEntry: boolean;
 };
 
 /**
- * 1 回の見張りの中で作ったまとめ先（URL 素材の fileId → ノート id）。
- * 依存が返す索引は React の state 由来で、同じ回のうちは作ったばかりのノートが
- * まだ見えない。覚えておかないと、同じページの 2 件目でノートを二重に作る
+ * 1 回の見張りの中で登録した URL 素材（照合のキー → 素材）。
+ * 依存が返す索引は React の state 由来のことがあり、同じ回のうちは登録したばかりの素材が
+ * まだ見えない。覚えておかないと、同じページの 2 件目で素材を二重に登録する
  */
-export type ClipRunMemory = Map<string, string>;
+export type ClipRunMemory = Map<string, MediaIndexEntry>;
+
+function runKeys(clip: Pick<WebClip, "url" | "doi">): string[] {
+  const keys = [`url:${normalizeClipUrl(clip.url)}`];
+  if (clip.doi) keys.push(`doi:${clip.doi.toLowerCase()}`);
+  return keys;
+}
 
 export async function processClip(
   clip: WebClip,
@@ -68,11 +55,13 @@ export async function processClip(
   run: ClipRunMemory = new Map(),
 ): Promise<ProcessClipResult> {
   const title = clipTitle(clip);
-  const domain = deps.domainOf(clip.url);
+  const keys = runKeys(clip);
 
   // 1. URL 素材
-  let entry = findClipUrlEntry(deps.getMediaIndex(), clip);
+  let entry = keys.map((k) => run.get(k)).find(Boolean) ?? findClipUrlEntry(deps.getMediaIndex(), clip);
+  let createdEntry = false;
   if (!entry) {
+    const domain = deps.domainOf(clip.url);
     entry = {
       fileId: deps.newUrlEntryId(),
       name: title,
@@ -87,9 +76,11 @@ export async function processClip(
       ...(clip.doi ? { webClip: { doi: clip.doi } } : {}),
     };
     deps.addUrlEntry(entry);
+    createdEntry = true;
   }
+  for (const k of keys) run.set(k, entry);
 
-  // 2. メモ
+  // 2. メモ（範囲を選ばずにクリップしたときは、ページを素材として残すだけ）
   const text = clip.text?.trim();
   const memo = text
     ? await deps.createMemo({
@@ -100,42 +91,5 @@ export async function processClip(
       })
     : undefined;
 
-  // 3. ノート
-  const createdThisRun = run.get(entry.fileId);
-  const knownNoteId = createdThisRun ?? entry.webClip?.noteId;
-  if (!knownNoteId || (!createdThisRun && !deps.noteExists(knownNoteId))) {
-    // ノートのブックマークは素材の URL に揃える（usedIn は bookmark の url の完全一致で同期される）
-    const doc = buildClipNoteDocument({
-      clip: { url: entry.url, title },
-      domain,
-      folder,
-      ...(memo ? { memo } : {}),
-    });
-    const noteId = await deps.createNote(doc);
-    run.set(entry.fileId, noteId);
-    await deps.patchUrlEntry(entry.fileId, {
-      webClip: { ...entry.webClip, noteId, ...(clip.doi ? { doi: clip.doi } : {}) },
-    });
-    if (memo) deps.recordMemoUsage(memo.id, noteId, doc.title);
-    return { noteId, noteTitle: doc.title, ...(memo ? { memoId: memo.id } : {}), createdNote: true };
-  }
-
-  if (!memo) {
-    // 範囲を選ばずに同じページをもう一度クリップした — ノートはもうあるので何もしない
-    return { noteId: knownNoteId, noteTitle: title, createdNote: false };
-  }
-
-  if (deps.isNoteOpen(knownNoteId)) {
-    // usedIn の記録は挿入が済んだとき（note-app の onMemoInserted）に行う
-    deps.insertIntoOpenNote(memo);
-    return { noteId: knownNoteId, noteTitle: title, memoId: memo.id, createdNote: false };
-  }
-
-  const doc = await deps.loadNote(knownNoteId);
-  const updated = appendClipQuote(doc, memo);
-  if (updated) {
-    await deps.saveNote(knownNoteId, updated);
-    deps.recordMemoUsage(memo.id, knownNoteId, updated.title);
-  }
-  return { noteId: knownNoteId, noteTitle: doc.title, memoId: memo.id, createdNote: false };
+  return { fileId: entry.fileId, title: entry.name || title, ...(memo ? { memoId: memo.id } : {}), createdEntry };
 }
