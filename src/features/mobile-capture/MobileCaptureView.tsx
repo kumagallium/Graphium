@@ -259,7 +259,7 @@ export function MobileCaptureView({
   vaultFolders?: readonly string[];
   loading: boolean;
   onCreateCapture: (text: string) => Promise<unknown>;
-  onDeleteCapture?: (captureId: string) => Promise<void>;
+  onDeleteCapture?: (captureId: string) => Promise<unknown>;
   onEditCapture?: (captureId: string, newText: string) => void;
   onUploadMedia?: (file: File) => Promise<string>;
   onAddUrlBookmark?: (entry: MediaIndexEntry) => void;

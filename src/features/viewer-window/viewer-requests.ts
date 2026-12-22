@@ -87,3 +87,8 @@ export function requestMemoEdit(memoId: string, text: string, deps: ViewerReques
 export function requestMemoDelete(memoId: string, deps: ViewerRequestDeps = {}): Promise<boolean> {
   return request<boolean>((nonce) => ({ type: "memo-delete", nonce, memoId }), matchMemoResult, false, deps);
 }
+
+/** メインに、消したメモをゴミ箱から戻してもらう。戻せた true */
+export function requestMemoRestore(memoId: string, deps: ViewerRequestDeps = {}): Promise<boolean> {
+  return request<boolean>((nonce) => ({ type: "memo-restore", nonce, memoId }), matchMemoResult, false, deps);
+}

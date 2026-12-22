@@ -749,7 +749,7 @@ export function MemoGalleryView({
   onBack,
   onInsertMemo,
   onDeleteMemo,
-  onMemoDeleted,
+  onDeleteSingleMemo,
   onEditMemo,
   onNavigateNote,
   insertDisabled,
@@ -770,8 +770,8 @@ export function MemoGalleryView({
   onBack: () => void;
   onInsertMemo?: (captureId: string, text: string, deleteAfter: boolean) => void;
   onDeleteMemo?: (captureId: string) => void;
-  /** 1 件だけ削除した（まとめて削除では呼ばない）。「元に戻す」を出すのに使う */
-  onMemoDeleted?: (captureId: string) => void;
+  /** 1 件だけの削除（まとめて削除は onDeleteMemo）。省略時は onDeleteMemo */
+  onDeleteSingleMemo?: (captureId: string) => void;
   onEditMemo?: (captureId: string, newText: string) => void;
   onNavigateNote?: (noteId: string) => void;
   insertDisabled?: boolean;
@@ -1016,11 +1016,8 @@ export function MemoGalleryView({
     setPendingInsert(null);
   }, [pendingInsert, onInsertMemo]);
 
-  /** 1 件の削除（カード・行・詳細）。確認はせず、呼び出し側が「元に戻す」を出す */
-  const deleteOne = async (captureId: string) => {
-    await onDeleteMemo?.(captureId);
-    onMemoDeleted?.(captureId);
-  };
+  /** 1 件の削除（カード・行・詳細） */
+  const deleteOne = (captureId: string) => (onDeleteSingleMemo ?? onDeleteMemo)?.(captureId);
 
   const handleBulkDeleteConfirm = useCallback(async () => {
     if (!onDeleteMemo || selectedIds.size === 0) return;

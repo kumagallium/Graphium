@@ -2,6 +2,8 @@
 // .graphium-captures.json の読み書きを行い、MobileCaptureView に状態を提供する
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
+import { showUndoNotice } from "../ui/undo-toast";
 import { normalizeNoteContexts } from "../features/note-context/context-tags";
 import {
   readCaptureIndex,
@@ -176,8 +178,10 @@ export function useCapture(authenticated: boolean) {
         indexRef.current = updated;
         setCaptureIndex(updated);
         await saveCaptureIndex(updated);
+        return true;
       } catch (err) {
         console.error(errLabel, err);
+        return false;
       }
     },
     [],
@@ -266,6 +270,22 @@ export function useCapture(authenticated: boolean) {
         "メモのゴミ箱復元に失敗:",
       ),
     [applyCaptureMutation],
+  );
+
+  // 1 件だけ消す入口（一覧・詳細・右パネル・小窓）は、確認せずにこれを使う。
+  // ゴミ箱へ移せたら「元に戻す」を出す
+  const handleDeleteCaptureWithUndo = useCallback(
+    async (captureId: string) => {
+      const saved = await handleDeleteCapture(captureId);
+      if (saved) {
+        showUndoNotice({
+          message: t("common.movedToTrash"),
+          onUndo: () => void handleRestoreCaptureFromTrash(captureId),
+        });
+      }
+      return saved;
+    },
+    [handleDeleteCapture, handleRestoreCaptureFromTrash],
   );
 
   // アーカイブ済みメモをゴミ箱に送る
@@ -368,6 +388,7 @@ export function useCapture(authenticated: boolean) {
     handleEditCaptureContexts,
     remapCaptureContextsEverywhere,
     handleDeleteCapture,
+    handleDeleteCaptureWithUndo,
     handlePermanentDeleteCapture,
     handleArchiveCapture,
     handleRestoreCaptureFromArchive,
