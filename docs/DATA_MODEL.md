@@ -5104,8 +5104,12 @@ rebuilt from the sources that remain, so sentences only the left-out
 source supported are gone, and that source drops out of
 `derivedFromNotes`; clearing the mark later does not bring it back.
 A mark set while a source is queued for making knowledge is honoured
-when its turn comes and before each further send; what was already sent
-for that source stays sent, and a topic already saved from it stays. The file
+when its turn comes; the topic stage and the summary also check again
+before each send. A mark set while a source is already being read
+(during OCR or a URL fetch), translated or source-checked does not stop
+that run: the claim stage, a translation and a bulk source check look at
+the marks when they start. What was already sent for that source stays
+sent, and a topic already saved from it stays. The file
 itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
