@@ -96,6 +96,7 @@ There are several routes, all ending in the same library:
 | Links already in a note | Clicking a link that is not registered yet — for example one written into the note by an AI chat answer — opens the side peek with an **Add to materials** button in the header. Review the page first, then register it: the URL joins the **URLs** gallery and appears in graphs. Nothing is registered automatically |
 | Slash menu **Bookmark** / **PDF** | Insert a URL card or an embedded PDF viewer directly as a block |
 | Gallery buttons | **Upload** (Images, Data, Videos, Audio), **Add URL** (URLs), and **Add PDF** / **Add Word** under the **⋯** menu in Documents — add materials without touching any note |
+| The circle at the bottom right | From any screen, add photos and videos, a recording or a URL to your materials, without touching any note — see [Adding from any screen](#add-from-any-screen) below |
 | Bring in what you already have | One intake sheet takes in files and folders you already have on disk — see [Bring in what you already have](#bring-in-what-you-already-have) below |
 | Bring in AI conversations | In the desktop app, your Claude Code conversations can be kept as materials — see [Bring in AI conversations](#bring-in-ai-conversations) below |
 | Files an assistant offers | In the desktop app, an assistant such as ChatGPT can offer a file you attached in a chat. It waits in the corner and at the top of **Bring in** until you choose **Bring in** or **Decline** — see [Files you attach in a chat](/mcp-server#files-you-attach-in-a-chat) |
@@ -105,6 +106,27 @@ There are several routes, all ending in the same library:
 Word files get extra care: the built-in preview converts formats browsers cannot show (EMF and TIFF, common in documents with pasted Excel charts), and the material menu's **Extract embedded images** pulls the embedded images out of a PDF or Word file and registers them as image materials of their own.
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
+
+### Adding from any screen {#add-from-any-screen}
+
+There is a round button at the bottom right of the screen. It sits in the same place on every screen: Home, materials, knowledge, the graph. Press it and four things to add line up.
+
+This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
+
+![The round button opened at the bottom right of the Home screen. From the left: icons for Write a memo, Add a photo or video to materials, Record audio to materials and Add a URL to materials, with the close button at the right end. Behind it, Home lists today's records, a photo (crumb-cross-section.png) and a memo, with the calendar and the search field on the right.](/screenshots/capture-dock-open.png)
+
+| Button | Where it goes |
+|---|---|
+| **Write a memo** | Memos. The same window as `⌘⇧M` opens, and the memo attaches to the note or material you are looking at |
+| **Add a photo or video to materials** | **Images** and **Videos** in your materials. You can pick several at once. On an iPad you can also take one on the spot |
+| **Record audio to materials** | **Audio** in your materials. You record on the spot (up to 10 minutes). The button is not listed where recording is not possible |
+| **Add a URL to materials** | **URLs** in your materials. The **Register URL** window opens |
+
+- What you add does not go into a note. To use it in a note later, pick it from `@` or `/`.
+- While a chat is open, the circle moves above the chat's input area. It does not cover the send button.
+- On a touch device with a note open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead. **Write a memo** stays, at the left end of the tools.
+- While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
+- On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
 
 ### Finding tables by their contents <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#searching-tables}
 

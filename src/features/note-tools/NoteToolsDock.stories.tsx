@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Camera, MoreHorizontal, PenLine } from "lucide-react";
+import { Camera, MoreHorizontal, PenLine, StickyNote } from "lucide-react";
+import { CaptureDockView } from "./CaptureDock";
 import { NoteToolsDockView, type NoteTool } from "./NoteToolsDock";
 
 // ノートの右下に置く道具のまとまり（触る端末だけ）。畳んだ姿・開いた姿・キーボードが出たときの姿
@@ -27,3 +28,16 @@ type Story = StoryObj<typeof NoteToolsDockView>;
 export const Folded: Story = {};
 export const Open: Story = { args: { open: true } };
 export const KeyboardUp: Story = { args: { keyboardUp: true } };
+
+// どの画面からでもメモ・素材に入れる入口（CaptureDock）。ノート以外の画面と PC で出る
+const noop = () => {};
+const captureActions = { onMemo: noop, onPhoto: noop, onRecord: noop, onUrl: noop };
+export const CaptureFolded: Story = { render: () => <CaptureDockView open={false} actions={captureActions} /> };
+export const CaptureOpen: Story = { render: () => <CaptureDockView open actions={captureActions} /> };
+// 触る端末でノートを開いているとき: 書く道具の左に、区切りをはさんでメモが並ぶ
+export const NoteToolsWithMemo: Story = {
+  args: {
+    open: true,
+    tools: [{ id: "memo", icon: <StickyNote size={20} />, label: "Write a memo", onClick: noop, dividerAfter: true }, ...tools],
+  },
+};
