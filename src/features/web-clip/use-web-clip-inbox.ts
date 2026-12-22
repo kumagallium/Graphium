@@ -17,15 +17,10 @@ export const CLIP_POLL_IDLE_MS = 60_000;
 export type WebClipInboxOptions = {
   /** false の間は見張らない（保存先の準備ができる前など） */
   enabled: boolean;
-  /** クリップのまとめ先フォルダ */
+  /** クリップの URL 素材とメモを入れるフォルダ */
   folder: string;
   /** 振り分けの依存（呼ぶたびに最新を読めるよう、毎レンダーで差し替えてよい） */
   deps: ProcessClipDeps;
-  /**
-   * 開いているノートへの挿入がまだ終わっていないか。終わるまで次のクリップは待つ
-   * （エディタへの挿入依頼は 1 件ずつしか持てない）
-   */
-  isBusy: () => boolean;
   /** 1 件振り分けたとき（知らせの表示用） */
   onProcessed?: (clip: WebClip, result: ProcessClipResult) => void;
   /** 振り分けに失敗したとき。クリップは受け取り待ちに残り、次の見張りで再試行される */
@@ -46,7 +41,6 @@ export async function drainClipInbox(
   for (const clip of clips) {
     // 1 件ごとに読み直す（前の件の書き込みで再レンダーされていれば、新しい索引を見る）
     const opts = getOpts();
-    if (opts.isBusy()) break;
     let result: ProcessClipResult;
     try {
       result = await processClip(clip, opts.folder, opts.deps, run);
@@ -55,7 +49,7 @@ export async function drainClipInbox(
       // 1 件の失敗で残りを止めない。失敗した分は受け取り待ちに残る
       continue;
     }
-    // メモ・ノートができてから消す。消すのに失敗すると次回もう一度振り分けて二重になるが、
+    // 素材・メモができてから消す。消すのに失敗すると次回もう一度振り分けて二重になるが、
     // 落とすよりはよい
     try {
       await io.ack(clip.id);

@@ -33,7 +33,7 @@ To connect by hand instead (an older Graphium, or a self-hosted server on anothe
 
 ## Use
 
-- Select text, then click the toolbar icon. With nothing selected, it clips the page (a bookmark note only).
+- Select text, then click the toolbar icon. The selection becomes a memo on the page in Graphium. With nothing selected, it keeps the page only.
 - Shortcut: `Ctrl+Shift+Y` (`Option+Shift+C` on macOS; `Command+Shift+Y` is taken by the macOS Stickies service). Change it at `chrome://extensions/shortcuts`.
 - Right-click menu: **Clip to Graphium** on a selection, **Clip this page to Graphium** on a page. In Chrome's PDF viewer only the right-click menu can read the selection.
 - Options: right-click the toolbar icon, **Options**.

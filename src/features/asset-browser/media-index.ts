@@ -364,9 +364,10 @@ export type MediaIndexEntry = {
    */
   derivedFromAssets?: string[];
   /**
-   * Web クリップ（ブラウザ拡張機能）で拾った URL 素材の、まとめ先のノート（type === "url" のとき）。
-   * - noteId: クリップを引用として追記していくノート（「Web クリップ」フォルダの、URL ごとに 1 つ）
-   * - doi: ページのメタ情報から読んだ DOI。同じ論文の別 URL を同じ素材・ノートにまとめるのに使う
+   * Web クリップ（ブラウザ拡張機能）で拾った URL 素材の情報（type === "url" のとき）。
+   * - noteId: 以前の版が作っていた、URL ごとのまとめノート。いまのクリップはノートを作らず、
+   *   この欄も書かない（前の版の素材に残っているだけ。ホームの出どころの判定が読む）
+   * - doi: ページのメタ情報から読んだ DOI。同じ論文の別 URL を同じ素材にまとめるのに使う
    * optional なので既存インデックスはそのまま読める（版は上げない）。features/web-clip 参照
    */
   webClip?: { noteId?: string; doi?: string };
