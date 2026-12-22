@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
-import { NoteToolsDockView, dockCorner, isKeyboardUp, liftOverBar, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
+import { NoteToolsDockView, dockCorner, isCompactWidth, isKeyboardUp, liftOverBar, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
 
 const tools: NoteTool[] = [
   { id: "ink", icon: <span>i</span>, label: "Handwriting", onClick: () => {} },
@@ -37,6 +37,17 @@ describe("ノートの右下の道具のまとまり", () => {
     const { container } = view({ keyboardUp: true });
     expect(container.querySelectorAll("button")).toHaveLength(2);
     expect(container.querySelector('[data-test="noteToolsToggle"]')).toBeNull();
+  });
+
+  it("狭い幅では、キーボードが出ていても畳んだ丸で始め、押すと道具が並ぶ", () => {
+    const folded = view({ keyboardUp: true, compact: true });
+    expect(folded.container.querySelectorAll("button")).toHaveLength(1);
+    expect(folded.container.querySelector('[data-test="noteToolsToggle"]')).not.toBeNull();
+    folded.unmount();
+    const opened = view({ keyboardUp: true, compact: true, open: true });
+    expect(opened.container.querySelectorAll("button")).toHaveLength(3);
+    expect(isCompactWidth(393)).toBe(true);
+    expect(isCompactWidth(768)).toBe(false);
   });
 
   it("道具を押しても、エディタの選択を動かさない（mousedown の既定の動作を止める）", () => {
