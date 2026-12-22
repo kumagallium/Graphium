@@ -8,7 +8,7 @@ import { useT } from "../../i18n";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import type { MediaIndex, MediaIndexEntry, MediaType, MediaUsage } from "./media-index";
 import type { SourceInfo } from "./media-index";
-import { persistMaterialSourceDate, persistOcrTextPatch, persistSourceInfoPatch } from "./media-index";
+import { hasAiReading, persistMaterialSourceDate, persistOcrTextPatch, persistSourceInfoPatch } from "./media-index";
 import { SourceDateLine } from "../source-date/SourceDateLine";
 import {
   CrossrefNotFoundError,
@@ -24,8 +24,18 @@ import { formatDateTime } from "../../lib/format-datetime";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { runOcrForImage } from "../media-ocr";
 import { readOcrEntry, sanitizeOcrText } from "../../lib/ocr-text";
+import { useOptionalAiAvailable } from "../ai-assistant/store";
+import { useLocaleSubscription } from "../../i18n";
+import { toGenerationLanguage } from "../../lib/language";
+import { AiReadTimeoutError, readMaterialWithAi } from "../media-ocr/ai-read";
+import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import { LinkedOriginSection, shouldShowLinkedOrigin } from "../linked-files/LinkedOriginSection";
+
+/** AI が読んだ素材なら、そのモデルの表示名（索引から来る値なので長さを切る）。違えば null */
+function aiReaderOf(entry: MediaIndexEntry): string | null {
+  return hasAiReading(entry) ? (entry.ocrTextBy as string).trim().slice(0, 200) : null;
+}
 
 const TYPE_HEX: Record<MediaType, string> = {
   image: "#5b8fb9",
@@ -297,6 +307,17 @@ export function MaterialMetadataSection({
   // 1 を優先し、無ければ 2 を探す。どちらも無ければ「読む」ボタンを出す。
   const [ocrText, setOcrText] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  // AI の読み（ocrTextBy があるとき、ocrText は AI が読んだもの）。押した直後は手元の状態で出す
+  const [readBy, setReadBy] = useState<string | null>(aiReaderOf(entry));
+  const [aiReading, setAiReading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const aiAvailable = useOptionalAiAvailable(() => false);
+  const language = toGenerationLanguage(useLocaleSubscription());
+  useEffect(() => {
+    setReadBy(aiReaderOf(entry));
+    setAiError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry.fileId, entry.ocrTextBy]);
   const usedIn = entry.usedIn;
   const isImage = entry.type === "image";
   const indexOcrText = sanitizeOcrText(entry.ocrText) ?? null;
@@ -343,13 +364,43 @@ export function MaterialMetadataSection({
     try {
       const result = await runOcrForImage(entry.url);
       setOcrText(result.text || null);
-      await persistOcrTextPatch(entry.fileId, result.text, result.altText ?? "");
+      // 利用者がここで読み直したときだけ、AI の読みを端末の読みで置き換える
+      await persistOcrTextPatch(entry.fileId, result.text, result.altText ?? "", { replaceAiReading: true });
+      setReadBy(null);
+      setAiError(null);
     } catch (e) {
       console.warn("素材の OCR に失敗:", e);
     } finally {
       setReading(false);
     }
   }, [reading, entry.url, entry.fileId]);
+
+  /**
+   * この素材の画像を、設定した AI に読ませる（手書きなど端末の OCR が苦手な画像向け）。
+   * 押したときだけ写真をモデルへ送る。結果は素材の読みになり、探す・AI への本文に使われる。
+   * 待ちは 2 分で打ち切る（readMaterialWithAi）
+   */
+  const readWithAi = useCallback(async () => {
+    if (aiReading || reading) return;
+    setAiReading(true);
+    setAiError(null);
+    try {
+      const result = await readMaterialWithAi({ fileId: entry.fileId, mimeType: entry.mimeType }, language);
+      if (!result) {
+        setAiError(t("ocr.noText"));
+        return;
+      }
+      setOcrText(result.text);
+      setReadBy(result.model);
+    } catch (e) {
+      console.warn("素材を AI で読めませんでした:", e);
+      setAiError(
+        e instanceof AiReadTimeoutError ? t("ocr.aiTimeout") : e instanceof CleanupMessageError ? e.message : t("ocr.aiFailed"),
+      );
+    } finally {
+      setAiReading(false);
+    }
+  }, [aiReading, reading, entry.fileId, entry.mimeType, language, t]);
 
   // Name 編集
   const [editing, setEditing] = useState(false);
@@ -513,6 +564,11 @@ export function MaterialMetadataSection({
           {SOURCE_INFO_TYPES.has(entry.type) && <SourceInfoRows entry={entry} />}
           {isImage && (
             <MetaRow label={t("asset.metaTextInImage")}>
+              {ocrText && readBy && (
+                <span className="mb-0.5 block text-[11px] text-muted-foreground/80" data-testid="ocr-read-by">
+                  {t("ocr.readByAi", { model: readBy })}
+                </span>
+              )}
               {ocrText ? (
                 <>
                   {/* 全文を出す。高さを絞るとスクロールバーが自動で隠れる環境で
@@ -525,7 +581,7 @@ export function MaterialMetadataSection({
                     disabled={reading}
                     className="mt-1 text-[11px] text-muted-foreground underline hover:text-foreground disabled:opacity-60"
                   >
-                    {reading ? t("ocr.running") : t("ocr.readText")}
+                    {reading ? t("ocr.running") : readBy ? t("ocr.backToDevice") : t("ocr.readText")}
                   </button>
                 </>
               ) : (
@@ -537,6 +593,18 @@ export function MaterialMetadataSection({
                   {reading ? t("ocr.running") : t("ocr.readText")}
                 </button>
               )}
+              {aiAvailable && (
+                <button
+                  onClick={() => void readWithAi()}
+                  disabled={aiReading || reading}
+                  data-tooltip={t("ocr.readWithAiTooltip")}
+                  data-testid="ocr-read-with-ai"
+                  className="ml-2 mt-1 text-[11px] text-muted-foreground underline hover:text-foreground disabled:opacity-60"
+                >
+                  {aiReading ? t("ocr.aiRunning") : t("ocr.readWithAi")}
+                </button>
+              )}
+              {aiError && <span data-testid="ocr-ai-error" className="mt-1 block text-[11px] text-destructive">{aiError}</span>}
             </MetaRow>
           )}
           {derivedCount > 0 && (

@@ -15,6 +15,7 @@ import {
   buildUrlPeekEntry,
   isMobileCapture,
   persistOcrTextPatch,
+  MATERIAL_DEVICE_READ_EVENT,
   clearMediaIndexCache,
   saveMediaIndex,
   getFaviconUrl,
@@ -1112,6 +1113,91 @@ describe("persistOcrTextPatch", () => {
     const writeAppData = setup(null);
     await persistOcrTextPatch("img-1", "テキスト");
     expect(writeAppData).not.toHaveBeenCalled();
+  });
+
+  it("AI の読みは ocrText に入り、モデル名を残し、それまでの端末の読みは別の読みへ移る", async () => {
+    const w = setup(indexOf(image({ ocrText: "焼給 800", ocrAltText: "焼結 800" })));
+    await persistOcrTextPatch("img-1", "焼結温度 800℃ で 2 h", undefined, { by: "claude-opus" });
+    const m = written(w).media[0];
+    expect(m.ocrText).toBe("焼結温度 800℃ で 2 h");
+    expect(m.ocrTextBy).toBe("claude-opus");
+    expect(m.ocrAltText).toBe("焼給 800\n焼結 800");
+  });
+
+  it("AI の読みを読み直しても、前の AI の読みは別の読みへ移さない", async () => {
+    const w = setup(indexOf(image({ ocrText: "古い AI の読み", ocrTextBy: "model-a", ocrAltText: "端末" })));
+    await persistOcrTextPatch("img-1", "新しい AI の読み", undefined, { by: "model-b" });
+    expect(written(w).media[0]).toMatchObject({ ocrText: "新しい AI の読み", ocrTextBy: "model-b", ocrAltText: "端末" });
+  });
+
+  it("AI の読みが空なら、端末の読みを消さない", async () => {
+    const w = setup(indexOf(image({ ocrText: "端末の読み" })));
+    await persistOcrTextPatch("img-1", "  ", undefined, { by: "model-a" });
+    expect(w).not.toHaveBeenCalled();
+  });
+
+  it("AI の読みがある素材は、あとから来た端末の読みで上書きしない", async () => {
+    const w = setup(indexOf(image({ ocrText: "AI の読み", ocrTextBy: "model-a" })));
+    await persistOcrTextPatch("img-1", "端末の読み", "別の読み");
+    expect(w).not.toHaveBeenCalled();
+  });
+
+  it("端末の読みを書いた画像は、読み終えた合図を出す（読みが前と同じでも出す）", async () => {
+    const heard: unknown[] = [];
+    const on = (e: Event) => heard.push((e as CustomEvent).detail);
+    // このファイルは node 環境で走るので、合図を受ける window を用意する
+    vi.stubGlobal("window", new EventTarget());
+    window.addEventListener(MATERIAL_DEVICE_READ_EVENT, on);
+    try {
+      setup(indexOf(image({ ocrText: "同じ" })));
+      await persistOcrTextPatch("img-1", "新しい読み", "");
+      await persistOcrTextPatch("img-1", "同じ", undefined);
+      expect(heard).toEqual([
+        { fileId: "img-1", mimeType: "image/png" },
+        { fileId: "img-1", mimeType: "image/png" },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("AI の読みを書いたとき・AI の読みがある素材・端末の読みへ戻したとき・画像でない素材は、合図を出さない", async () => {
+    const heard: unknown[] = [];
+    const on = (e: Event) => heard.push((e as CustomEvent).detail);
+    // このファイルは node 環境で走るので、合図を受ける window を用意する
+    vi.stubGlobal("window", new EventTarget());
+    window.addEventListener(MATERIAL_DEVICE_READ_EVENT, on);
+    try {
+      setup(indexOf(image()));
+      await persistOcrTextPatch("img-1", "AI の読み", undefined, { by: "model-a" });
+      clearMediaIndexCache();
+      setup(indexOf(image({ ocrText: "AI の読み", ocrTextBy: "model-a" })));
+      await persistOcrTextPatch("img-1", "端末の読み", "");
+      await persistOcrTextPatch("img-1", "端末の読み", "", { replaceAiReading: true });
+      clearMediaIndexCache();
+      setup(indexOf(image({ type: "document", mimeType: "application/vnd.ms-powerpoint" })));
+      await persistOcrTextPatch("img-1", "スライドの文字");
+      expect(heard).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("印（ocrTextBy）だけあって読みが無い素材には、端末の読みを書ける", async () => {
+    const w = setup(indexOf(image({ ocrTextBy: "x" })));
+    await persistOcrTextPatch("img-1", "端末の読み", "");
+    const m = written(w).media[0];
+    expect(m.ocrText).toBe("端末の読み");
+    expect(m.ocrTextBy).toBeUndefined();
+  });
+
+  it("素材の詳細で読み直したときは、端末の読みに戻し、モデル名を消す", async () => {
+    const w = setup(indexOf(image({ ocrText: "AI の読み", ocrTextBy: "model-a", ocrAltText: "古い" })));
+    await persistOcrTextPatch("img-1", "端末の読み", "", { replaceAiReading: true });
+    const m = written(w).media[0];
+    expect(m.ocrText).toBe("端末の読み");
+    expect(m.ocrTextBy).toBeUndefined();
+    expect(m.ocrAltText).toBeUndefined();
   });
 });
 

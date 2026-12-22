@@ -104,7 +104,7 @@ import { singleModelForAssignment } from "./assignment-collapse";
 import { SharedFoldersSection } from "./SharedFoldersSection";
 import { DataPlacesSection } from "./DataPlacesSection";
 import { MeetingSettingsSection } from "../meeting-recorder/MeetingSettingsSection";
-import { OcrModelSettingsSection } from "../media-ocr/OcrModelSettingsSection";
+import { ImageReadSettingsSection } from "../media-ocr/AiImageReadSettingSection";
 import { LocalEmbeddingModelSection } from "../embedding/LocalEmbeddingModelSection";
 import { DEFAULT_LOCAL_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODELS, isLocalEmbeddingValue, localEmbeddingInfo, localEmbeddingValue, parseLocalEmbeddingValue } from "../embedding/engine";
 import * as localEmbedding from "../embedding/api";
@@ -720,9 +720,14 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     </div>
   ) : null;
   // 画像の文字を読む端末内モデル。AI を使わない機能なので、モデル登録の有無・バックエンドの接続に依らず音声ノートと並べて出す（デスクトップのみ）
-  const ocrSection = isTauri() ? (
+  const ocrSection = isTauri() || models.length > 0 ? (
     <div>
-      <OcrModelSettingsSection />
+      {/* 端末内モデル（デスクトップのみ）と「入れた画像を AI でも読む」（モデルを登録しているときだけ）を 1 つの束に並べる */}
+      <ImageReadSettingsSection
+        native={isTauri()}
+        modelNames={models.map((m) => m.name)}
+        fallbackName={preciseModel || standardModel || model || models[0]?.name || ""}
+      />
     </div>
   ) : null;
   // このモデルを選んでいる項目の名前（削除の確認で、どれが既定に戻るかを見せる）。
