@@ -2209,6 +2209,31 @@ the earlier material is left untouched. The field is optional and older
 indexes simply lack it. Like `derivedFromAssets`, it is kept in the media
 index and is not yet written into the PROV export.
 
+The MCP tool `add_material` is the second writer. Called with
+`revisionOf: <id>`, it records the previous id in its ledger
+(`appdata/mcp-added-media.json`, §6.3); the app copies it into the new entry's
+`revisionOf` and `derivedFromAssets` when `ensureMediaIndex` first discovers
+the file, and only while the previous file is still in `media/`. The tool
+accepts only ids that `add_material` itself returned, and refuses when any
+material linked to that one by `revisionOf` (in either direction) was not
+placed by `add_material` — for example a version the person brought in with
+**Open in app**. So an assistant can revise a figure it placed, but cannot
+fold a material or a version the person made. The new entry also takes the
+previous one's folders, `sourceInfo` and source date, when the previous entry
+is already in the index.
+
+Materials linked by `revisionOf` form one group (the connected component, so
+two revisions of the same material share a group; `buildVersionGroups` in
+`features/asset-browser/material-versions.ts`). The material list, the type
+counts and the material picker fold a member when the group has a newer
+unarchived member (by `uploadedAt`) of the same `type`; a group whose
+versions differ in type keeps one entry per type. Folded members are not
+archived or changed, and are listed under **Versions** in the material's
+details. The list's search and folder filter also match on a folded member's
+name and folders. Notes keep pointing at the `fileId` they stored. A
+`revisionOf` that names the entry itself or a missing entry is ignored;
+entries whose `revisionOf` form a cycle are still one group.
+
 **Web clips: `MediaIndexEntry.webClip`.** A URL material created or reused by
 the browser extension's Web clip carries `webClip: { noteId?, doi? }`.
 `noteId` is only found on materials clipped by earlier versions, which also
@@ -5282,7 +5307,7 @@ Graphium/
     ├── app-heartbeat.json          # { pid?, via: "desktop" | "web", at, startedAt, version } — written every 30 s while the app runs (desktop: by Rust, deleted on exit)
     ├── mcp-write-lock.json         # { pid, token, at } — exists only while an MCP maintenance tool is writing
     ├── asterism-sent.json          # { version: 1, sent: { <claimId>: { datasetId, sentAt, exportedAt } } } — claims already handed to Asterism (MCP only; see §3.9 export)
-    ├── mcp-added-media.json        # { version: 1, added: { "sha256:<hex>": { fileId, name, addedAt } } } — ledger of materials the MCP's add_material wrote, so a repeat add merges before the app has indexed the file (the app does not read it)
+    ├── mcp-added-media.json        # { version: 1, added: { "sha256:<hex>": { fileId, name, addedAt, revisionOf? } } } — ledger of materials the MCP's add_material wrote, so a repeat add merges before the app has indexed the file. The app reads only `fileId` and `revisionOf` from it, when a rebuild of the media index discovers a file it did not know (see "Material versions: `MediaIndexEntry.revisionOf`")
     ├── material-offer-<id>.json    # { version: 1, id, name, mimeType, size, sha256: "sha256:<hex>", sourcePath, client, offeredAt, noteId? } — a file an assistant asked to add (MCP offer_material); written last, after the body. The desktop app lists these, deletes both files when the person brings the file in or declines it, and drops them after 14 days
     ├── material-offer-bytes-<id>.json # { base64 } — the offered file's content, copied when it was offered (the original may be a temporary file that is gone by the time the person decides)
     ├── note-revision-offer-<id>.json # { version: 1, id, noteId, client, model?, reason?, offeredAt, base: { title, blocks }, proposed: { title, blocks }, summary: { replaced, inserted, deleted, titleChanged } } — an assistant's proposed edits to one note (MCP propose_note_revision). `base` is page 1 as it was when proposed, `proposed` the same page with the edits applied; the app diffs base / current / proposed and applies only what the person selects. Deleted when adopted or dismissed, or after 14 days; at most 50 pending; mode 0600 (src/features/note-revision-offer/offer-file.ts)
