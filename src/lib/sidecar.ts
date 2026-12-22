@@ -12,6 +12,7 @@
 
 import { isTauri } from "./platform";
 import { t } from "../i18n";
+import { getInProcessBackend } from "./in-process-backend";
 import { invalidateTauriSidecarVerification, probeTauriSidecar } from "./api-auth-fetch";
 
 const SIDECAR_PORT = 3001;
@@ -151,6 +152,11 @@ let startInFlight: Promise<boolean> | null = null;
  */
 export function startSidecar(): Promise<boolean> {
   if (!isTauri()) return Promise.resolve(false);
+  // 中核が画面の中で動いているときは、起こす相手が無い
+  if (getInProcessBackend()) {
+    setState({ status: "ready", lastError: null, lastErrorAt: null, unexpectedExit: false });
+    return Promise.resolve(true);
+  }
   if (!startInFlight) {
     const p = startSidecarOnce().finally(() => {
       if (startInFlight === p) startInFlight = null;
@@ -320,6 +326,7 @@ export async function ensureSidecar(): Promise<boolean> {
   if (!isTauri()) return false;
   // 起動の途中なら、その結果を待つ（途中の sidecar を「応答なし」と見て起動し直さない）
   if (startInFlight) return startInFlight;
+  if (getInProcessBackend()) return startSidecar();
   // 別の相手（合言葉を知らない）を ready にしない。合言葉は送らずに確かめる
   if ((await probeTauriSidecar()).own) {
     setState({ status: "ready", unexpectedExit: false });
@@ -341,6 +348,7 @@ export async function restartSidecar(): Promise<boolean> {
 
 /** sidecar サーバーを停止する */
 export async function stopSidecar(): Promise<void> {
+  if (getInProcessBackend()) return;
   // これから止める。以後の要求は、相手を確かめ直してから合言葉を付ける
   invalidateTauriSidecarVerification();
   if (currentPid != null) {

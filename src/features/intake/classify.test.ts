@@ -105,31 +105,22 @@ describe("classifyIntakeFiles", () => {
     expect(result.materials).toEqual([f]);
   });
 
-  it("旧形式の Word (.doc) は対象外（docx のみ素材扱い）", () => {
-    const f = intakeFile("old.doc", "old.doc", "application/msword");
-    const result = classifyIntakeFiles([f]);
-    expect(result.skipped).toEqual([f]);
-  });
-
-  it("旧形式の Excel (.xls) は対象外", () => {
-    const f = intakeFile("old.xls", "old.xls", "application/vnd.ms-excel");
-    const result = classifyIntakeFiles([f]);
-    expect(result.skipped).toEqual([f]);
-  });
-
-  it("旧形式の PowerPoint (.ppt) は対象外", () => {
-    const f = intakeFile("old.ppt", "old.ppt", "application/vnd.ms-powerpoint");
-    const result = classifyIntakeFiles([f]);
-    expect(result.skipped).toEqual([f]);
+  it("旧形式の Office（.doc / .xls / .ppt）も素材になる（MIME が無くても拡張子で分かる）", () => {
+    const files = [
+      intakeFile("old.doc", "old.doc", "application/msword"),
+      intakeFile("old.xls", "old.xls", "application/vnd.ms-excel"),
+      intakeFile("old.ppt", "old.ppt", ""),
+    ];
+    expect(classifyIntakeFiles(files).materials).toEqual(files);
   });
 });
 
 describe("INTAKE_EXTENSIONS（ネイティブ走査に渡す拡張子）", () => {
-  it("取り込める形式を含み、展開できない旧 Office 形式は含まない", () => {
-    for (const ext of ["md", "markdown", "pdf", "png", "mp4", "csv", "docx", "pptx", "xlsx"]) {
+  it("取り込める形式（旧形式の Office も）を含み、開けない形式は含まない", () => {
+    for (const ext of ["md", "markdown", "pdf", "png", "mp4", "csv", "docx", "pptx", "xlsx", "doc", "xls", "ppt"]) {
       expect(INTAKE_EXTENSIONS).toContain(ext);
     }
-    for (const ext of ["doc", "xls", "ppt", "zip"]) {
+    for (const ext of ["zip", "exe"]) {
       expect(INTAKE_EXTENSIONS).not.toContain(ext);
     }
   });

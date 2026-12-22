@@ -208,6 +208,13 @@ export type FileSidebarProps = {
    * 渡されると右上に折り畳みボタンが表示される。モバイル Sheet では undefined のまま。
    */
   onCollapse?: () => void;
+  /**
+   * デスクトップでドラッグして変えた幅（useLeftSidebarWidth の widthStyle）。
+   * undefined なら既定の md:w-64（256px）。モバイル Sheet では渡さない
+   */
+  widthStyle?: string;
+  /** 右端に重ねる幅のドラッグハンドル（デスクトップだけ） */
+  resizeHandle?: ReactNode;
   /** ゴミ箱を開く */
   onShowTrash?: () => void;
   /** ゴミ箱がアクティブか */
@@ -431,6 +438,8 @@ export function FileSidebar({
   customBlockShelfActive = false,
   customBlockCount = 0,
   onCollapse,
+  widthStyle,
+  resizeHandle,
   onShowTrash,
   trashActive = false,
   trashCount = 0,
@@ -1513,7 +1522,12 @@ export function FileSidebar({
   ];
 
   return (
-    <aside className="w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full">
+    <aside
+      className="relative w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full"
+      style={widthStyle ? { width: widthStyle } : undefined}
+    >
+      {/* 右端の幅のドラッグハンドル（デスクトップだけ）。aside の直下に置く（フックが親の実寸を読む） */}
+      {resizeHandle}
       {/* ヘッダー */}
       <div className="p-4 border-b border-sidebar-border">
         <div className="flex items-center justify-between mb-3">

@@ -36,6 +36,7 @@ const enSidebar = [
       { text: 'Materials & citations', link: '/materials-and-citations' },
       { text: 'Mobile capture', link: '/mobile' },
       { text: 'Web clip', link: '/web-clip' },
+      { text: 'Instruments & robots', link: '/instruments' },
     ],
   },
   {
@@ -84,6 +85,7 @@ const enSidebar = [
         text: 'Answers and search',
         collapsed: true,
         items: [
+          { text: 'How much of a table to index', link: '/evaluations/table-search-limit' },
           { text: 'Asking another AI about past conversations', link: '/evaluations/ai-conversation-recall' },
           { text: 'What reaches the AI', link: '/evaluations/what-reaches-the-ai' },
           { text: 'Research before answering', link: '/evaluations/research-before-answering' },
@@ -126,6 +128,7 @@ const enSidebar = [
         text: 'Papers and plans',
         collapsed: true,
         items: [
+          { text: 'Skills in procedure extraction', link: '/evaluations/skills-in-procedure-extraction' },
           { text: 'Checking where a plan comes from', link: '/evaluations/plan-grounding-check' },
           { text: 'Extraction accuracy by meaning', link: '/evaluations/extraction-accuracy-by-meaning' },
           { text: 'Procedures from papers', link: '/evaluations/papers-to-procedures' },
@@ -135,6 +138,8 @@ const enSidebar = [
         text: 'Importing images and data',
         collapsed: true,
         items: [
+          { text: 'Labels inside figures', link: '/evaluations/ocr-figure-labels' },
+          { text: 'Finding a transcribed line on the photo', link: '/evaluations/handwriting-line-position' },
           { text: 'Notes on the printed Operations graph', link: '/evaluations/paper-plan-graph-notes' },
           { text: 'Notes on the printed step diagram', link: '/evaluations/paper-diagram-notes' },
           { text: 'Putting handwriting on paper back where it was written', link: '/evaluations/paper-notes-placement' },
@@ -148,6 +153,7 @@ const enSidebar = [
         items: [
           { text: 'Hearing short reply words when writing by voice', link: '/evaluations/voice-reply-hearing' },
           { text: 'Telling questions to the AI from records when writing by voice', link: '/evaluations/voice-ask-routing' },
+          { text: 'Fewer records sent to the chat when writing by voice', link: '/evaluations/voice-ask-mistakes' },
           { text: 'Telling dictation from requests when writing by voice', link: '/evaluations/voice-writing-turn' },
           { text: 'Sorting voice records into steps', link: '/evaluations/voice-step-routing' },
           { text: 'Short voice-note summaries', link: '/evaluations/voice-note-summary-shape' },
@@ -184,6 +190,7 @@ const jaSidebar = [
       { text: '素材と引用', link: '/ja/materials-and-citations' },
       { text: 'スマホでの記録', link: '/ja/mobile' },
       { text: 'Web クリップ', link: '/ja/web-clip' },
+      { text: '装置・ロボットから', link: '/ja/instruments' },
     ],
   },
   {
@@ -232,6 +239,7 @@ const jaSidebar = [
         text: '答えと検索',
         collapsed: true,
         items: [
+          { text: '表を検索に載せる量', link: '/ja/evaluations/table-search-limit' },
           { text: '過去の会話のことを別の AI に聞く', link: '/ja/evaluations/ai-conversation-recall' },
           { text: 'AI に届くもの', link: '/ja/evaluations/what-reaches-the-ai' },
           { text: 'じっくり調べてから答える', link: '/ja/evaluations/research-before-answering' },
@@ -274,6 +282,7 @@ const jaSidebar = [
         text: '論文と計画',
         collapsed: true,
         items: [
+          { text: '分野のスキルと手順の抽出', link: '/ja/evaluations/skills-in-procedure-extraction' },
           { text: '計画の根拠の照合', link: '/ja/evaluations/plan-grounding-check' },
           { text: '意味で測り直した抽出の精度', link: '/ja/evaluations/extraction-accuracy-by-meaning' },
           { text: '論文から手順を取る', link: '/ja/evaluations/papers-to-procedures' },
@@ -283,6 +292,8 @@ const jaSidebar = [
         text: '画像とデータの取り込み',
         collapsed: true,
         items: [
+          { text: '図の中のラベル', link: '/ja/evaluations/ocr-figure-labels' },
+          { text: '書き起こした行を写真の中で示す', link: '/ja/evaluations/handwriting-line-position' },
           { text: '印刷した工程グラフへの書き込み', link: '/ja/evaluations/paper-plan-graph-notes' },
           { text: '印刷したステップの図への書き込み', link: '/ja/evaluations/paper-diagram-notes' },
           { text: '紙の手書きを書いた場所と表のセルへ', link: '/ja/evaluations/paper-notes-placement' },
@@ -296,6 +307,7 @@ const jaSidebar = [
         items: [
           { text: '声で書くときの短い返事の聞き取り', link: '/ja/evaluations/voice-reply-hearing' },
           { text: '声で書くときの AI への質問と記録の見分け', link: '/ja/evaluations/voice-ask-routing' },
+          { text: '声で書くとき、記録がチャットへ渡るのを減らす', link: '/ja/evaluations/voice-ask-mistakes' },
           { text: '声で書くときの書き取りと頼みごとの見分け', link: '/ja/evaluations/voice-writing-turn' },
           { text: '声の記録のステップへの振り分け', link: '/ja/evaluations/voice-step-routing' },
           { text: '音声ノートの短い要約', link: '/ja/evaluations/voice-note-summary-shape' },

@@ -18,6 +18,33 @@ export function isLocalApiBase(apiBase: string | null | undefined): boolean {
   }
 }
 
+/**
+ * apiBase が同じネットワークの機械を指しているか（192.168.x・10.x・172.16〜31.x・169.254.x・
+ * fc00::/7・fe80::/10・*.local）。iPad から Mac の LM Studio・Ollama につなぐ形（#2420）
+ */
+export function isLanApiBase(apiBase: string | null | undefined): boolean {
+  if (!apiBase) return false;
+  let host: string;
+  try {
+    host = new URL(apiBase).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  } catch {
+    return false;
+  }
+  if (host.endsWith(".local")) return true;
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+  }
+  return /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host);
+}
+
+/** 利用者の手元で動くモデルか（このパソコン、または同じネットワークの機械） */
+export function isNearbyApiBase(apiBase: string | null | undefined): boolean {
+  return isLocalApiBase(apiBase) || isLanApiBase(apiBase);
+}
+
 /** エラーの文（cause・応答の本文も）をまとめて小文字にする */
 function errorText(err: unknown): string {
   const parts: string[] = [];

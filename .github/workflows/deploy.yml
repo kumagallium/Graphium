@@ -10,9 +10,13 @@ permissions:
   pages: write
   id-token: write
 
+# 動いている配信は最後まで走らせ、次の配信は終わるまで待たせる（待ちが重なったら最新の 1 件だけ残る）。
+# 取り消す設定だと、配信（約 12 分）より短い間隔でマージが続いたときに 1 本も完走せず、
+# 自動更新の latest.json がいつまでも届かない（2026-12-21、v0.223.1 で約 40 分の遅れ）。
+# 待っていた配信も main の最新 tip を取り直すので、古い内容は配らない（build の checkout 参照）。
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:

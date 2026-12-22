@@ -193,8 +193,28 @@ function releaseNotesPlugin(): Plugin {
 // Tauri / Vercel 環境では base を "/" にする
 const isTauri = process.env.TAURI_ENV_PLATFORM !== undefined;
 const isVercel = process.env.VERCEL === "1";
+// 中核（サーバーのコード）を画面の中で動かすビルド。iOS では既定で入れる
+const isInProcessCore = process.env.TAURI_ENV_PLATFORM === "ios" || process.env.GRAPHIUM_IN_PROCESS_CORE === "1";
+
+/** 土台の口（src/server/host）の Node.js 用の実装を、Tauri 用に差し替える */
+function inProcessHostPlugin(): Plugin {
+  const hostIndex = path.resolve(__dirname, "src/server/host/index.ts");
+  return {
+    name: "graphium-in-process-host",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (source === "./node.js" && importer?.split("?")[0] === hostIndex) {
+        return path.resolve(__dirname, "src/in-process/host-tauri.ts");
+      }
+      return null;
+    },
+  };
+}
 
 export default defineConfig({
+  define: {
+    __GRAPHIUM_IN_PROCESS_CORE__: JSON.stringify(isInProcessCore),
+  },
   base: (isTauri || isVercel) ? "/" : "/Graphium/",
   optimizeDeps: {
     // rtf.js の EMFJS は UMD バンドルのため、dev で素通しすると ESM として
@@ -227,6 +247,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    isInProcessCore && inProcessHostPlugin(),
     releaseNotesPlugin(),
     pdfjsAssetsPlugin(),
     mathliveAssetsPlugin(),

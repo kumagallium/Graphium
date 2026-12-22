@@ -1,5 +1,6 @@
 //! 会議録音: OS の再生音（相手の声）とマイク（自分の声）を 1 本の stereo WAV（左 = 相手、右 = 自分）で録る。
 //!
+//! - iPad はマイクだけ（ほかのアプリの音は OS が渡さない）。許可と音の宣言は ios_audio.rs
 //! - system: pinray（macOS は ScreenCaptureKit、Windows は WGC/WASAPI loopback）
 //! - mic: cpal の既定入力デバイス
 //! - 書き出し: ミキサースレッドが両トラックを録音開始からの時刻で揃え、16 kHz / stereo / 16bit の WAV を逐次書く
@@ -7,35 +8,35 @@
 //!
 //! 設計: docs/internal/meeting-recorder-design-2026-10.md §2.1
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(unused_imports))]
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(unused_imports))]
 use std::sync::{Arc, Mutex};
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(unused_imports))]
 use std::thread::JoinHandle;
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(unused_imports))]
 use std::time::Instant;
 
 use serde::Serialize;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 use tauri::Emitter;
 
 /// 出力サンプルレート（文字起こし用）
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const OUT_RATE: u32 = 16_000;
 /// 自動停止までの上限（3 時間）
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const MAX_DURATION_MS: u64 = 3 * 60 * 60 * 1000;
 /// 書けない間に溜めておく音の上限（約 33 分ぶん）。超えた分は無音になる
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const MAX_QUEUED_BYTES: usize = 128 * 1024 * 1024;
 /// 空き容量がこれを下回ったら知らせる（3 時間の録音は約 700 MB。スワップの増減でも数 GB 動く）
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const LOW_SPACE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// 録音の保存の様子。ミキサーと空き容量の見張りが書き、ticker と停止の結果が読む
 #[derive(Default)]
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 struct StorageStat {
     low: AtomicBool,
     failing: AtomicBool,
@@ -48,11 +49,12 @@ struct StorageStat {
 // ---------------------------------------------------------------------------
 // 純関数（実デバイス無しでテストできる部分）
 // ---------------------------------------------------------------------------
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 pub(crate) mod dsp {
     /// planar（前半 L・後半 R）のバッファを L R L R … に並べ直す。
     /// pinray 0.2.7 の macOS は Interleaved と報告しつつ実体は planar のため。
     /// チャンネル数 ch が 1 のとき、または長さが ch で割り切れないときはそのまま返す。
+    #[cfg_attr(target_os = "ios", allow(dead_code))]
     pub fn planar_to_interleaved(samples: &[f32], ch: usize) -> Vec<f32> {
         if ch <= 1 || !samples.len().is_multiple_of(ch) {
             return samples.to_vec();
@@ -275,19 +277,19 @@ pub(crate) mod dsp {
 // ミキサーの揃え処理（I/O を持たない純粋な部分）
 // ---------------------------------------------------------------------------
 /// トラック番号（stereo の左 = system、右 = mic）
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const SYSTEM: usize = 0;
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const MIC: usize = 1;
 
 /// 録音開始からの ms → 16 kHz のサンプル数
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 fn ms_to_samples(ms: u64) -> usize {
     (ms * OUT_RATE as u64 / 1000) as usize
 }
 
 /// 左右（L = system, R = mic）を交互に並べた i16 にする
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 fn interleave_i16(left: &[f32], right: &[f32]) -> Vec<i16> {
     let mut v = Vec::with_capacity(left.len() * 2);
     for (l, r) in left.iter().zip(right.iter()) {
@@ -298,16 +300,16 @@ fn interleave_i16(left: &[f32], right: &[f32]) -> Vec<i16> {
 }
 
 /// 空きが少ないか。知らせがちらつかないよう、戻すのは 1 割多く空いてから
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 fn is_low_space(free: u64, was_low: bool) -> bool {
     free < if was_low { LOW_SPACE_BYTES / 10 * 11 } else { LOW_SPACE_BYTES }
 }
 
 /// 片方の最初のチャンクから、もう片方の最初のチャンクをこれだけ待つ。過ぎたら「無音で始まっている」扱い
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const LEAD_WAIT_MS: u64 = 2000;
 /// 後続チャンクが期待位置よりこれを超えて遅れていたら、差ぶんの無音を挿入する
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 const GAP_FILL_MS: u64 = 200;
 
 /// 2 トラックの未書き込みサンプルを持ち、両方そろった長さまで取り出す。
@@ -317,7 +319,7 @@ const GAP_FILL_MS: u64 = 200;
 /// - 取り出せるのは「閉じていない・無音開始でないトラックの未書き込み長」の短い方まで
 ///   （最初のチャンクがまだのトラックは 0 扱いなので待つ。待ち切れなければ start_silent）
 /// - 閉じた／無音開始のトラックは無音で埋める。両方閉じたら短い方を無音で埋めて長い方に揃える
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 struct Aligner {
     buf: [std::collections::VecDeque<f32>; 2],
     closed: [bool; 2],
@@ -329,7 +331,7 @@ struct Aligner {
     total: [usize; 2],
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 impl Aligner {
     fn new() -> Self {
         Self {
@@ -466,7 +468,7 @@ pub struct StatusResult {
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 struct LevelEvent {
     id: String,
     elapsed_ms: u64,
@@ -480,14 +482,14 @@ struct LevelEvent {
 }
 
 /// 1 トラックの結果（スレッドから返る）
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 struct TrackOutcome {
     /// キャプチャを開始できたか
     opened: bool,
     dropped: u64,
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 struct Running {
     id: String,
     /// 録音ファイルの fileId（open_file 時点で決まる）
@@ -517,6 +519,20 @@ mod mac_perm {
     }
 }
 
+/// iPad: マイクだけ。確認の答えを待つので、主スレッドの外で聞く
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub async fn meeting_rec_permission(request: Option<bool>, capture_system: Option<bool>) -> PermissionStatus {
+    let _ = capture_system;
+    let mic = if request == Some(true) {
+        tauri::async_runtime::spawn_blocking(crate::ios_audio::request_mic_permission).await.unwrap_or("unknown")
+    } else {
+        crate::ios_audio::mic_permission()
+    };
+    PermissionStatus { screen: "granted", mic }
+}
+
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub fn meeting_rec_permission(request: Option<bool>, capture_system: Option<bool>) -> PermissionStatus {
     // 相手側を録らないなら画面収録は不要。granted 扱いで返し、OS のダイアログも出さない
@@ -551,7 +567,7 @@ pub fn meeting_rec_permission(request: Option<bool>, capture_system: Option<bool
     }
 }
 
-/// システム設定の「画面収録」ペインを開く（macOS 以外は何もしない）。
+/// システム設定の「画面収録」ペインを開く。iPad は設定アプリの Graphium のページ（マイクの許可）。ほかは何もしない。
 #[tauri::command]
 pub fn meeting_rec_open_screen_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -562,16 +578,26 @@ pub fn meeting_rec_open_screen_settings() -> Result<(), String> {
             .map(|_| ())
             .map_err(|e| format!("設定を開けません: {e}"))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "ios")]
+    {
+        crate::ios_audio::open_app_settings()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     {
         Ok(())
     }
 }
 
 // ---------------------------------------------------------------------------
-// 録音本体（macOS / Windows）
+// 録音本体（macOS / Windows / iPad）
 // ---------------------------------------------------------------------------
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+// macOS / Windows 以外では録音しない。Running が参照する型だけ置く
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+mod imp {
+    pub struct MixOutcome;
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 mod imp {
     use super::*;
     use std::fs;
@@ -684,6 +710,7 @@ mod imp {
     }
 
     // ---- system ----
+    #[cfg(not(target_os = "ios"))]
     pub fn spawn_system(
         app: tauri::AppHandle,
         id: String,
@@ -706,6 +733,7 @@ mod imp {
     }
 
     /// Err はキャプチャを開始できなかったとき（opened = false 扱い）
+    #[cfg(not(target_os = "ios"))]
     fn run_system(
         app: &tauri::AppHandle,
         id: &str,
@@ -810,6 +838,7 @@ mod imp {
         Ok(TrackOutcome { opened: true, dropped })
     }
 
+    #[cfg(not(target_os = "ios"))]
     fn bytes_to_f32(b: &[u8]) -> Vec<f32> {
         b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect()
     }
@@ -846,6 +875,10 @@ mod imp {
     ) -> Result<TrackOutcome, String> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
         use cpal::SampleFormat;
+
+        // 録音できる状態にしてから装置の形式を読む（宣言の前は、入力が 0 チャンネルに見える）
+        #[cfg(target_os = "ios")]
+        let _session = crate::ios_audio::begin()?;
 
         let host = cpal::default_host();
         let device = host
@@ -1212,12 +1245,17 @@ mod imp {
             stat.clone(),
         );
         // 相手側を録らないときはスレッドを起動せず、ミキサーには「開けなかったトラック」として知らせる
-        let system = if capture_system {
-            Some(spawn_system(app.clone(), id.clone(), stop.clone(), sys_level.clone(), started, mix_tx.clone()))
-        } else {
-            let _ = mix_tx.send(MixMsg::Closed { track: SYSTEM, opened: false });
+        #[cfg(not(target_os = "ios"))]
+        let system = capture_system
+            .then(|| spawn_system(app.clone(), id.clone(), stop.clone(), sys_level.clone(), started, mix_tx.clone()));
+        #[cfg(target_os = "ios")]
+        let system: Option<JoinHandle<TrackOutcome>> = {
+            let _ = capture_system;
             None
         };
+        if system.is_none() {
+            let _ = mix_tx.send(MixMsg::Closed { track: SYSTEM, opened: false });
+        }
         let mic = spawn_mic(app.clone(), id.clone(), stop.clone(), mic_level.clone(), started, mix_tx);
         let ticker = spawn_ticker(app, id.clone(), started, stop.clone(), sys_level, mic_level, stat.clone());
         *guard = Some(Running {
@@ -1301,7 +1339,7 @@ mod imp {
 
 /// アプリ終了前に呼ぶ。録音中なら止めて finalize / meta 書き出しまで済ませる。無ければ何もしない。
 pub fn stop_if_running(app: &tauri::AppHandle) {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     {
         use tauri::Manager;
         let state = app.state::<MeetingRecState>();
@@ -1310,7 +1348,7 @@ pub fn stop_if_running(app: &tauri::AppHandle) {
             let _ = imp::stop(&state);
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
     {
         let _ = app;
     }
@@ -1325,11 +1363,11 @@ pub fn meeting_rec_start(
     state: tauri::State<'_, MeetingRecState>,
     options: Option<crate::meeting_transcribe::RecOptions>,
 ) -> Result<StartResult, String> {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     {
         imp::start(app, &state, options)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
     {
         let _ = (app, state, options);
         Err("unsupported platform".to_string())
@@ -1340,7 +1378,7 @@ pub fn meeting_rec_start(
 /// メインスレッドを塞がないよう blocking プールで行う（save_media_file と同じ作法）。
 #[tauri::command]
 pub async fn meeting_rec_stop(app: tauri::AppHandle) -> Result<StopResult, String> {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     {
         use tauri::Manager;
         tauri::async_runtime::spawn_blocking(move || {
@@ -1350,7 +1388,7 @@ pub async fn meeting_rec_stop(app: tauri::AppHandle) -> Result<StopResult, Strin
         .await
         .map_err(|e| format!("stop task failed: {e}"))?
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
     {
         let _ = app;
         Err("unsupported platform".to_string())

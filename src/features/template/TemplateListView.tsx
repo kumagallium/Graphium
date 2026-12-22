@@ -11,6 +11,7 @@
 // - 状態（ノート・開く・新規作成・共有解除）は呼び出し側（note-app）が持ち、ここは
 //   表示と確認ダイアログまでを受け持つ。確認は confirmAction（window.confirm は使わない）。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, LayoutTemplate, MoreHorizontal, Upload } from "lucide-react";
 import { Dropdown, type DropdownPosition } from "@ui/dropdown";
@@ -181,6 +182,7 @@ export function TemplateListView({
   onPeekTemplate,
   peekKey = null,
 }: TemplateListViewProps) {
+  const ime = useImeEnterGuard();
   const t = useT();
   const sharedLibrary = useSharedLibrary();
   const userTemplates = useUserTemplates();
@@ -645,8 +647,11 @@ export function TemplateListView({
                             value={renameValue}
                             aria-label={t("template.user.renameLabel")}
                             onChange={(e) => setRenameValue(e.target.value)}
+                            {...ime.compositionHandlers}
                             onKeyDown={(e) => {
                               e.stopPropagation();
+                              // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+                              if (ime.isImeKey(e)) return;
                               if (e.key === "Enter") {
                                 e.preventDefault();
                                 void commitRename(row.id);

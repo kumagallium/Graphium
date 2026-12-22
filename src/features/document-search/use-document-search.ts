@@ -26,6 +26,8 @@ export interface DocumentSearchState {
   total: number;
   /** 現在ヒットの 1-based 表示位置（ヒット 0 件のときは 0）。 */
   current: number;
+  /** 開く操作のたびに増える番号（SearchBar が入力欄へフォーカスを移す合図）。 */
+  focusKey: number;
 }
 
 export interface DocumentSearchControls {
@@ -53,6 +55,7 @@ export function useDocumentSearch(editor: any): DocumentSearchControls {
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [total, setTotal] = useState(0);
   const [current, setCurrent] = useState(0); // 1-based 表示
+  const [focusKey, setFocusKey] = useState(0);
   // 編集・画面の変化で数え直すときに使う、いまの検索語と大文字小文字の区別
   const queryRef = useRef("");
   const caseSensitiveRef = useRef(false);
@@ -180,10 +183,12 @@ export function useDocumentSearch(editor: any): DocumentSearchControls {
 
   const open = useCallback(() => {
     setIsOpen(true);
+    setFocusKey((k) => k + 1);
     // 本文に文字選択があれば検索語に流用する（ブラウザ検索の慣習）。
+    // 検索欄に居るまま押し直したときは、打ちかけの検索語を本文に残った選択で上書きしない。
     const view = getView(editor);
     let initial = query;
-    if (view) {
+    if (view && (!isOpen || view.hasFocus())) {
       const { from, to } = view.state.selection;
       if (to > from) {
         const sel = view.state.doc.textBetween(from, to, " ").trim();
@@ -193,7 +198,7 @@ export function useDocumentSearch(editor: any): DocumentSearchControls {
     }
     if (initial !== query) setQueryState(initial);
     if (initial) applySearch(initial, caseSensitive, 0);
-  }, [editor, query, caseSensitive, applySearch]);
+  }, [editor, isOpen, query, caseSensitive, applySearch]);
 
   const close = useCallback(() => {
     setIsOpen(false);
@@ -274,7 +279,7 @@ export function useDocumentSearch(editor: any): DocumentSearchControls {
   }, [editor]);
 
   return {
-    state: { open: isOpen, query, caseSensitive, total, current },
+    state: { open: isOpen, query, caseSensitive, total, current, focusKey },
     open,
     close,
     setQuery,

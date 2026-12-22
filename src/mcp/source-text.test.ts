@@ -2,15 +2,17 @@
 // 一時 vault に最小の PDF / docx を置き、ページの対応・窓の送り・断る文を確かめる。
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { resetMediaIndexCache } from "./sources";
-import { getSourceText, resetSourceTextCache, searchSourceText } from "./source-text";
+import { getSourceText, resetSourceTextCache, resolveFullSourceText, searchSourceText } from "./source-text";
 import { buildMinimalDocx, buildMinimalPdf } from "./test-support";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const LEGACY_FIXTURES = join(__dirname, "../test-support/legacy-office");
 
 describe("getSourceText", () => {
   let root: string;
@@ -103,14 +105,32 @@ describe("getSourceText", () => {
     expect((await getSourceText({ sourceId: "no-such-note" }, root)).startsWith("UNKNOWN_SOURCE")).toBe(true);
   });
 
-  it("docx 以外の document は UNSUPPORTED_FORMAT で断る", async () => {
+  it("docx と旧形式以外の document は UNSUPPORTED_FORMAT で断る", async () => {
     writeFileSync(join(root, "media", "xls1.xlsx"), "dummy");
     writeMediaIndex([
-      { fileId: "xls1", name: "表.xlsx", type: "document", mimeType: "application/vnd.ms-excel", url: "", uploadedAt: "", usedIn: [] },
+      { fileId: "xls1", name: "表.xlsx", type: "document", mimeType: XLSX_MIME, url: "", uploadedAt: "", usedIn: [] },
     ]);
     const out = await getSourceText({ sourceId: "document:xls1" }, root);
     expect(out.startsWith("UNSUPPORTED_FORMAT")).toBe(true);
-    expect(out).toContain("この形式（application/vnd.ms-excel）は文字起こしできません");
+    expect(out).toContain(`この形式（${XLSX_MIME}）は文字起こしできません`);
+  });
+
+  it("旧形式の Office は本文と注意書きを返し、語句でも探せる。手順・トピックの課題が使う入口では断る", async () => {
+    copyFileSync(join(LEGACY_FIXTURES, "libreoffice.xls"), join(root, "media", "old1.xls"));
+    copyFileSync(join(LEGACY_FIXTURES, "password.doc"), join(root, "media", "old2.doc"));
+    writeMediaIndex([
+      { fileId: "old1", name: "配合.xls", type: "document", mimeType: "application/vnd.ms-excel", url: "", uploadedAt: "", usedIn: [] },
+      { fileId: "old2", name: "秘密.doc", type: "document", mimeType: "application/msword", url: "", uploadedAt: "", usedIn: [] },
+    ]);
+    const out = await getSourceText({ sourceId: "document:old1" }, root);
+    expect(out).toContain("# 配合.xls");
+    expect(out).toContain("髙温と﨑のメモ①");
+    expect(out).toContain("上付き・下付きは残らず");
+    expect(await searchSourceText({ sourceId: "document:old1", query: "ソ能表" }, root)).toContain("1 か所");
+    const locked = await getSourceText({ sourceId: "document:old2" }, root);
+    expect(locked).toMatch(/^EXTRACT_FAILED: .*パスワード/);
+    const forTask = await resolveFullSourceText("document:old1", root);
+    expect(forTask).toMatchObject({ ok: false, message: expect.stringMatching(/^UNSUPPORTED_FORMAT/) });
   });
 
   it("ノートは本文を返す", async () => {

@@ -221,6 +221,8 @@ async function newSession({ mobile = false, height = 800, width = 1280 } = {}) {
     localStorage.setItem("graphium_locale", "en");
     localStorage.setItem("graphium-zoom-hint-dismissed", "1");
     localStorage.setItem("graphium:graphSelectionLearned", "1");
+    // AI モデルを表示専用で seed する（無いと検索専用の姿になり、AI の行・範囲チップが出ない）
+    localStorage.setItem("graphium-llm-models", JSON.stringify([{ id: "m1", name: "Claude Sonnet", provider: "anthropic", modelId: "claude-sonnet", apiKey: "dummy", apiBase: null }]));
   });
   const page = await ctx.newPage();
   return { ctx, page };
@@ -590,6 +592,59 @@ const figures = {
     await page.waitForTimeout(3000);
     await page.mouse.move(640, 5);
     await page.screenshot({ path: out("material-full-view") });
+    await ctx.close();
+  },
+
+  // 素材を全画面で開き、右レールの Ask AI（素材ごとのチャット）に 1 往復の会話が出ている図。
+  // 答えは保存済みの会話（appdata の asset-chats:<fileId>）を置いて出す。実モデルは呼ばない。
+  async "material-ask-ai"() {
+    const idx = JSON.parse(readFileSync(join(dataDir, "appdata", "media-index.json"), "utf8"));
+    const pdf = idx.media.find((m) => m.name === "bread-science.pdf");
+    if (!pdf) throw new Error("bread-science.pdf が素材にありません（pdf-reader-quote を先に撮る）");
+    const at = (s) => `2026-10-29T09:0${s}:00.000Z`;
+    const chat = {
+      id: "c1000000-0000-4000-8000-000000000001",
+      scopeBlockId: "page",
+      scopeType: "page",
+      messages: [
+        {
+          role: "user",
+          content: "Why does under-proofed dough come out dense?",
+          timestamp: at(1),
+          attachments: [{ id: pdf.fileId, title: "bread-science.pdf", kind: "asset", assetType: "pdf" }],
+        },
+        {
+          role: "assistant",
+          content:
+            "According to the Fermentation section, yeast converts sugars to carbon dioxide and ethanol, and proof time depends on temperature and starter vigor. Under-proofed dough produces a dense crumb, while over-proofed dough collapses in the oven.",
+          timestamp: at(2),
+        },
+      ],
+      createdAt: at(1),
+      modifiedAt: at(2),
+    };
+    const key = `asset-chats:${pdf.fileId}`.replace(/%/g, "%25").replace(/:/g, "%3A");
+    writeFileSync(join(dataDir, "appdata", `${key}.json`), JSON.stringify([chat]));
+    // AI のモデルは newSession が表示専用で seed する（未登録だと警告が出る）。呼び出しはしない
+    const { ctx, page } = await newSession({ width: 1760, height: 1000 });
+    await page.goto(BASE, { waitUntil: "domcontentloaded" });
+    await dismissWelcome(page);
+    await page.waitForTimeout(2000);
+    await page.getByRole("tab", { name: "Materials", exact: true }).click();
+    await page.getByText("Documents", { exact: true }).first().click();
+    await page.waitForTimeout(1500);
+    await page.getByText("bread-science.pdf").first().click();
+    await page.waitForTimeout(2500);
+    await page.getByRole("button", { name: "Open in full view" }).first().click();
+    await page.waitForTimeout(2500);
+    await page.getByRole("button", { name: "Ask AI", exact: true }).first().click();
+    await page.waitForTimeout(2500);
+    // 保存済みの会話（履歴の行）を開く
+    await page.getByText("2 messages").first().click();
+    await page.waitForTimeout(2000);
+    await page.getByText("Why does under-proofed dough come out dense?").first().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+    await page.mouse.move(640, 5);
+    await page.screenshot({ path: out("material-ask-ai") });
     await ctx.close();
   },
 

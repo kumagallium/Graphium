@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
 
+/** 中核を画面の中で動かすビルドか（vite.config.ts の define） */
+declare const __GRAPHIUM_IN_PROCESS_CORE__: boolean;
+
 declare module "cytoscape-fcose" {
   const fcose: cytoscape.Ext;
   export default fcose;

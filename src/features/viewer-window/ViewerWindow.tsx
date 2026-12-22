@@ -28,7 +28,7 @@ import { customBlockEntries, sanitizeBlocksForLoad } from "../../blocks/registry
 import { useRemoteContentScope } from "../../blocks/remote-content";
 import { LabelStoreProvider, ProvLabelsEnabledProvider } from "../context-label/store";
 import { LinkStoreProvider, useLinkStore } from "../block-link/store";
-import { TableMetaStoreProvider, useTableMetaStore, migrateTableMeta } from "../table-meta";
+import { TableMetaStoreProvider, useTableMetaStore, useTableMetaStoreOptional, migrateTableMeta } from "../table-meta";
 import { MediaInlineLabelProvider } from "../inline-label/media-store";
 import { BlockAlignmentProvider, useBlockAlignmentStore, AlignmentStyleLayer } from "../block-alignment";
 import { MemoQuoteProvider, useMemoQuoteStore } from "../memo-quote";
@@ -66,7 +66,7 @@ import { GraphLinksPanel } from "../network-graph";
 import { NoteMemosSection } from "../asset-browser/NoteMemosSection";
 import { readCaptureIndex, resolveMemoBlockLabel, type CaptureIndex } from "../mobile-capture";
 import type { ViewerNoteGraph } from "../../lib/viewer-window";
-import { requestMemoCreate, requestMemoDelete, requestNoteGraph } from "./viewer-requests";
+import { requestMemoCreate, requestMemoDelete, requestMemoEdit, requestNoteGraph } from "./viewer-requests";
 
 type LoadState =
   | { phase: "loading" }
@@ -402,12 +402,14 @@ function ViewerProvPanel({
   const labelStore = useLabelStore();
   const linkStore = useLinkStore();
   const mediaInlineLabelStore = useMediaInlineLabelStore();
+  const tableMetaStore = useTableMetaStoreOptional();
   const { provDoc, triggerRegeneration } = useProvGeneration(
     args.editorRef,
     labelStore.labels,
     linkStore.links,
     args.doc.documentProvenance,
     mediaInlineLabelStore.labels,
+    tableMetaStore?.getCaption,
   );
   const { subscribeChange } = args;
   useEffect(() => subscribeChange(triggerRegeneration), [subscribeChange, triggerRegeneration]);
@@ -497,7 +499,7 @@ function ViewerGraphPanel({
 
 /**
  * 別ウィンドウの右のパネル「メモ」。メモの索引は読むだけ（書くのはメイン）。
- * 作成・削除はメインに頼み、返事のあとと、メインから索引の変更が知らされたときに読み直す
+ * 作成・書き直し・削除はメインに頼み、返事のあとと、メインから索引の変更が知らされたときに読み直す
  */
 function ViewerMemosPanel({
   args,
@@ -531,6 +533,15 @@ function ViewerMemosPanel({
     },
     [noteId, noteTitle, reload],
   );
+  const handleEdit = useCallback(
+    async (memoId: string, text: string) => {
+      const ok = await requestMemoEdit(memoId, text);
+      reload();
+      // 失敗は reject で返す（書き直しの欄が文を残して知らせる）
+      if (!ok) throw new Error("memo edit failed");
+    },
+    [reload],
+  );
   const handleDelete = useCallback(
     (memoId: string) => {
       void requestMemoDelete(memoId).then(reload);
@@ -552,6 +563,7 @@ function ViewerMemosPanel({
         captureIndex={captureIndex}
         onCreateMemo={handleCreate}
         onDeleteMemo={handleDelete}
+        onEditMemo={handleEdit}
         resolveBlockLabel={resolveBlockLabel}
       />
     </div>

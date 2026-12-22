@@ -104,7 +104,7 @@ describe("collectPageBlocks", () => {
   });
 });
 
-describe("applyKeptHeadingBreaks", () => {
+describe("applyPrintPageBreaks", () => {
   // 見出し h が WebKit の 1 ページ（約 1052px）の末尾に入り、直後の段落 p は入らない
   const build = () => {
     const root = document.createElement("div");
@@ -121,9 +121,9 @@ describe("applyKeptHeadingBreaks", () => {
   };
 
   it("WebKit: 末尾に残る見出しに break-before: page を付ける", async () => {
-    const { applyKeptHeadingBreaks } = await import("./measure-print-layout");
+    const { applyPrintPageBreaks } = await import("./measure-print-layout");
     const { root, ed } = build();
-    expect(applyKeptHeadingBreaks(root, ed, "webkit")).toBe(1);
+    expect(applyPrintPageBreaks(root, ed, "webkit")).toBe(1);
     const h = ed.querySelector<HTMLElement>('[data-node-type="blockOuter"][data-id="h"]')!;
     expect(h.style.breakBefore).toBe("page");
     // 送らない段落には付けない
@@ -131,10 +131,72 @@ describe("applyKeptHeadingBreaks", () => {
     expect(p.style.breakBefore).toBe("");
   });
 
-  it("Chromium は自分で送るので何もしない", async () => {
-    const { applyKeptHeadingBreaks } = await import("./measure-print-layout");
-    const { root, ed } = build();
-    expect(applyKeptHeadingBreaks(root, ed, "chromium")).toBe(0);
-    expect(ed.querySelector<HTMLElement>('[data-id="h"]')!.style.breakBefore).toBe("");
+  it("Chromium でも、見出しだけが末尾に残る所には付ける（直後が表だと Chromium も見出しを残す）", async () => {
+    const { applyPrintPageBreaks } = await import("./measure-print-layout");
+    const root = document.createElement("div");
+    root.setAttribute("data-top", "0");
+    root.setAttribute("data-bottom", "2000");
+    // Chromium の 1 ページ（約 1009px）の末尾に見出し、直後の段落は入らない
+    const ed = editorOf(`<div class="bn-block-group" data-node-type="blockGroup">
+      ${outer("a", 0, 960, `<div class="bn-block-content" data-content-type="paragraph"><p class="bn-inline-content">a</p></div>`)}
+      ${outer("h", 960, 1000, `<div class="bn-block-content" data-content-type="heading"><h2 class="bn-inline-content">見出し</h2></div>`)}
+      ${outer("p", 1000, 1100, `<div class="bn-block-content" data-content-type="paragraph"><p class="bn-inline-content">p</p></div>`)}
+    </div>`);
+    root.appendChild(ed);
+    document.body.appendChild(root);
+    expect(applyPrintPageBreaks(root, ed, "chromium")).toBe(1);
+    expect(ed.querySelector<HTMLElement>('[data-node-type="blockOuter"][data-id="h"]')!.style.breakBefore).toBe("page");
+  });
+});
+
+describe("splitTableAtRows", () => {
+  const tableContent = (cells = "<td>a</td><td>b</td>") => {
+    const content = document.createElement("div");
+    content.className = "bn-block-content";
+    content.innerHTML = `<div class="tableWrapper"><div class="tableWrapper-inner"><table><tbody>
+      ${[0, 1, 2, 3].map((i) => `<tr data-row="${i}">${cells}</tr>`).join("")}
+    </tbody></table></div></div>`;
+    document.body.appendChild(content);
+    return content;
+  };
+
+  it("行の所で表を分け、後ろの表に break-before: page を付ける（包みの入れ子も写す）", async () => {
+    const { splitTableAtRows } = await import("./measure-print-layout");
+    const content = tableContent();
+    expect(splitTableAtRows(content, [2])).toBe(1);
+    const wrappers = content.querySelectorAll<HTMLElement>(":scope > .tableWrapper");
+    expect(wrappers).toHaveLength(2);
+    expect([...wrappers[0].querySelectorAll("tr")].map((tr) => tr.dataset.row)).toEqual(["0", "1"]);
+    expect([...wrappers[1].querySelectorAll("tr")].map((tr) => tr.dataset.row)).toEqual(["2", "3"]);
+    expect(wrappers[1].style.breakBefore).toBe("page");
+    expect(wrappers[1].querySelector(":scope > .tableWrapper-inner > table")).not.toBeNull();
+    // 分け目の側の包みの余白は落とす（前半の下の余白がページからはみ出して、空白のページができる）
+    expect(wrappers[0].style.paddingBottom).toBe("0px");
+    expect(wrappers[1].style.paddingTop).toBe("0px");
+    // 続きの表には印を付ける（先頭の行に見出し行の色を当てないため。app.css）。元の表には付けない
+    expect(wrappers[1].querySelector("table")!.dataset.printContinued).toBe("true");
+    expect(wrappers[0].querySelector("table")!.dataset.printContinued).toBeUndefined();
+    // 列の幅を揃える（分けた表で折り返しが変わらない）
+    for (const w of wrappers) {
+      expect(w.querySelector("table")!.style.tableLayout).toBe("fixed");
+      expect(w.querySelectorAll("colgroup > col")).toHaveLength(2);
+    }
+  });
+
+  it("2 か所で分けると、順に並ぶ", async () => {
+    const { splitTableAtRows } = await import("./measure-print-layout");
+    const content = tableContent();
+    expect(splitTableAtRows(content, [3, 1])).toBe(2);
+    const parts = [...content.querySelectorAll(":scope > .tableWrapper")].map((w) =>
+      [...w.querySelectorAll<HTMLElement>("tr")].map((tr) => tr.dataset.row).join(""),
+    );
+    expect(parts).toEqual(["0", "12", "3"]);
+  });
+
+  it("結合したセルがある表は分けない", async () => {
+    const { splitTableAtRows } = await import("./measure-print-layout");
+    const content = tableContent('<td colspan="2">ab</td>');
+    expect(splitTableAtRows(content, [2])).toBe(0);
+    expect(content.querySelectorAll(":scope > .tableWrapper")).toHaveLength(1);
   });
 });

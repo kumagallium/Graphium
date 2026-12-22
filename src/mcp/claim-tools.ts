@@ -32,12 +32,12 @@ import {
   mergeRewriteLanguage,
   promoteClaimStatusIfCorroborated,
 } from "../features/wiki/wiki-service";
+import { readSkillsFromVault } from "./skill-loader";
 import { attachSourceCheck } from "../features/source-check/attach";
 import { resolveFrameTitles, withResolvedFrameIds } from "../features/wiki/resolve-frame-titles";
 import {
   extractKnowledgeSchemaPrompt,
   pickActiveSkills,
-  type SkillMetaSummary,
 } from "../features/skill/skill-service";
 import { parseIngesterOutput, type ExistingWikiInfo, type IngesterOutput } from "../server/services/wiki-ingester";
 import { parseRewriterOutput } from "../server/services/wiki-rewriter";
@@ -132,26 +132,7 @@ export function loadPromptMaterials(root: string, language: Language): PromptMat
     return null;
   }
 
-  const metas = new Map<string, SkillMetaSummary>();
-  const docs = new Map<string, GraphiumDocument>();
-  // ファイル名の順に並べて、Skill の並びを実行ごとに揃える
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
-    const id = file.slice(0, -".json".length);
-    try {
-      const doc = JSON.parse(readFileSync(join(dir, file), "utf8")) as GraphiumDocument;
-      if (doc.source !== "skill") continue;
-      metas.set(id, {
-        title: doc.title,
-        description: doc.skillMeta?.description ?? "",
-        availableForIngest: doc.skillMeta?.availableForIngest ?? true,
-        systemSkillId: doc.skillMeta?.systemSkillId,
-        language: doc.skillMeta?.language,
-      });
-      docs.set(id, doc);
-    } catch {
-      // 読めない Skill は飛ばす（アプリも読めないものは一覧に載せない）
-    }
-  }
+  const { metas, docs } = readSkillsFromVault(root);
   return { knowledgeSchema, skills: pickActiveSkills(metas, (id) => docs.get(id), language) };
 }
 

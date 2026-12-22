@@ -1,0 +1,5 @@
+/* 許可を求める画面の説明（日本語） */
+"NSMicrophoneUsageDescription" = "マイクは、録音しているときと、声で入力しているときだけ使います。";
+"NSLocalNetworkUsageDescription" = "同じネットワークで動く AI や MCP サーバーを追加したときだけ、ネットワーク内の機器につなぎます。";
+"NSCameraUsageDescription" = "カメラは、ノートに入れる写真や動画を撮るときだけ使います。";
+"NSPhotoLibraryAddUsageDescription" = "写真への追加は、画像の保存を選んだときだけ行います。";

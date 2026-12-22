@@ -3,6 +3,7 @@
 // 1 行 = 1 つの目印（種類・値・帯の終わり・文字・枠・右の軸・見た目・削除）。
 // 見た目（色・太さ・実線／破線）は注釈と同じ選び方（6 色・細／標準／太・実線／破線）。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { t } from "../../i18n";
@@ -44,6 +45,7 @@ function CommitInput({
   ariaLabel: string;
   style?: React.CSSProperties;
 }) {
+  const ime = useImeEnterGuard();
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
@@ -63,8 +65,9 @@ function CommitInput({
       aria-label={ariaLabel}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
+      {...ime.compositionHandlers}
       onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Enter" && !ime.isImeKey(e)) (e.target as HTMLInputElement).blur();
       }}
       style={{ ...markStyles.input, ...style }}
     />

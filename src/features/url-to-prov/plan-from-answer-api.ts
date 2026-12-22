@@ -7,6 +7,7 @@ import { getPreciseModelName } from "../settings/store";
 import { provHeaders } from "./prov-ingester-api";
 import type { ProvIngesterBlock } from "./prov-note-builder";
 import type { ProvVocabulary } from "./label-vocabulary";
+import type { AppliedSkill } from "../skill/skill-purpose";
 import type { ExperimentPlanDraft } from "./plan-note-builder";
 
 export type PlanFromAnswerResult = {
@@ -21,6 +22,8 @@ export async function planFromAnswer(
   answer: string,
   language: string,
   vocabulary?: ProvVocabulary,
+  // 利用者のスキル（用途 procedure）。0 件なら body に入れない
+  skills?: AppliedSkill[],
 ): Promise<PlanFromAnswerResult> {
   const res = await fetch(`${apiBase()}/prov/plan-from-answer`, {
     method: "POST",
@@ -30,6 +33,7 @@ export async function planFromAnswer(
       answer,
       language,
       ...(vocabulary ? { vocabulary } : {}),
+      ...(skills && skills.length > 0 ? { skills } : {}),
       ...(getPreciseModelName() ? { model: getPreciseModelName() } : {}),
     }),
   });

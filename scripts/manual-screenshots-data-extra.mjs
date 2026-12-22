@@ -130,7 +130,7 @@ const SHOTS = {
     await page.mouse.move(5, 790);
     await page.waitForTimeout(400);
     const text = await page.locator('[data-content-type="calc"]').innerText();
-    if (/^\?$/m.test(text)) throw new Error(`評価できない行がある\n${text}`);
+    if ((await page.locator('[data-content-type="calc"] .cm-calc-error').count()) > 0) throw new Error(`評価できない行がある\n${text}`);
     if (!text.includes("R²=")) throw new Error(`フィットの行が出ていない\n${text}`);
     const b = await page.locator('[data-content-type="calc"]').first().boundingBox();
     await page.screenshot({ path: out("calc-polyfit"), clip: { x: Math.max(0, b.x - PAD), y: Math.max(0, b.y - PAD), width: b.width + PAD * 2, height: b.height + PAD + 6 } }); // 下は次の段落の案内文が入らない余白

@@ -22,11 +22,13 @@ import memoConnectionsRoutes from "./routes/memo-connections.js";
 import storageRoutes from "./routes/storage.js";
 import mcpRoutes from "./routes/mcp.js";
 import mcpLocalRuntimesRoutes from "./routes/mcp-local-runtimes.js";
+import mcpSearchTermsRoutes from "./routes/mcp-search-terms.js";
 import worldGroundingRoutes from "./routes/world-grounding.js";
 import embeddingsRoutes from "./routes/embeddings.js";
 import urlRoutes from "./routes/url.js";
 import usageRoutes from "./routes/usage.js";
 import clipRoutes from "./routes/clip.js";
+import instrumentRoutes from "./routes/instrument.js";
 import assistantConnectRoutes from "./routes/assistant-connect.js";
 import sealRoutes from "./routes/seal.js";
 import conversationsRoutes from "./routes/conversations.js";
@@ -246,6 +248,9 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   //   - GET / HEAD /api/storage/capabilities（画面が「合言葉が要るか」を知るため）
   //   - GET / HEAD /api/health（生死確認。合言葉が要るときは内部の値を返さない。health.ts）
   //   - 拡張機能の口（/api/clip の POST・/ping・/pair・/pair/:id）。X-Graphium-Clip-Token と Origin で守る
+  //   - 装置の口（POST /api/instrument/runs・GET /api/instrument/ping）。装置ごとの合言葉
+  //     （X-Graphium-Instrument-Token）で守る。デスクトップ版の起動ごとの合言葉は装置に渡せないため。
+  //     Web ページからの書き込みは上の isAllowedWriteOrigin が止める（装置は Origin を付けない）
   //   - デスクトップ版（GRAPHIUM_DESKTOP=1）だけ: GET / HEAD の /api/url/image-proxy・/api/url/pdf-proxy。
   //     WebView の <img> と pdf.js は別オリジン（127.0.0.1）へヘッダーも Cookie も付けられない。
   //     合言葉なしで通した要求は c に authBypassed を立てる。pdf-proxy はそれを見て、ループバック・LAN・
@@ -265,6 +270,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
       if ((method === "GET" || method === "HEAD") && path === "/api/health") return next();
       if (method === "POST" && /^\/api\/clip(\/pair(\/[^/]+)?)?$/.test(path)) return next();
       if (method === "GET" && path === "/api/clip/ping") return next();
+      if (method === "POST" && path === "/api/instrument/runs") return next();
+      if (method === "GET" && path === "/api/instrument/ping") return next();
       if (
         process.env.GRAPHIUM_DESKTOP === "1" &&
         (method === "GET" || method === "HEAD") &&
@@ -307,6 +314,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   app.route("/api/mcp", mcpRoutes);
   // npx / uvx を探す口と uv の取得（この端末のファイルと子プロセスに触るので、中核とは別のファイル）
   app.route("/api/mcp", mcpLocalRuntimesRoutes);
+  // 説明の言葉を Registry の名前の語に言い換える（AI を使うので中核とは別のファイル）
+  app.route("/api/mcp", mcpSearchTermsRoutes);
   // 画面の専用オリジンの管理（画面用サーバーは index.ts が起動する。Vercel では出さない）
   if (mode !== "vercel") app.route("/api/mcp-apps/panel-origin", mcpAppPanelOriginRoutes);
   app.route("/api/mcp-apps", mcpAppsRoutes);
@@ -315,6 +324,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   app.route("/api/url", urlRoutes);
   app.route("/api/usage", usageRoutes);
   app.route("/api/clip", clipRoutes);
+  // 装置・ロボットからの書き込み（受け取り待ちに置くだけ。docs/internal/instrument-write-design-2026-12.md）
+  if (mode !== "vercel") app.route("/api/instrument", instrumentRoutes);
   app.route("/api/assistant-connect", assistantConnectRoutes);
   // Python ブロックの実行環境の導入（押したときだけ取得する。Origin の関所・合言葉は /api 共通）
   if (mode !== "vercel") app.route("/api/python-runtime", pythonRuntimeApiRoutes);

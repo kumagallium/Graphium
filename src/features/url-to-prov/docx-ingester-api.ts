@@ -12,6 +12,7 @@ import { extractDocxText } from "../../lib/docx-text";
 import { getProcedureLLMModel, getProcedureModelName } from "../settings/store";
 import type { ProvIngesterBlock } from "./prov-note-builder";
 import type { ProvVocabulary } from "./label-vocabulary";
+import type { AppliedSkill } from "../skill/skill-purpose";
 import { t } from "../../i18n";
 
 export type IngestDocxResult = {
@@ -49,6 +50,8 @@ export async function ingestDocxToProv(
   fileName: string,
   language: string = "en",
   vocabulary?: ProvVocabulary,
+  // 利用者のスキル（用途 procedure）。0 件なら body に入れない
+  skills?: AppliedSkill[],
 ): Promise<IngestDocxResult> {
   const arrayBuffer = await blob.arrayBuffer();
   const extracted = await extractDocxText(await import("mammoth"), { arrayBuffer });
@@ -68,6 +71,7 @@ export async function ingestDocxToProv(
       title,
       language,
       ...(vocabulary ? { vocabulary } : {}),
+      ...(skills && skills.length > 0 ? { skills } : {}),
       ...(getProcedureModelName() ? { model: getProcedureModelName() } : {}),
     }),
   });

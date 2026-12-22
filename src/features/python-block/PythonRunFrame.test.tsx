@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { SANDBOX_READY_TYPE } from "../mcp-apps/sandbox";
+import { setFrameTicketIssuer } from "../../lib/isolated-frame-tickets";
 import { PythonRunFrame } from "./PythonRunFrame";
 import { PYTHON_READY_TIMEOUT_MS, PYTHON_RESULT_TYPE, PYTHON_RUN_TYPE, PYTHON_STATUS_TYPE } from "./python";
 
@@ -92,5 +93,58 @@ describe("PythonRunFrame", () => {
       vi.advanceTimersByTime(PYTHON_READY_TIMEOUT_MS + 10);
     });
     expect(onProblem).toHaveBeenCalledWith("unreachable");
+  });
+});
+
+describe("切符で出す端末", () => {
+  const issuePython = vi.fn();
+  beforeEach(() => {
+    let n = 0;
+    issuePython.mockReset().mockImplementation(async () => {
+      n += 1;
+      return { url: `http://127.0.0.1:4567/s/${n}`, proof: `proof-${n}` };
+    });
+    setFrameTicketIssuer({ surfaces: new Set(["python"]), issue: vi.fn(), issuePython });
+  });
+  afterEach(() => setFrameTicketIssuer(null));
+
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  async function open() {
+    const cb = { onPhase: vi.fn(), onResult: vi.fn(), onProblem: vi.fn() };
+    const { container } = render(<PythonRunFrame code="print(1)" {...cb} />);
+    await pass(0);
+    const frame = () => container.querySelector("iframe") as HTMLIFrameElement;
+    return { ...cb, frame };
+  }
+
+  it("証明が合うまでコードを渡さない", async () => {
+    const a = await open();
+    expect(a.frame().getAttribute("src")).toBe("http://127.0.0.1:4567/s/1");
+    const post = vi.spyOn(a.frame().contentWindow as Window, "postMessage");
+    sendFrom(a.frame().contentWindow, { type: SANDBOX_READY_TYPE, token: TOKEN, proof: "wrong" });
+    expect(post).not.toHaveBeenCalled();
+    expect(a.onProblem).toHaveBeenCalledWith("unreachable");
+
+    const b = await open();
+    const postB = vi.spyOn(b.frame().contentWindow as Window, "postMessage");
+    sendFrom(b.frame().contentWindow, { type: SANDBOX_READY_TYPE, token: TOKEN, proof: "proof-2" });
+    expect(postB).toHaveBeenCalledWith({ type: PYTHON_RUN_TYPE, code: "print(1)" }, "*");
+  });
+
+  it("届かなければ、新しい切符で 1 回だけやり直す", async () => {
+    const { frame, onProblem } = await open();
+    await pass(PYTHON_READY_TIMEOUT_MS + 10);
+    expect(onProblem).not.toHaveBeenCalled();
+    expect(frame().getAttribute("src")).toBe("http://127.0.0.1:4567/s/2");
+    await pass(PYTHON_READY_TIMEOUT_MS + 10);
+    expect(onProblem).toHaveBeenCalledWith("unreachable");
+    expect(issuePython).toHaveBeenCalledTimes(2);
+  });
+
+  it("切符が取れなければ枠を出さない。口を取られていたら lost", async () => {
+    issuePython.mockRejectedValue("port-lost");
+    const { frame, onProblem } = await open();
+    expect(frame()).toBeNull();
+    expect(onProblem).toHaveBeenCalledWith("lost");
   });
 });

@@ -9,6 +9,7 @@
 // のは「計画ノート自身の表」だけ（+ 工程を追加 / 未作成行からのノート作成）。
 // ──────────────────────────────────────────────
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { StepFlowView, type ConnectResult } from "./step-flow-view";
 import type { FlowSelection, SectionKind, StepPanelData } from "./flow-attribute-table";
@@ -189,9 +190,9 @@ export function PlanFlowEditor({
   /** 線（つながり）のメモの一覧を引く元。noteId と一緒に渡すと、メモのある線に印が付く */
   captureIndex?: CaptureIndex | null;
   /** 線にメモを書く。無ければ小窓は読むだけ */
-  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => MemoCreateResult;
   /** 工程ノート（箱）にメモを書く。無ければ工程の箱の小窓は読むだけ */
-  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => void | Promise<void>;
+  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => MemoCreateResult;
   /** 小窓の一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 }) {

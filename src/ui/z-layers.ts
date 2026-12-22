@@ -7,3 +7,8 @@ export const DIALOG_LAYER = "z-[110]";
 // 確認ダイアログ（confirm-dialog.tsx）。どのモーダル（Modal は z-[9999]）・メニューより上に出す。
 // 設定画面などモーダルの中から確認を求めるので、下に潜ると確認が見えないまま操作が止まる
 export const CONFIRM_LAYER = "z-[10050]";
+
+// MCP Apps のパネルを大きく開いたとき（McpAppPanel）。ウインドウいっぱいに覆う。
+// ダイアログ（110）・サイドピークより上、メニュー・モーダル（9998〜9999。道具の呼び出しの承認も Modal）と
+// 確認ダイアログ（10050）より下。承認や確認が全画面の下に潜らない
+export const PANEL_FULLSCREEN_LAYER = "z-[9000]";

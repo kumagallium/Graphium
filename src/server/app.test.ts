@@ -413,3 +413,17 @@ describe("デスクトップ版（GRAPHIUM_DESKTOP=1）の合言葉", () => {
     expect(res.headers.get("access-control-max-age")).toBe("600");
   });
 });
+
+describe("MCP の検索語の言い換え（AI を使う口）", () => {
+  it("他のサイトからは 403 で断る（利用者の AI のクレジットを使わせない）", async () => {
+    const app = createApp({ mode: "node" });
+    for (const origin of ["https://evil.example", "null", "http://127.0.0.1:9999"]) {
+      const res = await app.request("http://localhost:3001/api/mcp/registry/terms", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin, host: "localhost:3001" },
+        body: JSON.stringify({ query: "図を書くもの" }),
+      });
+      expect(res.status, origin).toBe(403);
+    }
+  });
+});

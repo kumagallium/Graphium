@@ -129,15 +129,29 @@ export type RegistryResult = (
 ) & {
   /** 公開元が廃止としたもの（レジストリの status が deprecated） */
   deprecated?: boolean;
+  /** 最新版をレジストリに出した日（YYYY-MM-DD）。読めなければ無し */
+  releasedOn?: string;
 };
 
 /** レジストリが 1 件ごとに付ける状態（active / deprecated / deleted） */
 const REGISTRY_META = "io.modelcontextprotocol.registry/official";
 
+function registryMeta(raw: unknown): { status?: unknown; publishedAt?: unknown } | undefined {
+  const meta = (raw as { _meta?: Record<string, { status?: unknown; publishedAt?: unknown } | undefined> } | null)?._meta;
+  const official = meta?.[REGISTRY_META];
+  return official && typeof official === "object" ? official : undefined;
+}
+
 function registryStatus(raw: unknown): string | undefined {
-  const meta = (raw as { _meta?: Record<string, { status?: unknown } | undefined> } | null)?._meta;
-  const status = meta?.[REGISTRY_META]?.status;
+  const status = registryMeta(raw)?.status;
   return typeof status === "string" ? status : undefined;
+}
+
+/** 最新版の公開日。外から届いた値なので、日付として読めるものだけ YYYY-MM-DD にする */
+function releasedOn(raw: unknown): string | undefined {
+  const at = registryMeta(raw)?.publishedAt;
+  if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(at)) return undefined;
+  return Number.isNaN(Date.parse(at)) ? undefined : at.slice(0, 10);
 }
 
 /**
@@ -165,6 +179,15 @@ export function publisherOf(name: string): string {
     return `github.com/${parts.slice(2).join(".")}`;
   }
   return parts.reverse().join(".");
+}
+
+/**
+ * 公開元の確かめ方。レジストリは名前の / より前を、公開するときに確かめている
+ * （io.github.<名前> は GitHub のアカウントか組織の持ち主、それ以外は DNS かサイトでドメインの持ち主）。
+ * https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx
+ */
+export function publisherKind(name: string): "github" | "domain" {
+  return name.startsWith("io.github.") ? "github" : "domain";
 }
 
 /** 道具の名前空間に使える短い名前（英数字・-・_ だけ） */
@@ -200,7 +223,13 @@ export function toRegistryResult(raw: unknown): RegistryResult | null {
   const status = registryStatus(raw);
   if (status === "deleted") return null;
   const result = readServer(raw);
-  return result && status === "deprecated" ? { ...result, deprecated: true } : result;
+  if (!result) return null;
+  const date = releasedOn(raw);
+  return {
+    ...result,
+    ...(status === "deprecated" ? { deprecated: true } : {}),
+    ...(date ? { releasedOn: date } : {}),
+  };
 }
 
 function readServer(raw: unknown): RegistryResult | null {
@@ -488,6 +517,48 @@ export function toRegistryResults(raws: readonly unknown[], query = ""): Registr
     }))
     .sort((a, b) => a.d - b.d || a.p - b.p || rank[a.r.kind] - rank[b.r.kind] || a.m - b.m || a.i - b.i)
     .map(({ r }) => r);
+}
+
+/** 1 件の名前（公式 Registry の name。例: io.github.antvis/mcp-server-chart） */
+export function registryResultId(r: RegistryResult): string {
+  return "option" in r ? r.option.id : r.id;
+}
+
+/**
+ * 説明の言葉か（「図を書くもの」など）。Registry の名前は英字・数字・記号だけなので、
+ * それ以外の文字を含む言葉は名前の検索に流しても当たらない。英語の数語（google drive）は
+ * 名前として探す（- でつないで当たることが多い）。当たらなかったときだけ AI に回す
+ */
+export function isDescriptiveQuery(query: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return /[^\x00-\x7F]/.test(query.trim());
+}
+
+/** 英語の数語か（名前で探して 0 件なら、Enter で AI に言い換えて探す） */
+export function isMultiWordQuery(query: string): boolean {
+  return /\s/.test(query.trim());
+}
+
+/**
+ * いくつかの語で探した結果を 1 つの一覧にする。語ごとに並べ方（toRegistryResults）を
+ * 済ませたものを受け取り、各語の上位から順に 1 件ずつ取る（1 語の結果だけで埋まらないように）。
+ * 同じものは 1 度だけ。exclude（上に別に出す選んだ候補）は入れない
+ */
+export function mergeTermResults(perTerm: readonly (readonly RegistryResult[])[], exclude: ReadonlySet<string> = new Set()): RegistryResult[] {
+  const seen = new Set(exclude);
+  const out: RegistryResult[] = [];
+  const longest = Math.max(0, ...perTerm.map((l) => l.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of perTerm) {
+      const r = list[i];
+      if (!r) continue;
+      const id = registryResultId(r);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(r);
+    }
+  }
+  return out;
 }
 
 /** 必須の欄が埋まっているか（固定値の欄は埋まっているとみなす） */

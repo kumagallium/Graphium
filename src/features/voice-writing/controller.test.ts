@@ -30,6 +30,8 @@ const ops = vi.hoisted(() => ({
   areAdjacentSiblings: vi.fn(),
 }));
 vi.mock("./editor-ops", () => ops);
+const mark = vi.hoisted(() => ({ addAskMark: vi.fn(), removeAskMark: vi.fn(), restoreAskMark: vi.fn() }));
+vi.mock("./ask-mark", () => mark);
 const turn = vi.hoisted(() => ({ requestVoiceTurn: vi.fn() }));
 vi.mock("./turn-service", () => turn);
 // 文書は { id } の平らな配列で足りる
@@ -77,6 +79,8 @@ beforeEach(async () => {
   ops.applyTurnEdit.mockReturnValue({ kind: "heading", id: "h1" });
   ops.undoTurnEdit.mockReturnValue(true);
   turn.requestVoiceTurn.mockReset();
+  mark.addAskMark.mockReset().mockReturnValue(null);
+  mark.restoreAskMark.mockReset().mockReturnValue(null);
 });
 
 describe("声で書く controller", () => {
@@ -441,6 +445,51 @@ describe("声で書く controller（AI で整える）", () => {
       // 呼びかけなしで渡したことを伝える（渡す側が、つないだ道具を付けないため）
       expect(ask).toHaveBeenCalledWith("ステップ2の温度を210度に直して", { judged: true });
       expect(notice()).toBe("askingJudged");
+    });
+
+    it("元の場所に目印を置いてから段落を消し、「取り消し」で目印の場所へ戻す", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "ask" });
+      mark.addAskMark.mockReturnValue("m1");
+      mark.restoreAskMark.mockReturnValue({ blockId: "b3", replacedEmpty: false });
+      await beginAiAsk(vi.fn().mockResolvedValue({ proposal: null }));
+      await utter("これでいいのかな");
+      await flush();
+      expect(mark.addAskMark).toHaveBeenCalledWith(editor, "b1", expect.objectContaining({ text: "これでいいのかな" }));
+      expect(mark.addAskMark.mock.invocationCallOrder[0]).toBeLessThan(ops.undoWrite.mock.invocationCallOrder[0]);
+      ops.writeAtCursor.mockClear();
+      await utter("取り消し");
+      expect(mark.restoreAskMark).toHaveBeenCalledWith(editor, "m1");
+      expect(ops.writeAtCursor).not.toHaveBeenCalled();
+      expect(notice()).toBe("askRestored");
+      await utter("取り消し");
+      expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b3", replacedEmpty: false });
+    });
+
+    it("目印のボタンで戻したあと、チャットが受け取れなくても二重に書かない。「取り消し」は戻した文を消す", async () => {
+      turn.requestVoiceTurn.mockResolvedValueOnce({ type: "ask" });
+      mark.addAskMark.mockReturnValue("m1");
+      const d = deferred();
+      await beginAiAsk(vi.fn().mockReturnValue(d.p));
+      await utter("これでいいのかな");
+      await flush();
+      ops.writeAtCursor.mockClear();
+      mark.addAskMark.mock.calls[0][2].onRestore({ blockId: "b3", replacedEmpty: false });
+      d.resolve({ proposal: null, sent: false });
+      await flush();
+      expect(ops.writeAtCursor).not.toHaveBeenCalled();
+      await utter("取り消し");
+      expect(ops.undoWrite).toHaveBeenLastCalledWith(editor, { blockId: "b3", replacedEmpty: false });
+    });
+
+    it("画面を消していた間の長い話は、AI にも合図の見分けにも渡さず文として書く", async () => {
+      const ask = vi.fn();
+      await beginAiAsk(ask);
+      api.stopVoiceInput.mockResolvedValueOnce({ text: "AI に、表にして", seconds: 95 });
+      await speakAndSilence();
+      await flush();
+      expect(ops.writeAtCursor).toHaveBeenCalledWith(editor, "AI に、表にして", expect.anything());
+      expect(ask).not.toHaveBeenCalled();
+      expect(turn.requestVoiceTurn).not.toHaveBeenCalled();
     });
 
     it("「取り消し」で話した文をノートに書き戻す（askRestored）。もう一度で消える", async () => {

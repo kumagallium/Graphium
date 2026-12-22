@@ -64,13 +64,14 @@ export type SandboxDomains = { connect: readonly string[]; resource: readonly st
 
 /**
  * 隔離ページの CSP。
- *  - opaque: 不透明なオリジンの枠（/mcp-app-sandbox）
+ *  - opaque: 不透明なオリジンの枠（/mcp-app-sandbox と、iPad の口 src-tauri/src/sandbox_host.rs）。
+ *    iPad では、枠に入れてよい親（ancestors）も絞る
  *  - origin: 専用オリジンの枠（panel-server.ts）。オリジンが乱数のホストなので allow-same-origin を許し、
  *    宣言した resource の Worker と入れ子の iframe も許す。枠に入れてよい親（ancestors）を絞る
  */
 export function buildSandboxCsp(
   { connect, resource }: SandboxDomains,
-  mode: { kind: "opaque" } | { kind: "origin"; ancestors: readonly string[] },
+  mode: { kind: "opaque"; ancestors?: readonly string[] } | { kind: "origin"; ancestors: readonly string[] },
 ): string {
   const origin = mode.kind === "origin";
   const r = resource.length > 0 ? ` ${resource.join(" ")}` : "";
@@ -84,7 +85,9 @@ export function buildSandboxCsp(
     `font-src data: blob:${r}`,
     `media-src data: blob:${r}`,
     // 'self' は付けない（ネットワーク URL の Worker は作成元の CSP に縛られない）
-    `worker-src blob:${origin ? r : ""}`,
+    // iPad の不透明な枠（ancestors あり）にも宣言した resource を足す: blob: の Worker が import するファイルを
+    // WebKit は worker-src で見る（Cesium の計算役が動かない）。別オリジンの URL から直接は、不透明な枠では作れない
+    `worker-src blob:${origin || mode.ancestors ? r : ""}`,
     `connect-src ${connect.length > 0 ? connect.join(" ") : "'none'"}`,
     // 入れ子の iframe は、専用オリジンのときに宣言した resource だけ
     `frame-src ${origin && resource.length > 0 ? resource.join(" ") : "'none'"}`,
@@ -92,6 +95,6 @@ export function buildSandboxCsp(
     // WebRTC（STUN などで UDP が外へ出る）。connect-src では止まらない
     "webrtc 'block'",
     "base-uri 'none'",
-    ...(origin ? [`frame-ancestors ${mode.ancestors.join(" ")}`] : []),
+    ...(mode.ancestors ? [`frame-ancestors ${mode.ancestors.join(" ")}`] : []),
   ].join("; ");
 }

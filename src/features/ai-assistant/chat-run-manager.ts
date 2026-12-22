@@ -21,6 +21,14 @@
 import type { ChatMessage, GraphiumDocument, ScopeChat } from "../../lib/document-types";
 import { isAbortError } from "../../lib/abort-error";
 
+/** exec が失敗に付けた code / raw を取り出す（どちらも無ければ undefined） */
+function errorInfoOf(err: unknown): { code?: string; raw?: string } | undefined {
+  const e = err as { code?: unknown; raw?: unknown } | null | undefined;
+  const code = typeof e?.code === "string" ? e.code : undefined;
+  const raw = typeof e?.raw === "string" ? e.raw : undefined;
+  return code || raw ? { ...(code ? { code } : {}), ...(raw ? { raw } : {}) } : undefined;
+}
+
 export type ChatRunStatus = "running" | "done" | "error" | "aborted";
 
 export type ChatRunSnapshot = {
@@ -55,6 +63,8 @@ export type ChatRunState = ChatRunSnapshot & {
   result?: ChatRunResult;
   /** exec 側で localizeAiError 済みの表示用文言（Error.message） */
   errorMessage?: string;
+  /** 失敗の元のコードと生のメッセージ（表示の種類分けと「くわしく」用）。exec が付けた code / raw を運ぶ */
+  errorInfo?: { code?: string; raw?: string };
 };
 
 /**
@@ -118,6 +128,7 @@ class ChatRunManager {
           this.settle(snapshot.runId, {
             status: "error",
             errorMessage: err instanceof Error ? err.message : String(err),
+            errorInfo: errorInfoOf(err),
           });
         }
       },
@@ -209,7 +220,7 @@ class ChatRunManager {
     runId: string,
     outcome:
       | { status: "done"; result: ChatRunResult }
-      | { status: "error"; errorMessage: string }
+      | { status: "error"; errorMessage: string; errorInfo?: ChatRunState["errorInfo"] }
       | { status: "aborted" },
   ): void {
     const run = this.runs.get(runId);

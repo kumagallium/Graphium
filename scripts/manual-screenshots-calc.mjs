@@ -19,7 +19,7 @@
  * 罠:
  * - ウェルカムモーダル（Open Graphium）を閉じるとエディタが作り直される。
  *   エディタ実体は閉じた後に掴む（前に掴むと、画面に出ていない古い実体へ書く）
- * - 計算ブロックの textarea は props を書き換えても追従しない（内部に値を持つ）。
+ * - 計算ブロックの式の欄は内部に値を持つ。
  *   式を変えるときはブロックごと入れ直す
  * - ? をマウスで押すとブロックが選択状態（青枠）になる。DOM の click で開く
  * - ノートは開発サーバーの保存先に書かれる。DATA_DIR は必ず隔離する
@@ -90,6 +90,8 @@ const SHOTS = [
       "mol = target / BaTiO3",
       "mol * BaCO3 to g",
     ].join("\n"),
+    // 答えは触れている行にだけ出る。最後の行にカーソルを置いて 1 つ見せる
+    focusLine: 4,
   },
   {
     name: "calc-cell",
@@ -205,6 +207,17 @@ async function fillNote(shot) {
   }
 }
 
+/** 式の欄の n 行目（0 始まり）の末尾にカーソルを置く。マウスで押すとブロックが選択状態になるので DOM で */
+async function focusCalcLine(n) {
+  await page.evaluate((i) => {
+    const content = document.querySelector('[data-content-type="calc"] .cm-content');
+    const line = content.querySelectorAll(".cm-line")[i];
+    content.focus();
+    document.getSelection().collapse(line, line.childNodes.length);
+  }, n);
+  await page.waitForTimeout(400);
+}
+
 /** いくつかの要素を囲む矩形（CSS px）に余白を付ける */
 async function unionBox(selectors) {
   const boxes = [];
@@ -230,6 +243,7 @@ for (const shot of targets) {
   if (shot.chart) parts.push('[data-content-type="chart"]');
   // カーソルが空の段落に残ると "Enter text or type '/'…" が写り込むので外す
   await page.evaluate(() => (document.activeElement)?.blur?.());
+  if (shot.focusLine != null) await focusCalcLine(shot.focusLine);
   if (shot.openHelp) {
     // マウスで押すとブロックが選択状態（青枠）になり、左にハンドルも出る。DOM の click で開く
     await page.evaluate(() => document.querySelector('[data-test="calc-help-btn"]').click());
@@ -238,7 +252,7 @@ for (const shot of targets) {
   }
   // 計算の行が全部評価済みか（? が残っていたら式か表の受け渡しがおかしい）
   const results = await page.locator('[data-content-type="calc"]').innerText();
-  if (/^\?$/m.test(results)) throw new Error(`${shot.name}: 評価できない行がある\n${results}`);
+  if ((await page.locator('[data-content-type="calc"] .cm-calc-error').count()) > 0) throw new Error(`${shot.name}: 評価できない行がある\n${results}`);
   const clip = await unionBox(parts);
   const out = resolve(OUTPUT_DIR, `${shot.name}.png`);
   await page.screenshot({ path: out, clip });

@@ -53,6 +53,7 @@ import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
+import { appendSkillSection } from "../services/skill-section.js";
 
 /**
  * このパソコンで動くモデルの清書 1 回分の出力上限。清書は入力とほぼ同じ長さなので入力の 3 倍に、
@@ -97,7 +98,7 @@ function maskSummary(s: MeetingSummary, m: (text: string) => string): MeetingSum
 
 app.post("/summarize", async (c) => {
   const body = await c.req
-    .json<{ model?: string; language?: string; utterances?: unknown; notes?: unknown; mask?: unknown; maskTerms?: unknown }>()
+    .json<{ model?: string; language?: string; utterances?: unknown; notes?: unknown; mask?: unknown; maskTerms?: unknown; skills?: unknown }>()
     .catch(() => null);
   if (!body) return c.json({ error: "Invalid JSON body." }, 400);
 
@@ -132,7 +133,14 @@ app.post("/summarize", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildMeetingSummarySystemPrompt(language, body.notes, mask, meetingTopicLimit(utterances)),
+      systemPrompt: appendSkillSection(
+        buildMeetingSummarySystemPrompt(language, body.notes, mask, meetingTopicLimit(utterances)),
+        // 「伏せる」がオンのときはスキルを足さない。人名を伏せるのはモデルへの指示頼みなので、
+        // 後ろに足した利用者の指示（「参加者の名前を必ず書く」など）に負けると、伏せ済みとして
+        // 保存される要約に名前が残る。伏せる約束を、指示の優先順位に預けない
+        mask ? undefined : body.skills,
+        "summary",
+      ),
       messages: [{ role: "user" as const, content: buildMeetingSummaryUserMessage(utterances, language) }],
       maxSteps: 1,
       feature: "meeting.summarize",
@@ -197,7 +205,7 @@ function parseSummaryInput(u: unknown): MeetingSummary | null {
 
 app.post("/summarize-merge", async (c) => {
   const body = await c.req
-    .json<{ model?: string; language?: string; summary?: unknown; mask?: unknown; maskTerms?: unknown }>()
+    .json<{ model?: string; language?: string; summary?: unknown; mask?: unknown; maskTerms?: unknown; skills?: unknown }>()
     .catch(() => null);
   if (!body) return c.json({ error: "Invalid JSON body." }, 400);
   if (!isGenerationLanguage(body.language)) {
@@ -230,7 +238,7 @@ app.post("/summarize-merge", async (c) => {
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: buildMeetingMergeSystemPrompt(language, mask),
+      systemPrompt: appendSkillSection(buildMeetingMergeSystemPrompt(language, mask), mask ? undefined : body.skills, "summary"),
       messages: [{ role: "user" as const, content: buildMeetingMergeUserMessage(input, overviews) }],
       maxSteps: 1,
       feature: "meeting.summarize",

@@ -5,7 +5,7 @@
 //                       記事の本文などが自動で叩く口（image-proxy）に使う
 //   - "metadata-only" : リンクローカル（169.254.0.0/16・fe80::/10）とクラウドのメタデータだけ止める。
 //                       利用者が自分で指定する URL（PDF など）に使う。LAN の文書を読む正当な使い方があるので
-//                       LAN は止めない
+//                       LAN は止めない（公開の通り道 host.net.fetchPublic を持つ端末では、つなぐ側が LAN も止める）
 // どちらも、リダイレクトは自動で辿らず 1 段ずつ（最大 5 回）、要求を送る前に宛先を検査する。
 // ホスト名は DNS で解決した全アドレスも見る。ただし検査した後に接続先が別の IP に変わる
 // （DNS リバインディング）ことまでは防げない —— それにはソケット単位の検査が要る。
@@ -155,6 +155,9 @@ export async function isBlockedAfterResolve(rawUrl: string, policy: TargetPolicy
   return addresses.some((a) => isBlockedAddress(a, policy));
 }
 
+/** 公開の Web を読む fetch。端末が専用の通り道を持っていればそれを使う */
+export const publicFetch: typeof globalThis.fetch = (input, init) => (host.net.fetchPublic ?? globalThis.fetch)(input, init);
+
 export class BlockedTargetError extends Error {
   constructor() {
     super("This host is not allowed");
@@ -176,7 +179,14 @@ export async function guardedFetch(
   let current = rawUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (await isBlockedAfterResolve(current, policy)) throw new BlockedTargetError();
-    const res = await fetch(current, { ...init, redirect: "manual" });
+    let res: Response;
+    try {
+      res = await publicFetch(current, { ...init, redirect: "manual" });
+    } catch (e) {
+      // つなぐ側（端末の通り道）が宛先を止めた
+      if (e instanceof Error && e.name === "BlockedTargetError") throw new BlockedTargetError();
+      throw e;
+    }
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get("location");
       if (!location) return res;

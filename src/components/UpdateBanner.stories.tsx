@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { UpdateBanner } from "./UpdateBanner";
-import type { ManualUpdateDetail, UpdateAvailableDetail } from "../lib/updater";
+import type { ManualUpdateDetail, UpdateAvailableDetail, UpdateReadyDetail } from "../lib/updater";
 
 // UpdateBanner は CustomEvent 駆動なので、ストーリー側でイベントを発火して表示させる
 function BannerWithUpdate({
@@ -136,4 +136,24 @@ export const SecurityUpdate: Story = {
 // セキュリティ修正を含む更新（手動案内）
 export const SecurityUpdateManual: Story = {
   render: () => <BannerWithManual version="0.177.5" security />,
+};
+
+// 裏で取得済み: 次の起動で入れ替わる。いま再起動もでき、閉じることもできる
+function BannerReady({ version, security = false }: { version: string; security?: boolean }) {
+  useEffect(() => {
+    const detail: UpdateReadyDetail = { version, security, restart: () => new Promise(() => {}) };
+    const id = setTimeout(() => {
+      window.dispatchEvent(new CustomEvent("graphium-update-ready", { detail }));
+    }, 0);
+    return () => clearTimeout(id);
+  }, [version, security]);
+  return <UpdateBanner />;
+}
+
+export const Ready: Story = {
+  render: () => <BannerReady version="0.226.0" />,
+};
+
+export const ReadySecurity: Story = {
+  render: () => <BannerReady version="0.226.0" security />,
 };

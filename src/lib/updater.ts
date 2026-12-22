@@ -3,10 +3,12 @@
 // 更新が見つかると CustomEvent で UI に通知する
 // 設定画面の About タブから手動でも呼べる
 // 自動チェックは設定 `autoUpdateCheck`（既定 ON）で止められる。
+// 自動チェックで見つけた更新は、設定 `autoUpdateInstall`（既定 ON）に従って裏で取得し、
+// 次の起動で入れ替える（入れ替えは src-tauri/src/auto_update.rs）。
 // 手動チェック（checkForUpdates の直接呼び出し）は設定に関わらず常に動く。
 
 import { isTauri } from "./platform";
-import { isAutoUpdateCheckEnabled } from "../features/settings/store";
+import { isAutoUpdateCheckEnabled, isAutoUpdateInstallEnabled } from "../features/settings/store";
 import pkg from "../../package.json";
 import {
   compareVersions,
@@ -78,6 +80,19 @@ export type UpdateAvailableDetail = {
   install: (onProgress: (p: UpdateProgress) => void) => Promise<void>;
 };
 
+/** 取得済みで、次の起動で入れ替わる更新を UI に伝える CustomEvent の detail 型 */
+export type UpdateReadyDetail = {
+  version: string;
+  security: boolean;
+  /** 書きかけを保存して、いま再起動する（起動のはじめに入れ替わる） */
+  restart: () => Promise<void>;
+};
+
+/** Rust 側 auto_update_prepare の戻り値（src-tauri/src/auto_update.rs の PrepareResult） */
+type PrepareResult =
+  | { status: "ready" | "later" | "failed"; version: string }
+  | { status: "none" | "unsupported" };
+
 /** 自動更新は無理だが新版が出ていることを UI に伝える CustomEvent の detail 型 */
 export type ManualUpdateDetail = {
   version: string;
@@ -126,6 +141,14 @@ export type CheckResult =
   | { status: "error"; error: UpdaterErrorInfo };
 
 /** Tauri 環境では実バージョン、それ以外では package.json の version を返す */
+/**
+ * デスクトップ版の更新の仕組み（plugin-updater と latest.json）が使えるか。
+ * iPad 版は App Store が更新を配るので使わない（確かめると「自動更新を実行できませんでした」が出てしまう）
+ */
+export function hasDesktopUpdater(): boolean {
+  return isTauri() && !__GRAPHIUM_IN_PROCESS_CORE__;
+}
+
 export async function getAppVersion(): Promise<string> {
   if (isTauri()) {
     try {
@@ -266,12 +289,12 @@ function startSchedule(): void {
   // 起動後 5 秒待ってから初回チェック（UI の初期化を妨げない）
   initialTimer = setTimeout(() => {
     initialTimer = null;
-    void checkForUpdates();
+    void checkForUpdates({ scheduled: true });
   }, INITIAL_DELAY_MS);
 
   // 定期チェック
   periodicTimer = setInterval(() => {
-    void checkForUpdates();
+    void checkForUpdates({ scheduled: true });
   }, CHECK_INTERVAL_MS);
 }
 
@@ -282,9 +305,66 @@ function startSchedule(): void {
  *   ON: その場で予約し直す）。
  */
 export function refreshAutoUpdateSchedule(): void {
-  if (!isTauri()) return;
+  if (!hasDesktopUpdater()) return;
   if (isAutoUpdateCheckEnabled()) startSchedule();
   else clearSchedule();
+  // オフにしたのに、取得済みの更新が次の起動で入ることが無いようにする
+  if (!isAutoUpdateInstallEnabled()) void discardPreparedUpdate();
+}
+
+/** 取得済みの更新を捨てる */
+async function discardPreparedUpdate(): Promise<void> {
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("auto_update_discard");
+    window.dispatchEvent(new CustomEvent("graphium-update-discarded"));
+  } catch (e) {
+    console.warn("[updater] 取得済みの更新を捨てられませんでした:", e);
+  }
+}
+
+/**
+ * 見つけた更新を裏で取得し、次の起動で入れ替わるようにする。
+ * @returns 利用者に更新を頼む従来の知らせが要らなければ true
+ */
+async function prepareForNextLaunch(security: boolean): Promise<boolean> {
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const result = await invoke<PrepareResult>("auto_update_prepare", { security });
+    // 取得は長くかかりうる。その間にオフにされていたら使わない
+    if (!isAutoUpdateInstallEnabled()) {
+      await discardPreparedUpdate();
+      return false;
+    }
+    if (result.status === "ready") {
+      const detail: UpdateReadyDetail = {
+        version: result.version,
+        security,
+        restart: async () => {
+          await flushBeforeUpdate();
+          const { relaunchApp } = await import("./relaunch");
+          await relaunchApp();
+        },
+      };
+      window.dispatchEvent(new CustomEvent("graphium-update-ready", { detail }));
+      return true;
+    }
+    // later: 前回の入れ替えから間が無い。次の確認でまた見るので、知らせない
+    return result.status === "later" || result.status === "none";
+  } catch (e) {
+    console.warn("[updater] 裏での取得に失敗したので、従来の知らせを出します:", e);
+    return false;
+  }
+}
+
+/** 更新の前に未保存を書き出す。失敗しても更新は続ける（保存の失敗は既存の仕組みが知らせる） */
+async function flushBeforeUpdate(): Promise<void> {
+  const { flushEditorsBeforeExit } = await import("./flush-on-exit");
+  try {
+    await flushEditorsBeforeExit();
+  } catch (e) {
+    console.error("[updater] 更新前の書き出しに失敗しました", e);
+  }
 }
 
 /** 自動更新チェックを開始する（起動時 1 回呼び出す）。設定が OFF なら何も予約しない。 */
@@ -313,9 +393,12 @@ async function judgeSecurity(
 /**
  * 更新を確認する。
  * Tauri 環境でない場合は "unsupported"、更新があれば CustomEvent も発火する。
+ * scheduled（起動時・24 時間ごと）のときは、設定に従って裏で取得まで進める。
  */
-export async function checkForUpdates(): Promise<CheckResult> {
-  if (!isTauri()) return { status: "unsupported" };
+export async function checkForUpdates(
+  { scheduled = false }: { scheduled?: boolean } = {},
+): Promise<CheckResult> {
+  if (!hasDesktopUpdater()) return { status: "unsupported" };
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check();
@@ -373,14 +456,8 @@ export async function checkForUpdates(): Promise<CheckResult> {
           // Windows は install() から戻らず、ウィンドウを閉じる経路も通らないので
           // 終了時の書き出し（flush-on-exit.ts）が効かない。ダウンロード中に打った
           // 分まで拾えるよう、インストールを始める直前（ここ）で書き出す。
-          // 失敗・上限到達でもインストールは続ける（更新できないほうが困る。
-          // 保存の失敗は既存の仕組みが利用者に知らせる）。
-          const { flushEditorsBeforeExit } = await import("./flush-on-exit");
-          try {
-            await flushEditorsBeforeExit();
-          } catch (e) {
-            console.error("[updater] 更新前の書き出しに失敗しました", e);
-          }
+          // 失敗・上限到達でもインストールは続ける（更新できないほうが困る）。
+          await flushBeforeUpdate();
           onProgress({ phase: "installing" });
           await update.install();
           // Windows では install() から戻らない（インストーラ起動と同時に
@@ -392,9 +469,13 @@ export async function checkForUpdates(): Promise<CheckResult> {
           await relaunchApp();
         },
       };
-      window.dispatchEvent(
-        new CustomEvent("graphium-update-available", { detail }),
-      );
+      const handled =
+        scheduled && isAutoUpdateInstallEnabled() && (await prepareForNextLaunch(security));
+      if (!handled) {
+        window.dispatchEvent(
+          new CustomEvent("graphium-update-available", { detail }),
+        );
+      }
       return {
         status: "available",
         version: update.version,

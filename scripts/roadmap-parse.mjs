@@ -7,7 +7,7 @@
 /** 分野の並び順と名前。行の分野はリンク先のページで決まる */
 export const AREAS = [
   { id: 'write', en: 'Writing', ja: '書く', pages: ['notes-and-editor', 'lab-notebook', 'shortcuts'] },
-  { id: 'collect', en: 'Collecting', ja: '集める', pages: ['materials-and-citations', 'mobile', 'web-clip', 'voice-notes'] },
+  { id: 'collect', en: 'Collecting', ja: '集める', pages: ['materials-and-citations', 'mobile', 'web-clip', 'voice-notes', 'instruments'] },
   { id: 'trace', en: 'Provenance', ja: '来歴', pages: ['labels-and-provenance'] },
   { id: 'ask', en: 'AI and search', ja: 'AI と検索', pages: ['ai-chat-and-ask', 'ai-setup', 'ai-usage-limits', 'how-search-works'] },
   { id: 'know', en: 'Knowledge', ja: 'ナレッジ', pages: ['knowledge-layer', 'ai-grounding'] },

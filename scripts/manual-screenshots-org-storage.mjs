@@ -66,6 +66,8 @@ if (want("note-menu-word")) {
   await page.locator(".bn-editor").first().waitFor({ state: "visible", timeout: 60000 });
   await page.waitForTimeout(2000);
   await page.locator('button[aria-label="Menu"]').first().click();
+  // Word は閉じた「Export」の行の中。先に行を開く
+  await page.getByRole("button", { name: "Export", exact: true }).click();
   const item = page.getByRole("button", { name: "Word (.docx)" });
   await item.waitFor({ state: "visible" });
   await item.hover();

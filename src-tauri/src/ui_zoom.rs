@@ -232,6 +232,12 @@ fn save_level(level: f64) -> Result<(), String> {
 // --- WebView への反映 ---
 
 fn apply_to_window(app: &tauri::AppHandle, level: f64) {
+    // iPad の WKWebView の pageZoom は、配置を組み直さずに虫眼鏡のように大きくするだけで、
+    // 画面からはみ出してスクロールになる。iPad は画面側が viewport の幅と倍率で当てる
+    //（src/lib/ui-zoom.ts の initViewportZoom）。ここでは倍率を覚えて知らせるだけ
+    if cfg!(target_os = "ios") {
+        return;
+    }
     if let Some(main) = app.get_webview_window(super::MAIN_LABEL) {
         if let Err(e) = main.set_zoom(level) {
             eprintln!("[ui-zoom] set_zoom({level}) failed: {e}");
@@ -254,6 +260,12 @@ pub fn restore_at_startup(app: &tauri::AppHandle) {
     }
 }
 
+/// 今の倍率（印刷の間だけ 1.0 にして、終わったら戻すときに読む）
+#[cfg(target_os = "macos")]
+pub fn current_level(app: &tauri::AppHandle) -> f64 {
+    app.state::<ZoomState>().lock().level
+}
+
 /// `app_ready` から呼ぶ。ページの読み直しで倍率が戻る WebView があっても揃える。
 pub fn reapply(app: &tauri::AppHandle) {
     let level = app.state::<ZoomState>().lock().level;
@@ -273,6 +285,10 @@ struct ZoomChangedPayload {
 /// main ウィンドウの論理幅（px）。取れなければ無限大（上限で切らない）。
 /// ロックを持ったまま呼ばない（メインスレッドに問い合わせるため）。
 fn main_logical_width(app: &tauri::AppHandle) -> f64 {
+    // iPad は回転・Split View で幅が変わるので、上限は画面側が今の幅で切る（覚える倍率は切らない）
+    if cfg!(target_os = "ios") {
+        return f64::INFINITY;
+    }
     let Some(main) = app.get_webview_window(super::MAIN_LABEL) else {
         return f64::INFINITY;
     };

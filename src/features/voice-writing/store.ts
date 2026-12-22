@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 export type VoiceWritingPhase = "idle" | "listening" | "transcribing";
 
 /** 続けられずに終わった理由 */
-export type VoiceWritingError = "model-missing" | "no-device" | "busy" | "failed";
+export type VoiceWritingError = "model-missing" | "no-device" | "mic-denied" | "busy" | "failed";
 
 export type VoiceWritingState = {
   phase: VoiceWritingPhase;

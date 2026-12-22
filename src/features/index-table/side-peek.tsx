@@ -12,8 +12,8 @@ import { displayBlockTypeNames, unknownBlockTypesOf } from "../../blocks/unknown
 import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
-import { runNewerVersionUpdate } from "../note-version-gate/update-action";
-import { openViewerWindow } from "../../lib/viewer-window";
+import { newerVersionUpdateAction, runNewerVersionUpdate } from "../note-version-gate/update-action";
+import { canOpenViewerWindow, openViewerWindow } from "../../lib/viewer-window";
 import {
   hasStructuredHtml,
   pasteMultilineIntoEmptyListItem,
@@ -75,6 +75,7 @@ import {
 } from "../../blocks/remote-content";
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
 import { getCommonSlashMenuItems, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { InkHost } from "../ink/InkHost";
 import {
   DEFAULT_MEDIA_SLASH_KEYS,
   MediaPickerModal,
@@ -209,7 +210,13 @@ import {
 } from "../../blocks/chart";
 import { useTemplatePicker } from "@features/template";
 import { useT, t as tStatic } from "../../i18n";
-import { SIDE_PEEK_INLINE_MIN_WIDTH, useSidePeekWidth } from "../../hooks/use-resizable-width";
+import {
+  RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+  RIGHT_PANEL_FLEX_MIN_WIDTH,
+  SIDE_PEEK_INLINE_MIN_WIDTH,
+  useRightPanelWidth,
+  useSidePeekWidth,
+} from "../../hooks/use-resizable-width";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import { useIsDesktop } from "../../hooks/use-media-query";
 import {
@@ -218,6 +225,7 @@ import {
 } from "./context";
 import { IndexTableIconLayer } from "./icon-layer";
 import { PeekNoteMenu, peekNoteLink } from "./peek-note-menu";
+import { CopyLinkButton } from "../note-header/CopyLinkButton";
 import { exportNoteToMarkdown } from "../markdown-export";
 import { isExternalSourceId } from "@features/network-graph/external-source";
 import { rememberBlobUrl } from "@features/inline-image/spec";
@@ -254,10 +262,10 @@ type SidePeekProps = {
   onOpenMemoSource?: (captureId: string) => void;
   /**
    * このノートを派生元とする wiki エントリ。Knowledge 化状態チップ表示用。
-   * 渡されないか空配列 + onAddToKnowledge 未指定の場合はチップは描画されない。
+   * 1 件以上あれば「ナレッジ化済み」のチップをヘッダーに出す（空ならチップは描画されない）。
    */
   wikiEntries?: NoteIndexEntry[];
-  /** 未化のときに「Add to Knowledge」を押すと呼ばれる */
+  /** 未化のノートで ⋯ の「ナレッジに追加」を押すと呼ばれる（追加済み・ナレッジのピークでは項目を出さない） */
   onAddToKnowledge?: () => void;
   /** アーカイブ済みドキュメントの場合 true。エディタを read-only にする */
   archived?: boolean;
@@ -515,6 +523,8 @@ function SidePeekInner({
   // ドラッグリサイズ（デスクトップのみ）。素材ピークと幅設定を共有する。
   // inline（エディタ画面）/ overlay（一覧ビュー等）のどちらもデスクトップなら対象。
   const peekResize = useSidePeekWidth();
+  // 別ウィンドウ（standalone）の右パネルの幅。本体の右パネルと同じ記憶を使う
+  const standalonePanelResize = useRightPanelWidth();
   const isDesktop = useIsDesktop();
   const provLabelsEnabled = useProvLabelsEnabled();
   const labelStore = useLabelStore();
@@ -2407,6 +2417,7 @@ function SidePeekInner({
     });
   }, [leavePeek, noteId, onClose]);
 
+  const peekLink = peekNoteLink(noteId, effectiveDoc?.wikiMeta?.kind);
   const statusText = saveStatus === "saving" ? t("common.saving")
     : saveStatus === "dirty" ? t("common.unsaved")
     : t("common.saved");
@@ -2565,7 +2576,7 @@ function SidePeekInner({
 
         {/* 別ウィンドウで開く（2 枚目の画面に出して、見ながら書く）。ウィンドウを並べられる
             デスクトップ幅のときだけ出す */}
-        {isDesktop && !standalone && !noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
+        {isDesktop && !standalone && canOpenViewerWindow() && !noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
           <button
             onClick={handlePopOut}
             data-tooltip={t("sidePeek.popOut")}
@@ -2613,7 +2624,6 @@ function SidePeekInner({
         {!noteId.startsWith("wiki:") && (
           <KnowledgeStatusChip
             wikiEntries={wikiEntries ?? []}
-            onAdd={onAddToKnowledge}
             onOpen={(wikiNoteId) => onNavigate(wikiNoteId)}
           />
         )}
@@ -2638,9 +2648,18 @@ function SidePeekInner({
               {statusText}
             </span>
 
+            {/* ⋯ のすぐ左のリンクのアイコン（全画面と同じ。リンクで開けない行き先では出さない） */}
+            {peekLink && (
+              <CopyLinkButton onCopy={() => void navigator.clipboard?.writeText(peekLink)} t={t} />
+            )}
+
             {/* 右端の ⋯（素材のピークと同じ位置。項目は peek-note-menu.tsx） */}
             <PeekNoteMenu
-              link={peekNoteLink(noteId, effectiveDoc?.wikiMeta?.kind)}
+              onAddToKnowledge={
+                onAddToKnowledge && !noteId.startsWith("wiki:") && (wikiEntries?.length ?? 0) === 0
+                  ? onAddToKnowledge
+                  : undefined
+              }
               onExportMarkdown={sidePeekEditor && effectiveDoc ? handleExportMarkdown : undefined}
               onExportDocx={sidePeekEditor && effectiveDoc ? handleExportDocx : undefined}
               onArchive={handleArchiveNote}
@@ -2769,7 +2788,7 @@ function SidePeekInner({
               {/* 新しい版のアプリが保存したページ。読むだけで開く（帯は note-version-gate） */}
               {newerVersion && (
                 <NewerVersionBanner
-                  updateAction={isTauri() ? "desktop" : "web"}
+                  updateAction={newerVersionUpdateAction()}
                   onUpdate={() => {
                     setCheckingNewerUpdate(true);
                     void runNewerVersionUpdate().finally(() => setCheckingNewerUpdate(false));
@@ -2782,7 +2801,7 @@ function SidePeekInner({
                 <NewerVersionBanner
                   variant="unknownBlocks"
                   unknownTypes={unknownBlockTypes}
-                  updateAction={isTauri() ? "desktop" : "web"}
+                  updateAction={newerVersionUpdateAction()}
                   onUpdate={() => {
                     setCheckingNewerUpdate(true);
                     void runNewerVersionUpdate().finally(() => setCheckingNewerUpdate(false));
@@ -3150,16 +3169,25 @@ function SidePeekInner({
           data-standalone-panel-id={openPanel.id}
           aria-label={openPanel.label}
           style={{
-            width: "clamp(300px, 42vw, 520px)",
+            width: standalonePanelResize.widthStyle ?? RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
+            minWidth: RIGHT_PANEL_FLEX_MIN_WIDTH,
             flexShrink: 0,
             minHeight: 0,
-            overflow: "hidden",
+            // overflow: hidden はここに掛けない（ドラッグハンドルの当たり判定が切れる）。
+            // 中身は下の各枠がそれぞれ収める
+            position: "relative",
             display: "flex",
             flexDirection: "column",
             borderLeft: "1px solid var(--color-border-subtle)",
             background: "var(--color-muted)",
           }}
         >
+          {/* 左端のドラッグハンドル（本体の右パネルと同じ）。左へドラッグで広げる */}
+          <ResizeHandle
+            handleProps={standalonePanelResize.handleProps}
+            isResizing={standalonePanelResize.isResizing}
+            label={t("sidePeek.resizeHandle")}
+          />
           {/* パネルの見出し（本体の右パネルと同じ形） */}
           <div className="px-3 py-2 border-b border-border flex items-center gap-2 shrink-0">
             <span className="text-xs font-bold tracking-wide text-foreground">{openPanel.label}</span>
@@ -3229,6 +3257,9 @@ function SidePeekInner({
           onDismiss={() => setPastedUrl(null)}
         />
       )}
+
+      {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。画面全体に出る */}
+      <InkHost editor={sidePeekEditor} upload={uploadFile} />
 
       {/* スラッシュメニューのピッカーモーダル。
           SidePeek overlay (z-index:100) より前面に出すため、

@@ -6,12 +6,13 @@
 //
 // ここに乗るのは fetch で送る要求だけ。URL をブラウザに渡して読ませる経路は乗らない:
 //   - 枠（iframe）: mcp-apps/sandbox.ts の sandboxSrc・python-block/python.ts の pythonSandboxSrc・パネルの専用オリジン
-//   - 画像: asset-browser/reader-image-src.ts（本文の <img src> を image-proxy の URL にする）
-//   - PDF: asset-browser/PdfViewer.tsx（pdf-proxy の URL を pdf.js に渡す）
-// 登録する配布形を足すときは、この 3 つを別の渡し方（中身を取ってから渡す）に替える必要がある。
+// 次の 2 つは、登録があるときは fetch で中身を取ってから blob: で渡す:
+//   - 画像: asset-browser/reader-image-src.ts（本文の <img src>）
+//   - PDF: asset-browser/PdfViewer.tsx（pdf.js に渡す URL）
+// URL をそのまま読ませる経路を足すときは、同じ扱いにすること。
 // サーバー側の合言葉の関所（GRAPHIUM_AUTH_TOKEN）も、この経路では合言葉が付かない前提で組むこと。
 //
-// 今はどの配布形でも登録していない（登録が無ければ、これまでどおり HTTP で送る）。
+// 登録するのは iPad 向けのビルド（main.tsx）だけ。配布はまだしていない。登録が無ければ、これまでどおり HTTP で送る。
 // 依存を持たせないこと: platform.ts と api-auth-fetch.ts の両方から読む。
 
 /** Request を受けて Response を返すバックエンド（Hono の `app.fetch` と同じ形） */

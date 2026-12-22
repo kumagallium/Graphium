@@ -4,6 +4,7 @@
 import type { DocumentProvenance } from "../features/document-provenance/types";
 import type { BlockLink } from "./block-link-types";
 import type { GenerationLanguage } from "./language";
+import type { SkillPurpose } from "../features/skill/skill-purpose";
 import type { ImageAnnotation } from "../features/image-annotations/types";
 
 /** 本文の用紙サイズ。今は A4 だけ（Letter 判・余白の調整・改ページは作らない） */
@@ -416,6 +417,13 @@ export type SkillMeta = {
    * 現在のプロンプトのハッシュと一致すれば「ユーザー未編集」とみなせる。
    */
   defaultPromptHash?: string;
+  /**
+   * どの AI 処理に効かせるか（チャット・ナレッジ・手順の抽出・録音の要約・手書きの読み取り）。
+   * あればこれが正で、空配列は「どこにも効かせない」。
+   * 無いスキル（この欄ができる前のもの）は availableForIngest に従い、チャットとナレッジに効く。
+   * 値は features/skill/skill-purpose.ts の SkillPurpose。
+   */
+  purposes?: SkillPurpose[];
 };
 
 // AI Wiki ドキュメントのメタデータ
@@ -1204,8 +1212,12 @@ export type ScopeChat = {
 //   9: 形は 8 と同じ。外の AI が MCP で置いたパネルの印（mcpApp.openGate）を含むノートにだけ付ける。
 //  10: 形は 9 と同じ。変数を受け渡す計算ブロック（calc.scope）を含むノートにだけ付ける。知らない版が保存すると
 //      受け渡しが切れ、下の計算の結果がエラーに書き換わる。
+//  11: 形は 10 と同じ。図の出どころ（mcpApp.inputSources）か描いたサーバーの版（mcpApp.serverReport）を含むノートにだけ付ける。
+//      知らない版が保存すると両方の記録が消え、表が変わった印が出なくなる。
+//  12: 形は 11 と同じ。書きかけの手書きの欄（ink ブロック）を含むノートにだけ付ける。知らない版は欄ごと落とす。
+//      書き終えると標準の画像ブロックに替わるので、欄が無くなれば下の番号に戻る。
 export type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   title: string;
   pages: GraphiumPage[];
   /** ノート間リンク（派生させたノート、または本文の @ などでつないだノートへの線） */
@@ -1220,6 +1232,8 @@ export type GraphiumDocument = {
     sessionId: string;
     model?: string;
     tokenUsage?: { input_tokens: number; output_tokens: number; total_tokens: number };
+    /** 生成に使ったスキルの題（スキルを渡して作ったときだけ） */
+    skills?: string[];
     /**
      * 保存指示を出したユーザー。Claude Code Skill 等、外部エージェント経由で
      * 書き込まれたノートで値が入る。プライバシー配慮のため email は opt-in。

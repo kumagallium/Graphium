@@ -1,8 +1,10 @@
-// メモどうしのつながり（残した組・候補から外した組）の記録。
+// メモどうし・メモとノートのつながり（残した組・候補から外した組）の記録。
 //
 // 設計判断（リアクションの記録 reactions/reaction-store.ts と同じ型）:
 // - 文書・インデックス・メモの型には持たない。appData のキー `memo-connections` に 1 つの JSON で持つ。
 // - 組は向きを持たない。2 つのメモの id を文字列順に並べて "|" でつないだものをキーにする。
+// - ノートは "note:<ノートの id>" と書いて、メモの id と見分ける（組の少なくとも片方はメモ）。
+//   前の版のアプリは note: の組を「もう無いメモ」として扱い、書くときも落とさない。
 // - 読み込みは寛容に（無い・壊れている・形が違う → 空）。ただし読み込みが「例外」で失敗したときは、
 //   空として上書き保存しない。書き込みの直前に必ず読み直し、読めたときだけ 1 件を反映して書く
 //   （他の端末が書いたものも消さない）。
@@ -20,6 +22,18 @@ export const MEMO_CONNECTION_LOG_LIMIT = 5000;
 /** 組のキー。2 つのメモの id を文字列順に並べて "|" でつなぐ（向きを持たない） */
 export function memoConnectionKey(a: string, b: string): string {
   return a <= b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+const NOTE_CONNECTION_PREFIX = "note:";
+
+/** ノートを組の片方として書くときの id。wiki: / skill: の接頭辞は外してそろえる */
+export function noteConnectionId(noteId: string): string {
+  return `${NOTE_CONNECTION_PREFIX}${noteId.replace(/^(wiki|skill):/, "")}`;
+}
+
+/** 組の id がノートなら、そのノートの id。メモなら null */
+export function connectedNoteId(id: string): string | null {
+  return id.startsWith(NOTE_CONNECTION_PREFIX) ? id.slice(NOTE_CONNECTION_PREFIX.length) : null;
 }
 
 /** 候補がどこから来たか。near = 埋め込みの近い順・spread = 埋め込みで散らして拾った相手・ai = AI が選んだ */
@@ -41,7 +55,7 @@ export type MemoConnectionFile = {
   updatedAt: string;
   // 残した組
   connections: Record<string, MemoConnectionRecord>;
-  // 候補から外した組
+  /** 以前の版の × で候補から外した組。いまは増えないが、読んで候補に出さない・書くときも落とさない */
   dismissed: Record<string, { at: string }>;
   // 履歴。古い順。上限 5000
   log: MemoConnectionLogEntry[];
@@ -157,26 +171,6 @@ export function applyNote(file: MemoConnectionFile, key: string, note: string, a
     updatedAt: at,
     connections: { ...file.connections, [key]: { ...rec, note: trimmed } },
     log: appendLog(file.log, { key, action: "note", at }),
-  };
-}
-
-/** 候補から外した組に足す。すでにあれば、また残している組なら同じ参照を返す */
-export function applyDismiss(
-  file: MemoConnectionFile,
-  a: string,
-  b: string,
-  at: string,
-  via?: string,
-  origin?: MemoConnectionOrigin,
-): MemoConnectionFile {
-  if (a === b) return file;
-  const key = memoConnectionKey(a, b);
-  if (file.connections[key] !== undefined || file.dismissed[key] !== undefined) return file;
-  return {
-    ...file,
-    updatedAt: at,
-    dismissed: { ...file.dismissed, [key]: { at } },
-    log: appendLog(file.log, { key, action: "dismiss", at, ...(via ? { via } : {}), ...(origin ? { origin } : {}) }),
   };
 }
 
@@ -334,12 +328,12 @@ export function ensureMemoConnectionsLoaded(): Promise<void> {
 }
 
 /**
- * 1 件の操作を、楽観的に反映してから保存する。保存に失敗したら戻す（例外は投げない）。
+ * 1 件の操作を、楽観的に反映してから保存する。保存に失敗したら戻し、false を返す（例外は投げない）。
  * 書く直前に読み直し、読めなかったら書かない。
  */
-function mutate(build: (at: string) => Apply): Promise<void> {
+function mutate(build: (at: string) => Apply): Promise<boolean> {
   const provider = resolveProvider();
-  if (!provider) return Promise.resolve();
+  if (!provider) return Promise.resolve(false);
   const gen = generation;
   // 時刻は操作した時点（保存の順番待ちで遅れた時刻を記録しない）
   const at = new Date().toISOString();
@@ -348,7 +342,7 @@ function mutate(build: (at: string) => Apply): Promise<void> {
   pending = [...pending, item];
   recompute();
 
-  const run = writeChain.then(async (): Promise<void> => {
+  const run = writeChain.then(async (): Promise<boolean> => {
     try {
       const res = await readFile(provider);
       if (res.state === "unreadable") throw new Error("メモのつながりの記録を読めなかったため、上書きしません");
@@ -365,32 +359,34 @@ function mutate(build: (at: string) => Apply): Promise<void> {
         pending = pending.filter((p) => p.id !== item.id);
         recompute();
       }
+      return true;
     } catch (err) {
       console.warn("メモのつながりの保存に失敗:", err);
       if (gen === generation) {
         pending = pending.filter((p) => p.id !== item.id);
         recompute();
       }
+      return false;
     }
   });
   // 失敗しても鎖は切らない
-  writeChain = run;
+  writeChain = run.then(() => undefined);
   return run;
 }
 
 /** 組を残す(on = true)・外す(on = false)。origin = 残した候補の出どころ（あとで出どころごとの残す率を比べるため） */
-export function setMemoConnectionKept(a: string, b: string, on: boolean, via?: string, origin?: MemoConnectionOrigin): Promise<void> {
-  return mutate((at) => (f) => applyKeep(f, a, b, on, at, via, origin));
+export async function setMemoConnectionKept(a: string, b: string, on: boolean, via?: string, origin?: MemoConnectionOrigin): Promise<void> {
+  await mutate((at) => (f) => applyKeep(f, a, b, on, at, via, origin));
+}
+
+/** メモを、選んだ相手（メモの id・noteConnectionId）とまとめてつなげる。保存できたら true */
+export function connectMemo(memoId: string, targetIds: readonly string[], via: string): Promise<boolean> {
+  return mutate((at) => (f) => targetIds.reduce((acc, id) => applyKeep(acc, memoId, id, true, at, via), f));
 }
 
 /** 残した組のメモ（ひとこと）を書く。空で消す */
-export function setMemoConnectionNote(key: string, note: string): Promise<void> {
-  return mutate((at) => (f) => applyNote(f, key, note, at));
-}
-
-/** 組を候補から外す */
-export function dismissMemoConnection(a: string, b: string, via?: string, origin?: MemoConnectionOrigin): Promise<void> {
-  return mutate((at) => (f) => applyDismiss(f, a, b, at, via, origin));
+export async function setMemoConnectionNote(key: string, note: string): Promise<void> {
+  await mutate((at) => (f) => applyNote(f, key, note, at));
 }
 
 // ── 画面から使う hook ──

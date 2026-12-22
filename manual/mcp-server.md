@@ -29,7 +29,7 @@ Your notes never leave your machine except as answers the assistant reads. Readi
 
 ### From the desktop app <Badge type="tip" text="Added in v0.115.0 (2026-11-04)" /> {#register-from-the-app}
 
-The desktop app ships with the MCP server, so you don't need Node.js or the source. Open **⚙ Settings → AI → Use your notes from other AI assistants** and press **Register** next to the assistant you use:
+The desktop app ships with the MCP server, so you don't need Node.js or the source. Open **⚙ Settings → Connections → Use your notes from other AI assistants** and press **Register** next to the assistant you use:
 
 | Assistant | What the button does |
 |---|---|
@@ -380,7 +380,8 @@ After `save_answer` returns, the page appears in Graphium after a reload, same a
 `get_source_text` returns the text of a source, cut into **windows** so a long document comes back a piece at a time (default 4,000 characters, with a 400-character overlap between windows). To continue, the assistant asks for the next window.
 
 - **PDF** — each window says which pages it covers ("pages n–m"), and you can ask for a page directly ("read around page 3") to get the window that contains it.
-- **Word** — `.docx` files only. Other formats (`.xlsx`, `.pptx`, the old `.doc`) answer `UNSUPPORTED_FORMAT`.
+- **Word** — `.docx` files. `.xlsx` and `.pptx` answer `UNSUPPORTED_FORMAT`.
+- **Older Office files** — `.doc`, `.xls` and `.ppt`, text only: superscripts and subscripts are lost, and the answer says so. A file that cannot be read (protected with a password, for example) answers `EXTRACT_FAILED` with the reason. The tools that make claims, topics and procedures do not take these files.
 - **Web page** — only a URL already registered in Graphium. The text is **fetched again from the network** at that moment, so it is the page as it is now, not the copy Graphium saved when you imported it.
 - **Note** — a note id returns the note's text.
 
@@ -625,6 +626,8 @@ A maintenance session looks different. Quit Graphium first, then:
 `find_notes_using` and `list_entities` read the **material / tool / condition / output** highlights you put in your notes. If you have not labelled anything yet, those two tools have nothing to work with — search, topics and the other tools still work fine.
 
 This is the payoff of labelling: once a handful of notes name the same instrument, "which of my experiments used this?" becomes a question you can just ask. See [Labels & provenance](/labels-and-provenance).
+
+The two tools also read the values your Calculation blocks put in the provenance, as the kind `calculated`. "Which notes computed ZT?" works without any labels. See [Keeping calculations in the provenance](/notes-and-editor#calculation-provenance).
 
 ## Connecting with Asterism <Badge type="tip" text="Added in v0.95.0" /> {#connecting-with-asterism}
 

@@ -2,14 +2,12 @@
 // Google Drive と連携してノートの作成・保存・読み込みを行う
 
 import type { DropdownPosition } from "@/ui/dropdown";
-import { useFloatingPlacement } from "@/ui/floating-position";
-import { createPortal } from "react-dom";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
-import { Save, FileDown, Share2, MoreHorizontal, Network, GitBranch, ListChecks, Bot, History, FileText, FileType, PanelLeftOpen, BookPlus, BookOpen, Trash2, Archive, ArchiveRestore, StickyNote, Link2, Check, Pin, MoveHorizontal, RectangleVertical, ClipboardList, LayoutTemplate, GitPullRequestArrow, Sparkles, FolderInput, UploadCloud, Smartphone } from "lucide-react";
+import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone, PenLine, ScanText, Camera, MoreHorizontal } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
-import { runNewerVersionUpdate } from "./features/note-version-gate/update-action";
+import { newerVersionUpdateAction, runNewerVersionUpdate } from "./features/note-version-gate/update-action";
 import { NewerVersionBanner } from "./features/note-version-gate/NewerVersionBanner";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
 import { openExternalUrl } from "./lib/external-link";
@@ -53,7 +51,7 @@ import {
   type DraftEntry,
 } from "./blocks/mcp-app/draft";
 import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "./blocks/mcp-app/answer-html-blocks";
-import { setPythonArchiveUnusedCallback, setPythonAskAiCallback } from "./blocks/python/callbacks";
+import { setPythonArchiveUnusedCallback, setPythonAskAiCallback, setPythonSaveFirstCallback } from "./blocks/python/callbacks";
 import {
   bindPythonEntryOnSend,
   buildPythonAskDraft,
@@ -419,7 +417,7 @@ import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
 import { PageGuides } from "./features/paper-mode/PageGuides";
-import { applyKeptHeadingBreaks } from "./features/paper-mode/measure-print-layout";
+import { applyPrintPageBreaks } from "./features/paper-mode/measure-print-layout";
 import { findPaperSheetWidth, shouldAutoOpenProvPanel } from "./features/paper-mode/paper-layout";
 import {
   decideStepPanelAutoOpen,
@@ -461,6 +459,7 @@ import {
 import { RecordsView } from "./features/record-dashboard/RecordsView";
 import type { SharedLibraryTab as SharedLibraryNavTab } from "./features/sharing/SharedLibraryTable";
 import type { SharedLibraryNavState } from "./features/sharing/SharedLibraryView";
+import { usePublishMemoConnectSources } from "./features/memo-connections/connect-sources";
 import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
@@ -574,6 +573,7 @@ import {
   appendBlockToDoc,
   OFFER_EXPIRE_DAYS,
 } from "./features/material-offer";
+import { useInstrumentRuns, InstrumentRunSection, type SeriesLabels, type RunGroup } from "./features/instrument-runs";
 import { ChartOfferSection } from "./features/chart-offer/ChartOfferSection";
 import { useChartOffers } from "./features/chart-offer/use-chart-offers";
 import { CHART_OFFER_EXPIRE_DAYS } from "./features/chart-offer/offer-file";
@@ -587,6 +587,7 @@ import {
 } from "./features/source-check/auto-fix";
 import { buildDisagreements, buildUnbacked } from "./features/source-check/disagreements";
 import { attachSourceCheck } from "./features/source-check/attach";
+import { ingestPending, leftoverIngest } from "./features/wiki/ingest-pending";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
 import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
@@ -659,6 +660,8 @@ import { setAgentProgress, clearAgentProgress } from "./features/ai-assistant/ag
 import { setProvGraphData } from "./features/ai-assistant/prov-graph-tools";
 import { useLexicalIndexSync } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
+import { NoteHeaderMenu } from "./features/note-header/NoteHeaderMenu";
+import { CopyLinkButton } from "./features/note-header/CopyLinkButton";
 import { checkValidity } from "./features/world-grounding";
 import { saveWorldValidity } from "./features/world-grounding/save";
 import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, alignAnswerMarkdown, type ProvIngesterBlock } from "./features/url-to-prov";
@@ -667,10 +670,15 @@ import { appendPlanCheckSection, buildPlanDocument, buildRunBlocks, linkRunsInPl
 import { checkPlan } from "./features/url-to-prov/plan-check-api";
 import { noteToMarkdown } from "./mcp/note-text";
 import { translatePdfToNote, translateUrlToNote, fetchReaderArticle, isSameLanguage } from "./features/pdf-translate/translate-service";
-import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSkillPrompt, buildSkillPromptSection, pickActiveSkills } from "./features/skill";
+import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSkillPrompt, buildSkillPromptSection, pickSkillsFor, summarizeSkillPurposes } from "./features/skill";
+import type { AppliedSkill, SkillPurpose } from "./features/skill/skill-purpose";
 import { StandaloneChatWorkspace } from "./features/standalone-chat/StandaloneChatWorkspace";
 import { StandaloneChatNav } from "./features/standalone-chat/StandaloneChatNav";
 import { StandaloneChatGraph } from "./features/standalone-chat/StandaloneChatGraph";
+import { ChatFailureNotice } from "./features/standalone-chat/ChatFailureNotice";
+import { classifyChatFailure } from "./features/standalone-chat/chat-failure";
+import { findChatFailureHits } from "./features/standalone-chat/chat-failure-hits";
+import { aiErrorCodeOf } from "./lib/ai-error-codes";
 import {
   loadStandaloneChatIndex,
   loadStandaloneChat,
@@ -752,12 +760,24 @@ import { toGenerationLanguage } from "./lib/language";
 import { readAppDataFile, writeAppDataFile } from "./lib/storage/app-data-file";
 import { queueNoteChat, takeNoteChat } from "./features/excel-calc/pending-chat";
 import type { ExcelToCalcResult } from "./features/excel-calc/types";
-import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
+import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, embeddingFailureText, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
+import { InkHost } from "./features/ink/InkHost";
+import { InkButton } from "./features/ink/InkButton";
+import { openInkSpace } from "./features/ink/insert-ink-image";
+import { NoteToolsDock, isTouchDevice, openMenuNearDock, type NoteTool } from "./features/note-tools/NoteToolsDock";
+import { installTouchHoverGuard } from "./features/note-tools/touch-hover-guard";
+import { SuggestionMenu } from "@blocknote/core/extensions";
+import { insertPhotoBlock, pickImage, pickPhotosAndVideos } from "./features/note-tools/insert-photo";
+import { CaptureDock, memoNoteTool, onNewMemoRequest } from "./features/note-tools/CaptureDock";
+import { AudioRecorderSheet } from "./features/mobile-capture/AudioRecorderSheet";
+import { isAudioRecordingSupported } from "./features/mobile-capture/audio-recorder";
+import { UrlBookmarkModal } from "./features/asset-browser/UrlBookmarkModal";
+import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
 import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
 import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
@@ -772,7 +792,7 @@ import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
-import { VoiceWritingButton, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
+import { VoiceWritingButton, VoiceWritingToolIcon, requestVoiceWritingToggle, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
 import { buildVoiceAskProposal } from "./features/voice-writing/ask-bridge";
 import type { VoiceAsk } from "./features/voice-writing/controller";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
@@ -822,7 +842,7 @@ import type { ReactionValue } from "./features/reactions/ReactionButtons";
 import { WelcomeDialog } from "./components/WelcomeDialog";
 import { isDemoMode } from "./lib/demo/demo-mode";
 import { FileSidebar } from "./components/FileSidebar";
-import { formatShortcut, sidebarToggleShortcutParams } from "./lib/shortcut-label";
+import { sidebarToggleShortcutParams } from "./lib/shortcut-label";
 import { NoteSideMenu, collectBlockScope, setOpenLinkDropdownFn, setOpenBlockMemoFn } from "./components/side-menu";
 import { NoteFormattingToolbar } from "./components/formatting-toolbar";
 import { SourceDocPanel, extractBlockTitle } from "./components/SourceDocPanel";
@@ -840,16 +860,15 @@ import {
   resolveRightPanelDefaultWidth,
   shouldAutoOpenRightPanel,
   shouldOverlaySidePeek,
+  useLeftSidebarWidth,
   useRightPanelWidth,
 } from "./hooks/use-resizable-width";
 import { ResizeHandle } from "./components/ResizeHandle";
 import { useListSearchHotkey } from "./hooks/use-list-search-hotkey";
-import { Composer, useComposer, type ComposerSubmission, type DiscoveryCard } from "./features/composer";
+import { Composer, useComposer, type ComposerSubmission } from "./features/composer";
 import { setVoiceHintSource } from "./features/voice-input/hint-terms";
-import { buildDiscoveryCards, promptForDiscoveryCard } from "./features/composer/discovery-cards";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
 import { convertCitationsToSourceRefs } from "./features/ai-assistant/citation-normalize";
-import type { WikiLogEntry } from "./features/wiki/wiki-log";
 import { EmptyNoteGuide } from "./features/onboarding";
 
 import type { GraphiumFile } from "./lib/document-types";
@@ -1107,531 +1126,6 @@ const EMPTY_CHAT_MESSAGES: ChatMessage[] = [];
 const EMPTY_IDS: string[] = [];
 const EMPTY_WALKED: { from: string; to: string }[] = [];
 
-// ── ヘッダーメニュー（Notion 風ドロップダウン） ──
-
-function NoteHeaderMenu({
-  onSave,
-  onTakeSnapshot,
-  saveDisabled,
-  onGenerateTitle,
-  generatingTitle,
-  onExportPdf,
-  pdfExporting,
-  onExportMarkdown,
-  onExportDocx,
-  onExportProvJsonLd,
-  provExportDisabled,
-  onExportPlanProv,
-  isPlan,
-  onTogglePlan,
-  onDeriveWholeNote,
-  deriveDisabled,
-  onIngestToWiki,
-  ingestDisabled,
-  isWikiDoc,
-  inKnowledge,
-  onOpenKnowledge,
-  archived,
-  onArchive,
-  archiveDisabled,
-  onRestore,
-  trashed,
-  onRestoreFromTrash,
-  onDelete,
-  deleteDisabled,
-  onShare,
-  shareDisabled,
-  isShared,
-  shareBusy,
-  shareDisabledReason,
-  shareHint,
-  onShareTemplate,
-  onMoveShared,
-  onSaveAsTemplate,
-  onProposeToSource,
-  onUpdateShared,
-  onWithdrawProposal,
-  isProposalShared,
-  onCopyLink,
-  fullWidth,
-  onToggleFullWidth,
-  paperA4,
-  onToggleA4,
-  t,
-}: {
-  onSave: () => void;
-  /** 版を残す（対象外ノートでは undefined にして項目ごと隠す） */
-  onTakeSnapshot?: () => void;
-  saveDisabled: boolean;
-  /** 本文から AI にタイトルを付けさせる（AI 未設定・対象外ノートでは undefined にして項目ごと隠す） */
-  onGenerateTitle?: () => void;
-  /** タイトル生成中（項目を無効にして「付けています…」を出す） */
-  generatingTitle?: boolean;
-  onExportPdf: () => void;
-  pdfExporting: boolean;
-  /** ノートを Markdown ファイルとしてエクスポートする */
-  onExportMarkdown: () => void;
-  /** ノートを Word（.docx）ファイルとして書き出す */
-  onExportDocx: () => void;
-  onExportProvJsonLd: () => void;
-  provExportDisabled: boolean;
-  /** 計画ノートのときだけ渡される「計画の PROV を書き出す」 */
-  onExportPlanProv?: () => void;
-  /** 計画ノートか。ON で「計画として扱う」にチェックを表示 */
-  isPlan?: boolean;
-  /** 計画として扱うかの切り替え。undefined なら項目ごと隠す（ナレッジ・スキル・アーカイブ/ゴミ箱） */
-  onTogglePlan?: () => void;
-  onDeriveWholeNote?: () => void;
-  deriveDisabled?: boolean;
-  onIngestToWiki?: () => void;
-  ingestDisabled?: boolean;
-  isWikiDoc?: boolean;
-  /** このノートが既に Knowledge 化されているか（true なら Add の代わりに「Already in Knowledge」を表示） */
-  inKnowledge?: boolean;
-  /** 「Already in Knowledge」押下で対応 wiki エントリを開く */
-  onOpenKnowledge?: () => void;
-  /** このノートがアーカイブ済みか。true ならメニューの「アーカイブ」を「復元」に差し替える */
-  archived?: boolean;
-  /** ノートをアーカイブ（一覧から退避、ID は残し派生リンクは保持）するコールバック */
-  onArchive?: () => void;
-  archiveDisabled?: boolean;
-  /** アーカイブから復元するコールバック（archived のときに表示） */
-  onRestore?: () => void;
-  /** このノートがゴミ箱にあるか。true ならメニューを「ゴミ箱から復元」だけにする */
-  trashed?: boolean;
-  /** ゴミ箱から復元するコールバック（trashed のときに表示） */
-  onRestoreFromTrash?: () => void;
-  /** ノート削除（ゴミ箱送り）コールバック */
-  onDelete?: () => void;
-  deleteDisabled?: boolean;
-  /** team-shared storage への共有（Phase 2a）。未設定時は undefined */
-  onShare?: () => void;
-  shareDisabled?: boolean;
-  /** 既に共有済みか（メニュー表記が「共有」「再共有」に変わる） */
-  isShared?: boolean;
-  /** Share 処理中（spinner 表示用） */
-  shareBusy?: boolean;
-  /** Shared が無効な理由（disabled 時のヒント表示用） */
-  shareDisabledReason?: string;
-  /**
-   * 共有できるときに出す補足（共有コピーに AI チャットと編集来歴が入るかどうか）。
-   * disabled のときは無効理由が優先される。
-   */
-  shareHint?: string;
-  /**
-   * 現在のページをテンプレートとして共有する（PR 3）。未設定時は項目ごと隠す。
-   * 無効理由はノート共有と同じ shareDisabledReason を使う。
-   */
-  onShareTemplate?: () => void;
-  /** 共有済みのものを別の共有フォルダへ移す（共有フォルダが 2 件以上・共有済みのときだけ渡す） */
-  onMoveShared?: () => void;
-  /** 自分のテンプレートとして保存する（未指定なら項目を隠す） */
-  onSaveAsTemplate?: () => void;
-  /**
-   * 派生（fork）したノートの変更を、元のノートへの「変更の提案」として共有する（§25）。
-   * 未設定時は項目ごと隠す（派生していない・元の作者が自分・デスクトップ以外）。
-   */
-  onProposeToSource?: () => void;
-  /**
-   * 派生元のノートを作者が「他の人の更新を受け付ける」にしているとき、この写しの内容を
-   * 共有に反映する（順番に更新）。未設定時は項目ごと隠す。
-   */
-  onUpdateShared?: () => void;
-  /** 提案として共有済みのときだけ渡る「提案を取り下げる」 */
-  onWithdrawProposal?: () => void;
-  /** このノートが提案として共有済みか（項目の文言が「提案を更新」になる） */
-  isProposalShared?: boolean;
-  /** このノートへのリンク（URL）をクリップボードにコピーする。別ノートに貼るとメンション化される。 */
-  onCopyLink?: () => void;
-  /** 本文をフル幅表示しているか（Notion の Full width 相当）。ON でチェックを表示 */
-  fullWidth?: boolean;
-  /** フル幅表示の切り替え。undefined なら項目ごと隠す（アーカイブ/ゴミ箱ノート） */
-  onToggleFullWidth?: () => void;
-  /** 本文を A4 の幅（用紙の表示）にしているか。ON でチェックを表示。fullWidth とは排他 */
-  paperA4?: boolean;
-  /** A4 の幅で書く表示の切り替え。undefined なら項目ごと隠す（アーカイブ/ゴミ箱ノート） */
-  onToggleA4?: () => void;
-  t: (key: string) => string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  // メニュー本体は body へ出して fixed で置く（main の overflow-hidden・ピークの下に潜らない）。
-  // 実寸を測り、下に収まらなければ上へ・高さが足りなければ最大高さを縮めて中をスクロールさせる
-  const [panelEl, setPanelEl] = useState<HTMLDivElement | null>(null);
-  const placed = useFloatingPlacement(menuRef.current, panelEl, open, {
-    placement: "bottom-end",
-  });
-
-  // メニュー外クリックで閉じる（メニュー本体は portal 先なので両方を内側と見なす）
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (menuRef.current?.contains(target) || panelEl?.contains(target)) return;
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open, panelEl]);
-
-  const itemClass =
-    "w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-foreground rounded hover:bg-muted transition-colors disabled:text-muted-foreground disabled:cursor-not-allowed";
-  // ショートカットの表示。押すキーの手がかりなので控えめに右端へ寄せる
-  const kbdClass = "ml-2 shrink-0 font-sans text-[10px] text-muted-foreground";
-
-  return (
-    <div ref={menuRef} className="relative shrink-0">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-        aria-label={t("common.menu")}
-        data-tooltip={t("common.menu")}
-      >
-        <MoreHorizontal size={16} />
-      </button>
-      {open && createPortal(
-        <div
-          ref={setPanelEl}
-          className="fixed w-60 overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
-          style={
-            placed
-              ? { top: placed.top, left: placed.left, maxHeight: placed.maxHeight }
-              : { top: 0, left: 0, visibility: "hidden" }
-          }
-        >
-          {/* 1. 保存の 2 つ。ショートカットを右端に出す（覚えなくても目に入るように） */}
-          <button
-            className={itemClass}
-            disabled={saveDisabled}
-            onClick={() => { onSave(); setOpen(false); }}
-          >
-            <Save size={14} />
-            <span className="flex-1 text-left">{t("common.save")}</span>
-            <kbd className={kbdClass}>{formatShortcut(["mod", "S"])}</kbd>
-          </button>
-          {onTakeSnapshot && (
-            <button
-              className={itemClass}
-              data-tooltip={t("version.takeHint")}
-              data-tooltip-usage={`${formatShortcut(["mod", "shift", "S"])} / ${formatShortcut(["mod", "alt", "S"])}`}
-              onClick={() => { onTakeSnapshot(); setOpen(false); }}
-            >
-              <Pin size={14} />
-              <span className="flex-1 text-left">{t("version.take")}</span>
-              <kbd className={kbdClass}>{formatShortcut(["mod", "shift", "S"])}</kbd>
-            </button>
-          )}
-          {onGenerateTitle && (
-            <button
-              className={itemClass}
-              disabled={generatingTitle}
-              data-tooltip={t("editor.aiTitle.tooltip")}
-              onClick={() => { onGenerateTitle(); setOpen(false); }}
-            >
-              <Sparkles size={14} />
-              {generatingTitle ? t("editor.aiTitle.generating") : t("editor.aiTitle.menu")}
-            </button>
-          )}
-          {/* 2. このノートをもとに別のものを作る（複製・テンプレート） */}
-          {(onDeriveWholeNote || onSaveAsTemplate) && (
-            <>
-              <div className="my-1 border-t border-border" />
-              {onDeriveWholeNote && (
-                <button
-                  className={itemClass}
-                  disabled={deriveDisabled}
-                  data-tooltip={t("editor.deriveWholeNoteHint")}
-                  onClick={() => { onDeriveWholeNote(); setOpen(false); }}
-                >
-                  <GitBranch size={14} />
-                  {t("editor.deriveWholeNote")}
-                </button>
-              )}
-              {onSaveAsTemplate && (
-                <button
-                  className={itemClass}
-                  onClick={() => { onSaveAsTemplate(); setOpen(false); }}
-                >
-                  <LayoutTemplate size={14} />
-                  {t("template.save.menu")}
-                </button>
-              )}
-            </>
-          )}
-          {/* 3. ファイルとして書き出す。項目は形式名なので、何をするかを見出しで言う */}
-          <div className="my-1 border-t border-border" />
-          <div className="px-3 pt-1 pb-0.5 text-[10px] font-medium text-muted-foreground">
-            {t("menu.exportHeading")}
-          </div>
-          <button
-            className={itemClass}
-            disabled={pdfExporting}
-            onClick={() => { onExportPdf(); setOpen(false); }}
-          >
-            <FileDown size={14} />
-            <span className="flex-1 text-left">{pdfExporting ? t("pdf.exporting") : t("pdf.export")}</span>
-            <kbd className={kbdClass}>{formatShortcut(["mod", "P"])}</kbd>
-          </button>
-          <button
-            className={itemClass}
-            data-tooltip={t("markdown.exportHint")}
-            onClick={() => { onExportMarkdown(); setOpen(false); }}
-          >
-            <FileText size={14} />
-            {t("markdown.export")}
-          </button>
-          <button
-            className={itemClass}
-            data-tooltip={t("docx.exportHint")}
-            onClick={() => { onExportDocx(); setOpen(false); }}
-          >
-            <FileType size={14} />
-            {t("docx.export")}
-          </button>
-          <button
-            className={itemClass}
-            disabled={provExportDisabled}
-            data-tooltip={provExportDisabled ? t("prov.exportDisabled") : t("prov.exportHint")}
-            onClick={() => { onExportProvJsonLd(); setOpen(false); }}
-          >
-            <Share2 size={14} />
-            {t("prov.export")}
-          </button>
-          {onExportPlanProv && (
-            <button
-              className={itemClass}
-              data-tooltip={t("prov.exportPlanHint")}
-              onClick={() => { onExportPlanProv(); setOpen(false); }}
-            >
-              <Share2 size={14} />
-              {t("prov.exportPlan")}
-            </button>
-          )}
-          {/* ノートの種類。計画にすると、表のノートごとの行が工程になり、工程グラフ・計画の PROV の起点になる */}
-          {onTogglePlan && (
-            <>
-              <div className="my-1 border-t border-border" />
-              <button
-                className={itemClass}
-                onClick={() => { onTogglePlan(); setOpen(false); }}
-                data-tooltip={t("editor.treatAsPlanHint")}
-              >
-                <ClipboardList size={14} />
-                <span className="flex-1 text-left">{t("editor.treatAsPlan")}</span>
-                {isPlan && <Check size={14} className="text-primary" />}
-              </button>
-            </>
-          )}
-          {/* 4. 表示 */}
-          {onToggleFullWidth && (
-            <>
-              <div className="my-1 border-t border-border" />
-              {/* 本文幅の切り替え（Notion の Full width 相当）。ON なら右端にチェック */}
-              <button
-                className={itemClass}
-                onClick={() => { onToggleFullWidth(); setOpen(false); }}
-              >
-                <MoveHorizontal size={14} />
-                <span className="flex-1 text-left">{t("editor.fullWidth")}</span>
-                {fullWidth && <Check size={14} className="text-primary" />}
-              </button>
-              {/* 用紙の幅（A4）で書く。幅いっぱいとはどちらか一方だけ（選ぶと片方が外れる） */}
-              {onToggleA4 && (
-                <button
-                  className={itemClass}
-                  onClick={() => { onToggleA4(); setOpen(false); }}
-                >
-                  <RectangleVertical size={14} />
-                  <span className="flex-1 text-left">{t("editor.paperA4")}</span>
-                  {paperA4 && <Check size={14} className="text-primary" />}
-                </button>
-              )}
-            </>
-          )}
-          {/* 5. 人に渡す（リンク・共有・提案）を 1 つの区画にまとめる */}
-          {(onCopyLink || onShare || onShareTemplate || onProposeToSource || onUpdateShared || onWithdrawProposal) && (
-            <div className="my-1 border-t border-border" />
-          )}
-          {onCopyLink && (
-            <button
-              className={itemClass}
-              onClick={() => {
-                onCopyLink();
-                setCopied(true);
-                // コピーしたことが分かるよう少し見せてから閉じる
-                setTimeout(() => {
-                  setCopied(false);
-                  setOpen(false);
-                }, 1000);
-              }}
-            >
-              {copied ? <Check size={14} /> : <Link2 size={14} />}
-              {copied ? t("share.linkCopied") : t("share.copyLink")}
-            </button>
-          )}
-          {/* 提案として共有している間は「チームと共有」を出さない。
-              1 つの手元ノートが 2 通の封筒を指せないため（呼び出し側で undefined にする） */}
-          {onShare && (
-            <button
-              className={itemClass}
-              disabled={shareDisabled || shareBusy}
-              onClick={() => { onShare(); setOpen(false); }}
-              data-tooltip={shareDisabled ? shareDisabledReason : shareHint}
-            >
-              <Share2 size={14} />
-              {shareBusy
-                ? t("share.sharing")
-                : isShared
-                  ? t("share.reshareToTeam")
-                  : t("share.shareToTeam")}
-            </button>
-          )}
-          {onMoveShared && (
-            <button
-              className={itemClass}
-              disabled={shareDisabled || shareBusy}
-              onClick={() => { onMoveShared(); setOpen(false); }}
-              data-tooltip={shareDisabled ? shareDisabledReason : t("share.move.hint")}
-            >
-              <FolderInput size={14} />
-              {t("share.move.menu")}
-            </button>
-          )}
-          {/* 記録のコピー（上）と雛形の配布（下）は別物なので、同じ共有の区画に並べる */}
-          {onShareTemplate && (
-            <button
-              className={itemClass}
-              disabled={shareDisabled || shareBusy}
-              onClick={() => { onShareTemplate(); setOpen(false); }}
-              data-tooltip={shareDisabled ? shareDisabledReason : undefined}
-            >
-              <LayoutTemplate size={14} />
-              {t("share.template.shareToTeam")}
-            </button>
-          )}
-          {/* 派生元のノートへ変更を提案する（元のノートは書き換えない） */}
-          {onProposeToSource && (
-            <button
-              className={itemClass}
-              disabled={shareDisabled || shareBusy}
-              onClick={() => { onProposeToSource(); setOpen(false); }}
-              data-tooltip={shareDisabled ? shareDisabledReason : undefined}
-            >
-              <GitPullRequestArrow size={14} />
-              {isProposalShared ? t("share.propose.update") : t("share.propose.menu")}
-            </button>
-          )}
-          {/* 作者が更新を受け付けているノートの写しを、共有に反映する */}
-          {onUpdateShared && (
-            <button
-              className={itemClass}
-              disabled={shareDisabled || shareBusy}
-              onClick={() => { onUpdateShared(); setOpen(false); }}
-              data-tooltip={shareDisabled ? shareDisabledReason : t("share.update.menuHint")}
-            >
-              <UploadCloud size={14} />
-              {t("share.update.menu")}
-            </button>
-          )}
-          {onWithdrawProposal && (
-            <button
-              className={itemClass}
-              disabled={shareDisabled || shareBusy}
-              onClick={() => { onWithdrawProposal(); setOpen(false); }}
-            >
-              <Trash2 size={14} />
-              {t("share.propose.withdraw")}
-            </button>
-          )}
-          {onIngestToWiki && !isWikiDoc && (
-            <>
-              <div className="my-1 border-t border-border" />
-              {inKnowledge ? (
-                <button
-                  className={itemClass}
-                  disabled={!onOpenKnowledge}
-                  onClick={() => { onOpenKnowledge?.(); setOpen(false); }}
-                >
-                  <BookOpen size={14} />
-                  {t("knowledge.alreadyInKnowledge")}
-                </button>
-              ) : (
-                <button
-                  className={itemClass}
-                  disabled={ingestDisabled}
-                  onClick={() => { onIngestToWiki(); setOpen(false); }}
-                >
-                  <BookPlus size={14} />
-                  {t("knowledge.addToKnowledge")}
-                </button>
-              )}
-            </>
-          )}
-          {(() => {
-            // trashed / archived / active で退避・復元の導線を出し分ける。
-            //   trashed  → 「ゴミ箱から復元」のみ（アーカイブ/削除は出さない）
-            //   archived → 「アーカイブから復元」＋削除（ゴミ箱送り）
-            //   active   → 「アーカイブ」＋削除
-            const showTrashRestore = trashed && !!onRestoreFromTrash;
-            const showArchiveRestore = !trashed && archived && !!onRestore;
-            const showArchive = !trashed && !archived && !!onArchive;
-            const showDelete = !trashed && !!onDelete;
-            const anyItem = showTrashRestore || showArchiveRestore || showArchive || showDelete;
-            return (
-              <>
-                {anyItem && <div className="my-1 border-t border-border" />}
-                {showTrashRestore && (
-                  <button
-                    className={itemClass}
-                    onClick={() => { onRestoreFromTrash!(); setOpen(false); }}
-                    data-tooltip={t("trash.trashedHint")}
-                  >
-                    <ArchiveRestore size={14} />
-                    {t("trash.restoreFromTrash")}
-                  </button>
-                )}
-                {showArchiveRestore && (
-                  <button
-                    className={itemClass}
-                    onClick={() => { onRestore!(); setOpen(false); }}
-                    data-tooltip={t("archive.restoreHint")}
-                  >
-                    <ArchiveRestore size={14} />
-                    {t("archive.restore")}
-                  </button>
-                )}
-                {showArchive && (
-                  <button
-                    className={itemClass}
-                    disabled={archiveDisabled}
-                    onClick={() => { onArchive!(); setOpen(false); }}
-                    data-tooltip={t("editor.archiveNoteHint")}
-                  >
-                    <Archive size={14} />
-                    {t("editor.archiveNote")}
-                  </button>
-                )}
-                {showDelete && (
-                  <button
-                    className={`${itemClass} text-destructive hover:bg-destructive/10`}
-                    disabled={deleteDisabled}
-                    onClick={() => { onDelete!(); setOpen(false); }}
-                  >
-                    <Trash2 size={14} />
-                    {t("editor.deleteNote")}
-                  </button>
-                )}
-              </>
-            );
-          })()}
-        </div>,
-        document.body,
-      )}
-    </div>
-  );
-}
-
 // AI チャットの回答に引用されたページの記録（features/ai-usage）。ページの読み込みごとに
 // 1 つの書き手（＝ 1 つのセッション・1 つのファイル）を使う
 const aiUsageRecorder = createAppUsageRecorder(() => getActiveProvider());
@@ -1690,6 +1184,8 @@ type NoteEditorProps = {
   onCreateKnowledgeNote?: (doc: GraphiumDocument, kind: "claim" | "atom") => Promise<string>;
   /** 保存済み Knowledge Schema のプロンプト本文を取得する */
   getKnowledgeSchemaPrompt: () => Promise<string>;
+  /** 用途を明示したスキルだけを返す（昔のスキルを新しい処理に黙って効かせない）。ナレッジ・録音の要約・手書きの読み取りで使う */
+  getExplicitSkills?: (purpose: SkillPurpose) => AppliedSkill[];
   /**
    * チャットの回答をナレッジ層の「回答」ページ（answer）として作成し、新ファイル ID を返す。
    * トピックと同じ出典つきページの組み立て。未指定ならチャットに「ナレッジに残す」ボタンは出ない。
@@ -1772,7 +1268,7 @@ type NoteEditorProps = {
     folder?: string,
     // 作り方（紙の写真から AI が読んだメモ）。人が書くメモでは渡さない
     generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
-  ) => void | Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /**
    * ノートに貼った素材（画像・動画・PDF）のメモの印の小窓からメモを書く。
    * sourceAsset を付け、block（印のあるブロック）があれば sourceNote も付ける
@@ -1782,7 +1278,7 @@ type NoteEditorProps = {
     text: string,
     asset: { fileId: string; type: import("./features/asset-browser").MediaType },
     block?: { blockId: string; blockText: string },
-  ) => void | Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /**
    * ノートの横のサイドピークで素材の文を選んだときのメモ保存。作ったメモを返す（失敗は null）。
    * quoted: そのメモをこのノートへ引用する（知らせの文言が変わる。引用はノート側で行う）
@@ -1796,7 +1292,7 @@ type NoteEditorProps = {
     text: string,
     edge: import("./features/mobile-capture").MemoSourceEdge,
     generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
-  ) => void | Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /**
    * 別のノート（計画ノートの工程グラフの箱が指す工程ノートなど）に付くメモを書く。sourceNote を
    * そのノートにして保存する。保存に失敗したら reject する。無ければ書けない（読むだけ）
@@ -1805,9 +1301,11 @@ type NoteEditorProps = {
     text: string,
     note: { fileId: string; title?: string },
     generatedBy?: import("./features/mobile-capture").MemoGeneratedBy,
-  ) => Promise<void>;
+  ) => import("./features/mobile-capture/memo-create-result").MemoCreateResult;
   /** 右パネル「Memos」タブからメモを削除する */
   onDeleteNoteMemo?: (memoId: string) => void;
+  /** メモの書き直し（右パネル・メモのサイドピーク）。失敗したら reject する */
+  onEditMemo?: import("./features/asset-browser").EditMemoHandler;
   /** エディタ参照を親に伝播するコールバック */
   onEditorRef?: (editor: any) => void;
   /** Knowledge に追加コールバック */
@@ -2372,6 +1870,7 @@ function NoteEditorInner({
   onCreatePlanNote,
   onCreateKnowledgeNote,
   getKnowledgeSchemaPrompt,
+  getExplicitSkills,
   onCreateAnswerNote,
   onNavigateNote,
   onOpenMedia,
@@ -2405,6 +1904,7 @@ function NoteEditorInner({
   onCreateEdgeMemo,
   onCreateMemoOnNote,
   onDeleteNoteMemo,
+  onEditMemo,
   onEditorRef,
   onIngestToWiki,
   onDeriveWholeNote,
@@ -3155,6 +2655,12 @@ function NoteEditorInner({
       setSharedCitePickerCallback(mainEditor, null);
     };
   }, [mainEditor]);
+
+  // 手書き（/手書き）の画像を素材に保存する口。URL だけ返す（画像ブロックの url に入れる）
+  const inkUpload = useMemo(
+    () => (uploadAsset ? (file: File) => uploadAsset(file).then((saved) => saved.url) : undefined),
+    [uploadAsset],
+  );
 
   // 道具の画面（mcpApp）の静止画を素材に保存する口。素材の保存先はホストが持つ
   useEffect(() => {
@@ -4122,9 +3628,10 @@ function NoteEditorInner({
         await saveNoteDoc({ noteId, doc, onSaved: handlePeekSaved });
         return true;
       },
+      explicitSkills: getExplicitSkills,
     });
     return () => setMeetingNoteActions(null);
-  }, [onCreateLinkedNote, updateNoteLinks, fileId, isTrashed, handlePeekSaved]);
+  }, [onCreateLinkedNote, updateNoteLinks, fileId, isTrashed, handlePeekSaved, getExplicitSkills]);
 
   // 「新しいノート」（名前を付けて新規ノートを作成し、ここにリンク）。組み立ては
   // block-link/new-note-slash-item.ts で SidePeek と共通。メインが渡すのは記録先
@@ -5813,6 +5320,7 @@ function NoteEditorInner({
     linkStore.links,
     initialDoc?.documentProvenance,
     mediaInlineLabelStore.labels,
+    tableMetaStore.getCaption,
   );
 
   // ステップの数（自動オープンの判定と右端のアイコンのバッジで同じ数え方 = システムでない Activity）
@@ -5956,8 +5464,8 @@ function NoteEditorInner({
         // 画面では本文の外の層が描いている画像の注釈を、印刷の複製に重ねる
         imageAnnotations: sanitizeAnnotationMap(imageAnnotationStore.getSnapshot()),
         onReady: dismissToast,
-        // macOS（WebKit）でも見出しだけがページの末尾に残らないように、目安と同じ所で送る
-        beforePrint: (root, editorClone) => void applyKeptHeadingBreaks(root, editorClone),
+        // 見出しだけがページの末尾に残らないように、また macOS（WebKit）でも表を行の所で送るように、目安と同じ所で送る
+        beforePrint: (root, editorClone) => void applyPrintPageBreaks(root, editorClone),
       });
     } finally {
       dismissToast();
@@ -5987,6 +5495,17 @@ function NoteEditorInner({
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [handleExportPdf]);
+
+  // このノート（Knowledge なら #knowledge/<種別>/<id>）を開ける URL をコピーする。
+  // 外部に貼ればそのページを開け、Graphium の別ノートに貼ると @リンクになる。ヘッダーのリンクのアイコンが使う
+  const copyNoteLink = fileId
+    ? () => {
+        const url = isWikiDoc
+          ? buildKnowledgeLink(initialDoc?.wikiMeta?.kind ?? "concept", fileId)
+          : buildNoteLink(fileId);
+        void navigator.clipboard?.writeText(url);
+      }
+    : undefined;
 
   // ── Markdown エクスポートハンドラー ──
   // PDF と同じくエディタの現在内容（未保存の編集含む）が対象。
@@ -6127,12 +5646,13 @@ function NoteEditorInner({
         return;
       }
       if (!isAgentConfigured()) {
-        aiAssistant.setError(
-          tStatic("settings.aiNotConfigured"),
-        );
+        // 未設定は「AI の設定を開く」ボタンが出る種類（NO_MODEL_REGISTERED）
+        aiAssistant.setError(tStatic("settings.aiNotConfigured"), { code: "NO_MODEL_REGISTERED" });
         opts?.onAnswer?.(null);
         return;
       }
+      // 新しく送ったら前の失敗の表示は消す
+      if (aiAssistant.error) aiAssistant.setError(null);
       // Composer(Cmd+K) Ask は parkChat() 直後に同一 tick で呼ばれるため、この
       // クロージャの aiAssistant は park 前の stale な state を見ている。そのまま
       // activeChatId / messages / sessionId を読むと、退避したはずのチャットの id で
@@ -6524,7 +6044,11 @@ function NoteEditorInner({
               if (signal.aborted) throw err;
               // 既知の code（NO_MODEL_REGISTERED / 401 系）は i18n 文言に変換し、
               // manager には表示用文言を message に持つ Error として渡す契約
-              throw new Error(localizeAiError(err));
+              // code / raw も運ぶ（右パネルが失敗の種類を分け、元の文を「くわしく」に出すため）
+              throw Object.assign(new Error(localizeAiError(err)), {
+                code: aiErrorCodeOf(err),
+                raw: err instanceof Error ? err.message : String(err),
+              });
             } finally {
               // 経過表示は実行中だけのもの（回答には toolSteps として残る）
               clearAgentProgress(chatId);
@@ -6534,7 +6058,11 @@ function NoteEditorInner({
       } catch (err) {
         // プロンプト組み立て（エディタ・ストレージ依存の前処理）で失敗した場合。
         // run は未開始なので従来どおりその場でエラー表示する
-        aiAssistant.setError(localizeAiError(err));
+        // localizeAiError は副作用があるので 1 回だけ呼ぶ
+        aiAssistant.setError(localizeAiError(err), {
+          code: aiErrorCodeOf(err),
+          raw: err instanceof Error ? err.message : String(err),
+        });
         opts?.onAnswer?.(null);
       }
     },
@@ -6619,6 +6147,27 @@ function NoteEditorInner({
     return result;
   }, [linkStore, noteIndex]);
 
+  // 空のチャットの「引用を AI に問う」ボタン。⌘K から移した動詞と同じ動き:
+  // 既存チャットは履歴へ退避し、新しいチャットとして、引用した知見・洞察を文脈に載せて送る
+  const handleChatVerb = useCallback(
+    (prompt: string) => {
+      // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
+      if (!ensureAgentConfigured()) return;
+      aiAssistant.parkChat();
+      setRightTab("chat");
+      const citedNotes = collectCitedNotes();
+      // parkChat() と同一 tick で呼ぶため、freshChat で退避済みチャットの履歴を引きずらない
+      void handleAiChatSubmit(
+        prompt,
+        citedNotes.length > 0 ? citedNotes : undefined,
+        DEFAULT_GROUNDING_SCOPE,
+        undefined,
+        { freshChat: true },
+      );
+    },
+    [aiAssistant, collectCitedNotes, handleAiChatSubmit],
+  );
+
   // Composer（Cmd+K）からの送信を受けるハンドラを ref に登録する。
   // ── 実装メモ ──
   // handleAiChatSubmit は aiAssistant ストアの state 変化のたびに再生成されるため、
@@ -6695,36 +6244,9 @@ function NoteEditorInner({
   useEffect(() => {
     if (!composerSubmitRef) return;
     composerSubmitRef.current = async (submission) => {
-      const { mode, prompt, verb, scope } = submission;
+      // 素の Ask は NoteApp 側（handleComposerSubmit）がノートに紐づかないチャットへ流すので、ここには来ない
+      const { mode, prompt } = submission;
       const h = composerHandlersRef.current;
-
-      // verb（動詞メニュー）付きの送信だけがここに来る。素の Ask（verb なし）は
-      // NoteApp 側（handleComposerSubmit）が常にグローバルに処理する
-      // （ノートに紐づかないチャットへ流す）ため、ここには来ない。
-      if (mode === "ask" && verb) {
-        // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
-        if (!ensureAgentConfigured()) return;
-        // Cmd+K の動詞メニューは「新しい問いを立てる」ショートカットとして扱う。
-        // 既存チャットがあれば履歴 (chats) に退避してから新セッションを開始する。
-        h.parkChat();
-        h.setRightTab("chat");
-        // このノートが @ で引用している参照先（reference リンク先 = 知見・洞察・文書ノート）
-        // の中身を AI 文脈に載せる。動詞のプロンプトは「このノートで引用した知見・洞察」を
-        // 前提にしているため、必ず収集する。文書ノートは handleAiChatSubmit 側の
-        // attachedNotes 経路で 1ホップ派生知識＋全文に展開される。
-        const citedNotes = h.collectCitedNotes();
-        // freshChat: parkChat() と同一 tick で呼ぶため handleAiChatSubmit のクロージャは
-        // park 前の stale な state を見ている。新しいチャットとして開始することを明示し、
-        // 退避済みチャットの id・履歴・セッションを引きずらないようにする
-        await h.handleAiChatSubmit(
-          prompt,
-          citedNotes.length > 0 ? citedNotes : undefined,
-          scope,
-          undefined,
-          { freshChat: true },
-        );
-        return;
-      }
 
       if (mode === "insert-media") {
         h.setPickerMediaType("image");
@@ -6966,6 +6488,8 @@ function NoteEditorInner({
         sources,
         getGenerationLanguage(),
         getChatSynthesisModelName() || undefined,
+        undefined,
+        getExplicitSkills?.("knowledge"),
       );
       const answerTitle = rewritten?.title || deriveSuggestionTitle(question);
       const doc = buildSourceBackedWikiDocument(
@@ -6979,7 +6503,7 @@ function NoteEditorInner({
       );
       return onCreateAnswerNote(doc);
     },
-    [onCreateAnswerNote, noteIndex, aiAssistant.messages],
+    [onCreateAnswerNote, noteIndex, aiAssistant.messages, getExplicitSkills],
   );
 
   // R2 / Loop M2: AI 回答を knowledge ノート（知見=claim / 洞察=atom）として手動取り込みする。
@@ -7030,6 +6554,8 @@ function NoteEditorInner({
         existingWikis,
         getGenerationLanguage(),
         knowledgeSchema,
+        true,
+        getExplicitSkills?.("knowledge"),
       );
       const claimOutputs = ingestRes.wikis.filter((w) => w.kind === "claim");
       if (claimOutputs.length === 0) return [];
@@ -7105,7 +6631,7 @@ function NoteEditorInner({
 
       return [...claimCandidates, ...atomCandidates];
     },
-    [collectCitedNotes, fileId, getKnowledgeSchemaPrompt, initialDoc?.title, noteIndex],
+    [collectCitedNotes, fileId, getKnowledgeSchemaPrompt, getExplicitSkills, initialDoc?.title, noteIndex],
   );
 
   // 選択された候補を保存する。候補ごとに 1 ノート（onCreateKnowledgeNote が
@@ -7443,6 +6969,14 @@ function NoteEditorInner({
       ),
     );
   }, []);
+  useEffect(() => {
+    if (!mainEditor) return;
+    setPythonSaveFirstCallback(mainEditor, async () => {
+      if (hasUnsaved()) saveNow();
+      await pendingSaves();
+    });
+    return () => setPythonSaveFirstCallback(mainEditor, null);
+  }, [mainEditor, hasUnsaved, saveNow, pendingSaves]);
   useEffect(() => {
     if (!mainEditor || readOnlyPage) return;
     setPythonAskAiCallback(mainEditor, handleAskAiForPython);
@@ -7936,7 +7470,7 @@ function NoteEditorInner({
         chatRunHandlersRef.current.aiAssistant.applyChatRunError(
           run.chatId,
           run.errorMessage ?? "",
-          { keepLoading: hasOtherRunningRun(run) },
+          { keepLoading: hasOtherRunningRun(run), info: run.errorInfo },
         );
       },
       applyAborted: (run) => {
@@ -7992,6 +7526,7 @@ function NoteEditorInner({
         forkedFrom: run.forkedFrom,
         running: false,
         error: run.errorMessage ?? "",
+        errorInfo: run.errorInfo,
       });
       chatRunManager.consume(run.runId);
     } else {
@@ -8388,6 +7923,8 @@ function NoteEditorInner({
   // 声の記録の振り分けダイアログ
   const [voiceRoutingOpen, setVoiceRoutingOpen] = useState(false);
   const [paperNotesOpen, setPaperNotesOpen] = useState(false);
+  // ノートの中の画像から「テキストにする」で開いたときの、その画像（写真を選ぶ画面を飛ばす）
+  const [paperNotesImage, setPaperNotesImage] = useState<ImageTranscribeSource | null>(null);
   const docxExportingRef = useRef(false);
   const handleExportDocx = useCallback(async () => {
     const editor = editorRef.current;
@@ -8929,6 +8466,113 @@ function NoteEditorInner({
   const isSkillDoc = initialDoc?.source === "skill";
   const showEmptyNoteGuide = !hasBeenEdited && !isWikiDoc && !isSkillDoc;
 
+  // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
+  // （AI が要る・普通のノートだけ・読むだけのページでは出さない）
+  // 触る端末では、書くための道具（手書き・紙の写真・「/」の一覧）を右下にまとめる。
+  // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンに届かなくなるため。
+  // 上のバーの同じボタンは、そのぶん出さない（同じ入口を 2 か所に置かない）
+  const canWriteNote = !isWikiDoc && !isSkillDoc && !readOnlyPage;
+  const canVoiceWrite = canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed });
+  const noteTools = useMemo<NoteTool[]>(() => {
+    if (!canWriteNote) return [];
+    // メモ（見ているノート・行に付く。⌘⇧M と同じ窓）。行き先がノートではないので、区切って左端に置く
+    const tools: NoteTool[] = [memoNoteTool(t)];
+    if (inkUpload) {
+      tools.push({
+        id: "ink",
+        icon: <PenLine size={20} />,
+        label: t("ink.buttonHint"),
+        onClick: () => {
+          const editor = editorRef.current;
+          if (editor) openInkSpace(editor, "auto");
+        },
+      });
+    }
+    // 写真（iPad では「写真を撮る」も同じ選択肢に出る）。素材に保存して、書いている場所に画像として入れる
+    if (uploadAsset) {
+      tools.push({
+        id: "photo",
+        icon: <Camera size={20} />,
+        label: t("noteTools.photo"),
+        onClick: () => {
+          void pickImage().then(async (file) => {
+            const editor = editorRef.current;
+            if (!file || !editor) return;
+            try {
+              const saved = await uploadAsset(file);
+              const id = insertPhotoBlock(editor, { url: saved.url, name: file.name });
+              if (id) {
+                requestAnimationFrame(() =>
+                  document.querySelector(`[data-id=${JSON.stringify(id)}]`)?.scrollIntoView({ block: "center" }),
+                );
+              }
+            } catch (e) {
+              console.error("写真を入れられませんでした:", e);
+              showAiTitleToast({ kind: "error", message: t("noteTools.photoFailed") });
+            }
+          });
+        },
+      });
+    }
+    if (aiAvailable && agentConfigured) {
+      tools.push({
+        id: "paper",
+        icon: <ScanText size={20} />,
+        label: t("paperNotes.buttonHint"),
+        onClick: () => {
+          void ensureFileId().then((id) => {
+            if (id) {
+              setPaperNotesImage(null);
+              setPaperNotesOpen(true);
+            }
+          });
+        },
+      });
+    }
+    // 声で書く。上のバーのマイクを押したのと同じ切り替え（始める前の保存・録音中の扱いはボタン側が持つ）
+    if (canVoiceWrite) {
+      tools.push({
+        id: "voice",
+        icon: <VoiceWritingToolIcon />,
+        label: t("voiceWriting.start"),
+        onClick: requestVoiceWritingToggle,
+      });
+    }
+    tools.push({
+      id: "more",
+      icon: <MoreHorizontal size={20} />,
+      label: t("noteTools.more"),
+      // 「/」で出るのと同じ一覧を開く（新しい一覧は作らない）。入る場所はカーソルの行のまま、
+      // 一覧は押した場所の近く（右下のまとまりのすぐ上）に出す
+      onClick: () => {
+        const menu = editorRef.current?.getExtension(SuggestionMenu);
+        if (menu) openMenuNearDock(() => menu.openSuggestionMenu("/"), () => menu.shown());
+      },
+    });
+    return tools;
+  }, [canWriteNote, canVoiceWrite, inkUpload, uploadAsset, aiAvailable, agentConfigured, ensureFileId, t]);
+  const toolsInDock = isTouchDevice() && noteTools.length > 0;
+  // 触る端末: 1 回目のタップが「乗っただけ」になり、キーボードが出ない・ボタンが反応しないのを防ぐ
+  const touchDevice = isTouchDevice();
+  useEffect(() => {
+    if (!touchDevice) return;
+    return installTouchHoverGuard();
+  }, [touchDevice]);
+
+  const canTranscribeImages = aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage;
+  useEffect(() => {
+    if (!mainEditor || !canTranscribeImages) return;
+    setImageTranscribeOpener(mainEditor, (source) => {
+      // 保存前の新しいノートでは先に保存し、id が付いてから開く（入れた段落の出どころを残すため）
+      void ensureFileId().then((id) => {
+        if (!id) return;
+        setPaperNotesImage(source);
+        setPaperNotesOpen(true);
+      });
+    });
+    return () => setImageTranscribeOpener(mainEditor, null);
+  }, [mainEditor, canTranscribeImages, ensureFileId]);
+
   // AI アシスタント起動 → Chat タブを開く
   const chatReqRef = useRef(aiAssistant.chatRequestSeq);
   useEffect(() => {
@@ -9326,7 +8970,7 @@ function NoteEditorInner({
         {!isWikiDoc && aiAvailable && agentConfigured && isStandardTierEnabled() && (
           <KnowledgeStatusChip
             wikiEntries={wikiEntriesForCurrentNote}
-            onAdd={onIngestToWiki}
+            // 追加前の「ナレッジに追加」はヘッダーに出さない（入口はメニューの中）。onAdd を渡さなければ追加済みのときだけ出る
             onOpen={(wikiNoteId) => onNavigateNote(wikiNoteId)}
             disabled={!fileId || saving}
           />
@@ -9391,20 +9035,32 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* 手書きの欄をノートの中に開く（AI は要らない。普通のノートだけ）。カーソルの場所、無ければ末尾 */}
+        {!isWikiDoc && !isSkillDoc && !readOnlyPage && inkUpload && !toolsInDock && (
+          <InkButton
+            onClick={() => {
+              const editor = editorRef.current;
+              if (editor) openInkSpace(editor, "auto");
+            }}
+          />
+        )}
         {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
-        {aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && (
+        {aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && !toolsInDock && (
           <PaperNotesButton
             // ステップの無いノートでも開ける（入れる場所は本文の行で決める）。
             // 保存前の新しいノートでは先に保存し、id が付いてから開く（写真は素材としてノートに結ぶ）
             onClick={() => {
               void ensureFileId().then((id) => {
-                if (id) setPaperNotesOpen(true);
+                if (id) {
+                  setPaperNotesImage(null);
+                  setPaperNotesOpen(true);
+                }
               });
             }}
           />
         )}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
-        {canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed }) && (
+        {canVoiceWrite && (
           <VoiceWritingButton
             noteId={fileId}
             // 保存前の新しいノートでも出す。始めるときに保存し、id が付いてから書き始める
@@ -9413,8 +9069,11 @@ function NoteEditorInner({
             onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
+            // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
+            hideMic={toolsInDock}
           />
         )}
+        {copyNoteLink && <CopyLinkButton onCopy={copyNoteLink} t={t} />}
         <NoteHeaderMenu
           onSave={saveNow}
           onTakeSnapshot={
@@ -9451,6 +9110,8 @@ function NoteEditorInner({
               : undefined
           }
           onIngestToWiki={onIngestToWiki}
+          // ヘッダーの KnowledgeStatusChip と同じ条件。追加済みでチップが出ているときは、メニューに「ナレッジ化済み」を重ねない
+          knowledgeChipShown={!isWikiDoc && !!aiAvailable && !!agentConfigured && isStandardTierEnabled()}
           ingestDisabled={!fileId || saving}
           onDeriveWholeNote={onDeriveWholeNote && !isWikiDoc ? onDeriveWholeNote : undefined}
           deriveDisabled={!fileId || saving || derivingDisabled}
@@ -9508,18 +9169,6 @@ function NoteEditorInner({
           }
           isShared={isShared}
           shareBusy={shareBusy}
-          onCopyLink={
-            fileId
-              ? () => {
-                  // このノート（Knowledge なら #knowledge/<種別>/<id>）を開ける URL をコピー。
-                  // 外部に貼ればそのページを開け、Graphium の別ノートに貼ると @リンクになる。
-                  const url = isWikiDoc
-                    ? buildKnowledgeLink(initialDoc?.wikiMeta?.kind ?? "concept", fileId)
-                    : buildNoteLink(fileId);
-                  void navigator.clipboard?.writeText(url);
-                }
-              : undefined
-          }
           fullWidth={fullWidth}
           onToggleFullWidth={
             // read-only（アーカイブ/ゴミ箱）では保存できないため項目ごと隠す
@@ -9540,7 +9189,7 @@ function NoteEditorInner({
       {/* 新しい版のアプリが保存したページ。読むだけで開く（案 A）。ナレッジ・スキルでも出す */}
       {newerVersion && (
         <NewerVersionBanner
-          updateAction={isTauri() ? "desktop" : "web"}
+          updateAction={newerVersionUpdateAction()}
           onUpdate={() => void handleNewerUpdate()}
           checking={checkingNewerUpdate}
         />
@@ -9550,7 +9199,7 @@ function NoteEditorInner({
         <NewerVersionBanner
           variant="unknownBlocks"
           unknownTypes={unknownBlockTypes}
-          updateAction={isTauri() ? "desktop" : "web"}
+          updateAction={newerVersionUpdateAction()}
           onUpdate={() => void handleNewerUpdate()}
           checking={checkingNewerUpdate}
           onEditAnyway={() => void handleEditAnyway()}
@@ -9995,14 +9644,23 @@ function NoteEditorInner({
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
           />
         )}
+        {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。読むだけのページでは開かない */}
+        <InkHost editor={mainEditor} upload={readOnlyPage ? undefined : inkUpload} />
+        {/* 触る端末では、書くための道具を右下にまとめる（キーボードが出ても押せる場所） */}
+        {toolsInDock && <NoteToolsDock tools={noteTools} />}
         {paperNotesOpen && (
           <PaperNotesDialog
             open
-            onClose={() => setPaperNotesOpen(false)}
+            onClose={() => {
+              setPaperNotesOpen(false);
+              setPaperNotesImage(null);
+            }}
+            fromImage={paperNotesImage}
             noteId={fileId}
             getEditor={() => editorRef.current}
             onNotify={(message) => showAiTitleToast({ kind: "error", message })}
             uploadAsset={uploadAsset}
+            getSkills={() => getExplicitSkills?.("handwriting") ?? []}
             // 工程の図の矢印の横の書き込みは、線のメモとして提案する。アーカイブ・ゴミ箱は読むだけ
             getFlowGraph={() => provDocToFlowGraph(provDoc)}
             onCreateEdgeMemo={readOnlyPage || !fileId ? undefined : onCreateEdgeMemo}
@@ -10195,6 +9853,7 @@ function NoteEditorInner({
               onNavigateNote(noteId);
             }}
             captureIndex={captureIndexProp}
+            onEditMemo={onEditMemo}
             onCreateMemo={onCreateAssetMemo && !readOnlyPage ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
             onOpenMemo={onOpenMemoSource}
             onSaveSelectionAsMemo={peekSelectionMemo}
@@ -10229,6 +9888,7 @@ function NoteEditorInner({
               onNavigateNote(noteId);
             }}
             captureIndex={captureIndexProp}
+            onEditMemo={onEditMemo}
             onCreateMemo={onCreateAssetMemo && !readOnlyPage ? (entry, text) => onCreateAssetMemo(text, { fileId: entry.fileId, type: entry.type }) : undefined}
             onOpenMemo={onOpenMemoSource}
             onSaveSelectionAsMemo={peekSelectionMemo}
@@ -10388,6 +10048,8 @@ function NoteEditorInner({
                     htmlDraft={htmlDraft}
                     pendingDraft={chatDraft}
                     onPendingDraftConsumed={clearChatDraft}
+                    citationCount={readOnlyPage ? 0 : collectCitedNotes().length}
+                    onVerb={handleChatVerb}
                     pendingAttachment={chatAttachment}
                     onPendingAttachmentConsumed={clearChatAttachment}
                     onReplaceBlocks={handleReplaceBlocksAligned}
@@ -10454,6 +10116,7 @@ function NoteEditorInner({
                     captureIndex={captureIndexProp ?? null}
                     onCreateMemo={onCreateNoteMemo}
                     onDeleteMemo={onDeleteNoteMemo}
+                    onEditMemo={onEditMemo}
                     // メモ選択 → 該当ブロックを履歴差分と同じ機構でハイライト
                     onHighlightBlock={(blockId) =>
                       setHighlightBlockIds(blockId ? [blockId] : [])
@@ -10990,6 +10653,8 @@ export function NoteApp() {
   useEffect(() => {
     try { localStorage.setItem("graphium-sidebar-collapsed", desktopSidebarCollapsed ? "1" : "0"); } catch {}
   }, [desktopSidebarCollapsed]);
+  // デスクトップ用: 左サイドバーの幅（右端のハンドルでドラッグ・ダブルクリックで 256px に戻す）
+  const leftSidebarResize = useLeftSidebarWidth();
   const [showMemos, setShowMemos] = useState(false);
   // メモの一覧を「残したつながり」だけで開いているか（左ナビの「つながり」・ホームのカードから）
   const [memoConnectionsView, setMemoConnectionsView] = useState(false);
@@ -11131,10 +10796,6 @@ export function NoteApp() {
   // 開いた時点でメインエディタが出ていたか（＝ノート・素材行を横のサイドピークで開けるか）。
   // 一覧・テンプレート編集などメインエディタが無い画面では命令口が null のまま
   const [composerCanOpenInPeek, setComposerCanOpenInPeek] = useState(false);
-  // 発見カード — Composer が開かれたときに直近 7 日の wikiLog を取得して計算
-  const [recentWikiLogEntries, setRecentWikiLogEntries] = useState<WikiLogEntry[]>([]);
-  // Composer を開いたときの引用（knowledge link）数。J1.5 の verb メニュー出し分けに使う。
-  const [composerCitationCount, setComposerCitationCount] = useState(0);
   const composerSubmitRef = useRef<
     ((submission: ComposerSubmission) => void | Promise<void>) | null
   >(null);
@@ -11321,7 +10982,8 @@ export function NoteApp() {
       // 見本モード（AI の接続なし）では、裏で走る埋め込みの失敗を知らせない。見本を眺めるだけの人に
       // 設定へ誘導する赤いトーストを出さないため（埋め込みが無くても語彙検索と閲覧はできる）
       if (isDemoMode()) return;
-      const message = (e as CustomEvent<{ message?: string }>).detail?.message;
+      // コードが無い生の文は画面に出さない（発火元が console.error に残している）
+      const detail = (e as CustomEvent<{ message?: string; code?: string }>).detail;
       const id = "embedding-failure";
       setIngestToast((prev) => ({
         items: [
@@ -11330,9 +10992,9 @@ export function NoteApp() {
             id,
             status: "error" as const,
             noteTitle: tStatic("aiError.embeddingFailedTitle"),
-            result: message
-              ? `${message} — ${tStatic("aiError.embeddingFailedHint")}`
-              : tStatic("aiError.embeddingFailedHint"),
+            // 失敗の知らせであって取り込みの結果ではない。「完了: 0 件生成, 1 件エラー」に数えない
+            excludeFromCount: true,
+            result: embeddingFailureText(detail),
           },
         ],
       }));
@@ -11391,7 +11053,15 @@ export function NoteApp() {
   // 応答待ち・エラーは「どの会話の分か」を id で持つ。表示側は
   // 開いている会話 id と一致するときだけ反映する（他会話の待ち状態を出さないため）。
   const [standaloneChatLoadingId, setStandaloneChatLoadingId] = useState<string | null>(null);
-  const [standaloneChatError, setStandaloneChatError] = useState<{ id: string; message: string } | null>(null);
+  // message: 利用者に見せる文言 / code: 既知の AI エラーコード / raw: サーバーの生のメッセージ /
+  // query: 失敗した問い（同じ言葉の記録を探すのに使う）
+  const [standaloneChatError, setStandaloneChatError] = useState<{
+    id: string;
+    message: string;
+    code?: string;
+    raw: string;
+    query: string;
+  } | null>(null);
   // 送信中の中断用。ノート内チャットの chatRunManager は run 完了時にノート文書へ
   // 書き戻す前提（noteId/chatId で ScopeChat を特定）で、保存先が別チャネルの
   // standalone chat には素直に載らないため、この会話専用の AbortController で代替する。
@@ -11733,36 +11403,57 @@ export function NoteApp() {
     },
     [setIngestToast],
   );
-  /** メモを保存して成否を返す。失敗のピルはここで出す */
-  const saveMemo = useCallback(
+  /** メモを保存して、作ったメモを返す（失敗は null）。失敗のピルはここで出す */
+  const saveMemoEntry = useCallback(
     async (
       text: string,
       sourceAsset?: MemoSourceAsset,
       sourceNote?: MemoSourceNote,
       folder?: string,
       opts?: { toastOnSuccess?: boolean; sourceEdge?: MemoSourceEdge; reactions?: readonly ReactionValue[]; generatedBy?: MemoGeneratedBy },
-    ): Promise<boolean> => {
+    ): Promise<CaptureEntry | null> => {
       const entry = await capture.handleCreateCaptureEntry(text, sourceAsset, sourceNote, folder, opts?.sourceEdge, opts?.generatedBy);
       if (!entry) {
         pushMemoToast("failed");
-        return false;
+        return null;
       }
       if (opts?.toastOnSuccess) pushMemoToast("saved");
       // 書く画面で選んだリアクションは、保存が成功してメモの id が決まった後に付ける
       if (opts?.reactions?.length) void setReactionsOnCreate(entry.id, opts.reactions);
-      return true;
+      return entry;
     },
     [capture.handleCreateCaptureEntry, pushMemoToast],
   );
+  /** saveMemoEntry の成否だけを返す版 */
+  const saveMemo = useCallback(
+    async (...args: Parameters<typeof saveMemoEntry>): Promise<boolean> => (await saveMemoEntry(...args)) !== null,
+    [saveMemoEntry],
+  );
+  /** 右パネル・サイドピークでの書き直し。失敗したら reject し、書き直しの欄が文を残して知らせる */
+  const editMemoInPanel = useCallback(
+    async (memoId: string, text: string) => {
+      if (!(await capture.handleEditCapture(memoId, text))) throw new Error("memo edit failed");
+    },
+    [capture.handleEditCapture],
+  );
+  /** ギャラリー・モバイルの詳細での書き直し。欄は先に閉じるので、失敗は右下のピルで知らせる */
+  const editMemoInGallery = useCallback(
+    async (memoId: string, text: string) => {
+      if (!(await capture.handleEditCapture(memoId, text))) pushMemoToast("failed");
+    },
+    [capture.handleEditCapture, pushMemoToast],
+  );
   /**
    * 素材についてのメモ（sourceAsset のみ）を書く小窓・書く欄用。保存に失敗したら reject して、
-   * 書く欄（MemoComposer）が書いた文を残せるようにする
+   * 書く欄（MemoComposer）が書いた文を残せるようにする。作ったメモを返す（@ で選んだ相手とつなげるため）
    */
   const createAssetMemo = useCallback(
     async (asset: MemoSourceAsset, text: string, sourceNote?: MemoSourceNote) => {
-      if (!(await saveMemo(text, asset, sourceNote))) throw new Error("memo save failed");
+      const entry = await saveMemoEntry(text, asset, sourceNote);
+      if (!entry) throw new Error("memo save failed");
+      return entry;
     },
-    [saveMemo],
+    [saveMemoEntry],
   );
   /**
    * 素材のビューアで選んだ文をメモにする（本文＝選んだ文＋「— 出典」、sourceAsset に素材とページ）。
@@ -11858,6 +11549,52 @@ export function NoteApp() {
     setShowQuickMemoDialog(true);
   };
   const openQuickMemo = useCallback(() => openQuickMemoRef.current(), []);
+  // ノートの書く道具（触る端末の右下）のメモから開く
+  useEffect(() => onNewMemoRequest(() => openQuickMemoRef.current()), []);
+
+  // ── どの画面からでもメモ・素材に入れる入口（右下の丸。features/note-tools/CaptureDock） ──
+  const [captureRecorderOpen, setCaptureRecorderOpen] = useState(false);
+  const [captureUrlOpen, setCaptureUrlOpen] = useState(false);
+  // 触る端末: ノート以外の画面でも、1 回目のタップが「乗っただけ」にならないようにする
+  useEffect(() => {
+    if (!isTouchDevice()) return;
+    return installTouchHoverGuard();
+  }, []);
+  /** 選んだ・録ったファイルを素材に入れる。進み具合と結果は右下のピルで知らせる */
+  const captureFilesToMedia = useCallback(
+    async (files: File[]) => {
+      for (const file of files) {
+        const id = `capture-dock:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+        const setItem = (status: "saving" | "success" | "error", result: string) =>
+          setIngestToast((prev) => {
+            const items = (prev?.items ?? []).filter((i) => i.id !== id);
+            return { items: [...items, { id, status, noteTitle: file.name, result, excludeFromCount: true }] };
+          });
+        setItem("saving", tStatic("captureDock.saving"));
+        let ok = true;
+        try {
+          await fm.handleUploadMedia(file);
+          setItem("success", tStatic("captureDock.saved"));
+        } catch (e) {
+          ok = false;
+          console.error("素材に入れられませんでした:", e);
+          setItem("error", tStatic("captureDock.failed"));
+        }
+        window.setTimeout(() => {
+          setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+        }, ok ? 2500 : 5000);
+      }
+    },
+    [fm.handleUploadMedia, setIngestToast],
+  );
+  const capturePhoto = useCallback(() => {
+    void pickPhotosAndVideos().then((files) => {
+      if (files.length > 0) void captureFilesToMedia(files);
+    });
+  }, [captureFilesToMedia]);
+  const openCaptureRecorder = useCallback(() => setCaptureRecorderOpen(true), []);
+  const openCaptureUrl = useCallback(() => setCaptureUrlOpen(true), []);
+  const canCaptureRecord = useMemo(() => isAudioRecordingSupported(), []);
 
   // 添付ノートのチップ表示用。永続化される attachedNoteIds は id のみなので、
   // 表示に要るタイトル/isWiki は noteIndex から都度引く（別ファイルに二重管理しない）。
@@ -11870,11 +11607,19 @@ export function NoteApp() {
     });
   }, [activeStandaloneChat?.attachedNoteIds, fm.noteIndex]);
 
-  // チャットに効かせるスキル（「ナレッジ化時に自動適用する」が ON のもの）のプロンプト。
+  // 新しく渡す処理（トピック・要約・手順など）に効かせるスキル。用途を明示したものだけ
+  // （昔のスキルや同梱の文体スキルが、黙って新しい処理に効き始めないため）。題と本文で返す。
+  const pickExplicitSkills = useCallback(
+    (purpose: SkillPurpose) =>
+      pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), purpose, { explicitOnly: true }),
+    [fm.skillMetas, fm.getCachedDoc],
+  );
+
+  // チャットに効かせるスキル（「使う場面」にチャットを含むもの。昔のスキルは自動適用が ON のもの）のプロンプト。
   // ノート内チャット（NoteEditorInner の skillPrompts）とノートに紐づかないチャットの
   // 両方がここから取る。片方だけに渡すと、同じ質問でもチャットの場所で答え方が変わる。
   const getChatSkillPrompts = useCallback((): string | undefined => {
-    const skills = pickActiveSkills(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage());
+    const skills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "chat");
     if (skills.length === 0) return undefined;
     return buildSkillPromptSection(skills);
   }, [fm.skillMetas, fm.getCachedDoc]);
@@ -11906,7 +11651,14 @@ export function NoteApp() {
       const effectiveFolder = normalizeFolderScope(folder ?? chat.folder);
       const isStillActive = () => standaloneChatActiveIdRef.current === chatId;
       if (!isAgentConfigured()) {
-        setStandaloneChatError({ id: chatId, message: tStatic("settings.aiNotConfigured") });
+        const notConfigured = tStatic("settings.aiNotConfigured");
+        setStandaloneChatError({
+          id: chatId,
+          message: notConfigured,
+          code: "NO_MODEL_REGISTERED",
+          raw: notConfigured,
+          query: text,
+        });
         return;
       }
       setStandaloneChatError(null);
@@ -12170,7 +11922,16 @@ export function NoteApp() {
         } else {
           // エラーは会話 id を添えて持つ。表示側で開いている会話と一致する
           // ときだけ出すので、いま別の会話を見ていても後で戻れば表示される。
-          setStandaloneChatError({ id: chatId, message: localizeAiError(err) });
+          // 生のエラーの文は画面に出さず、ログにだけ残す
+          console.error("[standalone-chat] send failed:", err);
+          // localizeAiError は副作用（認証切れの通知など）があるので 1 回だけ呼ぶ
+          setStandaloneChatError({
+            id: chatId,
+            message: localizeAiError(err),
+            code: aiErrorCodeOf(err),
+            raw: err instanceof Error ? err.message : String(err),
+            query: text,
+          });
         }
       } finally {
         // 待ち状態も会話 id 単位。この送信が今も自分の会話の「待ち」印であれば外す
@@ -12285,6 +12046,8 @@ export function NoteApp() {
         sources,
         getGenerationLanguage(),
         getChatSynthesisModelName() || undefined,
+        undefined,
+        pickExplicitSkills("knowledge"),
       );
       const answerTitle = rewritten?.title || deriveSuggestionTitle(question);
       const doc = buildSourceBackedWikiDocument(
@@ -12488,6 +12251,27 @@ export function NoteApp() {
     setAssetViewResetSeq((n) => n + 1);
   }, [fm]);
 
+  // 同じ言葉で「記録」の画面を開く（⌘K の Composer から呼ぶ）。
+  // router は後ろで宣言されるため依存に入れない（handleComposerAsk と同じ事情）
+  const openRecordsForQuery = useCallback(
+    (query: string) => {
+      setComposerPrompt("");
+      composer.closeComposer();
+      closeAllViews();
+      setRecordsQuery(query);
+      setShowRecords(true);
+      setSidebarOpen(false);
+      router.navigate({ view: "records" });
+    },
+    [composer, closeAllViews],
+  );
+
+  // チャットの失敗の案内に出す「同じ言葉で見つかった記録」。開いている会話の失敗が出ているときだけ計算する
+  const chatFailureHits = useMemo(() => {
+    if (!standaloneChatError || standaloneChatError.id !== activeStandaloneChatId) return undefined;
+    return findChatFailureHits(standaloneChatError.query, fm.noteIndex?.notes ?? [], hiddenKinds);
+  }, [standaloneChatError, activeStandaloneChatId, fm.noteIndex, hiddenKinds]);
+
   // Composer(Cmd+K) の Ask は常にグローバル: ノートを開いていても、そのノートのチャット
   // （右パネル。「このノートについて聞く・本文へ挿入する」担当）ではなく、ノートに紐づかない
   // チャットの新しい会話を始める。開いていたノートがあれば、その 1 件だけを引用として
@@ -12595,7 +12379,7 @@ export function NoteApp() {
       // verb（動詞メニュー）が付いていない素の Ask だけがグローバル（ノートに紐づかない
       // チャット）へ流れる。verb 付きは「このノートで引用した知見・洞察」前提の文面な
       // ので、従来どおり composerSubmitRef 経由でノート内チャットへ流す（下へ続く）。
-      if (submission.mode === "ask" && !submission.verb) {
+      if (submission.mode === "ask") {
         // composerSubmitRef（ノート内チャット向け）には委ねない。ノートが開いていない
         // 画面から開いても Ask は成立する。
         await handleComposerAsk(submission.prompt, submission.scope);
@@ -13039,29 +12823,6 @@ export function NoteApp() {
   // 学習させたショートカットが裏切る体験になる。サイドバーの「+ ノート」ボタンが常設の入口。
   // ノートはじっくり書くもの、メモは即記録、というメンタルモデルの非対称さも UI で素直に表現する。
 
-  // Composer が開いた瞬間だけ wikiLog の直近イベントを取得してカード計算に使う
-  // (常時 subscribe しない理由: ログは IndexedDB なので軽量、開いた時だけで十分)
-  useEffect(() => {
-    if (!composer.open) return;
-    // 開いた瞬間の引用数を読む（モーダル表示中はノート編集不可なので静的でよい）
-    setComposerCitationCount(composerCitationRef.current?.() ?? 0);
-    let cancelled = false;
-    wikiLog.getRecent(50).then((entries) => {
-      if (!cancelled) setRecentWikiLogEntries(entries);
-    }).catch(() => { /* IndexedDB 未対応環境などは静かに失敗 */ });
-    return () => { cancelled = true; };
-  }, [composer.open]);
-
-  // 発見カードは noteIndex / 現ノート / wikiLog から純関数で導出
-  const composerDiscoveryCards = useMemo(
-    () => buildDiscoveryCards({
-      noteIndex: fm.noteIndex ?? null,
-      activeFileId: fm.activeFileId,
-      wikiLogEntries: recentWikiLogEntries,
-    }).filter((card) => standardUiEnabled || !(card.action.kind === "custom" && card.action.key === "ingest-current-note")),
-    [fm.noteIndex, fm.activeFileId, recentWikiLogEntries, standardUiEnabled],
-  );
-
   // ─── URL ハッシュルーター ───
   // URL 由来でピークを当てている最中フラグ。立てずにいると、applyRoute が入れた
   // ピークをエディタが「ユーザーが開いた」として跳ね返し、navigate が二重に走る。
@@ -13271,12 +13032,15 @@ export function NoteApp() {
     );
   const viewerDeleteMemoRef = useRef(capture.handleDeleteCapture);
   viewerDeleteMemoRef.current = capture.handleDeleteCapture;
+  const viewerEditMemoRef = useRef(capture.handleEditCapture);
+  viewerEditMemoRef.current = capture.handleEditCapture;
   useEffect(
     () =>
       installViewerMainBridge({
         onSaved: (id, doc) => handleViewerSavedRef.current(id, doc),
         getNoteGraph: (id) => viewerGraphRef.current(id),
         createMemo: (req) => viewerCreateMemoRef.current(req),
+        editMemo: (memoId, text) => viewerEditMemoRef.current(memoId, text),
         deleteMemo: (memoId) => viewerDeleteMemoRef.current(memoId),
       }),
     [],
@@ -13770,7 +13534,10 @@ export function NoteApp() {
           const notes = fm.noteIndex?.notes ?? [];
           const vocabulary = collectLabelVocabulary(notes);
           const inventory = collectLabelInventory(notes);
-          const res = await planFromAnswer(question, cleanSuggestionText(answer), getGenerationLanguage(), vocabulary);
+          // 手順の抽出用スキル（用途を明示したものだけ）。題は来歴に残す
+          const procedureSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "procedure", { explicitOnly: true });
+          const res = await planFromAnswer(question, cleanSuggestionText(answer), getGenerationLanguage(), vocabulary, procedureSkills);
+          const skillTitles = procedureSkills.map((s) => s.title);
           setItem({ detail: "Aligning names...", noteTitle: res.plan.title });
           const { blocks } = await alignExtractedBlocks(res.blocks, inventory);
           const references = resolveAnswerReferences(
@@ -13796,6 +13563,7 @@ export function NoteApp() {
             folders: generatedNoteFolders("procedure"),
             words,
             model: res.model,
+            skills: skillTitles,
           });
           const planId = await fm.handleCreateNoteFromDocument(planDoc);
           // 2. 行ごとの工程ノート（計画ノートの表から派生）
@@ -13807,6 +13575,7 @@ export function NoteApp() {
               blocks: buildRunBlocks(blocks, res.plan, run, words),
               sourceFetchedAt: new Date().toISOString(),
               model: res.model,
+              skills: skillTitles,
             });
             runDoc.derivedFromNoteId = planId;
             runDoc.derivedFromBlockId = tableBlockId;
@@ -14921,6 +14690,32 @@ export function NoteApp() {
     }
   }, [capture.captureIndex, closeAllViews, router]);
 
+  // メモの @（過去のメモやノートとつなげる）の探し先と開き方。書く欄は各所にあるので、ここで 1 回だけ差し込む
+  const openConnectedNote = useCallback((noteId: string) => {
+    const entry = fm.noteIndex?.notes.find((n) => n.noteId === noteId);
+    const target = entry?.source === "ai" ? `wiki:${noteId}` : noteId;
+    setListMaterialPeekEntry(null);
+    if (fm.activeAssetType) openAssetPeek(target);
+    else if (openSidePeekRef.current) openSidePeekRef.current(target);
+    else openListPeek(target);
+  }, [fm.noteIndex, fm.activeAssetType, openAssetPeek, openListPeek]);
+  const assetNameOf = useMemo(() => {
+    const names = new Map((fm.mediaIndex?.media ?? []).map((m) => [m.fileId, m.name] as const));
+    return (fileId: string) => names.get(fileId);
+  }, [fm.mediaIndex]);
+  usePublishMemoConnectSources(
+    useMemo(
+      () => ({
+        captureIndex: capture.captureIndex,
+        noteIndex: fm.noteIndex ?? null,
+        assetNameOf,
+        openMemo: handleOpenMemoSource,
+        openNote: openConnectedNote,
+      }),
+      [capture.captureIndex, fm.noteIndex, assetNameOf, handleOpenMemoSource, openConnectedNote],
+    ),
+  );
+
   // Cmd+K のメモ欄からメモを選んだとき。memo: ソースを開くのと同じピークに出す
   // （エディタ表示中はノートの横、それ以外は一覧側の素材ピーク）。
   const handleComposerMemoSelect = useCallback(
@@ -15288,6 +15083,7 @@ export function NoteApp() {
           noteIndex: buildNoteIndex(fm.noteIndex),
           locale: getGenerationLanguage(),
           knowledgeSchema,
+          skills: pickExplicitSkills("knowledge"),
           resolveSource: async (sourceId) => {
             const resolved = await resolveSourceText(sourceId, resolveDeps);
             if (!resolved.ok) return undefined;
@@ -15970,6 +15766,7 @@ export function NoteApp() {
           reroutedToExisting: 0, createdTopics: [], touchedTopicIds: [],
         };
       });
+      void run.then(() => ingestPending.finish(source.id, "topics"));
       topicRuns.push(run);
     };
 
@@ -15978,6 +15775,8 @@ export function NoteApp() {
       if (signal.aborted) break;
       const job = ingestQueueRef.current[0];
       const jobId = job.noteId;
+      let topicsQueued = false;
+      ingestPending.start(jobId);
 
       setIngestToast((prev) => ({
         items: (prev?.items ?? []).map((i) =>
@@ -16005,11 +15804,12 @@ export function NoteApp() {
         // ここだけランキング + 上限キャップを先に済ませてから付与する）。
         const existingWikis = withTopicOneLiners(rankedWikis, fm.getCachedDoc);
 
-        // Ingest 自動適用の Skill を取得（生成言語 = ja に絞る）
-        const ingestSkills = pickActiveSkills(
+        // ナレッジに効かせる Skill を取得（生成言語に絞る。昔のスキルは自動適用が ON のもの）
+        const ingestSkills = pickSkillsFor(
           fm.skillMetas,
           (id) => fm.getCachedDoc(`skill:${id}`),
           getGenerationLanguage(),
+          "knowledge",
         );
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
 
@@ -16031,6 +15831,8 @@ export function NoteApp() {
             text: sourceText,
             generatedByModel: result.model ?? undefined,
           });
+          // 積めてから印を立てる（積めなかったのに控えを残すと、次の起動で勝手に回る）
+          topicsQueued = true;
         }
 
         // トピックは知見（wiki）が 0 件でも資料から反映されうるので、知見 0 件だけでは
@@ -16043,6 +15845,7 @@ export function NoteApp() {
               i.id === jobId ? { ...i, status: "error" as const, detail: undefined, result: tStatic("ingest.insufficientContent") } : i
             ),
           }));
+          ingestPending.drop(jobId);
           ingestQueueRef.current.shift();
           continue;
         }
@@ -16069,7 +15872,7 @@ export function NoteApp() {
                 // （ko の画面から ja のページに書き足すとき、ja の Skill を当てて ko の Skill は外す）
                 const mergedDoc = await rewriteAndMerge(
                   existingDoc, wiki, job.noteId, result.model, getGenerationLanguage(), nIdx,
-                  (language) => pickActiveSkills(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), language),
+                  (language) => pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), language, "knowledge"),
                   knowledgeSchema,
                   { id: job.noteId, title: job.noteTitle },
                 );
@@ -16117,6 +15920,8 @@ export function NoteApp() {
         // 2 パス目: 兄弟・既存知見への title → id 解決を判断フレームに書き戻す
         await applyFrameTitleResolution(fm, savedFramePairs, existingWikis.map((w) => ({ id: w.id, title: w.title })));
         pushRationalePrompt(savedFramePairs.map((p) => p.id), job.noteId);
+        if (topicsQueued) ingestPending.finish(jobId, "claims");
+        else ingestPending.drop(jobId);
 
         setIngestToast((prev) => ({
           items: (prev?.items ?? []).map((i) =>
@@ -16134,6 +15939,9 @@ export function NoteApp() {
       } catch (err) {
         // ユーザーの「停止」による中断は失敗ではない。aborted として畳む。
         const aborted = isAbortError(err) || signal.aborted;
+        // 失敗と停止は利用者に見せて終わる（続きは回さない）。積んだトピックの段はこのまま進む
+        if (topicsQueued) ingestPending.finish(jobId, "claims");
+        else ingestPending.drop(jobId);
         setIngestToast((prev) => ({
           items: (prev?.items ?? []).map((i) =>
             i.id === jobId
@@ -16154,6 +15962,7 @@ export function NoteApp() {
     // （待たないと「走っている」表示のまま残る）。
     if (signal.aborted) {
       const remaining = ingestQueueRef.current.map((j) => j.noteId);
+      remaining.forEach((id) => ingestPending.drop(id));
       ingestQueueRef.current = [];
       setIngestToast((prev) => ({
         items: (prev?.items ?? []).map((i) =>
@@ -16400,6 +16209,7 @@ export function NoteApp() {
     if (ingestQueueRef.current.some((j) => j.noteId === noteId)) return;
     const newItem: IngestToastItem = { id: noteId, status: "queued", noteTitle };
     ingestQueueRef.current.push({ noteId, noteTitle, doc });
+    ingestPending.add(noteId, noteTitle);
     setIngestToast((prev) => ({ items: [...(prev?.items ?? []), newItem] }));
     processIngestQueue();
   }, [processIngestQueue]);
@@ -16529,6 +16339,7 @@ export function NoteApp() {
       noteTitle: entry.name || (entry.type === "url" ? entry.url : entry.fileId),
     };
     setIngestToast((prev) => ({ items: [...(prev?.items ?? []), newItem] }));
+    ingestPending.add(sourceNoteId, newItem.noteTitle);
     const updateItem = (patch: Partial<IngestToastItem>) => {
       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === toastId ? { ...i, ...patch } : i) }));
     };
@@ -16537,6 +16348,7 @@ export function NoteApp() {
     // 知見の抽出と保存。前の素材のこの段が終わってから始める
     const claimStage = mediaIngestQueueRef.current.then(async () => {
       if (signal.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      ingestPending.start(sourceNoteId);
       const claimsOn = isClaimsEnabled();
       const readingStep = tStatic(claimsOn ? "ingest.stepExtractingClaims" : "ingest.stepReadingText");
       // 実行時点の既存ナレッジ一覧（同じバッチの前の素材が作った知見も含む）
@@ -16545,7 +16357,7 @@ export function NoteApp() {
       const extractAndIngest = async () => {
         if (entry.type === "url") {
           showStep(readingStep);
-          return ingestFromUrl(entry.url, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal);
+          return ingestFromUrl(entry.url, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
         }
         showStep(tStatic("ingest.stepLoadingFile"));
         const provider = getActiveProvider();
@@ -16553,7 +16365,7 @@ export function NoteApp() {
           const body = await provider.loadMediaText?.(entry.fileId);
           if (body === undefined) throw new Error(tStatic("ingest.conversationNoText"));
           showStep(readingStep);
-          return ingestFromConversation(body, entry.name, sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal);
+          return ingestFromConversation(body, entry.name, sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
         }
         // Word はプロバイダの URL から実体の fileId を引き直す（従来どおり）
         const fileId = entry.type === "document" ? provider.extractFileId(entry.url) ?? entry.fileId : entry.fileId;
@@ -16561,8 +16373,8 @@ export function NoteApp() {
         const blob = await (await fetch(blobUrl, { signal })).blob();
         showStep(readingStep);
         return entry.type === "pdf"
-          ? ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal)
-          : ingestFromDocx(blob, entry.name || "document.docx", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal);
+          ? ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"))
+          : ingestFromDocx(blob, entry.name || "document.docx", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
       };
       const result = await extractAndIngest();
       if (result.wikis.length > 0) {
@@ -16588,7 +16400,7 @@ export function NoteApp() {
             const existingDoc = fm.getCachedDoc(`wiki:${targetId}`) ?? await fm.loadDoc(`wiki:${targetId}`);
             // 統合先は同じ種類のページに限る（既存一覧にはトピックも並ぶので、知見をトピックへ書き足さない）
             if (existingDoc?.wikiMeta?.kind === wiki.kind) {
-              const mergedDoc = await rewriteAndMerge(existingDoc, wiki, sourceNoteId, result.model, getGenerationLanguage(), noteIndexForLinks, undefined, knowledgeSchema, citableSource);
+              const mergedDoc = await rewriteAndMerge(existingDoc, wiki, sourceNoteId, result.model, getGenerationLanguage(), noteIndexForLinks, (language) => pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), language, "knowledge", { explicitOnly: true }), knowledgeSchema, citableSource);
               await fm.handleSaveWikiFile(targetId, mergedDoc, {
                 activityType: "wiki_merge",
                 agentLabel: result.model ?? undefined,
@@ -16630,6 +16442,7 @@ export function NoteApp() {
           knowledgeSchema,
           undefined,
           signal,
+          pickExplicitSkills("knowledge"),
         );
         if ("error" in summary) {
           if (!(isAbortError(summary.error) || signal.aborted)) {
@@ -16673,6 +16486,7 @@ export function NoteApp() {
     (async () => {
       try {
         const result = await claimStage;
+        ingestPending.finish(sourceNoteId, "claims");
         // 知見（wiki）が 0 件でも、資料がトピック段に積める（sourceText がある）なら
         // 続行する — トピックは資料から作られるので知見の有無だけでは失敗にしない。
         // 本文も説明文も取れない資料は知見の ON/OFF に関係なくここで「内容不足」になる
@@ -16731,6 +16545,7 @@ export function NoteApp() {
           : { status: "error", detail: undefined, result: localizeAiError(err) });
       } finally {
         ingestAbortRef.current.delete(abortController);
+        ingestPending.drop(sourceNoteId);
       }
     })();
   }, [fm, currentExistingWikiRefs, runSourceTopicStageForNoteApp, formatSourceTopicStageDetail, pushSourceCheckPrompt, pushRationalePrompt, pushTopicStageFailure, settleSourceWithoutTopics]);
@@ -16785,14 +16600,15 @@ export function NoteApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [listSourceTopicBackfillEntries, sourceTopicCheckpointIo, buildTopicSourceResolvers, runSourceTopicStageForNoteApp]);
 
-  // 1 本の素材にトピックの段だけを回す（まとめてナレッジ化で、知見は取り込み済み・トピックが無い素材）
-  const ingestMediaTopicsOnly = useCallback((entry: MediaIndexEntry, sourceId: string) => {
+  // 1 本の資料にトピックの段だけを回す（知見は取り込み済み・トピックが無い素材。前回の続きではノートも）
+  const ingestTopicsOnly = useCallback((sourceId: string, title: string) => {
+    ingestPending.add(sourceId, title, ["claims"]);
     const abortController = new AbortController();
     ingestAbortRef.current.add(abortController);
     const signal = abortController.signal;
     const toastId = `media-topics:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`;
     setIngestToast((prev) => ({
-      items: [...(prev?.items ?? []), { id: toastId, status: "queued", noteTitle: entry.name || (entry.type === "url" ? entry.url : entry.fileId) }],
+      items: [...(prev?.items ?? []), { id: toastId, status: "queued", noteTitle: title }],
     }));
     const updateItem = (patch: Partial<IngestToastItem>) => {
       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === toastId ? { ...i, ...patch } : i) }));
@@ -16804,7 +16620,10 @@ export function NoteApp() {
         let readable = true;
         const topicResult = await runSourceTopicStageForNoteApp([], {
           signal,
-          onStart: () => showStep(tStatic("ingest.stepTopics")),
+          onStart: () => {
+            ingestPending.start(sourceId);
+            showStep(tStatic("ingest.stepTopics"));
+          },
           // 本文は順番が来てから読む（長い待ち行列の間に、全部の本文を抱えない）
           loadSources: async () => {
             const source = await buildTopicSourceResolvers().resolveSource(sourceId);
@@ -16842,6 +16661,7 @@ export function NoteApp() {
           : { status: "error", detail: undefined, result: localizeAiError(err) });
       } finally {
         ingestAbortRef.current.delete(abortController);
+        ingestPending.drop(sourceId);
       }
     })();
   }, [runSourceTopicStageForNoteApp, buildTopicSourceResolvers, settleSourceWithoutTopics, formatSourceTopicStageDetail, pushSourceCheckPrompt, pushTopicStageFailure]);
@@ -16882,9 +16702,82 @@ export function NoteApp() {
     pushSkippedUnchangedNotice(unchanged.length - needTopics.size);
     for (const entry of toIngest) ingestMediaEntry(entry);
     for (const { entry, sourceId } of unchanged) {
-      if (needTopics.has(sourceId)) ingestMediaTopicsOnly(entry, sourceId);
+      if (needTopics.has(sourceId)) ingestTopicsOnly(sourceId, entry.name || (entry.type === "url" ? entry.url : entry.fileId));
     }
-  }, [fm, ingestMediaEntry, ingestMediaTopicsOnly, listSourceTopicBackfillEntries, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
+  }, [fm, ingestMediaEntry, ingestTopicsOnly, listSourceTopicBackfillEntries, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
+
+  // 前の起動で終わらなかったナレッジ化の続きを回す（iPad だけ。iOS は裏のアプリを終了させることがある）。
+  // 一覧と AI の設定が読めてから 1 回だけ。AI が未設定なら控えを残したまま何もしない
+  const resumePendingIngestRef = useRef<() => void>(() => {});
+  resumePendingIngestRef.current = () => {
+    const { resume, givenUp } = leftoverIngest;
+    const notice = (key: "ingest.resumed" | "ingest.resumeGivenUp", items: { title: string }[], status: "success" | "error") => {
+      if (items.length === 0) return;
+      setIngestToast((prev) => ({
+        items: [...(prev?.items ?? []), {
+          id: `ingest-resume:${crypto.randomUUID()}`,
+          status,
+          noteTitle: tStatic(key, { count: String(items.length) }),
+          ...(status === "error" ? { result: items.map((i) => i.title).join(" / ") } : {}),
+          excludeFromCount: true,
+        }],
+      }));
+    };
+    notice("ingest.resumeGivenUp", givenUp, "error");
+    void (async () => {
+      const resumed: { title: string }[] = [];
+      for (const item of resume) {
+        const { id, title, done } = item;
+        const isNote = !id.includes(":");
+        // ノートは、いつもの入口と同じものだけ回す: 一覧にあり（ゴミ箱・アーカイブは一覧に無い）、AI が書いたページではない。
+        // 止まっている間に捨てられたノートに、AI を呼ばない
+        const note = isNote ? fm.noteIndex?.notes.find((n) => n.noteId === id) : undefined;
+        if (isNote && (!note || note.source === "ai")) {
+          ingestPending.drop(id);
+          continue;
+        }
+        if (done.includes("claims")) {
+          ingestTopicsOnly(id, title);
+          resumed.push(item);
+          continue;
+        }
+        const media = fm.mediaIndex?.media.find((m) => mediaKnowledgeSourceId(m) === id);
+        if (media) {
+          ingestMediaEntry(media);
+          resumed.push(item);
+          continue;
+        }
+        const memo = id.startsWith("memo:")
+          ? capture.captureIndex?.captures.find((c) => `memo:${c.id}` === id)?.text?.trim()
+          : undefined;
+        const doc = memo ? buildMemoNoteDoc(memo, tStatic("memo.title")) : isNote ? await fm.loadDoc(id) : null;
+        if (doc) {
+          enqueueIngest(id, title, doc);
+          resumed.push(item);
+        } else if (!isNote) {
+          // 元の資料が消えていたら控えも消す
+          ingestPending.drop(id);
+        }
+        // 一覧にあるのに読めなかったノートは、控えを残す（置き場の一時的な失敗。次の起動でもう一度）
+      }
+      // 実際に回し始めた数だけ知らせる
+      notice("ingest.resumed", resumed, "success");
+    })();
+  };
+  const ingestResumedRef = useRef(false);
+  // aiAvailable は、AI の接続の確かめが済んで使えると分かったときだけ true（読めていないだけの間は始めない）
+  const ingestResumeReady = aiAvailable === true && !fm.filesLoading && !!fm.noteIndex && !!fm.mediaIndex && !!capture.captureIndex;
+  useEffect(() => {
+    if (!__GRAPHIUM_IN_PROCESS_CORE__ || !ingestResumeReady || ingestResumedRef.current) return;
+    if (leftoverIngest.resume.length === 0 && leftoverIngest.givenUp.length === 0) return;
+    const timer = setInterval(() => {
+      if (!isAgentConfigured() || !isStandardTierEnabled()) return;
+      clearInterval(timer);
+      ingestResumedRef.current = true;
+      resumePendingIngestRef.current();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [ingestResumeReady]);
 
   // 素材 fileId 配列から Knowledge 化する（投入口の「まとめてナレッジ化」用）。
   // 索引（fm.mediaIndex）から MediaIndexEntry を引けたものだけを対象にする
@@ -16995,20 +16888,6 @@ export function NoteApp() {
       (noteId) => noteTitleOf(noteId) !== undefined,
     );
   }, [conversationIntakeState, fm.noteIndex, fm.mediaIndex, noteTitleOf]);
-
-  // カード選択時のハンドラ:
-  // - "ingest-current-note" は現ノートを直接 enqueueIngest して composer を閉じる（プロンプトには流さない）
-  // - それ以外は対応するプロンプト文を textarea に流し込む（自動送信はしない）
-  const handleComposerCardSelect = useCallback((card: DiscoveryCard) => {
-    if (card.action.kind === "custom" && card.action.key === "ingest-current-note") {
-      if (fm.activeFileId && fm.activeDoc && fm.activeDoc.source !== "ai") {
-        enqueueIngest(fm.activeFileId, fm.activeDoc.title, fm.activeDoc);
-      }
-      composer.closeComposer();
-      return;
-    }
-    setComposerPrompt(promptForDiscoveryCard(card));
-  }, [enqueueIngest, fm.activeFileId, fm.activeDoc, composer]);
 
   // ノートのタイトルを Retriever に渡す（横断検索で注入するノート本文の断片の引用表示用。
   // 語彙索引の title が空のときの補完）
@@ -17558,6 +17437,95 @@ export function NoteApp() {
   // ── 外の AI から届いたチャートの案の受け取り待ち（MCP の chart_offer_submit → appdata → 利用者の反映 → ノート） ──
   // 反映はチャットのチャートの案と同じ道（edit-proposal）。ノートの索引が読み込まれてから見張る
   const chartOffers = useChartOffers({ enabled: !!fm.rawNoteIndex });
+  // ── 装置・ロボットから届いた実行の受け取り待ち（POST /api/instrument/runs → sidecar → 利用者の取り込み → シリーズのノート） ──
+  // 設計: docs/internal/instrument-write-design-2026-12.md。自動では振り分けない。来歴の書き手は装置（instrument_run_adopt）。
+  // 素材とノートの索引が読み込まれてから見張る（読み込み前に書くと、まとめ先のノートを見落として二重に作る）
+  const [instrumentNotices, setInstrumentNotices] = useState<Record<string, string>>({});
+  const instrumentRuns = useInstrumentRuns({
+    enabled: !!fm.mediaIndex && !!fm.rawNoteIndex,
+    deps: {
+      noteExists: (noteId) => !!fm.rawNoteIndex?.notes.some((n) => n.noteId === noteId && !n.deletedAt),
+      isNoteOpen: (noteId) => fm.activeFileId === noteId,
+      uploadResult: async (fileName, text) => {
+        const { fileId, entry } = await fm.handleUploadAsset(new File([text], fileName, { type: "text/csv" }));
+        return { fileId, fileName: entry.name, url: entry.url };
+      },
+      createNote: (doc, prov) =>
+        fm.handleCreateNoteFromImport(doc, {
+          sources: prov.sources,
+          activity: { type: "instrument_run_adopt", agentLabel: prov.agentLabel },
+        }),
+      loadNote: async (noteId) => {
+        const doc = await fm.loadDoc(noteId);
+        if (!doc) throw new Error(`note not found: ${noteId}`);
+        return doc;
+      },
+      saveNote: async (noteId, doc, prevPage, prov) => {
+        const recorded = await recordRevision(doc, prevPage, "instrument_run_adopt", {
+          agentLabel: prov.agentLabel,
+          sources: prov.sources,
+          force: true,
+        });
+        await fm.handleSaveImportedDoc(noteId, recorded);
+      },
+      labels: {
+        run: tStatic("instrument.note.run"),
+        status: tStatic("instrument.note.status"),
+        startedAt: tStatic("instrument.note.startedAt"),
+        endedAt: tStatic("instrument.note.endedAt"),
+        note: tStatic("instrument.note.note"),
+        intro: tStatic("instrument.note.intro"),
+        statuses: {
+          queued: tStatic("instrument.status.queued"),
+          running: tStatic("instrument.status.running"),
+          succeeded: tStatic("instrument.status.succeeded"),
+          failed: tStatic("instrument.status.failed"),
+          aborted: tStatic("instrument.status.aborted"),
+          unknown: tStatic("instrument.status.unknown"),
+        },
+        untitledRun: tStatic("instrument.untitledRun"),
+        tooManyRows: tStatic("instrument.note.tooManyRows"),
+      } satisfies SeriesLabels,
+    },
+  });
+  const handleAdoptInstrumentGroup = useCallback(
+    async (group: RunGroup) => {
+      const setNotice = (text: string | null) =>
+        setInstrumentNotices((prev) => {
+          const next = { ...prev };
+          if (text) next[group.key] = text;
+          else delete next[group.key];
+          return next;
+        });
+      try {
+        const result = await instrumentRuns.adopt(group);
+        if (result.status === "noteOpen") {
+          const title = fm.rawNoteIndex?.notes.find((n) => n.noteId === result.noteId)?.title || group.series;
+          setNotice(tStatic("instrument.noteOpen", { title }));
+          return;
+        }
+        setNotice(null);
+        setIngestToast((prev) => ({
+          items: [
+            ...(prev?.items ?? []).filter((i) => i.id !== "instrument-runs"),
+            {
+              id: "instrument-runs",
+              status: "success",
+              noteTitle: group.series,
+              result:
+                result.status === "adopted"
+                  ? tStatic("instrument.doneToast", { count: String(result.count) })
+                  : tStatic("instrument.alreadyAdopted"),
+            },
+          ],
+        }));
+      } catch (e) {
+        console.error("[instrument] 取り込みに失敗:", e);
+        setNotice(tStatic("instrument.adoptFailed", { error: e instanceof Error ? e.message : String(e) }));
+      }
+    },
+    [instrumentRuns, fm.rawNoteIndex],
+  );
   // ── 外の AI から届いた素材の受け取り待ち（MCP の offer_material → appdata → 利用者の承認 → 素材） ──
   // 設計: docs/internal/design_chatgpt_attachment_offer.md。素材とノートの索引が読み込まれてから見張る
   const materialOffers = useMaterialOffers({
@@ -17714,7 +17682,7 @@ export function NoteApp() {
       try {
         const existingWikis = buildExistingWikisForIngest(fm.noteIndex?.notes, fm.getCachedDoc);
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
-        const result = await ingestFromChat(chatMessages, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled());
+        const result = await ingestFromChat(chatMessages, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled(), pickExplicitSkills("knowledge"));
         if (result.wikis.length === 0 && isBlankText(result.sourceText)) {
           setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.insufficientContent") } : i) }));
           return;
@@ -18193,6 +18161,7 @@ export function NoteApp() {
           locale: toGenerationLanguage(doc.wikiMeta.language ?? getGenerationLanguage()),
           model: selectedModel,
           knowledgeSchema,
+          skills: pickExplicitSkills("knowledge"),
           signal,
           // 中断したときは途中までの本文を保存しない（半端なページを残さない）
           discardOnAbort: true,
@@ -18259,6 +18228,7 @@ export function NoteApp() {
             knowledgeSchema,
             selectedModel,
             signal,
+            pickExplicitSkills("knowledge"),
           );
           if (signal.aborted) {
             markAborted();
@@ -18433,7 +18403,7 @@ export function NoteApp() {
           }
         }
 
-        const regenIngestSkills = pickActiveSkills(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage());
+        const regenIngestSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "knowledge");
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
         const result = await ingestFromMultiSource(
           parts,
@@ -18689,6 +18659,7 @@ export function NoteApp() {
         noteIndex: buildNoteIndex(fm.noteIndex),
         locale: getGenerationLanguage(),
         knowledgeSchema,
+        skills: pickExplicitSkills("knowledge"),
         log: (...args: unknown[]) => console.warn(...args),
         groupScope: topicMergeScope(run, options?.retitle ? { subjectTitle: options.retitle } : undefined),
         ...(options?.retitle ? { retitleByTargetId: new Map([[keepId, options.retitle]]) } : {}),
@@ -19904,7 +19875,10 @@ export function NoteApp() {
     // 受信箱は Tauri 専用（web では FS を覗けず何も表示できない）— web では
     // onShowMobile を渡さない＝サイドバーの「モバイル」見出し自体が出ない。
     mobileCount: inboxPendingCount,
-    intakePendingCount: materialOffers.offers.length + chartOffers.offers.length,
+    intakePendingCount:
+      materialOffers.offers.length +
+      chartOffers.offers.length +
+      instrumentRuns.groups.reduce((n, g) => n + g.runs.length, 0),
     onShowMobile: isTauri()
       ? () => { closeAllViews(); setShowMobile(true); setSidebarOpen(false); router.navigate({ view: "mobile" }); }
       : undefined,
@@ -20170,6 +20144,15 @@ export function NoteApp() {
           <FileSidebar
             {...sidebarProps}
             onCollapse={() => setDesktopSidebarCollapsed(true)}
+            widthStyle={leftSidebarResize.widthStyle}
+            resizeHandle={
+              <ResizeHandle
+                edge="right"
+                handleProps={leftSidebarResize.handleProps}
+                isResizing={leftSidebarResize.isResizing}
+                label={t("sidePeek.resizeHandle")}
+              />
+            }
           />
         )
       )}
@@ -20342,6 +20325,9 @@ export function NoteApp() {
               // 既にこの書庫で使われているラベルを ingester に渡す。同じモノに
               // 毎回別名が付いてラベルが増えるのを防ぐ（頻出順に上限付きで抜粋）
               const vocabulary = collectLabelVocabulary(fm.noteIndex?.notes);
+              // 手順の抽出用スキル（用途を明示したものだけ）。題は来歴に残す
+              const procedureSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "procedure", { explicitOnly: true });
+              const skillTitles = procedureSkills.map((s) => s.title);
               // 抽出のあと保存の前に、名前を書庫の名前へ寄せる（表記ゆれ＋同じ概念）。
               // 一括抽出でも名寄せは 1 本ずつ進むので、同じ回の論文どうしの名前も揃う
               const labelInventory = collectLabelInventory(fm.noteIndex?.notes);
@@ -20357,7 +20343,7 @@ export function NoteApp() {
                 (async () => {
                   setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "generating" as const, detail: "Fetching & parsing URL..." } : i) }));
                   try {
-                    const result = await ingestUrlToProv(entry.url, getGenerationLanguage(), vocabulary);
+                    const result = await ingestUrlToProv(entry.url, getGenerationLanguage(), vocabulary, procedureSkills);
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -20370,6 +20356,7 @@ export function NoteApp() {
                       sourceFetchedAt: result.sourceFetchedAt,
                       model: result.model,
                       tokenUsage: result.tokenUsage,
+                      skills: skillTitles,
                     });
                     provDoc.noteContexts = generatedNoteFolders("procedure", entry);
                     // 素材の資料の日付（その資料がいつのものか）を、そこから作った手順ノートへ引き継ぐ
@@ -20393,7 +20380,7 @@ export function NoteApp() {
                     const provider = getActiveProvider();
                     const blobUrl = await provider.getMediaBlobUrl(entry.fileId);
                     const blob = await (await fetch(blobUrl)).blob();
-                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary);
+                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary, procedureSkills);
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -20406,6 +20393,7 @@ export function NoteApp() {
                       sourceFetchedAt: result.sourceFetchedAt,
                       model: result.model,
                       tokenUsage: result.tokenUsage,
+                      skills: skillTitles,
                     });
                     provDoc.noteContexts = generatedNoteFolders("procedure", entry);
                     // 素材の資料の日付（その資料がいつのものか）を、そこから作った手順ノートへ引き継ぐ
@@ -20431,7 +20419,7 @@ export function NoteApp() {
                     const fileId = provider.extractFileId(entry.url) ?? entry.fileId;
                     const blobUrl = await provider.getMediaBlobUrl(fileId);
                     const blob = await (await fetch(blobUrl)).blob();
-                    const result = await ingestDocxToProv(blob, entry.name || "document.docx", getGenerationLanguage(), vocabulary);
+                    const result = await ingestDocxToProv(blob, entry.name || "document.docx", getGenerationLanguage(), vocabulary, procedureSkills);
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -20444,6 +20432,7 @@ export function NoteApp() {
                       sourceFetchedAt: result.sourceFetchedAt,
                       model: result.model,
                       tokenUsage: result.tokenUsage,
+                      skills: skillTitles,
                     });
                     provDoc.noteContexts = generatedNoteFolders("procedure", entry);
                     // 素材の資料の日付（その資料がいつのものか）を、そこから作った手順ノートへ引き継ぐ
@@ -20625,6 +20614,7 @@ export function NoteApp() {
             }}
             captureIndex={capture.captureIndex}
             onDeleteMemo={capture.handleDeleteCapture}
+            onEditMemo={editMemoInPanel}
             onCreateMemoForAsset={(assetEntry, text) => {
               // Memos タブの入力欄・一覧の小窓から保存されたメモも sourceAsset を埋める
               // ことで、Quote→Memo と同じ扱いで素材↔メモを辿れるようにする。
@@ -20803,7 +20793,7 @@ export function NoteApp() {
             onArchiveMemo={capture.handleArchiveCapture}
             onEditMemoContexts={capture.handleEditCaptureContexts}
             noteFolders={noteFolderNames}
-            onEditMemo={capture.handleEditCapture}
+            onEditMemo={editMemoInGallery}
             onNavigateNote={(noteId) => {
               // knowledgedInto は直接 ingest 化後は wiki:<id> を記録する（ノートではなく
               // ナレッジが生成されるため）。旧フローで記録された生ノート ID とも共存。
@@ -21186,7 +21176,38 @@ export function NoteApp() {
                 ? standaloneChatLoadingId === activeStandaloneChatId || !activeStandaloneChat
                 : false
             }
-            error={standaloneChatError?.id === activeStandaloneChatId ? standaloneChatError.message : undefined}
+            failure={
+              standaloneChatError && standaloneChatError.id === activeStandaloneChatId ? (
+                <ChatFailureNotice
+                  kind={classifyChatFailure({ code: standaloneChatError.code, message: standaloneChatError.raw })}
+                  title={standaloneChatError.code ? standaloneChatError.message : undefined}
+                  raw={standaloneChatError.raw}
+                  hits={chatFailureHits}
+                  // チャットを離れずに中身を見る（全体グラフのノードと同じ）
+                  onOpenHit={(noteId) => {
+                    setListMaterialPeekEntry(null);
+                    openListPeek(noteId);
+                  }}
+                  // 失敗した問いは会話に保存済みの最後の発言。同じ位置から送り直すので発言は二重にならない。
+                  // 未登録（保存前に止まる）など、最後の発言が失敗した問いでないときは出さない
+                  onRetry={
+                    activeStandaloneChat &&
+                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.role === "user" &&
+                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.content ===
+                      standaloneChatError.query
+                      ? () =>
+                          handleStandaloneChatResend(
+                            standaloneChatError.query,
+                            activeStandaloneChat.messages.length - 1,
+                          )
+                      : undefined
+                  }
+                  onOpenAiSettings={() =>
+                    window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }))
+                  }
+                />
+              ) : undefined
+            }
             onSelectChat={handleOpenStandaloneChatFromNav}
             onNewChat={handleNewStandaloneChatFromNav}
             draftScopeRequest={standaloneDraftScopeRequest}
@@ -21350,7 +21371,7 @@ export function NoteApp() {
             loading={capture.captureLoading}
             onCreateCapture={capture.handleCreateCapture}
             onDeleteCapture={capture.handleDeleteCapture}
-            onEditCapture={capture.handleEditCapture}
+            onEditCapture={editMemoInGallery}
             onUploadMedia={fm.handleUploadMedia}
             onAddUrlBookmark={fm.handleAddUrlBookmark}
             onRefresh={async () => {
@@ -21364,6 +21385,7 @@ export function NoteApp() {
           {fm.activeDoc?.source === "skill" && fm.activeDoc?.skillMeta && (
             <SkillBanner
               availableForIngest={fm.activeDoc.skillMeta.availableForIngest}
+              purposes={summarizeSkillPurposes(fm.activeDoc.skillMeta)}
               systemSkillId={fm.activeDoc.skillMeta.systemSkillId}
               language={fm.activeDoc.skillMeta.language}
               onSwitchKnowledgeSchemaLanguage={async (language) => {
@@ -21484,6 +21506,7 @@ export function NoteApp() {
             editorSession={fm.editorKey}
             initialDoc={fm.activeDoc}
             getKnowledgeSchemaPrompt={fm.getKnowledgeSchemaPrompt}
+            getExplicitSkills={pickExplicitSkills}
             noteFolderLookup={noteFolderLookup}
             onEditMediaContexts={fm.editMediaContexts}
             onRenameMedia={handleRenameMediaWithBlockSync}
@@ -21803,14 +21826,15 @@ export function NoteApp() {
               // 保存に失敗したら reject する（書く欄・ダイアログが書いた文を残す。知らせは右下のピル）
               if (!fm.activeFileId) return;
               // wiki: / skill: の接頭辞は外して保存する（メモパネル・紐付けの照合は接頭辞なしの id で行う）
-              const ok = await saveMemo(text, block?.asset, {
+              const entry = await saveMemoEntry(text, block?.asset, {
                 fileId: stripDocKeyPrefix(fm.activeFileId),
                 title: fm.activeDoc?.title,
                 ...(block
                   ? { blockId: block.blockId, blockText: block.blockText }
                   : {}),
               }, folder, { toastOnSuccess: Boolean(block), generatedBy });
-              if (!ok) throw new Error("memo save failed");
+              if (!entry) throw new Error("memo save failed");
+              return entry;
             }}
             onSaveSelectionMemo={saveSelectionMemo}
             onCreateAssetMemo={(text, asset, block) => {
@@ -21839,19 +21863,22 @@ export function NoteApp() {
                 title: fm.activeDoc?.title,
                 edge,
               });
-              const ok = await saveMemo(text, undefined, sourceNote, undefined, { sourceEdge, generatedBy });
-              if (!ok) throw new Error("memo save failed");
+              const entry = await saveMemoEntry(text, undefined, sourceNote, undefined, { sourceEdge, generatedBy });
+              if (!entry) throw new Error("memo save failed");
+              return entry;
             }}
             onCreateMemoOnNote={async (text, note, generatedBy) => {
               // 工程グラフの箱（工程ノート）へのメモ。付け先はそのノート（接頭辞は外す）。保存に失敗したら reject
-              const ok = await saveMemo(text, undefined, {
+              const entry = await saveMemoEntry(text, undefined, {
                 fileId: stripDocKeyPrefix(note.fileId),
                 ...(note.title ? { title: note.title } : {}),
               }, undefined, { generatedBy });
-              if (!ok) throw new Error("memo save failed");
+              if (!entry) throw new Error("memo save failed");
+              return entry;
             }}
             memoContextRef={noteMemoContextRef}
             onDeleteNoteMemo={capture.handleDeleteCapture}
+            onEditMemo={editMemoInPanel}
             onEditorRef={(editor) => { noteEditorRef.current = editor; }}
             isWikiDoc={fm.activeDoc?.source === "ai"}
             aiAvailable={aiAvailable ?? false}
@@ -22026,6 +22053,7 @@ export function NoteApp() {
             return res;
           }}
           captureIndex={capture.captureIndex}
+          onEditMemo={editMemoInPanel}
           onCreateMemo={(entry, text) => createAssetMemo({ fileId: entry.fileId, type: entry.type }, text)}
           onOpenMemo={handleOpenMemoSource}
           onSaveSelectionAsMemo={listPeekUrlUnregistered ? undefined : (source) => { void saveSelectionMemo(source); }}
@@ -22175,9 +22203,18 @@ export function NoteApp() {
         dragActive={intakeDragActive}
         onClose={handleIntakeClose}
         onFilesSelected={(files, _source, extra) => void intake.run(files, extra)}
+        onConfirm={(kinds) => void intake.confirm(kinds)}
+        onCancelConfirm={intake.cancelConfirm}
         offers={
-          materialOffers.offers.length > 0 || chartOffers.offers.length > 0 ? (
+          materialOffers.offers.length > 0 || chartOffers.offers.length > 0 || instrumentRuns.groups.length > 0 ? (
             <>
+              <InstrumentRunSection
+                groups={instrumentRuns.groups}
+                busy={instrumentRuns.busy}
+                onAdopt={(group) => void handleAdoptInstrumentGroup(group)}
+                onDismiss={(group) => void instrumentRuns.dismiss(group)}
+                notices={instrumentNotices}
+              />
               {materialOffers.offers.length > 0 && (
                 <MaterialOfferSection
                   offers={materialOffers.offers}
@@ -22273,8 +22310,6 @@ export function NoteApp() {
         onPromptChange={setComposerPrompt}
         onSubmit={handleComposerSubmit}
         onClose={composer.closeComposer}
-        discoveryCards={composerDiscoveryCards}
-        onDiscoveryCardSelect={handleComposerCardSelect}
         noteIndex={fm.noteIndex ?? null}
         onNoteSelect={handleComposerNoteSelect}
         mediaIndex={fm.mediaIndex ?? null}
@@ -22287,24 +22322,18 @@ export function NoteApp() {
         canInsertCitation={composerCanInsertCitation}
         onNoteOpenInPeek={composerCanOpenInPeek ? handleComposerNoteOpenInPeek : undefined}
         canOpenNoteInPeek={canOpenComposerNoteInPeek}
-        citationCount={composerCitationCount}
         canAskAi={composerCanAskAi}
-        onSeeInRecords={(query) => {
-          setComposerPrompt("");
-          composer.closeComposer();
-          closeAllViews();
-          setRecordsQuery(query);
-          setShowRecords(true);
-          setSidebarOpen(false);
-          router.navigate({ view: "records" });
-        }}
+        onSeeInRecords={openRecordsForQuery}
       />
       {showNewSkillDialog && (
         <SkillDialog
           mode="create"
           onClose={() => setShowNewSkillDialog(false)}
-          onSubmit={async ({ title, description, availableForIngest, language }) => {
-            const doc = buildSkillDocument(title, description, "", availableForIngest, language ? { language } : undefined);
+          onSubmit={async ({ title, description, availableForIngest, purposes, language }) => {
+            const doc = buildSkillDocument(title, description, "", availableForIngest, {
+              ...(language ? { language } : {}),
+              ...(purposes ? { purposes } : {}),
+            });
             const newId = await fm.handleCreateSkillFile(doc);
             setShowNewSkillDialog(false);
             setShowSkillList(false);
@@ -22324,6 +22353,7 @@ export function NoteApp() {
               title: meta.title,
               description: meta.description,
               availableForIngest: meta.availableForIngest,
+              purposes: meta.purposes,
               language: meta.language,
             }}
             onClose={() => setEditingSkillId(null)}
@@ -22347,6 +22377,43 @@ export function NoteApp() {
             void handleSharedCreateNoteFromTemplate(entry.id).catch(() => {});
           }}
           onClose={() => setNewNoteTemplatePickerOpen(false)}
+        />
+      )}
+      {/* どの画面からでもメモ・素材に入れる入口。スマホの取り込み画面（下の帯に同じ入口がある）では出さない */}
+      <CaptureDock
+        hidden={!authenticated || (!isDesktop && !fm.activeFileId)}
+        onMemo={openQuickMemo}
+        onPhoto={capturePhoto}
+        onRecord={canCaptureRecord ? openCaptureRecorder : undefined}
+        onUrl={openCaptureUrl}
+      />
+      {captureRecorderOpen && (
+        <AudioRecorderSheet
+          onCapture={(file) => {
+            setCaptureRecorderOpen(false);
+            void captureFilesToMedia([file]);
+          }}
+          onClose={() => setCaptureRecorderOpen(false)}
+        />
+      )}
+      {captureUrlOpen && (
+        <UrlBookmarkModal
+          onRegister={(entry) => {
+            fm.handleAddUrlBookmark(entry);
+            setCaptureUrlOpen(false);
+            // 窓が閉じるので、入ったことを右下のピルで知らせる
+            const id = `capture-dock-url:${Date.now()}`;
+            setIngestToast((prev) => ({
+              items: [
+                ...(prev?.items ?? []),
+                { id, status: "success" as const, noteTitle: entry.name, result: tStatic("captureDock.saved"), excludeFromCount: true },
+              ],
+            }));
+            window.setTimeout(() => {
+              setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+            }, 2500);
+          }}
+          onClose={() => setCaptureUrlOpen(false)}
         />
       )}
       {showQuickMemoDialog && (

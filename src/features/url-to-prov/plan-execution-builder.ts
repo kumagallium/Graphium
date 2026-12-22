@@ -41,6 +41,8 @@ export type PlanExecutionSourceMeta = {
   sourceFetchedAt: string;
   model?: string | null;
   tokenUsage?: { input_tokens: number; output_tokens: number; total_tokens: number };
+  /** 抽出に使ったスキルの題（来歴に残す。0 件なら欄を書かない） */
+  skills?: string[];
   /** 論文 abstract（plan ノートの先頭に置く、optional） */
   abstract?: string;
 };
@@ -80,6 +82,7 @@ export function buildPlanAndExecutionNotes(
       sourceFetchedAt: sourceMeta.sourceFetchedAt,
       model: sourceMeta.model,
       tokenUsage: sourceMeta.tokenUsage,
+      skills: sourceMeta.skills,
     }),
   );
 
@@ -189,6 +192,7 @@ function buildPlanNote(
         : `url:${sourceMeta.sourceUrl ?? ""}`,
       model: sourceMeta.model ?? undefined,
       tokenUsage: sourceMeta.tokenUsage,
+      ...(sourceMeta.skills && sourceMeta.skills.length > 0 ? { skills: sourceMeta.skills } : {}),
     },
     createdAt: now,
     modifiedAt: now,

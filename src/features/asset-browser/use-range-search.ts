@@ -15,6 +15,8 @@ export interface RangeSearchState {
   current: number;
   /** 上限で打ち切ったか（件数を "2000+" と出すため）。 */
   capped: boolean;
+  /** 開く操作のたびに増える番号（SearchBar が入力欄へフォーカスを移す合図）。 */
+  focusKey: number;
 }
 
 export interface RangeSearchControls {
@@ -56,6 +58,7 @@ export function useRangeSearch<M>({
   const [total, setTotal] = useState(0);
   const [current, setCurrent] = useState(0); // 1-based 表示
   const [capped, setCapped] = useState(false);
+  const [focusKey, setFocusKey] = useState(0);
 
   // activeIndex は ref で持つ（連打しても state 更新のタイミングに依存しない）。
   const activeIndexRef = useRef(-1);
@@ -130,6 +133,7 @@ export function useRangeSearch<M>({
   const open = useCallback(() => {
     openRef.current = true;
     setIsOpen(true);
+    setFocusKey((k) => k + 1);
     // 中に文字選択があれば検索語に流用する（ブラウザ検索の慣習）。
     let initial = query;
     const selection = window.getSelection();
@@ -179,7 +183,7 @@ export function useRangeSearch<M>({
   useEffect(() => clear, [clear]);
 
   return {
-    state: { open: isOpen, query, caseSensitive, total, current, capped },
+    state: { open: isOpen, query, caseSensitive, total, current, capped, focusKey },
     open,
     close,
     setQuery,

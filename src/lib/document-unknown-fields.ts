@@ -121,6 +121,7 @@ const KNOWN_SKILL_META_KEYS: Record<keyof SkillMeta, true> = {
   language: true,
   systemSkillVersion: true,
   defaultPromptHash: true,
+  purposes: true,
 };
 
 /**

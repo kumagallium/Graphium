@@ -11,7 +11,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ShieldCheck, X } from "lucide-react";
-import { PANEL_SANDBOX, SANDBOX_HTML_TYPE, SANDBOX_READY_TYPE, htmlGateFor, sandboxSrc } from "../mcp-apps/sandbox";
+import { PANEL_SANDBOX, SANDBOX_HTML_TYPE, SANDBOX_READY_TYPE, htmlGateFor } from "../mcp-apps/sandbox";
+import { frameReadyIsTrusted, needsFrameProof, useIsolatedFrameSrc } from "../mcp-apps/isolated-frame";
 import { FRAME_MAX_LOADS, logFrameLost, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
 import { useT } from "../../i18n";
 import {
@@ -40,6 +41,9 @@ export function HtmlPreviewFrame({
   const [state, setState] = useState<FrameState>("waiting");
   const stateRef = useRef<FrameState>("waiting");
   stateRef.current = state;
+  // 枠を作り直した回数（切符の URL は 1 回限りなので、届かなかったら新しい切符で 1 回だけやり直す）
+  const [attempt, setAttempt] = useState(0);
+  const frameSrc = useIsolatedFrameSrc(undefined, attempt);
   // 枠の load の回数と、遷移の見張り
   const loadsRef = useRef(0);
   const watchRef = useRef<FrameWatch | null>(null);
@@ -58,6 +62,11 @@ export function HtmlPreviewFrame({
       if (gate.next() === "navigated") {
         logFrameLost("html-preview", "second-ready");
         setState("navigated");
+        return;
+      }
+      // 頼んだ隔離ページではないものが応えている（別のアプリが口の番号を取った等）。HTML は渡さない
+      if (!frameReadyIsTrusted(iframeEl, data)) {
+        setState("unreachable");
         return;
       }
       // 生きている印（token）を持たない隔離ページでは遷移を見張れないので、動かさない
@@ -90,17 +99,21 @@ export function HtmlPreviewFrame({
 
   // 隔離ページに届かない環境: ready が来なければ説明にする
   useEffect(() => {
-    if (state !== "waiting") return;
+    // 切符を待っている間は数えない（枠を付けてから数える）
+    if (state !== "waiting" || frameSrc.status === "pending") return;
     const timer = setTimeout(() => {
-      if (stateRef.current === "waiting") setState("unreachable");
+      if (stateRef.current !== "waiting") return;
+      if (needsFrameProof() && attempt === 0) setAttempt(1);
+      else setState("unreachable");
     }, HTML_PREVIEW_READY_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [state, attempt, frameSrc.status]);
 
-  if (state === "unreachable" || state === "navigated") {
+  const lost = frameSrc.status === "failed" && frameSrc.lost;
+  if (state === "unreachable" || state === "navigated" || frameSrc.status === "failed") {
     return (
       <div className="mt-1 text-xs text-muted-foreground" role="note" data-test="html-preview-notice">
-        {state === "unreachable" ? t("htmlPreview.unreachable") : t("htmlPreview.navigated")}
+        {lost ? t("mcpApp.frameLost") : state === "navigated" ? t("htmlPreview.navigated") : t("htmlPreview.unreachable")}
         <button
           type="button"
           onClick={onStop}
@@ -124,10 +137,11 @@ export function HtmlPreviewFrame({
           resize: "vertical",
         }}
       >
-        <iframe
+        {frameSrc.status === "ready" && <iframe
+          key={attempt}
           ref={setIframeEl}
           title={title ?? t("htmlPreview.frameTitle")}
-          src={sandboxSrc()}
+          src={frameSrc.src}
           sandbox={PANEL_SANDBOX}
           referrerPolicy="no-referrer"
           // load は、隔離ページと document.close で 2 回。それを超えたら遷移か書き直しなので閉じる
@@ -139,7 +153,7 @@ export function HtmlPreviewFrame({
             }
           }}
           className="block h-full w-full border-0"
-        />
+        />}
       </div>
       {/* 枠の下の 1 行: 左に操作、右に「データは渡していない」の小さな印と「閉じる」 */}
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

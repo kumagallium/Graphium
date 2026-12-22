@@ -23,6 +23,7 @@ export const PANEL_READY_TIMEOUT_MS = 8000;
 
 /** 不透明な枠に戻した（または最初から使わなかった）理由。コンソールに 1 行出す */
 export type PanelFallbackReason =
+  | "frame-tickets" // 隔離ページを切符で受け取る端末（専用オリジンの画面用サーバーが無い）
   | "windows-desktop" // Windows のデスクトップ版は実オリジンの IPC 試験が済むまで不透明のまま
   | "https-parent" // 本体が https（専用オリジンは http）。混在コンテンツを避ける
   | "remote-host" // 本体が別ホスト（Docker・NAS など）。<乱数>.localhost は閲覧者の手元を指す
@@ -91,16 +92,20 @@ export function isLoopbackHostname(hostname: string): boolean {
 
 /**
  * ネットワークに出る前の判定。専用オリジンを使えない環境なら理由、使ってよいなら null。
+ *   - 隔離ページを切符で受け取る端末（iPad）: 使わない（画面用サーバーが無い。不透明な枠だけ）
  *   - デスクトップ版の Windows: 使わない（§3.5(5)。iframe_ipc_probe を実オリジンで作り直して CI で確かめるまで）
  *   - デスクトップ版のそれ以外（macOS）: 使ってよい
  *   - Web 版: 本体が http で、ホストがループバック（sidecar と同じ機械）のときだけ
  */
 export function panelOriginIneligibleReason(env: {
+  /** 隔離ページを切符で受け取る端末か */
+  tickets?: boolean;
   tauri: boolean;
   windows: boolean;
   protocol: string;
   hostname: string;
 }): PanelFallbackReason | null {
+  if (env.tickets) return "frame-tickets";
   if (env.tauri) return env.windows ? "windows-desktop" : null;
   if (env.protocol !== "http:") return "https-parent";
   if (!isLoopbackHostname(env.hostname)) return "remote-host";

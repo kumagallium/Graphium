@@ -56,6 +56,25 @@ export const Running: Story = {
   },
 };
 
+/** 進行中 + 残り時間。進捗の下に「残り」が 1 行出るかが合否 */
+export const RunningWithRemaining: Story = {
+  args: {
+    open: true,
+    state: {
+      kind: "running",
+      done: 1200,
+      total: 4800,
+      current: "IMG_2041.jpg",
+      failed: [],
+      doneBytes: 80 * 1024 ** 3,
+      totalBytes: 320 * 1024 ** 3,
+      remainingMs: (9 * 60 + 40) * 60_000,
+    },
+    onClose: noop,
+    onFilesSelected: noop,
+  },
+};
+
 /** 進行中 + 失敗あり。失敗件数の表示位置が合否 */
 export const RunningWithFailures: Story = {
   args: {

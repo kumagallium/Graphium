@@ -11,6 +11,7 @@
 //   Web         … BroadcastChannel（同じオリジンのタブ・ウィンドウに届く）
 
 import type { GraphiumDocument } from "./document-types";
+import { getInProcessBackend } from "./in-process-backend";
 import { isTauri } from "./platform";
 // グラフの中身はメインが作って別ウィンドウへ渡す（型だけ参照する。実行時の依存は作らない）
 import type { NoteGraphData } from "../features/network-graph/graph-builder";
@@ -77,12 +78,20 @@ export function buildViewerUrl(target: ViewerTarget, loc: { pathname: string; se
 }
 
 /**
+ * 別ウィンドウを出せる環境か。中核を画面の中で動かす端末（iPad）では出せない:
+ * 2 枚目は並ばずにアプリの上へかぶさり、閉じる手段も無いので、全体が操作できなくなる
+ */
+export function canOpenViewerWindow(): boolean {
+  return getInProcessBackend() === null;
+}
+
+/**
  * 別ウィンドウで開く。開けたら true（Web 版でポップアップが止められたら false）。
  * クリックの中から呼ぶこと — Web 版は最初の await より前に window.open するので、
  * 利用者の操作として扱われる。
  */
 export async function openViewerWindow(target: ViewerTarget): Promise<boolean> {
-  if (!isValidTarget(target)) return false;
+  if (!isValidTarget(target) || !canOpenViewerWindow()) return false;
   if (isTauri()) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -224,8 +233,8 @@ export type ViewerMemoCreateRequest = {
 
 // グラフとメモ（別ウィンドウの右パネル）の決まりごと:
 //   - 別ウィンドウは全ノートの本文を読まない。グラフはメインが作って返す（graph-request → graph-data）
-//   - メモの索引を書くのはメインだけ。別ウィンドウは読むだけで、作成・削除はメインに頼む
-//     （memo-create / memo-delete → memo-result）。索引が変わったら captures-changed で知らせる
+//   - メモの索引を書くのはメインだけ。別ウィンドウは読むだけで、作成・書き直し・削除はメインに頼む
+//     （memo-create / memo-edit / memo-delete → memo-result）。索引が変わったら captures-changed で知らせる
 //   - 依頼は nonce で返事と突き合わせる（返事が来なければ、別ウィンドウ側が時間切れとして扱う）
 
 /** 別ウィンドウ → メイン */
@@ -251,6 +260,8 @@ export type ViewerToMainMessage =
   | { type: "graph-request"; nonce: string; id: string }
   /** メモを作ってほしい（返事は memo-result） */
   | ({ type: "memo-create"; nonce: string } & ViewerMemoCreateRequest)
+  /** メモを書き直してほしい（返事は memo-result） */
+  | { type: "memo-edit"; nonce: string; memoId: string; text: string }
   /** メモを消してほしい（返事は memo-result） */
   | { type: "memo-delete"; nonce: string; memoId: string };
 
@@ -280,7 +291,7 @@ export type MainToViewerMessage =
   | { type: "external-doc"; id: string; doc: GraphiumDocument }
   /** graph-request の返事。作れなかったときは data が null */
   | { type: "graph-data"; nonce: string; id: string; data: NoteGraphData | null; lineageTree: LineageNode | null }
-  /** memo-create / memo-delete の返事 */
+  /** memo-create / memo-edit / memo-delete の返事 */
   | { type: "memo-result"; nonce: string; ok: boolean }
   /** メモの索引が変わった（別ウィンドウは読み直す） */
   | { type: "captures-changed" };
