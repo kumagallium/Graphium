@@ -2736,8 +2736,10 @@ Notes:
   (`extractPlainTextFromDoc`) is empty or only whitespace, without posting
   it to `POST /api/wiki/ingest` (the server's 400 for an empty
   `noteContent` stays as a guard), and `processIngestQueue` ends a note
-  that yields no Claims and no text as "Not enough content"
-  (`ingest.insufficientContent`). "Empty" is decided by `isBlankText`
+  that yields no Claims and no text as "No body text found"
+  (`ingest.noReadableText`; text that was read but yielded no Claims and
+  no Topics ends as "Found nothing to keep in the text",
+  `ingest.insufficientContent`). "Empty" is decided by `isBlankText`
   (`src/lib/blank-text.ts`), shared by every entry point (note, URL, PDF,
   Word, chat) and the server route: text made only of whitespace and/or
   invisible formatting characters (zero-width space and similar) counts
@@ -2940,6 +2942,41 @@ Notes:
   for the window reader to work through; only the *single-call* ingest
   paths that never route through windows (`capForSingleCall`, see
   §10) still cap what they send to the model in one call.
+- **Scanned PDFs are read with on-device OCR at ingest.** A PDF scanned
+  from paper (older papers especially) has no text layer, so pdf.js
+  returns almost nothing. When `extractPdfText` is called with `ocr`
+  (only Add to Knowledge — `ingestFromPdf` — and Extract steps —
+  `ingestPdfToProv` — do), `planPdfOcrPages`
+  (`src/features/wiki/pdf-ocr-plan.ts`) picks the pages with fewer than
+  30 non-space characters, but only when they are at least half of the
+  document (a paper with a few figure-only pages is left alone), capped at
+  30 pages. Each picked page is rendered to a canvas (2×, long edge ≤ 2,400
+  px) and read by the same `recognizeImage` as image OCR (PP-OCR on
+  desktop, Tesseract otherwise); a page that fails is skipped, not fatal.
+  Both engines order a whole page top to bottom, which interleaves the
+  lines of a two-column paper, so `planPageRegions`
+  (`src/features/wiki/pdf-ocr-layout.ts`) first looks at the pixels for a
+  vertical white gutter (at least 2% of the page width, searched in the
+  middle 35–65%, avoided by at least 40% of the inked rows) and cuts the
+  page into full-width bands and left/right column bands, read in that
+  order. The first page that yields text also picks the Tesseract language
+  (`pickPdfOcrLangs`): when it has at least 200 Latin letters and fewer
+  than 5% of its letters are Japanese, the
+  rest is read with `eng` only (and that page is re-read), because
+  `jpn+eng` turns italics and formulas in English papers into stray kana and
+  kanji. PP-OCR takes no language, so it is not re-read.
+  Add to Knowledge then stores the recognized text on the material
+  (`MediaIndexEntry.ocrText`, `persistOcrTextPatch`), and the readers that
+  re-extract a PDF later without OCR fall back to it when the text layer
+  is under the 50-character floor: `resolveSourceText` (source check,
+  Topic rebuilds, MCP `get_source_text`; `findMediaOcrText`, origin
+  `stored`, no `pageStarts`), the search index (`desiredAssetSources`
+  indexes `ocrText` inline instead of re-reading the PDF) and multi-source
+  regenerate. pdf.js open failures are reworded by `pdfOpenErrorMessage`
+  (`PasswordException` → password-protected, `InvalidPDFException` /
+  `FormatError` → damaged), and `/api/wiki/fetch-url` failures by
+  `urlFetchErrorMessage` (by status: 401/403/451, 404/410, other, none)
+  instead of showing the English messages raw.
 - **Cross-references between pages are derived, not written (added
   2026-10-20).** Topic bodies cite sources only (`[[source:<id>]]`); there is
   no syntax for one Topic to link another, so the LLM-Wiki "missing
@@ -3312,7 +3349,7 @@ Notes:
     error in the toast even when the notes themselves were ingested,
     because such a refusal usually repeats until its cause (often the
     model setting) is fixed.
-  - **Instead of "Not enough content"** when a Claims-off URL, PDF, Word
+  - **Instead of "Found nothing to keep in the text"** when a Claims-off URL, PDF, Word
     or chat ingest wrote nothing because the Topic stage was refused
     (with Claims off these ingests call AI only in the Topic stage).
   - **In place** for a refused Regenerate, the Topic merge toast, and

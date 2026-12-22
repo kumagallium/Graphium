@@ -19,6 +19,7 @@ import { extractDocxText } from "../lib/docx-text";
 import { isLegacyOfficeMime, LEGACY_OFFICE_MAX_BYTES } from "../lib/legacy-office";
 import { extractLegacyOfficeText, LegacyOfficeError, type LegacyOfficeFailure } from "../lib/legacy-office/extract";
 import { parseConversationFileId } from "../lib/conversation/types";
+import { sanitizeOcrText } from "../lib/ocr-text";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -143,6 +144,8 @@ function buildDeps(root: string): ResolveSourceTextDeps {
       return path ? new Uint8Array(readFileSync(path)) : undefined;
     },
     findMediaName: (fileId) => readMediaIndex(root).get(fileId)?.name,
+    // スキャン PDF をアプリの取り込みで OCR して残した文字（素材の索引の ocrText）
+    findMediaOcrText: (fileId) => sanitizeOcrText(readMediaIndex(root).get(fileId)?.ocrText),
     extractPdfText: async (blob) => extractPdfTextNode(new Uint8Array(await blob.arrayBuffer())),
     extractDocxText: async (blob) => {
       // mammoth は Node では { buffer } を受ける（{ arrayBuffer } は失敗する）。bundle の

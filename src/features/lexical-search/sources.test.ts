@@ -254,3 +254,15 @@ describe("desiredSharedSources", () => {
     });
   });
 });
+
+describe("desiredAssetSources - スキャン PDF の OCR 文字", () => {
+  it("ocrText のある PDF は、その文字を索引に載せる（文字の層が無く抽出しても空のため）", () => {
+    const { desired, plans } = desiredAssetSources([
+      media({ fileId: "scan", type: "pdf", name: "old.pdf", ocrText: "熱電変換の古い論文" }),
+      media({ fileId: "born", type: "pdf", name: "new.pdf" }),
+    ]);
+    expect(plans.get("scan")).toEqual({ mode: "inline", text: "熱電変換の古い論文" });
+    expect(plans.get("born")).toEqual({ mode: "pdf" });
+    expect(desired.find((d) => d.sourceId === "scan")?.fingerprint).toMatch(/^pdf-ocr:/);
+  });
+});

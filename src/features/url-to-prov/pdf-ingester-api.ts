@@ -52,10 +52,11 @@ export async function ingestPdfToProv(
   // 利用者のスキル（用途 procedure）。0 件なら body に入れない
   skills?: AppliedSkill[],
 ): Promise<IngestPdfResult> {
-  const extracted = await extractPdfText(blob);
+  // 文字の層が無いスキャン PDF（古い論文に多い）は、ページを端末内 OCR で読む
+  const extracted = await extractPdfText(blob, undefined, { ocr: {} });
 
   if (!extracted.text || extracted.text.length < 50) {
-    throw new Error(t("ingest.pdfNoText"));
+    throw new Error(t("ingest.pdfNoTextAfterOcr"));
   }
 
   // wiki ingester と同じ方針でタイトルを決定:

@@ -31,6 +31,7 @@ import { parseExternalSource } from "../network-graph/external-source";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { getGenerationLanguage } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { sanitizeOcrText } from "../../lib/ocr-text";
 
 export type SourceCheckTargetKind = "claim" | "topic" | "both";
 /** unchecked-or-stale はおまかせで照合する用（画面の選択肢には出さない） */
@@ -105,6 +106,7 @@ export function buildResolveDeps(deps: UseSourceCheckDeps): ResolveSourceTextDep
       }
     },
     findMediaName: (fileId) => deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.name,
+    findMediaOcrText: (fileId) => sanitizeOcrText(deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.ocrText),
     // loadStoredUrlText: URL から「その URL を原文として保存しているノート」を引く既存の
     // 索引が無い（sourceTextFileId はノート個別のフィールドで、mediaIndex には mirror されて
     // いない）。実装せず undefined のままにして再取得（fetchUrlText）にフォールバックする
