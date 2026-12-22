@@ -99,6 +99,44 @@ export const Weighing: StoryObj = {
 };
 
 // 列のような長い結果。先頭 2 個・…・末尾 1 個と個数で見せ、はみ出しても横に送れる
+// 式の色分け: 表・列の名前（文字列）と数値＝入れ替える場所に色。関数名は紫、決める変数は太字
+const COLORED_SOURCE = [
+  "# 小麦粉を基準に、ほかの材料の重さを出す",
+  "flour = 250 g",
+  'ratio = col("表 1", "比率")',
+  "weight = flour * ratio / 100  # 比率は ％",
+  "total = sum(weight)",
+  'salt = cell("表 1", "塩", "比率") * 1e-2',
+].join("\n");
+
+export const SyntaxColors: StoryObj = {
+  name: "式の色分け（表を読む式）",
+  render: () => (
+    <EditorProviders>
+      <div style={{ maxWidth: 800, border: "1px solid #e5e7eb", borderRadius: 12 }}>
+        <SandboxEditor
+          blocks={[calcBlock]}
+          initialContent={[
+            {
+              type: "table",
+              content: {
+                type: "tableContent",
+                rows: [
+                  { cells: ["材料", "比率"] },
+                  { cells: ["小麦粉", "100"] },
+                  { cells: ["水", "70"] },
+                  { cells: ["塩", "2"] },
+                ],
+              },
+            },
+            { type: "calc", props: { source: COLORED_SOURCE, results: "" } },
+          ]}
+        />
+      </div>
+    </EditorProviders>
+  ),
+};
+
 const LONG_RESULTS_SOURCE = [
   "# 温度の列（℃）と、そこから出す値",
   "T = 50:50:800",

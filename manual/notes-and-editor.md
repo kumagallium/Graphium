@@ -261,6 +261,7 @@ What the block understands:
 - **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
+- **Colors.** In the formula area, table and column names such as `"Reagents"` are blue, numbers are brown, and function names are purple. The name a line defines is bold, and comments are faint. This makes the places to change easy to find when you reuse a calculation with other data. Units are not colored.
 - **Click an answer to copy it.** The line says **Click to copy**, then **Copied**.
 - **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the width of the box ends in **…**. Clicking always copies every value with every digit
 - **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. A line showing its answer is tinted
