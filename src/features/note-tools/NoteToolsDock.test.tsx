@@ -76,6 +76,16 @@ describe("キーボードの上の書式バーとの重なり", () => {
     expect(css).toMatch(/\.bn-mobile-formatting-toolbar \{\s*pointer-events: none;/);
     expect(css).toMatch(/\.bn-mobile-formatting-toolbar > \* \{\s*pointer-events: auto;/);
   });
+
+  it("書式バーの続きは、送りの線ではなく端の薄れで伝える（使えないブラウザでは線のまま）", () => {
+    const css = readFileSync("src/app.css", "utf8");
+    const block = css.match(/@supports \(animation-timeline: scroll\(\)\) \{[\s\S]*?\n\}\n/)?.[0] ?? "";
+    expect(block).toMatch(/\.bn-mobile-formatting-toolbar \.bn-toolbar \{\s*scrollbar-width: none;/);
+    expect(block).toContain("mask-image: linear-gradient(");
+    expect(block).toContain("animation-timeline: scroll(self inline), scroll(self inline);");
+    // 線を消すのは、端の薄れが使えるときだけ
+    expect(css.replace(block, "")).not.toMatch(/\.bn-mobile-formatting-toolbar[^{]*\{[^}]*scrollbar-width/);
+  });
 });
 
 describe("道具のすぐ上に出す一覧", () => {

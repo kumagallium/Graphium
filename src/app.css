@@ -572,6 +572,58 @@ body:has(> .bn-root .bn-formatting-toolbar):not(:has(> .bn-root .bn-mobile-forma
   pointer-events: auto;
 }
 
+/* キーボードの上の書式バーは、幅に入り切らないとき 1 列のまま横に送れる。続きがあることは、
+   バーの下に出る送りの線（スクロールバー）ではなく、続きがある側の端を薄くして伝える。
+   右に続きがあれば右端が薄れ、送ると左端も薄れ、端まで行くと消える。入り切るとき（全幅の iPad）は
+   送りの位置が無く、どちらの端も薄れない。
+   送りの位置に連動させる書き方（animation-timeline）が使えないブラウザでは、いまの線のままにする */
+@property --gph-bar-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gph-bar-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes gph-bar-fade-start {
+  from { --gph-bar-fade-start: 0px; }
+  to { --gph-bar-fade-start: 28px; }
+}
+@keyframes gph-bar-fade-end {
+  from { --gph-bar-fade-end: 28px; }
+  to { --gph-bar-fade-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .bn-mobile-formatting-toolbar .bn-toolbar {
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--gph-bar-fade-start),
+      #000 calc(100% - var(--gph-bar-fade-end)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--gph-bar-fade-start),
+      #000 calc(100% - var(--gph-bar-fade-end)),
+      transparent
+    );
+    /* バーの外の影まで切らない（入り切るときの見た目を変えない） */
+    -webkit-mask-clip: no-clip;
+    mask-clip: no-clip;
+    animation: gph-bar-fade-start linear both, gph-bar-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range: 0px 28px, calc(100% - 28px) 100%;
+  }
+  .bn-mobile-formatting-toolbar .bn-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* ラベルドロップダウンが開いている間、SideMenu を強制表示 */
 body[data-label-dropdown-open="true"] .bn-side-menu {
   opacity: 1 !important;
