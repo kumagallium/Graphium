@@ -91,3 +91,6 @@ src-tauri/gen/schemas/iOS-schema.json
 src-tauri/gen/schemas/mobile-schema.json
 # iPad に同梱する Python（scripts/fetch-pyodide.mjs が置く）
 src-tauri/pyodide/
+
+# e2e が落ちたときの記録（画面写真・トレース・ログ）
+e2e-artifacts/

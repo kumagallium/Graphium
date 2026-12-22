@@ -29,7 +29,7 @@
  *   - confirm ダイアログは自動 accept
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,7 +43,60 @@ const NOTES_DIR = join(DATA_DIR, "notes");
 const APP_URL = `http://127.0.0.1:${VITE_PORT}/Graphium/app/`;
 const HEADLESS = process.env.E2E_HEADED !== "1";
 
-const log = (msg) => console.log(`[e2e] ${msg}`);
+// 落ちたときの記録の置き場（CI はここを成果物として上げる）
+const ARTIFACTS_DIR = process.env.E2E_ARTIFACTS_DIR ?? join(ROOT, "e2e-artifacts", "save-smoke");
+
+const log = (msg) => {
+  console.log(`[e2e] ${msg}`);
+  diag("step", msg);
+};
+
+// ── 落ちたときの記録 ─────────────────────────────────────────────
+// 1 回だけ落ちて流し直すと通る失敗は、ログの 1 行だけでは原因を決められない
+// （2026-12 の「the note edit was not saved」）。ブラウザのログ・/api のやり取りを
+// 時刻つきで溜めておき、落ちたときに画面写真・トレース・テスト用のノートと一緒に書き出す
+const DIAG_MAX_LINES = 2_000;
+const diagLines = [];
+const t0 = Date.now();
+function diag(kind, text) {
+  diagLines.push(`${String(Date.now() - t0).padStart(7)}ms [${kind}] ${text}`);
+  if (diagLines.length > DIAG_MAX_LINES) diagLines.shift();
+}
+
+/** ページの出来事を diag に流す（console・ページの例外・/api の要求と応答） */
+function recordPageEvents(page) {
+  page.on("console", (m) => diag(`console.${m.type()}`, m.text()));
+  page.on("pageerror", (e) => diag("pageerror", e.stack ?? String(e)));
+  const isApi = (url) => url.includes("/api/");
+  page.on("request", (r) => {
+    if (isApi(r.url())) diag("request", `${r.method()} ${r.url()}`);
+  });
+  page.on("requestfailed", (r) => {
+    if (isApi(r.url())) diag("requestfailed", `${r.method()} ${r.url()} ${r.failure()?.errorText ?? ""}`);
+  });
+  page.on("response", (r) => {
+    if (isApi(r.url())) diag("response", `${r.status()} ${r.request().method()} ${r.url()}`);
+  });
+}
+
+/** 落ちたときの記録を ARTIFACTS_DIR に書き出す。記録の失敗で本来のエラーを隠さない */
+async function saveFailureArtifacts(page, context, err) {
+  try {
+    rmSync(ARTIFACTS_DIR, { recursive: true, force: true });
+    mkdirSync(ARTIFACTS_DIR, { recursive: true });
+    diag("fail", err?.stack ?? String(err));
+    await page?.screenshot({ path: join(ARTIFACTS_DIR, "failure.png"), fullPage: true }).catch(() => {});
+    await context?.tracing.stop({ path: join(ARTIFACTS_DIR, "trace.zip") }).catch(() => {});
+    writeFileSync(join(ARTIFACTS_DIR, "browser-and-api.log"), diagLines.join("\n") + "\n");
+    // テスト用に空から作ったデータ（利用者のデータではない）
+    if (existsSync(NOTES_DIR)) cpSync(NOTES_DIR, join(ARTIFACTS_DIR, "notes"), { recursive: true });
+    // ジョブのログだけでも当たりが付くよう、直前の出来事を少し出す
+    console.error("[e2e] last browser/api events:\n" + diagLines.slice(-40).join("\n"));
+    console.error(`[e2e] failure artifacts written to ${ARTIFACTS_DIR}`);
+  } catch (e) {
+    console.error("[e2e] could not write failure artifacts:", e);
+  }
+}
 
 // ── 子プロセス管理 ─────────────────────────────────────────────
 const children = [];
@@ -228,12 +281,17 @@ async function run() {
 
   // 3. ブラウザシナリオ
   const browser = await chromium.launch({ headless: HEADLESS });
+  let context = null;
+  let page = null;
   try {
-    const context = await browser.newContext({
+    context = await browser.newContext({
       viewport: { width: 1400, height: 900 },
       locale: "en-US", // UI ラベルを英語に固定（セレクタの決定論性）
     });
-    const page = await context.newPage();
+    // 落ちたときだけ trace.zip に書き出す（通ったら捨てる）
+    await context.tracing.start({ screenshots: true, snapshots: true });
+    page = await context.newPage();
+    recordPageEvents(page);
     // confirm / alert は自動 accept（保存失敗 alert 等で固まらないように）
     page.on("dialog", (d) => d.accept().catch(() => {}));
 
@@ -640,7 +698,11 @@ async function run() {
     );
     log("leaving a note while its save was in flight: not written again, revision kept");
 
+    await context.tracing.stop();
     await context.close();
+  } catch (err) {
+    await saveFailureArtifacts(page, context, err);
+    throw err;
   } finally {
     await browser.close().catch(() => {});
   }
