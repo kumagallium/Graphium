@@ -54,7 +54,7 @@ When a reply takes a while, the elapsed time appears next to **Thinking...**. Yo
 
 ![A PDF open in full view, with a question and its answer in the Ask AI panel on the right](/screenshots/material-ask-ai.png)
 
-### Adding files to a chat {#attaching-files-to-a-chat}
+### Adding files to a chat <Badge type="tip" text="Added in v0.226.3 (2026-12-22)" /> {#attaching-files-to-a-chat}
 
 ![A chat without a note open. A chip for a Word material sits under the title, and typing @ in the input lists a material](/screenshots/chat-attach-files.png)
 
