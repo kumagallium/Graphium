@@ -146,6 +146,23 @@ export function liftOverBar(
   return Math.max(0, Math.round(dock.bottom - bar.top + MENU_GAP));
 }
 
+/**
+ * 画面の下端で OS が使う高さ（ホームバーのある iPhone・iPad で 20〜34px。無い端末・ブラウザでは 0）。
+ * CSS の env() は JS から直接読めないので、見えない部品の余白に当てて読む
+ */
+let safeAreaProbe: HTMLElement | null = null;
+export function safeAreaBottom(): number {
+  if (typeof document === "undefined") return 0;
+  if (!safeAreaProbe || !safeAreaProbe.isConnected) {
+    safeAreaProbe = document.createElement("div");
+    safeAreaProbe.style.cssText =
+      "position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)";
+    document.body.appendChild(safeAreaProbe);
+  }
+  const inset = Number.parseFloat(getComputedStyle(safeAreaProbe).paddingBottom);
+  return Number.isFinite(inset) && inset > 0 ? inset : 0;
+}
+
 /** 書式バーの見えている部分（帯ではなく中のバー） */
 const BAR_SELECTOR = ".bn-mobile-formatting-toolbar > *";
 /** 書式バーの出入り・幅の変化（選択で道具が増える）を見に行く間隔（ms） */
@@ -304,11 +321,14 @@ export function NoteToolsDock({ tools, force = false, scope = "note", openLabel,
     const hasScreenKeyboard = isTouchDevice();
     const update = () => {
       full = Math.max(full, viewport.height);
-      setKeyboardUp(hasScreenKeyboard && isKeyboardUp(full, viewport.height));
-      // チャットの入力欄など、よける部品に重なるなら、パネルの左か部品の上へよける
+      const keyboard = hasScreenKeyboard && isKeyboardUp(full, viewport.height);
+      setKeyboardUp(keyboard);
       const base = dockCorner(viewport);
+      // ホームバーのある端末では、そのぶん上に置く（キーボードが出ている間は、キーボードの上が下端なので足さない）
+      const inset = keyboard ? 0 : safeAreaBottom();
+      // チャットの入力欄など、よける部品に重なるなら、パネルの左か部品の上へよける
       const lifted = avoidCorner(
-        base,
+        { left: base.left, top: Math.round(base.top - inset) },
         [...avoidElements].map((element) => element.getBoundingClientRect()),
         window.innerWidth,
       );
