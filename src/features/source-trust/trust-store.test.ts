@@ -60,6 +60,42 @@ describe("読み込み", () => {
     expect((await ensureTrustFile(provider)).folders).toEqual({ a: "excluded" });
   });
 
+  // 実際の保存先（デスクトップの filesystem・セルフホストの server-fs）の readAppData は、
+  // 読み取りの失敗も壊れた JSON も null で返す。それを「印なし」と読むと、外したはずの資料が
+  // AI に渡り、次に印を付けたときに残りの印を空から上書きして消す（push 前の点検で見つかった穴）
+  it("失敗を null で返す保存先でも、読めないときは空として確定しない・上書きしない", async () => {
+    const saved = { version: 1, folders: { 過去の記録: "excluded" }, notes: {}, media: {} };
+    const store = new Map<string, unknown>([[TRUST_APP_DATA_KEY, saved]]);
+    let broken = true;
+    const provider = {
+      readAppData: async () => (broken ? null : store.get(TRUST_APP_DATA_KEY) ?? null),
+      readAppDataStrict: async () => {
+        if (broken) throw new Error("unreadable");
+        return store.get(TRUST_APP_DATA_KEY) ?? null;
+      },
+      writeAppData: async (key: string, data: unknown) => {
+        store.set(key, data);
+      },
+    } as unknown as StorageProvider;
+
+    await expect(ensureTrustFile(provider)).rejects.toThrow();
+    expect(isTrustFileLoaded()).toBe(false);
+    await expect(setFolderTrust("別のフォルダ", "trusted", provider)).rejects.toThrow();
+    expect(store.get(TRUST_APP_DATA_KEY)).toBe(saved);
+
+    broken = false;
+    expect((await ensureTrustFile(provider)).folders).toEqual({ 過去の記録: "excluded" });
+  });
+
+  it("中身がオブジェクトでないときは、空として確定しない", async () => {
+    for (const bad of ["oops", 42, [1, 2]]) {
+      __setTrustFileForTest(null);
+      const { provider } = fakeProvider(bad);
+      await expect(ensureTrustFile(provider), String(bad)).rejects.toThrow();
+      expect(isTrustFileLoaded()).toBe(false);
+    }
+  });
+
   it("表示用の読み込みは、失敗しても空を返すだけで確定しない", async () => {
     const { provider } = fakeProvider(undefined, { failRead: true });
     expect((await loadTrustFileForDisplay(provider)).folders).toEqual({});

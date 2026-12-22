@@ -43,6 +43,7 @@ import { assembleCitedAssetContext } from "../ai-assistant/cited-document-contex
 import { isPlaceUrl } from "../linked-files/link-url";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { runAgent } from "../ai-assistant/api";
+import { ensureAiGate, isExcludedFromAi } from "../source-trust/ai-gate";
 import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getGenerationLanguage } from "../../i18n";
@@ -190,6 +191,18 @@ export function MaterialFullView({
       const controller = new AbortController();
       chatAbortRef.current = controller;
       try {
+        // 「参照しない」の素材は AI に渡さない（印を読めないときも送らない）
+        let blocked: string | null = null;
+        try {
+          await ensureAiGate();
+          if (isExcludedFromAi(entry.fileId)) blocked = t("trust.materialBlocked");
+        } catch {
+          blocked = t("trust.loadFailed");
+        }
+        if (blocked) {
+          aiAssistant.setError(blocked);
+          return;
+        }
         const assetCtx = await assembleCitedAssetContext(
           {
             fileId: entry.fileId,

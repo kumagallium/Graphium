@@ -12,7 +12,7 @@
 // ──────────────────────────────────────────────
 
 import { useSyncExternalStore } from "react";
-import { ensureTrustFile, getTrustFileSnapshot, subscribeTrustFile } from "./trust-store";
+import { ensureTrustFile, getTrustFileSnapshot, isTrustFileLoaded, subscribeTrustFile } from "./trust-store";
 import {
   collectExcluded,
   folderMarksOf,
@@ -173,6 +173,15 @@ export function isSourceRefTrusted(ref: string): boolean {
 /** 外れている ID の集合を購読する React フック */
 export function useAiExcluded(): ExcludedSets {
   return useSyncExternalStore(subscribe, getAiExcluded, getAiExcluded);
+}
+
+/**
+ * 印を読み終えたか（React フック）。
+ * 人の操作を待たずに AI へ送る処理（自動の出典照合など）は、これが true になるまで動かさない
+ * — 読み終える前は getAiExcluded が空で、外したはずの資料を送ってしまう。
+ */
+export function useAiGateReady(): boolean {
+  return useSyncExternalStore(subscribeTrustFile, isTrustFileLoaded, isTrustFileLoaded);
 }
 
 /** テスト用: 索引と集合を空に戻す */

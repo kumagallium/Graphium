@@ -12,7 +12,7 @@
 // ──────────────────────────────────────────────
 
 import { useSyncExternalStore } from "react";
-import { readAppDataFile, writeAppDataFile } from "../../lib/storage/app-data-file";
+import { readAppDataFileStrict, writeAppDataFile } from "../../lib/storage/app-data-file";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
 import { trustKey, type SourceTrust } from "./trust";
@@ -69,7 +69,11 @@ export async function ensureTrustFile(provider: StorageProvider = getActiveProvi
   if (!loading) {
     loading = (async () => {
       try {
-        const read = await readAppDataFile<unknown>(TRUST_APP_DATA_KEY, TRUST_DRIVE_FILE_NAME, provider);
+        // 「無い」（null）だけを空として読む。読み取りの失敗・壊れた中身はここで例外になる
+        const read = await readAppDataFileStrict<unknown>(TRUST_APP_DATA_KEY, TRUST_DRIVE_FILE_NAME, provider);
+        if (read !== null && (typeof read !== "object" || Array.isArray(read))) {
+          throw new Error("AI handling marks file is not an object");
+        }
         const file = parseTrustFile(read);
         cache = file;
         notify();

@@ -13,7 +13,7 @@
 
 import { useEffect, useRef } from "react";
 import type { WikiKind, WikiMetaSummary } from "../../lib/document-types";
-import { isNoteExcludedFromAi } from "../source-trust/ai-gate";
+import { isNoteExcludedFromAi, useAiGateReady } from "../source-trust/ai-gate";
 
 /** 自動出典照合の対象 kind。summary / atom / synthesis は対象外。answer もトピックと同じ扱い。 */
 const AUTO_SOURCE_CHECK_KINDS: ReadonlySet<WikiKind> = new Set<WikiKind>(["claim", "topic", "answer"]);
@@ -71,8 +71,11 @@ export function useAutoSourceCheck(params: {
   // ハード失敗（reject）した id だけ記録（ホットループ防止）。成功は sourceCheckVerdict で自然スキップ。
   const failedRef = useRef<Set<string>>(new Set());
 
+  // 「AI の扱い」の印を読み終えるまで動かさない（読む前は、外したページも未照合に見える）
+  const gateReady = useAiGateReady();
+
   useEffect(() => {
-    if (!enabled || busy) return;
+    if (!enabled || busy || !gateReady) return;
     const next = pickNextUncheckedSource(wikiMetas, failedRef.current);
     if (!next) return;
     const id = setTimeout(() => {
@@ -81,5 +84,5 @@ export function useAutoSourceCheck(params: {
       });
     }, debounceMs);
     return () => clearTimeout(id);
-  }, [enabled, busy, wikiMetas, debounceMs]);
+  }, [enabled, busy, wikiMetas, debounceMs, gateReady]);
 }

@@ -5062,11 +5062,17 @@ app and the MCP server):
    left-out and other sources stays, and may still carry sentences that
    came from the left-out source.
 
-**What `excluded` does.** The file is not handed to AI on any path: chat
-context and the tools the chat model can call, explicit `@` attachments,
-making knowledge, topic rewriting, source checks, lint, and every MCP
-tool (to an MCP client the file does not exist: it is not listed, not
-found by search, and cannot be read by id). The file itself is untouched.
+**What `excluded` does.** The file is not handed to AI on these paths:
+chat context and the tools the chat model can call, explicit `@`
+attachments, the chat beside an open note or material, making knowledge,
+extracting a procedure, translating a PDF or web page, topic rewriting
+and merging, source checks, lint, and every MCP tool (to an MCP client
+the file does not exist: it is not listed, not found by search, and
+cannot be read by id — ids are matched without regard to letter case or a
+file extension, since a tool's id becomes a file name). One path is not
+covered: summarizing or cleaning up a meeting transcript block acts on
+the block the person is looking at and does not consult the marks. The
+file itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
 
@@ -5076,8 +5082,11 @@ does not change ranking or what is retrieved.
 **Reading rules.** A missing file means no marks. Unknown values are
 dropped entry by entry and the rest is kept, whatever `version` says, so
 that a newer or older build never silently loses an `excluded` mark. If
-the file exists but cannot be read, the app does not send a chat and the
-MCP tools return an error instead of continuing without the marks.
+the file exists but cannot be read, the app does not send to AI, does not
+overwrite the file, and the MCP tools return an error instead of
+continuing without the marks. The app reads it with
+`readAppDataStrict` (§6.1) for this reason: `readAppData` returns
+`null` for a failed read as well as for a missing file.
 Renaming a folder moves its marks (and its children's); deleting a folder
 drops them. A build that predates this file ignores it and hands every
 source to AI as before.
@@ -5112,7 +5121,10 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   media, keyed by a caller-issued fileId that
   `GraphiumDocument.sourceTextFileId` points to.
 - **Metadata** — `getUserEmail`, `getRevisionId?`.
-- **App data** (optional) — `readAppData`, `writeAppData`. Used by the
+- **App data** (optional) — `readAppData`, `writeAppData`, and
+  `readAppDataStrict`, which returns `null` only when the key is absent
+  and throws when the read fails or the content is broken (used for the
+  AI handling marks, §5.5). Used by the
   index file, manual version snapshots (`snapshot-index:<noteId>` /
   `snapshot:<snapshotId>`, see §2.4), material-scoped AI chats
   (`asset-chats:<fileId>`) and shared-entry AI chats

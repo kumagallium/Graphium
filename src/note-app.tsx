@@ -12701,6 +12701,9 @@ export function NoteApp() {
       wikiId: string,
       trigger: "manual" | "bulk" | "background" = "manual",
     ): Promise<void> => {
+      // 印を読み終えてから（読めなければ例外で止まる）。「参照しない」のページは裏付けの照合に送らない
+      await ensureAiGate();
+      if (isNoteExcludedFromAi(wikiId)) return;
       const cached = fm.getCachedDoc(`wiki:${wikiId}`);
       const doc = cached ?? (await fm.loadDoc(`wiki:${wikiId}`));
       if (!doc?.wikiMeta) return;
@@ -19286,7 +19289,8 @@ export function NoteApp() {
       // 失敗・空の対応表でもおまかせは止めない（足さずに続ける）
       let extraIssues: LintIssue[] = [];
       const existingTopics: ExistingTopicForMerge[] = fm.wikiFiles
-        .filter((wf) => fm.wikiMetas.get(wf.id)?.kind === "topic")
+        // 「参照しない」で外れたトピックは、題も名寄せに送らない
+        .filter((wf) => fm.wikiMetas.get(wf.id)?.kind === "topic" && !isNoteExcludedFromAi(wf.id))
         .map((wf) => ({
           id: wf.id,
           title: fm.wikiMetas.get(wf.id)?.title ?? wf.id,
@@ -20540,6 +20544,8 @@ export function NoteApp() {
             onIngestMedia={standardUiEnabled ? ingestMediaEntry : undefined}
             onIngestMediaBulk={standardUiEnabled ? (entries) => void ingestMediaEntries(entries) : undefined}
             onCreateProvNote={procedureUiEnabled ? (entry) => {
+              // 「参照しない」の素材は AI に送らない（手順の抽出・翻訳も AI への経路）
+              if (!allowIngestSource(entry.fileId)) return;
               // リンクした素材（置き場のファイル）は Web ページではない。取りに行かない
               if (entry.type === "url" && isPlaceUrl(entry.url)) return;
               // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
@@ -20669,6 +20675,8 @@ export function NoteApp() {
               }
             } : undefined}
             onTranslatePdf={translateUiEnabled ? (entry) => {
+              // 「参照しない」の素材は AI に送らない（手順の抽出・翻訳も AI への経路）
+              if (!allowIngestSource(entry.fileId)) return;
               // リンクした素材（置き場のファイル）は Web ページではない。取りに行かない
               if (entry.type === "url" && isPlaceUrl(entry.url)) return;
               // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）

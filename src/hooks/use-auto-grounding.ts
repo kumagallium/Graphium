@@ -11,7 +11,7 @@
 
 import { useEffect, useRef } from "react";
 import type { WikiKind, WikiMetaSummary } from "../lib/document-types";
-import { isNoteExcludedFromAi } from "../features/source-trust/ai-gate";
+import { isNoteExcludedFromAi, useAiGateReady } from "../features/source-trust/ai-gate";
 
 /** 自動照合の対象 kind。summary は対象外、synthesis（撤退済み）も除外。 */
 const AUTO_GROUND_KINDS: ReadonlySet<WikiKind> = new Set<WikiKind>([
@@ -76,8 +76,11 @@ export function useAutoGrounding(params: {
   // ハード失敗（reject）した id だけ記録（ホットループ防止）。成功は checkedAt で自然スキップ。
   const failedRef = useRef<Set<string>>(new Set());
 
+  // 「AI の扱い」の印を読み終えるまで動かさない（読む前は、外したページも未照合に見える）
+  const gateReady = useAiGateReady();
+
   useEffect(() => {
-    if (!enabled || busy) return;
+    if (!enabled || busy || !gateReady) return;
     const next = pickNextUngrounded(wikiMetas, failedRef.current);
     if (!next) return;
     const id = setTimeout(() => {
@@ -87,5 +90,5 @@ export function useAutoGrounding(params: {
       });
     }, debounceMs);
     return () => clearTimeout(id);
-  }, [enabled, busy, wikiMetas, debounceMs]);
+  }, [enabled, busy, wikiMetas, debounceMs, gateReady]);
 }

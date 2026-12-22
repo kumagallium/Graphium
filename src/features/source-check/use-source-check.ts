@@ -32,7 +32,7 @@ import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { getGenerationLanguage } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { sanitizeOcrText } from "../../lib/ocr-text";
-import { isExcludedFromAi } from "../source-trust/ai-gate";
+import { ensureAiGate, isExcludedFromAi } from "../source-trust/ai-gate";
 
 export type SourceCheckTargetKind = "claim" | "topic" | "both";
 /** unchecked-or-stale はおまかせで照合する用（画面の選択肢には出さない） */
@@ -185,6 +185,9 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
       runningRef.current = docId;
       setRunningDocId(docId);
       try {
+        // 印を読み終えてから（読めなければ例外で止まる）。「参照しない」のページは照合に送らない
+        await ensureAiGate();
+        if (isExcludedFromAi(docId)) return undefined;
         const doc = await loadWikiDoc(docId, deps);
         if (!doc?.wikiMeta) return undefined;
         const statements = buildSourceCheckStatements([{ docId, doc }]);
@@ -300,6 +303,8 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
       setBatchProgress({ index: 0, total: planResult.plan.groups.length, startedAt });
       setBatchResult(null);
       try {
+        // 印を読み終えてから（読めなければ例外で止まる。外れた資料は resolveSourceText が渡さない）
+        await ensureAiGate();
         const result = await runSourceCheck(planResult.plan, {
           statementsById: planResult.statementsById,
           deps: resolveDeps,
