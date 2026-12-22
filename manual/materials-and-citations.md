@@ -495,6 +495,8 @@ Three ways in:
 2. The same item lives in the block's drag-handle (⠿) menu.
 3. Images newly added while a note is open are read automatically, with a progress toast so nothing runs silently.
 
+Images that go straight into materials are read automatically too, in the background, one at a time, however they arrive: [bringing in files or a folder](#bring-in-what-you-already-have), **Upload** in the material gallery, photos sent from your phone, **Add a photo or video to materials** in the [round button at the bottom right](#add-from-any-screen), and images an AI hands over through MCP (including ones it adds directly, which are read the next time Graphium rebuilds its material list). Images that were already read are not read again. Picking an existing material from the library and inserting it into a note does not read it.
+
 To re-read images that were read the old way in one go, open **Images** under **Materials** in the sidebar, select the images (checkboxes, as in the [material gallery](#the-material-gallery)) and choose **Read text** in the selection bar (under **More** if it is not on the bar); images that were already read are included. This updates the reading kept with the material, which is what the material list and `⌘K` search; the reading you see when you open a note stays as it was until you run **Read text from image** again in that note.
 
 Once extracted, the text works for you in several places: note search matches it (results show an **image text** badge), the [Composer finds the image itself](/ai-chat-and-ask#finding-images) by the words inside it <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" />, and you can view and **Copy** the raw text from the image toolbar.

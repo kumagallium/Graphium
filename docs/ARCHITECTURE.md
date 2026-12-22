@@ -1337,7 +1337,16 @@ Beyond labelled blocks, images can have their text **read on-device**, with
 no label required. Newly pasted images are read automatically (progress is
 shown in a corner toast; images that were already in the note when it was
 opened are left alone), and the user can also trigger a read from the image
-block's drag-handle menu ("Read text from image"). Reading happens
+block's drag-handle menu ("Read text from image"). Images that land in
+materials without a note are read too, in one background queue
+(`useQueuedBulkOcr`), whichever way they arrive: intake, the phone inbox,
+the capture dock, materials accepted from an MCP offer (unless pasted into
+the open note, which the note's own pass already reads), and images that
+first appear when the material index is rebuilt (for example ones an MCP
+client wrote with `add_material`; nothing is queued on the very first build,
+when every file looks new). One rule (`ocrTargetOfUploaded`) decides what
+is queued: a newly registered image, or an already registered one that has
+no text yet. Reading happens
 entirely on the device; the image itself never leaves it. The desktop app
 reads with PP-OCRv6 small (detection + recognition on ONNX Runtime, in Rust;
 see the on-device OCR row of the dependency table in §7). The model is

@@ -252,7 +252,15 @@ const deleteSkillFileFromStorage = (id: string) => {
   return storage().deleteSkillFile!(id);
 };
 
-export function useFileManager(authenticated: boolean) {
+export type FileManagerOptions = {
+  /** 素材の索引の組み直しで初めて見つかった素材（アプリの外が足したもの）を受け取る */
+  onMediaDiscovered?: (entries: MediaIndexEntry[]) => void;
+};
+
+export function useFileManager(authenticated: boolean, options: FileManagerOptions = {}) {
+  // 呼び出し側は毎レンダーで新しい関数を渡すので、ref で最新を持つ（effect の依存に入れない）
+  const onMediaDiscoveredRef = useRef(options.onMediaDiscovered);
+  onMediaDiscoveredRef.current = options.onMediaDiscovered;
   const [files, setFiles] = useState<GraphiumFile[]>([]);
   const [filesLoading, setFilesLoading] = useState(true); // 初回読み込み待ち
   const [activeFileId, _setActiveFileId] = useState<string | null>(null);
@@ -1219,6 +1227,7 @@ export function useFileManager(authenticated: boolean) {
           loadFile,
           wikiFiles,
           storage().loadWikiFile ? loadWikiFile : undefined,
+          { onDiscovered: (entries) => onMediaDiscoveredRef.current?.(entries) },
         );
         if (!cancelled) {
           mediaIndexRef.current = idx;
