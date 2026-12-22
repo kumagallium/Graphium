@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.226.3](https://github.com/kumagallium/Graphium/compare/v0.226.2...v0.226.3) - 2026-12-22
+
+- [fix] Make Delete work from the full material view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2505
+- [feat] Add files and pick materials with @ in chat by @kumagallium in https://github.com/kumagallium/Graphium/pull/2510
+
 ## [v0.226.2](https://github.com/kumagallium/Graphium/compare/v0.226.1...v0.226.2) - 2026-12-22
 
 - [docs] Manual: mark automatic updates and the intake check as added, with roadmap rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2500
