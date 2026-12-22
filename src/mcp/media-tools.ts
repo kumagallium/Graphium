@@ -29,6 +29,7 @@ import { computeBlobHash } from "../lib/storage/shared/hash";
 import { MEDIA_TYPES } from "./media-search";
 import { READ_INJECTION_GUARD } from "./injection-guard";
 import { readMediaIndex } from "./sources";
+import { isMediaExcluded } from "./trust";
 import { writeFileAtomic } from "./upkeep/atomic-write";
 import { acquireWriteLock } from "./upkeep/guard";
 import { appDataDir, resolveGraphiumRoot, vaultExists } from "./vault";
@@ -206,7 +207,9 @@ export function findLiveMaterialByHash(hash: string, root = resolveGraphiumRoot(
     if (findMediaDataFile(dir, m.fileId)) return m.fileId;
   }
   const hit = readAddedLedger(root).added[hash];
-  if (hit && findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId)) return hit.fileId;
+  if (hit && findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId) && !isMediaExcluded(hit.fileId, root)) {
+    return hit.fileId;
+  }
   return null;
 }
 
@@ -347,7 +350,8 @@ export async function getMediaFile(
   if (bad) throw new MediaToolError(bad);
   const dir = mediaDir(root);
   const p = findMediaDataFile(dir, options.id);
-  if (!p) throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  // 「参照しない」の素材は、実体があっても存在しない id と同じ応答にする
+  if (!p || isMediaExcluded(options.id, root)) throw new MediaToolError(`素材が見つかりません: ${options.id}`);
   const size = (await stat(p)).size;
   const meta = readMediaMeta(dir, options.id);
   const indexed = meta ? undefined : readMediaIndex(root).get(options.id);
@@ -480,7 +484,9 @@ async function addMaterialUnderLock(
   const ledger = readAddedLedger(root);
   const hit = ledger.added[hash];
   if (hit) {
-    const alive = findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId);
+    // 「参照しない」の素材とは合流しない（同じ中身があると教えない）
+    const alive =
+      findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId) && !isMediaExcluded(hit.fileId, root);
     if (alive) return { id: hit.fileId, duplicate: true };
     // 本体が消えた・アーカイブされた行は捨てて新規扱い
     delete ledger.added[hash];

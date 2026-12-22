@@ -180,6 +180,19 @@ describe("collectExcluded", () => {
     expect(collectExcludedMediaIds([], f).has("goneMedia")).toBe(true);
   });
 
+  it("素材は、使われているノートのフォルダの印でも外れる（素材の一覧がそのフォルダに見せるため）", () => {
+    const m: TrustMediaEntry[] = [
+      { fileId: "photoOld", usedIn: [{ noteId: "old1" }] },
+      { fileId: "photoMine", usedIn: [{ noteId: "mine" }] },
+      { fileId: "photoBoth", usedIn: [{ noteId: "mine" }, { noteId: "old2" }] },
+    ];
+    const f = fileOf({ folders: { 過去の記録: "excluded" } });
+    expect(collectExcluded(notes, m, f).mediaIds).toEqual(new Set(["photoOld", "photoBoth"]));
+    // 素材自身に「信頼できる」を付ければ、フォルダの印より勝つ
+    const g = fileOf({ folders: { 過去の記録: "excluded" }, media: { photoOld: "trusted" } });
+    expect(collectExcluded(notes, m, g).mediaIds).toEqual(new Set(["photoBoth"]));
+  });
+
   it("印が無ければ何も外れない", () => {
     const { noteIds, mediaIds, sourceIds } = collectExcluded(notes, media, emptyTrustFile());
     expect(noteIds.size + mediaIds.size + sourceIds.size).toBe(0);

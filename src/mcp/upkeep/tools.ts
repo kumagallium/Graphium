@@ -31,6 +31,7 @@ import { buildNoteIndex, rebuildSourceBackedWikiDocument, retargetClaimTopicId }
 import type { TopicSourceRef } from "../../features/wiki/wiki-service";
 import { resetSearchIndex } from "../search";
 import type { ToolContext } from "../tools";
+import { excludedSets, isDocExcluded } from "../trust";
 import { readNoteIndex, resolveGraphiumRoot, vaultExists, wikiDir } from "../vault";
 import { agentLabelFor, buildActor, stampGeneratedBy } from "./actor";
 import { createFsMaintenanceStorage } from "./fs-storage";
@@ -76,11 +77,14 @@ export function readWikiDoc(root: string, id: string): GraphiumDocument | null {
   if (!id || /[\\/]/.test(id) || id.includes("..")) return null;
   const path = join(wikiDir(root), `${id}.json`);
   if (!existsSync(path)) return null;
+  let doc: GraphiumDocument;
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
+    doc = JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
   } catch {
     return null;
   }
+  // 「参照しない」のページは存在しないものとして返す（存在を教えない）
+  return isDocExcluded(id, doc, root) ? null : doc;
 }
 
 export function isNewFormat(doc: GraphiumDocument): boolean {
@@ -652,6 +656,18 @@ function formatTime(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** その操作が「参照しない」のページに関わるか（記録に題が残るので、一覧にも取り消しにも出さない） */
+function touchesExcludedPage(op: MaintenanceOperation, root: string): boolean {
+  const excluded = excludedSets(root).noteIds;
+  if (excluded.size === 0) return false;
+  return (
+    (op.subject?.wikiId !== undefined && excluded.has(op.subject.wikiId)) ||
+    op.related.some((r) => excluded.has(r.wikiId)) ||
+    op.pages.some((p) => excluded.has(p.wikiId)) ||
+    op.flags.some((f) => excluded.has(f.wikiId))
+  );
+}
+
 function touchesPage(op: MaintenanceOperation, pageId: string): boolean {
   return (
     op.subject?.wikiId === pageId ||
@@ -679,6 +695,7 @@ export async function listOperations(
   for (const run of runs) {
     for (const op of run.operations) {
       if (input.pageId && !touchesPage(op, input.pageId)) continue;
+      if (touchesExcludedPage(op, root)) continue;
       rows.push({ runId: run.id, op, at: operationOrderTime(op) });
     }
   }
@@ -721,6 +738,11 @@ export async function undoOperation(input: UndoOperationInput, ctx: ToolContext,
       const client = ctx.getClientName?.();
       const storage = createFsMaintenanceStorage(root);
       const { runs } = await loadRunsFrom(storage, target.runId);
+      // 「参照しない」のページに関わる操作は、存在しない操作と同じ応答にする
+      const targetOp = runs.find((r) => r.id === target.runId)?.operations.find((o) => o.id === target.operationId);
+      if (targetOp && touchesExcludedPage(targetOp, root)) {
+        return "NOT_FOUND: 操作が見つかりません。list_operations の [runId / operationId] を渡してください。";
+      }
       const impact = await describeUndoImpact(host, runs, target);
       if (!impact.canUndo) {
         return impact.refusal ? describeRefusalJa(impact.refusal) : "UNSUPPORTED: 取り消せません";

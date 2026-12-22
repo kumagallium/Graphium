@@ -19,6 +19,7 @@ import {
   type WikiSnapshot,
 } from "../server/services/wiki-linter";
 import { noteToMarkdown } from "./note-text";
+import { excludedSets } from "./trust";
 import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, scanUnlistedDocuments, wikiDir } from "./vault";
 
 const BODY_PREVIEW_CHARS = 240;
@@ -42,6 +43,9 @@ export function listKnowledgeTargets(root: string): { wikiIds: string[]; validNo
     if (n.source === "ai") wikiIds.push(n.noteId);
     else validNoteIds.add(n.noteId);
   }
+  // 「参照しない」のノートは一覧から外れているだけで、実在する。点検が「資料の欠落」と誤判定しないよう、
+  // 有効な ID にだけ加える（ID だけで、題や本文は出さない）
+  for (const id of excludedSets(root).noteIds) validNoteIds.add(id);
   return { wikiIds, validNoteIds };
 }
 

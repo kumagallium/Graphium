@@ -14,6 +14,8 @@ import { join } from "node:path";
 
 import type { GraphiumDocument } from "../lib/document-types";
 import type { GraphiumIndex, NoteIndexEntry } from "../features/navigation/index-file";
+// 「参照しない」の資料を MCP から見て無いものにする（循環 import。trust.ts の冒頭を参照）
+import { excludedSets, isDocExcluded } from "./trust";
 
 /** Graphium アプリの設定ディレクトリ（Tauri v2 の app_config_dir と一致させる） */
 function graphiumAppConfigDir(): string {
@@ -89,13 +91,18 @@ export function vaultExists(root = resolveGraphiumRoot()): boolean {
 export function readNoteIndex(root = resolveGraphiumRoot()): GraphiumIndex | null {
   const path = join(appDataDir(root), "note-index.json");
   if (!existsSync(path)) return null;
+  let parsed: GraphiumIndex;
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as GraphiumIndex;
+    parsed = JSON.parse(readFileSync(path, "utf8")) as GraphiumIndex;
     if (!parsed || !Array.isArray(parsed.notes)) return null;
-    return parsed;
   } catch {
     return null;
   }
+  // 「参照しない」のノートは、一覧の段階で落とす（題・ラベル・来歴の元を道具に渡さない）。
+  // 印のファイルが壊れていれば TrustFileUnreadableError を投げる（外れた資料を渡さないため）
+  const excluded = excludedSets(root).noteIds;
+  if (excluded.size === 0) return parsed;
+  return { ...parsed, notes: parsed.notes.filter((n) => !excluded.has(n.noteId)) };
 }
 
 /**
@@ -105,14 +112,31 @@ export function readNoteIndex(root = resolveGraphiumRoot()): GraphiumIndex | nul
  * MCP でも同じ見え方に揃える。Skill ノート（source === "skill"）はプロンプトテンプレートで
  * 知識ではないため除外する。
  */
-export function activeNotes(index: GraphiumIndex): NoteIndexEntry[] {
+export function activeNotes(index: GraphiumIndex, root = resolveGraphiumRoot()): NoteIndexEntry[] {
+  // 「参照しない」で外れたノートも落とす（readNoteIndex を通っていない索引が渡されても外れる）
+  const excluded = excludedSets(root).noteIds;
   return index.notes.filter(
-    (n) => !n.deletedAt && !n.archivedAt && n.source !== "skill",
+    (n) => !n.deletedAt && !n.archivedAt && n.source !== "skill" && !excluded.has(n.noteId),
   );
 }
 
-/** ノート本体を読む。notes/ に無ければ wiki/ を見る（Wiki ドキュメントも noteId で引けるため） */
+/**
+ * ノート本体を読む。notes/ に無ければ wiki/ を見る（Wiki ドキュメントも noteId で引けるため）。
+ *
+ * 「参照しない」で外れたノートは null（存在しない ID と同じ。存在を教えない）。
+ * MCP の道具がノートを読む入口はここ 1 本にして、道具ごとの書き足しを要らなくする。
+ */
 export function readNote(
+  noteId: string,
+  root = resolveGraphiumRoot(),
+): GraphiumDocument | null {
+  const doc = readNoteRaw(noteId, root);
+  if (!doc) return null;
+  return isDocExcluded(noteId, doc, root) ? null : doc;
+}
+
+/** 外れた資料の判定を通さずにノート本体を読む（判定そのものや、走査の中だけで使う） */
+export function readNoteRaw(
   noteId: string,
   root = resolveGraphiumRoot(),
 ): GraphiumDocument | null {
@@ -148,6 +172,7 @@ export function scanUnlistedDocuments(
 ): NoteIndexEntry[] {
   const entries: NoteIndexEntry[] = [];
   const seen = new Set<string>();
+  const excluded = excludedSets(root).noteIds;
   for (const dir of [notesDir(root), wikiDir(root)]) {
     if (!existsSync(dir)) continue;
     // Claude Desktop が起動した MCP プロセスでは、~/Documents の中でフォルダの一覧（scandir）だけが
@@ -165,6 +190,8 @@ export function scanUnlistedDocuments(
       // 同じ id が notes/ と wiki/ の両方にあれば、readNote と同じく notes/ を採る
       if (listed.has(noteId) || seen.has(noteId)) continue;
       seen.add(noteId);
+      // 外れたノートは索引に載っていても（listed に無い扱いで）ここへ来うるので、集合でも落とす
+      if (excluded.has(noteId)) continue;
       const doc = readNote(noteId, root);
       if (!doc || doc.source === "skill") continue;
       entries.push({

@@ -18,7 +18,18 @@ import {
   TRUST_APP_DATA_KEY,
   type TrustFile,
 } from "../features/source-trust/trust-file-format";
-import { collectExcluded, noExcluded, type ExcludedSets, type TrustNoteEntry } from "../features/source-trust/trust-resolve";
+import {
+  collectExcluded,
+  folderMarksOf,
+  noExcluded,
+  resolveNoteTrust,
+  type ExcludedSets,
+  type TrustNoteEntry,
+} from "../features/source-trust/trust-resolve";
+import { resolveFolderTrust } from "../features/source-trust/trust";
+import type { GraphiumDocument } from "../lib/document-types";
+// vault.ts もこのファイルを import する（readNote が外れたノートを返さないため）。
+// 循環しているが、どちらも関数宣言を呼び出し時に使うだけで、読み込み時には互いを使わない
 import { appDataDir, resolveGraphiumRoot } from "./vault";
 
 /** 印のファイルが壊れていて読めないとき */
@@ -68,7 +79,53 @@ function readJson<T>(path: string): T | null {
   }
 }
 
-let cache: { key: string; sets: ExcludedSets } | null = null;
+type Cached = {
+  key: string;
+  sets: ExcludedSets;
+  /** 印のファイル（印が 1 つも無いときは null） */
+  file: TrustFile | null;
+  /** 索引に載っているノート ID（索引に無い、できたてのノートを見分ける） */
+  listed: Set<string>;
+};
+let cache: Cached | null = null;
+
+/**
+ * 印の状態を表す文字列。印のファイルと索引 2 つの更新時刻が変われば変わる。
+ * 外れる集合に依存するキャッシュ（検索索引など）が、印の変更で作り直されるために使う。
+ */
+export function trustStateKey(root = resolveGraphiumRoot()): string {
+  const dir = appDataDir(root);
+  const trustPath = trustFilePath(root);
+  return `${trustPath}|${mtimeOf(trustPath)}|${mtimeOf(join(dir, "note-index.json"))}|${mtimeOf(join(dir, "media-index.json"))}`;
+}
+
+function loadState(root: string, extraNotes: readonly TrustNoteEntry[] = []): Cached {
+  const dir = appDataDir(root);
+  const key = trustStateKey(root);
+  const cacheable = extraNotes.length === 0;
+  if (cacheable && cache && cache.key === key) return cache;
+
+  const file = readTrustFile(root);
+  let state: Cached;
+  if (
+    Object.keys(file.folders).length === 0 &&
+    Object.keys(file.notes).length === 0 &&
+    Object.keys(file.media).length === 0
+  ) {
+    state = { key, sets: noExcluded(), file: null, listed: new Set() };
+  } else {
+    const notes = readJson<GraphiumIndex>(join(dir, "note-index.json"))?.notes ?? [];
+    const media = readJson<{ media?: MediaIndexEntry[] }>(join(dir, "media-index.json"))?.media ?? [];
+    state = {
+      key,
+      sets: collectExcluded([...notes, ...extraNotes], media, file),
+      file,
+      listed: new Set(notes.map((n) => n.noteId)),
+    };
+  }
+  if (cacheable) cache = state;
+  return state;
+}
 
 /**
  * AI に渡さない ID の集合。索引 2 つと印のファイルの更新時刻が変わるまで持つ
@@ -77,29 +134,40 @@ let cache: { key: string; sets: ExcludedSets } | null = null;
  * extraNotes には、索引にまだ載っていないノート（MCP が作ったばかりのもの）を渡せる。
  */
 export function excludedSets(root = resolveGraphiumRoot(), extraNotes: readonly TrustNoteEntry[] = []): ExcludedSets {
-  const dir = appDataDir(root);
-  const trustPath = trustFilePath(root);
-  const notePath = join(dir, "note-index.json");
-  const mediaPath = join(dir, "media-index.json");
-  const key = `${trustPath}|${mtimeOf(trustPath)}|${mtimeOf(notePath)}|${mtimeOf(mediaPath)}`;
-  const cacheable = extraNotes.length === 0;
-  if (cacheable && cache && cache.key === key) return cache.sets;
+  return loadState(root, extraNotes).sets;
+}
 
-  const file = readTrustFile(root);
-  let sets: ExcludedSets;
-  if (
-    Object.keys(file.folders).length === 0 &&
-    Object.keys(file.notes).length === 0 &&
-    Object.keys(file.media).length === 0
-  ) {
-    sets = noExcluded();
-  } else {
-    const notes = readJson<GraphiumIndex>(notePath)?.notes ?? [];
-    const media = readJson<{ media?: MediaIndexEntry[] }>(mediaPath)?.media ?? [];
-    sets = collectExcluded([...notes, ...extraNotes], media, file);
-  }
-  if (cacheable) cache = { key, sets };
-  return sets;
+/**
+ * 本体を読んだノートが外れているか。
+ * 索引に載っているノートは集合で決まる。索引にまだ載っていないノート（MCP が作ったばかり・
+ * アプリが載せる前のもの）は、本体のフォルダ・元の資料から同じ規則で判定する
+ * （親が同じく索引に無い連鎖までは追わない）。
+ */
+export function isDocExcluded(noteId: string, doc: GraphiumDocument, root = resolveGraphiumRoot()): boolean {
+  const state = loadState(root);
+  if (state.sets.noteIds.has(noteId)) return true;
+  if (!state.file || state.listed.has(noteId)) return false;
+  const wm = doc.wikiMeta;
+  const entry: TrustNoteEntry = {
+    noteId,
+    noteContexts: doc.noteContexts,
+    source: doc.source,
+    wikiKind: wm?.kind,
+    derivedFromNotes: wm?.derivedFromNotes,
+    derivedFromClaims: wm?.derivedFromClaims,
+  };
+  if (resolveNoteTrust(entry, state.file)?.trust === "excluded") return true;
+  if (state.file.notes[noteId] === "trusted") return false;
+  if (!entry.wikiKind && entry.source !== "ai") return false;
+  const from = [...(entry.derivedFromNotes ?? []), ...(entry.derivedFromClaims ?? [])];
+  return from.length > 0 && from.every((id) => state.sets.noteIds.has(id) || state.sets.sourceIds.has(id));
+}
+
+/** そのフォルダが「参照しない」で外れているか（空のフォルダの名前を一覧に出さないために使う） */
+export function isFolderExcluded(path: string, root = resolveGraphiumRoot()): boolean {
+  const state = loadState(root);
+  if (!state.file) return false;
+  return resolveFolderTrust(path, folderMarksOf(state.file))?.trust === "excluded";
 }
 
 /** そのノート（ナレッジのページを含む）が「参照しない」で外れているか */

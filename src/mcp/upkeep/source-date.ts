@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
+import { isDocExcluded } from "../trust";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -55,11 +56,14 @@ function readHumanNote(root: string, id: string): GraphiumDocument | null {
   if (!id || /[\\/]/.test(id) || id.includes("..")) return null;
   const path = join(notesDir(root), `${id}.json`);
   if (!existsSync(path)) return null;
+  let doc: GraphiumDocument;
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
+    doc = JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
   } catch {
     return null;
   }
+  // 「参照しない」のノートは存在しないものとして返す（存在を教えない）
+  return isDocExcluded(id, doc, root) ? null : doc;
 }
 
 /** 書き換えてよい形のノートか。だめなら理由 */

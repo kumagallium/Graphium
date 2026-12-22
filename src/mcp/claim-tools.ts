@@ -77,6 +77,7 @@ import {
   vaultMissingMessage,
   withWriteGuard,
 } from "./upkeep/tools";
+import { excludedSets, isSourceIdExcluded } from "./trust";
 import { appDataDir, readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
 import { GENERATION_LANGUAGES, normalizeGenerationLanguage, type GenerationLanguage } from "../lib/language";
 
@@ -137,8 +138,10 @@ export function loadPromptMaterials(root: string, language: Language): PromptMat
 }
 
 /** 索引の有効な（ゴミ箱・アーカイブでない）ナレッジのページ */
-export function activeWikiEntries(entries: NoteIndexEntry[]): NoteIndexEntry[] {
-  return entries.filter((n) => n.source === "ai" && n.wikiKind && !n.deletedAt && !n.archivedAt);
+export function activeWikiEntries(entries: NoteIndexEntry[], root = resolveGraphiumRoot()): NoteIndexEntry[] {
+  // 「参照しない」で外れたページは、課題に載せる既存ナレッジの一覧にも出さない
+  const excluded = excludedSets(root).noteIds;
+  return entries.filter((n) => n.source === "ai" && n.wikiKind && !n.deletedAt && !n.archivedAt && !excluded.has(n.noteId));
 }
 
 // ── start_claim_task ────────────────────────────────────────
@@ -176,7 +179,7 @@ export async function startClaimTask(input: StartClaimTaskInput, ctx: ToolContex
   const skills = src.noteLike ? materials.skills : [];
 
   // 既存の知見の一覧（有効な claim だけ）。番号の振り直しや id の解決はプロンプト側でやる
-  const existingWikis: ExistingWikiInfo[] = activeWikiEntries(idx.index.notes)
+  const existingWikis: ExistingWikiInfo[] = activeWikiEntries(idx.index.notes, root)
     .filter((n) => n.wikiKind === "claim")
     .map((n) => ({ id: n.noteId, title: n.title, kind: "claim" as const }));
 
@@ -274,7 +277,7 @@ export async function findClaimsForTask(input: FindClaimsInput, root: string): P
       ? "NO_INDEX: Graphium を一度起動してください（note-index.json がありません）。"
       : "INDEX_UNREADABLE: note-index.json を読めません。Graphium を一度起動して索引を作り直してください。";
   }
-  const claims = activeWikiEntries(idx.index.notes).filter((n) => n.wikiKind === "claim");
+  const claims = activeWikiEntries(idx.index.notes, root).filter((n) => n.wikiKind === "claim");
 
   let granted: { ref: string; id: string; title: string }[] = [];
   try {
@@ -390,6 +393,8 @@ export async function submitClaims(input: SubmitClaimsInput, ctx: ToolContext, r
     const snap = task.sourceSnapshot;
     let src: ClaimSource;
     if (snap) {
+      // 課題を配ったあとに「参照しない」になった資料は、控えの本文があっても知見にしない
+      if (isSourceIdExcluded(task.noteId, root)) return `NOT_FOUND: 資料が見つかりません: ${task.noteId}`;
       src = { kind: "url", noteTitle: snap.noteTitle, noteContent: snap.noteContent, sourceTitle: snap.sourceTitle, hashBasis: "", noteLike: false };
     } else {
       // PDF / Word の再抽出は時間がかかりうる。ロックが古いとみなされて奪われないよう前後で更新する
@@ -430,11 +435,11 @@ export async function submitClaims(input: SubmitClaimsInput, ctx: ToolContext, r
     const entries = index.index.notes;
     const wikiIdSet = new Set(entries.filter((n) => n.wikiKind).map((n) => n.noteId));
     const activeClaimIds = new Set(
-      activeWikiEntries(entries)
+      activeWikiEntries(entries, root)
         .filter((n) => n.wikiKind === "claim")
         .map((n) => n.noteId),
     );
-    const existingRefs = activeWikiEntries(entries).map((n) => ({ id: n.noteId, title: n.title }));
+    const existingRefs = activeWikiEntries(entries, root).map((n) => ({ id: n.noteId, title: n.title }));
     const titleMap = src.noteLike ? existingRefs : undefined;
     const noteIndex = buildNoteIndex(readNoteIndex(root));
     // 独立した資料の数え方はアプリの保存関門と同じ: 他のナレッジのページは数えない

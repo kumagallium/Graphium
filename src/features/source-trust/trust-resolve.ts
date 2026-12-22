@@ -7,6 +7,8 @@
 //   1. ファイル（ノート・素材）自身の印が勝つ
 //   2. 自身に印が無ければ、入っているフォルダ（と、その親）の印が効く
 //   3. 複数のフォルダで食い違えば「参照しない」が勝つ（外したつもりの資料が渡るほうが困る）
+//   3'. 素材のフォルダは、自分に付けたものと、使われているノートのフォルダの両方
+//      （素材の一覧がそのフォルダの下に見せるものと同じ。asset-browser/asset-folders.ts）
 //   4. ナレッジのページ（知見・トピックなど AI が作ったもの）は、フォルダの印を見ない。
 //      自身の印か、**元にした資料がすべて「参照しない」**のときに外れる
 //      — 元の一部だけが「参照しない」のページは残る（外すとトピックが丸ごと使えなくなる）。
@@ -47,10 +49,32 @@ export function resolveItemTrust(
 /** 判定に要る素材の索引エントリの最小の形（MediaIndexEntry の部分集合） */
 export type TrustMediaEntry = {
   fileId: string;
-  /** 利用者がその素材に付けたフォルダ（使っているノートのフォルダは含めない） */
+  /** 利用者がその素材に付けたフォルダ */
   noteContexts?: string[];
+  /** その素材を使っているノート（そのノートのフォルダも、素材のフォルダとして数える） */
+  usedIn?: readonly { noteId: string }[];
   url?: string;
 };
+
+/** ノート id → そのノートのフォルダ（素材のフォルダを導くための参照表） */
+export type TrustNoteFolders = ReadonlyMap<string, readonly string[]>;
+
+export function noteFoldersOf(notes: readonly TrustNoteEntry[]): TrustNoteFolders {
+  const map = new Map<string, readonly string[]>();
+  for (const n of notes) {
+    if (n.noteContexts && n.noteContexts.length > 0) map.set(n.noteId, n.noteContexts);
+  }
+  return map;
+}
+
+/** 素材が属するフォルダ（自分に付けたもの＋使われているノートのフォルダ） */
+export function mediaFoldersOf(entry: TrustMediaEntry, noteFolders?: TrustNoteFolders): string[] {
+  const out = [...(entry.noteContexts ?? [])];
+  if (noteFolders) {
+    for (const usage of entry.usedIn ?? []) out.push(...(noteFolders.get(usage.noteId) ?? []));
+  }
+  return out;
+}
 
 /** 判定に要るノートの索引エントリの最小の形（NoteIndexEntry の部分集合） */
 export type TrustNoteEntry = {
@@ -63,9 +87,14 @@ export type TrustNoteEntry = {
 };
 
 /** 素材 1 件に効いている印 */
-export function resolveMediaTrust(entry: TrustMediaEntry, file: TrustFile | null | undefined, marks = folderMarksOf(file)): ResolvedTrust | null {
+export function resolveMediaTrust(
+  entry: TrustMediaEntry,
+  file: TrustFile | null | undefined,
+  marks = folderMarksOf(file),
+  noteFolders?: TrustNoteFolders,
+): ResolvedTrust | null {
   if (!file) return null;
-  return resolveItemTrust(file.media[entry.fileId], entry.noteContexts, marks);
+  return resolveItemTrust(file.media[entry.fileId], mediaFoldersOf(entry, noteFolders), marks);
 }
 
 function isKnowledgePage(entry: TrustNoteEntry): boolean {
@@ -79,12 +108,16 @@ export function resolveNoteTrust(entry: TrustNoteEntry, file: TrustFile | null |
 }
 
 /** 「参照しない」が効いている素材の fileId の集合 */
-export function collectExcludedMediaIds(media: readonly TrustMediaEntry[], file: TrustFile | null | undefined): Set<string> {
+export function collectExcludedMediaIds(
+  media: readonly TrustMediaEntry[],
+  file: TrustFile | null | undefined,
+  noteFolders?: TrustNoteFolders,
+): Set<string> {
   const out = new Set<string>();
   if (!file) return out;
   const marks = folderMarksOf(file);
   for (const entry of media) {
-    if (resolveMediaTrust(entry, file, marks)?.trust === "excluded") out.add(entry.fileId);
+    if (resolveMediaTrust(entry, file, marks, noteFolders)?.trust === "excluded") out.add(entry.fileId);
   }
   // 索引に無い fileId でも、印が直接付いていれば外す（索引が作り直し中でも外れたままにする）
   for (const [fileId, trust] of Object.entries(file.media)) {
@@ -165,7 +198,7 @@ export function collectExcluded(
   media: readonly TrustMediaEntry[],
   file: TrustFile | null | undefined,
 ): ExcludedSets {
-  const mediaIds = collectExcludedMediaIds(media, file);
+  const mediaIds = collectExcludedMediaIds(media, file, noteFoldersOf(notes));
   const sourceIds = excludedMediaSourceIds(media, mediaIds);
   const noteIds = collectExcludedNoteIds(notes, file, sourceIds);
   return { noteIds, mediaIds, sourceIds };
