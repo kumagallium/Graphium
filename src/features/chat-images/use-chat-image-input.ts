@@ -12,21 +12,54 @@ import type { ChatImageRef } from "../../lib/document-types";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { encodeChatImage, isAcceptableImageFile, MAX_IMAGES_PER_MESSAGE, type EncodedChatImage } from "./encode";
 import { savePendingChatImages } from "./storage";
+import { chatDragKindOf, chatFileKindOf } from "./attach-kind";
 
 export type PendingChatImage = EncodedChatImage & {
   id: string;
   name?: string;
 };
 
-/** ドラッグ中のものが画像のファイルだけか（PDF などは取り込み〔投入口〕に任せる） */
-function isImageOnlyDrag(e: DragEvent): boolean {
+/**
+ * ドラッグ中のものを入力欄で受け取るか。
+ * 画像だけのときは受け取る。documents が有効なら、PDF・Word・Excel・PowerPoint・区切りテキストも受け取る。
+ * ドラッグの間は MIME でしか種類が分からないので、MIME が空・知らない種類のもの（動画・音声・
+ * フォルダ・見分けられないもの）が 1 つでも混ざれば受け取らず、画面全体の取り込み（投入口）に任せる
+ */
+function isAcceptableDrag(e: DragEvent, withDocuments: boolean): boolean {
   const dt = e.dataTransfer;
   if (!dt || !Array.from(dt.types ?? []).includes("Files")) return false;
   const items = Array.from(dt.items ?? []).filter((i) => i.kind === "file");
-  return items.length > 0 && items.every((i) => i.type.startsWith("image/"));
+  if (items.length === 0) return false;
+  return items.every((i) => {
+    const kind = chatDragKindOf(i.type);
+    return kind === "image" || (withDocuments && kind === "document");
+  });
 }
 
-export function useChatImageInput(opts: { disabled?: boolean } = {}) {
+/** 素材に入れたファイル（会話に添える相手） */
+export type ChatAttachedAsset = {
+  fileId: string;
+  name: string;
+  /** MediaType（pdf / document / data） */
+  type: string;
+};
+
+/**
+ * 文書を素材に入れて会話に添える口。渡すと入力欄は画像のほかに PDF・Word・Excel・PowerPoint・区切りテキストも受ける。
+ * upload は既存の素材の登録（同じ中身が既にあれば登録し直さず既存を返す）、onAttached は入れ終えたときに呼ぶ。
+ * targetKey は「いまの添える先」（会話の id など）。入れ始めた時点のキーを onAttached に渡し返すので、
+ * 入れている間に会話が変わったかを受け取り側が判定できる
+ */
+export type ChatDocumentIntake = {
+  upload: (file: File) => Promise<{ fileId: string; entry: { name: string; type: string } }>;
+  targetKey: string;
+  onAttached: (asset: ChatAttachedAsset, targetKey: string) => void;
+};
+
+/** 素材に入れている途中のファイル（チップに「入れています」を出す） */
+export type UploadingChatFile = { id: string; name: string };
+
+export function useChatImageInput(opts: { disabled?: boolean; documents?: ChatDocumentIntake } = {}) {
   const t = useT();
   const [images, setImages] = useState<PendingChatImage[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +67,10 @@ export function useChatImageInput(opts: { disabled?: boolean } = {}) {
   // 縮小中の枚数。縮小中は送れない（送った後に画像だけ入力欄へ残るのを防ぐ）
   const [encoding, setEncoding] = useState(0);
   const [saving, setSaving] = useState(false);
+  // 素材に入れている途中の文書
+  const [uploading, setUploading] = useState<UploadingChatFile[]>([]);
+  const documentsRef = useRef(opts.documents);
+  documentsRef.current = opts.documents;
   // 子要素をまたぐと dragleave が連続で来るので、入った回数で数える
   const dragDepth = useRef(0);
   // 上限の数え方: 並んでいる枚数＋縮小中の枚数。連続で貼ったときも正しく数えるため ref で持つ
@@ -41,7 +78,7 @@ export function useChatImageInput(opts: { disabled?: boolean } = {}) {
   // clear() のたびに進める。古い世代の縮小が後から終わっても並べない
   const generationRef = useRef(0);
 
-  const addFiles = useCallback(
+  const addImages = useCallback(
     async (files: readonly File[]) => {
       if (opts.disabled || files.length === 0) return;
       setError(null);
@@ -75,6 +112,55 @@ export function useChatImageInput(opts: { disabled?: boolean } = {}) {
       }
     },
     [opts.disabled, t],
+  );
+
+  /** 文書を 1 件ずつ素材に入れて、入れ終えたものから会話に添える。失敗したら知らせて次へ（入力した文章は触らない） */
+  const addDocuments = useCallback(
+    async (files: readonly File[]) => {
+      const docs = documentsRef.current;
+      if (!docs || files.length === 0) return;
+      // 添える先は入れ始めた時点のもので固定する（入れている間に会話が変わっても別の会話に付けない）
+      const startKey = docs.targetKey;
+      const queued = files.map((file) => ({ file, id: crypto.randomUUID() }));
+      setUploading((prev) => [...prev, ...queued.map((q) => ({ id: q.id, name: q.file.name }))]);
+      for (const { file, id } of queued) {
+        try {
+          const saved = await docs.upload(file);
+          docs.onAttached({ fileId: saved.fileId, name: saved.entry.name, type: saved.entry.type }, startKey);
+        } catch {
+          setError(t("chatFiles.putFailed", { name: file.name }));
+        } finally {
+          setUploading((prev) => prev.filter((u) => u.id !== id));
+        }
+      }
+    },
+    [t],
+  );
+
+  /**
+   * 落とした・選んだファイルを種類で振り分ける。画像は縮めて添える。documents があれば、
+   * 文書は素材に入れて添える。それ以外は受け付けない（知らせる）
+   */
+  const addFiles = useCallback(
+    async (files: readonly File[]) => {
+      if (opts.disabled || files.length === 0) return;
+      if (!opts.documents) return addImages(files);
+      const images: File[] = [];
+      const documents: File[] = [];
+      let unsupported = false;
+      for (const file of files) {
+        const kind = chatFileKindOf(file);
+        if (kind === "image") images.push(file);
+        else if (kind === "document") documents.push(file);
+        else unsupported = true;
+      }
+      setError(null);
+      // それぞれ最初の await までは同期で走る（画像側が知らせを消す）ので、受け付けない種類の知らせはその後に出す
+      const work = Promise.all([addImages(images), addDocuments(documents)]);
+      if (unsupported) setError(t("chatFiles.unsupported"));
+      await work;
+    },
+    [opts.disabled, opts.documents, addImages, addDocuments, t],
   );
 
   const remove = useCallback((id: string) => {
@@ -128,31 +214,32 @@ export function useChatImageInput(opts: { disabled?: boolean } = {}) {
   );
 
   /**
-   * 入力欄を包む要素に付ける。画像のファイルだけのドラッグを受け取り、画面全体の
-   * 取り込み（投入口）には渡さない。PDF などが混ざるドラッグはこれまでどおり取り込みへ
+   * 入力欄を包む要素に付ける。画像（documents があれば文書も）のファイルだけのドラッグを受け取り、
+   * 画面全体の取り込み（投入口）には渡さない。それ以外が混ざるドラッグはこれまでどおり取り込みへ
    */
+  const withDocuments = !!opts.documents;
   const dropHandlers = {
     onDragEnter: (e: DragEvent) => {
-      if (opts.disabled || !isImageOnlyDrag(e)) return;
+      if (opts.disabled || !isAcceptableDrag(e, withDocuments)) return;
       e.preventDefault();
       e.stopPropagation();
       dragDepth.current += 1;
       setDragging(true);
     },
     onDragOver: (e: DragEvent) => {
-      if (opts.disabled || !isImageOnlyDrag(e)) return;
+      if (opts.disabled || !isAcceptableDrag(e, withDocuments)) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = "copy";
     },
     onDragLeave: (e: DragEvent) => {
-      if (!isImageOnlyDrag(e)) return;
+      if (!isAcceptableDrag(e, withDocuments)) return;
       e.stopPropagation();
       dragDepth.current = Math.max(0, dragDepth.current - 1);
       if (dragDepth.current === 0) setDragging(false);
     },
     onDrop: (e: DragEvent) => {
-      if (!isImageOnlyDrag(e)) return;
+      if (!isAcceptableDrag(e, withDocuments)) return;
       e.preventDefault();
       e.stopPropagation();
       dragDepth.current = 0;
@@ -167,8 +254,10 @@ export function useChatImageInput(opts: { disabled?: boolean } = {}) {
     error,
     setError,
     dragging,
-    /** 縮小中・保存中（送信ボタンを止める） */
-    busy: encoding > 0 || saving,
+    /** 縮小中・保存中・素材に入れている途中（送信ボタンを止める） */
+    busy: encoding > 0 || saving || uploading.length > 0,
+    /** 素材に入れている途中の文書 */
+    uploading,
     addFiles,
     remove,
     clear,

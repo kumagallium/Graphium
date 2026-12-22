@@ -1920,6 +1920,12 @@ export const ko: Record<string, string> = {
   "chatImages.dropHere": "여기에 이미지를 놓으세요",
   "chatImages.unavailable": "이 기기에 없는 이미지입니다",
   "chatImages.editNote": "다시 보낼 때도 이미지는 첨부된 채로 보냅니다.",
+  "chatFiles.attach": "파일 첨부",
+  "chatFiles.attachHint": "파일 첨부(이미지·PDF·Word 등. 끌어다 놓아도 됩니다)",
+  "chatFiles.dropHere": "여기에 파일을 놓으세요",
+  "chatFiles.putting": "넣는 중",
+  "chatFiles.unsupported": "이 파일은 첨부할 수 없습니다(이미지, PDF, Word, Excel, PowerPoint, CSV 등).",
+  "chatFiles.putFailed": "{name}을(를) 자료에 넣지 못했습니다.",
   "standaloneChat.hideNav": "채팅 목록 숨기기",
   "standaloneChat.showNav": "채팅 목록 보기",
   "standaloneChat.showGraph": "그래프를 옆에 표시",
@@ -4848,6 +4854,7 @@ export const ko: Record<string, string> = {
 
   // AI チャット・派生ノート
   "aiChat.mentionHint": "(@로 노트 참조)",
+  "aiChat.mentionHintAssets": "(@로 노트·자료 참조)",
   "aiDerived.quoteHeading": "인용",
   "aiDerived.questionHeading": "질문",
   "aiDerived.answerHeading": "답변",

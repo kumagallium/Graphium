@@ -8,13 +8,14 @@
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { MentionAssetIcon } from "../ai-assistant/chat-mention";
 import { NavBackButton } from "../../components/NavBackButton";
 import { ChatBubble, type SourceLinkHandlers } from "../ai-assistant/panel";
 import { ThinkingIndicator } from "../ai-assistant/agent-progress";
 import { useT } from "../../i18n";
 import type { ChatAppPanel, ChatImageRef, ChatMessage } from "../../lib/document-types";
 import type { GroundingScope } from "../../lib/grounding-scope";
-import { StandaloneChatComposer, type FolderScopeControl } from "./StandaloneChatComposer";
+import { StandaloneChatComposer, type ChatAttachControl, type FolderScopeControl } from "./StandaloneChatComposer";
 import { DEFAULT_STANDALONE_CHAT_SCOPE } from "./scope";
 
 /** 使い方（help）の空の会話に出す、押すとそのまま送れる例 */
@@ -33,6 +34,9 @@ export function StandaloneChatView({
   failure,
   attachedNotes,
   onRemoveAttachedNote,
+  attachedAssets,
+  onRemoveAttachedAsset,
+  attach,
   onSend,
   onStop,
   onBack,
@@ -61,6 +65,11 @@ export function StandaloneChatView({
   failure?: ReactNode;
   attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
+  /** 会話に添えた素材（チップ。ノートのチャットの素材チップと同じアイコン） */
+  attachedAssets?: { id: string; title: string; assetType?: string }[];
+  onRemoveAttachedAsset?: (id: string) => void;
+  /** 入力欄の @ とファイルの受け取り（ノート・素材を会話に添える口）。未指定なら画像だけ受ける */
+  attach?: ChatAttachControl;
   /** images は保存済みの画像の参照（入力欄が送る直前に保存する） */
   onSend: (text: string, images?: ChatImageRef[]) => void;
   onStop?: () => void;
@@ -121,9 +130,9 @@ export function StandaloneChatView({
       </div>
 
       {/* 引用チップ */}
-      {attachedNotes && attachedNotes.length > 0 && (
+      {((attachedNotes && attachedNotes.length > 0) || (attachedAssets && attachedAssets.length > 0)) && (
         <div className="px-3 py-2 border-b border-border flex flex-wrap gap-1">
-          {attachedNotes.map((note) => (
+          {(attachedNotes ?? []).map((note) => (
             <span
               key={note.id}
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs max-w-[200px] bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300"
@@ -135,6 +144,26 @@ export function StandaloneChatView({
                   className="shrink-0 hover:text-destructive"
                   aria-label={t("standaloneChat.removeAttachment", { title: note.title })}
                   data-tooltip={t("standaloneChat.removeAttachment", { title: note.title })}
+                >
+                  <X size={9} />
+                </button>
+              )}
+            </span>
+          ))}
+          {(attachedAssets ?? []).map((asset) => (
+            <span
+              key={asset.id}
+              data-testid="attached-asset-chip"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs max-w-[200px] bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300"
+            >
+              <MentionAssetIcon assetType={asset.assetType} size={9} className="shrink-0" />
+              <span className="truncate">{asset.title}</span>
+              {onRemoveAttachedAsset && (
+                <button
+                  onClick={() => onRemoveAttachedAsset(asset.id)}
+                  className="shrink-0 hover:text-destructive"
+                  aria-label={t("standaloneChat.removeAttachment", { title: asset.title })}
+                  data-tooltip={t("standaloneChat.removeAttachment", { title: asset.title })}
                 >
                   <X size={9} />
                 </button>
@@ -163,6 +192,7 @@ export function StandaloneChatView({
               scope={scope}
               onScopeChange={onScopeChange}
               folderScope={folderScope}
+              attach={attach}
               autoFocus
             />
             {/* 使い方: 何を聞けばよいか迷わないよう、押すとそのまま送れる例を出す */}
@@ -248,6 +278,7 @@ export function StandaloneChatView({
             scope={scope}
             onScopeChange={onScopeChange}
             folderScope={folderScope}
+            attach={attach}
             composeRef={composeRef}
           />
         </div>

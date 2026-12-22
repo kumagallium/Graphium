@@ -26,6 +26,9 @@ export type StandaloneChat = {
   messages: ChatMessage[];
   /** 開始時に引用として添えたノート/ナレッジの id（⌘K から飛んできたとき） */
   attachedNoteIds?: string[];
+  /** 会話に添えた素材（PDF・Word・Excel・PowerPoint・区切りテキスト・URL）の fileId。
+   *  @ で選ぶか、入力欄に落とす・ボタンで選んだファイルを素材に入れて添える。任意の欄（旧データは持たない） */
+  attachedAssetIds?: string[];
   /** 直近の送信で使った「渡す範囲」（external / internal）。次の送信の既定になり、
    *  開き直したときもチップがこの値で立つ。未保存（旧データ）は internal 扱い */
   scope?: GroundingScope;

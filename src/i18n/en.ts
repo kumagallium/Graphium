@@ -2023,6 +2023,12 @@ export const en: Record<string, string> = {
   "chatImages.dropHere": "Drop images here",
   "chatImages.unavailable": "Image not available on this device",
   "chatImages.editNote": "The images stay attached when you resend.",
+  "chatFiles.attach": "Add files",
+  "chatFiles.attachHint": "Add files (images, PDFs, Word and more. You can also drop them)",
+  "chatFiles.dropHere": "Drop files here",
+  "chatFiles.putting": "Adding",
+  "chatFiles.unsupported": "This file can't be added (images, PDF, Word, Excel, PowerPoint, CSV and the like).",
+  "chatFiles.putFailed": "Couldn't add {name} to materials.",
   "standaloneChat.hideNav": "Hide chat list",
   "standaloneChat.showNav": "Show chat list",
   "standaloneChat.showGraph": "Show the graph alongside",
@@ -5048,6 +5054,7 @@ export const en: Record<string, string> = {
 
   // AI チャット・派生ノート
   "aiChat.mentionHint": "(@ to reference notes)",
+  "aiChat.mentionHintAssets": "(@ to reference notes and materials)",
   "aiDerived.quoteHeading": "Quote",
   "aiDerived.questionHeading": "Question",
   "aiDerived.answerHeading": "Answer",
