@@ -18,6 +18,7 @@ import {
   folderMarksOf,
   noExcluded,
   noteFoldersOf,
+  resolveItemTrust,
   resolveMediaTrust,
   resolveNoteTrust,
   type ExcludedSets,
@@ -150,6 +151,16 @@ export async function ensureAiGate(): Promise<ExcludedSets> {
 /** そのノート（ナレッジのページを含む）が外れているか */
 export function isNoteExcludedFromAi(noteId: string): boolean {
   return getAiExcluded().noteIds.has(noteId);
+}
+
+/**
+ * 開いているノートが外れているか。まだ保存されていない新規ノート（noteId なし）は、
+ * 入っているフォルダに「参照しない」が効いているかで決める
+ */
+export function isNoteOrDraftExcludedFromAi(noteId: string | null | undefined, folders: readonly string[]): boolean {
+  if (noteId) return isNoteExcludedFromAi(noteId);
+  if (!isAiGateReady()) return true;
+  return resolveItemTrust(undefined, folders, folderMarksOf(getTrustFileSnapshot()))?.trust === "excluded";
 }
 
 /** その素材が外れているか */

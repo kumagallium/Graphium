@@ -9,6 +9,7 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import {
   useSourceCheck,
   resolveSourceCheckTitles,
+  lintCandidates,
   type UseSourceCheckDeps,
 } from "./use-source-check";
 import type { GraphiumDocument, SourceCheckEntry, WikiMetaSummary } from "../../lib/document-types";
@@ -328,5 +329,14 @@ describe("resolveSourceCheckTitles", () => {
     ];
     const titles = resolveSourceCheckTitles(entries, { noteIndex: null, mediaIndex: null, wikiMetas: new Map() });
     expect(titles["note-missing"]).toBeUndefined();
+  });
+});
+
+describe("lintCandidates", () => {
+  it("「参照しない」のページ・手放したページ・対象外の種類を落とす", () => {
+    const files = [{ id: "ok" }, { id: "ex" }, { id: "released" }, { id: "atom" }];
+    const metas = new Map([["ok", { kind: "claim" }], ["ex", { kind: "claim" }], ["released", { kind: "claim" }], ["atom", { kind: "atom" }]]);
+    const out = lintCandidates(files, metas, ["claim"], new Set(["released"]), (id) => id === "ex");
+    expect(out).toEqual([{ id: "ok" }]);
   });
 });

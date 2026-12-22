@@ -409,7 +409,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         noteSettled.status === "fulfilled",
         wikiSettled.status === "fulfilled",
       );
-      setNoteListReadFailed(isListMissing(listedRef.current));
+      // 読めたあとの false は、索引を組み直し終えてから（下の索引の effect）。ここで下ろすと、
+      // 失敗時の空の索引が「読めて 0 件」として AI の関門に渡る
+      if (isListMissing(listedRef.current)) setNoteListReadFailed(true);
       console.log(`[wiki-debug] refreshFiles: notes=${noteResult.length}, wikis=${wikiResult.length}`, wikiResult.map(f => f.id));
       // 一覧取得が transient に失敗したとき（sidecar の一時エラー等）に既存の
       // files を空で上書きすると、直後の auto-save が handleSave の新規作成分岐に
@@ -1098,6 +1100,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       const emptyIndex: GraphiumIndex = { version: 4, updatedAt: new Date().toISOString(), notes: [] };
       noteIndexRef.current = emptyIndex;
       setNoteIndex(emptyIndex);
+      setNoteListReadFailed(isListMissing(listedRef.current));
       return;
     }
     let cancelled = false;
@@ -1204,6 +1207,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       if (!cancelled) {
         noteIndexRef.current = index;
         setNoteIndex(index);
+        setNoteListReadFailed(isListMissing(listedRef.current));
       }
     })();
     return () => { cancelled = true; };

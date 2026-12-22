@@ -9,6 +9,7 @@ import {
   getTrustFileSnapshot,
   isTrustFileLoaded,
   loadTrustFileForDisplay,
+  reloadTrustFile,
   removeFolderTrust,
   renameFolderTrust,
   setFolderTrust,
@@ -268,5 +269,24 @@ describe("改名の途中", () => {
     expect(getTrustFileSnapshot().folders).toEqual({ 旧: "excluded", "旧/子": "trusted", 新: "excluded", "新/子": "trusted" });
     await dropFolderTrustKeys(obsolete, provider);
     expect(getTrustFileSnapshot().folders).toEqual({ 新: "excluded", "新/子": "trusted" });
+  });
+});
+
+describe("reloadTrustFile", () => {
+  beforeEach(() => clearTrustFileCache());
+
+  it("読んだあとに別の端末で付いた印を拾う", async () => {
+    const { provider, store } = fakeProvider();
+    await ensureTrustFile(provider);
+    store.set(TRUST_APP_DATA_KEY, { version: 1, folders: { 秘密: "excluded" }, notes: {}, media: {} });
+    expect((await reloadTrustFile(provider)).folders).toEqual({ 秘密: "excluded" });
+    expect(getTrustFileSnapshot().folders).toEqual({ 秘密: "excluded" });
+  });
+
+  it("読めなければ例外（手元の写しで判定しない）", async () => {
+    const { provider, flags } = fakeProvider();
+    await ensureTrustFile(provider);
+    flags.failRead = true;
+    await expect(reloadTrustFile(provider)).rejects.toThrow();
   });
 });

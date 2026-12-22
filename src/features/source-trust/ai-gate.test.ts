@@ -19,6 +19,7 @@ import {
   withAiExcluded,
   withoutAiExcludedMedia,
   mediaAiBlockReason,
+  isNoteOrDraftExcludedFromAi,
 } from "./ai-gate";
 import { emptyTrustFile } from "./trust-file-format";
 import { __setTrustFileForTest, clearTrustFileCache } from "./trust-store";
@@ -252,5 +253,16 @@ describe("判定できないあいだの同期の答え", () => {
     setAiGateIndexes({ notes, media, memos: [{ id: "paperMemo", generatedBy: { sourceFileId: "photo" } }, { id: "free" }] });
     expect(isMemoExcludedFromAi("paperMemo")).toBe(true);
     expect(isMemoExcludedFromAi("free")).toBe(false);
+  });
+});
+
+describe("isNoteOrDraftExcludedFromAi（未保存の新規ノート）", () => {
+  it("フォルダの印で決め、食い違えば「参照しない」が勝つ", () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), folders: { 秘密: "excluded", 文献: "trusted" } });
+    setAiGateIndexes({ notes: [], media: [], memos: [] });
+    expect(isNoteOrDraftExcludedFromAi(null, ["秘密/子"])).toBe(true);
+    expect(isNoteOrDraftExcludedFromAi(null, ["文献", "秘密"])).toBe(true);
+    expect(isNoteOrDraftExcludedFromAi(null, ["文献"])).toBe(false);
+    expect(isNoteOrDraftExcludedFromAi(null, [])).toBe(false);
   });
 });

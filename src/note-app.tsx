@@ -334,7 +334,7 @@ import { generateNoteTitle, toChatAppPanels } from "./features/ai-assistant/api"
 import { useSourceLinks } from "./features/ai-assistant/panel";
 import type { AttachedNote } from "./features/ai-assistant/panel";
 import type { AgentChatMessage, AgentRunRequest } from "./features/ai-assistant";
-import { buildAttachmentSuffix, contentForModel } from "./features/ai-assistant/attachment-suffix";
+import { buildAttachmentSuffix, contentForModel, questionForModel } from "./features/ai-assistant/attachment-suffix";
 import { buildChatModelMessages, type TurnWithImages } from "./features/chat-images";
 import { buildQuotedChatMessage, buildQuotedRetrievalQuery } from "./features/ai-assistant/quoted-context";
 import { buildPageRetrievalQuery } from "./features/ai-assistant/retrieval-topic";
@@ -564,12 +564,12 @@ import {
   copyFolderTrust,
   dropFolderTrustKeys,
   setFolderTrust,
-  ensureTrustFile,
+  reloadTrustFile,
   useTrustFile,
 } from "./features/source-trust/trust-store";
 import { folderDeleteBlocked } from "./features/source-trust/folder-delete-guard";
 import { trustKey } from "./features/source-trust/trust";
-import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
+import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -1210,7 +1210,7 @@ type NoteEditorProps = {
   /** AI 派生ノートを作成し、生成された新ファイル ID を返す */
   onAiDeriveNote: (doc: GraphiumDocument) => Promise<string>;
   /** チャットの回答から計画ノート＋行ごとの工程ノートを作る（AI UI が有効なときだけ） */
-  onCreatePlanNote?: (question: string, answer: string) => void;
+  onCreatePlanNote?: (question: string, answer: string, messages?: readonly ChatMessage[]) => void;
   /** knowledge ノート（claim/atom）を作成し、新ファイル ID を返す（R2 / Loop M2 の手動取り込み） */
   onCreateKnowledgeNote?: (doc: GraphiumDocument, kind: "claim" | "atom") => Promise<string>;
   /** 保存済み Knowledge Schema のプロンプト本文を取得する */
@@ -5693,7 +5693,7 @@ function NoteEditorInner({
       }
       // 開いているノート自身が「参照しない」なら、このノートのチャットは送らない。
       // このチャットは本文・引用・ブロックを毎ターン同梱するので、渡さずに答えさせる道が無い
-      if (fileId && isNoteExcludedFromAi(fileId)) {
+      if (isNoteOrDraftExcludedFromAi(fileId, noteContextsRef.current)) {
         aiAssistant.setError(tStatic("trust.chatBlocked"));
         opts?.onAnswer?.(null);
         return;
@@ -6404,7 +6404,7 @@ function NoteEditorInner({
         return markdown;
       }
       // このノート自身が「参照しない」なら、回答を名寄せに送らない
-      if (fileId && isNoteExcludedFromAi(fileId)) return markdown;
+      if (isNoteOrDraftExcludedFromAi(fileId, noteContextsRef.current)) return markdown;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const aligned = alignAnswerMarkdown(markdown, collectLabelInventory(noteIndex?.notes.filter((n) => !isNoteExcludedFromAi(n.noteId))), {
         useAi: isPreciseTierEnabled(),
@@ -6440,11 +6440,13 @@ function NoteEditorInner({
       // トピック中心の探しやすいタイトルにならない）。
       // 引用テキストがある場合は質問と一緒に渡す（「単語の意味を教えて」だけでは何の単語か
       // 分からないため、引用元の単語をタイトルに含められるようにする）。
+      // 引用はこのノートの本文なので、「参照しない」なら題を AI に付けさせない
+      const canSend = await ensureAiGate().then(() => !isNoteExcludedFromAi(fileId), () => false);
+      // 質問の後ろの「📎 題」から、「参照しない」になった添付の題を落とす
+      question = questionForModel(question, aiAssistant.messages, isExcludedFromAi);
       const titleSource = aiAssistant.quotedMarkdown
         ? `引用テキスト:\n${aiAssistant.quotedMarkdown}\n\n質問:\n${question}`
         : question;
-      // 引用はこのノートの本文なので、「参照しない」なら題を AI に付けさせない
-      const canSend = await ensureAiGate().then(() => !isNoteExcludedFromAi(fileId), () => false);
       const chatTitle = canSend
         ? await generateTitle(titleSource).catch(() => question.slice(0, 25))
         : question.slice(0, 25);
@@ -6508,6 +6510,8 @@ function NoteEditorInner({
         window.alert(tStatic("trust.loadFailed"));
         return null;
       }
+      // 質問の後ろの「📎 題」から、「参照しない」になった添付の題を落とす
+      question = questionForModel(question, aiAssistant.messages, isExcludedFromAi);
       const titleToRef = getSourceTitleToRefMap();
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // それまでの会話を渡して、タイトル・本文とも単体で読める形に書き起こす
@@ -6519,7 +6523,7 @@ function NoteEditorInner({
         answer,
       );
       // このノート自身が「参照しない」なら会話を送らず、書き起こさないまま保存する
-      const rewritten = fileId && isNoteExcludedFromAi(fileId) ? null : await rewriteAnswerFromConversation(
+      const rewritten = isNoteOrDraftExcludedFromAi(fileId, noteContextsRef.current) ? null : await rewriteAnswerFromConversation(
         question,
         markdown,
         conversation,
@@ -6582,7 +6586,7 @@ function NoteEditorInner({
         throw err;
       }
       // このノート自身が「参照しない」なら、このノートの会話は送らない
-      if (fileId && isNoteExcludedFromAi(fileId)) {
+      if (isNoteOrDraftExcludedFromAi(fileId, noteContextsRef.current)) {
         window.alert(tStatic("trust.chatBlocked"));
         throw new Error("AI handling marks: the note is excluded");
       }
@@ -7938,7 +7942,6 @@ function NoteEditorInner({
   // 「参照しない」のノートでは、紙の読み取り・録音の振り分けを開かない
   //（どちらも、このノートの手順の題などを AI に送る）。開かなかったら true
   const aiBlockedForNote = useCallback(async (noteId: string | null | undefined): Promise<boolean> => {
-    if (!noteId) return false;
     // 起動直後の準備中は待つ
     try {
       await ensureAiGate();
@@ -7946,7 +7949,8 @@ function NoteEditorInner({
       showAiTitleToast({ kind: "error", message: tStatic("trust.loadFailed") });
       return true;
     }
-    if (!isNoteExcludedFromAi(noteId)) return false;
+    // noteId が無いのは、まだ保存されていない新規ノート（フォルダの印で決める）
+    if (!isNoteOrDraftExcludedFromAi(noteId, noteContextsRef.current)) return false;
     showAiTitleToast({ kind: "error", message: tStatic("trust.chatBlocked") });
     return true;
   }, [showAiTitleToast]);
@@ -7965,7 +7969,7 @@ function NoteEditorInner({
       showAiTitleToast({ kind: "error", message: tStatic("trust.loadFailed") });
       return;
     }
-    if (fileId && isNoteExcludedFromAi(fileId)) {
+    if (isNoteOrDraftExcludedFromAi(fileId, noteContextsRef.current)) {
       showAiTitleToast({ kind: "error", message: tStatic("trust.chatBlocked") });
       return;
     }
@@ -10134,7 +10138,7 @@ function NoteEditorInner({
                     onDeriveNote={handleAiDeriveFromChat}
                     onCreatePlanNote={onCreatePlanNote
                       // このノートが「参照しない」なら、このノートの会話は送らない
-                      ? (q, a) => { void aiBlockedForNote(fileId).then((blocked) => { if (!blocked) onCreatePlanNote(q, a); }); }
+                      ? (q, a) => { void aiBlockedForNote(fileId).then((blocked) => { if (!blocked) onCreatePlanNote(q, a, aiAssistant.messages); }); }
                       : undefined}
                     onSaveAsAnswer={isStandardTierEnabled() ? handleSaveChatAsAnswer : undefined}
                     onIngestChat={onIngestChat
@@ -12295,6 +12299,7 @@ export function NoteApp() {
         window.alert(tStatic("trust.loadFailed"));
         return null;
       }
+      question = questionForModel(question, activeStandaloneChat?.messages ?? [], isExcludedFromAi);
       const titleToRef = getSourceTitleToRefMap();
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // ノート内チャットの handleSaveChatAsAnswer と同じ書き起こし（タイトルも含む）。
@@ -13790,7 +13795,7 @@ export function NoteApp() {
   // 行ごとの工程ノートを作る。ノート内チャット・ノートなしチャットの両方から呼ぶ。
   // 共通手順は論文と同じ手順抽出と名寄せを通すので、名前が論文のノートと揃う。
   const handleCreatePlanFromChat = useCallback(
-    (question: string, answer: string) => {
+    (question: string, answer: string, messages: readonly ChatMessage[] = []) => {
       if (!ensureAgentConfigured()) return;
       // 精密な処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
       if (!isPreciseTierEnabled()) return;
@@ -13809,13 +13814,15 @@ export function NoteApp() {
             setItem({ status: "error" as const, detail: undefined, result: tStatic("trust.loadFailed") });
             return;
           }
+          // 質問の後ろの「📎 題」から、「参照しない」になった添付の題を落とす
+          const sendableQuestion = questionForModel(question, messages, isExcludedFromAi);
           // 「参照しない」のノートは、手順の語彙にも参照の候補にも入れない
           const notes = (fm.noteIndex?.notes ?? []).filter((n) => !isNoteExcludedFromAi(n.noteId));
           const vocabulary = collectLabelVocabulary(notes);
           const inventory = collectLabelInventory(notes);
           // 手順の抽出用スキル（用途を明示したものだけ）。題は来歴に残す
           const procedureSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "procedure", { explicitOnly: true });
-          const res = await planFromAnswer(question, cleanSuggestionText(answer), getGenerationLanguage(), vocabulary, procedureSkills);
+          const res = await planFromAnswer(sendableQuestion, cleanSuggestionText(answer), getGenerationLanguage(), vocabulary, procedureSkills);
           const skillTitles = procedureSkills.map((s) => s.title);
           setItem({ detail: "Aligning names...", noteTitle: res.plan.title });
           const { blocks } = await alignExtractedBlocks(res.blocks, inventory);
@@ -14088,9 +14095,9 @@ export function NoteApp() {
     async (path: string) => {
       // フォルダを消すとタグが外れるだけで、中の資料は残る。「参照しない」が効いているフォルダを
       // 消すと、中の資料が印なしに戻って AI に渡ってしまうので、先に印を外してもらう。
-      // 印を読めないときも消さない
+      // 印を読めないときも消さない。別の端末で付いた印を見落とさないよう、保存先から読み直す
       try {
-        if (folderDeleteBlocked(path, (await ensureTrustFile()).folders)) {
+        if (folderDeleteBlocked(path, (await reloadTrustFile()).folders)) {
           window.alert(tStatic("trust.folderDeleteBlocked"));
           return;
         }
@@ -15429,8 +15436,14 @@ export function NoteApp() {
           signal: options?.signal,
           onWindowProgress: options?.onWindowProgress,
           onStageProgress: options?.onStageProgress,
+          // 順番待ちや処理の途中で印が付くので、送る直前ごとに確かめる
+          isSourceExcluded: async (sourceId) => {
+            await ensureAiGate();
+            return isExcludedFromAi(sourceId);
+          },
           log: (...args: unknown[]) => console.warn(...args),
         });
+        if (result.excluded) pushTrustExcludedNotice();
         for (const r of result.createdTopics) knownTopicRefsRef.current.set(r.id, r.title);
         if (stageSources.length > 0) {
           options?.onStageProgress?.({ phase: "linking", written: 0, planned: 0, windowIndex: 0, windowTotal: 1 });
@@ -16838,7 +16851,11 @@ export function NoteApp() {
       // 同じ資料の取り込み直しでは 2 枚目を作らず既存の要約ページを書き直す。
       // 失敗しても取り込み全体は止めない（理由はトーストの注記に出す）。
       let summaryNotice: string | undefined;
-      if (isSourceSummariesEnabled() && isSummarySourceId(sourceNoteId) && !isBlankText(result.sourceText) && !signal.aborted) {
+      // 知見の抽出中に印が付いた素材は、要約に送らない（確かめられないときも送らない）
+      if (
+        isSourceSummariesEnabled() && isSummarySourceId(sourceNoteId) && !isBlankText(result.sourceText) && !signal.aborted
+        && await ensureAiGate().then(() => !isMediaExcludedFromAi(entry.fileId) && !isExcludedFromAi(sourceNoteId), () => false)
+      ) {
         showStep(tStatic("ingest.stepSummarizing"));
         const summaryLanguage = getGenerationLanguage();
         const summary = await summarizeSource(
@@ -16924,7 +16941,7 @@ export function NoteApp() {
           }
           topicsTouched = topicResult.created + topicResult.updated;
           // 回したが何も作らなかった資料は控えに残す（「資料からトピックを作る」に出し続けない）
-          if (topicsTouched === 0 && topicResult.failed === 0) void settleSourceWithoutTopics(sourceNoteId);
+          if (topicsTouched === 0 && topicResult.failed === 0 && !topicResult.excluded) void settleSourceWithoutTopics(sourceNoteId);
           const { detail, unchecked } = await formatSourceTopicStageDetail(topicResult);
           topicDetail = ` · ${detail}`;
           pushSourceCheckPrompt(unchecked);
@@ -17052,7 +17069,7 @@ export function NoteApp() {
           return;
         }
         const touched = topicResult.created + topicResult.updated;
-        if (touched === 0 && topicResult.failed === 0) await settleSourceWithoutTopics(sourceId);
+        if (touched === 0 && topicResult.failed === 0 && !topicResult.excluded) await settleSourceWithoutTopics(sourceId);
         const { detail, unchecked } = await formatSourceTopicStageDetail(topicResult);
         pushSourceCheckPrompt(unchecked);
         updateItem(touched === 0 && topicResult.failed > 0
@@ -17326,6 +17343,7 @@ export function NoteApp() {
       getCachedDoc: (key) => (isNoteExcludedFromAi(bareId(key)) ? undefined : provGraphRef.current.getCachedDoc(key)),
       loadDoc: async (noteId) => (isNoteExcludedFromAi(noteId) ? null : provGraphRef.current.loadDoc(noteId)),
       media: () => (provGraphRef.current.mediaIndex?.media ?? []).filter((m) => !isMediaExcludedFromAi(m.fileId)),
+      isExcluded: isExcludedFromAi,
     });
     return () => setProvGraphData(null);
   }, []);
@@ -21727,7 +21745,7 @@ export function NoteApp() {
             onRemoveAttachedAsset={handleRemoveStandaloneChatAttachedAsset}
             attach={standaloneChatAttach}
             onSaveAsAnswer={standardUiEnabled ? handleSaveStandaloneChatAsAnswer : undefined}
-            onCreatePlanNote={preciseUiEnabled ? handleCreatePlanFromChat : undefined}
+            onCreatePlanNote={preciseUiEnabled ? (q, a) => handleCreatePlanFromChat(q, a, activeStandaloneChat?.messages) : undefined}
             onKeepAppPanel={handleKeepAppPanelAsNote}
             onKeepDiagram={handleKeepDiagramAsNote}
             onKeepHtml={handleKeepHtmlAsNote}

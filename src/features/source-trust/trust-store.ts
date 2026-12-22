@@ -94,6 +94,14 @@ export async function ensureTrustFile(provider: StorageProvider = getActiveProvi
 }
 
 /**
+ * キャッシュを使わず保存先から読み直し、キャッシュも更新する（別の端末で付いた印を拾う）。
+ * 消すと戻せない操作の前に使う。読めなければ例外。
+ */
+export async function reloadTrustFile(provider: StorageProvider = getActiveProvider()): Promise<TrustFile> {
+  return update(() => null, provider);
+}
+
+/**
  * 印を読む。読めなかったときは空を返す（一覧の印の表示など、止めるほどでない所用）。
  * AI に資料を渡す経路では使わない — そちらは ensureTrustFile の失敗で止めること。
  */

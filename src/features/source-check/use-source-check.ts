@@ -251,11 +251,9 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
         target === "both" ? ["claim", "topic", "answer"]
         : target === "topic" ? ["topic", "answer"]
         : [target];
-      const candidates = deps.wikiFiles.filter((f) => {
-        if (excludeIds?.has(f.id)) return false;
-        const meta = deps.wikiMetas.get(f.id);
-        return meta && wantedKinds.includes(meta.kind);
-      });
+      // 「参照しない」のページは送らないので、印を読み終えてから対象を選ぶ
+      await ensureAiGate();
+      const candidates = lintCandidates(deps.wikiFiles, deps.wikiMetas, wantedKinds, excludeIds, isExcludedFromAi);
 
       const targets: SourceCheckTarget[] = [];
       for (const f of candidates) {
@@ -305,7 +303,11 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
       try {
         // 印を読み終えてから（読めなければ例外で止まる。外れた資料は resolveSourceText が渡さない）
         await ensureAiGate();
-        const result = await runSourceCheck(planResult.plan, {
+        // 確認ダイアログを開いている間に印が付いたページは、ここで落とす
+        const statements = [...planResult.statementsById.values()];
+        const sendable = statements.filter((s) => !isExcludedFromAi(s.docId));
+        const plan = sendable.length === statements.length ? planResult.plan : planSourceCheck(sendable);
+        const result = await runSourceCheck(plan, {
           statementsById: planResult.statementsById,
           deps: resolveDeps,
           language: getGenerationLanguage(),
@@ -349,6 +351,21 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
     runLintPlan,
     cancelLintRun,
   };
+}
+
+/** 一括の出典照合の対象にするページ（種類が合い、手放しておらず、「参照しない」でないもの） */
+export function lintCandidates<F extends { id: string }>(
+  files: readonly F[],
+  metas: ReadonlyMap<string, { kind: string }>,
+  wantedKinds: readonly string[],
+  excludeIds: ReadonlySet<string> | undefined,
+  isExcluded: (id: string) => boolean,
+): F[] {
+  return files.filter((f) => {
+    if (excludeIds?.has(f.id) || isExcluded(f.id)) return false;
+    const meta = metas.get(f.id);
+    return !!meta && wantedKinds.includes(meta.kind);
+  });
 }
 
 /**

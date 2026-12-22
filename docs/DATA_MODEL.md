@@ -5099,7 +5099,13 @@ In a left-out note, actions that start from its chat (saving an answer
 page, making knowledge or a plan from the conversation) do not send
 either. A sentence backed only by a left-out source is treated as
 unbacked by the automatic fix-ups, which neither send that source nor
-delete the sentence. The file
+delete the sentence. Regenerating a topic is different: the page is
+rebuilt from the sources that remain, so sentences only the left-out
+source supported are gone, and that source drops out of
+`derivedFromNotes`; clearing the mark later does not bring it back.
+A mark set while a source is queued for making knowledge is honoured
+when its turn comes and before each further send; what was already sent
+for that source stays sent, and a topic already saved from it stays. The file
 itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
@@ -5129,8 +5135,12 @@ rename that stops halfway leaves both names marked. A folder that
 on a child folder — cannot be deleted until the mark is cleared: deleting
 a folder only removes the tag, and the notes, materials and memos in it
 (trashed and archived ones too) must not become readable by AI as a side
-effect. Deleting any other folder drops its marks. Moving a folder under another parent does not carry over a mark it
-only inherited from the old parent. A build that predates this file ignores it and hands every
+effect. Deleting any other folder drops its marks. Moving a folder under another parent, or moving notes out of a marked
+folder, does not carry over a mark they only inherited: where a file
+sits is the person's choice, and the mark follows the folder. A mark set
+on another device takes effect on this one at the next start or the next
+time this device writes the file; deleting a folder re-reads the file
+first. A build that predates this file ignores it and hands every
 source to AI as before.
 
 ## 6. Storage providers

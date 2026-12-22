@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAttachmentSuffix,
   formatAttachmentTitle,
-  stripAttachmentSuffix, contentForModel } from "./attachment-suffix";
+  stripAttachmentSuffix, contentForModel, questionForModel } from "./attachment-suffix";
 
 describe("attachment-suffix", () => {
   it("組み立て→除去で元の質問文に戻る（ラウンドトリップ）", () => {
@@ -49,5 +49,20 @@ describe("contentForModel", () => {
 
   it("外れた添付が無ければそのまま", () => {
     expect(contentForModel({ content, attachments }, () => false)).toBe(content);
+  });
+});
+
+describe("questionForModel", () => {
+  const attachments = [{ id: "ex", title: "外した資料" }, { id: "ok", title: "資料" }];
+  const content = "どうなる？" + buildAttachmentSuffix(attachments);
+  const messages = [{ role: "user" as const, content, attachments }];
+
+  it("「参照しない」になった添付の題を質問から落とす", () => {
+    expect(questionForModel(content, messages, (id) => id === "ex")).toBe("どうなる？\n\n📎 資料");
+  });
+
+  it("外れた添付が無ければそのまま返す", () => {
+    expect(questionForModel(content, messages, () => false)).toBe(content);
+    expect(questionForModel("別の質問", messages, () => true)).toBe("別の質問");
   });
 });
