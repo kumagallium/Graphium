@@ -129,6 +129,23 @@ const SHOTS = [
     ].join("\n"),
     openHelp: true,
   },
+  {
+    // 本文「Keeping definitions to reuse」。棚に 3 つ置いてから、別の計算で一覧を開く
+    name: "calc-shelf",
+    shelf: [
+      "hydration(water, flour) = water / flour * 100  # Hydration (%)",
+      "salt_ratio = 0.018  # Salt per flour",
+      // 名前を持つものは、計算ブロックまるごと
+      { name: "Baking loss", source: ["dough = 845 g  # Dough weight", "baked = 727 g  # Baked weight", "loss = (dough - baked) / dough * 100  # Loss in the oven (%)"].join("\n") },
+    ],
+    calcName: "Rye loaf",
+    source: [
+      "flour = 400 g  # Rye flour",
+      "water = 300 g  # Water",
+      "starter = 80 g  # Sourdough starter",
+    ].join("\n"),
+    openShelf: true,
+  },
 ];
 
 const targets = only ? SHOTS.filter((s) => s.name === only) : SHOTS;
@@ -161,7 +178,7 @@ if (await welcome.count()) {
   await page.waitForTimeout(1200);
 }
 // 空の段落の案内（"Enter text or type '/'…"）は撮影の邪魔なので消す
-await page.addStyleTag({ content: ".bn-block-content::after { content: none !important; }" });
+await page.addStyleTag({ content: ".bn-block-content::after, .bn-block-content[data-content-type=\"paragraph\"]:has(.ProseMirror-trailingBreak:only-child)::after, .bn-inline-content:has(> .ProseMirror-trailingBreak)::before { content: none !important; }" });
 
 /** 本文を差し替える。表があればキャプションも付ける（cell() は表を名前で読むため） */
 async function fillNote(shot) {
@@ -247,7 +264,34 @@ async function unionBox(selectors) {
   return { x: Math.max(0, x0), y: Math.max(0, y0), width: x1 - Math.max(0, x0), height: y1 - Math.max(0, y0) };
 }
 
+/** 棚に置く: 置きたい式だけの計算ブロックを入れ、一覧の「Save」を押す（利用者と同じ入口）。文字なら 1 行、{ name, source } ならまるごと */
+async function fillShelf(lines) {
+  // 棚は新しいものが上に来るので、見せたい順の逆に置く
+  for (const [i, item] of [...lines].reverse().entries()) {
+    const whole = typeof item !== "string";
+    const place = whole ? '[data-test="calc-shelf-place-block"]' : '[data-test="calc-shelf-place"]';
+    // ブロックの id は撮るものの名前から作る。同じ id で入れ直すと、前のブロックが残る
+    await fillNote({ name: `shelf-seed-${i}`, source: whole ? item.source : item, calcName: whole ? item.name : "" });
+    // 式の欄が開いていなければ開く（棚のボタンは、式の欄を開いている間だけ出る）
+    if ((await page.locator('[data-test="calc-shelf-btn"]').count()) === 0) {
+      await page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]')?.click());
+    }
+    await page.waitForSelector('[data-test="calc-shelf-btn"]', { timeout: 5000 });
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
+    await page.waitForSelector('[data-test="calc-shelf"]', { timeout: 5000 });
+    await page.waitForTimeout(400);
+    // 既に同じものが置いてあれば、置くボタンは出ない（撮り直しのとき）
+    if ((await page.locator(place).count()) > 0) {
+      await page.evaluate((sel) => document.querySelector(sel).click(), place);
+      await page.waitForFunction((sel) => !document.querySelector(sel), place, { timeout: 5000 });
+    }
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
+    await page.waitForTimeout(200);
+  }
+}
+
 for (const shot of targets) {
+  if (shot.shelf) await fillShelf(shot.shelf);
   await fillNote(shot);
   const parts = ['[data-content-type="calc"]'];
   if (shot.table) {
@@ -264,6 +308,12 @@ for (const shot of targets) {
     await page.waitForTimeout(600);
     parts.push('[data-test="calc-help"]');
   }
+  if (shot.openShelf) {
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
+    await page.waitForSelector('[data-test="calc-shelf"] .katex', { timeout: 5000 });
+    await page.waitForTimeout(400);
+    parts.push('[data-test="calc-shelf"]');
+  }
   // 計算の行が全部評価済みか（? が残っていたら式か表の受け渡しがおかしい）
   const results = await page.locator('[data-content-type="calc"]').innerText();
   if ((await page.locator('[data-content-type="calc"] .cm-calc-error').count()) > 0) throw new Error(`${shot.name}: 評価できない行がある\n${results}`);
@@ -273,6 +323,10 @@ for (const shot of targets) {
   console.log(`  ✓ ${shot.name}.png`);
   if (shot.openHelp) {
     await page.evaluate(() => document.querySelector('[data-test="calc-help-btn"]').click());
+    await page.waitForTimeout(300);
+  }
+  if (shot.openShelf) {
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
     await page.waitForTimeout(300);
   }
 }

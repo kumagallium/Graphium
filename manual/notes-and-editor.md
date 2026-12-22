@@ -343,6 +343,25 @@ For the whole list, click the **?** at the block's top right (**Functions and sy
 
 ![The Functions and syntax list opened from the ? in a calculation block](/screenshots/calc-function-list.png)
 
+### Keeping definitions to reuse {#reusing-definitions}
+
+A constant such as the gas constant, or a formula you always write the same way, can be kept in **Saved definitions** and copied into calculations in other notes. You can save one line of a calculation, or a whole calculation block.
+
+- **Save**: click **Edit** on a calculation block and open the shelf button at its top right (**Saved definitions**). **Save from this calculation** lists the block's formulas; click **Save** on the one you want to keep.
+- **Save a whole calculation**: when constants and the formulas that use them only make sense together, save the block as one. Give the calculation block a name, and **This whole calculation** appears at the top of **Save from this calculation**. It is listed under that name.
+- **Copy**: in a calculation block in another note, open the same button and click an entry. Its formula is inserted above the line the caret is on; a whole calculation inserts all of its lines.
+- **Copy by typing its name**: while writing a formula, type the first letters of a saved name and it appears in the suggestions. Press **Tab** to insert the name; the definition's line is copied to the line above. Only entries saved as one line are suggested.
+
+A line can be saved when it has the form `name = expression` or `f(x) = expression`. The `# description` at the end of the line is saved with it and shown at the right of the list. A formula that reads a table (`col`, `cell`) can be saved too, but the note you copy it into needs a table with the same name.
+
+A copied formula is not connected to the saved one. Replacing or removing a saved definition later changes neither the formula nor the result in the notes it was copied into, so a calculation in a past record never changes afterwards. To use a corrected definition in a note, copy it again.
+
+Saving under a name that is already saved replaces the earlier entry; when the two differ, the button reads **Replace**. To remove an entry, click the × at its right and then **Remove**.
+
+![A calculation block with Saved definitions open: saved entries listed at the top, and this calculation's formulas with Save buttons below](/screenshots/calc-shelf.png)
+
+There is one set of saved definitions, kept in the same place as your notes. It is not shared with other people in a shared folder.
+
 ### Reading one cell <Badge type="tip" text="Added in v0.101.0 (2026-10-28)" /> {#reading-one-cell}
 
 `col` reads a whole column. To pick out one value — the flour weight in a recipe table, the molar mass of one reagent — write `cell("table", "row", "column")`. The row is found by the text in the table's first column, so the line says which value it means, and it keeps pointing at the same cell when you add rows or reorder them.

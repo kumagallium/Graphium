@@ -13,6 +13,7 @@ import { TableMetaStoreProvider, useTableMetaStore } from "../../features/table-
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import { calcBlock } from "./index";
 import { publishTableColumns } from "./table-scope";
+import { __setCalcShelfProviderForTest } from "./shelf-store";
 
 // エディタと mathjs の読み込みに時間がかかる。負荷の高いときに落ちないよう長めに待つ
 vi.setConfig({ testTimeout: 30_000 });
@@ -154,5 +155,87 @@ describe("計算ブロックの見せ方", () => {
     expect(block(container, 0).querySelector('[data-test="calc-edit-btn"]')).toBeNull();
     // 数式の見た目も作らない（式を読み解くのは、評価してよいノートだけ）
     expect(block(container, 0).querySelector("[data-calc-math]")).toBeNull();
+  });
+});
+
+describe("定義の棚", () => {
+  /** メモリの上の保存先。data は保存されたファイルの中身 */
+  const memory = (definitions: { kind: string; name: string; source: string; addedAt: string }[]) => {
+    const state = { data: { version: 1, definitions } as unknown };
+    __setCalcShelfProviderForTest({
+      readAppData: async () => state.data,
+      writeAppData: async (_key, data) => {
+        state.data = data;
+      },
+      listAppDataKeys: async () => ["calc-definitions"],
+    });
+    return state;
+  };
+  afterEach(() => __setCalcShelfProviderForTest(null));
+  const openShelf = async (el: () => HTMLElement) => {
+    await waitFor(() => expect(el().querySelector('[data-test="calc-edit-btn"]')).toBeTruthy());
+    if (!formulasShown(el())) fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
+    await waitFor(() => expect(el().querySelector('[data-test="calc-shelf-btn"]')).toBeTruthy());
+    fireEvent.click(el().querySelector('[data-test="calc-shelf-btn"]')!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-shelf"]')).toBeTruthy());
+  };
+
+  it("この計算の式を、1 行ずつ棚に置ける", async () => {
+    const state = memory([]);
+    const { container } = mount([calc("a", "R = 8.314 J/(mol K) # 気体定数\n3 * R")]);
+    await openShelf(() => block(container, 0));
+    const place = () => document.querySelectorAll('[data-test="calc-shelf-place"]');
+    await waitFor(() => expect(place().length).toBe(1));
+    fireEvent.click(place()[0]);
+    await waitFor(() => expect((state.data as any).definitions).toHaveLength(1));
+    expect((state.data as any).definitions[0]).toMatchObject({ name: "R", kind: "line", source: "R = 8.314 J/(mol K) # 気体定数" });
+    // 置いたあとは、置くボタンが消えて一覧に並ぶ
+    await waitFor(() => expect(place().length).toBe(0));
+    expect(document.querySelectorAll('[data-test="calc-shelf-copy"]').length).toBe(1);
+  });
+
+  it("棚の定義を押すと、式の欄に写る。棚とのつながりは残さない", async () => {
+    memory([{ name: "R", kind: "line", source: "R = 8.314 J/(mol K) # 気体定数", addedAt: "2026-12-22T00:00:00.000Z" }]);
+    const { container } = mount([calc("a", "n = 2 mol")]);
+    await openShelf(() => block(container, 0));
+    await waitFor(() => expect(document.querySelector('[data-test="calc-shelf-copy"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-test="calc-shelf-copy"]')!);
+    await waitFor(() => expect(editor.getBlock("a").props.source.split("\n").sort()).toEqual(["R = 8.314 J/(mol K) # 気体定数", "n = 2 mol"]));
+    expect(document.querySelector('[data-test="calc-shelf"]')).toBeNull();
+    // ブロックに足すのは式の文字だけ
+    expect(Object.keys(editor.getBlock("a").props).sort()).toEqual(["name", "results", "scope", "source", "targets"]);
+  });
+
+  it("名前のある計算は、まるごと置ける。写すと全部の行が入る", async () => {
+    const state = memory([]);
+    const { container } = mount([calc("a", "flour = 500 g\nwater = flour * 0.68", { name: "配合" }), calc("b", "")]);
+    await openShelf(() => block(container, 0));
+    await waitFor(() => expect(document.querySelector('[data-test="calc-shelf-place-block"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-test="calc-shelf-place-block"]')!);
+    await waitFor(() => expect((state.data as any).definitions[0]).toMatchObject({ kind: "block", name: "配合", source: "flour = 500 g\nwater = flour * 0.68" }));
+    fireEvent.click(block(container, 0).querySelector('[data-test="calc-shelf-btn"]')!);
+    // 別の（空の）計算へ写す
+    await openShelf(() => block(container, 1));
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-test="calc-shelf-copy"]')];
+    await waitFor(() => expect(rows().some((r) => r.textContent?.includes("配合"))).toBe(true));
+    fireEvent.click(rows().find((r) => r.textContent?.includes("配合"))!);
+    await waitFor(() => expect(editor.getBlock("b").props.source).toBe("flour = 500 g\nwater = flour * 0.68"));
+  });
+
+  it("名前の無い計算は、名前を付ければまるごと置けると案内する", async () => {
+    memory([]);
+    const { container } = mount([calc("a", "flour = 500 g\nwater = flour * 0.68")]);
+    await openShelf(() => block(container, 0));
+    await waitFor(() => expect(document.querySelectorAll('[data-test="calc-shelf-place"]').length).toBe(2));
+    expect(document.querySelector('[data-test="calc-shelf-place-block"]')).toBeNull();
+    expect(document.querySelector('[data-test="calc-shelf"]')!.textContent).toContain("Give the calculation a name");
+  });
+
+  it("保存先が棚を持てないときは、入口を出さない", async () => {
+    __setCalcShelfProviderForTest({});
+    const { container } = mount([calc("a", "")]);
+    await waitFor(() => expect(block(container, 0)).toBeTruthy());
+    expect(formulasShown(block(container, 0))).toBe(true);
+    expect(block(container, 0).querySelector('[data-test="calc-shelf-btn"]')).toBeNull();
   });
 });
