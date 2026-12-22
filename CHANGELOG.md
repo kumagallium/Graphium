@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.226.7](https://github.com/kumagallium/Graphium/compare/v0.226.6...v0.226.7) - 2026-12-22
+
+- [fix] Keep an empty bullet a bullet when an IME conversion is confirmed in it on macOS by @kumagallium in https://github.com/kumagallium/Graphium/pull/2517
+
 ## [v0.226.6](https://github.com/kumagallium/Graphium/compare/v0.226.5...v0.226.6) - 2026-12-22
 
 - [docs] Manual: mark adding files to a chat as added, with a roadmap row (v0.226.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2515
