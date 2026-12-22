@@ -656,7 +656,7 @@ export const ja: Record<string, string> = {
   "calc.view.empty": "式を書くと、途中の値がここに表で並びます",
   "calc.view.fitLegend": "点は測定値、線は近似、下の印は読み直した位置",
   "calc.view.origin": "{table} の {column}",
-  "calc.view.share": "ほかの計算と変数を受け渡す",
+  "calc.view.share": "ほかの計算と変数を共有する",
   "calc.view.shareHint": "上の計算の変数をここで使え、ここの変数を下の計算で使えます。数のすぐ後ろの名前は単位として読みます",
   "calc.view.showFormula": "式を見る",
   "calc.view.computing": "計算しています…",
