@@ -3127,6 +3127,10 @@ function SidePeekInner({
                     onInserted: handleChange,
                   });
                 }}
+                // 画像などのファイルのドロップ・貼り付けを素材として登録する受け口（メインと同じ）。
+                // 渡さないと BlockNote はファイルのドロップ・貼り付けを黙って捨てる
+                // （セル内の画像も同じ受け口を使う。base/editor.tsx）
+                uploadFile={uploadFile}
                 // メインエディタと同様にメディア URL を解決する。
                 // これがないと image / video / audio のブロックが
                 // local-media:// 等の生 URL のままになり、BlockNote
