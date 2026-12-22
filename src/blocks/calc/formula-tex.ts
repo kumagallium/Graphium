@@ -33,6 +33,8 @@ export type FormulaOptions = {
    * 変数を受け渡すブロックで使う）
    */
   unitsFirst?: boolean;
+  /** 読む表が 1 つだけのとき、式に表の名前を出さない（名前は tablesRead で取り、別に見せる） */
+  hideSingleTable?: boolean;
 };
 
 export type FormulaLine =
@@ -52,6 +54,17 @@ export type FormulaLine =
       /** 関数の定義（`f(x) = …`）。答えを持たない */
       isFunction: boolean;
     };
+
+/** 式に直接書いた列を、これより多いときは途中を省いて見せる */
+const ARRAY_SHOWN_MAX = 6;
+
+/**
+ * 表の名前を外して列の名前だけで見せてよいか。数や式に見える名前（`1000`・`2 + 3`）は、
+ * 名前だけにすると本物の数や式と見分けられないので、表の名前を付けたまま見せる
+ */
+function readsAsName(column: string): boolean {
+  return /\p{L}/u.test(column) && !/^[\d+\-.(]/.test(column.trim()) && !/[=+*^]/.test(column);
+}
 
 /** mathjs が専用の形（根号・絶対値・指数など）で書く関数。こちらでは組み立てない */
 const OWN_TEX = new Set(["sqrt", "cbrt", "nthRoot", "abs", "exp", "pow", "log", "log10", "log2", "factorial", "norm", "floor", "ceil", "conj", "transpose", "inv", "det"]);
@@ -111,7 +124,28 @@ function numberTex(math: FormulaMath, value: unknown): string {
   return m[1] === "1" ? `10^{${Number(m[2])}}` : `${m[1]}\\times10^{${Number(m[2])}}`;
 }
 
-function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek: boolean): { tex: string; literal: boolean } {
+/** 表の列・セルを読む式なら、その表の名前 */
+function tableReadBy(node: any): string | null {
+  const text = (n: any): string | null => (n?.isConstantNode && typeof n.value === "string" ? n.value : null);
+  if (node?.isFunctionNode) {
+    const fn = node.fn?.name;
+    if ((fn === "col" || fn === "column") && node.args.length === 2) return text(node.args[0]);
+    if (fn === "cell" && node.args.length === 3) return text(node.args[0]);
+  }
+  if (node?.isAccessorNode && node.object?.isAccessorNode && node.object.object?.name === "table") {
+    return text(node.object.index?.dimensions?.[0]);
+  }
+  return null;
+}
+
+function buildTex(
+  math: FormulaMath,
+  root: MathNode,
+  defined: Set<string>,
+  greek: boolean,
+  /** 表の名前を式に出さない（この計算が読む表は 1 つだけで、名前は見出しに 1 回出す） */
+  hideTable = false,
+): { tex: string; literal: boolean } {
   const isUnitName = (name: string) => {
     // エンジンと同じ規則（protectUnits）で単位と決まった名前
     if (name.startsWith(UNIT_PREFIX)) return true;
@@ -191,16 +225,17 @@ function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek
       const fn = node.fn?.name;
       const args: (string | null)[] = node.args.map(text);
       if ((fn === "col" || fn === "column") && args.length === 2 && args[0] !== null && args[1] !== null) {
-        return `\\text{${escapeText(args[0])}}.\\text{${escapeText(args[1])}}`;
+        return hideTable && readsAsName(args[1]) ? `\\text{${escapeText(args[1])}}` : `\\text{${escapeText(args[0])}}.\\text{${escapeText(args[1])}}`;
       }
       if (fn === "cell" && args.length === 3 && args.every((a) => a !== null)) {
-        return `\\text{${escapeText(args[0]!)}}.\\text{${escapeText(args[2]!)}}_{\\text{${escapeText(args[1]!)}}}`;
+        const column = `\\text{${escapeText(args[2]!)}}_{\\text{${escapeText(args[1]!)}}}`;
+        return hideTable && readsAsName(args[2]!) ? column : `\\text{${escapeText(args[0]!)}}.${column}`;
       }
     }
     if (node?.isAccessorNode && node.object?.isAccessorNode && node.object.object?.name === "table") {
       const table = text(node.object.index?.dimensions?.[0]);
       const column = text(node.index?.dimensions?.[0]);
-      if (table !== null && column !== null) return `\\text{${escapeText(table)}}.\\text{${escapeText(column)}}`;
+      if (table !== null && column !== null) return hideTable && readsAsName(column) ? `\\text{${escapeText(column)}}` : `\\text{${escapeText(table)}}.\\text{${escapeText(column)}}`;
     }
     return null;
   };
@@ -221,6 +256,8 @@ function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek
     },
   };
   const tex = (node: any): string => node.toTex(options);
+  /** その行の値そのもの（`x = [...]` の右辺、または式の全体） */
+  const wholeValue = unwrap((root as any).isAssignmentNode ? (root as any).value : root);
   function handle(node: any): string | undefined {
     // オブジェクトは、キーの文字が mathjs の既定の書き方でそのまま TeX に入る。数式にしない
     if (node.isObjectNode) throw new Error("not typeset");
@@ -233,6 +270,14 @@ function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek
       if (typeof node.value === "string") return `\\text{“${escapeText(node.value)}”}`;
       if (typeof node.value === "number") return numberTex(math, node.value);
       return undefined;
+    }
+    // 式に直接書いた 1 列の値（`[300, 400, 500]`）は、書いたとおり横に並べる。mathjs の既定は縦の行列で、
+    // 値の数だけ行が高くなる。途中を省くのは、その行の値そのものになる長い列だけ（全部の値が下の表に出る）。
+    // 関数の引数や添字の相手になっている列は、省くと計算に使った値が見えなくなるので全部見せる
+    if (node.isArrayNode && node.items.length > 0 && !node.items.some((item: any) => unwrap(item)?.isArrayNode)) {
+      const items: string[] = node.items.map(tex);
+      const shown = node === wholeValue && items.length > ARRAY_SHOWN_MAX ? [...items.slice(0, 3), "\\ldots", items[items.length - 1]] : items;
+      return `\\left[${shown.join(",\\,")}\\right]`;
     }
     const read = readTex(node);
     if (read !== null) return read;
@@ -275,12 +320,47 @@ function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek
   return { tex: `\\displaystyle ${built}`, literal };
 }
 
+/** 1 行を構文木にする（エンジンと同じ読み方）。読めなければ null */
+function parseLine(math: FormulaMath, raw: string, defined: Set<string>, unitsFirst: boolean): MathNode | null {
+  try {
+    const normalized = normalizeUnitSymbols(raw);
+    return math.parse(
+      unitsFirst
+        ? protectUnits(math as unknown as Parameters<typeof protectUnits>[0], normalized, new Map([...defined].map((n) => [n, true])))
+        : normalized,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** この計算が読む表の名前（出てきた順・重複なし） */
+export function tablesRead(math: FormulaMath, source: string): string[] {
+  const out = new Set<string>();
+  for (const line of source.split("\n")) {
+    if (line.trim() === "" || isCommentLine(line)) continue;
+    // とても長い式は、構文木をたどるだけで深さの上限に当たる。その行は読まない（数式の見た目も文字になる）
+    try {
+      const node = parseLine(math, withoutComment(line), new Set(), false);
+      node?.traverse((n: any) => {
+        const table = tableReadBy(n);
+        if (table !== null) out.add(table);
+      });
+    } catch {
+      /* 読めない行は、表を読まない行として扱う */
+    }
+  }
+  return [...out];
+}
+
 /** ソースの各行を、数式の見た目の 1 行にする */
 export function formulaLines(math: FormulaMath, source: string, options: FormulaOptions = {}): FormulaLine[] {
   const lines = source.split("\n");
   const greek = options.greek ?? true;
   // 上で定義した名前だけを変数とみなす（下で定義される名前は、その行ではまだ単位）
   const defined = new Set<string>(options.defined ?? []);
+  // 読む表が 1 つだけなら、式には列の名前だけを出す（表の名前は呼び出し側が 1 回だけ見せる）
+  const hideTable = options.hideSingleTable === true && tablesRead(math, source).length === 1;
   return lines.map((line): FormulaLine => {
     const trimmed = line.trim();
     if (trimmed === "") return { kind: "blank" };
@@ -291,17 +371,13 @@ export function formulaLines(math: FormulaMath, source: string, options: Formula
     let tex: string | null = null;
     let literal = false;
     try {
-      const normalized = normalizeUnitSymbols(raw);
-      const node = math.parse(
-        options.unitsFirst
-          ? protectUnits(math as unknown as Parameters<typeof protectUnits>[0], normalized, new Map([...defined].map((n) => [n, true])))
-          : normalized,
-      );
+      const node = parseLine(math, raw, defined, options.unitsFirst === true);
+      if (node === null) throw new Error("not typeset");
       // 関数の引数は、その式の中では変数
       const scope = new Set(defined);
       if ((node as any).isFunctionAssignmentNode) for (const p of (node as any).params as string[]) scope.add(p);
       if (d?.isFunction) scope.add(d.name);
-      ({ tex, literal } = buildTex(math, node, scope, greek));
+      ({ tex, literal } = buildTex(math, node, scope, greek, hideTable));
     } catch {
       tex = null;
     }
