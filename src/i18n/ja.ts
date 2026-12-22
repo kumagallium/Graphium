@@ -4425,6 +4425,8 @@ export const ja: Record<string, string> = {
   "ingest.skippedWikiNotes": "ナレッジはスキップしました（{count} 件）",
   "ingest.resumed": "前回の続きのナレッジ化を再開しました（{count} 件）",
   "ingest.resumeGivenUp": "途中で何度も止まったため、{count} 件のナレッジ化をやめました",
+  "ingest.resumeOffer": "前回のナレッジ化が {count} 件残っています",
+  "ingest.resumeOfferAction": "続ける",
   "ingest.skippedUnchangedNotes": "取り込み済みで変わっていない {count} 件は外しました",
   // 素材（URL / PDF / Word）の取り込み行に出す、今の段階
   "ingest.stepLoadingFile": "ファイルを読み込み中",

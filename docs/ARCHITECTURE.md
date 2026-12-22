@@ -5493,7 +5493,7 @@ The same `src/` tree is built four different ways.
   off-screen and is discarded at the start of the next print
 - Long jobs that run inside the webview — the intake's import loop, the
   bulk OCR queue, meeting recording, and knowledge generation / upkeep jobs
-  (held while the ingest toast has a queued / running row) — hold the
+  (held while the ingest toast has a queued / running row), "Tidy up automatically" (`runAutoUpkeep`) and the batch source check (`runLintPlan` in `use-source-check.ts`), which show no running toast row — hold the
   `set_background_work_active` command on for as long as they run (`src/lib/background-work.ts`, reference
   counted, so overlapping jobs switch it on once and off once). On macOS,
   WKWebView treats a window that sits on another Space or behind another
@@ -6832,19 +6832,41 @@ app to call Graphium (Web clip, using notes from another AI app) are not shown.
 come from the App Store, and the banner for a note written by a newer version
 asks the user to update there instead of offering a button.
 
-The knowledge intake queue lives in memory, and iPadOS may end an app in the
-background. So an iPad build keeps a short list of unfinished sources in
+The knowledge intake queue lives in memory, and an app can be ended before it
+finishes (iPadOS ends background apps; on desktop the app may be closed or
+crash). So every build keeps a short list of unfinished sources in
 `localStorage` (`src/features/wiki/ingest-pending.ts`): the source id, its
-title, which of the two steps (claims, topics) are done, and how many times it
-was started. The text is not kept; it is read again. At the next launch, once
-the indexes are loaded and an AI is set up, the app picks up where it stopped
-and says how many sources it resumed. A note is resumed only if it is still in
-the index and was not written by AI, the same rule as the usual entry; a note
-moved to the trash or the archive in the meantime is dropped. A source that was
-started three times without finishing is dropped and named, so one that ends
-the app every time is not tried at every launch. A step that failed or was
-stopped by the user is shown once and is not run again. Other builds keep no
-such list.
+title, which of the two steps (claims, topics) are done, how many times it was
+started, and the vault it was queued in (`vault`, from `currentScopeKey()`:
+provider id plus account; an optional field, so older entries without it are
+still read). The text is not kept; it is read again. The list is held in
+memory and written at most once a second (and at once on `pagehide` or when
+the page is hidden); another tab's write (`storage` event) reloads it. At most
+20,000 entries are kept; later ones are not recorded, and intake itself goes
+on. After a failed write, nothing more is written in that run.
+
+What happens at the next launch differs by build:
+
+- **iPad** resumes by itself. Once the indexes are loaded and an AI is set up
+  (configured, standard tier on), it picks up where it stopped and says how
+  many sources it resumed. The vault is not checked.
+- **Desktop and web** never start by themselves, because that would spend AI
+  cost silently at every launch. Once the same conditions hold, they show one
+  toast row (`buildResumeOfferItem`; kept open, outside the count) saying how
+  many are left, with a Continue button. The count only covers entries of the
+  current vault (or without a vault) that the index still has. Entries of
+  another vault are left untouched. Continue checks the AI conditions again
+  (if not met, it does nothing and the row stays), re-reads the list, skips
+  ids already running or queued in this run (`excludeRunning`), and then
+  resumes the same way as on iPad. Closing the row keeps the list, so it is
+  offered again at the next launch.
+
+In both, a note is resumed only if it is still in the index and was not
+written by AI, the same rule as the usual entry; a note moved to the trash or
+the archive in the meantime is dropped. A source that was started three times
+without finishing is dropped and named (also when nothing else can be
+resumed), so one that ends the app every time is not tried at every launch. A
+step that failed or was stopped by the user is shown once and is not run again.
 
 `src-tauri/examples/core_host_probe` runs the whole path on macOS against a
 local stand-in for the AI and MCP servers.

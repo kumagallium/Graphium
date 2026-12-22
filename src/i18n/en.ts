@@ -4425,6 +4425,8 @@ export const en: Record<string, string> = {
   "ingest.skippedWikiNotes": "Skipped {count} Knowledge page(s)",
   "ingest.resumed": "Resumed {count} unfinished from last time",
   "ingest.resumeGivenUp": "Gave up on {count} that kept stopping partway",
+  "ingest.resumeOffer": "{count} sources from the last knowledge run are unfinished",
+  "ingest.resumeOfferAction": "Continue",
   "ingest.skippedUnchangedNotes": "Skipped {count} already in knowledge and unchanged",
   // Current step shown on a material (URL / PDF / Word) ingest row
   "ingest.stepLoadingFile": "Loading file",

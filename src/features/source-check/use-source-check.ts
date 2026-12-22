@@ -26,6 +26,7 @@ import {
   type SourceCheckTarget,
 } from ".";
 import type { SourceCheckEntry } from "../../lib/document-types";
+import { holdBackgroundWork } from "../../lib/background-work";
 import { parseClaimSourceId } from "./claim-source-id";
 import { parseExternalSource } from "../network-graph/external-source";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
@@ -288,6 +289,8 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
     ): Promise<BatchRunResult> => {
       if (runningRef.current) return { profiles: new Map(), interrupted: false };
       runningRef.current = BATCH_RUN_MARKER;
+      // 一括の照合は長くかかり、トーストに走っている行が無いので、ここで裏作業を保持する
+      const releaseBackgroundWork = holdBackgroundWork();
       const controller = new AbortController();
       abortRef.current = controller;
       setBatchRunning(true);
@@ -314,6 +317,7 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
         setBatchRunning(false);
         setBatchProgress(null);
         abortRef.current = null;
+        releaseBackgroundWork();
       }
     },
     [resolveDeps, saveDeps],
