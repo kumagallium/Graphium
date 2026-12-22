@@ -22386,7 +22386,6 @@ export function NoteApp() {
         onPhoto={capturePhoto}
         onRecord={canCaptureRecord ? openCaptureRecorder : undefined}
         onUrl={openCaptureUrl}
-        onFile={intake.openIntake}
       />
       {captureRecorderOpen && (
         <AudioRecorderSheet

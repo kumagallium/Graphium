@@ -1,13 +1,15 @@
 // どの画面からでも、メモ・素材に入れる入口（右下の丸）
 //
 // ノートを開いていない画面（ホーム・素材・ナレッジ・グラフ）と PC では、右下の丸から
-// メモ・写真・録音・URL・ファイルを入れられる。行き先はメモ（メモ）と素材（ほか）。
+// メモ・写真・録音・URL を入れられる。行き先はメモ（メモ）と素材（ほか）。
+// 役割は「いま目の前のものをすぐ残す」。手元のファイルを持ち込む操作（取り込み）は左ナビに置き、
+// ここには並べない（探す・作る・持ち込むは左上、いま残すは右下）
 // - 触る端末でノートを開いている間は、ノートの書く道具（NoteToolsDock の "note"）が同じ場所に出るので、
 //   こちらは出さない。メモだけは、書く道具の左に並ぶ（note-app が足す）
-// - 実際の保存・窓（メモの窓・録音・URL・取り込み）は呼び出し側が持つ。ここは並びと絵だけ
+// - 実際の保存・窓（メモの窓・録音・URL）は呼び出し側が持つ。ここは並びと絵だけ
 
 import { useMemo } from "react";
-import { Camera, FilePlus2, Link as LinkIcon, Mic, StickyNote } from "lucide-react";
+import { Camera, Link as LinkIcon, Mic, StickyNote } from "lucide-react";
 import { useT } from "../../i18n";
 import { NoteToolsDock, NoteToolsDockView, useNoteDockShown, type NoteTool } from "./NoteToolsDock";
 
@@ -20,8 +22,6 @@ export type CaptureActions = {
   onRecord?: () => void;
   /** URL を素材に足す */
   onUrl?: () => void;
-  /** 手元のファイルを取り込む（取り込みの窓を開く） */
-  onFile?: () => void;
 };
 
 /** メモを書く合図。ノートの書く道具（エディタの中）から、アプリ側のメモの窓を開くために使う */
@@ -41,7 +41,6 @@ export function buildCaptureTools(actions: CaptureActions, t: (key: string) => s
   if (actions.onPhoto) tools.push({ id: "capturePhoto", icon: <Camera size={20} />, label: t("captureDock.photo"), onClick: actions.onPhoto });
   if (actions.onRecord) tools.push({ id: "record", icon: <Mic size={20} />, label: t("captureDock.record"), onClick: actions.onRecord });
   if (actions.onUrl) tools.push({ id: "url", icon: <LinkIcon size={20} />, label: t("captureDock.url"), onClick: actions.onUrl });
-  if (actions.onFile) tools.push({ id: "file", icon: <FilePlus2 size={20} />, label: t("captureDock.file"), onClick: actions.onFile });
   return tools;
 }
 
@@ -55,12 +54,12 @@ type Props = CaptureActions & {
   hidden?: boolean;
 };
 
-export function CaptureDock({ hidden = false, onMemo, onPhoto, onRecord, onUrl, onFile }: Props) {
+export function CaptureDock({ hidden = false, onMemo, onPhoto, onRecord, onUrl }: Props) {
   const t = useT();
   const noteDockShown = useNoteDockShown();
   const tools = useMemo(
-    () => buildCaptureTools({ onMemo, onPhoto, onRecord, onUrl, onFile }, t),
-    [onMemo, onPhoto, onRecord, onUrl, onFile, t],
+    () => buildCaptureTools({ onMemo, onPhoto, onRecord, onUrl }, t),
+    [onMemo, onPhoto, onRecord, onUrl, t],
   );
   if (hidden || noteDockShown) return null;
   return (

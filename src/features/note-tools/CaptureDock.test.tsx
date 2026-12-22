@@ -13,21 +13,21 @@ afterEach(cleanup);
 describe("どの画面からでもメモ・素材に入れる入口", () => {
   it("並びは メモ → 写真 → 録音 → URL → ファイル", () => {
     const noop = () => {};
-    const tools = buildCaptureTools({ onMemo: noop, onPhoto: noop, onRecord: noop, onUrl: noop, onFile: noop }, t);
-    expect(tools.map((tool) => tool.id)).toEqual(["memo", "capturePhoto", "record", "url", "file"]);
+    const tools = buildCaptureTools({ onMemo: noop, onPhoto: noop, onRecord: noop, onUrl: noop }, t);
+    expect(tools.map((tool) => tool.id)).toEqual(["memo", "capturePhoto", "record", "url"]);
   });
 
   it("口が渡されなかった道具は並べない（録音できない環境では録音を出さない）", () => {
     const noop = () => {};
-    const tools = buildCaptureTools({ onMemo: noop, onPhoto: noop, onUrl: noop, onFile: noop }, t);
-    expect(tools.map((tool) => tool.id)).toEqual(["memo", "capturePhoto", "url", "file"]);
+    const tools = buildCaptureTools({ onMemo: noop, onPhoto: noop, onUrl: noop }, t);
+    expect(tools.map((tool) => tool.id)).toEqual(["memo", "capturePhoto", "url"]);
   });
 
   it("触る端末でなくても出る。丸を押すと並び、押した道具の口が呼ばれて畳まれる", () => {
     const onMemo = vi.fn();
     render(
       <LocaleProvider>
-        <CaptureDock onMemo={onMemo} onFile={() => {}} />
+        <CaptureDock onMemo={onMemo} onUrl={() => {}} />
       </LocaleProvider>,
     );
     const dock = () => document.querySelector('[data-dock-scope="app"]');

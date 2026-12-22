@@ -31,7 +31,7 @@ export const KeyboardUp: Story = { args: { keyboardUp: true } };
 
 // どの画面からでもメモ・素材に入れる入口（CaptureDock）。ノート以外の画面と PC で出る
 const noop = () => {};
-const captureActions = { onMemo: noop, onPhoto: noop, onRecord: noop, onUrl: noop, onFile: noop };
+const captureActions = { onMemo: noop, onPhoto: noop, onRecord: noop, onUrl: noop };
 export const CaptureFolded: Story = { render: () => <CaptureDockView open={false} actions={captureActions} /> };
 export const CaptureOpen: Story = { render: () => <CaptureDockView open actions={captureActions} /> };
 // 触る端末でノートを開いているとき: 書く道具の左に、区切りをはさんでメモが並ぶ
