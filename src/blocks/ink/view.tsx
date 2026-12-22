@@ -11,13 +11,14 @@
 import { createReactBlockSpec } from "@blocknote/react";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eraser, GripHorizontal, Maximize2, Minimize2, PenLine, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { Eraser, GripHorizontal, Hand, Maximize2, Minimize2, PenLine, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button, ExperimentalMark, IconButton } from "../../ui";
 import { cn } from "@/lib/utils";
 import { t, useLocaleSubscription } from "../../i18n";
 import {
   InkSurface,
   formatInkStats,
+  hasPenBeenSeen,
   newInkStats,
   type InkSurfaceHandle,
   type InkSurfaceState,
@@ -111,6 +112,14 @@ export function InkBlockView({ block, editor }: ViewProps) {
   const [penWidth, setPenWidth] = useState<number>(PEN_WIDTHS[0].value);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // 「指で書く」。ペンを使ったことがある端末では指はノートを送るので、指で書きたいときに入れる。
+  // ノートにも端末にも残さない（付けたままだと、次にペンで書くとき手のひらの跡が付く）。ペンが触れたら戻す
+  const [penSeen, setPenSeen] = useState(() => hasPenBeenSeen());
+  const [fingerDraws, setFingerDraws] = useState(false);
+  const onPen = useCallback(() => {
+    setPenSeen(true);
+    setFingerDraws(false);
+  }, []);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 書き味の計測（実機で原因を切り分けるため。題を 3 回続けて押すと出る）
   const statsRef = useRef(newInkStats());
@@ -346,9 +355,11 @@ export function InkBlockView({ block, editor }: ViewProps) {
         readOnly={!editable || saving}
         onChange={onChange}
         stats={statsRef.current}
+        fingerDraws={fingerDraws}
+        onPen={onPen}
       />
     ),
-    [strokes, height, zoom, changeZoom, full, viewportHeight, tool, color, penWidth, editable, saving, onChange],
+    [strokes, height, zoom, changeZoom, full, viewportHeight, tool, color, penWidth, editable, saving, onChange, fingerDraws, onPen],
   );
 
   if (!editable) {
@@ -428,6 +439,19 @@ export function InkBlockView({ block, editor }: ViewProps) {
           >
             <Eraser />
           </IconButton>
+          {/* ペンを使ったことがある端末だけ。ペンを持っていない人は、何もせずに指で書ける */}
+          {penSeen && (
+            <IconButton
+              aria-label={t("ink.fingerDraw")}
+              tooltip={t("ink.fingerDraw")}
+              aria-pressed={fingerDraws}
+              className={cn(fingerDraws && "bg-accent text-accent-foreground")}
+              onClick={() => setFingerDraws((prev) => !prev)}
+              data-test="ink-finger"
+            >
+              <Hand />
+            </IconButton>
+          )}
         </div>
         <div className="flex items-center gap-1.5" role="group" aria-label={t("ink.color")}>
           {INK_COLORS.map((c) => (

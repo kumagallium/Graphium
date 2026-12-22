@@ -6139,6 +6139,7 @@ export const ja: Record<string, string> = {
   "ink.tools": "道具",
   "ink.pen": "ペン",
   "ink.eraser": "消しゴム（触れた線を消す）",
+  "ink.fingerDraw": "指で書く（ノートを送るのは 2 本の指）",
   "ink.color": "色",
   "ink.colorBlack": "黒",
   "ink.colorRed": "赤",

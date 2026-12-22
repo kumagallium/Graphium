@@ -190,6 +190,77 @@ describe("指と手のひら", () => {
   });
 });
 
+describe("指で書く（ペンを使ったことがある端末）", () => {
+  const usePen = (canvas: HTMLElement) => {
+    fireEvent.pointerDown(canvas, pen(10, 10));
+    fireEvent.pointerUp(canvas, pen(10, 10));
+  };
+
+  it("入れると、ペンを使ったあとでも指で書ける", () => {
+    const onChange = vi.fn();
+    const view = render(
+      <InkSurface strokes={[]} height={300} tool="pen" color="#000" penWidth={2} onChange={onChange} fingerDraws />,
+    );
+    const canvas = view.getByTestId("ink-canvas");
+    usePen(canvas);
+    fireEvent.pointerDown(canvas, finger(100, 100));
+    fireEvent.pointerMove(canvas, finger(150, 120));
+    fireEvent.pointerUp(canvas, finger(150, 120));
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange.mock.calls[1][0].strokes).toHaveLength(2);
+  });
+
+  it("入れている間は、2 本の指でノートを送れる。指の線は残らない", () => {
+    const onChange = vi.fn();
+    const view = render(
+      <div data-testid="scroller" style={{ overflowY: "auto" }}>
+        <InkSurface strokes={[]} height={300} zoom={1} onZoom={() => {}} tool="pen" color="#000" penWidth={2} onChange={onChange} fingerDraws />
+      </div>,
+    );
+    const canvas = view.getByTestId("ink-canvas");
+    const scroller = view.getByTestId("scroller");
+    Object.defineProperty(scroller, "scrollHeight", { value: 2000, configurable: true });
+    Object.defineProperty(scroller, "clientHeight", { value: 500, configurable: true });
+    scroller.scrollTop = 300;
+    fireEvent.pointerDown(canvas, { ...finger(100, 200), pointerId: 11 });
+    fireEvent.pointerDown(canvas, { ...finger(300, 200), pointerId: 12 });
+    // 2 本とも 60px 上へ（指の間の長さは同じ）
+    fireEvent.pointerMove(canvas, { ...finger(100, 140), pointerId: 11 });
+    fireEvent.pointerMove(canvas, { ...finger(300, 140), pointerId: 12 });
+    fireEvent.pointerUp(canvas, { ...finger(300, 140), pointerId: 12 });
+    fireEvent.pointerUp(canvas, { ...finger(100, 140), pointerId: 11 });
+    expect(scroller.scrollTop).toBe(360);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("入れていなければ、2 本の指はつまむだけで、ノートは送らない", () => {
+    const view = render(
+      <div data-testid="scroller" style={{ overflowY: "auto" }}>
+        <InkSurface strokes={[]} height={300} zoom={1} onZoom={() => {}} tool="pen" color="#000" penWidth={2} onChange={() => {}} />
+      </div>,
+    );
+    const canvas = view.getByTestId("ink-canvas");
+    const scroller = view.getByTestId("scroller");
+    Object.defineProperty(scroller, "scrollHeight", { value: 2000, configurable: true });
+    Object.defineProperty(scroller, "clientHeight", { value: 500, configurable: true });
+    scroller.scrollTop = 300;
+    fireEvent.pointerDown(canvas, { ...finger(100, 200), pointerId: 11 });
+    fireEvent.pointerDown(canvas, { ...finger(300, 200), pointerId: 12 });
+    fireEvent.pointerMove(canvas, { ...finger(100, 140), pointerId: 11 });
+    fireEvent.pointerMove(canvas, { ...finger(300, 140), pointerId: 12 });
+    expect(scroller.scrollTop).toBe(300);
+  });
+
+  it("ペンが触れたら知らせる（親が「指で書く」を戻す）", () => {
+    const onPen = vi.fn();
+    const view = render(
+      <InkSurface strokes={[]} height={300} tool="pen" color="#000" penWidth={2} onChange={() => {}} onPen={onPen} />,
+    );
+    usePen(view.getByTestId("ink-canvas"));
+    expect(onPen).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("読むだけ・外からの入れ替え", () => {
   const saved: InkStroke[] = [{ color: "#000", width: 2, points: [{ x: 1, y: 1, p: 0.5 }, { x: 9, y: 9, p: 0.5 }] }];
 
