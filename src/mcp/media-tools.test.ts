@@ -318,6 +318,114 @@ describe("media-tools", () => {
       expect(readdirSync(media)).toEqual([]);
     });
 
+    // ── 新しい版（revisionOf） ──
+    describe("revisionOf", () => {
+      const png = (s: string) => b64(`png-${s}`);
+      const files = () => readdirSync(media).sort();
+
+      it("前に add_material で置いた素材を指すと、返りと台帳の新しい行に revisionOf が付く", async () => {
+        const a = await addMaterial({ bytes_base64: png("v1"), name: "proofing-curve.png" }, root);
+        const b = await addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root);
+        expect(b).toEqual({ id: b.id, duplicate: false, indexed: false, revisionOf: a.id });
+        const rows = Object.values(readAddedLedger(root).added);
+        expect(rows.find((r) => r.fileId === b.id)?.revisionOf).toBe(a.id);
+        expect(rows.find((r) => r.fileId === a.id)?.revisionOf).toBeUndefined();
+      });
+
+      it("索引にだけある素材（利用者が入れたもの）を指すと断り、media/ も台帳も変わらない", async () => {
+        writeIndex([entry({ fileId: "user1", name: "proofing-curve.png", type: "image" })]);
+        writeBody("user1.png", "user-png");
+        writeMeta("user1", "proofing-curve.png", "image/png");
+        const before = files();
+        await expect(
+          addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: "user1" }, root),
+        ).rejects.toThrow(/add_material で置いた素材ではありません/);
+        expect(files()).toEqual(before);
+        expect(existsSync(addedLedgerPath(root))).toBe(false);
+      });
+
+      it("存在しない id・../x・空文字を断る", async () => {
+        for (const id of ["nope", "../x", ""]) {
+          await expect(
+            addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: id }, root),
+          ).rejects.toThrow(/revisionOf/);
+        }
+        expect(readdirSync(media)).toEqual([]);
+      });
+
+      it("前の素材が索引でアーカイブ済み、または実体が消えているときは断る", async () => {
+        const a = await addMaterial({ bytes_base64: png("v1"), name: "proofing-curve.png" }, root);
+        writeIndex([entry({ fileId: a.id, name: "proofing-curve.png", type: "image", archivedAt: "2026-05-01T00:00:00Z" })]);
+        await expect(
+          addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root),
+        ).rejects.toThrow(/アーカイブ/);
+        expect(files()).toEqual([`${a.id}.meta.json`, `${a.id}.png`]);
+
+        writeIndex([]);
+        rmSync(join(media, `${a.id}.png`));
+        await expect(
+          addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root),
+        ).rejects.toThrow(/見つかりません/);
+      });
+
+      it("同じ中身を revisionOf 付きで置く（duplicate: true）と、返りに revisionOf が無く台帳も変わらない", async () => {
+        const a = await addMaterial({ bytes_base64: png("v1"), name: "proofing-curve.png" }, root);
+        const b = await addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root);
+        const ledgerBefore = readFileSync(addedLedgerPath(root), "utf8");
+        const again = await addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root);
+        expect(again).toEqual({ id: b.id, duplicate: true });
+        expect("revisionOf" in again).toBe(false);
+        expect(readFileSync(addedLedgerPath(root), "utf8")).toBe(ledgerBefore);
+      });
+
+      it("利用者の版がつながっていると断り、media/ にファイルが増えない", async () => {
+        const a = await addMaterial({ bytes_base64: png("v1"), name: "proofing-curve.png" }, root);
+        writeIndex([
+          entry({ fileId: a.id, name: "proofing-curve.png", type: "image" }),
+          entry({ fileId: "U", name: "proofing-curve.png", type: "image", revisionOf: a.id }),
+        ]);
+        const before = files();
+        await expect(
+          addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root),
+        ).rejects.toThrow(/add_material 以外で作られたバージョン/);
+        expect(files()).toEqual(before);
+      });
+
+      it("利用者の版が 2 段先（A ← B ← U）でも、A を指すと断る", async () => {
+        const a = await addMaterial({ bytes_base64: png("v1"), name: "proofing-curve.png" }, root);
+        const b = await addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root);
+        writeIndex([
+          entry({ fileId: a.id, name: "proofing-curve.png", type: "image" }),
+          entry({ fileId: b.id, name: "proofing-curve.png", type: "image", revisionOf: a.id }),
+          entry({ fileId: "U", name: "proofing-curve.png", type: "image", revisionOf: b.id }),
+        ]);
+        const before = files();
+        await expect(
+          addMaterial({ bytes_base64: png("v3"), name: "proofing-curve.png", revisionOf: a.id }, root),
+        ).rejects.toThrow(/add_material 以外で作られたバージョン/);
+        expect(files()).toEqual(before);
+      });
+
+      it("A ← B がどちらも add_material のものなら、索引に両方あっても B の次を置ける", async () => {
+        const a = await addMaterial({ bytes_base64: png("v1"), name: "proofing-curve.png" }, root);
+        const b = await addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root);
+        writeIndex([
+          entry({ fileId: a.id, name: "proofing-curve.png", type: "image" }),
+          entry({ fileId: b.id, name: "proofing-curve.png", type: "image", revisionOf: a.id }),
+        ]);
+        const c = await addMaterial({ bytes_base64: png("v3"), name: "proofing-curve.png", revisionOf: b.id }, root);
+        expect(c.revisionOf).toBe(b.id);
+        expect(c.duplicate).toBe(false);
+      });
+
+      it("新しい素材を置くと、台帳の行と <id>.meta.json の両方がある", async () => {
+        const a = await addMaterial({ bytes_base64: png("v1"), name: "proofing-curve.png" }, root);
+        const b = await addMaterial({ bytes_base64: png("v2"), name: "proofing-curve.png", revisionOf: a.id }, root);
+        expect(Object.values(readAddedLedger(root).added).some((r) => r.fileId === b.id)).toBe(true);
+        expect(existsSync(join(media, `${b.id}.meta.json`))).toBe(true);
+      });
+    });
+
     it("vault が無ければ失敗する", async () => {
       rmSync(join(root, "notes"), { recursive: true });
       await expect(addMaterial({ bytes_base64: b64(csv), name: "a.csv" }, root)).rejects.toThrow(/vault/);

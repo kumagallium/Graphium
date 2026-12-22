@@ -6,6 +6,8 @@ import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
 import { readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import { getActiveProvider, mediaUrlForActiveProvider } from "../../lib/storage/registry";
+import { acceptRevisionOf, buildVersionGroups } from "./material-versions";
+import { revisionPatch } from "./opened-copy-sync";
 import { isDelimitedDataFile } from "../data-import/file-kind";
 import { normalizeNoteContexts } from "../note-context/context-tags";
 // チャートが直接参照する素材（config.assetSources）を利用ノートに数えるため。
@@ -1489,8 +1491,10 @@ export function countByType(
   typeOf: (entry: MediaIndexEntry) => MediaType = (e) => e.type,
 ): Record<MediaType, number> {
   const counts: Record<MediaType, number> = { image: 0, video: 0, audio: 0, pdf: 0, url: 0, document: 0, data: 0, memo: 0, conversation: 0, other: 0 };
+  // 一覧と同じ数え方にする（古い版は畳まれて出ないので数えない）
+  const { olderIds } = buildVersionGroups(index.media);
   for (const entry of index.media) {
-    if (entry.archivedAt) continue;
+    if (entry.archivedAt || olderIds.has(entry.fileId)) continue;
     counts[typeOf(entry)]++;
   }
   return counts;
@@ -1714,6 +1718,36 @@ async function listUploadFiles(): Promise<{ id: string; name: string; mimeType: 
   return data.files || [];
 }
 
+/** MCP の台帳（appdata/mcp-added-media.json）のキー。書くのは src/mcp/media-tools.ts の add_material だけ */
+const MCP_ADDED_LEDGER_KEY = "mcp-added-media";
+
+/**
+ * MCP の add_material が台帳に書いた「前の版」を、素材 id → 前の版の id の表で返す。
+ *
+ * アプリの外（MCP）が置いた素材は、索引の組み直しで初めてアプリに現れる。そのとき版のつながりを
+ * 索引に写すために読む。台帳は外のプロセスが書いたファイルなので、形を確かめて、合わない行は捨てる。
+ * 台帳が無い・読めない・保存先が appdata を持たないときは空（つながりが付かないだけ）
+ */
+async function readMcpRevisionLinks(): Promise<Map<string, string>> {
+  const links = new Map<string, string>();
+  const provider = getActiveProvider();
+  if (!provider.readAppData) return links;
+  let raw: unknown;
+  try {
+    raw = await provider.readAppData(MCP_ADDED_LEDGER_KEY);
+  } catch {
+    return links;
+  }
+  const added = (raw as { added?: unknown } | null)?.added;
+  if (!added || typeof added !== "object" || Array.isArray(added)) return links;
+  for (const row of Object.values(added as Record<string, unknown>)) {
+    const { fileId, revisionOf } = (row ?? {}) as { fileId?: unknown; revisionOf?: unknown };
+    if (typeof fileId !== "string" || typeof revisionOf !== "string") continue;
+    links.set(fileId, revisionOf);
+  }
+  return links;
+}
+
 /** ensureMediaIndex 内で扱う共通の doc shape（block 走査 + document-level 参照に必要なだけ） */
 type IndexableDoc = {
   title: string;
@@ -1802,6 +1836,11 @@ export async function ensureMediaIndex(
   // 重複し、再構築のたびに積み上がる。
   scanned.push(...existingUrlBookmarks);
 
+  // 索引がまだ知らない実体があるときだけ、MCP が書いた「前の版」を読む（新顔に付けるため）
+  const diskIds = new Set(driveFiles.map((f) => f.id));
+  const mcpRevisionLinks =
+    driveFiles.some((f) => !existingMap.has(f.id)) ? await readMcpRevisionLinks() : new Map<string, string>();
+
   // プロバイダー固有の URL 形式を尊重するため、既存エントリの url/thumbnailUrl はそのまま保持する
   //（旧 Drive 形式は読み込み時の normalizeMediaIndexEntry が既に直している）。
   // 新規エントリ（disk にあるが index にまだ無い）はいまのプロバイダのスキームで登録する。
@@ -1817,6 +1856,12 @@ export async function ensureMediaIndex(
       // ここを特定プロバイダの URL に決め打ちすると、別プロバイダでは fileId を取り出せず
       // 一覧が URL をそのまま <img src> に流して壊れる（v0.4 まで Drive 互換で決め打ちしていた）。
       const url = mediaUrlForActiveProvider(file.id);
+      // MCP が新しい版として置いた素材なら、前の版を記録する（前の版の実体がいまもあるときだけ）。
+      // 改訂も派生の一種なので、両方の欄に入れる。前の版が索引にあれば、アプリで開いて取り込んだ版と
+      // 同じく、フォルダ・出どころ・資料の日付も引き継ぐ（引き継がないと、フォルダで絞った一覧から
+      // 前の版は畳まれ、新しい版はフォルダが無くて出ず、まとまりごと見えなくなる）
+      const revisionOf = acceptRevisionOf(file.id, mcpRevisionLinks.get(file.id), (id) => diskIds.has(id));
+      const previousEntry = revisionOf ? existingMap.get(revisionOf) : undefined;
       scanned.push({
         fileId: file.id,
         name: file.name,
@@ -1828,6 +1873,11 @@ export async function ensureMediaIndex(
         thumbnailUrl: url,
         uploadedAt: file.createdTime,
         usedIn: [],
+        ...(previousEntry
+          ? revisionPatch(previousEntry)
+          : revisionOf
+            ? { revisionOf, derivedFromAssets: [revisionOf] }
+            : {}),
       });
     }
   }
