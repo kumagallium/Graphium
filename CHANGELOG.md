@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.227.0](https://github.com/kumagallium/Graphium/compare/v0.226.10...v0.227.0) - 2026-12-22
+
+- [feat] Let the chat suggest a Python block that builds tables from tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2531
+- [docs] Add a section on where the project stands by @kumagallium in https://github.com/kumagallium/Graphium/pull/2529
+
 ## [v0.226.10](https://github.com/kumagallium/Graphium/compare/v0.226.9...v0.226.10) - 2026-12-22
 
 - [feat] Show calc formulas as typeset math by @kumagallium in https://github.com/kumagallium/Graphium/pull/2527
