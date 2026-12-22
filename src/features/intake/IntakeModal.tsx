@@ -14,6 +14,8 @@ import { useT } from "@/i18n";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/ui/modal";
 import { Button } from "@/ui/button";
 import { IntakeReceptacle } from "./IntakeReceptacle";
+import { IntakePreflight } from "./IntakePreflight";
+import { formatRemaining, type IntakeKind, type IntakeSummary } from "./preflight";
 import { IntakeSectionTabs, type IntakeSection } from "./IntakeSectionTabs";
 import { ConversationWorkdirList } from "./ConversationWorkdirList";
 import { ConversationUnavailableNote } from "./ConversationUnavailableNote";
@@ -54,7 +56,28 @@ export function singleIntakeTarget(
 
 export type IntakeState =
   | { kind: "idle" }
-  | { kind: "running"; done: number; total: number; current?: string; failed: string[] }
+  | {
+      /** 大きな選択を始める前の確認。種類ごとに外せる */
+      kind: "confirm";
+      /** 選び直すたびに変わる番号（前の選択のチェックの状態を持ち越さない） */
+      id?: number;
+      summary: IntakeSummary;
+      /** 保存先の空き。分からなければ null */
+      freeBytes: number | null;
+      /** 容量を裏で計算している間 true */
+      sizing: boolean;
+    }
+  | {
+      kind: "running";
+      done: number;
+      total: number;
+      current?: string;
+      failed: string[];
+      doneBytes?: number;
+      totalBytes?: number;
+      /** 残り時間の見積もり（ミリ秒）。まだ出せないときは null か未指定 */
+      remainingMs?: number | null;
+    }
   | {
       kind: "done";
       notes: number;
@@ -84,6 +107,8 @@ export type IntakeState =
       officeSkipped: number;
       /** Excel の展開で上限のために切ったシートの件数 */
       officeTruncated?: number;
+      /** 保存先の空きが少なくなって止めたとき、取り込まなかった素材の件数 */
+      stoppedForSpace?: number;
       aiAvailable: boolean;
     };
 
@@ -118,6 +143,10 @@ type IntakeModalProps = {
   dragActive?: boolean;
   /** 隠し input（webkitdirectory）でフォルダを選んだとき / ファイルを選んだとき / 受け皿に落としたとき。すべて同じ形で渡す */
   onFilesSelected: (files: IntakeFile[], source: IntakeSource, extra?: IntakeSelectionExtra) => void;
+  /** 始める前の確認で「取り込む」を押した（選んだ種類を渡す） */
+  onConfirm?: (kinds: Set<IntakeKind>) => void;
+  /** 始める前の確認で「やめる」を押した */
+  onCancelConfirm?: () => void;
   /** 復元レポートの次の動作 */
   onSearch?: () => void;
   onShowGraph?: () => void;
@@ -141,6 +170,8 @@ export function IntakeModal({
   state,
   dragActive = false,
   onFilesSelected,
+  onConfirm,
+  onCancelConfirm,
   onSearch,
   onShowGraph,
   onAskAi,
@@ -303,6 +334,19 @@ export function IntakeModal({
           </>
         )}
 
+        {state.kind === "confirm" && (
+          <ModalBody>
+            <IntakePreflight
+              key={state.id ?? 0}
+              summary={state.summary}
+              freeBytes={state.freeBytes}
+              sizing={state.sizing}
+              onConfirm={(kinds) => onConfirm?.(kinds)}
+              onCancel={() => (onCancelConfirm ?? onClose)()}
+            />
+          </ModalBody>
+        )}
+
         {state.kind === "running" && (
           <ModalBody>
             {/* × は出すが、押しても取り込みループ自体は中断できない
@@ -324,6 +368,11 @@ export function IntakeModal({
                   style={{ width: `${(state.done / Math.max(1, state.total)) * 100}%` }}
                 />
               </div>
+              {state.remainingMs != null && (
+                <div className="text-xs text-muted-foreground">
+                  {t("intake.remaining.label", { time: formatRemaining(state.remainingMs, t) })}
+                </div>
+              )}
               {state.current && (
                 <div className="text-xs text-muted-foreground truncate">
                   {t("noteList.importProcessing", { name: state.current })}
@@ -407,6 +456,11 @@ export function IntakeModal({
                 {(state.officeTruncated ?? 0) > 0 && (
                   <p className="text-xs text-muted-foreground">
                     {t("intake.officeTruncated", { count: String(state.officeTruncated) })}
+                  </p>
+                )}
+                {(state.stoppedForSpace ?? 0) > 0 && (
+                  <p className="text-xs text-destructive">
+                    {t("intake.stoppedForSpace", { count: String(state.stoppedForSpace) })}
                   </p>
                 )}
                 {state.skipped > 0 && (

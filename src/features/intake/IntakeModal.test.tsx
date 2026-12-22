@@ -11,6 +11,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, fireEvent, cleanup } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import { IntakeModal, singleIntakeTarget, type IntakeState } from "./IntakeModal";
+import { summarizeIntake } from "./preflight";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -210,5 +211,99 @@ describe("IntakeModal の AI との会話の区画", () => {
     expect(labels).toContain("See them in Materials");
     expect(document.body.textContent).not.toContain("knowledge");
     expect(document.body.textContent).not.toContain("まとめてナレッジ化");
+  });
+});
+
+describe("IntakeModal の確認の画面", () => {
+  const files = (names: Array<[string, number]>) =>
+    names.map(([name, size]) => ({
+      path: name,
+      name,
+      type: "",
+      size,
+      getFile: async () => new File([], name),
+    }));
+
+  function renderConfirm(over: { freeBytes?: number | null; sizing?: boolean } = {}) {
+    const onConfirm = vi.fn();
+    const onCancelConfirm = vi.fn();
+    const state: IntakeState = {
+      kind: "confirm",
+      summary: summarizeIntake(
+        files([
+          ["a.pdf", 600 * 1024 * 1024],
+          ["b.png", 100 * 1024 * 1024],
+          ["c.mp4", 2 * 1024 ** 3],
+        ]),
+      ),
+      freeBytes: over.freeBytes === undefined ? 100 * 1024 ** 3 : over.freeBytes,
+      sizing: over.sizing ?? false,
+    };
+    const utils = render(
+      <LocaleProvider>
+        <IntakeModal
+          open
+          onClose={() => {}}
+          onFilesSelected={() => {}}
+          state={state}
+          onConfirm={onConfirm}
+          onCancelConfirm={onCancelConfirm}
+        />
+      </LocaleProvider>,
+    );
+    return { ...utils, onConfirm, onCancelConfirm };
+  }
+
+  it("種類ごとの行が容量の大きい順に並び、全部選んだ件数のボタンが出る", () => {
+    const { container, getByRole } = renderConfirm();
+    const labels = Array.from(container.ownerDocument.querySelectorAll("li label")).map((l) => l.textContent ?? "");
+    expect(labels[0]).toContain("Videos");
+    expect(labels[1]).toContain("Documents");
+    expect(labels[2]).toContain("Images");
+    expect(getByRole("button", { name: "Bring in 3 files" })).toBeTruthy();
+  });
+
+  it("種類を外すと件数が減り、押すと選んだ種類が渡る", () => {
+    const { getByRole, getByLabelText, onConfirm } = renderConfirm();
+    fireEvent.click(getByLabelText(/Videos/));
+    fireEvent.click(getByRole("button", { name: "Bring in 2 files" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(Array.from(onConfirm.mock.calls[0][0] as Set<string>).sort()).toEqual(["document", "image"]);
+  });
+
+  it("空きが足りないと警告になるが、始められる（登録済みのファイルはコピーしないので止めない）", () => {
+    const { getByRole, getByText } = renderConfirm({ freeBytes: 1024 ** 3 });
+    expect(getByText(/^There may not be enough free space \(.+ needed, .+ free\)/)).toBeTruthy();
+    expect((getByRole("button", { name: "Bring in 3 files" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("「やめる」で取りやめが伝わる", () => {
+    const { getByRole, onCancelConfirm } = renderConfirm();
+    fireEvent.click(getByRole("button", { name: "Cancel" }));
+    expect(onCancelConfirm).toHaveBeenCalled();
+  });
+});
+
+describe("IntakeModal の実行中の残り時間", () => {
+  const running = (remainingMs?: number | null): IntakeState => ({
+    kind: "running",
+    done: 5,
+    total: 10,
+    failed: [],
+    remainingMs,
+  });
+  const show = (state: IntakeState) =>
+    render(
+      <LocaleProvider>
+        <IntakeModal open onClose={() => {}} onFilesSelected={() => {}} state={state} />
+      </LocaleProvider>,
+    );
+
+  it("見積もりがあれば「残り」を出し、null なら出さない", () => {
+    const a = show(running(30 * 60_000));
+    expect(a.getByText("About 30 min left")).toBeTruthy();
+    cleanup();
+    const b = show(running(null));
+    expect(b.queryByText(/left$/)).toBeNull();
   });
 });

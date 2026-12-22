@@ -126,3 +126,91 @@ describe("useIntake", () => {
     expect(deps.importMarkdown).not.toHaveBeenCalled();
   });
 });
+
+describe("useIntake: 始める前の確認", () => {
+  // 件数のしきい値（500 件）を超える Markdown の選択
+  const bigSelection = (): IntakeFile[] =>
+    Array.from({ length: 500 }, (_, i) => mdFile(`n${i}.md`));
+
+  it("大きな選択は取り込まずに confirm で止まる", async () => {
+    const deps = makeDeps();
+    const { result } = renderHook(() => useIntake(deps));
+
+    await act(async () => {
+      await result.current.run(bigSelection());
+    });
+
+    expect(result.current.state.kind).toBe("confirm");
+    expect(result.current.open).toBe(true);
+    expect(deps.importMarkdown).not.toHaveBeenCalled();
+    if (result.current.state.kind === "confirm") {
+      expect(result.current.state.summary.total.count).toBe(500);
+    }
+  });
+
+  it("confirm で種類を外すと、渡るファイルが減る", async () => {
+    const deps = makeDeps();
+    const { result } = renderHook(() => useIntake(deps));
+    const pdf = (name: string) => intakeFileFrom(new File(["x"], name, { type: "application/pdf" }), name);
+    const files = [...bigSelection(), pdf("a.pdf"), pdf("b.pdf")];
+
+    await act(async () => {
+      await result.current.run(files);
+    });
+    expect(result.current.state.kind).toBe("confirm");
+
+    await act(async () => {
+      await result.current.confirm(new Set(["document"]));
+    });
+
+    // ノートは外したので Markdown の取り込みは呼ばれず、PDF 2 件だけが素材として渡る
+    expect(deps.importMarkdown).not.toHaveBeenCalled();
+    expect(deps.uploadAsset).toHaveBeenCalledTimes(2);
+    expect(result.current.state.kind).toBe("done");
+  });
+
+  it("cancelConfirm で受け皿に戻り、何も取り込まない", async () => {
+    const deps = makeDeps();
+    const { result } = renderHook(() => useIntake(deps));
+
+    await act(async () => {
+      await result.current.run(bigSelection());
+    });
+    act(() => {
+      result.current.cancelConfirm();
+    });
+
+    expect(result.current.state.kind).toBe("idle");
+    expect(deps.importMarkdown).not.toHaveBeenCalled();
+  });
+
+  it("確認の途中でモーダルを閉じると取りやめ扱いになる", async () => {
+    const deps = makeDeps();
+    const { result } = renderHook(() => useIntake(deps));
+
+    await act(async () => {
+      await result.current.run(bigSelection());
+    });
+    act(() => {
+      result.current.closeIntake();
+    });
+
+    expect(result.current.state.kind).toBe("idle");
+    expect(result.current.open).toBe(false);
+  });
+
+  it("小さな選択は確認なしですぐ始まる", async () => {
+    const deps = makeDeps();
+    const { result } = renderHook(() => useIntake(deps));
+
+    let runPromise: Promise<void>;
+    act(() => {
+      runPromise = result.current.run([mdFile("a.md")]);
+    });
+    expect(result.current.state.kind).toBe("running");
+    await act(async () => {
+      await runPromise;
+    });
+    expect(result.current.state.kind).toBe("done");
+  });
+});

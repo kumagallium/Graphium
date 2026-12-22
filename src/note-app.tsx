@@ -22152,6 +22152,8 @@ export function NoteApp() {
         dragActive={intakeDragActive}
         onClose={handleIntakeClose}
         onFilesSelected={(files, _source, extra) => void intake.run(files, extra)}
+        onConfirm={(kinds) => void intake.confirm(kinds)}
+        onCancelConfirm={intake.cancelConfirm}
         offers={
           materialOffers.offers.length > 0 || chartOffers.offers.length > 0 || instrumentRuns.groups.length > 0 ? (
             <>
