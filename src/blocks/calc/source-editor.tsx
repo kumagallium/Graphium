@@ -11,6 +11,7 @@
 // - 表へ送るボタン（⇥）は答えの後ろに置く。送り先がある行はいつも見せる
 // - 答えの中のクリックは CodeMirror に渡さない（ignoreEvent）。コピー・送り先の選択は呼び出し側
 // - 外から value が変わったら（undo・別ペイン）、onChange を呼ばずに差し替える
+// - 式は色分けする（highlight.ts）。表・列の名前と数値＝入れ替える場所が、黒一色に埋もれないように
 
 import { useEffect, useRef } from "react";
 import { Annotation, EditorState, StateEffect, StateField, Prec, type Extension } from "@codemirror/state";
@@ -26,6 +27,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { RangeSetBuilder } from "@codemirror/state";
 import { isCommentLine, type CalcLineResult } from "./engine";
 import { displayResult } from "./result-display";
+import { tokenizeCalcLine, type CalcTokenKind } from "./highlight";
 import { t } from "../../i18n";
 
 /** 行ごとの、答えの横に添えるもの（表へ送るボタン） */
@@ -203,6 +205,12 @@ function commentStart(text: string): number {
 }
 
 const commentMark = Decoration.mark({ class: "cm-calc-comment" });
+const tokenMarks: Record<CalcTokenKind, Decoration> = {
+  string: Decoration.mark({ class: "cm-calc-string" }),
+  number: Decoration.mark({ class: "cm-calc-number" }),
+  function: Decoration.mark({ class: "cm-calc-function" }),
+  name: Decoration.mark({ class: "cm-calc-name" }),
+};
 const activeLine = Decoration.line({ class: "cm-calc-active" });
 const hoverLine = Decoration.line({ class: "cm-calc-hover" });
 
@@ -220,8 +228,15 @@ function buildDecorations(state: EditorState, handlers: { current: Handlers }): 
     const isHovered = i === hovered;
     if (isActive) builder.add(line.from, line.from, activeLine);
     else if (isHovered) builder.add(line.from, line.from, hoverLine);
+    // 式の色分け（行全体が注釈の行は除く。片は注釈の手前で終わる）
+    const wholeComment = isCommentLine(line.text);
+    if (!wholeComment) {
+      for (const tok of tokenizeCalcLine(line.text)) {
+        builder.add(line.from + tok.from, line.from + tok.to, tokenMarks[tok.kind]);
+      }
+    }
     // 注釈は薄く（行全体の注釈も、式の後ろの注釈も）
-    const cs = isCommentLine(line.text) ? line.text.indexOf("#") : commentStart(line.text);
+    const cs = wholeComment ? line.text.indexOf("#") : commentStart(line.text);
     if (cs >= 0 && line.from + cs < line.to) builder.add(line.from + cs, line.to, commentMark);
 
     const r = input.results[i];
@@ -277,6 +292,11 @@ const theme = EditorView.theme({
   ".cm-calc-active": { background: "color-mix(in oklab, var(--color-primary) 7%, transparent)" },
   ".cm-calc-hover": { background: "color-mix(in oklab, var(--color-primary) 4%, transparent)" },
   ".cm-calc-comment": { color: "var(--color-text-tertiary)" },
+  // 入れ替える場所（表・列の名前と数値）に色。関数名は読む手がかり、決める変数は太字
+  ".cm-calc-string": { color: "var(--color-syntax-string)" },
+  ".cm-calc-number": { color: "var(--color-syntax-number)" },
+  ".cm-calc-function": { color: "var(--color-syntax-function)" },
+  ".cm-calc-name": { fontWeight: "600" },
   ".cm-calc-answer": {
     float: "right",
     display: "flex",

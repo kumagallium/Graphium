@@ -6,6 +6,10 @@
 //          もう 1 つ生成される（例: 「だfsf」→「だfsf」「だfsf」の 2 行）
 //  - 空行: 元ブロックが空のまま残り、確定文字が直後の新規ブロックに移る
 //          （例: 「図が」の前に空の箇条書きが 1 行入る）
+//  - 作り替え: 空の箇条書きで確定すると、元ブロックが id の違う「段落＋改行」に置き換わる
+//          （箇条書きが外れ、確定文字の下に空行が出る。2 段目の空の箇条書きで再現）。
+//          WebKit が確定の直前に変換中の文字を消し、空の <p> に <br> を入れるのを
+//          prosemirror-view が読み直すため。元の位置に新しい id の block が居るかで見分ける
 //
 // どちらも共通して「compositionstart 時点には存在しなかった id のブロックが、
 // 元ブロックの直後に 1 つ生成される」。prosemirror-view 1.42.0 でも composition/
@@ -36,6 +40,9 @@ export const COMPOSITION_DROPPED_EVENT = "gph-composition-dropped";
 
 type Captured = {
   blockId: string;
+  /** compositionstart 時の blockContainer の位置と、そのノード（種類・属性の復元用） */
+  blockPos: number;
+  blockNode: import("prosemirror-model").Node;
   before: Fragment;
   after: Fragment;
   preIds: Set<string>;
@@ -68,7 +75,12 @@ const tiptapExt = TiptapExtension.create({
             if (bcDepth < 0) return null;
             const blockId = ($from.node(bcDepth).attrs as { id?: string }).id;
             if (!blockId) return null;
-            return { $from, blockId };
+            return {
+              $from,
+              blockId,
+              blockPos: $from.before(bcDepth),
+              blockNode: $from.node(bcDepth),
+            };
           };
 
           const collectIds = (state = view.state) => {
@@ -98,6 +110,8 @@ const tiptapExt = TiptapExtension.create({
               const after = state.doc.slice(sel.to, tbEnd).content;
               captured = {
                 blockId: t.blockId,
+                blockPos: t.blockPos,
+                blockNode: t.blockNode,
                 before,
                 after,
                 preIds: collectIds(state),
@@ -153,11 +167,34 @@ const tiptapExt = TiptapExtension.create({
                 }
                 return true;
               });
+              // id で見つからないときは、元の位置に「compositionstart 時に無かった id」の
+              // block があるかを見る。空の block で変換を確定すると、WebKit は確定の直前に
+              // 変換中の文字を消し（deleteCompositionText）、空になった <p> に <br> を入れる。
+              // prosemirror-view はこれを読み直して、元の block を **id の違う段落＋改行
+              // （hardBreak）** に作り替える（箇条書きが外れ、確定文字の下に空行が出る。
+              // Safari の実機トレースで確定）。composition はこの block しか変えないので、
+              // 手前の位置は動いておらず、元の位置で見つかる。
+              let replaced = false;
+              if (targetPos === null) {
+                const atPos = state.doc.nodeAt(cap.blockPos);
+                const atId = (atPos?.attrs as { id?: string } | undefined)?.id;
+                if (atPos?.type.name === "blockContainer" && atId && !cap.preIds.has(atId)) {
+                  targetPos = cap.blockPos;
+                  targetNode = atPos;
+                  replaced = true;
+                }
+              }
               if (targetPos === null || !targetNode) return;
               const tNode = targetNode as import("prosemirror-model").Node;
 
               const tb = tNode.childCount > 0 ? tNode.child(0) : null;
               if (!tb || !tb.isTextblock) return;
+              const origContent = cap.blockNode.childCount > 0 ? cap.blockNode.child(0) : null;
+              if (!origContent || !origContent.isTextblock) return;
+              // 作り替えられたときだけ、中身だけでなく block ごと元の種類・属性（id 含む）に
+              // 戻す。id が同じまま種類が変わったもの（変換の確定で走る「1. 」などの
+              // 書式の自動変換）は正しい変化なので触らない。
+              const rebuild = replaced;
               const tbContentStart = targetPos + 2; // blockContainer(+1) → blockContent(+1)
               const tbContentEnd = tbContentStart + tb.content.size;
 
@@ -189,10 +226,18 @@ const tiptapExt = TiptapExtension.create({
               }
 
               // 正常（内容が正しく、余計な生成物も無い）なら何もしない。
-              if (contentOk && spuriousFrom === null) return;
+              if (contentOk && !rebuild && spuriousFrom === null) return;
 
               let tr = state.tr;
-              if (!contentOk) {
+              if (rebuild) {
+                // 子ブロック（blockGroup）は今の doc のものを残す（作り替えで動いた子を
+                // 二重にしないため）。中身は「前置 + 確定文字 + 後置」。
+                const rest: import("prosemirror-model").Node[] = [];
+                for (let i = 1; i < tNode.childCount; i++) rest.push(tNode.child(i));
+                const content = origContent.type.create(origContent.attrs, correct, origContent.marks);
+                const container = cap.blockNode.type.create(cap.blockNode.attrs, [content, ...rest]);
+                tr = tr.replaceWith(targetPos, targetPos + tNode.nodeSize, container);
+              } else if (!contentOk) {
                 tr = tr.replaceWith(tbContentStart, tbContentEnd, correct);
               }
               if (spuriousFrom !== null && spuriousTo !== null) {

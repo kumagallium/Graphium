@@ -1,5 +1,42 @@
 # Changelog
 
+## [v0.227.1](https://github.com/kumagallium/Graphium/compare/v0.227.0...v0.227.1) - 2026-12-22
+
+- [fix] Show the mobile formatting bar's overflow with faded edges instead of a scrollbar line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2539
+- [fix] Start the iPad/iPhone app at the normal home on narrow screens, and keep the capture dock above the bottom bar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2520
+- [fix] Say iPhone instead of iPad when the app runs on an iPhone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2526
+- [fix] Keep the writing tools folded while the keyboard is up on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2535
+- [docs] Manual: mark asking the chat for Python as added, with a roadmap row (v0.227.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2537
+
+## [v0.227.0](https://github.com/kumagallium/Graphium/compare/v0.226.10...v0.227.0) - 2026-12-22
+
+- [feat] Let the chat suggest a Python block that builds tables from tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2531
+- [docs] Add a section on where the project stands by @kumagallium in https://github.com/kumagallium/Graphium/pull/2529
+
+## [v0.226.10](https://github.com/kumagallium/Graphium/compare/v0.226.9...v0.226.10) - 2026-12-22
+
+- [feat] Show calc formulas as typeset math by @kumagallium in https://github.com/kumagallium/Graphium/pull/2527
+- [fix] Say "share variables" plainly in the Japanese calc block label by @kumagallium in https://github.com/kumagallium/Graphium/pull/2528
+
+## [v0.226.9](https://github.com/kumagallium/Graphium/compare/v0.226.8...v0.226.9) - 2026-12-22
+
+- [feat] Color formulas in the calc block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2524
+
+## [v0.226.8](https://github.com/kumagallium/Graphium/compare/v0.226.7...v0.226.8) - 2026-12-22
+
+- [feat] Show what a material holds right in its side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2518
+- [feat] Read scanned PDFs with OCR at ingest and explain intake failures plainly by @kumagallium in https://github.com/kumagallium/Graphium/pull/2512
+- Bump mammoth from 1.12.0 to 1.12.3 in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/kumagallium/Graphium/pull/2487
+
+## [v0.226.7](https://github.com/kumagallium/Graphium/compare/v0.226.6...v0.226.7) - 2026-12-22
+
+- [fix] Keep an empty bullet a bullet when an IME conversion is confirmed in it on macOS by @kumagallium in https://github.com/kumagallium/Graphium/pull/2517
+
+## [v0.226.6](https://github.com/kumagallium/Graphium/compare/v0.226.5...v0.226.6) - 2026-12-22
+
+- [docs] Manual: mark adding files to a chat as added, with a roadmap row (v0.226.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2515
+- [fix] Accept image drop and paste in a note opened in the side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2513
+
 ## [v0.226.5](https://github.com/kumagallium/Graphium/compare/v0.226.4...v0.226.5) - 2026-12-22
 
 - [feat] Python block can write a whole table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2504

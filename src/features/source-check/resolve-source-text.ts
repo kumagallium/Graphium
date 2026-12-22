@@ -16,6 +16,8 @@ import { isPlaceUrl } from "../linked-files/link-url";
 import { parseClaimSourceId } from "./claim-source-id";
 import { extractPlainTextBlocks, extractPlainTextFromDoc } from "../wiki/wiki-service";
 import { extractDocxText } from "../../lib/docx-text";
+import { visibleTextLength } from "../../lib/blank-text";
+import { MIN_VISIBLE_SOURCE_CHARS } from "../wiki/source-ingest-input";
 import { parseConversationFileId } from "../../lib/conversation/types";
 
 /** 1 ブロック分のプレーンテキスト（blockId 対応の quote 照合に使う） */
@@ -67,6 +69,11 @@ export type ResolveSourceTextDeps = {
   loadMediaBytes: (fileId: string) => Promise<Uint8Array | undefined>;
   /** メディア名（pdf/document のタイトルフォールバック用）。未指定なら undefined のまま */
   findMediaName?: (fileId: string) => string | undefined;
+  /**
+   * 取り込みのときに OCR で読んだ PDF の文字（素材の索引の ocrText）。スキャン PDF は
+   * 文字の層が無く抽出が空になるので、そのときはこれを本文に使う。未指定なら使わない
+   */
+  findMediaOcrText?: (fileId: string) => string | undefined;
   /** PDF 抽出。未指定なら pdf-text-extractor を動的 import する（取り込みと同じ抽出器） */
   extractPdfText?: (blob: Blob) => Promise<{ title: string; text: string; pageStarts?: number[] }>;
   /** DOCX 抽出。未指定なら extractDocxText を使う（取り込みと同じ抽出器） */
@@ -120,6 +127,12 @@ async function extractMediaText(
       const extracted = await extract(blob);
       const rawText = extracted.text ?? "";
       const text = rawText.trim();
+      // 文字の層が無い（スキャン PDF）なら、取り込みで OCR して残した文字を使う。
+      // ページの位置は分からないので pageStarts は付けない
+      if (visibleTextLength(text) < MIN_VISIBLE_SOURCE_CHARS) {
+        const ocrText = deps.findMediaOcrText?.(fileId)?.trim();
+        if (ocrText) return { ok: true, kind, title: extracted.title || fallbackTitle, text: ocrText, origin: "stored" };
+      }
       if (!text) return { ok: false, kind, reason: "empty" };
       // ここでの .trim() が extracted.text の先頭を削った分だけ、pageStarts を補正する
       // （extractPdfText は自前で trim 済みのため通常は 0 ずれだが、二重に trim しても

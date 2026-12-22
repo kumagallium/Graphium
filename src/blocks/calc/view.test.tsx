@@ -84,13 +84,45 @@ describe("計算ブロックの間の変数", () => {
 });
 
 describe("計算ブロックの見せ方", () => {
-  it("ふだんは結果だけで、編集を押すと式が出る", async () => {
+  it("ふだんは数式の見た目で、編集を押すと式の欄に替わる", async () => {
     const { container } = mount([calc("a", "D = 2 g # 重さ")]);
     const el = () => block(container, 0);
-    await waitFor(() => expect(el().textContent).toContain("重さ"));
+    await waitFor(() => expect(el().querySelector("[data-calc-math]")?.textContent).toContain("重さ"));
     expect(formulasShown(el())).toBe(false);
     fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
     expect(formulasShown(el())).toBe(true);
+    expect(el().querySelector("[data-calc-math]")).toBeNull();
+  });
+
+  it("1 つの値は式の右に出し、下の表には重ねて出さない", async () => {
+    const { container } = mount([calc("a", "D = 2 g # 重さ\nE = D * 3 # 三倍")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(el().querySelector("[data-calc-math]")?.textContent).toContain("= 6 g"));
+    // 数だけの行（D = 2 g）は、答えを並べない
+    expect(el().querySelector("[data-calc-math]")!.textContent).not.toContain("= 2 g");
+    // 下の表（定数の並び）には出さない。表に出すものが無ければ、空の案内も出さない
+    const below = () => [...el().children].filter((c) => !c.matches("[data-calc-formulas], [data-calc-math]")).map((c) => c.textContent).join("");
+    expect(below()).not.toContain("三倍");
+    expect(el().querySelector("[data-calc-table]")).toBeNull();
+    // 式の欄を開くと、今までどおり下に値が並ぶ
+    fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
+    await waitFor(() => expect(below()).toContain("三倍"));
+  });
+
+  it("数式の行を押すと、式の欄が開く", async () => {
+    const { container } = mount([calc("a", "D = 2 g # 重さ\nE = D * 3")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(el().querySelectorAll("[data-calc-line]").length).toBe(2));
+    fireEvent.click(el().querySelectorAll("[data-calc-line]")[1]);
+    expect(formulasShown(el())).toBe(true);
+  });
+
+  it("読むだけの画面では、数式の行は押せない", async () => {
+    const saved = { results: JSON.stringify([{ kind: "value", text: "2 g" }]) };
+    const { container } = mount([calc("a", "D = 2 g # 重さ", saved)], { editable: false });
+    const el = () => block(container, 0);
+    await waitFor(() => expect(el().querySelector("[data-calc-math]")).toBeTruthy());
+    expect(el().querySelector("[data-calc-line]")).toBeNull();
   });
 
   it("配列の行は、表から読んだだけの列でも、表に出る", async () => {
@@ -120,5 +152,7 @@ describe("計算ブロックの見せ方", () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(formulasShown(block(container, 0))).toBe(true);
     expect(block(container, 0).querySelector('[data-test="calc-edit-btn"]')).toBeNull();
+    // 数式の見た目も作らない（式を読み解くのは、評価してよいノートだけ）
+    expect(block(container, 0).querySelector("[data-calc-math]")).toBeNull();
   });
 });

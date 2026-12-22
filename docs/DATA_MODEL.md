@@ -1739,9 +1739,11 @@ type ScopeChat = {
         // JSON, and applying replaces only that prop. block = add a
         // non-text block after blockId: `after` is `{ type, props }` JSON for
         // a registered kind (`chart` from `propose_new_chart`, `calc` from
-        // `propose_calc`), re-validated against the note when applied (a
-        // chart's tables and columns must still exist; nothing but
-        // allow-listed settings; a calc block keeps only `source` and `name`).
+        // `propose_calc`, `python` from `propose_python`), re-validated
+        // against the note when applied (a chart's tables and columns must
+        // still exist; nothing but allow-listed settings; a calc block keeps
+        // only `source` and `name`; a Python block keeps only `code`, never
+        // a run's `output`).
         // calc = new formulas for an existing calc block (`propose_calc` with
         // `block`): before is the formulas when suggested, after is
         // `{ source, name? }` JSON; applying replaces `source` (and `name`),

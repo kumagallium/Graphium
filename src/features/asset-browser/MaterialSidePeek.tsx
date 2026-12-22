@@ -7,6 +7,8 @@
 // SidePeek 段階でも折り畳みセクションとして見えるようにしている（default open）。
 
 import { ConnectedToMemo } from "../memo-connections/MemoConnectionsSection";
+import { MaterialPeekShortcuts } from "./MaterialPeekShortcuts";
+import type { MaterialFullTab } from "./MaterialFullView";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -37,6 +39,7 @@ import {
 } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
 import { AssetMemoButton } from "./AssetMemoPopover";
+import { filterMemosByAsset } from "./AssetMemosSection";
 import type { CaptureIndex } from "../mobile-capture";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
@@ -113,8 +116,11 @@ function GraphSection({
 export type MaterialSidePeekProps = {
   entry: MediaIndexEntry;
   onClose: () => void;
-  /** Full view へ昇格 — 渡された場合のみ Maximize2 ボタンを表示 */
-  onToggleFull?: () => void;
+  /**
+   * Full view へ昇格 — 渡された場合のみ Maximize2 ボタンを表示。
+   * tab を渡すと、全画面がその面を右に開いた状態で出る（ピークの印から来たとき）
+   */
+  onToggleFull?: (tab?: MaterialFullTab) => void;
   /** 削除 */
   onDelete?: (entry: MediaIndexEntry) => void;
   /** 使用ノートへ遷移 */
@@ -205,6 +211,8 @@ export type MaterialSidePeekProps = {
    * メモの印つきの入口（押すと素材のメモの小窓）を出す。メモのピーク・未登録 URL には出さない
    */
   captureIndex?: CaptureIndex | null;
+  /** AI が使えるか。使えるとき、PDF・文書・URL の印の列に「AI に質問」を出す */
+  aiAvailable?: boolean;
   /** 小窓からメモを書く（親が sourceAsset を付けて保存する。失敗したら reject する）。無ければ読むだけ */
   onCreateMemo?: (entry: MediaIndexEntry, text: string) => MemoCreateResult;
   /** 小窓の項目を押したとき（メモのピークを開く） */
@@ -246,6 +254,7 @@ export function MaterialSidePeek({
   previewOverride,
   footer,
   captureIndex,
+  aiAvailable = false,
   onCreateMemo,
   onOpenMemo,
   onEditMemo,
@@ -351,21 +360,33 @@ export function MaterialSidePeek({
         onSharedRefUpdated={isMemoEntry ? undefined : onSharedRefUpdated}
         onNavigateNote={onNavigateNote}
         knowledgeWikiNoteId={knowledgeWikiNoteId}
-        onToggleFull={isMemoEntry ? undefined : onToggleFull}
+        onToggleFull={isMemoEntry || !onToggleFull ? undefined : () => onToggleFull()}
         fullMode={false}
         onDelete={isMemoEntry ? undefined : onDelete}
-        memoAction={
-          captureIndex !== undefined && !isMemoEntry && !onRegisterAsset ? (
-            <AssetMemoButton
-              entry={entry}
-              captureIndex={captureIndex}
-              onCreateMemo={onCreateMemo}
-              onOpenFull={onToggleFull}
-              onOpenMemo={onOpenMemo}
-            />
-          ) : undefined
-        }
       />
+
+      {/* この素材に付いているもの（メモ・AI との会話・画像の文字）の印。
+          メモは小窓、ほかは全画面のその面へ。素材として実体の無いもの（メモのピーク・未登録 URL）には出さない */}
+      {!isMemoEntry && !onRegisterAsset && (
+        <MaterialPeekShortcuts
+          entry={entry}
+          onOpenFullAt={onToggleFull ? (tab) => onToggleFull(tab) : undefined}
+          aiAvailable={aiAvailable}
+          memo={
+            // 読むだけ（書けない）で 0 件なら、メモの印は出さない
+            captureIndex !== undefined && (onCreateMemo || filterMemosByAsset(captureIndex, entry).length > 0) ? (
+              <AssetMemoButton
+                entry={entry}
+                captureIndex={captureIndex}
+                onCreateMemo={onCreateMemo}
+                onOpenFull={onToggleFull ? () => onToggleFull("memos") : undefined}
+                onOpenMemo={onOpenMemo}
+                labelled
+              />
+            ) : undefined
+          }
+        />
+      )}
 
       {/* 本体 viewer */}
       <FindInMaterial

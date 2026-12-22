@@ -77,6 +77,28 @@ Not needed to get started — these are for the curious and for contributors:
 - 🗂️ [**DATA_MODEL**](docs/DATA_MODEL.md) — the on-disk JSON shapes, schemas, and compatibility rules.
 - 🔒 [**How Graphium keeps your notes safe**](https://kumagallium.github.io/Graphium/manual/security) ([日本語](https://kumagallium.github.io/Graphium/manual/ja/security)) — what protects your notes, what it cannot protect, and what you can do, with diagrams. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
+## Where this project stands
+
+Graphium is a personal open-source project, not a finished product. It is built to find out three things:
+
+- Can records that have gone to sleep be turned back into something you can search?
+- Can what you wrote yourself, and what an AI handed you, both be kept in a form you can trace back to its source?
+- Can your team, and AI, read and use that same record?
+
+**What you can count on**
+
+- In the desktop app, each note is one JSON file and each material stays in its original format, on your computer. The browser version keeps notes inside the browser, so export them to take them elsewhere. See [Storage & sync](https://kumagallium.github.io/Graphium/manual/storage-and-sync).
+- A newer version of the app reads notes saved by an earlier one. The reverse is not promised: an older app may open a newer note as read-only.
+- Security fixes ship in the latest version. In the desktop app, the update notice says when an update includes one.
+
+**What is not promised**
+
+- That features will keep being added. Items marked "planned" or "on the roadmap" are intentions, not promises.
+- Individual support, or a reply by a set time.
+- How long development will continue.
+
+What was measured and decided is kept in [Evaluations](https://kumagallium.github.io/Graphium/manual/evaluations/). The bets behind the project are in [CONCEPT, "Stance"](docs/CONCEPT.md#8-stance).
+
 ## Label as much, or as little, as you want
 
 You can use Graphium as a plain linked-note app and never touch a label. When a note is worth the structure, mark heading blocks as `[Step]` and highlight spans inside them as `[Input]` / `[Tool]` / `[Output]` — and a provenance graph builds up, but only where you choose. Notes, block labels, and inline detail are independent passes over the same text; nothing is all-or-nothing.

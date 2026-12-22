@@ -51,10 +51,17 @@ import { isAbortError } from "../../lib/abort-error";
 import { DEFAULT_GROUNDING_SCOPE } from "../../lib/grounding-scope";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
-type RightTab = "graph" | "metadata" | "memos" | "chat" | null;
+/** 全画面の右パネルの面（素材ピークの印から、どの面で開くかを指すのにも使う） */
+export type MaterialFullTab = "graph" | "metadata" | "memos" | "chat";
+type RightTab = MaterialFullTab | null;
 
 export type MaterialFullViewProps = {
   entry: MediaIndexEntry;
+  /**
+   * 開いたときに右パネルで出す面（素材ピークの印から来たとき）。
+   * その面がこの素材で出せないときは既定（グラフ → メタデータ）に戻す
+   */
+  initialRightTab?: MaterialFullTab;
   /** ノート id → フォルダ。素材のフォルダ導出に使う（そのまま詳細ヘッダへ渡す） */
   noteFolderLookup?: NoteFolderLookup;
   /** 素材のフォルダを付け外しする（詳細ヘッダのフォルダ行へそのまま渡す） */
@@ -115,6 +122,7 @@ export type MaterialFullViewProps = {
 
 export function MaterialFullView({
   entry,
+  initialRightTab,
   noteFolderLookup,
   onEditFolders,
   folderSuggestions,
@@ -252,9 +260,15 @@ export function MaterialFullView({
   });
 
   // デフォルト rightTab: Graph が使えるなら graph、ダメなら metadata
-  const [rightTab, setRightTab] = useState<RightTab>(() =>
-    graphAvailable ? "graph" : "metadata",
-  );
+  const chatAvailable =
+    aiAssistant.aiAvailable &&
+    (entry.type === "pdf" || entry.type === "document" || (entry.type === "url" && !isPlaceUrl(entry.url)));
+  const [rightTab, setRightTab] = useState<RightTab>(() => {
+    if (initialRightTab === "chat" && chatAvailable) return "chat";
+    if (initialRightTab === "memos" && captureIndex) return "memos";
+    if (initialRightTab === "metadata") return "metadata";
+    return graphAvailable ? "graph" : "metadata";
+  });
 
   const toggleRight = (tab: RightTab) => {
     setRightTab((cur) => (cur === tab ? null : tab));
@@ -476,7 +490,7 @@ export function MaterialFullView({
               「AI に質問」タブごと隠す。Provider の aiAvailable が実体
               （AssetGalleryView → note-app の aiUiEnabled）。 */}
           {/* リンクした素材（置き場のファイル）は中身を読んでいないので「AI に質問」は出さない */}
-          {aiAssistant.aiAvailable && (entry.type === "pdf" || entry.type === "document" || (entry.type === "url" && !isPlaceUrl(entry.url))) && (
+          {chatAvailable && (
             <button
               onClick={() => toggleRight("chat")}
               data-tooltip={t("asset.askAi")}

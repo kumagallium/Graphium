@@ -427,6 +427,18 @@ Everything except **Ask AI** works without any AI setup.
 
 ![A PDF material, bread-science.pdf, open in full view: the whole PDF page is readable on the left, and the Asset graph panel on the right shows the PDF node linked to two notes, with the icon rail at the far right.](/screenshots/material-full-view.png)
 
+### Seeing what a material holds from the side peek {#peek-markers}
+
+You do not have to open the full view to see what a material holds. In the side peek, a row of labelled markers sits under the material's name:
+
+| Marker | When it shows | Click it to |
+|---|---|---|
+| **Memos 3** | Always where you can write memos; faint **Write a memo** when there are none yet | Open the small memo window (read or write right there). Its full-screen icon opens the full view on the **Memos** tab, where related memos are listed under each memo |
+| **AI chats 2** | PDFs, documents and web pages, when AI is set up; faint **Ask AI** until you have asked something | Open the full view on the **Ask AI** tab |
+| **Text in image** | Images whose text has been read | Open the full view on the **Metadata** tab, where the text is shown |
+
+![The side peek of Sourdough guide.pdf: under its name, two markers read Memos 2 and AI chats 1.](/screenshots/material-peek-markers.png)
+
 ### Memo markers on materials in a note <Badge type="tip" text="Added in v0.109.0 (2026-10-30)" /> {#memo-markers-on-materials}
 
 You do not have to open a material to see its memos. When a note contains an image, video, or PDF that is one of your materials, a small sticky-note marker appears in the top-right corner of the picture:
@@ -446,7 +458,7 @@ The same small window opens from three more places, so you can write a memo the 
 
 - **From the toolbar in a note** — select an image, video, or PDF block and click the sticky-note button in its toolbar (**Memo on this material**).
 - **From the material gallery** — every card (grid) and row (list) carries the same marker: the memo count when there are memos, a faint "+" while your pointer is over it when there are none, and nothing on a touch screen until the first memo exists. Clicking it does not open or select the material.
-- **From the side peek** — the sticky-note button in the peek's header shows the count. Where you can write memos, it stays visible even with no memos yet (in an archived or trashed note's peek it appears only once there is a memo to read).
+- **From the side peek** — the **Memos** marker under the material's name shows the count (see [the markers above](#peek-markers)). Where you can write memos, it stays visible even with no memos yet (in an archived or trashed note's peek it appears only once there is a memo to read).
 
 If a memo cannot be saved, the text you wrote stays in the box and a message at the bottom right says so — press `Enter` to try again.
 
@@ -457,6 +469,32 @@ The menu on a PDF, Word, or URL material offers three AI-powered conversions. Al
 - **Extract steps into a note** — reads the source and builds a structured note with steps, labels, and highlights already in place, ready for the [provenance graph](/labels-and-provenance).
 - **Translate into a note** <Badge type="tip" text="Added in v0.14.0 (2026-06-05)" /> — translates the full PDF or web page into your display language, page by page, keeping the original structure. A glossary is extracted first so terminology stays consistent, and embedded figures are placed back near their captions in the translated note.
 - **Add to Knowledge** — distills the source into your [Knowledge layer](/knowledge-layer).
+
+### Scanned PDFs (older papers, for example) {#scanned-pdfs}
+
+A PDF made by scanning paper has images for pages and no text layer. **Add to Knowledge** and **Extract steps into a note** read such a PDF with the same text recognition as [Reading text from images](#reading-text-from-images-ocr) before going on. With **Add to Knowledge**, while it reads, the intake row shows something like **Reading text from page images 3/12**.
+
+- Only a PDF where at least half of the pages have almost no text is recognized. A paper with a few figure-only pages is read as usual.
+- Up to 30 pages are recognized. Recognition runs on this computer; the page images are not sent anywhere.
+- A two-column paper is read column by column: the white band between the columns is found, and the page is read as full-width parts (title and the like), then the left column, then the right.
+- When the first page is almost all English, the rest is read as English only (reading it together with Japanese turns italics and formulas into stray Japanese characters).
+- How accurately it reads is in [the measurement](/evaluations/scanned-paper-ocr).
+- Text recognized by **Add to Knowledge** is kept with the material. Source check, topics and search use it.
+- Handwriting or faded print may not be readable. Then the row says **Could not read any text from the PDF (text recognition on the page images was tried too)**.
+
+### When an intake fails {#when-intake-fails}
+
+The main reasons shown on the intake row, and what you can do next.
+
+| Message | Reason, and what to do |
+|---|---|
+| **Could not read any text from the PDF (text recognition on the page images was tried too)** | Text recognition could not read it either: handwriting, faded print, very small type and the like |
+| **Password-protected PDFs can't be read. Remove the protection and add it again** | The PDF needs a password to open |
+| **The PDF is damaged and can't be opened** | The file is cut short or is not a PDF. Get it again |
+| **This page can't be read automatically (sign-in or subscription needed?). Save the PDF and add that instead** | A publisher's page (for example) refused automatic fetching. Save the PDF in your browser and add it as a material |
+| **Page not found. Check the URL** | There is no page at the URL |
+| **No body text found** | The note or page has no body text |
+| **Found nothing to keep in the text** | The text was read, but the AI made no claims or topics from it |
 
 <Badge type="tip" text="Added in v0.129.6 (2026-11-10)" /> Notes made by extracting steps or translating go into a **Procedures** or **Translations** folder. If the source material is in a folder (including through a note in that folder that uses it), the note goes there too. So converting a material you never filed doesn't leave the note in **Unfiled**. Afterwards you can add or remove folders like on any other note. A plan made from a chat answer and its operation notes also go into **Procedures**, and a new [voice note](/voice-notes) goes into **Voice notes**. <Badge type="tip" text="Added in v0.129.15 (2026-11-12)" />
 
