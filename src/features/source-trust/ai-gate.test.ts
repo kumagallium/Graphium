@@ -17,9 +17,11 @@ import {
   noteTrustForDisplay,
   setAiGateIndexes,
   withAiExcluded,
+  withoutAiExcludedMedia,
+  mediaAiBlockReason,
 } from "./ai-gate";
 import { emptyTrustFile } from "./trust-file-format";
-import { __setTrustFileForTest } from "./trust-store";
+import { __setTrustFileForTest, clearTrustFileCache } from "./trust-store";
 
 const notes = [
   { noteId: "old1", noteContexts: ["過去の記録"] },
@@ -196,5 +198,59 @@ describe("索引が差し込まれる前", () => {
     __setTrustFileForTest(marked);
     const items = [{ id: "claimOld" }, { id: "claimMixed" }];
     expect(withoutAiExcluded(items, (i) => i.id)).toEqual([{ id: "claimMixed" }]);
+  });
+});
+
+describe("判定できないあいだの同期の答え", () => {
+  const marked = { ...emptyTrustFile(), notes: { mine: "excluded" as const } };
+
+  it("印が未読込（読めない・知らない版も未読込のまま）なら、どれも「外れている」", () => {
+    setAiGateIndexes({ notes, media, memos: [] });
+    expect(isNoteExcludedFromAi("mine")).toBe(true);
+    expect(isNoteExcludedFromAi("paper")).toBe(true);
+    expect(isMediaExcludedFromAi("pdfPaper")).toBe(true);
+    expect(isExcludedFromAi("pdf:pdfPaper")).toBe(true);
+    expect(isMemoExcludedFromAi("free")).toBe(true);
+    expect(hasAiExcluded()).toBe(true);
+    expect(withoutAiExcluded(["paper"], (x) => x)).toEqual([]);
+    expect(getAiExcluded().noteIds.has("paper")).toBe(true);
+    expect(withAiExcluded(undefined)?.has("paper")).toBe(true);
+  });
+
+  it("表示用の印と件数は、未読込でも全部に付いたりしない", () => {
+    setAiGateIndexes({ notes, media, memos: [] });
+    expect(noteTrustForDisplay(notes[0])).toBeNull();
+    expect(mediaTrustForDisplay(media[0])).toBeNull();
+    expect(getAiExcludedSourceCount()).toBe(0);
+  });
+
+  it("索引を待つあいだに印が捨てられたら、読み直してから返す", async () => {
+    __setTrustFileForTest(marked);
+    let settled: string = "pending";
+    const waiting = ensureAiGate().then(
+      (sets) => (settled = sets.noteIds.has("mine") ? "excluded" : "leak"),
+      () => (settled = "error"),
+    );
+    await new Promise((r) => setTimeout(r, 5));
+    clearTrustFileCache();
+    await waiting;
+    // 読み直せなければ例外。除外 0 件で進むことはない
+    expect(settled).not.toBe("leak");
+    expect(settled).not.toBe("pending");
+  });
+
+  it("AI に送る素材の一覧と、送る直前の確認で「参照しない」を落とす", async () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { pdfOld: "excluded" } });
+    setAiGateIndexes({ notes, media, memos: [] });
+    expect(withoutAiExcludedMedia(media).map((m) => m.fileId)).toEqual(["photoOld", "pdfPaper"]);
+    expect(await mediaAiBlockReason("pdfOld")).toBe("excluded");
+    expect(await mediaAiBlockReason("pdfPaper")).toBeNull();
+  });
+
+  it("紙の読み取りで作ったメモは、元の写真が「参照しない」なら外れる", () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { photo: "excluded" } });
+    setAiGateIndexes({ notes, media, memos: [{ id: "paperMemo", generatedBy: { sourceFileId: "photo" } }, { id: "free" }] });
+    expect(isMemoExcludedFromAi("paperMemo")).toBe(true);
+    expect(isMemoExcludedFromAi("free")).toBe(false);
   });
 });

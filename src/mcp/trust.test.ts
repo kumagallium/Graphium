@@ -356,12 +356,16 @@ describe("「参照しない」の印と MCP", () => {
 
     for (const args of [{}, { pageId: "t-part" }]) {
       const listed = await callTool("list_operations", args);
-      expect(listed).toContain("先に取り消す操作");
+      // 隠れた操作があることも言わない
+      expect(listed).not.toContain("先に取り消す操作");
+      expect(listed).not.toContain("この一覧に出ない");
       expect(listed).not.toContain("外したトピックの題");
       expect(listed).not.toContain(newer);
     }
     const refused = await callTool("undo_operation", { runId: older, operationId: "op1" });
-    expect(refused).toContain("BLOCKED");
+    expect(refused).toContain("BLOCKED: この操作はいまは取り消せません");
+    expect(refused).not.toContain("この一覧に出ない");
+    expect(refused).not.toContain("先に取り消して");
     expect(refused).not.toContain("外したトピックの題");
     expect(refused).not.toContain(newer);
   });
@@ -402,6 +406,7 @@ describe("「参照しない」の印と MCP", () => {
           memo("memo-on-excluded", { sourceNote: { fileId: "n-own" } }),
           memo("memo-from-excluded-pdf", { sourceNote: { fileId: "n-keep" }, sourceAsset: { fileId: "m-ex", type: "pdf" } }),
           memo("memo-ok", { sourceNote: { fileId: "n-keep" } }),
+          memo("memo-paper-excluded", { sourceNote: { fileId: "n-keep" }, generatedBy: { activity: "paper-read", sourceFileId: "m-ex" } }),
         ],
       }),
     );
@@ -409,7 +414,7 @@ describe("「参照しない」の印と MCP", () => {
     writeTrust(MARKS);
     const missing = await callTool("start_claim_task", { noteId: "memo:no-such-memo" });
     expect(missing).toContain("NOT_FOUND");
-    for (const id of ["memo-on-excluded", "memo-from-excluded-pdf"]) {
+    for (const id of ["memo-on-excluded", "memo-from-excluded-pdf", "memo-paper-excluded"]) {
       const text = await callTool("start_claim_task", { noteId: `memo:${id}` });
       expect(text.split(id).join("ID"), id).toBe(missing.split("no-such-memo").join("ID"));
     }
@@ -418,6 +423,7 @@ describe("「参照しない」の印と MCP", () => {
     const note = await callTool("get_note", { noteId: "n-keep" });
     expect(note).toContain("memo-ok の本文");
     expect(note).not.toContain("memo-from-excluded-pdf の本文");
+    expect(note).not.toContain("memo-paper-excluded の本文");
   });
 
   it("「参照しない」のフォルダに入れたメモは出ず、外れたメモだけが元のページも出ない", async () => {

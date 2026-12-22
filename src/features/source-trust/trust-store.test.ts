@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { StorageProvider } from "../../lib/storage/types";
 import {
   __setTrustFileForTest,
+  clearTrustFileCache,
+  copyFolderTrust,
+  dropFolderTrustKeys,
   ensureTrustFile,
   getTrustFileSnapshot,
   isTrustFileLoaded,
@@ -216,5 +219,54 @@ describe("別の端末の印を消さない", () => {
     flags.failRead = true;
     await expect(setNotesTrust(["n1"], "trusted", provider)).rejects.toThrow();
     expect(store.get(TRUST_APP_DATA_KEY)).toEqual({ version: 1, folders: { a: "excluded" }, notes: {}, media: {} });
+  });
+});
+
+describe("読み込みと書き込みが重なるとき", () => {
+  /** 最初の読み込みだけを release まで止めるプロバイダ */
+  function slowFirstRead() {
+    const mem: { v: unknown } = { v: null };
+    let release!: () => void;
+    let reads = 0;
+    const provider = {
+      readAppDataStrict: async () => {
+        const snap = mem.v;
+        if (reads++ === 0) await new Promise<void>((r) => (release = r));
+        return snap;
+      },
+      writeAppData: async (_k: string, d: unknown) => {
+        mem.v = JSON.parse(JSON.stringify(d));
+      },
+    } as unknown as StorageProvider;
+    return { provider, release: () => release() };
+  }
+
+  it("読み込み中に付けた印を、遅れて届いた古い中身で上書きしない", async () => {
+    const { provider, release } = slowFirstRead();
+    const first = ensureTrustFile(provider);
+    await setNotesTrust(["n-new"], "excluded", provider);
+    release();
+    expect((await first).notes).toEqual({ "n-new": "excluded" });
+    expect(getTrustFileSnapshot().notes).toEqual({ "n-new": "excluded" });
+  });
+
+  it("読み込み中に捨てられたら、古い中身を置かずに例外", async () => {
+    const { provider, release } = slowFirstRead();
+    const first = ensureTrustFile(provider);
+    clearTrustFileCache();
+    release();
+    await expect(first).rejects.toThrow();
+    expect(isTrustFileLoaded()).toBe(false);
+  });
+});
+
+describe("改名の途中", () => {
+  it("移し終えるまで、旧名と新名のどちらにも「参照しない」が効く", async () => {
+    const { provider } = fakeProvider({ version: 1, folders: { 旧: "excluded", "旧/子": "trusted" }, notes: {}, media: {} });
+    const obsolete = await copyFolderTrust("旧", "新", provider);
+    // ここで中身の移動が失敗しても、この状態で残る
+    expect(getTrustFileSnapshot().folders).toEqual({ 旧: "excluded", "旧/子": "trusted", 新: "excluded", "新/子": "trusted" });
+    await dropFolderTrustKeys(obsolete, provider);
+    expect(getTrustFileSnapshot().folders).toEqual({ 新: "excluded", "新/子": "trusted" });
   });
 });

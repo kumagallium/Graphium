@@ -670,21 +670,22 @@ function touchesExcludedPage(op: MaintenanceOperation, root: string): boolean {
   );
 }
 
-/** 出せない操作が前提になっているときの言い方（題・ID・理由は出さない） */
-const HIDDEN_BLOCKER = "この一覧に出ない操作（Graphium の操作の記録で確認してください）";
-
-/** 先に取り消す操作の並び。「参照しない」のページに関わる操作は、まとめて 1 つの言い方にする */
+/**
+ * 先に取り消す操作の並び。「参照しない」のページに関わる操作は並べず、あることにも触れない。
+ * 並べられるものが無ければ空文字
+ */
 function describeBlockers(blockers: { runId: string; operationId: string; op: MaintenanceOperation }[], root: string): string {
-  const shown = blockers.filter((b) => !touchesExcludedPage(b.op, root));
-  const names = shown.map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(b.op)}`);
-  if (shown.length < blockers.length) names.push(HIDDEN_BLOCKER);
-  return names.join(" / ");
+  return blockers
+    .filter((b) => !touchesExcludedPage(b.op, root))
+    .map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(b.op)}`)
+    .join(" / ");
 }
 
 /** 取り消しを断る文。先に取り消す操作の説明に、出せないページの題が混ざらないようにする */
 function describeRefusal(refusal: UndoRefusal, root: string): string {
   if (refusal.code !== "blocked") return describeRefusalJa(refusal);
-  return `BLOCKED: 先に取り消してください: ${describeBlockers(refusal.blockers, root)}`;
+  const blockers = describeBlockers(refusal.blockers, root);
+  return blockers ? `BLOCKED: 先に取り消してください: ${blockers}` : "BLOCKED: この操作はいまは取り消せません。";
 }
 
 function touchesPage(op: MaintenanceOperation, pageId: string): boolean {
@@ -731,9 +732,8 @@ export async function listOperations(
       `${describeOperationJa(op)} — ${describeStateJa(state)}`;
     if (state === "applied" || state === "undo_partial" || state === "interrupted") {
       const blockers = findBlockingOperations(runs, { runId, operationId: op.id }, active);
-      if (blockers.length > 0) {
-        line += `（先に取り消す操作: ${describeBlockers(blockers, root)}）`;
-      }
+      const listed = describeBlockers(blockers, root);
+      if (listed) line += `（先に取り消す操作: ${listed}）`;
     }
     return line;
   });

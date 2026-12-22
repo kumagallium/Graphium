@@ -90,6 +90,13 @@ export function isAiGateReady(): boolean {
   return isTrustFileLoaded() && !isIndexPending();
 }
 
+/** どの ID を聞かれても「外れている」と答える集合（判定できないあいだの答え。件数は 0 のまま） */
+class BlockedSet extends Set<string> {
+  has(_id: string): boolean {
+    return true;
+  }
+}
+
 function waitForIndexes(): Promise<void> {
   return new Promise((resolve, reject) => {
     const done = () => {
@@ -110,9 +117,16 @@ function waitForIndexes(): Promise<void> {
   });
 }
 
-/** AI に渡さない ID の集合（同期）。印をまだ読めていないときは空 — 送る前に ensureAiGate を待つこと */
+/**
+ * AI に渡さない ID の集合（同期）。判定できないあいだ（印が未読込・読めない・索引が未着）は、
+ * どの ID も「外れている」と答える。送る前は ensureAiGate を待つこと
+ */
 export function getAiExcluded(): ExcludedSets {
   if (cached) return cached;
+  if (!isAiGateReady()) {
+    cached = { noteIds: new BlockedSet(), mediaIds: new BlockedSet(), sourceIds: new BlockedSet() };
+    return cached;
+  }
   const file = getTrustFileSnapshot();
   cached = isTrustFileEmpty(file) ? noExcluded() : collectExcluded(notes, media, file, memos);
   return cached;
@@ -124,20 +138,22 @@ export function getAiExcluded(): ExcludedSets {
  *（空として進めると、「参照しない」の資料が AI に渡る）。
  */
 export async function ensureAiGate(): Promise<ExcludedSets> {
-  await ensureTrustFile();
-  if (isIndexPending()) await waitForIndexes();
-  return getAiExcluded();
+  // 索引を待つあいだに印が捨てられる（サインアウト・保存先の切り替え）ことがあるので、
+  // 待ったあとに確かめ直し、違っていれば読み直す
+  for (;;) {
+    await ensureTrustFile();
+    if (isIndexPending()) await waitForIndexes();
+    if (isAiGateReady()) return getAiExcluded();
+  }
 }
 
 /** そのノート（ナレッジのページを含む）が外れているか */
 export function isNoteExcludedFromAi(noteId: string): boolean {
-  if (isIndexPending()) return true;
   return getAiExcluded().noteIds.has(noteId);
 }
 
 /** その素材が外れているか */
 export function isMediaExcludedFromAi(fileId: string): boolean {
-  if (isIndexPending()) return true;
   return getAiExcluded().mediaIds.has(fileId);
 }
 
@@ -152,14 +168,13 @@ export function isMemoExcludedFromAi(memoId: string): boolean {
  *（検索の断片は sourceId に noteId か fileId を持ち、出典は派生元の ID を持つため）。
  */
 export function isExcludedFromAi(id: string): boolean {
-  if (isIndexPending()) return true;
   const sets = getAiExcluded();
   return sets.noteIds.has(id) || sets.mediaIds.has(id) || sets.sourceIds.has(id);
 }
 
 /** 何か 1 つでも外れているか（外すものが無いときに余計な絞り込みをしないため） */
 export function hasAiExcluded(): boolean {
-  if (isIndexPending()) return true;
+  if (!isAiGateReady()) return true;
   const sets = getAiExcluded();
   return sets.noteIds.size > 0 || sets.mediaIds.size > 0;
 }
@@ -176,6 +191,8 @@ export function withoutAiExcluded<T>(items: readonly T[], idOf: (item: T) => str
 export function withAiExcluded(excludeIds: Set<string> | undefined): Set<string> | undefined {
   if (!hasAiExcluded()) return excludeIds;
   const sets = getAiExcluded();
+  // 判定できないあいだは、何を聞かれても除く
+  if (!isAiGateReady()) return sets.noteIds;
   const merged = new Set<string>(excludeIds);
   for (const id of sets.noteIds) merged.add(id);
   for (const id of sets.mediaIds) merged.add(id);
@@ -192,6 +209,21 @@ function subscribe(listener: () => void): () => void {
 function lookup(): { marks: TrustMarks; noteFolders: TrustNoteFolders } {
   cachedLookup ??= { marks: folderMarksOf(getTrustFileSnapshot()), noteFolders: noteFoldersOf(notes) };
   return cachedLookup;
+}
+
+/** 素材の一覧から「参照しない」を落とす（AI に送る素材を選ばせる一覧を作るとき） */
+export function withoutAiExcludedMedia<T extends { fileId: string }>(items: readonly T[]): T[] {
+  return items.filter((item) => !isMediaExcludedFromAi(item.fileId));
+}
+
+/** 素材を AI に送ってよいか、送る直前に確かめる。null なら送ってよい */
+export async function mediaAiBlockReason(fileId: string): Promise<"load-failed" | "excluded" | null> {
+  try {
+    await ensureAiGate();
+  } catch {
+    return "load-failed";
+  }
+  return isMediaExcludedFromAi(fileId) ? "excluded" : null;
 }
 
 /** 一覧の行に出す印（ノート）。自身の印 → フォルダの印の順。印なしは null */

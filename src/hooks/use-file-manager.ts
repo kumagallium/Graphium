@@ -355,6 +355,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   const [deriving, setDeriving] = useState(false);
   // メディアインデックス（.graphium-media-index.json）
   const [mediaIndex, setMediaIndex] = useState<MediaIndex | null>(null);
+  // 素材の索引を読めず、画面用の空を置いているか（AI の扱いの関門には差し込まない）
+  const [mediaIndexReadFailed, setMediaIndexReadFailed] = useState(false);
   const mediaIndexRef = useRef<MediaIndex | null>(null);
   // アセットギャラリーの表示状態
   const [activeAssetType, setActiveAssetType] = useState<MediaType | null>(null);
@@ -810,6 +812,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       if (idx) {
         mediaIndexRef.current = idx;
         setMediaIndex(idx);
+        setMediaIndexReadFailed(false);
       }
     } catch (err) {
       console.error("メディアインデックスの再読み込みに失敗:", err);
@@ -1025,6 +1028,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       setNoteIndex(null);
       noteIndexRef.current = null;
       setMediaIndex(null);
+      setMediaIndexReadFailed(false);
       mediaIndexRef.current = null;
       setProcessIndex(null);
       processIndexRef.current = null;
@@ -1235,12 +1239,16 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         if (!cancelled) {
           mediaIndexRef.current = idx;
           setMediaIndex(idx);
+          setMediaIndexReadFailed(false);
         }
       } catch (err) {
         console.error("メディアインデックスの構築に失敗:", err);
         // 失敗しても null のままにしない — UI が「読み込み中」から抜けられなくなる。
         // ref は更新せず、後続のアップロード等で再構築できる余地を残す。
-        if (!cancelled && !mediaIndexRef.current) setMediaIndex(createEmptyIndex());
+        if (!cancelled && !mediaIndexRef.current) {
+          setMediaIndexReadFailed(true);
+          setMediaIndex(createEmptyIndex());
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -2763,10 +2771,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
    * 変更した件数を返す。
    */
   const renameNoteContextEverywhere = useCallback(
-    async (from: string, to: string): Promise<number> => {
+    async (from: string, to: string, onFailure?: () => void): Promise<number> => {
       const fromKey = from.trim().toLowerCase();
       const nextValue = to.trim();
-      if (!fromKey || !nextValue || !noteIndexRef.current) return 0;
+      if (!fromKey || !nextValue) return 0;
+      if (!noteIndexRef.current) {
+        onFailure?.();
+        return 0;
+      }
       // "親" の rename では "親/子" も対象にする
       const matches = (c: string): boolean => {
         const key = c.trim().toLowerCase();
@@ -2785,7 +2797,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       let changed = 0;
       for (const entry of targets) {
         const doc = await loadDoc(entry.noteId);
-        if (!doc) continue;
+        if (!doc) {
+          onFailure?.();
+          continue;
+        }
         const next = normalizeNoteContexts(
           (doc.noteContexts ?? []).map((c) => (matches(c) ? rewrite(c) : c)),
         );
@@ -2804,6 +2819,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           changed += 1;
         } catch (err) {
           console.error("フォルダ名の変更に失敗:", entry.noteId, err);
+          onFailure?.();
         }
       }
       if (changed > 0) {
@@ -3049,9 +3065,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
    * 素材が自前で持っている分（手で入れたフォルダ）。
    */
   const remapMediaContextsEverywhere = useCallback(
-    async (from: string, to: string | null): Promise<number> => {
+    async (from: string, to: string | null, onFailure?: () => void): Promise<number> => {
       const current = mediaIndexRef.current;
-      if (!current) return 0;
+      // 読めていない索引の素材は移せたと言えない
+      if (mediaIndexReadFailed) onFailure?.();
+      if (!current) {
+        onFailure?.();
+        return 0;
+      }
       const { index: updated, changed } = remapMediaContexts(current, from, to);
       if (changed === 0) return 0;
       mediaIndexRef.current = updated;
@@ -3060,10 +3081,11 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         await saveMediaIndex(updated);
       } catch (err) {
         console.error("素材のフォルダ一括更新の保存に失敗:", err);
+        onFailure?.();
       }
       return changed;
     },
-    [],
+    [mediaIndexReadFailed],
   );
   const handleRenameMedia = useCallback(async (entry: MediaIndexEntry, newName: string) => {
     // URL ブックマークと AI との会話は実体のファイルがないのでインデックスのみ更新
@@ -4514,6 +4536,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     updateMediaContexts,
     editMediaContexts,
     remapMediaContextsEverywhere,
+    mediaIndexReadFailed,
     handleUpdateMediaSharedRef,
     handleAddUrlBookmark,
     handleLinkPlaceFiles,

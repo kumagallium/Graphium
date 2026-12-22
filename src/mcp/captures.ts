@@ -1,6 +1,6 @@
 // メモ（captures.json）の一覧を読む。MCP 側の共通の読み口。
 // 無い・壊れている場合は null（呼び出し側が NOT_FOUND などに変換する）。
-// 付け先のノート・素材・メモのフォルダが「参照しない」のメモは、ここで落とす（どの道具からも無いものになる）。
+// 付け先のノート・素材・メモのフォルダ・紙の読み取りの元の写真が「参照しない」のメモは、ここで落とす（どの道具からも無いものになる）。
 // captures.json を書き換える側はこの関数を使わない（落としたメモが消えるため）。
 
 import { existsSync, readFileSync } from "node:fs";
@@ -26,6 +26,9 @@ function isMemoExcluded(c: CaptureEntry | null, root: string, hiddenNotes: Map<s
   if (typeof c?.id === "string" && isSourceIdExcluded(`memo:${c.id}`, root)) return true;
   const assetId: unknown = c?.sourceAsset?.fileId;
   if (typeof assetId === "string" && isMediaExcluded(assetId, root)) return true;
+  // 紙の読み取りで作ったメモは、元の写真に従う
+  const photoId: unknown = c?.generatedBy?.sourceFileId;
+  if (typeof photoId === "string" && isMediaExcluded(photoId, root)) return true;
   const fileId: unknown = c?.sourceNote?.fileId;
   if (typeof fileId !== "string") return false;
   const noteId = stripDocKeyPrefix(fileId);

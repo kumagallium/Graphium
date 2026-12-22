@@ -18,6 +18,13 @@ import {
   setWikiIndexForRetriever,
   setWikiTitleMap,
 } from "./retriever";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
+
+// 印は「読み込み済みで空」にしておく（未読込のあいだは、どれも AI に渡さない扱いになる）
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 const lex = (kind: LexicalHit["kind"], sourceId: string, title: string, text: string): LexicalHit => ({
   id: `${kind}:${sourceId}:c1`, kind, sourceId, chunkId: "c1", title, text, score: 1, terms: [],

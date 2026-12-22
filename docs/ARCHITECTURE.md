@@ -6188,7 +6188,7 @@ editing the notes themselves.
   (`idKey` in `src/mcp/trust.ts`), and a material id also matches with a
   trailing file extension: a tool's id becomes a file name, and macOS and
   Windows open the same file for `ABC` and `abc`. The sets are cached on the modification times of
-  the marks file and the two indexes, so a mark changed in the app applies
+  the marks file, the two indexes and the memo list, so a mark changed in the app applies
   on the next tool call. A marks file that exists but cannot be parsed makes the tools
   fail rather than continue without the marks.
 

@@ -393,10 +393,10 @@ export async function assembleCitedDocumentContext(
 
   // 原文/本文: PDF は全文抽出、URL は Reader 経由の原語原文（LLM 加工前）を優先、docx はノート本文
   let fullText: string | undefined;
-  // 元の資料（PDF・取り込んだ原文・URL）が「参照しない」なら、読みに行かず本文を添えない
-  // （ノートの本文も原文の写し・翻訳なので添えない）
+  // 元の資料（PDF・取り込んだ原文・URL）が「参照しない」なら原文は読みに行かず、
+  // ノート自身の本文だけを添える（ノート自身に印が無ければ渡す。MCP の get_note と同じ扱い）
   if (sourceExcluded) {
-    fullText = undefined;
+    fullText = blocksToPlainText(doc) || undefined;
   } else if (doc.sourcePdfFileId) {
     fullText = await loadPdfFullText(doc.sourcePdfFileId, deps);
   } else if (doc.sourceUrl) {
@@ -616,8 +616,6 @@ export async function resolveAttachedNoteContents(
           noteContents.push(assembled);
           continue;
         }
-        // 元の資料が「参照しない」で何も残らないときは、下の本文抽出にも回さない
-        if (isDocumentSourceExcluded(doc)) continue;
       }
       // プレーンテキスト抽出（ブロック構造から確実にテキストを取得）。children も再帰する
       // 共通ヘルパーに委ねる — トップレベルの content だけ見ると、本文が step・カラムの

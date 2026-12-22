@@ -24,6 +24,11 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
 
+// 印は「読み込み済みで空」にしておく（未読込のあいだは、どれも AI に渡さない扱いになる）
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
+
 function makePage(blocks: any[], title = "Doc"): any {
   return { id: "p1", title, blocks, labels: [], provLinks: [], knowledgeLinks: [] };
 }
@@ -864,6 +869,20 @@ describe("元の資料が「参照しない」の文書ノート", () => {
     });
     expect(getMediaBlobUrl).not.toHaveBeenCalled();
     expect(out).toEqual([]);
+  });
+
+  it("除外した PDF から作ったノートは、ノート自身の本文だけを渡す", async () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { "pdf-1": "excluded" } });
+    setAiGateIndexes({ notes: [], media: [], memos: [] });
+    const getMediaBlobUrl = vi.fn(async () => "blob:pdf");
+    const body = { id: "b", type: "paragraph", props: {}, content: [{ type: "text", text: "ノートの本文", styles: {} }], children: [] };
+    const out = await resolveAttachedNoteContents([{ id: "n1", title: "資料" }], {
+      noteIndex: null,
+      captureIndex: null,
+      provider: { loadFile: async () => makeDoc({ sourcePdfFileId: "pdf-1", pages: [makePage([body])] }), getMediaBlobUrl },
+    });
+    expect(getMediaBlobUrl).not.toHaveBeenCalled();
+    expect(out.join("\n")).toContain("ノートの本文");
   });
 
   it("除外した URL は、原文も Reader も読まない", async () => {

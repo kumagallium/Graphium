@@ -561,12 +561,16 @@ import { addFolderDefinition, ensureFolderDefinitions, removeFolderDefinition, r
 import {
   loadTrustFileForDisplay,
   removeFolderTrust,
-  renameFolderTrust,
+  copyFolderTrust,
+  dropFolderTrustKeys,
   setFolderTrust,
+  setMediaTrust,
+  setNotesTrust,
   useTrustFile,
 } from "./features/source-trust/trust-store";
+import { pinsBeforeFolderDelete } from "./features/source-trust/folder-delete-pins";
 import { trustKey } from "./features/source-trust/trust";
-import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, setAiGateIndexes, useAiExcluded, withoutAiExcluded } from "./features/source-trust/ai-gate";
+import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -6393,6 +6397,12 @@ function NoteEditorInner({
   }, []);
   const alignChatAnswer = useCallback(
     async (markdown: string): Promise<string> => {
+      // 書庫の名前を AI に渡すので、「AI の扱い」の印を読み終えてから。確かめられなければ寄せない
+      try {
+        await ensureAiGate();
+      } catch {
+        return markdown;
+      }
       let timer: ReturnType<typeof setTimeout> | undefined;
       const aligned = alignAnswerMarkdown(markdown, collectLabelInventory(noteIndex?.notes.filter((n) => !isNoteExcludedFromAi(n.noteId))), {
         useAi: isPreciseTierEnabled(),
@@ -6547,6 +6557,13 @@ function NoteEditorInner({
       // [] を返すと候補ピッカーが「候補が見つからなかった」と誤表示するため、
       // throw で静かに中断する（panel 側の catch は表示を出さずリセットする）。
       if (!ensureAgentConfigured()) throw new Error("AI model not configured");
+      // 既存ページの題を渡すので、「AI の扱い」の印を読み終えてから
+      try {
+        await ensureAiGate();
+      } catch (err) {
+        window.alert(tStatic("trust.loadFailed"));
+        throw err;
+      }
       const cleaned = cleanSuggestionText(answer);
       // ナレッジ化は標準の処理、洞察の抽出は精密な処理の段を使う（設定 → AI → モデルの割り当て）
       const model = getStandardModelName() || null;
@@ -7898,8 +7915,16 @@ function NoteEditorInner({
   }, []);
   // 「参照しない」のノートでは、紙の読み取り・録音の振り分けを開かない
   //（どちらも、このノートの手順の題などを AI に送る）。開かなかったら true
-  const aiBlockedForNote = useCallback((noteId: string | null | undefined): boolean => {
-    if (!noteId || !isNoteExcludedFromAi(noteId)) return false;
+  const aiBlockedForNote = useCallback(async (noteId: string | null | undefined): Promise<boolean> => {
+    if (!noteId) return false;
+    // 起動直後の準備中は待つ
+    try {
+      await ensureAiGate();
+    } catch {
+      showAiTitleToast({ kind: "error", message: tStatic("trust.loadFailed") });
+      return true;
+    }
+    if (!isNoteExcludedFromAi(noteId)) return false;
     showAiTitleToast({ kind: "error", message: tStatic("trust.chatBlocked") });
     return true;
   }, [showAiTitleToast]);
@@ -8549,8 +8574,8 @@ function NoteEditorInner({
         icon: <ScanText size={20} />,
         label: t("paperNotes.buttonHint"),
         onClick: () => {
-          void ensureFileId().then((id) => {
-            if (id && !aiBlockedForNote(id)) {
+          void ensureFileId().then(async (id) => {
+            if (id && !(await aiBlockedForNote(id))) {
               setPaperNotesImage(null);
               setPaperNotesOpen(true);
             }
@@ -8593,8 +8618,8 @@ function NoteEditorInner({
     if (!mainEditor || !canTranscribeImages) return;
     setImageTranscribeOpener(mainEditor, (source) => {
       // 保存前の新しいノートでは先に保存し、id が付いてから開く（入れた段落の出どころを残すため）
-      void ensureFileId().then((id) => {
-        if (!id || aiBlockedForNote(id)) return;
+      void ensureFileId().then(async (id) => {
+        if (!id || (await aiBlockedForNote(id))) return;
         setPaperNotesImage(source);
         setPaperNotesOpen(true);
       });
@@ -9079,8 +9104,8 @@ function NoteEditorInner({
             // ステップの無いノートでも開ける（入れる場所は本文の行で決める）。
             // 保存前の新しいノートでは先に保存し、id が付いてから開く（写真は素材としてノートに結ぶ）
             onClick={() => {
-              void ensureFileId().then((id) => {
-                if (id && !aiBlockedForNote(id)) {
+              void ensureFileId().then(async (id) => {
+                if (id && !(await aiBlockedForNote(id))) {
                   setPaperNotesImage(null);
                   setPaperNotesOpen(true);
                 }
@@ -9095,7 +9120,7 @@ function NoteEditorInner({
             // 保存前の新しいノートでも出す。始めるときに保存し、id が付いてから書き始める
             ensureNoteId={ensureFileId}
             getEditor={() => editorRef.current}
-            onImport={aiAvailable && agentConfigured ? () => { if (!aiBlockedForNote(fileId)) setVoiceRoutingOpen(true); } : undefined}
+            onImport={aiAvailable && agentConfigured ? () => { void aiBlockedForNote(fileId).then((blocked) => { if (!blocked) setVoiceRoutingOpen(true); }); } : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
             // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
@@ -13741,6 +13766,13 @@ export function NoteApp() {
       }));
       (async () => {
         try {
+          // 「AI の扱い」の印を読み終えてから送る（確かめられなければ送らない）
+          try {
+            await ensureAiGate();
+          } catch {
+            setItem({ status: "error" as const, detail: undefined, result: tStatic("trust.loadFailed") });
+            return;
+          }
           // 「参照しない」のノートは、手順の語彙にも参照の候補にも入れない
           const notes = (fm.noteIndex?.notes ?? []).filter((n) => !isNoteExcludedFromAi(n.noteId));
           const vocabulary = collectLabelVocabulary(notes);
@@ -13802,6 +13834,9 @@ export function NoteApp() {
             const sources = (
               await Promise.all(
                 references.map(async (r) => {
+                  // 送る直前に確かめ直す（作っている間に印が付くことがある）
+                  await ensureAiGate();
+                  if (isNoteExcludedFromAi(r.id)) return null;
                   const d = await fm.loadDoc(r.id);
                   return d ? { title: r.title, text: noteToMarkdown(d) } : null;
                 }),
@@ -13984,12 +14019,23 @@ export function NoteApp() {
       // ノートのタグ、メモ、素材、まだノートが無いフォルダの定義。
       // どれも子を連れて動く。ひとつでも取り残すと、同じフォルダのはずのものが
       // 古い名前に取り残されて行方不明になる
-      await fm.renameNoteContextEverywhere(from, to);
-      await capture.remapCaptureContextsEverywhere(from, to);
-      await fm.remapMediaContextsEverywhere(from, to);
+      // 「AI の扱い」の印は、先に新しい名前にも付ける（旧名の印は残す）。移している間や
+      // 途中で失敗したときに「参照しない」が外れないように。付けられなければ改名しない
+      let obsoleteTrustKeys: string[];
+      try {
+        obsoleteTrustKeys = await copyFolderTrust(from, to);
+      } catch {
+        reportTrustSaveFailure();
+        return;
+      }
+      let leftBehind = false;
+      const onFailure = () => { leftBehind = true; };
+      await fm.renameNoteContextEverywhere(from, to, onFailure);
+      await capture.remapCaptureContextsEverywhere(from, to, onFailure);
+      await fm.remapMediaContextsEverywhere(from, to, onFailure);
       setEmptyFolders(await renameFolderDefinition(from, to));
-      // 「AI の扱い」の印も新しい名前へ移す（移さないと、改名しただけで「参照しない」が外れる）
-      await renameFolderTrust(from, to).catch(reportTrustSaveFailure);
+      // 旧名に残ったものがあるときは、旧名の印も残す
+      if (!leftBehind) await dropFolderTrustKeys(obsoleteTrustKeys).catch(reportTrustSaveFailure);
       // 開いていたフォルダの名前が変わったら選択も新しい名前へ移す
       if (selectedFolder === from) {
         setSelectedFolder(to);
@@ -14004,6 +14050,21 @@ export function NoteApp() {
   // フォルダの削除（タグ剥がし）。中のノートは消さない。
   const deleteFolderEverywhere = useCallback(
     async (path: string) => {
+      // フォルダの印で「参照しない」になっていた資料は、フォルダを消すと印なしに戻ってしまう。
+      // 消す前に、その資料へ印を直接付けて外れたままにする。付けられなければ消さない
+      try {
+        const pins = pinsBeforeFolderDelete(
+          path,
+          fm.noteIndex?.notes ?? [],
+          fm.mediaIndex?.media ?? [],
+          await ensureAiGate(),
+        );
+        if (pins.noteIds.length > 0) await setNotesTrust(pins.noteIds, "excluded");
+        if (pins.mediaIds.length > 0) await setMediaTrust(pins.mediaIds, "excluded");
+      } catch {
+        reportTrustSaveFailure();
+        return;
+      }
       await fm.deleteNoteContextEverywhere(path);
       await capture.remapCaptureContextsEverywhere(path, null);
       await fm.remapMediaContextsEverywhere(path, null);
@@ -16240,6 +16301,7 @@ export function NoteApp() {
     const atomizeBudget = getAtomizeIngestBudget();
     if (isAtomLayerEnabled() && atomizeBudget > 0) {
       try {
+        await ensureAiGate();
         const allClaimSnapshots = buildClaimSnapshots(
           // 「参照しない」で外れた知見は、統合の候補に入れない（呼ぶ時点の印で絞る）
           fm.wikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)),
@@ -16370,6 +16432,7 @@ export function NoteApp() {
     // ON でも自動の手当て（冗長の自動統合・孤立の自動リンク）は追加しない — 直すのは人のまま
     // （2026-09-17 決定を維持）。
     try {
+      await ensureAiGate();
       let snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
       const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
       // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
@@ -16453,14 +16516,29 @@ export function NoteApp() {
     };
     setIngestToast((prev) => ({ items: [...(prev?.items ?? []).filter((i) => i.id !== next.id), item] }));
   }, []);
+  // 印の準備を待っている間の約束（一括で呼ばれても、待つのも失敗を知らせるのも 1 回）
+  const aiGateWaitRef = useRef<Promise<boolean> | null>(null);
   /**
    * ナレッジ化に回してよい資料か（「参照しない」でないか）。だめなら知らせて false。
-   * 印をまだ読めていないときも回さない（空として進めると、外したはずの資料が AI に渡る）
+   * 起動直後の準備中も false を返し、準備できてから retry をやり直す。読めなければ知らせる
+   *（空として進めると、外したはずの資料が AI に渡る）
    */
-  const allowIngestSource = useCallback((sourceId: string): boolean => {
+  const allowIngestSource = useCallback((sourceId: string, retry: () => void): boolean => {
     if (!isAiGateReady()) {
-      void ensureAiGate().catch(() => {});
-      window.alert(tStatic("trust.loadFailed"));
+      aiGateWaitRef.current ??= ensureAiGate()
+        .then(
+          () => true,
+          () => {
+            window.alert(tStatic("trust.loadFailed"));
+            return false;
+          },
+        )
+        .finally(() => {
+          aiGateWaitRef.current = null;
+        });
+      void aiGateWaitRef.current.then((ready) => {
+        if (ready) retry();
+      });
       return false;
     }
     if (!isExcludedFromAi(sourceId)) return true;
@@ -16473,7 +16551,7 @@ export function NoteApp() {
     // ノート / メモ / 一括 Knowledge 化のすべてがここを通るチョークポイント。
     if (!ensureAgentConfigured()) return;
     // 「参照しない」の資料はナレッジ化しない（手動・一括・起動後の再開のどれでも）
-    if (!allowIngestSource(noteId)) return;
+    if (!allowIngestSource(noteId, () => enqueueIngest(noteId, noteTitle, doc))) return;
     // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     if (ingestQueueRef.current.some((j) => j.noteId === noteId)) return;
@@ -16597,7 +16675,7 @@ export function NoteApp() {
     const sourceNoteId = mediaKnowledgeSourceId(entry);
     if (!sourceNoteId) return;
     // 「参照しない」の素材はナレッジ化しない
-    if (!allowIngestSource(entry.fileId)) return;
+    if (!allowIngestSource(entry.fileId, () => ingestMediaEntry(entry))) return;
     const abortController = new AbortController();
     ingestAbortRef.current.add(abortController);
     const signal = abortController.signal;
@@ -17183,10 +17261,11 @@ export function NoteApp() {
     // メモはゴミ箱・アーカイブも含める（そのメモから作ったナレッジの判定に要る）
     setAiGateIndexes({
       notes: fm.rawNoteIndex?.notes ?? fm.noteIndex?.notes ?? null,
-      media: fm.mediaIndex?.media ?? null,
-      memos: capture.captureIndex?.captures ?? null,
+      // 読み込みに失敗して画面用の空を置いているときも null（0 件とは扱わない）
+      media: fm.mediaIndexReadFailed ? null : (fm.mediaIndex?.media ?? null),
+      memos: capture.captureIndexReadFailed ? null : (capture.captureIndex?.captures ?? null),
     });
-  }, [fm.rawNoteIndex, fm.noteIndex, fm.mediaIndex, capture.captureIndex]);
+  }, [fm.rawNoteIndex, fm.noteIndex, fm.mediaIndex, fm.mediaIndexReadFailed, capture.captureIndex, capture.captureIndexReadFailed]);
   useEffect(() => {
     const map = new Map<string, string>();
     for (const n of fm.noteIndex?.notes ?? []) if (n.title && !aiExcluded.noteIds.has(n.noteId)) map.set(n.noteId, n.title);
@@ -17334,8 +17413,11 @@ export function NoteApp() {
 
   // 定期 Lint: アプリ起動時に前回 Lint から 24h 以上経過していれば自動実行
   const startupLintDoneRef = useRef(false);
+  const startupLintGateReady = useAiGateReady();
   useEffect(() => {
     if (startupLintDoneRef.current) return;
+    // 「AI の扱い」の印と索引が揃うまでは何もしない（実行済みの印も立てない）
+    if (!startupLintGateReady) return;
     if (visibleWikiFiles.length < 2) return;
     // ファイル一覧は wikiMetas（と本文キャッシュ）より先に届く。メタが揃う前に実行済みの印を
     // 立てるとスナップショットが 0 件のまま抜けて、起動時の点検が一度も走らなくなる
@@ -17403,7 +17485,7 @@ export function NoteApp() {
         // 起動時 Lint 失敗は静かに無視
       }
     })();
-  }, [visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc, fm.noteIndex]);
+  }, [visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc, fm.noteIndex, startupLintGateReady]);
 
   const t = useT();
 
@@ -17950,6 +18032,13 @@ export function NoteApp() {
         items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "generating" as const, detail: "Extracting knowledge..." } : i),
       }));
       try {
+        // 既存ページの題を渡すので、「AI の扱い」の印を読み終えてから
+        try {
+          await ensureAiGate();
+        } catch {
+          setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("trust.loadFailed") } : i) }));
+          return;
+        }
         const existingWikis = buildExistingWikisForIngest(fm.noteIndex?.notes, fm.getCachedDoc);
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
         const result = await ingestFromChat(chatMessages, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled(), pickExplicitSkills("knowledge"));
@@ -19182,6 +19271,12 @@ export function NoteApp() {
   // 手入れ画面の点検の本体（クイック / フル）。ページが無いときは API を叩かず空レポートを返す
   // （サーバーは wikis 必須なので 400 を返すが、ユーザーには「Wiki なし」と伝える方が親切）
   const computeLintReport = useCallback(async (localOnly: boolean, onProgress?: (p: LintProgress) => void): Promise<LintReport> => {
+    // 「AI の扱い」の印を読み終えてから（確かめられなければ例外で止まる）
+    try {
+      await ensureAiGate();
+    } catch {
+      throw new Error(tStatic("trust.loadFailed"));
+    }
     const snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
     if (snapshots.length === 0) {
       return {
@@ -19711,6 +19806,7 @@ export function NoteApp() {
   // LLM は呼ばない（embedding は IndexedDB からの読み出しのみ）。
   // ⚠️ 早期 return より前に置くこと（Rules of Hooks）
   const buildAtomizeClaimCandidates = useCallback(async (): Promise<AtomCandidate[]> => {
+    await ensureAiGate();
     const allClaimSnapshots = buildClaimSnapshots(
       // 「参照しない」で外れた知見は、統合の候補に入れない（呼ぶ時点の印で絞る）
           fm.wikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)),
@@ -19735,6 +19831,12 @@ export function NoteApp() {
   // Maintenance タブが確認ダイアログに使う。LLM は呼ばず、計算だけで決まる。
   const planAtomizeDiscovery = useCallback(async (): Promise<{ total: number; runs: number } | null> => {
     if (!isAtomLayerEnabled()) return null;
+    try {
+      await ensureAiGate();
+    } catch {
+      window.alert(tStatic("trust.loadFailed"));
+      return null;
+    }
     const claimCandidates = await buildAtomizeClaimCandidates();
     if (claimCandidates.length < 2) return null;
     const plan = planCoverageSeeds(claimCandidates, MAX_SNAPSHOTS_PER_RUN);
@@ -19768,6 +19870,11 @@ export function NoteApp() {
     // AI 未設定なら発火させない（Maintenance タブの「発見」ボタン経路）
     if (!ensureAgentConfigured()) {
       return { ok: false, created: 0, iterations: 0, error: tStatic("settings.aiNotConfigured") };
+    }
+    try {
+      await ensureAiGate();
+    } catch {
+      return { ok: false, created: 0, iterations: 0, error: tStatic("trust.loadFailed") };
     }
     const claimCandidates = await buildAtomizeClaimCandidates();
     const allClaimSnapshots = claimCandidates.map((c) => c.snapshot);
@@ -20638,9 +20745,9 @@ export function NoteApp() {
             }}
             onIngestMedia={standardUiEnabled ? ingestMediaEntry : undefined}
             onIngestMediaBulk={standardUiEnabled ? (entries) => void ingestMediaEntries(entries) : undefined}
-            onCreateProvNote={procedureUiEnabled ? (entry) => {
+            onCreateProvNote={procedureUiEnabled ? function createProvNote(entry: MediaIndexEntry) {
               // 「参照しない」の素材は AI に送らない（手順の抽出・翻訳も AI への経路）
-              if (!allowIngestSource(entry.fileId)) return;
+              if (!allowIngestSource(entry.fileId, () => createProvNote(entry))) return;
               // リンクした素材（置き場のファイル）は Web ページではない。取りに行かない
               if (entry.type === "url" && isPlaceUrl(entry.url)) return;
               // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
@@ -20769,9 +20876,9 @@ export function NoteApp() {
                 return;
               }
             } : undefined}
-            onTranslatePdf={translateUiEnabled ? (entry) => {
+            onTranslatePdf={translateUiEnabled ? function translatePdf(entry: MediaIndexEntry) {
               // 「参照しない」の素材は AI に送らない（手順の抽出・翻訳も AI への経路）
-              if (!allowIngestSource(entry.fileId)) return;
+              if (!allowIngestSource(entry.fileId, () => translatePdf(entry))) return;
               // リンクした素材（置き場のファイル）は Web ページではない。取りに行かない
               if (entry.type === "url" && isPlaceUrl(entry.url)) return;
               // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
@@ -21210,6 +21317,12 @@ export function NoteApp() {
             onRunLint={async (localOnly) => {
               setLintLoading(true);
               try {
+                try {
+                  await ensureAiGate();
+                } catch (err) {
+                  window.alert(tStatic("trust.loadFailed"));
+                  throw err;
+                }
                 setLintReport(await computeLintReport(localOnly));
                 setLintReportIsLeftover(false);
               } catch (err) {

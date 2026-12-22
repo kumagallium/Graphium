@@ -5062,9 +5062,13 @@ app and the MCP server):
    left-out and other sources stays, and may still carry sentences that
    came from the left-out source.
 6. A memo has no mark of its own. It is left out when the note it is
-   attached to, the material it quotes (`sourceAsset`), or a note or
-   folder in its `noteContexts` is left out. A memo whose anchor no longer
-   exists is not left out.
+   attached to, the material it quotes (`sourceAsset`), the photo it was
+   read from (`generatedBy.sourceFileId`), or a folder in its
+   `noteContexts` is left out. A memo whose anchor no longer exists is
+   not left out unless a mark for that anchor is still in the file.
+7. A note made from a left-out source (a translation, an extracted
+   procedure) is a note of its own and is not left out by that; only the
+   source's original text is withheld.
 
 **What `excluded` does.** The file is not handed to AI on these paths:
 chat context and the tools the chat model can call, explicit `@`
@@ -5074,7 +5078,9 @@ left-out topics and claims are also kept out of routing, claim–topic
 linking, topic typing and frame backfill), extracting a procedure,
 translating a PDF or web page, topic rewriting, merging and reconciling,
 generating a title, reading paper notes into the note, routing a
-recording into steps, embeddings, source checks, lint, and every MCP
+recording into steps (the left-out note and the left-out photo or
+recording alike), making a plan from an answer, finding insights,
+embeddings, source checks, lint, and every MCP
 tool (to an MCP client the file does not exist: it is not listed, not
 found by search, not named in the operation log, and cannot be read by
 id — ids are matched without regard to letter case, Unicode form or a
@@ -5084,7 +5090,9 @@ existing content is not. One path is not covered: summarizing or
 cleaning up a meeting transcript block acts on the block the person is
 looking at and does not consult the marks. A left-out URL source keeps
 its URL in a visible page's source list (the URL is the source's id);
-its title and text are not shown. The file itself is untouched.
+its title and text are not shown. A copy of a page that was shared
+before the mark was set is not recalled from the shared folder. The file
+itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
 
@@ -5097,15 +5105,23 @@ newer than the build knows counts as unreadable, so that an older build
 never treats marks it cannot understand as "no marks". If the file exists
 but cannot be read, the app does not send to AI, does not overwrite the
 file, and the MCP tools return an error instead of continuing without the
-marks. The app also waits for the note and media indexes before it sends
-anything when marks exist, because a folder mark cannot be resolved
-without them. Every write re-reads the file first and applies the change
+marks. The app also waits for the note index, the media index and the
+memo list before it sends anything when marks exist, because a folder
+mark cannot be resolved without them; an index that failed to load keeps
+the app waiting rather than counting as empty. Until then every
+synchronous check answers "left out". Every write re-reads the file first and applies the change
 to what it just read, so a mark set on another device is not overwritten
 by a stale copy. The app reads the file with `readAppDataStrict` (§6.1),
 because `readAppData` returns `null` for a failed read as well as for a
 missing file and so cannot tell "no marks" from "could not read".
-Renaming a folder moves its marks (and its children's); deleting a folder
-drops them. A build that predates this file ignores it and hands every
+Renaming a folder copies its marks (and its children's) to the new name
+first and drops the old ones only after everything has moved, so a
+rename that stops halfway leaves both names marked. Deleting a folder
+drops its marks, after putting an `excluded` mark directly on each note
+and material that the folder was keeping out — deleting a folder only
+removes the tag, and the files must not become readable by AI because of
+it. Moving a folder under another parent does not carry over a mark it
+only inherited from the old parent. A build that predates this file ignores it and hands every
 source to AI as before.
 
 ## 6. Storage providers

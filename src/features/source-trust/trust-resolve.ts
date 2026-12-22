@@ -14,6 +14,7 @@
 //      — 元の一部だけが「参照しない」のページは残る（外すとトピックが丸ごと使えなくなる）。
 //        そのページに、外した資料から来た文が残りうる点は、利用者に見える所に書くこと
 //   5. メモは印を直接持たず、付け先に従う。付け先のノート・引用元の素材・メモ自身のフォルダの
+//      紙の読み取りで作ったメモは、元の写真も見る。
 //      どれか 1 つでも「参照しない」なら、そのメモも「参照しない」。付け先が無い・見つからないメモは外さない
 
 import { resolveFolderTrust, trustKey, type ResolvedTrust, type SourceTrust, type TrustMarks } from "./trust";
@@ -193,6 +194,8 @@ export type TrustMemoEntry = {
   noteContexts?: string[];
   sourceNote?: { fileId: string };
   sourceAsset?: { fileId: string };
+  /** 紙の読み取りで作ったメモの、元の写真 */
+  generatedBy?: { sourceFileId?: string };
 };
 
 /** メモ 1 件が外れているか（規則 5）。noteIds・mediaIds は外れているノート・素材の集合 */
@@ -204,6 +207,8 @@ function isMemoEntryExcluded(
 ): boolean {
   const assetId: unknown = memo.sourceAsset?.fileId;
   if (typeof assetId === "string" && mediaIds.has(assetId)) return true;
+  const photoId: unknown = memo.generatedBy?.sourceFileId;
+  if (typeof photoId === "string" && mediaIds.has(photoId)) return true;
   const noteKey: unknown = memo.sourceNote?.fileId;
   if (typeof noteKey === "string" && noteIds.has(noteKey.replace(/^wiki:/, ""))) return true;
   // captures.json は外で書き換えられうるので、形の崩れたフォルダは読み飛ばす

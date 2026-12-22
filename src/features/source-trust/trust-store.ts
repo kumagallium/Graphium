@@ -29,6 +29,10 @@ const EMPTY: TrustFile = emptyTrustFile();
 
 let cache: TrustFile | null = null;
 let loading: Promise<TrustFile> | null = null;
+// 読み込みの世代。読み込みの開始より後にキャッシュを書き換えたら、遅れて届いた古い中身は捨てる
+let generation = 0;
+// 保存先の切り替え・サインアウトの回数（前の保存先の中身を持ち越さない）
+let epoch = 0;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -37,6 +41,8 @@ function notify(): void {
 
 /** サインアウト・プロバイダ切り替え時に読み直させる */
 export function clearTrustFileCache(): void {
+  generation += 1;
+  epoch += 1;
   cache = null;
   loading = null;
   notify();
@@ -67,17 +73,22 @@ export function subscribeTrustFile(listener: () => void): () => void {
 export async function ensureTrustFile(provider: StorageProvider = getActiveProvider()): Promise<TrustFile> {
   if (cache) return cache;
   if (!loading) {
-    loading = (async () => {
-      try {
-        // 「無い」（null）だけを空として読む。読み取りの失敗・壊れた中身はここで例外になる
-        const file = await readTrustFile(provider);
-        cache = file;
-        notify();
-        return file;
-      } finally {
-        loading = null;
+    const started = generation;
+    const run: Promise<TrustFile> = (async () => {
+      // 「無い」（null）だけを空として読む。読み取りの失敗・壊れた中身はここで例外になる
+      const file = await readTrustFile(provider);
+      if (generation !== started) {
+        // 読んでいる間に書き込みがあった → そちらが新しい。捨てられた → 使えない
+        if (cache) return cache;
+        throw new Error("AI handling marks changed while loading");
       }
-    })();
+      cache = file;
+      notify();
+      return file;
+    })().finally(() => {
+      if (loading === run) loading = null;
+    });
+    loading = run;
   }
   return loading;
 }
@@ -121,19 +132,26 @@ async function applyUpdate(
 ): Promise<TrustFile> {
   // 手元の写しでなく、保存先の最新に今回の変更を当てる（別の端末で付いた印を消さない）。
   // 読み直せなければ書かずに例外
+  const startedEpoch = epoch;
   const latest = await readTrustFile(provider);
   const next = mutate(latest);
   if (!next) {
-    cache = latest;
-    notify();
+    keep(latest, startedEpoch);
     return latest;
   }
   const file: TrustFile = { ...next, version: TRUST_FILE_VERSION, updatedAt: new Date().toISOString() };
   // 先に書く。書けなかったら印は変えない（画面だけ変わって、次の起動で戻るのを防ぐ）
   await writeAppDataFile(TRUST_APP_DATA_KEY, TRUST_DRIVE_FILE_NAME, file, provider);
+  keep(file, startedEpoch);
+  return file;
+}
+
+/** 保存先と合わせた中身をキャッシュに置く。途中で保存先が切り替わっていたら置かない */
+function keep(file: TrustFile, startedEpoch: number): void {
+  if (epoch !== startedEpoch) return;
+  generation += 1;
   cache = file;
   notify();
-  return file;
 }
 
 function withMark(
@@ -199,36 +217,57 @@ function isSelfOrChild(key: string, target: string): boolean {
 }
 
 /**
- * フォルダの名前を変えたとき、印も新しい名前へ移す（子フォルダの印も追従）。
- * 移さないと、改名しただけで「参照しない」が外れる。
+ * フォルダの名前を変える前に、新しい名前にも印を付ける（旧名の印は残す。子フォルダの印も追従）。
+ * ノート・メモ・素材を移している間や、途中で失敗したときも、どちらの名前でも「参照しない」が効く。
  * 移した先に既に印があり食い違うときは「参照しない」を残す。
+ * 返すのは、移し終えたら消してよい旧名の鍵（dropFolderTrustKeys に渡す）。
  */
+export async function copyFolderTrust(
+  from: string,
+  to: string,
+  provider: StorageProvider = getActiveProvider(),
+): Promise<string[]> {
+  const fromKey = trustKey(from);
+  const toKey = trustKey(to);
+  let obsolete: string[] = [];
+  await update((file) => {
+    obsolete = [];
+    if (!fromKey || !toKey || fromKey === toKey) return null;
+    const moved = Object.entries(file.folders)
+      .filter(([key]) => isSelfOrChild(key, fromKey))
+      .map(([key, trust]) => [key, `${toKey}${key.slice(fromKey.length)}`, trust] as const);
+    if (moved.length === 0) return null;
+    const folders = { ...file.folders };
+    const targets = new Set<string>();
+    for (const [, target, trust] of moved) {
+      folders[target] = folders[target] === "excluded" || trust === "excluded" ? "excluded" : trust;
+      targets.add(target);
+    }
+    obsolete = moved.map(([key]) => key).filter((key) => !targets.has(key));
+    return { ...file, folders };
+  }, provider);
+  return obsolete;
+}
+
+/** 名前を移し終えたあと、旧名の印を消す */
+export async function dropFolderTrustKeys(
+  keys: readonly string[],
+  provider: StorageProvider = getActiveProvider(),
+): Promise<void> {
+  if (keys.length === 0) return;
+  await update((file) => {
+    const folders = withMark(file.folders, keys, null);
+    return folders ? { ...file, folders } : null;
+  }, provider);
+}
+
+/** 中身の移動を挟まずに印だけを移す（コピーして旧名を消す） */
 export async function renameFolderTrust(
   from: string,
   to: string,
   provider: StorageProvider = getActiveProvider(),
-): Promise<TrustFile> {
-  const fromKey = trustKey(from);
-  const toKey = trustKey(to);
-  return update((file) => {
-    if (!fromKey || !toKey || fromKey === toKey) return null;
-    let changed = false;
-    const folders: Record<string, SourceTrust> = {};
-    const moved: [string, SourceTrust][] = [];
-    for (const [key, trust] of Object.entries(file.folders)) {
-      if (isSelfOrChild(key, fromKey)) {
-        moved.push([`${toKey}${key.slice(fromKey.length)}`, trust]);
-        changed = true;
-      } else {
-        folders[key] = trust;
-      }
-    }
-    if (!changed) return null;
-    for (const [key, trust] of moved) {
-      folders[key] = folders[key] === "excluded" || trust === "excluded" ? "excluded" : trust;
-    }
-    return { ...file, folders };
-  }, provider);
+): Promise<void> {
+  await dropFolderTrustKeys(await copyFolderTrust(from, to, provider), provider);
 }
 
 /** フォルダを削除したとき、そのフォルダ（と子）の印を除く */
@@ -252,6 +291,7 @@ export function useTrustFile(): TrustFile {
 
 /** テスト用: キャッシュを直接置く */
 export function __setTrustFileForTest(file: TrustFile | null): void {
+  generation += 1;
   cache = file;
   loading = null;
   notify();
