@@ -1022,6 +1022,44 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-tertiary);
 }
+/* ── 横スクロールしても 1 列目（行の名前）を残す（Excel の「ウィンドウ枠の固定」） ──
+   広い表を横へ送ると「どの行の話か」が見えなくなる。1 列目を枠の左に貼り付ける。
+   溢れていない表ではスクロールが起きないので、見た目は変わらない。
+   - 貼り付く位置は枠の左端（sticky の基準は枠の余白の内側なので、余白 --bn-table-handle-size のぶん負にする）。
+     余白に貼ると、その左の隙間から下を流れるセルが覗く
+   - 表は border-collapse なので、罫線は貼り付いたセルと一緒に動かない。右の境目は影で引く
+   - 背景を塗らないと、下を流れるセルが透けて重なる。色付きのセル（data-background-color）は自分の色を残す
+   - 選んだセルの塗りは半透明なので、背景の上に重ねる（下が透けない）
+   - prosemirror-tables の既定 `table{overflow:hidden}` は表自身をスクロールの箱にしてしまい、sticky が
+     枠（.tableWrapper）でなく表に貼り付いて効かない。はみ出しを切る働きは同じ `overflow:clip` に替える
+     （clip はスクロールの箱を作らない）
+   - 印刷・PDF ではスクロールしないので外す（@media print） */
+.bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) {
+  overflow: clip;
+}
+.bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th):first-child {
+  position: sticky;
+  left: calc(-1 * var(--bn-table-handle-size, 9px));
+  z-index: 2;
+  box-shadow: inset -1px 0 0 var(--table-grid);
+}
+.bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th):first-child:not([data-background-color]) {
+  background-color: var(--color-background);
+}
+.bn-editor .ProseMirror .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th).selectedCell:first-child {
+  background-color: var(--color-background) !important;
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--color-primary) 8%, transparent),
+    color-mix(in oklab, var(--color-primary) 8%, transparent)
+  );
+}
+@media print {
+  .bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th):first-child {
+    position: static;
+    box-shadow: none;
+  }
+}
+
 /* scrollbar-width / scrollbar-color を書くと Chrome は ::-webkit-scrollbar を
    丸ごと無視し、macOS では触るまで出ないオーバーレイのままになる（実測で確認）。
    標準プロパティは ::-webkit-scrollbar 非対応のブラウザ（Firefox）にだけ当てる。 */
