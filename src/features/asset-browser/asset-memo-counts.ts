@@ -101,9 +101,13 @@ export type AssetNoteRef = { noteId: string; noteTitle: string };
 export function noteRefsByAsset(
   captureIndex: CaptureIndex | null | undefined,
   media: readonly Pick<MediaIndexEntry, "fileId" | "name" | "usedIn">[] | null | undefined,
+  /** 渡すと、索引にあってゴミ箱でないノートだけを数える */
+  noteIndex?: { notes: ReadonlyArray<{ noteId: string; deletedAt?: string }> } | null,
 ): Map<string, AssetNoteRef[]> {
+  const live = noteIndex ? new Set(noteIndex.notes.filter((n) => !n.deletedAt).map((n) => n.noteId)) : null;
   const byAsset = new Map<string, Map<string, string>>();
   const add = (fileId: string, noteId: string, noteTitle: string) => {
+    if (live && !live.has(noteId)) return;
     let notes = byAsset.get(fileId);
     if (!notes) byAsset.set(fileId, (notes = new Map()));
     if (!notes.has(noteId)) notes.set(noteId, noteTitle);

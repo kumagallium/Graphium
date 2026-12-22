@@ -300,29 +300,43 @@ describe("titleRefsForSave", () => {
     { noteId: "s1", title: "スキル", source: "skill" },
   ];
 
-  it("セッションに無い題はノートの索引で補う", () => {
+  it("セッションに無い題はノートの索引で補う（ノートは裸の id）", () => {
     const map = titleRefsForSave(new Map(), notes);
-    expect(map.get("焼成条件")).toBe("note:n1");
+    expect(map.get("焼成条件")).toBe("n1");
     const { sources } = convertCitationsToSourceRefs('根拠 [Source: "焼成条件"]', map);
-    expect(sources).toEqual([{ id: "note:n1", title: "焼成条件" }]);
-  });
-
-  it("同じ題が複数あって 1 つに決まらないものは解決しない", () => {
-    expect(titleRefsForSave(new Map(), notes).has("同じ題")).toBe(false);
-  });
-
-  it("セッションで検索した分を優先する（同じ題が複数あっても）", () => {
-    const session = new Map([["同じ題", "note:n3"], ["焼成条件", "asset:a1"]]);
-    const map = titleRefsForSave(session, notes);
-    expect(map.get("同じ題")).toBe("note:n3");
-    expect(map.get("焼成条件")).toBe("asset:a1");
-    // 渡した対応は書き換えない
-    expect(session.size).toBe(2);
-  });
-
-  it("ナレッジのページと通常ノートが同じ題なら、画面と同じくページを採る。スキルは引かない", () => {
-    const map = titleRefsForSave(new Map(), notes);
-    expect(map.get("粒成長")).toBe("w1");
+    expect(sources).toEqual([{ id: "n1", title: "焼成条件" }]);
     expect(map.has("スキル")).toBe(false);
+  });
+
+  it("同じ題の候補が複数あるときは、対応表にあっても付けない", () => {
+    const session = new Map([["同じ題", "note:n3"], ["粒成長", "w1"]]);
+    const map = titleRefsForSave(session, notes);
+    expect(map.has("同じ題")).toBe(false);
+    expect(map.has("粒成長")).toBe(false);
+  });
+
+  it("実際に注入・検索した断片で 1 つに決まるときは、その id を使う", () => {
+    const injected = new Map([["同じ題", new Set(["note:n3"])], ["粒成長", new Set(["w1"])]]);
+    const map = titleRefsForSave(new Map(), notes, { injected });
+    expect(map.get("同じ題")).toBe("n3");
+    expect(map.get("粒成長")).toBe("w1");
+    const both = new Map([["同じ題", new Set(["note:n2", "note:n3"])]]);
+    expect(titleRefsForSave(new Map(), notes, { injected: both }).has("同じ題")).toBe(false);
+  });
+
+  it("素材の参照は外部資料の形にする", () => {
+    const media = [
+      { fileId: "a1", name: "論文.pdf", type: "pdf", url: "" },
+      { fileId: "a2", name: "表.csv", type: "data", url: "" },
+      { fileId: "a3", name: "頁", type: "url", url: "https://example.com/x" },
+      { fileId: "a4", name: "録音.m4a", type: "audio", url: "" },
+    ] as any;
+    const session = new Map(media.map((m: any) => [m.name, `asset:${m.fileId}`]) as [string, string][]);
+    const map = titleRefsForSave(session, [], { media });
+    expect(map.get("論文.pdf")).toBe("pdf:a1");
+    expect(map.get("表.csv")).toBe("data:a2");
+    expect(map.get("頁")).toBe("url:https://example.com/x");
+    // 対応する形の無い種類は付けない
+    expect(map.has("録音.m4a")).toBe(false);
   });
 });

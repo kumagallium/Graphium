@@ -1,6 +1,7 @@
 // .graphium-media-index.json の型定義と Drive 読み書き
 // 全メディアファイルのメタデータを1ファイルに集約し、ギャラリー表示を高速化する
 
+import { parseExternalSource } from "../network-graph/external-source";
 import { isLegacyOfficeMime } from "../../lib/legacy-office";
 import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
@@ -771,6 +772,17 @@ export async function saveMediaIndex(index: MediaIndex): Promise<void> {
   return run;
 }
 
+/**
+ * ゴミ箱へ送る保存に失敗したときの巻き戻し。画面の一覧だけでなく、控え（latestIndex）も
+ * 戻す。控えが送ったままだと、次に読んだ相手や後の保存で、素材がゴミ箱に入る。
+ */
+export function rollbackTrashedMedia(index: MediaIndex, fileId: string): MediaIndex {
+  const rolledBack = restoreTrashedMediaEntry(index, fileId);
+  // 控えは呼んだ時点で戻る。書き直しの失敗は、呼び出し側が元の失敗を知らせるので握る
+  saveMediaIndex(rolledBack).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+  return rolledBack;
+}
+
 async function writeMediaIndexNow(normalized: MediaIndex): Promise<void> {
   const provider = getActiveProvider();
   if (provider.writeAppData) {
@@ -1523,6 +1535,22 @@ export function archiveMediaEntry(index: MediaIndex, fileId: string): MediaIndex
 /** ゴミ箱の素材か（deletedAt だけが残ったものは、古い版で復元されたものなので含めない） */
 export function isTrashedMedia(entry: { deletedAt?: string; archivedAt?: string }): boolean {
   return Boolean(entry.deletedAt && entry.archivedAt);
+}
+
+/**
+ * 出典 id（`pdf:<fileId>` `url:<url>` など）の素材がゴミ箱にあるか。AI に本文を渡す経路は、
+ * ゴミ箱の素材をゴミ箱のノートと同じ「削除された」扱いにする。アーカイブだけの素材は読める。
+ * URL は、同じ URL の素材が全部ゴミ箱のときだけ。
+ */
+export function isTrashedSource(media: ReadonlyArray<MediaIndexEntry> | undefined, sourceId: string): boolean {
+  const parsed = parseExternalSource(sourceId);
+  if (!parsed || !media) return false;
+  if (parsed.kind === "url") {
+    const same = media.filter((m) => m.type === "url" && m.url === parsed.key);
+    return same.length > 0 && same.every(isTrashedMedia);
+  }
+  const entry = media.find((m) => m.fileId === parsed.key);
+  return !!entry && isTrashedMedia(entry);
 }
 
 /** ゴミ箱から戻した形にする。ゴミ箱に入れる前からアーカイブしていたものは、アーカイブに戻る */

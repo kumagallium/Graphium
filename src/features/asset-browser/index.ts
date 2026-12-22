@@ -12,6 +12,8 @@ export {
   archiveMediaEntry,
   restoreMediaEntry,
   isTrashedMedia,
+  isTrashedSource,
+  rollbackTrashedMedia,
   untrashedEntry,
   trashMediaEntry,
   restoreTrashedMediaEntry,

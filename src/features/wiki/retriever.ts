@@ -366,6 +366,7 @@ export async function searchKnowledgeForTool(
     wikiChars += entry.length;
     n += 1;
     out += entry;
+    noteInjected(title, _sharedTitleMap.has(r.sourceId) ? `shared:${r.sourceId}` : r.sourceId);
   }
   let noteChars = 0;
   for (const p of passages) {
@@ -379,6 +380,7 @@ export async function searchKnowledgeForTool(
     n += 1;
     out += entry;
     _passageTitleRefs.set(title, `${label}:${p.sourceId}`);
+    noteInjected(title, `${label}:${p.sourceId}`);
   }
 
   if (n === startAt) {
@@ -666,6 +668,32 @@ function formatWikiContext(results: SearchResult[], wikiIndexText?: string | Wik
 
 /** チャットで引用されたノート・素材のタイトル → 参照先（`note:<id>` / `asset:<fileId>`）。パネルのジャンプ用に蓄積する */
 const _passageTitleRefs = new Map<string, string>();
+/** このセッションで実際に注入・検索した断片の参照（題 → 参照。同じ題が複数あれば全部） */
+const _injectedRefs = new Map<string, Set<string>>();
+
+function noteInjected(title: string, ref: string): void {
+  const set = _injectedRefs.get(title) ?? new Set<string>();
+  set.add(ref);
+  _injectedRefs.set(title, set);
+}
+
+export function getInjectedTitleRefs(): ReadonlyMap<string, ReadonlySet<string>> {
+  return _injectedRefs;
+}
+
+/** 一覧で知っているページ・共有の参照（題 → 参照の集合。同じ題が複数あるかを見る） */
+export function getKnownTitleRefs(): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const add = (title: string, ref: string) => {
+    if (!title) return;
+    const set = out.get(title) ?? new Set<string>();
+    set.add(ref);
+    out.set(title, set);
+  };
+  for (const [id, title] of _wikiTitleMap) add(title, id);
+  for (const [id, title] of _sharedTitleMap) add(title, `shared:${id}`);
+  return out;
+}
 
 /**
  * 検索結果をシステムプロンプト注入用フォーマットに変換する。
@@ -732,6 +760,7 @@ export function formatRetrievedContext(
     knowledge += `--- ${WIKI_KIND_HEADING[kind]} ---\n`;
     for (const s of bucket) {
       n += 1;
+      noteInjected(s.title, _sharedTitleMap.has(s.r.sourceId) ? `shared:${s.r.sourceId}` : s.r.sourceId);
       knowledge += `[#${n} | ${WIKI_KIND_LABEL[kind]} | "${s.title}"]\n${s.text}\n${topicMembersLine(kind, s.r.sourceId, onlyIds)}\n`;
       if (kind === "synthesis") hasSynthesisHit = true;
     }
@@ -749,6 +778,7 @@ export function formatRetrievedContext(
     n += 1;
     notes += entry;
     _passageTitleRefs.set(title, `${label}:${p.sourceId}`);
+    noteInjected(title, `${label}:${p.sourceId}`);
   }
 
   if (!knowledge && !notes && !wikiIndexText) return null as any;
@@ -830,7 +860,9 @@ export function setSharedTitleMap(map: Map<string, string>): void {
  * ref は `note:<id>`。Wiki は wikiTitleMap で引けるので登録しなくてよい。
  */
 export function rememberCitedSource(title: string, ref: string): void {
-  if (title) _passageTitleRefs.set(title, ref);
+  if (!title) return;
+  _passageTitleRefs.set(title, ref);
+  noteInjected(title, ref);
 }
 
 /**

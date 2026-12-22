@@ -3255,11 +3255,19 @@ same `derivedFromNotes` id space, same References block — built through
   cites the Answer page (`derivedFromNotes`) is always revised on
   re-ingest regardless of the router's decision, same as a Topic.
 - **Never auto-archived (2026-12-23).** `detectAutoArchivable` skips
-  `answer` for both `empty-topic` and `sources-gone`. The user asked for
+  `answer` for both `empty-topic` and `sources-gone`, and `planAutoTidy`
+  does not archive an `answer` reported as `orphan`. The user asked for
   the page to be kept, and an answer with no citations has no sources.
-- **Sources at save time.** Titles the session map can't resolve are
-  looked up in the note index (`titleRefsForSave`); a title shared by
-  several entries of the same kind is left unresolved.
+- **Sources at save time.** `titleRefsForSave` turns each cited title
+  into the id stored in `derivedFromNotes`: a bare id for notes and
+  pages, `pdf:` / `document:` / `url:` / `conversation:` / `data:` /
+  `image:` for materials (other material types are not recorded and the
+  citation stays as text), `shared:` for shared entries. Titles the
+  session map lacks are looked up in the note index and the media index.
+  A title with several candidates is left unresolved unless the
+  fragments injected or searched in this session point to exactly one.
+  Older pages that stored `note:<id>` are read as the bare id
+  (`migrateToLatest`); files are not rewritten.
 - **Creation paths.** As of 2026-09-18 there are two ways to create an
   Answer page, both calling `buildSourceBackedWikiDocument("answer",
   ...)` so the resulting page is indistinguishable once saved:
@@ -4836,9 +4844,15 @@ restored meanwhile does not go back to the Trash.
 
 **Materials.** `MediaIndexEntry` (the media index) uses the same two
 fields, `archivedAt` and `deletedAt`, both optional ISO 8601 strings.
-A material in the Trash **always carries both**: list, picker, search
-and MCP code only look at `archivedAt`, and an app version that does
-not know `deletedAt` shows the material as archived. When trashing
+A material in the Trash **always carries both**: most list, picker and
+search code only looks at `archivedAt`, and an app version that does
+not know `deletedAt` shows the material as archived. Code that hands a
+material's content to AI (attachments and `@` citations, source check,
+rebuilding pages from sources, the MCP tools) treats a trashed material
+like a trashed note, i.e. as deleted; an archived one stays readable.
+The `@` menu does not offer trashed materials. An export includes a
+trashed material only when a note still uses it, not when it is merely
+a source of a Knowledge page. When trashing
 added `archivedAt`, it equals `deletedAt`; restoring then removes both.
 A different `archivedAt` means the material was already archived, and
 restoring returns it to the Archive. A `deletedAt` without `archivedAt`

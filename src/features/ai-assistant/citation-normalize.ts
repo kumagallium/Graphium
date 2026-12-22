@@ -11,6 +11,9 @@
 // 揃える（panel.tsx replaceSourceLinks / source-mentions.ts linkifySourceMentions が
 // この形だけを解釈してクリック可能リンクにする）。解決できない引用は除去する。
 
+import { mediaKnowledgeSourceId } from "../wiki/ingest-skip";
+import type { MediaIndexEntry } from "../asset-browser/media-index";
+
 export interface NormalizedCitations {
   /** 引用を [Source: "title"] に正規化し、hallucination を除去した本文。 */
   message: string;
@@ -172,33 +175,78 @@ export function convertCitationsToSourceRefs(
 }
 
 /**
- * 回答を「ナレッジに残す」ときの、タイトル → 参照の対応を作る。
+ * 回答を「ナレッジに残す」ときの、タイトル → 出典 id の対応を作る。
  *
- * 画面の引用リンク（panel.tsx の useSourceLinks）はノートの索引の題でも解決するので、保存側も
- * 同じところまで引けないと、リンクになっていた引用が出典に残らない。
- * このセッションで注入した分（sessionMap）を優先し、足りない題だけ索引から補う。索引で
- * 同じ題が複数あって 1 つに決まらないものは解決しない（間違った出典を付けないため）。
- * ナレッジのページと通常ノートが同じ題なら、画面と同じくナレッジのページを採る。
+ * 返す値は derivedFromNotes とリンクにそのまま保存する形（他のナレッジページと同じ）:
+ * ノート・ナレッジのページは裸の id、素材は `pdf:` `url:` などの外部資料の形、共有は `shared:<id>`。
+ * 画面の対応表（sessionMap）の `note:` `asset:` はここで直す。
+ *
+ * 同じ題の候補が複数あるときは付けない（間違った出典を付けないため）。ただし、このセッションで
+ * 実際に注入・検索した断片（injected）から 1 つに決まるときは、それを使う。
  *
  * notes はゴミ箱・アーカイブを除いた索引の一覧を渡す。
  */
 export function titleRefsForSave(
   sessionMap: ReadonlyMap<string, string>,
   notes: ReadonlyArray<{ noteId: string; title: string; wikiKind?: string; source?: string }>,
+  opts: {
+    /** 素材の一覧（asset: の参照を外資料の形に直す・同じ名前の候補を数える） */
+    media?: ReadonlyArray<MediaIndexEntry>;
+    /** このセッションで実際に注入・検索した断片の参照（題 → 参照の集合） */
+    injected?: ReadonlyMap<string, ReadonlySet<string>>;
+    /** 一覧で知っているページ・共有の参照（題 → 参照の集合） */
+    known?: ReadonlyMap<string, ReadonlySet<string>>;
+  } = {},
 ): Map<string, string> {
-  const wikis = new Map<string, string | null>();
-  const plain = new Map<string, string | null>();
+  const { media = [], injected, known } = opts;
+  const candidates = new Map<string, Set<string>>();
+  const add = (title: string, ref: string) => {
+    const set = candidates.get(title) ?? new Set<string>();
+    set.add(ref);
+    candidates.set(title, set);
+  };
   for (const n of notes) {
     if (!n.title || n.source === "skill") continue;
-    const bucket = n.wikiKind ? wikis : plain;
-    const ref = n.wikiKind ? n.noteId : `note:${n.noteId}`;
-    bucket.set(n.title, bucket.has(n.title) ? null : ref);
+    add(n.title, n.wikiKind ? n.noteId : `note:${n.noteId}`);
   }
-  const map = new Map(sessionMap);
-  for (const [title, ref] of [...wikis, ...[...plain].filter(([t]) => !wikis.has(t))]) {
-    if (ref && !map.has(title)) map.set(title, ref);
+  for (const m of media) if (m.name && !m.deletedAt) add(m.name, `asset:${m.fileId}`);
+  for (const [title, refs] of known ?? []) for (const ref of refs) add(title, ref);
+
+  const mediaById = new Map(media.map((m) => [m.fileId, m]));
+  const map = new Map<string, string>();
+  for (const title of new Set([...sessionMap.keys(), ...candidates.keys()])) {
+    const seen = injected?.get(title);
+    const pool = seen?.size ? seen : candidates.get(title);
+    if (pool && pool.size > 1) continue;
+    const ref = pool?.size ? [...pool][0] : sessionMap.get(title);
+    const id = ref ? toSourceId(ref, mediaById) : undefined;
+    if (id) map.set(title, id);
   }
   return map;
+}
+
+/** 画面の参照（`note:` `asset:` 付き）を、保存する出典 id に直す。直せないものは undefined */
+function toSourceId(ref: string, mediaById: ReadonlyMap<string, MediaIndexEntry>): string | undefined {
+  if (ref.startsWith("note:")) return ref.slice("note:".length);
+  if (!ref.startsWith("asset:")) return ref;
+  const entry = mediaById.get(ref.slice("asset:".length));
+  if (!entry) return undefined;
+  const source = mediaKnowledgeSourceId(entry);
+  if (source) return source;
+  // 原文の取り出しに対応していない素材も、素材として開ける形で残す。
+  // 対応する形の無い種類（音声・動画など）は付けず、引用の文字のまま本文に残す
+  switch (entry.type) {
+    case "data":
+      return `data:${entry.fileId}`;
+    case "image":
+      return `image:${entry.fileId}`;
+    case "document":
+      return `document:${entry.fileId}`;
+    case "url":
+      return entry.url ? `url:${entry.url}` : undefined;
+    default:
+      return undefined;
+  }
 }
 
 /**

@@ -812,6 +812,8 @@ export type AssetGalleryViewProps = {
   onSaveImageAsAsset?: (imageUrl: string, sourceEntry: MediaIndexEntry) => Promise<void>;
   /** Memos タブ用のキャプチャインデックス */
   captureIndex?: import("../mobile-capture").CaptureIndex | null;
+  /** 素材を使っているノートの数を、今あるノートだけにするため */
+  noteIndex?: { notes: ReadonlyArray<{ noteId: string; deletedAt?: string }> } | null;
   /** Memos タブからメモを削除 */
   onDeleteMemo?: (memoId: string) => void;
   /** メモの書き直し（オプション）。失敗したら reject する */
@@ -931,6 +933,7 @@ export function AssetGalleryView({
   onSaveSelectionAsMemo,
   onSaveImageAsAsset,
   captureIndex,
+  noteIndex,
   onDeleteMemo,
   onEditMemo,
   onCreateMemoForAsset,
@@ -1305,8 +1308,8 @@ export function AssetGalleryView({
 
   // 素材の使用先（本文への挿入と、引用のつながり）。一覧の「参照」と削除の確認が同じものを見る
   const noteRefs = useMemo(
-    () => noteRefsByAsset(captureIndex, mediaIndex?.media),
-    [captureIndex, mediaIndex],
+    () => noteRefsByAsset(captureIndex, mediaIndex?.media, noteIndex),
+    [captureIndex, mediaIndex, noteIndex],
   );
 
   const filtered = useMemo(() => {

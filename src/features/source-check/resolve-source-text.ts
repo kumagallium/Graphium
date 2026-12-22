@@ -82,6 +82,8 @@ export type ResolveSourceTextDeps = {
   loadStoredUrlText?: (url: string) => Promise<string | undefined>;
   /** URL の再取得（既存の /api/wiki/fetch-url 系）。未指定なら常に unreadable 扱い */
   fetchUrlText?: (url: string) => Promise<{ title?: string; description?: string; text: string } | null>;
+  /** 素材の出典（pdf: / url: など）がゴミ箱にあるか。あれば「削除された」で返す */
+  isTrashedSource?: (sourceId: string) => boolean;
   /** メモ（capture）本文の検索。無ければ undefined */
   findCaptureText: (captureId: string) => string | undefined;
   /**
@@ -205,6 +207,13 @@ export async function resolveSourceText(
     const text = blocks.map((b) => b.text).join("\n");
     if (!text.trim()) return { ok: false, kind: "note", reason: "empty" };
     return { ok: true, kind: "note", title: doc.title, text, origin: "stored", blocks };
+  }
+
+  if (
+    (parsed.kind === "pdf" || parsed.kind === "document" || parsed.kind === "url" || parsed.kind === "conversation") &&
+    deps.isTrashedSource?.(sourceId)
+  ) {
+    return { ok: false, kind: parsed.kind, reason: "deleted" };
   }
 
   switch (parsed.kind) {

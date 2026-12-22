@@ -115,6 +115,7 @@ import {
   generateUrlBookmarkId,
   removeMediaEntry,
   isTrashedMedia,
+  rollbackTrashedMedia,
   untrashedEntry,
   trashMediaEntry,
   restoreTrashedMediaEntry,
@@ -3126,7 +3127,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     try {
       await saveMediaIndex(updated);
     } catch (err) {
-      const rolledBack = restoreTrashedMediaEntry(mediaIndexRef.current ?? updated, entry.fileId);
+      const rolledBack = rollbackTrashedMedia(mediaIndexRef.current ?? updated, entry.fileId);
       mediaIndexRef.current = rolledBack;
       setMediaIndex(rolledBack);
       throw err;

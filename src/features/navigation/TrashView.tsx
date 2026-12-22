@@ -120,6 +120,7 @@ export function TrashView({
   onPermanentDeleteMedia,
   trashedMedia = [],
   captureIndex,
+  noteIndex,
   onRestoreTrashedMedia,
   onSendArchivedMediaToTrash,
   trashedMemos = [],
@@ -149,6 +150,8 @@ export function TrashView({
   trashedMedia?: MediaIndexEntry[];
   /** 素材の使用先に引用のつながりを数えるためのメモ索引 */
   captureIndex?: CaptureIndex | null;
+  /** 素材を使っているノートの数を、今あるノートだけにするため */
+  noteIndex?: { notes: ReadonlyArray<{ noteId: string; deletedAt?: string }> } | null;
   /** 素材をゴミ箱から復元 */
   onRestoreTrashedMedia?: (entry: MediaIndexEntry) => void;
   /** アーカイブ済み素材をゴミ箱に送る */
@@ -186,8 +189,8 @@ export function TrashView({
     (b[mediaDateKey] ?? "").localeCompare(a[mediaDateKey] ?? ""),
   );
   const mediaRefs = useMemo(
-    () => noteRefsByAsset(captureIndex, [...trashedMedia, ...archivedMedia]),
-    [captureIndex, trashedMedia, archivedMedia],
+    () => noteRefsByAsset(captureIndex, [...trashedMedia, ...archivedMedia], noteIndex),
+    [captureIndex, trashedMedia, archivedMedia, noteIndex],
   );
 
   const handleMediaPermanentDelete = async (entry: MediaIndexEntry) => {

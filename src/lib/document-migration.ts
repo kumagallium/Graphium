@@ -80,6 +80,10 @@ export function migrateToLatest(doc: GraphiumDocument, selfId?: string): Graphiu
   // `inline*` キーは安全のため除去する。
   stripUnknownInlineStyles(doc);
 
+  // ナレッジの出典に `note:<id>` で保存された分を、裸の id に直して読む（version 非依存、毎回 idempotent）。
+  // 回答の保存が一時この形で書いていた。ファイルを一斉に書き換えはしない
+  stripNoteRefPrefix(doc);
+
   // 自己参照リンクの除去（version 非依存、毎回 idempotent）。
   // re-lift 時の温存漏れ等の過去バグにより knowledgeLinks / provLinks の
   // targetNoteId が自ノート自身を指すデータが混入することがある。
@@ -109,6 +113,20 @@ export function migrateToLatest(doc: GraphiumDocument, selfId?: string): Graphiu
   }
 
   return doc;
+}
+
+/** ナレッジのページの出典とリンクから `note:` の接頭辞を外す（ノートの id は接頭辞なしが正） */
+function stripNoteRefPrefix(doc: GraphiumDocument): void {
+  if (!doc.wikiMeta) return;
+  const bare = (id: string) => (id?.startsWith("note:") ? id.slice("note:".length) : id);
+  if (doc.wikiMeta.derivedFromNotes) {
+    doc.wikiMeta.derivedFromNotes = doc.wikiMeta.derivedFromNotes.map(bare);
+  }
+  for (const page of doc.pages ?? []) {
+    for (const link of page.knowledgeLinks ?? []) {
+      if (link?.targetNoteId) link.targetNoteId = bare(link.targetNoteId);
+    }
+  }
 }
 
 /** knowledgeLinks / provLinks から targetNoteId === selfId の自己参照を除去する */
