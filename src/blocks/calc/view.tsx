@@ -10,7 +10,8 @@
 //   target / (197.34 + 79.87) * 197.34      → 3.5595 g
 //
 // 設計上の決め事:
-// - ふだんは結果だけを表で見せ（calc-table-view.tsx）、「編集」で式と行ごとの値を開く。
+// - ふだんは式を数式の見た目で並べ（calc-formula-view.tsx。1 つの値は式の右）、列と近似は
+//   その下の表で見せる（calc-table-view.tsx）。行を押すか「編集」で、式の欄が開く。
 //   共有フォルダの他人のノートは、開いただけでは評価しない（式と保存された値を見せる）
 // - 変数は、props.scope が "note" のブロックどうしで、上から下へだけ受け渡す（chain.ts）。
 //   scope の無いブロック（それより前に作ったもの）は、今までどおりブロック内で閉じる。
@@ -34,7 +35,10 @@ import { CalcLineageRow } from "./calc-lineage-row";
 import { calcLineageOf } from "./provenance";
 import { calcChartTable } from "./chart-table";
 import type { CalcChartTable } from "../../features/table-meta/types";
-import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, sourcesAbove } from "./chain";
+import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, definedBy, sourcesAbove } from "./chain";
+import { CalcFormulaView } from "./calc-formula-view";
+import { formulaLines, type FormulaLine, type FormulaMath } from "./formula-tex";
+import { loadMathJs } from "./mathjs-loader";
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import {
   parseCalcResults,
@@ -489,6 +493,43 @@ export const CalcBlock = createReactBlockSpec(
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
 
+      // 数式の見た目（式を読むときの姿）。評価できた式にだけ作る。式の文字は変えない
+      const [formula, setFormula] = useState<FormulaLine[] | null>(null);
+      const formulaReady = view !== null && view !== "unavailable";
+      useEffect(() => {
+        if (!formulaReady) return;
+        let stale = false;
+        void loadMathJs().then((math) => {
+          if (stale) return;
+          // 上から借りた名前は変数（単位と見分ける）
+          const defined = borrowed.flatMap((b) => definedBy(b.line)?.name ?? []);
+          setFormula(formulaLines(math as unknown as FormulaMath, draft, { defined, unitsFirst: linked }));
+        });
+        return () => {
+          stale = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [draft, borrowedSignature, linked, formulaReady]);
+      /** 式の欄を開いて、押した行の終わりにカーソルを置く。null は末尾に新しい行を足す */
+      const openAt = (line: number | null) => {
+        setOpened(true);
+        // 開いた式の欄が描かれてから（隠れている間は focus が効かない）
+        requestAnimationFrame(() => {
+          let text = draft;
+          let caret = draft.split("\n").slice(0, (line ?? 0) + 1).join("\n").length;
+          if (line === null) {
+            text = draft === "" || draft.endsWith("\n") ? draft : `${draft}\n`;
+            caret = text.length;
+            if (text !== draft) {
+              setDraft(text);
+              commit(text);
+            }
+          }
+          editorHandle.current?.replace(text, caret);
+          editorHandle.current?.focus();
+        });
+      };
+
       const copyResult = (index: number, text: string) => {
         void navigator.clipboard?.writeText(text);
         setCopiedLine(index);
@@ -563,6 +604,8 @@ export const CalcBlock = createReactBlockSpec(
       };
       // 表で見せられないとき（共有の閲覧など）は、式をいつも見せる
       const showFormulas = opened || view === "unavailable";
+      // 式の欄を閉じている間は、式を数式の見た目で並べる。1 つの値は式の右に出すので、下の表からは外す
+      const mathShown = !showFormulas && !empty && formula !== null && formulaReady;
 
       return (
         <div ref={shellRef} data-test="calc-block" contentEditable={false} style={styles.shell}>
@@ -897,7 +940,20 @@ export const CalcBlock = createReactBlockSpec(
             </label>
           )}
           {!empty && view === null && !showFormulas && <div style={styles.emptyNote}>{t("calc.view.computing")}</div>}
-          {!empty && view && view !== "unavailable" && <CalcTableView view={view.own} whole={view.whole} autoSelect={false} />}
+          {mathShown && (
+            <CalcFormulaView
+              lines={formula}
+              results={results}
+              columnAnswers={false}
+              onPickLine={editable ? openAt : undefined}
+              onAdd={editable ? () => openAt(null) : undefined}
+              addLabel={t("calc.formula.add")}
+            />
+          )}
+          {/* 数式の見た目のときは、下に並べるのは列と近似だけ。どちらも無ければ何も出さない */}
+          {!empty && view && view !== "unavailable" && !(mathShown && view.own.groups.length === 0 && view.own.fits.length === 0) && (
+            <CalcTableView view={mathShown ? { ...view.own, scalars: [] } : view.own} whole={view.whole} autoSelect={false} />
+          )}
           {!empty && lineage && <CalcLineageRow lineage={lineage} onJump={jumpTo} />}
           {empty && !editable && (
             <div style={styles.emptyNote}>{t("calc.placeholder")}</div>

@@ -110,6 +110,10 @@
   --color-warning: #b45309;
   --color-warning-bg: #fffbeb;
   --color-warning-border: #fde68a;
+  /* 式の色分け（計算ブロック）。白地で 4.5:1 以上。PROV のラベル色とは別に持つ */
+  --color-syntax-string: #2f6fa3;
+  --color-syntax-number: #8a5a12;
+  --color-syntax-function: #6d5c99;
   /* PROV-DM ラベル色 */
   --color-label-activity: #5b8fb9;
   --color-label-activity-bg: #eaf1f6;
@@ -568,6 +572,58 @@ body:has(> .bn-root .bn-formatting-toolbar):not(:has(> .bn-root .bn-mobile-forma
   pointer-events: auto;
 }
 
+/* キーボードの上の書式バーは、幅に入り切らないとき 1 列のまま横に送れる。続きがあることは、
+   バーの下に出る送りの線（スクロールバー）ではなく、続きがある側の端を薄くして伝える。
+   右に続きがあれば右端が薄れ、送ると左端も薄れ、端まで行くと消える。入り切るとき（全幅の iPad）は
+   送りの位置が無く、どちらの端も薄れない。
+   送りの位置に連動させる書き方（animation-timeline）が使えないブラウザでは、いまの線のままにする */
+@property --gph-bar-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gph-bar-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes gph-bar-fade-start {
+  from { --gph-bar-fade-start: 0px; }
+  to { --gph-bar-fade-start: 28px; }
+}
+@keyframes gph-bar-fade-end {
+  from { --gph-bar-fade-end: 28px; }
+  to { --gph-bar-fade-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .bn-mobile-formatting-toolbar .bn-toolbar {
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--gph-bar-fade-start),
+      #000 calc(100% - var(--gph-bar-fade-end)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--gph-bar-fade-start),
+      #000 calc(100% - var(--gph-bar-fade-end)),
+      transparent
+    );
+    /* バーの外の影まで切らない（入り切るときの見た目を変えない） */
+    -webkit-mask-clip: no-clip;
+    mask-clip: no-clip;
+    animation: gph-bar-fade-start linear both, gph-bar-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range: 0px 28px, calc(100% - 28px) 100%;
+  }
+  .bn-mobile-formatting-toolbar .bn-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* ラベルドロップダウンが開いている間、SideMenu を強制表示 */
 body[data-label-dropdown-open="true"] .bn-side-menu {
   opacity: 1 !important;
@@ -958,6 +1014,17 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    BlockNote 0.53 からサイドメニューに data-block-type / data-level が付かないので CSS では合わせられない */
 
 /* テーブルのヘッダー行（1行目）を視覚的に区別 */
+/* 計算ブロックの数式の行（calc-formula-view.tsx）。押すと式の欄がその行で開く */
+[data-calc-math] [data-calc-line] {
+  cursor: text;
+}
+[data-calc-math] [data-calc-line]:hover {
+  background: var(--color-muted);
+}
+[data-calc-math] [data-calc-line]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
 /* 計算ブロックの結果の表は、自前の見た目を持つ（calc-table-view.tsx）。本文の表の指定を効かせない */
 .bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
   min-width: 0 !important;

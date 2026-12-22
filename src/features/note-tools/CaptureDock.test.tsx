@@ -136,4 +136,10 @@ describe("右下にある既存の部品をよける", () => {
   it("見えていない部品（大きさ 0）はよけない", () => {
     expect(avoidCorner(corner, [{ left: 0, top: 0, right: 0, bottom: 0 }], vw)).toEqual(corner);
   });
+
+  it("狭い幅で画面の下の帯になったアイコンの列は、帯の上へよける", () => {
+    // 幅 390・高さ 740 の画面で、下の帯が 684〜740
+    const narrowCorner = { left: 378, top: 728 };
+    expect(avoidCorner(narrowCorner, [{ left: 0, top: 684, right: 390, bottom: 740 }], 390)).toEqual({ left: 378, top: 672 });
+  });
 });

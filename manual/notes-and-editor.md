@@ -244,7 +244,9 @@ Your last-used mode is remembered on this device. Formulas are stored as LaTeX a
 
 A formula shows the reader what you did. **Calculation** (`/calculation`) actually does the arithmetic — the weighing, the dilution, the yield you would otherwise work out on a phone calculator and type in as a bare number.
 
-A block normally shows its results as a table. **Edit** opens the formulas, and **Close** goes back to the table. A block you have just added starts with the formulas open.
+A block normally lists its formulas as typeset math: the `# name` written at the end of a line on the left, the formula in the middle, and the answer on the right. A division becomes a fraction, and names such as `kappa` or `sigma` become Greek letters. Columns and fits appear in the table and plot below. Click a formula or **Edit** to open the formula box and rewrite from that line; **Close** goes back to the typeset list. A block you have just added starts with the formula box open. A line that cannot be typeset is shown as you wrote it. In someone else's note in a shared folder, formulas are shown as written.
+
+![A closed calculation block: names on the left, typeset formulas in the middle and answers on the right, with the hydration formula drawn as a fraction](/screenshots/calc-formulas.png)
 
 <Badge type="tip" text="Changed in v0.222.3 (2026-12-18)" /> In the formulas, write one expression per line. A long formula wraps at the width of the box, with the rest of it indented a little. The answer appears at the right end of the line you are writing and the line under the pointer, and updates as you type; the table below shows the values of every line at once. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
@@ -261,6 +263,7 @@ What the block understands:
 - **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
+- **Colors.** In the formula area, table and column names such as `"Reagents"` are blue, numbers are brown, and function names are purple. The name a line defines is bold, and comments are faint. This makes the places to change easy to find when you reuse a calculation with other data. Units are not colored.
 - **Click an answer to copy it.** The line says **Click to copy**, then **Copied**.
 - **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the width of the box ends in **…**. Clicking always copies every value with every digit
 - **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. A line showing its answer is tinted
@@ -274,7 +277,7 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 
 | Result of the line | How it appears |
 |---|---|
-| A single value (`target = 5 g`) | Name and value, side by side |
+| A single value (`target = 5 g`) | The value, to the right of its formula. While the formula box is open, name and value are listed side by side below |
 | A column (array), whether read from a table or calculated | One column of a table with matching rows: **Input**, **Intermediate**, **Result**, from left to right |
 | A `polyfit` | A small plot of the measured points and the fitted line |
 
@@ -283,7 +286,7 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 - Columns measured at different points go into separate tables, even when they have the same number of rows
 - The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
 - A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
-- PDF and print include both the formulas and the results. A wide table is scaled down so that every column fits
+- PDF and print include both the formulas and the results. Formulas are typeset as on screen. A wide table is scaled down so that every column fits
 
 #### Using the results in a chart or the source table <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#chart-from-calculation}
 
@@ -386,7 +389,7 @@ ZT = col("Electrical","S")^2 * col("Electrical","sigma") * col("Electrical","T")
 | Function | What it does |
 |---|---|
 | `polyfit(x, y, degree)` | Fits a polynomial by least squares. The result line reads `degree 4 fit  R²=0.9999` — the degree you chose and how well it fits. Point at the line to see the range it is good for and how many points went in (`Fitted over 300–800 (11 points)`). |
-| `polyval(fit, x)` | Reads the fit back at `x`. Give it a whole column and you get a whole column, ready to write back into the other table. |
+| `polyval(fit, x)` | Reads the fit back at `x`. Give it a whole column and you get a whole column, ready to write back into the other table. Calling the name of the fit like a function, `c(x)`, means the same. |
 | `coeffs(fit)` | The coefficients in the original scale, highest power first — the form a paper wants. |
 | `r2(fit)` | The coefficient of determination on its own. |
 | `linspace(start, stop, count)` | Evenly spaced numbers, for drawing a fitted curve more finely than the measured points. |
@@ -823,7 +826,7 @@ Select a finished handwriting image and the toolbar shows **Turn into text (AI r
 
 **On touch devices**
 
-On touch devices, the writing tools gather in a circle at the bottom right of the screen. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. The pen button at the top of the note does not appear on these devices. While the keyboard is up, the tools sit just above it, already open. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, and on a computer, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
+On touch devices, the writing tools gather in a circle at the bottom right of the screen. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. The pen button at the top of the note does not appear on these devices. While the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, and on a computer, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
 
 ## Templates
 

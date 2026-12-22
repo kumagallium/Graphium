@@ -394,6 +394,17 @@ Either way, **Discard edits** throws the edited copy away; the next time you ope
 
 Keeping the cited material untouched is what keeps citations honest: a note that quoted a sentence keeps pointing at a file that still contains it. After a new version is added, further saves in Word update that new version, so editing several times in a row does not pile up versions.
 
+#### Versions of a material {#material-versions}
+
+A material and its new versions count as one material in the list.
+
+- **The list shows the newest version only.** A small label such as **3 versions** marks it. The counts in the sidebar and the picker for inserting a material follow the same rule. Searching for the name of an earlier version finds the newest one, and so does filtering by a folder an earlier version is in. When versions are of different kinds (an image, then a PDF), each kind's list keeps its newest one
+- **Earlier versions are kept as they are.** They are not archived and not deleted. Open the material and they are listed under **Versions**, newest first, each with the number of notes that use it. Click a row to open that version
+- **Notes do not change.** A note keeps showing the version that was put into it
+- **Archiving the newest version** brings the one before it back into the list
+
+Versions come from two places: **Add as new version** above, and an AI assistant that redraws a file it placed earlier through the [MCP server](/mcp-server#images-in-a-revision).
+
 ### Finding text in a PDF <Badge type="tip" text="Added in v0.68.0 (2026-09-08)" /> {#finding-text-in-a-pdf}
 
 `⌘F` (`Ctrl+F` on Windows/Linux) searches inside the PDF while your pointer is over the viewer — or click the magnifier in the viewer's toolbar. Every match in the document is highlighted, with the current one in orange and a counter beside the box ("2/37"); `Enter` jumps to the next match, `Shift+Enter` to the previous, **Match case** toggles case sensitivity, and `Esc` closes the bar. Matches that run across a line break are found as written, so searching for `thin film` still finds it where the line broke after `thin`. When your pointer is somewhere else, `⌘F` goes to whatever else is on screen — [Find in note](/notes-and-editor#finding-text-in-a-note) while you are writing, or the search box of the material list you came from. The two find bars never open at the same time.

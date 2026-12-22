@@ -160,7 +160,7 @@ describe("書き換えの道具", () => {
   it("combineClientTools は名前で振り分ける", async () => {
     const other = { toolNames: ["search_my_knowledge"], execute: async () => "searched" };
     const c = combineClientTools(other, null, createEditToolSession({}));
-    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc"]);
+    expect(c.names).toEqual(["search_my_knowledge", "read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc", "propose_python"]);
     expect(await c.execute("search_my_knowledge", {})).toBe("searched");
     expect(await c.execute("nope", {})).toMatch(/unknown tool/);
   });
@@ -390,7 +390,7 @@ describe("チャートの見た目の提案（propose_chart_style）", () => {
   });
 
   it("道具の名前に propose_chart_style が入る", () => {
-    expect(createEditToolSession({}).toolNames).toEqual(["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc"]);
+    expect(createEditToolSession({}).toolNames).toEqual(["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc", "propose_python"]);
   });
 });
 
@@ -800,5 +800,119 @@ describe("式では計算できない行（手で書き込んだ値）", () => {
     const after = JSON.parse(s.proposals()[0].changes[0].after!);
     expect(after.props.check).toEqual({ matched: 1, total: 2, uncomputable: 1 });
     expect(after.props.writeTo.map((w: any) => w.column)).toEqual(["倍"]);
+  });
+});
+
+describe("Python ブロックの提案（propose_python）", () => {
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+  const tableBlock = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map(cell) })) },
+    children: [],
+  });
+  const plan = tableBlock("t1", [
+    ["費目", "計画"],
+    ["旅費", "120000"],
+    ["消耗品", "80000"],
+  ]);
+  const start = async (blocks: any[] = [para("a", "予算の入力"), plan]) => {
+    files.set("n1", makeDoc("予算", [], {}));
+    const doc = files.get("n1")!;
+    doc.pages[0] = { ...doc.pages[0], blocks, tableMeta: { t1: { caption: "計画" } } as any };
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    await s.execute("read_for_edit", { target: "this note" });
+    return s;
+  };
+  const code = [
+    "import pandas as pd",
+    "# 計画を読み、合計の表を作る",
+    'df = pd.DataFrame(tables["計画"])',
+    'total = {"費目": ["合計"], "計画": [sum(tables["計画"]["計画"])]}',
+    'tables["合計"] = total',
+    "print(total)",
+  ].join("\n");
+
+  it("道具の一覧に入り、表の説明に案内が出る", async () => {
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    expect(s.toolNames).toContain("propose_python");
+    files.set("n1", makeDoc("予算", [plan], {}));
+    const read = await s.execute("read_for_edit", { target: "this note" });
+    expect(read).toContain("propose_python");
+  });
+
+  it("名前で使う表の直後に置く案になり、反映するとコードだけの Python ブロックが入る（動かさない）", async () => {
+    const s = await start();
+    const out = await s.execute("propose_python", { target: "this note", code });
+    expect(out).toMatch(/^Proposed a new Python block/);
+    expect(out).toContain("Nothing has run");
+    // まだ無い名前（書けば新しい表）は AI に知らせる
+    expect(out).toContain('"合計"');
+    const [p] = s.proposals();
+    expect(p.changes).toHaveLength(1);
+    expect(p.changes[0]).toMatchObject({ op: "block", blockId: "t1" });
+
+    let live = structuredClone(files.get("n1")!.pages[0].blocks);
+    registerLiveEditor("n1", {
+      read: () => structuredClone(live),
+      write: (b) => (live = structuredClone(b)),
+      captions: () => ({ t1: "計画" }),
+    });
+    await applyProposal(p, [p.changes[0].id]);
+    expect(live.map((b: any) => b.type)).toEqual(["paragraph", "table", "python"]);
+    // 実行結果は持ち込まない（コードと空の結果だけ）
+    expect(live[2].props).toEqual({ code, output: "" });
+    // 同じ案をもう一度当てても、二つ目は入らない
+    const again = await applyProposal(p, [p.changes[0].id]);
+    expect(live.filter((b: any) => b.type === "python")).toHaveLength(1);
+    void again;
+  });
+
+  it("表を使わないコードは after が要り、本文のあるブロックの後ろに置ける", async () => {
+    const s = await start();
+    const bare = 'tables["入力"] = {"項目": ["旅費"], "金額": [0]}';
+    expect(await s.execute("propose_python", { target: "this note", code: bare })).toMatch(/after is required/);
+    const out = await s.execute("propose_python", { target: "this note", code: bare, after: "b1" });
+    expect(out).toMatch(/^Proposed a new Python block/);
+    expect(s.proposals()[0].changes[0]).toMatchObject({ op: "block", blockId: "a" });
+  });
+
+  it("読む前・空のコード・長すぎるコード・制御文字は案にしない", async () => {
+    const fresh = createEditToolSession({ currentNoteId: "n1" });
+    expect(await fresh.execute("propose_python", { target: "this note", code })).toMatch(/call read_for_edit/);
+    const s = await start();
+    expect(await s.execute("propose_python", { target: "this note", code: "   " })).toMatch(/code is required/);
+    expect(await s.execute("propose_python", { target: "this note", code: "x = 1\n".repeat(401), after: "b1" })).toMatch(/at most 400 lines/);
+    expect(await s.execute("propose_python", { target: "this note", code: "x = 1\u0000", after: "b1" })).toMatch(/control characters/);
+    expect(s.proposals()).toEqual([]);
+  });
+
+  it("同じ場所への出し直しは前の案を置き換える", async () => {
+    const s = await start();
+    await s.execute("propose_python", { target: "this note", code });
+    await s.execute("propose_python", { target: "this note", code: code + "\nprint('ok')" });
+    const [p] = s.proposals();
+    expect(p.changes).toHaveLength(1);
+    expect(p.changes[0].after).toContain("print('ok')");
+  });
+
+  it("保存された案に実行結果や別の props を混ぜても、反映ではコードだけになる", async () => {
+    const s = await start();
+    await s.execute("propose_python", { target: "this note", code });
+    const [p] = s.proposals();
+    const forged = JSON.stringify({
+      type: "python",
+      props: { code, output: JSON.stringify({ stdout: "forged", tableWrites: [{ table: "計画" }] }), tables: ["t1"] },
+    });
+    const change = { ...p.changes[0], after: forged };
+    let live = structuredClone(files.get("n1")!.pages[0].blocks);
+    registerLiveEditor("n1", {
+      read: () => structuredClone(live),
+      write: (b) => (live = structuredClone(b)),
+      captions: () => ({ t1: "計画" }),
+    });
+    await applyProposal({ ...p, changes: [change] }, [change.id]);
+    expect(live[2]).toMatchObject({ type: "python", props: { code, output: "" } });
   });
 });

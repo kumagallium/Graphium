@@ -701,7 +701,7 @@ export const ko: Record<string, string> = {
   "calc.fn.polyfit.sig": "polyfit(x, y, degree)",  // 영어 유지
   "calc.fn.polyfit.desc": "다항식으로 근사",
   "calc.fn.polyval.sig": "polyval(fit, x)",  // 영어 유지
-  "calc.fn.polyval.desc": "근사식에 x를 넣은 값 계산",
+  "calc.fn.polyval.desc": "근사식에 x를 넣은 값 계산. 근사(x)로도 쓸 수 있음",
   "calc.fn.r2.sig": "r2(fit)",  // 영어 유지
   "calc.fn.r2.desc": "근사의 결정계수 R²",
   "calc.fn.coeffs.sig": "coeffs(fit)",  // 영어 유지
@@ -1681,6 +1681,12 @@ export const ko: Record<string, string> = {
   "editProposal.opNewCalc": "계산 추가",
   "editProposal.opCalc": "계산 수식",
   "editProposal.newCalcAfterTable": "읽는 표 바로 뒤에",
+  "editProposal.opNewPython": "Python 추가",
+  "editProposal.newPythonAfterTable": "사용하는 표 바로 뒤에",
+  "editProposal.pythonTables": "코드에 이름으로 적힌 표:",
+  "editProposal.pythonTablesMore": "외 {n}개",
+  "editProposal.pythonLines": "{n}줄",
+  "editProposal.pythonRunNote": "추가해도 바로 실행되지 않습니다. 추가한 뒤 「Run」을 누르면 실행됩니다. 처음 쓰는 표나 열은 쓰기 전에 먼저 확인합니다.",
   "editProposal.calcCheck": "표의 값과 일치: {total}열 중 {matched}열",
   "editProposal.calcUncomputable": "{n}개 열에 입력이 비어 있는데 값이 들어간 행이 있습니다(직접 입력한 값일 수 있습니다). 그 열에는 다시 쓰지 않습니다.",
   "editProposal.calcWriteTo": "다시 쓸 열",
@@ -5499,6 +5505,12 @@ export const ko: Record<string, string> = {
   "asset.colPages": "쪽수",
   "asset.sortPages": "쪽수",
   "asset.pageCountShort": "{count}쪽",
+  "asset.versions.count": "{n}개 버전",
+  "asset.versions.countTip": "이전 버전이 있습니다. 자료를 열면 \"버전\"에 나열됩니다",
+  "asset.versions.title": "버전 ({n})",
+  "asset.versions.latest": "최신",
+  "asset.versions.used": "노트 {n}개",
+  "asset.versions.notUsed": "사용되지 않음",
   "asset.pageCountNotCountable": "이 종류의 파일은 쪽수를 세지 않습니다(Excel, 이전 형식의 .doc / .ppt)",
   "asset.pageCountUnreadable": "이 파일에서 쪽수를 읽지 못했습니다(손상되었거나, 너무 크거나, 쪽수 정보가 없음)",
   "asset.pageCountPending": "아직 세지 않았습니다. 기존 파일은 앱이 시작된 뒤 백그라운드에서 하나씩 세며, 센 것부터 표시됩니다",

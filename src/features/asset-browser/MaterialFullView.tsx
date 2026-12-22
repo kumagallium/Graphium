@@ -26,6 +26,7 @@ import type { CitationSource } from "./SelectionPill";
 import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
 import { MaterialMetadataSection } from "./material-metadata-section";
+import { MaterialVersionsSection } from "./MaterialVersionsSection";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import {
   RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
@@ -424,6 +425,9 @@ export function MaterialFullView({
                   onSwitchAsset={onSwitchAsset}
                   showLegend
                 />
+              )}
+              {rightTab === "metadata" && (
+                <MaterialVersionsSection entry={entry} mediaIndex={mediaIndex} onSwitchAsset={onSwitchAsset} variant="plain" />
               )}
               {rightTab === "metadata" && (
                 <MaterialMetadataSection

@@ -28,6 +28,8 @@ type Story = StoryObj<typeof NoteToolsDockView>;
 export const Folded: Story = {};
 export const Open: Story = { args: { open: true } };
 export const KeyboardUp: Story = { args: { keyboardUp: true } };
+// 狭い幅（iPhone など）: キーボードが出ていても畳んだ丸で始める
+export const KeyboardUpCompact: Story = { args: { keyboardUp: true, compact: true } };
 
 // どの画面からでもメモ・素材に入れる入口（CaptureDock）。ノート以外の画面と PC で出る
 const noop = () => {};

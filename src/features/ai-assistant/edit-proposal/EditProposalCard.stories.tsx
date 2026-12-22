@@ -316,3 +316,44 @@ export const CalcRewriteInChatColumn: Story = {
     </div>
   ),
 };
+
+// Python ブロックを足す提案（op: "block"、type: "python"）。コードと、名前で使う表、動かないことの注記が出る
+const NEW_PYTHON: ChatEditProposal = {
+  id: "p-py",
+  target: { kind: "note", id: "n1", title: "パン教室の材料費（見本）" },
+  reason: "材料の表から、教室ごとの合計の表を作ります。",
+  changes: [
+    {
+      id: "c1",
+      op: "block",
+      blockId: "t-materials",
+      before: "",
+      after: JSON.stringify({
+        type: "python",
+        props: {
+          tables: ["t-materials"],
+          code: [
+            "import pandas as pd",
+            "# 材料の表を読み、金額を数にする",
+            'df = pd.DataFrame(tables["材料"])',
+            'df["金額"] = pd.to_numeric(df["金額"], errors="coerce")',
+            "# 教室ごとに合計し、新しい表にする",
+            'summary = df.groupby("教室", as_index=False)["金額"].sum()',
+            'tables["教室ごとの合計"] = summary',
+            "print(summary)",
+          ].join("\n"),
+        },
+      }),
+    },
+  ],
+};
+
+/** チャットの列に置いた、Python を足す案（実物の EditProposalList で） */
+export const NewPythonInChatColumn: Story = {
+  render: () => (
+    <div className="flex flex-col items-start overflow-x-auto" style={{ width: 360 }}>
+      <div className="max-w-[90%] rounded-lg bg-muted px-3 py-2 text-sm">教室ごとの合計の表を作る Python の案です。</div>
+      <EditProposalList proposals={[NEW_PYTHON]} />
+    </div>
+  ),
+};

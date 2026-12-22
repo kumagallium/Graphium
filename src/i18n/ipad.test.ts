@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { en } from "./en";
-import { IPAD_OVERRIDES, toIpadDictionary } from "./ipad";
+import { detectAppleDevice, IPAD_OVERRIDES, toIpadDictionary } from "./ipad";
 import { ja } from "./ja";
 import { ko } from "./ko";
 
@@ -46,6 +46,27 @@ describe("iPad 版の言い回し", () => {
       expect(Object.keys(IPAD_OVERRIDES[l]).sort(), l).toEqual(keys);
       for (const key of keys) expect((dicts[l] as Record<string, string>)[key], `${l}:${key}`).toBeDefined();
     }
+  });
+
+  it("iPhone では端末の名前だけが変わり、iPad の語は残らない", () => {
+    for (const l of locales) {
+      const ipad = toIpadDictionary(l, dicts[l]);
+      const iphone = toIpadDictionary(l, dicts[l], "iPhone");
+      expect(Object.entries(iphone).filter(([, v]) => /iPad/.test(v)), l).toEqual([]);
+      for (const [key, text] of Object.entries(ipad)) {
+        expect(iphone[key], `${l}:${key}`).toBe(text.replace(/iPadOS/g, "iOS").replace(/iPad/g, "iPhone"));
+      }
+    }
+    expect(toIpadDictionary("ja", ja, "iPhone")["ipad.folderPlace.appDefault"]).toBe("この iPhone の Graphium の中");
+    expect(toIpadDictionary("en", en, "iPhone")["startup.initFailedPermission"]).toContain("iOS");
+    // 既定（iPad）の文は変わらない
+    expect(toIpadDictionary("ja", ja)["ipad.folderPlace.appDefault"]).toBe("この iPad の Graphium の中");
+  });
+
+  it("端末は名乗りで見分ける（iPad はパソコンの名乗りでも iPad）", () => {
+    expect(detectAppleDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15")).toBe("iPhone");
+    expect(detectAppleDevice("Mozilla/5.0 (iPad; CPU OS 27_2 like Mac OS X) AppleWebKit/605.1.15")).toBe("iPad");
+    expect(detectAppleDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15")).toBe("iPad");
   });
 
   it("もとの辞書は変えない", () => {
