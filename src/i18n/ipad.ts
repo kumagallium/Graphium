@@ -5,6 +5,7 @@
 //   1. 決まった言い換え（このパソコン → この iPad、クリック → タップ）は規則でまとめて直す
 //   2. 規則で直せない文（iPad では事実が違うもの）は、下の表の文に差し替える
 // 新しく足した文言にも 1 が効くので、足すときに iPad を気にしなくてよい。
+// iPhone で動くときは、最後に「iPad」を「iPhone」へ読み替える（同じアプリ・同じ中身なので文は共通）。
 
 export type IpadLocale = "en" | "ja" | "ko";
 
@@ -114,11 +115,29 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
   },
 };
 
-/** 辞書を iPad 向けに作り替える（元の辞書は変えない） */
-export function toIpadDictionary(locale: IpadLocale, dict: Record<string, string>): Record<string, string> {
+export type AppleDevice = "iPad" | "iPhone";
+
+/** いま動いている端末。iPhone の画面は自分を iPhone と名乗る（iPad はパソコンと同じ名乗り方をすることがある） */
+export function detectAppleDevice(userAgent: string = typeof navigator === "undefined" ? "" : navigator.userAgent): AppleDevice {
+  return /\biPhone\b/.test(userAgent) ? "iPhone" : "iPad";
+}
+
+/** iPhone では、端末の名前だけを読み替える（文の中身は iPad と同じ） */
+function forDevice(text: string, device: AppleDevice): string {
+  return device === "iPhone" ? text.replace(/iPadOS/g, "iOS").replace(/iPad/g, "iPhone") : text;
+}
+
+/** 辞書を iPad（または iPhone）向けに作り替える（元の辞書は変えない） */
+export function toIpadDictionary(
+  locale: IpadLocale,
+  dict: Record<string, string>,
+  device: AppleDevice = "iPad",
+): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, text] of Object.entries(dict)) {
     out[key] = RULES[locale].reduce((acc, [from, to]) => acc.replace(from, to), text);
   }
-  return Object.assign(out, IPAD_OVERRIDES[locale]);
+  Object.assign(out, IPAD_OVERRIDES[locale]);
+  if (device === "iPhone") for (const key of Object.keys(out)) out[key] = forDevice(out[key]!, device);
+  return out;
 }
