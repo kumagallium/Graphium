@@ -427,6 +427,18 @@ Everything except **Ask AI** works without any AI setup.
 
 ![A PDF material, bread-science.pdf, open in full view: the whole PDF page is readable on the left, and the Asset graph panel on the right shows the PDF node linked to two notes, with the icon rail at the far right.](/screenshots/material-full-view.png)
 
+### Seeing what a material holds from the side peek {#peek-markers}
+
+You do not have to open the full view to see what a material holds. In the side peek, a row of labelled markers sits under the material's name:
+
+| Marker | When it shows | Click it to |
+|---|---|---|
+| **Memos 3** | Always where you can write memos; faint **Write a memo** when there are none yet | Open the small memo window (read or write right there). Its full-screen icon opens the full view on the **Memos** tab, where related memos are listed under each memo |
+| **AI chats 2** | PDFs, documents and web pages, when AI is set up; faint **Ask AI** until you have asked something | Open the full view on the **Ask AI** tab |
+| **Text in image** | Images whose text has been read | Open the full view on the **Metadata** tab, where the text is shown |
+
+![The side peek of Sourdough guide.pdf: under its name, two markers read Memos 2 and AI chats 1.](/screenshots/material-peek-markers.png)
+
 ### Memo markers on materials in a note <Badge type="tip" text="Added in v0.109.0 (2026-10-30)" /> {#memo-markers-on-materials}
 
 You do not have to open a material to see its memos. When a note contains an image, video, or PDF that is one of your materials, a small sticky-note marker appears in the top-right corner of the picture:
@@ -446,7 +458,7 @@ The same small window opens from three more places, so you can write a memo the 
 
 - **From the toolbar in a note** — select an image, video, or PDF block and click the sticky-note button in its toolbar (**Memo on this material**).
 - **From the material gallery** — every card (grid) and row (list) carries the same marker: the memo count when there are memos, a faint "+" while your pointer is over it when there are none, and nothing on a touch screen until the first memo exists. Clicking it does not open or select the material.
-- **From the side peek** — the sticky-note button in the peek's header shows the count. Where you can write memos, it stays visible even with no memos yet (in an archived or trashed note's peek it appears only once there is a memo to read).
+- **From the side peek** — the **Memos** marker under the material's name shows the count (see [the markers above](#peek-markers)). Where you can write memos, it stays visible even with no memos yet (in an archived or trashed note's peek it appears only once there is a memo to read).
 
 If a memo cannot be saved, the text you wrote stays in the box and a message at the bottom right says so — press `Enter` to try again.
 

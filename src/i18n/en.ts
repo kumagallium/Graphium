@@ -3316,6 +3316,10 @@ export const en: Record<string, string> = {
   "asset.translateUrlTitle": "Translate the full web page into your display language, keeping the original structure (AI)",
   "asset.translateSameLangConfirm": "This page already appears to be in your display language. Translate it anyway?",
   "asset.askAi": "Ask AI",
+  "asset.peekShortcut.chats": "AI chats {count}",
+  "asset.peekShortcut.usage": "Open in full view",
+  "asset.peekShortcut.memos": "Memos {count}",
+  "asset.peekShortcut.memoWrite": "Write a memo",
 
   // ── ラベルギャラリー ──
   "label.section": "Labels",

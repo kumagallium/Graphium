@@ -3168,6 +3168,10 @@ export const ko: Record<string, string> = {
   "asset.translateUrlTitle": "웹 페이지 전체를 원래 구성대로 화면 언어로 번역해 노트를 만듭니다(AI)",
   "asset.translateSameLangConfirm": "이 페이지는 이미 화면 언어와 같은 언어로 보입니다. 그래도 번역하시겠습니까?",
   "asset.askAi": "AI에게 질문",
+  "asset.peekShortcut.chats": "AI와의 대화 {count}",
+  "asset.peekShortcut.usage": "전체 화면으로 보기",
+  "asset.peekShortcut.memos": "메모 {count}",
+  "asset.peekShortcut.memoWrite": "메모 쓰기",
 
   // ── ラベルギャラリー ──
   "label.section": "라벨",
