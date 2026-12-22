@@ -478,7 +478,7 @@ What the AI receives is the tables' names and column names. In the chat beside a
 If you run the same calculation again and again, keep the tables and the Calculation block as a [template](/notes-and-editor#reusing-a-calculation-table).
 
 
-### Asking for Python {#asking-for-python}
+### Asking for Python <Badge type="tip" text="Added in v0.227.0 (2026-12-22)" /> {#asking-for-python}
 
 For work a Calculation block's formulas can't do (making a new table from tables, checking many rows at once, building a report table from input tables), ask the chat ("make a table of the plan summed by category"). The AI suggests a [Python](/notes-and-editor#python) block that reads and writes the note's tables by name.
 

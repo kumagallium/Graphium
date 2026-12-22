@@ -565,7 +565,7 @@ AI に渡るのは、表の名前と列名です。ただし、ノートの横�
 
 毎回同じ計算をするなら、表と計算ブロックをそのまま[テンプレート](/ja/notes-and-editor#reusing-a-calculation-table)にしておけます。
 
-### Python で表を作ってもらう {#asking-for-python}
+### Python で表を作ってもらう <Badge type="tip" text="v0.227.0 (2026-12-22) で追加" /> {#asking-for-python}
 
 計算ブロックの式では書けないこと（表から新しい表を作る・たくさんの行をまとめて確かめる・入力の表から提出用の表を組み立てる）は、チャットで「計画の表を区分ごとに合計した表を作って」のように頼めます。AI が、表を名前で読み書きする [Python](/ja/notes-and-editor#python) ブロックの案を出します。
 
