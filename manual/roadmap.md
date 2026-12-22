@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.226.0** | 2026-12-22 | [Adding from any screen](/materials-and-citations#add-from-any-screen). The round button at the bottom right keeps a memo, a photo or video, a recording or a URL on the spot. Same place on every screen, on a computer too. <!--chip: Capture now--> |
 | **v0.225.1** | 2026-12-21 | [Find old Office files and tables by their contents](/materials-and-citations#searching-tables). `⌘K` finds CSV files, Excel sheets and old .doc, .xls and .ppt files by the words inside them, including the ones you already have. <!--chip: Search inside tables--> |
 | **v0.225.0** | 2026-12-21 | [Writing by hand](/notes-and-editor#handwriting). Open a space in the note and write with a pen or finger. Done turns it into an image you can write on again. |
 | **v0.224.3** | 2026-12-21 | [Tables the way papers draw them](/notes-and-editor#table-look). Heavy lines above and below, a thin one under the heading. Numbers line up, and PDF and Word carry the table's name. |
