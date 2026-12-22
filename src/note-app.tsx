@@ -773,7 +773,7 @@ import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkHost } from "./features/ink/InkHost";
 import { InkButton } from "./features/ink/InkButton";
 import { openInkSpace } from "./features/ink/insert-ink-image";
-import { NoteToolsDock, isTouchDevice, openMenuNearDock, type NoteTool } from "./features/note-tools/NoteToolsDock";
+import { NoteToolsDock, isTouchDevice, openMenuNearDock, useDockAvoid, type NoteTool } from "./features/note-tools/NoteToolsDock";
 import { installTouchHoverGuard } from "./features/note-tools/touch-hover-guard";
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { insertPhotoBlock, pickImage, pickPhotosAndVideos } from "./features/note-tools/insert-photo";
@@ -824,6 +824,7 @@ import { usePeekSettledDoc } from "./hooks/use-peek-settled-doc";
 import { useImeEnterGuard } from "./hooks/use-ime-enter-guard";
 import { useNarrowPane } from "./hooks/use-narrow-pane";
 import { NARROW_PANE_ATTR, resolvePaneSpacing } from "./lib/pane-layout";
+import { isCaptureOnlyHome } from "./lib/capture-only-home";
 import { useAutoGrounding } from "./hooks/use-auto-grounding";
 import {
   useSourceCheck,
@@ -8580,6 +8581,8 @@ function NoteEditorInner({
   // 本文枠が狭い（右パネルを開いた・サイドバーが開いている、など）ときは、枠の中の余白を
   // 詰めて文字の幅を確保する。判定は枠の幅（lib/pane-layout.ts）。広い枠は今までと同じ余白
   const paneNarrow = useNarrowPane(editorPaneEl, isDesktop);
+  // 狭い幅で下の帯になるアイコンの列を、右下の丸によけてもらう
+  const railDockAvoidRef = useDockAvoid();
   const {
     padLeft: pagePadLeft,
     padRight: pagePadRight,
@@ -9314,7 +9317,7 @@ function NoteEditorInner({
               （prov-indicator.tsx は label 無しを return null する）ので、リンクを
               条件に入れるとステップを繋いだ瞬間に本文幅が跳ねる。
               ドラッグハンドル分の余白は .bn-editor 自体の padding-inline（既定 54px。枠が狭いときは詰める）が持つ。 */}
-          <div style={{ padding: "16px 0", paddingLeft: pagePadLeft, paddingRight: pagePadRight, paddingBottom: isDesktop ? 16 : 72 }}>
+          <div style={{ padding: "16px 0", paddingLeft: pagePadLeft, paddingRight: pagePadRight, paddingBottom: isDesktop ? 16 : "calc(72px + env(safe-area-inset-bottom, 0px))" }}>
           {/* 読みやすい行長のための中央カラム（Notion の本文幅と同じ考え方）。
               828px = 本文テキスト 720px + .bn-editor の padding-inline 54px×2。
               タイトル・文脈タグも同じ溝（--gph-gutter-left / -right）で本文と左端が揃っているため一緒に包む。
@@ -10192,11 +10195,15 @@ function NoteEditorInner({
         )}
         {/* アイコンレール — デスクトップ: 右端縦レール / モバイル: ボトムバー
             relative + z-10: SidePeek の inline スライドインがこの下を通る */}
-        <div className={cn(
+        <div
+          // 狭い幅では画面の下の帯になる。右下の丸とトーストが裏に隠れないよう、帯の上へよけてもらう
+          ref={isDesktop ? undefined : railDockAvoidRef}
+          className={cn(
           "shrink-0 border-border bg-muted/50 flex items-center gap-1 relative z-10",
           isDesktop
             ? "w-10 border-l flex-col py-2"
-            : "fixed bottom-0 left-0 right-0 z-[100] h-14 border-t justify-center px-2 bg-background/95 backdrop-blur-sm"
+            // 下端はホームバーのぶん（safe-area）だけ伸ばす。ホームバーの無い端末では 0
+            : "fixed bottom-0 left-0 right-0 z-[100] h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] border-t justify-center px-2 bg-background/95 backdrop-blur-sm"
         )}>
           {([
             // バックエンド到達（aiAvailable）時はモデル登録済み（agentConfigured）の
@@ -20235,17 +20242,23 @@ export function NoteApp() {
     setListMaterialPeekEntry(buildUrlPeekEntry(url, fm.mediaIndex ?? null));
   };
 
+  // スマホの Web 版だけ、ノートを開いていない間は記録だけの画面にする（iPad・iPhone のアプリは普通のホーム）
+  const captureOnlyHome = isCaptureOnlyHome({
+    isDesktop,
+    hasActiveFile: !!fm.activeFileId,
+    inProcessCore: __GRAPHIUM_IN_PROCESS_CORE__,
+  });
   return (
     <div className="flex flex-col h-dvh font-sans antialiased bg-background text-foreground">
       <UpdateBanner />
       <BackendDownBanner />
       <MissingApiKeyBanner />
-      {/* モバイルヘッダー（メモ画面では非表示 — 記録特化体験） */}
-      {(isDesktop || fm.activeFileId) && (
+      {/* モバイルヘッダー（記録だけの画面では非表示 — 記録特化体験） */}
+      {!captureOnlyHome && (
         <MobileHeader onMenuToggle={() => setSidebarOpen(true)} />
       )}
-      {/* モバイル: Sheet ドロワー（メモ画面では非表示） */}
-      {!isDesktop && fm.activeFileId && (
+      {/* モバイル: Sheet ドロワー（記録だけの画面では非表示） */}
+      {!isDesktop && !captureOnlyHome && (
         <Sheet open={sidebarOpen} onClose={() => setSidebarOpen(false)} side="left">
           <FileSidebar {...sidebarProps} />
         </Sheet>
@@ -21493,8 +21506,8 @@ export function NoteApp() {
             </DiagramAutoLoadContext.Provider>
             </McpAppAutoLoadContext.Provider>
           </>
-        ) : !isDesktop && !fm.activeFileId ? (
-          /* モバイル: ノート未選択時はクイックキャプチャビューを表示 */
+        ) : captureOnlyHome ? (
+          /* スマホの Web 版: ノート未選択時はクイックキャプチャビューを表示 */
           <MobileCaptureView
             captureIndex={capture.captureIndex}
             mediaIndex={fm.mediaIndex}
@@ -22515,7 +22528,7 @@ export function NoteApp() {
       )}
       {/* どの画面からでもメモ・素材に入れる入口。スマホの取り込み画面（下の帯に同じ入口がある）では出さない */}
       <CaptureDock
-        hidden={!authenticated || (!isDesktop && !fm.activeFileId)}
+        hidden={!authenticated || captureOnlyHome}
         onMemo={openQuickMemo}
         onPhoto={capturePhoto}
         onRecord={canCaptureRecord ? openCaptureRecorder : undefined}
