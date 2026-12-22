@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.226.0](https://github.com/kumagallium/Graphium/compare/v0.225.4...v0.226.0) - 2026-12-22
+
+- [docs] Manual: mark connecting memos with @ as added in v0.225.3 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2492
+- [feat] Add memos and materials from any screen with the round button by @kumagallium in https://github.com/kumagallium/Graphium/pull/2490
+- [feat] Web clip: keep clips as memos on the page, no note per page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2494
+- [feat] Handwriting: write with a finger on a device where a pen has been used by @kumagallium in https://github.com/kumagallium/Graphium/pull/2495
+- [fix] Stop large notes stalling when clicking or hovering, mostly in the macOS app by @kumagallium in https://github.com/kumagallium/Graphium/pull/2377
+- [fix] Use Excel column names as headings in calculations made from a workbook by @kumagallium in https://github.com/kumagallium/Graphium/pull/2378
+
 ## [v0.225.4](https://github.com/kumagallium/Graphium/compare/v0.225.3...v0.225.4) - 2026-12-22
 
 - [feat] Intake: show the amount before a large intake, choose what to bring in, and show time left by @kumagallium in https://github.com/kumagallium/Graphium/pull/2489
