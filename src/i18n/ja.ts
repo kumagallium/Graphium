@@ -2535,6 +2535,7 @@ export const ja: Record<string, string> = {
   "trust.inheritedTip": "{value}（親フォルダの設定）",
   "trust.trustedSource": "信頼できる資料",
   "trust.excludedNote": "「参照しない」の資料 {count} 件を外しています",
+  "trust.saveFailed": "AI の扱いを保存できませんでした。もう一度お試しください",
   "nav.newNoteInFolderTooltip": "「{value}」に入った新しいノートを作ります",
   "nav.newSubfolderIn": "「{value}」の中に作る",
   "nav.folderNamePlaceholder": "フォルダ名（親/子 で階層化）…",

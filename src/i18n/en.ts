@@ -2534,6 +2534,7 @@ export const en: Record<string, string> = {
   "trust.inheritedTip": "{value} (set on the parent folder)",
   "trust.trustedSource": "Trusted material",
   "trust.excludedNote": "Left out {count} items marked \"Don't reference\"",
+  "trust.saveFailed": "Couldn't save the AI setting. Please try again.",
   "nav.newNoteInFolderTooltip": "Create a note already in \"{value}\"",
   "nav.newSubfolderIn": "New folder in \"{value}\"",
   "nav.folderNamePlaceholder": "Folder name (parent/child to nest)…",

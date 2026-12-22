@@ -558,6 +558,14 @@ import { buildGeneratedNoteFolders, GENERATED_NOTE_FOLDER_KEYS, type GeneratedNo
 import type { EditMediaContexts } from "./features/asset-browser/media-index";
 import { resolveAssetBackAction, stepsBackToNote } from "./features/asset-browser/asset-back";
 import { addFolderDefinition, ensureFolderDefinitions, removeFolderDefinition, renameFolderDefinition } from "./features/note-context/folder-store";
+import {
+  loadTrustFileForDisplay,
+  removeFolderTrust,
+  renameFolderTrust,
+  setFolderTrust,
+  useTrustFile,
+} from "./features/source-trust/trust-store";
+import { trustKey } from "./features/source-trust/trust";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -11361,10 +11369,19 @@ export function NoteApp() {
         if (!cancelled) setEmptyFolders(folders);
       })
       .catch(() => {});
+    // 「AI の扱い」の印も同じタイミングで読む（読めたら購読している画面が描き直る）
+    void loadTrustFileForDisplay();
     return () => {
       cancelled = true;
     };
   }, [fm.noteIndex]);
+
+  // 「AI の扱い」の印（フォルダ・ノート・素材）。変わるとここから下が描き直る
+  const trustFile = useTrustFile();
+  // 印を保存できなかったときは、黙って流さず知らせる（付けたつもりで AI に渡るのを防ぐ）
+  const reportTrustSaveFailure = useCallback(() => {
+    window.alert(tStatic("trust.saveFailed"));
+  }, []);
 
   // パンくずの親フォルダをクリックしたときに、サイドバーと同じ絞り込み（子を含む）へ
   // 素材の付与ピッカーに渡すノート側フォルダ名（体系を共有するので候補を混ぜる）
@@ -13916,6 +13933,8 @@ export function NoteApp() {
       await capture.remapCaptureContextsEverywhere(from, to);
       await fm.remapMediaContextsEverywhere(from, to);
       setEmptyFolders(await renameFolderDefinition(from, to));
+      // 「AI の扱い」の印も新しい名前へ移す（移さないと、改名しただけで「参照しない」が外れる）
+      await renameFolderTrust(from, to).catch(reportTrustSaveFailure);
       // 開いていたフォルダの名前が変わったら選択も新しい名前へ移す
       if (selectedFolder === from) {
         setSelectedFolder(to);
@@ -13924,7 +13943,7 @@ export function NoteApp() {
       // ギャラリーのフォルダ絞り込みにも追従させる（AssetGalleryView 側の effect が拾う）
       setRenamedFolderSignal((prev) => ({ from, to, seq: (prev?.seq ?? 0) + 1 }));
     },
-    [fm, capture, selectedFolder],
+    [fm, capture, selectedFolder, reportTrustSaveFailure],
   );
 
   // フォルダの削除（タグ剥がし）。中のノートは消さない。
@@ -13934,13 +13953,15 @@ export function NoteApp() {
       await capture.remapCaptureContextsEverywhere(path, null);
       await fm.remapMediaContextsEverywhere(path, null);
       setEmptyFolders(await removeFolderDefinition(path));
+      // フォルダが無くなるので、そのフォルダの印も除く（同じ名前で作り直したとき、古い印が効かないように）
+      await removeFolderTrust(path).catch(reportTrustSaveFailure);
       // 開いていたフォルダを消したら、全ノート表示に戻す
       if (selectedFolder === path) {
         setSelectedFolder(null);
         setFolderContextFilter([]);
       }
     },
-    [fm, capture, selectedFolder],
+    [fm, capture, selectedFolder, reportTrustSaveFailure],
   );
 
   // 全体グラフを表示する。サイドバーと、投入口の復元レポート（「グラフを見る」）の
@@ -22168,6 +22189,9 @@ export function NoteApp() {
           // （復元できない「所属」を戻す仕組みを作るより軽い。§2.1）
           onRename={(from, to) => void renameFolderEverywhere(from, to)}
           onDelete={(path) => void deleteFolderEverywhere(path)}
+          // 「AI の扱い」。チェックはそのフォルダ自身の印だけ（親から効いている印は木の薄い印で見せる）
+          trust={trustFile.folders[trustKey(folderMenu.path)] ?? null}
+          onSetTrust={(path, next) => void setFolderTrust(path, next).catch(reportTrustSaveFailure)}
         />
       )}
       {listMaterialPeekEntry && (

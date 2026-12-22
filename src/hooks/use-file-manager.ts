@@ -13,6 +13,7 @@ import { migrateToLatest } from "../lib/document-migration";
 import { BASE_DOCUMENT_VERSION, migrateAndStampDocumentVersion, stampDocumentVersion } from "../lib/document-version";
 import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
+import { clearTrustFileCache } from "../features/source-trust/trust-store";
 import { getActiveProvider } from "../lib/storage/registry";
 import { drainExternalChanges, sameDocumentContent } from "../lib/external-changes";
 import { notifyViewerNoteSaved } from "../lib/viewer-window";
@@ -1017,6 +1018,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       processIndexGenerationRef.current += 1;
       processProjectingRef.current = false;
       clearAppDataFileCache();
+      // 「AI の扱い」の印も、前の保存先のものを持ち越さない
+      clearTrustFileCache();
       setFiles([]);
       setFilesLoading(true); // 次回認証時にインデックスが空で確定しないようにする
       setNoteIndex(null);
