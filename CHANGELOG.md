@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.226.2](https://github.com/kumagallium/Graphium/compare/v0.226.1...v0.226.2) - 2026-12-22
+
+- [docs] Manual: mark automatic updates and the intake check as added, with roadmap rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2500
+- [fix] Read text from images however they reach materials by @kumagallium in https://github.com/kumagallium/Graphium/pull/2503
+
 ## [v0.226.1](https://github.com/kumagallium/Graphium/compare/v0.226.0...v0.226.1) - 2026-12-22
 
 - [test] Keep a screenshot, trace and browser/API log when the save-path e2e smoke fails by @kumagallium in https://github.com/kumagallium/Graphium/pull/2496
