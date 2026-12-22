@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.227.1](https://github.com/kumagallium/Graphium/compare/v0.227.0...v0.227.1) - 2026-12-22
+
+- [fix] Show the mobile formatting bar's overflow with faded edges instead of a scrollbar line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2539
+- [fix] Start the iPad/iPhone app at the normal home on narrow screens, and keep the capture dock above the bottom bar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2520
+- [fix] Say iPhone instead of iPad when the app runs on an iPhone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2526
+- [fix] Keep the writing tools folded while the keyboard is up on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2535
+- [docs] Manual: mark asking the chat for Python as added, with a roadmap row (v0.227.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2537
+
 ## [v0.227.0](https://github.com/kumagallium/Graphium/compare/v0.226.10...v0.227.0) - 2026-12-22
 
 - [feat] Let the chat suggest a Python block that builds tables from tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2531
