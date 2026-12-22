@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import { CaptureDock, buildCaptureTools, memoNoteTool, onNewMemoRequest, requestNewMemo } from "./CaptureDock";
-import { NoteToolsDock, NoteToolsDockView, liftAboveAvoided } from "./NoteToolsDock";
+import { NoteToolsDock, NoteToolsDockView, avoidCorner } from "./NoteToolsDock";
 
 const t = (key: string) => key;
 
@@ -112,18 +112,28 @@ describe("ノートの書く道具に足すメモ", () => {
 });
 
 describe("右下にある既存の部品をよける", () => {
+  // 幅 1024・高さ 768 の画面。丸の右下の角は右端・下端から 12px
   const corner = { left: 1012, top: 756 };
+  const vw = 1024;
 
-  it("丸がチャットの入力欄に重なるなら、入力欄の上へ上がる", () => {
-    expect(liftAboveAvoided(corner, [{ left: 665, top: 587, right: 984, bottom: 768 }])).toEqual({ left: 1012, top: 575 });
+  it("右パネルの入力欄に重なるなら、パネルの左（本文側の右下）へよける", () => {
+    // 右パネルの入力欄（右にアイコンの列 40px）
+    expect(avoidCorner(corner, [{ left: 665, top: 587, right: 984, bottom: 768 }], vw)).toEqual({ left: 653, top: 756 });
+  });
+
+  it("左に場所が無い・真ん中に置いた入力欄なら、入力欄の上へ上がる", () => {
+    // 全画面のパネル（スマホ）
+    expect(avoidCorner(corner, [{ left: 0, top: 587, right: 1024, bottom: 768 }], vw)).toEqual({ left: 1012, top: 575 });
+    // 真ん中に置いた入力欄（ノートなしのチャット）。右端が画面の右端から離れているので上へ
+    expect(avoidCorner(corner, [{ left: 420, top: 660, right: 1020, bottom: 740 }], 1300)).toEqual({ left: 1012, top: 648 });
   });
 
   it("横に離れている・上に離れている部品はよけない", () => {
-    expect(liftAboveAvoided(corner, [{ left: 200, top: 587, right: 900, bottom: 768 }])).toEqual(corner);
-    expect(liftAboveAvoided(corner, [{ left: 665, top: 100, right: 984, bottom: 300 }])).toEqual(corner);
+    expect(avoidCorner(corner, [{ left: 200, top: 587, right: 900, bottom: 768 }], vw)).toEqual(corner);
+    expect(avoidCorner(corner, [{ left: 665, top: 100, right: 984, bottom: 300 }], vw)).toEqual(corner);
   });
 
   it("見えていない部品（大きさ 0）はよけない", () => {
-    expect(liftAboveAvoided(corner, [{ left: 0, top: 0, right: 0, bottom: 0 }])).toEqual(corner);
+    expect(avoidCorner(corner, [{ left: 0, top: 0, right: 0, bottom: 0 }], vw)).toEqual(corner);
   });
 });
