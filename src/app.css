@@ -1966,5 +1966,14 @@ body[data-note-tools-menu] .bn-suggestion-menu {
    道具が押せなくなる（ナレッジ化のトーストは進行中ずっと出ている） */
 body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, .bottom-40),
 body[data-note-tools-dock] .fixed.right-6.bottom-6 {
-  margin-bottom: 64px;
+  /* チャットの入力欄の上へ上げる量（下の .gph-toast）にも足す。こちらの指定が強いので、足さないと消える */
+  margin-bottom: calc(64px + var(--gph-toast-shift-bottom, 0px));
+}
+
+/* 右下のトースト: チャットの入力欄など、よける部品があるときは左か上へずれる。
+   fixed の要素は margin のぶん right / bottom から離れるので、各トーストの bottom-* を変えずにずらせる。
+   値は features/note-tools/toast-avoid.ts が入れる */
+.gph-toast {
+  margin-right: var(--gph-toast-shift-right, 0px);
+  margin-bottom: var(--gph-toast-shift-bottom, 0px);
 }

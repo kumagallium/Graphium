@@ -15,6 +15,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, us
 import { createPortal } from "react-dom";
 import { Plus, X } from "lucide-react";
 import { useT } from "../../i18n";
+import { avoidToLeft } from "./avoid-geometry";
 
 export type NoteTool = {
   id: string;
@@ -52,7 +53,7 @@ export function useNoteDockShown(): boolean {
 }
 
 // ── 右下にある既存の部品（チャットの入力欄・送信ボタン）をよける ──
-// よけてほしい部品が useDockAvoid の ref を付けると、重なる間だけ、まとまりがその上へ動く
+// よけてほしい部品が useDockAvoid の ref を付けると、重なる間だけ、まとまりがその左か上へ動く（avoid-geometry.ts）
 const avoidElements = new Set<HTMLElement>();
 const avoidListeners = new Set<() => void>();
 function notifyAvoid(): void {
@@ -69,24 +70,40 @@ export function useDockAvoid(): (element: HTMLElement | null) => void {
   }, []);
 }
 
+/** よける部品の今の一覧（右下のトーストも同じ部品をよける。toast-avoid.ts） */
+export function getAvoidedElements(): HTMLElement[] {
+  return [...avoidElements];
+}
+/** よける部品が増えた・減ったときに呼ぶ関数を登録する。戻り値で外す */
+export function subscribeAvoided(listener: () => void): () => void {
+  avoidListeners.add(listener);
+  return () => avoidListeners.delete(listener);
+}
+
 type Box = { left: number; top: number; right: number; bottom: number };
 /**
- * 右下の角（corner）に置いた丸が、よける部品に重なるなら、その部品の上へ上げた角を返す。
+ * 右下の角（corner）に置いた丸が、よける部品に重なるなら、よけた角を返す。
+ * 右に寄せたパネルの入力欄なら、パネルの左（本文側の右下）へ。それ以外は部品の上へ（avoid-geometry.ts）。
+ * 上へ上げると、チャットのいちばん新しい返答の上に丸が乗るので、横へよけられるときは横を選ぶ。
  * 見るのは丸 1 つぶんの範囲（開いた姿は左へ伸びるが、押す相手は右端の送信ボタンなので足りる）
  */
-export function liftAboveAvoided(
+export function avoidCorner(
   corner: { left: number; top: number },
   boxes: Box[],
+  viewportWidth: number,
   margin = MARGIN,
 ): { left: number; top: number } {
+  let left = corner.left;
   let top = corner.top;
   for (const box of boxes) {
     if (box.right <= box.left || box.bottom <= box.top) continue;
-    const overlapsX = box.left < corner.left && box.right > corner.left - DOCK_HEIGHT;
+    const overlapsX = box.left < left && box.right > left - DOCK_HEIGHT;
     const overlapsY = box.top < top && box.bottom > top - DOCK_HEIGHT;
-    if (overlapsX && overlapsY) top = Math.round(box.top - margin);
+    if (!overlapsX || !overlapsY) continue;
+    if (avoidToLeft(box, viewportWidth)) left = Math.round(box.left - margin);
+    else top = Math.round(box.top - margin);
   }
-  return { left: corner.left, top };
+  return { left, top };
 }
 
 /** これより縮んだらキーボードが出たとみなす（px。base/touch-viewport-follow と同じ） */
@@ -288,19 +305,21 @@ export function NoteToolsDock({ tools, force = false, scope = "note", openLabel,
     const update = () => {
       full = Math.max(full, viewport.height);
       setKeyboardUp(hasScreenKeyboard && isKeyboardUp(full, viewport.height));
-      // チャットの入力欄など、よける部品に重なるなら、その上へ上げる
+      // チャットの入力欄など、よける部品に重なるなら、パネルの左か部品の上へよける
       const base = dockCorner(viewport);
-      const lifted = liftAboveAvoided(
+      const lifted = avoidCorner(
         base,
         [...avoidElements].map((element) => element.getBoundingClientRect()),
+        window.innerWidth,
       );
       setCorner((prev) => (prev && prev.left === lifted.left && prev.top === lifted.top ? prev : lifted));
       // まとまりのすぐ上に出す一覧の置き場（app.css が読む）
-      // まとまりが上へよけているときは、一覧も同じだけ上げる
+      // まとまりがよけているときは、一覧も同じだけ動かす
       const spot = menuSpot(viewport);
       const rise = base.top - lifted.top;
+      const slide = base.left - lifted.left;
       const style = document.body.style;
-      style.setProperty("--note-tools-menu-left", `${spot.left}px`);
+      style.setProperty("--note-tools-menu-left", `${spot.left - slide}px`);
       style.setProperty("--note-tools-menu-top", `${spot.top - rise}px`);
       style.setProperty("--note-tools-menu-max-height", `${Math.max(120, spot.maxHeight - rise)}px`);
     };

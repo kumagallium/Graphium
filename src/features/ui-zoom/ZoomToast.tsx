@@ -13,7 +13,7 @@ export function ZoomToast({ level, visible }: { level: number; visible: boolean 
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover shadow-lg pl-3 pr-3.5 py-1.5 text-xs transition-all duration-300"
+      className="gph-toast fixed bottom-4 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover shadow-lg pl-3 pr-3.5 py-1.5 text-xs transition-all duration-300"
       role="status"
     >
       <ZoomIn size={13} className="text-muted-foreground shrink-0" />

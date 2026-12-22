@@ -1769,7 +1769,7 @@ export function AssetGalleryView({
   // 削除に失敗したときの通知。ほかの通知（bottom-16 / 28 / 40）と重ならない段に出す
   const deleteFailureNotice = deleteFailure ? (
     <div
-      className="fixed bottom-52 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
+      className="gph-toast fixed bottom-52 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
       role="alert"
       data-testid="delete-failure"
     >
@@ -1854,7 +1854,7 @@ export function AssetGalleryView({
       {/* 一括「DOI から補完」の結果（OCR のトーストと重ならないよう一段上に出す） */}
       {bulkSourceResult && (
         <div
-          className="fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
+          className="gph-toast fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
           role="status"
         >
           <BookMarked size={13} className="text-muted-foreground shrink-0" />
@@ -1869,7 +1869,7 @@ export function AssetGalleryView({
       {/* 一括 DOI 補完の結果（bottom-16）と同時に出ても重ならないよう、さらに一段上に出す */}
       {openInAppFailure && (
         <div
-          className="fixed bottom-28 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
+          className="gph-toast fixed bottom-28 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
           role="status"
         >
           {t(openInAppFailure)}
@@ -1877,7 +1877,7 @@ export function AssetGalleryView({
       )}
       {linkNotice && (
         <div
-          className="fixed bottom-40 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
+          className="gph-toast fixed bottom-40 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
           role="status"
           data-testid="link-notice"
         >

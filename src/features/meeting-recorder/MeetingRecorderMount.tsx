@@ -235,7 +235,7 @@ export function MeetingRecorderMount({
       )}
       {rec.phase === "idle" && runningJobs.length > 0 && (
         <div
-          className="fixed bottom-4 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover py-1.5 pl-3 pr-3.5 text-xs shadow-lg"
+          className="gph-toast fixed bottom-4 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover py-1.5 pl-3 pr-3.5 text-xs shadow-lg"
           role="status"
         >
           <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-muted-foreground" />
@@ -244,7 +244,7 @@ export function MeetingRecorderMount({
       )}
       {transcribeToast && (
         <div
-          className="fixed bottom-28 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover py-1.5 pl-3 pr-3.5 text-xs shadow-lg"
+          className="gph-toast fixed bottom-28 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover py-1.5 pl-3 pr-3.5 text-xs shadow-lg"
           role="status"
         >
           <Check size={13} className="shrink-0 text-muted-foreground" />
@@ -253,7 +253,7 @@ export function MeetingRecorderMount({
       )}
       {storageToast && (
         <div
-          className="fixed bottom-40 right-4 z-[9999] flex max-w-sm items-start gap-1.5 rounded-xl border border-border bg-popover px-3 py-2 text-xs shadow-lg"
+          className="gph-toast fixed bottom-40 right-4 z-[9999] flex max-w-sm items-start gap-1.5 rounded-xl border border-border bg-popover px-3 py-2 text-xs shadow-lg"
           role="alert"
         >
           <TriangleAlert size={13} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -262,7 +262,7 @@ export function MeetingRecorderMount({
       )}
       {toast && (
         <div
-          className="fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover py-1.5 pl-3 pr-3.5 text-xs shadow-lg"
+          className="gph-toast fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-border bg-popover py-1.5 pl-3 pr-3.5 text-xs shadow-lg"
           role="status"
         >
           <Check size={13} className="shrink-0 text-muted-foreground" />

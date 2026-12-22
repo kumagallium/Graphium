@@ -57,7 +57,7 @@ export function InboxTranscribeToast({
 
   return (
     <div
-      className={`fixed ${stacked ? "bottom-36" : "bottom-4"} right-4 z-[9999] w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover shadow-lg px-3 py-2 text-xs space-y-1.5`}
+      className={`gph-toast fixed ${stacked ? "bottom-36" : "bottom-4"} right-4 z-[9999] w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover shadow-lg px-3 py-2 text-xs space-y-1.5`}
       role="status"
     >
       {download && (

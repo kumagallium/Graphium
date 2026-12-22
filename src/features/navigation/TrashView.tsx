@@ -308,7 +308,7 @@ export function TrashView({
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
       {deleteFailed && (
         <div
-          className="fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
+          className="gph-toast fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
           role="alert"
           data-testid="trash-delete-failure"
         >

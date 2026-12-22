@@ -51,7 +51,7 @@ export function MaterialOfferNoticeView({
   const rest = offers.length - shown.length;
   if (shown.length === 0 && !result) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-[9999] w-[360px] max-w-[calc(100vw-2rem)] flex flex-col gap-2">
+    <div className="gph-toast fixed bottom-4 right-4 z-[9999] w-[360px] max-w-[calc(100vw-2rem)] flex flex-col gap-2">
       {shown.map((offer) => {
         const running = busy === offer.id || busy === "all";
         return (
