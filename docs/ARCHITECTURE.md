@@ -3628,6 +3628,24 @@ Notes:
     again on apply; what apply does enforce is that a block writes only
     values computed by the formulas shown, into existing columns of plain
     tables in the same note.
+- **Python from the chat (`propose_python`).** For work the calc block
+  cannot express — building a new table from the note's tables (grouping,
+  filtering, a summary or report table), checking many rows, or a template
+  that turns input tables into output tables — the chat proposes a Python
+  block (`edit-proposal/python-proposal.ts`). Nothing runs when it is
+  proposed or applied: the proposal carries only the code, and the block
+  runs only when the user presses Run, with the usual confirmation before
+  it writes to a table. The tool checks the code (not empty, at most
+  20,000 characters and 400 lines, no control characters other than tab
+  and newline), places the block right after the first note table the code
+  names with `tables["…"]` (or after a block with text given as `after`),
+  and tells the model which names are not tables yet (assigning one creates
+  a table on run; reading one fails). A new block is an `op: "block"` of
+  kind `python`; on apply only `code` is kept, so a saved proposal cannot
+  bring in a past run's `output` (which would let a write look already
+  confirmed), and its claimed source tables are checked against the current
+  note like a calc block's. The card shows the code as text, the table
+  names it uses, and a note that adding it does not run it.
 - **Excel formulas into a note (`src/features/excel-calc/`).** The
   material menu's "Turn the calculations into a note" reads the `.xlsx`
   again with formulas (`workbook.ts`: cached values and formulas per cell,

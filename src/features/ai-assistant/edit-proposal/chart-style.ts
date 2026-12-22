@@ -169,7 +169,7 @@ export function describeTablesForAi(blocks: any[], captions: Record<string, stri
     out.set(
       id,
       `table ${info.name ? q(info.name) : "(unnamed)"}, columns: [${columnList(info.columns)}] — to draw a chart from it, use propose_new_chart; ` +
-        "to calculate from it, use propose_calc",
+        "to calculate from it, use propose_calc; to build new tables from it with Python, use propose_python",
     );
   }
   return out;

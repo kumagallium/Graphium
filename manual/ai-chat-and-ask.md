@@ -419,6 +419,7 @@ What can be edited:
 | Blocks with links, @ mentions, math, and the like; tables and images | Can't be rewritten or deleted; you can add after them |
 | Charts | Their look and the columns each series plots can be changed (see "Asking for a chart look" below); they can't be rewritten or deleted as text |
 | Calculations | Their formulas can be rewritten (see "Asking for a calculation" below); they can't be rewritten or deleted as text |
+| Python | A new block can be added (see "Asking for Python" below). To rewrite the code of a block already in the note, use the block's **Ask AI** |
 
 ### Asking for a chart look <Badge type="tip" text="Added in v0.185.0 (2026-12-03)" /> {#asking-for-a-chart-look}
 
@@ -475,6 +476,18 @@ If a note has tables, you can ask the chat to work numbers out from them ("conve
 What the AI receives is the tables' names and column names. In the chat beside a note, the note's text (tables included) is sent as before.
 
 If you run the same calculation again and again, keep the tables and the Calculation block as a [template](/notes-and-editor#reusing-a-calculation-table).
+
+
+### Asking for Python {#asking-for-python}
+
+For work a Calculation block's formulas can't do (making a new table from tables, checking many rows at once, building a report table from input tables), ask the chat ("make a table of the plan summed by category"). The AI suggests a [Python](/notes-and-editor#python) block that reads and writes the note's tables by name.
+
+- An **Add Python** card appears under the answer. It shows where the block goes, the tables named in the code, the number of lines, and the code as written
+- Press **Apply** and the Python block is added to the note. **Adding it does not run it.** Read the code, then press **Run**. The first time it writes to a table or column, you are asked first ([how it stays safe](/notes-and-editor#python-safety))
+- New tables are made when the code [writes a whole table](/notes-and-editor#python-tables). The card's table list also shows names that are not tables yet. It only lists tables whose names are written out in the code, so check the code for which tables it reads and writes
+- For formulas over a table's columns or unit conversions, the AI suggests a [Calculation](#asking-for-a-calculation) instead
+
+You can also have a template made from an empty note. Ask "add an input table for the budget and Python that sums it by category", and the card lists the input table and instructions to add, followed by the Python block.
 
 ## The Composer (⌘K / Ctrl+K) {#the-composer-k}
 
