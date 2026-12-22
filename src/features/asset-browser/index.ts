@@ -98,3 +98,5 @@ export type { NoteMemosSectionProps } from "./NoteMemosSection";
 export type { EditMemoHandler } from "./MemoEditor";
 export { MemoBlockLayer } from "./MemoBlockLayer";
 export type { MemoBlockLayerProps } from "./MemoBlockLayer";
+export { VersionNoticeLayer } from "./VersionNoticeLayer";
+export type { VersionNoticeLayerProps } from "./VersionNoticeLayer";

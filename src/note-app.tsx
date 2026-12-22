@@ -727,6 +727,7 @@ import {
   MediaPickerModal,
   NoteMemosSection,
   MemoBlockLayer,
+  VersionNoticeLayer,
   setMediaPickerCallback,
   DEFAULT_MEDIA_SLASH_KEYS,
   UrlPasteMenu,
@@ -8679,6 +8680,16 @@ function NoteEditorInner({
         <ImageAnnotationBlockLayer
           editor={mainEditor}
           wrapperEl={editorPaneEl}
+          editable={!readOnlyPage}
+          hidden={!isDesktop && rightTab !== null}
+        />
+      )}
+      {/* 古いバージョンを指す素材ブロックの「新しいバージョン」の印（左上）。テンプレート編集中は置かない */}
+      {!templateEditing && (
+        <VersionNoticeLayer
+          editor={mainEditor}
+          wrapperEl={editorPaneEl}
+          mediaIndex={mediaIndex}
           editable={!readOnlyPage}
           hidden={!isDesktop && rightTab !== null}
         />
