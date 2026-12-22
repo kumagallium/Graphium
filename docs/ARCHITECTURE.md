@@ -2543,7 +2543,7 @@ string-match link from a Topic body to another Topic's title (see
 | **Topic typer** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/wiki-service.ts` (`assignTopicTypes`) | `POST /api/wiki/type-topics`. Powers "Assign topic types" (Upkeep view → Fill in what is missing): untyped Topics are sent 50 at a time as title + one-line definition only (no bodies) and come back as id → type; the client writes `topicType` and saves without touching the body. Human-started, with the call count shown first. The type is editable on the page banner and drives the Type column / filter of the Knowledge list and the "Topics: …" toggles in the global graph's display menu |
 | **Atomizer** | `src/server/services/wiki-atomizer.ts` | Strips context, produces *Insight* pages with citations back to source notes. Input is Claims only — Topics never feed the hourglass. Discovery candidates that embedding-match an existing Insight (> 0.9 similarity) are only a *shortlist* — embedding is blind to negation/direction, so a second LLM judge (`judgeAtomDuplicates` / `resolveAtomDuplicates`, `POST /api/wiki/judge-atom-duplicates`) decides same / contradiction / different per pair before anything is reinforced. A second, name-first path needs no new candidate: existing Insights are sent with refs (`[a1]`…), and a bundle Claim that is one more instance of an existing Insight's rule is returned as `reinforcements: [{ atomRef, sourceConceptIds }]` instead of a new Insight (`parseAtomizerReinforcements`); a separate skeptical judge (`buildReinforceJudgeSystemPrompt`, `POST /api/wiki/judge-atom-reinforcements`) confirms each before the Claims are added. Contradictions keep both Insights and write each other's id into `wikiMeta.conflictsWith`, which the Linter surfaces as a `contradiction` issue |
 | **Linter** | `src/server/services/wiki-linter.ts` | Detects orphan Insights, broken citations, redundant Claims, Topics (including Topics whose titles are the same under the topic-title key above, the same rule the router's reroute uses; the page with more sources is kept), and Insights (the same relation about the same Shape; merged only by an explicit click via `mergeAtomsExplicit`, never automatically), Topics with zero member Claims, and (LLM pass only) stale/superseded pages. No day-count or overlap-percentage threshold — stale requires naming a specific superseding page, redundant requires the same specific claim. The LLM pass also asks for `questions` — open research questions the corpus doesn't yet answer, separate from `issues` and never counted in `summary` — each with `why`, `affectedWikiIds` (filtered against real ids to guard against hallucination), and `needs: "internal" \| "external"`. `buildLinterWindowMessages` cuts the LLM's input by structure, not by a numeric cutoff: it drops `kind: "summary"` pages entirely (a discontinued kind kept only for display) and sends Claims as title-only (a Claim's title already is the proposition, so its `bodyPreview` would be a duplicate) while Topics/Answers/Insights keep their preview. On failure (`POST /api/wiki/lint`'s try/catch), the route falls back to the Quick-only report and adds `lintError` (raw upstream error text) so the UI can say AI analysis failed instead of silently showing "no issues" |. On a Full check only, `lintWikis` (`wiki-service.ts`) formats the last 7 days of `wikiLog` via `formatRecentForLLM` and sends it as `recentLog`; the `/lint` route passes it through to `buildLinterWindowMessages(wikis, recentLog, …)`, which appends it as a trailing "## Recent activity" section (cut by time, not by count) used only to prioritize which `questions` to surface. Pages are referred to by a short ordinal (`#1`…`#N`, assigned by `numberWikis` in send order) instead of their UUID, and timestamps are sent as dates only — on a real-sized vault (892 pages) that cut the input from ~124k to ~46k tokens, which is what keeps `questions` from being dropped near the context limit. `parseLinterOutput` resolves whatever the model wrote back (`#N`, a bare number, a real id, or a page title) to the real id via the `numberToId` / title maps the route builds, and drops anything it cannot resolve (a `redundant` issue whose `keepId`/`absorbId` cannot be resolved is dropped whole). The system prompt states the output language (`ja`/`en`) explicitly for every user-facing field; page titles are quoted verbatim. Because a grown vault no longer fits one call (~5,000 pages reached ~360k input tokens, which failed on every 128K-context model), `buildLinterWindowMessages` splits the pages into windows of `LINT_INPUT_BUDGET_TOKENS` (72,000 by `estimateTokens`, the same budget as ingest, system prompt included) and the route calls the model once per window, in order. Every page is sent exactly once; a Topic and its member Claims go into the same window (a large Topic is split with the Topic first), other pages follow grouped by kind, and the `#N` ordinals stay global so one `numberToId` resolves every window's answer. Each window's header says which part of how many it is and that pages outside it exist. The recent-activity log goes into every window when it is at most a quarter of the budget, otherwise into the first only. Issues are merged across windows (`mergeWindowIssues`: same type with overlapping pages → first one kept) and questions de-duplicated by text. A failed window does not discard the others: the report carries `lintParts: { total, failed }`, and `lintErrorKind: "context"` when the failure was the model's context limit (`isContextOverflowError`), so the UI can explain it and suggest a larger chat model. With one window the message is byte-for-byte the old single call. All windows run inside the one request, so a caller that wants to show progress sends a `progressId` and polls `GET /api/wiki/lint/progress/:id` (`src/server/services/lint-progress.ts`: in memory, `{ done, total }` windows, forgotten after 10 minutes) while the request runs; `lintWikis` does this every 2 s when given an `onProgress` callback, and Tidy up for me shows it as "Checking your Knowledge (n / m)" with the time elapsed (2026-11-05 — on a 2,316-page vault the check is 4 windows of 35–67 s, which used to be a bare spinner). After the windows are merged, if any `gap` issue ("several pages mention this but no page exists") remains and the vault has Topics, the Full check makes one more call that shows the model only the titles of every Topic page and asks whether an existing Topic already has each gap's subject as its main subject; gaps judged covered are removed from the result and recorded in `coveredGaps` (title, covering Topic id and title). A Topic that covers only one aspect of the gap, or a gap narrower than the Topic, is not covered. Answers that cannot be resolved (unknown Topic number, out-of-range gap number) are discarded, so the gap stays. The call is skipped when there are no gaps or no Topics, or when the title list would exceed the input budget (about 72,000 tokens); if it fails, the gaps are kept and no `lintError` is set |
-| **Topic reviser** | `src/server/services/wiki-topic-writer.ts` | Rewrites a Topic page's body from its **current body** (empty for a brand-new Topic) plus **one new source's text** — an incremental (Karpathy-style) revision, not a from-scratch synthesis of member Claims. For a source that spans multiple windows, this is one revision call per window that touches the Topic, each folding into the body the previous window left — not one call for the whole source. Cites the source by id (`[[source:<id>]]`, resolved to the source's current title before rendering), and the caller always appends a References section listing every source touched so far (the same list as `derivedFromNotes`). Sources the current body still cites come first; a source no sentence cites any more stays listed — it was read, and the provenance record keeps it — but moves to the end with a "read, but not cited in the current text" note. A new source must not remove what a different source says: after each revision `reviseTopicFromSource` (`src/features/wiki/wiki-service.ts`) compares the citations before and after, and when every sentence citing a source it did not re-read is gone, it asks for the revision once more with those sentences passed as `keepSentences` (kept with their citations; a differing statement goes in as a separate sentence and under Disagreements & open questions). If the retry still drops them it keeps whichever attempt dropped fewer sources. The legacy **Topic writer / Topic Namer** (`POST /api/wiki/compose-topic`, `/name-topics`), which built Topic bodies from member Claims, were removed 2026-09-17 together with the Claim→Topic assignment path (`matchTopicsByTitle`, `resolveTopicsForClaim`, `linkClaimAndTopic`, `buildTopicDocument`, `rebuildTopicDocument`) — Topics are now only ever created or revised by the Topic router/reviser above, reading source text directly |
+| **Topic reviser** | `src/server/services/wiki-topic-writer.ts` | Rewrites a Topic page's body from its **current body** (empty for a brand-new Topic) plus **one new source's text** — an incremental (Karpathy-style) revision, not a from-scratch synthesis of member Claims. For a source that spans multiple windows, this is one revision call per bundle of up to N windows that touch the Topic (N from the revision model's context size, at most 8), each folding into the body the previous bundle left — not one call per window and not one call for the whole source. Cites the source by id (`[[source:<id>]]`, resolved to the source's current title before rendering), and the caller always appends a References section listing every source touched so far (the same list as `derivedFromNotes`). Sources the current body still cites come first; a source no sentence cites any more stays listed — it was read, and the provenance record keeps it — but moves to the end with a "read, but not cited in the current text" note. A new source must not remove what a different source says: after each revision `reviseTopicFromSource` (`src/features/wiki/wiki-service.ts`) compares the citations before and after, and when every sentence citing a source it did not re-read is gone, it asks for the revision once more with those sentences passed as `keepSentences` (kept with their citations; a differing statement goes in as a separate sentence and under Disagreements & open questions). If the retry still drops them it keeps whichever attempt dropped fewer sources. The legacy **Topic writer / Topic Namer** (`POST /api/wiki/compose-topic`, `/name-topics`), which built Topic bodies from member Claims, were removed 2026-09-17 together with the Claim→Topic assignment path (`matchTopicsByTitle`, `resolveTopicsForClaim`, `linkClaimAndTopic`, `buildTopicDocument`, `rebuildTopicDocument`) — Topics are now only ever created or revised by the Topic router/reviser above, reading source text directly |
 | **Topic Consolidator** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/topic-stage.ts` (`consolidateExistingTopics`) | `POST /api/wiki/consolidate-topics`. Given only the titles of every existing Topic page (no bodies), the model proposes a suggested-title → canonical-title mapping; `planExistingTopicMerges` groups Topics by canonical title and picks a merge target, then `applyTopicMerges` executes the merge (see Topic Merger below). Runs once at the start of Upkeep → "Tidy up for me" (it used to back a standalone "Organize topics" action in Settings, now retired) (one call with the title list; each pair it judges the same becomes a Redundant merge recommendation via `topicConsolidationIssues` in `src/features/wiki/auto-tidy.ts`, and is merged by the same `planAutoTidy` step as the Linter's recommendations). The Linter's redundant-Topic one-click Merge button is a separate path. Its granularity guidance is a separate constant, `TOPIC_CONSOLIDATION_GRANULARITY_RULES`, which stays at the conventional material × property level. It is deliberately not the same rule as the router's: in the measurement, the router's rule made the consolidator point 41 of 401 titles at 11 merge targets that do not exist as pages, and the merge keeps the first page of such a group without retitling it (see the manual's evaluations/topic-granularity). |
 | **Topic Merger** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/wiki-service.ts` (`mergeTopicBodies`) | `POST /api/wiki/merge-topics`. Merges two or more **new-format** Topic bodies into one in a single call, keeping every existing `[[source:<id>]]` citation verbatim and not inventing content beyond what the input bodies already say. Used by `applyTopicMerges` only when the merge target and every absorbed Topic are new-format; if any side is still old-format (Claim-derived), `applyTopicMerges` instead collects the full set of source ids (via member Claims for old-format sides) and rebuilds through `rebuildTopicFromSources`, migrating the result to new-format |
 | **Group by thing** (mechanical, no AI to find groups) | `src/features/wiki/thing-groups.ts` (`planThingGroups`, `composeThingBody`) / `src/features/wiki/ThingGroupsSection.tsx` / `src/note-app.tsx` (`mergeThingGroups`) | A pure function over the titles of new-format Topics (no Claim members, at least one source; archived excluded). A title in the Japanese form `X の Y` (NFKC; X is everything before the first `の`, at least 3 code points) joins the group keyed by `topicTitleParts(X).base` from `src/lib/topic-title-key.ts` (spacing, case, hyphens and a trailing parenthetical ignored). A group needs two or more `X の Y` pages, or one plus a page that is itself not in the `X の Y` form and has the same key. The kept page is that X page (most sources, ties by input order), or, when none exists, the `X の Y` page with the most sources, which is retitled to the most common spelling of X (`retitle: true`). English titles (`X of Y`) are out of scope. Groups are sorted by absorbed count, then by title. Nothing runs on its own: the Upkeep tab lists them in a folded section (not counted in the sidebar Upkeep badge or in Tidy up for me), and pressing **Group** confirms, then runs one maintenance run (`group_by_thing`) in which each group is one operation through the same `mergeTopicsFromSelection` → `applyTopicMerges` path, but **no AI is called**: the bodies are concatenated mechanically (`composeThingBody`, injected as `composeBodyByTargetId`; no chunking). The kept page's body comes first as it is (or, when retitled, as a `## Y` section), then each absorbed page becomes a `## Y` section (Y cut from the original `X の Y` title, ordered by title, a repeated Y gets `（2）`), with the headings inside each body lowered one level (code fences untouched) and `[[source:…]]` marks unchanged. The retitle goes through `retitleByTargetId`, which also clears `topicType`. A failing group does not stop the rest, and each merge is undoable from the Upkeep history |
@@ -2690,19 +2690,16 @@ sequenceDiagram
         W->>S: POST /api/wiki/route-topics (window text [+ survey] + existing Topic index)
         S->>TR: run
         TR-->>S: { update: [topicId...], create: [name...] }
-        S-->>W: routing result
-        loop each Topic to update/create for this window, up to 4 revisions in flight at once
-            W->>S: POST /api/wiki/revise-topic (current body + window text [+ survey])
+        S-->>W: routing result (a long source: only routed here — nothing is written yet; a name to create becomes a pending entry later windows can update)
+    end
+    loop each Topic the windows touched, up to 4 Topics in flight at once (a Topic's own bundles run in order)
+        loop each bundle of up to N windows this Topic touched (N from the revision model's context size, at most 8)
+            W->>S: POST /api/wiki/revise-topic (current body + the bundle's text [+ survey])
             S->>TR: run
             TR-->>S: next body (markdown, [[source:<id>]] citations)
-            alt Topic is new (route said create)
-                W->>FS: write the new Topic page immediately (so later windows can update it)
-            else Topic already exists
-                S-->>W: revised body (kept in memory, not saved yet)
-            end
         end
+        W->>FS: write this Topic as soon as its last bundle is done (create for a new Topic, save for an existing one)
     end
-    W->>FS: write each Topic whose in-memory body still differs from what was last saved for it, once, after all windows (migrates a Claim-derived Topic to source format on first touch)
     W-->>E: status (toast: created/updated + unchecked-statement count)
 ```
 
@@ -2866,38 +2863,66 @@ Notes:
   `wiki-topic-writer.ts`); each subsequent window is then routed and
   revised with that survey prefixed to it
   (`buildWindowTextWithSurvey`) so the model keeps the document's overall
-  context without re-reading everything already seen. The router can
-  send different windows to different Topics, and the reviser folds each
-  window into whichever body (in-memory, not yet saved) the source has
-  produced so far for that Topic — so a Topic touched by two windows out
-  of five gets two revision calls, not five, and the per-source call
-  count does not multiply by the number of existing Topics. The revision
-  calls one window fans out to (one per Topic the router named) are
-  independent — each reads and rewrites a different Topic's in-memory body —
-  so they run up to `TOPIC_REVISE_CONCURRENCY` (4) at a time
-  (`mapWithConcurrency`, `src/lib/map-with-concurrency.ts`, shared with the
-  PDF translator); the same fan-out applies to a single-window source's
-  update/create lists. Windows themselves stay strictly sequential, because
-  each folds into the body the previous window left. The cap is a constant,
-  not a setting: a provider that serializes requests (a local model) sees
-  neither a speed-up nor any harm. `previouslyCited`
-  (the re-check flag described above) is only asserted on the first window,
-  since it means "this Topic cited the source before this run" and would
-  otherwise be true for every window of the same run. For a *new-format*
-  Topic that already existed before this run, saving happens once, after
-  every window of the source has been processed — the same "revise in
-  memory, save once at the end" shape `rebuildTopicFromSources` already
-  used. The exception is a *legacy-format* Topic selected as an update
-  target mid-window: it is migrated in place by calling
-  `rebuildTopicFromSources` synchronously, which saves it immediately
-  (its own single-save shape, see above) — the remaining windows of the
-  source never touch that Topic again. A Topic that
-  this run *creates* is written to disk immediately (so a later window can
-  route to it and see its body); if a later window then revises that same
-  Topic again, the revision is saved a second time at the end alongside
-  any other Topic this run touched more than once. An `AbortSignal` passed down from the ingest pipeline is
-  checked between windows, so a stopped ingest keeps whatever windows
-  already finished and saves that partial body rather than discarding it.
+  context without re-reading everything already seen. A single-window
+  source is routed once and each named Topic revised once, as before. A
+  longer source is handled in two stages (changed 2026-12-22; before this,
+  every window was routed and then revised on its own, so a Topic touched
+  by ten windows had its whole body rewritten ten times — 210 rewrites for a
+  31-window source were measured):
+  - **Stage 1 — route every window, write nothing.** The windows are routed
+    in order. A name the router wants to create is not created yet: it goes
+    into the existing-Topic list as a pending entry (`pending:<n>`, with its
+    title and type) so a later window can return it under `update`, which is
+    what lets two windows land on the same new Topic. The result is a plan:
+    Topic id (existing or pending) → the set of windows that touch it
+    (`previouslyCited` Topics are added to window 0). Pending entries are
+    swapped for the real id once the Topic is created and are always removed
+    when the source is done (`finally`) — they never carry over to the next
+    source of the batch. A stop during this stage ends it with nothing
+    written.
+  - **Stage 2 — write per Topic.** Topics run up to
+    `TOPIC_REVISE_CONCURRENCY` (4; lower when the revision model's server
+    reports fewer slots) at a time (`mapWithConcurrency`,
+    `src/lib/map-with-concurrency.ts`); one Topic's bundles run in order,
+    each folding into the body the previous bundle left. A **bundle** is up
+    to `windowsPerWrite(contextTokens)` windows (`source-windows.ts`): 8
+    (`MAX_WINDOWS_PER_WRITE`) when the model's context size is unknown,
+    otherwise `floor(((context − 4096) × 0.9 − 6000) ÷ (3,600 × 1.3))`
+    clamped to 1–8 — 4 for a 32,768-token model. The context size comes
+    from the same `POST /api/wiki/model-capacity` call that gives `parallel`
+    (`fetchModelCapacity`, asked once per run). Windows of a bundle that are
+    next to each other are sent as one run of text with no overlap sent
+    twice (`bundleWindowParts`); windows that are not adjacent are sent as
+    separate parts, each under its own position heading
+    (`buildWindowsTextWithSurvey`, `wiki-topic-writer.ts`; for one window it
+    is byte-for-byte `buildWindowTextWithSurvey`). `previouslyCited` is
+    asserted only on a Topic's first bundle.
+  - **A failed bundle is split, not dropped.** When a bundle's revision fails
+    (not a stop) and it holds two or more windows, it is cut in half and each
+    half is retried in order, down to one window (`reviseWindowsInBundles`).
+    A window that still fails alone is skipped and counted as one failure; the
+    Topic's next bundle is still written. Once a bundle has been split, the
+    shared limit (`WriteLimit`) drops to the half size, so the rest of that
+    Topic, other Topics and later sources of the run send bundles of that size
+    or smaller instead of failing at the large size again (this is what a
+    small-context model whose N=8 bundles overflow relies on). The extra
+    writes are added to `planned`.
+  - **Saving is per Topic**, right after its last bundle (a crash keeps the
+    Topics already finished). A new Topic is created once, from an empty
+    body, after its bundles; an existing Topic is saved only if the body
+    changed. A new Topic is created if any bundle (or split window) succeeded, and not
+    created if all failed; a skipped window still saves what the rest wrote. A stop does not count as a failure and keeps what
+    the finished bundles wrote. A *legacy-format* Topic is migrated by one
+    `rebuildTopicFromSources` call (it saves itself), never split into
+    bundles; `rebuildTopicFromSources` bundles a long source's windows the
+    same way.
+  Progress reports `planned` as the total number of bundles (a legacy
+  migration counts 1) and advances `written` as each bundle finishes. The cap
+  is a constant, not a setting: a provider that serializes requests (a local
+  model) sees neither a speed-up nor any harm.
+  An `AbortSignal` passed down from the ingest pipeline is checked between
+  windows while routing and between bundles while writing, so a stopped
+  ingest keeps what the finished bundles wrote rather than discarding it.
   A single-window source gets the same signal on its `route-topics` /
   `revise-topic` calls, and the stage checks it before each source, so Stop
   also lands on a short source (most notes and Word files) instead of running
@@ -2906,8 +2931,8 @@ Notes:
   own `AbortController` that relays the outer signal and fires after
   `REVISE_TOPIC_CALL_TIMEOUT_MS` (5 minutes; a revision normally returns in
   20–45 s), retries once (`REVISE_TOPIC_RETRIES`) when only its own timer
-  fired, and otherwise reports `AI_CALL_TIMEOUT` and skips that window like
-  any other failed revision. This exists because one hung provider request
+  fired, and otherwise reports `AI_CALL_TIMEOUT` and treats the bundle like
+  any other failed revision (split and retried; a single window that still fails is skipped). This exists because one hung provider request
   was observed to stall a Rebuild for 26 minutes — the outbound HTTP layer
   alone waits 30 minutes before giving up. The per-window `route-topics`
   call and the `survey-source` call that precedes a multi-window source
@@ -3187,7 +3212,7 @@ Notes:
   anything runs, and every entry point shows that count in a confirmation
   dialog the user must accept, phrased as "at least N calls." A source
   long enough to need windowing (see "Reading long sources in windows"
-  below) costs a survey call plus one call per window, so the real count
+  below) costs a survey call plus one call per bundle of windows (up to 8 windows each, split in half and retried when a bundle fails), so the real count
   can run higher than what the dialog shows — `planTopicRebuild` does not
   read source text to find this out, since doing so would mean running
   PDF extraction / URL refetching for every source just to show a

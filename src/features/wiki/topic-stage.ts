@@ -24,17 +24,18 @@ import {
   rebuildSourceTopicDocument,
   rebuildSourceBackedWikiDocument,
   routeTopicsForSource,
-  fetchReviseParallel,
+  fetchModelCapacity,
   reviseTopicFromSource,
   mergeTopicBodies,
   type ExistingTopicRef,
   type TopicSourceRef,
   type TopicRouteExistingRef,
   type TopicRouteResult,
+  type ModelCapacity,
   type NoteIndex,
 } from "./wiki-service";
 import { withPassageContexts } from "./passage-context";
-import { splitIntoWindows } from "./source-windows";
+import { splitIntoWindows, windowsPerWrite, bundleWindowParts, type SourceWindow, type WindowPart } from "./source-windows";
 import { findSameTitleTopic, sameTopicTitle } from "../../lib/topic-title-key";
 import { mapWithConcurrency } from "../../lib/map-with-concurrency";
 import { isAbortError } from "../../lib/abort-error";
@@ -43,7 +44,7 @@ import type { AppliedSkill } from "../skill/skill-purpose";
 import { saveWikiWithRetry } from "./claim-topic-link";
 // wiki-topic-writer.ts はプロンプト文字列を組むだけの純関数（サーバー専用の依存を持たない）
 // なので client バンドルへそのまま import してよい（wiki-linter からの再 export と同じ扱い）。
-import { buildWindowTextWithSurvey } from "../../server/services/wiki-topic-writer";
+import { buildWindowTextWithSurvey, buildWindowsTextWithSurvey } from "../../server/services/wiki-topic-writer";
 
 /**
  * 失敗の理由を結果に残す関数を作る。最初の 1 件を残す（同じ原因 — たとえば設定の
@@ -648,15 +649,16 @@ export type SourceTopicStageDeps = {
    */
   onStageProgress?: (p: SourceTopicStageProgress) => void;
   /**
-   * 1 つの窓（窓 1 枚の資料なら全文）が触る話題の改訂・新規作成を、同時に何本まで走らせるか。
+   * 話題の改訂・新規作成を、同時に何本まで走らせるか（窓 1 枚の資料は 1 つの窓が触る話題、
+   * 長い資料は資料全体のトピックどうし。同じトピックの束は直列）。
    * 未指定なら TOPIC_REVISE_CONCURRENCY。1 にすると従来どおり 1 本ずつ。
    */
   reviseConcurrency?: number;
   /**
-   * 改訂に使うモデルのサーバーが同時に処理できる数を調べる（テスト用の差し替え口）。
-   * 未指定なら fetchReviseParallel(deps.model, deps.signal)。分からなければ undefined
+   * 改訂に使うモデルの容量（同時に処理できる数・1 回の入力の枠）を調べる（テスト用の差し替え口）。
+   * 未指定なら fetchModelCapacity(deps.model, deps.signal)。分からない項目は入れない
    */
-  resolveReviseParallel?: () => Promise<number | undefined>;
+  resolveModelCapacity?: () => Promise<ModelCapacity>;
   log?: (...args: unknown[]) => void;
 };
 
@@ -677,9 +679,12 @@ export type SourceTopicStageProgress = {
   sourceId: string;
   /** reading: 見取り図・振り分け（何を書くか決めている）／writing: トピックを書いている */
   phase: "reading" | "writing";
-  /** この窓で書き終えたトピックの数（失敗・停止も 1 枚と数える） */
+  /**
+   * 書き終えた書き込み（トピックごとの束）の数。失敗・停止も 1 と数える。
+   * 長い資料は、全部の窓を振り分けたあとにトピックごとに束で書くので、窓ではなく書き込みの単位
+   */
   written: number;
-  /** この窓で書くトピックの数（reading の間は 0） */
+  /** 書く書き込みの数（全トピックの束の総数。旧形式の移行は 1。reading の間は 0） */
   planned: number;
   windowIndex: number;
   windowTotal: number;
@@ -704,6 +709,66 @@ function writingProgress(
       deps.onStageProgress?.({ ...base, phase: "writing", written, planned });
     }
   };
+}
+
+/**
+ * 1 回の書き込みに入れる窓の数の、いまの上限。束の改訂が失敗して割ったとき小さくなる。
+ * 1 回の実行の中で共有し、ほかのトピック・次の資料の束にも使う（最初の失敗で学ぶ）。
+ */
+export type WriteLimit = { limit: number };
+
+/**
+ * 1 つのトピックに触れる窓を、上限 N 枚ずつの束にして順に改訂し、本文を積み上げる。
+ * 束の改訂が失敗（中断ではない）したら、2 窓以上なら半分に割ってそれぞれやり直す（1 窓まで再帰）。
+ * 割ったら上限を割った大きさ以下に下げる（残りの束も、ほかのトピックも、毎回大きい束で失敗し直さない）。
+ * 1 窓でも失敗したらその窓だけ飛ばし（onWindowFailed）、次の束へ進む。
+ * 中断されたら止める（aborted）。onAttempt は改訂を 1 回試すごと、onPlanAdd は割って増えた書き込みの数。
+ */
+async function reviseWindowsInBundles(o: {
+  windows: SourceWindow[];
+  sourceText: string;
+  limit: WriteLimit;
+  body: string;
+  signal?: AbortSignal;
+  call: (body: string, parts: WindowPart[]) => Promise<string | null>;
+  onAttempt?: () => void;
+  onPlanAdd?: (n: number) => void;
+  onWindowFailed?: (win: SourceWindow) => void;
+}): Promise<{ body: string; succeeded: number; aborted: boolean }> {
+  const queue = [...o.windows].sort((a, b) => a.index - b.index);
+  let body = o.body;
+  let succeeded = 0;
+  let aborted = false;
+  let pos = 0;
+  const attempt = async (chunk: SourceWindow[]): Promise<boolean> => {
+    if (o.signal?.aborted) { aborted = true; return false; }
+    const parts = bundleWindowParts(chunk, o.sourceText, chunk.length)[0];
+    const revised = await o.call(body, parts);
+    o.onAttempt?.();
+    if (revised) { body = revised; succeeded++; return true; }
+    if (o.signal?.aborted) { aborted = true; return false; }
+    if (chunk.length >= 2) {
+      const half = Math.ceil(chunk.length / 2);
+      const old = o.limit.limit;
+      let add = 1; // 1 つの書き込みが 2 つになる
+      if (half < old) {
+        o.limit.limit = half;
+        const rest = queue.length - pos;
+        add += Math.ceil(rest / half) - Math.ceil(rest / old);
+      }
+      o.onPlanAdd?.(add);
+      if (!(await attempt(chunk.slice(0, half)))) return false;
+      return attempt(chunk.slice(half));
+    }
+    o.onWindowFailed?.(chunk[0]);
+    return true;
+  };
+  while (pos < queue.length) {
+    const chunk = queue.slice(pos, pos + Math.max(1, o.limit.limit));
+    pos += chunk.length;
+    if (!(await attempt(chunk))) break;
+  }
+  return { body, succeeded, aborted };
 }
 
 /**
@@ -801,14 +866,20 @@ export async function runSourceTopicStage(
   let reviseConcurrency = Math.max(1, Math.floor(deps.reviseConcurrency ?? TOPIC_REVISE_CONCURRENCY));
   // 改訂に使うモデルのサーバーが同時に処理できる数を知らせてきたとき（llama.cpp）は、その数まで。
   // 振り分けとは別のモデルになりうるので、改訂のモデルで 1 回だけ聞く。失敗は今までどおりの本数
+  // 1 回の書き込みに入れる窓の数（perWrite）も、同じ問い合わせの 1 回で決める（枠が分からなければ上限の 8）
+  let capacity: ModelCapacity = {};
   try {
-    const parallel = await (deps.resolveReviseParallel ?? (() => fetchReviseParallel(deps.model, deps.signal)))();
+    capacity = (await (deps.resolveModelCapacity ?? (() => fetchModelCapacity(deps.model, deps.signal)))()) ?? {};
+    const parallel = capacity.parallel;
     if (typeof parallel === "number" && Number.isInteger(parallel) && parallel > 0) {
       reviseConcurrency = Math.min(reviseConcurrency, parallel);
     }
   } catch {
     // 調べられなくても今までどおり
   }
+  const perWrite = windowsPerWrite(capacity.contextTokens);
+  // 束の改訂が失敗して割ったとき小さくなる上限。実行全体（ほかのトピック・次の資料）で共有する
+  const writeLimit: WriteLimit = { limit: perWrite };
 
   for (const source of sources) {
     // 停止は資料の境目でも見る（資料を何本も渡されたとき、残りに入らない）
@@ -1021,8 +1092,10 @@ export async function runSourceTopicStage(
       continue;
     }
 
-    // 窓が複数: 見取り図を 1 回作る（先頭の窓だけ）→ 窓ごとに振り分け・改訂（in-memory）
-    // → すべての窓が終わったら（中断された場合も含め）触れたトピックごとに 1 回だけ保存する。
+    // 窓が複数: 見取り図を 1 回作る（先頭の窓だけ）→ 段 1: 全部の窓を振り分けるだけ（書かない）
+    // → 段 2: トピックごとに、触れた窓を N 枚ずつの束にして 1 束 1 回で書く。
+    // 同じトピックに窓が 10 枚触れても、本文を 10 回書き直さず束の数だけで済む。
+    // 保存はトピックごとに、そのトピックの最後の束が終わった直後（落ちても終わったトピックは残る）。
     deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: 0, windowTotal: windows.length });
     let survey: string | null = null;
     if (deps.surveySource) {
@@ -1040,93 +1113,161 @@ export async function runSourceTopicStage(
     }
 
     // ルーターの結果に加え、今回の資料を既に引用済みの新形式トピックは必ず改訂対象に含める
-    // （1 枚目の窓に限る。decision 4: 2 枚目以降の窓では previouslyCited を立てないため、
-    // ここで足すのも 1 枚目の窓の処理でだけ）。
+    // （窓 0 に足す。2 枚目以降の窓では previouslyCited を立てない）。
     const previouslyCitedIds = new Set(
       existingTopicRefs.filter((t) => t.sourceIds?.includes(source.id)).map((t) => t.id),
     );
 
-    // この資料の処理中の in-memory 状態。窓をまたいで本文を積み上げ、最後にまとめて保存する
-    // （rebuildTopicFromSources と同じ「途中は in-memory、最後に保存」の型）。
-    type WindowTopicState = { body: string; persistedBody: string | null; priorDoc: GraphiumDocument };
-    const touched = new Map<string, WindowTopicState>();
-    // この資料の処理中に新規作成したトピック名 → topicId（同じ窓ループ内で二重作成しないため）。
-    const createdNames = new Map<string, string>();
-    // 窓ごとの振り分けが未分類の既存トピックに付けた種類（最後の保存で書く）
+    // 計画表: トピック（既存 id または仮 id）→ 触れる窓の index の集合
+    const plan = new Map<string, Set<number>>();
+    const addToPlan = (id: string, windowIndex: number) => {
+      const set = plan.get(id) ?? new Set<number>();
+      set.add(windowIndex);
+      plan.set(id, set);
+    };
+    // 振り分けが未分類の既存トピックに付けた種類（保存時に書く）
     const typeById = new Map<string, TopicType>();
-    // 旧形式から移行済みの topicId（rebuildTopicFromSources が資料全文で即保存するため、
-    // この資料の残りの窓では触らない）。
-    const migratedIds = new Set<string>();
+    // 振り分けが「新規作成」と言った名前の仮の項目。後の窓の振り分けが update に返せるよう
+    // existingTopicRefs に足しておく（段 2 で実体に差し替えるか、この資料の処理を抜けるときに取り除く）。
+    const pendingByName = new Map<string, string>();
+    const pendingInfo = new Map<string, { title: string; topicType?: TopicType }>();
+    let pendingSeq = 0;
+    const removePendingRef = (pendingId: string) => {
+      const i = existingTopicRefs.findIndex((t) => t.id === pendingId);
+      if (i >= 0) existingTopicRefs.splice(i, 1);
+    };
 
-    for (const win of windows) {
-      if (deps.signal?.aborted) break;
-      deps.onWindowProgress?.({ sourceId: source.id, windowIndex: win.index, windowTotal: windows.length });
-      deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: win.index, windowTotal: windows.length });
+    try {
+      // ── 段 1: 振り分けだけを全窓ぶん（直列）──
+      let stoppedInStage1 = false;
+      for (const win of windows) {
+        if (deps.signal?.aborted) { stoppedInStage1 = true; break; }
+        deps.onWindowProgress?.({ sourceId: source.id, windowIndex: win.index, windowTotal: windows.length });
+        deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: win.index, windowTotal: windows.length });
 
-      const windowText = survey
-        ? buildWindowTextWithSurvey(survey, win.index, windows.length, win.text, deps.locale)
-        : win.text;
+        const windowText = survey
+          ? buildWindowTextWithSurvey(survey, win.index, windows.length, win.text, deps.locale)
+          : win.text;
 
-      let route: TopicRouteResult;
-      try {
-        const existingForRouter: TopicRouteExistingRef[] = existingTopicRefs.map((t) => ({
-          id: t.id,
-          title: t.title,
-          oneLiner: t.oneLiner,
-          ...(t.kind === "answer" ? { kind: "answer" as const } : {}),
-          ...(t.topicType ? { topicType: t.topicType } : {}),
-        }));
-        route = await routeTopicsForSource(
-          { id: source.id, title: source.title, text: windowText },
-          existingForRouter,
-          deps.locale,
-          deps.model,
-          deps.signal,
-          deps.knowledgeSchema,
-        );
-      } catch (err) {
-        // ユーザーの停止は失敗ではない（取り込みキューと同じ扱い）。その窓で打ち切り、
-        // ここまでに改訂した本文は下の保存へ進む。
-        if (isAbortError(err) || deps.signal?.aborted) break;
-        result.failed++;
-        noteFailure(err);
-        log("資料の振り分け(route-topics)に失敗:", source.id, "窓", win.index, err);
-        continue;
-      }
-      // 題が既存（この資料の前の窓で作ったものを含む）と同じと言い切れる新規作成は、既存の改訂に回す
-      const rr = rerouteSameTitleCreates(route, existingTopicRefs, log);
-      route = rr.route;
-      result.reroutedToExisting += rr.rerouted;
-      if (route.omittedTopics && route.omittedTopics > (result.omittedExistingTopics ?? 0)) result.omittedExistingTopics = route.omittedTopics;
-
-      const existingIds = new Set(existingTopicRefs.map((t) => t.id));
-      for (const [id, type] of Object.entries(route.types)) if (existingIds.has(id) && !typeById.has(id)) typeById.set(id, type);
-      const updateIds = new Set(route.update.filter((id) => existingIds.has(id)));
-      if (win.index === 0) {
-        for (const id of previouslyCitedIds) updateIds.add(id);
-      }
-      const counted = writingProgress(
-        deps,
-        { sourceId: source.id, windowIndex: win.index, windowTotal: windows.length },
-        [...updateIds].filter((id) => !migratedIds.has(id)).length + new Set(route.create).size,
-      );
-
-      // 同じ窓が触る話題の改訂は互いに依存しない（話題ごとに別の本文を in-memory に持つ）ので
-      // reviseConcurrency 本まで同時に走らせる。窓どうしは前の窓の本文を受け取るので直列のまま。
-      await mapWithConcurrency([...updateIds], reviseConcurrency, counted(async (topicId: string) => {
-        if (migratedIds.has(topicId)) return;
-        if (deps.signal?.aborted) return;
+        let route: TopicRouteResult;
         try {
-          const state = touched.get(topicId);
-          const topicDoc = state?.priorDoc ?? deps.getCachedDoc(`wiki:${topicId}`) ?? (await deps.loadDoc(`wiki:${topicId}`));
+          const existingForRouter: TopicRouteExistingRef[] = existingTopicRefs.map((t) => ({
+            id: t.id,
+            title: t.title,
+            oneLiner: t.oneLiner,
+            ...(t.kind === "answer" ? { kind: "answer" as const } : {}),
+            ...(t.topicType ? { topicType: t.topicType } : {}),
+          }));
+          route = await routeTopicsForSource(
+            { id: source.id, title: source.title, text: windowText },
+            existingForRouter,
+            deps.locale,
+            deps.model,
+            deps.signal,
+            deps.knowledgeSchema,
+          );
+        } catch (err) {
+          // ユーザーの停止は失敗ではない。段 1 を打ち切る（何も書いていないので段 2 には進まない）
+          if (isAbortError(err) || deps.signal?.aborted) { stoppedInStage1 = true; break; }
+          result.failed++;
+          noteFailure(err);
+          log("資料の振り分け(route-topics)に失敗:", source.id, "窓", win.index, err);
+          continue;
+        }
+        // 題が既存（前の窓が「新規」と言った仮の項目を含む）と同じと言い切れる新規作成は、既存の改訂に回す
+        const rr = rerouteSameTitleCreates(route, existingTopicRefs, log);
+        route = rr.route;
+        result.reroutedToExisting += rr.rerouted;
+        if (route.omittedTopics && route.omittedTopics > (result.omittedExistingTopics ?? 0)) result.omittedExistingTopics = route.omittedTopics;
+
+        const existingIds = new Set(existingTopicRefs.map((t) => t.id));
+        for (const [id, type] of Object.entries(route.types)) if (existingIds.has(id) && !typeById.has(id)) typeById.set(id, type);
+        const updateIds = new Set(route.update.filter((id) => existingIds.has(id)));
+        if (win.index === 0) {
+          for (const id of previouslyCitedIds) updateIds.add(id);
+        }
+        for (const id of updateIds) addToPlan(id, win.index);
+
+        // 新規作成は、まだ作らずに仮の項目として足す（同じ名前が重複して返っても 1 件）
+        for (const name of new Set(route.create)) {
+          let pendingId = pendingByName.get(name);
+          if (!pendingId) {
+            pendingId = `pending:${pendingSeq++}`;
+            pendingByName.set(name, pendingId);
+            const topicType = route.createTypes[name];
+            pendingInfo.set(pendingId, { title: name, ...(topicType ? { topicType } : {}) });
+            existingTopicRefs.push({ id: pendingId, title: name, ...(topicType ? { topicType } : {}) });
+          }
+          addToPlan(pendingId, win.index);
+        }
+      }
+      if (stoppedInStage1 || deps.signal?.aborted) continue;
+      if (plan.size === 0) continue;
+
+      // ── 段 2: トピックごとに書く（トピックどうしは並列、同じトピックの中は直列）──
+      const lastWindowIndex = windows.length - 1;
+      const writeBase = { sourceId: source.id, windowIndex: lastWindowIndex, windowTotal: windows.length };
+      const winByIndex = new Map(windows.map((w) => [w.index, w]));
+
+      // 既存トピックのドキュメントを先に読む（旧形式かどうかで束の数が変わるため）。
+      // 読めないものは失敗に数えて計画から外す。
+      const docById = new Map<string, GraphiumDocument>();
+      await mapWithConcurrency([...plan.keys()].filter((id) => !pendingInfo.has(id)), reviseConcurrency, async (topicId: string) => {
+        try {
+          const topicDoc = deps.getCachedDoc(`wiki:${topicId}`) ?? (await deps.loadDoc(`wiki:${topicId}`));
           if (!topicDoc?.wikiMeta || (topicDoc.wikiMeta.kind !== "topic" && topicDoc.wikiMeta.kind !== "answer")) {
             log("話題の改訂をスキップ: ドキュメントが見つからない", topicId);
             result.failed++;
+            plan.delete(topicId);
             return;
           }
+          docById.set(topicId, topicDoc);
+        } catch (err) {
+          if (isAbortError(err) || deps.signal?.aborted) return;
+          result.failed++;
+          noteFailure(err);
+          log("話題の読み込みに失敗:", topicId, err);
+          plan.delete(topicId);
+        }
+      });
+      if (deps.signal?.aborted) continue;
 
-          if (typeof topicDoc.wikiMeta.topicMarkdown !== "string") {
-            // 旧形式: 移行は資料全文（窓分割は rebuildTopicFromSources 側が担う）で行う。
+      const bundlesOf = (id: string) => {
+        const wins = [...(plan.get(id) ?? [])].map((i) => winByIndex.get(i)).filter((w): w is NonNullable<typeof w> => !!w);
+        return bundleWindowParts(wins, source.text, writeLimit.limit);
+      };
+      const isLegacy = (id: string) => {
+        const doc = docById.get(id);
+        return !!doc?.wikiMeta && typeof doc.wikiMeta.topicMarkdown !== "string";
+      };
+      let plannedWrites = 0;
+      for (const id of plan.keys()) plannedWrites += isLegacy(id) ? 1 : bundlesOf(id).length;
+      if (plannedWrites === 0) continue;
+
+      // 書き込み（束）が 1 つ終わるごとに進める（失敗・停止も 1 と数える）
+      let writtenCount = 0;
+      deps.onStageProgress?.({ ...writeBase, phase: "writing", written: 0, planned: plannedWrites });
+      const planAdd = (n: number) => { plannedWrites += n; };
+      const tick = (n = 1) => {
+        writtenCount += n;
+        if (writtenCount > plannedWrites) plannedWrites = writtenCount; // 割って増えたぶんが読めないときも written が planned を超えない
+        deps.onStageProgress?.({ ...writeBase, phase: "writing", written: writtenCount, planned: plannedWrites });
+      };
+
+      await mapWithConcurrency([...plan.keys()], reviseConcurrency, async (topicId: string) => {
+        const isPending = pendingInfo.has(topicId);
+        const topicDoc = docById.get(topicId);
+        const topicWins = [...(plan.get(topicId) ?? [])].map((i) => winByIndex.get(i)).filter((w): w is NonNullable<typeof w> => !!w);
+        // このトピックの書き込みの数（割って増えたぶんを足す）と、そのうち数え終えた数
+        let topicPlanned = isLegacy(topicId) ? 1 : bundlesOf(topicId).length;
+        let topicTicks = 0;
+        const tickTopic = () => { topicTicks++; tick(); };
+        const finishTopicTicks = () => { if (topicTicks < topicPlanned) { tick(topicPlanned - topicTicks); topicTicks = topicPlanned; } };
+        try {
+          if (deps.signal?.aborted) return;
+
+          // 旧形式: 移行は資料全文（窓分割は rebuildTopicFromSources 側が担う）で 1 回だけ行う。
+          if (topicDoc?.wikiMeta && typeof topicDoc.wikiMeta.topicMarkdown !== "string") {
             const memberClaimIds = topicDoc.wikiMeta.derivedFromClaims ?? [];
             const collectedSourceIds = new Set<string>();
             for (const claimId of memberClaimIds) {
@@ -1152,10 +1293,13 @@ export async function runSourceTopicStage(
                 skills: deps.skills,
                 log: deps.log,
                 signal: deps.signal,
+                resolveModelCapacity: async () => capacity,
+                sharedWriteLimit: writeLimit,
               },
             );
+            topicTicks = topicPlanned;
+            tick();
             result.migratedSourcesSkipped += migrateResult.sourcesSkipped;
-            migratedIds.add(topicId);
             if (migrateResult.rebuilt && migrateResult.doc) {
               deps.onTopicSaved?.(topicId, migrateResult.doc, source.id, "migrate");
               result.migrated++;
@@ -1168,148 +1312,111 @@ export async function runSourceTopicStage(
             return;
           }
 
-          const isFirstTouch = !state;
-          const currentBody = state?.body ?? topicDoc.wikiMeta.topicMarkdown;
-          const previouslyCited = win.index === 0 && isFirstTouch && previouslyCitedIds.has(topicId);
-          const revisedBody = await reviseTopicFromSource(
-            topicDoc.title,
-            currentBody,
-            { id: source.id, title: source.title, text: windowText, fullText: source.text },
-            deps.locale,
-            deps.model,
-            previouslyCited,
-            topicDoc.wikiMeta.kind === "answer",
-            deps.signal,
-            deps.knowledgeSchema,
-            noteFailure,
-            undefined,
-            noteModel,
-            deps.skills,
-          );
-          if (!revisedBody) {
-            // 停止で改訂が返らなかった場合は失敗に数えない。
-            if (deps.signal?.aborted) return;
-            result.failed++;
-            return;
-          }
-          touched.set(topicId, {
-            body: revisedBody,
-            persistedBody: state?.persistedBody ?? null,
-            priorDoc: topicDoc,
-          });
-          if (isFirstTouch) result.touchedTopicIds.push(topicId);
-        } catch (err) {
-          if (isAbortError(err) || deps.signal?.aborted) return;
-          result.failed++;
-          noteFailure(err);
-          log("話題の改訂に失敗:", topicId, err);
-        }
-      }));
-
-      // 新規作成も名前ごとに独立。同じ名前が振り分けに重複して返っても 1 件にする
-      // （同時に走らせると createdNames に載る前に 2 枚目が作られるため）。
-      await mapWithConcurrency([...new Set(route.create)], reviseConcurrency, counted(async (name: string) => {
-        if (deps.signal?.aborted) return;
-        try {
-          const existingId = createdNames.get(name);
-          if (existingId) {
-            // この資料の処理中に既に同名で作成済み: 通常の改訂として扱う（in-memory 更新）。
-            const state = touched.get(existingId);
-            const revisedBody = await reviseTopicFromSource(
-              name,
-              state?.body ?? "",
-              { id: source.id, title: source.title, text: windowText, fullText: source.text },
+          const title = isPending ? pendingInfo.get(topicId)!.title : topicDoc!.title;
+          const isAnswer = !isPending && topicDoc!.wikiMeta?.kind === "answer";
+          const startBody = isPending ? "" : (topicDoc!.wikiMeta!.topicMarkdown as string);
+          let body = startBody;
+          const written = await reviseWindowsInBundles({
+            windows: topicWins,
+            sourceText: source.text,
+            limit: writeLimit,
+            body: startBody,
+            signal: deps.signal,
+            call: (currentBody, parts) => reviseTopicFromSource(
+              title,
+              currentBody,
+              { id: source.id, title: source.title, text: buildWindowsTextWithSurvey(survey, parts, windows.length, deps.locale), fullText: source.text },
               deps.locale,
               deps.model,
-              false,
-              false,
+              // 窓 0 を含む束だけ（2 枚目以降の窓では立てない）
+              isPending ? undefined : parts[0].fromIndex === 0 && previouslyCitedIds.has(topicId),
+              isPending ? undefined : isAnswer,
               deps.signal,
               deps.knowledgeSchema,
               noteFailure,
               undefined,
               noteModel,
               deps.skills,
-            );
-            if (revisedBody && state) {
-              touched.set(existingId, { ...state, body: revisedBody });
-            } else if (!revisedBody && !deps.signal?.aborted) {
+            ),
+            onAttempt: tickTopic,
+            onPlanAdd: (n) => { topicPlanned += n; planAdd(n); },
+            // 1 窓でも失敗したらその窓だけ飛ばす（1 窓につき 1 回数える）
+            onWindowFailed: (win) => {
               result.failed++;
+              log("話題の書き込みに失敗（その窓を飛ばした）:", topicId, "窓", win.index);
+            },
+          });
+          body = written.body;
+          // 割る前の書き込みの分も含め、進捗は最後まで進める
+          finishTopicTicks();
+          // 1 束も書けていなければ何も残さない（新規は作らない）。
+          // 途中で失敗・停止したときも、それまでに書けた分は保存する。
+          if (written.succeeded === 0) return;
+          // 本文が変わらなかった既存トピックは、保存もしないので触れた数に入れない
+          if (!isPending && body !== startBody) result.touchedTopicIds.push(topicId);
+
+          if (isPending) {
+            const info = pendingInfo.get(topicId)!;
+            try {
+              const newDoc = withPassageContexts(buildSourceTopicDocument(
+                info.title,
+                body,
+                [{ id: source.id, title: source.title }],
+                generatedByModel,
+                deps.noteIndex,
+                deps.locale,
+              ), [source]);
+              applyTopicType(newDoc, info.topicType ?? typeById.get(topicId));
+              const newId = await deps.handleCreateWikiFile(newDoc, {
+                activityType: "wiki_ingest",
+                sources: [source.id],
+              });
+              deps.onTopicSaved?.(newId, newDoc, source.id, "create");
+              // 仮の項目を実体に差し替える
+              const i = existingTopicRefs.findIndex((t) => t.id === topicId);
+              const real = { id: newId, title: info.title, ...(info.topicType ? { topicType: info.topicType } : {}) };
+              if (i >= 0) existingTopicRefs.splice(i, 1, real);
+              else existingTopicRefs.push(real);
+              result.createdTopics.push({ id: newId, title: info.title });
+              result.created++;
+              result.touchedTopicIds.push(newId);
+            } catch (err) {
+              if (isAbortError(err) || deps.signal?.aborted) return;
+              result.failed++;
+              noteFailure(err);
+              log("話題の新規作成に失敗:", info.title, err);
             }
             return;
           }
 
-          // 初めて: 空本文から改訂して新規作成する（既存の作成経路）。
-          const revisedBody = await reviseTopicFromSource(
-            name,
-            "",
-            { id: source.id, title: source.title, text: windowText, fullText: source.text },
-            deps.locale,
-            deps.model,
-            undefined,
-            undefined,
-            deps.signal,
-            deps.knowledgeSchema,
-            noteFailure,
-            undefined,
-            noteModel,
-            deps.skills,
-          );
-          if (!revisedBody) {
-            // 停止で改訂が返らなかった場合は失敗に数えない。
-            if (deps.signal?.aborted) return;
+          if (body === startBody) return;
+          try {
+            const priorIds = (topicDoc!.wikiMeta?.derivedFromNotes ?? []).filter((id) => id !== source.id);
+            const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
+            // kind は既存ドキュメントのものを維持する（answer を改訂しても topic に化けない）。
+            const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(topicDoc!, body, sourceRefs, generatedByModel, deps.noteIndex, topicDoc!.wikiMeta?.kind ?? "topic", deps.locale), typeById.get(topicId)), [source]);
+            await deps.handleSaveWikiFile(topicId, rewritten, {
+              activityType: "wiki_cross_update",
+              sources: sourceRefs.map((r) => r.id),
+            });
+            deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
+            result.updated++;
+          } catch (err) {
             result.failed++;
-            return;
+            noteFailure(err);
+            log("話題の改訂保存に失敗:", topicId, err);
           }
-          const newDoc = withPassageContexts(buildSourceTopicDocument(
-            name,
-            revisedBody,
-            [{ id: source.id, title: source.title }],
-            generatedByModel,
-            deps.noteIndex,
-            deps.locale,
-          ), [source]);
-          applyTopicType(newDoc, route.createTypes[name]);
-          const topicId = await deps.handleCreateWikiFile(newDoc, {
-            activityType: "wiki_ingest",
-            sources: [source.id],
-          });
-          deps.onTopicSaved?.(topicId, newDoc, source.id, "create");
-          existingTopicRefs.push({ id: topicId, title: name, ...(route.createTypes[name] ? { topicType: route.createTypes[name] } : {}) });
-          createdNames.set(name, topicId);
-          touched.set(topicId, { body: revisedBody, persistedBody: revisedBody, priorDoc: newDoc });
-          result.createdTopics.push({ id: topicId, title: name });
-          result.created++;
-          result.touchedTopicIds.push(topicId);
         } catch (err) {
+          finishTopicTicks();
           if (isAbortError(err) || deps.signal?.aborted) return;
           result.failed++;
           noteFailure(err);
-          log("話題の新規作成に失敗:", name, err);
+          log("話題の書き込みに失敗:", topicId, err);
         }
-      }));
-    }
-
-    // すべての窓（または中断まで）が終わったら、本文が変化したトピックだけ 1 回保存する
-    // （新規作成のみで以後触れていないトピックは、作成時に既に保存済みなのでここでは保存しない）。
-    const createdIds = new Set(createdNames.values());
-    for (const [topicId, state] of touched) {
-      if (state.body === state.persistedBody) continue;
-      try {
-        const priorIds = (state.priorDoc.wikiMeta?.derivedFromNotes ?? []).filter((id) => id !== source.id);
-        const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
-        // kind は既存ドキュメントのものを維持する（answer を改訂しても topic に化けない）。
-        const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(state.priorDoc, state.body, sourceRefs, generatedByModel, deps.noteIndex, state.priorDoc.wikiMeta?.kind ?? "topic", deps.locale), typeById.get(topicId)), [source]);
-        await deps.handleSaveWikiFile(topicId, rewritten, {
-          activityType: "wiki_cross_update",
-          sources: sourceRefs.map((r) => r.id),
-        });
-        deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
-        if (!createdIds.has(topicId)) result.updated++;
-      } catch (err) {
-        result.failed++;
-        noteFailure(err);
-        log("話題の改訂保存に失敗:", topicId, err);
-      }
+      });
+    } finally {
+      // 仮の項目は次の資料に持ち越さない（実体に差し替わらなかったもの = 失敗・中断・計画外）
+      for (const pendingId of pendingInfo.keys()) removePendingRef(pendingId);
     }
   }
 
@@ -1373,6 +1480,13 @@ export type RebuildTopicFromSourcesDeps = {
   /** 中断シグナル。資料ごと・窓ごとのループの合間で見る */
   signal?: AbortSignal;
   /**
+   * 改訂に使うモデルの容量を調べる（テスト用の差し替え口）。窓が複数の資料が出たときに 1 回だけ呼び、
+   * 1 回の書き込みに入れる窓の数を決める。未指定なら fetchModelCapacity(deps.model, deps.signal)
+   */
+  resolveModelCapacity?: () => Promise<ModelCapacity>;
+  /** 1 回の書き込みに入れる窓の数の上限を、呼び出し側と共有する（束の失敗で割ったことを引き継ぐ）。未指定ならこの関数の中で持つ */
+  sharedWriteLimit?: WriteLimit;
+  /**
    * true のとき、中断で止まったら途中までの本文を保存せず aborted: true で返す
    * （手動の再生成・おまかせで整えるの中断用）。未指定は従来どおり途中までを保存する。
    */
@@ -1415,6 +1529,8 @@ export async function rebuildTopicFromSources(
   const readTexts: Array<{ id: string; text: string }> = [];
   const failure: { failureError?: unknown } = {};
   const noteFailure = failureRecorder(failure);
+  // 1 回の書き込みに入れる窓の数。窓が複数の資料が出たときに 1 回だけ決める
+  let ownLimit: WriteLimit | undefined;
 
   for (const sourceId of uniqueIds) {
     if (stoppedByAbort || deps.signal?.aborted) break;
@@ -1436,16 +1552,28 @@ export async function rebuildTopicFromSources(
       }
     }
 
-    let usedThisSource = false;
-    for (const win of windows) {
-      if (deps.signal?.aborted) { stoppedByAbort = true; break; }
-      const windowText = windows.length > 1 && survey
-        ? buildWindowTextWithSurvey(survey, win.index, windows.length, win.text, deps.locale)
-        : win.text;
-      const revised = await reviseTopicFromSource(
+    if (windows.length > 1 && !deps.sharedWriteLimit && ownLimit === undefined) {
+      let capacity: ModelCapacity = {};
+      try {
+        capacity = (await (deps.resolveModelCapacity ?? (() => fetchModelCapacity(deps.model, deps.signal)))()) ?? {};
+      } catch {
+        // 調べられなくても上限の窓数で続ける
+      }
+      ownLimit = { limit: windowsPerWrite(capacity.contextTokens) };
+    }
+
+    // 窓を N 枚ずつの束にして 1 束 1 回で改訂する。失敗したら割ってやり直し、1 窓でも失敗したらその窓だけ飛ばす
+    // （窓 1 枚の資料は全文 1 回）
+    const written = await reviseWindowsInBundles({
+      windows,
+      sourceText: resolved.text,
+      limit: deps.sharedWriteLimit ?? ownLimit ?? { limit: windowsPerWrite(undefined) },
+      body,
+      signal: deps.signal,
+      call: (currentBody, parts) => reviseTopicFromSource(
         topicDoc.title,
-        body,
-        { id: sourceId, title: resolved.title, text: windowText, fullText: resolved.text },
+        currentBody,
+        { id: sourceId, title: resolved.title, text: buildWindowsTextWithSurvey(survey, parts, windows.length, deps.locale), fullText: resolved.text },
         deps.locale,
         deps.model,
         undefined,
@@ -1456,14 +1584,12 @@ export async function rebuildTopicFromSources(
         undefined,
         (model) => { reportedModel ??= model; },
         deps.skills,
-      );
-      if (!revised) {
-        log("トピック改訂に失敗し飛ばした:", sourceId, "窓", win.index);
-        continue;
-      }
-      body = revised;
-      usedThisSource = true;
-    }
+      ),
+      onWindowFailed: (win) => log("トピック改訂に失敗し飛ばした:", sourceId, "窓", win.index),
+    });
+    body = written.body;
+    if (written.aborted) stoppedByAbort = true;
+    const usedThisSource = written.succeeded > 0;
     if (usedThisSource) {
       usedRefs.push({ id: sourceId, title: resolved.title });
       readTexts.push({ id: sourceId, text: resolved.text });

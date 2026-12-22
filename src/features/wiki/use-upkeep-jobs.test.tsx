@@ -238,12 +238,17 @@ describe("sourceTopicsRunningText", () => {
     expect(sourceTopicsRunningText(t, base)).toBe("Building… source 3/353 · 26 Topic(s) created or updated");
   });
 
-  it("何本目・題・書いた枚数を足し、窓が複数なら窓も出す", () => {
+  it("何本目・題・書いた数を足す。書いている間は区間を出さず、読んでいる間だけ窓が複数なら出す", () => {
     const text = sourceTopicsRunningText(t, {
       ...base,
       current: { index: 4, title: "Al6Ge5", phase: "writing", written: 5, planned: 12, windowIndex: 1, windowTotal: 3 },
     });
-    expect(text).toBe('Building… source 3/353 · 26 Topic(s) created or updated · writing Topics for source 4, "Al6Ge5" (5/12) (window 2/3)');
+    expect(text).toBe('Building… source 3/353 · 26 Topic(s) created or updated · writing source 4, "Al6Ge5" (5/12)');
+    const reading = sourceTopicsRunningText(t, {
+      ...base,
+      current: { index: 4, title: "Al6Ge5", phase: "reading", written: 0, planned: 0, windowIndex: 1, windowTotal: 3 },
+    });
+    expect(reading).toContain("(window 2/3)");
   });
 
   it("長い題は縮め、読んでいる・結んでいるも出す", () => {

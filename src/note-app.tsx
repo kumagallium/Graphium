@@ -15896,6 +15896,16 @@ export function NoteApp() {
             windowTotal: String(windowTotal),
           }));
         },
+        // 全部の窓を振り分けたあとは、書き込みの進み具合に切り替える（区間が最後のまま止まって見えないように）
+        onStageProgress: (p) => {
+          if (p.phase !== "writing" || p.planned <= 0) return;
+          updateStage("topics", "running", tStatic("ingest.topicsWritingProgress", {
+            sourceIndex: String(sourceIndex),
+            sourceTotal: String(topicSourceTotal()),
+            written: String(p.written),
+            planned: String(p.planned),
+          }));
+        },
       }).catch((err: unknown): SourceTopicStageResult => {
         // ラッパー自体が投げた（Knowledge Schema の取得など）。停止は失敗に数えない
         const aborted = isAbortError(err) || signal.aborted;
@@ -16658,6 +16668,11 @@ export function NoteApp() {
               windowIndex: String(windowIndex + 1),
               windowTotal: String(windowTotal),
             })),
+            onStageProgress: (p) => {
+              if (p.phase === "writing" && p.planned > 0) {
+                showStep(tStatic("ingest.stepTopicsWriting", { written: String(p.written), planned: String(p.planned) }));
+              }
+            },
           });
           // 停止で途中まで進んだものは「中断」にする（保存済みの知見・トピックは残る）
           if (signal.aborted) {
@@ -16785,6 +16800,11 @@ export function NoteApp() {
             windowIndex: String(windowIndex + 1),
             windowTotal: String(windowTotal),
           })),
+          onStageProgress: (p) => {
+            if (p.phase === "writing" && p.planned > 0) {
+              showStep(tStatic("ingest.stepTopicsWriting", { written: String(p.written), planned: String(p.planned) }));
+            }
+          },
         });
         if (signal.aborted) {
           updateItem({ status: "aborted", detail: undefined, result: tStatic("ingest.aborted") });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitIntoWindows, WINDOW_SIZE, WINDOW_OVERLAP } from "./source-windows";
+import { splitIntoWindows, WINDOW_SIZE, WINDOW_OVERLAP, windowsPerWrite, bundleWindowParts, MAX_WINDOWS_PER_WRITE } from "./source-windows";
 
 describe("splitIntoWindows", () => {
   it("短文は窓 1 枚（全文そのまま）", () => {
@@ -61,5 +61,42 @@ describe("splitIntoWindows", () => {
 
   it("overlap が size 以上は例外", () => {
     expect(() => splitIntoWindows("x".repeat(10), { size: 5, overlap: 5 })).toThrow();
+  });
+});
+
+describe("windowsPerWrite", () => {
+  it("文脈が分からなければ上限の 8", () => {
+    expect(windowsPerWrite(undefined)).toBe(MAX_WINDOWS_PER_WRITE);
+    expect(windowsPerWrite(Number.NaN)).toBe(8);
+    expect(windowsPerWrite(0)).toBe(8);
+  });
+
+  it("32,768 トークンなら 4", () => {
+    expect(windowsPerWrite(32768)).toBe(4);
+  });
+
+  it("小さい枠でも最低 1、大きい枠でも最大 8", () => {
+    expect(windowsPerWrite(4096)).toBe(1);
+    expect(windowsPerWrite(8192)).toBe(1);
+    expect(windowsPerWrite(131072)).toBe(8);
+  });
+});
+
+describe("bundleWindowParts", () => {
+  const text = "あ".repeat(21000);
+  const windows = splitIntoWindows(text);
+
+  it("N 枚ずつの束にして、隣り合う窓は重なりなしの 1 つながりにする", () => {
+    const bundles = bundleWindowParts(windows, text, 4);
+    expect(windows).toHaveLength(6);
+    expect(bundles).toHaveLength(2);
+    expect(bundles[0]).toEqual([{ fromIndex: 0, toIndex: 3, text: text.slice(0, windows[3].end) }]);
+    expect(bundles[1]).toEqual([{ fromIndex: 4, toIndex: 5, text: text.slice(windows[4].start, windows[5].end) }]);
+  });
+
+  it("離れた窓は別のかたまりにする", () => {
+    const bundles = bundleWindowParts([windows[0], windows[1], windows[4]], text, 8);
+    expect(bundles).toHaveLength(1);
+    expect(bundles[0].map((p) => [p.fromIndex, p.toIndex])).toEqual([[0, 1], [4, 4]]);
   });
 });

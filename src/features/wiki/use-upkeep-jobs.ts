@@ -649,7 +649,8 @@ export function sourceTopicsRunningText(t: TFn, p: SourceTopicBackfillProgressVi
     : c.phase === "linking"
       ? t("settings.maintenance.sourceTopics.currentLinking", params)
       : t("settings.maintenance.sourceTopics.currentReading", params);
-  const windowPart = c.windowTotal > 1 && c.phase !== "linking"
+  // 書いている間は区間が最後で止まっているので出さない（数は書き込みの数）
+  const windowPart = c.windowTotal > 1 && c.phase === "reading"
     ? ` ${t("settings.maintenance.sourceTopics.currentWindow", { window: String(c.windowIndex + 1), windows: String(c.windowTotal) })}`
     : "";
   return `${base} · ${detail}${windowPart}`;

@@ -594,6 +594,37 @@ ${survey}
 ${windowText}`;
 }
 
+/**
+ * 複数の窓を 1 回の書き込みにまとめて渡すときの組み立て（buildWindowTextWithSurvey の複数かたまり版）。
+ * parts は隣り合う窓を重なりなしでつないだかたまり（離れた窓は別のかたまり）。かたまりごとに
+ * 位置の見出しを付ける。窓 1 枚だけのかたまり 1 つなら buildWindowTextWithSurvey と同じ文字列になる。
+ * survey が null のときは見取り図の節を付けない（かたまりが 1 つなら本文だけ）。
+ */
+export function buildWindowsTextWithSurvey(
+  survey: string | null,
+  parts: { fromIndex: number; toIndex: number; text: string }[],
+  totalWindows: number,
+  language: string,
+): string {
+  const ja = language === "ja";
+  const heading = (from: number, to: number): string => {
+    if (ja) {
+      return from === to
+        ? `### 本文の抜粋（全 ${totalWindows} 枚中 ${from + 1} 枚目）`
+        : `### 本文の抜粋（全 ${totalWindows} 枚中 ${from + 1}〜${to + 1} 枚目）`;
+    }
+    return from === to
+      ? `### Body excerpt (window ${from + 1} of ${totalWindows})`
+      : `### Body excerpt (windows ${from + 1}-${to + 1} of ${totalWindows})`;
+  };
+  const body = parts.map((p) => `${heading(p.fromIndex, p.toIndex)}\n\n${p.text}`).join("\n\n");
+  if (!survey) return parts.length === 1 ? parts[0].text : body;
+  const head = ja
+    ? `### 資料の見取り図（この資料の冒頭から作った要約。引用の根拠にはしない）`
+    : `### Document survey (a summary made from this document's beginning — not a citable source itself)`;
+  return `${head}\n\n${survey}\n\n${body}`;
+}
+
 // ── Topic Merger（話題どうしの本文統合。2026-09〜）──
 // 新形式トピック（資料を直接引用）どうしを統合するとき、知見（claim）を経由せず
 // 「本文どうしを直接統合」する。各本文の [[source:<id>]] 引用は既に資料 id を指しているため、
