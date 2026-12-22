@@ -24,7 +24,7 @@ import {
   buildGapCoverageUserMessage,
   parseGapCoverage,
   buildLinterWindowMessages,
-  LINT_INPUT_BUDGET_TOKENS,
+  lintBudgetForContext,
   mergeWindowIssues,
   mergeWindowQuestions,
   parseLinterOutput,
@@ -139,7 +139,7 @@ import {
 import { buildKnowledgeSchemaPromptSection } from "../../features/skill/skill-service.js";
 import { appendSkillSection } from "../services/skill-section.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
-import { getModelCapacity, learnContextFromError } from "../services/model-capacity.js";
+import { capInputBudget, getModelCapacity, learnContextFromError } from "../services/model-capacity.js";
 import {
   ROUTER_BUDGET_SAFETY,
   ROUTER_OUTPUT_MARGIN_TOKENS,
@@ -147,6 +147,7 @@ import {
   selectTopicsForRouter,
   topicListTokens,
 } from "../services/topic-router-index.js";
+import { INGEST_INPUT_BUDGET_TOKENS } from "../services/ingest-existing-index.js";
 import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.js";
 
 const app = new Hono();
@@ -190,6 +191,9 @@ app.post("/ingest", async (c) => {
     return c.json(noModelRegisteredBody(), 400);
   }
 
+  // 入力の予算は 72,000 と、モデルの枠から出した予算の小さいほう（枠が分からなければ 72,000）
+  const ingestCapacity = await getModelCapacity(modelConfig);
+
   // プロンプトの組み立ては MCP の課題配布と共有する（wiki-prompts.ts）
   const { systemPrompt, userMessage, existingIndex } = buildIngestPrompt({
     noteId: body.noteId,
@@ -200,6 +204,7 @@ app.post("/ingest", async (c) => {
     provSummary: body.provSummary,
     skills: body.skills,
     knowledgeSchema,
+    inputBudgetTokens: capInputBudget(INGEST_INPUT_BUDGET_TOKENS, ingestCapacity.contextTokens),
   });
 
   try {
@@ -384,10 +389,12 @@ app.post("/lint", async (c) => {
   }
 
   const systemPrompt = buildLinterSystemPrompt(body.language || "en");
+  // 1 窓の予算は 72,000 と、モデルの枠から出した予算の小さいほう（枠が分からなければ 72,000）
+  const lintBudget = lintBudgetForContext((await getModelCapacity(modelConfig)).contextTokens);
   // ナレッジが大きいと 1 回では送れないので、窓に分けて順に送る（LINT_INPUT_BUDGET_TOKENS ごと）。
   // 見出しの番号（#N）は全体で通しなので、どの窓の応答も同じ numberToId で引き直せる
   const { messages: windowMessages, numberToId } = buildLinterWindowMessages(body.wikis, body.recentLog, {
-    budgetTokens: LINT_INPUT_BUDGET_TOKENS,
+    budgetTokens: lintBudget,
     reservedTokens: estimateTokens(systemPrompt),
   });
 
@@ -477,7 +484,7 @@ app.post("/lint", async (c) => {
   if (model && gapIssues.length > 0 && topicTitles.length > 0) {
     const coverageSystem = buildGapCoverageSystemPrompt(body.language || "en");
     const coverageUser = buildGapCoverageUserMessage(gapIssues, topicTitles);
-    if (estimateTokens(coverageSystem) + estimateTokens(coverageUser) <= LINT_INPUT_BUDGET_TOKENS) {
+    if (estimateTokens(coverageSystem) + estimateTokens(coverageUser) <= lintBudget) {
       try {
         const result = await runAgentLoop({
           model,

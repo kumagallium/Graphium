@@ -6,14 +6,16 @@
 
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { bigrams, relevance, MIN_EXISTING_INDEX_TOKENS } from "./ingest-existing-index.js";
+import {
+  ESTIMATE_TO_ACTUAL_RATIO,
+  ROUTER_BUDGET_SAFETY,
+  ROUTER_OUTPUT_MARGIN_TOKENS,
+  inputBudgetForContext,
+} from "./model-capacity.js";
 import { formatTopicRouterLine, type TopicRouterExistingRef } from "./wiki-topic-writer.js";
 
-/** 出力（JSON の返答・推論）のために空けておく余白（トークン） */
-export const ROUTER_OUTPUT_MARGIN_TOKENS = 4096;
-/** estimateTokens は日本語を実測（o200k）の約 7 割に数えるので、実測の枠を estimate の単位に直す係数 */
-export const ESTIMATE_TO_ACTUAL_RATIO = 0.7;
-/** 見積りの誤差に備える余裕 */
-export const ROUTER_BUDGET_SAFETY = 0.9;
+// 予算の式と定数は model-capacity.ts に共通化した（既存の import 先を変えないよう再エクスポート）
+export { ROUTER_OUTPUT_MARGIN_TOKENS, ESTIMATE_TO_ACTUAL_RATIO, ROUTER_BUDGET_SAFETY };
 
 /**
  * 一覧に使ってよい目安トークン（estimateTokens の単位）。
@@ -21,11 +23,7 @@ export const ROUTER_BUDGET_SAFETY = 0.9;
  * @param fixedPromptTokens システムプロンプトと、ユーザーメッセージのうち一覧以外（見出し・資料本文）
  */
 export function routerListBudget(contextTokens: number | undefined, fixedPromptTokens: number): number {
-  if (contextTokens === undefined) return Number.POSITIVE_INFINITY;
-  return (
-    Math.floor((contextTokens - ROUTER_OUTPUT_MARGIN_TOKENS) * ESTIMATE_TO_ACTUAL_RATIO * ROUTER_BUDGET_SAFETY) -
-    fixedPromptTokens
-  );
+  return inputBudgetForContext(contextTokens) - fixedPromptTokens;
 }
 
 /** 一覧（1 行ずつ改行つき）の目安トークン */
