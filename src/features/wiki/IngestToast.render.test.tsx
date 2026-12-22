@@ -114,6 +114,18 @@ describe("IngestToast（終わったあと自動で閉じるか）", () => {
     }
   });
 
+  it("keepOpen の案内は自動では閉じない", () => {
+    vi.useFakeTimers();
+    try {
+      const onDismiss = vi.fn();
+      renderToast(<IngestToast state={{ items: [{ id: "a", status: "success", noteTitle: "案内", keepOpen: true }] }} onDismiss={onDismiss} />);
+      vi.advanceTimersByTime(60_000);
+      expect(onDismiss).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("失敗した項目があれば自動では閉じない", () => {
     vi.useFakeTimers();
     try {
@@ -132,5 +144,18 @@ describe("IngestToast（終わったあと自動で閉じるか）", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("埋め込みの失敗の知らせだけのとき、見出しは「完了: 0 件生成」でなく項目の題になる", () => {
+    const item: IngestToastItem = {
+      id: "embedding-failure",
+      status: "error",
+      noteTitle: "埋め込み（Embedding）の生成に失敗しています",
+      result: "直るまで、検索は文字の一致で行います。",
+      excludeFromCount: true,
+    };
+    const { container } = renderToast(<IngestToast state={{ items: [item] }} onDismiss={() => {}} />);
+    expect(container.textContent).toContain("埋め込み（Embedding）の生成に失敗しています");
+    expect(container.textContent).not.toContain("0 件");
   });
 });

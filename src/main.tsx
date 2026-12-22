@@ -10,11 +10,12 @@ import { NoteApp } from "./note-app";
 import { LocaleProvider } from "./i18n";
 import { restartSidecar, startSidecar, stopSidecar } from "./lib/sidecar";
 import { initMenuListener, onMenuAction } from "./lib/menu-events";
-import { initUiZoomInput } from "./lib/ui-zoom";
+import { initUiZoomInput, initViewportZoom } from "./lib/ui-zoom";
 import { UiZoomOverlays } from "./features/ui-zoom";
 import { initUpdater } from "./lib/updater";
 import { isTauri } from "./lib/platform";
 import { installApiAuthFetch } from "./lib/api-auth-fetch";
+import { setInProcessBackend } from "./lib/in-process-backend";
 import { installExternalLinkHandler } from "./lib/external-link";
 import { createCloseRequestHandler, installPageExitFlush } from "./lib/flush-on-exit";
 import { flushMeetingRecordingOnExit } from "./features/meeting-recorder/flush-on-exit";
@@ -28,6 +29,8 @@ import { DemoBanner } from "./features/demo/DemoBanner";
 import { DemoTour } from "./features/demo/DemoTour";
 import { getViewerTarget } from "./lib/viewer-window";
 import { ViewerWindow } from "./features/viewer-window/ViewerWindow";
+import { setFrameTicketIssuer } from "./lib/isolated-frame-tickets";
+import { tauriFrameTickets } from "./in-process/frame-tickets";
 
 // ── 別ウィンドウ（参照用の表示ウィンドウ）として開かれたか ──
 // 別ウィンドウは 1 つのノートだけを出すページ。sidecar・メニュー・自動更新・アプリの終了処理は
@@ -39,6 +42,16 @@ setOcrNativeEnabledReader(isOcrNativeEnabled);
 
 // セルフホストの合言葉（X-Graphium-Token）を API への fetch すべてに足す（描画前に包む）
 installApiAuthFetch();
+
+// iPad: 中核を画面の中で動かすビルドでは、sidecar の代わりにここで起こす
+if (__GRAPHIUM_IN_PROCESS_CORE__) {
+  const core = import("./in-process/start").then((m) => m.startInProcessCore());
+  core.catch((e) => console.error("[main] in-process core failed:", e));
+  // 置き場への登録は今すぐ行う（後の startSidecar がこれを見る）。先に来た要求は、起き終わるまで待つ
+  setInProcessBackend(async (request) => (await core).fetch(request));
+  // 隔離ページ（自作のブロック・MCP の画面）は、枠ごとに Rust から切符をもらって出す
+  setFrameTicketIssuer(tauriFrameTickets);
+}
 
 if (isTauri()) {
   // 外部リンク（<a target="_blank"> / 出典 URL）を OS ブラウザで開けるようにする。
@@ -55,6 +68,8 @@ if (isTauri() && !viewerTarget) {
   initMenuListener();
   // 拡大縮小のキー（Ctrl/⌘ + ± / 0）と Ctrl + ホイール。倍率の実体は Rust が持つ（lib/ui-zoom.ts）
   initUiZoomInput();
+  // iPad は pageZoom だと組み直さずにはみ出すので、viewport の幅と倍率で当てる
+  if (__GRAPHIUM_IN_PROCESS_CORE__) initViewportZoom();
   // メニュー > Backend > Restart Backend のハンドラ
   onMenuAction("restart-backend", () => {
     restartSidecar().then((ok) => {

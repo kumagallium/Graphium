@@ -169,6 +169,12 @@ describe("buildKnowledgeAppPayload", () => {
     expect(payload.data.edges.some((e) => e.source === "cz" && e.target === "tp")).toBe(true);
   });
 
+  it("知見を使わない設定なら、知見を点にしない", () => {
+    seed();
+    writeFileSync(p("appdata", "feature-flags.json"), JSON.stringify({ claims: false, insights: false }));
+    expect(buildKnowledgeAppPayload({}, root)!.data.nodes.map((n) => n.id).sort()).toEqual(["a", "b"]);
+  });
+
   it("洞察を使わない設定なら insightsEnabled は false", () => {
     seed();
     writeFileSync(p("appdata", "feature-flags.json"), JSON.stringify({ claims: true, insights: false }));

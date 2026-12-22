@@ -116,3 +116,62 @@ export function fitAvoidingHint(cy: FitTarget, padding: number, hintVisible: boo
   }
   cy.viewport(next);
 }
+
+/** 座標だけで範囲を出すとき、ノードの半径のぶん足す余白（グラフ座標。ノードの直径はおよそ 10〜40） */
+export const POSITION_FIT_MARGIN = 20;
+
+/**
+ * 全体グラフの倍率の範囲（global-graph-view の cytoscape の minZoom / maxZoom にも使う）。
+ * 下限は 0.1 だと、チャットの横の狭い枠（幅 500px 前後）に数千ノードのグラフ（幅 5,000 前後）を
+ * 収めきれず、fit が下限で止まって左右の端が切れていた。0.03 なら幅 15,000 前後まで収まる
+ */
+export const GLOBAL_GRAPH_MIN_ZOOM = 0.03;
+export const GLOBAL_GRAPH_MAX_ZOOM = 3;
+
+type PositionedElement = { data: { source?: unknown }; position?: { x: number; y: number } };
+
+/**
+ * 並べ直さずに全体グラフを作るときの視点を、cytoscape を作る前に決める。
+ *
+ * - 直前の視点（carried）があり、枠の大きさが同じならそれを使う
+ * - 無ければ、ノードの座標の範囲（半径ぶんの余白つき）に fitAvoidingHint と同じ式で合わせる
+ *
+ * cytoscape の fit は全要素の見た目を計算して範囲を出す（数千ノードで 1 秒超）。座標だけで
+ * 決めれば、作る前に倍率が分かり、ズームに合わせた見た目も最初の計算 1 回で済む。
+ * 範囲が出せない（座標を持つノードが無い・枠が 0px）ときは null（従来どおり作ってから fit）。
+ */
+export function keptViewport(
+  elements: readonly PositionedElement[],
+  carried: { zoom: number; pan: { x: number; y: number }; w: number; h: number } | undefined | null,
+  width: number,
+  height: number,
+  hintVisible: boolean,
+): { zoom: number; pan: { x: number; y: number } } | null {
+  if (!(width > 0 && height > 0)) return null;
+  if (carried && Math.abs(carried.w - width) < 2 && Math.abs(carried.h - height) < 2) {
+    return { zoom: carried.zoom, pan: { ...carried.pan } };
+  }
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  for (const el of elements) {
+    if (el.data.source != null || !el.position) continue;
+    const { x, y } = el.position;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (x < x1) x1 = x;
+    if (x > x2) x2 = x;
+    if (y < y1) y1 = y;
+    if (y > y2) y2 = y;
+  }
+  if (!Number.isFinite(x1)) return null;
+  return computeFitViewport({
+    bb: { x1: x1 - POSITION_FIT_MARGIN, y1: y1 - POSITION_FIT_MARGIN, x2: x2 + POSITION_FIT_MARGIN, y2: y2 + POSITION_FIT_MARGIN },
+    width,
+    height,
+    padding: 30,
+    bottomClearance: hintVisible ? SELECTION_HINT_CLEARANCE : 0,
+    minZoom: GLOBAL_GRAPH_MIN_ZOOM,
+    maxZoom: Math.min(GLOBAL_GRAPH_MAX_ZOOM, FIT_MAX_ZOOM),
+  });
+}

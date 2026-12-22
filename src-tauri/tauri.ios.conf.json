@@ -1,0 +1,25 @@
+{
+  "build": {
+    "beforeBuildCommand": "node scripts/fetch-pyodide.mjs && node scripts/ios-icons.mjs && pnpm build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Graphium",
+        "url": "app/index.html"
+      }
+    ]
+  },
+  "bundle": {
+    "externalBin": [],
+    "resources": {
+      "pyodide/": "pyodide/"
+    },
+    "iOS": {
+      "template": "src-tauri/ios/project.yml",
+      "minimumSystemVersion": "26.0",
+      "bundleVersion": "1"
+    }
+  }
+}

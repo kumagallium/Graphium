@@ -544,12 +544,24 @@ body > .bn-root.gph-editor-overlaid div:has(
 
 /* ── FormattingToolbar 表示中はラベルバッジを薄く表示 ──
    消すと「ラベルが消えた」と不安になるので、薄く残して toolbar 操作を妨げない。
-   操作後（選択解除）すぐ元の透明度に戻る */
-body:has(.bn-formatting-toolbar) .bn-side-menu,
-body:has(.bn-formatting-toolbar) [data-prov-label-anchor] {
+   操作後（選択解除）すぐ元の透明度に戻る。
+   iPad・スマホでは、キーボードが出ている間ずっとツールバーがキーボードの上に付く（選択と関係なく、
+   左のボタンにも重ならない）。そのときは薄くしない（薄くすると「＋」「⠿」を押せないままになる） */
+body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) .bn-side-menu,
+body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) [data-prov-label-anchor] {
   opacity: 0.25 !important;
   pointer-events: none !important;
   transition: opacity 0.15s ease;
+}
+
+/* キーボードの上の書式バーは、画面の幅いっぱいの透明な帯の中央にある。帯が見えないままタップを受けると、
+   右下の道具（手書き・写真など）が見えているのに押せず、本文のフォーカスが外れてキーボードが閉じる。
+   タップを受けるのは、見えているバーだけにする */
+.bn-mobile-formatting-toolbar {
+  pointer-events: none;
+}
+.bn-mobile-formatting-toolbar > * {
+  pointer-events: auto;
 }
 
 /* ラベルドロップダウンが開いている間、SideMenu を強制表示 */
@@ -697,6 +709,50 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 }
 .bn-editor [data-style-type="textColor"][data-value="blue"]:hover {
   text-decoration: underline;
+}
+
+/* 声で書く: AI への質問と見てチャットへ移した文の、元の場所に出す目印（features/voice-writing/ask-mark.ts）。
+   画面だけのもので、文書・書き出し・印刷には出さない */
+.gm-voice-ask-mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 2px 8px;
+  border-left: 2px solid var(--rule);
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.6;
+  user-select: none;
+}
+.gm-voice-ask-mark-text {
+  /* 何を戻すのかが分かるよう 2 行まで見せる */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+}
+.gm-voice-ask-mark button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.gm-voice-ask-mark button:hover,
+.gm-voice-ask-mark button:focus-visible {
+  background: var(--paper-2);
+}
+.gm-voice-ask-mark-restore {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media print {
+  .gm-voice-ask-mark {
+    display: none;
+  }
 }
 
 /* ナレッジページの引用を References の番号で見せる（features/wiki/citation-number-plugin.ts）。
@@ -890,11 +946,35 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    BlockNote 0.53 からサイドメニューに data-block-type / data-level が付かないので CSS では合わせられない */
 
 /* テーブルのヘッダー行（1行目）を視覚的に区別 */
-.bn-editor table tr:first-child td {
-  font-weight: 600 !important;
-  background-color: #f0f5ef !important;
-  color: #2d4a32 !important;
+/* 計算ブロックの結果の表は、自前の見た目を持つ（calc-table-view.tsx）。本文の表の指定を効かせない */
+.bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
+  min-width: 0 !important;
 }
+/* 表は論文で一般的な形にする: 上と下は太い線、見出し（1 行目）の下は細い線、ほかの線は無い。
+   画面ではセルの境目が分からないと列幅の調整やセルの選択がしにくいので、薄い格子を重ねる。
+   薄い格子は画面だけのもので、印刷・PDF では消す（下の --table-grid の上書き）。Word も同じ形
+   （features/docx-export/blocks-to-docx.ts の renderTable）。
+   太い線は <table> に引く（行に引くと、畳んだ表で最後の行が隠れたときに下の線が消える）。
+   濃さ 9% は Storybook（Features/TableMeta）で 14%・9%・5% を並べて決めた */
+:root {
+  --table-rule: var(--ink);
+  --table-grid: color-mix(in oklab, var(--ink) 9%, transparent);
+}
+.bn-editor table:not([data-calc-table]) {
+  border-top: 2px solid var(--table-rule);
+  border-bottom: 2px solid var(--table-rule);
+}
+.bn-editor table:not([data-calc-table]) :is(td, th) {
+  border: 1px solid var(--table-grid);
+}
+/* 印刷でページをまたいで分けた表の続き（data-print-continued。measure-print-layout.ts の
+   splitTableAtRows）は、先頭の行が見出し行ではないので除く */
+.bn-editor table:not([data-calc-table]):not([data-print-continued]) tr:first-child :is(td, th) {
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--table-rule);
+}
+/* 印刷・PDF と、改ページを数える「測る木」では薄い格子を出さない（下の
+   「#graphium-print-root, .graphium-print-measure」で --table-grid を透明にする） */
 
 /* ── 本文カラムより広いテーブルを右の余白へ張り出させる ──
    背景は features/table-meta/wide-table-bleed.ts のコメント参照。
@@ -1232,6 +1312,10 @@ body.gph-col-resizing * {
      測る fitContentToPage（改ページ回避の判定）と実際の印刷結果を揃えるため。 */
   --graphium-image-max-h: 150mm;
   --graphium-image-max-h-sized: 150mm;
+  /* 表の薄い格子は画面だけのもの。線の幅は残して色だけ消す（行の高さが画面と変わると、
+     改ページの目安がずれる）。太い線と見出しの下の線は、紙の文字と同じ色にする */
+  --table-grid: transparent;
+  --table-rule: #1a1a1a;
 }
 
 /* A4 のノート（用紙の幅で書くノート）の印刷は本文 170mm（A4 の紙で左右 20mm。
@@ -1249,6 +1333,23 @@ body.gph-col-resizing * {
    印刷の見た目は変えない（@media print の結果は同じ）。 */
 .graphium-print-measure {
   pointer-events: none;
+}
+
+/* 表は行の間で分ける（丸ごと次のページへ送らない。区切りを選びたいときは改ページのブロックで）。
+   BlockNote のブロック（.bn-block）とその中身（.bn-block-content）は display: flex で、WebKit は
+   1 ページに収まる flex item を分けずに丸ごと次のページへ送る。印刷と測る木では表のブロックの flex を
+   外して、ふつうの流れで行の間に分かれるようにする。1 つの行は分けない（ページより高い行を除く。
+   WebKit は行の break-inside を効かせないので、印刷の木で表をその行の所で分ける: applyPrintPageBreaks）。 */
+#graphium-print-root .bn-block:has(> .bn-block-content[data-content-type="table"]),
+.graphium-print-measure .bn-block:has(> .bn-block-content[data-content-type="table"]),
+#graphium-print-root .bn-block-content[data-content-type="table"],
+.graphium-print-measure .bn-block-content[data-content-type="table"] {
+  display: block;
+}
+#graphium-print-root .bn-block-content[data-content-type="table"] tr,
+.graphium-print-measure .bn-block-content[data-content-type="table"] tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 .graphium-print-measure svg {
   max-width: 100%;
@@ -1321,6 +1422,17 @@ body.gph-col-resizing * {
 .bn-editor:not(.graphium-print-content) [data-test="chart-block"] [_echarts_instance_] svg {
   width: 100%;
   height: 100%;
+}
+
+/* 印刷の表の名前（表のすぐ上）。名前だけがページの末尾に残らないよう、表の 1 行目と離さない */
+.graphium-print-table-caption {
+  /* 表の左端（.tableWrapper の内側の余白のぶん右）にそろえる */
+  margin: 0 0 0 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1a1a1a;
+  break-after: avoid;
+  page-break-after: avoid;
 }
 
 /* 畳んだ長い表の、印刷で省いた行数の注記（表のすぐ下） */
@@ -1774,4 +1886,35 @@ body.gph-col-resizing * {
 [data-voice-pending] {
   color: var(--color-muted-foreground);
   transition: color 0.3s ease;
+}
+
+/* 触る端末の右下の道具（features/note-tools）から開いた「/」の一覧は、カーソルの行ではなく、
+   道具のすぐ上に出す（押した場所の近く）。置き場は NoteToolsDock が body の変数に入れる。
+   一覧を包む要素は floating-ui が left/top/transform を直接書くので、!important で上書きする */
+body[data-note-tools-menu] *:has(> .bn-suggestion-menu) {
+  left: var(--note-tools-menu-left) !important;
+  top: calc(var(--note-tools-menu-top) - var(--note-tools-lift, 0px)) !important;
+  transform: translate(-100%, -100%) !important;
+}
+body[data-note-tools-menu] .bn-suggestion-menu {
+  max-height: calc(var(--note-tools-menu-max-height) - var(--note-tools-lift, 0px)) !important;
+}
+
+/* 触る端末: ノートの中の画像を長押ししても、OS の画像メニュー（保存・コピー・共有）を出さない。
+   このメニューが出たあと、画像をタップしても選べず書式ツールバーも出なくなることがあった（iPad）。
+   画像の保存は、選んだときのツールバーのダウンロードから行える */
+@media (pointer: coarse) {
+  .bn-editor [data-content-type="image"] img {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* 右下の道具のまとまり（触る端末）が出ている間、右下の角に出るトースト（ナレッジ化・取り込み・
+   印刷・録音・拡大率など）を、まとまりの高さの分だけ上へずらす。重なると、トーストが出ている間
+   道具が押せなくなる（ナレッジ化のトーストは進行中ずっと出ている） */
+body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, .bottom-40),
+body[data-note-tools-dock] .fixed.right-6.bottom-6 {
+  margin-bottom: 64px;
 }

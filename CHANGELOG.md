@@ -1,5 +1,257 @@
 # Changelog
 
+## [v0.225.4](https://github.com/kumagallium/Graphium/compare/v0.225.3...v0.225.4) - 2026-12-22
+
+- [feat] Intake: show the amount before a large intake, choose what to bring in, and show time left by @kumagallium in https://github.com/kumagallium/Graphium/pull/2489
+- [fix] Text fields: do not act on the Enter that confirms Japanese input by @kumagallium in https://github.com/kumagallium/Graphium/pull/2484
+
+## [v0.225.3](https://github.com/kumagallium/Graphium/compare/v0.225.2...v0.225.3) - 2026-12-21
+
+- [fix] Rewrite memos in the side panels; connect related memos with a clearer label by @kumagallium in https://github.com/kumagallium/Graphium/pull/2465
+- [feat] Memos: type @ to connect an earlier memo or note while writing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2479
+- [chore] iPad: use the same version number as the desktop app by @kumagallium in https://github.com/kumagallium/Graphium/pull/2481
+- [fix] Side peek header: copy-link icon and Add to Knowledge in the menu, same as the full note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2485
+- [fix] iPad: handwriting and other note tools work while the keyboard is up by @kumagallium in https://github.com/kumagallium/Graphium/pull/2486
+- [feat] Desktop: prepare updates in the background and install them at the next launch by @kumagallium in https://github.com/kumagallium/Graphium/pull/2488
+
+## [v0.225.2](https://github.com/kumagallium/Graphium/compare/v0.225.1...v0.225.2) - 2026-12-21
+
+- [fix] iPad: drop the prototype badge by @kumagallium in https://github.com/kumagallium/Graphium/pull/2475
+- [fix] iPad: keep the cursor out of the note when tapping handwriting tools by @kumagallium in https://github.com/kumagallium/Graphium/pull/2476
+- [docs] Manual: badges and roadmap row for searching old Office files and tables (v0.225.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2473
+- [docs] Manual: how the search limit for one table was chosen by @kumagallium in https://github.com/kumagallium/Graphium/pull/2474
+- [fix] Ask AI about Word, Excel and PowerPoint materials; keep the chat responsive with long pasted text by @kumagallium in https://github.com/kumagallium/Graphium/pull/2477
+
+## [v0.225.1](https://github.com/kumagallium/Graphium/compare/v0.225.0...v0.225.1) - 2026-12-21
+
+- [docs] Manual: badge for repeated table headings in Word (v0.224.4) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2462
+- [feat] Find old Word, Excel and PowerPoint files (.doc / .xls / .ppt) by their contents by @kumagallium in https://github.com/kumagallium/Graphium/pull/2468
+- [docs] Manual: badge and roadmap row for writing by hand (v0.225.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2469
+- [docs] Manual: badge for finding a line on the photo (v0.225.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2471
+- [feat] Find CSV files and Excel sheets by the words inside them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2472
+
+## [v0.225.0](https://github.com/kumagallium/Graphium/compare/v0.224.4...v0.225.0) - 2026-12-21
+
+- [fix] iPad: name the save location in the welcome dialog by @kumagallium in https://github.com/kumagallium/Graphium/pull/2464
+- [feat] Handwriting import: show the line you are checking on the photo by @kumagallium in https://github.com/kumagallium/Graphium/pull/2467
+- [feat] Handwriting in a note, and a writing-tools dock on touch devices by @kumagallium in https://github.com/kumagallium/Graphium/pull/2466
+
+## [v0.224.4](https://github.com/kumagallium/Graphium/compare/v0.224.3...v0.224.4) - 2026-12-21
+
+- [fix] iPad: describe why the camera and saving to Photos are used by @kumagallium in https://github.com/kumagallium/Graphium/pull/2453
+- [docs] Manual: show asking the AI about a PDF from the material's full view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2457
+- [docs] Manual: badges for number columns and printed table names (v0.224.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2454
+- [docs] Manual: keep short row labels on one line in Japanese tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2459
+- [fix] Instrument inbox: keep arrival order for runs received in the same millisecond by @kumagallium in https://github.com/kumagallium/Graphium/pull/2460
+- [fix] Word export: repeat a table's heading row on each page and close the gap in °C by @kumagallium in https://github.com/kumagallium/Graphium/pull/2461
+- [fix] Show chat failures beside a note the same short way as the standalone chat by @kumagallium in https://github.com/kumagallium/Graphium/pull/2455
+- [fix] Group export and share items in the note menu behind two rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2456
+
+## [v0.224.3](https://github.com/kumagallium/Graphium/compare/v0.224.2...v0.224.3) - 2026-12-21
+
+- [fix] iPad: say why a request to an AI on the network failed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2427
+- [fix] iPad: stop talking about a computer by @kumagallium in https://github.com/kumagallium/Graphium/pull/2431
+- [feat] iPad: voice notes, voice input and on-device transcription by @kumagallium in https://github.com/kumagallium/Graphium/pull/2438
+- [feat] Search without AI when chat fails; simpler Cmd+K box and chat screen by @kumagallium in https://github.com/kumagallium/Graphium/pull/2450
+- [feat] Writing by voice: leave a mark where a sentence went to the chat, and send fewer records there by @kumagallium in https://github.com/kumagallium/Graphium/pull/2448
+- [feat] Tables: right-align number columns and print the table's name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2452
+
+## [v0.224.2](https://github.com/kumagallium/Graphium/compare/v0.224.1...v0.224.2) - 2026-12-21
+
+- [docs] Manual: badge for the table look (v0.224.1) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2446
+- [docs] Evaluation record: a field skill in procedure extraction by @kumagallium in https://github.com/kumagallium/Graphium/pull/2449
+
+## [v0.224.1](https://github.com/kumagallium/Graphium/compare/v0.224.0...v0.224.1) - 2026-12-21
+
+- [docs] Manual: badge and roadmap row for skills' Where to use (v0.224.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2443
+- [chore] Let a running Pages deploy finish instead of cancelling it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2445
+- [feat] Tables: draw them the way papers do by @kumagallium in https://github.com/kumagallium/Graphium/pull/2441
+
+## [v0.224.0](https://github.com/kumagallium/Graphium/compare/v0.223.3...v0.224.0) - 2026-12-21
+
+- [feat] Let a skill choose where it applies, and reach every generating step by @kumagallium in https://github.com/kumagallium/Graphium/pull/2439
+
+## [v0.223.3](https://github.com/kumagallium/Graphium/compare/v0.223.2...v0.223.3) - 2026-12-21
+
+- [fix] Use the note title as the PDF file name; no tint on a table continued across pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2436
+
+## [v0.223.2](https://github.com/kumagallium/Graphium/compare/v0.223.1...v0.223.2) - 2026-12-21
+
+- [docs] Manual: receiving runs from instruments and robots by @kumagallium in https://github.com/kumagallium/Graphium/pull/2435
+
+## [v0.223.1](https://github.com/kumagallium/Graphium/compare/v0.223.0...v0.223.1) - 2026-12-21
+
+- [docs] Manual: add a figure for importing a handwritten page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2430
+- [fix] Notes created by an outside AI follow the A4 width setting by @kumagallium in https://github.com/kumagallium/Graphium/pull/2433
+
+## [v0.223.0](https://github.com/kumagallium/Graphium/compare/v0.222.10...v0.223.0) - 2026-12-21
+
+- [feat] Receive run results from instruments and robots by @kumagallium in https://github.com/kumagallium/Graphium/pull/2426
+
+## [v0.222.10](https://github.com/kumagallium/Graphium/compare/v0.222.9...v0.222.10) - 2026-12-21
+
+- [fix] Find in note: pressing Cmd+F again returns the cursor to the search box by @kumagallium in https://github.com/kumagallium/Graphium/pull/2428
+
+## [v0.222.9](https://github.com/kumagallium/Graphium/compare/v0.222.8...v0.222.9) - 2026-12-21
+
+- [feat] iPad: connect to a keyless AI on a computer on the same network by @kumagallium in https://github.com/kumagallium/Graphium/pull/2420
+- [chore] iPad: start the App Store version at 1.0.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2423
+- [fix] iPad: show the permission prompts in Japanese and Korean by @kumagallium in https://github.com/kumagallium/Graphium/pull/2424
+- [fix] Asset graph: readable when one material has hundreds of pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2425
+
+## [v0.222.8](https://github.com/kumagallium/Graphium/compare/v0.222.7...v0.222.8) - 2026-12-20
+
+- [fix] Read bottom-to-top sideways text in OCR by @kumagallium in https://github.com/kumagallium/Graphium/pull/2418
+
+## [v0.222.7](https://github.com/kumagallium/Graphium/compare/v0.222.6...v0.222.7) - 2026-12-19
+
+- fix: iPad rough edges before the first App Store release by @kumagallium in https://github.com/kumagallium/Graphium/pull/2416
+- [fix] Let every right-hand panel be resized like the note's right panel by @kumagallium in https://github.com/kumagallium/Graphium/pull/2419
+
+## [v0.222.6](https://github.com/kumagallium/Graphium/compare/v0.222.5...v0.222.6) - 2026-12-19
+
+- [fix] Zoom on iPad by resizing the viewport so the layout reflows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2412
+- [feat] iPad: ask for consent before adding an AI service or MCP server by @kumagallium in https://github.com/kumagallium/Graphium/pull/2415
+- [fix] Have the chat offer one next step it can do when it says no by @kumagallium in https://github.com/kumagallium/Graphium/pull/2414
+
+## [v0.222.5](https://github.com/kumagallium/Graphium/compare/v0.222.4...v0.222.5) - 2026-12-18
+
+- [feat] Pick shared, blob, inbox and import folders on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2401
+- [feat] Prepare the iPad release build (iPad only, icon, Info.plist keys) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2399
+- [docs] Add release badges for v0.222.0 and v0.222.3 features by @kumagallium in https://github.com/kumagallium/Graphium/pull/2408
+- [fix] Stop the chat from promising work it cannot do by @kumagallium in https://github.com/kumagallium/Graphium/pull/2409
+- [docs] Add the v0.222.4 badge to tables splitting between rows in print by @kumagallium in https://github.com/kumagallium/Graphium/pull/2410
+- [fix] Drop the editor's trailing click area from the print tree by @kumagallium in https://github.com/kumagallium/Graphium/pull/2411
+
+## [v0.222.4](https://github.com/kumagallium/Graphium/compare/v0.222.3...v0.222.4) - 2026-12-18
+
+- [feat] Choose the iPad save folder from the Files picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2391
+- [fix] Split tables between rows in print instead of moving them whole by @kumagallium in https://github.com/kumagallium/Graphium/pull/2404
+- [docs] Add the v0.222.3 badge to per-line calc answers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2405
+
+## [v0.222.3](https://github.com/kumagallium/Graphium/compare/v0.222.2...v0.222.3) - 2026-12-18
+
+- [docs] Add the v0.222.0 badge to resizing the left sidebar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2395
+- feat: show when a pinned MCP server has a newer version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2400
+- [feat] Move MCP and outside-AI settings to a new Connections tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/2403
+- [feat] Calc block: wrap formulas and show answers only on the line being written or touched by @kumagallium in https://github.com/kumagallium/Graphium/pull/2402
+
+## [v0.222.2](https://github.com/kumagallium/Graphium/compare/v0.222.1...v0.222.2) - 2026-12-18
+
+- [fix] Print at 100% zoom on macOS so the page-break guides match by @kumagallium in https://github.com/kumagallium/Graphium/pull/2393
+
+## [v0.222.1](https://github.com/kumagallium/Graphium/compare/v0.222.0...v0.222.1) - 2026-12-18
+
+- [fix] Say "Archive" instead of "しまう" on the custom block shelf by @kumagallium in https://github.com/kumagallium/Graphium/pull/2394
+
+## [v0.222.0](https://github.com/kumagallium/Graphium/compare/v0.221.11...v0.222.0) - 2026-12-18
+
+- [feat] Let MCP app panels open full screen and save files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2381
+- [docs] Add the v0.221.11 badge to finding MCP servers without their name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2385
+- [chore] Use vite 6 under vitepress for the manual's dev server by @kumagallium in https://github.com/kumagallium/Graphium/pull/2376
+- [feat] Show what a calc block reads and passes on, under the block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2387
+- [fix] Send iPad knowledge requests to the in-process core by @kumagallium in https://github.com/kumagallium/Graphium/pull/2388
+- feat: tell when a tool figure's table changed after drawing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2389
+- [docs] Manual: retake the figures that show a calculation block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2372
+- [feat] Follow table -> calculation -> table -> chart in the provenance by @kumagallium in https://github.com/kumagallium/Graphium/pull/2392
+- feat: let the left sidebar be resized by dragging its right edge by @kumagallium in https://github.com/kumagallium/Graphium/pull/2390
+
+## [v0.221.11](https://github.com/kumagallium/Graphium/compare/v0.221.10...v0.221.11) - 2026-12-18
+
+- [chore] Let the Rust shell compile for iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2371
+- [feat] Run the server core inside the web view on iPad builds by @kumagallium in https://github.com/kumagallium/Graphium/pull/2374
+- [feat] Show calc blocks in the note's provenance by @kumagallium in https://github.com/kumagallium/Graphium/pull/2379
+- [feat] Show custom blocks and MCP app panels on iPad builds by @kumagallium in https://github.com/kumagallium/Graphium/pull/2375
+- [feat] Find notes by the values their calc blocks computed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2380
+- [feat] Run the Python block on iPad builds from a bundled Pyodide by @kumagallium in https://github.com/kumagallium/Graphium/pull/2382
+- [feat] Find MCP servers without knowing their name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2383
+- [feat] Resume unfinished knowledge intake on iPad builds by @kumagallium in https://github.com/kumagallium/Graphium/pull/2384
+
+## [v0.221.10](https://github.com/kumagallium/Graphium/compare/v0.221.9...v0.221.10) - 2026-12-17
+
+- [docs] Manual: badges, roadmap and figures for calculation tables (v0.221.8) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2367
+- fix(deps): bump vite to 6.4.6 for the dev server RCE (CVE-2026-140097) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2358
+
+## [v0.221.9](https://github.com/kumagallium/Graphium/compare/v0.221.8...v0.221.9) - 2026-12-17
+
+- [fix] Recheck a claim without search results when they do not address it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2368
+
+## [v0.221.8](https://github.com/kumagallium/Graphium/compare/v0.221.7...v0.221.8) - 2026-12-17
+
+- [docs] Manual: badge for images in AI revisions (v0.221.7) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2364
+- [feat] Show calculations as a table and chart their results by @kumagallium in https://github.com/kumagallium/Graphium/pull/2366
+
+## [v0.221.7](https://github.com/kumagallium/Graphium/compare/v0.221.6...v0.221.7) - 2026-12-17
+
+- [fix] Keep MCP app panels filled in and open (list passed as text, screen lock) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2361
+- [feat] Let an outside AI put a material image into a note through propose_note_revision by @kumagallium in https://github.com/kumagallium/Graphium/pull/2362
+
+## [v0.221.6](https://github.com/kumagallium/Graphium/compare/v0.221.5...v0.221.6) - 2026-12-17
+
+- [fix] Make the slash menu and block handles usable on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2356
+- [fix] Call the preview features "Prototype" and show what we measured by @kumagallium in https://github.com/kumagallium/Graphium/pull/2360
+
+## [v0.221.5](https://github.com/kumagallium/Graphium/compare/v0.221.4...v0.221.5) - 2026-12-17
+
+- [refactor] Build the isolated frame pages and their CSPs in one place by @kumagallium in https://github.com/kumagallium/Graphium/pull/2354
+- [feat] Hide claims and insights by default without deleting them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2357
+
+## [v0.221.4](https://github.com/kumagallium/Graphium/compare/v0.221.3...v0.221.4) - 2026-12-16
+
+- [fix] Translate, extract steps and build knowledge from URLs that point to a PDF by @kumagallium in https://github.com/kumagallium/Graphium/pull/2352
+
+## [v0.221.3](https://github.com/kumagallium/Graphium/compare/v0.221.2...v0.221.3) - 2026-12-16
+
+- [feat] Show MCP registry results while typing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2349
+- [fix] Bring the official server to the top of MCP registry search by @kumagallium in https://github.com/kumagallium/Graphium/pull/2351
+
+## [v0.221.2](https://github.com/kumagallium/Graphium/compare/v0.221.1...v0.221.2) - 2026-12-16
+
+- [fix] Hide the custom block's and Python block's AI entries when no AI model is set by @kumagallium in https://github.com/kumagallium/Graphium/pull/2346
+- [fix] Show the folder row, voice writing and paper notes on a new note before its first save by @kumagallium in https://github.com/kumagallium/Graphium/pull/2347
+
+## [v0.221.1](https://github.com/kumagallium/Graphium/compare/v0.221.0...v0.221.1) - 2026-12-15
+
+- [docs] Add the v0.221.0 badge and roadmap row for Python tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2341
+- [refactor] Route the long-wait LLM fetch and DNS lookups through the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2339
+- [refactor] Move stdio MCP spawning behind the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2343
+- [refactor] Move subscription providers behind the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2344
+- [refactor] Read the environment through the host port; load the core without Node.js globals in CI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2345
+
+## [v0.221.0](https://github.com/kumagallium/Graphium/compare/v0.220.8...v0.221.0) - 2026-12-15
+
+- [docs] Add the v0.220.8 version to the long title list evaluation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2338
+- [feat] Let the Python block read the note's tables and write a column back by @kumagallium in https://github.com/kumagallium/Graphium/pull/2337
+
+## [v0.220.8](https://github.com/kumagallium/Graphium/compare/v0.220.7...v0.220.8) - 2026-12-15
+
+- [fix] Shorten the knowledge title list in chat when the vault is large by @kumagallium in https://github.com/kumagallium/Graphium/pull/2334
+- [fix] Move the value count of long calc results into the tooltip by @kumagallium in https://github.com/kumagallium/Graphium/pull/2335
+
+## [v0.220.7](https://github.com/kumagallium/Graphium/compare/v0.220.6...v0.220.7) - 2026-12-15
+
+- [refactor] Route profiles, usage records and hashing through the host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2328
+- [docs] Add the v0.220.6 badge to the handwritten page section by @kumagallium in https://github.com/kumagallium/Graphium/pull/2331
+- [fix] Show the chat's global graph in windows narrower than 1280px by @kumagallium in https://github.com/kumagallium/Graphium/pull/2333
+
+## [v0.220.6](https://github.com/kumagallium/Graphium/compare/v0.220.5...v0.220.6) - 2026-12-15
+
+- [feat] Import a handwritten page as the note body (rename to Import handwriting) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2329
+
+## [v0.220.5](https://github.com/kumagallium/Graphium/compare/v0.220.4...v0.220.5) - 2026-12-15
+
+- [docs] Lead with building steps in the Steps panel in the manual by @kumagallium in https://github.com/kumagallium/Graphium/pull/2323
+- [perf] Decide the global graph viewport before building it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2325
+- [docs] Add the v0.220.4 badge and tighten the many-tools pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2326
+- [fix] Fit the whole global graph in the narrow chat panel by @kumagallium in https://github.com/kumagallium/Graphium/pull/2327
+
+## [v0.220.4](https://github.com/kumagallium/Graphium/compare/v0.220.3...v0.220.4) - 2026-12-15
+
+- [refactor] Give the backend address one home and add an in-process door to the fetch wrapper by @kumagallium in https://github.com/kumagallium/Graphium/pull/2317
+- [refactor] Route model settings and API keys through a host port by @kumagallium in https://github.com/kumagallium/Graphium/pull/2319
+- [fix] Show progress and remember the layout for the global graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2321
+- [fix] Keep chat working with many MCP tools and with dotted tool names by @kumagallium in https://github.com/kumagallium/Graphium/pull/2322
+
 ## [v0.220.3](https://github.com/kumagallium/Graphium/compare/v0.220.2...v0.220.3) - 2026-12-15
 
 - [fix] Show block handles in a side peek opened over a list by @kumagallium in https://github.com/kumagallium/Graphium/pull/2315

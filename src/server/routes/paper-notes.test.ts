@@ -221,3 +221,128 @@ describe("POST /api/paper-notes/read（工程の図 flow.boxes）", () => {
     expect((await post({ language: "ja", steps, flow: { edges: [{ from: 1, to: 2 }], boxes }, image: okImage })).status).toBe(200);
   });
 });
+
+describe("POST /api/paper-notes/transcribe", () => {
+  const postT = (body: unknown, headers: Record<string, string> = {}) =>
+    app.request("http://localhost/api/paper-notes/transcribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  beforeEach(() => {
+    vi.mocked(runAgentLoop).mockReset();
+    vi.mocked(runAgentLoop).mockResolvedValue({
+      message: "```markdown\n## 題\n- a [?]\n```",
+      model: "m1",
+      tokenUsage: { inputTokens: 1, outputTokens: 2 },
+    } as never);
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "anthropic", modelId: "m1" } as never);
+  });
+
+  it("書き起こしを返し、画像を user メッセージのパートで渡す", async () => {
+    const res = await postT({ language: "ja", image: okImage });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.markdown).toBe("## 題\n- a [?]");
+    expect(json.model).toBe("m1");
+    const call = vi.mocked(runAgentLoop).mock.calls[0][0];
+    expect(call.feature).toBe("paperNotes.transcribe");
+    expect(call.maxSteps).toBe(1);
+    expect(call.temperature).toBe(0);
+    expect(call.systemPrompt).toContain("Markdown only");
+    expect((call.messages[0].content as Array<{ type: string }>).map((p) => p.type)).toEqual(["text", "image"]);
+  });
+
+  it("不正な JSON・language・画像は 400（読み取りは始めない）", async () => {
+    expect((await postT("{not json")).status).toBe(400);
+    expect((await postT({ language: "fr", image: okImage })).status).toBe(400);
+    expect((await postT({ language: "ja" })).status).toBe(400);
+    expect((await postT({ language: "ja", image: { data: "https://example.com/a.png", mediaType: "image/png" } })).status).toBe(400);
+    expect((await postT({ language: "ja", image: { data: "iVBOR", mediaType: "image/gif" } })).status).toBe(400);
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
+  it("大きすぎる画像は 413", async () => {
+    const res = await postT({ language: "ja", image: { data: "A".repeat(8 * 1024 * 1024 + 1), mediaType: "image/jpeg" } });
+    expect(res.status).toBe(413);
+  });
+
+  it("モデルが無ければ 400・画像を読めないモデルは MODEL_NO_VISION", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue(null as never);
+    expect((await postT({ language: "ja", image: okImage })).status).toBe(400);
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai", modelId: "gpt-oss-120b", apiBase: "http://x/v1" } as never);
+    const res = await postT({ language: "ja", image: okImage });
+    expect((await res.json()).code).toBe("MODEL_NO_VISION");
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
+  it("出力が切れていたら 502・空の出力も 502", async () => {
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "## 題", finishReason: "length", model: "m1" } as never);
+    expect((await postT({ language: "ja", image: okImage })).status).toBe(502);
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "  ", model: "m1" } as never);
+    expect((await postT({ language: "ja", image: okImage })).status).toBe(502);
+  });
+
+  it("他のサイトの Origin からの POST は書き込みの守りで 403", async () => {
+    const res = await postT({ language: "ja", image: okImage }, { Origin: "https://evil.example" });
+    expect(res.status).toBe(403);
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/paper-notes/locate", () => {
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    app.request("http://localhost/api/paper-notes/locate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+  const image = { ...okImage, width: 1500, height: 2000 };
+  const lines = ["## 題", "", "| a | b |", "|---|---|", "塩 [?] g"];
+  const reply = (message: string, extra = {}) => vi.mocked(runAgentLoop).mockResolvedValue({ message, model: "m1", ...extra } as never);
+  beforeEach(() => {
+    vi.mocked(runAgentLoop).mockReset();
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "anthropic", modelId: "claude-opus-5-5" } as never);
+  });
+
+  it("Claude には画素で聞き、渡された行と同じ並びで返す（空行と表の区切りは聞かない）", async () => {
+    reply('```json\n{"lines":[[1,150,200,750,300],[3,150,1000,300,1100]]}\n```');
+    const res = await post({ image, lines });
+    expect(res.status).toBe(200);
+    const boxes = (await res.json()).lineBoxes;
+    expect(boxes).toHaveLength(5);
+    expect(boxes[0]).toEqual([0.1, 0.1, 0.4, expect.closeTo(0.05)]);
+    expect(boxes.slice(1, 4)).toEqual([null, null, null]);
+    expect(boxes[4][1]).toBeCloseTo(0.5);
+    const call = vi.mocked(runAgentLoop).mock.calls[0][0];
+    expect(call.systemPrompt).toContain("1500 pixels wide");
+    expect((call.messages[0].content as Array<{ text?: string }>)[0].text).toBe("1: ## 題\n2: | a | b |\n3: 塩 [?] g");
+  });
+
+  it("ほかのモデルには 1000 分率で聞く（接続が Anthropic 互換でもモデル ID で決める）。範囲の外の答えは捨てる", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "anthropic", modelId: "preview/gemma-4-31B-it" } as never);
+    reply('{"lines":[[1,100,200,500,250],[2,100,1500,500,1600],[9,1,1,2,2],[3,"x",1,2,3]]}');
+    const boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    expect(boxes.slice(1)).toEqual([null, null, null, null]);
+    expect(vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt).toContain("integers from 0 to 1000");
+  });
+
+  it("行・寸法が不正なら 400、聞く行が無ければ AI を呼ばない", async () => {
+    expect((await post({ image, lines: [] })).status).toBe(400);
+    expect((await post({ image, lines: [1] })).status).toBe(400);
+    expect((await post({ image, lines: Array(301).fill("a") })).status).toBe(400);
+    expect((await post({ image: okImage, lines })).status).toBe(400);
+    expect((await post({ image: { ...image, width: 1e9 }, lines })).status).toBe(400);
+    expect((await (await post({ image, lines: ["", "```"] })).json()).lineBoxes).toEqual([null, null]);
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
+  it("読めない返事・切れた返事は 502、他のサイトからは 403", async () => {
+    reply("見つかりません");
+    expect((await post({ image, lines })).status).toBe(502);
+    reply('{"lines":[]}', { finishReason: "length" });
+    expect((await post({ image, lines })).status).toBe(502);
+    expect((await post({ image, lines }, { Origin: "https://evil.example" })).status).toBe(403);
+  });
+});

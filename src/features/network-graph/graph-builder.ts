@@ -147,7 +147,17 @@ export function buildNoteGraph(
   files: GraphiumFile[],
   docs: Map<string, GraphiumDocument>,
   mediaIndex: MediaIndex | null = null,
+  hiddenKinds: ReadonlySet<string> | null = null,
 ): NoteGraphData {
+  // 使わない設定の種別（知見・洞察）は点にせず、その先へもたどらない。開いているページ自身は残す
+  if (hiddenKinds && hiddenKinds.size > 0) {
+    const shown = new Map([...docs].filter(([id, doc]) => {
+      const kind = doc.source === "ai" ? doc.wikiMeta?.kind : undefined;
+      return id === currentNoteId || !kind || !hiddenKinds.has(kind);
+    }));
+    const shownFiles = files.filter((f) => shown.has(f.id) || !docs.has(f.id));
+    return buildNoteGraphWith(currentNoteId, shownFiles, shown, mediaIndex, docLinkViewOf);
+  }
   return buildNoteGraphWith(currentNoteId, files, docs, mediaIndex, docLinkViewOf);
 }
 
@@ -523,11 +533,14 @@ const RELATION_PRIORITY: Record<EdgeRelation, number> = {
  * @param wikiMetas  ページ ID → wikiMeta の写し（知見の topicIds を読む）。索引には topicIds を
  *                   写していない（topicIds だけの保存は索引を更新しないので、写すと古くなる）ため、
  *                   アプリが常に持っている写しから「知見 → トピック」の参照線を張る。省略すると張らない。
+ * @param hiddenKinds 点にしない種別（知見・洞察を使わない設定のとき）。チャットが使ったページは、
+ *                   要約と同じく元のノート・素材の点で示す（standIns）。
  */
 export function buildGlobalGraph(
   index: GraphiumIndex,
   mediaIndex: MediaIndex | null = null,
   wikiMetas: ReadonlyMap<string, { kind?: string; topicIds?: readonly string[] }> | null = null,
+  hiddenKinds: ReadonlySet<string> | null = null,
 ): NoteGraphData {
   // ゴミ箱・アーカイブを除いた「見える」エントリだけを対象にする
   // （2ホップグラフの files 集合＝trash 除外、と揃える）。
@@ -546,7 +559,8 @@ export function buildGlobalGraph(
         e.wikiKind !== "atom" &&
         e.wikiKind !== "topic" &&
         e.wikiKind !== "answer"
-      ),
+      ) &&
+      !(e.wikiKind && hiddenKinds?.has(e.wikiKind)),
   );
   const validIds = new Set(entries.map((e) => e.noteId));
 

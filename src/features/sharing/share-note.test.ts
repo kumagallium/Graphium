@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
 }));
 
-import { shareNote, shareGraphiumDocument, stripPrivateHistory } from "./share-note";
+import { shareNote, shareGraphiumDocument, stripPrivateHistory, stripAppliedSkillTitles } from "./share-note";
 import { shareKnowledge } from "./share-knowledge";
 import { createSharedFolder, setSharedFolders } from "../../lib/storage/shared/config";
 import { computeSharedEntryHash } from "../../lib/storage/shared";
@@ -686,6 +686,19 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     const body = storedBody();
     expect(body.chats).toBeUndefined();
     expect(body.pages[0].blocks[0].props!.url).toMatch(/^shared-blob:sha256:/);
+  });
+});
+
+describe("stripAppliedSkillTitles", () => {
+  it("generatedBy.skills だけを落とし、ほかの欄は残す", () => {
+    const doc = { title: "t", generatedBy: { agent: "prov-ingester", sessionId: "url:x", model: "m", skills: ["Lab A rules"] } } as unknown as GraphiumDocument;
+    const stripped = stripAppliedSkillTitles(doc);
+    expect(stripped.generatedBy).toEqual({ agent: "prov-ingester", sessionId: "url:x", model: "m" });
+    expect(doc.generatedBy?.skills).toEqual(["Lab A rules"]);
+  });
+  it("skills が無ければ同じ参照を返す", () => {
+    const doc = { title: "t", generatedBy: { agent: "a", sessionId: "s" } } as unknown as GraphiumDocument;
+    expect(stripAppliedSkillTitles(doc)).toBe(doc);
   });
 });
 

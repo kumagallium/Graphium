@@ -9,10 +9,10 @@
 //   - 不透明（自作の HTML のカスタムブロック・専用オリジンを使えない環境）: allow-scripts allow-forms。allow-same-origin を付けない
 // パネルからの要求は下のハンドラで受けたものだけ叶え、未対応のものはエラーで返す（黙って成功にしない）。
 
-import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppBridge, PostMessageTransport, type McpUiStyles } from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { Loader2 } from "lucide-react";
+import { AppWindow, Loader2, Maximize2, Minimize2 } from "lucide-react";
 import pkg from "../../../package.json";
 import {
   callMcpAppTool,
@@ -25,12 +25,16 @@ import {
   type McpAppResource,
 } from "../ai-assistant/api";
 import { getEnabledMcpServers } from "../settings/store";
+import { downloadBlob } from "../../lib/download-file";
 import { openExternalUrl } from "../../lib/external-link";
+import { getInProcessBackend } from "../../lib/in-process-backend";
 import { isTauri } from "../../lib/platform";
 import { getSidecarState, subscribeSidecarState, type SidecarStatus } from "../../lib/sidecar";
 import { decideBackendAction, webRetryDelayMs } from "./backend-wait";
 import { getLocale, t as translate, useT } from "../../i18n";
+import { PANEL_FULLSCREEN_LAYER } from "../../ui/z-layers";
 import type { ChatAppPanel } from "../../lib/document-types";
+import { isIpadBuild } from "../../lib/storage/shared/picker";
 import {
   PANEL_INITIAL_HEIGHT,
   PANEL_MAX_HEIGHT,
@@ -48,7 +52,6 @@ import {
   heightFromDrag,
   heightFromKey,
   PANEL_ALLOW,
-  sandboxSrc,
   unreportedPanelHeight,
 } from "./sandbox";
 import {
@@ -77,6 +80,7 @@ import {
   type FrameLostReason,
   type FrameWatch,
 } from "./frame-watch";
+import { frameReadyIsTrusted, needsFrameProof, useIsolatedFrameSrc } from "./isolated-frame";
 import { hostContextStyles, panelHtmlFor } from "../custom-blocks/base-style";
 import { htmlBlockOutputFrom, type HtmlBlockOutput } from "../custom-blocks/html-block";
 import { decideOpenLink, shouldRebuildFrame, withGraphiumTables, type GraphiumTable } from "../custom-blocks/html-tables";
@@ -86,6 +90,12 @@ import {
   messageTextFrom,
   withContext,
 } from "./panel-message";
+import { formatBytes, planDownload, type DownloadCandidate } from "./panel-download";
+import { currentPanelHostEnv } from "./panel-host-env";
+import { declaredUnsupported, orderedFeatures, type UnsupportedFeature } from "./panel-unsupported";
+
+/** 画面の見せ方（規格の displayMode のうち、Graphium が受けるもの） */
+type PanelDisplayMode = "inline" | "fullscreen";
 
 /** 枠の決まり方。pending は専用オリジンを使えるか確かめている間（枠はまだ出さない） */
 type FramePlan =
@@ -94,7 +104,7 @@ type FramePlan =
   | { kind: "origin"; origin: string; nonce: string; proof: string };
 
 /** パネルを出せない理由（null は出せる） */
-export type PanelUnavailable = "unsupported-platform" | "omitted" | "resource-failed" | "unreachable" | "navigated";
+export type PanelUnavailable = "unsupported-platform" | "omitted" | "resource-failed" | "unreachable" | "frame-lost" | "navigated";
 
 type LoadState =
   | { status: "loading" }
@@ -125,9 +135,10 @@ function currentTheme(): "light" | "dark" {
 export function McpAppPanelNotice({ reason, server }: { reason: PanelUnavailable; server: string }) {
   const t = useT();
   const text =
-    reason === "unsupported-platform" ? t("mcpApp.unsupportedPlatform")
+    reason === "unsupported-platform" ? t(isIpadBuild() ? "mcpApp.unsupportedIpad" : "mcpApp.unsupportedPlatform")
     : reason === "omitted" ? t("mcpApp.omitted")
     : reason === "unreachable" ? t("mcpApp.unreachable")
+    : reason === "frame-lost" ? t("mcpApp.frameLost")
     : reason === "navigated" ? t("mcpApp.navigated")
     : t("mcpApp.resourceFailed", { server });
   return (
@@ -182,6 +193,97 @@ export function McpAppPanelRestrictedNote({ reason }: { reason: string }) {
   return (
     <div className="mt-0.5 text-xs text-muted-foreground" role="note" data-test="panelRestrictedNote">
       {t("mcpApp.restrictedNote", { reason: t(key as Parameters<typeof t>[0]) })}
+    </div>
+  );
+}
+
+/**
+ * 画面が求めたが Graphium がまだ対応していない機能の 1 行（枠の下。制限の注意と同じ見た目）。
+ * 空なら何も出さない。ストーリーからも使う
+ */
+export function McpAppPanelUnsupportedNote({ features }: { features: UnsupportedFeature[] }) {
+  const t = useT();
+  const list = orderedFeatures(features);
+  if (list.length === 0) return null;
+  const names = list.map((f) => t(`mcpApp.unsupported.${f}` as Parameters<typeof t>[0])).join(t("mcpApp.unsupportedJoin"));
+  return (
+    <div className="mt-0.5 text-xs text-muted-foreground" role="note" data-test="panelUnsupportedNote">
+      {t("mcpApp.unsupported", { features: names })}
+    </div>
+  );
+}
+
+/** 枠の右上に重ねる「大きく開く」の丸いボタン（ストーリーからも使う） */
+export function McpAppPanelExpandButton({ onClick }: { onClick: () => void }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      aria-label={t("mcpApp.expand")}
+      data-tooltip={t("mcpApp.expand")}
+      data-test="panelExpandButton"
+      onClick={onClick}
+      className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+    >
+      <Maximize2 size={12} />
+    </button>
+  );
+}
+
+/** 大きく開いたときの Graphium の帯（枠の外にあるので、画面の側からは消せない。ストーリーからも使う） */
+export function McpAppPanelFullscreenBar({ tool, server, onRestore }: { tool: string; server?: string; onRestore: () => void }) {
+  const t = useT();
+  return (
+    <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-background px-3 text-xs" data-test="panelFullscreenBar">
+      <AppWindow size={14} className="shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate font-medium text-foreground">{tool}</span>
+      {server && <span className="min-w-0 truncate text-muted-foreground">{server}</span>}
+      <button
+        type="button"
+        data-test="panelRestoreButton"
+        className="ml-auto flex shrink-0 items-center gap-1 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+        onClick={onRestore}
+      >
+        <Minimize2 size={12} />
+        {t("mcpApp.restore")}
+      </button>
+    </div>
+  );
+}
+
+/** 画面がファイルを保存しようとしているときの確認の行（枠の下。チャットへ送る確認と同じ作り。ストーリーからも使う） */
+export function McpAppPanelDownloadRequest({
+  files,
+  onAccept,
+  onDismiss,
+}: {
+  files: Array<{ name: string; mimeType: string; size: number }>;
+  onAccept: () => void;
+  onDismiss: () => void;
+}) {
+  const t = useT();
+  return (
+    <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status" data-test="panelDownloadRequest">
+      <div className="mb-1">{t("mcpApp.downloadRequest")}</div>
+      <ul className="max-h-40 overflow-y-auto rounded bg-muted p-1.5 text-foreground">
+        {files.map((f, i) => (
+          <li key={i} className="flex items-baseline gap-2">
+            <span className="min-w-0 truncate">{f.name}</span>
+            <span className="shrink-0 text-muted-foreground">
+              {f.mimeType ? `${f.mimeType} · ` : ""}
+              {formatBytes(f.size)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1.5 flex items-center gap-2">
+        <button type="button" className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted" onClick={onAccept}>
+          {t("mcpApp.downloadAccept")}
+        </button>
+        <button type="button" className="rounded border border-border px-2 py-0.5 hover:bg-muted" onClick={onDismiss}>
+          {t("mcpApp.downloadDismiss")}
+        </button>
+      </div>
     </div>
   );
 }
@@ -372,8 +474,32 @@ export function McpAppPanel({
   const contextRef = useRef("");
   // パネルがチャットに書こうとしている本文（文脈を添えた最終形）。最新の 1 件だけ。押すまで入力欄には入らない
   const [pendingCompose, setPendingCompose] = useState<string | null>(null);
+  // 大きく開いているか（iframe は付け替えず、外側の div の見た目だけ切り替える）。橋の返事に使うので ref にも持つ
+  const [displayMode, setDisplayMode] = useState<PanelDisplayMode>("inline");
+  const displayModeRef = useRef<PanelDisplayMode>("inline");
+  const applyDisplayMode = useCallback((mode: PanelDisplayMode) => {
+    displayModeRef.current = mode;
+    setDisplayMode(mode);
+  }, []);
+  // 画面が大きく開く機能に対応しているか（初期化後に、画面の申告で決まる）
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  // 画面がファイルを保存しようとしている保留（利用者が選ぶまで Promise を待たせる。最新の 1 件だけ）
+  const [pendingDownload, setPendingDownload] = useState<DownloadCandidate[] | null>(null);
+  const downloadRef = useRef<{ files: DownloadCandidate[]; resolve: (r: { isError?: boolean }) => void } | null>(null);
+  // 実行中に分かった、使えない機能の頼み（小窓・リンクの保存・AI の呼び出し）。枠を作り直すと消える
+  const [runtimeUnsupported, setRuntimeUnsupported] = useState<UnsupportedFeature[]>([]);
+  const addUnsupported = useCallback((f: UnsupportedFeature) => {
+    setRuntimeUnsupported((prev) => (prev.includes(f) ? prev : [...prev, f]));
+  }, []);
+  /** 保留の保存の頼みを終える（待っている画面へ返事を返す。宙に浮かせない） */
+  const settleDownload = useCallback((isError: boolean) => {
+    const d = downloadRef.current;
+    downloadRef.current = null;
+    setPendingDownload(null);
+    d?.resolve(isError ? { isError: true } : {});
+  }, []);
   const initialReason: PanelUnavailable | null =
-    !canShowAppPanels() ? "unsupported-platform" : panel.resultOmitted ? "omitted" : null;
+    !canShowAppPanels(isHtml ? "html" : "mcp") ? "unsupported-platform" : panel.resultOmitted ? "omitted" : null;
   const [state, setState] = useState<LoadState>(
     initialReason ? { status: "unavailable", reason: initialReason } : { status: "loading" },
   );
@@ -441,6 +567,14 @@ export function McpAppPanel({
   }, [usesOrigin]);
   // 実際に使う枠の決まり方。カスタムブロック（自作の HTML）は、plan が何であっても必ず不透明（描画も橋もこれを通る）
   const framePlan = effectiveFramePlan(isHtml, plan);
+  // 不透明な枠の URL。切符で受け取る端末では、枠を作り直す（frameKey）たびに新しい切符をもらう
+  const frameSrc = useIsolatedFrameSrc(
+    state.status === "ready" ? state.resource.csp : undefined,
+    frameKey,
+    state.status === "ready" && framePlan.kind === "opaque" && !navigated,
+  );
+  // 切符の枠から ready が来なかったとき、新しい切符で 1 回だけやり直した印
+  const ticketRetriedRef = useRef(false);
   const planResourceRef = useRef<unknown>(null);
   // 枠が自分で別のページへ遷移したかの見張り（load の回数。生きている印の途切れは橋の effect が見る）
   const loadsRef = useRef(0);
@@ -470,6 +604,7 @@ export function McpAppPanel({
     setPendingCompose(null);
     setPendingLink(null);
     setDeclineInfo(null);
+    setRuntimeUnsupported([]);
   }, [frameKey]);
 
   // リソース（HTML）を取る。出せない理由が決まっているときは取りに行かない
@@ -661,13 +796,16 @@ export function McpAppPanel({
         // チャットへの送信は入力欄に入れる先があるときだけ受ける
         ...(canCompose ? { message: {} } : {}),
         updateModelContext: {},
+        // ファイルの保存は、保存の手がある環境だけ（iOS の同じプロセスのバックエンドは、保存ダイアログを確かめていないので宣言しない）
+        ...(getInProcessBackend() ? {} : { downloadFile: {} }),
       },
       {
         hostContext: {
           theme: currentTheme(),
-          displayMode: "inline",
-          availableDisplayModes: ["inline"],
+          displayMode: displayModeRef.current,
+          availableDisplayModes: ["inline", "fullscreen"],
           locale: getLocale(),
+          ...currentPanelHostEnv(),
           // 標準のスタイル変数（McpUiHostStyles.variables）。対応する Graphium の値があるものだけ
           styles: { variables: hostContextStyles().variables as McpUiStyles },
           containerDimensions: { height: userHeightRef.current ?? viewportFitHeight(iframeEl), maxWidth: iframeEl.clientWidth },
@@ -683,6 +821,12 @@ export function McpAppPanel({
       initialized = true;
       readyRef.current = true;
       if (closed) return;
+      // 画面が大きく開くことに対応しているときだけ、「大きく開く」を出す
+      try {
+        setCanFullscreen(!!bridge.getAppCapabilities?.()?.availableDisplayModes?.includes("fullscreen"));
+      } catch {
+        setCanFullscreen(false);
+      }
       // 大きさを申告しない画面（3D の点群など）は、細長いままにせず幅に応じた高さにする。
       // 申告が来ていれば何もしない（来たものに従う）
       reportTimer = setTimeout(() => {
@@ -817,6 +961,8 @@ export function McpAppPanel({
     // 大きさの変化は高さだけ反映（幅は親に合わせる）
     bridge.onsizechange = ({ height: h }) => {
       if (h === undefined) return;
+      // 大きく開いている間の申告は使わない（枠はウインドウに合わせる。戻したあとの高さを狂わせない）
+      if (displayModeRef.current === "fullscreen") return;
       // 今の枠より少し小さいだけの申告は、枠に従って縮み続ける画面の反響なので、枠を動かさず回数だけ数える
       const j = judgeReportedHeight(shownHeightRef.current, Math.min(clampPanelHeight(h), viewportFitHeight(iframeEl)));
       if (j.kind === "echo") {
@@ -827,7 +973,45 @@ export function McpAppPanel({
       reportedRef.current = true;
       setHeight(j.height);
     };
-    bridge.onrequestdisplaymode = async () => ({ mode: "inline" });
+    // 大きく開く: 利用者がその枠を触っているときだけ受ける（勝手に画面を覆わせない）。小窓は未対応
+    bridge.onrequestdisplaymode = async ({ mode }) => {
+      if (closed) return { mode: displayModeRef.current };
+      if (mode === "fullscreen") {
+        if (document.activeElement !== iframeEl) return { mode: displayModeRef.current };
+        applyDisplayMode("fullscreen");
+        return { mode: "fullscreen" as const };
+      }
+      if (mode === "inline") {
+        applyDisplayMode("inline");
+        return { mode: "inline" as const };
+      }
+      addUnsupported("pip");
+      return { mode: displayModeRef.current };
+    };
+    // 画面からの「閉じて」: 大きく開いているときだけ元に戻す（ノートのブロックや会話の履歴は、画面の頼みで消さない）
+    bridge.onrequestteardown = () => {
+      if (!closed && displayModeRef.current === "fullscreen") applyDisplayMode("inline");
+    };
+    // ファイルの保存: 候補（埋め込みの中身）だけ受ける。確認の行を出して、利用者の選択まで返事を待たせる
+    // 能力を宣言していない所（保存の手を確かめていない iPad）では受けない
+    if (!getInProcessBackend()) bridge.ondownloadfile = async ({ contents }) => {
+      if (closed) return { isError: true };
+      // 確認を出している間は、次の頼みを断る（押す直前に行の中身を差し替えさせない）
+      if (downloadRef.current) return { isError: true };
+      const plan = planDownload(contents);
+      // リンク（外へ取りに行く形）は保存しない
+      if (plan.links > 0) addUnsupported("download-link");
+      if (plan.refused || plan.files.length === 0) return { isError: true };
+      return new Promise<{ isError?: boolean }>((resolve) => {
+        downloadRef.current = { files: plan.files, resolve };
+        setPendingDownload(plan.files);
+      });
+    };
+    // AI の呼び出し（sampling）は未対応。能力は宣言していないので、呼んできた画面には記録してエラーを返す
+    bridge.oncreatesamplingmessage = async () => {
+      addUnsupported("sampling");
+      throw new Error("Sampling is not supported by this host");
+    };
     bridge.onloggingmessage = ({ level, logger, data }) => {
       console.debug(`[mcp-app:${panel.server}] ${level}${logger ? ` ${logger}` : ""}`, data);
     };
@@ -911,6 +1095,21 @@ export function McpAppPanel({
       setFrameKey((k) => k + 1);
     };
     if (originPlan) readyTimer = setTimeout(() => fallbackToOpaque("ready-timeout"), PANEL_READY_TIMEOUT_MS);
+    // 切符で出した枠: 証明が合うまで信用しない。届かなければ新しい切符で 1 回だけやり直す
+    const ticketed = !originPlan && needsFrameProof();
+    const giveUp = () => {
+      closed = true;
+      clearTimeout(readyTimer);
+      setState({ status: "unavailable", reason: "unreachable" });
+    };
+    if (ticketed) {
+      readyTimer = setTimeout(() => {
+        if (closed) return;
+        if (ticketRetriedRef.current) return giveUp();
+        ticketRetriedRef.current = true;
+        setFrameKey((k) => k + 1);
+      }, PANEL_READY_TIMEOUT_MS);
+    }
 
     let connectBridge: () => void = () => {};
     // 隔離ページの ready を受けたら HTML を 1 回だけ渡す（送信元がこの枠であることを確かめる）。
@@ -920,9 +1119,9 @@ export function McpAppPanel({
       if (event.source !== frameWindow) return;
       const data = event.data as { type?: unknown } | null;
       if (!data || data.type !== SANDBOX_READY_TYPE) return;
-      // 「隔離ページから ready が届いた」印は、専用オリジンの枠では origin と proof が通ってから立てる
+      // 「隔離ページから ready が届いた」印は、専用オリジンの枠と切符の枠では origin・proof が通ってから立てる
       // （通らない ready は信用しない。止まった枠の判定と、専用オリジンの ready の判定を食い違わせない）
-      if (!originPlan) sandboxReadyRef.current = true;
+      if (!originPlan && !ticketed) sandboxReadyRef.current = true;
       if (gate.next() === "navigated") {
         clearTimeout(readyTimer);
         lost("second-ready");
@@ -947,6 +1146,16 @@ export function McpAppPanel({
         // 送り先は専用オリジンだけ（"*" にしない）
         frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, originPlan.origin);
       } else {
+        if (ticketed) {
+          // 頼んだ隔離ページではないものが応えている（別のアプリが口の番号を取った等）。何も渡さず閉じる
+          if (!frameReadyIsTrusted(iframeEl, data)) {
+            giveUp();
+            return;
+          }
+          sandboxReadyRef.current = true;
+          ticketRetriedRef.current = false;
+          connectBridge();
+        }
         // 枠のオリジンは不透明（"null"）なので targetOrigin は "*"。送るのは枠の window だけ
         frameWindow.postMessage({ type: SANDBOX_HTML_TYPE, html: resource.html }, "*");
       }
@@ -980,11 +1189,12 @@ export function McpAppPanel({
       ? new OriginBoundTransport(frameWindow, originPlan.origin)
       : (new PostMessageTransport(frameWindow, frameWindow) as unknown as Transport);
     // 専用オリジンの枠は、ready が ok になるまで橋をつながない（ready 前の偽の枠が ui/initialize・tools/call などを
-    // 送っても何も返らず、ハンドラも走らない）。ready が ok のとき、HTML を渡す直前につなぐ。不透明な枠は今までどおりすぐつなぐ
+    // 送っても何も返らず、ハンドラも走らない）。ready が ok のとき、HTML を渡す直前につなぐ。切符の枠も同じ。
+    // それ以外の不透明な枠は今までどおりすぐつなぐ
     connectBridge = () => {
       void bridge.connect(transport).catch(() => {});
     };
-    if (!originPlan) connectBridge();
+    if (!originPlan && !ticketed) connectBridge();
 
     // ウィンドウの大きさが変わったら、使える高さを伝え直す（パネルはそれに合わせて描き直す）
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -994,11 +1204,9 @@ export function McpAppPanel({
         if (closed || !initialized) return;
         const fit = viewportFitHeight(iframeEl);
         setHeight((h) => Math.min(h, fit));
-        void Promise.resolve(
-          bridge.sendHostContextChange({
-            containerDimensions: { height: userHeightRef.current ?? fit, maxWidth: iframeEl.clientWidth },
-          }),
-        ).catch(() => {});
+        // 大きく開いている間は、枠の実際の高さを伝える
+        const h = displayModeRef.current === "fullscreen" ? iframeEl.clientHeight : (userHeightRef.current ?? fit);
+        void Promise.resolve(bridge.sendHostContextChange({ containerDimensions: { height: h, maxWidth: iframeEl.clientWidth } })).catch(() => {});
       }, 200);
     };
     window.addEventListener("resize", onResize);
@@ -1010,6 +1218,10 @@ export function McpAppPanel({
       if (declineRef.current === decline) declineRef.current = null;
       readyRef.current = false;
       if (bridgeRef.current === bridge) bridgeRef.current = null;
+      // 枠の作り直し・外れ・外した後は、大きく開いたのを戻し、待たせている保存の頼みも終える
+      applyDisplayMode("inline");
+      setCanFullscreen(false);
+      settleDownload(true);
       clearTimeout(resizeTimer);
       clearTimeout(reportTimer);
       clearTimeout(readyTimer);
@@ -1028,7 +1240,7 @@ export function McpAppPanel({
         close();
       }
     };
-  }, [iframeEl, resource, navigated, canCompose, isHtml, panel.server, panel.input, panel.result, plan]);
+  }, [iframeEl, resource, navigated, canCompose, isHtml, panel.server, panel.input, panel.result, plan, applyDisplayMode, addUnsupported, settleDownload]);
 
   // 渡す表の中身が変わったら、初期化済みの枠へ tool-input をもう一度送る（枠は開き直さない）
   const tablesKey = htmlSource?.tables;
@@ -1082,12 +1294,83 @@ export function McpAppPanel({
     }
   };
 
+  const fullscreen = displayMode === "fullscreen";
+  // 大きく開いている間は、背面（ノート・チャット）をスクロールさせない。戻すとき・外すときに必ず元へ戻す
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [fullscreen]);
+  // Esc で戻す（親の文書にフォーカスがあるときだけ効く。承認・確認のダイアログが出ているときは、そちらの Esc に任せる）
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector('[data-modal-portal="true"], [data-testid="confirm-dialog"]')) return;
+      if (iframeEl && document.activeElement === iframeEl) iframeEl.blur();
+      applyDisplayMode("inline");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [fullscreen, applyDisplayMode, iframeEl]);
+  // 見せ方が変わったら画面へ知らせる（全画面では枠の実際の高さと幅）
+  const sentModeRef = useRef<PanelDisplayMode>("inline");
+  useLayoutEffect(() => {
+    if (sentModeRef.current === displayMode) return;
+    sentModeRef.current = displayMode;
+    const bridge = bridgeRef.current;
+    if (!bridge || !readyRef.current || !iframeEl) return;
+    const h = displayMode === "fullscreen" ? iframeEl.clientHeight : (userHeightRef.current ?? viewportFitHeight(iframeEl));
+    void Promise.resolve(
+      bridge.sendHostContextChange({ displayMode, containerDimensions: { height: h, maxWidth: iframeEl.clientWidth } }),
+    ).catch(() => {});
+  }, [displayMode, iframeEl]);
+  // 大きく開いている間は、枠の大きさが変わるたび（ウインドウ・下の注記の出入り）に使える大きさを伝え直す
+  useEffect(() => {
+    if (!fullscreen || !iframeEl || typeof ResizeObserver === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
+    const ro = new ResizeObserver(() => {
+      // 観察を始めた直後の 1 回は、見せ方の知らせで伝えているので送らない
+      if (first) {
+        first = false;
+        return;
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const bridge = bridgeRef.current;
+        if (!bridge || !readyRef.current || displayModeRef.current !== "fullscreen") return;
+        void Promise.resolve(
+          bridge.sendHostContextChange({ containerDimensions: { height: iframeEl.clientHeight, maxWidth: iframeEl.clientWidth } }),
+        ).catch(() => {});
+      }, 100);
+    });
+    ro.observe(iframeEl);
+    return () => {
+      clearTimeout(timer);
+      ro.disconnect();
+    };
+  }, [fullscreen, iframeEl]);
+  // 使えない機能（資源の宣言＋実行中の頼み）
+  const unsupported = useMemo(
+    () => orderedFeatures([...(resource ? declaredUnsupported(resource) : []), ...runtimeUnsupported]),
+    [resource, runtimeUnsupported],
+  );
+
   if (navigated) return <>{renderUnavailable?.("navigated") ?? <McpAppPanelNotice reason="navigated" server={panel.server} />}</>;
   if (state.status === "loading") return <McpAppPanelLoading waiting={waitingBackend} />;
   // 専用オリジンを使えるか確かめている間は、枠を出さない（不透明な枠を一瞬出して作り直すと、画面が二重に動く）
   if (state.status === "ready" && (framePlan.kind === "pending" || suspended)) return <McpAppPanelLoading />;
   if (state.status === "unavailable") {
     return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
+  }
+  if (framePlan.kind === "opaque" && frameSrc.status === "pending") return <McpAppPanelLoading />;
+  if (framePlan.kind === "opaque" && frameSrc.status === "failed") {
+    const reason: PanelUnavailable = frameSrc.lost ? "frame-lost" : "unreachable";
+    return <>{renderUnavailable?.(reason) ?? <McpAppPanelNotice reason={reason} server={panel.server} />}</>;
   }
   // 開いただけで断った: 枠を外して、保存した内容で見せる（開き直すと、呼び出しはまた確かめる）
   if (declineInfo?.view === "saved" && renderDeclined) {
@@ -1103,13 +1386,47 @@ export function McpAppPanel({
     return <>{renderDeclined({ tool: declineInfo.tool, retry })}</>;
   }
 
+  // 利用者が戻したときは、枠からフォーカスを外す（Safari はボタンを押してもフォーカスが動かない。
+  // 残したままだと、戻した直後に画面がもう一度大きく開ける）
+  const restoreByUser = () => {
+    if (iframeEl && document.activeElement === iframeEl) iframeEl.blur();
+    applyDisplayMode("inline");
+  };
+  const acceptDownload = async () => {
+    const d = downloadRef.current;
+    if (!d) return;
+    // 行は先に閉じる（保存のダイアログを待つ間に、同じ行を何度も押させない）
+    downloadRef.current = null;
+    setPendingDownload(null);
+    let ok = true;
+    for (const f of d.files) {
+      try {
+        // キャンセル・失敗が出たら、残りは保存しない
+        if (!(await downloadBlob(f.toBlob(), f.name))) ok = false;
+      } catch {
+        ok = false;
+      }
+      if (!ok) break;
+    }
+    d.resolve(ok ? {} : { isError: true });
+  };
+
   return (
-    <div className={fill ? "w-full" : "mt-1 w-full max-w-[95%]"}>
+    <div
+      className={
+        fullscreen
+          ? `fixed inset-0 ${PANEL_FULLSCREEN_LAYER} flex flex-col bg-background`
+          : `relative ${fill ? "w-full" : "mt-1 w-full max-w-[95%]"}`
+      }
+      data-display-mode={displayMode}
+    >
+      {fullscreen && <McpAppPanelFullscreenBar tool={panel.tool} server={isHtml ? undefined : panel.server} onRestore={restoreByUser} />}
+      {canFullscreen && !fullscreen && <McpAppPanelExpandButton onClick={() => applyDisplayMode("fullscreen")} />}
       <iframe
         key={`${frameKey}-${framePlan.kind}`}
         ref={setIframeEl}
         title={t("mcpApp.frameTitle", { tool: panel.tool })}
-        src={framePlan.kind === "origin" ? panelFrameSrc(framePlan.origin, framePlan.nonce) : sandboxSrc(state.resource.csp)}
+        src={framePlan.kind === "origin" ? panelFrameSrc(framePlan.origin, framePlan.nonce) : frameSrc.status === "ready" ? frameSrc.src : undefined}
         sandbox={framePlan.kind === "origin" ? PANEL_ORIGIN_SANDBOX : PANEL_SANDBOX}
         data-panel-mode={framePlan.kind === "origin" ? "origin" : "opaque"}
         allow={PANEL_ALLOW}
@@ -1121,84 +1438,101 @@ export function McpAppPanel({
             lostRef.current?.("loads", { loads: loadsRef.current });
           }
         }}
-        className={`block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`}
-        style={{ height: shownHeight }}
+        className={
+          fullscreen
+            ? "block min-h-0 w-full flex-1 border-0 bg-transparent"
+            : `block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`
+        }
+        style={fullscreen ? undefined : { height: shownHeight }}
       />
-      <PanelResizeHandle
-        height={shownHeight}
-        auto={userHeight === null}
-        onPreview={(h) => setUserHeight(h)}
-        onCommit={commitHeight}
-      />
-      {declineInfo && (
-        <McpAppPanelDeclinedNote
-          tool={declineInfo.tool}
-          skipped={declineInfo.skipped}
-          onRetry={() => {
-            // 枠は残したまま、次の呼び出しからまた確かめる
-            declineRef.current?.reset();
-            setDeclineInfo(null);
-          }}
+      {!fullscreen && (
+        <PanelResizeHandle
+          height={shownHeight}
+          auto={userHeight === null}
+          onPreview={(h) => setUserHeight(h)}
+          onCommit={commitHeight}
         />
       )}
-      {framePlan.kind === "origin" && <McpAppPanelDroppedNote dropped={dropped} />}
-      {!isHtml && plan.kind === "opaque" && plan.reason !== "custom-block" && <McpAppPanelRestrictedNote reason={plan.reason} />}
-      {pendingCompose !== null && (
-        <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
-          <div className="mb-1">{t("mcpApp.composeRequest")}</div>
-          <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-1.5 text-foreground">
-            {pendingCompose}
+      {/* 枠の下の注記類。全画面では枠の下に中身ぶんの高さで置く（枠が残りを使う） */}
+      <div className={fullscreen ? "max-h-[40vh] shrink-0 overflow-y-auto px-3 pb-2" : "contents"}>
+        {declineInfo && (
+          <McpAppPanelDeclinedNote
+            tool={declineInfo.tool}
+            skipped={declineInfo.skipped}
+            onRetry={() => {
+              // 枠は残したまま、次の呼び出しからまた確かめる
+              declineRef.current?.reset();
+              setDeclineInfo(null);
+            }}
+          />
+        )}
+        {framePlan.kind === "origin" && <McpAppPanelDroppedNote dropped={dropped} />}
+        {!isHtml && plan.kind === "opaque" && plan.reason !== "custom-block" && <McpAppPanelRestrictedNote reason={plan.reason} />}
+        <McpAppPanelUnsupportedNote features={unsupported} />
+        {pendingDownload !== null && (
+          <McpAppPanelDownloadRequest
+            files={pendingDownload}
+            onAccept={() => void acceptDownload()}
+            onDismiss={() => settleDownload(true)}
+          />
+        )}
+        {pendingCompose !== null && (
+          <div className="mt-1 rounded border border-border p-2 text-xs text-muted-foreground" role="status">
+            <div className="mb-1">{t("mcpApp.composeRequest")}</div>
+            <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-1.5 text-foreground">
+              {pendingCompose}
+            </div>
+            <div className="mt-1.5 flex items-center gap-2">
+              <button
+                type="button"
+                className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+                onClick={() => {
+                  const text = pendingCompose;
+                  setPendingCompose(null);
+                  composeRef.current?.(text);
+                }}
+              >
+                {t("mcpApp.composeAccept")}
+              </button>
+              <button
+                type="button"
+                className="rounded border border-border px-2 py-0.5 hover:bg-muted"
+                onClick={() => setPendingCompose(null)}
+              >
+                {t("mcpApp.composeDismiss")}
+              </button>
+            </div>
           </div>
-          <div className="mt-1.5 flex items-center gap-2">
+        )}
+        {linkBlocked && (
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="note" data-test="customBlockLinkBlocked">
+            <span className="min-w-0">{t("customBlock.tables.linkBlocked")}</span>
             <button
               type="button"
-              className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
-              onClick={() => {
-                const text = pendingCompose;
-                setPendingCompose(null);
-                composeRef.current?.(text);
-              }}
-            >
-              {t("mcpApp.composeAccept")}
-            </button>
-            <button
-              type="button"
-              className="rounded border border-border px-2 py-0.5 hover:bg-muted"
-              onClick={() => setPendingCompose(null)}
+              className="shrink-0 rounded border border-border px-2 py-0.5 hover:bg-muted"
+              onClick={() => setLinkBlocked(false)}
             >
               {t("mcpApp.composeDismiss")}
             </button>
           </div>
-        </div>
-      )}
-      {linkBlocked && (
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="note" data-test="customBlockLinkBlocked">
-          <span className="min-w-0">{t("customBlock.tables.linkBlocked")}</span>
-          <button
-            type="button"
-            className="shrink-0 rounded border border-border px-2 py-0.5 hover:bg-muted"
-            onClick={() => setLinkBlocked(false)}
-          >
-            {t("mcpApp.composeDismiss")}
-          </button>
-        </div>
-      )}
-      {pendingLink && (
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="status">
-          <span className="min-w-0 break-all">{t("mcpApp.linkRequest", { url: pendingLink })}</span>
-          <button
-            type="button"
-            className="shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
-            onClick={() => {
-              const url = pendingLink;
-              setPendingLink(null);
-              void openExternalUrl(url).catch(() => {});
-            }}
-          >
-            {t("mcpApp.linkOpen")}
-          </button>
-        </div>
-      )}
+        )}
+        {pendingLink && (
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground" role="status">
+            <span className="min-w-0 break-all">{t("mcpApp.linkRequest", { url: pendingLink })}</span>
+            <button
+              type="button"
+              className="shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted"
+              onClick={() => {
+                const url = pendingLink;
+                setPendingLink(null);
+                void openExternalUrl(url).catch(() => {});
+              }}
+            >
+              {t("mcpApp.linkOpen")}
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -5,6 +5,7 @@
 
 import { Square, TriangleAlert } from "lucide-react";
 import { useT } from "../../i18n";
+import { canCaptureSystem } from "./capture-system";
 import { formatElapsed, formatElapsedShort } from "./format-elapsed";
 import type { MeetingStorageState } from "./types";
 import { useMeetingRecorder } from "./use-meeting-recorder";
@@ -181,6 +182,7 @@ export function MeetingRecorderSidebar({ variant }: { variant: "inline" | "rail"
       level={rec.level}
       stopping={rec.phase === "stopping"}
       storage={rec.storage}
+      tracks={canCaptureSystem() ? "both" : "mic"}
       warning={rec.error?.context === "recording" ? (rec.error.message ?? t("meeting.failed")) : null}
       transcribeCount={liveJob?.status === "running" ? liveJob.segmentCount : null}
       startHint={rec.phase === "recording" && rec.elapsedMs < START_HINT_MS}

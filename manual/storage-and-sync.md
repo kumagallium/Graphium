@@ -99,7 +99,7 @@ Organizations rarely have one folder everybody can read. More often there is a f
 - **The shared folder view lists all of them.** With two or more folders, a **Shared folders** section appears in the left nav on the **Shared** side, listing **All shared folders** and each folder by name; choosing one narrows every type to that folder. When the left nav is collapsed, and on mobile, the switch is inside the screen instead. A **Scope** column shows which folder each row comes from. If a folder can't be reached, a notice names it and the view keeps what was last read from it.
 - **A warning when citations cross folders.** If a note, knowledge page or template cites shared entries that live in a different shared folder from the one you are sharing to, Graphium names those folders and asks before sharing. People who can read the destination but not those folders would see the citation cards as "not found", with only their titles. Graphium can't tell which folder is "wider" — that is up to the folders' permissions — so it asks whenever the folders differ.
 - **A warning when a page carries sources you haven't shared.** <Badge type="tip" text="Added in v0.157.0 (2026-11-24)" /> A topic or answer page is made from several notes, and it keeps the passages it quotes and the titles of those notes. A note's @ links put the linked notes' titles in the readable copy. Before sharing, Graphium counts the sources that aren't in the destination folder: not shared, shared to a different folder, or PDF and web materials. If there are any, it asks. **Share without them** (the default) removes those passages and links, and replaces their titles with **@Unshared source**. The summary text stays. **Share as is** keeps everything. Your own page or note doesn't change either way.
-- **Move to another shared folder.** On a note or knowledge page you have shared, the `⋯` menu offers **Move to another shared folder** when two or more folders are registered. Graphium shares it again in the new folder under the same id and then unshares it from the old one, so other people's citations and forks keep working. Comments and proposals stay in the old folder, and the update count starts over in the new one.
+- **Move to another shared folder.** On a note or knowledge page you have shared, the **Share** row in the `⋯` menu offers **Move to another shared folder** when two or more folders are registered. Graphium shares it again in the new folder under the same id and then unshares it from the old one, so other people's citations and forks keep working. Comments and proposals stay in the old folder, and the update count starts over in the new one.
 - **Removing a folder** only removes it from Graphium; nothing in the folder is deleted.
 
 ![Two shared folders as rows in Settings → Sharing: "Whole bakery" (/Volumes/Bakery/Shared), marked Default and holding 3 notes and 2 templates, and "Sourdough team" (/Volumes/Bakery/Sourdough) holding 2 notes, 1 knowledge page and 1 asset. Each row starts with a green dot and ends with a ⋯ menu; Add a shared folder sits below, with a note that who can read a folder is decided by its permissions.](/screenshots/settings-shared-folders-list.png)
@@ -123,7 +123,7 @@ The shared copy is still the original; these files are extra copies for reading.
 
 ### Publish and unpublish
 
-Open a note's `⋯` menu and choose **Share with team**. A **Shared** badge appears on the note, and teammates see it in the shared folder. When you share a note containing media, the files are copied into the large files folder automatically — you never attach them by hand. The HTML and the still image of a custom block go along the same way <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" />, so the people you share with can see the block.
+Open a note's `⋯` menu, open the **Share** row and choose **Share with team**. A **Shared** badge appears on the note, and teammates see it in the shared folder. When you share a note containing media, the files are copied into the large files folder automatically — you never attach them by hand. The HTML and the still image of a custom block go along the same way <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" />, so the people you share with can see the block.
 
 You can see what you've shared without opening each note. <Badge type="tip" text="Added in v0.159.0 (2026-11-24)" /> In the note list and the knowledge list, a share mark appears next to the title of anything you've shared. In the sidebar, a folder that holds shared notes shows how many, with the same mark, to the left of its note count. A parent folder counts its subfolders too. Notes shared as a proposal are not counted.
 
@@ -133,7 +133,7 @@ What travels with the note: the text, its labels and procedures, the folder it s
 
 ### Share knowledge pages too <Badge type="tip" text="Added in v0.44.0 (2026-08-25)" />
 
-Knowledge pages — topics, claims, and insights, plus any older summaries still on disk — share the same way. Open a page's `⋯` menu, choose **Share with team**, and it appears under **Knowledge** in the shared folder, next to the shared notes. **Update shared copy** and **Unshare** work as they do for notes.
+Knowledge pages — topics, claims, and insights, plus any older summaries still on disk — share the same way. Open a page's `⋯` menu, open the **Share** row, choose **Share with team**, and it appears under **Knowledge** in the shared folder, next to the shared notes. **Update shared copy** and **Unshare** work as they do for notes.
 
 Forking one brings it into your knowledge rather than your notes, so it sits with your own claims and insights and joins your searches and graphs. Its lineage does not come along: a shared page's "derived from" links point at notes, chats, and claims in the author's library, and those ids mean nothing in yours. The fork starts with that lineage cleared and records where it came from instead, so nothing is left dangling or pointing at the wrong page. The text, the semantic type, and any sections edited by hand arrive intact. World-check results and search embeddings are rebuilt on your side rather than carried over.
 
@@ -147,7 +147,7 @@ The button appears in the desktop app once a shared folder and an identity are s
 
 ### Share a page as a template <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-A note's `⋯` menu also has **Share as template**, next to **Share with team**. Unlike a regular share, this hands out the page as a reusable starting point instead of a record: give it a name (defaults to the note's title) and, optionally, a description. It shares the page exactly as it stands — Graphium does not strip results or filled-in values for you, so clear anything you do not want to hand out before sharing.
+The **Share** row of a note's `⋯` menu also has **Share as template**, next to **Share with team**. Unlike a regular share, this hands out the page as a reusable starting point instead of a record: give it a name (defaults to the note's title) and, optionally, a description. It shares the page exactly as it stands — Graphium does not strip results or filled-in values for you, so clear anything you do not want to hand out before sharing.
 
 Each share of a page as a template creates a brand-new entry rather than updating a previous one, since a template is an independent handout, not a snapshot tied back to the note it came from.
 
@@ -249,7 +249,7 @@ Proposing takes three steps:
 
 1. In the shared folder, open the note and press **Fork to my notes** to get your own copy
 2. Edit the copy as usual — fill in values, fix a step, add a table
-3. From the note's `⋯` menu, choose **Propose changes to the original**
+3. From the **Share** row of the note's `⋯` menu, choose **Propose changes to the original**
 
 The dialog shows which note you are proposing to, and whether the version you forked is still the latest one. Add a one-line description if you like and press **Propose**; a proposal under your own name appears in the shared folder. You can send an updated version later with **Update proposal**, or take it back with **Withdraw proposal**. While a note is shared as a proposal it is not shared as a copy of its own — one note points at one shared entry.
 
@@ -296,7 +296,7 @@ Tables can be picked at two levels. Tick individual cells, rows or columns and o
 
 Adopting does not change the shared side yet. It becomes a new version when you press **Update shared copy**, and only then does the proposer's badge turn to **Adopted**. The `⋯` menu says "N adopted proposal(s) will be part of the new version", so you can tell when you have forgotten to press it.
 
-From the proposer's side, the state badge changes to **Adopted**. Their note stays where it is, so they can keep working and propose again, or clean up with **Withdraw proposal** in the `⋯` menu.
+From the proposer's side, the state badge changes to **Adopted**. Their note stays where it is, so they can keep working and propose again, or clean up with **Withdraw proposal** in the **Share** row of the `⋯` menu.
 
 #### Seeing where a note came from {#forked-from}
 
@@ -312,7 +312,7 @@ Normally only the author can change a shared note; everyone else forks it or pro
 
 1. Open the note and press **Fork to my notes** as usual. The header reminds you that the note accepts updates
 2. Edit your copy
-3. In the `⋯` menu of your copy, press **Apply to shared note**. The dialog shows which shared note it applies to and the name that will be recorded as the person who updated it
+3. In the **Share** row of the `⋯` menu of your copy, press **Apply to shared note**. The dialog shows which shared note it applies to and the name that will be recorded as the person who updated it
 4. Press **Apply**
 
 **If someone updated it first, nothing is overwritten.** Graphium checks that the shared note is still the version you copied from. If it is not, it writes nothing and tells you so. Your copy stays as it is, and you can **make a copy from the latest version**, **propose it as a change** instead, or close the message. The same goes for the author: pressing **Update shared copy** again on a note that others have updated shows "Someone has updated this note first" instead of overwriting it.
@@ -340,7 +340,7 @@ This is for when one person writes the plan and other people work through its ro
 1. **The person who plans** shares a note that has a table with a note per row (the table in the plan template, for example)
 2. **The person who records** opens that plan in the shared folder and chooses **Fork to my notes**
 3. In the forked plan's table, they select the icon to the left of a row to create that row's note, and write the record there
-4. At a natural stopping point, they share the row's note with **Share with team** in the `⋯` menu (and **Update shared copy** after writing more). Graphium says which plan and which row the note was shared as the record for
+4. At a natural stopping point, they share the row's note with **Share with team** in the **Share** row of the `⋯` menu (and **Update shared copy** after writing more). Graphium says which plan and which row the note was shared as the record for
 5. **Open the plan as your own note** (the person who shared it opens the original; everyone else opens their fork), and **Row records N** appears in the note's header. Selecting it opens the right panel, which lists who shared a record for each row of the plan, with the date. Selecting a record opens it
 
 ![The right panel of a plan note. Each row lists who shared a record and on what date. Records that contain a checklist also show a count such as 5/5 or 3/5. Records not opened yet are marked New, records updated since they were opened are marked Updated, and rows without a record say None yet](/screenshots/plan-row-records.png)
@@ -395,7 +395,7 @@ Per note, the **Export** section of the `⋯` menu offers:
 
 | Menu item | Output |
 |---|---|
-| **Print / PDF** | The rendered note, including its provenance graph. Your system's print dialog opens, so you can preview the pages and then save them as a PDF — the text stays selectable and searchable |
+| **Print / PDF** | The rendered note, including its provenance graph. Your system's print dialog opens, so you can preview the pages and then save them as a PDF — the text stays selectable and searchable. The file name starts as the note's title |
 | **Markdown (.md)** | A portable `.md` file |
 | **Word (.docx)** | A Word file with the text, tables, images and charts |
 | **Provenance (PROV-JSON-LD)** | The note's provenance graph in W3C PROV format, plus the note's own record: text, folders, sources, memos, materials, tables and the other notes it points at (no AI chats) |
@@ -405,9 +405,9 @@ Markdown is lossy by design: what a block *means* survives, how it *looks* does 
 
 ### Export to Word <Badge type="tip" text="Added in v0.140.0 (2026-11-17)" /> {#export-to-word}
 
-**Word (.docx)** in the note menu, and in the menu of a note opened in the side peek, saves the note as a Word file. Headings, spacing and tables are styled in the file itself. On the desktop app, the save dialog opens in the folder you last saved a Word file to, so a fixed folder (a team's synced folder, say) takes one click.
+**Word (.docx)** in the **Export** row of the note menu saves the note as a Word file. The menu of a note opened in the side peek has no Export row: **Markdown (.md)** and **Word (.docx)** are listed directly in it. Headings, spacing and tables are styled in the file itself. On the desktop app, the save dialog opens in the folder you last saved a Word file to, so a fixed folder (a team's synced folder, say) takes one click.
 
-![The note menu with its Export group: Print / PDF, Markdown (.md), Word (.docx), highlighted, and Provenance (PROV-JSON-LD).](/screenshots/note-menu-word.png)
+![The note menu with its Export row opened: Print / PDF, Markdown (.md), Word (.docx), highlighted, and Provenance (PROV-JSON-LD).](/screenshots/note-menu-word.png)
 
 The Word file carries headings, paragraphs, bullet, numbered and check lists, quotes, code, tables (merged cells included), images stored in Graphium, and the charts of the note you have open (as pictures). Formulas, both formula blocks and formulas inside a sentence, arrive as Word equations that you can go on editing in Word: fractions, superscripts and subscripts, roots, Greek letters, sums, integrals, brackets, function names and text. A formula that uses something outside that range, such as a matrix, several aligned lines, an equation number or a box, arrives as its LaTeX text instead. This is decided formula by formula, and a formula is never left half converted. Some things arrive as text: a calculation as its lines, a data table as its first 50 rows, and a PDF or bookmark as its name (with its link when it points at a web address). Check and toggle items keep their mark as a character, and links to other notes arrive as plain text. The page is A4 portrait, with the note's title at the top. A chart picture keeps its caption and the blocks nested under it, and a very tall picture is scaled down to fit the page. Images from an external URL arrive as a link only, and the graphs of labels and provenance are not included.
 
@@ -538,9 +538,9 @@ Your notes are saved on your own computer (or in your browser), and Graphium has
 
 | What | Where to | What is sent | When it runs | How to stop it |
 |---|---|---|---|---|
-| **Update check** (desktop app only) | GitHub Pages (`kumagallium.github.io`), and GitHub Releases as a fallback | A plain request for a small version file. No notes, no account details | Automatically about 5 seconds after launch and every 24 hours, and when you press **Check for updates** | Turn off **Check for updates automatically** in Settings → **About**. See [Updating](/desktop-app#updating) |
+| **Update check** (desktop app only) | GitHub Pages (`kumagallium.github.io`), and GitHub Releases as a fallback | A plain request for a small version file, and the new version itself (from GitHub Releases) when there is one. No notes, no account details | Automatically about 5 seconds after launch and every 24 hours, and when you press **Check for updates** | Turn off **Check for updates automatically** in Settings → **About**. See [Updating](/desktop-app#updating) |
 | **Search model download** (desktop app only) | Hugging Face (`huggingface.co`) | Only a request for the model files (about 587 MB for the default, bge-m3). None of your text is sent, and the files are not fetched again once saved | Once, automatically, the first time the default on-this-computer model is needed (until it is ready, matching text is used). Pressing **Download** in Settings does the same | Choose an embedding model from an AI provider in Settings → **AI** instead (that sends the text being embedded to that provider). See [Settings](/settings) |
-| **World grounding** (desktop app, only while **Use world grounding** is on) | Wikipedia and OpenAlex (`api.openalex.org`), through the Graphium backend on your computer | The text of the claim or insight being checked, as search words, plus the app's name in the User-Agent and (to OpenAlex) the project's shared contact address in the `mailto` parameter. On a self-hosted setup where the operator has configured an MCP Registry, the search words also go to that Registry's search tool. If you have connected web search (Tavily) in Settings → AI, the search words (cut to 400 characters) also go to Tavily (only while it is connected). Other MCP servers you add yourself in Settings → AI are not used for this | When you press **Check world**, and in the background if you switched on **Auto-ground new knowledge** (off by default) | Switch off **Use world grounding** (and **Auto-ground new knowledge**) in Settings → **AI** → **Preview features**. See [World grounding](/ai-grounding) |
+| **World grounding** (desktop app, only while **Use world grounding** is on) | Wikipedia and OpenAlex (`api.openalex.org`), through the Graphium backend on your computer | The text of the claim or insight being checked, as search words, plus the app's name in the User-Agent and (to OpenAlex) the project's shared contact address in the `mailto` parameter. On a self-hosted setup where the operator has configured an MCP Registry, the search words also go to that Registry's search tool. If you have connected web search (Tavily) in Settings → AI, the search words (cut to 400 characters) also go to Tavily (only while it is connected). Other MCP servers you add yourself in Settings → AI are not used for this | When you press **Check world**, and in the background if you switched on **Auto-ground new knowledge** (off by default) | Switch off **Use world grounding** (and **Auto-ground new knowledge**) in Settings → **AI** → **Prototype features**. See [World grounding](/ai-grounding) |
 | **Source lookup** | Crossref (`api.crossref.org`) | Only the DOI of the material | Only when you press the lookup button on a material, or the bulk **Fill in from DOI** button on the selected materials (one DOI at a time) | Don't press it |
 | **Send feedback** | Google Forms (`docs.google.com`), a form owned by the Graphium author | When the page opens: your Graphium version and OS type (such as `macOS (desktop)`), in the link. When you press submit on the form: what you wrote there. Never the contents of your notes, file paths or logs. No email address is collected | Only when you press **Open the form** in Settings → **About**, the speech-bubble icon at the bottom of the left sidebar, or **Help → Send Feedback…** on the desktop app. The app itself sends nothing; your browser opens the form | Don't press it. Once the form is open, close it without submitting. See [Settings](/settings#about) |
 | **Phone capture to Google Drive** (the phone capture screen; sending only after you connect storage) | Google (the sign-in script from `accounts.google.com` and the Drive API) | The files you send from the phone queue, into a `Graphium/Inbox` folder of your own Drive. Graphium can reach only the files it creates | Opening the phone capture screen loads Google's sign-in script, even before you connect (nothing of yours is sent at that point). After you connect, files are sent automatically: right after you add them to the queue, when you come back to the screen, and when the phone is back online. Pressing **Send** does it at once | Don't connect storage on the phone. Once connected, choose **Disconnect** in the phone settings sheet. See [Mobile capture](/mobile) |

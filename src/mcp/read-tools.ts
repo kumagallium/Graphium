@@ -139,7 +139,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext = {}): voi
         "PDF は窓ごとに「ページ n〜m」を示し、page を指定するとそのページを含む窓を返す。" +
         "続きは window を 1 つ進める。query を渡すと本文は返さず、その語句が出てくる箇所（窓の番号・PDF はページ・前後の文）を返す。" +
         "論文の特定の条件や値を探すときは、まず query で箇所を引き、その window を読む。Web ページは Graphium に登録済みのものだけを、ネットワークから取り直して読む。" +
-        "Word は .docx だけに対応。AI との会話は、取り込んだときの本文（本人の発言の原文と AI の返答の抜粋）を返す。" +
+        "Office は Word（.docx）と、旧形式の .doc / .xls / .ppt に対応（旧形式は文字だけで、上付き・下付きは残らない）。AI との会話は、取り込んだときの本文（本人の発言の原文と AI の返答の抜粋）を返す。" +
         "資料の id は get_topic・search_media に出てくる。",
       inputSchema: {
         sourceId: z

@@ -2,6 +2,7 @@
 // ユーザーの実 vault には触らず、mkdtempSync で作った一時ディレクトリに書き込む。
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,6 +27,36 @@ describe("create-note", () => {
       const saved = JSON.parse(readFileSync(result.filePath, "utf8"));
       expect(saved.noteContexts).toBeUndefined();
       expect(saved.pages[0].knowledgeLinks).toEqual([]);
+    });
+  });
+
+  describe("本文の幅（設定「新しいノートを A4 の幅で始める」の写し）", () => {
+    const writeFlags = (flags: unknown) => {
+      mkdirSync(join(dir, "appdata"), { recursive: true });
+      writeFileSync(join(dir, "appdata", "feature-flags.json"), typeof flags === "string" ? flags : JSON.stringify(flags));
+    };
+    const paperSizeOfNew = () =>
+      JSON.parse(readFileSync(createNote({ title: "題", body: "本文" }, dir).filePath, "utf8")).paperSize;
+    // スキルの単体スクリプトも同じ写しを読む（片方だけ直すと幅が食い違う）
+    const paperSizeOfSkill = () => {
+      const out = execFileSync(process.execPath, [join(__dirname, "../../scripts/claude-code-skill/save-to-graphium/save.mjs")], {
+        input: JSON.stringify({ title: "題", body: "本文" }),
+        env: { ...process.env, GRAPHIUM_NOTES_DIR: join(dir, "notes") },
+        encoding: "utf8",
+      });
+      return JSON.parse(readFileSync(JSON.parse(out).filePath, "utf8")).paperSize;
+    };
+
+    it.each([
+      ["ON なら A4", { claims: false, insights: false, newNotesOnA4: true }, "a4"],
+      ["OFF なら標準", { claims: false, insights: false, newNotesOnA4: false }, undefined],
+      ["古い版の写し（項目なし）なら標準", { claims: true, insights: true }, undefined],
+      ["写しが壊れていても標準で作る", "{broken", undefined],
+      ["写しが無ければ標準", null, undefined],
+    ])("%s", (_name, flags, expected) => {
+      if (flags !== null) writeFlags(flags);
+      expect(paperSizeOfNew()).toBe(expected);
+      expect(paperSizeOfSkill()).toBe(expected);
     });
   });
 

@@ -8,7 +8,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { CodedError, type ChatGptSignInErrorCode } from "../../../lib/ai-error-codes.js";
-import { getServerMode } from "../../config/models.js";
+import { getServerMode } from "../../config/server-mode.js";
 import {
   buildAuthorizeUrl,
   CALLBACK_PATH,

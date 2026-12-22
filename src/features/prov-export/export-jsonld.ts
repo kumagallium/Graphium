@@ -182,6 +182,12 @@ export function convertContentProvenance(
       });
     }
 
+    // 自動生成の Activity の種別（graphium:Transcription / graphium:Calculation）。
+    // 落とすと、書き出しを読む側が利用者の手順と見分けられない
+    if (typeof node["prov:type"] === "string" && node["prov:type"] !== "") {
+      w3cNode["prov:type"] = node["prov:type"];
+    }
+
     // その他の graphium: 拡張プロパティ
     Object.assign(w3cNode, extractExtensionProps(node));
 
@@ -222,8 +228,9 @@ export function convertContentProvenance(
     // 同じ配列に入る。後者は元の link.type を graphium:linkType として残す。
     if (node["prov:wasDerivedFrom"]) {
       for (const ref of node["prov:wasDerivedFrom"]) {
+        // 改めた版（計算が書き戻したあとの表）は Derivation の一種の Revision で出す
         w3cNodes.push({
-          "@type": "Derivation",
+          "@type": ref["graphium:linkType"] === "revision_of" ? "Revision" : "Derivation",
           "@id": `_:${bkey}derivation_${node["@id"]}_${ref["@id"]}`,
           generatedEntity: pid(node["@id"]),
           usedEntity: pid(ref["@id"]),
@@ -256,7 +263,8 @@ export function convertDocumentProvenance(bundle: DocumentProvenanceBundle, idSc
 
     if (w3cType === "Agent") {
       const w3cNode: W3CProvNode = {
-        "@type": "Agent",
+        // 装置・ロボットの書き手は prov:SoftwareAgent（人の書き出しで prov:Person を足すのと同じ作法）
+        "@type": node["graphium:agentType"] === "instrument" ? (["Agent", "prov:SoftwareAgent"] as any) : "Agent",
         "@id": scoped(node["@id"]),
         label: toW3CLabel(node["rdfs:label"]),
       };

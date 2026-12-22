@@ -7,7 +7,11 @@ import {
   buildRemoteEntry,
   hasRequiredLocalValues,
   hasRequiredValues,
+  isDescriptiveQuery,
+  mergeTermResults,
+  publisherKind,
   publisherOf,
+  registryResultId,
   toRegistryResult,
   toRegistryResults,
   toServerName,
@@ -124,6 +128,22 @@ describe("toRegistryResult", () => {
     expect(toRegistryResult({ server: { title: "x" } })).toBeNull();
     expect(toRegistryResult(null)).toBeNull();
   });
+  it("最新版の公開日を YYYY-MM-DD で読む。日付でない値は無視する", () => {
+    const server = { name: "com.example/x", remotes: [{ type: "streamable-http", url: "https://example.com/mcp" }] };
+    const meta = (publishedAt: unknown) => ({ "io.modelcontextprotocol.registry/official": { status: "active", publishedAt } });
+    expect(toRegistryResult({ server, _meta: meta("2026-12-13T05:34:20.064657Z") })?.releasedOn).toBe("2026-12-13");
+    expect(toRegistryResult({ server, _meta: meta("<img src=x>") })?.releasedOn).toBeUndefined();
+    expect(toRegistryResult({ server, _meta: meta(123) })?.releasedOn).toBeUndefined();
+    expect(toRegistryResult({ server })?.releasedOn).toBeUndefined();
+  });
+});
+
+describe("publisherKind", () => {
+  it("io.github. で始まる名前は GitHub、それ以外はドメインで確かめた公開元", () => {
+    expect(publisherKind("io.github.antvis/mcp-server-chart")).toBe("github");
+    expect(publisherKind("com.notion/mcp")).toBe("domain");
+    expect(publisherKind("ai.exa/exa")).toBe("domain");
+  });
 });
 
 describe("toRegistryResults", () => {
@@ -136,6 +156,62 @@ describe("toRegistryResults", () => {
     const apex = { server: { name: "academy.apexai/apex-ai-academy", title: "Apex AI Academy", remotes: [{ type: "streamable-http", url: "https://apexai.academy/mcp" }] } };
     const rs = toRegistryResults([apex, exa], "exa");
     expect(rs.map((r) => ("option" in r ? r.option.id : r.id))).toEqual(["ai.exa/exa", "academy.apexai/apex-ai-academy"]);
+  });
+
+  const ids = (rs: ReturnType<typeof toRegistryResults>) => rs.map((r) => ("option" in r ? r.option.id : r.id));
+  const remote = (name: string, over: Record<string, unknown> = {}, status = "active") => ({
+    server: { name, remotes: [{ type: "streamable-http", url: "https://example.com/mcp" }], ...over },
+    _meta: { "io.modelcontextprotocol.registry/official": { status } },
+  });
+
+  it("公開元が語そのもののものを先頭にする（似た名前の公開元は持ち上げない）", () => {
+    const rs = toRegistryResults(
+      [remote("com.example/github"), remote("io.github.github-official/github"), remote("io.github.github/github-mcp-server")],
+      "GitHub",
+    );
+    expect(ids(rs)[0]).toBe("io.github.github/github-mcp-server");
+    expect(ids(rs)).toHaveLength(3);
+  });
+
+  it("誰でも取れるドメイン（ほかの末尾・サブドメイン）は公開元の一致とみなさない", () => {
+    const rs = toRegistryResults(
+      [remote("app.notion/x"), remote("com.evil.notion/x"), remote("xyz.notion/notion"), remote("com.notion/mcp")],
+      "notion",
+    );
+    expect(ids(rs)[0]).toBe("com.notion/mcp");
+  });
+
+  it("io.github. の前置きにしか当たっていないものは外し、説明や名前に語があれば残す", () => {
+    const rs = toRegistryResults(
+      [remote("io.github.someone/weather"), remote("io.github.someone/repos", { description: "Search GitHub repositories" })],
+      "github",
+    );
+    expect(ids(rs)).toEqual(["io.github.someone/repos"]);
+    expect(ids(toRegistryResults([remote("io.github.someone/weather")], "weather"))).toEqual(["io.github.someone/weather"]);
+  });
+
+  it("空白のある語でも、- でつないだ名前に合わせる", () => {
+    const rs = toRegistryResults([remote("com.example/my-google-drive"), remote("com.example/google-drive")], "Google Drive");
+    expect(ids(rs)).toEqual(["com.example/google-drive", "com.example/my-google-drive"]);
+  });
+
+  it("廃止としたものは印を付けて最後に、消されたものは出さない", () => {
+    const rs = toRegistryResults(
+      [remote("com.exa/exa", {}, "deprecated"), remote("com.example/exa-a", {}, "deleted"), remote("com.example/exa-b")],
+      "exa",
+    );
+    expect(ids(rs)).toEqual(["com.example/exa-b", "com.exa/exa"]);
+    expect(rs.map((r) => r.deprecated === true)).toEqual([false, true]);
+  });
+
+  it("終わった中継（Smithery）でしか繋がらないものは出さない", () => {
+    const relay = { remotes: [{ type: "streamable-http", url: "https://server.smithery.ai/@a/b/mcp" }] };
+    const both = { remotes: [...relay.remotes, { type: "streamable-http", url: "https://example.com/mcp" }] };
+    const withPackage = { ...relay, packages: [{ registryType: "npm", identifier: "b", version: "1.0.0", transport: { type: "stdio" } }] };
+    const runTools = { remotes: [{ type: "streamable-http", url: "https://linear.run.tools" }] };
+    const rs = toRegistryResults([remote("ai.smithery/b", relay), remote("ai.smithery/c", runTools), remote("com.example/both", both), remote("com.example/pkg", withPackage)]);
+    expect(ids(rs)).toEqual(["com.example/both", "com.example/pkg"]);
+    expect(rs.map((r) => r.kind)).toEqual(["remote", "local"]);
   });
 });
 
@@ -518,5 +594,26 @@ describe("版の固定・配布元・堅牢性", () => {
     const boom = { get server(): never { throw new Error("boom"); } };
     const rs = toRegistryResults([boom, exa]);
     expect(rs.map((r) => r.kind)).toEqual(["remote"]);
+  });
+});
+
+describe("説明の言葉と、いくつかの語の結果のまとめ方", () => {
+  it("英字の 1 語は名前、空白や英字以外を含む言葉は説明として扱う", () => {
+    expect(isDescriptiveQuery("github")).toBe(false);
+    expect(isDescriptiveQuery(" mcp-server-chart ")).toBe(false);
+    expect(isDescriptiveQuery("google drive")).toBe(false);
+    expect(isDescriptiveQuery("図を書くもの")).toBe(true);
+  });
+
+  it("各語の上位から 1 件ずつ取り、重複と上に出す候補は除く", () => {
+    const r = (name: string) => toRegistryResults([{ server: { name, remotes: [{ type: "streamable-http", url: "https://x.example/mcp" }] } }])[0];
+    const merged = mergeTermResults(
+      [
+        [r("a.one/chart"), r("a.two/chart"), r("a.three/chart")],
+        [r("b.one/plot"), r("a.two/chart")],
+      ],
+      new Set(["a.one/chart"]),
+    );
+    expect(merged.map(registryResultId)).toEqual(["b.one/plot", "a.two/chart", "a.three/chart"]);
   });
 });

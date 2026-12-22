@@ -41,14 +41,16 @@ function parseNumberedSources(wikiContext: string): {
   return { candidateTitles, numberToTitle };
 }
 
-/** <wiki-index> ブロック内に列挙された全 Wiki ページタイトルを取り出す。 */
+/**
+ * <wiki-index> ブロック内に列挙された全 Wiki ページタイトルを取り出す。
+ * 枠は 2 つあることがある（一覧が大きいとき: 見取り図と、質問に近い題。retriever.ts）。全部の枠を読む
+ */
 function parseIndexTitles(wikiContext: string): string[] {
   const indexTitles: string[] = [];
-  const indexBlockMatch = wikiContext.match(/<wiki-index>([\s\S]*?)<\/wiki-index>/);
-  if (indexBlockMatch) {
+  for (const block of wikiContext.matchAll(/<wiki-index>([\s\S]*?)<\/wiki-index>/g)) {
     const titleInIndex = /^- \*\*(.+?)\*\*/gm;
     let im: RegExpExecArray | null;
-    while ((im = titleInIndex.exec(indexBlockMatch[1])) !== null) {
+    while ((im = titleInIndex.exec(block[1])) !== null) {
       indexTitles.push(im[1]);
     }
   }

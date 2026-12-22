@@ -12,23 +12,19 @@ import {
 } from "./anthropic-prompt-cache.js";
 import type { ModelConfig } from "../config/models.js";
 import { CodedError } from "../../lib/ai-error-codes.js";
-import { resolveCopilotBinaryPath } from "./cli-binary-resolver.js";
+import { host } from "../host/index.js";
 import { llmFetch } from "./llm-fetch.js";
 
-// copilot-subscription / gh の CLI パス解決は cli-binary-resolver.ts に集約している
-// （copilot-subscription.ts も同モジュールを使うため、循環 import を避けている）。
-export {
-  resolveCopilotBinaryPath,
-  isCopilotCliAvailable,
-  resolveGhBinaryPath,
-} from "./cli-binary-resolver.js";
+// サブスク型（copilot-subscription・chatgpt-plan）は、この端末の CLI やサインインに頼る。
+// 端末に頼る部分は土台の口（host.subscriptions）の向こうにある（Node.js では services/subscriptions-node.ts）。
+// CLI のパスの解決は cli-binary-resolver.ts にある（中核からは直接読まない）。
 
 /**
  * ModelConfig からプロバイダーインスタンスを生成する
  *
- * copilot-subscription だけは `@github/copilot-sdk`（＝ Copilot CLI の subprocess 起動）を
- * 動的 import するため async。重い SDK を Web(Vercel) ビルドに静的同梱しないための
- * 意図的な遅延ロード。
+ * copilot-subscription は `@github/copilot-sdk`（＝ Copilot CLI の subprocess 起動）を
+ * 使うときに初めて読み込むため async（読み込むのは土台の口の側。重い SDK を Web(Vercel) ビルドに
+ * 静的同梱しないための意図的な遅延ロード）。
  */
 export async function createModel(config: ModelConfig): Promise<LanguageModel> {
   switch (config.provider) {
@@ -105,18 +101,18 @@ export async function createModel(config: ModelConfig): Promise<LanguageModel> {
       // 起動し、ユーザーの Copilot サブスク認証（CLI のログイン）で推論する。
       // API キーは不要（詳細は copilot-subscription.ts）。
       //
-      // - 動的 import: @github/copilot-sdk を Web ビルドに巻き込まない。
+      // - 部品は土台の口から読み込む（動的 import。@github/copilot-sdk を Web ビルドに巻き込まない）。
       // - config.apiBase は「copilot CLI の絶対パス（任意）」として流用する。
       // - SDK に PATH フォールバックが無い（既定は npm 同梱ランタイム解決で、
       //   バンドルには存在しない）ため、パスが解決できなければここで明確に失敗させる。
-      const { createCopilotModel } = await import("./copilot-subscription.js");
-      const binaryPath = resolveCopilotBinaryPath(config.apiBase);
+      const copilot = await host.subscriptions.loadCopilot();
+      const binaryPath = copilot.resolveBinaryPath(config.apiBase);
       if (!binaryPath) {
         throw new Error(
           "GitHub Copilot CLI not found. Install it (e.g. `npm install -g @github/copilot`), sign in with `copilot`, or set the CLI path in Settings → AI.",
         );
       }
-      return createCopilotModel({
+      return copilot.createModel({
         cliPath: binaryPath,
         modelId: config.modelId,
       });
@@ -124,7 +120,8 @@ export async function createModel(config: ModelConfig): Promise<LanguageModel> {
     case "chatgpt-plan": {
       // Sign in with ChatGPT（利用者の ChatGPT プランで Responses API を呼ぶ）。
       // API キーは使わず、サインイン済みのアクセストークンを毎回の要求に付ける。
-      // 動的 import: node:http / node:crypto を使う認証部品を Web ビルドに巻き込まない。
+      // 動的 import: 使わない端末で読み込まない。サインインの管理役（node:http / node:crypto）は
+      // 土台の口の向こうにあり、ここからはトークンをもらうだけ（chatgpt-plan/model.ts）。
       const { createChatGptPlanModel } = await import("./chatgpt-plan/model.js");
       return createChatGptPlanModel(config.modelId);
     }
@@ -145,14 +142,14 @@ export async function fetchAvailableModels(
   // copilot-subscription は API キーではなくローカル CLI（SDK の listModels）から取得する。
   // apiBase はこのプロバイダでは「copilot CLI の絶対パス（任意）」。
   if (provider === "copilot-subscription") {
-    const { listCopilotModels } = await import("./copilot-subscription.js");
-    const binaryPath = resolveCopilotBinaryPath(apiBase);
+    const copilot = await host.subscriptions.loadCopilot();
+    const binaryPath = copilot.resolveBinaryPath(apiBase);
     if (!binaryPath) {
       throw new Error(
         "GitHub Copilot CLI not found. Install it (e.g. `npm install -g @github/copilot`) or set the CLI path first.",
       );
     }
-    return listCopilotModels(binaryPath);
+    return copilot.listModels(binaryPath);
   }
 
   // chatgpt-plan はサインイン済みのトークンで公式の一覧（visibility が list のもの）を取る
@@ -177,6 +174,9 @@ const DEFAULT_API_BASE: Record<string, string> = {
   groq: "https://api.groq.com/openai/v1",
 };
 
+// モデル一覧の取得に使う fetch（WebView の中で動くときは土台のものを通す）
+const modelListFetch: typeof globalThis.fetch = (input, init) => (host.net.fetch ?? globalThis.fetch)(input, init);
+
 type ModelFetcher = (apiBase: string, apiKey: string) => Promise<string[]>;
 
 const PROVIDER_FETCHER: Record<string, ModelFetcher> = {
@@ -190,7 +190,7 @@ async function fetchOpenAIModels(
   apiKey: string,
 ): Promise<string[]> {
   const url = `${apiBase.replace(/\/$/, "")}/models`;
-  const res = await fetch(url, {
+  const res = await modelListFetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!res.ok) throw await formatApiError(res);
@@ -210,7 +210,7 @@ async function fetchAnthropicModels(
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const res = await fetch(`${url}?${params}`, {
+    const res = await modelListFetch(`${url}?${params}`, {
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
@@ -239,7 +239,7 @@ async function fetchGoogleModels(
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const res = await fetch(`${url}?${params}`);
+    const res = await modelListFetch(`${url}?${params}`);
     if (!res.ok) throw await formatApiError(res);
     const data = (await res.json()) as {
       models?: {

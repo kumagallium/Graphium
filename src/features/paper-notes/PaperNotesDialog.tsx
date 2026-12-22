@@ -1,8 +1,11 @@
-// 紙の写真から書き込みを入れるダイアログ（状態・読み取り・ノートへの書き込みを持つ container）
+// 手書きを取り込むダイアログ（状態・読み取り・ノートへの書き込みを持つ container）
 // 見た目は PaperNotesDialogView。読み取りは read-service、確かめる画面の状態は review-state、
-// ノートへの足し方は voice-routing の apply-records と共通
+// ノートへの足し方は voice-routing の apply-records と共通。
+// 読み方は 2 つ: additions（印刷した紙への書き足しだけ。今までの読み方）／ page（手書きのページ全体を書き起こす）。
+// 白紙のノートは聞かずに page、本文があるノートは写真が決まったあとに紙の種類（kind）を聞く
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t, useLocaleSubscription } from "../../i18n";
 import { toGenerationLanguage } from "../../lib/language";
 import { localizeAiError } from "../../lib/ai-error";
@@ -17,7 +20,11 @@ import { logPaperInput } from "./paper-input-log";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import type { MemoGeneratedBy, MemoSourceEdge } from "../mobile-capture";
 import { buildPaperFlow, buildPlanPaperFlow, type PaperBoxTarget, type PaperFlow } from "./flow";
-import { prepareImage, readPaperNotes, type PreparedImage } from "./read-service";
+import type { AppliedSkill } from "../skill/skill-purpose";
+import { carryLineBoxes, type LineBox } from "./page-lines";
+import { locatePaperPageLines, prepareImage, readPaperNotes, transcribePaperPage, type PreparedImage } from "./read-service";
+import { isBlankDocument } from "./blank-note";
+import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
 import {
   exclude,
   restore,
@@ -33,8 +40,9 @@ import {
   toStepMemoItems,
 } from "./review-state";
 import type { PaperRecord, PaperStep } from "./types";
-import { PaperNotesDialogView, type PaperImageOption, type PaperNotesStage } from "./PaperNotesDialogView";
+import { PaperNotesDialogView, type PageLocating, type PaperImageOption, type PaperNotesStage, type PaperReadMode } from "./PaperNotesDialogView";
 import { isPaperPhotoCandidate } from "./photo-candidates";
+import { imageMimeFromName, insertBelowImageAndCollapse, type ImageTranscribeSource } from "./image-transcribe";
 
 /** その表で、紙から値を入れない列の名前（列の保護・計算が書き込む列） */
 function lockedColumnNames(editor: any, blockId: string): Set<string> | undefined {
@@ -52,16 +60,18 @@ export type PaperNotesDialogProps = {
   onNotify?: (message: string) => void;
   /** 写真を素材として保存する（素材の索引への登録まで含む。fm.handleUploadAsset） */
   uploadAsset?: (file: File) => Promise<{ fileId: string }>;
+  /** 読み取りに足すスキル（用途 handwriting、明示したものだけ）。読み取りを始めるたびに呼ぶ。無ければ足さない */
+  getSkills?: () => AppliedSkill[];
   /** 工程の図（ステップ間の矢印）の元になるグラフ。開いたときに 1 回読む。無ければ矢印は読まない */
   getFlowGraph?: () => FlowGraphData | null;
   /** 矢印（線）のメモを保存する。失敗は reject。無ければ矢印のメモは提案しない（読むだけの画面） */
   // generatedBy: 読んだ写真・モデル・直したか（メモの作り方。PROV の wasGeneratedBy）
-  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
+  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge, generatedBy?: MemoGeneratedBy) => MemoCreateResult;
   /**
    * ステップのメモ（ブロックのメモ）を保存する。失敗は reject。
    * 無ければ図の箱の書き込みもステップのメモにせず、本文へ入れる
    */
-  onCreateStepMemo?: (text: string, step: { blockId: string; title: string }, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
+  onCreateStepMemo?: (text: string, step: { blockId: string; title: string }, generatedBy?: MemoGeneratedBy) => MemoCreateResult;
   /**
    * 計画ノートの工程グラフ（表の 1 行 = 工程の箱）。開いたときに 1 回読む。箱が 1 つ以上あれば、
    * ステップの図の代わりに使う（計画ノートの印刷の末尾は工程グラフ）。無ければ今までのステップの図
@@ -71,12 +81,17 @@ export type PaperNotesDialogProps = {
    * 工程のメモ（工程ノートのメモ、または工程ノートが無い行は計画ノートの表のブロックのメモ）を保存する。失敗は reject。
    * 無ければ工程の箱の書き込みを工程のメモにせず、本文へ入れる
    */
-  onCreateBoxMemo?: (text: string, target: PaperBoxTarget, generatedBy?: MemoGeneratedBy) => void | Promise<void>;
+  onCreateBoxMemo?: (text: string, target: PaperBoxTarget, generatedBy?: MemoGeneratedBy) => MemoCreateResult;
+  /**
+   * ノートの中の画像（手書き）から開いたとき。写真は選ばせず、その画像をページとして書き起こす。
+   * 入れる場所は画像のすぐ下で、入れたあと画像を畳む（消さない）
+   */
+  fromImage?: ImageTranscribeSource | null;
 };
 
 type Source = { fileId: string; name: string; blob?: Blob; mimeType?: string; prepared?: PreparedImage };
 
-export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo }: PaperNotesDialogProps) {
+export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, uploadAsset, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo, getSkills, fromImage }: PaperNotesDialogProps) {
   const language = toGenerationLanguage(useLocaleSubscription());
   const [stage, setStage] = useState<PaperNotesStage>("pick");
   const [images, setImages] = useState<PaperImageOption[]>([]);
@@ -92,6 +107,16 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
   const [model, setModel] = useState("");
   const [fellBack, setFellBack] = useState<{ from: string; to: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 開いたときに白紙のノートか（白紙なら紙の種類は聞かず、ページ全体を読む）
+  const [blank, setBlank] = useState(false);
+  // 今の読み方（「もう一度」で同じ読み方をやり直す・読み取り中の文言を変える）
+  const [readMode, setReadMode] = useState<PaperReadMode>("additions");
+  // 手書きのページの書き起こし（Markdown）と、AI が返したままの文（直したかの判定に使う）
+  const [pageText, setPageText] = useState("");
+  const [pageRead, setPageRead] = useState("");
+  // 書き起こしたままの各行（pageRead の行）の写真の中の位置。書き起こしを見せたあとに裏で聞く
+  const [pageBoxes, setPageBoxes] = useState<LineBox[]>([]);
+  const [locating, setLocating] = useState<PageLocating>("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const photoUrlRef = useRef<string | undefined>(undefined);
@@ -147,7 +172,14 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setRecords([]);
     setFellBack(null);
     setSelectedId(null);
+    setPageText("");
+    setPageRead("");
+    setPageBoxes([]);
+    setLocating("idle");
     setPhoto(undefined);
+    const isBlank = isBlankDocument(getEditor()?.document ?? []);
+    setBlank(isBlank);
+    setReadMode(isBlank ? "page" : "additions");
     const openSteps = collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title }));
     setSteps(openSteps);
     setFlow(openFlow(openSteps));
@@ -171,10 +203,11 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
   const errorText = (e: unknown) =>
     e instanceof CleanupMessageError ? e.message : t("paperNotes.failed", { reason: localizeAiError(e) });
 
-  /** 写真（blob）を読み取りへ回す。blob が無ければ素材から取る */
+  /** 写真（blob）を読み取りへ回す。blob が無ければ素材から取る。mode は読み方（additions / page） */
   const read = useCallback(
-    async (src: Source) => {
+    async (src: Source, mode: PaperReadMode = "additions") => {
       setSource(src);
+      setReadMode(mode);
       setStage("reading");
       const ac = new AbortController();
       abortRef.current = ac;
@@ -199,12 +232,36 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
           }
         }
         if (ac.signal.aborted) return;
+        if (mode === "page") {
+          const page = await transcribePaperPage({ image, language, signal: ac.signal, skills: getSkills?.() });
+          if (ac.signal.aborted) return;
+          setPageText(page.markdown);
+          setPageRead(page.markdown);
+          setModel(page.model);
+          setFellBack(page.fellBack);
+          setPageBoxes([]);
+          setLocating("running");
+          setStage("pageReview");
+          // 位置は待たせずに裏で聞く。取れなくても書き起こしは使えるので、エラーの画面にはしない
+          void locatePaperPageLines({ image, markdown: page.markdown, signal: ac.signal }).then(
+            (boxes) => {
+              if (ac.signal.aborted) return;
+              setPageBoxes(boxes);
+              setLocating(boxes.some((b) => b !== null) ? "done" : "failed");
+            },
+            () => {
+              if (!ac.signal.aborted) setLocating("failed");
+            },
+          );
+          return;
+        }
         const out = await readPaperNotes({
           steps,
           outline,
           image,
           language,
           signal: ac.signal,
+          skills: getSkills?.(),
           // 図が印刷されていて、線のメモかステップ（工程）のメモを残せるときだけ図を送る（矢印が 0 本なら空の並び）。
           // 残せない画面では送らない（今までの読みのまま）。工程の図のときは箱の一覧も送る
           flow:
@@ -232,6 +289,36 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     // errorText は t だけに依存する
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [steps, outline, flow, onCreateEdgeMemo, onCreateStepMemo, onCreateBoxMemo, language, setPhoto],
+  );
+
+  // ノートの中の画像から開いたとき: 選ぶ画面を飛ばして、その画像をページとして読む。
+  // read は開いた回ごとに 1 回だけ呼ぶ（read の作り直しで読み直さないよう、最新を ref 越しに呼ぶ）
+  const readRef = useRef(read);
+  readRef.current = read;
+  const fromImageFileId = fromImage?.fileId ?? null;
+  useEffect(() => {
+    if (!open || !fromImage) return;
+    void readRef.current(
+      { fileId: fromImage.fileId, name: fromImage.name, mimeType: imageMimeFromName(fromImage.name) },
+      "page",
+    );
+    // 開いたとき（と、別の画像に替わったとき）だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, fromImageFileId]);
+
+  /** 写真が決まったあと。白紙のノートは聞かずにページ全体を読み、本文があるノートは紙の種類を聞く */
+  const decide = useCallback(
+    (src: Source) => {
+      if (blank) {
+        void read(src, "page");
+        return;
+      }
+      setSource(src);
+      // 手元に写真があれば、種類を選ぶ画面に小さく出す（素材から選んだときは読み取りの中で取る）
+      if (src.blob) setPhoto(URL.createObjectURL(src.blob));
+      setStage("kind");
+    },
+    [blank, read, setPhoto],
   );
 
   // ファイルを選んだ・ドロップした: まず素材として保存し、その fileId を出どころにして読む
@@ -270,17 +357,26 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
         return;
       }
       if (ac.signal.aborted) return;
-      await read({ fileId, name: file.name, blob: file, prepared });
+      abortRef.current = null;
+      decide({ fileId, name: file.name, blob: file, prepared });
     },
-    [uploadAsset, read],
+    [uploadAsset, decide],
   );
 
   const pickMaterial = useCallback(
     (fileId: string) => {
       const im = images.find((i) => i.fileId === fileId);
-      if (im) void read({ fileId, name: im.name, mimeType: im.mimeType });
+      if (im) decide({ fileId, name: im.name, mimeType: im.mimeType });
     },
-    [images, read],
+    [images, decide],
+  );
+
+  // 紙の種類が選ばれた: 印刷した紙は今までの読み方、手書きのページは書き起こし
+  const pickKind = useCallback(
+    (kind: "printed" | "page") => {
+      if (source) void read(source, kind === "page" ? "page" : "additions");
+    },
+    [source, read],
   );
 
   // 「やめる」: 読み取り中なら止めて選び直しへ
@@ -423,13 +519,83 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     }
   }, [getEditor, noteId, records, outline, steps, source, model, onNotify, close, getFlowGraph, onCreateEdgeMemo, onCreateStepMemo, getPlanFlowGraph, onCreateBoxMemo]);
 
+  // 手書きのページの書き起こしをノートに入れる
+  const applyPage = useCallback(() => {
+    if (applyingRef.current) return;
+    const markdown = pageText.trim();
+    if (!markdown) return;
+    applyingRef.current = true;
+    setApplying(true);
+    try {
+      const editor = getEditor();
+      let blocks: any[] = [];
+      try {
+        blocks = parseMarkdownToBlocksWithMath(editor, markdown).map((b) => ({
+          ...b,
+          id: typeof b?.id === "string" && b.id ? b.id : (globalThis.crypto?.randomUUID?.() ?? `paper-page-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`),
+        }));
+      } catch {
+        blocks = [];
+      }
+      if (blocks.length === 0) {
+        onNotify?.(t("paperNotes.pageApplyFailed"));
+        return;
+      }
+      // 入れる直前にも白紙か見直す（開いたあとに本文が書かれていたら、置き換えずに末尾へ足す）
+      const doc: any[] = editor?.document ?? [];
+      const replaceAll = isBlankDocument(doc);
+      try {
+        // ノートの中の画像から開いたときは、画像のすぐ下に入れて画像を畳む。
+        // 読んでいる写真がその画像のままのときだけ（「やめる」で別の写真を選び直したら、今までどおり）。
+        // 画像がもう無ければ、今までどおり末尾（白紙なら置き換え）
+        const belowImage =
+          !!fromImage && source?.fileId === fromImage.fileId && insertBelowImageAndCollapse(editor, fromImage.blockId, blocks);
+        if (!belowImage) {
+          const run = () => {
+            if (replaceAll) editor.replaceBlocks(doc, blocks);
+            else editor.insertBlocks(blocks, doc[doc.length - 1], "after");
+          };
+          if (typeof editor.transact === "function") editor.transact(run);
+          else run();
+        }
+      } catch {
+        onNotify?.(t("paperNotes.pageApplyFailed"));
+        return;
+      }
+      // エディタの守りが変更を黙って捨てることがあるので、入れたあとの文書で確かめる
+      const checked = verifyInserted(editor, blocks.map((b) => ({ id: b.id as string, recordId: b.id as string })));
+      if (checked.ok.length === 0) {
+        onNotify?.(t("paperNotes.pageApplyFailed"));
+        return;
+      }
+      if (noteId && source) {
+        for (const b of checked.ok) {
+          logPaperInput(noteId, {
+            blockId: b.id,
+            sourceFileId: source.fileId,
+            model,
+            ...(pageText !== pageRead ? { edited: true as const } : {}),
+          });
+        }
+      }
+      onNotify?.(t("paperNotes.pageApplied"));
+      close();
+    } finally {
+      applyingRef.current = false;
+      setApplying(false);
+    }
+  }, [getEditor, pageText, pageRead, noteId, source, model, onNotify, close, fromImage]);
+
+  // 直したあとの各行の位置（書き起こしたままの行から引き継ぐ）
+  const lineBoxes = useMemo(() => carryLineBoxes(pageRead, pageText, pageBoxes), [pageRead, pageText, pageBoxes]);
+
   // Esc で閉じる（読み取り中は「やめる」と同じ）。確かめている間は閉じない
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (stage === "reading") cancelReading();
-      else if (stage !== "review") close();
+      else if (stage !== "review" && stage !== "pageReview") close();
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
@@ -444,6 +610,13 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       onPickFile={(f) => void pickFile(f)}
       onPickMaterial={pickMaterial}
       pickMessage={pickMessage}
+      blank={blank}
+      onPickKind={pickKind}
+      readMode={readMode}
+      pageText={pageText}
+      onPageTextChange={setPageText}
+      lineBoxes={lineBoxes}
+      locating={locating}
       onCancel={cancelReading}
       photoName={source?.name}
       photoUrl={photoUrl}
@@ -469,9 +642,9 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       }
       steps={steps}
       applying={applying}
-      onApply={() => void apply()}
+      onApply={() => (stage === "pageReview" ? applyPage() : void apply())}
       errorMessage={errorMessage}
-      onRetry={() => source && void read(source)}
+      onRetry={() => source && void read(source, readMode)}
     />
   );
 }

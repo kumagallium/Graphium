@@ -34,9 +34,10 @@ afterEach(() => {
 
 async function mount(code = "a = 1\nprint(a)", editable = true) {
   let editor: any = null;
-  const utils = render(
+  // AI の入口のゲート（実アプリでは note-app が到達性 + モデル登録から決める）を差し替えられるようにする
+  const tree = (ai: boolean) => (
     <LocaleProvider>
-      <AiAssistantProvider>
+      <AiAssistantProvider aiAvailable={ai}>
         <LabelStoreProvider>
           <LinkStoreProvider>
             <SandboxEditor
@@ -48,24 +49,26 @@ async function mount(code = "a = 1\nprint(a)", editable = true) {
           </LinkStoreProvider>
         </LabelStoreProvider>
       </AiAssistantProvider>
-    </LocaleProvider>,
+    </LocaleProvider>
   );
+  const utils = render(tree(true));
+  const setAi = (ai: boolean) => utils.rerender(tree(ai));
   await waitFor(() => expect(editor).not.toBeNull());
   await waitFor(() => expect(utils.container.querySelector('[data-test="python-run"]')).toBeTruthy());
-  return { ...utils, editor };
+  return { ...utils, editor, setAi };
 }
 const q = (c: HTMLElement, name: string) => c.querySelector(`[data-test="${name}"]`) as HTMLElement | null;
 
 describe("「AI に頼む」", () => {
   it("受け口があり AI が使えるときだけ出る。押すと blockId と今のコードで呼ばれる", async () => {
-    const { container, editor } = await mount("print(1)");
+    const { container, editor, setAi } = await mount("print(1)");
     expect(q(container, "python-ask-ai")).toBeNull();
     const ask = vi.fn();
     act(() => setPythonAskAiCallback(editor, ask));
     fireEvent.click(q(container, "python-ask-ai")!);
     expect(ask).toHaveBeenCalledWith("py1", "print(1)");
-    aiConfigured.value = false;
-    act(() => setPythonAskAiCallback(editor, vi.fn()));
+    // 起動直後の確認でモデル無しと分かってゲートが閉じたら、設定の値が「あり」のままでも消える
+    setAi(false);
     expect(q(container, "python-ask-ai")).toBeNull();
   });
 

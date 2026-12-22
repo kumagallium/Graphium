@@ -32,14 +32,41 @@ export function cellIdsOf(change: BlockChange): string[] {
  * 表ブロックにセル単位の内訳があるときは、丸ごと置き換えではなくセル項目を選ぶ。
  * 丸ごと置き換えは元の作者が足した行まで消してしまうので、既定にはしない。
  */
-export function defaultProposalSelection(diff: ProposalDiff | null | undefined): Set<string> {
+export type DefaultProposalSelectionOptions = {
+  /**
+   * 表の行・列の足し引きが両側にあるとき、提案の側の足し引きを既定で選ばない。
+   *
+   * AI の改訂案で、同じ表を置き換える案が 2 つあり、片方を取り込んだあとにもう片方を取り込むと、
+   * 先の案の行は「このノートが足した行」、後の案の行は「案だけが足した行」に見える。
+   * 後の行だけが既定で選ばれ、表が二重になっていた（2026-12-17）。どちらの表にするかは人が選ぶ
+   * （丸ごと置き換えか、行ごとか）
+   */
+  holdTableStructureOnConflict?: boolean;
+};
+
+const STRUCTURE_KINDS = new Set(["rowAdded", "rowRemoved", "columnAdded", "columnRemoved"]);
+
+/** 表の中で、元の側（このノート）が行・列を足し引きしているか */
+function mineChangedTableStructure(change: BlockChange): boolean {
+  return (change.cells ?? []).some(
+    (cell) => STRUCTURE_KINDS.has(cell.kind) && (cell.by === "mine" || cell.by === "both"),
+  );
+}
+
+export function defaultProposalSelection(
+  diff: ProposalDiff | null | undefined,
+  options: DefaultProposalSelectionOptions = {},
+): Set<string> {
   const selected = new Set<string>();
   if (!diff) return selected;
   if (diff.title && diff.title.by === "theirs") selected.add(diff.title.id);
   for (const change of diff.blocks) {
     const cells = change.cells ?? [];
     if (cells.length > 0) {
+      const holdStructure =
+        options.holdTableStructureOnConflict === true && mineChangedTableStructure(change);
       for (const cell of cells) {
+        if (holdStructure && STRUCTURE_KINDS.has(cell.kind)) continue;
         if (cell.by === "theirs") selected.add(cell.id);
       }
       continue;

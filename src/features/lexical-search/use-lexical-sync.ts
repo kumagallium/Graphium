@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { MediaIndex } from "../asset-browser/media-index";
+import { LEGACY_OFFICE_MAX_BYTES } from "../../lib/legacy-office";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getDemoId } from "../../lib/demo/demo-mode";
 import { chunkNoteDocument, chunkPlainText } from "./chunk";
@@ -108,23 +109,50 @@ async function extractPdfTextForIndex(fileId: string): Promise<string | null> {
   }
 }
 
+/** 素材の実体を読む。上限（PDF_MAX_BYTES）以上なら null */
+async function readMediaWithinLimit(fileId: string): Promise<ArrayBuffer | null> {
+  const p = getActiveProvider();
+  if (p.readMediaBytes) {
+    const bytes = await p.readMediaBytes(fileId, PDF_MAX_BYTES);
+    if (!bytes || bytes.byteLength >= PDF_MAX_BYTES) return null;
+    return new Blob([bytes as BlobPart]).arrayBuffer();
+  }
+  const url = await p.getMediaBlobUrl(fileId);
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return blob.size >= PDF_MAX_BYTES ? null : blob.arrayBuffer();
+}
+
+/** 旧形式の Office（.doc / .xls / .ppt）の本文を抽出する。失敗・巨大・パスワード付き・空は null */
+async function extractLegacyOfficeTextForIndex(fileId: string): Promise<string | null> {
+  try {
+    const buf = await readMediaWithinLimit(fileId);
+    if (!buf || buf.byteLength >= LEGACY_OFFICE_MAX_BYTES) return null;
+    const { extractLegacyOfficeText } = await import("../../lib/legacy-office/extract");
+    return extractLegacyOfficeText(new Uint8Array(buf), { forSearch: true }) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** データ素材（CSV など）と、展開されていない .xlsx の、探せる行を取り出す。失敗・巨大・空は null */
+async function extractTableTextForIndex(fileId: string, mode: "data" | "xlsx"): Promise<string | null> {
+  try {
+    const buf = await readMediaWithinLimit(fileId);
+    if (!buf) return null;
+    const { delimitedSearchText, xlsxSearchText } = await import("./table-text");
+    const bytes = new Uint8Array(buf);
+    return (mode === "data" ? delimitedSearchText(bytes) : await xlsxSearchText(bytes)) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Word（.docx）の本文を抽出する（mammoth は遅延ロード）。失敗・巨大・空は null */
 async function extractDocxTextForIndex(fileId: string): Promise<string | null> {
   try {
-    const p = getActiveProvider();
-    let buf: ArrayBuffer;
-    if (p.readMediaBytes) {
-      const bytes = await p.readMediaBytes(fileId, PDF_MAX_BYTES);
-      if (!bytes) return null;
-      if (bytes.byteLength >= PDF_MAX_BYTES) return null;
-      buf = await new Blob([bytes as BlobPart]).arrayBuffer();
-    } else {
-      const url = await p.getMediaBlobUrl(fileId);
-      const res = await fetch(url);
-      const blob = await res.blob();
-      if (blob.size >= PDF_MAX_BYTES) return null;
-      buf = await blob.arrayBuffer();
-    }
+    const buf = await readMediaWithinLimit(fileId);
+    if (!buf) return null;
     const [mammoth, { extractDocxText }] = await Promise.all([import("mammoth"), import("../../lib/docx-text")]);
     const { value } = await extractDocxText(mammoth, { arrayBuffer: buf });
     return value?.trim() ? value : null;
@@ -276,8 +304,15 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
           const chunks = conversationSearchChunks(body).map((c, i) => ({ ...c, chunkId: `${ALT_CHUNK_PREFIX}${i}` }));
           return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks };
         }
-        const text = plan.mode === "docx" ? await extractDocxTextForIndex(d.sourceId) : await extractPdfTextForIndex(d.sourceId);
-        // 抽出できなかった PDF / Word は「空で索引済み」にして毎回の再抽出を避ける（uploadedAt が変われば再試行）
+        const text =
+          plan.mode === "docx"
+            ? await extractDocxTextForIndex(d.sourceId)
+            : plan.mode === "legacyOffice"
+              ? await extractLegacyOfficeTextForIndex(d.sourceId)
+              : plan.mode === "data" || plan.mode === "xlsx"
+                ? await extractTableTextForIndex(d.sourceId, plan.mode)
+              : await extractPdfTextForIndex(d.sourceId);
+        // 抽出できなかった PDF / Office は「空で索引済み」にして毎回の再抽出を避ける（uploadedAt が変われば再試行）
         return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks: text ? chunkPlainText(text) : [] };
       };
       await lexicalSearch.reconcile(desired, loader, { kinds: ["asset"], delayMs: PDF_DELAY_MS });

@@ -1,5 +1,5 @@
 // アプリの機能の ON/OFF の写し（appdata/feature-flags.json）を読む。
-// アプリが起動時と設定変更時に書く（{ claims, insights, updatedAt }）。MCP は書かない。
+// アプリが起動時と設定変更時に書く（{ claims, insights, newNotesOnA4, updatedAt }）。MCP は書かない。
 // 設計: docs/internal/mcp-knowledge-generation-design-2026-10.md §8 Q2 / §10
 //
 // 写しが無い・読めないときは「不明」として扱い、呼び出し側が断る
@@ -13,6 +13,8 @@ import { appDataDir } from "./vault";
 export type FeatureFlags = {
   claims: boolean;
   insights: boolean;
+  /** 設定「新しいノートを A4 の幅で始める」。古い版のアプリが書いた写しには無い（OFF 扱い） */
+  newNotesOnA4: boolean;
   updatedAt?: string;
 };
 
@@ -37,12 +39,22 @@ export function readFeatureFlags(root: string): FeatureFlagsResult {
         claims: raw.claims,
         // insights は洞察ツール（insight-tools）が使う。無ければ OFF 扱い（断る側に倒す）
         insights: raw.insights === true,
+        newNotesOnA4: raw.newNotesOnA4 === true,
         ...(typeof raw.updatedAt === "string" ? { updatedAt: raw.updatedAt } : {}),
       },
     };
   } catch {
     return { ok: false, reason: "unreadable" };
   }
+}
+
+/**
+ * 新しく作るノートを A4 の幅で始めるか。写しが無い・読めないときは標準の幅
+ * （幅だけのことなので、知見のように断らずにノートは作る）
+ */
+export function startsNewNotesOnA4(root: string): boolean {
+  const r = readFeatureFlags(root);
+  return r.ok && r.flags.newNotesOnA4;
 }
 
 export const SETTINGS_UNKNOWN_MESSAGE =

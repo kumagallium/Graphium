@@ -53,6 +53,7 @@ export function isMeetingBusy(phase: string): boolean {
 const ERROR_KEY: Record<VoiceWritingError, string> = {
   "model-missing": "voiceInput.error.modelMissing",
   "no-device": "voiceInput.error.noDevice",
+  "mic-denied": "voiceInput.error.micDenied",
   busy: "voiceWriting.error.busy",
   failed: "voiceWriting.error.failed",
 };
@@ -80,6 +81,18 @@ const ERROR_SHOW_MS = 5_000;
 /** ネイティブメニューとキー入力が同じ押下で二重に届いても、切り替えを 1 回にする間隔 */
 const TOGGLE_GUARD_MS = 400;
 
+/** ほかの場所（触る端末の右下の道具）から、このボタンを押したのと同じ切り替えを頼む合図 */
+const TOGGLE_EVENT = "graphium:voice-writing-toggle";
+export function requestVoiceWritingToggle(): void {
+  window.dispatchEvent(new Event(TOGGLE_EVENT));
+}
+
+/** 右下の道具に並べるマイクの絵。声で書いている間は止める印にする（ボタンと同じ見分け方） */
+export function VoiceWritingToolIcon({ size = 20 }: { size?: number }) {
+  const active = isVoiceWritingActive(useVoiceWriting());
+  return active ? <Square size={size} className="fill-current text-destructive" /> : <Mic size={size} />;
+}
+
 const buttonClass =
   "text-muted-foreground hover:bg-muted hover:text-foreground transition-colors aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
 
@@ -95,7 +108,13 @@ export function VoiceWritingButtonView({
   onToggle,
   onImport,
   initialMenuOpen = false,
+  hideMic = false,
 }: {
+  /**
+   * マイクを出さない（触る端末では、マイクは右下の道具にある。同じ入口を 2 か所に置かない）。
+   * 「録音から入れる…」は、ここに 1 つのボタンとして残す。終わった理由・案内もここに出す
+   */
+  hideMic?: boolean;
   /** このノートで声で書いている */
   active: boolean;
   /** 押せない理由（あれば無効にして tooltip に出す） */
@@ -148,6 +167,18 @@ export function VoiceWritingButtonView({
 
   return (
     <div ref={rootRef} className="relative flex shrink-0 items-center">
+      {hideMic && onImport && (canImport?.() ?? true) && (
+        <button
+          type="button"
+          aria-label={t("voiceWriting.importRecording")}
+          data-tooltip={t("voiceWriting.importRecording")}
+          onClick={onImport}
+          className={`rounded-md p-1.5 ${buttonClass}`}
+        >
+          <FileAudio size={16} />
+        </button>
+      )}
+      {!hideMic && (
       <button
         type="button"
         aria-label={label}
@@ -161,7 +192,8 @@ export function VoiceWritingButtonView({
       >
         {active ? <Square size={16} className="fill-current text-destructive" /> : <Mic size={16} />}
       </button>
-      {showMenuButton && (
+      )}
+      {!hideMic && showMenuButton && (
         <button
           type="button"
           aria-label={t("voiceWriting.menu")}
@@ -242,13 +274,22 @@ export function VoiceWritingButton({
   canImport,
   aiEnabled = false,
   onAsk,
+  ensureNoteId,
+  hideMic = false,
 }: {
+  /** マイクを出さない（触る端末。マイクは右下の道具にある） */
+  hideMic?: boolean;
+  /**
+   * 保存前の新しいノート（noteId が無い）で始めるとき、先に保存して id を返す。null なら始めない。
+   * 渡さなければ、noteId が無いときは何もしない
+   */
+  ensureNoteId?: () => Promise<string | null>;
   /** 「AI に、…」と話した中身をチャットへ渡す。AI のモデルが使えるときだけ使う */
   onAsk?: VoiceAsk;
   /** AI のモデルが使えるか（ノートのヘッダーで AI の項目を出す条件と同じ）。設定の「AI で整える」と合わせて使うか決める */
   aiEnabled?: boolean;
-  /** 今開いているノートの id */
-  noteId: string;
+  /** 今開いているノートの id（保存前の新しいノートは null） */
+  noteId: string | null;
   getEditor: () => any;
   /** 「録音から入れる…」（振り分けダイアログを開く）。渡さなければ ▾ ごと出さない */
   onImport?: () => void;
@@ -265,8 +306,10 @@ export function VoiceWritingButton({
   const disabledReason = meetingBusy && !active ? t("voiceWriting.meetingBusy") : null;
 
   // 切り替え。最新の値を ref 越しに読み、リスナーを張り直さない
-  const latest = useRef({ active, meetingBusy, noteId, getEditor, aiEnabled, onAsk });
-  latest.current = { active, meetingBusy, noteId, getEditor, aiEnabled, onAsk };
+  const latest = useRef({ active, meetingBusy, noteId, getEditor, aiEnabled, onAsk, ensureNoteId });
+  latest.current = { active, meetingBusy, noteId, getEditor, aiEnabled, onAsk, ensureNoteId };
+  // 保存を待っているあいだにもう一度押されても、二重に始めない
+  const startingRef = useRef(false);
   const lastToggleAt = useRef(0);
   const toggle = useCallback(() => {
     const cur = latest.current;
@@ -274,16 +317,36 @@ export function VoiceWritingButton({
       stopVoiceWriting();
       return;
     }
-    if (cur.meetingBusy) return;
-    // AI で整えるのは、設定がオンで AI のモデルが使えるときだけ（始めるたびに設定を読む）
-    void startVoiceWriting({
-      noteId: cur.noteId,
-      getEditor: cur.getEditor,
-      useAi: cur.aiEnabled && isVoiceWritingAiEnabled(),
-      // 呼びかけての頼みごとは、本人がはっきり頼んだものなので「AI で整える」の設定とは別に受ける。
-      // 渡し先は始めたあとも最新のものを読む（チャットの送信関数は描画のたびに作り直される）
-      ...(cur.aiEnabled && cur.onAsk ? { ask: (text: string) => latest.current.onAsk?.(text) ?? Promise.resolve(null) } : {}),
-    });
+    if (cur.meetingBusy || startingRef.current) return;
+    const start = (noteId: string) => {
+      const now = latest.current;
+      // AI で整えるのは、設定がオンで AI のモデルが使えるときだけ（始めるたびに設定を読む）
+      void startVoiceWriting({
+        noteId,
+        getEditor: now.getEditor,
+        useAi: now.aiEnabled && isVoiceWritingAiEnabled(),
+        // 呼びかけての頼みごとは、本人がはっきり頼んだものなので「AI で整える」の設定とは別に受ける。
+        // 渡し先は始めたあとも最新のものを読む（チャットの送信関数は描画のたびに作り直される）
+        ...(now.aiEnabled && now.onAsk ? { ask: (text: string) => latest.current.onAsk?.(text) ?? Promise.resolve(null) } : {}),
+      });
+    };
+    if (cur.noteId) {
+      start(cur.noteId);
+      return;
+    }
+    // 保存前の新しいノート: 先に保存し、id が付いてから始める
+    if (!cur.ensureNoteId) return;
+    startingRef.current = true;
+    void cur.ensureNoteId().then(
+      (id) => {
+        startingRef.current = false;
+        // 待つあいだに会議の録音が始まっていたら始めない
+        if (id && !latest.current.meetingBusy) start(id);
+      },
+      () => {
+        startingRef.current = false;
+      },
+    );
   }, []);
 
   // ⌘⇧D（キー入力）とネイティブメニューの両方で受ける。同じ押下で両方届いても 1 回だけ切り替える
@@ -301,9 +364,11 @@ export function VoiceWritingButton({
       guarded();
     };
     document.addEventListener("keydown", handler);
+    window.addEventListener(TOGGLE_EVENT, guarded);
     const off = onMenuAction("voice-writing", guarded);
     return () => {
       document.removeEventListener("keydown", handler);
+      window.removeEventListener(TOGGLE_EVENT, guarded);
       off();
     };
   }, [toggle]);
@@ -357,6 +422,7 @@ export function VoiceWritingButton({
       canImport={canImport}
       onToggle={toggle}
       onImport={onImport}
+      hideMic={hideMic}
     />
   );
 }

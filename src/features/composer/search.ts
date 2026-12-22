@@ -354,13 +354,13 @@ const ASSET_TEXT_BASE_SCORE = 25;
 const ASSET_TEXT_RELATIVE_SCORE_MAX = 10;
 
 /** Cmd+K の素材検索で対象にする種類。memo は transient（メモは searchMemos が別に探す）。video/audio は下の別扱い */
-const SEARCHABLE_MEDIA_TYPES = new Set<MediaIndexEntry["type"]>(["image", "pdf", "url", "document", "conversation"]);
+const SEARCHABLE_MEDIA_TYPES = new Set<MediaIndexEntry["type"]>(["image", "pdf", "url", "document", "data", "conversation"]);
 /** 録音・動画は、文字起こしで当たったとき（assetHits にある）だけ出す。名前だけでは出さない（従来どおり） */
 const TRANSCRIPT_MEDIA_TYPES = new Set<MediaIndexEntry["type"]>(["audio", "video"]);
 
 /**
  * クエリを mediaIndex に対して評価し、素材を返す。
- * 画像はファイル名と OCR テキスト、PDF / URL / 文書はファイル名と索引済みテキスト
+ * 画像はファイル名と OCR テキスト、PDF / URL / 文書 / データはファイル名と索引済みテキスト
  * （`assetHits`）で当たる。
  *
  * ノート検索と違い、空クエリでは何も返さない（Cmd+K を開いただけの

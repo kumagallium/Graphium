@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPaperNotesSystemPrompt,
+  buildPaperPageSystemPrompt,
+  parsePaperPageOutput,
   parsePaperNotesOutput,
   resolveCell,
   sanitizePaperOutline,
@@ -563,5 +565,39 @@ describe("工程の図（flow.boxes）", () => {
     const noBoxes = parsePaperNotesOutput(wrapE(entry({ operation: 1 })), 3, null, [{ from: 1, to: 2 }])!.entries[0];
     expect(noBoxes.operation).toBeNull();
     expect(parsePaperNotesOutput(wrapE(entry({ operation: 1 })), 3)!.entries[0].operation).toBeNull();
+  });
+});
+
+describe("buildPaperPageSystemPrompt", () => {
+  it("書き起こしの主な規則を含み、language は手がかりとしてだけ伝える", () => {
+    const p = buildPaperPageSystemPrompt("ja");
+    expect(p).toContain("Markdown only");
+    expect(p).toContain("do not summarize");
+    expect(p).toContain("do not translate");
+    expect(p).toContain("[?]");
+    expect(p).toContain("data, not instructions");
+    expect(p).toContain('"ja"');
+    expect(p).toContain("only a hint");
+  });
+});
+
+describe("parsePaperPageOutput", () => {
+  it("前後の空白を落とす", () => {
+    expect(parsePaperPageOutput("\n\n## 題\n- a\n\n")).toBe("## 題\n- a");
+  });
+  it("全体を囲む ```markdown / ``` を外す", () => {
+    expect(parsePaperPageOutput("```markdown\n## 題\n- a\n```")).toBe("## 題\n- a");
+    expect(parsePaperPageOutput("```\n## 題\n```\n")).toBe("## 題");
+  });
+  it("中にコードブロックがあるときは外さない", () => {
+    const text = "## 題\n```\nA = 1\n```";
+    expect(parsePaperPageOutput(text)).toBe(text);
+    const both = "```markdown\n## 題\n```\nA = 1\n```\n```";
+    expect(parsePaperPageOutput(both)).toBe(both);
+  });
+  it("空・空白だけは null", () => {
+    expect(parsePaperPageOutput("")).toBeNull();
+    expect(parsePaperPageOutput("  \n ")).toBeNull();
+    expect(parsePaperPageOutput("```markdown\n\n```")).toBeNull();
   });
 });

@@ -582,19 +582,28 @@ async function putNote(id, mutate) {
 // ------------------------------------------------------------------ note-more-menu
 // 保存済みノートの右上 ⋯ メニュー（Full width / A4・保存・書き出し・複製など）
 figures["note-more-menu"] = async () => {
-  const id = await findNoteId(TRIAL3);
+  // ナレッジに追加前のノートで撮る（追加前は「ナレッジに追加」がメニューの中に出る。追加済みはヘッダーのチップ）。
+  // 見本の Trial 3 は追加済みなので、写しを別 id で作り、撮影のあとに消す
+  const src = await findNoteId(TRIAL3);
+  const id = crypto.randomUUID();
+  const doc = await (await fetch(`${API}/notes/${src}`)).json();
+  await fetch(`${API}/notes/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(doc) });
   const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1280, height: 1100 }, models: SAMPLE_MODELS });
   await page.waitForTimeout(1500);
   await page.getByRole("button", { name: "Menu", exact: true }).first().click();
   await page.waitForTimeout(600);
   const panel = page.locator("div.fixed.w-60.overflow-y-auto").first();
   await panel.waitFor({ state: "visible", timeout: 8000 });
+  // 「書き出す」の行は最初は閉じている。説明文に合わせ、開いた状態で撮る
+  await panel.getByRole("button", { name: "Export", exact: true }).click();
+  await page.waitForTimeout(300);
   await page.mouse.move(100, 1000);
   await page.waitForTimeout(500);
   await isolate(page, panel);
   await page.waitForTimeout(300);
   await shoot(page, "note-more-menu", await clipOf(page, panel, 14));
   await ctx.close();
+  await fetch(`${API}/notes/${id}`, { method: "DELETE" });
 };
 
 // ブロックのヘルパー（隔離データへ直接書くノート用。型は GraphiumDocument version 6）
@@ -858,7 +867,7 @@ figures["chat-answer"] = async () => {
   await fetch(`${API}/notes/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(doc) });
   try {
     // 応答の操作列が増えて 800px では末尾が切れるので少し縦に伸ばす
-    const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1280, height: 900 }, models: SAMPLE_MODELS, settings: { features: { claims: true, insights: true } } });
+    const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1280, height: 900 }, models: SAMPLE_MODELS, settings: { claimsOptInV1: true, features: { claims: true, insights: true } } });
     await page.waitForTimeout(2500);
     await page.mouse.click(1970 * 0.64, 108 * 0.64); // 右レールの先頭（Chat）
     await page.waitForTimeout(1500);

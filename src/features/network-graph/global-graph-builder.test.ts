@@ -416,3 +416,18 @@ describe("buildGlobalGraph — 点の無いページの代わりの点（standIn
     expect(g.standIns?.has("media:lonely")).toBe(false);
   });
 });
+
+describe("buildGlobalGraph — 使わない設定の種別（hiddenKinds）", () => {
+  it("知見・洞察を点にせず、元のノートを代わりの点として返す", () => {
+    const idx = index([
+      entry({ noteId: "note-1" }),
+      entry({ noteId: "claim-1", source: "ai", wikiKind: "claim", derivedFromNotes: ["note-1"] }),
+      entry({ noteId: "atom-1", source: "ai", wikiKind: "atom", derivedFromNotes: ["note-1"] }),
+      entry({ noteId: "topic-1", source: "ai", wikiKind: "topic", derivedFromNotes: ["note-1"] }),
+    ]);
+    const g = buildGlobalGraph(idx, null, null, new Set(["claim", "atom"]));
+    expect(g.nodes.map((n) => n.id).sort()).toEqual(["note-1", "topic-1"]);
+    expect(g.standIns?.get("claim-1")).toEqual(["note-1"]);
+    expect(buildGlobalGraph(idx).nodes).toHaveLength(4);
+  });
+});

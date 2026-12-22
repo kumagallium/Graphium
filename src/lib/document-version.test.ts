@@ -28,8 +28,8 @@ describe("stampDocumentVersion", () => {
     expect(removed.version).toBe(BASE_DOCUMENT_VERSION);
   });
 
-  it("6 より小さい番号（移行前の本文）と 9 より大きい番号（新しい版）は触らない", () => {
-    for (const v of [1, 2, 3, 4, 5, 10, 99]) {
+  it("6 より小さい番号（移行前の本文）と上限より大きい番号（新しい版）は触らない", () => {
+    for (const v of [1, 2, 3, 4, 5, MAX_DOCUMENT_VERSION + 1, 99]) {
       const d = docOf(v, [para, box]);
       expect(stampDocumentVersion(d)).toBe(d);
     }

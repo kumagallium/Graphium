@@ -18,6 +18,7 @@
 import { evaluateSource, type CalcLineResult } from "../../../blocks/calc/engine";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../table-meta/types";
 import { buildTableIndex, collectTableColumns, collectTableRowNames } from "../../../blocks/calc/table-scope";
+import { borrowedLines, collectCalcSources, sourcesAbove } from "../../../blocks/calc/chain";
 import { computeTableDisplayNames } from "../../table-meta/auto-name";
 import { parseNumeric } from "../../../blocks/chart/chart-data";
 
@@ -116,12 +117,13 @@ export type CalcTrialEvaluator = (
   rowNames: TableRowNamesIndex,
   timeoutMs: number,
   exportNames?: string[],
+  unitsFirst?: boolean,
 ) => Promise<{ lines: CalcLineResult[]; exports: Record<string, string[]> } | null>;
 
 /** 本番: Web Worker で評価し、時間切れなら terminate する。Worker の無い環境（テスト）はその場で評価する */
-export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs, exportNames = []) => {
+export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs, exportNames = [], unitsFirst = false) => {
   if (typeof Worker === "undefined") {
-    return evaluateSource(source, tables, exportNames, rowNames).then((r) => ({ lines: r.lines, exports: r.exports }), () => null);
+    return evaluateSource(source, tables, exportNames, rowNames, undefined, undefined, unitsFirst).then((r) => ({ lines: r.lines, exports: r.exports }), () => null);
   }
   return new Promise((resolve) => {
     const worker = new Worker(new URL("./calc-trial.worker.ts", import.meta.url), { type: "module" });
@@ -134,7 +136,7 @@ export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames
     const timer = setTimeout(() => done(null), timeoutMs);
     worker.onmessage = (ev: MessageEvent<Res>) => done(ev.data && Array.isArray(ev.data.lines) ? ev.data : null);
     worker.onerror = () => done(null);
-    worker.postMessage({ source, tables, rowNames, exportNames });
+    worker.postMessage({ source, tables, rowNames, exportNames, unitsFirst });
   });
 };
 
@@ -146,12 +148,16 @@ export async function trialEvaluateCalc(
   evaluate: CalcTrialEvaluator = workerCalcEvaluator,
   timeoutMs: number = CALC_TRIAL_TIMEOUT_MS,
   exportNames: string[] = [],
+  /** 書き直す計算ブロックの ID。変数を受け渡すブロックなら、上から借りる行も付けて評価する */
+  blockId?: string,
 ): Promise<CalcTrial> {
   const names = calcTableNames(blocks, captions);
   const tables = buildTableIndex(collectTableColumns(blocks, names));
   const rowNames = collectTableRowNames(blocks, names);
-  const result = await evaluate(source, tables, rowNames, timeoutMs, exportNames);
-  const lines = result?.lines;
+  const above = blockId ? sourcesAbove(collectCalcSources(blocks), blockId) : null;
+  const borrowed = above ? borrowedLines(above, source).map((b) => b.line) : [];
+  const result = await evaluate([...borrowed, source].join("\n"), tables, rowNames, timeoutMs, exportNames, above !== null);
+  const lines = result?.lines.slice(borrowed.length);
   if (!lines) {
     return {
       lines: [],

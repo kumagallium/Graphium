@@ -23,6 +23,7 @@ import type {
 import { newId } from "../../lib/id";
 import { bodyWidthToDocFields, resolveBodyWidth } from "../paper-mode/body-width";
 import { migrateTableMeta } from "../table-meta/migration";
+import { remapCalcTargetsInBlocks } from "../../blocks/calc/remap-targets";
 
 /**
  * Deep-clone a BlockNote block tree, assigning a new ID to every block.
@@ -181,6 +182,8 @@ export function buildDerivedDocument(input: BuildDerivedDocumentInput): Graphium
   for (const clonedPage of clonedPages) {
     for (const [oldId, newId] of clonedPage.idMap) idMap.set(oldId, newId);
   }
+  // 計算の書き戻し先とチャートの参照先も、写した側のブロックを指すようにする
+  for (const clonedPage of clonedPages) remapCalcTargetsInBlocks(clonedPage.blocks, idMap);
 
   const pages: GraphiumPage[] = clonedPages.map(({ sourcePage, blocks }, index) => {
     // Older notes still carry the legacy side stores; convert before remapping so a

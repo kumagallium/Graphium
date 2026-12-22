@@ -5,13 +5,13 @@
 import { evaluateSource, type CalcLineResult } from "../../../blocks/calc/engine";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../table-meta/types";
 
-export type CalcTrialRequest = { source: string; tables: TableColumnsIndex; rowNames: TableRowNamesIndex; exportNames: string[] };
+export type CalcTrialRequest = { source: string; tables: TableColumnsIndex; rowNames: TableRowNamesIndex; exportNames: string[]; unitsFirst?: boolean };
 export type CalcTrialResponse = { lines: CalcLineResult[]; exports: Record<string, string[]> } | null;
 
 self.onmessage = async (ev: MessageEvent<CalcTrialRequest>) => {
   let out: CalcTrialResponse = null;
   try {
-    const r = await evaluateSource(ev.data.source, ev.data.tables, ev.data.exportNames, ev.data.rowNames);
+    const r = await evaluateSource(ev.data.source, ev.data.tables, ev.data.exportNames, ev.data.rowNames, undefined, undefined, ev.data.unitsFirst);
     out = { lines: r.lines, exports: r.exports };
   } catch {
     out = null;

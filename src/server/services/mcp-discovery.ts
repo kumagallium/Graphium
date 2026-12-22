@@ -9,6 +9,7 @@ import { fetchRegistryServers, buildMCPUrl, detectTransport } from "./registry.j
 import { getMCPTools, type MCPServerInfo, type MCPToolInfo } from "./mcp.js";
 import { approvalExemptionsFromServers } from "./tool-approval.js";
 import { getRegistryKey, getManualMcpServers } from "./env.js";
+import { host } from "../host/index.js";
 
 /**
  * 接続可能な MCP サーバー全ての tools を集約して返す。
@@ -30,7 +31,7 @@ export async function discoverAllMcpTools(
   const manualServers = getManualMcpServers(c);
   // 世界照合は確認なしで道具を実行するので、Registry は運用側の環境変数だけを見る。
   // 要求の X-Registry-URL ヘッダーで差し替えられてはいけない（AI チャットの経路とは別）。
-  const envRegistryUrl = (process.env.CRUCIBLE_API_URL || "").replace(/\/$/, "");
+  const envRegistryUrl = (host.env.get("CRUCIBLE_API_URL") || "").replace(/\/$/, "");
   const { skipServers, freeTools } = approvalExemptionsFromServers(manualServers);
   if (manualServers.length === 0 && !envRegistryUrl) return { tools: {}, toolInfo: {}, skipServers, freeTools, operatorServers: new Set() };
 

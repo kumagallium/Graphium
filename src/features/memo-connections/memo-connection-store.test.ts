@@ -3,11 +3,9 @@ import {
   MEMO_CONNECTION_LOG_LIMIT,
   __resetMemoConnectionStoreForTest,
   __setMemoConnectionProviderForTest,
-  applyDismiss,
   applyKeep,
   applyNote,
   createEmptyMemoConnectionFile,
-  dismissMemoConnection,
   ensureMemoConnectionsLoaded,
   memoConnectionKey,
   parseMemoConnectionFile,
@@ -122,9 +120,9 @@ describe("applyKeep", () => {
     expect(f.log[1]).not.toHaveProperty("via");
   });
 
-  it("残した・外した候補の出どころを、組と履歴に残す（読み直しても保つ）", () => {
+  it("残した候補の出どころを、組と履歴に残す（読み直しても保つ）", () => {
     let f = applyKeep(createEmptyMemoConnectionFile(), "a", "b", true, "t1", "panel", "ai");
-    f = applyDismiss(f, "a", "c", "t2", "panel", "spread");
+    f = applyKeep(f, "a", "c", true, "t2", "panel", "spread");
     f = applyKeep(f, "a", "b", false, "t3", "panel", "ai");
     expect(f.log.map((e) => e.origin)).toEqual(["ai", "spread", undefined]);
     const kept = applyKeep(createEmptyMemoConnectionFile(), "a", "b", true, "t1", undefined, "near");
@@ -196,26 +194,6 @@ describe("applyNote", () => {
   });
 });
 
-describe("applyDismiss", () => {
-  it("候補から外した組に足し、log に dismiss を残す。向きは問わない", () => {
-    const f = applyDismiss(createEmptyMemoConnectionFile(), "b", "a", "t1", "list");
-    expect(f.dismissed["a|b"]).toEqual({ at: "t1" });
-    expect(f.log).toEqual([{ key: "a|b", action: "dismiss", at: "t1", via: "list" }]);
-  });
-
-  it("すでにあれば同じ参照を返す", () => {
-    const f = applyDismiss(createEmptyMemoConnectionFile(), "a", "b", "t1");
-    expect(applyDismiss(f, "b", "a", "t2")).toBe(f);
-  });
-
-  it("残している組は外せない（同じ参照）", () => {
-    const f = applyKeep(createEmptyMemoConnectionFile(), "a", "b", true, "t1");
-    expect(applyDismiss(f, "a", "b", "t2")).toBe(f);
-    const empty = createEmptyMemoConnectionFile();
-    expect(applyDismiss(empty, "a", "a", "t")).toBe(empty);
-  });
-});
-
 describe("store", () => {
   beforeEach(() => __resetMemoConnectionStoreForTest());
 
@@ -224,20 +202,19 @@ describe("store", () => {
     await expect(setMemoConnectionKept("a", "b", true)).resolves.toBeUndefined();
   });
 
-  it("残す・メモ・外すが保存先に残る", async () => {
-    const { provider, state } = fakeProvider();
+  it("残す・メモ・外すが保存先に残る。以前の版で候補から外した組は落とさない", async () => {
+    const { provider, state } = fakeProvider({ version: 1, updatedAt: AT, connections: {}, dismissed: { "c|d": { at: AT } }, log: [{ key: "c|d", action: "dismiss", at: AT }] });
     __setMemoConnectionProviderForTest(provider);
     await ensureMemoConnectionsLoaded();
     await setMemoConnectionKept("b", "a", true, "list");
     await setMemoConnectionNote("a|b", "ひとこと");
     let file = state.data as MemoConnectionFile;
     expect(file.connections["a|b"]).toMatchObject({ a: "a", b: "b", note: "ひとこと", via: "list" });
-    await dismissMemoConnection("c", "d");
     await setMemoConnectionKept("a", "b", false);
     file = state.data as MemoConnectionFile;
     expect(file.connections["a|b"]).toBeUndefined();
     expect(file.dismissed["c|d"]).toBeDefined();
-    expect(file.log.map((e) => e.action)).toEqual(["keep", "note", "dismiss", "remove"]);
+    expect(file.log.map((e) => e.action)).toEqual(["dismiss", "keep", "note", "remove"]);
   });
 
   it("ensureMemoConnectionsLoaded は複数回呼んでも 1 回だけ読む", async () => {
@@ -346,8 +323,8 @@ describe("store", () => {
     const { provider, state } = fakeProvider(null);
     __setMemoConnectionProviderForTest(provider);
     await ensureMemoConnectionsLoaded();
-    await dismissMemoConnection("a", "b");
-    expect((state.data as MemoConnectionFile).dismissed["a|b"]).toBeDefined();
+    await setMemoConnectionKept("a", "b", true);
+    expect((state.data as MemoConnectionFile).connections["a|b"]).toBeDefined();
   });
 
   it("最初の読み込みが null（失敗）でも、在るファイルを 1 件で上書きしない", async () => {

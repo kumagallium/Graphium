@@ -5,7 +5,7 @@ Your notes produce claims and insights — but how do they relate to what the re
 Treat the verdict as a positioning aid, not a truth oracle. It tells you where a claim sits relative to a knowledge base — the final call on whether your claim holds always stays with you.
 
 ::: info Requirements
-World grounding is part of Graphium's AI features, so you need the [desktop app](/desktop-app) and at least one registered model — see [AI setup](/ai-setup). Evidence from Wikipedia and OpenAlex works out of the box with no API keys; on a self-hosted setup where the operator has configured an MCP Registry (`CRUCIBLE_API_URL`), one search tool from that Registry broadens the evidence to the general web. If you connect web search (Tavily) in **Settings** → **AI** → external tools, world grounding also uses it, so the evidence reaches the web too: only its search tool is used, once per check, and only when the claim is not already answered by your own knowledge base (the one exception: an older result that was a model judgment alone is re-checked once, and that re-check uses the search too). The search words are the title and opening of the item, flattened to one line and cut to 400 characters. It also runs for automatic world grounding, which spends your search credits each time. Checking several pages at once from the list spends one search for each page the local knowledge base does not answer. If the search fails (an invalid key, a timeout, no connection), the check carries on with Wikipedia and OpenAlex alone. Other MCP servers you add yourself are not used by world grounding (AI chat uses them). It's also gated by the **Use world grounding** switch in **Settings** → **AI**, inside the collapsed **Preview features** group — off the first time you use Graphium, on if you've used it before — so turn it on if the **Check world** button described below is missing.
+World grounding is part of Graphium's AI features, so you need the [desktop app](/desktop-app) and at least one registered model — see [AI setup](/ai-setup). Evidence from Wikipedia and OpenAlex works out of the box with no API keys; on a self-hosted setup where the operator has configured an MCP Registry (`CRUCIBLE_API_URL`), one search tool from that Registry broadens the evidence to the general web. If you connect web search (Tavily) in **Settings** → **AI** → external tools, world grounding also uses it, so the evidence reaches the web too: only its search tool is used, once per check, and only when the claim is not already answered by your own knowledge base (the one exception: an older result that was a model judgment alone is re-checked once, and that re-check uses the search too). The search words are the title and opening of the item, flattened to one line and cut to 400 characters. It also runs for automatic world grounding, which spends your search credits each time. Checking several pages at once from the list spends one search for each page the local knowledge base does not answer. If the search fails (an invalid key, a timeout, no connection), the check carries on with Wikipedia and OpenAlex alone. Other MCP servers you add yourself are not used by world grounding (AI chat uses them). It's also gated by the **Use world grounding** switch in **Settings** → **AI**, inside the collapsed **Prototype features** group — off the first time you use Graphium, on if you've used it before — so turn it on if the **Check world** button described below is missing.
 :::
 
 ## Checking a claim against the world <Badge type="tip" text="Added in v0.8.0 (2026-05-21)" />
@@ -31,6 +31,14 @@ The verdict appears as a chip in the banner, phrased as the knowledge base's pos
 | **Checked · no match** | The check ran, but nothing matched — the claim is neither supported nor refuted. |
 
 For the full picture, scroll to the bottom of the item. A **World check** section shows the **Rationale**, the **Sources** (each one a link you can open), the **Matched keywords**, and **Checked by** — which tells you whether the answer came from the local knowledge base, from a web-evidence-backed judgment, or from a model answering from its own knowledge.
+
+A chip can also say **judged from the AI's own knowledge**. The search results did not speak to the claim, so the AI judged it again from what it already knows. The same mark appears when the search returned nothing.
+
+- The sources are names the AI gave. They have not been checked, and they carry no links. For a claim that matters, look them up yourself.
+- If the AI cannot judge it from its own knowledge either, the result stays **Checked · no match**. It also stays that way when there were search results and all the AI can say from its own knowledge is "weak". This keeps the hint that a claim may not be known yet.
+- In the list, the **World** column shows **AI knowledge** under the verdict.
+- When there were search results and the AI still judged from its own knowledge, that verdict is not kept in the reference data. The next check starts with a search again.
+- The second call happens only when the first one could not decide, and it adds that call's time and cost. The reason is in [the measurement](/evaluations/world-check-search-results).
 
 When two insights ground to the same world fact, Graphium links them: the section **Insights linked to the same reference data entry** lists other insights that touched the world at the same point. This is a connection an isolated AI answer cannot hold for you.
 
@@ -90,7 +98,7 @@ The model reports how many sources it will need to judge before it decides, but 
 
 ## Automatic source check <Badge type="tip" text="Added in v0.77.0 (2026-09-17)" />
 
-By default, source check only runs when you ask for it. To have new and edited knowledge checked as it appears, open **Settings** → **AI**, open the collapsed **Preview features** group, find the **Source check** section (right below **World grounding**), and switch on **Auto-check sources** (off by default).
+By default, source check only runs when you ask for it. To have new and edited knowledge checked as it appears, open **Settings** → **AI**, open the collapsed **Prototype features** group, find the **Source check** section (right below **World grounding**), and switch on **Auto-check sources** (off by default).
 
 With the toggle on, newly created or updated Claims and Topics are checked against their sources one at a time in the background, calling the AI once per source. It also works its way through anything not yet checked. It never runs at the same time as a manual single check or batch run. An ingest that rewrites a page's body — a merge, a rewrite, or a topic being restructured — clears that page's stored result, so it becomes eligible for automatic checking again.
 
@@ -107,7 +115,7 @@ The verdict stored on a note and the KB cache are separate: clearing a verdict f
 
 ## Auto-grounding <Badge type="tip" text="Added in v0.13.3 (2026-06-02)" />
 
-By default, grounding only runs when you ask for it. If you want new knowledge checked as it appears, open **Settings** → **AI**, open the collapsed **Preview features** group, find the **World grounding** section, and switch on **Auto-ground new knowledge** (off by default). This toggle only appears while **Use world grounding** is on.
+By default, grounding only runs when you ask for it. If you want new knowledge checked as it appears, open **Settings** → **AI**, open the collapsed **Prototype features** group, find the **World grounding** section, and switch on **Auto-ground new knowledge** (off by default). This toggle only appears while **Use world grounding** is on.
 
 With the toggle on, newly created claims and insights are checked one at a time in the background — silently, with no toasts. Only items that have never been checked are picked up, and because the KB is consulted first, the model is only called for claims not yet known.
 

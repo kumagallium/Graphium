@@ -8,6 +8,7 @@
 // provToCytoscapeElements は PDF 書き出し（features/pdf-export）が使うので残す。
 // ──────────────────────────────────────────────
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import cytoscape from "cytoscape";
@@ -272,11 +273,11 @@ export function ProvGraphPanel({
    */
   captureIndex?: CaptureIndex | null;
   /** 線にメモを書く（sourceNote / sourceEdge は呼び出し側が付ける）。無ければ小窓は読むだけ */
-  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => void | Promise<void>;
+  onCreateEdgeMemo?: (text: string, edge: MemoSourceEdge) => MemoCreateResult;
   /** 作業手順のステップ（ブロック）にメモを書く（ブロックのメモと同じ保存）。無ければステップの小窓は読むだけ */
-  onCreateStepMemo?: (text: string, block: { blockId: string; blockText: string }) => void | Promise<void>;
+  onCreateStepMemo?: (text: string, block: { blockId: string; blockText: string }) => MemoCreateResult;
   /** 計画ノートの工程の箱に、その工程ノートへのメモを書く。無ければ工程の箱の小窓は読むだけ */
-  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => void | Promise<void>;
+  onCreateMemoOnNote?: (text: string, note: { fileId: string; title?: string }) => MemoCreateResult;
   /** 小窓の一覧の項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
 }) {

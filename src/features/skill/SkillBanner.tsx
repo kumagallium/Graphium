@@ -2,13 +2,16 @@
 // Wiki の WikiBanner と同等の役割
 
 import { useState } from "react";
-import { Languages, Wrench, Zap, Pencil } from "lucide-react";
+import { Languages, Wrench, Pencil } from "lucide-react";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import type { GenerationLanguage } from "../../lib/language";
+import { effectiveSkillPurposes, type SkillPurpose } from "./skill-purpose";
 
 type Props = {
   availableForIngest: boolean;
+  /** 効かせる処理。無ければ availableForIngest から昔の動きで読む */
+  purposes?: SkillPurpose[];
   systemSkillId?: string;
   language?: GenerationLanguage;
   /** 「編集」ボタン押下時。未指定なら編集ボタンを表示しない。 */
@@ -18,6 +21,7 @@ type Props = {
 
 export function SkillBanner({
   availableForIngest,
+  purposes,
   systemSkillId,
   language,
   onEdit,
@@ -47,12 +51,12 @@ export function SkillBanner({
     <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800 text-xs">
       <Wrench size={12} className="text-amber-600 dark:text-amber-400" />
       <span className="text-amber-700 dark:text-amber-300 font-medium">{t("sidebar.skill")}</span>
-      {availableForIngest && (
-        <span className="flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
-          <Zap size={10} />
-          <span>{t("skill.autoApplyBadge")}</span>
-        </span>
-      )}
+      {systemSkillId !== "knowledge-schema" &&
+        effectiveSkillPurposes({ availableForIngest, purposes }).map((purpose) => (
+          <span key={purpose} className="text-amber-600 dark:text-amber-400">
+            {t(`skill.purpose.${purpose}`)}
+          </span>
+        ))}
       {onEdit && (
         <>
           <div className="flex-1" />

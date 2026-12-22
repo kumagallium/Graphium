@@ -11,13 +11,16 @@
 // なのでサーバーの中身に依存せず、stdio / SSE / streamable-http のどれでも、どんな
 // MCP サーバーでも同じように効く。逆に「トークンのスコープが足りているか」「向き先の
 // ワークスペースが正しいか」は繋がっても分からない — そこは実際にツールを呼ぶしかない。
+//
+// stdio の道具を動かす実行ファイル（npx / uvx）を探す口と uv の取得は、この端末のファイルと
+// 子プロセスに触るので、routes/mcp-local-runtimes.ts に分けてある（同じ /api/mcp の下に付く）。
 
-import { Hono, type MiddlewareHandler } from "hono";
+import { Hono } from "hono";
 import { resolveTestTimeout, testMCPServer, type MCPServerInfo } from "../services/mcp.js";
-import { findRuntimes } from "../services/mcp-runtimes.js";
-import { UvInstallError, uvManager } from "../services/uv-manager.js";
+import { host } from "../host/index.js";
 import { toHeaderRecord } from "../services/env.js";
-import { normalizeStdioCwd } from "../services/stdio-cwd.js";
+import { normalizeStdioCwd } from "../services/stdio-cwd-shape.js";
+import { isValidPackageName, isValidPackageVersion, type PackageRegistry } from "../../lib/mcp-package-pin.js";
 
 const app = new Hono();
 
@@ -80,70 +83,107 @@ app.post("/test", async (c) => {
   return c.json(result);
 });
 
-/**
- * GET /api/mcp/runtimes — stdio の道具を動かす実行ファイル（npx / uvx）の場所。
- * PATH とよくある置き場所を探して絶対パスを返す（無ければ null）。探すだけで何も入れない
- */
-app.get("/runtimes", (c) => c.json({ ...findRuntimes(), uv: uvManager.getStatus() }));
-
-// 状態を変える POST は application/json だけ受ける（他サイトのフォーム等から取得が起動されないように。
-// Origin の関所は app.ts 側）。本文は受け取らない: 取得元・版・ハッシュは uv-manager の固定値だけ
-const requireJson: MiddlewareHandler = async (c, next) => {
-  const type = c.req.header("content-type") ?? "";
-  if (!/^application\/json\b/i.test(type)) {
-    return c.json({ error: "Content-Type must be application/json", code: "UNSUPPORTED_MEDIA_TYPE" }, 415);
-  }
-  await next();
-};
-app.use("/runtimes/uv/install", requireJson);
-app.use("/runtimes/uv/install/cancel", requireJson);
-
-/** POST /api/mcp/runtimes/uv/install — Graphium 専用の uv の取得を始める（進捗は GET /runtimes の uv で読む） */
-app.post("/runtimes/uv/install", (c) => {
-  try {
-    uvManager.startInstall();
-    return c.json(uvManager.getStatus(), 202);
-  } catch (err) {
-    if (err instanceof UvInstallError) {
-      // すでに取得中なら今の状態を返す。配布物が無い OS は 400
-      if (err.code === "ALREADY_INSTALLING") return c.json(uvManager.getStatus(), 202);
-      return c.json({ error: err.message, code: err.code }, 400);
-    }
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
-  }
-});
-
-app.post("/runtimes/uv/install/cancel", (c) => {
-  uvManager.cancelInstall();
-  return c.json({});
-});
-
 /** 公式 MCP Registry。行き先はここだけに固定する（任意 URL を中継する口にしない） */
 export const OFFICIAL_MCP_REGISTRY = "https://registry.modelcontextprotocol.io";
 const REGISTRY_TIMEOUT_MS = 10_000;
+/** 1 回の問い合わせで受け取る件数（レジストリの上限） */
+const REGISTRY_PAGE_SIZE = 100;
+/** レジストリが受け付ける語の長さの下限（短いと 422） */
+const REGISTRY_MIN_SEARCH = 3;
 
 /**
- * GET /api/mcp/registry?q=<語> — 公式 MCP Registry をサーバー名・説明で探す。
+ * 1 つの語を、レジストリへの問い合わせに言い換える。
+ *
+ * レジストリの検索は「名前の部分一致・名前の順」だけなので、語をそのまま投げると
+ * 「github」が io.github.* の全件に当たり、先頭の 100 件に本命が入らない。名前の形
+ * （逆ドメイン/サーバー名）に合わせて、公開元がその語のもの（.github/）と、サーバー名が
+ * その語で始まるもの（/github）も別に聞く。名前に空白は入らないので、空白は - に置き換える。
+ */
+export function registrySearchTerms(query: string): string[] {
+  const q = query.trim().toLowerCase().replace(/\s+/g, "-");
+  if (!q) return [];
+  return [`.${q}/`, `/${q}`, q].filter((s) => s.length >= REGISTRY_MIN_SEARCH);
+}
+
+/** レジストリに 1 回聞く。続きのページがあるかも返す */
+async function fetchRegistryPage(search: string): Promise<{ servers: unknown[]; more: boolean }> {
+  const url = new URL("/v0/servers", OFFICIAL_MCP_REGISTRY);
+  url.searchParams.set("search", search);
+  url.searchParams.set("version", "latest");
+  url.searchParams.set("limit", String(REGISTRY_PAGE_SIZE));
+  const res = await (host.net.fetch ?? fetch)(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`registry returned ${res.status}`);
+  const data = (await res.json()) as { servers?: unknown; metadata?: { nextCursor?: unknown } } | null;
+  return { servers: Array.isArray(data?.servers) ? data.servers : [], more: Boolean(data?.metadata?.nextCursor) };
+}
+
+/**
+ * GET /api/mcp/registry?q=<語> — 公式 MCP Registry をサーバーの名前で探す。
  *
  * レジストリは CORS を返さないので、ブラウザから直接は読めない。ここで代わりに
- * 取りに行き、各版の最新だけ（version=latest）を最大 30 件返す。中身の解釈
- * （リモートで繋がるか・どのキーが要るか）はアプリ側の mcp-connect/registry.ts が持つ。
+ * 取りに行き、各版の最新だけ（version=latest）を返す。言い換え（registrySearchTerms）の
+ * 結果は絞った問い合わせのものから順につなぐ。重複の除去・並べ方・中身の解釈（リモートで
+ * 繋がるか・どのキーが要るか）はアプリ側の mcp-connect/registry.ts が持つ。
+ * more は、取り切れていないものがあるか（続きのページがある・一部の問い合わせが失敗した）。
+ * exact=1 のときは語を言い換えず 1 回だけ聞く（用途の入口で選んだ候補を名前そのもので引く。
+ * 言い換えると io.github.* の全件のような別物が混ざる）。
  */
 app.get("/registry", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-  if (!q) return c.json({ servers: [] });
-  const url = new URL("/v0/servers", OFFICIAL_MCP_REGISTRY);
-  url.searchParams.set("search", q);
-  url.searchParams.set("version", "latest");
-  url.searchParams.set("limit", "30");
+  const exact = c.req.query("exact") === "1";
+  const terms = exact ? (q.length >= REGISTRY_MIN_SEARCH ? [q] : []) : registrySearchTerms(q);
+  if (terms.length === 0) return c.json({ servers: [], more: false });
+  const pages = await Promise.allSettled(terms.map(fetchRegistryPage));
+  const ok = pages.flatMap((p) => (p.status === "fulfilled" ? [p.value] : []));
+  const failed = pages.find((p) => p.status === "rejected");
+  if (ok.length === 0) {
+    const reason: unknown = failed?.reason;
+    return c.json({ error: reason instanceof Error ? reason.message : String(reason) }, 502);
+  }
+  return c.json({ servers: ok.flatMap((p) => p.servers), more: failed !== undefined || ok.some((p) => p.more) });
+});
+
+/** 配布元の最新の版を聞く先。行き先はこの 2 つに固定する（任意 URL を中継する口にしない） */
+const PACKAGE_INDEX = { pypi: "https://pypi.org", npm: "https://registry.npmjs.org" } as const;
+const PACKAGE_INDEX_TIMEOUT_MS = 10_000;
+
+/** 配布元に最新の版を聞く。読めない・版の形でないときは null */
+async function fetchLatestPackageVersion(registry: PackageRegistry, name: string): Promise<string | null> {
+  const url =
+    registry === "pypi"
+      ? new URL(`/pypi/${encodeURIComponent(name)}/json`, PACKAGE_INDEX.pypi)
+      : // @scope/name の / は %2F にする（npm の取り決め）
+        new URL(`/${name.startsWith("@") ? "@" + encodeURIComponent(name.slice(1)) : encodeURIComponent(name)}/latest`, PACKAGE_INDEX.npm);
+  const res = await (host.net.fetch ?? fetch)(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(PACKAGE_INDEX_TIMEOUT_MS),
+    redirect: "error",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`package index returned ${res.status}`);
+  const data = (await res.json()) as { info?: { version?: unknown }; version?: unknown } | null;
+  const version = registry === "pypi" ? data?.info?.version : data?.version;
+  return typeof version === "string" && isValidPackageVersion(version) ? version : null;
+}
+
+/**
+ * GET /api/mcp/package-latest?registry=pypi|npm&name=<パッケージ名> — 配布元（pypi.org / registry.npmjs.org）の
+ * 最新の版を返す。版を固定して起動する MCP サーバーに「新しい版があります」と出すためだけに使う。
+ * 名前は登録の入口と同じ文字の決まりで確かめ、返す版も版の文字だけに絞る。何も書き換えない
+ * （更新は画面で利用者が押し、起動するコマンドを確かめてから設定に書く）。
+ * { version: null } は、配布元に無い・版が読めないとき。
+ */
+app.get("/package-latest", async (c) => {
+  const registry = c.req.query("registry");
+  const name = (c.req.query("name") ?? "").trim();
+  if ((registry !== "pypi" && registry !== "npm") || !isValidPackageName(registry, name)) {
+    return c.json({ error: "registry and a valid package name are required" }, 400);
+  }
   try {
-    const res = await fetch(url, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
-    });
-    if (!res.ok) return c.json({ error: `registry returned ${res.status}` }, 502);
-    const data = (await res.json()) as { servers?: unknown };
-    return c.json({ servers: Array.isArray(data.servers) ? data.servers : [] });
+    return c.json({ version: await fetchLatestPackageVersion(registry, name) });
   } catch (e) {
     return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
   }

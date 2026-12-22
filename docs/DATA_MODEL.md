@@ -150,6 +150,7 @@ type GraphiumDocument = {
     sessionId: string;
     model?: string;
     tokenUsage?: { input_tokens; output_tokens; total_tokens };
+    skills?: string[];            // titles of the skills passed to the generation; absent when none was used
     user?: { username: string; email?: string };
   };
   source?: "human" | "ai" | "skill";   // default: "human"
@@ -187,8 +188,10 @@ type GraphiumDocument = {
   // (localStorage, off by default) is on and the user starts the note themselves
   // (blank, from a template, imported, or created from a plan-table row; a
   // template/import that already carries fullWidth or paperSize keeps it).
-  // Derived notes copy the source note's width; MCP-made notes, shared forks and
-  // knowledge (Wiki) notes never get it from the setting.
+  // Notes made through MCP (create_note, submit_procedure) or by the
+  // save-to-graphium skill follow the same setting, read from its mirror in
+  // appdata/feature-flags.json. Derived notes copy the source note's width; shared
+  // forks and knowledge (Wiki) notes never get it from the setting.
   // The settings buttons "Also switch existing notes to A4" / "Switch all A4
   // notes back to standard" rewrite this field (and drop fullWidth when setting
   // it) in place via the storage provider: doc.modifiedAt and the revision history
@@ -345,14 +348,17 @@ load time.
 | **7** | Same shape as 6; no migration. Written only for a note that contains something added after v0.195.0 (the release that brought the version gate), so that builds from v0.195.0 on open it read-only instead of dropping it. See §8, "Version 7". |
 | **8** | Same shape as 7; no migration. Written only for a note that contains something added in v0.219.0 (the `output` of a `python` block). Builds from v0.214.0 to v0.218.x know version 7 but not this, so they open a version 8 note read-only. See §8, "Version 8". |
 | **9** | Same shape as 8; no migration. Written only for a note that has an `mcpApp` block an outside assistant placed through MCP and the person has not opened yet (`openGate: "ai"`). Builds from v0.219.0 to v0.220.x know version 8 but not this, so they open a version 9 note read-only. See §8, "Version 9". |
+| **10** | Same shape as 9; no migration. Written only for a note that has a `calc` block sharing its variables (`scope: "note"`). Builds up to v0.221.7 do not know this, so they open a version 10 note read-only. See §8, "Version 10". |
+| **11** | Same shape as 10; no migration. Written only for a note that has an `mcpApp` block recording where its input came from (`inputSources`) or which server version drew it (`serverReport`). Builds up to v0.222.0 do not know these, so they open a version 11 note read-only. See §8, "Version 11". |
+| **12** | Same shape as 11; no migration. Written only for a note that has a handwriting space still being written (an `ink` block). Builds up to v0.224.1 do not know the block, so they open a version 12 note read-only. See §8, "Version 12". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
 source has none) instead of a fixed number. The next load then applies exactly
 the migration steps the copied shape needs.
 
-Loaders accept any prior version and migrate forward. Saving writes 6, 7, 8 or 9
-when the note contains one of the things listed in §8, "Version 7", "Version 8" or "Version 9" (the highest one found); the number
+Loaders accept any prior version and migrate forward. Saving writes 6, 7, 8, 9 or 10
+when the note contains one of the things listed in §8, "Version 7", "Version 8", "Version 9" or "Version 10" (the highest one found); the number
 is worked out from the content on every save, so removing those things takes
 the note back to 6. The one exception: a `version` above the newest the
 build can write (`MAX_DOCUMENT_VERSION`) is kept as it is, so that a newer build does not take the note
@@ -1113,11 +1119,36 @@ schema version 5 is recovered on the next rebuild, which walks every note and
 copies `page.mediaOcr` onto the matching material; a value already written
 from the gallery is never overwritten.
 
+**Calculation blocks.** A `calc` block adds nodes to the content graph
+without a label or a link: one Activity `calc_<blockId>`
+(`prov:type: "graphium:Calculation"`, `graphium:expression`), `used` edges to
+the tables it reads (to each row Entity when the table carries a step label,
+so the calculation joins that step) and to values borrowed from calc blocks above, and one
+Entity `calcvalue_<blockId>_<variable>` (`graphium:variable`, optional
+`graphium:value` / `graphium:valueCount`) per value that leaves the block — a
+result, a value a later calc block borrows, a value written back to a table,
+or a value a chart reads. A chart `wasDerivedFrom` the values it reads. A
+table written back to gets a second Entity, `calctable_<tableId>` ("<table>
+(after the calculation)"), for the table after the write-back: it
+`wasDerivedFrom` the values written into it and is a revision of the table the
+calculation read (`prov:wasRevisionOf`, also present in `prov:wasDerivedFrom`
+with `graphium:linkType: "revision_of"`; the W3C export writes that derivation
+as a `Revision`). Keeping the two apart stops table → calculation → table from
+forming a loop. A chart that draws a written-back table `wasDerivedFrom` the
+`calctable_` Entity, so table → calculation → table → chart is one path; a
+chart on a table no calculation writes to is still not projected. Nothing is stored for this: it is projected from the block's
+`source`, `results`, `targets` and the charts' `config` each time the graph is
+generated, so notes need no migration. `isSystemActivity` is true for it, as
+for the transcription Activity, so it is not counted as a step. The same set
+of values is mirrored into the note index as `NoteIndexEntry.calcValues`
+(§5, v42), with the same Entity ids. Details in ARCHITECTURE.md §3.2,
+"`calc` projection".
+
 ### 2.4 Document provenance (edit log)
 
 `documentProvenance` is a separate concern from the PROV-DM graph above.
 It records the *edit history of the note itself* — who edited what,
-when, with which agent (`human` / `ai`). Defined in
+when, with which agent (`human` / `ai` / `instrument`). Defined in
 `src/features/document-provenance/types.ts`.
 
 A save from either editor records a revision: the main editor and the
@@ -1158,12 +1189,14 @@ merge is distinguishable from a regeneration in the provenance record:
 | `source_date_set` | only the note's source date (`sourceDate` / `sourceDateKind`) was set, changed or removed through MCP (`set_source_date`). The body does not change, so the revision is recorded with `force` and an empty diff. When the latest activity is already `source_date_set`, no new one is added, so repeated re-dating does not grow the log (the current value is on the note). Counts as an `ai` agent whose `agentLabel` is `graphium-mcp (<client>)`. Setting the date from the date line in the app is an ordinary save: like changing folders, it adds no revision when the body is unchanged |
 | `ai_revision_adopt` | the person adopted selected changes from an **AI revision offer**: an outside assistant proposed edits to the note through MCP (`propose_note_revision`), and the person reviewed the diff in the app and pressed adopt. The note never changes without that click, so the presence of this activity is itself the approval. Counts as an `ai` agent whose `agentLabel` is `<client> / <model>` (the assistant wrote the text); `used` carries `ai-revision:<offer id>`. Recorded with `force`, after the app keeps a version of the note as it was before adopting |
 | `ai_draft_adopt` | the person adopted a **block draft written by the app's AI chat** — a Python block's code or a custom block's HTML — after reviewing the diff and pressing "Use this" (the draft never enters the note without that click, so the presence of this activity is itself the approval; a new version of a custom block taken from the shelf is not an AI draft and is not recorded). Counts as an `ai` agent whose `agentLabel` is the display name of the model used in that chat (`AI` when unknown); `used` carries `chat:<chat id>` when known. Recorded with `force`, carrying the block diff of the adoption. An older build shows the unknown type as-is |
+| `instrument_run_adopt` | the person imported **runs sent by a registered instrument or robot** ([ARCHITECTURE.md §6.1](./ARCHITECTURE.md#61-authentication-and-trust-model-current-state), "Instrument tokens") into the note of that series, from the import screen. One activity per import: a new series note, or rows and run sections appended to the existing one. The note never changes without that click, so the presence of this activity is itself the approval (the same shape as `ai_revision_adopt`); who pressed it is not recorded. Counts as an `instrument` agent (`EditAgent.type: "instrument"`, id `agent_instrument_<name>`) whose label is the instrument's registered name; `used` carries `instrument-run:<run id>` for every run taken in. Recorded with `force`. It is not an `isHumanActivityType`, so it adds no day to the human edit days (`collectHumanEditDays`, §5), but `hasHumanEditHistory` counts it explicitly: measured values cannot be regenerated, so a note holding them is protected like a hand-written one (an AI rewrite keeps a snapshot first). In the PROV-JSON-LD edit-log bundle the agent is typed `["Agent", "prov:SoftwareAgent"]` |
 | `maintenance_undo` | a person undid a maintenance operation (see "Maintenance run records" below) and the page's content was put back to its pre-operation copy. Recorded with `force`. Counts as a `human` agent (`isHumanActivityType` is true), but is **deliberately excluded from `hasHumanEditHistory`**: an undo only restores content that was there before, so a page whose only human activity is an undo has no human-authored content to protect and does not start receiving `ai_rewrite` snapshots. An undo done through MCP (`undo_operation`) is also `maintenance_undo`, counted as human (the person asked for it); its `agentLabel` is `graphium-mcp (<client>)`, which keeps the route |
 
 `hasHumanEditHistory` counts the activity types for which
-`isHumanActivityType` is true, **except `maintenance_undo`**. The
-exception is the one type that is human by `isHumanActivityType` yet not
-counted there.
+`isHumanActivityType` is true, **except `maintenance_undo`**, plus
+`instrument_run_adopt`. `maintenance_undo` is the one type that is human
+by `isHumanActivityType` yet not counted there; `instrument_run_adopt` is
+the one type that is not human yet counted.
 
 An `EditActivity` may also carry `used?: string[]` (PROV-DM `used`): the
 ids of the sources the operation ingested — note ids, Wiki ids, or
@@ -1211,8 +1244,9 @@ the same array is also inside `graphium:summary`.
 
 **Paper input (`summary.paperInputs`).** A revision's `summary` may carry
 `paperInputs?: PaperInputRecord[]`: the paragraphs that entered the note
-from a photo of a printed plan with handwriting on it ("Import from a
-paper photo"), after the user checked the AI's reading in a list.
+from a photo of a printed plan with handwriting on it, or from a photo of a
+handwritten page transcribed to Markdown ("Import handwriting"), after the
+user checked the AI's reading.
 
 ```ts
 type PaperInputRecord = {
@@ -1711,7 +1745,7 @@ type ScopeChat = {
       resultOmitted?: boolean;
     }[];
   }[];
-  generatedBy?: { agent; sessionId; model?; tokenUsage? };
+  generatedBy?: { agent; sessionId; model?; tokenUsage?; skills? };
   // Present only on chats created by forking another chat: the parent
   // chat's id and the index of the last message carried over (inclusive).
   forkedFrom?: { chatId: string; messageIndex: number };
@@ -1983,6 +2017,7 @@ where it is free text.
 | Folder | `graphium:folder/<enc(name)>` | `prov:Location` |
 | Person | `graphium:agent/person/<sha1(email)>` | `graphium:agent/person/anonymous` without identity. The raw address is never written |
 | AI agent | `graphium:agent/<enc(model)>` | Same as before (`graphium:agentType: "ai"`) |
+| Instrument (edit-log bundle only) | `agent_instrument_<name>` inside the bundle | `graphium:agentType: "instrument"`, typed `["Agent", "prov:SoftwareAgent"]` (§2.4) |
 | Table as collection | `graphium:note/<noteId>/collection/<tableBlockId>` | |
 | Source file of an imported table | `graphium:note/<noteId>/import/<tableBlockId>` | |
 | Template / shared note / intake path | `graphium:template/<id>` / `graphium:shared/<id>` / `graphium:import/<hash>` | |
@@ -2038,7 +2073,7 @@ type CaptureEntry = {
   };
   generatedBy?: {               // how the memo was made; absent on memos a person wrote
     activity: "paper-read";     // the AI read handwriting on a photo of a printed note
-                                // ("Add handwritten notes": memos on steps, arrows and operations)
+                                // ("Import handwriting": memos on steps, arrows and operations)
     sourceFileId?: string;      // the photo material (image) that was read
     model?: string;             // the model that read it
     edited?: true;              // the user corrected the AI's reading before saving
@@ -2369,6 +2404,18 @@ type McpAppProps = {
   aiFill?: string;         // JSON string of the "Ask AI" record; "" (default) when the input was not filled by AI
   openGate?: string;       // "ai": placed by an outside assistant through MCP (create_note / propose_note_revision); not loaded until the person presses "Open the panel". "" (default) otherwise
   serverHint?: string;     // fingerprint of what the connection points to: "h1:" + the first 32 hex digits of SHA-256 of its identity key; "" (default) when none
+  inputSources?: string;   // JSON string {"v":1,"sources":[McpAppInputSource,…]}: input fields filled from a table of the same note; "" (default) when none
+  serverReport?: string;   // JSON string {"name","version"}: what the MCP server reported in its initialize reply when the block was drawn; "" (default) when unknown
+};
+
+// one entry of inputSources (src/blocks/mcp-app/input-sources.ts)
+type McpAppInputSource = {
+  field: string;     // the tool's input field
+  block: string;     // id of the table / dataTable block in the same note
+  column: string;    // the column heading at the time of filling ("" when it had none)
+  col: number;       // the column's position (0-based), used when the heading is missing or repeated
+  numeric: boolean;  // the column was read as numbers (as the field asks)
+  sha: string;       // SHA-256 (hex) of the value put in the field: the column's non-empty cells joined with "\n"
 };
 
 // aiFill, parsed (src/lib/mcp-app-fill.ts)
@@ -2404,6 +2451,23 @@ tries the saved name (the background service may know servers the settings do no
 if the panel cannot be read, asks the user to choose. Only an explicit choice in the user's own, editable note
 rewrites `server` and `serverHint`; an automatic match never writes. Blocks written before it have `""` and
 behave as before. Writers that place an `mcpApp` block should fill it.
+
+`inputSources` (optional) is written when the user fills an array field with **From a table column** and draws
+without editing that field afterwards; a field edited by hand, or refilled by "Ask AI", is left out. Only the hash is
+kept, never the table's contents (the values themselves are in `input`). While the note is open in the user's own,
+editable editor, the block reads the named column again after each change (debounced) and compares the hash: when it
+differs the block says the table changed after the figure was drawn and offers **Redraw with the table's current
+values**, which opens the settings with those values filled in; nothing is sent until the user presses **Draw**. A
+missing table or column is reported as such. An entry whose `sha` does not match the field's value in `input` is not
+trusted: it is not shown and not used for the comparison or the redraw (so a note cannot pair a table's hash with other
+values and look unchanged). In someone else's note the comparison is not run and no source is shown. Entries of the wrong
+shape are dropped on read (at most 32 entries, one per field).
+
+`serverReport` (optional) is taken from the server's `serverInfo` in the MCP `initialize` reply when the block is drawn
+from its settings (the sidecar returns it only when the request asks for it with `with_server_report`; calls from inside
+a panel never get it). Control characters are removed and each string is cut to 100 characters; a server that reports no
+version leaves it `""`. It is shown as text in one line above the panel. It names the MCP server, not the libraries the
+server uses.
 
 `panelHeight` (optional) is deliberately not a document-level (version 7/8) feature: an older app that drops it only
 loses the user's chosen height (the panel decides again), never content, so it must not make a note read-only for older apps.
@@ -2559,8 +2623,41 @@ type PythonOutput = {
   repr: string;             // value of the last expression, at most 4000 characters
   error: string;            // Python exception text, at most 20000 characters
   images: { fileId: string; width: number; height: number }[];  // at most 8; sides 1..4096
+  inputs?: {                // optional: the tables the run read (absent when it read none, and in older results)
+    sha256: string;         // SHA-256 over the text of those tables as passed to the run, without the `skip` columns
+    tables: string[];       // display names of the tables read, at most 200
+    skip: [string, string][];  // [table name, column name] left out of the hash: the columns that run wrote
+  };
+  writes?: {                // optional: the table columns this block writes (only columns the user allowed)
+    tableBlockId: string;   // the table block (`table` or `dataTable`); an id, not a name
+    column: string;         // column name (header text)
+    texts: string[];        // one cell text per data row, from the last run; control characters become spaces
+    rows: string;           // "<row count>:<8-hex hash of the row names>" of the table when the run ended (count only when `column` is the first column)
+  }[];                      // at most 20; 50,000 rows a column; 2,000 characters a cell; about 200 K characters in total (counted as JSON)
 };
 ```
+
+**Tables.** When the code contains the word `tables`, the parent copies the note's tables at the moment "Run" is pressed
+and passes the copy to the frame (same table names, same rows and the same numeric reading as the `calc` block,
+"Table annotations" above; at most 1,000,000 cells and 32 M characters, tables that do not fit are named but not passed). `inputs` records which tables the code read and a hash of
+them; the block shows "A table has changed" when the same hash over the current note differs (a table that is gone
+counts as changed). The columns the run wrote are left out of the hash, so writing does not make the result stale.
+
+`writes` is the block's standing request to put `texts` into a column. The code only *asks* (`tables["t"]["c"] = values`
+reaches the parent as a reported value); a column enters `writes` when the user presses "Write" for it once, later runs
+replace its `texts` without asking, and the user removes it with "Stop writing". A run that ends in an exception
+changes nothing in `writes`. While the note is open for editing, the block declares `writes` through the same in-memory
+channel as the `calc` write-back ("Table annotations" above), so the host fills the cells of a `table` (the column must exist) or shows a
+linked column beside a `dataTable` (the name must not be a column of the source), marks and protects the column, and
+keeps doing so after the note is reopened. The values are those of the last run: unlike `calc`, nothing is recomputed
+when the table changes. Because `texts` is in the row order of that run, a write is declared only while the table's
+current `rows` signature equals the stored one: once a row is added, removed, renamed or moved, the block stops
+declaring it (the cells keep their values and move with their rows, a new row stays editable) and says so until the
+code is run again. The signature is a change detector (FNV-1a), not a protection. If another block declares the same table and column, a `python` block yields (always to a
+`calc` block; between two `python` blocks the one with the smaller block id writes). Duplicating, pasting or inserting a
+template remaps `tableBlockId` to the copied table when the table travels with the block (the rule of `calc` targets).
+Both fields are optional and live inside `output`, so they need no new note version: a build from v0.219.0 on that does
+not know them keeps the string as it is, shows the result, and drops them only when the code is run again there.
 
 Figures are not embedded: each PNG is saved as a media asset through the same upload as pasted images (it is
 deduplicated by content and listed among the materials) and `images[].fileId` points to it. The value is untrusted
@@ -2575,7 +2672,9 @@ it can be edited like the note body (anyone who can edit the note, or who made t
 `output`), and a reader cannot tell it from a result of a real run. Within it, `ranAt`, `codeSha256` and `runtime` are
 made by the parent (the app), but `packages`, `imported` and the output text (`stdout`, `stderr`, `repr`, `error`)
 and the figures are reported by the code running in the isolated frame, so that code can write anything there
-(for example a package version that was not loaded). Show it as "what the author's run reported", never as proof.
+(for example a package version that was not loaded). The same holds for `inputs.tables` and for the `texts` of
+`writes`: which columns are written is the user's choice, what is written is whatever the code reported (or, in a
+note from someone else, whatever its author put there, as with the cells of the table itself). Show it as "what the author's run reported", never as proof.
 
 In a shared copy (§7.1) the `fileId`s inside `output.images` become `shared-blob:<hash>` like `snapshotFileId` of an
 `mcpApp` block (the figures travel as blobs and are saved again as materials on the receiver's side). The media index counts
@@ -3433,6 +3532,7 @@ type GroundingProfile = {
     matchedKeywords?: string[];              // KB keywords that hit (PR 2A audit field)
     checkedBy?: string;                      // "distilled-kb@v1" (KB hit) | "web-search" (web-grounded) | "<model-id>" (parametric) | "no-engine"/"engine-error"
     checkedAt?: string;                      // ISO 8601
+    fromModelKnowledge?: boolean;            // verdict came from the model's own knowledge, not from search evidence; sources are unverified names
     entryId?: string;                        // KB entry this grounded to (world-grounding edge)
     dismissed?: boolean;                     // user manually cleared the verdict (see below)
   };
@@ -3458,7 +3558,8 @@ The lane is **strictly separate** from the existing layers:
 - `GroundingSource.url` is populated **only** for web-grounded judgments,
   where the URL is constrained to one that appeared in the retrieved
   evidence (Wikipedia / OpenAlex / a search MCP). A purely parametric
-  judgment (model memory, when search is unavailable) emits **`ref` text
+  judgment (model memory, when search is unavailable or its results did not
+  address the claim; marked `fromModelKnowledge: true`) emits **`ref` text
   only, no `url`** — a recalled DOI/URL is high-entropy and can resolve to
   an unrelated paper, so verifiable links come only from retrieval. See
   [ARCHITECTURE.md §3.3](./ARCHITECTURE.md) for the two judge modes.
@@ -4292,14 +4393,41 @@ A "Skill" is a prompt template, also stored as a `GraphiumDocument` with
 ```ts
 type SkillMeta = {
   description: string;            // one-line summary
-  availableForIngest: boolean;    // auto-apply during ingest
+  availableForIngest: boolean;    // legacy switch: read only when `purposes` is absent
+  purposes?: SkillPurpose[];      // where the skill applies (see below)
   createdAt: string;
   systemSkillId?: string;         // identifier for built-in skills (cannot be deleted)
   language?: "ja" | "en" | "ko";  // restrict to a generation language
   systemSkillVersion?: number;    // last synced built-in default version
   defaultPromptHash?: string;     // normalized hash of that default prompt (edit detection)
 };
+
+type SkillPurpose = "chat" | "knowledge" | "procedure" | "summary" | "handwriting";
 ```
+
+`purposes` says which AI processes the skill's text is appended to
+(`src/features/skill/skill-purpose.ts`): AI chat, knowledge generation,
+procedure extraction, recording summaries, handwriting reading.
+
+- When `purposes` is present it is authoritative. An empty array means the
+  skill applies nowhere. Unknown values are dropped on read.
+- When it is absent (a skill saved before the field existed, including the
+  two built-in voice skills), `availableForIngest` decides: `true` means chat
+  and knowledge, `false` means nowhere. Processes that began taking skills
+  after the field was added (topic generation, claims from sources) skip such
+  a skill until it is saved again with `purposes`.
+- When Graphium writes `purposes`, it also writes `availableForIngest` as
+  "`purposes` contains `chat` or `knowledge`", so a build that predates the
+  field does not apply a procedure-only skill to chat.
+- The Knowledge Schema has no `purposes`; it is always passed as a separate
+  instruction.
+- Adding the field needs no migration. The field is optional, and it is
+  listed in `KNOWN_SKILL_META_KEYS`.
+
+`GraphiumDocument.generatedBy.skills` holds the titles of the skills that were
+passed when a procedure note or plan note was generated. It is absent when no
+skill was used. A shared copy drops the field
+(`stripAppliedSkillTitles`): skills are local documents and are not shared.
 
 Skills inherit storage / index treatment from notes; the `source` field
 discriminates them downstream.
@@ -4521,12 +4649,31 @@ type NoteIndexEntry = {
   //   Read through the annotation sanitizers, capped at 100,000 characters.
   //   Absent → undefined. v41. Legacy notes keep `annotationText: undefined`.
   annotationText?: string;
+
+  // Values computed in the note's calc blocks that leave their block — the
+  //   same set that becomes `calcvalue_…` Entities in the PROV graph (§2.3,
+  //   "Calculation blocks"): a block's results, values a later calc block
+  //   borrows, values written back to a table, values a chart reads.
+  //   Intermediate values and function definitions are not listed. `name` is
+  //   the variable, `label` the line's trailing comment (omitted when there is
+  //   none), `entityId` the Entity id (`calcValueId`). Collected in
+  //   `buildIndexEntry` through `calcIndexValuesOf`
+  //   (`src/blocks/calc/provenance.ts`), which shares `calcOutflowOf` with the
+  //   generator so the two never disagree. Read by `find_notes_using` /
+  //   `list_entities` as the kind `calculated`. Absent when the note has no
+  //   calc block with a value to export. v42.
+  calcValues?: {
+    blockId: string;
+    name: string;
+    label?: string;
+    entityId: string;
+  }[];
 };
 ```
 
 ### 5.1 `INDEX_SCHEMA_VERSION`
 
-Defined in `src/features/navigation/index-file.ts`. Currently **39**.
+Defined in `src/features/navigation/index-file.ts`. Currently **42**.
 Bumping rules:
 
 | Version | Change |
@@ -4568,6 +4715,7 @@ Bumping rules:
 | **39** | Added `sharedEntryId` on `NoteIndexEntry`, mirrored from `GraphiumDocument.sharedRef.id` while a note or knowledge page is shared to a shared folder (not for a note shared as a proposal). Feeds the shared mark in the note and knowledge lists and the shared count on sidebar folders. Note JSON is not rewritten; a v38 index is rebuilt on launch and picks the field up. |
 | **40** | Added `editedAt` on `NoteIndexEntry` — for each local calendar day a person changed the note, the last save time that day, oldest first. Collected in `buildIndexEntry` from `documentProvenance`: only revisions whose activity is a human one (`isHumanActivityType`) count, so AI additions, default syncs and source-date changes do not add a day. Day boundaries follow the time zone of the device that built the entry. Knowledge pages (`source: "ai"`) and notes with no human revision do not carry it. Home uses it to show an Updated row on each day a person changed the note's content, instead of only on `modifiedAt`'s day; when a note carries `editedAt`, Home does not add `modifiedAt`'s day (it also moves on saves that are not human revisions, such as a source-date change from MCP, and a row from it would vanish on the next edit), and falls back to `modifiedAt` only when `editedAt` is absent. A title-only rename or a folder move records no revision, so it adds no day. Days follow the time zone of the device that built the entry; a device in another time zone reads the same instants, so a day can split or merge there. Note JSON is not rewritten; a v39 index is rebuilt on launch and picks the field up. |
 | **41** | Added `annotationText` on `NoteIndexEntry` — the newline-joined text of the text annotations on the note's images (`page.imageAnnotations`) and charts (`config.annotations` of `chart` blocks), collected in `buildIndexEntry` (`collectAnnotationText`, through the same sanitizers the readers use) and included in the note list's search, the same way `ocrText` is. A row found only through an annotation shows a small "annotation" badge. Not shown as body text and not in copies, exports or AI input. Note JSON is not rewritten; a v40 index is rebuilt on launch and picks the field up. |
+| **42** | Added `calcValues` on `NoteIndexEntry` — the values computed in calc blocks that leave their block (results, values borrowed by a later calc block, values written back to a table, values a chart reads), each with its variable name, the line's trailing comment and the `calcvalue_…` Entity id the PROV export uses. Collected in `buildIndexEntry` (`calcIndexValuesOf`). `find_notes_using` and `list_entities` (MCP and chat) read them as the kind `calculated`, matching the variable name or the comment. Note JSON is not rewritten; a v41 index is rebuilt on launch and picks the field up. |
 
 `INDEX_SCHEMA_VERSION` does NOT bump for the retirement of `summary`
 generation (PR3, 2026-09). Unlike the meta-atom withdrawal at v19, this
@@ -4811,6 +4959,38 @@ arrangement feel stable rather than fragile:
 This file is deliberately kept out of note JSON: the global graph has no
 note it belongs to, so there would be nowhere to put its arrangement.
 
+**The global graph's last automatic layout (device-local).** Separately
+from the pins above, `global-graph-layout-memory.ts` keeps the positions
+of the last finished automatic layout of the global graph in
+`localStorage` (`graphium-global-graph-autolayout`), never synced:
+
+```ts
+type Stored = {
+  version: 1;                         // mismatch → discarded
+  entries: Array<{                    // newest first, at most 3
+    sig: string;                      // layout conditions: mode | focus | context pull | similarity | island grouping
+    positions: Record<string, { x: number; y: number }>;  // node id → position (1 decimal)
+    looseIds?: string[];              // nodes placed below the islands (knowledge-layer islands only)
+    structure?: string;               // short hash of the graph's shape (node ids + edges) when laid out
+    updatedAt: number;
+  }>;
+};
+```
+
+On the first build after the graph is mounted (the chat's side graph, the
+global graph page, or a fresh start of the app), an entry with the same
+`sig` is used as the previous positions. If the shape is unchanged the
+graph is drawn without running fcose or the island geometry. If the shape
+changed (new edges, new nodes, a different filter) but only a few nodes
+are new (the same threshold as an in-session rebuild), fcose is skipped
+and the island geometry runs again from the remembered positions, so the
+islands follow the current edges; with more new nodes the layout starts
+over. A layout stopped by a drag, or one taken while it was still running,
+is not remembered. On a real-data copy (about 5,400 nodes)
+this turned a 12-second freeze on every opening into one on the first
+opening only. Losing the entry (cleared storage, quota exceeded) only
+means laying out again. The reset button drops it together with the pins.
+
 ## 6. Storage providers
 
 ### 6.1 The `StorageProvider` interface
@@ -4871,18 +5051,23 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   they are the reader's response, not part of the content, so regenerating
   a page or sharing a note never carries or drops them. A write re-reads
   the file first and applies one change; if the key exists but cannot be
-  read, nothing is written), connections the user kept between two memos
+  read, nothing is written), connections the user kept between two memos, or
+  between a memo and a note
   (`memo-connections`; one file, `{ version: 1, updatedAt, connections,
   dismissed, log }` — `connections` maps a pair key (the two capture ids,
-  sorted and joined with `|`) to `{ a, b, at, note?, via?, origin? }`, where
-  `note` is an optional line the user wrote about what the two memos share and
+  sorted and joined with `|`; a note is written as `note:<noteId>`, without the
+  `wiki:` prefix, and at least one side is always a memo; versions that predate
+  this show such a side as missing but keep the entry) to `{ a, b, at, note?, via?, origin? }`, where
+  `note` is an optional line the user wrote about what the two share, `via` says
+  where it was made (`mention` = chosen with `@` while writing the memo) and
   `origin` says where the suggestion came from (`near` / `spread` — the two
   embedding slots below — or `ai`); `dismissed` maps a pair key to `{ at }` for
-  suggestions the user turned down, so they are not offered again; `log` is
+  suggestions the user turned down in versions up to v0.224.x (there is no
+  control for it any more; the entries are kept and still not offered); `log` is
   the history of `keep` / `remove` / `note` / `dismiss` as `{ key, action, at,
   via?, origin? }` (`origin` on `keep` and `dismiss`), oldest first, capped at
-  5000 entries. A connection is a record about two memos, not a memo: it is not
-  listed, searched or quoted as one, and deleting a memo leaves the record in
+  5000 entries. A connection is a record about its two sides, not a memo: it is not
+  listed, searched or quoted as one, and deleting a memo or a note leaves the record in
   place. It follows the same write rule as `reactions`), suggested memo pairs
   (`memo-connection-candidates`; `{ version: 1, generatedAt, basis?, model?,
   pairs: [{ own, candidate, origin? }], ai?: { generatedAt, model?, pairs:
@@ -5077,7 +5262,7 @@ Graphium/
     ├── note-revision-offer-<id>.json # { version: 1, id, noteId, client, model?, reason?, offeredAt, base: { title, blocks }, proposed: { title, blocks }, summary: { replaced, inserted, deleted, titleChanged } } — an assistant's proposed edits to one note (MCP propose_note_revision). `base` is page 1 as it was when proposed, `proposed` the same page with the edits applied; the app diffs base / current / proposed and applies only what the person selects. Deleted when adopted or dismissed, or after 14 days; at most 50 pending; mode 0600 (src/features/note-revision-offer/offer-file.ts)
     ├── mcp-knowledge-tasks.json    # tasks handed out by start_claim_task / submit_claims (claim and rewrite tasks: taskId, kind, source id, input hash, existing-claim short ids (extended by find_claims_for_task), the handed-out text for a URL source, createdAt, doneAt?) — MCP only, expire after 24 h (ARCHITECTURE.md §4.4)
     ├── mcp-insight-coverage.json   # { version: 1, round, startedAt, covered: claimId[], seeds: claimId[], pending: [bundles handed out, not yet submitted] } — which claims the MCP insight tools have covered in the current round; a bundle counts as covered only once its candidates are accepted (MCP only)
-    ├── feature-flags.json          # { claims, insights, updatedAt } — the app's "Use claims" / insights settings mirrored at start and on every settings save, read by the MCP claim tools (the app does not read it back)
+    ├── feature-flags.json          # { claims, insights, newNotesOnA4, updatedAt } — the app's "Use claims" / insights / "Start new notes on A4 width" settings mirrored at start and on every settings save, read by the MCP tools and the save-to-graphium skill (the app does not read it back). A missing newNotesOnA4 (written by an older app) means off
     ├── graph-layouts.json          # saved manual graph arrangements (§5.4)
     ├── ai-usage-<YYYYMMDD>-<app|mcp>-<session>.json  # pages AI cited (app chats) or opened (MCP get_note / get_topic): ids, times and groups only (§2.4 "AI usage records")
     ├── captures.json               # the memo list, CaptureIndex { version: 1, updatedAt, captures: CaptureEntry[] } (§2.7) — written by the app, read by the MCP export_prov
@@ -5142,6 +5327,11 @@ The schemas:
 | `clip/token` | The Web clip pairing token (256-bit, mode 0600). Regenerated from Settings. |
 | `clip/inbox/<id>.json` | Clips sent by the browser extension that the app has not received yet: `{ id, url, title, text?, doi?, clippedAt, receivedAt }`. The app deletes each one after turning it into a memo and a quote. |
 | `ai-usage-summary.json` | Monthly aggregates kept indefinitely. On server boot, events older than 90 days in `ai-usage-log.json` are folded into this file (`{ month: "YYYY-MM", feature, provider, modelId, callCount, inputTokens, outputTokens, …, costByCurrency }`) and removed from the raw log. `costByCurrency` is a partial map keyed by currency (`{ usd: 1.23, jpy: 184.5 }`) so USD-billed and JPY-billed models can coexist. |
+
+`models.json`, `profiles.json`, `ai-usage-log.json` and
+`ai-usage-summary.json` are written with mode `0600` (owner only; not
+applied on Windows). A file created by an older build keeps its mode until
+the next time it is written.
 
 `rateSnapshot`, `cost`, and `costCurrency` are populated when the
 calling model has a `rate` configured (Settings → AI → per-model
@@ -6475,8 +6665,8 @@ The rest of the rules in "Version 7" apply unchanged (personal templates use rec
 
 Builds from v0.219.0 to v0.220.x know version 8 but not the `openGate` prop of an `mcpApp` block (§2.8). Such a
 build would drop it on save, and the panel an outside assistant placed would then load as soon as the note is
-opened, in every build. A note that contains the following is therefore written as 9 (`level: 9`;
-`MAX_DOCUMENT_VERSION` is 9) and those builds open it read-only:
+opened, in every build. A note that contains the following is therefore written as 9 (`level: 9`)
+and those builds open it read-only:
 
 | Added in | What makes a note version 9 | What an older build would lose |
 |---|---|---|
@@ -6485,6 +6675,54 @@ opened, in every build. A note that contains the following is therefore written 
 The mark is cleared when the person opens the panel, so the note goes back to a lower version on the next save.
 A read-only older build still draws the panel as it draws any panel in the person's own note: the version only keeps
 the mark from being erased, it cannot make an older build show the gate.
+
+### Version 10
+
+Builds up to v0.221.7 do not know the `scope` prop of a `calc` block. `"note"` means that the block shares its
+variables with the other `calc` blocks that have it, top to bottom; `""` (the default, and every block saved before)
+means that the block is closed. Such a build would drop the prop on save, and it would evaluate each block on its own,
+so a formula that uses a variable from a block above would fail and the failure would replace the saved result. A note
+that contains the following is therefore written as 10 (`level: 10`) and those builds
+open it read-only, which keeps the saved results on screen:
+
+| Added in | What makes a note version 10 | What an older build would lose |
+|---|---|---|
+| the release after v0.221.7 | a `calc` block with `scope: "note"` | the link between the blocks, and the results that depend on it |
+
+Turning the setting off in every block takes the note back to a lower version on the next save.
+
+### Version 11
+
+Builds up to v0.222.0 do not know the `inputSources` and `serverReport` props of an `mcpApp` block (§2.8). Such a
+build would drop them on save: the figure stays, but it would no longer say which table it came from or warn when the
+table changes, and the server version it was drawn with would be gone. A note that contains the following is therefore
+written as 11 (`level: 11`) and those builds open it read-only:
+
+| Added in | What makes a note version 11 | What an older build would lose |
+|---|---|---|
+| the release after v0.222.0 | an `mcpApp` block with a non-empty `inputSources` | which table and column each input came from, and the warning when the table changes |
+| the release after v0.222.0 | an `mcpApp` block with a non-empty `serverReport` | the name and version the server reported when the figure was drawn |
+
+Drawing the block again with values typed by hand, from a server that reports no version, takes the note back to a lower version on the next save.
+
+### Version 12
+
+Builds up to v0.224.1 do not know the `ink` block, the handwriting space a person opens inside a note. Its props are
+`strokes` (the strokes written so far: a JSON array of `{ c: color, w: width, p: [x, y, pressure, …] }`, coordinates in
+paper units from the top-left of the paper), `height` (the height of the paper in paper units; it grows as the writing
+nears the bottom) and `zoom` (the scale the paper is shown at, 0.4–1, default 1: a paper unit is `zoom` CSS px, so a
+smaller value fits a wider paper into the same space). Finishing the writing replaces the block with a standard `image`
+block; the PNG carries the strokes, `height` and `zoom` in an uncompressed `iTXt` chunk with the keyword `graphium-ink`
+(`{ v: 1, s: <strokes>, h, z }`), so the image can be turned back into an `ink` block later. Such a build would drop the whole block on load and the writing would be gone on save. A note that
+contains the following is therefore written as 12 (`level: 12`; `MAX_DOCUMENT_VERSION` is 12) and those builds open it
+read-only:
+
+| Added in | What makes a note version 12 | What an older build would lose |
+|---|---|---|
+| the release after v0.224.1 | an `ink` block | the handwriting that has not been finished yet |
+
+The block is a draft. **Done** saves the writing as a PNG in the note's media and replaces the block with a standard
+`image` block, so the note goes back to a lower version on the next save, and a finished note has no `ink` block.
 
 ### Blocks a build does not know
 

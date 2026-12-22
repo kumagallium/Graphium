@@ -5,14 +5,17 @@ import { apiBase } from "../../lib/platform";
 import { aiErrorFromResponse } from "../../lib/ai-error";
 import { t } from "../../i18n";
 import type { GenerationLanguage } from "../../lib/language";
+import type { AppliedSkill } from "../skill/skill-purpose";
 import { toAsciiJson } from "../../lib/ascii-json";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { choosePaperNotesModel, type PaperModelChoice } from "./vision-model";
 import { badOutputMessage } from "../meeting-recorder/bad-output";
 import { isFillableCell, lastLineOfStep, toServerOutline, withCellPrefix, type PaperPlaceLine } from "./outline";
+import type { LineBox } from "./page-lines";
 import type { PaperRecord, PaperStep } from "./types";
 
-export type PreparedImage = { data: string; mediaType: "image/jpeg" };
+/** 送る写真。width / height は縮めたあとの画素数（行の位置を画素で答えるモデルに伝える） */
+export type PreparedImage = { data: string; mediaType: "image/jpeg"; width?: number; height?: number };
 
 const MAX_EDGE = 2000;
 const JPEG_QUALITY = 0.85;
@@ -64,7 +67,7 @@ export async function prepareImage(blob: Blob): Promise<PreparedImage> {
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(d.source, 0, 0, width, height);
     const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-    return { data: dataUrl.slice(dataUrl.indexOf(",") + 1), mediaType: "image/jpeg" };
+    return { data: dataUrl.slice(dataUrl.indexOf(",") + 1), mediaType: "image/jpeg", width, height };
   } finally {
     d.close();
   }
@@ -112,6 +115,8 @@ export async function readPaperNotes(params: {
   flowBoxes?: { title: string }[] | null;
   /** 工程のメモを入れられる画面か。false のときは箱の書き込みでも boxMemo を付けない */
   canBoxMemo?: boolean;
+  /** 利用者のスキル（用途 handwriting、明示したものだけ）。0 件なら送らない */
+  skills?: AppliedSkill[];
 }): Promise<{
   records: PaperRecord[];
   model: string;
@@ -122,46 +127,24 @@ export async function readPaperNotes(params: {
   const choice = await choosePaperNotesModel();
   const model = choice.name;
   const serverOutline = toServerOutline(params.outline, params.steps.length);
-  const res = await fetch(`${apiBase()}/paper-notes/read`, {
-    method: "POST",
-    headers: paperNotesHeaders(choice),
-    signal: params.signal,
-    body: JSON.stringify({
-      language: params.language,
-      steps: params.steps.map((s, i) => ({ n: i + 1, title: s.title })),
-      ...(serverOutline ? { outline: serverOutline } : {}),
-      ...(params.flow
-        ? {
-            flow: {
-              edges: params.flow,
-              ...(params.flowBoxes && params.flowBoxes.length > 0
-                ? { boxes: params.flowBoxes.map((b, i) => ({ n: i + 1, title: b.title })) }
-                : {}),
-            },
-          }
-        : {}),
-      image: params.image,
-      ...(model ? { model } : {}),
-    }),
-  });
-  if (res.status === 413) throw new CleanupMessageError(t("paperNotes.tooLarge"));
-  if (res.status === 400) {
-    const body = (await res
-      .clone()
-      .json()
-      .catch(() => null)) as { code?: unknown } | null;
-    if (body?.code === "MODEL_NO_VISION") {
-      // 段のモデル名が分かれば添える（どのモデルの「画像を読める」をオンにすればよいかが分かるように）
-      throw new CleanupMessageError(
-        choice.tierModels.length > 0
-          ? t("paperNotes.noVisionTiers", { models: choice.tierModels.join(t("paperNotes.modelSeparator")) })
-          : t("paperNotes.noVision"),
-      );
-    }
-  }
-  if (res.status === 502) throw new CleanupMessageError(await badOutputMessage(res, t("paperNotes.badOutput")));
-  if (!res.ok) throw await aiErrorFromResponse(res, `Paper notes read failed (${res.status})`);
-  const json = (await res.json()) as { entries?: unknown; model?: unknown };
+  const json = (await postPaperNotes("read", choice, params.signal, {
+    language: params.language,
+    steps: params.steps.map((s, i) => ({ n: i + 1, title: s.title })),
+    ...(serverOutline ? { outline: serverOutline } : {}),
+    ...(params.flow
+      ? {
+          flow: {
+            edges: params.flow,
+            ...(params.flowBoxes && params.flowBoxes.length > 0
+              ? { boxes: params.flowBoxes.map((b, i) => ({ n: i + 1, title: b.title })) }
+              : {}),
+          },
+        }
+      : {}),
+    image: params.image,
+    ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
+    ...(model ? { model } : {}),
+  })) as { entries?: unknown; model?: unknown };
   const entries = Array.isArray(json.entries) ? (json.entries as ServerEntry[]) : [];
   const records: PaperRecord[] = [];
   for (const e of entries) {
@@ -251,6 +234,98 @@ export async function readPaperNotes(params: {
     model: (typeof json.model === "string" && json.model) || model,
     fellBack: choice.fellBackFrom && model ? { from: choice.fellBackFrom, to: model } : null,
   };
+}
+
+/**
+ * 紙の写真のサーバー呼び出し（read / transcribe / locate で共通）。
+ * 413・MODEL_NO_VISION・502 を利用者向けの文言にし、ほかの失敗は AI のエラーにする。成功したら本文の JSON を返す
+ */
+async function postPaperNotes(
+  path: "read" | "transcribe" | "locate",
+  choice: PaperModelChoice,
+  signal: AbortSignal | undefined,
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const res = await fetch(`${apiBase()}/paper-notes/${path}`, {
+    method: "POST",
+    headers: paperNotesHeaders(choice),
+    signal,
+    body: JSON.stringify(body),
+  });
+  if (res.status === 413) throw new CleanupMessageError(t("paperNotes.tooLarge"));
+  if (res.status === 400) {
+    const errBody = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { code?: unknown } | null;
+    if (errBody?.code === "MODEL_NO_VISION") {
+      // 段のモデル名が分かれば添える（どのモデルの「画像を読める」をオンにすればよいかが分かるように）
+      throw new CleanupMessageError(
+        choice.tierModels.length > 0
+          ? t("paperNotes.noVisionTiers", { models: choice.tierModels.join(t("paperNotes.modelSeparator")) })
+          : t("paperNotes.noVision"),
+      );
+    }
+  }
+  if (res.status === 502) throw new CleanupMessageError(await badOutputMessage(res, t("paperNotes.badOutput")));
+  if (!res.ok) throw await aiErrorFromResponse(res, `Paper notes ${path} failed (${res.status})`);
+  return res.json();
+}
+
+/**
+ * 手書きのノート 1 ページの写真を Markdown に書き起こす（白紙のノート向け）。
+ * モデルの選び方・ヘッダー・エラーの扱いは readPaperNotes と同じ
+ */
+export async function transcribePaperPage(params: {
+  image: PreparedImage;
+  language: GenerationLanguage;
+  signal?: AbortSignal;
+  /** 利用者のスキル（用途 handwriting、明示したものだけ）。0 件なら送らない */
+  skills?: AppliedSkill[];
+}): Promise<{
+  markdown: string;
+  model: string;
+  /** 選ばれていたモデルが画像を読めず、別のモデルで読んだとき（どちらも表示名） */
+  fellBack: { from: string; to: string } | null;
+}> {
+  const choice = await choosePaperNotesModel();
+  const model = choice.name;
+  const json = (await postPaperNotes("transcribe", choice, params.signal, {
+    language: params.language,
+    image: params.image,
+    ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
+    ...(model ? { model } : {}),
+  })) as { markdown?: unknown; model?: unknown };
+  return {
+    markdown: typeof json.markdown === "string" ? json.markdown : "",
+    model: (typeof json.model === "string" && json.model) || model,
+    fellBack: choice.fellBackFrom && model ? { from: choice.fellBackFrom, to: model } : null,
+  };
+}
+
+/** 位置を聞く行数の上限（サーバーの MAX_PAGE_LINES と同じ） */
+const MAX_LOCATE_LINES = 300;
+
+/**
+ * 書き起こした各行が写真のどこにあるかを聞く。返すのは markdown の行と同じ並び（分からない行は null）。
+ * 書き起こしとは別に呼ぶ（同じ呼び出しで答えさせると、書き起こしのほうが崩れるモデルがある）
+ */
+export async function locatePaperPageLines(params: {
+  image: PreparedImage;
+  markdown: string;
+  signal?: AbortSignal;
+}): Promise<LineBox[]> {
+  const lines = params.markdown.split("\n");
+  const none = lines.map(() => null);
+  if (lines.length > MAX_LOCATE_LINES) return none;
+  const choice = await choosePaperNotesModel();
+  const json = (await postPaperNotes("locate", choice, params.signal, {
+    image: params.image,
+    lines,
+    ...(choice.name ? { model: choice.name } : {}),
+  })) as { lineBoxes?: unknown };
+  const boxes = json.lineBoxes;
+  return Array.isArray(boxes) && boxes.length === lines.length ? boxes.map((b) => (isBox(b) ? b : null)) : none;
 }
 
 /** 送るヘッダー。Web 版は選んだモデルの設定を載せる（ほかのモデルのキーは載せない） */

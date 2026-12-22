@@ -16,6 +16,8 @@ export function useProvGeneration(
   links: BlockLink[],
   documentProvenance?: DocumentProvenance | null,
   mediaInlineLabels?: Map<string, MediaLabelEntry>,
+  /** 表のキャプション（計算ブロックが名前で読んだ表を引き当てる） */
+  getTableCaption?: (blockId: string) => string,
 ) {
   const [provDoc, setProvDoc] = useState<ProvDocument | null>(null);
   const provTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -29,9 +31,10 @@ export function useProvGeneration(
       links,
       documentProvenance: documentProvenance ?? undefined,
       mediaInlineLabels,
+      getTableCaption,
     });
     setProvDoc(doc);
-  }, [editorRef, labels, links, documentProvenance, mediaInlineLabels]);
+  }, [editorRef, labels, links, documentProvenance, mediaInlineLabels, getTableCaption]);
 
   // ラベル・リンク変更時に自動再生成
   useEffect(() => {

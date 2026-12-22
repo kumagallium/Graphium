@@ -6,7 +6,7 @@
 // 持たないので、実ブラウザでの確認に任せる）。
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { cloneEditorContent, buildHeader, printAndWait, printNote } from "./print-note";
+import { cloneEditorContent, buildHeader, printAndWait, printJobName, printNote, shrinkCalcBlocksToFit } from "./print-note";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -37,6 +37,20 @@ describe("cloneEditorContent", () => {
     expect(clone.querySelector("[data-chart-ui]")).toBeNull();
     // 本文は残る
     expect(clone.textContent).toContain("本文");
+  });
+
+  it("本文の末尾のクリック用の空き（.bn-trailing-block）を落とす（溢れて白紙のページができる）", () => {
+    const editor = makeEditor(`
+      <div class="bn-block-group"><div class="bn-block"><p>本文</p></div><div class="bn-trailing-block" contenteditable="false"></div></div>
+    `);
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelector(".bn-trailing-block")).toBeNull();
+    expect(clone.textContent).toContain("本文");
+  });
+
+  it("声で書くの目印（チャットに送りました）を落とす", () => {
+    const editor = makeEditor(`<div class="bn-block-group"><div class="gm-voice-ask-mark">チャットに送りました</div><p>本文</p></div>`);
+    expect(cloneEditorContent(editor).textContent?.trim()).toBe("本文");
   });
 
   it("draggable な画像ブロックの本体は残す（ProseMirror が中身の無いブロックに付ける）", () => {
@@ -74,6 +88,22 @@ describe("cloneEditorContent", () => {
     expect(clone.querySelector("[data-calc-results]")?.textContent).toBe("5 g");
   });
 
+  it("計算ブロックは、画面で式を畳んでいても式と結果の両方を刷り、ボタンは落とす", () => {
+    const editor = makeEditor(`
+      <div data-test="calc-block">
+        <button data-calc-ui>編集</button>
+        <div data-calc-formulas style="display: none"><textarea data-calc-source></textarea></div>
+        <div data-calc-table-scroll style="max-height: 360px"><table data-calc-table><tr><td>0.64</td></tr></table></div>
+      </div>
+    `);
+    editor.querySelector("textarea")!.value = "ZT = 0.64";
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelector<HTMLElement>("[data-calc-formulas]")!.style.display).toBe("flex");
+    expect(clone.textContent).toContain("ZT = 0.64");
+    expect(clone.textContent).not.toContain("編集");
+    expect(clone.querySelector<HTMLElement>("[data-calc-table-scroll]")!.style.maxHeight).toBe("none");
+  });
+
   it("計算ブロックが複数あってもそれぞれの入力値が対応する", () => {
     const editor = makeEditor(`
       <div data-test="calc-block"><textarea></textarea></div>
@@ -109,6 +139,49 @@ describe("cloneEditorContent", () => {
     // 開いている表はそのまま
     expect(tables[1].querySelectorAll("tr").length).toBe(12);
     expect(tables[1].querySelector(".graphium-print-folded-rows")).toBeNull();
+  });
+
+  it("画面の層が出している表の名前を、複製の表の上に置き、数値の列を右に寄せる", () => {
+    const table = "<table><tbody><tr><td>材料</td><td>量</td></tr><tr><td>粉</td><td>500 g</td></tr><tr><td>水</td><td>350 g</td></tr></tbody></table>";
+    const block = (id: string) =>
+      `<div data-node-type="blockOuter" data-id="${id}"><div class="bn-block-content" data-content-type="table"><div class="tableWrapper">${table}</div></div></div>`;
+    const scope = document.createElement("div");
+    scope.setAttribute("data-table-fold-scope", "s");
+    scope.innerHTML = `<div class="ed">${block("a")}${block("b")}</div><div data-table-caption-row="a" data-table-caption-name="生地の配合">層</div>`;
+    const clone = cloneEditorContent(scope.querySelector<HTMLElement>(".ed")!);
+    const contents = clone.querySelectorAll<HTMLElement>('[data-content-type="table"]');
+    expect(contents[0].firstElementChild?.className).toBe("graphium-print-table-caption");
+    expect(contents[0].firstElementChild?.textContent).toBe("生地の配合");
+    expect(contents[1].querySelector(".graphium-print-table-caption")).toBeNull();
+    expect([...contents[0].querySelectorAll("td")].map((c) => c.style.textAlign)).toEqual(["", "right", "", "right", "", "right"]);
+    // 画面の側は書き換えない
+    expect(scope.querySelector<HTMLElement>(".ed td:nth-child(2)")!.style.textAlign).toBe("");
+  });
+});
+
+describe("shrinkCalcBlocksToFit", () => {
+  // jsdom は寸法を計算しないので、縮めない幅 natural の表を、幅 600 の枠に入れた形をまねる
+  const box = (natural: number) => {
+    const root = document.createElement("div");
+    root.innerHTML = '<div data-calc-table-scroll><table style="width: max-content"></table></div>';
+    const el = root.firstElementChild as HTMLElement;
+    const table = el.querySelector("table")!;
+    Object.defineProperty(el, "clientWidth", { value: 600 });
+    Object.defineProperty(el, "scrollWidth", { get: () => Math.max(600, natural * Number(table.style.zoom || 1)) });
+    return { root, table };
+  };
+
+  it("横に長い結果の表は、全部の列が入るまで縮める", () => {
+    const { root, table } = box(1000);
+    shrinkCalcBlocksToFit(root);
+    expect(table.style.zoom).toBe("0.6");
+  });
+
+  it("収まっている表には触らない", () => {
+    const { root, table } = box(400);
+    shrinkCalcBlocksToFit(root);
+    expect(table.style.zoom).toBe("");
+    expect(table.style.width).toBe("max-content");
   });
 });
 
@@ -201,12 +274,89 @@ describe("printAndWait", () => {
     (window as unknown as Record<string, unknown>).__TAURI__ = {};
     try {
       await expect(printAndWait()).resolves.toBeUndefined();
-      expect(invoke).toHaveBeenCalledWith("print_webview");
+      expect(invoke).toHaveBeenCalledWith("print_webview", { jobName: null });
       expect(print).not.toHaveBeenCalled();
     } finally {
       delete (window as unknown as Record<string, unknown>).__TAURI__;
       vi.unstubAllGlobals();
       vi.mocked(invoke).mockClear();
     }
+  });
+
+  // 「PDF として保存」のファイル名の初期値は、ブラウザではページの題から決まる。
+  // 印刷の間だけノートの題に差し替え、閉じたら元に戻す
+  it("印刷の間だけページの題をノートの題にし、閉じたら戻す", async () => {
+    document.title = "Graphium";
+    let titleAtPrint = "";
+    vi.stubGlobal("print", () => {
+      titleAtPrint = document.title;
+      setTimeout(() => window.dispatchEvent(new Event("afterprint")), 0);
+    });
+    await printAndWait("パン作りの記録");
+    expect(titleAtPrint).toBe("パン作りの記録");
+    expect(document.title).toBe("Graphium");
+    vi.unstubAllGlobals();
+  });
+
+  it("名前が無いときはページの題に触らない", async () => {
+    document.title = "Graphium";
+    let titleAtPrint = "";
+    vi.stubGlobal("print", () => {
+      titleAtPrint = document.title;
+      setTimeout(() => window.dispatchEvent(new Event("afterprint")), 0);
+    });
+    await printAndWait(null);
+    expect(titleAtPrint).toBe("Graphium");
+    vi.unstubAllGlobals();
+  });
+
+  it("デスクトップの macOS では名前を Rust に渡し、ページの題は変えない", async () => {
+    document.title = "Graphium";
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15" });
+    (window as unknown as Record<string, unknown>).__TAURI__ = {};
+    try {
+      await printAndWait("Bread log");
+      expect(invoke).toHaveBeenCalledWith("print_webview", { jobName: "Bread log" });
+      expect(document.title).toBe("Graphium");
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI__;
+      vi.unstubAllGlobals();
+      vi.mocked(invoke).mockClear();
+    }
+  });
+
+  // Windows（WebView2）は window.print() なので、ブラウザと同じくページの題で決まる。
+  // 閉じた合図が来ないまま続けて印刷しても、元の題を見失わないこと
+  it("デスクトップの Windows ではページの題を差し替え、続けて印刷しても元の題に戻る", async () => {
+    document.title = "Graphium";
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/131.0" });
+    (window as unknown as Record<string, unknown>).__TAURI__ = {};
+    try {
+      await printAndWait("Bread log");
+      expect(document.title).toBe("Bread log");
+      await printAndWait("Second note");
+      expect(document.title).toBe("Second note");
+      window.dispatchEvent(new Event("afterprint"));
+      expect(document.title).toBe("Graphium");
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI__;
+      vi.unstubAllGlobals();
+      vi.mocked(invoke).mockClear();
+    }
+  });
+});
+
+describe("printJobName", () => {
+  it("ノートの題をそのまま使う", () => {
+    expect(printJobName("パン作りの記録")).toBe("パン作りの記録");
+  });
+
+  it("ファイル名に使えない文字は置き換える（Word・Markdown の書き出しと同じ）", () => {
+    expect(printJobName("A/B: test?")).toBe("A_B_ test_");
+  });
+
+  it("題が空なら null（既定の名前のまま）", () => {
+    expect(printJobName("")).toBeNull();
+    expect(printJobName("   ")).toBeNull();
   });
 });

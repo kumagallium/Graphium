@@ -174,7 +174,7 @@ describe("Word として読める（mammoth）", () => {
     ]);
     const h = await html(buf);
     expect(h).toContain("<table>");
-    expect(h).toMatch(/<td[^>]*colspan="2"[^>]*>[\s\S]*H2/);
+    expect(h).toMatch(/<th[^>]*colspan="2"[^>]*>[\s\S]*H2/);
     expect(h).toMatch(/<td[^>]*rowspan="2"[^>]*>[\s\S]*A/);
     for (const t of ["H1", "B", "C", "D", "E", "短い"]) expect(h).toContain(t);
   });
@@ -233,13 +233,79 @@ describe("体裁", () => {
     expect(xml.match(/w:ascii="MS Gothic"/g)?.length).toBe(2);
   });
 
-  it("表は灰色の罫線とセルの内側の余白を持つ", async () => {
+  it("表は論文の形: 上と下が太い線・見出しの下が細い線・ほかの線は無い", async () => {
     const { xml } = await build([
-      { type: "table", props: {}, content: { type: "tableContent", rows: [{ cells: [[text("a")], [text("b")]] }] }, children: [] },
+      {
+        type: "table", props: {}, children: [],
+        content: { type: "tableContent", rows: [{ cells: [[text("h1")], [text("h2")]] }, { cells: [[text("a")], [text("b")]] }] },
+      },
     ]);
     expect(xml).toContain("<w:tblCellMar>");
-    expect(xml).toMatch(/<w:insideH [^>]*w:color="BFBFBF"/);
-    expect(xml).not.toMatch(/<w:tblBorders>[\s\S]*w:color="auto"[\s\S]*<\/w:tblBorders>/);
+    const tbl = xml.match(/<w:tblBorders>[\s\S]*?<\/w:tblBorders>/)?.[0] ?? "";
+    expect(tbl).toMatch(/<w:top [^>]*w:val="single"[^>]*w:sz="12"/);
+    expect(tbl).toMatch(/<w:bottom [^>]*w:val="single"[^>]*w:sz="12"/);
+    for (const side of ["left", "right", "insideH", "insideV"]) {
+      expect(tbl, side).toMatch(new RegExp(`<w:${side} [^>]*w:val="none"`));
+    }
+    // 見出しの下の細い線は 1 行目のセルにだけ付く（2 列ぶん）
+    const cellRules = xml.match(/<w:tcBorders>[\s\S]*?<\/w:tcBorders>/g) ?? [];
+    expect(cellRules.length).toBe(2);
+    for (const rule of cellRules) expect(rule).toMatch(/<w:bottom [^>]*w:val="single"[^>]*w:sz="6"/);
+    // 見出しは塗らず、指定が無くても 1 行目を太字にする
+    expect(xml).not.toContain('w:fill="F2F2F2"');
+    const firstRow = xml.match(/<w:tr>[\s\S]*?<\/w:tr>/)?.[0] ?? xml.match(/<w:tr [\s\S]*?<\/w:tr>/)?.[0] ?? "";
+    expect(firstRow).toContain("<w:b/>");
+  });
+
+  it("表の名前を表の上に置き（次と離さない）、数値の列だけ右に寄せる", async () => {
+    const cell = (s: string, props = {}) => ({ type: "tableCell", props, content: [text(s)] });
+    const { xml } = await build([
+      {
+        type: "table", props: {}, children: [], tableCaption: "生地の配合",
+        content: {
+          type: "tableContent",
+          rows: [
+            { cells: [cell("材料"), cell("量")] },
+            { cells: [cell("粉"), cell("500 g", { textAlignment: "left" })] },
+            { cells: [cell("水"), cell("350 g", { textAlignment: "center" })] },
+          ],
+        },
+      },
+    ]);
+    expect(xml.indexOf("生地の配合")).toBeGreaterThan(-1);
+    expect(xml.indexOf("生地の配合")).toBeLessThan(xml.indexOf("<w:tbl>"));
+    expect(xml.slice(0, xml.indexOf("生地の配合"))).toContain("<w:keepNext/>");
+    // 量の見出しと 500 g。350 g は利用者が選んだ中央のまま
+    expect(xml.match(/<w:jc w:val="right"\/>/g)?.length).toBe(2);
+    expect(xml.match(/<w:jc w:val="center"\/>/g)?.length).toBe(1);
+  });
+
+  it("見出し行は次のページにも繰り返す。下の行まで結合した見出しは繰り返さない", async () => {
+    const cell = (s: string, props = {}) => ({ type: "tableCell", props, content: [text(s)] });
+    const table = (rows: unknown[]) => ({
+      type: "table", props: {}, children: [], content: { type: "tableContent", rows },
+    });
+    const plain = await build([
+      table([{ cells: [cell("材料"), cell("量")] }, { cells: [cell("粉"), cell("500 g")] }]),
+    ]);
+    expect(plain.xml.match(/<w:tblHeader\/>/g)?.length).toBe(1);
+    expect(plain.xml.indexOf("<w:tblHeader/>")).toBeLessThan(plain.xml.indexOf("材料"));
+    const merged = await build([
+      table([{ cells: [cell("材料", { rowspan: 2 }), cell("量")] }, { cells: [cell("500 g")] }]),
+    ]);
+    expect(merged.xml).not.toContain("<w:tblHeader");
+  });
+
+  it("「°」だけ欧文の書体にし、改行や空の行は変えない", async () => {
+    const { xml } = await build([{ type: "paragraph", props: {}, content: [text("850 °C\n\n45°")], children: [] }]);
+    const body = xml.slice(xml.indexOf("850"));
+    expect(xml.match(/w:ascii="Arial"[^>]*\/>(?:(?!<w:t[ >]).)*<w:t[^>]*>°<\/w:t>/g)?.length).toBe(2);
+    expect(body).toMatch(/>C<\/w:t>/);
+    expect(body.match(/<w:br\/>/g)?.length).toBe(2);
+    const code = await build([{ type: "codeBlock", props: {}, content: [text("90°")], children: [] }]);
+    expect(code.xml).toContain("90°");
+    const titled = await build([], { title: "850 °C の焼成" });
+    expect(titled.xml).toMatch(/w:ascii="Arial"[^>]*\/>(?:(?!<w:t[ >]).)*<w:t[^>]*>°<\/w:t>/);
   });
 });
 

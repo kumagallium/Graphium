@@ -269,6 +269,19 @@ export const AiWithUnsupportedEmbeddingModel: Story = {
 };
 
 /**
+ * 連携タブ（AI のモデルが無い状態）。外部ツール（MCP）と、外の AI からノートを使う口は
+ * モデルが無くても使うので、AI タブから分けて常に出す。AI タブが短くなることも見比べる。
+ */
+export const ConnectionsNoModel: Story = {
+  args: { initialTab: "connections", stubApi: true },
+};
+
+/** 連携タブ（モデル登録済み）。中身はモデルの有無で変わらないことを確かめる */
+export const ConnectionsWithModels: Story = {
+  args: { seedModels: true, initialTab: "connections" },
+};
+
+/**
  * 使用量タブ。API スタブのダミー記録で、日/月/年の棒グラフと機能 × モデルの内訳を確認する
  * （スタブが `{}` を返していた頃は `raw is not iterable` で描画ごと落ちていた）。
  */

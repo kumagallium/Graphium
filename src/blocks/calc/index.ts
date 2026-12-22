@@ -1,4 +1,5 @@
 import { CalcBlock } from "./view";
+import { CALC_SCOPE_NOTE } from "./chain";
 import type { CustomBlockEntry } from "../../base/schema";
 import { t } from "../../i18n";
 import { Calculator } from "lucide-react";
@@ -21,7 +22,7 @@ export const calcSlashItem = {
   onItemClick: (editor: any) => {
     const currentBlock = editor.getTextCursorPosition().block;
     editor.insertBlocks(
-      [{ type: "calc", props: { source: "", results: "" } }],
+      [{ type: "calc", props: { source: "", results: "", scope: CALC_SCOPE_NOTE } }],
       currentBlock,
       "after",
     );

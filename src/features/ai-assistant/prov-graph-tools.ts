@@ -16,7 +16,7 @@ import { buildIndexEntry } from "../navigation/index-file";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { NoteIndexEntry } from "../navigation/index-file";
-import { ENTITY_LABELS, findNotesUsing, listEntities, type EntityLabel } from "../prov-graph/entities";
+import { ENTITY_KINDS, ENTITY_LABELS, findNotesUsing, listEntities, type EntityGroup, type EntityKind } from "../prov-graph/entities";
 import { traceLineage, type LineageNode, type LineageResult } from "../prov-graph/lineage";
 import type { ProvGraphReader } from "../prov-graph/reader";
 import { isExternalSourceId } from "../prov-graph/source-id";
@@ -193,8 +193,11 @@ const inScope = (ctx: ProvToolContext, noteId: string) => !ctx.onlyIds || ctx.on
 const cap = (text: string) =>
   text.length > MAX_OUTPUT_CHARS ? `${text.slice(0, MAX_OUTPUT_CHARS)}\n…(truncated)` : text;
 
-const isEntityLabel = (v: unknown): v is EntityLabel =>
-  typeof v === "string" && (ENTITY_LABELS as string[]).includes(v);
+const isEntityLabel = (v: unknown): v is EntityKind =>
+  typeof v === "string" && (ENTITY_KINDS as string[]).includes(v);
+
+/** 群の見出し。計算で出た値は注釈を添える（例: ZT（性能指数））*/
+const groupText = (g: EntityGroup) => (g.aliases?.length ? `${g.text} (${g.aliases.join(", ")})` : g.text);
 
 // ── 道具の本体 ───────────────────────────────────────────
 
@@ -219,8 +222,8 @@ export async function runProvTool(
     const label = isEntityLabel(input.label) ? input.label : undefined;
     const minNotes = typeof input.minNotes === "number" && input.minNotes >= 1 ? Math.floor(input.minNotes) : 1;
     const groups = listEntities(entries, { label, minNotes, limit: DEFAULT_ENTITY_LIMIT });
-    if (groups.length === 0) return "No labeled materials, tools, conditions, or outputs yet.";
-    const lines = groups.map((g) => `${g.label}: ${g.text} — ${g.noteCount} note(s)`);
+    if (groups.length === 0) return "No labeled materials, tools, conditions, or outputs, and no computed values yet.";
+    const lines = groups.map((g) => `${g.label}: ${groupText(g)} — ${g.noteCount} note(s)`);
     return cap(`Labels recorded in the user's notes (most shared first):\n${lines.join("\n")}`);
   }
 
@@ -230,7 +233,7 @@ export async function runProvTool(
     const label = isEntityLabel(input.label) ? input.label : undefined;
     const groups = findNotesUsing(entries, { text: text.slice(0, 200), label });
     if (groups.length === 0) {
-      return `No notes label "${text}" as a material, tool, condition, or output. (Try list_entities to see what is labeled, or search_my_knowledge for plain text.)`;
+      return `No notes label "${text}" as a material, tool, condition, or output, or compute it in a calculation block. (Try list_entities to see what is labeled, or search_my_knowledge for plain text.)`;
     }
     const out = groups.map((g) => {
       const notes = g.notes.slice(0, MAX_NOTES_PER_GROUP).map((n) => {
@@ -238,7 +241,7 @@ export async function runProvTool(
         return `  ${header}`;
       });
       const more = g.notes.length > MAX_NOTES_PER_GROUP ? `\n  …and ${g.notes.length - MAX_NOTES_PER_GROUP} more` : "";
-      return `■ ${g.label}: ${g.text} — ${g.noteCount} note(s)\n${notes.join("\n")}${more}`;
+      return `■ ${g.label}: ${groupText(g)} — ${g.noteCount} note(s)\n${notes.join("\n")}${more}`;
     });
     return cap(`Notes that use "${text}":\n\n${out.join("\n\n")}`);
   }

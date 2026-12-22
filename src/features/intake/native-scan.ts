@@ -17,7 +17,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { isTauri } from "@/lib/platform";
-import { guessMimeType, INTAKE_EXTENSIONS } from "./classify";
+import { isIpadBuild, pickFolderOnIpad } from "@/lib/storage/shared/picker";
+import { guessMimeType, intakeKindOf, INTAKE_EXTENSIONS, type IntakeKind } from "./classify";
 import type { IntakeFile } from "./types";
 
 /** Rust の ScannedFile と対。フィールド名は camelCase で渡ってくる */
@@ -88,6 +89,8 @@ export function createFolderScanId(): string {
  * Tauri のダイアログはパスを返すだけなので、選んだ時点ではまだ中身を一切見ていない。
  */
 export async function pickFolderNative(): Promise<string | null> {
+  // iPad は「ファイル」の選択画面で選ぶ。取り込みは 1 回読むだけなので札は覚えない
+  if (isIpadBuild()) return await pickFolderOnIpad(false);
   const picked = await open({ directory: true, multiple: false });
   // multiple: false なので string か null だが、型定義上は配列も来うる
   if (Array.isArray(picked)) return picked[0] ?? null;
@@ -156,11 +159,76 @@ export function folderNameOf(root: string): string | null {
   return last;
 }
 
+/**
+ * 走査で得た絶対パス。IntakeFile に公開の欄を足さず、ここだけで引く
+ * （大きさの確認 statScannedSizes が stat_scanned_files に渡すために使う）。
+ * 大きさを入れた新しい IntakeFile にも引き継ぐ
+ */
+const absolutePathOf = new WeakMap<IntakeFile, string>();
+
+/** stat_scanned_files が 1 回に受ける件数（Rust 側の上限と同じ） */
+const STAT_CHUNK = 2000;
+
+/** 大きさを調べる順。容量の大半を占めるのは数が少なく 1 件が大きい種類なので、そこから調べる */
+const SIZING_ORDER: readonly (IntakeKind | null)[] = ["video", "data", "audio", "image", "document", "note", null];
+
+/** 大きさが分かったファイル 1 件（index は statScannedSizes に渡した配列での位置） */
+export type SizedFile = { index: number; file: IntakeFile };
+
+/**
+ * 走査で見つけたファイルの大きさを、2,000 件ずつ Rust に調べさせる。
+ * 走査自体は NAS のために stat をしない設計なので、確認の画面が必要なときだけここで別に読む。
+ * 分かった分（size を入れた新しい IntakeFile と位置）を、かたまりごとに onChunk で返す。
+ * 調べられなかったもの（許可リスト外・読めない）は返さない。
+ * 全体の配列を毎回作り直さないのは、数十万件の選択で画面を止めないため。
+ * signal が aborted になったら次のかたまりに進まず止まる
+ */
+export async function statScannedSizes(
+  files: readonly IntakeFile[],
+  opts: { onChunk?: (sized: SizedFile[]) => void; signal?: AbortSignal } = {},
+): Promise<void> {
+  const rank = new Map(SIZING_ORDER.map((k, i) => [k, i]));
+  const order = files
+    .map((f, index) => ({ index, rank: rank.get(intakeKindOf(f)) ?? SIZING_ORDER.length }))
+    .filter(({ index }) => files[index].size === undefined)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ index }) => index);
+  for (let start = 0; start < order.length; start += STAT_CHUNK) {
+    if (opts.signal?.aborted) return;
+    const indexes = order.slice(start, start + STAT_CHUNK);
+    const paths = indexes.map((i) => absolutePathOf.get(files[i]) ?? "");
+    const sizes = await invoke<(number | null)[]>("stat_scanned_files", { paths });
+    // 待っている間に止められていたら、この結果は捨てる
+    if (opts.signal?.aborted) return;
+    const sized: SizedFile[] = [];
+    indexes.forEach((index, i) => {
+      const size = sizes[i];
+      if (size === null || size === undefined) return;
+      const original = files[index];
+      const file: IntakeFile = { ...original, size };
+      const abs = absolutePathOf.get(original);
+      if (abs !== undefined) absolutePathOf.set(file, abs);
+      sized.push({ index, file });
+    });
+    opts.onChunk?.(sized);
+  }
+}
+
+/** データフォルダ（取り込みのコピー先）があるディスクの空き。デスクトップでなければ・分からなければ null */
+export async function freeBytesOfDataDir(): Promise<number | null> {
+  if (!isTauri()) return null;
+  try {
+    return (await invoke<number | null>("data_dir_free_bytes")) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function toIntakeFile(scanned: ScannedFile, rootName: string | null): IntakeFile {
   // ネイティブ走査では MIME が分からないので拡張子から推定する。
   // classify 側も同じ関数でフォールバックしているので判定結果は揃う
   const type = guessMimeType(scanned.name);
-  return {
+  const file: IntakeFile = {
     // ブラウザの webkitRelativePath と同じく、選んだフォルダの名前を先頭に付ける。
     // 付けないと、対象のファイルが 1 つのサブフォルダにだけあるとき commonRootOf が
     // そのサブフォルダを「共通の根」と取り違えて外し、フォルダ分けが消える
@@ -181,4 +249,6 @@ function toIntakeFile(scanned: ScannedFile, rootName: string | null): IntakeFile
       return new File([bytes], scanned.name, { type });
     },
   };
+  absolutePathOf.set(file, scanned.path);
+  return file;
 }

@@ -20,6 +20,9 @@
 //
 // 誤爆を避けるため、壊れを検出したときだけ dispatch する（正常時は完全に no-op）。
 // composition 中に Enter を押した場合（改行を伴う）は対象外にする。
+// 「/」「@」のメニューから項目を選んで変換を打ち切った場合も対象外にする。メニューが元ブロックの
+// 直後に入れた新しいブロックを、余計な生成物と取り違えて消してしまうため（iPad の日本語キーボード。
+// 「/」自体が変換に入る）。打ち切りは BlockNote のパッチ（gphEndComposition）が知らせてくる。
 
 import { Extension as TiptapExtension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
@@ -27,6 +30,9 @@ import { Fragment } from "prosemirror-model";
 import { createExtension } from "@blocknote/core";
 
 const pluginKey = new PluginKey("imeCompositionHeal");
+
+/** メニューの選択で変換を打ち切ったことを知らせる DOM イベント。名前は patches/@blocknote__core と揃える */
+export const COMPOSITION_DROPPED_EVENT = "gph-composition-dropped";
 
 type Captured = {
   blockId: string;
@@ -45,6 +51,7 @@ const tiptapExt = TiptapExtension.create({
         key: pluginKey,
         view(view) {
           let captured: Captured | null = null;
+          let pendingHeal: number | null = null;
 
           // カーソルを含む最も内側の blockContainer とその textblock を返す。
           const findTarget = (state = view.state) => {
@@ -113,7 +120,16 @@ const tiptapExt = TiptapExtension.create({
             // 描画の直前（requestAnimationFrame）に検証・修復する。
             // setTimeout(0) だと「壊れた状態が 1 フレーム描画されてから直る」ちらつきが
             // 出るため、ブラウザが paint する前のこのフックで直して壊れた状態を見せない。
-            requestAnimationFrame(() => heal(cap, confirmed));
+            pendingHeal = requestAnimationFrame(() => {
+              pendingHeal = null;
+              heal(cap, confirmed);
+            });
+          };
+
+          const onCompDropped = () => {
+            captured = null;
+            if (pendingHeal !== null) cancelAnimationFrame(pendingHeal);
+            pendingHeal = null;
           };
 
           const heal = (cap: Captured, confirmed: string) => {
@@ -206,11 +222,14 @@ const tiptapExt = TiptapExtension.create({
           view.dom.addEventListener("compositionstart", onCompStart, true);
           view.dom.addEventListener("keydown", onKeyDown, true);
           view.dom.addEventListener("compositionend", onCompEnd, true);
+          view.dom.addEventListener(COMPOSITION_DROPPED_EVENT, onCompDropped);
           return {
             destroy() {
               view.dom.removeEventListener("compositionstart", onCompStart, true);
               view.dom.removeEventListener("keydown", onKeyDown, true);
               view.dom.removeEventListener("compositionend", onCompEnd, true);
+              view.dom.removeEventListener(COMPOSITION_DROPPED_EVENT, onCompDropped);
+              onCompDropped();
             },
           };
         },

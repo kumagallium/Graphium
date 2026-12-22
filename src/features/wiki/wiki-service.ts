@@ -1,6 +1,7 @@
 // Wiki サービス（フロントエンド側）
 // Ingest フロー・Wiki ドキュメント構築・Embedding 保存のオーケストレーション
 
+import type { WikiIndexForQuery } from "./retriever";
 import { isTopicType, lowestEpistemicStatus, type ClaimLevel, type ClaimRole, type EpistemicStatus, type FrameValue, type GraphiumDocument, type StatementForm, type TopicType, type WikiKind, type WikiMeta, type WikiMetaSummary } from "../../lib/document-types";
 import type { ClaimSnapshot } from "../../server/services/wiki-types";
 import { embeddingStore } from "../../lib/embedding-store";
@@ -19,6 +20,7 @@ import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-
 import { TOPIC_TYPER_BATCH_SIZE } from "../../server/services/wiki-topic-writer";
 import type { ClaimLinkClaimRef, ClaimLinkTopicRef, ClaimTopicLinkAnswer } from "../../server/services/wiki-claim-topic-linker";
 import { aiErrorFromResponse, notifyEmbeddingFailure } from "../../lib/ai-error";
+import { fetchPdfUrl, isPdfUrlError } from "../../lib/pdf-url";
 import { embedTexts } from "../embedding/client";
 import { CodedError } from "../../lib/ai-error-codes";
 import { t } from "../../i18n";
@@ -43,8 +45,11 @@ import {
   splitPassage,
 } from "../../lib/source-citations";
 
-/** サーバー API の URL ベース（Tauri: http://127.0.0.1:3001/api/wiki, Web: /api/wiki） */
-const API_BASE = `${apiBase()}/wiki`;
+/**
+ * サーバー API の URL ベース（Tauri: http://127.0.0.1:3001/api/wiki, Web: /api/wiki, iPad: /api/wiki）。
+ * 呼ぶたびに組み立てる。読み込み時に固定すると、iPad で中核を登録する前の宛先（sidecar）が残る
+ */
+const apiWiki = () => `${apiBase()}/wiki`;
 
 /**
  * GraphiumIndex から NoteIndex を構築する（インライン引用リンク解決用）
@@ -235,7 +240,7 @@ export async function ingestNote(
   // ヘッダーと body.model を同じモデルから作る（#1082 と同じ形。呼び出し元が model を
   // 渡すのに、ヘッダーだけ既定モデルのままだと Web 版で別モデルへ黙って回ってしまう）
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -299,7 +304,7 @@ export async function backfillFrames(
   signal?: AbortSignal,
 ): Promise<FrameBackfillResponse> {
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
-  const res = await fetch(`${API_BASE}/frames`, {
+  const res = await fetch(`${apiWiki()}/frames`, {
     method: "POST",
     headers,
     body: JSON.stringify({ ...request, ...modelBody }),
@@ -683,7 +688,7 @@ export async function rewriteAndMerge(
   const rewriteSkills = typeof skills === "function" ? skills(rewriteLanguage) : skills;
 
   try {
-    const res = await fetch(`${API_BASE}/rewrite`, {
+    const res = await fetch(`${apiWiki()}/rewrite`, {
       method: "POST",
       headers: wikiHeaders(),
       body: JSON.stringify({
@@ -1680,9 +1685,11 @@ export async function ingestFromUrl(
    *  true でも送る本文が空のページは呼ばない（下の分岐を参照）。 */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string; sourceTitle: string }> {
   // サーバーサイドで HTML 取得・パース
-  const fetchRes = await fetch(`${API_BASE}/fetch-url`, {
+  const fetchRes = await fetch(`${apiWiki()}/fetch-url`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({ url }),
@@ -1690,7 +1697,11 @@ export async function ingestFromUrl(
   });
 
   if (!fetchRes.ok) {
-    throw await aiErrorFromResponse(fetchRes, `URL fetch failed (${fetchRes.status})`);
+    const err = await aiErrorFromResponse(fetchRes, `URL fetch failed (${fetchRes.status})`);
+    if (!isPdfUrlError(err)) throw err;
+    // PDF を指す URL は、PDF の素材と同じ道で読む
+    const { blob, fileName } = await fetchPdfUrl(url, signal);
+    return ingestFromPdf(blob, fileName, `url:${url}`, existingWikis, language, knowledgeSchema, extractClaims, signal, skills);
   }
 
   const urlData = await fetchRes.json() as {
@@ -1715,7 +1726,7 @@ export async function ingestFromUrl(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1726,6 +1737,7 @@ export async function ingestFromUrl(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1758,6 +1770,8 @@ export async function ingestFromPdf(
    *  だけ行い、/api/wiki/ingest は呼ばない。 */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { pageCount: number; sourceText: string; sourceTitle: string }> {
   const { extractPdfText } = await import("./pdf-text-extractor");
   const extracted = await extractPdfText(blob, signal);
@@ -1774,7 +1788,7 @@ export async function ingestFromPdf(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1785,6 +1799,7 @@ export async function ingestFromPdf(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1814,6 +1829,8 @@ export async function ingestFromConversation(
   /** 知見（Claims）抽出を行うかどうか（既定 true）。false のときは /api/wiki/ingest を呼ばない */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string; sourceTitle: string }> {
   const input = buildConversationIngestInput(body, title, language);
   if (!input.ok) throw new Error(t("ingest.conversationNoText"));
@@ -1824,7 +1841,7 @@ export async function ingestFromConversation(
       sourceText, sourceTitle: noteTitle,
     };
   }
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1835,6 +1852,7 @@ export async function ingestFromConversation(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1854,6 +1872,8 @@ export async function ingestFromDocx(
    *  だけ行い、/api/wiki/ingest は呼ばない。 */
   extractClaims: boolean = true,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string; sourceTitle: string }> {
   if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
   const arrayBuffer = await blob.arrayBuffer();
@@ -1872,7 +1892,7 @@ export async function ingestFromDocx(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -1883,6 +1903,7 @@ export async function ingestFromDocx(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
     signal,
   });
@@ -1951,7 +1972,7 @@ export async function ingestFromMultiSource(
   // 画面で選んだモデル）が model を渡すのに、ヘッダーだけ既定モデルのままだと Web 版で
   // 別モデルへ黙って回ってしまう）
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -1986,6 +2007,8 @@ export async function ingestFromChat(
   /** 知見（Claims）抽出を行うかどうか（既定 true）。false のときはメッセージの
    *  テキスト化だけ行い、/api/wiki/ingest は呼ばない。 */
   extractClaims: boolean = true,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<IngestResult & { sourceText: string }> {
   // チャットメッセージをテキスト化
   const chatContent = chatMessages
@@ -1999,7 +2022,7 @@ export async function ingestFromChat(
     };
   }
 
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch(`${apiWiki()}/ingest`, {
     method: "POST",
     headers: wikiHeaders(),
     body: JSON.stringify({
@@ -2010,6 +2033,7 @@ export async function ingestFromChat(
       language,
       knowledgeSchema,
       ...wikiBodyModel(),
+      ...(skills && skills.length > 0 ? { skills } : {}),
     }),
   });
 
@@ -2054,7 +2078,7 @@ function pollLintProgress(progressId: string, onProgress: (p: LintProgress) => v
     if (inFlight || stopped) return;
     inFlight = true;
     try {
-      const res = await fetch(`${API_BASE}/lint/progress/${progressId}`, { ...(signal ? { signal } : {}) });
+      const res = await fetch(`${apiWiki()}/lint/progress/${progressId}`, { ...(signal ? { signal } : {}) });
       if (!res.ok || stopped) return;
       const data = await res.json() as Partial<LintProgress>;
       if (typeof data.done === "number" && typeof data.total === "number") onProgress({ done: data.done, total: data.total });
@@ -2089,7 +2113,7 @@ export async function lintWikis(
   const progressId = onProgress && !localOnly ? crypto.randomUUID() : undefined;
   const stopPolling = progressId && onProgress ? pollLintProgress(progressId, onProgress, signal) : undefined;
   try {
-    const res = await fetch(`${API_BASE}/lint`, {
+    const res = await fetch(`${apiWiki()}/lint`, {
       method: "POST",
       // フル点検（LLM 解析）はチャットモデルで判断する（localOnly のときは未使用なので害は無い）
       headers: wikiHeaders("light"),
@@ -2251,12 +2275,7 @@ export function formatWikiIndexForLLM(entries: WikiIndexEntry[]): string {
   //  プレビュー相当は断片検索（retriever.ts）が別途担うため、索引は 1 ページ 1 行で十分）。
   // 外部資料（pdf: / url: / document:）の要約ページは載せる — 「あの論文に何が書いてあったか」
   // 型の質問で、トピック（概念単位）より先に引くべきページになる。
-  const concepts = entries.filter((e) => e.kind === "claim");
-  const syntheses = entries.filter((e) => e.kind === "synthesis");
-  const atoms = entries.filter((e) => e.kind === "atom");
-  const topics = entries.filter((e) => e.kind === "topic");
-  const sourceSummaries = entries.filter((e) => e.kind === "summary" && e.derivedFromNotes.some(isSummarySourceId));
-  const indexedCount = topics.length + concepts.length + syntheses.length + atoms.length + sourceSummaries.length;
+  const { concepts, syntheses, atoms, topics, sourceSummaries, indexedCount } = groupWikiIndexEntries(entries);
 
   let text = `## Wiki Index (${indexedCount} pages)\n\n`;
 
@@ -2307,6 +2326,143 @@ export function formatWikiIndexForLLM(entries: WikiIndexEntry[]): string {
   }
 
   return text;
+}
+
+/** 一覧に載せるページを種別ごとに分ける（旧形式の要約は載せない。formatWikiIndexForLLM の注記を参照） */
+function groupWikiIndexEntries(entries: WikiIndexEntry[]) {
+  const concepts = entries.filter((e) => e.kind === "claim");
+  const syntheses = entries.filter((e) => e.kind === "synthesis");
+  const atoms = entries.filter((e) => e.kind === "atom");
+  const topics = entries.filter((e) => e.kind === "topic");
+  const sourceSummaries = entries.filter((e) => e.kind === "summary" && e.derivedFromNotes.some(isSummarySourceId));
+  const indexedCount = topics.length + concepts.length + syntheses.length + atoms.length + sourceSummaries.length;
+  return { concepts, syntheses, atoms, topics, sourceSummaries, indexedCount };
+}
+
+/**
+ * 題の一覧を「全部そのまま」渡す上限（字数）。これ以下なら formatWikiIndexForLLM の文面を 1 字も変えない。
+ * 一覧は 1 ページ 1 行で、ページ数に比例して増える。4,466 ページの実測（2026-12-15）で
+ * 174,286 字・約 10.6 万トークンになった。アプリでは、あいさつ 1 回の入力が約 12.4 万トークンで、
+ * 入力の上限が約 13 万のモデルでは、あと少しで送れなくなるところだった（絞ったあとは約 4.7 万）。
+ * 日本語の題は 1 字 ≒ 0.6 トークンなので、32,000 字 ≒ 約 2 万トークン。
+ */
+export const WIKI_INDEX_FULL_CHARS = 32_000;
+/**
+ * 全部は渡せないときに、見取り図（トピックと資料の要約の題）を全部載せる上限（字数）。
+ * これも超えたら、見取り図も質問に近いものだけにする。
+ */
+export const WIKI_INDEX_OVERVIEW_CHARS = 24_000;
+/** 全部は渡せないときに載せる「質問に近い題」の件数（知見・洞察などをまとめて数える） */
+export const WIKI_INDEX_NEAR_TITLES = 150;
+
+function wikiIndexLine(e: WikiIndexEntry): string {
+  const tag = e.kind === "claim" && e.level ? ` [${e.level}]` : "";
+  return `- **${e.title}**${tag}\n`;
+}
+
+/**
+ * 質問に近い順に n 件選ぶ。順位の付いたページ（検索の候補）を先に、足りない分は更新の新しい順で埋める
+ * （検索が何も返さない・埋め込みが使えないときでも、空にしない）
+ */
+function pickNearest(pool: WikiIndexEntry[], rank: ReadonlyMap<string, number>, n: number): WikiIndexEntry[] {
+  const ranked = pool.filter((e) => rank.has(e.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+  if (ranked.length >= n) return ranked.slice(0, n);
+  const rest = pool
+    .filter((e) => !rank.has(e.id))
+    .sort((a, b) => (a.modifiedAt < b.modifiedAt ? 1 : a.modifiedAt > b.modifiedAt ? -1 : 0));
+  return [...ranked, ...rest.slice(0, n - ranked.length)];
+}
+
+const WIKI_INDEX_GROUPS: { kind: WikiKind; heading: string }[] = [
+  { kind: "topic", heading: "Topics" },
+  { kind: "summary", heading: "Source summaries" },
+  { kind: "claim", heading: "Concepts" },
+  { kind: "synthesis", heading: "Syntheses" },
+  { kind: "atom", heading: "Atoms" },
+];
+
+/** 選んだページを種別ごとに並べる（種別の中は選んだ順＝質問に近い順） */
+function renderPicked(picked: WikiIndexEntry[], totals: ReadonlyMap<WikiKind, number>): string {
+  let text = "";
+  for (const { kind, heading } of WIKI_INDEX_GROUPS) {
+    const rows = picked.filter((e) => e.kind === kind);
+    if (rows.length === 0) continue;
+    text += `### ${heading} (${rows.length} of ${totals.get(kind) ?? rows.length} shown)\n`;
+    for (const e of rows) text += wikiIndexLine(e);
+    text += "\n";
+  }
+  return text;
+}
+
+/**
+ * チャットに渡す題の一覧を、質問に合わせて組み立てる。
+ *
+ * - 全部で WIKI_INDEX_FULL_CHARS 以下: 今までどおり全部（overview に入れ、nearby は空）
+ * - 超えたら: トピックと資料の要約の題は全部（見取り図）、知見・洞察などの題は質問に近い
+ *   WIKI_INDEX_NEAR_TITLES 件だけ。見取り図も WIKI_INDEX_OVERVIEW_CHARS を超えたら、同じく近いものだけ
+ *
+ * 絞るのは「題だけの一覧」で、検索で拾った本文（<knowledge> / <notes>）は変えない。
+ * 省いた件数は文面に書く（黙って削らない）。overview は質問をまたいで変わらないように作る
+ * （Anthropic のキャッシュが効く前半。anthropic-prompt-cache.ts）。
+ *
+ * rankedIds は質問に近い順のページ id（retriever の検索の候補）。
+ */
+export function formatWikiIndexForQuery(entries: WikiIndexEntry[], rankedIds: readonly string[]): WikiIndexForQuery {
+  const full = formatWikiIndexForLLM(entries);
+  if (full.length <= WIKI_INDEX_FULL_CHARS) return { overview: full, nearby: "" };
+
+  const { concepts, syntheses, atoms, topics, sourceSummaries, indexedCount } = groupWikiIndexEntries(entries);
+  const rank = new Map<string, number>();
+  rankedIds.forEach((id, i) => { if (!rank.has(id)) rank.set(id, i); });
+  const totals = new Map<WikiKind, number>([
+    ["topic", topics.length], ["summary", sourceSummaries.length],
+    ["claim", concepts.length], ["synthesis", syntheses.length], ["atom", atoms.length],
+  ]);
+
+  const overviewPool = [...topics, ...sourceSummaries];
+  const overviewChars = overviewPool.reduce((sum, e) => sum + wikiIndexLine(e).length, 0);
+  const overviewFits = overviewChars <= WIKI_INDEX_OVERVIEW_CHARS;
+  const detailPool = [...concepts, ...syntheses, ...atoms];
+
+  let overview = `## Wiki Index (${indexedCount} pages)\n\n`;
+  if (overviewFits) {
+    overview += "There are too many pages to list every title. Topics and source summaries are all listed here. "
+      + "For the other kinds, only the titles closest to the question are listed in the next block.\n";
+  } else {
+    overview += "There are too many pages to list every title. Only the titles closest to the question are listed in the next block.\n";
+  }
+  overview += "A title that is not listed may still exist: never conclude that the user has nothing on a subject because its title is missing here.\n\n";
+  if (overviewFits) {
+    // 題の並びは formatWikiIndexForLLM と同じ（トピック → 資料の要約）
+    if (topics.length > 0) {
+      overview += `### Topics (${topics.length})\n`;
+      for (const t of topics) overview += wikiIndexLine(t);
+      overview += "\n";
+    }
+    if (sourceSummaries.length > 0) {
+      overview += `### Source summaries (${sourceSummaries.length}) — one page per ingested document, titled by the document\n`;
+      for (const s of sourceSummaries) overview += wikiIndexLine(s);
+      overview += "\n";
+    }
+  }
+
+  const picked = [
+    ...(overviewFits ? [] : pickNearest(overviewPool, rank, WIKI_INDEX_NEAR_TITLES)),
+    ...pickNearest(detailPool, rank, WIKI_INDEX_NEAR_TITLES),
+  ];
+  let nearby = "";
+  if (picked.length > 0) {
+    const listed = (overviewFits ? overviewPool.length : 0) + picked.length;
+    // 順位の付いた題が 1 つも無いとき（あいさつ・検索が何も返さない）は「近い」と書かない
+    const anyRanked = picked.some((e) => rank.has(e.id));
+    nearby = (anyRanked
+      ? "## Wiki Index — titles closest to this question\n\n"
+        + `${indexedCount - listed} other pages are not listed. Closest first; when too few are close, the most recently updated pages fill the rest.\n\n`
+      : "## Wiki Index — recently updated titles\n\n"
+        + `Nothing in the knowledge matched this message, so these are the most recently updated pages. ${indexedCount - listed} other pages are not listed.\n\n`)
+      + renderPicked(picked, totals);
+  }
+  return { overview: overview.trimEnd(), nearby: nearby.trimEnd() };
 }
 
 // ── Discovery 共通: embedding ベースの post-filter（重複検出の safety net） ──
@@ -2433,7 +2589,7 @@ export async function judgeAtomDuplicates(
     // 別モデルへ黙って回ってしまう）
     // 重複の判定は軽い処理の段（2026-11-14 に高度から移した。10B 級でも正答率 1.00）
     const { headers, body: modelBody } = wikiModelRequest("light", options?.model);
-    const res = await fetch(`${API_BASE}/judge-atom-duplicates`, {
+    const res = await fetch(`${apiWiki()}/judge-atom-duplicates`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -2614,7 +2770,7 @@ export async function atomizeConcepts(
   // options.model を渡すのに、ヘッダーだけ設定の洞察モデルのままだと Web 版で
   // 別モデルへ黙って回ってしまう）
   const { headers, body: modelBody } = wikiModelRequest("precise", options?.model);
-  const res = await fetch(`${API_BASE}/atomize`, {
+  const res = await fetch(`${apiWiki()}/atomize`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -2665,7 +2821,7 @@ export async function judgeAtomReinforcements(
   if (items.length === 0) return [];
   try {
     const { headers, body: modelBody } = wikiModelRequest("precise", options?.model);
-    const res = await fetch(`${API_BASE}/judge-atom-reinforcements`, {
+    const res = await fetch(`${apiWiki()}/judge-atom-reinforcements`, {
       method: "POST",
       headers,
       body: JSON.stringify({ items, language, ...modelBody }),
@@ -3009,7 +3165,7 @@ export async function consolidateTopics(
   try {
     // テーマの統合可否はチャットモデルで判断する（ヘッダーと body.model を揃える）
     const { headers, body: modelBody } = wikiModelRequest("light", model);
-    const res = await fetch(`${API_BASE}/consolidate-topics`, {
+    const res = await fetch(`${apiWiki()}/consolidate-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -3596,7 +3752,7 @@ export async function surveySourceForWindows(
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
     // 本文を読み終えるまでを 1 回として守る（振り分けと同じ）
     const data = await callWithStallGuard("survey-source", signal, timeoutMs, TOPIC_ROUTING_RETRIES, async (reqSignal) => {
-      const res = await fetch(`${API_BASE}/survey-source`, {
+      const res = await fetch(`${apiWiki()}/survey-source`, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -3661,11 +3817,13 @@ export async function summarizeSource(
   /** 使うモデルの表示名。未指定なら設定の既定モデル（wikiBodyModel） */
   model?: string,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<{ body: string; model: string | null } | { error: unknown }> {
   const { capForSingleCall } = await import("./pdf-text-extractor");
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
   try {
-    const res = await fetch(`${API_BASE}/summarize-source`, {
+    const res = await fetch(`${apiWiki()}/summarize-source`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -3673,6 +3831,7 @@ export async function summarizeSource(
         language,
         knowledgeSchema,
         ...modelBody,
+        ...(skills && skills.length > 0 ? { skills } : {}),
       }),
       ...(signal ? { signal } : {}),
     });
@@ -3726,7 +3885,7 @@ export async function routeTopicsForSource(
   type RouteAnswer = { update?: string[]; create?: string[]; createTypes?: Record<string, unknown>; types?: Record<string, unknown> };
   // 本文を読み終えるまでを 1 回として守る（ヘッダーだけ返って本文が止まる場合も切る）
   const data = await callWithStallGuard("route-topics", signal, timeoutMs, TOPIC_ROUTING_RETRIES, async (reqSignal) => {
-    const res = await fetch(`${API_BASE}/route-topics`, {
+    const res = await fetch(`${apiWiki()}/route-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({ language, source, existingTopics, ...modelBody, ...(knowledgeSchema ? { knowledgeSchema } : {}) }),
@@ -3772,7 +3931,7 @@ export async function judgeClaimTopicLinks(
   else signal?.addEventListener("abort", onOuterAbort);
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
   try {
-    const res = await fetch(`${API_BASE}/link-claims-to-topics`, {
+    const res = await fetch(`${apiWiki()}/link-claims-to-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({ claims, topics, ...modelBody }),
@@ -3813,7 +3972,7 @@ export async function assignTopicTypes(
     const batch = topics.slice(i, i + TOPIC_TYPER_BATCH_SIZE);
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
     try {
-      const res = await fetch(`${API_BASE}/type-topics`, {
+      const res = await fetch(`${apiWiki()}/type-topics`, {
         method: "POST",
         headers,
         body: JSON.stringify({ topics: batch, ...modelBody }),
@@ -3869,6 +4028,8 @@ export async function reviseTopicFromSource(
   timeoutMs: number = REVISE_TOPIC_CALL_TIMEOUT_MS,
   /** 本文を書いたモデル（サーバーが返した ID）を受け取る。呼び出し側が記録用のモデル名を持たないときに使う */
   onModel?: (model: string) => void,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<string | null> {
   // 書き直し（2 回目）の失敗は 1 回目の本文で済ませるので、onError に渡さない
   let quiet = false;
@@ -3945,7 +4106,7 @@ export async function reviseTopicFromSource(
 
   async function reviseTopicOnce(reqSignal: AbortSignal, keepSentences?: string[]): Promise<string | null> {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/revise-topic`, {
+    const res = await fetch(`${apiWiki()}/revise-topic`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -3956,6 +4117,7 @@ export async function reviseTopicFromSource(
         ...(previouslyCited ? { previouslyCited } : {}),
         ...(isAnswer ? { isAnswer } : {}),
         ...(knowledgeSchema ? { knowledgeSchema } : {}),
+        ...(skills && skills.length > 0 ? { skills } : {}),
         ...(keepSentences && keepSentences.length > 0 ? { keepSentences } : {}),
       }),
       signal: reqSignal,
@@ -4000,7 +4162,7 @@ export async function reconcileWikiPage(
   const { model, signal, knowledgeSchema, onError } = options ?? {};
   try {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/reconcile`, {
+    const res = await fetch(`${apiWiki()}/reconcile`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -4047,11 +4209,13 @@ export async function mergeTopicBodies(
   knowledgeSchema?: string,
   /** 失敗の理由を受け取る（null を返す前に呼ぶ） */
   onError?: (err: unknown) => void,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<string | null> {
   if (bodies.length < 2) return null;
   try {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/merge-topics`, {
+    const res = await fetch(`${apiWiki()}/merge-topics`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -4060,6 +4224,7 @@ export async function mergeTopicBodies(
         bodies,
         ...modelBody,
         ...(knowledgeSchema ? { knowledgeSchema } : {}),
+        ...(skills && skills.length > 0 ? { skills } : {}),
       }),
     });
     if (!res.ok) {
@@ -4106,17 +4271,20 @@ export async function rewriteAnswerFromConversation(
   language: string,
   model?: string,
   signal?: AbortSignal,
+  /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
+  skills?: { title: string; prompt: string }[],
 ): Promise<AnswerRewriteResult | null> {
   try {
     // 会話は「直近のやり取り」に切り詰めてから送る（古いものから落とす）。
     const truncated = truncateConversationForAnswerRewrite(conversation);
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
-    const res = await fetch(`${API_BASE}/rewrite-answer`, {
+    const res = await fetch(`${apiWiki()}/rewrite-answer`, {
       method: "POST",
       headers,
       body: JSON.stringify({
         question, answer, language, conversation: truncated, sources,
         ...modelBody,
+        ...(skills && skills.length > 0 ? { skills } : {}),
       }),
       ...(signal ? { signal } : {}),
     });

@@ -254,3 +254,122 @@ describe("確かめる段: 画像を読めるモデルへ回したとき", () =>
     expect(screen.queryByTestId("paper-notes-fell-back")).toBeNull();
   });
 });
+
+describe("紙の種類を選ぶ段（kind）", () => {
+  it("選択肢が 2 つ出て、押したほうが onPickKind に渡る", () => {
+    const onPickKind = vi.fn();
+    render(
+      <LocaleProvider>
+        <PaperNotesDialogView stage="kind" onClose={() => {}} onPickKind={onPickKind} />
+      </LocaleProvider>,
+    );
+    fireEvent.click(screen.getByTestId("paper-notes-kind-printed"));
+    expect(onPickKind).toHaveBeenLastCalledWith("printed");
+    fireEvent.click(screen.getByTestId("paper-notes-kind-page"));
+    expect(onPickKind).toHaveBeenLastCalledWith("page");
+  });
+
+  it("暗幕の押下では閉じる", () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <LocaleProvider>
+        <PaperNotesDialogView stage="kind" onClose={onClose} />
+      </LocaleProvider>,
+    );
+    fireEvent.click(container.firstElementChild as Element);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("書き起こしを確かめる段（pageReview）", () => {
+  const view = (props: Record<string, unknown> = {}) => {
+    const onPageTextChange = vi.fn();
+    const onApply = vi.fn();
+    const onClose = vi.fn();
+    const r = render(
+      <LocaleProvider>
+        <PaperNotesDialogView
+          stage="pageReview"
+          onClose={onClose}
+          photoName="p.jpg"
+          pageText="## 題\n- 塩 [?] g"
+          onPageTextChange={onPageTextChange}
+          onApply={onApply}
+          {...props}
+        />
+      </LocaleProvider>,
+    );
+    return { ...r, onPageTextChange, onApply, onClose };
+  };
+
+  it("書き起こしを textarea に出し、直すと onPageTextChange に渡る", () => {
+    const { onPageTextChange } = view();
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(box.value).toContain("[?]");
+    fireEvent.change(box, { target: { value: "直した" } });
+    expect(onPageTextChange).toHaveBeenCalledWith("直した");
+  });
+
+  it("「ノートに入れる」は書き起こしがあれば押せて、空・入れている最中は押せない", () => {
+    const { onApply } = view();
+    const apply = screen.getAllByRole("button").find((b) => /ノートに入れる|Add to note/.test(b.textContent ?? "")) as HTMLButtonElement;
+    expect(apply.disabled).toBe(false);
+    fireEvent.click(apply);
+    expect(onApply).toHaveBeenCalledTimes(1);
+    cleanup();
+    view({ pageText: "  \n" });
+    const empty = screen.getAllByRole("button").find((b) => /ノートに入れる|Add to note/.test(b.textContent ?? "")) as HTMLButtonElement;
+    expect(empty.disabled).toBe(true);
+    cleanup();
+    view({ applying: true });
+    const busy = screen.getAllByRole("button").find((b) => /ノートに入れる|Add to note/.test(b.textContent ?? "")) as HTMLButtonElement;
+    expect(busy.disabled).toBe(true);
+  });
+
+  it("暗幕の押下では閉じない（直した内容が消えないように）", () => {
+    const { container, onClose } = view();
+    fireEvent.click(container.firstElementChild as Element);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("回した元と先のモデル名を出す", () => {
+    view({ fellBack: { from: "gpt-oss-120b", to: "Gemma 4" } });
+    expect(screen.getByTestId("paper-notes-fell-back").textContent).toContain("Gemma 4");
+  });
+
+  const located = { photoUrl: "blob:x", pageText: "a\nb [?] c\nd\n[?]", locating: "done", lineBoxes: [[0, 0.1, 0.5, 0.05], [0, 0.2, 0.5, 0.05], null, [0, 0.4, 0.5, 0.05]] };
+  const next = () => fireEvent.click(screen.getAllByRole("button").find((b) => /^(次へ|Next)$/.test(b.textContent ?? "")) as Element);
+
+  it("「次へ」で [?] を順に選び、写真のその行に枠を出す。最後の次は最初に戻る", () => {
+    view(located);
+    const area = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(screen.queryByTestId("paper-notes-box")).toBeNull();
+    next();
+    expect(area.value.slice(area.selectionStart, area.selectionEnd)).toBe("[?]");
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("20%");
+    next();
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("40%");
+    next();
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("20%");
+  });
+
+  it("[?] の無い行でも、カーソルを置けば枠が出る。位置の分からない行では出さない", () => {
+    view(located);
+    const area = screen.getByRole("textbox") as HTMLTextAreaElement;
+    area.setSelectionRange(1, 1);
+    fireEvent.select(area);
+    expect(screen.getByTestId("paper-notes-box").style.top).toBe("10%");
+    area.setSelectionRange(10, 10);
+    fireEvent.select(area);
+    expect(screen.queryByTestId("paper-notes-box")).toBeNull();
+  });
+
+  it("位置が取れなくても [?] への移動と「ノートに入れる」は使える", () => {
+    const { onApply } = view({ ...located, locating: "failed", lineBoxes: [] });
+    next();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).selectionStart).toBe(4);
+    expect(screen.queryByTestId("paper-notes-box")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button").find((b) => /ノートに入れる|Add to note/.test(b.textContent ?? "")) as Element);
+    expect(onApply).toHaveBeenCalledTimes(1);
+  });
+});

@@ -9,6 +9,7 @@ const ERROR_KEY: Record<VoiceInputError, string> = {
   "model-missing": "voiceInput.error.modelMissing",
   "no-speech": "voiceInput.error.noSpeech",
   "no-device": "voiceInput.error.noDevice",
+  "mic-denied": "voiceInput.error.micDenied",
   failed: "voiceInput.error.failed",
 };
 

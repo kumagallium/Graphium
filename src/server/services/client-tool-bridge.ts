@@ -79,7 +79,8 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
   find_notes_using: {
     description:
       "Find the user's notes that use a given material, tool, condition, or output, by the labels the user put on them " +
-      "(e.g. a reagent, an instrument, an atmosphere like 'Ar', a temperature). Matches label text, partial matches allowed. " +
+      "(e.g. a reagent, an instrument, an atmosphere like 'Ar', a temperature), or that computed a value in a calculation block " +
+      "(kind calculated; matched by variable name or the line's comment, e.g. 'ZT'). Matches label text, partial matches allowed. " +
       "Use it for questions like 'which experiments used X' or 'other runs with the same tool'. Results are numbered [#N].",
     inputSchema: {
       type: "object",
@@ -87,8 +88,8 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
         text: { type: "string", minLength: 1, maxLength: 200, description: "Material / tool / condition / output name" },
         label: {
           type: "string",
-          enum: ["material", "tool", "attribute", "output"],
-          description: "Optional: restrict to one kind (attribute = condition/parameter)",
+          enum: ["material", "tool", "attribute", "output", "calculated"],
+          description: "Optional: restrict to one kind (attribute = condition/parameter, calculated = a value computed in a calculation block)",
         },
       },
       required: ["text"],
@@ -127,12 +128,12 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
   },
   list_entities: {
     description:
-      "List the materials, tools, conditions, and outputs the user has labeled across notes, most shared first. " +
+      "List the materials, tools, conditions, and outputs the user has labeled across notes, and the values computed in calculation blocks (kind calculated), most shared first. " +
       "Use it when you do not know which label text to pass to find_notes_using.",
     inputSchema: {
       type: "object",
       properties: {
-        label: { type: "string", enum: ["material", "tool", "attribute", "output"], description: "Optional kind filter" },
+        label: { type: "string", enum: ["material", "tool", "attribute", "output", "calculated"], description: "Optional kind filter" },
         minNotes: { type: "integer", minimum: 1, description: "Only labels appearing in at least this many notes" },
       },
       additionalProperties: false,

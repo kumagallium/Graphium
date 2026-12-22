@@ -1,6 +1,7 @@
 // Wiki ドキュメント用バナー
 // エディタ上部に表示: AI 生成バッジ、アクションボタン
 
+import { isFromModelKnowledge } from "../world-grounding/model-knowledge";
 import { safeExternalHref } from "../../lib/safe-href";
 import { useMemo, useState } from "react";
 import {
@@ -926,6 +927,7 @@ function WorldVerdictBadge({
   const rationale = validity.rationale ?? "";
   // tooltip にすべての meta 情報を入れる（rationale → checkedBy → checkedAt）
   const titleParts: string[] = [`${t("wikiBanner.worldVerdictLabel")}: ${label}`];
+  if (isFromModelKnowledge(validity)) titleParts.push(t("wikiBanner.worldModelKnowledgeHint"));
   if (rationale) titleParts.push(`${t("wikiBanner.worldRationale")}: ${rationale}`);
   if (checkedBy) titleParts.push(`${t("wikiBanner.worldCheckedBy")}: ${checkedBy}`);
   if (checkedAt) titleParts.push(checkedAt);
@@ -948,6 +950,9 @@ function WorldVerdictBadge({
     >
       <Globe2 size={11} />
       {label}
+      {isFromModelKnowledge(validity) && (
+        <span style={{ fontWeight: 400 }}>· {t("wikiBanner.worldModelKnowledge")}</span>
+      )}
     </span>
   );
 }
@@ -1030,6 +1035,9 @@ function WorldGroundingDetailSection({
       </button>
       {open && (
         <div style={{ marginTop: 4, lineHeight: 1.55 }}>
+          {isFromModelKnowledge(validity) && (
+            <div>{t("wikiBanner.worldModelKnowledgeHint")}</div>
+          )}
           {validity.rationale && (
             <div>
               <span style={{ color: "var(--ink-3)" }}>

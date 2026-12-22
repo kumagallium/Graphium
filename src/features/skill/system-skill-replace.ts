@@ -22,14 +22,25 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import { carryUnknownFields, carryUnknownSkillMetaFields } from "../../lib/document-unknown-fields";
 import { buildSyncedSystemSkillMeta } from "./skill-service";
+import type { SkillMeta } from "../../lib/document-types";
 import type { SystemSkillDefinition } from "./system-skills";
+
+/**
+ * 利用者が付けた用途（purposes）を、置き換え後の skillMeta へ引き継ぐ。
+ * 旧い版が読む availableForIngest も、用途と食い違わないよう previous の値を持ち越す。
+ * previous に purposes が無ければ何もしない（昔のスキルは、今までどおり）。
+ */
+function carryPurposes(next: SkillMeta, previous: SkillMeta | undefined): SkillMeta {
+  if (!previous?.purposes) return next;
+  return { ...next, purposes: previous.purposes, availableForIngest: previous.availableForIngest };
+}
 
 /**
  * 既定に戻す。
  *
  * 中身は既定へ完全に戻す（fresh は buildSystemSkillDocument の結果）。置き換える前の文書からは、
  * 作成日時と編集の来歴（documentProvenance）を引き継ぎ、履歴の鎖を切らない。
- * 知っている欄のうち、この 2 つと skillMeta.createdAt のほかは、既定の値になる。
+ * 知っている欄のうち、この 2 つと skillMeta.createdAt・skillMeta.purposes（利用者が付けた用途）のほかは、既定の値になる。
  *
  * previous が無い（読めなかった）ときは、fresh をそのまま返す。
  */
@@ -44,7 +55,7 @@ export function buildResetSystemSkillDocument(
     createdAt: previous.createdAt,
     documentProvenance: previous.documentProvenance,
     skillMeta: carryUnknownSkillMetaFields(
-      { ...freshMeta, createdAt: previous.skillMeta?.createdAt ?? freshMeta.createdAt },
+      carryPurposes({ ...freshMeta, createdAt: previous.skillMeta?.createdAt ?? freshMeta.createdAt }, previous.skillMeta),
       previous.skillMeta,
     ),
   };
@@ -68,7 +79,7 @@ export function buildLanguageSwitchedSystemSkillDocument(
     pages: fresh.pages,
     modifiedAt: fresh.modifiedAt,
     skillMeta: carryUnknownSkillMetaFields(
-      { ...fresh.skillMeta!, ...(previousMeta ? { createdAt: previousMeta.createdAt } : {}) },
+      carryPurposes({ ...fresh.skillMeta!, ...(previousMeta ? { createdAt: previousMeta.createdAt } : {}) }, previousMeta),
       previousMeta,
     ),
   };

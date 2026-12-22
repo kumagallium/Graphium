@@ -8,9 +8,10 @@
 // データは初回読み込み時に Keychain へ移行し、ファイルから消す。
 
 import { host } from "../host/index.js";
+import { getServerMode, setServerMode, type ServerMode } from "./server-mode.js";
 import { isSubscriptionProvider } from "../../lib/subscription-providers.js";
 
-export type ServerMode = "node" | "vercel";
+export type { ServerMode };
 
 export type RateCurrency = "usd" | "jpy";
 
@@ -52,7 +53,6 @@ export type ModelConfig = {
 /** ファイルに書く形式。Keychain 有効時は apiKey を含まない */
 type StoredModelConfig = Omit<ModelConfig, "apiKey"> & { apiKey?: string };
 
-let serverMode: ServerMode = "node";
 const MODELS_FILE = "models.json";
 const isKeychainEnabled = () => host.secrets.isEnabled();
 const getApiKey = (id: string) => host.secrets.get(id);
@@ -61,14 +61,8 @@ const deleteApiKey = (id: string) => host.secrets.delete(id);
 let migrated = false;
 let purgedRemovedProviders = false;
 
-/** サーバーモードを設定する（Vercel ではファイル I/O を無効化） */
-export function setServerMode(mode: ServerMode): void {
-  serverMode = mode;
-}
-
-export function getServerMode(): ServerMode {
-  return serverMode;
-}
+// サーバーモード（Vercel ではファイル I/O を無効化）の持ち主は server-mode.ts。ここからも同じものを使える
+export { getServerMode, setServerMode };
 
 /** データディレクトリを設定する（テスト・Docker 用） */
 export function setDataDir(dir: string): void {
@@ -191,17 +185,17 @@ function readModels(): ModelConfig[] {
 }
 
 export function listModels(): ModelConfig[] {
-  if (serverMode === "vercel") return [];
+  if (getServerMode() === "vercel") return [];
   return readModels();
 }
 
 export function getModel(id: string): ModelConfig | undefined {
-  if (serverMode === "vercel") return undefined;
+  if (getServerMode() === "vercel") return undefined;
   return readModels().find((m) => m.id === id);
 }
 
 export function getDefaultModel(): ModelConfig | undefined {
-  if (serverMode === "vercel") return undefined;
+  if (getServerMode() === "vercel") return undefined;
   const models = readModels();
   return models[0];
 }
@@ -227,7 +221,7 @@ export function findModelsWithMissingApiKey(): Array<{
   name: string;
   provider: string;
 }> {
-  if (serverMode === "vercel") return [];
+  if (getServerMode() === "vercel") return [];
   return readModels()
     .filter((m) => !m.apiKey && !isSubscriptionProvider(m.provider))
     .map((m) => ({ id: m.id, name: m.name, provider: m.provider }));
@@ -236,7 +230,7 @@ export function findModelsWithMissingApiKey(): Array<{
 export function addModel(
   input: Omit<ModelConfig, "id" | "createdAt">,
 ): ModelConfig {
-  if (serverMode === "vercel") {
+  if (getServerMode() === "vercel") {
     throw new Error("Model persistence is not available in Vercel mode");
   }
   migrateIfNeeded();
@@ -282,7 +276,7 @@ export function updateModel(
     vision?: boolean | null;
   },
 ): ModelConfig | undefined {
-  if (serverMode === "vercel") {
+  if (getServerMode() === "vercel") {
     throw new Error("Model persistence is not available in Vercel mode");
   }
   migrateIfNeeded();
@@ -326,7 +320,7 @@ export function updateModel(
 }
 
 export function removeModel(id: string): boolean {
-  if (serverMode === "vercel") {
+  if (getServerMode() === "vercel") {
     throw new Error("Model persistence is not available in Vercel mode");
   }
   migrateIfNeeded();

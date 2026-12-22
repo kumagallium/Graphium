@@ -69,6 +69,8 @@ export type BuildProvNoteParams = {
   sourceFetchedAt: string;
   model?: string | null;
   tokenUsage?: { input_tokens: number; output_tokens: number; total_tokens: number };
+  /** 抽出に使ったスキルの題（来歴に残す。0 件なら欄を書かない） */
+  skills?: string[];
 };
 
 // 内部中間表現: 変換中に追跡する手順情報
@@ -155,6 +157,7 @@ export function buildProvNoteDocument(params: BuildProvNoteParams): GraphiumDocu
         : `url:${params.sourceUrl ?? ""}`,
       model: params.model ?? undefined,
       tokenUsage: params.tokenUsage,
+      ...(params.skills && params.skills.length > 0 ? { skills: params.skills } : {}),
     },
     createdAt: now,
     modifiedAt: now,

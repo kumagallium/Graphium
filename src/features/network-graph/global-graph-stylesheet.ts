@@ -283,14 +283,17 @@ function hoverEdgeWidthStyle(ele: cytoscape.EdgeSingular): number {
   return shrinkForZoom(2.5, ele.cy().zoom());
 }
 
-/** ズームが止まったら見た目の倍率を合わせる。変化が小さければ何もしない */
-export function applyZoomStyle(cy: cytoscape.Core): void {
+/**
+ * ズームが止まったら見た目の倍率を合わせる。変化が小さければ何もしない。
+ * selector は、寸法を関数で決めている要素（既定は全体グラフのノードとシンプル表示の線）
+ */
+export function applyZoomStyle(cy: cytoscape.Core, selector = "node, edge.simple"): void {
   const z = cy.zoom();
   const prev = cy.scratch(ZOOM_SCRATCH_KEY);
   if (typeof prev === "number" && Math.abs(z - prev) / prev < 0.02) return;
   cy.scratch(ZOOM_SCRATCH_KEY, z);
-  // 関数で決めているノードの幅・文字の大きさと、シンプル表示の線の太さを計算し直す
-  cy.batch(() => (cy.$("node, edge.simple") as any).updateStyle());
+  // 関数で決めているノードの幅・文字の大きさと、線の太さを計算し直す
+  cy.batch(() => (cy.$(selector) as any).updateStyle());
 }
 
 export const globalGraphStyle: cytoscape.StylesheetStyle[] = [

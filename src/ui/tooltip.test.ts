@@ -3,13 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HINT_GRADUATE_USES, installTooltips, recordHintUse, shouldShowUsage } from "./tooltip";
 
 // jsdom の PointerEvent は無いことがあるので、pointerType を持つ Event を作って流す
-function pointer(type: string, target: Element, init: { pointerType?: string; relatedTarget?: Element | null } = {}) {
+function pointer(
+  type: string,
+  target: Element,
+  init: { pointerType?: string; relatedTarget?: Element | null; clientX?: number; clientY?: number } = {},
+) {
   const e = new Event(type, { bubbles: true, cancelable: true }) as Event & {
     pointerType: string;
     relatedTarget: Element | null;
   };
   Object.defineProperty(e, "pointerType", { value: init.pointerType ?? "mouse" });
   Object.defineProperty(e, "relatedTarget", { value: init.relatedTarget ?? null });
+  if (init.clientX != null) Object.defineProperty(e, "clientX", { value: init.clientX });
+  if (init.clientY != null) Object.defineProperty(e, "clientY", { value: init.clientY });
   target.dispatchEvent(e);
 }
 
@@ -111,6 +117,30 @@ describe("共通ツールチップ", () => {
     pointer("pointerover", inner);
     vi.advanceTimersByTime(600);
     expect(bubbleText()).toBe("ブロックを追加");
+  });
+
+  it("data-tooltip-at=pointer なら、細長い帯の端ではなくマウスの真下に出す", () => {
+    // 窓の高さいっぱいの縦の帯（パネル幅のハンドル）
+    const strip = document.createElement("div");
+    strip.setAttribute("data-tooltip", "ドラッグで幅を変更");
+    strip.setAttribute("data-tooltip-at", "pointer");
+    strip.getBoundingClientRect = () => ({ left: 250, top: 0, right: 257, bottom: 800, width: 7, height: 800 }) as DOMRect;
+    document.body.appendChild(strip);
+    pointer("pointerover", strip, { clientX: 253, clientY: 400 });
+    vi.advanceTimersByTime(600);
+    const layer = document.querySelector<HTMLElement>("[data-graphium-tooltip]");
+    expect(layer).not.toBeNull();
+    // 帯の上端（0）でも下端（800）でもなく、マウスの少し下
+    expect(parseFloat(layer!.style.top)).toBeGreaterThan(400);
+    expect(parseFloat(layer!.style.top)).toBeLessThan(440);
+  });
+
+  it("data-tooltip-at が無ければ、これまでどおり要素の真下に出す", () => {
+    const b = button({ "data-tooltip": "閉じる" });
+    pointer("pointerover", b, { clientX: 20, clientY: 20 });
+    vi.advanceTimersByTime(600);
+    const layer = document.querySelector<HTMLElement>("[data-graphium-tooltip]");
+    expect(parseFloat(layer!.style.top)).toBeGreaterThanOrEqual(34);
   });
 
   it("Esc・スクロールで消える", () => {

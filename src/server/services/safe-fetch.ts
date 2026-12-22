@@ -5,12 +5,16 @@
 //                       記事の本文などが自動で叩く口（image-proxy）に使う
 //   - "metadata-only" : リンクローカル（169.254.0.0/16・fe80::/10）とクラウドのメタデータだけ止める。
 //                       利用者が自分で指定する URL（PDF など）に使う。LAN の文書を読む正当な使い方があるので
-//                       LAN は止めない
+//                       LAN は止めない（公開の通り道 host.net.fetchPublic を持つ端末では、つなぐ側が LAN も止める）
 // どちらも、リダイレクトは自動で辿らず 1 段ずつ（最大 5 回）、要求を送る前に宛先を検査する。
 // ホスト名は DNS で解決した全アドレスも見る。ただし検査した後に接続先が別の IP に変わる
 // （DNS リバインディング）ことまでは防げない —— それにはソケット単位の検査が要る。
+//
+// 名前を引くのは土台の口（host.net.resolveAddresses）。名前を引く手段が無い端末（null）では、
+// つなぐ側で同じ確認をしていると端末が名乗っているとき（checksTargetsOnConnect）だけ字面の確認で通し、
+// 名乗っていなければホスト名の宛先を止める（確かめられない宛先へは行かせない）。
 
-import { lookup } from "node:dns/promises";
+import { host } from "../host/index.js";
 
 export type TargetPolicy = "strict" | "metadata-only";
 
@@ -116,17 +120,12 @@ export function isBlockedUrl(rawUrl: string, policy: TargetPolicy): boolean {
   return isBlockedAddress(host, policy);
 }
 
-type Resolver = (hostname: string) => Promise<string[]>;
+/** null は「この端末では名前を引けない」 */
+type Resolver = (hostname: string) => Promise<string[] | null>;
 
 const LOOKUP_TIMEOUT_MS = 3000;
 
-const defaultResolver: Resolver = async (hostname) => {
-  const result = await Promise.race([
-    lookup(hostname, { all: true }),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("lookup timeout")), LOOKUP_TIMEOUT_MS).unref()),
-  ]);
-  return result.map((r) => r.address);
-};
+const defaultResolver: Resolver = (hostname) => host.net.resolveAddresses(hostname, LOOKUP_TIMEOUT_MS);
 
 let resolver: Resolver = defaultResolver;
 
@@ -138,20 +137,26 @@ export function setHostResolverForTest(fn?: Resolver): void {
 /** 字面に加えて、DNS で解決した全アドレスも見る。解決できないホストは（接続も失敗するので）通す */
 export async function isBlockedAfterResolve(rawUrl: string, policy: TargetPolicy): Promise<boolean> {
   if (isBlockedUrl(rawUrl, policy)) return true;
-  let host: string;
+  let name: string;
   try {
-    host = normalizeHost(new URL(rawUrl).hostname);
+    name = normalizeHost(new URL(rawUrl).hostname);
   } catch {
     return true;
   }
-  if (parseIpv4(host) || host.includes(":") || host.startsWith("[")) return false; // IP リテラルは字面で判定済み
+  if (parseIpv4(name) || name.includes(":") || name.startsWith("[")) return false; // IP リテラルは字面で判定済み
+  let addresses: string[] | null;
   try {
-    const addresses = await resolver(host);
-    return addresses.some((a) => isBlockedAddress(a, policy));
+    addresses = await resolver(name);
   } catch {
     return false;
   }
+  // 名前を引けない端末: つなぐ側で確認していると名乗っていなければ、確かめられないので止める
+  if (addresses === null) return !host.net.checksTargetsOnConnect;
+  return addresses.some((a) => isBlockedAddress(a, policy));
 }
+
+/** 公開の Web を読む fetch。端末が専用の通り道を持っていればそれを使う */
+export const publicFetch: typeof globalThis.fetch = (input, init) => (host.net.fetchPublic ?? globalThis.fetch)(input, init);
 
 export class BlockedTargetError extends Error {
   constructor() {
@@ -174,7 +179,14 @@ export async function guardedFetch(
   let current = rawUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (await isBlockedAfterResolve(current, policy)) throw new BlockedTargetError();
-    const res = await fetch(current, { ...init, redirect: "manual" });
+    let res: Response;
+    try {
+      res = await publicFetch(current, { ...init, redirect: "manual" });
+    } catch (e) {
+      // つなぐ側（端末の通り道）が宛先を止めた
+      if (e instanceof Error && e.name === "BlockedTargetError") throw new BlockedTargetError();
+      throw e;
+    }
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get("location");
       if (!location) return res;

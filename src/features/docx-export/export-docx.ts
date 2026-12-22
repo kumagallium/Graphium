@@ -5,7 +5,7 @@
 // 画像は 1 枚読めなくても全体は失敗にせず、その箇所だけ差し込み文字になる。
 // 外部の URL（http / https）は取りに行かない（既定で外部へ通信しないアプリの決まり）。
 
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
+import { AlignmentType, Document, HeadingLevel, Packer, Paragraph } from "docx";
 import type { TableMeta } from "../../lib/document-types";
 import { downloadBlob } from "../../lib/download-file";
 import { getActiveProvider } from "../../lib/storage/registry";
@@ -15,6 +15,7 @@ import { sanitizeFilename } from "../markdown-export/filenames";
 import {
   cleanXmlText,
   renderBlocksToDocx,
+  textRuns,
   type DocxImage,
 } from "./blocks-to-docx";
 import { annotationsForBlock, composeAnnotatedImage } from "./annotate-image";
@@ -184,7 +185,7 @@ export async function buildNoteDocxBlob(options: DocxExportOptions): Promise<Blo
         new Paragraph({
           heading: HeadingLevel.TITLE,
           alignment: AlignmentType.LEFT,
-          children: [new TextRun({ text: cleanTitle })],
+          children: textRuns(cleanTitle),
         }),
       ]
     : [];

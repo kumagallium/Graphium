@@ -1,6 +1,8 @@
 // AI アシスタント サイドパネル
 // 右パネルの Chat タブに表示される継続対話 UI
 
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
+import { hiddenKnowledgeKinds } from "../settings/store";
 import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
@@ -10,7 +12,9 @@ import { rehypeSupSub } from "./rehype-sup-sub";
 import { Button } from "@ui/button";
 import { Textarea } from "@ui/form-field";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
-import { useAiAssistant } from "./store";
+import { useAiAssistant, type AiErrorInfo } from "./store";
+import { ChatFailureNotice } from "../standalone-chat/ChatFailureNotice";
+import { classifyChatFailure } from "../standalone-chat/chat-failure";
 import { ThinkingIndicator, ToolStepsDetails } from "./agent-progress";
 import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
@@ -33,6 +37,7 @@ import { ensureSidecar, getSidecarState, subscribeSidecarState } from "../../lib
 import { AiBackendDiagnostic } from "./AiBackendDiagnostic";
 import { formatDateTime } from "../../lib/format-datetime";
 import { t as tStatic, useT } from "../../i18n";
+import { VerbButtons } from "./VerbButtons";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { VoiceInputButton } from "../voice-input/VoiceInputButton";
 import { appendVoiceText } from "../voice-input/clean-text";
@@ -138,7 +143,43 @@ type AiAssistantPanelProps = {
    */
   pendingDraft?: string | null;
   onPendingDraftConsumed?: () => void;
+  /**
+   * このノートが引用している知見・洞察の件数。1 以上で、空のチャットに
+   * 「引用を AI に問う」ボタン（矛盾を探す など）を出す（onVerb も渡したときだけ）
+   */
+  citationCount?: number;
+  /** 「引用を AI に問う」ボタンが押された。プロンプトを新しいチャットとして送る */
+  onVerb?: (prompt: string) => void;
 };
+
+/**
+ * ノートのチャットの失敗の見せ方。ノートに紐づかないチャットと同じ部品（理由 1 行・くわしく・ボタン 1 つ）。
+ * 同じ言葉で見つかった記録の一覧は、右パネルでは出さない。
+ * コードがあれば localizeAiError 済みの文言（error）を 1 行目に、無ければ種類ごとの文言を出す。
+ * info が無い失敗（エディタの準備前など固定の文）は、その文をそのまま 1 行目にする。
+ */
+export function AiChatFailure({
+  error,
+  info,
+  onRetry,
+}: {
+  error: string;
+  info?: AiErrorInfo | null;
+  onRetry?: () => void;
+}) {
+  const kind = classifyChatFailure({ code: info?.code, message: info?.raw ?? error });
+  return (
+    <ChatFailureNotice
+      kind={kind}
+      title={info && !info.code ? undefined : error}
+      raw={info?.raw}
+      onRetry={onRetry}
+      onOpenAiSettings={() =>
+        window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }))
+      }
+    />
+  );
+}
 
 export function AiAssistantPanel({
   onSubmit,
@@ -166,9 +207,11 @@ export function AiAssistantPanel({
   htmlDraft,
   pendingDraft,
   onPendingDraftConsumed,
+  citationCount,
+  onVerb,
 }: AiAssistantPanelProps) {
   const {
-    messages, loading, error, parkChat,
+    messages, loading, error, errorInfo, parkChat,
     chats, selectChat, sourceBlockIds, quotedMarkdown, activeChatId,
   } = useAiAssistant();
   const t = useT();
@@ -185,6 +228,7 @@ export function AiAssistantPanel({
   );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dockAvoidRef = useDockAvoid();
   // IME 確定 Enter 判定（WebKit のイベント順対応。lib/ime-enter.ts 参照）
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
@@ -213,8 +257,10 @@ export function AiAssistantPanel({
     if (mentionQuery === null || !noteIndex) return [];
     const q = mentionQuery.toLowerCase();
     const attached = new Set(attachedNotes.map((n) => n.id));
+    const hiddenKinds = hiddenKnowledgeKinds();
     return noteIndex.notes
       .filter((n) => !attached.has(n.noteId))
+      .filter((n) => !n.wikiKind || !hiddenKinds.has(n.wikiKind))
       .filter((n) => !q || n.title.toLowerCase().includes(q))
       .sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime())
       .slice(0, 8)
@@ -590,6 +636,9 @@ export function AiAssistantPanel({
                 ))}
               </div>
             )}
+            {messages.length === 0 && !loading && onVerb && (citationCount ?? 0) > 0 && (
+              <VerbButtons citationCount={citationCount ?? 0} onPick={(prompt) => onVerb(prompt)} />
+            )}
             {messages.map((msg, i) => (
               <ChatBubble
                 key={i}
@@ -666,17 +715,32 @@ export function AiAssistantPanel({
                 onOpenWiki={onOpenWiki}
               />
             ))}
-            {loading && <ThinkingIndicator chatId={activeChatId} />}
+            {loading && <ThinkingIndicator chatId={activeChatId} since={messages[messages.length - 1]?.timestamp} />}
             {error && (
-              <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-2 text-xs text-destructive">
-                {error}
-              </div>
+              <AiChatFailure
+                error={error}
+                info={errorInfo}
+                // 送ったあとで失敗したとき（元のメッセージがある）だけ、最後の質問を同じ内容で送り直せる。
+                // 送る前に止まった失敗（準備ができていない等）は発言を足していないので、ここで送り直すと
+                // 前の質問を送ってしまう。回答の「再生成」と同じ経路で、発言は二重にならない
+                onRetry={
+                  errorInfo?.raw !== undefined && messages[messages.length - 1]?.role === "user"
+                    ? () => {
+                        const lastIndex = messages.length - 1;
+                        const last = messages[lastIndex];
+                        const question = last.attachments?.length ? stripAttachmentSuffix(last.content) : last.content;
+                        onSubmit(question, last.attachments, scope, lastIndex, last.images ? { images: { refs: last.images } } : undefined);
+                      }
+                    : undefined
+                }
+              />
             )}
             <div ref={messagesEndRef} />
           </div>
 
           {/* 入力エリア。ファイルを持ってきたら全体が画像の受け皿になる */}
-          <div className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
+          {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンや範囲の切り替えに重ならないよう、入力欄ごとよけてもらう */}
+          <div ref={dockAvoidRef} className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
             <ChatImageDropOverlay visible={imageInput.dragging} />
             {/* 添付ノートバッジ */}
             {attachedNotes.length > 0 && (

@@ -6,7 +6,7 @@
 // と「設定が間違っている」を区別できなくなる。
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import app from "./mcp.js";
+import app, { registrySearchTerms } from "./mcp.js";
 
 async function post(body: unknown) {
   const res = await app.request("/test", {
@@ -76,7 +76,7 @@ describe("GET /api/mcp/registry（公式レジストリの中継）", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const res = await app.request("/registry?q=%20");
-    expect(await res.json()).toEqual({ servers: [] });
+    expect(await res.json()).toEqual({ servers: [], more: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -84,17 +84,95 @@ describe("GET /api/mcp/registry（公式レジストリの中継）", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ servers: [{ server: { name: "ai.exa/exa" } }] })));
     vi.stubGlobal("fetch", fetchMock);
     const res = await app.request("/registry?q=exa");
-    expect(await res.json()).toEqual({ servers: [{ server: { name: "ai.exa/exa" } }] });
-    const called = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]));
-    expect(called.origin).toBe("https://registry.modelcontextprotocol.io");
-    expect(called.pathname).toBe("/v0/servers");
-    expect(called.searchParams.get("search")).toBe("exa");
-    expect(called.searchParams.get("version")).toBe("latest");
+    expect(((await res.json()) as { servers: unknown[] }).servers[0]).toEqual({ server: { name: "ai.exa/exa" } });
+    const called = fetchMock.mock.calls.map((c) => new URL(String((c as unknown[])[0])));
+    for (const url of called) {
+      expect(url.origin).toBe("https://registry.modelcontextprotocol.io");
+      expect(url.pathname).toBe("/v0/servers");
+      expect(url.searchParams.get("version")).toBe("latest");
+    }
+    // 公開元が exa のもの・名前が exa で始まるもの・どこかに exa を含むもの
+    expect(called.map((u) => u.searchParams.get("search"))).toEqual([".exa/", "/exa", "exa"]);
+  });
+
+  it("空白は - に置き換え、レジストリが受け付けない短い語は聞かない", () => {
+    expect(registrySearchTerms(" Google  Drive ")).toEqual([".google-drive/", "/google-drive", "google-drive"]);
+    expect(registrySearchTerms("hf")).toEqual([".hf/", "/hf"]);
+    expect(registrySearchTerms("x")).toEqual([".x/"]);
+  });
+
+  it("続きのページがあれば more を立てる", async () => {
+    const page = (cursor?: string) => new Response(JSON.stringify({ servers: [], metadata: cursor ? { nextCursor: cursor } : {} }));
+    vi.stubGlobal("fetch", vi.fn(async (u: URL) => page(u.searchParams.get("search") === "github" ? "next" : undefined)));
+    expect(await (await app.request("/registry?q=github")).json()).toEqual({ servers: [], more: true });
+    expect(await (await app.request("/registry?q=notion")).json()).toEqual({ servers: [], more: false });
+  });
+
+  it("一部の問い合わせだけ失敗したら、取れた分を返して more を立てる", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: URL) =>
+        u.searchParams.get("search") === "exa"
+          ? new Response("x", { status: 503 })
+          : new Response(JSON.stringify({ servers: [{ server: { name: "ai.exa/exa" } }] })),
+      ),
+    );
+    const res = await app.request("/registry?q=exa");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { more: boolean }).more).toBe(true);
+  });
+
+  it("exact=1 は名前そのもので 1 回だけ聞く", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ servers: [] })));
+    vi.stubGlobal("fetch", fetchMock);
+    await app.request("/registry?q=io.github.antvis%2Fmcp-server-chart&exact=1");
+    const called = fetchMock.mock.calls.map((c) => new URL(String((c as unknown[])[0])).searchParams.get("search"));
+    expect(called).toEqual(["io.github.antvis/mcp-server-chart"]);
   });
 
   it("レジストリが落ちていれば 502", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("x", { status: 503 })));
     const res = await app.request("/registry?q=exa");
     expect(res.status).toBe(502);
+  });
+});
+
+describe("GET /api/mcp/package-latest（配布元の最新の版）", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  it("PyPI は pypi.org の JSON の info.version を返す。行き先は固定", async () => {
+    const fetchMock = vi.fn(async (_u: URL) => json({ info: { version: "0.2.1" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await app.request("/package-latest?registry=pypi&name=huitu-mcp");
+    expect(await res.json()).toEqual({ version: "0.2.1" });
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://pypi.org/pypi/huitu-mcp/json");
+  });
+
+  it("npm は registry.npmjs.org の /latest。@scope/name の / は %2F", async () => {
+    const fetchMock = vi.fn(async (_u: URL) => json({ version: "1.4.0" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await app.request("/package-latest?registry=npm&name=%40scope%2Fpkg");
+    expect(await res.json()).toEqual({ version: "1.4.0" });
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://registry.npmjs.org/@scope%2Fpkg/latest");
+  });
+
+  it("名前が決まりに合わない・配布元が不明なら 400 で、どこにも聞かない", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const q of ["registry=pypi&name=--index-url", "registry=pypi&name=a%2F..%2Fb", "registry=docker&name=x", "registry=npm&name="]) {
+      expect((await app.request(`/package-latest?${q}`)).status).toBe(400);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("版の形でない値・無いパッケージは version: null。配布元の失敗は 502", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ info: { version: "<script>" } })));
+    expect(await (await app.request("/package-latest?registry=pypi&name=x")).json()).toEqual({ version: null });
+    vi.stubGlobal("fetch", vi.fn(async () => json({}, 404)));
+    expect(await (await app.request("/package-latest?registry=pypi&name=x")).json()).toEqual({ version: null });
+    vi.stubGlobal("fetch", vi.fn(async () => json({}, 503)));
+    expect((await app.request("/package-latest?registry=pypi&name=x")).status).toBe(502);
   });
 });

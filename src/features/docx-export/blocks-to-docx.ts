@@ -29,6 +29,7 @@ import {
   type ParagraphChild,
 } from "docx";
 import { t } from "../../i18n";
+import { numericColumnsOfContent } from "../table-meta/numeric-columns";
 import { latexToOmml } from "./latex-to-omml";
 import type { OmmlNode } from "./mathml-to-omml";
 import type { NormalizedBlock } from "./normalize-blocks";
@@ -68,11 +69,23 @@ export const FONT_MONO = { ascii: "Courier New", hAnsi: "Courier New", eastAsia:
  * ☑ だけ絵文字の形になる（macOS の Word で確認）。Office に入っている書体を名指しする
  */
 const FONT_MARK = { ascii: "MS Gothic", hAnsi: "MS Gothic", eastAsia: "MS Gothic", cs: "MS Gothic" };
+/**
+ * 「°」の書体。本文の Yu Gothic では全角の幅になり、「°C」が「°　C」と離れて見える
+ * （macOS の Word で確認）ので、この 1 文字だけ欧文の書体にする
+ */
+const FONT_DEGREE = { ascii: "Arial", hAnsi: "Arial", eastAsia: "Arial", cs: "Arial" };
 const CODE_FILL = "F2F2F2";
-const HEADER_FILL = "F2F2F2";
+/**
+ * 表の線の色。表は論文で一般的な形にする（上と下は太い線、見出しの下は細い線、ほかの線は無い。
+ * 画面の app.css の --table-rule と対）。線が 3 本だけなので、灰色では弱く、本文と同じ色にする
+ */
+const COLOR_TABLE_RULE = "1F1F1F";
+/** 表の上と下の線の太さ（1/8 pt。1.5pt）と、見出しの下の線の太さ（0.75pt）。画面の 2px・1px と同じ比 */
+const TABLE_RULE_OUTER = 12;
+const TABLE_RULE_HEADER = 6;
 /** 説明・引用など、本文より一段ひかえめに見せる文字の色 */
 const COLOR_MUTED = "666666";
-/** 表・区切り線・引用の線の色（黒い線は本文より強く見えるので、灰色にする） */
+/** 区切り線・引用の線の色（黒い線は本文より強く見えるので、灰色にする） */
 const COLOR_RULE = "BFBFBF";
 /** 箇条書き・番号・チェックの項目どうしの間（本文の段落より詰める） */
 const SPACING_LIST_ITEM = { before: 0, after: 40 };
@@ -235,24 +248,31 @@ function numberedDefinition(reference: string, level: number, start: number): Nu
 
 type RunBase = { bold?: boolean; size?: number; style?: string; color?: string };
 
-function textRuns(raw: string, styles: Record<string, any>, base: RunBase): TextRun[] {
+export function textRuns(raw: string, styles: Record<string, any> = {}, base: RunBase = {}): TextRun[] {
   const cleaned = cleanXmlText(raw).replace(/\r\n?/g, "\n");
   const code = Boolean(styles.code);
   const color = resolveColor(COLOR_TEXT, styles.textColor) ?? base.color;
   const fill = resolveColor(COLOR_BACKGROUND, styles.backgroundColor) ?? (code ? CODE_FILL : undefined);
   const lines = cleaned.split("\n");
-  return lines.map(
-    (line, i) =>
+  // 「°」だけ書体を変えるため、その前後で分ける（コードは等幅の書体のまま）
+  const pieces = lines.flatMap((line, i) =>
+    (code ? [line] : line.split(/(°)/).filter((s, _, all) => s !== "" || all.length === 1)).map((text, j) => ({
+      text,
+      lineBreak: i > 0 && j === 0,
+    })),
+  );
+  return pieces.map(
+    ({ text, lineBreak }) =>
       new TextRun({
-        text: line,
-        ...(i > 0 ? { break: 1 } : {}),
+        text,
+        ...(lineBreak ? { break: 1 } : {}),
         bold: Boolean(styles.bold) || base.bold || undefined,
         italics: Boolean(styles.italic) || undefined,
         underline: styles.underline ? {} : undefined,
         strike: Boolean(styles.strike) || undefined,
         superScript: styles.superscript ? true : undefined,
         subScript: !styles.superscript && styles.subscript ? true : undefined,
-        font: code ? FONT_MONO : undefined,
+        font: code ? FONT_MONO : text === "°" ? FONT_DEGREE : undefined,
         color,
         size: base.size,
         style: base.style,
@@ -689,6 +709,9 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
   const widths = px.map((w) => Math.max(1, Math.floor(w * scale * TWIPS_PER_PX)));
   const tableWidth = widths.reduce((a, b) => a + b, 0);
 
+  // 数値の列は右に寄せる（画面・印刷と同じ判定）
+  const numericCols = new Set(numericColumnsOfContent(content));
+
   const tableRows: TableRow[] = [];
   for (let r = 0; r < rows.length; r++) {
     const cells: TableCell[] = [];
@@ -706,7 +729,7 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
     while (c < colCount) {
       const p = byCol.get(c);
       if (p) {
-        cells.push(await renderCell(p, widths, headerRows, headerCols, state));
+        cells.push(await renderCell(p, widths, headerRows, headerCols, numericCols.has(p.c), state));
         c += p.colspan;
       } else if (coveredFromAbove(c)) {
         c++;
@@ -721,17 +744,26 @@ async function renderTable(block: NormalizedBlock, state: RenderState): Promise<
         c++;
       }
     }
-    tableRows.push(new TableRow({ children: cells }));
+    // ページをまたぐ長い表では、見出し行を次のページの先頭にも繰り返す。
+    // 下の行まで結合した見出しは、結合の途中で切れるので繰り返さない
+    const repeatHeader = r === 0 && rows.length > 1 && placed[0].every((p) => p.rowspan === 1);
+    tableRows.push(new TableRow({ children: cells, ...(repeatHeader ? { tableHeader: true } : {}) }));
   }
 
-  const rule = { style: BorderStyle.SINGLE, size: 4, color: COLOR_RULE };
+  const outer = { style: BorderStyle.SINGLE, size: TABLE_RULE_OUTER, color: COLOR_TABLE_RULE };
+  const none = { style: BorderStyle.NONE, size: 0, color: "auto" };
+  const caption = typeof block.tableCaption === "string" ? block.tableCaption : "";
   return [
+    // 表の名前は表の上に置き、名前だけがページの末尾に残らないようにする
+    ...(caption
+      ? [new Paragraph({ keepNext: true, spacing: { before: 120, after: 60 }, children: textRuns(caption, {}, { size: 19 }) })]
+      : []),
     new Table({
       rows: tableRows,
       width: { size: tableWidth, type: WidthType.DXA },
       columnWidths: widths,
       margins: CELL_MARGINS,
-      borders: { top: rule, bottom: rule, left: rule, right: rule, insideHorizontal: rule, insideVertical: rule },
+      borders: { top: outer, bottom: outer, left: none, right: none, insideHorizontal: none, insideVertical: none },
     }),
     // 表の直後に空段落を置く（Word は文書末尾の表の後ろに段落が無いと開けず、表が続くと 1 つに結合するため）。
     // 1 行ぶん空くと間延びするので、行の高さを決め打ちして小さな間にする
@@ -744,24 +776,34 @@ async function renderCell(
   widths: number[],
   headerRows: number,
   headerCols: number,
+  numeric: boolean,
   state: RenderState,
 ): Promise<TableCell> {
   const cell = p.cell;
   const inlines = Array.isArray(cell) ? cell : cell && typeof cell === "object" ? cell.content : [];
   const cp = cell && !Array.isArray(cell) && typeof cell === "object" ? cell.props ?? {} : {};
-  const isHeader = p.r < headerRows || p.c < headerCols;
+  // 1 行目は、見出し行の指定が無くても見出しとして扱う（画面が 1 行目をいつも見出しとして描くため）
+  const isHeader = p.r < Math.max(headerRows, 1) || p.c < headerCols;
   const width = widths.slice(p.c, p.c + p.colspan).reduce((a, b) => a + b, 0);
   const bg = resolveColor(COLOR_BACKGROUND, cp.backgroundColor);
-  const fill = bg ?? (isHeader ? HEADER_FILL : undefined);
+  // 見出しは塗らない（太字と下の線で示す）。セルに付けた背景色はそのまま出す
+  const fill = bg;
+  // 見出しの下の細い線。1 行目で終わるセルにだけ引く（下の行まで結合したセルは、結合の下端が見出しの下ではない）
+  const headerRule =
+    p.r === 0 && p.rowspan === 1
+      ? { bottom: { style: BorderStyle.SINGLE, size: TABLE_RULE_HEADER, color: COLOR_TABLE_RULE } }
+      : undefined;
   const children = await inlinesToChildren(inlines, state, { bold: isHeader });
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
     columnSpan: p.colspan > 1 ? p.colspan : undefined,
     rowSpan: p.rowspan > 1 ? p.rowspan : undefined,
     shading: fill ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
+    borders: headerRule,
     children: [
       new Paragraph({
-        alignment: alignmentOf(cp),
+        // 左は配置の既定値なので、数値の列では右に寄せる。中央・右・両端は利用者が選んだもの
+        alignment: numeric && (cp.textAlignment ?? "left") === "left" ? AlignmentType.RIGHT : alignmentOf(cp),
         // セルの中は余白で間を取るので、段落の後ろは空けない
         spacing: { before: 0, after: 0 },
         children,

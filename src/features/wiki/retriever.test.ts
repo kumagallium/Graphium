@@ -20,6 +20,8 @@ import {
   setWikiKindMap,
   setWikiTopicMembers,
   clampEmbedQuery,
+  clampLexicalQuery,
+  MAX_LEXICAL_QUERY_CHARS,
   wrapMaterialFrame,
   formatRetrievedContext,
   type RetrievedPassage,
@@ -101,6 +103,21 @@ describe("retrieveWikiContextFallback", () => {
     expect(ctx).toContain("<wiki-index>");
     expect(ctx).toContain("- ZnO thermal transport");
     expect(ctx).not.toContain("<knowledge>");
+  });
+
+  it("一覧が大きいとき（絞る関数つき）は、当たるものが無くても絞った一覧を渡し、受け取った順位をそのまま渡す", async () => {
+    const asked: string[][] = [];
+    setWikiIndexForRetriever("- 巨大な一覧", (ranked) => {
+      asked.push([...ranked]);
+      return { overview: "## 見取り図", nearby: "## 新しい題" };
+    });
+    const ctx = (await retrieveWikiContextFallback("anything at all", undefined, {}, ["p2", "p1"]))!;
+    expect(ctx).not.toContain("巨大な一覧");
+    expect(ctx).toContain("<wiki-index>\n## 見取り図\n</wiki-index>\n\n<wiki-index>\n## 新しい題\n</wiki-index>");
+    expect(asked).toEqual([["p2", "p1"]]);
+    // 範囲を絞ったときは、絞る関数があっても一覧を渡さない
+    expect(await retrieveWikiContextFallback("anything at all", undefined, { onlyIds: new Set(["x"]) }, ["p2"])).toBeNull();
+    expect(asked).toHaveLength(1);
   });
 
   it("returns null when there are neither records nor a wiki index", async () => {
@@ -268,6 +285,20 @@ describe("種別分けの表示は RRF 融合順の採否を変えない（予�
     // 予算超過で下位の topic は丸ごと弾かれる（kind 優先で先に処理されて残ってしまってはいけない）
     expect(ctx).not.toContain("--- Topics ---");
     expect(ctx).not.toContain("Topic low title");
+  });
+});
+
+describe("clampLexicalQuery", () => {
+  it("ふつうの質問はそのまま", () => {
+    expect(clampLexicalQuery("  塩の割合は？ ")).toBe("塩の割合は？");
+  });
+
+  it("原稿を貼った質問は、前と後ろに書かれた質問の両方を残して短くする", () => {
+    const body = "本文".repeat(20_000);
+    const q = clampLexicalQuery(`題の候補を出して\n${body}\n短めの題がよい`);
+    expect(q.length).toBeLessThanOrEqual(MAX_LEXICAL_QUERY_CHARS);
+    expect(q).toContain("題の候補を出して");
+    expect(q).toContain("短めの題がよい");
   });
 });
 

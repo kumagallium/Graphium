@@ -137,6 +137,7 @@ import {
   type SourceCheckSourceInput,
 } from "../services/source-check.js";
 import { buildKnowledgeSchemaPromptSection } from "../../features/skill/skill-service.js";
+import { appendSkillSection } from "../services/skill-section.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.js";
 
@@ -766,6 +767,8 @@ app.post("/revise-topic", async (c) => {
     knowledgeSchema?: string;
     /** 前の試行で消えた、今回読んでいない資料の文（残させる。クライアントの書き直しの 2 回目） */
     keepSentences?: string[];
+    /** 利用者のスキル（ナレッジの生成に足す） */
+    skills?: unknown;
   }>();
 
   if (!body.title || !body.source || typeof body.source.text !== "string" || isBlankText(body.source.text)) {
@@ -784,6 +787,7 @@ app.post("/revise-topic", async (c) => {
 
   let systemPrompt = buildSourceTopicReviserSystemPrompt(body.language || "en", body.isAnswer);
   systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
+  systemPrompt = appendSkillSection(systemPrompt, body.skills, "knowledge");
   const keepSentences = Array.isArray(body.keepSentences)
     ? body.keepSentences.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
     : undefined;
@@ -943,6 +947,8 @@ app.post("/summarize-source", async (c) => {
     language?: string;
     model?: string;
     knowledgeSchema?: string;
+    /** 利用者のスキル（ナレッジの生成に足す） */
+    skills?: unknown;
   }>();
 
   if (!body.source?.id || !body.source.title || typeof body.source.text !== "string" || isBlankText(body.source.text)) {
@@ -955,7 +961,7 @@ app.post("/summarize-source", async (c) => {
     return c.json(noModelRegisteredBody(), 400);
   }
 
-  const systemPrompt = buildSourceSummarySystemPrompt(body.language || "en", body.knowledgeSchema);
+  const systemPrompt = appendSkillSection(buildSourceSummarySystemPrompt(body.language || "en", body.knowledgeSchema), body.skills, "knowledge");
   const userMessage = buildSourceSummaryUserMessage(body.source);
 
   try {
@@ -1107,6 +1113,8 @@ app.post("/merge-topics", async (c) => {
     bodies: string[];
     model?: string;
     knowledgeSchema?: string;
+    /** 利用者のスキル（ナレッジの生成に足す） */
+    skills?: unknown;
   }>();
 
   if (!body.title || !Array.isArray(body.bodies) || body.bodies.length < 2) {
@@ -1125,6 +1133,7 @@ app.post("/merge-topics", async (c) => {
 
   let systemPrompt = buildTopicMergerSystemPrompt(body.language || "en");
   systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
+  systemPrompt = appendSkillSection(systemPrompt, body.skills, "knowledge");
   const userMessage = buildTopicMergerUserMessage(body.title, body.bodies);
 
   try {
@@ -1167,6 +1176,8 @@ app.post("/rewrite-answer", async (c) => {
     conversation?: AnswerRewriteMessage[];
     sources?: AnswerRewriteSourceRef[];
     model?: string;
+    /** 利用者のスキル（ナレッジの生成に足す） */
+    skills?: unknown;
   }>();
 
   if (!body.question || typeof body.answer !== "string" || isBlankText(body.answer)) {
@@ -1179,7 +1190,7 @@ app.post("/rewrite-answer", async (c) => {
     return c.json(noModelRegisteredBody(), 400);
   }
 
-  const systemPrompt = buildAnswerRewriterSystemPrompt(body.language || "en");
+  const systemPrompt = appendSkillSection(buildAnswerRewriterSystemPrompt(body.language || "en"), body.skills, "knowledge");
   const userMessage = buildAnswerRewriterUserMessage(
     body.question,
     body.answer,
@@ -1545,7 +1556,7 @@ app.post("/fetch-url", async (c) => {
   } catch (err) {
     const e = err as FetchPageError;
     if (typeof e?.status === "number" && typeof e?.message === "string") {
-      return c.json({ error: e.message }, e.status as 400 | 403 | 500);
+      return c.json({ error: e.message, ...(e.code ? { code: e.code } : {}) }, e.status as 400 | 403 | 500);
     }
     return c.json(errorBody(err), 500);
   }

@@ -68,6 +68,8 @@ import {
   SyntaxHighlightingExtension,
 } from "@blocknote/core/extensions";
 import { sideMenuPlacementMiddleware } from "./side-menu-placement";
+import { fixedFloatingPlatform } from "./fixed-floating-platform";
+import { touchViewportFollowExtension } from "./touch-viewport-follow";
 import { createGraphiumHighlighter } from "./shiki-bundle";
 import { suggestionMenuImeKeyAction } from "../lib/ime-enter";
 import { Component, FC, type CSSProperties, MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -92,6 +94,7 @@ import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
+import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
 import { t, useLocaleSubscription } from "../i18n";
 import { getBlockNoteDictionary } from "./blocknote-dictionary";
@@ -802,10 +805,10 @@ const gatedMediaSpecs = Object.fromEntries(
 );
 
 // 本文の枠の外へ出す候補の一覧・ファイルパネルの共通設定。書式ツールバー（10001）と同じ層に置き、
-// 浮かせたピーク（100）の上に出す。import が要る middleware は使わず、位置の補正は既定のまま
+// 浮かせたピーク（100）の上に出す。位置の補正は既定のままで、見える範囲の測り方だけ platform で直す（fixed-floating-platform.ts）
 const FIXED_MENU_Z_INDEX = 10001;
 const FIXED_MENU_FLOATING_UI = {
-  useFloatingOptions: { strategy: "fixed" as const },
+  useFloatingOptions: { strategy: "fixed" as const, platform: fixedFloatingPlatform },
   elementProps: { style: { zIndex: FIXED_MENU_Z_INDEX } },
 };
 
@@ -1086,6 +1089,7 @@ function SandboxEditorInner({
     // imeConfirmEnterGuardExtension: WKWebView の IME 確定 Enter を本文でも無害化。
     // imeCompositionHealExtension: WKWebView の変換確定でネスト箇条書きが複製/空行に
     //   壊れるのを、確定の正しい結果に自己修復する。
+    // touchViewportFollowExtension: 触る端末で、キーボードの裏の行を見せ、消えた ＋⠿ を戻す。
     // deleteEmptyFirstLineOnBackspaceExtension: 本文の一行目の空行を Backspace で消す
     //   （前の行が無いので標準では何もしない）。
     // keepTextDeleteBesideColumnListExtension: 段組みの隣の段落で、文字の
@@ -1102,6 +1106,7 @@ function SandboxEditorInner({
       graphiumSyntaxHighlighter,
       imeConfirmEnterGuardExtension,
       imeCompositionHealExtension,
+      touchViewportFollowExtension(),
       preserveChildIndentOnBackspaceExtension,
       deleteEmptyFirstLineOnBackspaceExtension,
       keepTextDeleteBesideColumnListExtension,
@@ -1109,6 +1114,8 @@ function SandboxEditorInner({
       documentSearchExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
+      // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）
+      voiceAskMarkExtension(),
       // 見出しの折りたたみ。ラベルは getter で遅らせる（拡張はエディタ生成時に
       // 1 度しか作られないので、即時評価すると言語切り替えに追従しない）。
       collapsibleHeadingExtension({
@@ -1468,7 +1475,7 @@ function SandboxEditorInner({
           上付き・下付きを足したツールバーを出す（メインエディタと同じボタンが並ぶように）。 */}
       <FormattingToolbarController
         formattingToolbar={formattingToolbar ?? DefaultFormattingToolbar}
-        floatingUIOptions={{ useFloatingOptions: { strategy: "fixed" } }}
+        floatingUIOptions={{ useFloatingOptions: { strategy: "fixed", platform: fixedFloatingPlatform } }}
       />
       {/* 候補の一覧・ファイルパネルは本文の枠（overflow）の外へ出られるよう fixed で置き、
           z-index はピーク（100）より上にする。位置の補正は BlockNote 既定のまま */}
@@ -1498,7 +1505,7 @@ function SandboxEditorInner({
       />
       <FilePanelController
         floatingUIOptions={{
-          useFloatingOptions: { strategy: "fixed" },
+          useFloatingOptions: { strategy: "fixed", platform: fixedFloatingPlatform },
           elementProps: { style: { zIndex: FIXED_MENU_Z_INDEX } },
         }}
       />

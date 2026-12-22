@@ -10,8 +10,11 @@
 //   target / (197.34 + 79.87) * 197.34      → 3.5595 g
 //
 // 設計上の決め事:
-// - 変数スコープはブロック内で閉じる（ブロック間共有はしない）。
-//   例外は「名前を付けた表の列」で、`table["秤量表"]["質量"]` や
+// - ふだんは結果だけを表で見せ（calc-table-view.tsx）、「編集」で式と行ごとの値を開く。
+//   共有フォルダの他人のノートは、開いただけでは評価しない（式と保存された値を見せる）
+// - 変数は、props.scope が "note" のブロックどうしで、上から下へだけ受け渡す（chain.ts）。
+//   scope の無いブロック（それより前に作ったもの）は、今までどおりブロック内で閉じる。
+//   ほかに読めるのは「名前を付けた表の列」で、`table["秤量表"]["質量"]` や
 //   `col("秤量表", "質量")` として読める（table-scope.ts）。
 //   表の側には式も結果も書き込まない — 参照は評価時に片方向で解決するだけ
 // - props には式（source）と評価スナップショット（results）の両方を保存する。
@@ -20,13 +23,20 @@
 // - mathjs は評価が初めて走る瞬間に動的 import する（mathjs-loader）
 // - 配色は design.md のトークン（--color-*）のみを使う
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactBlockSpec } from "@blocknote/react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRightToLine, Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
+import { buildCalcView, sliceView, type CalcView } from "./table-view";
+import { CalcTableView } from "./calc-table-view";
+import { CalcLineageRow } from "./calc-lineage-row";
+import { calcLineageOf } from "./provenance";
+import { calcChartTable } from "./chart-table";
+import type { CalcChartTable } from "../../features/table-meta/types";
+import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, sourcesAbove } from "./chain";
+import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import {
-  evaluateSource,
-  isCommentLine,
   parseCalcResults,
   type CalcLineResult,
   type CalcReferenceCheck,
@@ -53,7 +63,7 @@ import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
 import { getLocale, t, useLocaleSubscription } from "../../i18n";
 import { setCalcTranslator } from "./engine";
-import { displayResult } from "./result-display";
+import { CalcSourceEditor, type CalcLineExtra, type CalcSourceEditorHandle } from "./source-editor";
 
 // エンジンの結果の文言（エラー・外挿の警告）を、利用者の言語で出す
 setCalcTranslator(t);
@@ -77,6 +87,9 @@ export const CalcBlock = createReactBlockSpec(
       targets: { default: "" },
       // 計算ブロックの名前。表側のバッジ「列 ← 名前」や参照の目印に使う
       name: { default: "" },
+      // 変数を受け渡す範囲。"note" ならノートの中の計算ブロックどうしで上から下へ渡す。
+      // 空はブロック内で閉じる（この項目より前に作ったブロック）
+      scope: { default: "" },
     },
     content: "none" as const,
   },
@@ -90,17 +103,19 @@ export const CalcBlock = createReactBlockSpec(
       const calcName = String((props.block.props as { name?: string }).name ?? "");
       const editable = (props.editor as any).isEditable !== false;
       const targets = useMemo(() => parseCalcTargets(savedTargets), [savedTargets]);
+      const linked = (props.block.props as { scope?: string }).scope === CALC_SCOPE_NOTE;
+      // 共有フォルダの他人のノートの式は、開いただけでは動かさない（図ブロックと同じ扱い）
+      const mayEvaluate = useContext(DiagramAutoLoadContext);
+      // ふだんは結果だけ。まだ何も書いていないブロックは、式の欄から始める
+      const [opened, setOpened] = useState(() => editable && source.trim() === "");
+      /** 表の見せ方の材料。null は評価待ち、"unavailable" は式と保存された値だけを見せる */
+      const [view, setView] = useState<{ own: CalcView; whole: CalcView } | null | "unavailable">(
+        () => (editable || mayEvaluate ? null : "unavailable"),
+      );
 
       const [draft, setDraft] = useState(source);
       const [results, setResults] = useState<CalcLineResult[]>(() => parseCalcResults(savedResults));
       const [copiedLine, setCopiedLine] = useState<number | null>(null);
-      // 式と結果を目で結ぶ: 触れている行を左右まとめて薄く塗る
-      const [hoveredLine, setHoveredLine] = useState<number | null>(null);
-      // キーボードで表へ送るボタンに来た行（ボタンを見せる）
-      const [focusedLine, setFocusedLine] = useState<number | null>(null);
-      // 式の欄で右に続きがあるときだけ、右端をぼかす（結果の欄は行ごとに「…」で切る）
-      const resultsScrollRef = useRef<HTMLDivElement>(null);
-      const [sourceFade, setSourceFade] = useState(false);
       // 表参照の入力補完（table[ / col( の途中で表名・列名の候補を出す）
       const [suggest, setSuggest] = useState<CalcSuggestion | null>(null);
       const [suggestIndex, setSuggestIndex] = useState(0);
@@ -110,8 +125,10 @@ export const CalcBlock = createReactBlockSpec(
       const helpBoxRef = useRef<HTMLDivElement>(null);
       // 書き戻し先ピッカー（⇥ で開く。表 → 列の 2 段選択）
       const [picker, setPicker] = useState<{ varName: string; tableName: string | null } | null>(null);
-      const textareaRef = useRef<HTMLTextAreaElement>(null);
-      const sourceReadonlyRef = useRef<HTMLDivElement>(null);
+      // ピッカーの起点（押した ⇥ ボタン）。答えは行ごとに出入りするので、押したときの要素を持つ
+      const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
+      // 式の欄（CodeMirror）。カーソル位置の読み取りと、候補を選んだあとの差し替えに使う
+      const editorHandle = useRef<CalcSourceEditorHandle | null>(null);
       // 評価の順序が入れ替わっても古い結果で上書きしないための世代カウンタ
       const evalGen = useRef(0);
 
@@ -125,6 +142,7 @@ export const CalcBlock = createReactBlockSpec(
       }, [source]);
 
       // 名前も同じパターン（IME 入力中に updateBlock しないよう blur/Enter で確定）
+      const ime = useImeEnterGuard();
       const [nameDraft, setNameDraft] = useState(calcName);
       const lastCommittedName = useRef(calcName);
       useEffect(() => {
@@ -186,6 +204,33 @@ export const CalcBlock = createReactBlockSpec(
       // 届いた・変わったときにも評価し直す（表の中身が同じでも）
       const tableIdsSignature = JSON.stringify(tableStore?.tableBlockIds ?? null);
 
+      // この計算の流れ（読んだもの / 渡した先）。来歴の書き出しと同じ判定。
+      // 文書全体を読むので、編集のたびではなく、自分の式・書き戻し先・ほかの計算・表の名前が
+      // 変わったときだけ作り直す（チャートの系列を変えただけでは、次に作り直すまで古いまま）
+      const lineageSource = String(props.block.props.source ?? "");
+      const lineageTargets = String(props.block.props.targets ?? "");
+      const lineage = useMemo(() => {
+        const doc = (props.editor as any)?.document;
+        if (!Array.isArray(doc) || lineageSource.trim() === "") return null;
+        const names = computeTableDisplayNames(doc, tableStore?.getCaption ?? (() => ""));
+        return calcLineageOf(doc, props.block.id, names);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [lineageSource, lineageTargets, tableStore?.calcSources, tableStore?.metas, tableStore?.tableBlockIds, props.block.id]);
+
+      // 上の計算ブロックから借りる行。自分の式の前に置いて、まとめて評価する
+      const borrowed = useMemo(() => {
+        if (!linked) return [];
+        const id = props.block.id;
+        const doc = (props.editor as any)?.document;
+        const above =
+          (tableStore?.calcSources && sourcesAbove(tableStore.calcSources, id)) ??
+          sourcesAbove(collectCalcSources(Array.isArray(doc) ? doc : []), id);
+        return above ? borrowedLines(above, draft) : [];
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [linked, draft, tableStore?.calcSources]);
+      const borrowedSignature = JSON.stringify(borrowed);
+      const fullSource = [...borrowed.map((b) => b.line), draft].join("\n");
+
       const refreshSuggest = (value: string, caret: number) => {
         setSuggest(computeCalcSuggestion(value, caret, tableIndex, rowNames));
         setSuggestIndex(0);
@@ -201,38 +246,26 @@ export const CalcBlock = createReactBlockSpec(
             tableStore.setCaption(blockId, item);
           }
         }
-        const caret = textareaRef.current?.selectionStart ?? draft.length;
+        const caret = editorHandle.current?.caret() ?? draft.length;
         const r = applyCalcSuggestion(draft, caret, suggest, item);
         setDraft(r.text);
         commit(r.text);
-        // React の再描画で caret が末尾に飛ぶので置き直す
-        requestAnimationFrame(() => {
-          const el = textareaRef.current;
-          if (el) {
-            el.focus();
-            el.setSelectionRange(r.caret, r.caret);
-          }
-        });
+        editorHandle.current?.replace(r.text, r.caret);
+        editorHandle.current?.focus();
         // 表名の確定は列名の候補へそのまま繋がる
         refreshSuggest(r.text, r.caret);
       };
 
       // 一覧から選んだ関数を caret 位置へ入れる（col なら、そのまま表名の候補が開く）
       const insertFunctionFromHelp = (name: string) => {
-        const el = textareaRef.current;
-        const caret = el?.selectionStart ?? draft.length;
+        const caret = editorHandle.current?.caret() ?? draft.length;
         const r = insertCalcFunction(draft, caret, name);
         setDraft(r.text);
         commit(r.text);
         setHelpOpen(false);
-        requestAnimationFrame(() => {
-          const ta = textareaRef.current;
-          if (ta) {
-            ta.focus();
-            ta.setSelectionRange(r.caret, r.caret);
-          }
-          refreshSuggest(r.text, r.caret);
-        });
+        editorHandle.current?.replace(r.text, r.caret);
+        editorHandle.current?.focus();
+        refreshSuggest(r.text, r.caret);
       };
       useEffect(() => {
         if (!helpOpen) return;
@@ -253,27 +286,51 @@ export const CalcBlock = createReactBlockSpec(
       }, [helpOpen]);
 
       // この式が読んでいる (表名, 列名)。読んでいる列へ書くと発振するので候補から外す
-      const readColumns = useMemo(() => extractReadColumns(draft), [draft]);
+      // （上のブロックが読んでいる列も同じ。借りた値を通して回ってしまう）
+      const readColumns = useMemo(() => extractReadColumns(fullSource), [fullSource]);
       // cell() で読んでいる 1 セル。ふつうの表へはその行を飛ばして書く
-      const readCellsInDraft = useMemo(() => extractReadCells(draft), [draft]);
+      const readCellsInDraft = useMemo(() => extractReadCells(fullSource), [fullSource]);
       const setTarget = (varName: string, target: { tableBlockId: string; column: string } | null) => {
         const next: CalcTargets = { ...targets };
         if (target) next[varName] = target;
         else delete next[varName];
         commit(draft, undefined, next);
         setPicker(null);
+        setPickerAnchor(null);
       };
       // データ表へは既存の列に書けない（素材が正）ので、新しい列の名前を入れて足す。
       // 既定は変数名（`d = …` なら列「d」）
       const [newColumnName, setNewColumnName] = useState("");
-      // ピッカーは body 直下へ出し、結果列の下（収まらなければ上）に画面へ収めて置く
+      // ピッカーは body 直下へ出し、押した ⇥ の下（収まらなければ上）に画面へ収めて置く
       // （本文の枠の overflow で切れないように。位置は AnchoredPortal が実寸で決める）
-      const pickerAnchorRef = useRef<HTMLDivElement>(null);
       const sourceWrapRef = useRef<HTMLDivElement>(null);
       useEffect(() => {
         if (picker) setNewColumnName(picker.varName);
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [picker?.varName]);
+      // ピッカーは、外を押すか Esc で閉じる（起点の ⇥ は行から離れると消えるので、押し直して閉じられない）
+      const pickerBoxRef = useRef<HTMLDivElement>(null);
+      useEffect(() => {
+        if (!picker) return;
+        const close = () => {
+          setPicker(null);
+          setPickerAnchor(null);
+        };
+        const onDown = (e: MouseEvent) => {
+          const target = e.target as Node;
+          if (pickerBoxRef.current?.contains(target) || pickerAnchor?.contains(target)) return;
+          close();
+        };
+        const onKey = (e: KeyboardEvent) => {
+          if (e.key === "Escape") close();
+        };
+        document.addEventListener("mousedown", onDown, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+          document.removeEventListener("mousedown", onDown, true);
+          document.removeEventListener("keydown", onKey, true);
+        };
+      }, [picker, pickerAnchor]);
       const pickedBlockId = picker?.tableName ? tableStore?.tableBlockIds?.[picker.tableName] : undefined;
       const pickedIsDataTable =
         !!pickedBlockId && !!tableStore?.dataTableBlockIds?.includes(pickedBlockId);
@@ -295,35 +352,62 @@ export const CalcBlock = createReactBlockSpec(
         return undefined;
       };
 
-      const hasMoreRight = (el: HTMLElement | null) => !!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      const measureFades = () => {
-        setSourceFade(hasMoreRight(textareaRef.current ?? sourceReadonlyRef.current));
+      /** 結果の表を、チャートの元データとして公開する。own が無ければ「計算していない」と伝える */
+      const publishChart = (own: CalcView | null) => {
+        let table: CalcChartTable | null | undefined;
+        tableStore?.setCalcChart(props.block.id, {
+          signature: JSON.stringify([own !== null, calcName, borrowed.length, linked]) + fullSource + tableSignature,
+          name: calcName,
+          hasColumns: (own?.groups.length ?? 0) > 0,
+          read: () => (table === undefined ? (table = own && calcChartTable(own, tableIndex, rowNames)) : table),
+        });
       };
-      useLayoutEffect(measureFades);
-      useEffect(() => {
-        const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measureFades());
-        if (resultsScrollRef.current) ro?.observe(resultsScrollRef.current);
-        if (textareaRef.current) ro?.observe(textareaRef.current);
-        return () => ro?.disconnect();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, []);
-      /** 式の欄の上の位置から行番号を出す（textarea は行ごとの要素を持たないため） */
-      const lineAtPointer = (el: HTMLElement, clientY: number) => {
-        const cs = getComputedStyle(el);
-        const lh = parseFloat(cs.lineHeight) || 22;
-        const y = clientY - el.getBoundingClientRect().top - (parseFloat(cs.paddingTop) || 0) + el.scrollTop;
-        const i = Math.floor(y / lh);
-        return i >= 0 && i < lines.length ? i : null;
+      const showView = (whole: CalcView | null) => {
+        if (!whole || whole.failed) {
+          publishChart(null);
+          return setView("unavailable");
+        }
+        const from = borrowed.length;
+        const own = from === 0 ? whole : sliceView(whole, from, whole.lines.length);
+        publishChart(own);
+        // 上から借りた値は、見出しではなく下の「この計算の流れ」に出す（来歴と同じ判定）
+        setView({ whole, own });
       };
+      /** 相手のブロック（借りた変数を作った計算・読んだ表・渡したチャートなど）へ移って、枠を少しのあいだ光らせる */
+      const jumpTo = (blockId: string) => {
+        const root = shellRef.current?.closest(".bn-editor") ?? document;
+        const container = root.querySelector<HTMLElement>(`[data-id="${CSS.escape(blockId)}"]`);
+        const el =
+          container?.querySelector<HTMLElement>('[data-test="calc-block"]') ??
+          container?.querySelector<HTMLElement>(".bn-block-content") ??
+          container;
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.animate?.([{ boxShadow: "0 0 0 2px var(--color-primary)" }, { boxShadow: "0 0 0 2px transparent" }], { duration: 1400 });
+      };
+      const shellRef = useRef<HTMLDivElement>(null);
 
       // 入力から少し置いて評価。結果はスナップショットとして props にも保存する
       useEffect(() => {
-        if (!editable) return;
+        if (!editable && !mayEvaluate) {
+          publishChart(null);
+          return;
+        }
         const gen = ++evalGen.current;
-        const timer = setTimeout(async () => {
+        const evaluateNow = async () => {
+          if (!editable) {
+            // 読むだけの画面では、計算し直した値が保存された値と同じときだけ表で見せる。
+            // 違えば（表が届いていない・計算の作りが変わった）、記録した値のほうを見せる
+            const whole = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, { unitsFirst: linked });
+            if (gen !== evalGen.current) return;
+            const own = whole.lines.slice(borrowed.length);
+            const saved = parseCalcResults(savedResults);
+            const same = own.length === saved.length && own.every((l, i) => l.kind === saved[i].kind && (l.kind !== "value" || l.text === saved[i].text));
+            showView(same ? whole : null);
+            return;
+          }
           // 書き戻し先ごとに、飛ばす基準行を先に決める。cell() で書き戻し先と同じ列を
           // 読んでいる行は書かずに残し（上書きすると循環する）、計算値が表の値と合うかを確かめる
-          const readCells = extractReadCells(draft);
+          const readCells = extractReadCells(fullSource);
           const plans = Object.entries(targets).map(([name, target]) => {
             const tableName = tableNameOfId(target.tableBlockId);
             // 表の名前がまだ引けない（ノートを開いた直後で、名前 → blockId の対応が
@@ -338,19 +422,20 @@ export const CalcBlock = createReactBlockSpec(
           );
           // mathjs の識別子は ASCII 限定なので、表は文字列キーで引く形にする
           //   表["秤量表"]["質量"] / col("秤量表", "質量")
-          const outcome = await evaluateSource(
-            draft,
-            tableIndex ?? undefined,
-            Object.keys(targets),
-            rowNames ?? undefined,
-            references,
-          );
+          const sourceLines = draft.split("\n");
+          // 書き戻すのは、このブロックで代入した変数だけ（上から借りた同じ名前の値を書かない）
+          const assigned = new Set(sourceLines.map(assignedVariableOf));
+          const outcome = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, {
+            unitsFirst: linked,
+            exportNames: Object.keys(targets).filter((n) => assigned.has(n)),
+            references: references.filter((r) => assigned.has(r.name)),
+          });
           const { exports } = outcome;
           if (gen !== evalGen.current) return;
+          showView(outcome);
           // 基準行の計算値が表の値と違えば、その変数を代入している行に注意を出す。
           // 基準行は書かないので、ずれは表には出ない — 式が基準を再現できていない兆し
-          const evaluated = outcome.lines.slice();
-          const sourceLines = draft.split("\n");
+          const evaluated = outcome.lines.slice(borrowed.length);
           for (const m of outcome.referenceMismatches) {
             let at = -1;
             sourceLines.forEach((line, i) => {
@@ -384,16 +469,22 @@ export const CalcBlock = createReactBlockSpec(
           if (draft === lastCommitted.current) {
             commit(draft, evaluated);
           }
+        };
+        const timer = setTimeout(() => {
+          evaluateNow().catch(() => {
+            if (gen === evalGen.current) showView(null);
+          });
         }, 200);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [draft, editable, tableSignature, tableIdsSignature, savedTargets]);
+      }, [draft, editable, mayEvaluate, linked, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName]);
 
       // ブロックが消えたら宣言も消す（残ると表が同期され続ける）
       useEffect(() => {
         const blockId = props.block.id;
         return () => {
           tableStore?.setCalcWriteback(blockId, null);
+          tableStore?.setCalcChart(blockId, null);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
@@ -407,8 +498,74 @@ export const CalcBlock = createReactBlockSpec(
       const lines = draft.split("\n");
       const empty = draft.trim() === "";
 
+      // 行ごとの、答えの横に添えるもの（表へ送るボタン）
+      const lineExtras = useMemo<CalcLineExtra[]>(
+        () =>
+          lines.map((line, i) => {
+            const varName = assignedVariableOf(line);
+            const target = varName ? targets[varName] : undefined;
+            return {
+              canWriteback: results[i]?.kind === "value",
+              varName,
+              targetLabel: target ? `${tableNameOfId(target.tableBlockId) ?? "?"}.${target.column}` : undefined,
+            };
+          }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [draft, results, targets, tableStore?.tableBlockIds],
+      );
+      // ピッカーを開いている変数の行
+      const pickerLine = picker ? lines.findIndex((line) => assignedVariableOf(line) === picker.varName) : -1;
+
+      /** 候補が開いているときのキー。候補を操作したら true（式の欄には渡さない） */
+      const onSuggestKey = (key: string): boolean => {
+        if (!suggest || suggest.items.length === 0) return false;
+        // 見えている候補の中だけで回す（items が最大数より多いと印が画面の外へ消える）
+        const shown = Math.min(suggest.items.length, SUGGEST_MAX);
+        if (key === "ArrowDown") {
+          setSuggestIndex((i) => (i + 1) % shown);
+          return true;
+        }
+        if (key === "ArrowUp") {
+          setSuggestIndex((i) => (i - 1 + shown) % shown);
+          return true;
+        }
+        if (key === "Enter" && suggest.kind === "function") {
+          // 関数名の候補は変数名の打ちかけにも出るので、Enter は改行のまま通す
+          setSuggest(null);
+          return false;
+        }
+        if (key === "Enter" || key === "Tab") {
+          applySuggestionAt(suggest.items[suggestIndex] ?? suggest.items[0]);
+          return true;
+        }
+        if (key === "Escape") {
+          setSuggest(null);
+          return true;
+        }
+        return false;
+      };
+
+      /** ⇥ を押した: 送り先ピッカーを開く。変数の無い式は、名前を付けてから開く */
+      const onWriteback = (i: number, button: HTMLElement) => {
+        const varName = assignedVariableOf(lines[i] ?? "");
+        setPickerAnchor(button);
+        if (varName) {
+          setPicker((cur) => (cur?.varName === varName ? null : { varName, tableName: null }));
+          return;
+        }
+        // 書き戻し先は変数名で紐付けるので、押した瞬間に名付けて（v1 = 式）からピッカーを開く。
+        // 名前は後から書き換えられる
+        const name = autoVariableName(draft);
+        const next = lines.map((l, j) => (j === i ? `${name} = ${l.trim()}` : l)).join("\n");
+        setDraft(next);
+        commit(next);
+        setPicker({ varName: name, tableName: null });
+      };
+      // 表で見せられないとき（共有の閲覧など）は、式をいつも見せる
+      const showFormulas = opened || view === "unavailable";
+
       return (
-        <div data-test="calc-block" contentEditable={false} style={styles.shell}>
+        <div ref={shellRef} data-test="calc-block" contentEditable={false} style={styles.shell}>
           <div style={styles.header}>
             <span style={styles.headerTitle}>
               <Calculator size={14} strokeWidth={2} />
@@ -419,9 +576,10 @@ export const CalcBlock = createReactBlockSpec(
                   data-tooltip={t("calc.nameHint")}
                   onChange={(e) => setNameDraft(e.target.value)}
                   onBlur={() => commitName(nameDraft)}
+                  {...ime.compositionHandlers}
                   onKeyDown={(e) => {
                     e.stopPropagation();
-                    if (e.key === "Enter" && !(e.nativeEvent as { isComposing?: boolean }).isComposing) {
+                    if (e.key === "Enter" && !ime.isImeKey(e)) {
                       (e.target as HTMLInputElement).blur();
                     }
                   }}
@@ -431,7 +589,7 @@ export const CalcBlock = createReactBlockSpec(
                 calcName || t("calc.label")
               )}
             </span>
-            {editable && (
+            {editable && showFormulas && (
               <button
                 ref={helpBtnRef}
                 type="button"
@@ -454,6 +612,15 @@ export const CalcBlock = createReactBlockSpec(
                 data-test="calc-help"
               >
                 <div style={styles.helpScroll}>
+                  <div style={styles.helpGroup}>
+                    <div style={styles.helpGroupLabel}>{t("calc.view.guide")}</div>
+                    {(["value", "column", "fit"] as const).map((kind) => (
+                      <div key={kind} style={{ ...styles.helpRow, ...styles.helpRowStatic }}>
+                        <span style={{ fontSize: 12 }}>{t(`calc.view.guide.${kind}`)}</span>
+                        <span style={styles.helpDesc}>{t(`calc.view.guide.${kind}.desc`)}</span>
+                      </div>
+                    ))}
+                  </div>
                   {CALC_FUNCTION_GROUPS.map((group) => (
                     <div key={group} style={styles.helpGroup}>
                       <div style={styles.helpGroupLabel}>{t(`calc.fnGroup.${group}`)}</div>
@@ -491,64 +658,45 @@ export const CalcBlock = createReactBlockSpec(
                 </div>
               </AnchoredPortal>
             )}
+            {view !== "unavailable" && (
+              <button
+                type="button"
+                data-calc-ui
+                data-test="calc-edit-btn"
+                aria-expanded={opened}
+                onClick={() => setOpened(!opened)}
+                style={styles.editBtn}
+              >
+                {t(opened ? "calc.view.close" : editable ? "calc.view.edit" : "calc.view.showFormula")}
+              </button>
+            )}
           </div>
-          <div style={styles.body}>
-            {/* 左: ソース入力（行を折り返すと右の結果列とズレるため折り返さない） */}
-            {editable ? (
-              <div ref={sourceWrapRef} style={styles.sourceWrap}>
-                <textarea
-                  ref={textareaRef}
-                  // PDF 書き出しがソース列を識別して差し替えるための目印
-                  data-calc-source
-                  value={draft}
-                  wrap="off"
-                  spellCheck={false}
-                  placeholder={t("calc.placeholder")}
-                  rows={Math.max(lines.length, 1)}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    // 入力のたびに永続化する（保存漏れを作らない）。結果は評価後に追記
-                    commit(e.target.value);
-                    refreshSuggest(e.target.value, e.target.selectionStart ?? e.target.value.length);
-                  }}
-                  // BlockNote 側にキーを渡すとブロック削除・改行挿入と競合するため止める。
-                  // 補完が開いている間は ↑↓ / Enter / Tab / Esc を候補操作に使う
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (!suggest || suggest.items.length === 0) return;
-                    if ((e.nativeEvent as { isComposing?: boolean }).isComposing) return;
-                    // 見えている候補の中だけで回す（items が最大数より多いと印が画面の外へ消える）
-                    const shown = Math.min(suggest.items.length, SUGGEST_MAX);
-                    if (e.key === "ArrowDown") {
-                      e.preventDefault();
-                      setSuggestIndex((i) => (i + 1) % shown);
-                    } else if (e.key === "ArrowUp") {
-                      e.preventDefault();
-                      setSuggestIndex((i) => (i - 1 + shown) % shown);
-                    } else if (e.key === "Enter" && suggest.kind === "function") {
-                      // 関数名の候補は変数名の打ちかけにも出るので、Enter は改行のまま通す
-                      setSuggest(null);
-                    } else if (e.key === "Enter" || e.key === "Tab") {
-                      e.preventDefault();
-                      applySuggestionAt(suggest.items[suggestIndex] ?? suggest.items[0]);
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      setSuggest(null);
-                    }
-                  }}
-                  onBlur={() => setSuggest(null)}
-                  onScroll={measureFades}
-                  onMouseMove={(e) => setHoveredLine(lineAtPointer(e.currentTarget, e.clientY))}
-                  onMouseLeave={() => setHoveredLine(null)}
-                  style={{ ...styles.textarea, ...(sourceFade ? styles.fadeRight : {}) }}
-                />
-                {/* 触れている行の帯（textarea の下に敷く） */}
-                {hoveredLine !== null && (
-                  <div
-                    aria-hidden
-                    style={{ ...styles.sourceHoverBand, top: `calc(6px + ${hoveredLine * LINE_HEIGHT}em)` }}
-                  />
-                )}
+          {/* 閉じていても DOM には残す（印刷・PDF では式も刷るため。print-note.ts が開く） */}
+          <div data-calc-formulas style={{ ...styles.body, ...(showFormulas ? {} : { display: "none" }) }}>
+            {/* 式の欄。答えは行ごとに、触れた行・書いている行・エラーと注意のある行にだけ出る（source-editor.tsx） */}
+            <div ref={sourceWrapRef} style={styles.sourceWrap}>
+              <CalcSourceEditor
+                handleRef={editorHandle}
+                value={draft}
+                editable={editable}
+                placeholder={t("calc.placeholder")}
+                results={results}
+                extras={lineExtras}
+                showAllAnswers={view === "unavailable"}
+                copiedLine={copiedLine}
+                pickerLine={pickerLine}
+                onChange={(text, caret) => {
+                  setDraft(text);
+                  // 入力のたびに永続化する（保存漏れを作らない）。結果は評価後に追記
+                  commit(text);
+                  refreshSuggest(text, caret);
+                }}
+                // 補完が開いている間は ↑↓ / Enter / Tab / Esc を候補操作に使う
+                onKey={onSuggestKey}
+                onBlur={() => setSuggest(null)}
+                onCopy={(i) => copyResult(i, results[i]?.text ?? "")}
+                onWriteback={onWriteback}
+              />
                 {suggest && suggest.items.length > 0 && (
                   <AnchoredPortal
                     anchor={sourceWrapRef.current}
@@ -606,136 +754,12 @@ export const CalcBlock = createReactBlockSpec(
                     )}
                   </AnchoredPortal>
                 )}
-              </div>
-            ) : (
-              <div
-                data-calc-source
-                ref={sourceReadonlyRef}
-                onScroll={measureFades}
-                style={{ ...styles.sourceReadonly, ...(sourceFade ? styles.fadeRight : {}) }}
-              >
-                {lines.map((line, i) => (
-                  <div
-                    key={i}
-                    onMouseEnter={() => setHoveredLine(i)}
-                    onMouseLeave={() => setHoveredLine(null)}
-                    style={{ ...(isCommentLine(line) ? styles.commentLine : styles.sourceLine), ...(hoveredLine === i ? styles.lineHover : {}) }}
-                  >
-                    {line || " "}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* 右: 行ごとの評価結果（クリックでコピー）と、表へ送るボタンの列。
-                ボタンの列は横送りの外に置く（値がはみ出してもボタンが見えなくならない） */}
-            {!empty && (
-              <div ref={pickerAnchorRef} style={styles.resultsColWrap}>
-              <div
-                data-calc-results
-                ref={resultsScrollRef}
-                style={styles.resultsCol}
-              >
-                {lines.map((line, i) => {
-                  const r = results[i];
-                  const rowStyle = { ...styles.resultLine, ...(hoveredLine === i ? styles.lineHover : {}) };
-                  const hover = { onMouseEnter: () => setHoveredLine(i), onMouseLeave: () => setHoveredLine(null) };
-                  if (!r || r.kind === "empty" || r.kind === "comment") {
-                    return <div key={i} style={rowStyle} {...hover}>{"\u00a0"}</div>;
-                  }
-                  if (r.kind === "error") {
-                    return (
-                      <div key={i} style={{ ...rowStyle, ...styles.resultError }} data-tooltip={r.text} {...hover}>
-                        {t("calc.errorMark")}
-                      </div>
-                    );
-                  }
-                  // 長い配列は先頭と末尾だけ・桁も詰めて見せ、個数を添える（コピーは元の全体）
-                  const shown = displayResult(r.text ?? "");
-                  return (
-                    <div key={i} style={{ ...rowStyle, ...styles.resultRow }} {...hover}>
-                      <span
-                        style={styles.resultValue}
-                        // 欄に収まらず「…」で切れたときも読めるよう、縮めた値はツールチップにも出す
-                        data-tooltip={r.detail ?? (shown.count !== undefined ? `${shown.text}\n${t("calc.clickToCopy")}` : t("calc.clickToCopy"))}
-                        onClick={() => copyResult(i, r.text ?? "")}
-                      >
-                        {copiedLine === i ? t("calc.copied") : shown.text || "\u00a0"}
-                      </span>
-                      {shown.count !== undefined && copiedLine !== i && (
-                        <span style={styles.resultCount}>{t("calc.resultCount", { n: shown.count.toLocaleString() })}</span>
-                      )}
-                      {/* 値は出せたが鵜呑みにできない行（フィット範囲外の外挿など） */}
-                      {r.warn && (
-                        <span style={styles.resultWarn} data-tooltip={r.warn} role="img" aria-label={t("calc.warnMark")}>
-                          <AlertTriangle size={12} strokeWidth={2} />
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              {editable && (
-                <div style={styles.gutter}>
-                  {lines.map((line, i) => {
-                    const r = results[i];
-                    const hover = { onMouseEnter: () => setHoveredLine(i), onMouseLeave: () => setHoveredLine(null) };
-                    if (!r || r.kind !== "value") {
-                      return <div key={i} style={{ ...styles.gutterLine, ...(hoveredLine === i ? styles.lineHover : {}) }} {...hover} />;
-                    }
-                    const varName = assignedVariableOf(line);
-                    const target = varName ? targets[varName] : undefined;
-                    const targetLabel = target
-                      ? `${tableNameOfId(target.tableBlockId) ?? "?"}.${target.column}`
-                      : undefined;
-                    // 表へ送っている行は常に、ほかの行はその行に触れているとき・フォーカスのあるときだけ見せる
-                    const visible = !!target || hoveredLine === i || focusedLine === i || (!!varName && picker?.varName === varName);
-                    return (
-                      <div key={i} style={{ ...styles.gutterLine, ...(hoveredLine === i ? styles.lineHover : {}) }} {...hover}>
-                        <button
-                          type="button"
-                          data-test="calc-writeback-btn"
-                          aria-label={targetLabel ?? (varName ? t("calc.writeToTable") : t("calc.writeToTableAutoName"))}
-                          data-tooltip={
-                            targetLabel ??
-                            (varName ? t("calc.writeToTable") : t("calc.writeToTableAutoName"))
-                          }
-                          onFocus={() => setFocusedLine(i)}
-                          onBlur={() => setFocusedLine(null)}
-                          onClick={() => {
-                            if (varName) {
-                              setPicker((cur) =>
-                                cur?.varName === varName ? null : { varName, tableName: null }
-                              );
-                              return;
-                            }
-                            // 変数の無い式: 書き戻し先は変数名で紐付けるので、押した瞬間に
-                            // 名付けて（v1 = 式）からピッカーを開く。名前は後から書き換えられる
-                            const name = autoVariableName(draft);
-                            const next = lines
-                              .map((l, j) => (j === i ? `${name} = ${l.trim()}` : l))
-                              .join("\n");
-                            setDraft(next);
-                            commit(next);
-                            setPicker({ varName: name, tableName: null });
-                          }}
-                          style={{
-                            ...styles.writebackBtn,
-                            ...(target ? styles.writebackBtnActive : {}),
-                            opacity: visible ? 1 : 0,
-                          }}
-                        >
-                          <ArrowRightToLine size={12} strokeWidth={2} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+            </div>
               {picker && (
                 <AnchoredPortal
-                  anchor={pickerAnchorRef.current}
+                  anchor={pickerAnchor?.isConnected ? pickerAnchor : sourceWrapRef.current}
                   placement="bottom-end"
+                  containerRef={pickerBoxRef}
                   style={styles.writebackBox}
                   data-test="calc-writeback-picker"
                 >
@@ -834,9 +858,10 @@ export const CalcBlock = createReactBlockSpec(
                             placeholder={t("calc.writebackNewColumn")}
                             aria-label={t("calc.writebackNewColumn")}
                             onChange={(e) => setNewColumnName(e.target.value)}
+                            {...ime.compositionHandlers}
                             onKeyDown={(e) => {
                               e.stopPropagation();
-                              if (e.key === "Enter" && !(e.nativeEvent as { isComposing?: boolean }).isComposing) {
+                              if (e.key === "Enter" && !ime.isImeKey(e)) {
                                 addNewColumn();
                               }
                             }}
@@ -859,9 +884,21 @@ export const CalcBlock = createReactBlockSpec(
                   )}
                 </AnchoredPortal>
               )}
-              </div>
-            )}
           </div>
+          {editable && opened && (
+            <label data-calc-ui style={styles.share} data-tooltip={t("calc.view.shareHint")}>
+              <input
+                type="checkbox"
+                data-test="calc-share"
+                checked={linked}
+                onChange={(e) => (props.editor as any).updateBlock(props.block, { props: { scope: e.target.checked ? CALC_SCOPE_NOTE : "" } })}
+              />
+              {t("calc.view.share")}
+            </label>
+          )}
+          {!empty && view === null && !showFormulas && <div style={styles.emptyNote}>{t("calc.view.computing")}</div>}
+          {!empty && view && view !== "unavailable" && <CalcTableView view={view.own} whole={view.whole} autoSelect={false} />}
+          {!empty && lineage && <CalcLineageRow lineage={lineage} onJump={jumpTo} />}
           {empty && !editable && (
             <div style={styles.emptyNote}>{t("calc.placeholder")}</div>
           )}
@@ -872,7 +909,6 @@ export const CalcBlock = createReactBlockSpec(
 );
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
-const LINE_HEIGHT = 1.7;
 /** 候補ボックスに並べる最大数（↑↓ の折り返しもこの数で回す） */
 const SUGGEST_MAX = 8;
 
@@ -897,6 +933,17 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     color: "var(--color-muted-foreground)",
   },
+  editBtn: {
+    flexShrink: 0,
+    padding: "2px 10px",
+    border: "1px solid var(--color-border)",
+    borderRadius: 6,
+    background: "var(--color-card)",
+    color: "var(--color-foreground)",
+    fontSize: 12,
+    cursor: "pointer",
+  },
+  share: { display: "inline-flex", alignItems: "center", gap: 6, alignSelf: "flex-start", fontSize: 12, color: "var(--color-muted-foreground)" },
   headerTitle: {
     display: "inline-flex",
     alignItems: "center",
@@ -915,13 +962,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     padding: 0,
   },
-  writebackBtnText: {
-    fontSize: 10,
-    maxWidth: 140,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
   body: {
     // 式と結果を 1 つの白い枠にまとめ、間は細い仕切りだけにする（枠の入れ子にしない）
     display: "flex",
@@ -936,143 +976,6 @@ const styles: Record<string, React.CSSProperties> = {
     minWidth: 0,
     position: "relative",
     display: "flex",
-  },
-  textarea: {
-    flex: 1,
-    minWidth: 0,
-    position: "relative",
-    zIndex: 1,
-    resize: "none",
-    padding: "6px 10px",
-    border: "none",
-    borderRadius: 0,
-    background: "transparent",
-    color: "var(--color-foreground)",
-    fontFamily: mono,
-    fontSize: 13,
-    lineHeight: LINE_HEIGHT,
-    outline: "none",
-    overflowX: "auto",
-    whiteSpace: "pre",
-  },
-  sourceReadonly: {
-    flex: 1,
-    minWidth: 0,
-    padding: "6px 10px",
-    fontFamily: mono,
-    fontSize: 13,
-    lineHeight: LINE_HEIGHT,
-    overflowX: "auto",
-  },
-  sourceLine: {
-    whiteSpace: "pre",
-    color: "var(--color-foreground)",
-  },
-  commentLine: {
-    whiteSpace: "pre",
-    color: "var(--color-text-tertiary)",
-  },
-  resultsColWrap: {
-    flexShrink: 0,
-    maxWidth: "45%",
-    position: "relative",
-    display: "flex",
-    // 結果の側だけ、紙の色でごく薄く塗って式と分ける
-    borderLeft: "1px solid var(--color-border-subtle)",
-    background: "var(--paper-2)",
-  },
-  resultsCol: {
-    flex: 1,
-    minWidth: 0,
-    padding: "6px 4px 6px 10px",
-    fontFamily: mono,
-    fontSize: 13,
-    lineHeight: LINE_HEIGHT,
-    textAlign: "right",
-    // 横には送らない。収まらない値は行ごとに「…」で切り、個数と警告の印は必ず見せる
-    overflow: "hidden",
-  },
-  resultLine: {
-    whiteSpace: "pre",
-    minHeight: `${LINE_HEIGHT}em`,
-  },
-  resultRow: {
-    // 右寄せは justify-content ではなく、先頭の値の margin-left: auto で行う。
-    // justify-content: flex-end だと、はみ出た分が左へ出て横スクロールでも届かない
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-  },
-  resultValue: {
-    marginLeft: "auto",
-    minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    color: "var(--color-primary)",
-    cursor: "pointer",
-  },
-  // 表へ送るボタンの列。横送りの外に固定する
-  gutter: {
-    flexShrink: 0,
-    width: 24,
-    padding: "6px 2px 6px 0",
-    fontSize: 13,
-    lineHeight: LINE_HEIGHT,
-  },
-  gutterLine: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: `${LINE_HEIGHT}em`,
-  },
-  // 触れている行の帯（式の側・結果の側・ボタンの列で同じ色）
-  lineHover: {
-    background: "color-mix(in oklab, var(--color-primary) 7%, transparent)",
-  },
-  sourceHoverBand: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    fontSize: 13,
-    height: `${LINE_HEIGHT}em`,
-    background: "color-mix(in oklab, var(--color-primary) 7%, transparent)",
-    pointerEvents: "none",
-  },
-  // 右に続きがあるときの、右端のぼかし
-  fadeRight: {
-    maskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent)",
-    WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent)",
-  },
-  resultCount: {
-    flexShrink: 0,
-    fontSize: 11,
-    color: "var(--color-text-tertiary)",
-  },
-  resultWarn: {
-    flexShrink: 0,
-    display: "inline-flex",
-    alignItems: "center",
-    color: "var(--color-warning)",
-    cursor: "help",
-  },
-  writebackBtn: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 3,
-    minWidth: 18,
-    height: 18,
-    padding: "0 3px",
-    border: "none",
-    borderRadius: 4,
-    background: "transparent",
-    color: "var(--color-text-tertiary)",
-    cursor: "pointer",
-    flexShrink: 0,
-  },
-  writebackBtnActive: {
-    color: "var(--color-primary)",
-    background: "var(--color-muted)",
   },
   writebackBox: {
     // 位置は AnchoredPortal（position:fixed・画面に収める）が決める
@@ -1160,10 +1063,6 @@ const styles: Record<string, React.CSSProperties> = {
   writebackDisabled: {
     opacity: 0.4,
     cursor: "not-allowed",
-  },
-  resultError: {
-    color: "var(--color-error)",
-    cursor: "help",
   },
   emptyNote: {
     fontSize: 12,

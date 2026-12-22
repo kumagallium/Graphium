@@ -573,7 +573,8 @@ export function registerMediaTools(server: McpServer): void {
         "ファイルの中身（base64）を Graphium の素材として置く。同じ中身（SHA-256 が一致）の素材が既にあれば新しく作らず、その id を返す。" +
         "返りは JSON 文字列 { id, duplicate, indexed? }（duplicate: true は合流。indexed: false は Graphium がまだ索引に載せていない）。" +
         `path は受け付けない（中身は bytes_base64 で渡す）。${MAX_MEDIA_BYTES / 1024 / 1024} MiB 超は拒否。folder は今は指定できない。` +
-        "足した素材は Graphium の次回起動時に一覧へ現れる。",
+        "足した素材は Graphium の次回起動時に一覧へ現れる。" +
+        "画像をノートの本文に入れるときは、返りの id で propose_note_revision の markdown に行だけの ![説明](material:<id>) を書く。",
       inputSchema: {
         bytes_base64: z.string().describe("ファイルの中身（base64）"),
         name: z.string().describe("ファイル名（拡張子を含む。例 price.csv）"),

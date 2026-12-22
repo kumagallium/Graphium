@@ -76,6 +76,9 @@ const FLOOR_HISTORY: usize = 600;
 pub const NO_SPEECH_MAX: f32 = 0.6;
 
 const SAMPLE_RATE: usize = 16_000;
+/// iPad で裏にいる間に溜めておく音の上限（秒）。1 時間で約 230 MB
+#[cfg(target_os = "ios")]
+pub(crate) const BACKGROUND_MAX_SEC: usize = 60 * 60;
 const WINDOW_SAMPLES: usize = WINDOW_SEC as usize * SAMPLE_RATE;
 const WINDOW_MAX_SAMPLES: usize = WINDOW_MAX_SEC as usize * SAMPLE_RATE;
 /// 取り消しを表す内部の目印（エラーではない）
@@ -232,7 +235,7 @@ fn piece_samples(window: &[f32], threshold: f32, max_sec: usize) -> Vec<(usize, 
 
 /// 窓を片に切り、片ごとに前後の無音を削って（PIECE_PAD_SEC の余白は残す）返す。音のない片は返さない。
 /// 片の中の 1 秒 RMS が threshold 以上の範囲だけを whisper に渡す
-fn active_pieces(window: &[f32], threshold: f32, max_sec: usize) -> Vec<(usize, usize)> {
+pub(crate) fn active_pieces(window: &[f32], threshold: f32, max_sec: usize) -> Vec<(usize, usize)> {
     // 端数の 1 秒も測る（窓の最後の端数に話し声があっても削らない）
     let slices: Vec<f32> = window.chunks(SAMPLE_RATE).map(rms).collect();
     piece_samples(window, threshold, max_sec)
@@ -497,7 +500,7 @@ fn slice_rms(samples: &[f32]) -> Vec<f32> {
 }
 
 /// 無音ゲートのしきい値 max(SILENCE_RMS, min(底 × SILENCE_RATIO, SPEECH_RMS))
-fn gate_threshold(floor: Option<f32>) -> f32 {
+pub(crate) fn gate_threshold(floor: Option<f32>) -> f32 {
     floor.map_or(SILENCE_RMS, |f| SILENCE_RMS.max((f * SILENCE_RATIO).min(SPEECH_RMS)))
 }
 
@@ -768,9 +771,9 @@ pub fn meeting_model_delete(state: tauri::State<'_, TranscribeState>, size: Stri
 }
 
 // ---------------------------------------------------------------------------
-// whisper 呼び出し（macOS / Windows のみ）
+// whisper 呼び出し（macOS / Windows / iPad）
 // ---------------------------------------------------------------------------
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 mod engine {
     use super::*;
     use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState};
@@ -789,18 +792,63 @@ mod engine {
             whisper_rs::install_logging_hooks();
             let p = path.to_str().ok_or_else(|| "model path is not utf-8".to_string())?;
             // GPU は既定（macOS は Metal）。失敗時に CPU へ落とさずエラーにする
-            let ctx = WhisperContext::new_with_params(p, WhisperContextParameters::default())
-                .map_err(|e| format!("モデルを読み込めません: {e}"))?;
+            // iOS のシミュレーターの Metal は機能の一部を持たず、計算を始めるとアプリごと落ちるので CPU で動かす
+            let open = || {
+                let mut params = WhisperContextParameters::default();
+                if cfg!(all(target_os = "ios", target_abi = "sim")) {
+                    params.use_gpu(false);
+                }
+                WhisperContext::new_with_params(p, params)
+            };
+            #[cfg(target_os = "ios")]
+            let ctx = crate::ios_audio::run_in_foreground(open);
+            #[cfg(not(target_os = "ios"))]
+            let ctx = open();
+            let ctx = ctx.map_err(|e| format!("モデルを読み込めません: {e}"))?;
             Ok(Self { ctx })
         }
 
         pub fn new_track(&self) -> Result<TrackState, String> {
-            self.ctx.create_state().map(TrackState).map_err(|e| format!("whisper state の作成に失敗: {e}"))
+            #[cfg(target_os = "ios")]
+            let state = crate::ios_audio::run_in_foreground(|| self.ctx.create_state());
+            #[cfg(not(target_os = "ios"))]
+            let state = self.ctx.create_state();
+            state.map(TrackState).map_err(|e| format!("whisper state の作成に失敗: {e}"))
         }
 
         /// 言語判定だけを走らせる。判定できない・ja/en 以外なら None
         /// （set_detect_language(true) は判定だけして文字起こしを返さない）
         pub fn detect_language(&self, st: &mut TrackState, samples: &[f32]) -> Option<String> {
+            self.on_gpu(st, |st| self.detect_language_once(st, samples)).ok().flatten()
+        }
+
+        /// GPU の計算を 1 回走らせる。iPad では、裏に回っている間は待ち、途中で裏に回ったら新しい state でやり直す
+        #[cfg(target_os = "ios")]
+        fn on_gpu<T>(&self, st: &mut TrackState, mut f: impl FnMut(&mut TrackState) -> T) -> Result<T, String> {
+            let mut again = false;
+            crate::ios_audio::run_in_foreground(|| {
+                if std::mem::replace(&mut again, true) {
+                    *st = self.ctx.create_state().map(TrackState).map_err(|e| format!("whisper state の作成に失敗: {e}"))?;
+                }
+                Ok(f(st))
+            })
+        }
+
+        #[cfg(not(target_os = "ios"))]
+        fn on_gpu<T>(&self, st: &mut TrackState, mut f: impl FnMut(&mut TrackState) -> T) -> Result<T, String> {
+            Ok(f(st))
+        }
+
+        /// iPad では、裏に回る前に計算を途中でやめられるようにする（on_gpu が戻ってからやり直す）
+        fn stop_when_paused(_params: &mut FullParams) {
+            #[cfg(target_os = "ios")]
+            // SAFETY: 印を読むだけの関数で、受け取る値は使わない
+            unsafe {
+                _params.set_abort_callback(Some(crate::ios_audio::abort_when_paused));
+            }
+        }
+
+        fn detect_language_once(&self, st: &mut TrackState, samples: &[f32]) -> Option<String> {
             let mut padded;
             let input: &[f32] = if samples.len() < MIN_SAMPLES {
                 padded = samples.to_vec();
@@ -817,6 +865,7 @@ mod engine {
             params.set_print_realtime(false);
             params.set_print_timestamps(false);
             params.set_n_threads(std::thread::available_parallelism().map(|n| n.get().min(8) as i32).unwrap_or(4));
+            Self::stop_when_paused(&mut params);
             st.0.full(params, input).ok()?;
             let code = whisper_rs::get_lang_str(st.0.full_lang_id_from_state())?;
             matches!(code, "ja" | "en").then(|| code.to_string())
@@ -824,6 +873,17 @@ mod engine {
 
         /// 1 窓を文字起こしする。`offset_ms` は窓の録音開始からの位置
         pub fn transcribe(
+            &self,
+            st: &mut TrackState,
+            samples: &[f32],
+            offset_ms: u64,
+            language: &str,
+            vocabulary: Option<&str>,
+        ) -> Result<Vec<Segment>, String> {
+            self.on_gpu(st, |st| self.transcribe_once(st, samples, offset_ms, language, vocabulary))?
+        }
+
+        fn transcribe_once(
             &self,
             st: &mut TrackState,
             samples: &[f32],
@@ -857,6 +917,7 @@ mod engine {
             params.set_print_timestamps(false);
             params.set_no_speech_thold(NO_SPEECH_MAX);
             params.set_n_threads(std::thread::available_parallelism().map(|n| n.get().min(8) as i32).unwrap_or(4));
+            Self::stop_when_paused(&mut params);
             st.0.full(params, input).map_err(|e| format!("文字起こしに失敗: {e}"))?;
 
             let mut out = Vec::new();
@@ -885,7 +946,7 @@ mod engine {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
 mod engine {
     use super::*;
 
@@ -1452,6 +1513,16 @@ fn run_live(cx: &JobCtx, model: &std::path::Path, rx: mpsc::Receiver<LiveChunk>)
                     if let Err(m) = ingest(&engine, cx, &mut transcript, &mut tracks, c) {
                         return Outcome::Error(m);
                     }
+                }
+                // iPad: 裏にいる間は GPU を使えないので溜めておき、戻ったらまとめて処理する。
+                // 溜めすぎるとアプリごと止められるので、上限で逐次だけをやめる（音は WAV に残り、あとで文字にできる）
+                #[cfg(target_os = "ios")]
+                if crate::ios_audio::gpu_paused() {
+                    let waiting: usize = tracks.iter().map(|(_, b)| b.len()).sum();
+                    if waiting > BACKGROUND_MAX_SEC * SAMPLE_RATE {
+                        return Outcome::Error("live transcription stopped: too long in the background".to_string());
+                    }
+                    continue;
                 }
                 let Some(tr) = transcript.as_mut() else { continue };
                 for (acc, buf) in tracks.iter_mut() {
@@ -2793,7 +2864,7 @@ mod tests {
     /// 実録音の再処理（手動・実モデルが要る）。録音中と同じく 1 秒ずつ届いたものとして窓を切る。
     /// REPLAY_WAV=<16 kHz stereo WAV> REPLAY_MODEL=<ggml の .bin> [REPLAY_LANG=auto] [REPLAY_VOCAB=…]
     /// cargo test --release --lib meeting_replay_wav -- --ignored --nocapture
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     #[test]
     #[ignore]
     fn meeting_replay_wav() {

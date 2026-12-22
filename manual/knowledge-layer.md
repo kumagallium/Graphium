@@ -33,7 +33,7 @@ Graphium's knowledge follows an hourglass: context-rich notes narrow into short 
 
 Each kind carries a semantic type badge. Claims have a role (**Finding**, **Decision**, **Anomaly**, **Question**, **Setup**, **Interpretation**, **Issue**); insights have a pattern type (**Causal**, **Mechanistic**, **Conditional**, and so on).
 
-Topics are Graphium's default knowledge layer — they're always on and are built directly from your source material. **Claims and insights are a Graphium-specific extension** on top of the topics — claims take every proposition a note or document carries, one proposition per claim, and an insight generalizes a pattern shared by several claims; you can turn the extension off entirely with **Use claims** in **Settings → AI**, inside the collapsed **Preview features** group. It's off by default the first time you use Graphium, and on if you already have Graphium open before this option existed. Turning claims off also turns insights off (insights are built from claims), and stops claim extraction on ingest — the topic stage still runs from the same source text. Claim and insight pages you already made aren't deleted; they stay visible and searchable as long as at least one exists, and disappear from the sidebar once you've turned the extension off and there's nothing left to show.
+Topics are Graphium's default knowledge layer — they're always on and are built directly from your source material. **Claims and insights are a Graphium-specific extension** on top of the topics — claims take every proposition a note or document carries, one proposition per claim, and an insight generalizes a pattern shared by several claims; you turn the extension on with **Use claims** in **Settings → AI**, inside the collapsed **Prototype features** group. It's off by default; if you used claims in an earlier version, turn it on again there. Turning claims off also turns insights off (insights are built from claims), and stops claim extraction on ingest — the topic stage still runs from the same source text. Claim and insight pages you already made aren't deleted; they are hidden from lists and graphs while the extension is off and come back when you turn it on. Chat still searches the hidden pages.
 
 ![A topic page opened from the Topics list in the sample notes. Each sentence ends with a link to the note it came from.](/screenshots/topic-page.png)
 
@@ -51,7 +51,7 @@ Reading every window costs AI calls roughly in proportion to the source's length
 
 ## Adding a note to knowledge
 
-The main entry point is the **Add to Knowledge** chip in the note editor header (it also appears in the side peek and in the note's header menu). Click it and the AI reads the note, extracts claims from it, and — separately — routes the note's own text into one or more topics.
+The main entry point is **Add to Knowledge** in the note's `⋯` menu at the top right (the side peek has it in its `⋯` menu too). Choose it and the AI reads the note, extracts claims from it, and — separately — routes the note's own text into one or more topics. Once the note is in, the header shows an **In Knowledge** chip — click it to open the page.
 
 Whenever a topic is created or revised this way and unchecked statements remain, the toast adds a dedicated line — press **Open source check** there to open the **Upkeep** screen, where **Tidy up for me** or **Check against sources yourself** can check them (this line doesn't appear if you've turned on automatic source-checking in Settings, since a check already runs on its own then).
 
@@ -64,10 +64,9 @@ Other routes into knowledge:
 | Note list | Select multiple notes, then **Add to Knowledge** in the bar that appears. A **Knowledge** column shows which notes are already in. Notes already in knowledge and unchanged since are dropped automatically here (not when adding a single note from its header) |
 | [Materials](/materials-and-citations) | Select URLs / PDFs / Word files in the gallery, then **Add to Knowledge**; memos can be ingested directly too. Materials already in knowledge are dropped here the same way (a single material's own button still re-ingests it, after any batch already running), and the rest are read one at a time, so each one sees the claims the previous ones added and extends them instead of creating near-copies |
 | [AI chat](/ai-chat-and-ask) | **Make Knowledge** on an answer (see below) |
-| The Composer (`⌘K`, `Ctrl+K` on Windows/Linux) | The **Add this note to Knowledge** suggestion card |
 
 ::: tip
-Ingestion is always something you trigger — Graphium never turns notes into knowledge behind your back. Skills marked **Auto-apply on Ingest** let you inject your own standing instructions (terminology, style) into every run.
+Ingestion is always something you trigger — Graphium never turns notes into knowledge behind your back. By default only Topics are made, and a skill reaches Topics only if you checked **Knowledge** under **Where to use**. Such skills let you add your own standing instructions (terminology, style) to every run. See [Skills](/ai-chat-and-ask#skills-saved-prompt-templates).
 
 Two built-in skills define the default writing voice (Japanese / English). When an app update ships an improved default, skills you never edited pick it up automatically. If you have edited one, an **Update available** badge appears in the skill list instead, and **Reset to default** replaces your version with the new content. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 
@@ -84,7 +83,7 @@ The sidebar's **Knowledge** tab lists **Topics**, **Q&A**, **Claims**, and **Ins
 
 Claims also show an evidence status: **?candidate** (used in only 1 note) or **✓verified** (used in 2+ notes). A claim that gets corroborated by a second independent note is promoted automatically, and its page shows a **Corroborated** badge.
 
-![Knowledge list view showing claims with Type, Sources, Derived, Incoming, and Source check columns](/screenshots/knowledge-list.png)
+![Knowledge list view showing claims with Type, Created from this, Source check, Modified and Reactions columns](/screenshots/knowledge-list.png)
 
 ## Reactions <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#reactions}
 

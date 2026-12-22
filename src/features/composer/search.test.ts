@@ -293,6 +293,13 @@ describe("searchMedia()", () => {
     expect(hits.find((h) => h.entry.fileId === "pdf-1")?.reasons).toContain("name-prefix");
   });
 
+  it("finds data files (CSV and the sheets of an .xlsx) by name and by indexed text", () => {
+    const sheet = media({ fileId: "d", name: "配合表 / 焼成条件.csv", type: "data", mimeType: "text/csv" });
+    expect(searchMedia("焼成条件", [sheet]).map((h) => h.entry.fileId)).toEqual(["d"]);
+    const assetHits = new Map([["d", { score: 3, snippet: { text: "試料A,異常", ranges: [{ start: 4, end: 6 }] } }]]);
+    expect(searchMedia("異常", [sheet], { assetHits })[0].reasons).toContain("text");
+  });
+
   it("leaves video / audio / memo out (name-only types are not worth a row)", () => {
     const hits = searchMedia("焼結", [
       media({ fileId: "v", name: "焼結.mp4", type: "video", mimeType: "video/mp4" }),

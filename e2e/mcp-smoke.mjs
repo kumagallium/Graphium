@@ -539,6 +539,37 @@ try {
   const listed = JSON.parse(await call("list_media", { exts: [".pdf", ".DOCX"] }));
   check("list_media が索引の素材を拡張子で絞って返す", Array.isArray(listed.items) && listed.items.some((m) => m.id === PDF_ID) && listed.items.some((m) => m.id === DOCX_ID), JSON.stringify(listed).slice(0, 300));
 
+  // 素材の画像をノートに差し込む案（add_material → propose_note_revision の ![説明](material:<id>)）
+  const pngBytes = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const pngAdded = JSON.parse(await call("add_material", { bytes_base64: pngBytes, name: "structure.png" }));
+  const noteARawBeforeImg = readFileSync(join(root, "notes", `${NOTE_A}.json`), "utf8");
+  const imgOffer = JSON.parse(
+    await call("propose_note_revision", {
+      noteId: NOTE_A,
+      edits: [{ op: "insert", markdown: `構成図を足す。\n\n![研究会の構成](material:${pngAdded.id})` }],
+      reason: "構成図を入れた",
+    }),
+  );
+  const imgOfferFile = join(root, "appdata", `note-revision-offer-${imgOffer.id}.json`);
+  const imgOfferBody = statSync(imgOfferFile).isFile() ? JSON.parse(readFileSync(imgOfferFile, "utf8")) : null;
+  const imgBlock = imgOfferBody?.proposed?.blocks?.find((b) => b.type === "image");
+  check(
+    "propose_note_revision が素材の画像ブロックを案に入れる（url は file-media://<id>、説明は caption）",
+    imgBlock?.props?.url === `file-media://${pngAdded.id}` && imgBlock?.props?.caption === "研究会の構成" && imgBlock?.props?.name === "structure.png",
+    JSON.stringify(imgBlock),
+  );
+  check("画像を差し込む案を置いても、ノートは変わらない", readFileSync(join(root, "notes", `${NOTE_A}.json`), "utf8") === noteARawBeforeImg);
+  for (const [label, markdown] of [
+    ["外の URL の画像", "![x](https://example.com/x.png)"],
+    ["画像でない素材", `![x](material:${added.id})`],
+    ["無い素材", "![x](material:no-such-material)"],
+  ]) {
+    const res = await client.callTool({ name: "propose_note_revision", arguments: { noteId: NOTE_A, edits: [{ op: "insert", markdown }] } });
+    check(`propose_note_revision が${label}を isError で断る`, res.isError === true && (res.content?.[0]?.text ?? "").includes("error"), JSON.stringify(res));
+  }
+  // 後の [write] の検査に案のファイルを残さない
+  rmSync(imgOfferFile, { force: true });
+
   const knowledge = await call("check_knowledge", {});
   check("check_knowledge が孤立のトピックを挙げる", knowledge.includes(TOPIC_ORPHAN), knowledge);
   const sourceCheckList = await call("list_source_check", {});

@@ -31,6 +31,16 @@ describe("buildProvNoteDocument", () => {
     expect(doc.sourceFetchedAt).toBe(baseParams.sourceFetchedAt);
   });
 
+  it("スキルを渡して作ったときだけ generatedBy.skills に題を残す", () => {
+    const blocks = [{ text: "200g spaghetti", role: "material", blockType: "bulletListItem" as const }];
+    const withSkills = buildProvNoteDocument({ ...baseParams, blocks, skills: ["材料の書き方"] });
+    expect(withSkills.generatedBy?.skills).toEqual(["材料の書き方"]);
+    const none = buildProvNoteDocument({ ...baseParams, blocks, skills: [] });
+    expect(none.generatedBy && "skills" in none.generatedBy).toBe(false);
+    const unset = buildProvNoteDocument({ ...baseParams, blocks });
+    expect(unset.generatedBy && "skills" in unset.generatedBy).toBe(false);
+  });
+
   it("version は LATEST、pages は 1 ページ", () => {
     const doc = buildProvNoteDocument({ ...baseParams, blocks: [] });
     expect(doc.version).toBe(BASE_DOCUMENT_VERSION);

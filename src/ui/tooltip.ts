@@ -8,6 +8,8 @@
 //   <button aria-label="閉じる" data-tooltip="閉じる">…</button>
 //   data-tooltip           … 1 行目（名前・状態の説明）。\n で改行できる
 //   data-tooltip-usage     … 2 行目（使い方）。小さく薄く出す
+//   data-tooltip-at="pointer" … 要素の端ではなく、マウスの位置の下に出す。窓の高さいっぱいの
+//                            細い帯（パネル幅のドラッグハンドル）は、端に出すと画面の隅に飛ぶため
 //   data-tooltip-graduate  … 使い方の「卒業」キー。そのキーの要素を HINT_GRADUATE_USES 回
 //                            押したら 2 行目を出さない（慣れた人に説明を見せ続けない）
 //
@@ -33,6 +35,8 @@
 import { placeFloating } from "./floating-position";
 
 const SHOW_DELAY_MS = 500;
+/** data-tooltip-at="pointer" のとき、吹き出しをカーソルの絵に重ねないよう下へずらす高さ px */
+const POINTER_CURSOR_HEIGHT = 16;
 /** 直前のヒントが消えてからこの間なら待たずに出す */
 const WARM_WINDOW_MS = 800;
 /** data-tooltip-graduate の要素をこの回数押したら使い方の行を出さない */
@@ -134,6 +138,10 @@ export function installTooltips(doc: Document = document): Controller {
   let pendingEl: HTMLElement | null = null;
   let timer: number | null = null;
   let lastHiddenAt = 0;
+  // 最後に見たマウスの位置（押せない要素の判定と、data-tooltip-at="pointer" の位置に使う）
+  let lastX = 0;
+  let lastY = 0;
+  let hasPointer = false;
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -172,12 +180,17 @@ export function installTooltips(doc: Document = document): Controller {
     layer.appendChild(buildBubble(title, usage));
     doc.body.appendChild(layer);
 
-    // 描いてから測り、要素の真下（入らなければ真上）に中央揃えで置く
+    // 描いてから測り、要素の真下（入らなければ真上）に中央揃えで置く。
+    // data-tooltip-at="pointer" で、マウスが要素の上にあるときは、マウスの位置の真下に置く
     const width = layer.offsetWidth;
     const height = layer.offsetHeight;
-    const center = (rect.left + rect.right) / 2;
+    const atPointer =
+      el.getAttribute("data-tooltip-at") === "pointer" && hasPointer && contains(rect, lastX, lastY);
+    const center = atPointer ? lastX : (rect.left + rect.right) / 2;
+    const anchorTop = atPointer ? lastY : rect.top;
+    const anchorBottom = atPointer ? lastY + POINTER_CURSOR_HEIGHT : rect.bottom;
     const placed = placeFloating({
-      anchor: { top: rect.top, bottom: rect.bottom, left: center - width / 2, right: center + width / 2 },
+      anchor: { top: anchorTop, bottom: anchorBottom, left: center - width / 2, right: center + width / 2 },
       size: { width, height },
       viewport: { width: window.innerWidth, height: window.innerHeight },
       placement: "bottom-start",
@@ -211,6 +224,11 @@ export function installTooltips(doc: Document = document): Controller {
 
   const onPointerOver = (e: PointerEvent) => {
     if (e.pointerType !== "mouse") return;
+    if (typeof e.clientX === "number" && typeof e.clientY === "number") {
+      lastX = e.clientX;
+      lastY = e.clientY;
+      hasPointer = true;
+    }
     // 押せない要素の上の通知は外側の要素に届くので、外側のヒントで上書きしない
     if (disabledTipAt(e.clientX, e.clientY)) return;
     const el = closestTip(e.target);
@@ -221,8 +239,6 @@ export function installTooltips(doc: Document = document): Controller {
 
   // 押せない要素のための位置判定（1 フレームに 1 回）
   let moveFrame = 0;
-  let lastX = 0;
-  let lastY = 0;
   let lastTarget: EventTarget | null = null;
   const checkDisabledAtPoint = () => {
     moveFrame = 0;
@@ -243,6 +259,7 @@ export function installTooltips(doc: Document = document): Controller {
     if (e.pointerType !== "mouse") return;
     lastX = e.clientX;
     lastY = e.clientY;
+    hasPointer = true;
     lastTarget = e.target;
     if (!moveFrame) moveFrame = window.requestAnimationFrame(checkDisabledAtPoint);
   };

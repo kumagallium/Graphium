@@ -32,6 +32,7 @@ import { syncLocale, t } from "../i18n";
 import { recordRevision } from "../features/document-provenance/tracker";
 import { buildGeneratedNoteFolders, GENERATED_NOTE_FOLDER_KEYS } from "../features/note-context/generated-folders";
 import { normalizeFolderScope } from "../features/note-context/folder-scope";
+import { newNoteWidthDocFields } from "../features/paper-mode/new-note-draft";
 import { parseExternalSource } from "../features/network-graph/external-source";
 import { buildProvNoteDocument, type ProvIngesterBlock } from "../features/url-to-prov/prov-note-builder";
 import { collectLabelInventory, collectLabelVocabulary } from "../features/url-to-prov/label-vocabulary";
@@ -58,6 +59,7 @@ import { GENERATION_LANGUAGES, type GenerationLanguage } from "../lib/language";
 import { NOTE_PREVIEW_TOOL_META, notePreviewResult } from "./app-tools";
 import { INJECTION_GUARD } from "./claim-tools";
 import { sha256 } from "./claim-source";
+import { startsNewNotesOnA4 } from "./feature-flags";
 import {
   addTask,
   lookupTask,
@@ -76,6 +78,7 @@ import { agentLabelFor, resolveAuthor } from "./upkeep/actor";
 import { getFlags } from "./upkeep/index-store";
 import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
 import { stampDocumentVersion } from "../lib/document-version";
+import { loadSkillSectionFor } from "./skill-loader";
 
 /** これより短い本文は手順を取り出せない（アプリの /ingest-url・/ingest-pdf と同じ 50 字） */
 export const MIN_PROCEDURE_TEXT_CHARS = 50;
@@ -156,7 +159,8 @@ export async function startProcedureTask(
   const language: GenerationLanguage = input.language ?? "ja";
   // 既存の名前（頻出の手順・材料・装置…）をプロンプトに載せる。アプリと同じ集め方
   const vocabulary = collectLabelVocabulary(readNoteIndex(root)?.notes);
-  const systemPrompt = buildProvIngesterSystemPrompt(language, vocabulary);
+  // 利用者のスキル（用途「手順の抽出」）を末尾に足す。無ければプロンプトは変わらない
+  const systemPrompt = buildProvIngesterSystemPrompt(language, vocabulary) + loadSkillSectionFor(root, language, "procedure");
 
   // AI との会話は上の対象の確認で断っているので、ここには来ない（型の上でも外す）
   if (full.kind === "conversation") {
@@ -413,6 +417,9 @@ export async function submitProcedure(
     user: resolveAuthor(),
     ...(model ? { model } : {}),
   };
+
+  // 本文の幅: アプリの handleCreateNoteFromDocument と同じく、新しいノートの設定に従う
+  Object.assign(built, newNoteWidthDocFields(startsNewNotesOnA4(root)));
 
   // 置き場所: 種類のフォルダ（「手順」）＋素材のフォルダ＋指定のフォルダ（アプリの generatedNoteFolders と同じ規則）
   syncLocale(task.language as Parameters<typeof syncLocale>[0]);

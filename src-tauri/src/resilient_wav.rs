@@ -5,7 +5,7 @@
 //! - 溜められる量を超えた分は、同じ長さの無音に置き換える（時刻がずれると、文字起こしの時刻から再生できない）
 //! - 毎回、書いた位置を指定してから書く。途中で失敗しても、次の書き込みの位置がずれない
 
-#![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#![cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 
 use std::collections::VecDeque;
 use std::io::{self, Seek, SeekFrom, Write};

@@ -99,3 +99,26 @@ export type TableRowNamesIndex = Record<string, string[]>;
  * JSON 化できる素のオブジェクトにして、ストア経由の同値比較を単純に保つ
  */
 export type TableColumnsIndex = Record<string, Record<string, TableColumnData>>;
+
+/** 計算ブロックの結果を、チャートが読む形にしたもの（blocks/calc/chart-table.ts が作る） */
+export type CalcChartTable = {
+  /** 列の変数名。チャートの設定はこれで列を指す */
+  names: string[];
+  /** 画面に出す列の名前（注釈と単位）。names と同じ順 */
+  headers: string[];
+  rows: string[][];
+  /** 参照先に選んだ直後の x と y（headers の名前） */
+  suggested: { x: string; y: string[] };
+};
+
+/** 計算ブロックが公開する、チャートの元データ */
+export type CalcChartSource = {
+  /** 中身を決めるもの（式・表の値など）。同じなら前の公開をそのまま使う */
+  signature: string;
+  /** 計算の名前（無ければ ""） */
+  name: string;
+  /** 表にできる列があるか。チャートの候補に出すかを、中身を作らずに決める */
+  hasColumns: boolean;
+  /** 中身。何度呼んでも同じものを返す。計算していない画面では null */
+  read: () => CalcChartTable | null;
+};

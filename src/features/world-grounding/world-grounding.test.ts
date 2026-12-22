@@ -321,6 +321,15 @@ describe("checkValidity facade", () => {
       });
       expect(validity?.verdict).toBe("supported");
       expect(validity?.checkedBy).toBe("distilled-kb@v1");
+      expect(validity && "fromModelKnowledge" in validity).toBe(false);
+      // 検索結果で確かめていない項目（grounded: false）は、照合データから引いたときも印を残す
+      kb.entries[0].grounded = false;
+      clearKbCacheForTest();
+      const fromMemory = await checkValidity(baseMeta(), "焼結温度を上げると粒成長が促進される", {
+        baseUrl: "/test-baseurl/",
+      });
+      expect(fromMemory?.verdict).toBe("supported");
+      expect(fromMemory?.fromModelKnowledge).toBe(true);
     } finally {
       globalThis.fetch = originalFetch;
       clearKbCacheForTest();

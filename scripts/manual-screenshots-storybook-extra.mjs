@@ -17,6 +17,7 @@
  *   mobile-inbox.png               デスクトップの受信画面（Mobile Capture / InboxView）
  *   mobile-inbox-panel.png         ノートの横の受信箱（Mobile Capture / MobileInboxPanel）
  *   memo-related.png               メモの下の関連メモ（Molecules / MemoConnectionSuggestions）
+ *   memo-mention.png               メモを書く欄の @ の候補（Molecules / MemoMention）
  */
 import { chromium } from "playwright";
 import { mkdirSync } from "fs";
@@ -139,6 +140,19 @@ if (want("memo-related")) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: out("memo-related.png"), clip: pad(await root.boundingBox()) });
   console.log("saved memo-related.png");
+}
+
+if (want("memo-mention")) {
+  // メモを書く欄の @（Molecules/MemoMention の Manual (English, bread world)）
+  await open("molecules-memomention--manual-english");
+  const root = page.locator("#storybook-root > div").first();
+  await root.waitFor({ state: "visible" });
+  await page.getByRole("textbox").fill("Same as what I saw here @proof");
+  await page.getByRole("listbox").waitFor({ state: "visible" });
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: out("memo-mention.png"), clip: pad(await root.boundingBox()) });
+  console.log("saved memo-mention.png");
 }
 
 await browser.close();

@@ -714,6 +714,19 @@ function buildDocument({ title, body, source, author, model, folder }) {
   return doc;
 }
 
+/**
+ * アプリの設定「新しいノートを A4 の幅で始める」。アプリが appdata/feature-flags.json に写した値を読む
+ * （src/mcp/feature-flags.ts の startsNewNotesOnA4 と揃える。無い・読めないときは標準の幅）
+ */
+function startsNewNotesOnA4(notesDir) {
+  try {
+    const raw = JSON.parse(readFileSync(join(notesDir, "..", "appdata", "feature-flags.json"), "utf8"));
+    return typeof raw?.claims === "boolean" && raw.newNotesOnA4 === true;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   const raw = await readStdin();
   if (!raw.trim()) {
@@ -742,6 +755,7 @@ async function main() {
   const noteId = randomUUID();
   const filePath = join(notesDir, `${noteId}.json`);
   const doc = buildDocument(input);
+  if (startsNewNotesOnA4(notesDir)) doc.paperSize = "a4";
   writeFileSync(filePath, JSON.stringify(doc, null, 2), "utf8");
 
   process.stdout.write(

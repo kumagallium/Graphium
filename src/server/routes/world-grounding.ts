@@ -18,7 +18,7 @@
 import { Hono } from "hono";
 import { createModel } from "../services/llm.js";
 import { resolveModelConfig } from "../services/header-model.js";
-import { runAgentLoop } from "../services/agent-loop.js";
+import { runAgentLoop, type AgentRunResult } from "../services/agent-loop.js";
 import {
   buildWorldGroundingSystemPrompt,
   buildWorldGroundingUserMessage,
@@ -52,6 +52,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   // 打ち切ったあとに元の promise が失敗しても、未処理の拒否にしない
   promise.catch(() => {});
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+type TokenUsage = AgentRunResult["tokenUsage"];
+
+/** 2 回呼んだときの使用量を 1 つにまとめる（欄の数が増えても落とさない） */
+function addTokenUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  const sum: Record<string, unknown> = { ...a };
+  for (const [key, value] of Object.entries(b ?? {})) {
+    if (typeof value !== "number") continue;
+    const prev = sum[key];
+    sum[key] = (typeof prev === "number" ? prev : 0) + value;
+  }
+  return sum as TokenUsage;
 }
 
 const app = new Hono();
@@ -133,40 +146,72 @@ app.post("/check", async (c) => {
   );
   const evidenceText = evidenceBlocks.join("\n\n");
   const grounded = !!(evidenceText && allowedUrls.size > 0);
-  const systemPrompt = grounded
-    ? buildWebGroundedSystemPrompt(body.language || "en")
-    : buildWorldGroundingSystemPrompt(body.language || "en");
-  const userMessage = grounded
-    ? buildWebGroundedUserMessage({ claimText: body.claimText, evidenceText })
-    : buildWorldGroundingUserMessage({ claimText: body.claimText });
-
   try {
     const model = await createModel(modelConfig);
-    const llmResult = await runAgentLoop({
-      model,
-      modelId: modelConfig.modelId,
-      systemPrompt,
-      messages: [{ role: "user" as const, content: userMessage }],
-      maxSteps: 1,
-      feature: "world-grounding",
-      modelConfig,
-      abortSignal: c.req.raw.signal,
-    });
-    const parsed = parseWorldGroundingOutput(
-      llmResult.message,
-      grounded
-        ? { mode: "evidence", allowedUrls }
-        : { mode: "none" },
-    );
-    // grounded: URL は数秒前に検索が返した実在 URL（provenance で保証）。
-    // parametric: URL は一切付けない（記憶由来 URL は捏造リスクが高い）。ref テキストのみ。
-    const result = parsed;
-    return c.json({
-      result,
-      model: llmResult.model,
-      tokenUsage: llmResult.tokenUsage,
-      grounded,
-    });
+    /** 1 回だけ判定させる。withEvidence=false は検索結果を渡さず、モデルの知識だけで答えさせる */
+    const judge = async (withEvidence: boolean) => {
+      const llmResult = await runAgentLoop({
+        model,
+        modelId: modelConfig.modelId,
+        systemPrompt: withEvidence
+          ? buildWebGroundedSystemPrompt(body.language || "en")
+          : buildWorldGroundingSystemPrompt(body.language || "en"),
+        messages: [
+          {
+            role: "user" as const,
+            content: withEvidence
+              ? buildWebGroundedUserMessage({ claimText: body.claimText, evidenceText })
+              : buildWorldGroundingUserMessage({ claimText: body.claimText }),
+          },
+        ],
+        maxSteps: 1,
+        feature: "world-grounding",
+        modelConfig,
+        abortSignal: c.req.raw.signal,
+      });
+      // 検索結果あり: URL は数秒前に検索が返した実在 URL（provenance で保証）。
+      // 検索結果なし: URL は一切付けない（記憶由来 URL は捏造リスクが高い）。ref テキストのみ。
+      const result = parseWorldGroundingOutput(
+        llmResult.message,
+        withEvidence ? { mode: "evidence", allowedUrls } : { mode: "none" },
+      );
+      return { result, model: llmResult.model, tokenUsage: llmResult.tokenUsage };
+    };
+
+    const first = await judge(grounded);
+
+    // 検索結果が主張に触れていなかったとき（verdict null）だけ、検索結果なしで聞き直す。
+    // 検索は主張文をそのまま検索語にするので、話題の違う論文だけが返ることがある。それを渡すと、
+    // 教科書にある主張まで「判定できない」になる（2026-12-17 の測定: 40 件中 19 件）。
+    // 検索が 0 件だったときは元から検索結果なしで判定しているので、それと扱いを揃える。
+    // 返事が JSON として読めなかったとき（result null）は聞き直さない。
+    if (grounded && first.result && first.result.verdict === null) {
+      try {
+        const second = await judge(false);
+        // 「弱い」は採らない。知識だけの「弱い」は「文献を知らない」と同じ意味で、まだ知られていない
+        // 主張の「一致なし」という手がかりを消してしまう（同じ測定で 12 件中 7 件が「弱い」に変わった）
+        if (second.result?.verdict && second.result.verdict !== "weak") {
+          return c.json({
+            result: second.result,
+            model: second.model,
+            tokenUsage: addTokenUsage(first.tokenUsage, second.tokenUsage),
+            // 判定は検索結果に基づかない。クライアントは「AI の知識で判定」と示す
+            grounded: false,
+            // 検索はできたが話題が違った。検索の当たりが変われば確かめられるので、残さず次も検索させる
+            rechecked: true,
+          });
+        }
+        first.tokenUsage = addTokenUsage(first.tokenUsage, second.tokenUsage);
+      } catch (err) {
+        // 聞き直しの失敗で、1 回目の「一致なし」まで失わない
+        console.warn(
+          "[world-grounding] recheck without evidence failed:",
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+
+    return c.json({ ...first, grounded });
   } catch (err) {
     const message = err instanceof Error ? err.message : "unknown error";
     console.error("[world-grounding] check error:", err);

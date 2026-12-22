@@ -496,3 +496,24 @@ describe("buildDerivedDocument の version", () => {
     expect(derived.version).toBe(99);
   });
 });
+
+describe("buildDerivedDocument の計算とチャート", () => {
+  it("写したノートの中の表と計算を指し、元のノートは変えない", () => {
+    const targets = JSON.stringify({ ZT: { tableBlockId: "t", column: "ZT" } });
+    const config = JSON.stringify({ series: [{ sourceBlockId: "c", yColumn: "ZT" }] });
+    const sourceDoc = {
+      version: 6,
+      title: "src",
+      pages: [{ id: "main", title: "", blocks: [
+        { id: "t", type: "table", props: {} },
+        { id: "c", type: "calc", props: { targets } },
+        { id: "h", type: "chart", props: { config } },
+      ] }],
+    } as unknown as GraphiumDocument;
+    const [t, c, h] = buildDerivedDocument({ sourceDoc, sourceNoteId: "n", derivedTitle: "copy" } as any).pages[0].blocks as any[];
+    expect(JSON.parse(c.props.targets).ZT.tableBlockId).toBe(t.id);
+    expect(JSON.parse(h.props.config).series[0].sourceBlockId).toBe(c.id);
+    expect((sourceDoc.pages[0].blocks as any[])[1].props.targets).toBe(targets);
+    expect((sourceDoc.pages[0].blocks as any[])[2].props.config).toBe(config);
+  });
+});

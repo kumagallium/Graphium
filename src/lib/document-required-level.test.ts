@@ -1,7 +1,7 @@
 // 要る段の計算（試作）。D-12 の案 a の下ごしらえ
 import { describe, expect, it } from "vitest";
 import { buildCorpus, docsOf } from "../test-support/relation-corpus/corpus";
-import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_8, LEVEL_9, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
+import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_8, LEVEL_9, LEVEL_10, LEVEL_11, LEVEL_12, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
 
 const para = (id: string) => ({ id, type: "paragraph", props: {}, content: [], children: [] });
 const docOf = (...blocks: unknown[]) => ({ version: 6, title: "t", pages: [{ id: "main", title: "t", blocks, labels: {}, provLinks: [], knowledgeLinks: [] }] });
@@ -33,9 +33,13 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       ["mcpApp.aiFill", mcp({ aiFill: "{\"ask\":\"x\"}" })],
       ["mcpApp.htmlTables", mcp({ htmlTables: "{\"v\":1,\"noteId\":\"n\",\"sha\":\"s\",\"ids\":[\"t1\"]}" })],
       ["mcpApp.openGate", mcp({ openGate: "ai" })],
+      ["mcpApp.inputSources", mcp({ inputSources: '{"v":1,"sources":[]}' })],
+      ["mcpApp.serverReport", mcp({ serverReport: '{"name":"x","version":"1"}' })],
       ["block.python", { id: "py", type: "python", props: {}, content: [], children: [] }],
       ["python.output", { id: "py2", type: "python", props: { output: "{}" }, content: [], children: [] }],
+      ["calc.scope", { id: "c", type: "calc", props: { source: "x = 1", scope: "note" }, children: [] }],
       ["block.pageBreak", { id: "pb", type: "pageBreak", props: {}, children: [] }],
+      ["block.ink", { id: "ink", type: "ink", props: { strokes: "", height: 280 }, children: [] }],
       ["chart.chartType=box", chart({ chartType: "box", series: [] })],
       ["chart.series.groupColumn", chart({ chartType: "line", series: [{ sourceBlockId: "t1", yColumn: "y", groupColumn: "g" }] })],
     ];
@@ -45,7 +49,7 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       expect(level7FeaturesOfBlock(block), id).toEqual(id === "python.output" ? ["block.python", id] : [id]);
       // python.output だけが段 8（v0.214.0〜v0.218.x は output を知らないので、段 7 のままにしない）
       // mcpApp.openGate は段 9（v0.219.0〜v0.220.x は段 8 を知っているが openGate を知らず、保存で印を消す）
-      const expected = id === "python.output" ? LEVEL_8 : id === "mcpApp.openGate" ? LEVEL_9 : LEVEL_AFTER_GATE;
+      const expected = id === "python.output" ? LEVEL_8 : id === "mcpApp.openGate" ? LEVEL_9 : id === "calc.scope" ? LEVEL_10 : id === "mcpApp.inputSources" || id === "mcpApp.serverReport" ? LEVEL_11 : id === "block.ink" ? LEVEL_12 : LEVEL_AFTER_GATE;
       expect(requiredDocumentLevel(docOf(para("a"), block)), id).toBe(expected);
     }
   });

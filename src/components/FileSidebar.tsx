@@ -208,6 +208,13 @@ export type FileSidebarProps = {
    * 渡されると右上に折り畳みボタンが表示される。モバイル Sheet では undefined のまま。
    */
   onCollapse?: () => void;
+  /**
+   * デスクトップでドラッグして変えた幅（useLeftSidebarWidth の widthStyle）。
+   * undefined なら既定の md:w-64（256px）。モバイル Sheet では渡さない
+   */
+  widthStyle?: string;
+  /** 右端に重ねる幅のドラッグハンドル（デスクトップだけ） */
+  resizeHandle?: ReactNode;
   /** ゴミ箱を開く */
   onShowTrash?: () => void;
   /** ゴミ箱がアクティブか */
@@ -431,6 +438,8 @@ export function FileSidebar({
   customBlockShelfActive = false,
   customBlockCount = 0,
   onCollapse,
+  widthStyle,
+  resizeHandle,
   onShowTrash,
   trashActive = false,
   trashCount = 0,
@@ -497,14 +506,14 @@ export function FileSidebar({
     [folderTree],
   );
 
-  // 知見（Claims）行の表示可否。features.claims が OFF でも、既存の知見ページが
-  // 1 件以上残っていれば表示を維持する（0 件かつ OFF のときだけ隠す。2026-09-17 決定）。
-  const showClaimLayer = claimsEnabled || (wikiCounts?.claim ?? 0) > 0;
+  // 知見（Claims）行の表示可否。features.claims が OFF なら、既存のページがあっても隠す
+  // （2026-12-17 決定。件数が一番多く、使わない人には並ぶだけになるため。データは消えない）。
+  const showClaimLayer = claimsEnabled;
 
   // Skill はフッターに移したのでカウントには含めない。
   // synthesis（発想）はサイドバーに表示しないため total にも含めない（design revision 2026-05-27）。
   // showAtomLayer が false（features.insights OFF）のときは atom 件数も除く。
-  // showClaimLayer が false（features.claims OFF かつ 0 件）のときは claim 件数も除く。
+  // showClaimLayer が false（features.claims OFF）のときは claim 件数も除く。
   const aiTotalCount = useMemo(() => {
     const w = wikiCounts;
     return (
@@ -1036,7 +1045,7 @@ export function FileSidebar({
                 // 非表示化（Cmd-K Composer 経由で再構築する想定）。既存 synthesis ファイルの
                 // 物理データは保持されるが、ここからの動線は提供しない。
                 // showAtomLayer が false（features.insights OFF）のときは atom 行も隠す。
-                // showClaimLayer が false（features.claims OFF かつ 0 件）のときは claim 行も隠す。
+                // showClaimLayer が false（features.claims OFF）のときは claim 行も隠す。
                 // 要約（summary）の新規生成は停止済み（PR3。話題(topic)が役割を引き継ぐ）。
                 // 新規ユーザーの導線には出さず、既存ファイルが 1 件以上残っているときだけ
                 // 末尾に「以前の要約」として表示する（データが消えたように見えないため）。
@@ -1513,7 +1522,12 @@ export function FileSidebar({
   ];
 
   return (
-    <aside className="w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full">
+    <aside
+      className="relative w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full"
+      style={widthStyle ? { width: widthStyle } : undefined}
+    >
+      {/* 右端の幅のドラッグハンドル（デスクトップだけ）。aside の直下に置く（フックが親の実寸を読む） */}
+      {resizeHandle}
       {/* ヘッダー */}
       <div className="p-4 border-b border-sidebar-border">
         <div className="flex items-center justify-between mb-3">

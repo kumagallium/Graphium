@@ -49,7 +49,7 @@ const ROWS = 2000;
 
 const browser = await chromium.launch({ headless: true });
 const ctx = await browser.newContext({
-  viewport: { width: 1280, height: 1000 },
+  viewport: { width: 1280, height: 1200 },
   deviceScaleFactor: 2,
   locale: "en-US",
   serviceWorkers: "block",
@@ -66,11 +66,6 @@ if (await welcome.count()) {
   await welcome.click();
   await page.waitForTimeout(1200);
 }
-// 通常の本文幅だと計算ブロックの式欄が `... * 9 / 5` で切れて、本文の `+ 32` が見えない。
-// ⋯ メニューの「Full width」で本文幅を解除して、式が全部入るようにする
-await page.locator("button:has(svg.lucide-ellipsis), button:has(svg.lucide-more-horizontal)").last().click();
-await page.getByRole("button", { name: "Full width" }).click();
-await page.waitForTimeout(600);
 await page.addStyleTag({ content: ".bn-block-content::after { content: none !important; }" });
 
 // CSV を asset-text のキャッシュに先出ししてから、データ表と計算ブロックを差し込む
@@ -117,7 +112,18 @@ await page.evaluate(async ({ csv, rows }) => {
 }, { csv: ovenLogCsv(ROWS), rows: ROWS });
 await page.waitForTimeout(2500);
 
-// ⇥ → データ表を選ぶ → 列名（既定は変数名 temp_f）→ Add column
+// ⇥ は式の欄にあるので「編集」を開いてから押す → データ表を選ぶ → 列名（既定は変数名 temp_f）→ Add column
+const toggleEdit = () => page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]').click());
+await toggleEdit();
+await page.waitForTimeout(600);
+// ⇥ はカーソルのある行に出る。式の 1 行目にカーソルを置く（マウスで押すとブロックが選択状態になるので DOM で）
+await page.evaluate(() => {
+  const content = document.querySelector('[data-content-type="calc"] .cm-content');
+  const line = content.querySelector(".cm-line");
+  content.focus();
+  document.getSelection().collapse(line, line.childNodes.length);
+});
+await page.waitForTimeout(400);
 await page.evaluate(() => document.querySelector('[data-test="calc-writeback-btn"]').click());
 await page.waitForTimeout(600);
 const picker = page.locator('[data-test="calc-writeback-picker"]');
@@ -125,6 +131,9 @@ await picker.getByText("Oven log").first().click();
 await page.waitForTimeout(600);
 await picker.getByRole("button", { name: "Add column" }).click();
 await page.waitForTimeout(1500);
+// ふだんの見え方（式を閉じて、結果の表だけ）に戻して撮る
+await toggleEdit();
+await page.waitForTimeout(600);
 await page.evaluate(() => document.activeElement?.blur?.());
 await page.mouse.move(5, 5);
 await page.waitForTimeout(500);

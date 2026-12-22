@@ -18,7 +18,7 @@ import { NOTE_PREVIEW_TOOL_META, notePreviewResult } from "./app-tools";
 import { createNote } from "./create-note";
 import { panelsSchema } from "./app-panel-blocks";
 import { exportAsterismKnowledge } from "./export-knowledge";
-import { ENTITY_LABELS, findNotesUsing, listEntities } from "./entities";
+import { ENTITY_LABELS, findNotesUsing, listEntities, type EntityGroup } from "./entities";
 import { noteLinkKind } from "../lib/note-link-kind";
 import { SOURCE_DATE_KINDS, normalizeSourceDateKind, normalizeStoredSourceDate } from "../lib/source-date";
 import { traceLineage, upstreamOf } from "./lineage";
@@ -35,6 +35,9 @@ import { getTopicDetail, listTopics } from "./topics";
 import { readNote, resolveGraphiumRoot, vaultExists } from "./vault";
 import type { McpUsageRecorder } from "./usage-recorder";
 import type { ActivityLog } from "./activity";
+
+/** 群の見出し。計算で出た値は注釈を添える（例: ZT（性能指数））*/
+const entityGroupText = (g: EntityGroup) => (g.aliases?.length ? `${g.text}（${g.aliases.join("、")}）` : g.text);
 
 /** search_notes / list_topics の folder 引数の説明（同じ規則なので 1 か所に置く） */
 const FOLDER_SCOPE_DESCRIPTION =
@@ -454,14 +457,16 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
       description:
         "特定の材料・道具・条件・出力を使っているノートを横断で探す。" +
         "「グラファイトダイを使った実験は他にあるか」「Ar 雰囲気の手順を全部見たい」のような問いに答える。" +
+        "計算ブロックで出した値（種別 calculated）も、変数名か行の注釈で引ける（例: 「ZT を出したノート」）。" +
+        "calculated の entityId は export_prov の Entity の id と同じ。" +
         "text は正規化して部分一致で照合する。",
       inputSchema: {
         text: z.string().optional().describe("材料名・道具名など（例: グラファイトダイ）"),
         entityId: z.string().optional().describe("PROV Entity の同一性キー。text より厳密"),
         label: z
-          .enum(["material", "tool", "attribute", "output"])
+          .enum(["material", "tool", "attribute", "output", "calculated"])
           .optional()
-          .describe("ラベル種別で絞る"),
+          .describe("ラベル種別で絞る（calculated = 計算ブロックで出した値）"),
         partial: z.boolean().optional().describe("部分一致を許すか（既定 true）"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -480,9 +485,13 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
 
       const lines = groups.map((g) => {
         const notes = g.notes
-          .map((n) => `   - ${n.title}  [noteId: ${n.noteId}, blockId: ${n.blockIds[0]}]`)
+          .map((n) => {
+            // 計算で出た値は、export_prov の Entity の id も添える（書き出しの中で辿れる）
+            const entity = g.label === "calculated" && n.entityIds[0] ? `, entityId: ${n.entityIds[0]}` : "";
+            return `   - ${n.title}  [noteId: ${n.noteId}, blockId: ${n.blockIds[0]}${entity}]`;
+          })
           .join("\n");
-        return `■ ${g.label}: ${g.text}  — ${g.noteCount} ノート\n${notes}`;
+        return `■ ${g.label}: ${entityGroupText(g)}  — ${g.noteCount} ノート\n${notes}`;
       });
       return textWithGuard(lines.join("\n\n"));
     },
@@ -494,13 +503,13 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
     {
       title: "vault のラベル一覧",
       description:
-        "vault 全体でどんな材料・道具・条件・出力にラベルが付いているかを、横断件数の多い順に一覧する。" +
+        "vault 全体でどんな材料・道具・条件・出力にラベルが付いているか、計算ブロックでどんな値を出したか（calculated）を、横断件数の多い順に一覧する。" +
         "何が記録されているか分からないときの入口。find_notes_using の前段に使うとよい。",
       inputSchema: {
         label: z
-          .enum(["material", "tool", "attribute", "output"])
+          .enum(["material", "tool", "attribute", "output", "calculated"])
           .optional()
-          .describe("ラベル種別で絞る"),
+          .describe("ラベル種別で絞る（calculated = 計算ブロックで出した値）"),
         minNotes: z
           .number()
           .int()
@@ -521,7 +530,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         );
       }
       const lines = groups.map(
-        (g) => `${g.label.padEnd(9)} ${g.text}  — ${g.noteCount} ノート / ${g.occurrenceCount} 箇所`,
+        (g) => `${g.label.padEnd(10)} ${entityGroupText(g)}  — ${g.noteCount} ノート / ${g.occurrenceCount} 箇所`,
       );
       return textWithGuard(`${groups.length} 件のラベル（横断件数の多い順）\n\n${lines.join("\n")}`);
     },

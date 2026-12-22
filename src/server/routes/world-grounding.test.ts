@@ -180,3 +180,73 @@ describe("POST /world-grounding/check と X-MCP-Servers（厳選の検索サー�
     }
   });
 });
+
+describe("POST /world-grounding/check の聞き直し（検索結果が主張に触れていないとき）", () => {
+  const search = () => [curated(["tavily_search"])];
+  const reply = (verdict: string | null, extra: object = {}, input = 10) => ({
+    message: JSON.stringify({ verdict, rationale: verdict ?? "no evidence", ...extra }),
+    model: "test",
+    tokenUsage: { input_tokens: input, output_tokens: 1, total_tokens: input + 1 },
+  });
+
+  it("検索結果で判定できたときは 1 回しか呼ばない", async () => {
+    const json = await check(search());
+    expect(runAgentLoop).toHaveBeenCalledTimes(1);
+    expect(json.grounded).toBe(true);
+    expect(json).not.toHaveProperty("rechecked");
+  });
+
+  it("判定できなかったときだけ検索結果なしで聞き直し、その判定を grounded: false で返す", async () => {
+    runAgentLoop
+      .mockResolvedValueOnce(reply(null))
+      .mockResolvedValueOnce(
+        reply("established", { sources: [{ ref: "CRC Handbook", url: "https://example.com/evidence" }] }, 5),
+      );
+    const json = (await check(search())) as any;
+    expect(runAgentLoop).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(runAgentLoop.mock.calls[1][0])).not.toContain("https://example.com/evidence");
+    expect(json.grounded).toBe(false);
+    expect(json.result.verdict).toBe("established");
+    // 確かめていない文献には URL を付けない（1 回目の検索が返した URL と同じでも）
+    expect(json.result.sources).toEqual([{ ref: "CRC Handbook" }]);
+    expect(json.tokenUsage.input_tokens).toBe(15);
+    expect(json.rechecked).toBe(true);
+  });
+
+  it("聞き直しでも判定できなければ、1 回目の「検索したが一致なし」を返す", async () => {
+    runAgentLoop
+      .mockResolvedValueOnce(reply(null))
+      .mockResolvedValueOnce(reply(null, { rationale: "do not know" }));
+    const json = (await check(search())) as any;
+    expect(json.grounded).toBe(true);
+    expect(json.result.verdict).toBeNull();
+    expect(json.result.rationale).toBe("no evidence");
+  });
+
+  it("聞き直しの「弱い」は採らず、「検索したが一致なし」のままにする（新しい主張の手がかりを消さない）", async () => {
+    runAgentLoop
+      .mockResolvedValueOnce(reply(null))
+      .mockResolvedValueOnce(reply("weak", { rationale: "no textbook mentions it" }));
+    const json = (await check(search())) as any;
+    expect(json.grounded).toBe(true);
+    expect(json.result.verdict).toBeNull();
+    expect(json.result.rationale).toBe("no evidence");
+  });
+
+  it("聞き直しが失敗しても、1 回目の結果を返す", async () => {
+    runAgentLoop.mockResolvedValueOnce(reply(null)).mockRejectedValueOnce(new Error("rate limit"));
+    const json = (await check(search())) as any;
+    expect(json.error).toBeUndefined();
+    expect(json.result.rationale).toBe("no evidence");
+  });
+
+  it("検索結果が無いときと、返事が読めなかったときは聞き直さない", async () => {
+    runAgentLoop.mockResolvedValue(reply(null));
+    await check([]);
+    expect(runAgentLoop).toHaveBeenCalledTimes(1);
+    runAgentLoop.mockClear();
+    runAgentLoop.mockResolvedValue({ message: "not json", model: "test", tokenUsage: {} });
+    await check(search());
+    expect(runAgentLoop).toHaveBeenCalledTimes(1);
+  });
+});

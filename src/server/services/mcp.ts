@@ -7,14 +7,10 @@
 // サーバー id をキーにした永続プールでクライアントを使い回す。設定が変わると
 // 署名が変わり、自動で旧クライアントを閉じて張り直す。
 
-import { createHash } from "node:crypto";
+import { host, type HostMcpStdioChild } from "../host/index.js";
 import { createMCPClient } from "@ai-sdk/mcp";
-import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { buildStdioEnv } from "./mcp-runtimes.js";
-import { remapManagedUvCommand } from "./uv-location.js";
-import { TrackedStdioTransport } from "./stdio-child.js";
-import { pinCommandForCwd, resolveStdioCwd } from "./stdio-cwd.js";
 import { schemaTakesUrl, stableStringify } from "../../lib/mcp-tool-guard.js";
+import { stringifyJsonProps, stringOnlyProps } from "./tool-input-strings.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
 export type MCPServerInfo =
@@ -126,21 +122,10 @@ export function withStderrReason(err: unknown, stderrTail: string): Error {
   return new Error(`${redactQuery(base.message)}. The server's last output: ${said}`);
 }
 
-/** stderr が閉じるまで（長くても ms）待つ。子が落ちた直後は、最後の出力がまだ届いていないことがある */
-function waitForStreamEnd(stream: NodeJS.EventEmitter | null | undefined, ms: number): Promise<void> {
-  if (!stream) return Promise.resolve();
-  // すでに閉じていれば待たない
-  const s = stream as { readableEnded?: boolean; destroyed?: boolean };
-  if (s.readableEnded || s.destroyed) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    const done = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    stream.once("end", done);
-    stream.once("close", done);
-  });
+/** 外へ直接出られない場所（WebView の中）では土台の fetch を使う。流れっぱなしの応答があるので長く待つ */
+const MCP_STREAM_TIMEOUT_MS = 30 * 60_000;
+function hostFetch(): { fetch?: typeof globalThis.fetch } {
+  return host.net.fetch ? { fetch: host.net.createLongWaitFetch(MCP_STREAM_TIMEOUT_MS) } : {};
 }
 
 /** 起動中の接続。client が成立するのを待てて、closeNow でいつでも（成立前でも）止められる */
@@ -149,55 +134,36 @@ type Connection = { client: Promise<MCPClient>; closeNow: () => void };
 /**
  * 1 サーバーへの接続を始める。
  *
- * stdio の transport は build の外で作って持っておく。時間切れのとき、握手に答えない子プロセスを
+ * stdio の子プロセスの用意は build の外でして持っておく。時間切れのとき、握手に答えない子プロセスを
  * ここから確実に止められるように（build の中に閉じ込めると、時間切れ後も子が残る）。
- * getDefaultEnvironment() は PATH 等の安全な既定環境を返す。npx / uvx を解決するために必須。
- * GUI アプリから起動した子プロセスの PATH は短いので、よくある置き場所（Homebrew・nvm・uv など）を
- * 後ろに足す（利用者が env で PATH を指定していればそれを優先）。
+ * 子プロセスの起こし方（PATH の補い・作業フォルダの確認・コマンドの読み替え）は土台の口の側にある
+ * （Node.js では services/mcp-stdio-node.ts）。
  *
  * 止められるのは起動した子だけ。子が自分で生んだプロセス（孫）は残ることがある（npx は合図を孫へ伝える）。
  */
 function startConnection(s: MCPServerInfo): Connection {
-  // 作業フォルダが使えないときは子プロセスを起動せず、その理由で失敗させる（「Connection closed」で終わらせない）
-  let cwdError: Error | undefined;
-  let cwd: string | undefined;
-  let command = "";
-  const stdioEnv = s.type === "stdio" ? buildStdioEnv(getDefaultEnvironment(), s.env) : {};
+  // 用意に失敗したとき（作業フォルダが使えない・この端末では stdio を動かせない）は子プロセスを起動せず、
+  // その理由で失敗させる（「Connection closed」で終わらせない）
+  let openError: Error | undefined;
+  let child: HostMcpStdioChild | undefined;
   if (s.type === "stdio") {
     try {
-      cwd = resolveStdioCwd(s.cwd);
-      // 登録内容に残った古い版の uv の絶対パスを、いま入っている版へ読み替える。
-      // Windows で作業フォルダがあるときは、名前だけのコマンドを PATH 上の絶対パスに固定する（フォルダの中の同名を動かさない）
-      command = pinCommandForCwd(remapManagedUvCommand(s.command), cwd, stdioEnv);
+      child = host.mcpStdio.open({ command: s.command, args: s.args, env: s.env, cwd: s.cwd });
     } catch (e) {
-      cwdError = e instanceof Error ? e : new Error(String(e));
+      openError = e instanceof Error ? e : new Error(String(e));
     }
   }
-  const stdioTransport =
-    s.type === "stdio" && !cwdError
-      ? new TrackedStdioTransport({
-          command,
-          args: s.args,
-          env: stdioEnv,
-          ...(cwd ? { cwd } : {}),
-          // stderr は受け取って、ログ（sidecar の stderr）へ流しつつ末尾を覚える。起動に失敗したときの理由に添える
-          stderr: "pipe",
-        })
-      : undefined;
   let stderrTail = "";
-  const stderrStream = stdioTransport?.stderr;
-  // ログへは pipe で流す（受け手が遅ければ子の側で待たせる。write を重ねてメモリを溜めない）
-  (stderrStream as NodeJS.ReadableStream | null | undefined)?.pipe(process.stderr, { end: false });
-  stderrStream?.on("data", (chunk: unknown) => {
-    stderrTail = (stderrTail + String(chunk)).slice(-STDERR_TAIL_CHARS);
+  child?.onStderr((text) => {
+    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
   });
   const build = async (): Promise<MCPClient> => {
     if (s.type === "stdio") {
-      if (cwdError) throw cwdError;
+      if (openError) throw openError;
       try {
-        return await createMCPClient({ transport: stdioTransport!, capabilities: UI_CAPABILITIES });
+        return await createMCPClient({ transport: child!.transport, capabilities: UI_CAPABILITIES });
       } catch (err) {
-        await waitForStreamEnd(stderrStream, 300);
+        await child!.waitForStderrEnd(300);
         throw withStderrReason(err, stderrTail);
       }
     }
@@ -206,8 +172,8 @@ function startConnection(s: MCPServerInfo): Connection {
     const headers = Object.keys(merged).length > 0 ? merged : undefined;
     const transport =
       s.transport === "streamable-http"
-        ? { type: "http" as const, url: s.url, headers }
-        : { type: "sse" as const, url: s.url, headers };
+        ? { type: "http" as const, url: s.url, headers, ...hostFetch() }
+        : { type: "sse" as const, url: s.url, headers, ...hostFetch() };
     return createMCPClient({ transport, capabilities: UI_CAPABILITIES });
   };
   const client = build();
@@ -224,7 +190,7 @@ function startConnection(s: MCPServerInfo): Connection {
     client,
     closeNow: () => {
       // 握手の前なら、書きかけの仕事は無いので猶予を置かずに止める。成立後は SDK の手順（stdin を閉じて待つ）に従う
-      void (connected ? stdioTransport?.close() : stdioTransport?.closeWithoutGrace())?.catch(() => {});
+      void (connected ? child?.close() : child?.closeWithoutGrace())?.catch(() => {});
       client.then(closeClient, () => {});
     },
   };
@@ -293,6 +259,8 @@ export type MCPToolInfo = {
   visibility?: ("model" | "app")[];
   /** inputSchema が URL を受け取ると読める道具（読むだけの印があっても、呼ぶ前に確かめる） */
   takesUrl?: true;
+  /** 文字列だけと宣言した欄。モデルが配列のまま入れたら JSON の文字列に直す（tool-input-strings.ts） */
+  stringProps?: string[];
   /** 道具の中身（見出し・説明・inputSchema・annotations）の指紋。前回と比べて変わったかを見る */
   fingerprint: string;
 };
@@ -342,7 +310,7 @@ export function toolFingerprint(d: ToolDefinitionLike): string {
     annotations: d.annotations ?? null,
     ui: uiMetaForFingerprint(d._meta),
   });
-  return createHash("sha256").update(body).digest("hex").slice(0, 16);
+  return host.hashes.sha256Hex(body).slice(0, 16);
 }
 
 /** 指紋に入れる _meta の部分（MCP Apps の ui と、旧形式の ui/resourceUri）。ほかの _meta は入れない */
@@ -356,11 +324,13 @@ function uiMetaForFingerprint(meta: unknown): unknown {
 export function toolInfoFromDefinition(d: ToolDefinitionLike, server: MCPServerInfo): MCPToolInfo {
   const title = d.title ?? d.annotations?.title;
   const uiMeta = readUiMeta((d as { _meta?: unknown })._meta);
+  const stringProps = stringOnlyProps(d.inputSchema);
   return {
     ...uiMeta,
     server: server.name,
     fingerprint: toolFingerprint(d),
     ...(schemaTakesUrl(d.inputSchema) ? { takesUrl: true as const } : {}),
+    ...(stringProps.length > 0 ? { stringProps } : {}),
     ...(typeof title === "string" && title ? { title } : {}),
     readOnly: d.annotations?.readOnlyHint === true,
     // destructiveHint が明示的に true のときだけ付ける（印が無ければ付けない）
@@ -386,10 +356,18 @@ async function listWithInfo(
     // 同名の道具が複数サーバーにあっても「tools に入った道具」と toolInfo が必ず同じ道具を指すようにする
     // （承認の判定と app_panels は toolInfo を引くため、食い違うと別サーバーの印で判定してしまう）
     if (isAppOnly(entry) || !Object.prototype.hasOwnProperty.call(allTools, d.name)) continue;
-    tools[d.name] = allTools[d.name];
+    tools[d.name] = withStringProps(allTools[d.name], entry.stringProps);
     info[d.name] = entry;
   }
   return { tools, info };
+}
+
+/** 呼ぶ直前に、文字列の欄へ入った配列・オブジェクトを JSON の文字列に直す */
+function withStringProps(tool: unknown, names: string[] | undefined): unknown {
+  const original = tool as { execute?: (input: unknown, options?: unknown) => unknown };
+  if (!names || typeof original?.execute !== "function") return tool;
+  const execute = original.execute.bind(original);
+  return { ...original, execute: (input: unknown, options?: unknown) => execute(stringifyJsonProps(input, names), options) };
 }
 
 /** 接続に失敗した 1 サーバー。呼び出し側が UI に出せるよう構造化して返す */
@@ -549,7 +527,22 @@ export async function callMcpTool(
   args: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<McpCallToolResult> {
-  return withClientNoRetry(server, async (client) => {
+  return (await callMcpToolWithServerInfo(server, name, args, signal)).result;
+}
+
+/**
+ * 道具を直接呼び、相手が接続のときに名乗った名前と版（serverInfo）も返す（ノートの道具のブロックの「描く」用）。
+ * 名乗りは相手が自由に書くので、そのまま返す（残す側で検査して短く切る）
+ */
+export async function callMcpToolWithServerInfo(
+  server: MCPServerInfo,
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<{ result: McpCallToolResult; serverInfo: unknown }> {
+  let serverInfo: unknown = null;
+  const result = await withClientNoRetry(server, async (client) => {
+    serverInfo = (client as unknown as { serverInfo?: unknown }).serverInfo ?? null;
     const raw = client as unknown as {
       callTool?: (a: { name: string; args: Record<string, unknown>; options?: { abortSignal?: AbortSignal } }) => Promise<McpCallToolResult>;
     };
@@ -561,6 +554,7 @@ export async function callMcpTool(
     if (!tool?.execute) throw new Error(`tool not found: ${name}`);
     return (await tool.execute(args, { abortSignal: signal })) as McpCallToolResult;
   });
+  return { result, serverInfo };
 }
 
 export type MCPTestResult =

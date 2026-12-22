@@ -7,8 +7,7 @@
 // Vercel モード（serverMode === "vercel"）ではファイル書き込みを行わない。
 // その場合は将来 fallback としてリクエスト header 経由で client storage に転送する想定。
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { host } from "../host/index.js";
 import {
   getServerMode,
   type ModelConfig,
@@ -76,36 +75,21 @@ const RAW_RETENTION_DAYS = 90;
 const LOG_FILENAME = "ai-usage-log.json";
 const SUMMARY_FILENAME = "ai-usage-summary.json";
 
-let dataDir = join(process.cwd(), "data");
 let inMemoryLog: AIUsageEvent[] | null = null;
 let inMemorySummary: AIUsageMonthlySummary[] | null = null;
 
 /** データディレクトリを設定する（テスト・Docker 用） */
 export function setUsageDataDir(dir: string): void {
-  dataDir = dir;
+  host.privateFiles.setRoot(dir);
   inMemoryLog = null;
   inMemorySummary = null;
-}
-
-function logPath(): string {
-  return join(dataDir, LOG_FILENAME);
-}
-
-function summaryPath(): string {
-  return join(dataDir, SUMMARY_FILENAME);
-}
-
-function ensureDataDir(): void {
-  if (!existsSync(dataDir)) {
-    mkdirSync(dataDir, { recursive: true });
-  }
 }
 
 function readLog(): AIUsageEvent[] {
   if (inMemoryLog) return inMemoryLog;
   try {
-    const raw = readFileSync(logPath(), "utf-8");
-    const parsed = JSON.parse(raw) as AIUsageEvent[];
+    const raw = host.privateFiles.readText(LOG_FILENAME);
+    const parsed = raw === null ? [] : (JSON.parse(raw) as AIUsageEvent[]);
     inMemoryLog = Array.isArray(parsed) ? parsed : [];
   } catch {
     inMemoryLog = [];
@@ -114,16 +98,15 @@ function readLog(): AIUsageEvent[] {
 }
 
 function writeLog(events: AIUsageEvent[]): void {
-  ensureDataDir();
-  writeFileSync(logPath(), JSON.stringify(events, null, 2), "utf-8");
+  host.privateFiles.writeText(LOG_FILENAME, JSON.stringify(events, null, 2));
   inMemoryLog = events;
 }
 
 function readSummary(): AIUsageMonthlySummary[] {
   if (inMemorySummary) return inMemorySummary;
   try {
-    const raw = readFileSync(summaryPath(), "utf-8");
-    const parsed = JSON.parse(raw) as AIUsageMonthlySummary[];
+    const raw = host.privateFiles.readText(SUMMARY_FILENAME);
+    const parsed = raw === null ? [] : (JSON.parse(raw) as AIUsageMonthlySummary[]);
     inMemorySummary = Array.isArray(parsed) ? parsed : [];
   } catch {
     inMemorySummary = [];
@@ -132,8 +115,7 @@ function readSummary(): AIUsageMonthlySummary[] {
 }
 
 function writeSummary(rows: AIUsageMonthlySummary[]): void {
-  ensureDataDir();
-  writeFileSync(summaryPath(), JSON.stringify(rows, null, 2), "utf-8");
+  host.privateFiles.writeText(SUMMARY_FILENAME, JSON.stringify(rows, null, 2));
   inMemorySummary = rows;
 }
 

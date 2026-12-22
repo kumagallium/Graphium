@@ -108,6 +108,34 @@ function blocksAreSafe(blocks: unknown[]): boolean {
   return walk(blocks, 0);
 }
 
+/** 媒体のブロック（画像・動画・音声・ファイル・PDF） */
+const OFFER_MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
+/** 案が新しく持ち込んでよい媒体の参照（MCP が書く形だけ。素材 id は uuid の文字だけ） */
+const OFFER_NEW_MEDIA_URL = /^file-media:\/\/[A-Za-z0-9_-]{1,100}$/;
+
+function mediaUrls(blocks: unknown[]): string[] {
+  const out: string[] = [];
+  const walk = (list: unknown[]) => {
+    for (const raw of list) {
+      const b = raw as Record<string, any>;
+      if (OFFER_MEDIA_TYPES.has(b?.type)) out.push(typeof b.props?.url === "string" ? b.props.url : "");
+      if (Array.isArray(b?.children)) walk(b.children);
+    }
+  };
+  walk(blocks);
+  return out;
+}
+
+/**
+ * 案が、元のノートに無い媒体の参照を持ち込んでいないか。
+ * appdata は MCP 以外も書けるので、外の URL の画像（開くたびに外へ通信する）を案に混ぜられる。
+ * 元のノートにあった参照と、MCP が書く file-media://<素材 id> だけを通す（差分の表示では url を出さないため、ここで止める）
+ */
+export function offerBringsForeignMedia(base: RevisionOfferPage, proposed: RevisionOfferPage): boolean {
+  const known = new Set(mediaUrls(base.blocks));
+  return mediaUrls(proposed.blocks).some((url) => url !== "" && !known.has(url) && !OFFER_NEW_MEDIA_URL.test(url));
+}
+
 function readPage(raw: unknown): RevisionOfferPage | null {
   if (!raw || typeof raw !== "object") return null;
   const p = raw as Record<string, unknown>;
@@ -151,6 +179,7 @@ export function parseNoteRevisionOffer(raw: unknown, now: number = Date.now()): 
   const base = readPage(m.base);
   const proposed = readPage(m.proposed);
   if (!base || !proposed) return null;
+  if (offerBringsForeignMedia(base, proposed)) return null;
   const s = (m.summary ?? {}) as Record<string, unknown>;
   const replaced = readCount(s.replaced);
   const inserted = readCount(s.inserted);

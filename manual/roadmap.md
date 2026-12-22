@@ -28,6 +28,13 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.225.1** | 2026-12-21 | [Find old Office files and tables by their contents](/materials-and-citations#searching-tables). `⌘K` finds CSV files, Excel sheets and old .doc, .xls and .ppt files by the words inside them, including the ones you already have. <!--chip: Search inside tables--> |
+| **v0.225.0** | 2026-12-21 | [Writing by hand](/notes-and-editor#handwriting). Open a space in the note and write with a pen or finger. Done turns it into an image you can write on again. |
+| **v0.224.3** | 2026-12-21 | [Tables the way papers draw them](/notes-and-editor#table-look). Heavy lines above and below, a thin one under the heading. Numbers line up, and PDF and Word carry the table's name. |
+| **v0.224.0** | 2026-12-21 | [Skills choose where they apply](/ai-chat-and-ask#skill-where-to-use). Add your field's conventions to procedure extraction, topics, recording summaries and handwriting reading. The output format stays fixed. |
+| **v0.223.0** | 2026-12-21 | [Runs from instruments and robots](/instruments). Control software sends each run; you import a series into one note, one row per run. The instrument cannot read or change notes. |
+| **v0.221.8** | 2026-12-17 | [Calculations as tables](/notes-and-editor#calculation-table). See inputs, intermediate values and results in one table, and chart them directly. |
+| **v0.221.0** | 2026-12-15 | [Python reads and writes tables](/notes-and-editor#python-tables). A Python block reads the note's tables as `tables`, and writes a result to a column once you allow it. |
 | **v0.220.1** | 2026-12-14 | [Assistants place tool screens in notes](/mcp-server#panels-from-your-assistant). A screen from a tool your outside assistant called can be kept in a note; it loads only when you press **Open the panel**. |
 | **v0.220.0** | 2026-12-13 | [Panels in their own place](/ai-chat-and-ask#panels-from-connected-servers). Panels from connected servers can use 3D, heavy computation and remembered state like an ordinary web page, without reaching Graphium or other panels. |
 | **v0.219.0** | 2026-12-11 | [Python block](/notes-and-editor#python). Run Python in a note (since v0.213.0). From v0.219.0 the last result, text and figures, stays in the note and can be read without Python. |

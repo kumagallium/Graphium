@@ -6,9 +6,11 @@ import type { LanguageModelV3Prompt } from "@ai-sdk/provider";
 import type { ModelConfig } from "../config/models.js";
 import { recordUsage, extractTokenFields } from "./llm-usage.js";
 import { FINAL_ANSWER_NUDGE, runTextToolsLoop } from "./agent-loop-text-tools.js";
+import { aliasToolNames, restoreToolNames } from "./tool-name-alias.js";
+import { deferTools, type DeferrableTools } from "./deferred-tools.js";
 import { toWellFormed, sanitizeMessages } from "./well-formed-text.js";
 import { CodedError, type AiErrorCode } from "../../lib/ai-error-codes.js";
-import { isLocalApiBase, isLocalCapacityError, isLocalUnavailableError } from "./local-model.js";
+import { isLocalCapacityError, isLocalUnavailableError, isNearbyApiBase } from "./local-model.js";
 import { isSubscriptionProvider, runsToolsThroughLanguageModel } from "../../lib/subscription-providers.js";
 import {
   nativeToolsCacheKey,
@@ -16,6 +18,7 @@ import {
   setNativeToolsVerdict,
   isToolsUnsupportedError,
 } from "./native-tools-support.js";
+import { host } from "../host/index.js";
 
 export type AgentRunParams = {
   model: LanguageModel;
@@ -28,6 +31,11 @@ export type AgentRunParams = {
    * 実行はプロバイダ側で行われ、結果は toolCalls に記録される。他プロバイダでは無視する。
    */
   builtinTools?: readonly string[];
+  /**
+   * 定義が多すぎるときに後回しにしてよい道具（MCP の道具。値はサーバー名）。
+   * 合計が上限を超えたときだけ「探す・呼ぶ」の 2 つに置き換わる。未指定なら置き換えない。
+   */
+  deferrableTools?: DeferrableTools;
   maxSteps?: number;
   /** AI 使用量ログ用の機能識別子。"wiki.ingest" 等。未指定なら計測スキップ。 */
   feature?: string;
@@ -158,30 +166,51 @@ export function resetTemperatureRejectedModelsForTest(): void {
   temperatureRejectedModels.clear();
 }
 
+/** 道具を探す歩のために足す歩数（道具ごとに「探す → 呼ぶ」で 1 歩ずつ増える。上限であって、使った分だけ進む） */
+const DEFERRED_EXTRA_STEPS = 4;
+
 export async function runAgentLoop(params: AgentRunParams): Promise<AgentRunResult> {
   try {
-    return await runAgentLoopInner(params);
+    if (!params.tools) return await runAgentLoopInner(params);
+    // (1) MCP の道具が多すぎるときは、定義を送らず「探す・呼ぶ」の 2 つに置き換える（deferred-tools.ts）
+    // (2) 道具名は、どのプロバイダも受け付ける形にしてから渡す（点入りの MCP 道具名など。tool-name-alias.ts）
+    // どちらも呼び出しの記録を本当の名前に戻すので、呼び出し側は MCP の名前のまま扱える
+    const deferred = await deferTools(params.tools, params.deferrableTools);
+    const aliased = aliasToolNames(deferred.tools, params.builtinTools ?? []);
+    const result = await runAgentLoopInner({
+      ...params,
+      tools: aliased.tools,
+      ...(deferred.promptSection
+        ? {
+            systemPrompt: `${params.systemPrompt}\n\n${deferred.promptSection}`,
+            // 探す歩が増えるぶん、歩数に余裕を足す
+            maxSteps: (params.maxSteps ?? 10) + DEFERRED_EXTRA_STEPS,
+          }
+        : {}),
+    });
+    if (aliased.realNames.size === 0 && deferred.deferredCount === 0) return result;
+    return { ...result, toolCalls: deferred.restoreRecords(restoreToolNames(result.toolCalls, aliased.realNames)) };
   } catch (err) {
     // 認証エラー（401）だけ provider 別の導線メッセージ + code へ変換。それ以外はそのまま投げ直す。
     // CodedError の code は各ルートの catch（errorBody）が JSON レスポンスへ通す。
     const friendly = describeAuthError(err, params.modelConfig?.provider);
     if (friendly) throw new CodedError(friendly.message, friendly.code);
     // chatgpt-plan は 401 以外（利用上限・利用不可・対象外）も code 付きで案内する。
-    // 動的 import: Web ビルドに認証部品を巻き込まない（llm.ts と同じ理由）
+    // 動的 import: 使わない端末で読み込まない（llm.ts と同じ理由）
     if (params.modelConfig?.provider === "chatgpt-plan") {
       const { describeChatGptPlanError } = await import("./chatgpt-plan/model.js");
       const plan = describeChatGptPlanError(err);
       if (plan) throw new CodedError(plan.message, plan.code);
     }
-    // このパソコンで動くモデルの文脈の枠が足りなかったらしい失敗は、設定の見直しを案内する
-    if (isLocalApiBase(params.modelConfig?.apiBase) && isLocalCapacityError(err)) {
+    // 手元（このパソコン・同じネットワーク）で動くモデルの文脈の枠が足りなかったらしい失敗は、設定の見直しを案内する
+    if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalCapacityError(err)) {
       throw new CodedError(
         "The local model ran out of room for this request. In LM Studio (or your local server), raise the context length, set the number of requests it handles at once to 1, and load the model again.",
         "LOCAL_MODEL_CAPACITY",
       );
     }
-    // このパソコンで動くモデルが応答しない・読み込めない（入れ替えの競合・未読み込み・サーバー停止）
-    if (isLocalApiBase(params.modelConfig?.apiBase) && isLocalUnavailableError(err)) {
+    // 手元で動くモデルが応答しない・読み込めない（入れ替えの競合・未読み込み・サーバー停止）
+    if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalUnavailableError(err)) {
       throw new CodedError(
         "The local model did not respond. Check that the model is loaded in LM Studio (or your local server) and that no other app has loaded a different model, then try again.",
         "LOCAL_MODEL_UNAVAILABLE",
@@ -421,10 +450,9 @@ function toV3Prompt(system: string, messages: ModelMessage[]): LanguageModelV3Pr
 
 async function runCopilotAgentLoop(params: AgentRunParams): Promise<AgentRunResult> {
   const { modelId, systemPrompt, messages, tools, builtinTools, feature, modelConfig, abortSignal } = params;
-  const { runCopilotWithTools } = await import("./copilot-subscription.js");
-  const { resolveCopilotBinaryPath } = await import("./llm.js");
+  const copilot = await host.subscriptions.loadCopilot();
 
-  const cliPath = resolveCopilotBinaryPath(modelConfig?.apiBase);
+  const cliPath = copilot.resolveBinaryPath(modelConfig?.apiBase);
   if (!cliPath) {
     throw new Error(
       "GitHub Copilot CLI not found. Install it (e.g. `npm install -g @github/copilot`), sign in with `copilot`, or set the CLI path in Settings → AI.",
@@ -432,7 +460,7 @@ async function runCopilotAgentLoop(params: AgentRunParams): Promise<AgentRunResu
   }
 
   const startedAt = Date.now();
-  const result = await runCopilotWithTools({
+  const result = await copilot.runWithTools({
     settings: { cliPath, modelId: modelConfig?.modelId ?? modelId },
     // system は runCopilotWithTools 側で結合する。ここでは prompt に system を含めない。
     systemPrompt,

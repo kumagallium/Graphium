@@ -574,3 +574,31 @@ describe("buildNoteGraph — 本文の @ のつながり", () => {
     expect(g.edges).toEqual([expect.objectContaining({ source: "parent", target: "child", relation: "derived" })]);
   });
 });
+
+describe("buildNoteGraph — 使わない設定の種別（hiddenKinds）", () => {
+  const page = (kind?: string, from: string[] = []) =>
+    ({
+      title: kind ?? "ノート",
+      source: kind ? "ai" : "human",
+      pages: [{ id: "p", title: "", blocks: [] }],
+      ...(kind ? { wikiMeta: { kind, derivedFromNotes: from, derivedFromChats: [] } } : {}),
+    }) as unknown as GraphiumDocument;
+  const docs = new Map([
+    ["note", page()],
+    ["claim-1", page("claim", ["note"])],
+    ["topic-1", page("topic", ["note"])],
+  ]);
+  const files = [...docs.keys()].map(file);
+  const hidden = new Set(["claim", "atom"]);
+
+  it("ノートから見ると知見だけが消える", () => {
+    expect(buildNoteGraph("note", files, docs, null, hidden).nodes.map((n) => n.id).sort()).toEqual(["note", "topic-1"]);
+    expect(buildNoteGraph("note", files, docs, null).nodes).toHaveLength(3);
+  });
+
+  it("知見を直接開いたときは、その知見と元のノートを出す", () => {
+    const ids = buildNoteGraph("claim-1", files, docs, null, hidden).nodes.map((n) => n.id);
+    expect(ids).toContain("claim-1");
+    expect(ids).toContain("note");
+  });
+});

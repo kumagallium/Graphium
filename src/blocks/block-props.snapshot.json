@@ -48,6 +48,11 @@
      "values": null,
      "type": null
     },
+    "scope": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "source": {
      "default": "",
      "values": null,
@@ -149,6 +154,26 @@
     }
    }
   },
+  "ink": {
+   "content": "none",
+   "props": {
+    "height": {
+     "default": 280,
+     "values": null,
+     "type": null
+    },
+    "strokes": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "zoom": {
+     "default": 1,
+     "values": null,
+     "type": null
+    }
+   }
+  },
   "math": {
    "content": "none",
    "props": {
@@ -187,6 +212,11 @@
      "values": null,
      "type": null
     },
+    "inputSources": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "openGate": {
      "default": "",
      "values": null,
@@ -218,6 +248,11 @@
      "type": null
     },
     "serverHint": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
+    "serverReport": {
      "default": "",
      "values": null,
      "type": null

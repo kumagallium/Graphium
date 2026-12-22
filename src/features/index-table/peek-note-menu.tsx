@@ -1,36 +1,38 @@
 // サイドピーク（ノート・ナレッジ）のヘッダー右端の ⋯ メニュー。
 //
-// 全画面のノートの ⋯（note-app の NoteHeaderMenu）と同じ見た目・同じ文言・同じ作り
+// 全画面のノートの ⋯（NoteHeaderMenu）と同じ見た目・同じ文言・同じ作り。ただし「書き出す」「共有」の
+// 行にはまとめず、項目を直接並べる（ピークのメニューは短いので束ねない）。
 // （メニュー本体は body へ出して画面に収める）。ピークで全画面と同じ結果になる項目だけを置く:
-//   リンクをコピー / Markdown・Word で書き出し / アーカイブ / ゴミ箱へ
+//   Markdown・Word で書き出し / ナレッジに追加 / アーカイブ / ゴミ箱へ
+// リンクのコピーは全画面と同じく ⋯ の左のアイコン（CopyLinkButton）で、このメニューには入れない。
+// ナレッジに追加は、まだ追加していないノートのときだけ項目を出す（追加済みならヘッダーのチップ）。
 // Word を置く理由: 文字と表の書き出しなので Markdown と同じ扱い（ピークでも全画面と同じ結果になる）。
 // 置かないもの: PDF・PROV の書き出し（ピークは PROV を作らないので欠けた出力になる）、
 // 幅いっぱい・A4（ピークは用紙にしない）、共有・提案・テンプレート・派生・版・AI の題
-// （全画面側の状態とつながっている）、ナレッジに追加（ヘッダーのチップにある）。
-// どの項目も渡されなければ出さず、1 つも無ければ ⋯ ごと出さない。
+// （全画面側の状態とつながっている）。
+// どの項目も渡されなければ出さず、1 つも無ければ ⋯ ごと出さない。区切り線は前後に項目があるときだけ引く。
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Check, FileText, FileType, Link2, MoreHorizontal, Trash2 } from "lucide-react";
+import { Archive, BookPlus, FileText, FileType, MoreHorizontal, Trash2 } from "lucide-react";
 import { useFloatingPlacement } from "@/ui/floating-position";
 import { useT } from "../../i18n";
 import { buildKnowledgeLink, buildNoteLink } from "../block-link/graphium-link";
 
 export type PeekNoteMenuProps = {
-  /** コピーするリンク（graphium-link.ts で作ったもの）。null なら「リンクをコピー」を出さない */
-  link: string | null;
   onExportMarkdown?: () => void;
   onExportDocx?: () => void;
+  /** ナレッジに追加（まだ追加していない通常のノートのときだけ渡す） */
+  onAddToKnowledge?: () => void;
   /** アーカイブ（通常のノートで、まだアーカイブ・ゴミ箱に入っていないときだけ渡す） */
   onArchive?: () => void;
   /** ゴミ箱へ（同上） */
   onTrash?: () => void;
 };
 
-export function PeekNoteMenu({ link, onExportMarkdown, onExportDocx, onArchive, onTrash }: PeekNoteMenuProps) {
+export function PeekNoteMenu({ onExportMarkdown, onExportDocx, onAddToKnowledge, onArchive, onTrash }: PeekNoteMenuProps) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [panelEl, setPanelEl] = useState<HTMLDivElement | null>(null);
   const placed = useFloatingPlacement(menuRef.current, panelEl, open, { placement: "bottom-end" });
@@ -47,16 +49,57 @@ export function PeekNoteMenu({ link, onExportMarkdown, onExportDocx, onArchive, 
     return () => document.removeEventListener("mousedown", handler);
   }, [open, panelEl]);
 
-  if (!link && !onExportMarkdown && !onExportDocx && !onArchive && !onTrash) return null;
+  if (!onExportMarkdown && !onExportDocx && !onAddToKnowledge && !onArchive && !onTrash) return null;
 
   const itemClass =
     "w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-foreground rounded hover:bg-muted transition-colors";
-  const divider = <div className="my-1 border-t border-border" />;
   // 押したらメニューを閉じてから実行する
   const run = (action: () => void) => () => {
     setOpen(false);
     action();
   };
+
+  // 区画ごとに項目を組み、空でない区画のあいだだけ区切り線を引く（線が続く・端に来ることを防ぐ）
+  const sections: ReactNode[][] = [
+    [
+      onExportMarkdown && (
+        <button key="md" className={itemClass} onClick={run(onExportMarkdown)}>
+          <FileText size={14} />
+          {t("markdown.export")}
+        </button>
+      ),
+      onExportDocx && (
+        <button key="docx" className={itemClass} onClick={run(onExportDocx)}>
+          <FileType size={14} />
+          {t("docx.export")}
+        </button>
+      ),
+    ],
+    [
+      onAddToKnowledge && (
+        <button key="addKnowledge" className={itemClass} onClick={run(onAddToKnowledge)}>
+          <BookPlus size={14} />
+          {t("knowledge.addToKnowledge")}
+        </button>
+      ),
+    ],
+    [
+      onArchive && (
+        <button key="archive" className={itemClass} onClick={run(onArchive)} data-tooltip={t("editor.archiveNoteHint")}>
+          <Archive size={14} />
+          {t("editor.archiveNote")}
+        </button>
+      ),
+      onTrash && (
+        <button key="trash" className={`${itemClass} text-destructive hover:bg-destructive/10`} onClick={run(onTrash)}>
+          <Trash2 size={14} />
+          {t("editor.deleteNote")}
+        </button>
+      ),
+    ],
+  ]
+    .map((items) => items.filter(Boolean))
+    .filter((items) => items.length > 0);
 
   return (
     <div ref={menuRef} className="relative shrink-0">
@@ -79,52 +122,12 @@ export function PeekNoteMenu({ link, onExportMarkdown, onExportDocx, onArchive, 
                 : { top: 0, left: 0, visibility: "hidden" }
             }
           >
-            {onExportMarkdown && (
-              <button className={itemClass} onClick={run(onExportMarkdown)}>
-                <FileText size={14} />
-                {t("markdown.export")}
-              </button>
-            )}
-            {onExportDocx && (
-              <button className={itemClass} onClick={run(onExportDocx)}>
-                <FileType size={14} />
-                {t("docx.export")}
-              </button>
-            )}
-            {link && (
-              <>
-                {(onExportMarkdown || onExportDocx) && divider}
-                <button
-                  className={itemClass}
-                  onClick={() => {
-                    // 外に貼ればそのページを開け、Graphium のノートに貼ると @リンクになる
-                    void navigator.clipboard?.writeText(link);
-                    setCopied(true);
-                    // コピーしたことが分かるよう少し見せてから閉じる（全画面の「リンクをコピー」と同じ）
-                    setTimeout(() => {
-                      setCopied(false);
-                      setOpen(false);
-                    }, 1000);
-                  }}
-                >
-                  {copied ? <Check size={14} /> : <Link2 size={14} />}
-                  {copied ? t("share.linkCopied") : t("share.copyLink")}
-                </button>
-              </>
-            )}
-            {(onArchive || onTrash) && (onExportMarkdown || onExportDocx || link) && divider}
-            {onArchive && (
-              <button className={itemClass} onClick={run(onArchive)} data-tooltip={t("editor.archiveNoteHint")}>
-                <Archive size={14} />
-                {t("editor.archiveNote")}
-              </button>
-            )}
-            {onTrash && (
-              <button className={`${itemClass} text-destructive hover:bg-destructive/10`} onClick={run(onTrash)}>
-                <Trash2 size={14} />
-                {t("editor.deleteNote")}
-              </button>
-            )}
+            {sections.map((items, i) => (
+              <div key={i}>
+                {i > 0 && <div role="separator" className="my-1 border-t border-border" />}
+                {items}
+              </div>
+            ))}
           </div>,
           document.body,
         )}

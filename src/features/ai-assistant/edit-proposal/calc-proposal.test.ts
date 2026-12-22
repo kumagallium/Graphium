@@ -49,3 +49,21 @@ describe("保存された案を信頼しない", () => {
     expect(cleanCalcName("ZT‮ の​計算\u{E0041}")).toBe("ZT の 計算");
   });
 });
+
+describe("変数を受け渡す計算ブロックの書き直し", () => {
+  const calc = (id: string, source: string, scope = "note") => ({ id, type: "calc", props: { source, scope }, children: [] });
+
+  it("上のブロックの変数を使う式も試せる。行番号は書き直す式のもの", async () => {
+    const blocks = [calc("a", "m = 5\nD = 6.5 g/cm^3"), calc("b", "x = D")];
+    const ok = await trialEvaluateCalc("y = 2 * D\nz = 3 m", blocks, {}, undefined, undefined, [], "b");
+    expect(ok.errors).toEqual([]);
+    expect(ok.lines.map((l) => l.text)).toEqual(["13 g / cm^3", "3 m"]);
+    const bad = await trialEvaluateCalc("y = 2 * D\nz = nope", blocks, {}, undefined, undefined, [], "b");
+    expect(bad.errors.map((e) => [e.line, e.text])).toEqual([[2, "z = nope"]]);
+  });
+  it("受け渡さないブロックと、新しいブロックの案では、今までどおり上の変数を使えない", async () => {
+    const blocks = [calc("a", "D = 1"), calc("b", "x = 1", "")];
+    expect((await trialEvaluateCalc("y = D", blocks, {}, undefined, undefined, [], "b")).errors).toHaveLength(1);
+    expect((await trialEvaluateCalc("y = D", blocks, {})).errors).toHaveLength(1);
+  });
+});

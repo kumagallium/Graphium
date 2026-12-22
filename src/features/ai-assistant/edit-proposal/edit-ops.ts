@@ -13,6 +13,7 @@
 import { blockToMarkdown, parseMarkdownToBlocks } from "../../skill/skill-service";
 import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi, describeTablesForAi } from "./chart-style";
 import { buildNewBlock, newBlockRefs } from "./new-block";
+import { CALC_SCOPE_NOTE } from "../../../blocks/calc/chain";
 import { CALC_BLOCK_TYPE, cleanCalcName, normalizeCalcSource, parseCalcRewrite } from "./calc-proposal";
 
 /** 文字のブロックとして書き換えを許す種別 */
@@ -132,7 +133,7 @@ export function listBlocksForEdit(
 function describeCalcForAi(b: any): Pick<BlockForEdit, "calc" | "calcSource"> {
   const name = cleanCalcName(b?.props?.name);
   return {
-    calc: `calc block${name ? ` ${JSON.stringify(name)}` : ""} — to change its formulas, use propose_calc with block set to this handle`,
+    calc: `calc block${name ? ` ${JSON.stringify(name)}` : ""} — to change its formulas, use propose_calc with block set to this handle${b?.props?.scope === CALC_SCOPE_NOTE ? "; it can use variables of the linked calc blocks above it" : ""}`,
     calcSource: normalizeCalcSource(String(b?.props?.source ?? "")),
   };
 }

@@ -21,6 +21,7 @@
 // ストレージ選択（StoragePickerSheet）を開く。設定は端末ごと（localStorage）なので、
 // スマホ単体で 接続/切断・client_id 上書きまで完結する。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -291,6 +292,7 @@ export function MobileCaptureView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStartY = useRef(0);
   const pulling = useRef(false);
+  const ime = useImeEnterGuard();
   const t = useT();
 
   // 送信キュー（撮る → 即キュー永続化 → Google Drive の Graphium/Inbox へ直列送信）。
@@ -620,7 +622,10 @@ export function MobileCaptureView({
             setAddingFolder(false);
             setNewFolder("");
           }}
+          {...ime.compositionHandlers}
           onKeyDown={(e) => {
+            // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+            if (ime.isImeKey(e)) return;
             if (e.key === "Enter") {
               applyFolder(newFolder);
               setAddingFolder(false);

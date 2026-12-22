@@ -83,6 +83,7 @@ import {
   withWriteGuard,
 } from "./upkeep/tools";
 import { readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
+import { loadSkillSectionFor } from "./skill-loader";
 
 /**
  * トピックの課題向けの注意。USER MESSAGE には Graphium の書式の指示（引用の書き方など）も入っているので、
@@ -396,7 +397,10 @@ export async function submitTopicRoutes(input: SubmitTopicRoutesInput, root: str
   const language = normalizeGenerationLanguage(task.language, "ja");
   const materials = loadPromptMaterials(root, language);
   if (!materials) return NO_SCHEMA_MESSAGE;
-  const schema = buildKnowledgeSchemaPromptSection(materials.knowledgeSchema);
+  // Knowledge Schema の後ろに、利用者のスキル（用途を明示したものだけ）を足す。振り分け（router）には足さない
+  const schema =
+    buildKnowledgeSchemaPromptSection(materials.knowledgeSchema) +
+    loadSkillSectionFor(root, language, "knowledge", { explicitOnly: true });
   const needAnswer = plan.items.some((i) => i.isAnswer);
   const needTopic = plan.items.some((i) => !i.isAnswer);
 

@@ -23,7 +23,7 @@ import { savedResultText } from "../../features/mcp-apps/frame-decline";
 import { McpAppPanel, McpAppPanelNotice, type PanelUnavailable } from "../../features/mcp-apps/McpAppPanel";
 // BlockNote のブロック render は React ツリー外でも呼ばれ得るため、Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
-import { callMcpAppTool, fetchMcpAppTools, fillMcpAppArgs } from "../../features/ai-assistant/api";
+import { callMcpAppTool, callMcpAppToolWithServer, fetchMcpAppTools, fillMcpAppArgs } from "../../features/ai-assistant/api";
 import { getDefaultLLMModel, getEnabledMcpServers, getMcpServers, getSelectedModel, isAgentConfigured } from "../../features/settings/store";
 import { serverHintOf } from "../../features/mcp-apps/server-identity";
 import { isTauri } from "../../lib/platform";
@@ -33,8 +33,13 @@ import { getMcpAppTableCaptionCallback, getMcpAppUploadCallback } from "./callba
 import { extractBlocksFor, extractKindOf, extractTruncation, resultPartsFromProps, type ExtractImage } from "./result-parts";
 import { McpAppSetup, type McpAppSetupDeps } from "./setup";
 import { collectNoteTables } from "./table-columns";
+import { parseInputSources, stringifyInputSources } from "./input-sources";
+import { useInputSourceStatus } from "./use-input-sources";
+import { McpAppSourceNote } from "./source-note";
+import { parseServerReport, stringifyServerReport } from "../../lib/mcp-server-report";
 import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
 import { McpAppAutoLoadContext } from "./auto-load";
+import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
 import { HtmlBlockView } from "./html-source";
 import { CAPTION_ICON_BUTTON, CUSTOM_BLOCK_FRAME, CustomBlockCaption, McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
 import { CustomBlockSetupTiles } from "./setup-tiles";
@@ -191,13 +196,14 @@ export function McpAppDeclinedView({
  * 「AI に頼む」は AI のモデルが登録されているときだけ（無ければ欄を出さず、今までどおり画面で入れる）。
  * 送り先は軽い処理の段（設定 → AI のデフォルトモデル）
  */
-function liveSetupDeps(editor: any): McpAppSetupDeps {
+function liveSetupDeps(editor: any, aiAvailable: boolean): McpAppSetupDeps {
   return {
     servers: getEnabledMcpServers().map((s) => s.name),
     loadTools: fetchMcpAppTools,
     callTool: callMcpAppTool,
+    callToolWithServer: callMcpAppToolWithServer,
     getTables: () => collectNoteTables(editor?.document),
-    ...(isAgentConfigured()
+    ...(aiAvailable
       ? { fillArgs: fillMcpAppArgs, askModel: getSelectedModel() || (isTauri() ? "" : (getDefaultLLMModel()?.name ?? "")) }
       : {}),
   };
@@ -238,8 +244,12 @@ export function McpAppBlockView({
 }) {
   useLocaleSubscription();
   const autoLoad = useContext(McpAppAutoLoadContext);
+  // 「AI に頼む」欄の出し分け（AI の入口のゲート。「モデル無し」と分かったら描き直して消す）
+  const aiAvailable = useOptionalAiAvailable(isAgentConfigured);
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState(false);
+  // 「表の今の値で描き直す」で開いたとき、欄に入れる表の今の値（項目名 → 欄の文字列）
+  const [redrawText, setRedrawText] = useState<Record<string, string> | null>(null);
   const panel = useMemo(
     () => blockPropsToPanel(props),
     // props の値が同じなら作り直さない（パネルの枠が開き直るのを防ぐ）
@@ -248,9 +258,18 @@ export function McpAppBlockView({
   );
   const snapshotFileId = typeof props.snapshotFileId === "string" ? props.snapshotFileId : "";
   const aiFill = useMemo(() => parseAiFill(props.aiFill), [props.aiFill]);
+  const inputSources = useMemo(() => parseInputSources(props.inputSources), [props.inputSources]);
+  const serverReport = useMemo(() => parseServerReport(props.serverReport), [props.serverReport]);
   const serverEmpty = typeof props.server !== "string" || props.server === "";
   // 読み取り専用のエディタ（アーカイブ・ゴミ箱・修復して開いたノートなど）では出さない
   const canSetup = autoLoad && !!editor && !!blockId && editor.isEditable !== false;
+  // 表から描いた欄を、ノートの今の表と照らす（他人のノートでは照らさない）
+  const sourceStatuses = useInputSourceStatus(inputSources, editor, autoLoad && !!editor && !serverEmpty && !editing, panel?.input ?? null);
+  // 入力の値と記録が合う出どころだけを、表とつながった欄として扱う（合わない記録は出さず、描き直しにも渡さない）
+  const trustedSources = useMemo(
+    () => inputSources.filter((s) => sourceStatuses?.find((st) => st.field === s.field)?.state !== "inputMismatch"),
+    [inputSources, sourceStatuses],
+  );
   // AI の下書き（保存しない。ある間は今の中身の代わりに下書きを出す。編集できないときは出さない）
   const draft = useMcpAppDraft(editor, blockId);
   const isHtml = props.source === "html" && typeof props.htmlFileId === "string" && props.htmlFileId !== "";
@@ -303,8 +322,18 @@ export function McpAppBlockView({
     }
     const setup = (
       <McpAppSetup
-        deps={setupDeps ?? liveSetupDeps(editor)}
-        initial={panel ? { server: drawName ?? panel.server, tool: panel.tool, input: panel.input } : undefined}
+        deps={setupDeps ?? liveSetupDeps(editor, aiAvailable)}
+        initial={
+          panel
+            ? {
+                server: drawName ?? panel.server,
+                tool: panel.tool,
+                input: panel.input,
+                sources: trustedSources,
+                ...(redrawText ? { overrideText: redrawText } : {}),
+              }
+            : undefined
+        }
         onDone={async (next, extra) => {
           // 静止画は素材に保存して id を持つ（保存先を持たないエディタでは静止画なしで残す）。相手の手掛かりも残す
           const blockProps = await buildMcpAppBlockProps(next, getMcpAppUploadCallback(editor), getMcpServers());
@@ -314,10 +343,24 @@ export function McpAppBlockView({
           // サーバーか道具が変わったら、前の高さは持ち越さない（入力だけ変えたときは残す）
           const target = panel && (panel.server !== next.server || panel.tool !== next.tool) ? { panelHeight: "" } : {};
           // 自分で描き直したものは、外の AI が置いた印を外す
-          editor.updateBlock(blockId, { type: "mcpApp", props: { ...blockProps, aiFill, openGate: "", ...target } });
+          // 表から入れた欄の出どころと、相手の名乗り（名前と版）。無ければ前の記録を消す（記録は今の入力についてだけ）
+          const inputSources = stringifyInputSources(extra?.sources ?? []);
+          const serverReport = stringifyServerReport(extra?.serverReport);
+          editor.updateBlock(blockId, {
+            type: "mcpApp",
+            props: { ...blockProps, aiFill, inputSources, serverReport, openGate: "", ...target },
+          });
           setEditing(false);
+          setRedrawText(null);
         }}
-        onCancel={panel && editing ? () => setEditing(false) : undefined}
+        onCancel={
+          panel && editing
+            ? () => {
+                setEditing(false);
+                setRedrawText(null);
+              }
+            : undefined
+        }
       />
     );
     // 置いた直後（まだ何も選んでいない）は、作り方を選ぶタイル（AI に作ってもらう・自作の HTML・つないだツール）
@@ -431,6 +474,22 @@ export function McpAppBlockView({
           />
         )}
         {aiFill && <McpAppAiFillNote fill={aiFill} />}
+        <McpAppSourceNote
+          // 照らす前・照らさない他人のノートでは、記録を確かめられないので出どころは出さない
+          sources={sourceStatuses ? trustedSources : []}
+          statuses={sourceStatuses}
+          serverReport={serverReport}
+          onRedraw={
+            canSetup
+              ? () => {
+                  const text: Record<string, string> = {};
+                  for (const s of sourceStatuses ?? []) if (s.state === "changed") text[s.field] = s.text;
+                  setRedrawText(text);
+                  setEditing(true);
+                }
+              : undefined
+          }
+        />
         <McpAppPanel
           fill
           savedHeight={parsePanelHeight(props.panelHeight)}
@@ -493,6 +552,10 @@ export const McpAppBlock = createReactBlockSpec(
       openGate: { default: "" },
       /** 相手のサーバーを見分ける手掛かり（"h1:" + SHA-256 の先頭 32 桁。URL・パッケージ名から作る。無ければ ""） */
       serverHint: { default: "" },
+      /** 「表の列から」で埋めた欄の出どころ（JSON 文字列: {"v":1,"sources":[{field,block,column,col,numeric,sha}]}。表の中身は持たない。無ければ ""） */
+      inputSources: { default: "" },
+      /** 描いたときに相手のサーバーが名乗った名前と版（JSON 文字列: {"name","version"}。名乗らなければ ""） */
+      serverReport: { default: "" },
     },
     content: "none" as const,
   },

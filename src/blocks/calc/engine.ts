@@ -122,7 +122,7 @@ function toMathCell(
 }
 
 /** 空欄の行（NaN、または値が NaN の単位付き数量）か */
-function isBlankValue(v: unknown): boolean {
+export function isBlankValue(v: unknown): boolean {
   if (typeof v === "number") return Number.isNaN(v);
   if (v && typeof v === "object" && "value" in v) {
     const value = (v as { value: unknown }).value;
@@ -169,7 +169,7 @@ function rowwiseOf(math: Awaited<ReturnType<typeof loadMathJs>>, kind: "mean" | 
  * 一覧に無い関数（cumsum など）は NaN がそのまま伝わる — 黙って詰めると行がずれるので、
  * 見える NaN の方がよい
  */
-const AGGREGATES = [
+export const AGGREGATES = [
   "sum", "prod", "mean", "median", "mode", "min", "max",
   "std", "variance", "mad", "quantileSeq", "count",
 ] as const;
@@ -354,6 +354,52 @@ function unitAdapterFor(math: Awaited<ReturnType<typeof loadMathJs>>): UnitAdapt
   };
 }
 
+/** 評価の途中で見える、1 行分の式と値。文字にする前の値が要る見せ方のため */
+export type CalcObservation = {
+  /** source の行番号（0 始まり） */
+  lineIndex: number;
+  node: MathNode;
+  value: unknown;
+  result: CalcLineResult;
+  math: Awaited<ReturnType<typeof loadMathJs>>;
+  /** この行を評価した時点の変数で、式の一部を評価する（近似の元の点を取り出すのに使う） */
+  evaluate: (node: MathNode) => unknown;
+};
+
+const UNIT_PREFIX = "unit__";
+
+/**
+ * 数のすぐ後ろに書いた単位を、同じ名前の変数に隠されないようにする（`812 S/cm` の S を、
+ * 変数 S = ゼーベック係数 ではなくジーメンスとして読む）。隠されている名前だけを印付きの
+ * 名前に替え、その名前に単位を割り当てる。`/` の後ろは、空白なしで続くところまでを単位と
+ * みなす（`5 g / m` の m は変数のまま）。`to` の後ろはすべて単位
+ */
+export function protectUnits(math: Awaited<ReturnType<typeof loadMathJs>>, line: string, scope: Map<string, unknown>): string {
+  const swap = (text: string) =>
+    text.replace(/[A-Za-z_]\w*/g, (name) => {
+      if (!scope.has(name)) return name;
+      try {
+        scope.set(UNIT_PREFIX + name, math.unit(name));
+        return UNIT_PREFIX + name;
+      } catch {
+        return name; // 単位に無い名前（2 x など）は変数のまま
+      }
+    });
+  const name = String.raw`[A-Za-z]\w*(?:\^-?\d+)?`;
+  const run = new RegExp(String.raw`(?<![\w.])(\d+\.?\d*(?:[eE][-+]?\d+)?\s*)(${name}(?![\w(])(?:[*/](?:${name}(?![\w(])|\([^()"]*\)))*)`, "g");
+  // 文字列（表名・列名）と注釈の中は変えない
+  return line
+    .split(/("(?:[^"\\]|\\.)*"|#.*$)/)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part
+            .replace(run, (_, n: string, unit: string) => n + swap(unit))
+            .replace(/\bto\s+(.+)$/, (m) => m.slice(0, 2) + swap(m.slice(2))),
+    )
+    .join("");
+}
+
 export type EvaluateOutcome = {
   /** 行ごとの評価結果（表示用） */
   lines: CalcLineResult[];
@@ -463,6 +509,10 @@ export async function evaluateSource(
   rowNames?: TableRowNamesIndex,
   /** 書き戻しで飛ばす基準行。計算値が表の値と合っているかを確かめる */
   references?: CalcReferenceCheck[],
+  /** 値の出た行ごとに、構文木と値そのものを受け取る（表の見せ方を組む table-view.ts が使う） */
+  observe?: (observation: CalcObservation) => void,
+  /** 数の後ろの名前は、同じ名前の変数があっても単位として読む（protectUnits）。既存のブロックの値を変えないよう既定は false */
+  unitsFirst = false,
 ): Promise<EvaluateOutcome> {
   const math = await loadMathJs();
   const scope = new Map<string, unknown>();
@@ -520,7 +570,7 @@ export async function evaluateSource(
   scope.set("r2", fit.r2);
   scope.set("linspace", fit.linspace);
 
-  const lines = source.split("\n").map((line): CalcLineResult => {
+  const lines = source.split("\n").map((line, lineIndex): CalcLineResult => {
     const trimmed = line.trim();
     if (trimmed === "") return { kind: "empty" };
     if (isCommentLine(line)) return { kind: "comment" };
@@ -528,7 +578,8 @@ export async function evaluateSource(
     if (columnAssignment) return { kind: "error", text: columnAssignment };
     fit.resetExtrapolation();
     try {
-      const parsed = math.parse(normalizeUnitSymbols(trimmed));
+      const normalized = normalizeUnitSymbols(trimmed);
+      const parsed = math.parse(unitsFirst ? protectUnits(math, normalized, scope) : normalized);
       const denied = deniedSymbolIn(math, parsed);
       if (denied) return { kind: "error", text: t("calc.deniedFunction", { name: denied }) };
       const value = toElementwise(math, parsed).compile().evaluate(scope);
@@ -546,6 +597,14 @@ export async function evaluateSource(
                 hi: formatBound(extrapolated.hi),
               });
       }
+      observe?.({
+        lineIndex,
+        node: parsed,
+        value,
+        result,
+        math,
+        evaluate: (n) => toElementwise(math, n).compile().evaluate(scope),
+      });
       return result;
     } catch (e) {
       return { kind: "error", text: explainError(e, math) };

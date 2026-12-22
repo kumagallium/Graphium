@@ -4,6 +4,8 @@
 // allow-scripts と allow-forms だけ（allow-same-origin は付けない）ので、パネルのオリジンは不透明になり、
 // アプリの画面・Cookie・IndexedDB には触れない。
 
+import { getInProcessBackend } from "../../lib/in-process-backend";
+import { getFrameTicketIssuer, type FrameSurface } from "../../lib/isolated-frame-tickets";
 import { backendOrigin, isTauri } from "../../lib/platform";
 import { isMacLike } from "../../lib/shortcut-label";
 
@@ -181,11 +183,24 @@ export function heightFromKey(current: number, key: string, shift: boolean): num
 }
 
 /**
+ * 隔離ページの URL の共通の入口。枠の src は必ずここを通して作る（MCP アプリ・カスタムブロック・HTML のプレビュー・Python）。
+ *
+ * バックエンドが同じプロセスで動く端末には、隔離ページを返す HTTP の口が無い。そこで相対 URL を返すと
+ * アプリ自身のオリジンに解決され、隔離が崩れうる。何も読み込まない枠にして、ready の時間切れで「届かない」に倒す
+ * （ふつうは先に canShowAppPanels が false になり、枠そのものを出さない）。
+ */
+export function sandboxPageUrl(path: "/mcp-app-sandbox" | "/python-sandbox"): string {
+  if (getInProcessBackend()) return "about:blank";
+  return `${backendOrigin()}${path}`;
+}
+
+/**
  * 枠に読み込む隔離ページの URL。デスクトップは sidecar（127.0.0.1:3001）、Web は同じオリジン。
  * csp の許可先は、パネルが通信・読み込みしてよい先としてクエリで渡す。
  */
 export function sandboxSrc(csp?: { connectDomains?: string[]; resourceDomains?: string[] }): string {
-  const base = `${backendOrigin()}/mcp-app-sandbox`;
+  const base = sandboxPageUrl("/mcp-app-sandbox");
+  if (base === "about:blank") return base;
   const params = new URLSearchParams();
   const connect = (csp?.connectDomains ?? []).filter(Boolean);
   const resource = (csp?.resourceDomains ?? []).filter(Boolean);
@@ -210,7 +225,9 @@ export function sandboxSrc(csp?: { connectDomains?: string[]; resourceDomains?: 
  * 根拠と確かめ方は ARCHITECTURE.md §6.1。Windows の CI で実物の WebView2 を使って確かめる
  * （src-tauri/examples/iframe_ipc_probe.rs）。崩れたらここを Windows で false に戻す。
  */
-export function canShowAppPanels(): boolean {
+export function canShowAppPanels(surface: FrameSurface = "mcp"): boolean {
+  // 決まった URL の隔離ページが無い端末（sandboxPageUrl の説明を参照）。切符で出せると分かっているものだけ開く
+  if (getInProcessBackend()) return getFrameTicketIssuer()?.surfaces.has(surface) ?? false;
   if (!isTauri()) return true;
   return isMacLike() || isWindowsLike();
 }

@@ -3,11 +3,13 @@
 // PR3-a: 構造化された `sourceAsset.fileId` 一致を優先しつつ、
 // 旧仕様（テキスト末尾の `— {filename}`）にも後方互換として対応する。
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useMemo } from "react";
 import type { CaptureIndex, CaptureEntry } from "../mobile-capture";
 import type { MediaIndexEntry } from "./media-index";
 import { MemoComposer } from "./MemoComposer";
 import { MemoList } from "./MemoList";
+import type { EditMemoHandler } from "./MemoEditor";
 import { useMemoConnectionsForMemos } from "../memo-connections/MemoConnectionsSection";
 import { useT } from "../../i18n";
 
@@ -16,11 +18,13 @@ export type AssetMemosSectionProps = {
   captureIndex?: CaptureIndex | null;
   /** メモ削除（オプション）。渡されない場合は削除ボタン非表示。 */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。渡されない場合は編集ボタン非表示。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /**
    * 入力欄から直接メモを追加（オプション）。渡されると上部に textarea が出る。
    * 親が sourceAsset の付与・トースト表示・state 反映を担当する想定。
    */
-  onCreateMemo?: (text: string) => void | Promise<void>;
+  onCreateMemo?: (text: string) => MemoCreateResult;
 };
 
 /**
@@ -49,6 +53,7 @@ export function AssetMemosSection({
   entry,
   captureIndex,
   onDeleteMemo,
+  onEditMemo,
   onCreateMemo,
 }: AssetMemosSectionProps) {
   const t = useT();
@@ -64,6 +69,7 @@ export function AssetMemosSection({
       <MemoList
         memos={memos}
         onDeleteMemo={onDeleteMemo}
+        onEditMemo={onEditMemo}
         reactions
         renderBelow={renderConnections}
         emptyContent={

@@ -24,6 +24,7 @@
 // ドキュメントを知らない（グラフは blocks+links の投影、を保つ）。
 // ──────────────────────────────────────────────
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
@@ -457,6 +458,7 @@ function StepFlowCanvas({
     userLabel: string;
   } | null>(null);
   // 線の名前の入力中の値（null = 入力欄を開いていない）
+  const ime = useImeEnterGuard();
   const [edgeLabelDraft, setEdgeLabelDraft] = useState<string | null>(null);
   const edgeLabelListId = useId();
   useEffect(() => {
@@ -1705,10 +1707,10 @@ function StepFlowCanvas({
                   autoFocus
                   value={edgeLabelDraft}
                   onChange={(e) => setEdgeLabelDraft(e.target.value)}
+                  {...ime.compositionHandlers}
                   onKeyDown={(e) => {
-                    // 日本語入力の変換確定の Enter で保存しない（WebKit は確定後の keydown でも
-                    // isComposing が false のことがあるので keyCode 229 も見る）
-                    if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) {
+                    // 日本語入力の変換確定の Enter で保存しない（form の送信も止める）
+                    if (e.key === "Enter" && ime.isImeKey(e)) {
                       e.preventDefault();
                       return;
                     }

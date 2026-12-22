@@ -34,6 +34,7 @@ vi.mock("@ai-sdk/mcp", () => ({
       },
       toolsFromDefinitions: (x: { tools: Array<{ name: string }> }) => Object.fromEntries(x.tools.map((t) => [t.name, { execute: async () => ({}), from: o.transport?.opts?.command }])),
       callTool: calls.callTool,
+      serverInfo: { name: "chem-mcp\u0007", version: "1.2.3" },
       readResource: calls.readResource,
       listResources: calls.listResources,
       close: async () => {
@@ -141,6 +142,16 @@ describe("/api/mcp-apps", () => {
     const res = await post("/call-tool", { server: "chem", name: "save", arguments: { a: 1 } });
     expect(res.status).toBe(200);
     expect(calls.callTool).toHaveBeenCalled();
+  });
+  it("/call-tool: with_server_report のときだけ、結果と相手の名乗り（検査して切ったもの）を分けて返す", async () => {
+    calls.callTool.mockResolvedValueOnce({ content: [{ type: "text", text: "ok" }] });
+    const res = await post("/call-tool", { server: "chem", name: "save", arguments: {}, with_server_report: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ result: { content: [{ type: "text", text: "ok" }] }, serverReport: { name: "chem-mcp", version: "1.2.3" } });
+    // パネルの中からの呼び出し（印なし）は、今までどおり結果だけ
+    calls.callTool.mockResolvedValueOnce({ content: [] });
+    const plain = await post("/call-tool", { server: "chem", name: "save", arguments: {} });
+    expect(await plain.json()).toEqual({ content: [] });
   });
   it("/tools: 画面があり app から呼べる道具だけを返す（ui なし・model 専用は出ない）", async () => {
     defsByCommand.y = {

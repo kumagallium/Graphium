@@ -1,17 +1,21 @@
 // 土台の口の Node.js 実装（デスクトップ版の sidecar・セルフホスト・開発）。
 // Node.js の組み込みモジュールに頼るコードは、中核ではなくここに置く。
 
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Agent, fetch as undiciFetch } from "undici";
 import { deleteApiKey, getApiKey, isKeychainEnabled, setApiKey } from "../config/keychain.js";
+import { openStdioChild } from "../services/mcp-stdio-node.js";
+import { nodeSubscriptions } from "../services/subscriptions-node.js";
+import { getNodeDataDir, setNodeDataDir } from "./node-data-dir.js";
 import type { Host } from "./types.js";
 
-let dataDir = join(process.cwd(), "data");
-
 function ensureDataDir(): void {
-  if (!existsSync(dataDir)) {
+  if (!existsSync(getNodeDataDir())) {
     // 新しく作るときは本人だけが入れる権限で作る（Windows では無視される）
-    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    mkdirSync(getNodeDataDir(), { recursive: true, mode: 0o700 });
   }
 }
 
@@ -34,7 +38,7 @@ export const host: Host = {
   privateFiles: {
     readText(name) {
       try {
-        return readFileSync(join(dataDir, name), "utf-8");
+        return readFileSync(join(getNodeDataDir(), name), "utf-8");
       } catch (e) {
         if ((e as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return null;
         throw e;
@@ -42,16 +46,16 @@ export const host: Host = {
     },
     writeText(name, text) {
       ensureDataDir();
-      writePrivateFileSync(join(dataDir, name), text);
+      writePrivateFileSync(join(getNodeDataDir(), name), text);
     },
     describe(name) {
-      return join(dataDir, name);
+      return join(getNodeDataDir(), name);
     },
     setRoot(root) {
-      dataDir = root;
+      setNodeDataDir(root);
     },
     getRoot() {
-      return dataDir;
+      return getNodeDataDir();
     },
   },
   secrets: {
@@ -59,5 +63,51 @@ export const host: Host = {
     get: getApiKey,
     set: setApiKey,
     delete: deleteApiKey,
+  },
+  hashes: {
+    sha256Hex: (text) => createHash("sha256").update(text, "utf8").digest("hex"),
+    hmacSha256Hex: (key, text) => createHmac("sha256", key).update(text, "utf8").digest("hex"),
+    secretEquals: (a, b) =>
+      timingSafeEqual(createHash("sha256").update(a, "utf8").digest(), createHash("sha256").update(b, "utf8").digest()),
+  },
+  net: {
+    // 名前はここで引ける（resolveAddresses が null を返さない）。つなぐ側の確認はしていない
+    checksTargetsOnConnect: false,
+    // Node 標準の fetch（undici）は、応答ヘッダーを既定で 300 秒しか待たない。上限だけを延ばした Agent を
+    // この fetch に閉じ込める。グローバルの dispatcher は変えないので、ほかの通信の待ち時間は変わらない
+    createLongWaitFetch(timeoutMs) {
+      const agent = new Agent({ headersTimeout: timeoutMs, bodyTimeout: timeoutMs });
+      // undici の fetch と Node 標準の fetch は型の出どころが違うだけで、実体は同じ WHATWG fetch
+      return ((input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
+        undiciFetch(input as Parameters<typeof undiciFetch>[0], {
+          ...(init as Parameters<typeof undiciFetch>[1]),
+          dispatcher: agent,
+        }) as unknown as Promise<Response>) as typeof globalThis.fetch;
+    },
+    async resolveAddresses(hostname, timeoutMs) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const result = await Promise.race([
+          lookup(hostname, { all: true }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("lookup timeout")), timeoutMs);
+            timer.unref();
+          }),
+        ]);
+        return result.map((r) => r.address);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  },
+  mcpStdio: { open: openStdioChild },
+  subscriptions: nodeSubscriptions,
+  env: {
+    // 呼ばれるたびに process.env を読む（起動後に変わった値・テストが差し替えた値も見える）
+    get: (name) => process.env[name],
+    delete: (name) => {
+      delete process.env[name];
+    },
+    processId: () => process.pid,
   },
 };

@@ -178,8 +178,8 @@ describe("サブスク型プロバイダ", () => {
       finishReason: { unified: "stop", raw: "stop" },
       warnings: [],
     });
-    const llm = await import("./llm.js");
-    vi.spyOn(llm, "resolveCopilotBinaryPath").mockReturnValue("/fake/copilot");
+    const resolver = await import("./cli-binary-resolver.js");
+    vi.spyOn(resolver, "resolveCopilotBinaryPath").mockReturnValue("/fake/copilot");
     try {
       const { model, calls } = makeModel({
         throwOnTools: new Error("generateText 経由で呼ばれてはいけない"),
@@ -236,8 +236,8 @@ describe("サブスク型プロバイダ", () => {
       finishReason: { unified: "stop", raw: "stop" },
       warnings: [],
     });
-    const llm = await import("./llm.js");
-    vi.spyOn(llm, "resolveCopilotBinaryPath").mockReturnValue("/fake/copilot");
+    const resolver = await import("./cli-binary-resolver.js");
+    vi.spyOn(resolver, "resolveCopilotBinaryPath").mockReturnValue("/fake/copilot");
     try {
       const { model, calls } = makeModel({});
       const result = await runAgentLoop({

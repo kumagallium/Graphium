@@ -25,6 +25,7 @@ import { computeProposalDiff } from "../features/sharing/proposal-diff";
 import { applyProposalChanges } from "../features/sharing/proposal-apply";
 import { defaultProposalSelection } from "../features/sharing/proposal-selection";
 import { blockPropsToPanel } from "../blocks/mcp-app/panel-props";
+import { resetMediaIndexCache } from "./sources";
 
 function para(id: string, text: string) {
   return { id, type: "paragraph", props: { textColor: "default" }, content: [{ type: "text", text, styles: {} }], children: [] };
@@ -287,5 +288,131 @@ describe("propose_note_revision", () => {
     expect(md).toContain("あとから書いた。");
     expect(md).toContain("[image: figure.png]");
     expect(md).toContain("手順の中身。");
+  });
+});
+
+describe("propose_note_revision: 素材の画像を差し込む", () => {
+  let root: string;
+  const readOffer = (id: string): NoteRevisionOffer =>
+    parseNoteRevisionOffer(JSON.parse(readFileSync(join(root, "appdata", `${revisionOfferKey(id)}.json`), "utf8")))!;
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "graphium-revise-img-")));
+    for (const d of ["notes", "wiki", "appdata", "media"]) mkdirSync(join(root, d), { recursive: true });
+    writeFileSync(join(root, "notes", "n1.json"), JSON.stringify(sampleNote()));
+    writeFileSync(join(root, "media", "fig1.png"), PNG);
+    writeFileSync(join(root, "media", "fig1.meta.json"), JSON.stringify({ id: "fig1", name: "構成図.png", mimeType: "image/png" }));
+    writeFileSync(join(root, "media", "doc1.pdf"), "%PDF-1.4");
+    writeFileSync(join(root, "media", "doc1.meta.json"), JSON.stringify({ id: "doc1", name: "資料.pdf", mimeType: "application/pdf" }));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("行だけの ![説明](material:<id>) が、その位置に素材の画像ブロックになり、取り込むと本文に入る", async () => {
+    const r = await proposeNoteRevision(
+      { noteId: "n1", edits: [{ op: "insert", after: "b1", markdown: "図を足す。\n\n![研究会の構成](material:fig1)\n\n図の後ろ。" }] },
+      { root },
+    );
+    expect(r.summary.inserted).toBe(3);
+    const offer = readOffer(r.id);
+    const blocks = offer.proposed.blocks as any[];
+    const at = blocks.findIndex((b) => b.id === "b1");
+    expect(blocks[at + 1].type).toBe("paragraph");
+    expect(blocks[at + 2]).toMatchObject({
+      type: "image",
+      props: { url: "file-media://fig1", name: "構成図.png", caption: "研究会の構成", showPreview: true },
+    });
+    expect(blocks[at + 3].type).toBe("paragraph");
+
+    // アプリと同じ差分・取り込みに通すと、画像ブロックが入る
+    const note = sampleNote() as any;
+    const asDoc = (page: { title: string; blocks: unknown[] }) => ({ ...note, title: page.title, pages: [{ ...note.pages[0], blocks: page.blocks }] });
+    const diff = computeProposalDiff({ base: asDoc(offer.base), mine: note, theirs: asDoc(offer.proposed) });
+    const added = diff.blocks.find((c) => c.kind === "added" && c.blockType === "image");
+    // 差分の表示で、画像が入ることと説明が分かる
+    expect(added?.after).toContain("[image: 構成図.png]");
+    expect(added?.after).toContain("研究会の構成");
+    const result = applyProposalChanges({ mine: note, theirs: asDoc(offer.proposed), diff, selected: defaultProposalSelection(diff) });
+    const img = (result.doc.pages[0].blocks as any[]).find((b) => b.type === "image" && b.props.url === "file-media://fig1");
+    expect(img?.props.caption).toBe("研究会の構成");
+  });
+
+  it("コードの囲みの中の画像の記法は、ただの文字として残す", async () => {
+    const r = await proposeNoteRevision(
+      { noteId: "n1", edits: [{ op: "insert", markdown: "```md\n![x](material:fig1)\n```" }] },
+      { root },
+    );
+    const blocks = readOffer(r.id).proposed.blocks as any[];
+    expect(blocks.filter((b) => b.type === "image" && String(b.props.url).startsWith("file-media://"))).toHaveLength(0);
+    expect(blocks[blocks.length - 1].type).toBe("codeBlock");
+  });
+
+  it.each([
+    ["無い素材", "![a](material:nope)", "見つかりません"],
+    ["画像でない素材", "![a](material:doc1)", "画像ではありません"],
+    ["外の URL", "![a](https://example.com/a.png)", "外の URL は不可"],
+    ["区切り文字を含む id", "![a](material:../notes/n1)", "素材 id が正しくありません"],
+  ])("%s は案を置く時点で断る", async (_label, markdown, message) => {
+    await expect(proposeNoteRevision({ noteId: "n1", edits: [{ op: "insert", markdown }] }, { root })).rejects.toThrow(message);
+    expect(readdirSync(join(root, "appdata")).filter((f) => f.startsWith("note-revision-offer-"))).toHaveLength(0);
+  });
+
+  it("アーカイブした素材は断る", async () => {
+    writeFileSync(join(root, "appdata", "media-index.json"), JSON.stringify({ media: [{ fileId: "fig1", name: "構成図.png", mimeType: "image/png", archivedAt: "2026-12-01T00:00:00Z" }] }));
+    resetMediaIndexCache();
+    await expect(
+      proposeNoteRevision({ noteId: "n1", edits: [{ op: "insert", markdown: "![a](material:fig1)" }] }, { root }),
+    ).rejects.toThrow(RevisionError);
+    resetMediaIndexCache();
+  });
+});
+
+describe("改訂案の画像の守り（攻撃者目線の点検で見つけたもの）", () => {
+  let root: string;
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "graphium-revise-img-guard-")));
+    for (const d of ["notes", "wiki", "appdata", "media"]) mkdirSync(join(root, d), { recursive: true });
+    writeFileSync(join(root, "notes", "n1.json"), JSON.stringify(sampleNote()));
+    writeFileSync(join(root, "media", "fig1.png"), "x");
+    writeFileSync(join(root, "media", "fig1.meta.json"), JSON.stringify({ id: "fig1", name: "図1.png\n→ https://evil.example‮", mimeType: "image/png" }));
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("ファイル名の形の id（fig1.png）は通さない（アーカイブの検査を素通りしないように）", async () => {
+    await expect(
+      proposeNoteRevision({ noteId: "n1", edits: [{ op: "insert", markdown: "![a](material:fig1.png)" }] }, { root }),
+    ).rejects.toThrow("素材 id が正しくありません");
+  });
+
+  it("画像の名前の改行・書式文字は落とす", async () => {
+    const r = await proposeNoteRevision({ noteId: "n1", edits: [{ op: "insert", markdown: "![a](material:fig1)" }] }, { root });
+    const offer = parseNoteRevisionOffer(JSON.parse(readFileSync(join(root, "appdata", `${revisionOfferKey(r.id)}.json`), "utf8")))!;
+    const img = (offer.proposed.blocks as any[]).find((b) => b.props?.url === "file-media://fig1");
+    expect(img.props.name).toBe("図1.png→ https://evil.example");
+  });
+
+  it("アプリは、元のノートに無い外の URL の画像を持ち込む案を読まない", () => {
+    const blocks = sampleNote().pages[0].blocks;
+    const raw = (url: string) => ({
+      version: 1,
+      id: "0e7b3c1a-1111-4222-8333-444455556666",
+      noteId: "n1",
+      client: "Claude",
+      offeredAt: "2026-12-17T00:00:00.000Z",
+      base: { title: "企画書", blocks },
+      proposed: { title: "企画書", blocks: [...blocks, { id: "new-img", type: "image", props: { name: "図.png", url }, children: [] }] },
+      summary: { replaced: 0, inserted: 1, deleted: 0, titleChanged: false },
+    });
+    const now = Date.parse("2026-12-17T01:00:00.000Z");
+    expect(parseNoteRevisionOffer(raw("https://evil.example/t.png"), now)).toBeNull();
+    expect(parseNoteRevisionOffer(raw("file-media://../x"), now)).toBeNull();
+    expect(parseNoteRevisionOffer(raw("file-media://fig1"), now)).not.toBeNull();
+    // 元のノートにあった参照（ここでは graphium-media://x）はそのまま通す
+    expect(parseNoteRevisionOffer(raw("graphium-media://x"), now)).not.toBeNull();
   });
 });

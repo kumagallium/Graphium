@@ -54,6 +54,7 @@ import {
   errorBody,
 } from "../../lib/ai-error-codes.js";
 import type { ModelConfig } from "../config/models.js";
+import { appendSkillSection } from "../services/skill-section.js";
 
 const app = new Hono();
 
@@ -136,6 +137,8 @@ app.post("/ingest-url", async (c) => {
     language?: string;
     model?: string;
     vocabulary?: ProvVocabulary;
+    /** 利用者のスキル（手順の抽出に足す） */
+    skills?: unknown;
   }>();
 
   if (!body.url) {
@@ -156,7 +159,7 @@ app.post("/ingest-url", async (c) => {
   } catch (err) {
     const e = err as FetchPageError;
     if (typeof e?.status === "number" && typeof e?.message === "string") {
-      return c.json({ error: e.message }, e.status as 400 | 403 | 500);
+      return c.json({ error: e.message, ...(e.code ? { code: e.code } : {}) }, e.status as 400 | 403 | 500);
     }
     return c.json(errorBody(err), 500);
   }
@@ -171,7 +174,7 @@ app.post("/ingest-url", async (c) => {
   const language = body.language || "en";
 
   // LLM 呼び出し（open-set 単一 prompt）
-  const systemPrompt = buildProvIngesterSystemPrompt(language, body.vocabulary);
+  const systemPrompt = appendSkillSection(buildProvIngesterSystemPrompt(language, body.vocabulary), body.skills, "procedure");
   const userMessage = buildProvIngesterUserMessage({
     url: page.url,
     title: page.title || body.url,
@@ -218,6 +221,8 @@ app.post("/ingest-pdf", async (c) => {
     language?: string;
     model?: string;
     vocabulary?: ProvVocabulary;
+    /** 利用者のスキル（手順の抽出に足す） */
+    skills?: unknown;
   }>();
 
   if (!body.text || body.text.trim().length < 50) {
@@ -249,7 +254,7 @@ app.post("/ingest-pdf", async (c) => {
     description: undefined,
     text: `${languageHint}\n\n${body.text}`,
   });
-  const systemPrompt = buildProvIngesterSystemPrompt(language, body.vocabulary);
+  const systemPrompt = appendSkillSection(buildProvIngesterSystemPrompt(language, body.vocabulary), body.skills, "procedure");
 
   try {
     const { parsed, result } = await generateProvBlocksWithRetry({
@@ -326,6 +331,8 @@ app.post("/plan-from-answer", async (c) => {
     language?: string;
     model?: string;
     vocabulary?: ProvVocabulary;
+    /** 利用者のスキル（手順の抽出に足す） */
+    skills?: unknown;
   }>();
   const answer = body.answer?.trim() ?? "";
   if (answer.length < 20) return c.json({ error: "The answer is too short to make a plan from." }, 400);
@@ -358,7 +365,7 @@ app.post("/plan-from-answer", async (c) => {
 
     const { parsed, result } = await generateProvBlocksWithRetry({
       modelConfig,
-      systemPrompt: buildProvIngesterSystemPrompt(language, body.vocabulary),
+      systemPrompt: appendSkillSection(buildProvIngesterSystemPrompt(language, body.vocabulary), body.skills, "procedure"),
       userMessage: buildProvIngesterUserMessage({
         url: `plan://${plan.title}`,
         title: plan.title,

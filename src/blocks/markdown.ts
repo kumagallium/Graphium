@@ -31,6 +31,7 @@ import { dataTableToMarkdown } from "./data-table/to-markdown";
 import { meetingTranscriptToMarkdown } from "./meeting-transcript/to-markdown";
 import { mcpAppToMarkdown } from "./mcp-app/to-markdown";
 import { diagramToMarkdown } from "./diagram/to-markdown";
+import { inkToMarkdown } from "./ink/to-markdown";
 import { htmlPreviewToMarkdown } from "./html-preview/to-markdown";
 import { pythonToMarkdown } from "./python/to-markdown";
 
@@ -50,6 +51,7 @@ export const blockMarkdownConverters: Record<string, BlockToMarkdown> = {
   meetingTranscript: meetingTranscriptToMarkdown,
   mcpApp: mcpAppToMarkdown,
   diagram: diagramToMarkdown,
+  ink: inkToMarkdown,
   htmlPreview: htmlPreviewToMarkdown,
   python: pythonToMarkdown,
 };
