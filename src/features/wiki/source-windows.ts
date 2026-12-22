@@ -77,3 +77,77 @@ export function splitIntoWindows(text: string, options?: SplitOptions): SourceWi
   }
   return windows;
 }
+
+// ── 1 回の書き込みに入れる窓の数 ──
+// 長い資料を窓ごとに 1 回ずつ書き直すと、同じトピックの本文を窓の数だけ丸ごと書き直す
+// （31 窓で書き直し 210 回の実績）。そこで、トピックごとに触れた窓を N 枚ずつの束にして、
+// 1 束 1 回の書き込みにする。N はモデルの 1 回の入力の枠に収まる数にする。
+
+/**
+ * 1 回の書き込みの窓数の上限（文脈が分からないときの値でもある）。
+ * 8 窓を 1 回で渡すと、資料全体にまたがるトピックの本文が圧縮され、資料の内容の拾い上げが落ちた
+ * （2026-12-22 の測定）。2 窓なら窓ごとに書く方式と並んだので 2 にする。
+ */
+export const MAX_WINDOWS_PER_WRITE = 2;
+/** 出力に取っておく余白（トークン） */
+export const WRITE_OUTPUT_MARGIN_TOKENS = 4096;
+/** 見積もりの安全率（枠いっぱいまで詰めない） */
+export const WRITE_CONTEXT_SAFETY = 0.9;
+/**
+ * 指示文と「現在の本文」の取り分（トークン）。資料に使えるのはこれを引いた残り。
+ * 限界: 本文が長くなったトピックでは、現在の本文だけでこれを超えうる。そのとき束の改訂は失敗するので、
+ * 呼び出し側（topic-stage の reviseWindowsInBundles）が束を割ってやり直して受ける。
+ */
+export const WRITE_FIXED_PROMPT_TOKENS = 6000;
+/** 1 字あたりのトークンの見積もり。日本語の実測寄りの上限（英語はもっと小さいので安全側） */
+export const TOKENS_PER_CHAR_ESTIMATE = 1.3;
+/** 窓 1 枚が資料に進める歩幅（字）。重なりは次の窓と二重になるので 1 枚あたりはこれだけ */
+export const WINDOW_STRIDE_CHARS = WINDOW_SIZE - WINDOW_OVERLAP;
+
+/**
+ * 1 回の書き込みに入れる窓の数 N。
+ * contextTokens（モデルの 1 回の入力の枠）が分からなければ MAX_WINDOWS_PER_WRITE。
+ * 分かっても上限は MAX_WINDOWS_PER_WRITE（32,768 でも 2）。枠が小さく 2 枚入らないモデルでは 1。
+ * （資料に使えるトークン ÷ 窓 1 枚の見積もりを 1〜MAX_WINDOWS_PER_WRITE に収める）
+ */
+export function windowsPerWrite(contextTokens: number | undefined): number {
+  if (typeof contextTokens !== "number" || !Number.isFinite(contextTokens) || contextTokens <= 0) {
+    return MAX_WINDOWS_PER_WRITE;
+  }
+  const usable =
+    Math.floor((contextTokens - WRITE_OUTPUT_MARGIN_TOKENS) * WRITE_CONTEXT_SAFETY) - WRITE_FIXED_PROMPT_TOKENS;
+  const perWindow = WINDOW_STRIDE_CHARS * TOKENS_PER_CHAR_ESTIMATE;
+  return Math.min(MAX_WINDOWS_PER_WRITE, Math.max(1, Math.floor(usable / perWindow)));
+}
+
+/** 書き込みに渡す 1 つながりの範囲（窓 fromIndex〜toIndex を重なりなしでつないだ文字） */
+export type WindowPart = { fromIndex: number; toIndex: number; text: string };
+
+/**
+ * 窓の列（index の昇順）を、n 枚ずつの束にして、各束を「かたまり」の列にする。
+ * 束の中で index が連続する窓は、重なりを二重に送らないよう text.slice(最初の start, 最後の end) の
+ * 1 つながりにする。離れた窓は別のかたまりにする。
+ */
+export function bundleWindowParts(windows: SourceWindow[], sourceText: string, n: number): WindowPart[][] {
+  const size = Math.max(1, Math.floor(n));
+  const sorted = [...windows].sort((a, b) => a.index - b.index);
+  const bundles: WindowPart[][] = [];
+  for (let i = 0; i < sorted.length; i += size) {
+    const parts: WindowPart[] = [];
+    let run: SourceWindow[] = [];
+    const flush = () => {
+      if (run.length === 0) return;
+      const first = run[0];
+      const last = run[run.length - 1];
+      parts.push({ fromIndex: first.index, toIndex: last.index, text: sourceText.slice(first.start, last.end) });
+      run = [];
+    };
+    for (const w of sorted.slice(i, i + size)) {
+      if (run.length > 0 && w.index !== run[run.length - 1].index + 1) flush();
+      run.push(w);
+    }
+    flush();
+    bundles.push(parts);
+  }
+  return bundles;
+}

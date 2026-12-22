@@ -28,6 +28,7 @@ import {
   buildTopicTyperUserMessage,
   parseTopicTyperOutput,
   buildWindowTextWithSurvey,
+  buildWindowsTextWithSurvey,
   buildAnswerRewriterUserMessage,
   parseAnswerRewriterOutput,
   truncateConversationForAnswerRewrite,
@@ -369,6 +370,37 @@ describe("buildWindowTextWithSurvey", () => {
     expect(ja).toContain("引用の根拠にはしない");
     const en = buildWindowTextWithSurvey("summary", 0, 2, "body", "en");
     expect(en.toLowerCase()).toContain("not a citable source");
+  });
+});
+
+describe("buildWindowsTextWithSurvey", () => {
+  it("窓 1 枚だけのかたまり 1 つは、buildWindowTextWithSurvey と同じ文字列になる", () => {
+    for (const lang of ["ja", "en"]) {
+      expect(buildWindowsTextWithSurvey("見取り図", [{ fromIndex: 1, toIndex: 1, text: "窓の本文" }], 4, lang))
+        .toBe(buildWindowTextWithSurvey("見取り図", 1, 4, "窓の本文", lang));
+    }
+  });
+
+  it("隣り合う窓のかたまりは範囲の見出しを付ける", () => {
+    const ja = buildWindowsTextWithSurvey("見取り図", [{ fromIndex: 1, toIndex: 3, text: "つながった本文" }], 6, "ja");
+    expect(ja).toContain("全 6 枚中 2〜4 枚目");
+    const en = buildWindowsTextWithSurvey("survey", [{ fromIndex: 1, toIndex: 3, text: "body" }], 6, "en");
+    expect(en).toContain("windows 2-4 of 6");
+  });
+
+  it("離れたかたまりは、見取り図は 1 回・かたまりごとに見出しを付けて順に並べる", () => {
+    const text = buildWindowsTextWithSurvey("見取り図", [
+      { fromIndex: 0, toIndex: 1, text: "前の本文" },
+      { fromIndex: 4, toIndex: 4, text: "後ろの本文" },
+    ], 6, "ja");
+    expect(text.match(/資料の見取り図/g)).toHaveLength(1);
+    expect(text.indexOf("全 6 枚中 1〜2 枚目")).toBeLessThan(text.indexOf("前の本文"));
+    expect(text.indexOf("前の本文")).toBeLessThan(text.indexOf("全 6 枚中 5 枚目"));
+    expect(text.indexOf("全 6 枚中 5 枚目")).toBeLessThan(text.indexOf("後ろの本文"));
+  });
+
+  it("見取り図が無くてかたまりが 1 つなら本文だけを返す", () => {
+    expect(buildWindowsTextWithSurvey(null, [{ fromIndex: 0, toIndex: 2, text: "本文" }], 3, "ja")).toBe("本文");
   });
 });
 

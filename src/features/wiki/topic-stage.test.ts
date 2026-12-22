@@ -14,6 +14,7 @@ import {
   isIngestInsufficient,
   collectSourceRefs,
 } from "./topic-stage";
+import { MAX_WINDOWS_PER_WRITE } from "./source-windows";
 import type { GraphiumDocument, WikiMeta } from "../../lib/document-types";
 import { lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 
@@ -123,7 +124,7 @@ function makeSourceDeps(
     knowledgeSchema: "schema",
     resolveSource: vi.fn(async () => undefined),
     // 改訂のモデルの同時数は問い合わせない（素の fetch のモックを壊さない）
-    resolveReviseParallel: async () => undefined,
+    resolveModelCapacity: async () => ({}),
     log: vi.fn(),
     ...overrides,
   };
@@ -542,8 +543,11 @@ describe("runSourceTopicStage", () => {
   // ── 窓分割（複数窓）── splitIntoWindows は 4,000 字超で複数窓に分ける。
   // ここでは長文を作り、見取り図・窓ごとの route/revise・保存回数を検証する。
   const LONG_TEXT = "あ".repeat(5000); // 窓 4,000 字・重ね 400 字なので窓 2 枚になる
+  // 文脈の枠が小さいモデル（8,192 トークン）は 1 回の書き込みに窓 1 枚しか入らない。
+  // 「窓ごとに書く」ふるまいを確かめるテストで使う（既定は文脈が分からず MAX_WINDOWS_PER_WRITE 枚ぶん）
+  const ONE_WINDOW_PER_WRITE = async () => ({ contextTokens: 8192 });
 
-  it("4,000 字を超える資料は見取り図 1 回 + 窓ごとの振り分け・改訂が呼ばれ、保存は 1 回", async () => {
+  it("4,000 字を超える資料は見取り図 1 回 + 窓ごとの振り分け + トピックごとの書き込み 1 回で、新規は最後に 1 回作る", async () => {
     const surveySource = vi.fn(async () => "見取り図テキスト");
     const { deps, docs } = makeSourceDeps({ surveySource });
 
@@ -566,18 +570,18 @@ describe("runSourceTopicStage", () => {
 
     expect(surveySource).toHaveBeenCalledTimes(1);
     expect(routeCalls).toBe(2); // 窓ごとに 1 回
-    expect(reviseCalls).toBe(2); // 窓 1: 新規作成 / 窓 2: 同名を更新として改訂
+    // 窓 1 の「新規」を窓 2 が同名で返しても同じトピックにまとまり、2 窓は 1 束で 1 回書く
+    expect(reviseCalls).toBe(1);
     expect(result.created).toBe(1);
     expect(deps.handleCreateWikiFile).toHaveBeenCalledTimes(1);
-    // 作成後、窓 2 でさらに改訂されたので保存が 1 回だけ追加で走る（作成の保存とは別）
-    expect(deps.handleSaveWikiFile).toHaveBeenCalledTimes(1);
+    expect(deps.handleSaveWikiFile).not.toHaveBeenCalled(); // 新規は作る 1 回だけ
     const created = docs.get(`wiki:${result.createdTopics[0].id}`);
-    expect(created?.wikiMeta?.topicMarkdown).toContain("本文2");
+    expect(created?.wikiMeta?.topicMarkdown).toContain("本文1");
   });
 
-  // レビュー確認用: 窓 1 枚目で新規作成したトピックの id が、窓 2 枚目の route-topics 呼び出しの
-  // existingTopics に実際に含まれること（decision 5「作成後は existingRefs に加える」の直接確認）。
-  it("窓 1 枚目で新規作成したトピックは、窓 2 枚目の route-topics の existingTopics に含まれる", async () => {
+  // 窓 1 枚目が「新規」と言った名前は、まだ作らず仮の項目として窓 2 枚目の route-topics の
+  // existingTopics に載る。書き終えたら実 id に差し替わり、仮の項目は次の資料に持ち越さない。
+  it("窓 1 枚目が新規と言ったトピックは、窓 2 枚目の route-topics の existingTopics に仮の項目で載り、次の資料には実 id で載る", async () => {
     const { deps } = makeSourceDeps();
 
     const routeRequestBodies: any[] = [];
@@ -601,14 +605,21 @@ describe("runSourceTopicStage", () => {
       return createdTopicId;
     });
 
-    const sources: SourceTopicStageInput[] = [{ id: "note-1", title: "長い資料", text: LONG_TEXT }];
+    const sources: SourceTopicStageInput[] = [
+      { id: "note-1", title: "長い資料", text: LONG_TEXT },
+      { id: "note-2", title: "次の資料", text: "短い資料" },
+    ];
     await runSourceTopicStage(sources, deps);
 
-    expect(routeRequestBodies).toHaveLength(2);
-    // 窓 1 枚目: まだ作成前なので existingTopics に含まれない
-    expect(routeRequestBodies[0].existingTopics.map((t: any) => t.id)).not.toContain(createdTopicId);
-    // 窓 2 枚目: 窓 1 枚目で作成済みの id が existingTopics に含まれる
-    expect(routeRequestBodies[1].existingTopics.map((t: any) => t.id)).toContain(createdTopicId);
+    expect(routeRequestBodies).toHaveLength(3);
+    // 窓 1 枚目: existingTopics は空
+    expect(routeRequestBodies[0].existingTopics).toHaveLength(0);
+    // 窓 2 枚目: 窓 1 枚目が新規と言った名前が仮の id で載る
+    expect(routeRequestBodies[1].existingTopics).toHaveLength(1);
+    expect(routeRequestBodies[1].existingTopics[0].id).toMatch(/^pending:/);
+    expect(routeRequestBodies[1].existingTopics[0].title).toBe("新トピック");
+    // 次の資料: 仮の項目は残らず、作成された実 id だけが載る
+    expect(routeRequestBodies[2].existingTopics.map((t: any) => t.id)).toEqual([createdTopicId]);
   });
 
   it("窓が複数のとき、2 枚目以降の窓では previouslyCited が false になる", async () => {
@@ -630,7 +641,7 @@ describe("runSourceTopicStage", () => {
     });
 
     const sources: SourceTopicStageInput[] = [{ id: "note-1", title: "資料（更新後）", text: LONG_TEXT }];
-    await runSourceTopicStage(sources, deps);
+    await runSourceTopicStage(sources, { ...deps, resolveModelCapacity: ONE_WINDOW_PER_WRITE });
 
     expect(sentBodies).toHaveLength(2);
     expect(sentBodies[0].previouslyCited).toBe(true); // 1 枚目: 実行前から引用済み
@@ -656,9 +667,9 @@ describe("runSourceTopicStage", () => {
     });
 
     const sources: SourceTopicStageInput[] = [{ id: "note-1", title: "長い資料", text: LONG_TEXT }];
-    const result = await runSourceTopicStage(sources, { ...deps, signal: controller.signal });
+    const result = await runSourceTopicStage(sources, { ...deps, signal: controller.signal, resolveModelCapacity: ONE_WINDOW_PER_WRITE });
 
-    expect(reviseCalls).toBe(1); // 窓 2 枚目には入らない
+    expect(reviseCalls).toBe(1); // 窓 2 枚目の束には入らない
     expect(result.created).toBe(1);
     const created = docs.get(`wiki:${result.createdTopics[0].id}`);
     expect(created?.wikiMeta?.topicMarkdown).toContain("窓1の本文");
@@ -749,7 +760,7 @@ describe("runSourceTopicStage", () => {
     expect(result.created).toBe(0);
   });
 
-  it("窓が複数トピックに振り分けられても、改訂回数は窓ごとに route が返したトピック分だけ", async () => {
+  it("窓が複数トピックに振り分けられても、改訂回数はトピックごとの束の数だけ（窓数×トピック数にならない）", async () => {
     const { deps, docs } = makeSourceDeps({
       existingTopicRefs: [
         { id: "topic-a", title: "トピックA" },
@@ -781,13 +792,25 @@ describe("runSourceTopicStage", () => {
     const sources: SourceTopicStageInput[] = [{ id: "note-1", title: "資料", text: LONG_TEXT }];
     const result = await runSourceTopicStage(sources, deps);
 
-    // 窓 1: topic-a のみ改訂（1 回）/ 窓 2: topic-a・topic-b を改訂（2 回）= 合計 3 回。
-    // 窓数×トピック数（2×2=4）にはならない — 窓ごとに route が実際に返した分だけ。
-    expect(reviseCalls).toBe(3);
+    // topic-a は窓 1・2、topic-b は窓 2 だけに触れる。どちらも 1 束に収まるので改訂は 2 回。
+    expect(reviseCalls).toBe(2);
     expect(result.updated).toBe(2); // topic-a・topic-b それぞれ 1 回だけ保存（窓ごとではない）
     expect(deps.handleSaveWikiFile).toHaveBeenCalledTimes(2);
     const savedA = docs.get("wiki:topic-a");
-    expect(savedA?.wikiMeta?.topicMarkdown).toContain("改訂2"); // 最終窓（窓2）の本文が保存される
+    expect(savedA?.wikiMeta?.topicMarkdown).toContain("改訂");
+
+    // 1 回の書き込みに窓 1 枚しか入らないモデルなら、topic-a は窓ごとの 2 回 + topic-b の 1 回
+    reviseCalls = 0;
+    routeCalls = 0;
+    const second = makeSourceDeps({
+      existingTopicRefs: [{ id: "topic-a", title: "トピックA" }, { id: "topic-b", title: "トピックB" }],
+      resolveModelCapacity: ONE_WINDOW_PER_WRITE,
+    });
+    second.docs.set("wiki:topic-a", makeSourceTopicDoc("トピックA", "## 定義\nA旧本文", []));
+    second.docs.set("wiki:topic-b", makeSourceTopicDoc("トピックB", "## 定義\nB旧本文", []));
+    await runSourceTopicStage(sources, second.deps);
+    expect(reviseCalls).toBe(3);
+    expect(second.deps.handleSaveWikiFile).toHaveBeenCalledTimes(2); // 保存はトピックごとに 1 回
   });
 
   it("引用済みトピックの改訂では、previouslyCited フラグ付きでユーザーメッセージに再確認の指示が入る", async () => {
@@ -937,7 +960,7 @@ describe("runSourceTopicStage", () => {
     const ids = ["t1", "t2", "t3", "t4", "t5"];
     const { deps, docs } = makeSourceDeps({
       existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })),
-      resolveReviseParallel: async () => 2,
+      resolveModelCapacity: async () => ({ parallel: 2 }),
     });
     for (const id of ids) docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, "## 定義\n旧本文", []));
     const gate = makeGatedReviseFetch(() => ({ update: ids, create: [] }));
@@ -954,7 +977,7 @@ describe("runSourceTopicStage", () => {
     const ids = ["t1", "t2"];
     const { deps, docs } = makeSourceDeps({
       existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })),
-      resolveReviseParallel: async () => 2,
+      resolveModelCapacity: async () => ({ parallel: 2 }),
     });
     for (const id of ids) docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, "## 定義\n旧本文", []));
     const gate = makeGatedReviseFetch((n) => ({ update: [], create: ["新1", "新2", "新3", "新4", `新${n}x`], omittedTopics: n === 1 ? 7 : 3 }));
@@ -968,7 +991,7 @@ describe("runSourceTopicStage", () => {
   });
 
   it("新規作成だけの窓 1 枚でも、同時数 2 なら同時 2 本まで", async () => {
-    const { deps } = makeSourceDeps({ resolveReviseParallel: async () => 2 });
+    const { deps } = makeSourceDeps({ resolveModelCapacity: async () => ({ parallel: 2 }) });
     const gate = makeGatedReviseFetch(() => ({ update: [], create: ["新1", "新2", "新3", "新4"] }));
     const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: "本文" }], deps);
     await gate.releaseAll();
@@ -977,9 +1000,9 @@ describe("runSourceTopicStage", () => {
   });
 
   it("同時数が分からない（undefined）・調べで例外のときは 4 本", async () => {
-    for (const resolveReviseParallel of [async () => undefined, async () => { throw new Error("x"); }]) {
+    for (const resolveModelCapacity of [async () => ({}), async (): Promise<{ parallel?: number }> => { throw new Error("x"); }]) {
       const ids = ["t1", "t2", "t3", "t4", "t5"];
-      const { deps, docs } = makeSourceDeps({ existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })), resolveReviseParallel });
+      const { deps, docs } = makeSourceDeps({ existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })), resolveModelCapacity });
       for (const id of ids) docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, "## 定義\n旧本文", []));
       const gate = makeGatedReviseFetch(() => ({ update: ids, create: [] }));
       const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: "本文" }], deps);
@@ -1014,7 +1037,7 @@ describe("runSourceTopicStage", () => {
     expect(result).toMatchObject({ updated: 3, failed: 0 });
   });
 
-  it("窓が複数でも、次の窓の振り分けは前の窓の改訂がすべて終わってから始まる（窓どうしは直列）", async () => {
+  it("窓が複数のとき、全部の窓の振り分けが終わってから書き始める（振り分け中は改訂が走らない）", async () => {
     const ids = ["t1", "t2", "t3"];
     const { deps, docs } = makeSourceDeps({ existingTopicRefs: ids.map((id) => ({ id, title: `話題 ${id}` })) });
     for (const id of ids) docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, "## 定義\n旧本文", []));
@@ -1024,7 +1047,7 @@ describe("runSourceTopicStage", () => {
     await gate.releaseAll();
     const result = await run;
 
-    // 窓 2 枚 → 振り分け 2 回。どちらの振り分けの時点でも改訂は走っていない
+    // 窓 2 枚 → 振り分け 2 回。どちらの振り分けの時点でも改訂は走っていない（先に全部振り分け、そのあと書く）
     expect(gate.routeInFlightSnapshots).toEqual([0, 0]);
     expect(gate.maxInFlight).toBe(3);
     expect(result).toMatchObject({ updated: 3, failed: 0 });
@@ -1117,13 +1140,14 @@ describe("rebuildTopicFromSources", () => {
       surveySource,
       locale: "ja",
       knowledgeSchema: "schema",
+      resolveModelCapacity: async () => ({ contextTokens: 8192 }), // 1 回の書き込みに窓 1 枚
       log: vi.fn(),
     };
 
     const result = await rebuildTopicFromSources("topic-1", ["note-1"], deps);
 
     expect(surveySource).toHaveBeenCalledTimes(1);
-    expect(reviseCalls).toBe(2); // 窓ごとに改訂を重ねる
+    expect(reviseCalls).toBe(2); // 窓ごとに改訂を重ねる（窓 1 枚ずつの束）
     expect(handleSaveWikiFile).toHaveBeenCalledTimes(1); // 保存はトピック全体で 1 回だけ
     expect(result).toMatchObject({ rebuilt: true, sourcesUsed: 1, sourcesSkipped: 0 });
     expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toContain("改訂2"); // 最終窓の本文
@@ -1153,6 +1177,7 @@ describe("rebuildTopicFromSources", () => {
       getCachedDoc: vi.fn((id: string) => docs.get(id) ?? null),
       handleSaveWikiFile,
       resolveSource: vi.fn(async () => ({ title: "長い資料", text: "あ".repeat(5000) })), // 窓 2 枚
+      resolveModelCapacity: async () => ({ contextTokens: 8192 }), // 1 回の書き込みに窓 1 枚
       locale: "ja",
       knowledgeSchema: "schema",
       signal: controller.signal,
@@ -2506,5 +2531,377 @@ describe("この版が知らないものを残す（トピックの改訂・作�
     expect(saved.wikiMeta?.topicMarkdown).toContain("統合後の本文");
     expect(saved.wikiMeta?.derivedFromNotes).toEqual(["s1", "s2"]);
     expect(lostFutureFields(saved, seeded)).toEqual([]);
+  });
+});
+
+// ── 長い資料: 先に全部振り分けて、トピックごとにまとめて書く ──
+describe("runSourceTopicStage（長い資料: 振り分けを先に・トピックごとに束で書く）", () => {
+  const originalFetch = global.fetch;
+  beforeEach(() => { global.fetch = vi.fn(); });
+  afterEach(() => { global.fetch = originalFetch; vi.restoreAllMocks(); });
+
+  // 窓 4,000 字・歩幅 3,600 字なので 21,000 字は窓 6 枚（start 0, 3600, … 18000）
+  const SIX_WINDOWS = "あ".repeat(21000);
+  const CTX_32K = async () => ({ contextTokens: 32768 }); // 枠が分かっても 1 回の書き込みは上限（MAX_WINDOWS_PER_WRITE）枚
+  const CTX_8K = async () => ({ contextTokens: 8192 }); // 窓 1 枚
+  const OK = (body: string) => ({ ok: true, json: async () => ({ body }) });
+  type Req = { source: { text: string }; title?: string };
+
+  /** route は窓の番号（0 始まり）と route-topics のリクエストを受け取り、revise は改訂のリクエストと何回目かを受け取る */
+  function mockFetch(opts: {
+    route: (windowNo: number, req: { existingTopics: { id: string; title: string }[] }) => { update: string[]; create: string[] };
+    revise?: (req: Req, n: number) => any | Promise<any>;
+  }) {
+    let routeNo = 0;
+    let reviseNo = 0;
+    const revised: Req[] = [];
+    global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const req = JSON.parse(String(init?.body ?? "{}"));
+      if (String(url).includes("/route-topics")) {
+        const r = opts.route(routeNo++, req);
+        return { ok: true, json: async () => r };
+      }
+      if (String(url).includes("/revise-topic")) {
+        const n = ++reviseNo;
+        revised.push(req);
+        return opts.revise ? opts.revise(req, n) : OK(`## 定義\n改訂${n}[[source:note-1]]`);
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }) as any;
+    return { revised };
+  }
+
+  const existing = (docs: Map<string, GraphiumDocument>, id: string, body = "## 定義\n旧本文") => {
+    docs.set(`wiki:${id}`, makeSourceTopicDoc(`話題 ${id}`, body, []));
+    return { id, title: `話題 ${id}` };
+  };
+
+  it("同じトピックに 6 窓が触れ N=2 なら改訂は 3 回。隣り合う窓は重なりなしの 1 つながりで送る", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K, surveySource: async () => "見取り図" });
+    deps.existingTopicRefs.push(existing(docs, "t1"));
+    const { revised } = mockFetch({ route: () => ({ update: ["t1"], create: [] }) });
+
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: SIX_WINDOWS }], deps);
+
+    expect(MAX_WINDOWS_PER_WRITE).toBe(2);
+    expect(revised).toHaveLength(3);
+    // 窓 0〜1: 0 から 2 枚目の終わり（3600+4000）まで。窓 2〜3: 7,200 から 14,800 まで。窓 4〜5: 14,400 から最後まで
+    expect(revised[0].source.text).toContain("見取り図");
+    expect(revised.map((r) => r.source.text.split("あ").length - 1)).toEqual([7600, 7600, 6600]); // 見取り図は「あ」を含まない
+    expect(revised[0].source.text).toContain("全 6 枚中 1〜2 枚目");
+    expect(revised[1].source.text).toContain("全 6 枚中 3〜4 枚目");
+    expect(revised[2].source.text).toContain("全 6 枚中 5〜6 枚目");
+    expect(result).toMatchObject({ updated: 1, failed: 0 });
+    expect(deps.handleSaveWikiFile).toHaveBeenCalledTimes(1);
+    expect(result.touchedTopicIds).toEqual(["t1"]);
+  });
+
+  it("離れた窓は別のかたまりとして、位置の見出しつきで 1 回の書き込みに並べる", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K });
+    deps.existingTopicRefs.push(existing(docs, "t1"));
+    const { revised } = mockFetch({
+      route: (n) => ({ update: n === 0 || n === 3 ? ["t1"] : [], create: [] }),
+    });
+
+    await runSourceTopicStage([{ id: "note-1", title: "資料", text: SIX_WINDOWS }], deps);
+
+    expect(revised).toHaveLength(1);
+    const text = revised[0].source.text;
+    expect(text).toContain("全 6 枚中 1 枚目");
+    expect(text).toContain("全 6 枚中 4 枚目");
+    expect(text.length).toBeLessThan(4000 * 2 + 200); // 窓 2 枚ぶんだけ（間の窓は入らない）
+  });
+
+  it("前の窓が新規と言った名前を後の窓が update で返すと、同じトピックにまとまって 1 回だけ作る", async () => {
+    const { deps } = makeSourceDeps({ resolveModelCapacity: CTX_32K });
+    const { revised } = mockFetch({
+      route: (n, req) => {
+        if (n === 0) return { update: [], create: ["新トピック"] };
+        const pending = req.existingTopics.find((t) => t.title === "新トピック");
+        return { update: pending ? [pending.id] : [], create: [] };
+      },
+    });
+
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(9000) }], deps);
+
+    expect(revised).toHaveLength(2); // 3 窓 → 2 窓 + 1 窓の 2 束。作るのは 1 回だけ
+    expect(deps.handleCreateWikiFile).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ created: 1, updated: 0, failed: 0 });
+    expect(result.touchedTopicIds).toEqual(result.createdTopics.map((t) => t.id));
+  });
+
+  it("書き込みに失敗しても、仮の項目は次の資料の振り分けに残らない", async () => {
+    const { deps } = makeSourceDeps();
+    const seen: string[][] = [];
+    mockFetch({
+      route: (n, req) => {
+        seen.push(req.existingTopics.map((t) => t.id));
+        return { update: [], create: n < 2 ? ["新トピック"] : [] };
+      },
+      revise: () => ({ ok: false, status: 500, json: async () => ({ error: "x" }) }),
+    });
+
+    const result = await runSourceTopicStage([
+      { id: "note-1", title: "長い資料", text: "あ".repeat(5000) },
+      { id: "note-2", title: "次の資料", text: "短い" },
+    ], deps);
+
+    expect(result.created).toBe(0); // 1 束も書けなかった新規は作らない
+    expect(result.failed).toBeGreaterThan(0);
+    expect(seen[2]).toEqual([]); // 次の資料の最初の振り分け: 仮の項目は無い
+  });
+
+  it("振り分けの途中で中断されたら、何も書かず作らず、保存もしない", async () => {
+    const { deps } = makeSourceDeps();
+    const controller = new AbortController();
+    const { revised } = mockFetch({
+      route: (n) => {
+        if (n === 1) controller.abort();
+        return { update: [], create: ["新トピック"] };
+      },
+    });
+
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(9000) }], { ...deps, signal: controller.signal });
+
+    expect(revised).toHaveLength(0);
+    expect(deps.handleCreateWikiFile).not.toHaveBeenCalled();
+    expect(deps.handleSaveWikiFile).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ created: 0, updated: 0, failed: 0 });
+  });
+
+  it("トピックごとに、最後の束が終わった直後に保存する（ほかのトピックの完了を待たない）", async () => {
+    const { deps, docs } = makeSourceDeps();
+    deps.existingTopicRefs.push(existing(docs, "ta", "## 定義\nA旧本文"), existing(docs, "tb", "## 定義\nB旧本文"));
+    let releaseB: () => void = () => {};
+    const gateB = new Promise<void>((r) => { releaseB = r; });
+    mockFetch({
+      route: () => ({ update: ["ta", "tb"], create: [] }),
+      revise: async (req, n) => {
+        if (JSON.stringify(req).includes("B旧本文")) await gateB;
+        return OK(`## 定義\n改訂${n}`);
+      },
+    });
+
+    const run = runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], deps);
+    // B は止まったまま。A は保存まで進む
+    for (let i = 0; i < 50 && (deps.handleSaveWikiFile as any).mock.calls.length === 0; i++) await new Promise((r) => setTimeout(r, 0));
+    expect((deps.handleSaveWikiFile as any).mock.calls.map((c: any[]) => c[0])).toEqual(["ta"]);
+    releaseB();
+    const result = await run;
+    expect(result.updated).toBe(2);
+  });
+
+  it("1 窓ずつの束が 1 窓で失敗したら、その窓だけ飛ばして failed に数え、次の束は書いて保存する（既存）", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_8K });
+    deps.existingTopicRefs.push(existing(docs, "t1"));
+    mockFetch({
+      route: () => ({ update: ["t1"], create: [] }),
+      revise: (_req, n) => (n === 1 ? { ok: false, status: 500, json: async () => ({ error: "x" }) } : OK(`## 定義\n${n} 回目の本文`)),
+    });
+
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], deps);
+
+    expect(result).toMatchObject({ updated: 1, failed: 1 });
+    expect(docs.get("wiki:t1")?.wikiMeta?.topicMarkdown).toContain("2 回目の本文");
+  });
+
+  it("2 窓の束が失敗したら 1 窓ずつに割って成功する。一度割ったら次の束も、次のトピックも小さい束で送る", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K }); // N=MAX_WINDOWS_PER_WRITE（2）
+    deps.existingTopicRefs.push(existing(docs, "t1"), existing(docs, "t2"));
+    const sizes: number[] = [];
+    const { revised } = mockFetch({
+      route: () => ({ update: ["t1", "t2"], create: [] }),
+      revise: (req, n) => {
+        // 窓 2 枚ぶん（7,600 字）の束は失敗。1 窓なら成功
+        const len = req.source.text.split("あ").length - 1;
+        sizes.push(len);
+        return len > 4500 ? { ok: false, status: 500, json: async () => ({ error: "x" }) } : OK(`## 定義\n改訂${n}`);
+      },
+    });
+
+    const result = await runSourceTopicStage(
+      [{ id: "note-1", title: "資料", text: SIX_WINDOWS }],
+      { ...deps, reviseConcurrency: 1 },
+    );
+
+    // t1: 2 窓 NG → 1 窓 OK, 1 窓 OK → 残り 4 窓は 1 窓ずつ（割った大きさ）OK = 7 回。t2: 最初から 1 窓ずつの 6 回
+    expect(result).toMatchObject({ updated: 2, failed: 0 });
+    expect(revised).toHaveLength(1 + 2 + 4 + 6);
+    expect(sizes.filter((n) => n > 4500)).toHaveLength(1); // 大きい束で失敗したのは最初の 1 回だけ
+  });
+
+  it("1 窓まで割っても失敗する窓だけ飛ばして、残りは書く", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K });
+    deps.existingTopicRefs.push(existing(docs, "t1"));
+    // 窓 2 枚の資料。2 窓の束は失敗、窓 0 だけの束も失敗、窓 1 だけの束は成功
+    const { revised } = mockFetch({
+      route: () => ({ update: ["t1"], create: [] }),
+      revise: (req) => {
+        const len = req.source.text.split("あ").length - 1;
+        return len === 4000 || len === 1000 ? OK("## 定義\n窓 1 だけ書けた") : { ok: false, status: 500, json: async () => ({ error: "x" }) };
+      },
+    });
+
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], deps);
+
+    expect(revised).toHaveLength(3);
+    expect(result).toMatchObject({ updated: 1, failed: 1 });
+    expect(docs.get("wiki:t1")?.wikiMeta?.topicMarkdown).toContain("窓 1 だけ書けた");
+  });
+
+  it("割って増えたぶんを planned に足し、written が planned を超えない", async () => {
+    const progress: any[] = [];
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K, onStageProgress: (p) => progress.push(p) });
+    deps.existingTopicRefs.push(existing(docs, "t1"));
+    mockFetch({
+      route: () => ({ update: ["t1"], create: [] }),
+      revise: (req, n) => (req.source.text.split("あ").length - 1 > 8000 ? { ok: false, status: 500, json: async () => ({ error: "x" }) } : OK(`## 定義\n改訂${n}`)),
+    });
+    await runSourceTopicStage([{ id: "note-1", title: "資料", text: SIX_WINDOWS }], deps);
+    const writing = progress.filter((p) => p.phase === "writing");
+    expect(writing.every((p) => p.written <= p.planned)).toBe(true);
+    const last = writing[writing.length - 1];
+    expect(last.written).toBe(last.planned);
+  });
+
+  it("previouslyCited は窓 0 を含む束だけに立つ", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_8K });
+    deps.existingTopicRefs.push({ ...existing(docs, "t1"), sourceIds: ["note-1"] });
+    // 窓 0 の振り分けは失敗させる（previouslyCited を窓 0 に足さない）。窓 1 は t1 を返す
+    let routeNo = 0;
+    const { revised } = mockFetch({
+      route: () => ({ update: ["t1"], create: [] }),
+    });
+    const f = global.fetch as any;
+    const inner = f.getMockImplementation();
+    f.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/route-topics") && routeNo++ === 0) return { ok: false, status: 500, json: async () => ({ error: "x" }) };
+      return inner(url, init);
+    });
+
+    await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], deps);
+
+    expect(revised).toHaveLength(1);
+    expect((revised[0] as any).previouslyCited).toBeFalsy();
+  });
+
+  it("本文が変わらなかった既存トピックは touchedTopicIds に入れない", async () => {
+    const { deps, docs } = makeSourceDeps();
+    deps.existingTopicRefs.push(existing(docs, "t1", "## 定義\n同じ本文"));
+    mockFetch({ route: () => ({ update: ["t1"], create: [] }), revise: () => OK("## 定義\n同じ本文") });
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], deps);
+    expect(result.touchedTopicIds).toEqual([]);
+    expect(deps.handleSaveWikiFile).not.toHaveBeenCalled();
+  });
+
+  it("新規は、どれか 1 つの書き込み（割った窓を含む）が成功すれば作る。全部失敗なら作らない", async () => {
+    const first = makeSourceDeps({ resolveModelCapacity: CTX_8K });
+    mockFetch({
+      route: () => ({ update: [], create: ["新トピック"] }),
+      revise: (_req, n) => (n === 1 ? { ok: false, status: 500, json: async () => ({ error: "x" }) } : OK("## 定義\n2 束目の本文")),
+    });
+    const r1 = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], first.deps);
+    expect(r1).toMatchObject({ created: 1, failed: 1 });
+    expect(first.docs.get(`wiki:${r1.createdTopics[0].id}`)?.wikiMeta?.topicMarkdown).toContain("2 束目の本文");
+
+    const second = makeSourceDeps({ resolveModelCapacity: CTX_8K });
+    mockFetch({
+      route: () => ({ update: [], create: ["新トピック"] }),
+      revise: () => ({ ok: false, status: 500, json: async () => ({ error: "x" }) }),
+    });
+    const r2 = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], second.deps);
+    expect(r2.created).toBe(0);
+    expect(second.deps.handleCreateWikiFile).not.toHaveBeenCalled();
+  });
+
+  it("中断された時点で束が 1 つ以上成功していれば、そこまでを保存する（失敗には数えない）", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_8K });
+    deps.existingTopicRefs.push(existing(docs, "t1"));
+    const controller = new AbortController();
+    const { revised } = mockFetch({
+      route: () => ({ update: ["t1"], create: [] }),
+      revise: (_req, n) => {
+        if (n === 1) controller.abort(); // 1 束目が返った直後に中断
+        return OK("## 定義\n1 束目の本文");
+      },
+    });
+
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(5000) }], { ...deps, signal: controller.signal });
+
+    expect(revised).toHaveLength(1);
+    expect(result).toMatchObject({ updated: 1, failed: 0 });
+    expect(docs.get("wiki:t1")?.wikiMeta?.topicMarkdown).toContain("1 束目の本文");
+  });
+
+  it("旧形式のトピックは束に分けず、移行を 1 回だけ呼ぶ", async () => {
+    const { deps, docs } = makeSourceDeps({
+      resolveModelCapacity: CTX_8K,
+      resolveSource: vi.fn(async (id: string) => (id === "old-note" ? { title: "旧資料", text: "旧資料の本文" } : undefined)),
+    });
+    deps.existingTopicRefs.push({ id: "old", title: "旧トピック" });
+    docs.set("wiki:old", makeTopicDoc("old", "旧トピック", ["claim-1"]));
+    const claimDoc = makeClaimDoc("claim-1", "知見1");
+    claimDoc.wikiMeta!.derivedFromNotes = ["old-note"];
+    docs.set("wiki:claim-1", claimDoc);
+    const onTopicSaved = vi.fn();
+    mockFetch({ route: () => ({ update: ["old"], create: [] }), revise: (_r, n) => OK(`## 定義\n組み直し${n}`) });
+
+    const result = await runSourceTopicStage(
+      [{ id: "new-note", title: "新資料", text: "あ".repeat(5000) }],
+      { ...deps, onTopicSaved },
+    );
+
+    expect(result).toMatchObject({ migrated: 1, updated: 1, failed: 0 });
+    expect(result.touchedTopicIds).toEqual(["old"]);
+    expect(onTopicSaved.mock.calls.filter((c) => c[3] === "migrate")).toHaveLength(1);
+    expect(deps.handleSaveWikiFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("書き込みの進み具合は、全トピックの束の総数を planned にして、束が終わるごとに進む（6 窓・N=2 なら 3 束）", async () => {
+    const progress: any[] = [];
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K, onStageProgress: (p) => progress.push(p) });
+    deps.existingTopicRefs.push(existing(docs, "t1"));
+    mockFetch({ route: () => ({ update: ["t1"], create: [] }) });
+
+    await runSourceTopicStage([{ id: "note-1", title: "資料", text: SIX_WINDOWS }], deps);
+
+    const writing = progress.filter((p) => p.phase === "writing");
+    expect(writing.map((p) => [p.written, p.planned])).toEqual([[0, 3], [1, 3], [2, 3], [3, 3]]);
+    expect(writing.every((p) => p.windowIndex === 5 && p.windowTotal === 6)).toBe(true);
+  });
+});
+
+describe("rebuildTopicFromSources（束が失敗したら割ってやり直す）", () => {
+  const originalFetch = global.fetch;
+  beforeEach(() => { global.fetch = vi.fn(); });
+  afterEach(() => { global.fetch = originalFetch; vi.restoreAllMocks(); });
+
+  it("2 窓の束が失敗したら 1 窓ずつに割って書き、保存は 1 回", async () => {
+    const docs = new Map<string, GraphiumDocument>();
+    docs.set("wiki:topic-1", makeSourceTopicDoc("トピック", "", []));
+    const lens: number[] = [];
+    global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (!String(url).includes("/revise-topic")) throw new Error(`unexpected fetch: ${url}`);
+      const len = (JSON.parse(String(init?.body)).source.text as string).length;
+      lens.push(len);
+      return len > 4500 ? { ok: false, status: 500, json: async () => ({ error: "x" }) } : { ok: true, json: async () => ({ body: `## 定義\n本文${lens.length}` }) };
+    }) as any;
+    const handleSaveWikiFile = vi.fn(async (wikiId: string, doc: GraphiumDocument) => { docs.set(`wiki:${wikiId}`, doc); return true; });
+    const deps: RebuildTopicFromSourcesDeps = {
+      loadDoc: vi.fn(async (id: string) => docs.get(id) ?? null),
+      getCachedDoc: vi.fn((id: string) => docs.get(id) ?? null),
+      handleSaveWikiFile,
+      resolveSource: vi.fn(async () => ({ title: "長い資料", text: "あ".repeat(5000) })),
+      resolveModelCapacity: async () => ({}),
+      locale: "ja",
+      knowledgeSchema: "schema",
+      log: vi.fn(),
+    };
+
+    const result = await rebuildTopicFromSources("topic-1", ["note-1"], deps);
+
+    expect(lens).toHaveLength(3); // 2 窓 NG → 窓 0 OK → 窓 1 OK
+    expect(result).toMatchObject({ rebuilt: true, sourcesUsed: 1 });
+    expect(handleSaveWikiFile).toHaveBeenCalledTimes(1);
   });
 });

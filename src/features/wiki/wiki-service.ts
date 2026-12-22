@@ -3913,11 +3913,20 @@ export async function routeTopicsForSource(
 /** 改訂に使うモデルの容量の問い合わせの待ち時間の上限（5 秒） */
 const REVISE_PARALLEL_TIMEOUT_MS = 5_000;
 
+/** 改訂に使うモデルの容量（分かった項目だけ入る） */
+export type ModelCapacity = {
+  /** モデルの 1 回の入力の枠（トークン） */
+  contextTokens?: number;
+  /** サーバーが同時に処理できる数 */
+  parallel?: number;
+};
+
 /**
- * 改訂に使うモデル（標準の段）のサーバーが同時に処理できる数を問い合わせる（/api/wiki/model-capacity）。
- * llama.cpp の枠数など。分からない・失敗・形が違うときは undefined（呼び出し側は今までどおりの本数）
+ * 改訂に使うモデル（標準の段）の容量を問い合わせる（/api/wiki/model-capacity）。
+ * 同時に処理できる数（llama.cpp の枠数など）と 1 回の入力の枠。
+ * 分からない・失敗・形が違うときは空のオブジェクト（呼び出し側は今までどおりの本数・上限）
  */
-export async function fetchReviseParallel(model?: string, signal?: AbortSignal): Promise<number | undefined> {
+export async function fetchModelCapacity(model?: string, signal?: AbortSignal): Promise<ModelCapacity> {
   try {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
     const ctrl = new AbortController();
@@ -3932,17 +3941,26 @@ export async function fetchReviseParallel(model?: string, signal?: AbortSignal):
         body: JSON.stringify({ ...modelBody }),
         signal: ctrl.signal,
       });
-      if (!res.ok) return undefined;
-      const data = (await res.json()) as { parallel?: unknown } | null;
+      if (!res.ok) return {};
+      const data = (await res.json()) as { parallel?: unknown; contextTokens?: unknown } | null;
+      const out: ModelCapacity = {};
       const p = data?.parallel;
-      return typeof p === "number" && Number.isInteger(p) && p > 0 ? p : undefined;
+      if (typeof p === "number" && Number.isInteger(p) && p > 0) out.parallel = p;
+      const c = data?.contextTokens;
+      if (typeof c === "number" && Number.isFinite(c) && c > 0) out.contextTokens = c;
+      return out;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onOuterAbort);
     }
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+/** 同時に処理できる数だけが欲しい呼び出し向けの薄い包み。分からなければ undefined */
+export async function fetchReviseParallel(model?: string, signal?: AbortSignal): Promise<number | undefined> {
+  return (await fetchModelCapacity(model, signal)).parallel;
 }
 
 /** 知見とトピックを結ぶ判定 1 回の待ち時間の上限。取り込みの列を止め続けないために切る */

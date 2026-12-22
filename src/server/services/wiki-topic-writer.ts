@@ -343,7 +343,7 @@ export function buildSourceTopicReviserSystemPrompt(language: string, isAnswer?:
   const ja = language === "ja";
   return `You are a topic-page writer for Graphium, a provenance-tracking note editor, using an incremental revision method.
 
-You maintain ONE short topic page that is revised incrementally as new sources arrive, one at a time. You will be given the CURRENT body (may be empty, for the first source) and ONE new source's text. That text may be the full source, or — for a long source — one window of it (a heading above the excerpt will say so, and a later window of the same source may follow in a future call); treat it as what you know so far, not necessarily everything the source says. Your job: produce the NEXT version of the body — a full rewrite of the page, not an append to the end.
+You maintain ONE short topic page that is revised incrementally as new sources arrive, one at a time. You will be given the CURRENT body (may be empty, for the first source) and ONE new source's text. That text may be the full source, or — for a long source — one or several excerpts of it (a heading above each excerpt says which part it is, and later parts of the same source may follow in a future call); treat it as what you know so far, not necessarily everything the source says. When several excerpts are given, go through EVERY excerpt in order and carry over every point about this concept from each of them — a long input is never a reason to summarize more coarsely or to leave out numbers, conditions, names or years. Your job: produce the NEXT version of the body — a full rewrite of the page, not an append to the end.
 ${isAnswer ? "\nThis page answers a specific question (the \"Topic title\" IS the question). Write so the page keeps answering that question as sources are added or revised — do not drift into a general survey of the topic.\n" : ""}
 
 ## Stay on this topic
@@ -400,7 +400,9 @@ Short sentences. No "This topic discusses..." framing.${ja ? `
 
 ## Language
 
-Output in: ${generationLanguageName(language)}`;
+Output in: ${generationLanguageName(language)}
+
+Write EVERY sentence of the body in that language, even when the source text is in another language — state what the source says in the output language, do not copy source sentences as they are. The only text that stays in the source's language is the passage after \`|\` inside a citation.`;
 }
 
 /**
@@ -592,6 +594,37 @@ ${survey}
 ### Body excerpt (window ${windowIndex + 1} of ${totalWindows})
 
 ${windowText}`;
+}
+
+/**
+ * 複数の窓を 1 回の書き込みにまとめて渡すときの組み立て（buildWindowTextWithSurvey の複数かたまり版）。
+ * parts は隣り合う窓を重なりなしでつないだかたまり（離れた窓は別のかたまり）。かたまりごとに
+ * 位置の見出しを付ける。窓 1 枚だけのかたまり 1 つなら buildWindowTextWithSurvey と同じ文字列になる。
+ * survey が null のときは見取り図の節を付けない（かたまりが 1 つなら本文だけ）。
+ */
+export function buildWindowsTextWithSurvey(
+  survey: string | null,
+  parts: { fromIndex: number; toIndex: number; text: string }[],
+  totalWindows: number,
+  language: string,
+): string {
+  const ja = language === "ja";
+  const heading = (from: number, to: number): string => {
+    if (ja) {
+      return from === to
+        ? `### 本文の抜粋（全 ${totalWindows} 枚中 ${from + 1} 枚目）`
+        : `### 本文の抜粋（全 ${totalWindows} 枚中 ${from + 1}〜${to + 1} 枚目）`;
+    }
+    return from === to
+      ? `### Body excerpt (window ${from + 1} of ${totalWindows})`
+      : `### Body excerpt (windows ${from + 1}-${to + 1} of ${totalWindows})`;
+  };
+  const body = parts.map((p) => `${heading(p.fromIndex, p.toIndex)}\n\n${p.text}`).join("\n\n");
+  if (!survey) return parts.length === 1 ? parts[0].text : body;
+  const head = ja
+    ? `### 資料の見取り図（この資料の冒頭から作った要約。引用の根拠にはしない）`
+    : `### Document survey (a summary made from this document's beginning — not a citable source itself)`;
+  return `${head}\n\n${survey}\n\n${body}`;
 }
 
 // ── Topic Merger（話題どうしの本文統合。2026-09〜）──
