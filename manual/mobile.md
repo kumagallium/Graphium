@@ -84,7 +84,7 @@ Select several memos at once — drag across cards or shift-click — and act on
 |---|---|
 | **Add to folder** <Badge type="tip" text="Added in v0.56.0 (2026-09-06)" /> | Files the selected memos into a folder — the same folders your notes and materials use |
 | **Archive** | Moves memos out of the gallery without deleting them |
-| Delete (the trash button at the right end) | Removes them permanently (memos already inserted into notes leave the note text untouched) |
+| Delete (the trash button at the right end) | Moves them to the trash (memos already inserted into notes leave the note text untouched) |
 | **Add to Knowledge** | Extracts knowledge entries from the selected memos directly into the [Knowledge layer](/knowledge-layer) — no notes are created |
 
 ![The Memos gallery header with the select-all box ticked, a selection bar reading "3 selected" with Clear selection, Add to folder, Add to Knowledge and Archive buttons and a trash button at the right end, and three checked memo cards, one carrying a red "Bread" folder chip, with the date and reaction buttons at the bottom of each.](/screenshots/memo-gallery-selection.png)
