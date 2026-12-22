@@ -51,7 +51,7 @@ export function UndoToastHost({ durationMs = UNDO_TOAST_MS }: { durationMs?: num
   return <UndoToast key={notice.id} {...notice} onDone={dismissUndoNotice} />;
 }
 
-/** ほかの知らせに重ならない高さまで持ち上げる量 */
+/** ほかの知らせと、よけてほしい部品（data-toast-avoid。スマホの下の帯など）に重ならない高さまで持ち上げる量 */
 function useStackLift(ref: React.RefObject<HTMLDivElement | null>): number {
   const [lift, setLift] = useState(0);
   const liftRef = useRef(0);
@@ -67,7 +67,7 @@ function useStackLift(ref: React.RefObject<HTMLDivElement | null>): number {
         top: rect.top + liftRef.current,
         bottom: rect.bottom + liftRef.current,
       };
-      const others = [...document.querySelectorAll(".gph-toast")]
+      const others = [...document.querySelectorAll(".gph-toast, [data-toast-avoid]")]
         .filter((el) => el !== self)
         // 入れ物（複数の知らせを縦に積むもの）も 1 つの箱として扱う
         .map((el) => el.getBoundingClientRect());
