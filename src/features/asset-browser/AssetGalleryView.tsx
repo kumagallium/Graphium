@@ -47,7 +47,7 @@ import { linkFilesErrorNotice, linkFilesNotice, type LinkFilesOutcome } from "..
 import { useLinkStates } from "../linked-files/use-link-states";
 import { isTauri } from "../../lib/platform";
 import { MaterialSidePeek } from "./MaterialSidePeek";
-import { MaterialFullView } from "./MaterialFullView";
+import { MaterialFullView, type MaterialFullTab } from "./MaterialFullView";
 import { MemoChip, canHoverDevice } from "./MemoChip";
 import { AssetMemoPopover } from "./AssetMemoPopover";
 import type { EditMemoHandler } from "./MemoEditor";
@@ -760,6 +760,8 @@ export type AssetGalleryViewProps = {
    */
   focusFileId?: string | null;
   focusFullMode?: boolean;
+  /** 全画面で開くときに右パネルで出す面（素材ピークの印から来たとき） */
+  focusFullTab?: MaterialFullTab;
   /**
    * focusFileId をノートから開いたか（本文の画像のダブルクリック・ノート側のサイドピークの ⤢）。
    * true で全画面にしたときだけ、全画面を閉じる操作（解除・×・Esc）が onExitFullToNote を呼ぶ。
@@ -902,6 +904,7 @@ export function AssetGalleryView({
   getKnowledgeKind,
   focusFileId,
   focusFullMode,
+  focusFullTab,
   focusFromNote,
   onExitFullToNote,
   onFocusConsumed,
@@ -982,6 +985,9 @@ export function AssetGalleryView({
   // いまの全画面がノートから開かれたものか。閉じる操作でノートへ戻るかの判断に使う。
   // 全画面を抜ける・別の素材へ切り替える・一覧に戻るときに必ず下ろす
   const [fullFromNote, setFullFromNote] = useState(false);
+  // 全画面を開いたときに右パネルで出す面。全画面の初回描画でだけ読まれる
+  // （MaterialFullView は素材ごとに作り直されるので、開くたびに入れ直す）
+  const [fullTab, setFullTab] = useState<MaterialFullTab | undefined>(undefined);
   // サイドバーで別の素材タイプ（Images / PDFs / URLs ...）に切り替えたら
   // 開きっぱなしの SidePeek / Full view を必ず畳む。
   // これを忘れると、Full view 中はその素材が固定描画され続けてサイドバーが効かなく見える。
@@ -1027,9 +1033,10 @@ export function AssetGalleryView({
     }
     setDetailEntry(target);
     setDetailFullMode(focusFullMode ?? false);
+    setFullTab(focusFullMode ? focusFullTab : undefined);
     setFullFromNote(Boolean(focusFullMode && focusFromNote));
     onFocusConsumed?.();
-  }, [focusFileId, focusFullMode, focusFromNote, mediaIndex, onFocusConsumed]);
+  }, [focusFileId, focusFullMode, focusFullTab, focusFromNote, mediaIndex, onFocusConsumed]);
 
   // ノートサイドピークを開くときは PDF を Full view にする（右パネルの左に並べるため）。
   // MaterialSidePeek にはノートピークを並べる場所が無いため。
@@ -1787,6 +1794,7 @@ export function AssetGalleryView({
     return (
       <AiAssistantProvider key={detailEntry.fileId} aiAvailable={aiAvailable}>
       <MaterialFullView
+        initialRightTab={fullTab}
         noteFolderLookup={noteFolderLookup}
         onEditFolders={onEditMediaContexts}
         folderSuggestions={assignSuggestions}
@@ -2590,6 +2598,7 @@ export function AssetGalleryView({
             }
             onOpenFull={() => {
               setDetailEntry(memoPopoverEntry);
+              setFullTab("memos");
               setDetailFullMode(true);
             }}
             onOpenMemo={onOpenMemo}
@@ -2637,6 +2646,7 @@ export function AssetGalleryView({
           Full mode は早期 return で別ルートに渡す */}
       {detailEntry && (
         <MaterialSidePeek
+          aiAvailable={aiAvailable}
           noteFolderLookup={noteFolderLookup}
           onEditFolders={onEditMediaContexts}
           folderSuggestions={assignSuggestions}
@@ -2646,7 +2656,10 @@ export function AssetGalleryView({
             setDetailEntry(null);
             setDetailFullMode(false);
           }}
-          onToggleFull={() => setDetailFullMode(true)}
+          onToggleFull={(tab) => {
+            setFullTab(tab);
+            setDetailFullMode(true);
+          }}
           onNavigateNote={(noteId) => {
             setDetailEntry(null);
             setDetailFullMode(false);

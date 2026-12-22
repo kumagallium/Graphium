@@ -23,7 +23,7 @@ import { openExternalUrl } from "../../lib/external-link";
 import { formatDateTime } from "../../lib/format-datetime";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { runOcrForImage } from "../media-ocr";
-import { readOcrEntry, sanitizeOcrText } from "../../lib/ocr-text";
+import { useMaterialOcrText } from "./use-material-ocr-text";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import { LinkedOriginSection, shouldShowLinkedOrigin } from "../linked-files/LinkedOriginSection";
 
@@ -291,50 +291,10 @@ export function MaterialMetadataSection({
   const [open, setOpen] = useState(defaultOpen);
   const derivedCount = entry.derivedFromAssets?.length ?? 0;
 
-  // 画像から読み取ったテキスト（端末内 OCR）。取得元は 2 つある:
-  //   1. 素材自身（media-index の ocrText）— ここから読んだ結果。ノート未使用でも持てる
-  //   2. その画像を貼っているノートの page.mediaOcr — ノート側で読んだ結果
-  // 1 を優先し、無ければ 2 を探す。どちらも無ければ「読む」ボタンを出す。
-  const [ocrText, setOcrText] = useState<string | null>(null);
+  // 画像から読み取ったテキスト（端末内 OCR）。引き方は use-material-ocr-text に 1 つだけ持つ
+  const [ocrText, setOcrText] = useMaterialOcrText(entry);
   const [reading, setReading] = useState(false);
-  const usedIn = entry.usedIn;
   const isImage = entry.type === "image";
-  const indexOcrText = sanitizeOcrText(entry.ocrText) ?? null;
-
-  useEffect(() => {
-    if (!isImage) {
-      setOcrText(null);
-      return;
-    }
-    if (indexOcrText) {
-      setOcrText(indexOcrText);
-      return;
-    }
-    if (usedIn.length === 0) {
-      setOcrText(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      for (const u of usedIn) {
-        if (!u.noteId || !u.blockId) continue;
-        try {
-          const doc = await getActiveProvider().loadFile(u.noteId);
-          const text = sanitizeOcrText(readOcrEntry(doc?.pages?.[0]?.mediaOcr, u.blockId)?.text);
-          if (text) {
-            if (!cancelled) setOcrText(text);
-            return;
-          }
-        } catch {
-          // 読めないノート（削除済み等）は飛ばす
-        }
-      }
-      if (!cancelled) setOcrText(null);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isImage, usedIn, indexOcrText]);
 
   /** この素材の画像を読み取り、結果を media-index に残す（ノート未使用でも使える経路） */
   const readImageText = useCallback(async () => {

@@ -3316,6 +3316,10 @@ export const ja: Record<string, string> = {
   "asset.translateUrlTitle": "Web ページの本文を原文の構成のまま表示言語へ全文翻訳してノートを作成（AI）",
   "asset.translateSameLangConfirm": "このページは既に表示言語と同じ言語のようです。それでも全文翻訳しますか？",
   "asset.askAi": "AI に質問",
+  "asset.peekShortcut.chats": "AI との会話 {count}",
+  "asset.peekShortcut.usage": "全画面で開く",
+  "asset.peekShortcut.memos": "メモ {count}",
+  "asset.peekShortcut.memoWrite": "メモを書く",
 
   // ── ラベルギャラリー ──
   "label.section": "ラベル",

@@ -751,6 +751,7 @@ import {
   withFreshUrlMeta,
 } from "./features/asset-browser";
 import { extractEmbeddedPdfImages, embeddedImageToFile } from "./features/asset-browser/pdf-image-extractor";
+import type { MaterialFullTab } from "./features/asset-browser/MaterialFullView";
 import { MAX_HASH_BYTES } from "./features/asset-browser/dedupe";
 import { fetchRemoteImageAsFile } from "./features/asset-browser/remote-image";
 import { MaterialSidePeek } from "./features/asset-browser/MaterialSidePeek";
@@ -1203,7 +1204,8 @@ type NoteEditorProps = {
    * Material gallery に切り替えて該当 fileId を Full view で開く想定。
    * 未指定なら graph 上のメディアノードは反応しない（旧 blob: open はやめた）。
    */
-  onOpenMedia?: (fileId: string) => void;
+  /** 素材を全画面で開く。tab を渡すと右パネルでその面を出す（素材ピークの印から来たとき） */
+  onOpenMedia?: (fileId: string, tab?: MaterialFullTab) => void;
   /**
    * memo:<captureId> ソース（References の @ラベル・グラフ・来歴）クリック時に
    * メモギャラリーの該当メモ詳細を開くハンドラ。未指定なら memo: は無反応。
@@ -9801,6 +9803,7 @@ function NoteEditorInner({
           <MaterialSidePeek
             inline
             floating={sidePeekFloating}
+            aiAvailable={Boolean(aiAvailable && agentConfigured)}
             entry={materialSidePeekEntry}
             noteFolderLookup={noteFolderLookup}
             onEditFolders={onEditMediaContexts}
@@ -9815,10 +9818,10 @@ function NoteEditorInner({
             onToggleFull={
               // 登録済み素材のみ Full view へ昇格できる（アドホック URL entry は gallery に実体が無い）
               onOpenMedia && mediaIndex?.media.some((m) => m.fileId === materialSidePeekEntry.fileId)
-                ? () => {
+                ? (tab?: MaterialFullTab) => {
                     const fid = materialSidePeekEntry.fileId;
                     setMaterialSidePeekEntry(null);
-                    onOpenMedia(fid);
+                    onOpenMedia(fid, tab);
                   }
                 : undefined
             }
@@ -9837,6 +9840,7 @@ function NoteEditorInner({
         {materialSidePeekEntry && !isDesktop && (
           <SelectionQuoteProvider value={peekSelectionQuote}>
           <MaterialSidePeek
+            aiAvailable={Boolean(aiAvailable && agentConfigured)}
             entry={materialSidePeekEntry}
             noteFolderLookup={noteFolderLookup}
             onEditFolders={onEditMediaContexts}
@@ -9850,10 +9854,10 @@ function NoteEditorInner({
             onRegisterAsset={materialPeekUrlUnregistered ? handleRegisterUrlFromPeek : undefined}
             onToggleFull={
               onOpenMedia && mediaIndex?.media.some((m) => m.fileId === materialSidePeekEntry.fileId)
-                ? () => {
+                ? (tab?: MaterialFullTab) => {
                     const fid = materialSidePeekEntry.fileId;
                     setMaterialSidePeekEntry(null);
-                    onOpenMedia(fid);
+                    onOpenMedia(fid, tab);
                   }
                 : undefined
             }
@@ -10755,7 +10759,7 @@ export function NoteApp() {
   // AssetGalleryView 側が consume したら onFocusConsumed で null に戻す。
   // fromNote: ノートから開いた全画面か（本文の画像のダブルクリック・ノート側のサイドピークの ⤢）。
   // true のときだけ、全画面を閉じる操作でノートへ戻る。素材一覧・Composer・グラフ由来では付けない
-  const [focusedMaterial, setFocusedMaterial] = useState<{ fileId: string; fullMode: boolean; fromNote?: boolean } | null>(null);
+  const [focusedMaterial, setFocusedMaterial] = useState<{ fileId: string; fullMode: boolean; fromNote?: boolean; fullTab?: MaterialFullTab } | null>(null);
 
   // アセット閲覧画面の右に並べて開くノート（翻訳ノート等）。PDF を読みながら横で照合する用途。
   // PDF を Full view にしたうえで、その右に既存のノート SidePeek を inline で差し込む。
@@ -20320,6 +20324,7 @@ export function NoteApp() {
             aiAvailable={aiUiEnabled}
             focusFileId={focusedMaterial?.fileId}
             focusFullMode={focusedMaterial?.fullMode}
+            focusFullTab={focusedMaterial?.fullTab}
             focusFromNote={focusedMaterial?.fromNote}
             onExitFullToNote={() => {
               // ノートから開いた全画面を閉じる → ノートを見ていた履歴まで戻る（ブラウザの戻ると同じ）。
@@ -21877,7 +21882,7 @@ export function NoteApp() {
               return newId;
             } : undefined}
             onNavigateNote={navigateToNote}
-            onOpenMedia={(fileId: string) => {
+            onOpenMedia={(fileId: string, tab?: MaterialFullTab) => {
               // ノート右パネルのグラフから素材ノードクリック → Material gallery に切り替え
               // て該当 fileId を Full view で開く（旧 blob: open に代わる導線）。
               const target = fm.mediaIndex?.media.find((m) => m.fileId === fileId);
@@ -21888,7 +21893,7 @@ export function NoteApp() {
               const seqBefore = router.getSeq();
               fm.setActiveAssetType(displayTypeOf(target));
               // ノートから開いた全画面。閉じるとノートへ戻る（AssetGalleryView の onExitFullToNote）
-              setFocusedMaterial({ fileId, fullMode: true, fromNote: true });
+              setFocusedMaterial({ fileId, fullMode: true, fromNote: true, fullTab: tab });
               router.navigate({ view: "assets", mediaType: displayTypeOf(target) });
               // 履歴が積まれたときだけノートへ戻れる（同じ URL の差し替えなら戻り先が無い）
               noteSeqBeforeFullRef.current = router.getSeq() > seqBefore ? seqBefore : null;
@@ -22147,6 +22152,7 @@ export function NoteApp() {
       )}
       {listMaterialPeekEntry && (
         <MaterialSidePeek
+          aiAvailable={aiUiEnabled}
           noteFolderLookup={noteFolderLookup}
           onEditFolders={fm.editMediaContexts}
           entry={listMaterialPeekEntry}
@@ -22181,7 +22187,7 @@ export function NoteApp() {
           onToggleFull={
             // 登録済み素材のみ Full view へ昇格できる（アドホック URL entry は gallery に実体が無い）
             fm.mediaIndex?.media.some((m) => m.fileId === listMaterialPeekEntry.fileId)
-              ? () => {
+              ? (tab?: MaterialFullTab) => {
                   const target = fm.mediaIndex?.media.find(
                     (m) => m.fileId === listMaterialPeekEntry.fileId,
                   );
@@ -22189,7 +22195,7 @@ export function NoteApp() {
                   setListMaterialPeekEntry(null);
                   closeAllViews();
                   fm.setActiveAssetType(displayTypeOf(target));
-                  setFocusedMaterial({ fileId: target.fileId, fullMode: true });
+                  setFocusedMaterial({ fileId: target.fileId, fullMode: true, fullTab: tab });
                   router.navigate({ view: "assets", mediaType: displayTypeOf(target) });
                 }
               : undefined

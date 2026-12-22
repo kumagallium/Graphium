@@ -8,11 +8,12 @@
 
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useMemo, useState, type CSSProperties } from "react";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, StickyNote } from "lucide-react";
 import { useT } from "../../i18n";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 import { filterMemosByAsset } from "./AssetMemosSection";
 import { MemoChip } from "./MemoChip";
+import { PeekShortcutPill } from "./PeekShortcutPill";
 import { MemoPopover } from "./MemoPopover";
 import type { MediaIndexEntry } from "./media-index";
 import type { Rect } from "../../ui/floating-position";
@@ -86,6 +87,11 @@ export type AssetMemoButtonProps = {
   /** 配置の調整（ヘッダーの並びに合わせる） */
   style?: CSSProperties;
   className?: string;
+  /**
+   * 文字つきの印（「メモ 3」）で出す。素材ピークの印の列（MaterialPeekShortcuts）に並べるとき。
+   * 省くとアイコン＋件数の印（MemoChip）
+   */
+  labelled?: boolean;
 };
 
 /**
@@ -101,6 +107,7 @@ export function AssetMemoButton({
   onOpenMemo,
   style,
   className,
+  labelled = false,
 }: AssetMemoButtonProps) {
   const t = useT();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -108,22 +115,32 @@ export function AssetMemoButton({
   const close = useCallback(() => setAnchor(null), []);
   if (memos.length === 0 && !onCreateMemo) return null;
   const count = memos.length;
+  const toggle = (el: HTMLElement) => setAnchor((prev) => (prev ? null : el));
   return (
     <>
+      {labelled ? (
+        <PeekShortcutPill
+          icon={<StickyNote size={13} aria-hidden />}
+          label={count > 0 ? t("asset.peekShortcut.memos", { count: String(count) }) : t("asset.peekShortcut.memoWrite")}
+          empty={count === 0}
+          active={anchor !== null}
+          tooltip={t("memoAnchor.chipUsage")}
+          onClick={(e) => toggle(e.currentTarget)}
+          testId="memo"
+        />
+      ) : (
       <MemoChip
         count={count}
         visible
         active={anchor !== null}
         label={count > 0 ? t("memoAnchor.chipCount", { count: String(count) }) : t("memoAnchor.chipWrite")}
         usage={t("memoAnchor.chipUsage")}
-        onClick={(e) => {
-          const el = e.currentTarget;
-          setAnchor((prev) => (prev ? null : el));
-        }}
+        onClick={(e) => toggle(e.currentTarget)}
         chipId={`peek:${entry.fileId}`}
         className={className}
         style={style}
       />
+      )}
       {anchor && (
         <AssetMemoPopover
           anchor={anchor}
