@@ -4066,6 +4066,7 @@ export const ko: Record<string, string> = {
 
   // Skill 一覧・ダイアログ
   "skill.resetConfirm": "이 스킬을 기본 내용으로 되돌립니다. 계속하시겠습니까?",
+  "skill.deleteConfirm": "“{name}”을(를) 삭제할까요? 휴지통으로 가지 않으며 되돌릴 수 없습니다.",
   "skill.systemBadgeTooltip": "앱에 포함된 시스템 스킬(삭제할 수 없음)",
   "skill.languageTooltip": "적용 언어: {language}",
   "skill.langAll": "모든 언어",

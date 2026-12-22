@@ -4217,6 +4217,7 @@ export const en: Record<string, string> = {
 
   // Skill 一覧・ダイアログ
   "skill.resetConfirm": "Reset this skill to its default content. Continue?",
+  "skill.deleteConfirm": "Delete “{name}”? It won't go to Trash and can't be undone.",
   "skill.systemBadgeTooltip": "Built-in system skill (cannot be deleted)",
   "skill.languageTooltip": "Applies to: {language}",
   "skill.langAll": "All languages",

@@ -4217,6 +4217,7 @@ export const ja: Record<string, string> = {
 
   // Skill 一覧・ダイアログ
   "skill.resetConfirm": "このスキルをデフォルト内容に戻します。よろしいですか？",
+  "skill.deleteConfirm": "「{name}」を削除しますか？ゴミ箱には入らず、元に戻せません。",
   "skill.systemBadgeTooltip": "システム同梱スキル（削除不可）",
   "skill.languageTooltip": "適用言語: {language}",
   "skill.langAll": "全言語",
