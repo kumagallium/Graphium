@@ -762,6 +762,7 @@ import { toGenerationLanguage } from "./lib/language";
 import { readAppDataFile, writeAppDataFile } from "./lib/storage/app-data-file";
 import { queueNoteChat, takeNoteChat } from "./features/excel-calc/pending-chat";
 import type { ExcelToCalcResult } from "./features/excel-calc/types";
+import { sanitizeOcrText } from "./lib/ocr-text";
 import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, embeddingFailureText, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
@@ -15973,7 +15974,7 @@ export function NoteApp() {
         if (result.wikis.length === 0 && isBlankText(sourceText)) {
           setIngestToast((prev) => ({
             items: (prev?.items ?? []).map((i) =>
-              i.id === jobId ? { ...i, status: "error" as const, detail: undefined, result: tStatic("ingest.insufficientContent") } : i
+              i.id === jobId ? { ...i, status: "error" as const, detail: undefined, result: tStatic("ingest.noReadableText") } : i
             ),
           }));
           ingestPending.drop(jobId);
@@ -16503,9 +16504,23 @@ export function NoteApp() {
         const blobUrl = await provider.getMediaBlobUrl(fileId);
         const blob = await (await fetch(blobUrl, { signal })).blob();
         showStep(readingStep);
-        return entry.type === "pdf"
-          ? ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"))
-          : ingestFromDocx(blob, entry.name || "document.docx", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
+        if (entry.type === "pdf") {
+          // スキャン PDF は OCR でページを読む。そのあいだは何ページ目かを出す（数十秒〜数分かかる）
+          const onOcrProgress = (done: number, total: number) => {
+            showStep(tStatic("ingest.stepOcrPages", { done: String(done), total: String(total) }));
+            if (done === total) showStep(readingStep);
+          };
+          const pdfResult = await ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"), onOcrProgress);
+          // OCR で読んだ文字は素材の索引に残す。出典照合・トピックの作り直し・検索が、
+          // スキャン PDF を読み直さずにこの文字を使う（resolve-source-text / lexical-search）
+          if (pdfResult.ocrPages) {
+            void import("./features/asset-browser/media-index")
+              .then(({ persistOcrTextPatch }) => persistOcrTextPatch(fileId, pdfResult.sourceText))
+              .catch((err) => console.warn("OCR で読んだ PDF の文字を素材に残せませんでした:", err));
+          }
+          return pdfResult;
+        }
+        return ingestFromDocx(blob, entry.name || "document.docx", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"));
       };
       const result = await extractAndIngest();
       if (result.wikis.length > 0) {
@@ -16623,7 +16638,7 @@ export function NoteApp() {
         // 本文も説明文も取れない資料は知見の ON/OFF に関係なくここで「内容不足」になる
         // （ingestFrom* は送る本文が空なら /api/wiki/ingest を呼ばずに知見 0 件で返す）。
         if (result.wikis.length === 0 && isBlankText(result.sourceText)) {
-          updateItem({ status: "error", detail: undefined, result: tStatic("ingest.insufficientContent") });
+          updateItem({ status: "error", detail: undefined, result: tStatic("ingest.noReadableText") });
           return;
         }
         // トピック（新形式）は知見の有無に関係なく資料そのものから作る。
@@ -16774,7 +16789,7 @@ export function NoteApp() {
           return;
         }
         if (!readable) {
-          updateItem({ status: "error", detail: undefined, result: tStatic("ingest.insufficientContent") });
+          updateItem({ status: "error", detail: undefined, result: tStatic("ingest.noReadableText") });
           return;
         }
         const touched = topicResult.created + topicResult.updated;
@@ -17784,7 +17799,7 @@ export function NoteApp() {
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
         const result = await ingestFromChat(chatMessages, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled(), pickExplicitSkills("knowledge"));
         if (result.wikis.length === 0 && isBlankText(result.sourceText)) {
-          setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.insufficientContent") } : i) }));
+          setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.noReadableText") } : i) }));
           return;
         }
         const savedFramePairs: { wiki: IngesterOutput; id: string }[] = [];
@@ -18411,9 +18426,14 @@ export function NoteApp() {
               const blob = await (await fetch(blobUrl)).blob();
               const { extractPdfText, capForSingleCall } = await import("./features/wiki/pdf-text-extractor");
               const extracted = await extractPdfText(blob);
+              const mediaEntry = fm.mediaIndex?.media?.find((e) => e.fileId === fileId);
+              // スキャン PDF（文字の層が無い）は、取り込みで OCR して素材に残した文字を使う
+              if (visibleTextLength(extracted.text ?? "") < 50) {
+                const ocrText = sanitizeOcrText(mediaEntry?.ocrText);
+                if (ocrText) extracted.text = ocrText;
+              }
               // 50 文字の下限は不可視文字を除いた「見える文字」の長さで数える
               if (extracted.text && visibleTextLength(extracted.text) >= 50) {
-                const mediaEntry = fm.mediaIndex?.media?.find((e) => e.fileId === fileId);
                 const pdfTitle = extracted.title || mediaEntry?.name || `PDF ${fileId.slice(0, 8)}`;
                 // これは 1 回の ingest で全ソースをまとめて渡す経路のため、単発呼び出しの上限を適用する
                 parts.push({ sourceNoteId: rawId, kind: "pdf", title: pdfTitle, text: capForSingleCall(extracted.text, extracted.pageCount) });
