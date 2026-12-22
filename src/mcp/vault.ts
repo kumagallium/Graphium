@@ -9,57 +9,15 @@
 // ズレると Skill と MCP で書き込み先が食い違うため、片方を変えたら両方直すこと。
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { GraphiumDocument } from "../lib/document-types";
 import type { GraphiumIndex, NoteIndexEntry } from "../features/navigation/index-file";
-// 「参照しない」の資料を MCP から見て無いものにする（循環 import。trust.ts の冒頭を参照）
+// 「参照しない」の資料を MCP から見て無いものにする
 import { excludedSets, isDocExcluded } from "./trust";
+import { appDataDir, resolveGraphiumRoot } from "./vault-root";
 
-/** Graphium アプリの設定ディレクトリ（Tauri v2 の app_config_dir と一致させる） */
-function graphiumAppConfigDir(): string {
-  const id = "com.graphium.app";
-  if (process.platform === "darwin") {
-    return join(homedir(), "Library", "Application Support", id);
-  }
-  if (process.platform === "win32") {
-    const appdata = process.env.APPDATA || join(homedir(), "AppData", "Roaming");
-    return join(appdata, id);
-  }
-  const xdg = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return join(xdg, id);
-}
-
-/** Graphium 本体の config.json から graphiumRoot を読む（未設定・破損なら null） */
-function readConfiguredGraphiumRoot(): string | null {
-  const configPath = join(graphiumAppConfigDir(), "config.json");
-  if (!existsSync(configPath)) return null;
-  try {
-    const raw = readFileSync(configPath, "utf8").trim();
-    if (!raw) return null;
-    const root = (JSON.parse(raw) as { graphiumRoot?: unknown })?.graphiumRoot;
-    return typeof root === "string" && root.trim() ? root.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * vault のルートを解決する。
- * GRAPHIUM_ROOT > アプリ設定の graphiumRoot > ~/Documents/Graphium
- *
- * save.mjs 互換のため GRAPHIUM_NOTES_DIR も尊重する（notes ディレクトリの親をルートとみなす）。
- */
-export function resolveGraphiumRoot(): string {
-  const explicit = process.env.GRAPHIUM_ROOT?.trim();
-  if (explicit) return explicit;
-
-  const notesDirEnv = process.env.GRAPHIUM_NOTES_DIR?.trim();
-  if (notesDirEnv) return join(notesDirEnv, "..");
-
-  return readConfiguredGraphiumRoot() ?? join(homedir(), "Documents", "Graphium");
-}
+export { appDataDir, resolveGraphiumRoot };
 
 export function notesDir(root = resolveGraphiumRoot()): string {
   // GRAPHIUM_NOTES_DIR は notes ディレクトリを直接指すので、その場合だけ素通しする
@@ -70,10 +28,6 @@ export function notesDir(root = resolveGraphiumRoot()): string {
 
 export function wikiDir(root = resolveGraphiumRoot()): string {
   return join(root, "wiki");
-}
-
-export function appDataDir(root = resolveGraphiumRoot()): string {
-  return join(root, "appdata");
 }
 
 /** vault が存在するか（ノートディレクトリの有無で判定） */

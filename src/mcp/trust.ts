@@ -28,9 +28,9 @@ import {
 } from "../features/source-trust/trust-resolve";
 import { resolveFolderTrust } from "../features/source-trust/trust";
 import type { GraphiumDocument } from "../lib/document-types";
-// vault.ts もこのファイルを import する（readNote が外れたノートを返さないため）。
-// 循環しているが、どちらも関数宣言を呼び出し時に使うだけで、読み込み時には互いを使わない
-import { appDataDir, resolveGraphiumRoot } from "./vault";
+// vault.ts がこのファイルを import する（readNote が外れたノートを返さないため）ので、
+// 置き場所の関数は vault.ts でなく葉のモジュールから取る（循環させない）
+import { appDataDir, resolveGraphiumRoot } from "./vault-root";
 
 /** 印のファイルが壊れていて読めないとき */
 export class TrustFileUnreadableError extends Error {
@@ -84,9 +84,32 @@ type Cached = {
   sets: ExcludedSets;
   /** 印のファイル（印が 1 つも無いときは null） */
   file: TrustFile | null;
-  /** 索引に載っているノート ID（索引に無い、できたてのノートを見分ける） */
+  /** 索引に載っているノート ID（索引に無い、できたてのノートを見分ける）。照合用の形 */
   listed: Set<string>;
+  /** 外れたノート ID・素材 ID の、照合用の形（idKey） */
+  noteKeys: Set<string>;
+  mediaKeys: Set<string>;
 };
+
+/**
+ * ID を照合用の形にそろえる。
+ *
+ * 道具が受け取る ID はそのままファイル名になる。macOS・Windows のファイルシステムは大文字小文字
+ *（と合成の違い）を区別しないので、`ABC…` でも `abc….json` が開く。印の照合だけが完全一致だと、
+ * 表記を変えた ID で外した資料が読めてしまう。照合は必ずこの形で行う。
+ */
+export function idKey(id: string): string {
+  return id.normalize("NFC").toLowerCase();
+}
+
+function withKeys(base: Omit<Cached, "noteKeys" | "mediaKeys">): Cached {
+  return {
+    ...base,
+    listed: new Set([...base.listed].map(idKey)),
+    noteKeys: new Set([...base.sets.noteIds].map(idKey)),
+    mediaKeys: new Set([...base.sets.mediaIds].map(idKey)),
+  };
+}
 let cache: Cached | null = null;
 
 /**
@@ -112,16 +135,16 @@ function loadState(root: string, extraNotes: readonly TrustNoteEntry[] = []): Ca
     Object.keys(file.notes).length === 0 &&
     Object.keys(file.media).length === 0
   ) {
-    state = { key, sets: noExcluded(), file: null, listed: new Set() };
+    state = withKeys({ key, sets: noExcluded(), file: null, listed: new Set() });
   } else {
     const notes = readJson<GraphiumIndex>(join(dir, "note-index.json"))?.notes ?? [];
     const media = readJson<{ media?: MediaIndexEntry[] }>(join(dir, "media-index.json"))?.media ?? [];
-    state = {
+    state = withKeys({
       key,
       sets: collectExcluded([...notes, ...extraNotes], media, file),
       file,
       listed: new Set(notes.map((n) => n.noteId)),
-    };
+    });
   }
   if (cacheable) cache = state;
   return state;
@@ -145,8 +168,8 @@ export function excludedSets(root = resolveGraphiumRoot(), extraNotes: readonly 
  */
 export function isDocExcluded(noteId: string, doc: GraphiumDocument, root = resolveGraphiumRoot()): boolean {
   const state = loadState(root);
-  if (state.sets.noteIds.has(noteId)) return true;
-  if (!state.file || state.listed.has(noteId)) return false;
+  if (state.noteKeys.has(idKey(noteId))) return true;
+  if (!state.file || state.listed.has(idKey(noteId))) return false;
   const wm = doc.wikiMeta;
   const entry: TrustNoteEntry = {
     noteId,
@@ -172,12 +195,26 @@ export function isFolderExcluded(path: string, root = resolveGraphiumRoot()): bo
 
 /** そのノート（ナレッジのページを含む）が「参照しない」で外れているか */
 export function isNoteExcluded(noteId: string, root = resolveGraphiumRoot()): boolean {
-  return excludedSets(root).noteIds.has(noteId);
+  return loadState(root).noteKeys.has(idKey(noteId));
 }
 
 /** その素材が「参照しない」で外れているか */
 export function isMediaExcluded(fileId: string, root = resolveGraphiumRoot()): boolean {
-  return excludedSets(root).mediaIds.has(fileId);
+  return mediaKeyExcluded(loadState(root), fileId);
+}
+
+/**
+ * 素材 ID の照合。`<fileId>.pdf` や `<fileId>.txt` のような、実体のファイル名の形でも当てる
+ *（実体探しは拡張子付きの名前でもファイルを開くので、完全一致だけだと素通りする）。
+ */
+function mediaKeyExcluded(state: Cached, fileId: string): boolean {
+  if (state.mediaKeys.size === 0) return false;
+  const k = idKey(fileId);
+  if (state.mediaKeys.has(k)) return true;
+  for (let i = k.indexOf("."); i >= 0; i = k.indexOf(".", i + 1)) {
+    if (state.mediaKeys.has(k.slice(0, i))) return true;
+  }
+  return false;
 }
 
 /**
@@ -185,8 +222,12 @@ export function isMediaExcluded(fileId: string, root = resolveGraphiumRoot()): b
  * 出典の一覧や来歴をたどる道具が、外れた資料の題や本文を返さないために使う。
  */
 export function isSourceIdExcluded(sourceId: string, root = resolveGraphiumRoot()): boolean {
-  const sets = excludedSets(root);
-  return sets.noteIds.has(sourceId) || sets.sourceIds.has(sourceId);
+  const state = loadState(root);
+  if (state.sets.sourceIds.has(sourceId) || state.noteKeys.has(idKey(sourceId))) return true;
+  // `pdf:<fileId>` などの素材の形は、ID の表記違い・拡張子付きでも当てる（url: は URL の完全一致）
+  const colon = sourceId.indexOf(":");
+  if (colon <= 0 || sourceId.slice(0, colon).toLowerCase() === "url") return false;
+  return mediaKeyExcluded(state, sourceId.slice(colon + 1));
 }
 
 /** テスト用: 集合のキャッシュを捨てる */

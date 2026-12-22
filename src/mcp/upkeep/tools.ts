@@ -31,7 +31,7 @@ import { buildNoteIndex, rebuildSourceBackedWikiDocument, retargetClaimTopicId }
 import type { TopicSourceRef } from "../../features/wiki/wiki-service";
 import { resetSearchIndex } from "../search";
 import type { ToolContext } from "../tools";
-import { excludedSets, isDocExcluded } from "../trust";
+import { excludedSets, isDocExcluded, isNoteExcluded } from "../trust";
 import { readNoteIndex, resolveGraphiumRoot, vaultExists, wikiDir } from "../vault";
 import { agentLabelFor, buildActor, stampGeneratedBy } from "./actor";
 import { createFsMaintenanceStorage } from "./fs-storage";
@@ -658,13 +658,15 @@ function formatTime(iso: string): string {
 
 /** その操作が「参照しない」のページに関わるか（記録に題が残るので、一覧にも取り消しにも出さない） */
 function touchesExcludedPage(op: MaintenanceOperation, root: string): boolean {
-  const excluded = excludedSets(root).noteIds;
-  if (excluded.size === 0) return false;
+  if (excludedSets(root).noteIds.size === 0) return false;
+  const hit = (id: string) => isNoteExcluded(id, root);
   return (
-    (op.subject?.wikiId !== undefined && excluded.has(op.subject.wikiId)) ||
-    op.related.some((r) => excluded.has(r.wikiId)) ||
-    op.pages.some((p) => excluded.has(p.wikiId)) ||
-    op.flags.some((f) => excluded.has(f.wikiId))
+    (op.subject?.wikiId !== undefined && hit(op.subject.wikiId)) ||
+    op.related.some((r) => hit(r.wikiId)) ||
+    op.pages.some((p) => hit(p.wikiId)) ||
+    op.flags.some((f) => hit(f.wikiId)) ||
+    // この操作で作ったページ（作ったあとで外れたものも、題を出さず・ゴミ箱へ移させない）
+    (op.created ?? []).some((c) => hit(c.wikiId))
   );
 }
 

@@ -17,9 +17,9 @@ import { listMedia, getMediaFile } from "./media-tools";
 import { searchMedia, resetMediaSearchIndex } from "./media-search";
 import { allEntries, resetSearchIndex, searchNotes } from "./search";
 import { describeSource, readMediaIndex, resetMediaIndexCache } from "./sources";
-import { getSourceText, resetSourceTextCache } from "./source-text";
+import { findMediaFile, getSourceText, resetSourceTextCache } from "./source-text";
 import { getTopicDetail, listTopics } from "./topics";
-import { resetTrustCache, TrustFileUnreadableError } from "./trust";
+import { isMediaExcluded, isNoteExcluded, isSourceIdExcluded, resetTrustCache, TrustFileUnreadableError } from "./trust";
 import { readNote, readNoteIndex } from "./vault";
 
 const EXCLUDED_NOTE_TITLE = "秘密フォルダの実験記録";
@@ -253,6 +253,34 @@ describe("「参照しない」の印と MCP", () => {
     const hidden = await getSourceText({ sourceId: "pdf:m-ex" }, root);
     const missing = await getSourceText({ sourceId: "pdf:m-nothing" }, root);
     expect(hidden.replace("m-ex", "ID")).toBe(missing.replace("m-nothing", "ID"));
+  });
+
+  // 道具が受け取る ID はそのままファイル名になる。大文字小文字を区別しないファイルシステム
+  //（macOS・Windows）では表記を変えた ID でも同じファイルが開き、実体探しは拡張子付きの名前も通す。
+  // 印の照合が完全一致だけだと、外した資料が読めてしまう（push 前の点検で見つかった穴の回帰テスト）
+  it("ID の表記を変えても（大文字・拡張子付き）、外した資料は読めない", async () => {
+    writeTrust(MARKS);
+    for (const id of ["N-EX", "N-OWN", "C-ALL", "N-Own"]) {
+      expect(readNote(id, root), id).toBeNull();
+      expect(isNoteExcluded(id, root), id).toBe(true);
+    }
+    for (const id of ["m-ex.pdf", "M-EX", "M-EX.PDF", "m-ex.meta.json", "m-ex.txt"]) {
+      expect(isMediaExcluded(id, root), id).toBe(true);
+      await expect(getMediaFile({ id, inline: true }, root), id).rejects.toThrow();
+    }
+    for (const sourceId of ["pdf:m-ex.pdf", "pdf:M-EX", "document:m-ex", "PDF:m-ex.pdf"]) {
+      expect(isSourceIdExcluded(sourceId, root), sourceId).toBe(true);
+      const text = await getSourceText({ sourceId }, root);
+      expect(text, sourceId).not.toContain("%PDF");
+      expect(findMediaFile(sourceId.slice(sourceId.indexOf(":") + 1), root), sourceId).toBeNull();
+    }
+    // 外れていないものは、今まで通り読める（当てすぎていない）
+    expect(isMediaExcluded("m-ok", root)).toBe(false);
+    expect(isMediaExcluded("m-ok.pdf", root)).toBe(false);
+    expect(isMediaExcluded("m-e", root)).toBe(false);
+    expect(isSourceIdExcluded("url:https://example.com/m-ex.pdf", root)).toBe(false);
+    expect(findMediaFile("m-ok", root)).not.toBeNull();
+    expect(isNoteExcluded("N-KEEP", root)).toBe(false);
   });
 
   it("残ったトピックの出典一覧に、外れた資料の題が出ない", () => {
