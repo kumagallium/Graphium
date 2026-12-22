@@ -115,7 +115,7 @@ In the right-hand panel of a material or a note, a few **Related memos** can app
 
 If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connections**, just below **Memos** in the left navigation.
 
-### Connecting to an earlier memo or note while you write {#memo-mention}
+### Connecting to an earlier memo or note while you write <Badge type="tip" text="Added in v0.225.3 (2026-12-21)" /> {#memo-mention}
 
 When you are writing a memo and think "this is the same as that one", type <kbd>@</kbd>. A list of earlier memos, notes and AI Knowledge pages opens below the box. Keep typing to narrow it down, choose with <kbd>↑</kbd> <kbd>↓</kbd>, and press <kbd>Enter</kbd> (or click). What you typed after <kbd>@</kbd> is removed from the memo, and the choice appears below the box. You can choose more than one.
 
