@@ -14,6 +14,7 @@ import {
   isIngestInsufficient,
   collectSourceRefs,
 } from "./topic-stage";
+import { MAX_WINDOWS_PER_WRITE } from "./source-windows";
 import type { GraphiumDocument, WikiMeta } from "../../lib/document-types";
 import { lostFutureFields, withFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 
@@ -543,7 +544,7 @@ describe("runSourceTopicStage", () => {
   // ここでは長文を作り、見取り図・窓ごとの route/revise・保存回数を検証する。
   const LONG_TEXT = "あ".repeat(5000); // 窓 4,000 字・重ね 400 字なので窓 2 枚になる
   // 文脈の枠が小さいモデル（8,192 トークン）は 1 回の書き込みに窓 1 枚しか入らない。
-  // 「窓ごとに書く」ふるまいを確かめるテストで使う（既定は文脈が分からず 8 枚ぶん）
+  // 「窓ごとに書く」ふるまいを確かめるテストで使う（既定は文脈が分からず MAX_WINDOWS_PER_WRITE 枚ぶん）
   const ONE_WINDOW_PER_WRITE = async () => ({ contextTokens: 8192 });
 
   it("4,000 字を超える資料は見取り図 1 回 + 窓ごとの振り分け + トピックごとの書き込み 1 回で、新規は最後に 1 回作る", async () => {
@@ -2541,7 +2542,7 @@ describe("runSourceTopicStage（長い資料: 振り分けを先に・トピッ�
 
   // 窓 4,000 字・歩幅 3,600 字なので 21,000 字は窓 6 枚（start 0, 3600, … 18000）
   const SIX_WINDOWS = "あ".repeat(21000);
-  const CTX_32K = async () => ({ contextTokens: 32768 }); // 1 回の書き込みに窓 4 枚
+  const CTX_32K = async () => ({ contextTokens: 32768 }); // 枠が分かっても 1 回の書き込みは上限（MAX_WINDOWS_PER_WRITE）枚
   const CTX_8K = async () => ({ contextTokens: 8192 }); // 窓 1 枚
   const OK = (body: string) => ({ ok: true, json: async () => ({ body }) });
   type Req = { source: { text: string }; title?: string };
@@ -2575,19 +2576,21 @@ describe("runSourceTopicStage（長い資料: 振り分けを先に・トピッ�
     return { id, title: `話題 ${id}` };
   };
 
-  it("同じトピックに 6 窓が触れ N=4 なら改訂は 2 回。隣り合う窓は重なりなしの 1 つながりで送る", async () => {
+  it("同じトピックに 6 窓が触れ N=2 なら改訂は 3 回。隣り合う窓は重なりなしの 1 つながりで送る", async () => {
     const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K, surveySource: async () => "見取り図" });
     deps.existingTopicRefs.push(existing(docs, "t1"));
     const { revised } = mockFetch({ route: () => ({ update: ["t1"], create: [] }) });
 
     const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: SIX_WINDOWS }], deps);
 
-    expect(revised).toHaveLength(2);
-    // 窓 0〜3: 0 から 3 枚目の終わり（3600*3+4000）まで。窓 4〜5: 14,400 から最後まで
+    expect(MAX_WINDOWS_PER_WRITE).toBe(2);
+    expect(revised).toHaveLength(3);
+    // 窓 0〜1: 0 から 2 枚目の終わり（3600+4000）まで。窓 2〜3: 7,200 から 14,800 まで。窓 4〜5: 14,400 から最後まで
     expect(revised[0].source.text).toContain("見取り図");
-    expect(revised.map((r) => r.source.text.split("あ").length - 1)).toEqual([14800, 6600]); // 見取り図は「あ」を含まない
-    expect(revised[0].source.text).toContain("全 6 枚中 1〜4 枚目");
-    expect(revised[1].source.text).toContain("全 6 枚中 5〜6 枚目");
+    expect(revised.map((r) => r.source.text.split("あ").length - 1)).toEqual([7600, 7600, 6600]); // 見取り図は「あ」を含まない
+    expect(revised[0].source.text).toContain("全 6 枚中 1〜2 枚目");
+    expect(revised[1].source.text).toContain("全 6 枚中 3〜4 枚目");
+    expect(revised[2].source.text).toContain("全 6 枚中 5〜6 枚目");
     expect(result).toMatchObject({ updated: 1, failed: 0 });
     expect(deps.handleSaveWikiFile).toHaveBeenCalledTimes(1);
     expect(result.touchedTopicIds).toEqual(["t1"]);
@@ -2621,7 +2624,7 @@ describe("runSourceTopicStage（長い資料: 振り分けを先に・トピッ�
 
     const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "あ".repeat(9000) }], deps);
 
-    expect(revised).toHaveLength(1);
+    expect(revised).toHaveLength(2); // 3 窓 → 2 窓 + 1 窓の 2 束。作るのは 1 回だけ
     expect(deps.handleCreateWikiFile).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ created: 1, updated: 0, failed: 0 });
     expect(result.touchedTopicIds).toEqual(result.createdTopics.map((t) => t.id));
@@ -2702,17 +2705,17 @@ describe("runSourceTopicStage（長い資料: 振り分けを先に・トピッ�
     expect(docs.get("wiki:t1")?.wikiMeta?.topicMarkdown).toContain("2 回目の本文");
   });
 
-  it("4 窓の束が失敗したら 2 窓ずつに割って成功する。一度割ったら次の束も、次のトピックも小さい束で送る", async () => {
-    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K }); // N=4
+  it("2 窓の束が失敗したら 1 窓ずつに割って成功する。一度割ったら次の束も、次のトピックも小さい束で送る", async () => {
+    const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K }); // N=MAX_WINDOWS_PER_WRITE（2）
     deps.existingTopicRefs.push(existing(docs, "t1"), existing(docs, "t2"));
     const sizes: number[] = [];
     const { revised } = mockFetch({
       route: () => ({ update: ["t1", "t2"], create: [] }),
       revise: (req, n) => {
-        // 窓 4 枚ぶん（14,800 字）の束は失敗。2 窓以下なら成功
+        // 窓 2 枚ぶん（7,600 字）の束は失敗。1 窓なら成功
         const len = req.source.text.split("あ").length - 1;
         sizes.push(len);
-        return len > 8000 ? { ok: false, status: 500, json: async () => ({ error: "x" }) } : OK(`## 定義\n改訂${n}`);
+        return len > 4500 ? { ok: false, status: 500, json: async () => ({ error: "x" }) } : OK(`## 定義\n改訂${n}`);
       },
     });
 
@@ -2721,10 +2724,10 @@ describe("runSourceTopicStage（長い資料: 振り分けを先に・トピッ�
       { ...deps, reviseConcurrency: 1 },
     );
 
-    // t1: 4 窓 NG → 2 窓 OK, 2 窓 OK → 残り 2 窓（割った大きさ）OK = 4 回。t2: 最初から 2 窓ずつの 3 回
+    // t1: 2 窓 NG → 1 窓 OK, 1 窓 OK → 残り 4 窓は 1 窓ずつ（割った大きさ）OK = 7 回。t2: 最初から 1 窓ずつの 6 回
     expect(result).toMatchObject({ updated: 2, failed: 0 });
-    expect(revised).toHaveLength(1 + 2 + 1 + 3 + 0);
-    expect(sizes.filter((n) => n > 8000)).toHaveLength(1); // 大きい束で失敗したのは最初の 1 回だけ
+    expect(revised).toHaveLength(1 + 2 + 4 + 6);
+    expect(sizes.filter((n) => n > 4500)).toHaveLength(1); // 大きい束で失敗したのは最初の 1 回だけ
   });
 
   it("1 窓まで割っても失敗する窓だけ飛ばして、残りは書く", async () => {
@@ -2854,7 +2857,7 @@ describe("runSourceTopicStage（長い資料: 振り分けを先に・トピッ�
     expect(deps.handleSaveWikiFile).toHaveBeenCalledTimes(1);
   });
 
-  it("書き込みの進み具合は、全トピックの束の総数を planned にして、束が終わるごとに進む", async () => {
+  it("書き込みの進み具合は、全トピックの束の総数を planned にして、束が終わるごとに進む（6 窓・N=2 なら 3 束）", async () => {
     const progress: any[] = [];
     const { deps, docs } = makeSourceDeps({ resolveModelCapacity: CTX_32K, onStageProgress: (p) => progress.push(p) });
     deps.existingTopicRefs.push(existing(docs, "t1"));
@@ -2863,7 +2866,7 @@ describe("runSourceTopicStage（長い資料: 振り分けを先に・トピッ�
     await runSourceTopicStage([{ id: "note-1", title: "資料", text: SIX_WINDOWS }], deps);
 
     const writing = progress.filter((p) => p.phase === "writing");
-    expect(writing.map((p) => [p.written, p.planned])).toEqual([[0, 2], [1, 2], [2, 2]]);
+    expect(writing.map((p) => [p.written, p.planned])).toEqual([[0, 3], [1, 3], [2, 3], [3, 3]]);
     expect(writing.every((p) => p.windowIndex === 5 && p.windowTotal === 6)).toBe(true);
   });
 });

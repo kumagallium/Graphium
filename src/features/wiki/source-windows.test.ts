@@ -65,20 +65,20 @@ describe("splitIntoWindows", () => {
 });
 
 describe("windowsPerWrite", () => {
-  it("文脈が分からなければ上限の 8", () => {
+  it("文脈が分からなければ上限", () => {
     expect(windowsPerWrite(undefined)).toBe(MAX_WINDOWS_PER_WRITE);
-    expect(windowsPerWrite(Number.NaN)).toBe(8);
-    expect(windowsPerWrite(0)).toBe(8);
+    expect(windowsPerWrite(Number.NaN)).toBe(MAX_WINDOWS_PER_WRITE);
+    expect(windowsPerWrite(0)).toBe(MAX_WINDOWS_PER_WRITE);
   });
 
-  it("32,768 トークンなら 4", () => {
-    expect(windowsPerWrite(32768)).toBe(4);
+  it("32,768 トークンでも上限どまり", () => {
+    expect(windowsPerWrite(32768)).toBe(MAX_WINDOWS_PER_WRITE);
   });
 
-  it("小さい枠でも最低 1、大きい枠でも最大 8", () => {
+  it("小さい枠でも最低 1、大きい枠でも上限まで", () => {
     expect(windowsPerWrite(4096)).toBe(1);
     expect(windowsPerWrite(8192)).toBe(1);
-    expect(windowsPerWrite(131072)).toBe(8);
+    expect(windowsPerWrite(131072)).toBe(MAX_WINDOWS_PER_WRITE);
   });
 });
 

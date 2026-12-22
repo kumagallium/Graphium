@@ -866,7 +866,7 @@ export async function runSourceTopicStage(
   let reviseConcurrency = Math.max(1, Math.floor(deps.reviseConcurrency ?? TOPIC_REVISE_CONCURRENCY));
   // 改訂に使うモデルのサーバーが同時に処理できる数を知らせてきたとき（llama.cpp）は、その数まで。
   // 振り分けとは別のモデルになりうるので、改訂のモデルで 1 回だけ聞く。失敗は今までどおりの本数
-  // 1 回の書き込みに入れる窓の数（perWrite）も、同じ問い合わせの 1 回で決める（枠が分からなければ上限の 8）
+  // 1 回の書き込みに入れる窓の数（perWrite）も、同じ問い合わせの 1 回で決める（枠が分からなければ上限の MAX_WINDOWS_PER_WRITE = 2）
   let capacity: ModelCapacity = {};
   try {
     capacity = (await (deps.resolveModelCapacity ?? (() => fetchModelCapacity(deps.model, deps.signal)))()) ?? {};

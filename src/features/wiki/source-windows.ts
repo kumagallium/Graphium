@@ -83,8 +83,12 @@ export function splitIntoWindows(text: string, options?: SplitOptions): SourceWi
 // （31 窓で書き直し 210 回の実績）。そこで、トピックごとに触れた窓を N 枚ずつの束にして、
 // 1 束 1 回の書き込みにする。N はモデルの 1 回の入力の枠に収まる数にする。
 
-/** 文脈が分からないときの 1 回の書き込みの窓数（と、分かるときの上限） */
-export const MAX_WINDOWS_PER_WRITE = 8;
+/**
+ * 1 回の書き込みの窓数の上限（文脈が分からないときの値でもある）。
+ * 8 窓を 1 回で渡すと、資料全体にまたがるトピックの本文が圧縮され、資料の内容の拾い上げが落ちた
+ * （2026-12-22 の測定）。2 窓なら窓ごとに書く方式と並んだので 2 にする。
+ */
+export const MAX_WINDOWS_PER_WRITE = 2;
 /** 出力に取っておく余白（トークン） */
 export const WRITE_OUTPUT_MARGIN_TOKENS = 4096;
 /** 見積もりの安全率（枠いっぱいまで詰めない） */
@@ -103,7 +107,8 @@ export const WINDOW_STRIDE_CHARS = WINDOW_SIZE - WINDOW_OVERLAP;
 /**
  * 1 回の書き込みに入れる窓の数 N。
  * contextTokens（モデルの 1 回の入力の枠）が分からなければ MAX_WINDOWS_PER_WRITE。
- * 分かれば、資料に使えるトークン ÷ 窓 1 枚の見積もり（1〜MAX_WINDOWS_PER_WRITE に収める）。
+ * 分かっても上限は MAX_WINDOWS_PER_WRITE（32,768 でも 2）。枠が小さく 2 枚入らないモデルでは 1。
+ * （資料に使えるトークン ÷ 窓 1 枚の見積もりを 1〜MAX_WINDOWS_PER_WRITE に収める）
  */
 export function windowsPerWrite(contextTokens: number | undefined): number {
   if (typeof contextTokens !== "number" || !Number.isFinite(contextTokens) || contextTokens <= 0) {
