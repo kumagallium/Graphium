@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextTrust, resolveFolderTrust, type SourceTrust } from "./trust";
+import { commonTrust, nextTrust, resolveFolderTrust, type SourceTrust } from "./trust";
 
 const marks = new Map<string, SourceTrust>([
   ["文献", "trusted"],
@@ -38,6 +38,24 @@ describe("resolveFolderTrust", () => {
   it("印の表が無い・空なら null", () => {
     expect(resolveFolderTrust("文献", undefined)).toBeNull();
     expect(resolveFolderTrust("文献", new Map())).toBeNull();
+  });
+});
+
+describe("commonTrust", () => {
+  it("全部が同じ印なら、その印", () => {
+    expect(commonTrust(["trusted", "trusted"])).toBe("trusted");
+    expect(commonTrust(["excluded"])).toBe("excluded");
+  });
+
+  it("印が混ざっていれば null", () => {
+    expect(commonTrust(["trusted", "excluded"])).toBeNull();
+    expect(commonTrust(["trusted", null])).toBeNull();
+    expect(commonTrust([undefined, "excluded"])).toBeNull();
+  });
+
+  it("全部が印なし・何も選んでいないときは null", () => {
+    expect(commonTrust([null, undefined])).toBeNull();
+    expect(commonTrust([])).toBeNull();
   });
 });
 

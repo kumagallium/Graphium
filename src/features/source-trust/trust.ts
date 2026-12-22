@@ -43,6 +43,17 @@ export function resolveFolderTrust(path: string, marks: TrustMarks | undefined):
 }
 
 /**
+ * 複数選んだファイルに共通する印。全部が同じ印ならその印、1 つでも違えば null
+ *（メニューのチェックを出さない。押すと選んだ全部がその印にそろう）。
+ */
+export function commonTrust(values: readonly (SourceTrust | null | undefined)[]): SourceTrust | null {
+  if (values.length === 0) return null;
+  const first = values[0] ?? null;
+  if (!first) return null;
+  return values.every((v) => v === first) ? first : null;
+}
+
+/**
  * メニューで項目を押したときの次の状態。同じ印をもう一度押すと印なしに戻る
  *（外すための別の項目を作らない）。
  */

@@ -17,8 +17,13 @@ import { FolderTree } from "../note-context/FolderTree";
 import { FolderMenu } from "../note-context/FolderMenu";
 import { SourceLinkButton } from "../ai-assistant/source-link-button";
 import { ExcludedSourcesNote } from "./ExcludedSourcesNote";
+import { Archive, BadgeCheck, Bot, Download, Folder, Share2 } from "lucide-react";
+import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
+import type { Rect } from "@/ui/floating-position";
+import { useT } from "../../i18n";
+import { TrustBulkMenu } from "./TrustBulkMenu";
 import { TrustMark } from "./TrustMark";
-import { trustKey, type SourceTrust } from "./trust";
+import { commonTrust, trustKey, type SourceTrust } from "./trust";
 
 const meta: Meta = {
   title: "Molecules/SourceTrust",
@@ -152,6 +157,91 @@ export const MenuOpen: Story = {
             onSetTrust={(_path, next) => setTrust(next)}
           />
         )}
+      </div>
+    );
+  },
+};
+
+// ── 一覧で複数選んで付ける ──────────────────────────────
+const DEMO_FILES = [
+  { id: "f1", name: "2023-06-14 高加水 85% 試作" },
+  { id: "f2", name: "2023-06-21 高加水 85% 再試" },
+  { id: "f3", name: "2023-07-02 高加水 90% 試作" },
+  { id: "f4", name: "2023-07-09 オーブンの温度が上がらない日" },
+];
+
+export const InBulkBar: Story = {
+  name: "複数選択（一括操作バーの「その他」から付ける）",
+  render: () => {
+    const t = useT();
+    const [marks, setMarks] = useState<Record<string, SourceTrust | null>>({ f4: "excluded" });
+    const [selected, setSelected] = useState<Set<string>>(() => new Set(["f1", "f2", "f3"]));
+    const [menu, setMenu] = useState<{ top: number; left: number; anchorRect: Rect } | null>(null);
+    const ids = [...selected];
+    const noop = () => {};
+    const primary: BulkAction[] = [
+      { id: "share", label: t("bulk.share"), icon: <Share2 size={12} />, onClick: noop },
+      { id: "folders", label: t("bulk.folders"), icon: <Folder size={12} />, onClick: noop },
+      { id: "knowledge", label: t("bulk.knowledge"), icon: <Bot size={12} />, onClick: noop },
+    ];
+    const more: BulkAction[] = [
+      { id: "export", label: t("bulk.export"), icon: <Download size={12} />, onClick: noop },
+      {
+        id: "trust",
+        label: t("trust.bulk"),
+        icon: <BadgeCheck size={12} />,
+        onClick: (e) => {
+          // 「その他」のメニューは押すと閉じるので、押した時点の位置を覚えて小窓を出す
+          const rect = e.currentTarget.getBoundingClientRect();
+          setMenu({
+            top: rect.bottom + 4,
+            left: rect.left,
+            anchorRect: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+          });
+        },
+      },
+      { id: "archive", label: t("bulk.archive"), icon: <Archive size={12} />, onClick: noop },
+    ];
+    return (
+      <div className="p-4 bg-background max-w-[640px]" style={{ minHeight: 420 }}>
+        {selected.size > 0 && (
+          <BulkActionBar count={selected.size} onClear={() => setSelected(new Set())} primary={primary} more={more} onDelete={noop} />
+        )}
+        <ul className="mt-2 divide-y divide-border border-y border-border text-sm">
+          {DEMO_FILES.map((f) => (
+            <li key={f.id} className="flex items-center gap-2 py-1.5">
+              <input
+                type="checkbox"
+                aria-label={f.name}
+                checked={selected.has(f.id)}
+                onChange={() =>
+                  setSelected((prev) => {
+                    const copy = new Set(prev);
+                    if (copy.has(f.id)) copy.delete(f.id);
+                    else copy.add(f.id);
+                    return copy;
+                  })
+                }
+              />
+              <span className="flex-1 truncate">{f.name}</span>
+              {marks[f.id] && <TrustMark trust={marks[f.id]!} />}
+            </li>
+          ))}
+        </ul>
+        {menu && (
+          <TrustBulkMenu
+            trust={commonTrust(ids.map((id) => marks[id]))}
+            position={{ top: menu.top, left: menu.left }}
+            anchorRect={menu.anchorRect}
+            onClose={() => setMenu(null)}
+            onChange={(next) => setMarks((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, next])) }))}
+          />
+        )}
+        <p className="text-[11px] text-muted-foreground mt-4 leading-relaxed">
+          「その他」→「AI の扱い…」→ 2 行から選ぶ。選んだ全部に付く。選択は付けたあとも残る（続けて別の操作ができる）。
+          選んだ全部が同じ印ならチェックが付き、もう一度押すと印なしに戻る。印が混ざっているときはチェックを出さず、押した印にそろえる。
+          一覧の行はこのストーリーだけの枠（実物の一覧への印は、つなぎ込みのときに入れる）。
+        </p>
       </div>
     );
   },

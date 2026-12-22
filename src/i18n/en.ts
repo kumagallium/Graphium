@@ -2528,6 +2528,7 @@ export const en: Record<string, string> = {
   "trust.section": "For AI",
   "trust.trusted": "Trusted",
   "trust.excluded": "Don't reference",
+  "trust.bulk": "For AI…",
   "trust.trustedTip": "AI is told this material is trusted",
   "trust.excludedTip": "AI does not reference material in this folder",
   "trust.inheritedTip": "{value} (set on the parent folder)",

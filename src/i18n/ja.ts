@@ -2529,6 +2529,7 @@ export const ja: Record<string, string> = {
   "trust.section": "AI の扱い",
   "trust.trusted": "信頼できる",
   "trust.excluded": "参照しない",
+  "trust.bulk": "AI の扱い…",
   "trust.trustedTip": "信頼できる資料として AI に伝えます",
   "trust.excludedTip": "AI はこのフォルダの資料を参照しません",
   "trust.inheritedTip": "{value}（親フォルダの設定）",
