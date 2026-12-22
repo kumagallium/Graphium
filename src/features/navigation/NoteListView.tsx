@@ -121,6 +121,7 @@ export function NoteListView({
   onBack,
   onDeleteNotes,
   onArchiveNotes,
+  onNoteArchived,
   onExportNotes,
   onOpenWikiPeek,
   onIngestNotes,
@@ -155,6 +156,8 @@ export function NoteListView({
   onDeleteNotes?: (noteIds: string[]) => Promise<void>;
   /** 選択ノートをアーカイブ（削除ではなく退避。参照・引用は保持） */
   onArchiveNotes?: (noteIds: string[]) => Promise<void>;
+  /** 行のボタンで 1 件だけアーカイブした。「元に戻す」を出すのに使う */
+  onNoteArchived?: (noteId: string) => void;
   /**
    * 選んだノートの書き出しを始める（中身を選ぶ画面を開く。Markdown・来歴・素材を 1 つの ZIP に）。
    * 書き出してもノートは変わらないので、選択は残す（書き出してからアーカイブする、のように続けられる）
@@ -1282,7 +1285,7 @@ export function NoteListView({
                       <div className="gph-touch-actions flex items-center justify-end gap-1">
                         {onArchiveNotes && (
                           <button
-                            onClick={() => { void onArchiveNotes([entry.noteId]); }}
+                            onClick={() => { void onArchiveNotes([entry.noteId]).then(() => onNoteArchived?.(entry.noteId)); }}
                             className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
                             data-tooltip={t("nav.archive")}
                             aria-label={t("nav.archive")}

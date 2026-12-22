@@ -749,6 +749,7 @@ export function MemoGalleryView({
   onBack,
   onInsertMemo,
   onDeleteMemo,
+  onMemoDeleted,
   onEditMemo,
   onNavigateNote,
   insertDisabled,
@@ -769,6 +770,8 @@ export function MemoGalleryView({
   onBack: () => void;
   onInsertMemo?: (captureId: string, text: string, deleteAfter: boolean) => void;
   onDeleteMemo?: (captureId: string) => void;
+  /** 1 件だけ削除した（まとめて削除では呼ばない）。「元に戻す」を出すのに使う */
+  onMemoDeleted?: (captureId: string) => void;
   onEditMemo?: (captureId: string, newText: string) => void;
   onNavigateNote?: (noteId: string) => void;
   insertDisabled?: boolean;
@@ -1012,6 +1015,12 @@ export function MemoGalleryView({
     onInsertMemo(pendingInsert.id, pendingInsert.text, true);
     setPendingInsert(null);
   }, [pendingInsert, onInsertMemo]);
+
+  /** 1 件の削除（カード・行・詳細）。確認はせず、呼び出し側が「元に戻す」を出す */
+  const deleteOne = async (captureId: string) => {
+    await onDeleteMemo?.(captureId);
+    onMemoDeleted?.(captureId);
+  };
 
   const handleBulkDeleteConfirm = useCallback(async () => {
     if (!onDeleteMemo || selectedIds.size === 0) return;
@@ -1267,7 +1276,7 @@ export function MemoGalleryView({
                   setDetailEntry(entry);
                 }}
                 onInsert={onInsertMemo ? () => setPendingInsert({ id: entry.id, text: entry.text }) : undefined}
-                onDelete={onDeleteMemo ? () => onDeleteMemo(entry.id) : undefined}
+                onDelete={onDeleteMemo ? () => deleteOne(entry.id) : undefined}
                 onArchive={onArchiveMemo ? () => onArchiveMemo(entry.id) : undefined}
                 onOpenKnowledged={
                   onNavigateNote && (entry.knowledgedInto?.length ?? 0) > 0
@@ -1438,7 +1447,7 @@ export function MemoGalleryView({
                         )}
                         {onDeleteMemo && (
                           <button
-                            onClick={() => onDeleteMemo(entry.id)}
+                            onClick={() => deleteOne(entry.id)}
                             className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                             data-tooltip={t("common.delete")}
                             aria-label={t("common.delete")}
@@ -1472,7 +1481,7 @@ export function MemoGalleryView({
           sources={sourcesOf(detailEntry)}
           onOpenSource={onOpenSource}
           onClose={() => setDetailEntry(null)}
-          onDelete={onDeleteMemo ? () => { onDeleteMemo(detailEntry.id); setDetailEntry(null); } : undefined}
+          onDelete={onDeleteMemo ? () => { deleteOne(detailEntry.id); setDetailEntry(null); } : undefined}
           onArchive={onArchiveMemo ? () => { onArchiveMemo(detailEntry.id); setDetailEntry(null); } : undefined}
           onNavigateNote={onNavigateNote}
           onEdit={onEditMemo ? (id, text) => { onEditMemo(id, text); setDetailEntry({ ...detailEntry, text }); } : undefined}

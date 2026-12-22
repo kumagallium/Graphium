@@ -63,6 +63,8 @@ export const en: Record<string, string> = {
   "common.close": "Close",
   "common.delete": "Delete",
   "common.undo": "Undo",
+  "common.movedToTrash": "Moved to trash",
+  "common.archived": "Archived",
   "common.add": "Add",
   "common.change": "Change",
   "common.cancel": "Cancel",

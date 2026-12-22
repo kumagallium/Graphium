@@ -68,6 +68,8 @@ export const ko: Record<string, string> = {
   "common.close": "닫기",
   "common.delete": "삭제",
   "common.undo": "되돌리기",
+  "common.movedToTrash": "휴지통으로 옮겼습니다",
+  "common.archived": "보관했습니다",
   "common.add": "추가",
   "common.change": "변경",
   "common.cancel": "취소",

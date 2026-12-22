@@ -63,6 +63,8 @@ export const ja: Record<string, string> = {
   "common.close": "閉じる",
   "common.delete": "削除",
   "common.undo": "元に戻す",
+  "common.movedToTrash": "ゴミ箱に移動しました",
+  "common.archived": "アーカイブしました",
   "common.add": "追加",
   "common.change": "変更",
   "common.cancel": "キャンセル",

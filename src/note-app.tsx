@@ -779,6 +779,7 @@ import { SuggestionMenu } from "@blocknote/core/extensions";
 import { insertPhotoBlock, pickImage, pickPhotosAndVideos } from "./features/note-tools/insert-photo";
 import { CaptureDock, memoNoteTool, onNewMemoRequest } from "./features/note-tools/CaptureDock";
 import { useToastAvoidance } from "./features/note-tools/toast-avoid";
+import { UndoToast, useUndoToast } from "./ui/undo-toast";
 import { AudioRecorderSheet } from "./features/mobile-capture/AudioRecorderSheet";
 import { isAudioRecordingSupported } from "./features/mobile-capture/audio-recorder";
 import { UrlBookmarkModal } from "./features/asset-browser/UrlBookmarkModal";
@@ -10522,6 +10523,8 @@ export function NoteApp() {
   const { authenticated, loading: authLoading, initFailure, provider: storageProvider } = useStorage();
   // 右下のトーストが、チャットの入力欄・送信ボタンに重ならないよう左か上へずらす
   useToastAvoidance();
+  // 一覧で 1 件を消した・しまったときの「元に戻す」
+  const undoToast = useUndoToast();
   // ノート一覧で選んだノートの書き出し（中身を選ぶ画面を開いている対象）
   const [exportTarget, setExportTarget] = useState<string[] | null>(null);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
@@ -20906,6 +20909,12 @@ export function NoteApp() {
             onArchiveNotes={async (ids) => {
               for (const id of ids) await fm.handleArchiveNote(id);
             }}
+            onNoteArchived={(id) =>
+              undoToast.show({
+                message: t("common.archived"),
+                onUndo: () => void fm.handleRestoreFromArchive(id),
+              })
+            }
             onExportNotes={(ids) => setExportTarget(ids)}
             onOpenWikiPeek={(wikiNoteId) => openListPeek(wikiNoteId)}
             onSetNoteContexts={fm.updateNoteContexts}
@@ -20931,6 +20940,12 @@ export function NoteApp() {
               setShowMemos(false);
             }}
             onDeleteMemo={capture.handleDeleteCapture}
+            onMemoDeleted={(id) =>
+              undoToast.show({
+                message: t("common.movedToTrash"),
+                onUndo: () => void capture.handleRestoreCaptureFromTrash(id),
+              })
+            }
             onArchiveMemo={capture.handleArchiveCapture}
             onEditMemoContexts={capture.handleEditCaptureContexts}
             noteFolders={noteFolderNames}
@@ -22064,6 +22079,7 @@ export function NoteApp() {
             {sharedNotice}
           </div>
         )}
+        {undoToast.notice && <UndoToast {...undoToast.notice} onDone={undoToast.dismiss} />}
         <OpenedCopyNotice
           mediaIndex={fm.mediaIndex ?? null}
           uploadAsset={fm.handleUploadAsset}
