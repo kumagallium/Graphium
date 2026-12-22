@@ -1091,6 +1091,14 @@ export function AssetGalleryView({
     return () => clearTimeout(timer);
   }, [openInAppFailure]);
 
+  // 素材の削除に失敗したときの通知（数秒で消える）。全画面でも出すので deleteConfirmDialog と一緒に描く
+  const [deleteFailure, setDeleteFailure] = useState<string | null>(null);
+  useEffect(() => {
+    if (!deleteFailure) return;
+    const timer = setTimeout(() => setDeleteFailure(null), 8000);
+    return () => clearTimeout(timer);
+  }, [deleteFailure]);
+
   // 「置き場のファイルをリンク」の結果の通知（数秒で消える）
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -1400,7 +1408,8 @@ export function AssetGalleryView({
     return counts;
   }, [mediaIndex]);
 
-  // 削除できた素材を返す（表示中の詳細を閉じるため）。失敗したら例外のまま上へ流す
+  // 削除できた素材を返す（表示中の詳細を閉じるため）。失敗したら知らせて null を返す
+  // （以前は黙ってダイアログが閉じ、素材が残ったことに気づけなかった）
   const handleDeleteConfirm = useCallback(async (): Promise<MediaIndexEntry | null> => {
     if (!deleteTarget) return null;
     const target = deleteTarget;
@@ -1408,11 +1417,15 @@ export function AssetGalleryView({
     try {
       await onDeleteMedia(target);
       return target;
+    } catch (err) {
+      console.error("素材の削除に失敗:", err);
+      setDeleteFailure(t("asset.deleteFailed", { name: target.name }));
+      return null;
     } finally {
       setDeleting(false);
       setDeleteTarget(null);
     }
-  }, [deleteTarget, onDeleteMedia]);
+  }, [deleteTarget, onDeleteMedia, t]);
 
   // 削除対象が決まったら、版スナップショット内の参照をオンデマンドで数える。
   // usedIn（ノート参照）は entry に同期値で載っているが、版は listFiles 外で
@@ -1528,18 +1541,29 @@ export function AssetGalleryView({
     const targets = filtered.filter((e) => selectedIds.has(e.fileId));
     setBulkDeleting(true);
     try {
-      // 順次削除（並列だと mediaIndex の race が起きうる）
+      // 順次削除（並列だと mediaIndex の race が起きうる）。1 件失敗しても残りは続け、
+      // 消せなかったものは選んだままにして件数を知らせる（以前は途中で黙って止まった）
+      const failedIds = new Set<string>();
       for (const entry of targets) {
-        await onDeleteMedia(entry);
+        try {
+          await onDeleteMedia(entry);
+        } catch (err) {
+          console.error("素材の削除に失敗:", entry.fileId, err);
+          failedIds.add(entry.fileId);
+          continue;
+        }
         // サイドピークで開いていた素材を消したら、ピークも閉じる（消えた素材を出し続けない）
         setDetailEntry((prev) => (prev?.fileId === entry.fileId ? null : prev));
       }
-      setSelectedIds(new Set());
+      setSelectedIds(failedIds);
+      if (failedIds.size > 0) {
+        setDeleteFailure(t("asset.bulkDeleteFailed", { count: String(failedIds.size) }));
+      }
     } finally {
       setBulkDeleting(false);
       setBulkDeleteOpen(false);
     }
-  }, [filtered, selectedIds, onDeleteMedia]);
+  }, [filtered, selectedIds, onDeleteMedia, t]);
 
   // 一括 Knowledge 化（URL / PDF / Word）
   // onIngestMediaBulk（無ければ onIngestMedia）は内部でトーストキューに積む fire-and-forget。
@@ -1742,6 +1766,16 @@ export function AssetGalleryView({
       deleting={deleting}
     />
   ) : null;
+  // 削除に失敗したときの通知。ほかの通知（bottom-16 / 28 / 40）と重ならない段に出す
+  const deleteFailureNotice = deleteFailure ? (
+    <div
+      className="fixed bottom-52 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
+      role="alert"
+      data-testid="delete-failure"
+    >
+      {deleteFailure}
+    </div>
+  ) : null;
 
   // Full view 中はギャラリーを完全に置き換える（左ナビは外側に残るので独立して見える）
   if (detailEntry && detailFullMode) {
@@ -1808,7 +1842,7 @@ export function AssetGalleryView({
             : undefined
         }
       />
-      {deleteConfirmDialog}
+      {deleteConfirmDialog}{deleteFailureNotice}
       </AiAssistantProvider>
     );
   }
@@ -2564,7 +2598,7 @@ export function AssetGalleryView({
         )}
 
         {/* 削除確認ダイアログ */}
-        {deleteConfirmDialog}
+        {deleteConfirmDialog}{deleteFailureNotice}
 
         {/* 一括削除確認ダイアログ */}
         {bulkDeleteOpen && (

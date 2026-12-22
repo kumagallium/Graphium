@@ -111,4 +111,40 @@ describe("素材の全画面表示から削除する", () => {
     expect(screen.queryByText("Delete media")).toBeNull();
     expect(screen.queryByLabelText("Menu")).toBeNull();
   });
+
+  it("削除に失敗したら知らせて、全画面は開いたまま残す", async () => {
+    const onDeleteMedia = vi.fn(async (_entry: MediaIndexEntry) => {
+      throw new Error("disk busy");
+    });
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const index: MediaIndex = { version: 7, updatedAt: "2026-01-04T00:00:00.000Z", media: [PNG] };
+    render(
+      <LocaleProvider>
+        <AssetGalleryView
+          mediaIndex={index}
+          mediaType="image"
+          onBack={() => {}}
+          onNavigateNote={() => {}}
+          onDeleteMedia={onDeleteMedia}
+          onRenameMedia={async () => {}}
+          focusFileId="img-1"
+          focusFullMode
+        />
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(screen.getByLabelText("Menu"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByText("Delete media").closest("div.fixed") as HTMLElement;
+    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Delete");
+    await act(async () => {
+      fireEvent.click(confirm!);
+    });
+
+    expect(onDeleteMedia).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("delete-failure").textContent).toContain("crumb.png");
+    // 消えていないので全画面は残る
+    expect(screen.getByLabelText("Menu")).toBeTruthy();
+    errSpy.mockRestore();
+  });
 });
