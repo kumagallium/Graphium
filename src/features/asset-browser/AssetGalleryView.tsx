@@ -20,6 +20,8 @@ import {
 } from "./asset-folders";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import { useT } from "../../i18n";
+import { useTrustBulkAction } from "../source-trust/use-trust-bulk-action";
+import { MediaTrustMark } from "../source-trust/ItemTrustMark";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { thumbnailUrlFor, useInView } from "./thumbnail-source";
 import { DataSummaryLine, DataThumbnail } from "./data-thumbnail";
@@ -624,6 +626,7 @@ function MediaCard({
             <p className="text-xs font-medium text-foreground truncate min-w-0 flex-1" title={entry.name}>
               {entry.name}
             </p>
+            <MediaTrustMark entry={entry} className="self-center" />
             {isLinkedEntry(entry) && <LinkedBadge />}
             {entry.pageCount !== undefined && (
               <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
@@ -1496,6 +1499,9 @@ export function AssetGalleryView({
   // 表示中エントリーの順序付き ID（範囲選択用）
   const orderedIds = useMemo(() => filtered.map((e) => e.fileId), [filtered]);
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
+  // 複数選択のバーの「AI の扱い…」（選んだ素材に「信頼できる／参照しない」をまとめて付ける）
+  const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
+  const trustBulk = useTrustBulkAction(selectedIdList, "media");
   const allSelected = filtered.length > 0 && filtered.every((e) => selectedIds.has(e.fileId));
   const someSelected = selectedIds.size > 0;
   // 一覧のメモの印。件数は 1 回の集計で全素材分を数える（素材ごとに全メモを走査しない）。
@@ -2272,11 +2278,13 @@ export function AssetGalleryView({
                 busyLabel: bulkDownloading ? t("asset.downloading") : undefined,
                 onClick: () => void handleBulkDownload(),
               } satisfies BulkAction] : []),
+              trustBulk.action,
             ]}
             onDelete={() => setBulkDeleteOpen(true)}
             deleteLabel={t("asset.deleteSelected", { count: String(selectedIds.size) })}
           />
         )}
+        {trustBulk.menu}
 
         {/* メイン表示（ギャラリー or リスト） */}
         <div className="flex-1 overflow-auto px-6 py-4">
@@ -2421,6 +2429,7 @@ export function AssetGalleryView({
                           <span className="text-foreground truncate" title={entry.name}>
                             {entry.name}
                           </span>
+                          <MediaTrustMark entry={entry} />
                           {entry.type === "url" && !isLinkedEntry(entry) && (
                             (() => {
                               const href = safeExternalHref(entry.url);

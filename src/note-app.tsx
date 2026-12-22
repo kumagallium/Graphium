@@ -566,6 +566,8 @@ import {
   useTrustFile,
 } from "./features/source-trust/trust-store";
 import { trustKey } from "./features/source-trust/trust";
+import { ensureAiGate, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, setAiGateIndexes, useAiExcluded } from "./features/source-trust/ai-gate";
+import { isTrustFileLoaded } from "./features/source-trust/trust-store";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -975,7 +977,8 @@ type ExistingWikiRefForIngest = { id: string; title: string; kind: WikiKind; one
  */
 function buildExistingWikiRefs(notes: NoteIndexEntry[] | undefined): { id: string; title: string; kind: WikiKind }[] {
   return (notes ?? [])
-    .filter((n) => n.source === "ai" && n.wikiKind)
+    // 「参照しない」で外れたナレッジは、取り込みが参照する既存ページの一覧にも入れない
+    .filter((n) => n.source === "ai" && n.wikiKind && !isNoteExcludedFromAi(n.noteId))
     .map((n) => ({ id: n.noteId, title: n.title, kind: n.wikiKind! }));
 }
 
@@ -5668,6 +5671,21 @@ function NoteEditorInner({
         opts?.onAnswer?.(null);
         return;
       }
+      // 「AI の扱い」の印を読めないうちは送らない（空として進めると「参照しない」の資料が渡る）
+      try {
+        await ensureAiGate();
+      } catch {
+        aiAssistant.setError(tStatic("trust.loadFailed"));
+        opts?.onAnswer?.(null);
+        return;
+      }
+      // 開いているノート自身が「参照しない」なら、このノートのチャットは送らない。
+      // このチャットは本文・引用・ブロックを毎ターン同梱するので、渡さずに答えさせる道が無い
+      if (fileId && isNoteExcludedFromAi(fileId)) {
+        aiAssistant.setError(tStatic("trust.chatBlocked"));
+        opts?.onAnswer?.(null);
+        return;
+      }
       // 新しく送ったら前の失敗の表示は消す
       if (aiAssistant.error) aiAssistant.setError(null);
       // Composer(Cmd+K) Ask は parkChat() 直後に同一 tick で呼ばれるため、この
@@ -6368,7 +6386,7 @@ function NoteEditorInner({
   const alignChatAnswer = useCallback(
     async (markdown: string): Promise<string> => {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const aligned = alignAnswerMarkdown(markdown, collectLabelInventory(noteIndex?.notes), {
+      const aligned = alignAnswerMarkdown(markdown, collectLabelInventory(noteIndex?.notes.filter((n) => !isNoteExcludedFromAi(n.noteId))), {
         useAi: isPreciseTierEnabled(),
       })
         .then((r) => r.markdown)
@@ -11295,6 +11313,8 @@ export function NoteApp() {
   // 使わない設定の種別を除いたナレッジの一覧。点検・手入れ・関連ページなど「並べて見せる・
   // まとめて処理する」ところで使う。チャットの検索・索引の手入れ・書き出しは fm.wikiFiles の
   // まま（データは残しているため）
+  // AI に渡さない ID の集合（「参照しない」の資料と、そこだけから作ったナレッジ）。印・索引が変わると変わる
+  const aiExcluded = useAiExcluded();
   const visibleWikiFiles = useMemo(
     () => (hiddenKinds.size === 0 ? fm.wikiFiles : fm.wikiFiles.filter((f) => {
       const kind = fm.wikiMetas.get(f.id)?.kind;
@@ -11302,6 +11322,7 @@ export function NoteApp() {
     })),
     [fm.wikiFiles, fm.wikiMetas, hiddenKinds],
   );
+
   // テンプレート一覧に渡すノート（生きているものだけ。使ったノートの数と元のノートの在りかの判定用）
   const templateListNotes = useMemo(
     () => getActiveNotes(fm.noteIndex).map((n) => ({ noteId: n.noteId, title: n.title, templateFrom: n.templateFrom })),
@@ -11838,6 +11859,8 @@ export function NoteApp() {
         // 使い方（help）: 利用者の記録は読まない。添付ノート・横断検索・じっくり調べるを飛ばし、
         // 同梱マニュアルから引いた節だけを渡す（サーバーが使い方の指示を足す）
         const helpMode = isHelpScope(effectiveScope);
+        // 「AI の扱い」の印を読めないうちは送らない（読めなければ下の catch が失敗として出す）
+        if (!helpMode) await ensureAiGate();
         const attachedNoteIds = helpMode ? [] : (chat.attachedNoteIds ?? []);
         let userMessageForModel = text;
         if (attachedNoteIds.length > 0) {
@@ -13141,7 +13164,8 @@ export function NoteApp() {
     const live = () => editHostFmRef.current;
     return registerEditFileHost(
       createEditFileHost({
-        notes: () => (live().noteIndex?.notes ?? []).filter((n) => !n.deletedAt),
+        // 「参照しない」のノートは、AI の修正案の道具からも読めない・直せない
+        notes: () => (live().noteIndex?.notes ?? []).filter((n) => !n.deletedAt && !isNoteExcludedFromAi(n.noteId)),
         skills: () =>
           [...live().skillMetas.entries()].map(([id, m]) => ({ id, title: m.title, system: !!m.systemSkillId })),
         loadNote: (id) => live().loadDoc(id),
@@ -13687,7 +13711,8 @@ export function NoteApp() {
       }));
       (async () => {
         try {
-          const notes = fm.noteIndex?.notes ?? [];
+          // 「参照しない」のノートは、手順の語彙にも参照の候補にも入れない
+          const notes = (fm.noteIndex?.notes ?? []).filter((n) => !isNoteExcludedFromAi(n.noteId));
           const vocabulary = collectLabelVocabulary(notes);
           const inventory = collectLabelInventory(notes);
           // 手順の抽出用スキル（用途を明示したものだけ）。題は来歴に残す
@@ -16167,7 +16192,8 @@ export function NoteApp() {
     if (isAtomLayerEnabled() && atomizeBudget > 0) {
       try {
         const allClaimSnapshots = buildClaimSnapshots(
-          fm.wikiFiles,
+          // 「参照しない」で外れた知見は、統合の候補に入れない（呼ぶ時点の印で絞る）
+          fm.wikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)),
           fm.wikiMetas,
           fm.getCachedDoc,
           "claim",
@@ -16295,7 +16321,7 @@ export function NoteApp() {
     // ON でも自動の手当て（冗長の自動統合・孤立の自動リンク）は追加しない — 直すのは人のまま
     // （2026-09-17 決定を維持）。
     try {
-      let snapshots = buildWikiSnapshots(visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc);
+      let snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
       const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
       // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
       snapshots = await autoArchiveEmptyWiki(
@@ -16360,10 +16386,45 @@ export function NoteApp() {
     ingestRunningRef.current = false;
   }, [fm, visibleWikiFiles, capture.handleRecordKnowledged, currentExistingWikiRefs]);
 
+  // 「参照しない」の資料をナレッジ化から外したことを 1 行で知らせる（黙って落とさない）。
+  // 続けて呼ばれたら 1 行にまとめる（一括で何十件も外れたとき、行を並べない）
+  const trustExcludedNoticeRef = useRef<{ id: string; count: number } | null>(null);
+  const pushTrustExcludedNotice = useCallback(() => {
+    const current = trustExcludedNoticeRef.current;
+    const next = current ? { id: current.id, count: current.count + 1 } : { id: `ingest-skip-trust:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`, count: 1 };
+    trustExcludedNoticeRef.current = next;
+    // 同じ操作（同じ tick）で外れた分だけをまとめる
+    if (!current) queueMicrotask(() => { trustExcludedNoticeRef.current = null; });
+    const item: IngestToastItem = {
+      id: next.id,
+      status: "aborted",
+      noteTitle: tStatic("trust.ingestSkipped", { count: String(next.count) }),
+      // 案内の行なので、見出しの件数（「N 件中断」）には数えない
+      excludeFromCount: true,
+    };
+    setIngestToast((prev) => ({ items: [...(prev?.items ?? []).filter((i) => i.id !== next.id), item] }));
+  }, []);
+  /**
+   * ナレッジ化に回してよい資料か（「参照しない」でないか）。だめなら知らせて false。
+   * 印をまだ読めていないときも回さない（空として進めると、外したはずの資料が AI に渡る）
+   */
+  const allowIngestSource = useCallback((sourceId: string): boolean => {
+    if (!isTrustFileLoaded()) {
+      void ensureAiGate().catch(() => {});
+      window.alert(tStatic("trust.loadFailed"));
+      return false;
+    }
+    if (!isExcludedFromAi(sourceId)) return true;
+    pushTrustExcludedNotice();
+    return false;
+  }, [pushTrustExcludedNotice]);
+
   const enqueueIngest = useCallback((noteId: string, noteTitle: string, doc: import("./lib/document-types").GraphiumDocument) => {
     // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）。
     // ノート / メモ / 一括 Knowledge 化のすべてがここを通るチョークポイント。
     if (!ensureAgentConfigured()) return;
+    // 「参照しない」の資料はナレッジ化しない（手動・一括・起動後の再開のどれでも）
+    if (!allowIngestSource(noteId)) return;
     // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     if (ingestQueueRef.current.some((j) => j.noteId === noteId)) return;
@@ -16372,7 +16433,7 @@ export function NoteApp() {
     ingestPending.add(noteId, noteTitle);
     setIngestToast((prev) => ({ items: [...(prev?.items ?? []), newItem] }));
     processIngestQueue();
-  }, [processIngestQueue]);
+  }, [processIngestQueue, allowIngestSource]);
 
   // 一括ナレッジ化で「取り込み済みで変わっていない」ものを外したことを 1 行で知らせる
   // （ノート一覧・素材ギャラリー・投入口の一括で共通）
@@ -16486,6 +16547,8 @@ export function NoteApp() {
     // 同じ素材を取り込み直しても逆引き（Knowledge 化済み判定・取り込み済みの判定）が壊れない
     const sourceNoteId = mediaKnowledgeSourceId(entry);
     if (!sourceNoteId) return;
+    // 「参照しない」の素材はナレッジ化しない
+    if (!allowIngestSource(entry.fileId)) return;
     const abortController = new AbortController();
     ingestAbortRef.current.add(abortController);
     const signal = abortController.signal;
@@ -17065,22 +17128,28 @@ export function NoteApp() {
 
   // ノートのタイトルを Retriever に渡す（横断検索で注入するノート本文の断片の引用表示用。
   // 語彙索引の title が空のときの補完）
+  // 「参照しない」の判定に索引を渡す。ノートは生の索引（アーカイブ済みの元も、派生したナレッジの判定に要る）
+  useEffect(() => {
+    setAiGateIndexes({ notes: fm.rawNoteIndex?.notes ?? fm.noteIndex?.notes ?? [], media: fm.mediaIndex?.media ?? [] });
+  }, [fm.rawNoteIndex, fm.noteIndex, fm.mediaIndex]);
   useEffect(() => {
     const map = new Map<string, string>();
-    for (const n of fm.noteIndex?.notes ?? []) if (n.title) map.set(n.noteId, n.title);
+    for (const n of fm.noteIndex?.notes ?? []) if (n.title && !aiExcluded.noteIds.has(n.noteId)) map.set(n.noteId, n.title);
     setNoteTitleMap(map);
-  }, [fm.noteIndex]);
+  }, [fm.noteIndex, aiExcluded]);
 
   // チャットの来歴の道具（agentic search の段 2）が読む索引・本体・素材を渡す。
   // 道具は実行のたびに最新を読むよう、関数で包んで ref 越しに渡す
   const provGraphRef = useRef({ noteIndex: fm.noteIndex, mediaIndex: fm.mediaIndex, getCachedDoc: fm.getCachedDoc, loadDoc: fm.loadDoc });
   provGraphRef.current = { noteIndex: fm.noteIndex, mediaIndex: fm.mediaIndex, getCachedDoc: fm.getCachedDoc, loadDoc: fm.loadDoc };
   useEffect(() => {
+    // 「参照しない」の資料は、来歴の道具からも見えなくする（索引・本体・素材の名前のどれからも）
+    const bareId = (key: string) => (key.startsWith("wiki:") ? key.slice("wiki:".length) : key);
     setProvGraphData({
-      entries: () => provGraphRef.current.noteIndex?.notes ?? [],
-      getCachedDoc: (key) => provGraphRef.current.getCachedDoc(key),
-      loadDoc: (noteId) => provGraphRef.current.loadDoc(noteId),
-      media: () => provGraphRef.current.mediaIndex?.media ?? [],
+      entries: () => (provGraphRef.current.noteIndex?.notes ?? []).filter((e) => !isNoteExcludedFromAi(e.noteId)),
+      getCachedDoc: (key) => (isNoteExcludedFromAi(bareId(key)) ? undefined : provGraphRef.current.getCachedDoc(key)),
+      loadDoc: async (noteId) => (isNoteExcludedFromAi(noteId) ? null : provGraphRef.current.loadDoc(noteId)),
+      media: () => (provGraphRef.current.mediaIndex?.media ?? []).filter((m) => !isMediaExcludedFromAi(m.fileId)),
     });
     return () => setProvGraphData(null);
   }, []);
@@ -17088,7 +17157,9 @@ export function NoteApp() {
   // 構造化インデックスを Retriever に注入（Wiki メタ変更時に更新）
   useEffect(() => {
     if (fm.wikiFiles.length > 0 && fm.wikiMetas.size > 0) {
-      const entries = buildWikiIndex(fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc);
+      // 「参照しない」で外れたナレッジは、題の一覧・題の表・トピックの構成員のどれにも入れない
+      const aiWikiFiles = fm.wikiFiles.filter((wf) => !aiExcluded.noteIds.has(wf.id));
+      const entries = buildWikiIndex(aiWikiFiles, fm.wikiMetas, fm.getCachedDoc);
       const text = formatWikiIndexForLLM(entries);
       // 一覧が大きいときは、質問に近い題へ絞る関数も渡す（全部は渡さない）
       setWikiIndexForRetriever(
@@ -17099,7 +17170,7 @@ export function NoteApp() {
       // 本体をまだ読み込んでいないページもあるので、無ければ索引の題で埋める
       // （キャッシュだけだと、読んでいないページを題で開けなかった）
       const titleMap = new Map<string, string>();
-      for (const wf of fm.wikiFiles) {
+      for (const wf of aiWikiFiles) {
         const title = fm.getCachedDoc(`wiki:${wf.id}`)?.title ?? fm.wikiMetas.get(wf.id)?.title;
         if (title) titleMap.set(wf.id, title);
       }
@@ -17114,6 +17185,7 @@ export function NoteApp() {
       for (const [id, meta] of fm.wikiMetas) {
         if (meta.kind !== "topic") continue;
         const titles = (meta.derivedFromClaims ?? [])
+          .filter((claimId) => !aiExcluded.noteIds.has(claimId))
           .map((claimId) => titleMap.get(claimId) ?? fm.wikiMetas.get(claimId)?.title ?? "")
           .filter((t) => t.length > 0);
         if (titles.length > 0) topicMembers.set(id, titles);
@@ -17125,7 +17197,7 @@ export function NoteApp() {
       setWikiKindMap(new Map());
       setWikiTopicMembers(new Map());
     }
-  }, [fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc]);
+  }, [fm.wikiFiles, fm.wikiMetas, fm.getCachedDoc, aiExcluded]);
 
   // モデル名が "unknown" で保存されたトピックに、書いたモデルを利用量の記録から書き戻す（起動時に 1 回）。
   // v0.156.4〜v0.173.3 の「資料からトピックを作る」が記録用のモデル名を渡していなかった（#1906 で修正）。
@@ -17228,7 +17300,7 @@ export function NoteApp() {
           return; // 24h 未満 → スキップ
         }
 
-        let snapshots = buildWikiSnapshots(visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc);
+        let snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
         const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
         // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
         snapshots = await autoArchiveEmptyWiki(
@@ -19019,7 +19091,7 @@ export function NoteApp() {
   // 手入れ画面の点検の本体（クイック / フル）。ページが無いときは API を叩かず空レポートを返す
   // （サーバーは wikis 必須なので 400 を返すが、ユーザーには「Wiki なし」と伝える方が親切）
   const computeLintReport = useCallback(async (localOnly: boolean, onProgress?: (p: LintProgress) => void): Promise<LintReport> => {
-    const snapshots = buildWikiSnapshots(visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc);
+    const snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
     if (snapshots.length === 0) {
       return {
         issues: [],
@@ -19542,7 +19614,8 @@ export function NoteApp() {
   // ⚠️ 早期 return より前に置くこと（Rules of Hooks）
   const buildAtomizeClaimCandidates = useCallback(async (): Promise<AtomCandidate[]> => {
     const allClaimSnapshots = buildClaimSnapshots(
-      fm.wikiFiles,
+      // 「参照しない」で外れた知見は、統合の候補に入れない（呼ぶ時点の印で絞る）
+          fm.wikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)),
       fm.wikiMetas,
       fm.getCachedDoc,
       "claim",
@@ -20473,13 +20546,13 @@ export function NoteApp() {
               if (!ensureAgentConfigured()) return;
               // 既にこの書庫で使われているラベルを ingester に渡す。同じモノに
               // 毎回別名が付いてラベルが増えるのを防ぐ（頻出順に上限付きで抜粋）
-              const vocabulary = collectLabelVocabulary(fm.noteIndex?.notes);
+              const vocabulary = collectLabelVocabulary(fm.noteIndex?.notes.filter((n) => !isNoteExcludedFromAi(n.noteId)));
               // 手順の抽出用スキル（用途を明示したものだけ）。題は来歴に残す
               const procedureSkills = pickSkillsFor(fm.skillMetas, (id) => fm.getCachedDoc(`skill:${id}`), getGenerationLanguage(), "procedure", { explicitOnly: true });
               const skillTitles = procedureSkills.map((s) => s.title);
               // 抽出のあと保存の前に、名前を書庫の名前へ寄せる（表記ゆれ＋同じ概念）。
               // 一括抽出でも名寄せは 1 本ずつ進むので、同じ回の論文どうしの名前も揃う
-              const labelInventory = collectLabelInventory(fm.noteIndex?.notes);
+              const labelInventory = collectLabelInventory(fm.noteIndex?.notes.filter((n) => !isNoteExcludedFromAi(n.noteId)));
               const alignBlocks = async (jobId: string, blocks: ProvIngesterBlock[]) => {
                 setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, detail: "Aligning names..." } : i) }));
                 return (await alignExtractedBlocks(blocks, labelInventory)).blocks;

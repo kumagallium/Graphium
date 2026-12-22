@@ -7,6 +7,8 @@ import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, 
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
 import { SourceLinkButton } from "./source-link-button";
+import { AiExcludedSourcesNote } from "../source-trust/ExcludedSourcesNote";
+import { isSourceRefTrusted } from "../source-trust/ai-gate";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { rehypeSupSub } from "./rehype-sup-sub";
@@ -705,6 +707,8 @@ export function AiAssistantPanel({
           {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンや範囲の切り替えに重ならないよう、入力欄ごとよけてもらう */}
           <div ref={dockAvoidRef} className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
             <ChatImageDropOverlay visible={imageInput.dragging} withFiles={!!documents} />
+            {/* 「参照しない」で AI に渡らない資料があることを、送る前から見えるようにする（0 件なら出ない） */}
+            <AiExcludedSourcesNote className="-mt-2 mb-1.5" />
             {/* 添付ノートバッジ */}
             {attachedNotes.length > 0 && (
               <div className="flex flex-wrap gap-1 mb-2">
@@ -1584,7 +1588,7 @@ function replaceSourceLinks(
     const open = ref ? openHandlerFor(ref, handlers) : null;
     if (open) {
       parts.push(
-        <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} sourceRef={ref!} onOpen={open} />,
+        <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} sourceRef={ref!} onOpen={open} trusted={isSourceRefTrusted(ref!)} />,
       );
     } else {
       parts.push(match[0]);

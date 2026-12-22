@@ -32,6 +32,7 @@ import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { getGenerationLanguage } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { sanitizeOcrText } from "../../lib/ocr-text";
+import { isExcludedFromAi } from "../source-trust/ai-gate";
 
 export type SourceCheckTargetKind = "claim" | "topic" | "both";
 /** unchecked-or-stale はおまかせで照合する用（画面の選択肢には出さない） */
@@ -85,6 +86,8 @@ function loadWikiDoc(
  */
 export function buildResolveDeps(deps: UseSourceCheckDeps): ResolveSourceTextDeps {
   return {
+    // 「参照しない」の資料は、原文を AI に送る処理（照合・トピックの書き直し）に渡さない
+    isExcluded: isExcludedFromAi,
     findNote: (noteId) => {
       const entry = deps.rawNoteIndex?.notes.find((n) => n.noteId === noteId);
       return entry ? { deletedAt: entry.deletedAt } : undefined;

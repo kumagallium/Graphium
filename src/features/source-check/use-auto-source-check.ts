@@ -13,6 +13,7 @@
 
 import { useEffect, useRef } from "react";
 import type { WikiKind, WikiMetaSummary } from "../../lib/document-types";
+import { isNoteExcludedFromAi } from "../source-trust/ai-gate";
 
 /** 自動出典照合の対象 kind。summary / atom / synthesis は対象外。answer もトピックと同じ扱い。 */
 const AUTO_SOURCE_CHECK_KINDS: ReadonlySet<WikiKind> = new Set<WikiKind>(["claim", "topic", "answer"]);
@@ -34,6 +35,8 @@ export function pickNextUncheckedSource(
     if (!AUTO_SOURCE_CHECK_KINDS.has(meta.kind)) continue;
     if (meta.sourceCheckVerdict) continue;
     if (skip?.has(wikiId)) continue;
+    // 「参照しない」で外れたページは AI に送らない
+    if (isNoteExcludedFromAi(wikiId)) continue;
     return wikiId;
   }
   return null;

@@ -24,6 +24,7 @@ import { getSharedLibrarySnapshot } from "../sharing/shared-library-store";
 // 設定も config を直に読む（storage/shared の barrel は Tauri のダイアログまで連れてくる）
 import { getSharedAiEnabled } from "../../lib/storage/shared/config";
 import type { WikiKind } from "../../lib/document-types";
+import { isExcludedFromAi, withAiExcluded } from "../source-trust/ai-gate";
 
 const MAX_CONTEXT_CHARS = 2000;
 /** ノート本文・素材の断片の合計文字数上限（Wiki の 2000 より低い予算） */
@@ -239,11 +240,14 @@ export type RetrievalScope = {
 /** Wiki セクション（埋め込み＋語彙を RRF で束ねる）とノート・素材の断片を引く */
 async function searchLanes(
   query: string,
-  excludeIds: Set<string> | undefined,
+  callerExcludeIds: Set<string> | undefined,
   onlyIds: ReadonlySet<string> | undefined,
   /** 題の一覧を絞るための順位も要るか（チャットの文脈を作るときだけ。AI が自分で検索する道具では要らない） */
   wantPageRank = false,
 ): Promise<{ wikiSections: RetrievedPassage[]; passages: RetrievedPassage[]; rankedPageIds: string[] }> {
+  // 「参照しない」の資料（ノート・素材・そこだけから作ったナレッジ）は、ここで候補から外す。
+  // 語彙の索引には残してある（利用者の検索には出す）ので、AI に渡す側のここで落とす
+  const excludeIds = withAiExcluded(callerExcludeIds);
   // 共有レーンの有無を決め、題名マップを差し替える。
   // dense 側にも共有ナレッジの documentId が混ざる（手元で埋め込んでいる）ので、
   // タイトル解決にはこのマップが要る。フォルダで絞ったときは共有を使わない
@@ -474,6 +478,8 @@ export function readSourceForTool(
   if (!sourceId) return `Not found: ${trimmed}`;
   // フォルダで絞った会話では、題名を当てて範囲外のページを読むこともさせない
   if (scope.onlyIds && !scope.onlyIds.has(sourceId)) return `Not found: ${trimmed} (outside the selected folder)`;
+  // 「参照しない」の資料は、題名を当てても読ませない（無いものと同じ応答にする）
+  if (isExcludedFromAi(sourceId)) return `Not found: ${trimmed}`;
 
   let chunks: ReturnType<typeof lexicalSearch.listChunks> = [];
   try {
@@ -502,6 +508,8 @@ export async function retrieveWikiContextFallback(
   rankedPageIds: readonly string[] = [],
 ): Promise<string | null> {
   const { onlyIds } = scope;
+  // 「参照しない」の資料は、埋め込みが残っていてもここで落とす
+  excludeIds = withAiExcluded(excludeIds);
   // 範囲を絞ったときは全ナレッジの題名一覧（Wiki 索引）を渡さない
   const indexText = onlyIds ? undefined : wikiIndexFor(rankedPageIds);
   try {

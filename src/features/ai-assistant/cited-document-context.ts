@@ -28,6 +28,7 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { wrapMaterialFrame } from "../wiki/retriever";
+import { isExcludedFromAi, isNoteExcludedFromAi } from "../source-trust/ai-gate";
 
 // grounding スコープ（external/internal/notes）の型は lib/grounding-scope.ts に一元化（Composer と共有）。
 // 後方互換のためこのモジュールからも re-export する。
@@ -117,7 +118,8 @@ export function gatherDerivedKnowledge(
 ): NoteIndexEntry[] {
   if (!noteIndex) return [];
   return noteIndex.notes.filter(
-    (n) => n.source === "ai" && (n.derivedFromNotes?.includes(noteId) ?? false),
+    // 「参照しない」で外れたナレッジは、引用の文脈にも足さない
+    (n) => n.source === "ai" && (n.derivedFromNotes?.includes(noteId) ?? false) && !isNoteExcludedFromAi(n.noteId),
   );
 }
 
@@ -578,6 +580,8 @@ export async function resolveAttachedNoteContents(
   const noteContents: string[] = [];
   for (const attached of attachedNotes) {
     if (attached.kind === "asset") continue;
+    // 「参照しない」の資料は、@ で指されていても本文を渡さない（印を付ける前に指したものも同じ）
+    if (isNoteExcludedFromAi(attached.id)) continue;
     try {
       const doc = attached.isWiki && deps.provider.loadWikiFile
         ? await deps.provider.loadWikiFile(attached.id)
@@ -650,6 +654,8 @@ export async function resolveAttachedAssetContents(
 ): Promise<string[]> {
   const contents: string[] = [];
   for (const ref of assets) {
+    // 「参照しない」の素材は渡さない。ノートが覚えている過去の @（citedAssetFileIds）もここで外れる
+    if (isExcludedFromAi(ref.id)) continue;
     const entry = deps.mediaIndex?.media.find((m) => m.fileId === ref.id);
     const citedAsset: CitedAsset | null = entry
       ? {

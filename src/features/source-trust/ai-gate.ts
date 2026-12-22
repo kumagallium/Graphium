@@ -1,0 +1,183 @@
+// ──────────────────────────────────────────────
+// 「AI に渡してよいか」をアプリの各所から同期で聞くための窓口。
+//
+// 判定の規則は trust-resolve.ts（純関数）、印は trust-store.ts。ここはその 2 つと、
+// いまのノート・素材の索引を束ねて、「外れている ID の集合」を持つだけ。
+//
+// 索引は note-app が setAiGateIndexes で差し込む（retriever の setWikiTitleMap などと同じ流儀）。
+// 印が変わる・索引が変わると、次に聞かれたときに集合を作り直す。
+//
+// 検索（⌘K・一覧）はここを見ない。「参照しない」は AI に渡さないだけで、
+// 利用者が探す・開くことは今まで通りにする。
+// ──────────────────────────────────────────────
+
+import { useSyncExternalStore } from "react";
+import { ensureTrustFile, getTrustFileSnapshot, subscribeTrustFile } from "./trust-store";
+import {
+  collectExcluded,
+  folderMarksOf,
+  noExcluded,
+  noteFoldersOf,
+  resolveMediaTrust,
+  resolveNoteTrust,
+  type ExcludedSets,
+  type TrustMediaEntry,
+  type TrustNoteEntry,
+  type TrustNoteFolders,
+} from "./trust-resolve";
+import type { ResolvedTrust, TrustMarks } from "./trust";
+import { isTrustFileEmpty } from "./trust-file-format";
+
+let notes: readonly TrustNoteEntry[] = [];
+let media: readonly TrustMediaEntry[] = [];
+let cached: ExcludedSets | null = null;
+let cachedLookup: { marks: TrustMarks; noteFolders: TrustNoteFolders } | null = null;
+let cachedSourceCount: number | null = null;
+const listeners = new Set<() => void>();
+
+function invalidate(): void {
+  cached = null;
+  cachedLookup = null;
+  cachedSourceCount = null;
+  for (const listener of listeners) listener();
+}
+
+// 印が変わったら作り直す（モジュールの読み込み時に 1 回だけ購読する）
+subscribeTrustFile(invalidate);
+
+/**
+ * いまの索引を差し込む。notes はゴミ箱・アーカイブも含む生の索引でよい
+ *（外れたノートだけから作ったナレッジを見分けるのに、アーカイブ済みの元も要るため）。
+ */
+export function setAiGateIndexes(next: {
+  notes?: readonly TrustNoteEntry[] | null;
+  media?: readonly TrustMediaEntry[] | null;
+}): void {
+  if (next.notes !== undefined) notes = next.notes ?? [];
+  if (next.media !== undefined) media = next.media ?? [];
+  invalidate();
+}
+
+/** AI に渡さない ID の集合（同期）。印をまだ読めていないときは空 — 送る前に ensureAiGate を待つこと */
+export function getAiExcluded(): ExcludedSets {
+  if (cached) return cached;
+  const file = getTrustFileSnapshot();
+  cached = isTrustFileEmpty(file) ? noExcluded() : collectExcluded(notes, media, file);
+  return cached;
+}
+
+/**
+ * 印を読み終えてから、AI に渡さない ID の集合を返す。
+ * AI に資料を送る処理の入口で待つ。印を読めなかったら例外
+ *（空として進めると、「参照しない」の資料が AI に渡る）。
+ */
+export async function ensureAiGate(): Promise<ExcludedSets> {
+  await ensureTrustFile();
+  return getAiExcluded();
+}
+
+/** そのノート（ナレッジのページを含む）が外れているか */
+export function isNoteExcludedFromAi(noteId: string): boolean {
+  return getAiExcluded().noteIds.has(noteId);
+}
+
+/** その素材が外れているか */
+export function isMediaExcludedFromAi(fileId: string): boolean {
+  return getAiExcluded().mediaIds.has(fileId);
+}
+
+/**
+ * ID の種類を問わず、外れた資料を指すか。
+ * noteId・素材の fileId・派生元の ID（`pdf:<fileId>`・`url:<URL>` など）のどれでも受ける
+ *（検索の断片は sourceId に noteId か fileId を持ち、出典は派生元の ID を持つため）。
+ */
+export function isExcludedFromAi(id: string): boolean {
+  const sets = getAiExcluded();
+  return sets.noteIds.has(id) || sets.mediaIds.has(id) || sets.sourceIds.has(id);
+}
+
+/** 何か 1 つでも外れているか（外すものが無いときに余計な絞り込みをしないため） */
+export function hasAiExcluded(): boolean {
+  const sets = getAiExcluded();
+  return sets.noteIds.size > 0 || sets.mediaIds.size > 0;
+}
+
+/**
+ * 検索の「除く ID」に、外れている資料を足した集合を返す。
+ * 外すものが無ければ渡された集合をそのまま返す（今までと同じ動き）。
+ */
+export function withAiExcluded(excludeIds: Set<string> | undefined): Set<string> | undefined {
+  if (!hasAiExcluded()) return excludeIds;
+  const sets = getAiExcluded();
+  const merged = new Set<string>(excludeIds);
+  for (const id of sets.noteIds) merged.add(id);
+  for (const id of sets.mediaIds) merged.add(id);
+  return merged;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function lookup(): { marks: TrustMarks; noteFolders: TrustNoteFolders } {
+  cachedLookup ??= { marks: folderMarksOf(getTrustFileSnapshot()), noteFolders: noteFoldersOf(notes) };
+  return cachedLookup;
+}
+
+/** 一覧の行に出す印（ノート）。自身の印 → フォルダの印の順。印なしは null */
+export function noteTrustForDisplay(entry: TrustNoteEntry): ResolvedTrust | null {
+  return resolveNoteTrust(entry, getTrustFileSnapshot(), lookup().marks);
+}
+
+/** 一覧の行に出す印（素材）。フォルダは、自分に付けたものと使われているノートのフォルダ */
+export function mediaTrustForDisplay(entry: TrustMediaEntry): ResolvedTrust | null {
+  const { marks, noteFolders } = lookup();
+  return resolveMediaTrust(entry, getTrustFileSnapshot(), marks, noteFolders);
+}
+
+/**
+ * 外れている資料の件数（利用者に見せる数）。ノートと素材だけを数え、
+ * そこから作られて一緒に外れたナレッジのページは数えない（利用者が印を付けたものの数に近づける）。
+ */
+export function getAiExcludedSourceCount(): number {
+  if (cachedSourceCount !== null) return cachedSourceCount;
+  const sets = getAiExcluded();
+  let count = sets.mediaIds.size;
+  if (sets.noteIds.size > 0) {
+    const knowledge = new Set(notes.filter((n) => Boolean(n.wikiKind) || n.source === "ai").map((n) => n.noteId));
+    for (const id of sets.noteIds) if (!knowledge.has(id)) count += 1;
+  }
+  cachedSourceCount = count;
+  return count;
+}
+
+/**
+ * 回答の出典（`note:<id>`・`asset:<fileId>`・ナレッジの id）が「信頼できる」の資料か。
+ * 出典のボタンに印を出すために使う。
+ */
+export function isSourceRefTrusted(ref: string): boolean {
+  if (ref.startsWith("shared:")) return false;
+  if (ref.startsWith("asset:")) {
+    const fileId = ref.slice("asset:".length);
+    const entry = media.find((m) => m.fileId === fileId);
+    return (entry ? mediaTrustForDisplay(entry) : null)?.trust === "trusted" || getTrustFileSnapshot().media[fileId] === "trusted";
+  }
+  const noteId = ref.startsWith("note:") ? ref.slice("note:".length) : ref;
+  const entry = notes.find((n) => n.noteId === noteId);
+  return (entry ? noteTrustForDisplay(entry) : null)?.trust === "trusted" || getTrustFileSnapshot().notes[noteId] === "trusted";
+}
+
+/** 外れている ID の集合を購読する React フック */
+export function useAiExcluded(): ExcludedSets {
+  return useSyncExternalStore(subscribe, getAiExcluded, getAiExcluded);
+}
+
+/** テスト用: 索引と集合を空に戻す */
+export function __resetAiGateForTest(): void {
+  notes = [];
+  media = [];
+  invalidate();
+}

@@ -11,6 +11,7 @@
 
 import { useEffect, useRef } from "react";
 import type { WikiKind, WikiMetaSummary } from "../lib/document-types";
+import { isNoteExcludedFromAi } from "../features/source-trust/ai-gate";
 
 /** 自動照合の対象 kind。summary は対象外、synthesis（撤退済み）も除外。 */
 const AUTO_GROUND_KINDS: ReadonlySet<WikiKind> = new Set<WikiKind>([
@@ -39,6 +40,8 @@ export function pickNextUngrounded(
     if (meta.groundingValidity?.checkedAt) continue;
     if (meta.groundingValidity?.dismissed) continue;
     if (skip?.has(wikiId)) continue;
+    // 「参照しない」で外れたページは AI に送らない
+    if (isNoteExcludedFromAi(wikiId)) continue;
     return wikiId;
   }
   return null;
