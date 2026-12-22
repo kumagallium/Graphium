@@ -112,6 +112,12 @@ export type IntakeDeps = {
    * 渡されない場合は従来どおり新規登録のときだけ expandOffice を呼ぶ。
    */
   isOfficeExpanded?: (fileId: string) => boolean;
+  /**
+   * 実行の前後で索引の書き込みをまとめる入口。begin は実行の最初、end は afterRun の前
+   * （または例外・停止のとき finally）に 1 回だけ呼ぶ。end が最後の書き残しを保存する
+   */
+  beginBatch?: () => void;
+  endBatch?: () => Promise<void> | void;
   /** 全件終了後に 1 回だけ呼ぶ（インデックス再構築など） */
   afterRun?: () => Promise<void> | void;
 };
@@ -221,6 +227,38 @@ function isExpandableOfficeFile(fileName: string): boolean {
  * の順で処理し、進捗を全体の done/total に写像して onProgress に流す。
  */
 export async function runIntake(
+  files: IntakeFile[],
+  deps: IntakeDeps,
+  onProgress: (p: IntakeProgress) => void,
+  extra?: IntakeSelectionExtra,
+): Promise<IntakeOutcome> {
+  // 実行中は索引の書き込みをまとめる。終わり・停止・例外のどれでも 1 回は書く（finally）。
+  // afterRun（一覧の再読込）が最新の索引を見られるよう、afterRun の前にも閉じる（二重には閉じない）
+  let batchEnded = false;
+  const endBatchOnce = async () => {
+    if (batchEnded) return;
+    batchEnded = true;
+    try {
+      await deps.endBatch?.();
+    } catch (err) {
+      console.warn("[intake] 素材の索引の最終保存に失敗:", err);
+    }
+  };
+  deps.beginBatch?.();
+  try {
+    const afterRun = deps.afterRun;
+    return await runIntakeBody(
+      files,
+      afterRun ? { ...deps, afterRun: async () => { await endBatchOnce(); await afterRun(); } } : deps,
+      onProgress,
+      extra,
+    );
+  } finally {
+    await endBatchOnce();
+  }
+}
+
+async function runIntakeBody(
   files: IntakeFile[],
   deps: IntakeDeps,
   onProgress: (p: IntakeProgress) => void,

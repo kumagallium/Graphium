@@ -43,6 +43,8 @@ export {
   withFreshUrlMeta,
   isMobileCapture,
   getLatestMediaIndex,
+  beginMediaIndexBatch,
+  endMediaIndexBatch,
   clearMediaIndexCache,
   previewImageKey,
   isLocalPreviewRef,

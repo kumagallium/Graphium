@@ -2833,6 +2833,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       options?: {
         derivedFromAssets?: string[];
         capture?: import("../features/mobile-capture/inbox/types").CaptureMeta;
+        /** 取り込みの実行からだけ true。まとめ書き中、索引のディスクへの書き込みを遅らせてよい */
+        deferIndexWrite?: boolean;
       },
     ): Promise<{ url: string; fileId: string; entry: MediaIndexEntry; duplicate: boolean }> => {
       // 判定はアップロードの前に済ませる。後でやると実体だけ増える。
@@ -2866,7 +2868,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           };
           mediaIndexRef.current = updated;
           setMediaIndex(updated);
-          saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+          saveMediaIndex(updated, { deferrable: options?.deferIndexWrite }).catch((err) =>
+            console.warn("メディアインデックス保存失敗:", err),
+          );
         }
         // capture（受信箱から来た来歴）は上書きしない。最初に取り込んだ出どころを残す。
         registerPendingOcrFile(entry.url, file);
@@ -2945,7 +2949,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         const updated = addMediaEntry(current, entry);
         mediaIndexRef.current = updated;
         setMediaIndex(updated);
-        saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+        saveMediaIndex(updated, { deferrable: options?.deferIndexWrite }).catch((err) =>
+          console.warn("メディアインデックス保存失敗:", err),
+        );
         // 貼付直後の自動 OCR がプロバイダから読み戻さずに済むよう File 実体を預ける
         registerPendingOcrFile(result.url, file);
         return { url: result.url, fileId: result.fileId, entry, duplicate: false };
@@ -3006,14 +3012,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
    * updateNoteContexts に相当し、同じフォルダ体系を共有する。
    * mediaIndex は再構築されても既存エントリを土台にするので、ここで書いた値は残る。
    */
-  const updateMediaContexts = useCallback(async (fileId: string, contexts: string[]) => {
+  const updateMediaContexts = useCallback(async (fileId: string, contexts: string[], options?: { deferIndexWrite?: boolean }) => {
     const current = mediaIndexRef.current;
     if (!current) return;
     const updated = setMediaEntryContexts(current, fileId, contexts);
     mediaIndexRef.current = updated;
     setMediaIndex(updated);
     try {
-      await saveMediaIndex(updated);
+      await saveMediaIndex(updated, { deferrable: options?.deferIndexWrite });
     } catch (err) {
       console.warn("素材のフォルダ保存に失敗:", err);
     }

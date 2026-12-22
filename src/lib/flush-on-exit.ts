@@ -19,6 +19,31 @@
 
 import { flushAllEditorSaves, hasUnsavedEditorWork } from "./peek-save-queue";
 
+/**
+ * 終了時にあわせて書き出すもの（エディタ以外）。機能の側が登録する。
+ * lib から features を読まないための受け口（例: 取り込みのまとめ書きの索引）。
+ * 書き残しが無ければ、登録した関数はすぐ解決する Promise を返すこと
+ */
+const extraExitFlushes = new Set<() => Promise<unknown>>();
+
+/** 終了時の書き出しを登録する。返り値で解除 */
+export function registerExitFlush(flush: () => Promise<unknown>): () => void {
+  extraExitFlushes.add(flush);
+  return () => {
+    extraExitFlushes.delete(flush);
+  };
+}
+
+function runExtraExitFlushes(): Promise<unknown> {
+  return Promise.all(
+    [...extraExitFlushes].map((flush) =>
+      Promise.resolve()
+        .then(flush)
+        .catch((e) => console.error("[exit] 書き残しの書き出しに失敗しました", e)),
+    ),
+  );
+}
+
 /** 終了時に書き出しを待つ上限。保存先が返らなくても終了できるように */
 export const EXIT_FLUSH_TIMEOUT_MS = 5000;
 /** 終了時に sidecar の停止を待つ上限 */
@@ -48,14 +73,16 @@ function within(work: Promise<unknown>, ms: number): Promise<boolean> {
  * 上限までに終わった（待つものが無かった場合も）なら true
  */
 export async function flushEditorsBeforeExit(timeoutMs = EXIT_FLUSH_TIMEOUT_MS): Promise<boolean> {
-  let saves: Promise<void> | null;
+  let saves: Promise<unknown> | null;
   try {
     saves = flushAllEditorSaves();
+    // 取り込みのまとめ書きで索引に書き残しがあれば、エディタの書き出しと一緒に書く（無ければ何もしない）
+    const extra = runExtraExitFlushes();
+    saves = saves ? Promise.all([saves, extra]) : extra;
   } catch (e) {
     console.error("[exit] 未保存の書き出しを始められませんでした", e);
     return false;
   }
-  if (!saves) return true;
   const done = await within(saves, timeoutMs);
   if (!done) console.warn("[exit] 未保存の書き出しが上限までに終わりませんでした");
   return done;
@@ -131,6 +158,8 @@ export function installPageExitFlush(options: PageExitFlushOptions): () => void 
     try {
       // 今ある未保存を 1 回だけ。ページが残ったら、その後に打った分は自動保存が書く
       void flushAllEditorSaves({ once: true });
+      // 取り込みのまとめ書きの書き残し（最大 2 秒／49 件ぶんの索引の行）も始める
+      void runExtraExitFlushes();
     } catch (e) {
       console.error("[exit] 未保存の書き出しを始められませんでした", e);
     }
