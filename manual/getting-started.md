@@ -93,6 +93,28 @@ Choose **Add to Knowledge** in a note's `⋯` menu and Graphium distills it into
 
 ![The In Knowledge chip in the note header, next to the link icon and the ⋯ button](/screenshots/add-to-knowledge-chip.png)
 
+## Where this project stands {#where-this-project-stands}
+
+Graphium is a personal open-source project, not a finished product. It is built to find out three things:
+
+- Can records that have gone to sleep be turned back into something you can search?
+- Can what you wrote yourself, and what an AI handed you, both be kept in a form you can trace back to its source?
+- Can your team, and AI, read and use that same record?
+
+**What you can count on**
+
+- In the desktop app, each note is one JSON file and each material stays in its original format, on your computer. The browser version keeps notes inside the browser, so export them to take them elsewhere. See [Storage & sync](/storage-and-sync).
+- A newer version of the app reads notes saved by an earlier one. The reverse is not promised: an older app may open a newer note as read-only.
+- Security fixes ship in the latest version. In the desktop app, the update notice says when an update includes one. See [Security](/security).
+
+**What is not promised**
+
+- That features will keep being added. Items marked "planned" or "on the roadmap" are intentions, not promises.
+- Individual support, or a reply by a set time.
+- How long development will continue.
+
+What was measured and decided is kept in [Evaluations](/evaluations/).
+
 ## Where to go next
 
 - **Put everything in** — [Materials & citations](/materials-and-citations): PDFs, web pages, Word files, images. Search finds it all again — even text inside photos.
