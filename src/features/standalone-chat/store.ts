@@ -118,12 +118,13 @@ export async function deleteStandaloneChat(provider: StorageProvider, id: string
 }
 
 /** 新しい空の会話を作って返す（保存はしない） */
-export function createStandaloneChat(attachedNoteIds?: string[]): StandaloneChat {
+export function createStandaloneChat(attachedNoteIds?: string[], attachedAssetIds?: string[]): StandaloneChat {
   const now = new Date().toISOString();
   return {
     id: crypto.randomUUID(),
     messages: [],
     attachedNoteIds,
+    ...(attachedAssetIds && attachedAssetIds.length > 0 ? { attachedAssetIds } : {}),
     createdAt: now,
     modifiedAt: now,
   };

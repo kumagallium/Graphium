@@ -2023,6 +2023,12 @@ export const ja: Record<string, string> = {
   "chatImages.dropHere": "ここに画像をドロップ",
   "chatImages.unavailable": "この端末には無い画像です",
   "chatImages.editNote": "画像は添えたまま送り直します",
+  "chatFiles.attach": "ファイルを添える",
+  "chatFiles.attachHint": "ファイルを添える（画像・PDF・Word など。ドロップでも入ります）",
+  "chatFiles.dropHere": "ここにファイルをドロップ",
+  "chatFiles.putting": "入れています",
+  "chatFiles.unsupported": "このファイルは添えられません（画像・PDF・Word・Excel・PowerPoint・CSV など）",
+  "chatFiles.putFailed": "{name} を素材に入れられませんでした",
   "standaloneChat.hideNav": "一覧を隠す",
   "standaloneChat.showNav": "一覧を表示",
   "standaloneChat.showGraph": "グラフを横に並べる",
@@ -3117,6 +3123,9 @@ export const ja: Record<string, string> = {
   "asset.deleteConfirmTitle": "メディアの削除",
   "asset.deleteConfirmMessage": "「{name}」を削除しますか？ゴミ箱に移動され、すべてのノートから参照が消えます。",
   "asset.deleting": "削除中...",
+  "asset.deleteFailed": "「{name}」を削除できませんでした",
+  "asset.bulkDeleteFailed": "{count} 件を削除できませんでした（選んだままです）",
+  "trash.deleteFailed": "削除できませんでした。もう一度お試しください",
   "asset.archiveRecommendTitle": "このメディアは使用中です",
   "asset.archiveRecommendMessage": "「{name}」は {noteCount} 件のノートと、履歴に残した {snapshotCount} 件から参照されています。削除すると、それらの中で表示できなくなります。アーカイブすると一覧からは消えますが、既存の表示はそのまま残ります。",
   "asset.archiveRecommendMessageWithTemplates": "「{name}」は {noteCount} 件のノート・履歴に残した {snapshotCount} 件・{templateCount} 件の自分のテンプレートから参照されています。削除すると、それらの中で表示できなくなります。アーカイブすると一覧からは消えますが、既存の表示はそのまま残ります。",
@@ -4214,6 +4223,7 @@ export const ja: Record<string, string> = {
 
   // Skill 一覧・ダイアログ
   "skill.resetConfirm": "このスキルをデフォルト内容に戻します。よろしいですか？",
+  "skill.deleteConfirm": "「{name}」を削除しますか？ゴミ箱には入らず、元に戻せません。",
   "skill.systemBadgeTooltip": "システム同梱スキル（削除不可）",
   "skill.languageTooltip": "適用言語: {language}",
   "skill.langAll": "全言語",
@@ -5048,6 +5058,7 @@ export const ja: Record<string, string> = {
 
   // AI チャット・派生ノート
   "aiChat.mentionHint": "(@でページ参照)",
+  "aiChat.mentionHintAssets": "(@でノート・素材を参照)",
   "aiDerived.quoteHeading": "引用",
   "aiDerived.questionHeading": "質問",
   "aiDerived.answerHeading": "回答",

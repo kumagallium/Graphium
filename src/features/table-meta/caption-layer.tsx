@@ -249,7 +249,19 @@ export function TableCaptionLayer({
       }
       const tableEl = blockEl.querySelector("table");
       // 折りたたみ中は隠した行が高さを持たないので、表の下端がそのまま見えている下端になる
-      const rect = (tableEl ?? blockEl).getBoundingClientRect();
+      const fullRect = (tableEl ?? blockEl).getBoundingClientRect();
+      // 横スクロールした表では、表の左端が枠の外へ出る。名前と表の下の帯は、
+      // 見えている範囲（.tableWrapper との重なり）に合わせる（表といっしょに左へ流れない）
+      // 枠の内側の余白のぶん内へ寄せる（スクロールしていない表と同じ左端にそろう）
+      const wrapperEl = tableEl?.closest(".tableWrapper") as HTMLElement | null | undefined;
+      const wrapperRect = wrapperEl?.getBoundingClientRect();
+      const wrapperStyle = wrapperEl ? getComputedStyle(wrapperEl) : null;
+      const padL = parseFloat(wrapperStyle?.paddingLeft ?? "") || 0;
+      const padR = parseFloat(wrapperStyle?.paddingRight ?? "") || 0;
+      const visLeft = wrapperRect ? Math.max(fullRect.left, wrapperRect.left + padL) : fullRect.left;
+      const visRight = wrapperRect ? Math.min(fullRect.right, wrapperRect.right - padR) : fullRect.right;
+      const rect =
+        visRight > visLeft ? new DOMRect(visLeft, fullRect.top, visRight - visLeft, fullRect.height) : fullRect;
       // 1 行目はヘッダなのでデータ行数から除く
       const rowCount = Math.max(0, (block.content?.rows?.length ?? 1) - 1);
       next.push({

@@ -1758,6 +1758,15 @@ export async function ensureMediaIndex(
   loadFileFn: (fileId: string) => Promise<IndexableDoc>,
   wikiFiles: { id: string; name: string }[] = [],
   loadWikiFileFn?: (fileId: string) => Promise<IndexableDoc>,
+  options: {
+    /**
+     * 組み直しで初めて見つかった素材（索引が一度も知らなかった実体）を受け取る。
+     * アプリの外（MCP の add_material など）が media/ に直接足した素材は、ここで初めて
+     * アプリに現れるので、画像の裏読みなどの後追いをここから始める。
+     * 索引がまだ無い（初回の構築・索引が失われた）ときは、全素材が新顔に見えるので呼ばない
+     */
+    onDiscovered?: (entries: MediaIndexEntry[]) => void;
+  } = {},
 ): Promise<MediaIndex> {
   const existing = await readMediaIndex();
 
@@ -1939,6 +1948,7 @@ export async function ensureMediaIndex(
   const knownBefore = new Set(existingMap.keys());
 
   const media: MediaIndexEntry[] = [];
+  const discovered: MediaIndexEntry[] = [];
   const withScanResult = (entry: MediaIndexEntry): MediaIndexEntry => {
     // 走査対象外だったエントリ（走査中に増えた素材）は usedIn を触らない。
     // リセットすると、その素材を貼ったノートの保存が直前に書いた usedIn を消す。
@@ -1958,7 +1968,9 @@ export async function ensureMediaIndex(
       media.push(withScanResult(live));
     } else if (!knownBefore.has(entry.fileId)) {
       // index が一度も知らなかった = disk 走査で見つけた新顔。そのまま登録する
-      media.push(withScanResult(entry));
+      const added = withScanResult(entry);
+      media.push(added);
+      discovered.push(added);
     }
     // else: 走査開始時は居たのに最新には居ない = 走査中に削除された → 復活させない
   }
@@ -1979,6 +1991,15 @@ export async function ensureMediaIndex(
 
   // バックグラウンドで保存
   saveMediaIndex(index).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+
+  if (existing && discovered.length > 0 && options.onDiscovered) {
+    try {
+      options.onDiscovered(discovered);
+    } catch (err) {
+      // 後追いの失敗で索引の組み直しまで失敗にしない
+      console.warn("[media-index] 新しく見つかった素材の後追いに失敗:", err);
+    }
+  }
 
   return index;
 }

@@ -210,3 +210,34 @@ export const WithScopeChipNarrow: Story = {
     onBack: () => console.info("[story] onBack"),
   },
 };
+
+/** 会話に素材が添えてある（ノートの引用チップは紫、素材は空色。URL はリンク・それ以外は文書のアイコン） */
+export const WithAttachedAssets: Story = {
+  name: "素材のチップが付いた会話",
+  args: {
+    title: "月例報告書の確認",
+    messages: threeTurnMessages.slice(0, 2),
+    loading: false,
+    attachedNotes: [{ id: "n1", title: "発酵の記録 2026-11" }],
+    attachedAssets: [
+      { id: "a1", title: "パン酵母の研究.pdf", assetType: "pdf" },
+      { id: "a2", title: "配合表.xlsx", assetType: "document" },
+      { id: "a3", title: "パンの歴史（Web）", assetType: "url" },
+    ],
+    onRemoveAttachedNote: (id) => console.info("[story] remove note", id),
+    onRemoveAttachedAsset: (id) => console.info("[story] remove asset", id),
+    onSend: (text) => console.info("[story] onSend", text),
+  },
+};
+
+/** まだ会話が無い新しいチャットに、送る前に添えた素材（最初の送信で会話に移る） */
+export const EmptyWithDraftAssets: Story = {
+  name: "空（送る前に素材を添えた）",
+  args: {
+    messages: [],
+    loading: false,
+    attachedAssets: [{ id: "a1", title: "パン酵母の研究.pdf", assetType: "pdf" }],
+    onRemoveAttachedAsset: (id) => console.info("[story] remove asset", id),
+    onSend: (text) => console.info("[story] onSend", text),
+  },
+};

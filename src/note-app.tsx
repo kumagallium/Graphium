@@ -387,7 +387,7 @@ import {
 import { needsReadConfirm, recordLinkedImport } from "./features/linked-files/linked-import-ledger";
 import { readErrorMessageKey } from "./features/linked-files/places";
 import { displayTypeOf, resolvePickerDisplayMode } from "./features/linked-files/display-type";
-import { assembleCitedAssetContext, gatherDerivedKnowledge, resolveAttachedNoteContents, unreadableHtmlContext, type GroundingScope } from "./features/ai-assistant/cited-document-context";
+import { appendAttachedAssetContents, gatherDerivedKnowledge, resolveAttachedAssetContents, resolveAttachedNoteContents, type GroundingScope } from "./features/ai-assistant/cited-document-context";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, isHelpScope } from "./lib/grounding-scope";
 import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, saveSettings, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
 import { useStorage, type StorageInitFailure } from "./lib/storage/use-storage";
@@ -462,6 +462,7 @@ import type { SharedLibraryNavState } from "./features/sharing/SharedLibraryView
 import { usePublishMemoConnectSources } from "./features/memo-connections/connect-sources";
 import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
+import { ocrTargetOfUploaded, selectDiscoveredOcrTargets } from "./features/media-ocr/upload-ocr-target";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
 import { enqueueInboxTranscribe } from "./features/meeting-recorder/inbox-auto-transcribe";
 import { InboxTranscribeToast, type InboxTranscribeToastState } from "./features/meeting-recorder/InboxTranscribeToast";
@@ -673,6 +674,7 @@ import { translatePdfToNote, translateUrlToNote, fetchReaderArticle, isSameLangu
 import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSkillPrompt, buildSkillPromptSection, pickSkillsFor, summarizeSkillPurposes } from "./features/skill";
 import type { AppliedSkill, SkillPurpose } from "./features/skill/skill-purpose";
 import { StandaloneChatWorkspace } from "./features/standalone-chat/StandaloneChatWorkspace";
+import type { ChatAttachControl } from "./features/standalone-chat/StandaloneChatComposer";
 import { StandaloneChatNav } from "./features/standalone-chat/StandaloneChatNav";
 import { StandaloneChatGraph } from "./features/standalone-chat/StandaloneChatGraph";
 import { ChatFailureNotice } from "./features/standalone-chat/ChatFailureNotice";
@@ -1124,6 +1126,9 @@ const EMPTY_NOTE_GRAPH: NoteGraphData = { nodes: [], edges: [] };
 // チャットの横のグラフに渡す空の値（毎回新しい配列を作ると、グラフ側の作り直しが走るため）
 const EMPTY_CHAT_MESSAGES: ChatMessage[] = [];
 const EMPTY_IDS: string[] = [];
+/** 新しいチャット（会話がまだ無い）で、送る前に添えたノート・素材 */
+type DraftAttach = { noteIds: string[]; assetIds: string[] };
+const EMPTY_DRAFT_ATTACH: DraftAttach = { noteIds: [], assetIds: [] };
 const EMPTY_WALKED: { from: string; to: string }[] = [];
 
 // AI チャットの回答に引用されたページの記録（features/ai-usage）。ページの読み込みごとに
@@ -5785,54 +5790,22 @@ function NoteEditorInner({
         );
         const citedAssetIds = [...new Set([...citedAssetFileIdsRef.current, ...attachedAssetIds])];
         if (citedAssetIds.length > 0) {
-          const assetContents: string[] = [];
-          for (const assetFileId of citedAssetIds) {
-            const entry = mediaIndex?.media.find((m) => m.fileId === assetFileId);
-            // URL 素材は Reader 経由で本文を取得（sourceUrl）、取れなければ抽出済み抜粋（excerpt）に
-            // フォールバックする。素材ライブラリ未登録の一時 URL ピーク（fileId が "url:<url>"）は
-            // mediaIndex に無いため、fileId から URL を復元して本文取得する。
-            const citedAsset = entry
-              ? {
-                  fileId: entry.fileId,
-                  name: entry.name,
-                  type: entry.type,
-                  mimeType: entry.mimeType,
-                  ...(htmlSourceIds.has(assetFileId) ? { includeHtmlSource: true } : {}),
-                  sourceUrl: entry.type === "url" ? entry.url : undefined,
-                  excerpt: entry.urlMeta?.excerpt,
-                  placeName: entry.urlMeta?.domain,
-                }
-              : assetFileId.startsWith("url:")
-                ? { fileId: assetFileId, name: assetFileId.slice(4), type: "url", sourceUrl: assetFileId.slice(4) }
-                : null;
-            if (!citedAsset) {
-              // 直す依頼の HTML が索引に無いとき、黙って飛ばすと AI が HTML を見ないまま作り直す。渡せていないことを伝える
-              if (htmlSourceIds.has(assetFileId)) {
-                const title = attachedNotes?.find((n) => n.id === assetFileId)?.title ?? assetFileId;
-                assetContents.push(unreadableHtmlContext(title));
-              }
-              continue;
-            }
-            try {
-              const md = await assembleCitedAssetContext(citedAsset, {
-                captureIndex: captureIndexProp ?? null,
-                provider: getActiveProvider(),
-                scope,
-                loadUrlText,
-              });
-              if (md) assetContents.push(md);
-            } catch {
-              // 抽出失敗は無視
-            }
-          }
-          if (assetContents.length > 0) {
-            userMessage = [
-              userMessage,
-              "",
-              "以下はユーザーが引用・添付したドキュメント素材です。質問はこの内容を踏まえて回答してください:",
-              wrapMaterialFrame("attached-assets", assetContents.join("\n")),
-            ].join("\n");
-          }
+          // 組み立ては、ノートなしのチャットと共通の resolveAttachedAssetContents に委ねる
+          const assetContents = await resolveAttachedAssetContents(
+            citedAssetIds.map((id) => ({
+              id,
+              title: attachedNotes?.find((n) => n.id === id)?.title,
+              htmlSource: htmlSourceIds.has(id),
+            })),
+            {
+              mediaIndex,
+              captureIndex: captureIndexProp ?? null,
+              provider: getActiveProvider(),
+              scope,
+              loadUrlText,
+            },
+          );
+          userMessage = appendAttachedAssetContents(userMessage, assetContents);
         }
 
         // チャット送信は「チャットモデル」設定を使う（未設定ならデフォルトモデルにフォールバック）。
@@ -10062,6 +10035,9 @@ function NoteEditorInner({
                     onGenerateKnowledgeCandidates={onCreateKnowledgeNote && isClaimsEnabled() ? handleGenerateKnowledgeCandidates : undefined}
                     onAdoptKnowledgeCandidates={onCreateKnowledgeNote && isClaimsEnabled() ? handleAdoptKnowledgeCandidates : undefined}
                     noteIndex={noteIndex}
+                    // @ の候補に素材も出す・文書を落とす/選ぶと素材に入れてこのチャットに添える
+                    mediaIndex={mediaIndex}
+                    onUploadAsset={readOnlyPage ? undefined : uploadAsset}
                     onOpenWiki={(wikiId) => setSidePeekNoteId(`wiki:${wikiId}`)}
                     onOpenNote={(noteId) => setSidePeekNoteId(noteId)}
                     onOpenAsset={(assetFileId) => {
@@ -11088,8 +11064,22 @@ export function NoteApp() {
 
   // 一覧から会話を選ぶ: 全文を読み込んでアクティブにする。ノート一覧・ナレッジ一覧と
   // 同じ作法で、まずピーク（右から出る細い面）に開く。
+  // まだ会話が無い「新しいチャット」で、送る前に添えたノート・素材。最初の送信で会話に移し、
+  // 会話を切り替えたら消す（渡す範囲・探すフォルダの下書きと同じ持ち方）
+  const [standaloneDraftAttach, setStandaloneDraftAttach] = useState<DraftAttach>(EMPTY_DRAFT_ATTACH);
+  const standaloneDraftAttachRef = useRef(standaloneDraftAttach);
+  standaloneDraftAttachRef.current = standaloneDraftAttach;
+  // 下書きを空にするたびに進める世代。文書を入れ始めた時点の「添える先」を見分けるキーに含める
+  const [standaloneDraftGen, setStandaloneDraftGen] = useState(0);
+  const resetStandaloneDraftAttach = useCallback(() => {
+    setStandaloneDraftAttach(EMPTY_DRAFT_ATTACH);
+    setStandaloneDraftGen((g) => g + 1);
+  }, []);
+
   const handleSelectStandaloneChat = useCallback(async (id: string) => {
     setStandaloneChatError(null);
+    // 送る前の下書きに添えていたものは、会話を切り替えたら持ち越さない
+    resetStandaloneDraftAttach();
     setActiveStandaloneChatId(id);
     standaloneChatActiveIdRef.current = id;
     const provider = getActiveProvider();
@@ -11106,9 +11096,11 @@ export function NoteApp() {
   // 新しいチャット: この時点では保存しない（空のチャットをファイルに残さないため）。
   // 最初のメッセージが返ってきた時点で初めて保存する。
   // attachedNoteIds: ⌘K の Ask で「開いていたノートを引用として添える」場合に渡す。
-  const handleNewStandaloneChat = useCallback((attachedNoteIds?: string[]) => {
+  const handleNewStandaloneChat = useCallback((attachedNoteIds?: string[], attachedAssetIds?: string[]) => {
     setStandaloneChatError(null);
-    const chat = createStandaloneChat(attachedNoteIds);
+    // 下書きの添付は、呼び出し側が引数で会話に移したうえでここで空にする
+    resetStandaloneDraftAttach();
+    const chat = createStandaloneChat(attachedNoteIds, attachedAssetIds);
     standaloneChatActiveIdRef.current = chat.id;
     setActiveStandaloneChat(chat);
     setActiveStandaloneChatId(chat.id);
@@ -11119,20 +11111,92 @@ export function NoteApp() {
   // 会話はまだ作らない（最初の送信で handleStartStandaloneChat が作る）。
   const clearActiveStandaloneChat = useCallback(() => {
     setStandaloneChatError(null);
+    resetStandaloneDraftAttach();
     standaloneChatActiveIdRef.current = null;
     setActiveStandaloneChatId(null);
     setActiveStandaloneChat(null);
   }, []);
 
+  // 入力欄の @・ファイルから、会話（無ければ下書き）に添えるものを足す。
+  // 会話を読み込み中（id はあるが全文がまだ）のときは、どちらにも足さない
+  const canAttachToStandaloneChat = !!activeStandaloneChat || activeStandaloneChatId === null;
+  // いまの添える先を表すキー。開いている会話なら会話の id、下書きなら下書きの世代。
+  // 文書を入れ始めた時点のキーと入れ終えた時点のキーが違えば（途中で会話を切り替えた）添えない
+  const standaloneAttachKey = activeStandaloneChat
+    ? `chat:${activeStandaloneChat.id}`
+    : activeStandaloneChatId === null
+      ? `draft:${standaloneDraftGen}`
+      : "loading";
+  const standaloneAttachKeyRef = useRef(standaloneAttachKey);
+  standaloneAttachKeyRef.current = standaloneAttachKey;
+  const handleAttachStandaloneChatNote = useCallback(
+    (noteId: string) => {
+      if (activeStandaloneChat) {
+        setActiveStandaloneChat((prev) =>
+          prev && !(prev.attachedNoteIds ?? []).includes(noteId)
+            ? { ...prev, attachedNoteIds: [...(prev.attachedNoteIds ?? []), noteId] }
+            : prev,
+        );
+      } else if (activeStandaloneChatId === null) {
+        setStandaloneDraftAttach((prev) =>
+          prev.noteIds.includes(noteId) ? prev : { ...prev, noteIds: [...prev.noteIds, noteId] },
+        );
+      }
+    },
+    [activeStandaloneChat, activeStandaloneChatId],
+  );
+  const handleAttachStandaloneChatAsset = useCallback(
+    (asset: { fileId: string }, targetKey?: string) => {
+      // 入れ始めた会話（下書き）がもう添える先でなければ添えない。素材には入っているので、あとで @ で選べる
+      if (targetKey !== undefined && targetKey !== standaloneAttachKeyRef.current) return;
+      const fileId = asset.fileId;
+      if (activeStandaloneChat) {
+        setActiveStandaloneChat((prev) =>
+          prev && !(prev.attachedAssetIds ?? []).includes(fileId)
+            ? { ...prev, attachedAssetIds: [...(prev.attachedAssetIds ?? []), fileId] }
+            : prev,
+        );
+      } else if (activeStandaloneChatId === null) {
+        setStandaloneDraftAttach((prev) =>
+          prev.assetIds.includes(fileId) ? prev : { ...prev, assetIds: [...prev.assetIds, fileId] },
+        );
+      }
+    },
+    [activeStandaloneChat, activeStandaloneChatId],
+  );
+  // 素材のチップの × （ノートの × と同じ形）
+  const handleRemoveStandaloneChatAttachedAsset = useCallback(
+    (fileId: string) => {
+      if (activeStandaloneChat) {
+        setActiveStandaloneChat((prev) => {
+          if (!prev) return prev;
+          const next = (prev.attachedAssetIds ?? []).filter((id) => id !== fileId);
+          const { attachedAssetIds: _drop, ...rest } = prev;
+          return next.length > 0 ? { ...rest, attachedAssetIds: next } : rest;
+        });
+      } else {
+        setStandaloneDraftAttach((prev) => ({ ...prev, assetIds: prev.assetIds.filter((id) => id !== fileId) }));
+      }
+    },
+    [activeStandaloneChat],
+  );
+
   // 添付ノートのチップの × — 会話の attachedNoteIds から 1 件外す。まだ未保存の会話でも
   // state だけ更新すれば、次の送信（sendStandaloneChatMessage）にそのまま反映される。
-  const handleRemoveStandaloneChatAttachedNote = useCallback((noteId: string) => {
-    setActiveStandaloneChat((prev) => {
-      if (!prev) return prev;
-      const next = (prev.attachedNoteIds ?? []).filter((id) => id !== noteId);
-      return { ...prev, attachedNoteIds: next.length > 0 ? next : undefined };
-    });
-  }, []);
+  const handleRemoveStandaloneChatAttachedNote = useCallback(
+    (noteId: string) => {
+      if (!activeStandaloneChat) {
+        setStandaloneDraftAttach((prev) => ({ ...prev, noteIds: prev.noteIds.filter((id) => id !== noteId) }));
+        return;
+      }
+      setActiveStandaloneChat((prev) => {
+        if (!prev) return prev;
+        const next = (prev.attachedNoteIds ?? []).filter((id) => id !== noteId);
+        return { ...prev, attachedNoteIds: next.length > 0 ? next : undefined };
+      });
+    },
+    [activeStandaloneChat],
+  );
 
   // 渡す範囲チップ（外部参照 / 内部参照）の切り替え。添付の × と同じく state だけ更新し、
   // 次の送信（sendStandaloneChatMessage）で会話と一緒に保存される。
@@ -11205,7 +11269,13 @@ export function NoteApp() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isDesktop]);
-  const fm = useFileManager(authenticated);
+  // 素材に入った画像の文字読み取りを後追いで直列に回す（取り込み自体は先に終わらせる）。
+  // 取り込み・受信箱・右下の丸の「素材」・MCP からの受け取り・索引の組み直しで見つかった
+  // 素材のどれも、ここに積む（入れ方で「画像の文字で探せるか」が変わらないように）
+  const intakeOcr = useQueuedBulkOcr();
+  const fm = useFileManager(authenticated, {
+    onMediaDiscovered: (entries) => intakeOcr.enqueue(selectDiscoveredOcrTargets(entries)),
+  });
   // 使わない設定の種別を除いたナレッジの一覧。点検・手入れ・関連ページなど「並べて見せる・
   // まとめて処理する」ところで使う。チャットの検索・索引の手入れ・書き出しは fm.wikiFiles の
   // まま（データは残しているため）
@@ -11572,8 +11642,11 @@ export function NoteApp() {
         setItem("saving", tStatic("captureDock.saving"));
         let ok = true;
         try {
-          await fm.handleUploadMedia(file);
+          const { entry, duplicate } = await fm.handleUploadAsset(file);
           setItem("success", tStatic("captureDock.saved"));
+          // 写真は取り込みと同じく裏で文字を読み取る（動画・読み済みの画像は対象外）
+          const ocrTarget = ocrTargetOfUploaded(entry, duplicate);
+          if (ocrTarget) intakeOcr.enqueue([ocrTarget]);
         } catch (e) {
           ok = false;
           console.error("素材に入れられませんでした:", e);
@@ -11584,7 +11657,7 @@ export function NoteApp() {
         }, ok ? 2500 : 5000);
       }
     },
-    [fm.handleUploadMedia, setIngestToast],
+    [fm.handleUploadAsset, setIngestToast, intakeOcr.enqueue],
   );
   const capturePhoto = useCallback(() => {
     void pickPhotosAndVideos().then((files) => {
@@ -11597,14 +11670,54 @@ export function NoteApp() {
 
   // 添付ノートのチップ表示用。永続化される attachedNoteIds は id のみなので、
   // 表示に要るタイトル/isWiki は noteIndex から都度引く（別ファイルに二重管理しない）。
+  // 会話がまだ無いときは、送る前の下書きの添付を見せる
+  const standaloneAttachedNoteIds = activeStandaloneChat ? activeStandaloneChat.attachedNoteIds : standaloneDraftAttach.noteIds;
+  const standaloneAttachedAssetIds = activeStandaloneChat ? activeStandaloneChat.attachedAssetIds : standaloneDraftAttach.assetIds;
   const standaloneChatAttachedNotesView = useMemo(() => {
-    const ids = activeStandaloneChat?.attachedNoteIds ?? [];
+    const ids = standaloneAttachedNoteIds ?? [];
     if (ids.length === 0) return [];
     return ids.map((id) => {
       const entry = fm.noteIndex?.notes.find((n) => n.noteId === id);
       return { id, title: entry?.title ?? id, isWiki: entry?.source === "ai" };
     });
-  }, [activeStandaloneChat?.attachedNoteIds, fm.noteIndex]);
+  }, [standaloneAttachedNoteIds, fm.noteIndex]);
+  // 素材のチップ（題と種類は素材の索引から引く。保存するのは fileId だけ）
+  const standaloneChatAttachedAssetsView = useMemo(() => {
+    const ids = standaloneAttachedAssetIds ?? [];
+    if (ids.length === 0) return [];
+    return ids.map((id) => {
+      const entry = fm.mediaIndex?.media.find((m) => m.fileId === id);
+      return { id, title: entry?.name ?? id, assetType: entry?.type };
+    });
+  }, [standaloneAttachedAssetIds, fm.mediaIndex]);
+  // 入力欄の @・ファイルの受け取り（ノートなしのチャットの入力欄へ渡す）
+  const standaloneChatAttach = useMemo<ChatAttachControl | undefined>(
+    () =>
+      canAttachToStandaloneChat
+        ? {
+            noteIndex: fm.noteIndex,
+            mediaIndex: fm.mediaIndex,
+            attachedNoteIds: standaloneAttachedNoteIds ?? EMPTY_IDS,
+            attachedAssetIds: standaloneAttachedAssetIds ?? EMPTY_IDS,
+            onAttachNote: handleAttachStandaloneChatNote,
+            onAttachAsset: handleAttachStandaloneChatAsset,
+            targetKey: standaloneAttachKey,
+            // 既存の素材の登録（同じ中身が既にあれば登録し直さない）
+            onUploadAsset: fm.handleUploadAsset,
+          }
+        : undefined,
+    [
+      canAttachToStandaloneChat,
+      fm.noteIndex,
+      fm.mediaIndex,
+      standaloneAttachedNoteIds,
+      standaloneAttachedAssetIds,
+      handleAttachStandaloneChatNote,
+      handleAttachStandaloneChatAsset,
+      standaloneAttachKey,
+      fm.handleUploadAsset,
+    ],
+  );
 
   // 新しく渡す処理（トピック・要約・手順など）に効かせるスキル。用途を明示したものだけ
   // （昔のスキルや同梱の文体スキルが、黙って新しい処理に効き始めないため）。題と本文で返す。
@@ -11725,6 +11838,23 @@ export function NoteApp() {
               wrapMaterialFrame("attached-notes", noteContents.join("\n")),
             ].join("\n");
           }
+        }
+        // 添付した素材（@ で選んだ・ファイルを入れた PDF・Word など）の本文も同梱する。
+        // ノートのチャット（handleAiChatSubmit）と同じ組み立て（resolveAttachedAssetContents）。
+        // 探すフォルダの絞り込みには関わらず、明示的に添えたものは渡す
+        const attachedAssetIds = helpMode ? [] : (chat.attachedAssetIds ?? []);
+        if (attachedAssetIds.length > 0) {
+          const assetContents = await resolveAttachedAssetContents(
+            attachedAssetIds.map((id) => ({ id })),
+            {
+              mediaIndex: fm.mediaIndex,
+              captureIndex: capture.captureIndex ?? null,
+              provider,
+              scope: effectiveScope,
+              loadUrlText,
+            },
+          );
+          userMessageForModel = appendAttachedAssetContents(userMessageForModel, assetContents);
         }
         // 横断検索（この機能の核）。失敗しても文脈なしで続行する。
         let wikiContext: string | undefined;
@@ -11946,7 +12076,7 @@ export function NoteApp() {
         }
       }
     },
-    [fm.noteIndex, fm.getKnowledgeSchemaPrompt, capture.captureIndex, getChatSkillPrompts],
+    [fm.noteIndex, fm.mediaIndex, fm.getKnowledgeSchemaPrompt, capture.captureIndex, getChatSkillPrompts],
   );
 
   // 通常の入力欄からの送信: いま開いている会話を対象に送る。
@@ -11994,7 +12124,7 @@ export function NoteApp() {
     async (index: number) => {
       if (!activeStandaloneChat) return;
       const forked: StandaloneChat = {
-        ...createStandaloneChat(activeStandaloneChat.attachedNoteIds),
+        ...createStandaloneChat(activeStandaloneChat.attachedNoteIds, activeStandaloneChat.attachedAssetIds),
         messages: activeStandaloneChat.messages.slice(0, index + 1),
         // 渡す範囲も引き継ぐ（分岐先で外部参照が内部参照に戻ると気づきにくい）
         scope: activeStandaloneChat.scope,
@@ -12304,7 +12434,12 @@ export function NoteApp() {
   const handleStartStandaloneChat = useCallback(
     async (text: string, scope: GroundingScope, folder?: string, images?: ChatImageRef[]) => {
       if (!ensureAgentConfigured()) return;
-      const chat = handleNewStandaloneChat();
+      // 送る前に添えていたノート・素材を、最初の送信で会話に移す（落とさない）
+      const draft = standaloneDraftAttachRef.current;
+      const chat = handleNewStandaloneChat(
+        draft.noteIds.length > 0 ? draft.noteIds : undefined,
+        draft.assetIds.length > 0 ? draft.assetIds : undefined,
+      );
       router.navigate({ view: "chat", chatId: chat.id });
       await sendStandaloneChatMessage(chat, text, undefined, scope, folder, images ? { refs: images } : undefined);
     },
@@ -13260,9 +13395,6 @@ export function NoteApp() {
     },
     [fm],
   );
-
-  // 取り込んだ画像の文字読み取りを後追いで直列に回す（取り込み自体は先に終わらせる）
-  const intakeOcr = useQueuedBulkOcr();
 
   // 派生素材（pptx の画像・xlsx のシート CSV）に、元ファイルのフォルダを継がせる。
   // 元が「実験/2026」にあるなら取り出したものも同じ棚に置く方が探しやすい。
@@ -17529,13 +17661,22 @@ export function NoteApp() {
           if (last && lastIsEmpty && blocks.length > 1) editor.insertBlocks([block], last, "before");
           else if (last) editor.insertBlocks([block], last, "after");
           else editor.insertBlocks([block], editor.document[0], "before");
-          return;
+          // 開いているノートに入った画像は、ノートの自動読み取り（useAutoImageOcr）が拾う
+          return { inEditor: true };
         }
         const doc = await fm.loadDoc(noteId);
         if (!doc) throw new Error(`note not found: ${noteId}`);
         const updated = appendBlockToDoc(doc, block);
         if (!updated) throw new Error(`note has no page: ${noteId}`);
         await fm.handleSaveImportedDoc(noteId, updated);
+        return { inEditor: false };
+      },
+      // 受け取った画像も裏で文字を読み取る。開いているノートに貼ったものは、
+      // ノートの自動読み取りと二重に読まないよう、ここでは積まない
+      afterAccept: ({ entry, duplicate, pastedInEditor }) => {
+        if (pastedInEditor) return;
+        const ocrTarget = ocrTargetOfUploaded(entry, duplicate);
+        if (ocrTarget) intakeOcr.enqueue([ocrTarget]);
       },
     },
   });
@@ -21181,6 +21322,9 @@ export function NoteApp() {
             aiConfigured={agentConfigured}
             attachedNotes={standaloneChatAttachedNotesView}
             onRemoveAttachedNote={handleRemoveStandaloneChatAttachedNote}
+            attachedAssets={standaloneChatAttachedAssetsView}
+            onRemoveAttachedAsset={handleRemoveStandaloneChatAttachedAsset}
+            attach={standaloneChatAttach}
             onSaveAsAnswer={standardUiEnabled ? handleSaveStandaloneChatAsAnswer : undefined}
             onCreatePlanNote={preciseUiEnabled ? handleCreatePlanFromChat : undefined}
             onKeepAppPanel={handleKeepAppPanelAsNote}
@@ -21202,7 +21346,7 @@ export function NoteApp() {
                 scope={ctx.scope}
                 folder={ctx.folder}
                 scopeIdsFor={chatGraphScopeIds}
-                attachedIds={activeStandaloneChat?.attachedNoteIds ?? EMPTY_IDS}
+                attachedIds={standaloneAttachedNoteIds ?? EMPTY_IDS}
                 readingRefs={
                   standaloneChatReading && standaloneChatReading.chatId === activeStandaloneChatId
                     ? standaloneChatReading.refs
@@ -21669,7 +21813,9 @@ export function NoteApp() {
               }
             } : undefined}
             derivingDisabled={fm.deriving}
-            onDeleteNote={fm.activeFileId && fm.activeDoc?.source !== "ai" ? async () => {
+            // スキル（skill: キー）はノートの索引に居ないので、ノートとしての削除・アーカイブは効かない
+            // （以前は出ていて、押すと画面だけ閉じてスキルは残った）。スキルはスキル一覧から消す
+            onDeleteNote={fm.activeFileId && !fm.activeFileId.startsWith("skill:") && fm.activeDoc?.source !== "ai" ? async () => {
               const id = fm.activeFileId!;
               if (fm.rawNoteIndex) {
                 const refs = findIncomingReferences(fm.rawNoteIndex, id);
@@ -21684,7 +21830,7 @@ export function NoteApp() {
               fm.handleDelete(id);
               router.navigate({ view: "home" });
             } : undefined}
-            onArchiveNote={fm.activeFileId && fm.activeDoc?.source !== "ai" ? () => {
+            onArchiveNote={fm.activeFileId && !fm.activeFileId.startsWith("skill:") && fm.activeDoc?.source !== "ai" ? () => {
               // アーカイブは派生リンクを守るのが目的なので、削除と違い参照警告は出さない。
               const id = fm.activeFileId!;
               fm.handleArchiveNote(id);

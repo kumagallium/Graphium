@@ -42,7 +42,9 @@ These are the questions that get sharper as your citation set grows — a single
 
 ## Referencing notes and materials with @
 
-Type `@` in the chat input to search your notes and knowledge pages and attach one as context — the input hints at this with "(@ to reference notes)". Attached items appear as chips above the input and are sent with your next message.
+Type `@` in the chat input to search your notes, knowledge pages and materials and attach one as context — the input hints at this with "(@ to reference notes and materials)". The materials offered are PDFs, Word, Excel and PowerPoint files, tables (CSV and the like) and web pages. This works in a note's chat panel and in [Chat without a note open](#chat-without-a-note-open).
+
+In a note's chat panel, attached items appear as chips above the input and are sent with your next message. In a chat without a note open, they sit under the conversation's title and are sent with every question in that conversation until you click **×** on one. They are still there when you open the conversation again.
 
 If the attached note was created from a PDF, web page, or Word document, Graphium prioritizes what you distilled from it — your memos and derived knowledge — and falls back to the original text, so the AI answers from your reading rather than a cold document.
 
@@ -52,11 +54,27 @@ When a reply takes a while, the elapsed time appears next to **Thinking...**. Yo
 
 ![A PDF open in full view, with a question and its answer in the Ask AI panel on the right](/screenshots/material-ask-ai.png)
 
+### Adding files to a chat {#attaching-files-to-a-chat}
+
+![A chat without a note open. A chip for a Word material sits under the title, and typing @ in the input lists a material](/screenshots/chat-attach-files.png)
+
+A PDF, Word, Excel or PowerPoint file, or a table (CSV and the like), that is not in Graphium yet can be added straight from the chat.
+
+- Click the **Add files** button at the left of the line under the input and choose the file.
+- Drop the file onto the input.
+
+The file first goes into your [materials](/materials-and-citations). While that happens, **Adding** shows above the input. When it is done, the file becomes the same chip you get from `@`. If a file with the same content is already in your materials, it is not added twice.
+
+- Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters.
+- If the text cannot be read, for example because the file has a password, the AI is told so and can say why.
+- Video, audio and folders dropped onto the input are not added to the chat. The [intake](/materials-and-citations) screen opens for them, as before.
+- While you are [asking how to use Graphium](#asking-how-to-use-graphium), files and `@` are off, so that your own records are not mixed into a question about the app.
+
 ## Adding images to a message <Badge type="tip" text="Added in v0.111.0 (2026-11-03)" /> {#adding-images-to-a-message}
 
 ![A conversation in which the user sent a photo of a loaf's crumb and a recipe card, with the AI's answer below it, and one more photo waiting in the input](/screenshots/chat-images.png)
 
-To ask about a photo, a screenshot or a page you took a picture of, add the image to your message. Use the **Add images** button at the left of the line under the input, paste an image with `⌘V` (`Ctrl+V`), or drop image files onto the input. This works in a note's chat panel and in [Chat without a note open](#chat-without-a-note-open). One message can carry up to 4 images; click **×** on a thumbnail to take one off before you send.
+To ask about a photo, a screenshot or a page you took a picture of, add the image to your message. Use the **Add files** button at the left of the line under the input, paste an image with `⌘V` (`Ctrl+V`), or drop image files onto the input. This works in a note's chat panel and in [Chat without a note open](#chat-without-a-note-open). One message can carry up to 4 images; click **×** on a thumbnail to take one off before you send.
 
 - Each image is shrunk on your device before it is sent (the long edge to 1568 px, as a JPEG). Location and other details a camera stores in a photo are dropped.
 - The image is saved with the conversation, not as a material, so it does not appear in the materials gallery. Click a picture in a sent message to see it larger. If the image is not stored on the device you are using, a placeholder is shown in its place.
@@ -218,9 +236,9 @@ With nothing selected the right side is a **new chat**: a prompt reading "Ask so
 
 It always cross-searches your notes and Knowledge, so the **Grounding** chip next to the input offers different settings from the note chat: **Internal** (the default — your notes and Knowledge), **External** (the same, plus a forced web search; see [Web search in chat](#web-search-in-chat) for what External needs and the banner you see without it), and **How to** (answers from Graphium's manual instead of your records; see [Asking how to use Graphium](#asking-how-to-use-graphium)). There is no **This note** here, since no note is attached. The scope you pick stays with that conversation — later messages use it, it is selected again when you reopen the chat, and a fork inherits it. A question sent from `⌘K` keeps the scope chosen on the Composer; **This note** chosen there behaves as **Internal**.
 
-<Badge type="tip" text="Added in v0.110.0 (2026-11-02)" /> To the left of it, the **Folder to search** chip narrows *where* the search looks. It starts at **All folders**. Click it and pick one of your [folders](/notes-and-editor#folders); the AI then sees only the notes in that folder (and its child folders) and the claims, topics and insights that [Knowledge](/knowledge-layer) made from them — nothing outside the folder, not even its titles. A topic that also draws on a note outside the folder still counts. Materials (web pages, PDFs, Word files) have no folder, so they are left out while a folder is chosen, and so is the [shared folder](/storage-and-sync). Click **×** on the chip to go back to **All folders**. Like the scope, the folder stays with the conversation. This is handy when you keep the records of your AI conversations in one folder — saved there by an assistant through [MCP](/mcp-server#create-note-folder) — and want to talk only about those.
+<Badge type="tip" text="Added in v0.110.0 (2026-11-02)" /> To the left of it, the **Folder to search** chip narrows *where* the search looks. It starts at **All folders**. Click it and pick one of your [folders](/notes-and-editor#folders); the AI then sees only the notes in that folder (and its child folders) and the claims, topics and insights that [Knowledge](/knowledge-layer) made from them — nothing outside the folder, not even its titles. A topic that also draws on a note outside the folder still counts. Materials (web pages, PDFs, Word files) have no folder, so they are left out while a folder is chosen, and so is the [shared folder](/storage-and-sync). A material you [added yourself](#attaching-files-to-a-chat) is still passed. Click **×** on the chip to go back to **All folders**. Like the scope, the folder stays with the conversation. This is handy when you keep the records of your AI conversations in one folder — saved there by an assistant through [MCP](/mcp-server#create-note-folder) — and want to talk only about those.
 
-Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: `@` attachments, **Make Knowledge** (the claims/insights picker), and inserting or replacing into a note — there is nothing to insert into, since it is not attached to a document, but **Keep as knowledge** is available to save the answer as its own page.
+Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: **Make Knowledge** (the claims/insights picker), and inserting or replacing into a note — there is nothing to insert into, since it is not attached to a document, but **Keep as knowledge** is available to save the answer as its own page.
 
 A conversation is saved the moment you send a message, not when the answer comes back — so if the AI request fails, the question stays in the list and you can reopen it later. While waiting for a reply the panel shows "Thinking..." with a **Stop** button that only cancels the conversation you are looking at; other conversations keep running if you switch away. Deleting the conversation you have open returns you to a new chat.
 
@@ -249,7 +267,7 @@ The graph also shows the scope you set. The header names it (for example *Intern
 |---|---|---|
 | What it is about | The note (or block) you have open | Nothing in particular — its own topic |
 | Insert / replace into a note | Yes | No |
-| `@` attachments | Yes | No |
+| `@` attachments and added files | Yes (sent with the next message) | Yes (kept with the conversation, sent every time) |
 | **Grounding** chip | External / Internal / This note | External / Internal (always cross-searches, so no This note) |
 | **Folder to search** chip | No | Yes |
 | Edit / regenerate / fork | Yes | Yes (forking adds a new conversation to the list) |

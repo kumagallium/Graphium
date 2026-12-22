@@ -2023,6 +2023,12 @@ export const en: Record<string, string> = {
   "chatImages.dropHere": "Drop images here",
   "chatImages.unavailable": "Image not available on this device",
   "chatImages.editNote": "The images stay attached when you resend.",
+  "chatFiles.attach": "Add files",
+  "chatFiles.attachHint": "Add files (images, PDFs, Word and more. You can also drop them)",
+  "chatFiles.dropHere": "Drop files here",
+  "chatFiles.putting": "Adding",
+  "chatFiles.unsupported": "This file can't be added (images, PDF, Word, Excel, PowerPoint, CSV and the like).",
+  "chatFiles.putFailed": "Couldn't add {name} to materials.",
   "standaloneChat.hideNav": "Hide chat list",
   "standaloneChat.showNav": "Show chat list",
   "standaloneChat.showGraph": "Show the graph alongside",
@@ -3117,6 +3123,9 @@ export const en: Record<string, string> = {
   "asset.deleteConfirmTitle": "Delete media",
   "asset.deleteConfirmMessage": "Delete \"{name}\"? This moves it to trash and removes it from all notes.",
   "asset.deleting": "Deleting...",
+  "asset.deleteFailed": "Couldn't delete “{name}”",
+  "asset.bulkDeleteFailed": "Couldn't delete {count} item(s) (still selected)",
+  "trash.deleteFailed": "Couldn't delete. Please try again",
   "asset.archiveRecommendTitle": "This media is in use",
   "asset.archiveRecommendMessage": "\"{name}\" is referenced by {noteCount} notes and {snapshotCount} saved versions. Deleting it will break those references. Archiving hides it from the library while keeping existing references working.",
   "asset.archiveRecommendMessageWithTemplates": "\"{name}\" is referenced by {noteCount} notes, {snapshotCount} saved versions and {templateCount} of your templates. Deleting it will break those references. Archiving hides it from the library while keeping existing references working.",
@@ -4214,6 +4223,7 @@ export const en: Record<string, string> = {
 
   // Skill 一覧・ダイアログ
   "skill.resetConfirm": "Reset this skill to its default content. Continue?",
+  "skill.deleteConfirm": "Delete “{name}”? It won't go to Trash and can't be undone.",
   "skill.systemBadgeTooltip": "Built-in system skill (cannot be deleted)",
   "skill.languageTooltip": "Applies to: {language}",
   "skill.langAll": "All languages",
@@ -5045,6 +5055,7 @@ export const en: Record<string, string> = {
 
   // AI チャット・派生ノート
   "aiChat.mentionHint": "(@ to reference notes)",
+  "aiChat.mentionHintAssets": "(@ to reference notes and materials)",
   "aiDerived.quoteHeading": "Quote",
   "aiDerived.questionHeading": "Question",
   "aiDerived.answerHeading": "Answer",

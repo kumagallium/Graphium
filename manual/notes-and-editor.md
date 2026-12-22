@@ -915,7 +915,9 @@ A PDF and a Word export print the name shown above a table right above it <Badge
 
 In Word, a table that runs onto the next page repeats its heading row at the top of that page <Badge type="tip" text="Added in v0.224.4 (2026-12-21)" />.
 
-### Expanding a table
+A table wider than the note scrolls sideways. The leftmost column stays in place while you scroll, so you can still tell which row is which, as with frozen panes in a spreadsheet. To see more columns at once, make the note [full width](#readable-line-width) or [expand the table](#expanding-a-table).
+
+### Expanding a table {#expanding-a-table}
 
 A table with more rows than fit comfortably in the note has an **Expand** button above it. It opens the table on its own over the page, with the header row pinned while you scroll, and the row and column count in the corner ("12 rows × 5 columns"). Close it with the ✕, the background, or `Esc`.
 

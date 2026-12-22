@@ -1796,9 +1796,15 @@ type StandaloneChat = {
   // the AI — is never overwritten by a later AI title.
   title?: string;
   messages: ChatMessage[];
-  // Notes/Knowledge pages attached as context when the chat was started
-  // (e.g. arriving from Composer with an existing @-mention).
+  // Notes/Knowledge pages attached as context: when the chat was started
+  // (e.g. arriving from Composer with an existing @-mention), or picked
+  // with `@` in the chat input. Sent with every question until removed.
   attachedNoteIds?: string[];
+  // Materials attached as context, by media `fileId`: picked with `@`, or
+  // a file added in the chat input (it is put into materials first).
+  // Their text is sent with every question until removed. Optional;
+  // chats saved before this field have none.
+  attachedAssetIds?: string[];
   // Grounding scope used by the most recent send: "external",
   // "internal" (this chat always cross-searches, so "notes" is folded
   // into "internal"), or "help" (answer how to use Graphium from the

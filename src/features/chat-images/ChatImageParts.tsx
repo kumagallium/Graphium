@@ -2,22 +2,28 @@
 // ノートのチャットとノートなしのチャットで同じ見た目にする。
 
 import { useEffect, useRef, useState } from "react";
-import { ImageOff, ImagePlus, Info, X } from "lucide-react";
+import { ImageOff, ImagePlus, Info, Loader2, Paperclip, X } from "lucide-react";
 import { IconButton } from "@ui/icon-button";
 import { Modal } from "@ui/modal";
 import { useT } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { ChatImageRef } from "../../lib/document-types";
 import { loadChatImage } from "./storage";
-import type { PendingChatImage } from "./use-chat-image-input";
+import type { PendingChatImage, UploadingChatFile } from "./use-chat-image-input";
+import { CHAT_FILE_ACCEPT, CHAT_IMAGE_ACCEPT } from "./attach-kind";
 
-/** 入力欄の下に置く「画像を添える」ボタン（ファイル選択を開く） */
+/**
+ * 入力欄の下に置く「画像を添える」ボタン（ファイル選択を開く）。
+ * withFiles を立てると「ファイルを添える」になり、PDF・Word・Excel・PowerPoint・区切りテキストも選べる
+ */
 export function ChatImageAttachButton({
   onFiles,
   disabled,
+  withFiles = false,
 }: {
   onFiles: (files: File[]) => void;
   disabled?: boolean;
+  withFiles?: boolean;
 }) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -25,18 +31,18 @@ export function ChatImageAttachButton({
     <>
       <IconButton
         size="sm"
-        aria-label={t("chatImages.attach")}
-        tooltip={t("chatImages.attachHint")}
+        aria-label={t(withFiles ? "chatFiles.attach" : "chatImages.attach")}
+        tooltip={t(withFiles ? "chatFiles.attachHint" : "chatImages.attachHint")}
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
         className="-ml-1.5"
       >
-        <ImagePlus />
+        {withFiles ? <Paperclip /> : <ImagePlus />}
       </IconButton>
       <input
         ref={inputRef}
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif"
+        accept={withFiles ? CHAT_FILE_ACCEPT : CHAT_IMAGE_ACCEPT}
         multiple
         hidden
         onChange={(e) => {
@@ -111,13 +117,33 @@ export function ChatImageNotices({
   );
 }
 
-/** ファイルを入力欄の上へ持ってきている間だけ重ねる受け皿 */
-export function ChatImageDropOverlay({ visible }: { visible: boolean }) {
+/** 素材に入れている途中のファイル（入力欄の直上）。入れ終えると会話のチップに変わる */
+export function UploadingChatFileChips({ files }: { files: readonly UploadingChatFile[] }) {
+  const t = useT();
+  if (files.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 mb-2" data-testid="uploading-chat-files" role="status">
+      {files.map((f) => (
+        <span
+          key={f.id}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs max-w-[220px] bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300"
+        >
+          <Loader2 size={9} className="shrink-0 animate-spin" />
+          <span className="truncate">{f.name}</span>
+          <span className="shrink-0 opacity-70">{t("chatFiles.putting")}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** ファイルを入力欄の上へ持ってきている間だけ重ねる受け皿（withFiles で文書も受けるときの文言） */
+export function ChatImageDropOverlay({ visible, withFiles = false }: { visible: boolean; withFiles?: boolean }) {
   const t = useT();
   if (!visible) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/85 text-xs font-medium text-primary">
-      {t("chatImages.dropHere")}
+      {t(withFiles ? "chatFiles.dropHere" : "chatImages.dropHere")}
     </div>
   );
 }
