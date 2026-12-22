@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.225.4](https://github.com/kumagallium/Graphium/compare/v0.225.3...v0.225.4) - 2026-12-22
+
+- [feat] Intake: show the amount before a large intake, choose what to bring in, and show time left by @kumagallium in https://github.com/kumagallium/Graphium/pull/2489
+- [fix] Text fields: do not act on the Enter that confirms Japanese input by @kumagallium in https://github.com/kumagallium/Graphium/pull/2484
+
 ## [v0.225.3](https://github.com/kumagallium/Graphium/compare/v0.225.2...v0.225.3) - 2026-12-21
 
 - [fix] Rewrite memos in the side panels; connect related memos with a clearer label by @kumagallium in https://github.com/kumagallium/Graphium/pull/2465
