@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_OCR_PAGES, planPdfOcrPages } from "./pdf-ocr-plan";
+import { MAX_OCR_PAGES, PDF_OCR_DEFAULT_LANGS, pickPdfOcrLangs, planPdfOcrPages } from "./pdf-ocr-plan";
 
 const body = "本文の文字がたくさんあるページ。".repeat(5);
 
@@ -29,5 +29,18 @@ describe("planPdfOcrPages", () => {
 
   it("ページが無ければ読まない", () => {
     expect(planPdfOcrPages([])).toEqual([]);
+  });
+});
+
+describe("pickPdfOcrLangs", () => {
+  const english = "The present work describes the resolution of the complexes through chromatography. ".repeat(5);
+  it("英字が大半なら英語だけで読む（日本語の字が少し混ざっていても）", () => {
+    expect(pickPdfOcrLangs(`${english} ( 丸 , 丸 ) み`)).toBe("eng");
+  });
+  it("日本語の論文は日本語＋英語のまま", () => {
+    expect(pickPdfOcrLangs("熱電変換材料の性能指数を測定した。".repeat(20) + english)).toBe(PDF_OCR_DEFAULT_LANGS);
+  });
+  it("文字が少ないページでは決めない（既定のまま）", () => {
+    expect(pickPdfOcrLangs("Page 1")).toBe(PDF_OCR_DEFAULT_LANGS);
   });
 });

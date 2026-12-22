@@ -3,7 +3,8 @@
 
 import { pdfjs } from "react-pdf";
 import { PDFJS_DOC_OPTIONS } from "../../lib/pdfjs-config";
-import { planPdfOcrPages } from "./pdf-ocr-plan";
+import { PDF_OCR_DEFAULT_LANGS, pickPdfOcrLangs, planPdfOcrPages } from "./pdf-ocr-plan";
+import { planPageRegions } from "./pdf-ocr-layout";
 import { pdfOpenErrorMessage } from "./pdf-open-error";
 
 // 1 回の呼び出しで全文を渡す経路の上限と打ち切り注記は、Node（MCP）からも使えるよう
@@ -134,6 +135,50 @@ const OCR_RENDER_SCALE = 2;
 /** 描画する画像の長辺の上限（大判のスキャンで巨大なキャンバスを作らない） */
 const OCR_MAX_RENDER_EDGE = 2400;
 
+/** 画素を墨とみなす明るさの上限（0〜255）。スキャンは白黒のことが多いので中間で切る */
+const INK_LUMINANCE = 128;
+
+/** 描いたページを、読む順の領域ごとの PNG にする（2 段組みでなければページ全体の 1 枚） */
+async function cropReadingRegions(canvas: HTMLCanvasElement): Promise<Blob[]> {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const toBlob = (c: HTMLCanvasElement) => new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/png"));
+  if (!ctx) {
+    const whole = await toBlob(canvas);
+    return whole ? [whole] : [];
+  }
+  const { width, height } = canvas;
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  const ink = new Uint8Array(width * height);
+  for (let i = 0; i < ink.length; i++) {
+    const o = i * 4;
+    // 透明の画素（描かれていない所）は白とみなす
+    const lum = pixels[o + 3] === 0 ? 255 : (pixels[o] * 299 + pixels[o + 1] * 587 + pixels[o + 2] * 114) / 1000;
+    ink[i] = lum < INK_LUMINANCE ? 1 : 0;
+  }
+  const regions = planPageRegions(ink, width, height);
+  if (regions.length === 1 && regions[0].width === width && regions[0].height === height) {
+    const whole = await toBlob(canvas);
+    return whole ? [whole] : [];
+  }
+  const blobs: Blob[] = [];
+  for (const r of regions) {
+    const part = document.createElement("canvas");
+    part.width = r.width;
+    part.height = r.height;
+    const pctx = part.getContext("2d");
+    if (!pctx) continue;
+    // 透明の背景は白で塗っておく（OCR が黒い背景と取り違えないように）
+    pctx.fillStyle = "#fff";
+    pctx.fillRect(0, 0, r.width, r.height);
+    pctx.drawImage(canvas, r.x, r.y, r.width, r.height, 0, 0, r.width, r.height);
+    const blob = await toBlob(part);
+    part.width = 0;
+    part.height = 0;
+    if (blob) blobs.push(blob);
+  }
+  return blobs;
+}
+
 /**
  * 指定ページを画像に描いて端末内 OCR で読み、parts の該当ページを読んだ文字に差し替える。
  * 1 ページ読めなくても（OCR の失敗・時間切れ）、ほかのページは続ける。読めたページ数を返す。
@@ -147,6 +192,8 @@ async function ocrPdfPages(
 ): Promise<number> {
   const { recognizeImage } = await import("../../lib/ocr");
   let read = 0;
+  // 読む言語。最初に文字が読めたページで決める（pickPdfOcrLangs）
+  let langs: string | undefined;
   onProgress?.(0, targets.length);
   for (let k = 0; k < targets.length; k++) {
     throwIfAborted(signal);
@@ -160,19 +207,35 @@ async function ocrPdfPages(
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
       await page.render({ canvas, viewport }).promise;
-      const image = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      page.cleanup();
+      // 2 段組みは段ごとに切り分けて読む（エンジンはページ全体を上から 1 行ずつ並べるので、
+      // そのままだと左右の段の行がつながる。pdf-ocr-layout.ts）
+      const images = await cropReadingRegions(canvas);
       // キャンバスの画素を早めに手放す（数十ページ続けて読むので）
       canvas.width = 0;
       canvas.height = 0;
-      page.cleanup();
-      throwIfAborted(signal);
-      if (image) {
-        const { text } = await recognizeImage(image);
-        const trimmed = text.trim();
-        if (trimmed) {
-          parts[index] = trimmed;
-          read++;
+      let usedTesseract = false;
+      const readImages = async (pageLangs: string) => {
+        const texts: string[] = [];
+        for (const image of images) {
+          throwIfAborted(signal);
+          const { text, engine } = await recognizeImage(image, { langs: pageLangs });
+          if (engine === "tesseract") usedTesseract = true;
+          if (text.trim()) texts.push(text.trim());
         }
+        return texts;
+      };
+      let texts = await readImages(langs ?? PDF_OCR_DEFAULT_LANGS);
+      if (langs === undefined && texts.length > 0) {
+        // 最初に文字が読めたページで言語を決める。英語の論文なら英語だけで読み直す
+        // （日本語＋英語では、斜体や式の所に日本語の字が混ざる）。言語の指定が効くのは
+        // Tesseract だけなので、端末内 OCR（PP-OCR）で読んだときは読み直さない
+        langs = pickPdfOcrLangs(texts.join("\n"));
+        if (langs !== PDF_OCR_DEFAULT_LANGS && usedTesseract) texts = await readImages(langs);
+      }
+      if (texts.length > 0) {
+        parts[index] = texts.join("\n");
+        read++;
       }
     } catch (err) {
       if (signal?.aborted) throw err;

@@ -2953,6 +2953,18 @@ Notes:
   30 pages. Each picked page is rendered to a canvas (2×, long edge ≤ 2,400
   px) and read by the same `recognizeImage` as image OCR (PP-OCR on
   desktop, Tesseract otherwise); a page that fails is skipped, not fatal.
+  Both engines order a whole page top to bottom, which interleaves the
+  lines of a two-column paper, so `planPageRegions`
+  (`src/features/wiki/pdf-ocr-layout.ts`) first looks at the pixels for a
+  vertical white gutter (at least 2% of the page width, searched in the
+  middle 35–65%, avoided by at least 40% of the inked rows) and cuts the
+  page into full-width bands and left/right column bands, read in that
+  order. The first page that yields text also picks the Tesseract language
+  (`pickPdfOcrLangs`): when it has at least 200 Latin letters and fewer
+  than 5% of its letters are Japanese, the
+  rest is read with `eng` only (and that page is re-read), because
+  `jpn+eng` turns italics and formulas in English papers into stray kana and
+  kanji. PP-OCR takes no language, so it is not re-read.
   Add to Knowledge then stores the recognized text on the material
   (`MediaIndexEntry.ocrText`, `persistOcrTextPatch`), and the readers that
   re-extract a PDF later without OCR fall back to it when the text layer

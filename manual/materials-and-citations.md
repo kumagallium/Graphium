@@ -464,6 +464,9 @@ A PDF made by scanning paper has images for pages and no text layer. **Add to Kn
 
 - Only a PDF where at least half of the pages have almost no text is recognized. A paper with a few figure-only pages is read as usual.
 - Up to 30 pages are recognized. Recognition runs on this computer; the page images are not sent anywhere.
+- A two-column paper is read column by column: the white band between the columns is found, and the page is read as full-width parts (title and the like), then the left column, then the right.
+- When the first page is almost all English, the rest is read as English only (reading it together with Japanese turns italics and formulas into stray Japanese characters).
+- How accurately it reads is in [the measurement](/evaluations/scanned-paper-ocr).
 - Text recognized by **Add to Knowledge** is kept with the material. Source check, topics and search use it.
 - Handwriting or faded print may not be readable. Then the row says **Could not read any text from the PDF (text recognition on the page images was tried too)**.
 

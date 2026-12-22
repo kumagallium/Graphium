@@ -138,6 +138,7 @@ const enSidebar = [
         text: 'Importing images and data',
         collapsed: true,
         items: [
+          { text: 'Text recognition of scanned older papers', link: '/evaluations/scanned-paper-ocr' },
           { text: 'Labels inside figures', link: '/evaluations/ocr-figure-labels' },
           { text: 'Finding a transcribed line on the photo', link: '/evaluations/handwriting-line-position' },
           { text: 'Notes on the printed Operations graph', link: '/evaluations/paper-plan-graph-notes' },
@@ -292,6 +293,7 @@ const jaSidebar = [
         text: '画像とデータの取り込み',
         collapsed: true,
         items: [
+          { text: 'スキャンした古い論文の文字認識', link: '/ja/evaluations/scanned-paper-ocr' },
           { text: '図の中のラベル', link: '/ja/evaluations/ocr-figure-labels' },
           { text: '書き起こした行を写真の中で示す', link: '/ja/evaluations/handwriting-line-position' },
           { text: '印刷した工程グラフへの書き込み', link: '/ja/evaluations/paper-plan-graph-notes' },
