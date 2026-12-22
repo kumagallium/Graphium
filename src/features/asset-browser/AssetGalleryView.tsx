@@ -1,6 +1,7 @@
 // アセットギャラリービュー（メインエリアに表示）
 // メディアタイプ別にサムネイル一覧を表示、ノート紐付き・削除に対応
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { safeExternalHref } from "../../lib/safe-href";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
@@ -49,6 +50,7 @@ import { MaterialSidePeek } from "./MaterialSidePeek";
 import { MaterialFullView } from "./MaterialFullView";
 import { MemoChip, canHoverDevice } from "./MemoChip";
 import { AssetMemoPopover } from "./AssetMemoPopover";
+import type { EditMemoHandler } from "./MemoEditor";
 import { filterMemosByAsset } from "./AssetMemosSection";
 import { countMemosByAsset } from "./asset-memo-counts";
 import { AiAssistantProvider } from "../ai-assistant/store";
@@ -791,11 +793,13 @@ export type AssetGalleryViewProps = {
   captureIndex?: import("../mobile-capture").CaptureIndex | null;
   /** Memos タブからメモを削除 */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /**
    * Memos タブの入力欄から、対象素材に紐づくメモを直接追加する。
    * 親側で sourceAsset の付与・トースト等を行う。
    */
-  onCreateMemoForAsset?: (entry: MediaIndexEntry, text: string) => void | Promise<void>;
+  onCreateMemoForAsset?: (entry: MediaIndexEntry, text: string) => MemoCreateResult;
   /** 一覧のメモの小窓・サイドピークのメモの小窓で、メモの項目を押したとき（メモのピークを開く） */
   onOpenMemo?: (memoId: string) => void;
   /**
@@ -906,6 +910,7 @@ export function AssetGalleryView({
   onSaveImageAsAsset,
   captureIndex,
   onDeleteMemo,
+  onEditMemo,
   onCreateMemoForAsset,
   onOpenMemo,
   onViewingEntryChange,
@@ -1760,6 +1765,7 @@ export function AssetGalleryView({
         onSaveImageAsAsset={onSaveImageAsAsset}
         captureIndex={captureIndex}
         onDeleteMemo={onDeleteMemo}
+        onEditMemo={onEditMemo}
         onCreateMemo={
           onCreateMemoForAsset
             ? (text) => onCreateMemoForAsset(detailEntry, text)

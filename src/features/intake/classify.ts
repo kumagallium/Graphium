@@ -82,34 +82,42 @@ export function guessMimeType(fileName: string): string {
   return EXTENSION_TO_MIME[ext] ?? "";
 }
 
+/** 取り込みの種類。確認の画面で「種類ごとに外す」単位になる（document は PDF と Office） */
+export type IntakeKind = "note" | "document" | "image" | "video" | "audio" | "data";
+
+/**
+ * 1 ファイルの種類。対象外（隠しファイル・未対応形式）は null。
+ * classifyIntakeFiles と確認の画面（preflight.ts）が同じ規則を使うよう、判定はここ 1 か所に置く
+ */
+export function intakeKindOf(f: Pick<IntakeFile, "path" | "name" | "type">): IntakeKind | null {
+  if (isHiddenPath(f.path)) return null;
+  if (isMarkdownFile(f)) return "note";
+  const mime = f.type || guessMimeType(f.name);
+  const mediaType = mimeToMediaType(mime, f.name);
+  switch (mediaType) {
+    case "pdf":
+    case "document":
+      return "document";
+    case "image":
+    case "video":
+    case "audio":
+    case "data":
+      return mediaType;
+    default:
+      return null;
+  }
+}
+
 export function classifyIntakeFiles(files: IntakeFile[]): ClassifiedIntakeFiles {
   const notes: IntakeFile[] = [];
   const materials: IntakeFile[] = [];
   const skipped: IntakeFile[] = [];
 
   for (const f of files) {
-    if (isHiddenPath(f.path)) {
-      skipped.push(f);
-      continue;
-    }
-    if (isMarkdownFile(f)) {
-      notes.push(f);
-      continue;
-    }
-    const mime = f.type || guessMimeType(f.name);
-    const mediaType = mimeToMediaType(mime, f.name);
-    if (
-      mediaType === "pdf" ||
-      mediaType === "image" ||
-      mediaType === "audio" ||
-      mediaType === "video" ||
-      mediaType === "data" ||
-      mediaType === "document"
-    ) {
-      materials.push(f);
-      continue;
-    }
-    skipped.push(f);
+    const kind = intakeKindOf(f);
+    if (kind === null) skipped.push(f);
+    else if (kind === "note") notes.push(f);
+    else materials.push(f);
   }
 
   return { notes, materials, skipped };

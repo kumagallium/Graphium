@@ -1,13 +1,14 @@
 // アプリ更新通知バナー
 // updater.ts が CustomEvent で通知 → このコンポーネントがバナーを表示
 //
-// 通知は 2 種類ある:
+// 通知は 3 種類ある（graphium-update-discarded は、取得済みを捨てた合図）:
 //   graphium-update-available … 自動更新できる（インストールボタンを出す）
+//   graphium-update-ready     … 取得済み。次の起動で入れ替わる（いま再起動もできる）
 //   graphium-update-manual    … 新版はあるが自動更新のチェックが通らなかった
 //                               （企業プロキシ等。手動ダウンロードに案内する）
 
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { useLocale } from "../i18n";
 import { openExternalUrl } from "../lib/external-link";
 import { securityUpdatesManualUrl } from "../lib/update-security";
@@ -18,12 +19,15 @@ import {
   type ManualUpdateDetail,
   type UpdateAvailableDetail,
   type UpdateProgress,
+  type UpdateReadyDetail,
   type UpdaterErrorInfo,
 } from "../lib/updater";
 
 export function UpdateBanner() {
   const { t, locale } = useLocale();
   const [update, setUpdate] = useState<UpdateAvailableDetail | null>(null);
+  const [ready, setReady] = useState<UpdateReadyDetail | null>(null);
+  const [restarting, setRestarting] = useState(false);
   const [manual, setManual] = useState<ManualUpdateDetail | null>(null);
   const [installing, setInstalling] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -35,17 +39,28 @@ export function UpdateBanner() {
     const onAvailable = (e: Event) => {
       const detail = (e as CustomEvent<UpdateAvailableDetail>).detail;
       setUpdate(detail);
+      setReady(null);
       // 自動更新が使えるようになったら手動案内は引っ込める
       setManual(null);
     };
+    const onReady = (e: Event) => {
+      setReady((e as CustomEvent<UpdateReadyDetail>).detail);
+      setUpdate(null);
+      setManual(null);
+    };
+    const onDiscarded = () => setReady(null);
     const onManual = (e: Event) => {
       const detail = (e as CustomEvent<ManualUpdateDetail>).detail;
       setManual(detail);
     };
     window.addEventListener("graphium-update-available", onAvailable);
+    window.addEventListener("graphium-update-ready", onReady);
+    window.addEventListener("graphium-update-discarded", onDiscarded);
     window.addEventListener("graphium-update-manual", onManual);
     return () => {
       window.removeEventListener("graphium-update-available", onAvailable);
+      window.removeEventListener("graphium-update-ready", onReady);
+      window.removeEventListener("graphium-update-discarded", onDiscarded);
       window.removeEventListener("graphium-update-manual", onManual);
     };
   }, []);
@@ -65,6 +80,17 @@ export function UpdateBanner() {
     }
   }, [update]);
 
+  const handleRestart = useCallback(async () => {
+    if (!ready) return;
+    setRestarting(true);
+    try {
+      await ready.restart();
+    } catch (e) {
+      console.error("[updater] Restart failed:", e);
+      setRestarting(false);
+    }
+  }, [ready]);
+
   // バナーはチェック時点の結果を保持し続けるため、表示中に新しいリリースが
   // 出ると古いバージョンを案内し続ける。ここから再チェックして取り直せるようにする。
   // 更新が見つかれば updater.ts が同じ CustomEvent を再発火し、上の handler が
@@ -83,7 +109,6 @@ export function UpdateBanner() {
     }
   }, []);
 
-  if (!update && !manual) return null;
 
   // インストール中に出た失敗を優先し、無ければ手動案内に付いてきた理由を出す
   const shownError = error ?? manual?.error ?? null;
@@ -129,6 +154,74 @@ export function UpdateBanner() {
     textDecoration: "underline",
     cursor: "pointer",
   } as const;
+
+  // 取得済み。何もしなくても次の起動で入れ替わるので、閉じられるようにする
+  if (ready) {
+    return (
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 12,
+          padding: "6px 16px",
+          background: "#edf5ee",
+          borderBottom: "1px solid #c5ddc8",
+          fontSize: 13,
+          color: "#2d5a32",
+        }}
+      >
+        <span>
+          {t(ready.security ? "updater.readySecurity" : "updater.ready", {
+            version: ready.version,
+          })}
+        </span>
+        {ready.security && (
+          <button
+            onClick={() => void openExternalUrl(securityUpdatesManualUrl(locale))}
+            style={securityLinkStyle}
+          >
+            {t("updater.securityLearnMore")}
+            <ExternalLink size={11} aria-hidden="true" />
+          </button>
+        )}
+        <button
+          onClick={handleRestart}
+          disabled={restarting}
+          style={{
+            padding: "3px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+            borderRadius: 4,
+            border: "1px solid #4B7A52",
+            background: "transparent",
+            color: "#2d5a32",
+            cursor: restarting ? "default" : "pointer",
+            opacity: restarting ? 0.6 : 1,
+          }}
+        >
+          {t("updater.restartNow")}
+        </button>
+        <button
+          onClick={() => setReady(null)}
+          aria-label={t("common.close")}
+          title={t("common.close")}
+          style={{
+            display: "inline-flex",
+            padding: 2,
+            border: "none",
+            background: "transparent",
+            color: "#2d5a32",
+            cursor: "pointer",
+          }}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  if (!update && !manual) return null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>

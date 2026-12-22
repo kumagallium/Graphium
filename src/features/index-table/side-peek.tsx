@@ -225,6 +225,7 @@ import {
 } from "./context";
 import { IndexTableIconLayer } from "./icon-layer";
 import { PeekNoteMenu, peekNoteLink } from "./peek-note-menu";
+import { CopyLinkButton } from "../note-header/CopyLinkButton";
 import { exportNoteToMarkdown } from "../markdown-export";
 import { isExternalSourceId } from "@features/network-graph/external-source";
 import { rememberBlobUrl } from "@features/inline-image/spec";
@@ -261,10 +262,10 @@ type SidePeekProps = {
   onOpenMemoSource?: (captureId: string) => void;
   /**
    * このノートを派生元とする wiki エントリ。Knowledge 化状態チップ表示用。
-   * 渡されないか空配列 + onAddToKnowledge 未指定の場合はチップは描画されない。
+   * 1 件以上あれば「ナレッジ化済み」のチップをヘッダーに出す（空ならチップは描画されない）。
    */
   wikiEntries?: NoteIndexEntry[];
-  /** 未化のときに「Add to Knowledge」を押すと呼ばれる */
+  /** 未化のノートで ⋯ の「ナレッジに追加」を押すと呼ばれる（追加済み・ナレッジのピークでは項目を出さない） */
   onAddToKnowledge?: () => void;
   /** アーカイブ済みドキュメントの場合 true。エディタを read-only にする */
   archived?: boolean;
@@ -2416,6 +2417,7 @@ function SidePeekInner({
     });
   }, [leavePeek, noteId, onClose]);
 
+  const peekLink = peekNoteLink(noteId, effectiveDoc?.wikiMeta?.kind);
   const statusText = saveStatus === "saving" ? t("common.saving")
     : saveStatus === "dirty" ? t("common.unsaved")
     : t("common.saved");
@@ -2622,7 +2624,6 @@ function SidePeekInner({
         {!noteId.startsWith("wiki:") && (
           <KnowledgeStatusChip
             wikiEntries={wikiEntries ?? []}
-            onAdd={onAddToKnowledge}
             onOpen={(wikiNoteId) => onNavigate(wikiNoteId)}
           />
         )}
@@ -2647,9 +2648,18 @@ function SidePeekInner({
               {statusText}
             </span>
 
+            {/* ⋯ のすぐ左のリンクのアイコン（全画面と同じ。リンクで開けない行き先では出さない） */}
+            {peekLink && (
+              <CopyLinkButton onCopy={() => void navigator.clipboard?.writeText(peekLink)} t={t} />
+            )}
+
             {/* 右端の ⋯（素材のピークと同じ位置。項目は peek-note-menu.tsx） */}
             <PeekNoteMenu
-              link={peekNoteLink(noteId, effectiveDoc?.wikiMeta?.kind)}
+              onAddToKnowledge={
+                onAddToKnowledge && !noteId.startsWith("wiki:") && (wikiEntries?.length ?? 0) === 0
+                  ? onAddToKnowledge
+                  : undefined
+              }
               onExportMarkdown={sidePeekEditor && effectiveDoc ? handleExportMarkdown : undefined}
               onExportDocx={sidePeekEditor && effectiveDoc ? handleExportDocx : undefined}
               onArchive={handleArchiveNote}

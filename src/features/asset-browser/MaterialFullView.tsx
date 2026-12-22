@@ -12,7 +12,8 @@
 //   - Asset graph は full mode の **デフォルトで開く**（利用可能なら）
 //   - Metadata は右パネルのタブとして提供（Graph と相互排他）
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Network, Info, StickyNote, Bot } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useT } from "../../i18n";
@@ -32,6 +33,7 @@ import {
   useRightPanelWidth,
 } from "../../hooks/use-resizable-width";
 import { AssetMemosSection } from "./AssetMemosSection";
+import type { EditMemoHandler } from "./MemoEditor";
 import type { CaptureIndex } from "../mobile-capture";
 import { AiAssistantPanel, type AttachedNote } from "../ai-assistant/panel";
 import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
@@ -45,6 +47,7 @@ import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getGenerationLanguage } from "../../i18n";
 import { localizeAiError } from "../../lib/ai-error";
+import { isAbortError } from "../../lib/abort-error";
 import { DEFAULT_GROUNDING_SCOPE } from "../../lib/grounding-scope";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
@@ -101,11 +104,13 @@ export type MaterialFullViewProps = {
   captureIndex?: CaptureIndex | null;
   /** Memos タブからメモを削除する */
   onDeleteMemo?: (memoId: string) => void;
+  /** メモの書き直し（オプション）。失敗したら reject する */
+  onEditMemo?: EditMemoHandler;
   /**
    * Memos タブの入力欄から新規メモを追加する。
    * 親側で sourceAsset の付与・トースト等を行う想定。
    */
-  onCreateMemo?: (text: string) => void | Promise<void>;
+  onCreateMemo?: (text: string) => MemoCreateResult;
 };
 
 export function MaterialFullView({
@@ -137,6 +142,7 @@ export function MaterialFullView({
   onSaveImageAsAsset,
   captureIndex,
   onDeleteMemo,
+  onEditMemo,
   onCreateMemo,
 }: MaterialFullViewProps) {
   const t = useT();
@@ -152,8 +158,13 @@ export function MaterialFullView({
   );
 
   // 素材特化の AI チャット送信。ノート編集の重い handleAiChatSubmit（chatRunManager 経由）とは
-  // 別に、その素材の本文（PDF 全文 / URL 抜粋）だけを文脈に載せる軽量版。会話は既存の aiAssistant
+  // 別に、その素材の本文（PDF・Office の全文 / URL の本文）だけを文脈に載せる軽量版。会話は既存の aiAssistant
   // ストアを共有する（履歴一覧の新規チャットで park すれば分離できる）。
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const handleAssetChatStop = useCallback(() => {
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+  }, []);
   const handleAssetChatSubmit = useCallback(
     async (question: string, rewindIndex?: number) => {
       if (!isAgentConfigured()) {
@@ -165,8 +176,11 @@ export function MaterialFullView({
       // 送り直し・再生成は、その位置から先を捨てて置き換える（足すと同じ質問が二重になる）
       if (rewindIndex !== undefined) aiAssistant.rewriteFrom(rewindIndex, userMessage, chatId);
       else aiAssistant.addMessage(userMessage, chatId);
-      aiAssistant.setLoading(true);
+      // setError は loading も落とす。順序を逆にすると、待っている印も停止ボタンも出ない
       aiAssistant.setError(null);
+      aiAssistant.setLoading(true);
+      const controller = new AbortController();
+      chatAbortRef.current = controller;
       try {
         const assetCtx = await assembleCitedAssetContext(
           {
@@ -203,7 +217,7 @@ export function MaterialFullView({
           message,
           language: getGenerationLanguage(),
           options: { max_turns: 5, ...(selectedModel ? { model: selectedModel } : {}) },
-        });
+        }, controller.signal);
         const { appendToolChanges } = await import("../ai-assistant/citation-normalize");
         aiAssistant.addMessage(
           {
@@ -215,8 +229,10 @@ export function MaterialFullView({
           chatId,
         );
       } catch (err) {
-        aiAssistant.setError(localizeAiError(err), aiErrorInfoOf(err));
+        // 停止は「やめた」であってエラーではない（文言を出さない）
+        if (!isAbortError(err)) aiAssistant.setError(localizeAiError(err), aiErrorInfoOf(err));
       } finally {
+        if (chatAbortRef.current === controller) chatAbortRef.current = null;
         aiAssistant.setLoading(false);
       }
     },
@@ -366,6 +382,7 @@ export function MaterialFullView({
               {rightTab === "chat" && (
                 <AiAssistantPanel
                   onSubmit={(q, _attached, _scope, rewindIndex) => handleAssetChatSubmit(q, rewindIndex)}
+                  onStop={handleAssetChatStop}
                   pendingAttachment={assetAttachment}
                   noteIndex={null}
                 />
@@ -396,6 +413,7 @@ export function MaterialFullView({
                   entry={entry}
                   captureIndex={captureIndex}
                   onDeleteMemo={onDeleteMemo}
+                  onEditMemo={onEditMemo}
                   onCreateMemo={onCreateMemo}
                 />
               )}
@@ -458,7 +476,7 @@ export function MaterialFullView({
               「AI に質問」タブごと隠す。Provider の aiAvailable が実体
               （AssetGalleryView → note-app の aiUiEnabled）。 */}
           {/* リンクした素材（置き場のファイル）は中身を読んでいないので「AI に質問」は出さない */}
-          {aiAssistant.aiAvailable && (entry.type === "pdf" || (entry.type === "url" && !isPlaceUrl(entry.url))) && (
+          {aiAssistant.aiAvailable && (entry.type === "pdf" || entry.type === "document" || (entry.type === "url" && !isPlaceUrl(entry.url))) && (
             <button
               onClick={() => toggleRight("chat")}
               data-tooltip={t("asset.askAi")}

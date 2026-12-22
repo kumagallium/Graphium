@@ -174,6 +174,18 @@ Whatever order files sit in inside a dropped folder carries over as Graphium fol
 
 Obsidian vaults work as they are. `[[wikilinks]]` are resolved first against files in the same batch, then against your existing notes and knowledge entries by title, and images they reference come along too. Links that cannot be resolved stay as plain text.
 
+### Check the amount before a large intake {#check-before-a-large-intake}
+
+When you choose 500 files or more, or 1 GB or more in total, a confirmation screen appears before anything is brought in. Smaller intakes start right away, as before.
+
+The screen lists the number of files and the total size for each type: videos, images, documents, notes, audio and data. Types you uncheck are not brought in. You can, for example, bring in the documents and leave the videos where they are. Images that a note refers to still come in with that note, even when images are unchecked.
+
+Bringing files in copies them, so Graphium's storage location needs as much free space as you selected. The desktop app also shows the free space right now, and says so when there may not be enough. Files that are already in your library are not copied again, so you can still start. If free space is about to drop below 2 GB partway through, the intake stops there and the report shows how many files are left. The browser version can't check free space, so it shows no comparison and doesn't stop partway.
+
+When you choose a folder in the desktop app, the counts appear first and the sizes fill in afterwards. While it is still counting, the screen says **Calculating…**. On a network drive this can take a while. You can start without waiting for it to finish.
+
+Once the intake starts, a line such as **About N min left** appears under the progress bar. It is an estimate from the actual speed so far, and it doesn't appear in the first moments.
+
 When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures, and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
 
 The buttons under the report depend on how much came in. <Badge type="tip" text="Added in v0.125.5 (2026-11-09)" />
@@ -504,7 +516,7 @@ The mention is a plain link — no AI runs until you actually ask something.
 
 ### Pasting a copied link <Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> {#pasting-a-copied-link}
 
-You can also start from the thing you want to link. Press the link icon at the top right of a note in the full view, or open the `⋯` menu and choose **Copy link** — on a note or a [Knowledge](/knowledge-layer) page (in the full view or the side peek), or on a material (PDF, Word, data file, or image; in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
+You can also start from the thing you want to link. On a note or a [Knowledge](/knowledge-layer) page, press the link icon to the left of `⋯` at the top right (in the full view or the side peek). On a material (PDF, Word, data file, or image), open the `⋯` menu and choose **Copy link** (in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
 
 ![Copy link in the ⋯ menu of a material's side peek](/screenshots/material-copy-link.png)
 

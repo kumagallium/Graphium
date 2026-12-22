@@ -46,7 +46,9 @@ Type `@` in the chat input to search your notes and knowledge pages and attach o
 
 If the attached note was created from a PDF, web page, or Word document, Graphium prioritizes what you distilled from it — your memos and derived knowledge — and falls back to the original text, so the AI answers from your reading rather than a cold document.
 
-Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF or web page directly. These conversations are saved per material and are there when you come back.
+Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters. If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
+
+When a reply takes a while, the elapsed time appears next to **Thinking...**. You can stop it with the stop button.
 
 ![A PDF open in full view, with a question and its answer in the Ask AI panel on the right](/screenshots/material-ask-ai.png)
 

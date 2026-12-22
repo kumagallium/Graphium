@@ -4713,6 +4713,7 @@ extra pages out (DATA_MODEL §7.1 and §8, "Fields a build does not know").
 | Closing a peek, switching notes, unmounting | The editor itself, in its layout-effect cleanup | Yes |
 | Opening the same note somewhere else | The opener asks the live editor to flush, then waits for the queue | Yes |
 | Desktop: closing the window, or the app relaunching itself after applying an update (macOS only, via `relaunch_via_launchd`) | `app-close-requested` handler (`src/lib/flush-on-exit.ts`) | Yes, up to a time limit |
+| Desktop: **Restart now** for an update prepared in the background | `updater.ts` calls `flushEditorsBeforeExit`, then relaunches; the update is applied by the next process, which has no edits yet | Yes, up to a time limit |
 | Desktop: applying an update, on either OS | `updater.ts`'s `install()` calls `flushEditorsBeforeExit` right before `update.install()`, before the installer can end the process | Yes, up to a time limit |
 | Desktop: the OS ending the app (macOS Dock "Quit", log out, shut down; Windows log off, shut down, Task Manager "End task") | Nothing — the app never sees the request | No, edits since the last autosave are lost |
 | Web: closing the tab, reloading | `pagehide` / `visibilitychange` start the write; `beforeunload` holds the page | Only while the confirmation is shown |
@@ -4924,7 +4925,8 @@ The same `src/` tree is built four different ways.
   load every note or write the memo index: the graph is built by `main`
   and sent over (`graph-request` → `graph-data`, `computeNoteGraph` in
   `use-file-manager.ts`), and memos are read from the capture index but
-  created and deleted by `main` (`memo-create` / `memo-delete`, with
+  created, edited and deleted by `main` (`memo-create` / `memo-edit` /
+  `memo-delete`, with
   `captures-changed` telling the viewer to re-read). The other
   right-panel tabs depend on `NoteApp` state and stay in `main`.
   When `main` closes a note it stays "held" until its closing save has
@@ -5423,7 +5425,19 @@ The same `src/` tree is built four different ways.
   once it returns. Each `IntakeReceptacle` instance also cancels its own
   scan on unmount, so a receptacle that leaves the screen mid-scan (modal
   closed, folder re-picked) doesn't leave an unreachable scan running to
-  completion. `IntakeFile.getFile()` then reads one file at a time through
+  completion. The scan still does not stat anything, so a large selection
+  (500 files or more, or 1 GiB or more where sizes are known) stops at a
+  confirmation step before the import loop starts. `stat_scanned_files`
+  fills in sizes afterwards, 2,000 paths per call on 8 threads, largest
+  kinds first (video, data, audio, image, document, note), and answers
+  only for paths on the same allowlist `read_scanned_file` uses; a path
+  outside it, a missing file and a directory all come back as `None`, so
+  the command cannot be used to probe for files. The user can start
+  before sizing finishes. `data_dir_free_bytes` reports free space where
+  media is copied to; the import loop re-reads it every 25 materials and
+  stops before a file that would leave less than 2 GiB, because a full
+  disk also breaks note saves. `IntakeFile.getFile()` then reads one file
+  at a time through
   `read_scanned_file` as the import loop reaches it, so nothing is read
   ahead of where the progress bar sits. That command returns raw bytes
   (`tauri::ipc::Response`) rather than the Base64 `read_media_file` uses:
@@ -5506,6 +5520,30 @@ The same `src/` tree is built four different ways.
   the updater plugin's `std::process::exit(0)` ends the process as soon as
   the installer launches, before `update.install()` returns to the
   frontend (see §3.4 "Unsaved edits")
+- Updates are prepared in the background and applied at the next launch
+  (`src-tauri/src/auto_update.rs`, setting `autoUpdateInstall`, on by
+  default). After a scheduled check finds a release, `auto_update_prepare`
+  downloads the package to `<app local data>/updates/` together with the
+  release manifest. At the next launch, `apply_on_startup` runs first in
+  Tauri's `setup`, before any note data is touched, restores the update
+  with `restore_update`, installs it and reopens the app. It is applied at
+  launch rather than at exit because an exit can be part of an OS shutdown,
+  which would cut the installer off halfway. The rules:
+  - Neither the saved manifest nor the package is trusted. The plugin
+    verifies the signature, and that it is bound to the announced version,
+    right before installing. A download is cut off at 500 MB, because the
+    manifest that names its URL is unsigned
+  - Each version is tried once. The attempt is recorded before installing,
+    so a failing update cannot stop the app from starting; the banner with
+    a button takes over
+  - Every running instance holds a shared lock on `updates/instance.lock`,
+    and applying needs the exclusive one. The Windows installer force-quits
+    `Graphium.exe`, so applying while another instance is open would lose
+    its unsaved edits
+  - Updates are applied at most once every 24 hours, except those that
+    include a security fix for the running version
+  - Nothing is prepared when replacing the app would need an administrator
+    (for example under `Program Files`), or in `tauri dev`
 - AI / Knowledge features run inside the app via a Node sidecar:
   `scripts/fetch-node.mjs` downloads Node 22 and renames it to
   `binaries/graphium-server-<triple>[.exe]` so Tauri can spawn it as a
@@ -6650,14 +6688,11 @@ release runs on iPad only, and the app bundles `src-tauri/ios/PrivacyInfo.xcpriv
 the privacy manifest (no tracking, no collected data, and the reasons for
 reading file timestamps, the time since boot and the app's own defaults). `src-tauri/tauri.ios.conf.json` points at that
 template and sets the minimum system version (iPadOS 26.0, the oldest version
-tested). It also gives the iPad app its own App Store version (`version`,
-starting at 1.0.0) and build number (`bundle.iOS.bundleVersion`), because tagpr
-moves the desktop version on every release. Raise the build number for every
-upload and the version for every App Store release; tagpr does not touch this
-file. Only what the app shows as its own version changes (the settings, the
-feedback form, the backup manifest, the heartbeat file). PROV export, version
-seals and MCP keep the `package.json` version, and the newer-note guard compares
-the document format version, not the app version. iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
+tested). The iPad app has the same version number as the desktop app: the file
+does not set `version`, so it comes from `tauri.conf.json`, which tagpr moves on
+every release. The build number (`bundle.iOS.bundleVersion`) is set there by hand;
+raise it when the same version is uploaded to App Store Connect again.
+iPad-only `Info.plist` keys live in `src-tauri/Info.ios.plist`: the
 export compliance flag (only HTTPS and the system's standard encryption are
 used), the background audio mode (a recording continues when the screen turns
 off), and the microphone, camera, photo library (saving only) and local network

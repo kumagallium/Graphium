@@ -51,9 +51,11 @@ A new note starts as "New note". If you would rather name it once it is written,
 
 <Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> Clicking a row opens that note in the side peek and marks the row with a green bar on its left edge. Press `↓` / `↑` to switch to the next or previous note, so you can read down the list one note at a time; `Enter` opens the note full screen. Switching with the keys doesn't add to the browser history, so going back returns you to where you were before you clicked. See also [Keyboard shortcuts](/shortcuts#notes-list).
 
-<Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view: **Markdown (.md)**, **Copy link**, and — for a regular note that is not archived or in the trash — **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note. A [Knowledge](/knowledge-layer) page in the side peek has **Markdown (.md)** and **Copy link**.
+<Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view: **Markdown (.md)** and **Word (.docx)**, **Add to Knowledge** for a note that is not in Knowledge yet, and — for a regular note that is not archived or in the trash — **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note. A [Knowledge](/knowledge-layer) page in the side peek has **Markdown (.md)** and **Word (.docx)**.
 
-![The ⋯ menu in a note's side peek: Markdown (.md), Copy link, Archive, and Move to trash](/screenshots/side-peek-menu.png)
+To copy the link, press the link icon to the left of `⋯`, as in the full view.
+
+![The ⋯ menu in a note's side peek: Markdown (.md), Word (.docx), Add to Knowledge, Archive, and Move to trash, with the link icon to the left of ⋯](/screenshots/side-peek-menu.png)
 
 ### Open in a separate window <Badge type="tip" text="Added in v0.130.0 (2026-11-13)" /> {#open-in-a-separate-window}
 
@@ -69,7 +71,7 @@ With two displays, press **Open in a separate window** in the side peek's header
 - The icons on the right edge of the separate window open a panel beside the note, the same way as the main window's right panel: **Graph**, **Steps** and **Memos**, one at a time. Press the open one again to close it. <Badge type="tip" text="Graph and Memos added in v0.132.0 (2026-11-14)" />
   - **Steps** is the same panel as in the main window's right panel. Adding, renaming, or connecting steps there writes to the note. Memos on connections are shown in the main window only.
   - **Graph** shows the notes and Knowledge pages around this note (**Neighbors**) and where it came from (**Lineage**). Click a note to open it in the same window. The **Genealogy** view, and opening materials or memos from the graph, are in the main window.
-  - **Memos** lists the memos on this note. You can write a new one or delete one there.
+  - **Memos** lists the memos on this note. You can write a new one, rewrite one, or delete one there.
 - The separate window holds one note: it has no sidebar and no chat, and the other right-panel tabs (history, comments, proposals) stay in the main window. Inserting images and other files from the slash menu is done in the main window.
 - The desktop app remembers the separate window's position and size. Closing the main window closes it too.
 - Pressing the button saves and closes the side peek. The button appears at widths where windows can sit side by side (not at phone width).

@@ -6,6 +6,7 @@
 // 見出しと「全画面で開く」の組み立てをここに集める。メモの集合は呼び出し側が決める
 // （filterMemosByAsset ＝ 素材の「メモ」タブと必ず同じ）。
 
+import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useMemo, useState, type CSSProperties } from "react";
 import { Maximize2 } from "lucide-react";
 import { useT } from "../../i18n";
@@ -27,7 +28,7 @@ export type AssetMemoPopoverProps = {
    * sourceAsset を付けて保存する（sourceNote は付けない）。保存に失敗したら reject する
    * （書く欄が文を残す）
    */
-  onCreate?: (text: string) => void | Promise<void>;
+  onCreate?: (text: string) => MemoCreateResult;
   /** 「全画面で開く」。無ければ見出しに出さない。押すと小窓は閉じる */
   onOpenFull?: () => void;
   /** 一覧の項目を押したとき（メモのピークを開く）。小窓は閉じる */
@@ -79,7 +80,7 @@ export type AssetMemoButtonProps = {
   entry: MediaIndexEntry;
   captureIndex: CaptureIndex | null | undefined;
   /** メモを書く（素材の sourceAsset 付きで保存する）。無ければ小窓は読むだけ */
-  onCreateMemo?: (entry: MediaIndexEntry, text: string) => void | Promise<void>;
+  onCreateMemo?: (entry: MediaIndexEntry, text: string) => MemoCreateResult;
   onOpenFull?: () => void;
   onOpenMemo?: (memoId: string) => void;
   /** 配置の調整（ヘッダーの並びに合わせる） */

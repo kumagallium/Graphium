@@ -7,9 +7,9 @@
 import { useEffect, useState } from "react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
-import { splitMemoBody } from "../asset-browser/MemoList";
+import { splitMemoBody } from "../asset-browser/memo-body";
 import type { MemoConnectionCandidate } from "./MemoConnectionSuggestions";
-import { memoConnectionKey, type MemoConnectionOrigin, type MemoConnectionRecord } from "./memo-connection-store";
+import { connectedNoteId, memoConnectionKey, noteConnectionId, type MemoConnectionOrigin, type MemoConnectionRecord } from "./memo-connection-store";
 
 export const MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY = "memo-connection-candidates";
 
@@ -115,18 +115,27 @@ export function orderedMemoConnectionPairs(file: MemoConnectionCandidateFile | n
   return [...(file.ai?.pairs ?? []), ...file.pairs];
 }
 
-/** 相手のメモの出どころ（ノートの題。無ければメモ本文の末尾の出典行） */
-function sourceLabelOf(memo: CaptureEntry, sourceLine: string | null): string | undefined {
+/** つなげた相手のノートを引く。消えたノートは null */
+export type ConnectedNoteLookup = (noteId: string) => { title: string; modifiedAt: string } | null;
+
+/** 題や名前を引く口。渡さなければ、そのぶんは出ない */
+export type MemoConnectionLookups = { noteOf?: ConnectedNoteLookup; assetNameOf?: (fileId: string) => string | undefined };
+
+/** メモを書いた場所（ノートの題 → 素材の名前 → メモ本文の末尾の出典行） */
+export function memoSourceLabel(memo: CaptureEntry, assetNameOf?: MemoConnectionLookups["assetNameOf"]): string | undefined {
   if (memo.sourceNote?.title) return memo.sourceNote.title;
-  if (sourceLine) return sourceLine.replace(/^—\s*/, "");
-  return undefined;
+  const assetName = memo.sourceAsset && assetNameOf?.(memo.sourceAsset.fileId);
+  if (assetName) return assetName;
+  return splitMemoBody(memo.text).sourceLine?.replace(/^—\s*/, "") || undefined;
 }
 
 /**
  * 開いている場所のメモ（ownMemos）に対する候補を返す。
  * - 残した組は、数の上限に関係なく出す（残したものが消えて見えないように）。並びは先頭
  * - 外した組・相手が消えたメモ・相手が同じ場所のメモは出さない
- * - 同じ相手は 1 回だけ（最初に当たった組）
+ * - 残した組は、その場所のメモどうし（同じ素材に付けた前のメモなど）でも、両方の下に出す。
+ *   相手がノートのときは noteOf で題を引く（引けない = 消えたノートは出さない）
+ * - 残していない候補は、同じ相手を 1 回だけ（最初に当たった組）
  */
 export function selectMemoConnectionCandidates(
   ownMemos: readonly CaptureEntry[],
@@ -135,6 +144,7 @@ export function selectMemoConnectionCandidates(
   connections: Readonly<Record<string, MemoConnectionRecord>>,
   dismissed: Readonly<Record<string, unknown>>,
   limit: number = MEMO_CONNECTION_SUGGESTION_LIMIT,
+  lookups: MemoConnectionLookups = {},
 ): MemoConnectionCandidate[] {
   if (!captureIndex || ownMemos.length === 0) return [];
   const own = new Map(ownMemos.map((m) => [m.id, m] as const));
@@ -154,14 +164,14 @@ export function selectMemoConnectionCandidates(
   }
 
   const build = (ownMemo: CaptureEntry, other: CaptureEntry): MemoConnectionCandidate => {
-    const { body, sourceLine } = splitMemoBody(other.text);
+    const { body } = splitMemoBody(other.text);
     const key = memoConnectionKey(ownMemo.id, other.id);
     const reason = reasonOf.get(key);
     const origin = originOf.get(key);
     return {
       key,
       own: { id: ownMemo.id, text: splitMemoBody(ownMemo.text).body },
-      candidate: { id: other.id, text: body, createdAt: other.createdAt, sourceLabel: sourceLabelOf(other, sourceLine) },
+      candidate: { id: other.id, text: body, createdAt: other.createdAt, sourceLabel: memoSourceLabel(other, lookups.assetNameOf) },
       ...(reason ? { reason } : {}),
       ...(origin ? { origin } : {}),
     };
@@ -169,12 +179,25 @@ export function selectMemoConnectionCandidates(
 
   // 残した組: 候補のファイルに無くても（作り直されても）出す
   for (const rec of Object.values(connections)) {
-    const ownMemo = own.get(rec.a) ?? own.get(rec.b);
-    if (!ownMemo) continue;
-    const other = byId.get(ownMemo.id === rec.a ? rec.b : rec.a);
-    if (!other || other.deletedAt || own.has(other.id) || seen.has(other.id)) continue;
-    seen.add(other.id);
-    kept.push(build(ownMemo, other));
+    for (const [ownId, otherId] of [[rec.a, rec.b], [rec.b, rec.a]]) {
+      const ownMemo = own.get(ownId);
+      if (!ownMemo) continue;
+      const noteId = connectedNoteId(otherId);
+      if (noteId !== null) {
+        const note = lookups.noteOf?.(noteId);
+        if (!note) continue;
+        kept.push({
+          key: memoConnectionKey(ownId, otherId),
+          own: { id: ownId, text: splitMemoBody(ownMemo.text).body },
+          candidate: { id: otherId, kind: "note", text: note.title, createdAt: note.modifiedAt },
+        });
+        continue;
+      }
+      const other = byId.get(otherId);
+      if (!other || other.deletedAt) continue;
+      seen.add(other.id);
+      kept.push(build(ownMemo, other));
+    }
   }
 
   for (const p of pairs) {
@@ -202,9 +225,10 @@ export function groupMemoConnectionCandidatesByOwn(
   connections: Readonly<Record<string, MemoConnectionRecord>>,
   dismissed: Readonly<Record<string, unknown>>,
   perMemo: number = MEMO_CONNECTION_PER_MEMO_LIMIT,
+  lookups: MemoConnectionLookups = {},
 ): Map<string, MemoConnectionCandidate[]> {
   // 上限なしで全体を選び（残した組が先頭）、メモごとに分けてから数を絞る
-  const all = selectMemoConnectionCandidates(ownMemos, captureIndex, pairs, connections, dismissed, Number.POSITIVE_INFINITY);
+  const all = selectMemoConnectionCandidates(ownMemos, captureIndex, pairs, connections, dismissed, Number.POSITIVE_INFINITY, lookups);
   const out = new Map<string, MemoConnectionCandidate[]>();
   const fresh = new Map<string, number>();
   for (const c of all) {
@@ -325,4 +349,30 @@ export function __resetMemoConnectionCandidatesForTest(): void {
   currentFile = null;
   snapshot = Object.freeze([]);
   listeners.clear();
+}
+
+/** ノートとつなげたメモ（新しくつなげた順）。ノートに付けたメモ（exclude）は、その下に出るので除く */
+export function memosConnectedToNote(
+  noteId: string,
+  captureIndex: CaptureIndex | null | undefined,
+  connections: Readonly<Record<string, MemoConnectionRecord>>,
+  exclude: ReadonlySet<string> = new Set(),
+  assetNameOf?: MemoConnectionLookups["assetNameOf"],
+): MemoConnectionCandidate[] {
+  if (!captureIndex || !noteId) return [];
+  const target = noteConnectionId(noteId);
+  const byId = new Map(captureIndex.captures.map((c) => [c.id, c] as const));
+  return Object.entries(connections)
+    .filter(([, r]) => r.a === target || r.b === target)
+    .sort(([, x], [, y]) => y.at.localeCompare(x.at))
+    .flatMap(([key, r]) => {
+      const memo = byId.get(r.a === target ? r.b : r.a);
+      if (!memo || memo.deletedAt || exclude.has(memo.id)) return [];
+      const { body } = splitMemoBody(memo.text);
+      return [{
+        key,
+        own: { id: target, text: "" },
+        candidate: { id: memo.id, text: body, createdAt: memo.createdAt, sourceLabel: memoSourceLabel(memo, assetNameOf) },
+      }];
+    });
 }

@@ -11,7 +11,7 @@
 // - キーボードが出ている間は、キーボードのすぐ上へ動き、道具を並べた姿で出す
 //   （「入れたい行を選ぶ → 道具を押す」を続けられるように）
 
-import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Plus, X } from "lucide-react";
 import { useT } from "../../i18n";
@@ -114,6 +114,25 @@ export function dockCorner(
     top: Math.round(viewport.offsetTop + viewport.height - margin),
   };
 }
+
+/**
+ * キーボードの上の書式バーと横に重なるとき、まとまりを何 px 上げるか（重ならなければ 0）。
+ * 縦向き・小さい iPad では書式バーが右下まで届き、道具の上に重なって押せなくなる
+ */
+export function liftOverBar(
+  bar: { right: number; top: number; height: number } | null,
+  /** bottom は、上げる前の下端 */
+  dock: { left: number; bottom: number },
+): number {
+  if (!bar || bar.height <= 0) return 0;
+  if (bar.right <= dock.left - MENU_GAP) return 0;
+  return Math.max(0, Math.round(dock.bottom - bar.top + MENU_GAP));
+}
+
+/** 書式バーの見えている部分（帯ではなく中のバー） */
+const BAR_SELECTOR = ".bn-mobile-formatting-toolbar > *";
+/** 書式バーの出入り・幅の変化（選択で道具が増える）を見に行く間隔（ms） */
+const BAR_CHECK_MS = 200;
 
 const MENU_GAP = 8;
 const AVOID_RECHECK_MS = 400;
@@ -233,9 +252,15 @@ type DockProps = {
 
 export function NoteToolsDock({ tools, force = false, scope = "note", openLabel, closeLabel }: DockProps) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
   const [corner, setCorner] = useState<{ left: number; top: number } | null>(null);
   const [keyboardUp, setKeyboardUp] = useState(false);
+  const [lift, setLift] = useState(0);
+  // いま画面に出ている上げ幅（上げる前の下端を求めるため）
+  const liftRef = useRef(0);
+  useLayoutEffect(() => {
+    liftRef.current = lift;
+  }, [lift]);
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const enabled = tools.length > 0 && (force || isTouchDevice());
 
   // 右下に出るトーストを、このまとまりの上へずらす印（app.css が読む）
@@ -328,7 +353,7 @@ export function NoteToolsDock({ tools, force = false, scope = "note", openLabel,
   useEffect(() => {
     if (!open) return;
     const onDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
@@ -341,15 +366,41 @@ export function NoteToolsDock({ tools, force = false, scope = "note", openLabel,
     };
   }, [open]);
 
+  // キーボードが出ている間だけ、書式バーと重なっていないかを見る
+  useEffect(() => {
+    if (!enabled || !keyboardUp) {
+      setLift(0);
+      return;
+    }
+    const check = () => {
+      const box = boxRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const bar = document.querySelector(BAR_SELECTOR)?.getBoundingClientRect() ?? null;
+      setLift(liftOverBar(bar, { left: box.left, bottom: box.bottom + liftRef.current }));
+    };
+    check();
+    const timer = window.setInterval(check, BAR_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [enabled, keyboardUp]);
+
+  // 道具のすぐ上に出す一覧も、同じだけ上げる（app.css が読む）
+  useEffect(() => {
+    if (!enabled) return;
+    document.body.style.setProperty("--note-tools-lift", `${lift}px`);
+    return () => {
+      document.body.style.removeProperty("--note-tools-lift");
+    };
+  }, [enabled, lift]);
+
   if (!enabled || !corner) return null;
   // "app" の入口は、キーボードが出ている間は出さない（検索やチャットの入力欄・送信ボタンに重ねない）
   if (scope === "app" && keyboardUp) return null;
   return createPortal(
     // 右下の角を合わせ、左上へ伸ばす。ダイアログ（z-50）より下に置く
     <div
-      ref={rootRef}
+      ref={boxRef}
       className="fixed z-40"
-      style={{ left: corner.left, top: corner.top, transform: "translate(-100%, -100%)" }}
+      style={{ left: corner.left, top: corner.top - lift, transform: "translate(-100%, -100%)" }}
       data-dock-scope={scope}
     >
       <NoteToolsDockView

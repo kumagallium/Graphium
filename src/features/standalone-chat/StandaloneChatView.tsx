@@ -230,7 +230,7 @@ export function StandaloneChatView({
             streaming={loading && i === messages.length - 1}
           />
         ))}
-        {loading && <ThinkingIndicator chatId={chatId} />}
+        {loading && <ThinkingIndicator chatId={chatId} since={messages[messages.length - 1]?.timestamp} />}
         </div>
       </div>
 

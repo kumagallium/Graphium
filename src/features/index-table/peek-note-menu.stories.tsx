@@ -2,24 +2,30 @@
 //
 // 素材のピークは右端に ⋯ があるのに、ノートのピークには無かった。全画面のノートの ⋯ と
 // 同じ見た目・同じ文言で、ピークでも全画面と同じ結果になる項目だけを載せる:
-// Markdown・Word で書き出し / リンクをコピー / アーカイブ / ゴミ箱へ（ナレッジは前の 2 つだけ）。
-// ヘッダーの並びは本物と同じ: 閉じる / 全画面 / 題 / 保存の状態 / ⋯。
+// Markdown・Word で書き出し / ナレッジに追加（未追加のノートだけ）/ アーカイブ / ゴミ箱へ。
+// リンクのコピーは ⋯ の左のアイコン（CopyLinkButton）。
+// ヘッダーの並びは本物と同じ: 閉じる / 全画面 / 題 / 保存の状態 / リンク / ⋯。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { PeekNoteMenu } from "./peek-note-menu";
-import { LocaleProvider, syncLocale } from "../../i18n";
+import { LocaleProvider, syncLocale, useT } from "../../i18n";
+import { CopyLinkButton } from "../note-header/CopyLinkButton";
 
 /** 本物のピークのヘッダーと同じ並び・余白・アイコンの枠（閉じる・全画面は押しても何もしない） */
 function PeekHeaderFrame({
   title,
   status = "保存済み",
+  showCopyLink = true,
   children,
 }: {
   title: string;
   status?: string;
+  /** ⋯ の左のリンクのアイコンを出すか（本物は peekNoteLink が null のときだけ出さない） */
+  showCopyLink?: boolean;
   children: React.ReactNode;
 }) {
+  const t = useT();
   const button = {
     display: "flex",
     alignItems: "center",
@@ -60,6 +66,7 @@ function PeekHeaderFrame({
           {title}
         </span>
         <span style={{ fontSize: 10, color: "var(--color-text-tertiary)", fontWeight: 500 }}>{status}</span>
+        {showCopyLink && <CopyLinkButton onCopy={() => {}} t={t} />}
         {children}
       </div>
     </div>
@@ -77,9 +84,9 @@ type Story = StoryObj<typeof PeekNoteMenu>;
 /** ノートのピーク。⋯ を開いた状態（全部の項目） */
 export const NoteOpen: Story = {
   args: {
-    link: "https://example.com/Graphium/app/#note/n-1",
     onExportMarkdown: fn(),
     onExportDocx: fn(),
+    onAddToKnowledge: fn(),
     onArchive: fn(),
     onTrash: fn(),
   },
@@ -93,13 +100,30 @@ export const NoteOpen: Story = {
     const body = within(document.body);
     await expect(body.getByRole("button", { name: /Markdown/ })).toBeInTheDocument();
     await expect(body.getByRole("button", { name: /Word/ })).toBeInTheDocument();
+    await expect(body.getByRole("button", { name: /ナレッジに追加|Add to Knowledge/ })).toBeInTheDocument();
     await expect(body.getByRole("button", { name: /アーカイブ|Archive/ })).toBeInTheDocument();
+    // リンクのコピーは ⋯ の中ではなく、左のアイコン 1 つだけ
+    await expect(body.queryAllByRole("button", { name: /リンクをコピー|Copy link/ })).toHaveLength(1);
+  },
+};
+
+/** 追加済みのノート（ナレッジに追加の項目は出ない。ヘッダーにはチップが出る） */
+export const NoteAlreadyInKnowledge: Story = {
+  args: { onExportMarkdown: fn(), onExportDocx: fn(), onArchive: fn(), onTrash: fn() },
+  render: (args) => (
+    <PeekHeaderFrame title="天然酵母の継ぎ足し 3 日目">
+      <PeekNoteMenu {...args} />
+    </PeekHeaderFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /メニュー|Menu/ }));
+    await expect(within(document.body).queryByRole("button", { name: /ナレッジに追加|Add to Knowledge/ })).toBeNull();
   },
 };
 
 /** ナレッジのピーク。⋯ を開いた状態（アーカイブ・ゴミ箱は全画面と同じく出さない） */
 export const KnowledgeOpen: Story = {
-  args: { link: "https://example.com/Graphium/app/#knowledge/topic/w-1", onExportMarkdown: fn(), onExportDocx: fn() },
+  args: { onExportMarkdown: fn(), onExportDocx: fn() },
   render: (args) => (
     <PeekHeaderFrame title="加水率とクラムの気泡">
       <PeekNoteMenu {...args} />
@@ -107,15 +131,16 @@ export const KnowledgeOpen: Story = {
   ),
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: /メニュー|Menu/ }));
-    await expect(within(document.body).getByRole("button", { name: /リンクをコピー|Copy link/ })).toBeInTheDocument();
+    await expect(within(document.body).getByRole("button", { name: /Markdown/ })).toBeInTheDocument();
+    await expect(within(document.body).queryByRole("button", { name: /アーカイブ|Archive/ })).toBeNull();
   },
 };
 
 /** 出せる項目が 1 つも無いときは ⋯ ごと出さない */
 export const NoItems: Story = {
-  args: { link: null },
+  args: {},
   render: (args) => (
-    <PeekHeaderFrame title="版 2026-10-20 14:03">
+    <PeekHeaderFrame title="版 2026-10-20 14:03" showCopyLink={false}>
       <PeekNoteMenu {...args} />
     </PeekHeaderFrame>
   ),
@@ -138,9 +163,9 @@ export const ManualEnglish: Story = {
     },
   ],
   args: {
-    link: "https://example.com/Graphium/app/#note/n-1",
     onExportMarkdown: fn(),
     onExportDocx: fn(),
+    onAddToKnowledge: fn(),
     onArchive: fn(),
     onTrash: fn(),
   },

@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{Emitter, Manager};
 
+// 新しい版を裏で取得し、次の起動で入れ替える
+#[cfg(desktop)]
+mod auto_update;
 // UI の拡大縮小（WebView 本来のページズーム。倍率・記憶・コマンドは ui_zoom.rs）
 mod backup_folder;
 // 鍵と通信の土台。デスクトップ版の画面に、使わない命令を足さないよう iOS だけで組み込む（macOS は試験だけ）
@@ -3326,6 +3329,81 @@ async fn read_scanned_file(
     .map_err(|e| format!("ファイル読み取りタスク失敗: {e}"))?
 }
 
+/// stat_scanned_files が 1 回に受ける件数の上限
+const STAT_SCANNED_MAX: usize = 2000;
+/// stat を分けるスレッド数（NAS は 1 件ごとの往復が遅いので並べて待つ）
+const STAT_SCANNED_THREADS: usize = 8;
+
+/// 許可リストを通ったパスだけ大きさを読む。通らない・読めない・通常ファイルでない
+/// ものは None。シンボリックリンクは辿らない（symlink_metadata）。
+/// 入力と同じ順・同じ長さで返す。
+fn stat_allowlisted_sizes(allowed: Vec<Option<PathBuf>>) -> Vec<Option<u64>> {
+    let n = allowed.len();
+    let mut out: Vec<Option<u64>> = vec![None; n];
+    if n == 0 {
+        return out;
+    }
+    let chunk = n.div_ceil(STAT_SCANNED_THREADS);
+    std::thread::scope(|scope| {
+        for (paths, slots) in allowed.chunks(chunk).zip(out.chunks_mut(chunk)) {
+            scope.spawn(move || {
+                for (path, slot) in paths.iter().zip(slots.iter_mut()) {
+                    *slot = path.as_ref().and_then(|p| {
+                        let meta = fs::symlink_metadata(p).ok()?;
+                        meta.is_file().then_some(meta.len())
+                    });
+                }
+            });
+        }
+    });
+    out
+}
+
+/// 許可リストを通ったパスだけ残す（通らないものは None）。
+fn filter_allowlisted(guard: &HashSet<PathBuf>, paths: &[String]) -> Vec<Option<PathBuf>> {
+    paths
+        .iter()
+        .map(|p| {
+            let candidate = PathBuf::from(p);
+            is_path_allowlisted(guard, &candidate).then_some(candidate)
+        })
+        .collect()
+}
+
+/// 取り込み前の確認用に、走査で見つけたファイルの大きさを返す。
+/// read_scanned_file と同じ許可リストを通ったパスだけ読む（通らないものは None）。
+/// 走査自体は stat をしない設計なので、必要なときだけここで別に読む。
+#[tauri::command]
+async fn stat_scanned_files(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<Option<u64>>, String> {
+    if paths.len() > STAT_SCANNED_MAX {
+        return Err(format!("一度に調べられるのは {STAT_SCANNED_MAX} 件までです"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let allowed = {
+            let state = app.state::<ScanAllowlistState>();
+            let guard = state.0.lock().unwrap();
+            filter_allowlisted(&guard, &paths)
+        };
+        Ok(stat_allowlisted_sizes(allowed))
+    })
+    .await
+    .map_err(|e| format!("サイズ確認タスク失敗: {e}"))?
+}
+
+/// 取り込みのコピー先（データフォルダ）があるディスクの空き（バイト）。分からなければ None。
+#[tauri::command]
+async fn data_dir_free_bytes() -> Result<Option<u64>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = media_dir()?;
+        Ok(resilient_wav::free_bytes(&dir))
+    })
+    .await
+    .map_err(|e| format!("空き容量の確認タスク失敗: {e}"))?
+}
+
 /// "sha256:<64 hex>" のチェック。
 fn validate_hash(hash: &str) -> Result<(), String> {
     let prefix = "sha256:";
@@ -4961,6 +5039,33 @@ fn current_bundle_path() -> Result<PathBuf, String> {
     Ok(bundle.to_path_buf())
 }
 
+/// このプロセスが消えるのを待って、`.app` を launchd 経由で開き直す準備をする（終了は呼び出し側）
+#[cfg(target_os = "macos")]
+fn open_bundle_after_exit() -> Result<(), String> {
+    let bundle = current_bundle_path()?;
+    // パスにスペースや引用符が入っていても壊れないようシングルクォートで包む
+    let quoted = format!("'{}'", bundle.to_string_lossy().replace('\'', r"'\''"));
+    let pid = std::process::id();
+    // 自分が消えるまで最大 10 秒待ってから open する。待ち切っても open は
+    // 投げる（前面に出るだけで害はない）。
+    // プロセスが消えた直後は、LaunchServices がまだ起動中と見なして open が -600 で
+    // 失敗することがある（PC が忙しいと起きやすい）。そのまま諦めるとアプリが消えたまま
+    // 戻らないので、通るまで試す。
+    let script = format!(
+        "for _ in $(seq 1 100); do kill -0 {pid} 2>/dev/null || break; sleep 0.1; done; \
+         for _ in $(seq 1 20); do /usr/bin/open -a {quoted} && break; sleep 0.5; done"
+    );
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("再起動コマンドの起動に失敗: {e}"))?;
+    Ok(())
+}
+
 /// アプリを launchd 経由で起動し直す（macOS 専用）。
 ///
 /// Tauri の `relaunch()` は今のプロセスから新しいバイナリを spawn する。平常時は
@@ -4981,24 +5086,7 @@ fn current_bundle_path() -> Result<PathBuf, String> {
 fn relaunch_via_launchd(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let bundle = current_bundle_path()?;
-        // パスにスペースや引用符が入っていても壊れないようシングルクォートで包む
-        let quoted = format!("'{}'", bundle.to_string_lossy().replace('\'', r"'\''"));
-        let pid = std::process::id();
-        // 自分が消えるまで最大 10 秒待ってから open する。待ち切っても open は
-        // 投げる（前面に出るだけで害はない）。
-        let script = format!(
-            "for _ in $(seq 1 100); do kill -0 {pid} 2>/dev/null || break; sleep 0.1; done; \
-             /usr/bin/open -a {quoted}"
-        );
-        Command::new("/bin/sh")
-            .arg("-c")
-            .arg(script)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("再起動コマンドの起動に失敗: {e}"))?;
+        open_bundle_after_exit()?;
 
         // 既存の終了経路（CloseRequested → sidecar 停止 → shutdown_ack）に乗せる。
         // ウィンドウが取れないときだけ直接落とす。
@@ -6823,6 +6911,8 @@ pub fn run() {
             scan_directory,
             cancel_scan,
             read_scanned_file,
+            stat_scanned_files,
+            data_dir_free_bytes,
             app_ready,
             open_viewer_window,
             viewer_open_in_main,
@@ -6849,6 +6939,10 @@ pub fn run() {
             print_webview,
             set_background_work_active,
             relaunch_via_launchd,
+            #[cfg(desktop)]
+            auto_update::auto_update_prepare,
+            #[cfg(desktop)]
+            auto_update::auto_update_discard,
             start_native_sidecar,
             stop_native_sidecar,
             ui_zoom::get_ui_zoom,
@@ -6897,6 +6991,9 @@ pub fn run() {
         .manage(ScanCancelState::default())
         .manage(PlaceState::default())
         .setup(|app| {
+            // 取得済みの更新があれば、データに触る前に入れ替えて開き直す（入れ替えたら戻らない）
+            #[cfg(desktop)]
+            auto_update::apply_on_startup(app.handle());
             // iPad: 覚えた保存先フォルダを開き直す。ファイルを読む前に済ませる
             #[cfg(target_os = "ios")]
             ios_storage::restore();
@@ -8291,6 +8388,31 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // '..' を含む細工パスは文字列として一致しないので拒否される。
         let traversal = PathBuf::from(format!("{}/../etc/passwd", root.display()));
         assert!(!is_path_allowlisted(&allow, &traversal));
+    }
+
+    /// 大きさの確認は許可リストを通ったものだけ。外のパス・無いファイル・フォルダは None
+    #[test]
+    fn stat_allowlisted_sizes_returns_none_outside_allowlist() {
+        let tmp = ScanTestDir::new("stat");
+        let root = &tmp.path;
+        fs::write(root.join("ok.txt"), b"12345").unwrap();
+        fs::write(root.join("not-scanned.txt"), b"x").unwrap();
+        fs::create_dir_all(root.join("dir")).unwrap();
+
+        let mut allow: HashSet<PathBuf> = HashSet::new();
+        allow.insert(root.join("ok.txt"));
+        allow.insert(root.join("missing.txt"));
+        allow.insert(root.join("dir"));
+
+        let asked: Vec<String> = ["ok.txt", "not-scanned.txt", "missing.txt", "dir"]
+            .iter()
+            .map(|n| root.join(n).to_string_lossy().to_string())
+            .collect();
+        let sizes = stat_allowlisted_sizes(filter_allowlisted(&allow, &asked));
+        assert_eq!(sizes[0], Some(5));
+        assert_eq!(sizes[1], None, "許可リスト外は読まない");
+        assert_eq!(sizes[2], None, "無いファイルは None");
+        assert_eq!(sizes[3], None, "フォルダは None");
     }
 
     /// 実 NAS での計測用ベンチ。GRAPHIUM_SCAN_BENCH_ROOT が未設定なら何もしない
