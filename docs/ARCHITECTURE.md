@@ -3605,8 +3605,9 @@ Notes:
   same-row range (→ `rowmean` / `rowsum`), `PI()` and a few functions
   (`SQRT`, `ABS`, `EXP`, `LN`, `LOG10`, `LOG`, `POWER`) becomes one line
   `t<sheet>_<letter> = …`, with inputs as `col("Sheet", "column")` and other
-  calculated columns as their variables, ordered by dependency; a comment
-  line names the column and its exception rows. Columns that read another
+  calculated columns as their variables, ordered by dependency; a note at
+  the end of the line names the column (the results table uses it as the
+  heading), and a comment line above lists its exception rows. Columns that read another
   row or a fixed cell, use another function, or depend on such a column are
   left out with a reason; text columns (names, dates) are not calculations
   and are skipped. `attach.ts` evaluates the result once against the note's
