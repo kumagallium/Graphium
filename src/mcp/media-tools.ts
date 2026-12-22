@@ -347,7 +347,11 @@ export async function getMediaFile(
   if (bad) throw new MediaToolError(bad);
   const dir = mediaDir(root);
   const p = findMediaDataFile(dir, options.id);
-  if (!p) throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  // ゴミ箱の素材は、id を知っていても返さない（利用者が消したもの）
+  const trashed = readMediaIndex(root).get(options.id);
+  if (!p || (trashed?.deletedAt && trashed.archivedAt)) {
+    throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  }
   const size = (await stat(p)).size;
   const meta = readMediaMeta(dir, options.id);
   const indexed = meta ? undefined : readMediaIndex(root).get(options.id);

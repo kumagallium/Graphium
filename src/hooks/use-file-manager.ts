@@ -114,6 +114,10 @@ import {
   addMediaEntry,
   generateUrlBookmarkId,
   removeMediaEntry,
+  isTrashedMedia,
+  untrashedEntry,
+  trashMediaEntry,
+  restoreTrashedMediaEntry,
   archiveMediaEntry,
   restoreMediaEntry,
   syncUsedIn,
@@ -3112,7 +3116,33 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     }
   }, []);
 
-  // メディア削除（ギャラリーから呼ぶ）
+  // 素材の削除（ギャラリーから呼ぶ）= ゴミ箱に移す。実体は消さない。
+  // 保存に失敗したら戻して例外を投げる（画面が「削除できませんでした」を出す）
+  const handleTrashMedia = useCallback(async (entry: MediaIndexEntry) => {
+    const current = mediaIndexRef.current ?? createEmptyIndex();
+    const updated = trashMediaEntry(current, entry.fileId);
+    mediaIndexRef.current = updated;
+    setMediaIndex(updated);
+    try {
+      await saveMediaIndex(updated);
+    } catch (err) {
+      const rolledBack = restoreTrashedMediaEntry(mediaIndexRef.current ?? updated, entry.fileId);
+      mediaIndexRef.current = rolledBack;
+      setMediaIndex(rolledBack);
+      throw err;
+    }
+  }, []);
+
+  // ゴミ箱の素材を戻す
+  const handleRestoreMediaFromTrash = useCallback((entry: MediaIndexEntry) => {
+    const current = mediaIndexRef.current ?? createEmptyIndex();
+    const updated = restoreTrashedMediaEntry(current, entry.fileId);
+    mediaIndexRef.current = updated;
+    setMediaIndex(updated);
+    saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+  }, []);
+
+  // 素材の完全削除（ゴミ箱の「完全に削除」と、再抽出の後始末だけが呼ぶ）
   const handleDeleteMedia = useCallback(async (entry: MediaIndexEntry) => {
     // URL ブックマークは Drive 上にファイルがないので削除 API を呼ばない
     if (entry.type === "conversation") {
@@ -3236,22 +3266,25 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   const handleAddUrlBookmark = useCallback((entry: MediaIndexEntry) => {
     const current = mediaIndexRef.current ?? createEmptyIndex();
     // URL の重複チェック（mediaIndexRef は常に最新）
-    const existing = entry.type === "url"
-      ? current.media.find((m) => m.type === "url" && m.url === entry.url)
-      : undefined;
+    const sameUrl = entry.type === "url"
+      ? current.media.filter((m) => m.type === "url" && m.url === entry.url)
+      : [];
+    const existing = sameUrl.find((m) => !isTrashedMedia(m)) ?? sameUrl[0];
     if (existing) {
+      // ゴミ箱の中の同じ URL に吸われると、登録したのに一覧に出ない。戻す
+      const trashed = isTrashedMedia(existing);
       // 既に登録済み。usedIn の事前充填付き（SidePeek 経路）なら usedIn だけマージする。
       // SidePeek の保存は syncUsedIn を通らないため、ここで取り込まないと
       // 「2 回目以降の利用ノート」のグラフエッジが恒久的に欠落する。
       const incoming = entry.usedIn.filter(
         (u) => !existing.usedIn.some((e) => e.noteId === u.noteId),
       );
-      if (incoming.length === 0) return;
+      if (incoming.length === 0 && !trashed) return;
       const updated = {
         ...current,
         updatedAt: new Date().toISOString(),
         media: current.media.map((m) =>
-          m === existing ? { ...m, usedIn: [...m.usedIn, ...incoming] } : m,
+          m === existing ? { ...untrashedEntry(m), usedIn: [...m.usedIn, ...incoming] } : m,
         ),
       };
       mediaIndexRef.current = updated;
@@ -4501,6 +4534,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleUploadMedia,
     handleUploadAsset,
     handleDeleteMedia,
+    handleTrashMedia,
+    handleRestoreMediaFromTrash,
     handleArchiveMedia,
     archiveUnusedMedia,
     handleRestoreMedia,

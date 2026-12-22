@@ -556,6 +556,7 @@ import { UNFILED_PATH, buildFolderTree, childFoldersOf, collectFolderSource, spl
 import { assetFolderValues, buildNoteFolderLookup, type NoteFolderLookup } from "./features/asset-browser/asset-folders";
 import { buildGeneratedNoteFolders, GENERATED_NOTE_FOLDER_KEYS, type GeneratedNoteKind } from "./features/note-context/generated-folders";
 import type { EditMediaContexts } from "./features/asset-browser/media-index";
+import { isTrashedMedia } from "./features/asset-browser/media-index";
 import { resolveAssetBackAction, stepsBackToNote } from "./features/asset-browser/asset-back";
 import { addFolderDefinition, ensureFolderDefinitions, removeFolderDefinition, renameFolderDefinition } from "./features/note-context/folder-store";
 import { FolderMenu } from "./features/note-context/FolderMenu";
@@ -17317,7 +17318,8 @@ export function NoteApp() {
     // dedup 用チェックサム集合（run 間スナップショット + run 内成長）。
     const seen = new Set<string>();
     for (const m of fm.mediaIndex?.media ?? []) {
-      if (m.capture?.checksum) seen.add(m.capture.checksum);
+      // ゴミ箱の素材は数えない（同じものを送り直したら、また入る）
+      if (m.capture?.checksum && !isTrashedMedia(m)) seen.add(m.capture.checksum);
     }
     const isAlreadyImported = (checksum: string): boolean => {
       if (seen.has(checksum)) return true;
@@ -17754,7 +17756,7 @@ export function NoteApp() {
       // 新しい抽出が成功（files > 0）してから消すことで、失敗時に旧画像まで
       // 失う事故を避けている。
       const prevDerived = (fm.mediaIndex?.media ?? []).filter(
-        (m) => m.type === "image" && m.derivedFromAssets?.includes(entry.fileId),
+        (m) => m.type === "image" && !isTrashedMedia(m) && m.derivedFromAssets?.includes(entry.fileId),
       );
       let replaced = 0;
       let keptInUse = 0;
@@ -20101,7 +20103,8 @@ export function NoteApp() {
       setSidebarOpen(false);
     },
     trashActive: showTrash,
-    trashCount: fm.trashedNotes.length + fm.archivedNotes.length,
+    trashCount:
+      fm.trashedNotes.length + fm.archivedNotes.length + (fm.mediaIndex?.media.filter(isTrashedMedia).length ?? 0),
     onShowSharedLibrary: getSharedRoot()
       ? (tab?: SharedLibraryNavTab, scope?: string | null, folder?: string | null) => {
           closeAllViews();
@@ -20404,7 +20407,7 @@ export function NoteApp() {
               // prefix の振り分けとビューの畳みは navigateToNote に任せる。
               navigateToNote(noteId);
             }}
-            onDeleteMedia={fm.handleDeleteMedia}
+            onDeleteMedia={fm.handleTrashMedia}
             onArchiveMedia={fm.handleArchiveMedia}
             countSnapshotRefs={fm.countSnapshotRefsForAsset}
             countTemplateRefs={fm.countTemplateRefsForAsset}
@@ -21245,7 +21248,11 @@ export function NoteApp() {
               // 編集導線は WikiBanner 側で「Archived」表示にして抑制する。
               openListPeek(isWiki ? `wiki:${noteId}` : noteId);
             }}
-            archivedMedia={fm.mediaIndex?.media.filter((m) => m.archivedAt) ?? []}
+            archivedMedia={fm.mediaIndex?.media.filter((m) => m.archivedAt && !isTrashedMedia(m)) ?? []}
+            trashedMedia={fm.mediaIndex?.media.filter(isTrashedMedia) ?? []}
+            captureIndex={capture.captureIndex}
+            onRestoreTrashedMedia={fm.handleRestoreMediaFromTrash}
+            onSendArchivedMediaToTrash={fm.handleTrashMedia}
             onRestoreMedia={fm.handleRestoreMedia}
             onPermanentDeleteMedia={fm.handleDeleteMedia}
             trashedMemos={capture.captureIndex ? getTrashedCaptures(capture.captureIndex) : []}

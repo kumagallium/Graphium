@@ -148,9 +148,10 @@ export function canExtractEmbeddedImages(entry: { type: MediaType; mimeType: str
  */
 export function hasExtractedImages(
   entry: { fileId: string },
-  index: { media: Array<{ derivedFromAssets?: string[] }> },
+  index: { media: Array<{ derivedFromAssets?: string[]; deletedAt?: string; archivedAt?: string }> },
 ): boolean {
-  return index.media.some((m) => m.derivedFromAssets?.includes(entry.fileId));
+  // ゴミ箱の抽出画像は数えない（消したら取り出し直せる）
+  return index.media.some((m) => !isTrashedMedia(m) && m.derivedFromAssets?.includes(entry.fileId));
 }
 
 /**
@@ -391,6 +392,15 @@ export type MediaIndexEntry = {
    * 温存するため、note-index のような明示的な引き継ぎ処理は不要。
    */
   archivedAt?: string;
+  /**
+   * ゴミ箱に入れた日時（ISO 8601、optional）。ゴミ箱の素材は **archivedAt も必ず持つ**
+   * （一覧・ピッカー・検索・MCP は archivedAt を見て隠すので、それらに手を入れずに隠れる。
+   * この欄を知らない版のアプリでは「アーカイブ」に見える）。実体・本文テキスト・下見・名前は
+   * 残したままで、消すのはゴミ箱の「完全に削除」だけ。
+   * ゴミ箱に入れたときに archivedAt を足した場合は deletedAt と同じ値になる。違う値なら
+   * 元からアーカイブ済みだったので、復元するとアーカイブに戻る。
+   */
+  deletedAt?: string;
   /**
    * モバイル受信箱（同期フォルダ <root>/Inbox/）から取り込んだときの来歴メタ(optional)。
    * 取り込み済み素材は「もはやモバイルのものではない」= 一覧上は普通の素材として扱うが、
@@ -1503,8 +1513,39 @@ export function countByType(
 /** メディアをアーカイブする（一覧から隠すがバイナリ・URL 解決・usedIn は生かす） */
 export function archiveMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
   const media = index.media.map((entry) =>
-    entry.fileId === fileId ? { ...entry, archivedAt: new Date().toISOString() } : entry,
+    // 古い版のアプリがゴミ箱の素材を「復元」すると deletedAt だけが残る。アーカイブし直したときに
+    // ゴミ箱へ現れないよう、ここで落とす
+    entry.fileId === fileId ? { ...entry, archivedAt: new Date().toISOString(), deletedAt: undefined } : entry,
   );
+  return { ...index, updatedAt: new Date().toISOString(), media };
+}
+
+/** ゴミ箱の素材か（deletedAt だけが残ったものは、古い版で復元されたものなので含めない） */
+export function isTrashedMedia(entry: { deletedAt?: string; archivedAt?: string }): boolean {
+  return Boolean(entry.deletedAt && entry.archivedAt);
+}
+
+/** ゴミ箱から戻した形にする。ゴミ箱に入れる前からアーカイブしていたものは、アーカイブに戻る */
+export function untrashedEntry(entry: MediaIndexEntry): MediaIndexEntry {
+  if (!isTrashedMedia(entry)) return entry;
+  const { deletedAt, archivedAt, ...rest } = entry;
+  return archivedAt === deletedAt ? rest : { ...rest, archivedAt };
+}
+
+/** 素材をゴミ箱に入れる（索引の印だけ。実体には触らない） */
+export function trashMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
+  const now = new Date().toISOString();
+  const media = index.media.map((entry) =>
+    entry.fileId === fileId && !isTrashedMedia(entry)
+      ? { ...entry, deletedAt: now, archivedAt: entry.archivedAt ?? now }
+      : entry,
+  );
+  return { ...index, updatedAt: now, media };
+}
+
+/** ゴミ箱の素材を戻す */
+export function restoreTrashedMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
+  const media = index.media.map((entry) => (entry.fileId === fileId ? untrashedEntry(entry) : entry));
   return { ...index, updatedAt: new Date().toISOString(), media };
 }
 

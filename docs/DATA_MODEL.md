@@ -4834,6 +4834,21 @@ silently strip the flag. A rebuild that was already running when a flag
 was set or cleared takes the in-memory index as the truth, so a note
 restored meanwhile does not go back to the Trash.
 
+**Materials.** `MediaIndexEntry` (the media index) uses the same two
+fields, `archivedAt` and `deletedAt`, both optional ISO 8601 strings.
+A material in the Trash **always carries both**: list, picker, search
+and MCP code only look at `archivedAt`, and an app version that does
+not know `deletedAt` shows the material as archived. When trashing
+added `archivedAt`, it equals `deletedAt`; restoring then removes both.
+A different `archivedAt` means the material was already archived, and
+restoring returns it to the Archive. A `deletedAt` without `archivedAt`
+(restored by an older version) is not treated as trashed. The file, its
+extracted text, preview, name and memos stay until **Delete
+permanently** removes the file and the entry. Re-adding the same file
+creates a new material; re-adding the same URL, linked file or AI
+conversation restores the trashed entry. `get_media_file` and
+`get_source_text` refuse a trashed material.
+
 Undoing a recorded maintenance operation (§2.4, "Maintenance run
 records") also moves these flags: an absorbed Topic / Insight that was
 trashed, or a page that was archived, goes back to its prior state. Only
