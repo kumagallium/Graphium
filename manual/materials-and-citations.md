@@ -96,6 +96,7 @@ There are several routes, all ending in the same library:
 | Links already in a note | Clicking a link that is not registered yet — for example one written into the note by an AI chat answer — opens the side peek with an **Add to materials** button in the header. Review the page first, then register it: the URL joins the **URLs** gallery and appears in graphs. Nothing is registered automatically |
 | Slash menu **Bookmark** / **PDF** | Insert a URL card or an embedded PDF viewer directly as a block |
 | Gallery buttons | **Upload** (Images, Data, Videos, Audio), **Add URL** (URLs), and **Add PDF** / **Add Word** under the **⋯** menu in Documents — add materials without touching any note |
+| The circle at the bottom right | From any screen, add photos and videos, a recording or a URL to your materials, without touching any note — see [Adding from any screen](#add-from-any-screen) below |
 | Bring in what you already have | One intake sheet takes in files and folders you already have on disk — see [Bring in what you already have](#bring-in-what-you-already-have) below |
 | Bring in AI conversations | In the desktop app, your Claude Code conversations can be kept as materials — see [Bring in AI conversations](#bring-in-ai-conversations) below |
 | Files an assistant offers | In the desktop app, an assistant such as ChatGPT can offer a file you attached in a chat. It waits in the corner and at the top of **Bring in** until you choose **Bring in** or **Decline** — see [Files you attach in a chat](/mcp-server#files-you-attach-in-a-chat) |
@@ -105,6 +106,27 @@ There are several routes, all ending in the same library:
 Word files get extra care: the built-in preview converts formats browsers cannot show (EMF and TIFF, common in documents with pasted Excel charts), and the material menu's **Extract embedded images** pulls the embedded images out of a PDF or Word file and registers them as image materials of their own.
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
+
+### Adding from any screen <Badge type="tip" text="Added in v0.226.0 (2026-12-22)" /> {#add-from-any-screen}
+
+There is a round button at the bottom right of the screen. It sits in the same place on every screen: Home, materials, knowledge, the graph. Press it and four things to add line up.
+
+This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
+
+![The round button opened at the bottom right of the Home screen. From the left: icons for Write a memo, Add a photo or video to materials, Record audio to materials and Add a URL to materials, with the close button at the right end. Behind it, Home lists today's records, a photo (crumb-cross-section.png) and a memo, with the calendar and the search field on the right.](/screenshots/capture-dock-open.png)
+
+| Button | Where it goes |
+|---|---|
+| **Write a memo** | Memos. The same window as `⌘⇧M` opens, and the memo attaches to the note or material you are looking at |
+| **Add a photo or video to materials** | **Images** and **Videos** in your materials. You can pick several at once. On an iPad you can also take one on the spot |
+| **Record audio to materials** | **Audio** in your materials. You record on the spot (up to 10 minutes). The button is not listed where recording is not possible |
+| **Add a URL to materials** | **URLs** in your materials. The **Register URL** window opens |
+
+- What you add does not go into a note. To use it in a note later, pick it from `@` or `/`.
+- While a chat is open, the circle moves above the chat's input area. It does not cover the send button.
+- On a touch device with a note open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead. **Write a memo** stays, at the left end of the tools.
+- While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
+- On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
 
 ### Finding tables by their contents <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#searching-tables}
 
@@ -152,6 +174,18 @@ In the desktop app, choosing a folder never reads files of a type Graphium can't
 Whatever order files sit in inside a dropped folder carries over as Graphium folders, for both notes and materials. The name of the folder you dropped is not used as a folder itself.
 
 Obsidian vaults work as they are. `[[wikilinks]]` are resolved first against files in the same batch, then against your existing notes and knowledge entries by title, and images they reference come along too. Links that cannot be resolved stay as plain text.
+
+### Check the amount before a large intake <Badge type="tip" text="Added in v0.225.4 (2026-12-22)" /> {#check-before-a-large-intake}
+
+When you choose 500 files or more, or 1 GB or more in total, a confirmation screen appears before anything is brought in. Smaller intakes start right away, as before.
+
+The screen lists the number of files and the total size for each type: videos, images, documents, notes, audio and data. Types you uncheck are not brought in. You can, for example, bring in the documents and leave the videos where they are. Images that a note refers to still come in with that note, even when images are unchecked.
+
+Bringing files in copies them, so Graphium's storage location needs as much free space as you selected. The desktop app also shows the free space right now, and says so when there may not be enough. Files that are already in your library are not copied again, so you can still start. If free space is about to drop below 2 GB partway through, the intake stops there and the report shows how many files are left. The browser version can't check free space, so it shows no comparison and doesn't stop partway.
+
+When you choose a folder in the desktop app, the counts appear first and the sizes fill in afterwards. While it is still counting, the screen says **Calculating…**. On a network drive this can take a while. You can start without waiting for it to finish.
+
+Once the intake starts, a line such as **About N min left** appears under the progress bar. It is an estimate from the actual speed so far, and it doesn't appear in the first moments.
 
 When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures, and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
 
@@ -461,6 +495,8 @@ Three ways in:
 2. The same item lives in the block's drag-handle (⠿) menu.
 3. Images newly added while a note is open are read automatically, with a progress toast so nothing runs silently.
 
+Images that go straight into materials are read automatically too, in the background, one at a time, however they arrive: [bringing in files or a folder](#bring-in-what-you-already-have), **Upload** in the material gallery, photos sent from your phone, **Add a photo or video to materials** in the [round button at the bottom right](#add-from-any-screen), and images an AI hands over through MCP (including ones it adds directly, which are read the next time Graphium rebuilds its material list). Images that were already read are not read again. Picking an existing material from the library and inserting it into a note does not read it.
+
 To re-read images that were read the old way in one go, open **Images** under **Materials** in the sidebar, select the images (checkboxes, as in the [material gallery](#the-material-gallery)) and choose **Read text** in the selection bar (under **More** if it is not on the bar); images that were already read are included. This updates the reading kept with the material, which is what the material list and `⌘K` search; the reading you see when you open a note stays as it was until you run **Read text from image** again in that note.
 
 Once extracted, the text works for you in several places: note search matches it (results show an **image text** badge), the [Composer finds the image itself](/ai-chat-and-ask#finding-images) by the words inside it <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" />, and you can view and **Copy** the raw text from the image toolbar.
@@ -483,7 +519,7 @@ The mention is a plain link — no AI runs until you actually ask something.
 
 ### Pasting a copied link <Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> {#pasting-a-copied-link}
 
-You can also start from the thing you want to link. Press the link icon at the top right of a note in the full view, or open the `⋯` menu and choose **Copy link** — on a note or a [Knowledge](/knowledge-layer) page (in the full view or the side peek), or on a material (PDF, Word, data file, or image; in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
+You can also start from the thing you want to link. On a note or a [Knowledge](/knowledge-layer) page, press the link icon to the left of `⋯` at the top right (in the full view or the side peek). On a material (PDF, Word, data file, or image), open the `⋯` menu and choose **Copy link** (in the side peek or the full view). Paste that link on its own into a note, and it becomes the same @-link you would get from the `@` menu: a note shows its title, a Knowledge page shows its kind and title (`🤖 Concept: …`), a document material shows its name and is registered as cited, and an image appears inline.
 
 ![Copy link in the ⋯ menu of a material's side peek](/screenshots/material-copy-link.png)
 

@@ -546,12 +546,26 @@ body > .bn-root.gph-editor-overlaid div:has(
    消すと「ラベルが消えた」と不安になるので、薄く残して toolbar 操作を妨げない。
    操作後（選択解除）すぐ元の透明度に戻る。
    iPad・スマホでは、キーボードが出ている間ずっとツールバーがキーボードの上に付く（選択と関係なく、
-   左のボタンにも重ならない）。そのときは薄くしない（薄くすると「＋」「⠿」を押せないままになる） */
-body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) .bn-side-menu,
-body:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) [data-prov-label-anchor] {
+   左のボタンにも重ならない）。そのときは薄くしない（薄くすると「＋」「⠿」を押せないままになる）。
+   ツールバーと「＋」「⠿」は body 直下の .bn-root（BlockNote の portal）に出るので、:has() はそこだけを見る。
+   以前の body:has(.bn-formatting-toolbar) は、本文のどこかが変わるたびにページ全体（大きなノートで
+   約 4 万要素）の見た目を計算し直させ、計算ブロックの表を押すたびに 1 回 100ms ほど詰まっていた
+   （Chromium の実測。Windows 版の画面も同じエンジン） */
+body > .bn-root:has(.bn-formatting-toolbar):not(:has(.bn-mobile-formatting-toolbar)) .bn-side-menu,
+body:has(> .bn-root .bn-formatting-toolbar):not(:has(> .bn-root .bn-mobile-formatting-toolbar)) [data-prov-label-anchor] {
   opacity: 0.25 !important;
   pointer-events: none !important;
   transition: opacity 0.15s ease;
+}
+
+/* キーボードの上の書式バーは、画面の幅いっぱいの透明な帯の中央にある。帯が見えないままタップを受けると、
+   右下の道具（手書き・写真など）が見えているのに押せず、本文のフォーカスが外れてキーボードが閉じる。
+   タップを受けるのは、見えているバーだけにする */
+.bn-mobile-formatting-toolbar {
+  pointer-events: none;
+}
+.bn-mobile-formatting-toolbar > * {
+  pointer-events: auto;
 }
 
 /* ラベルドロップダウンが開いている間、SideMenu を強制表示 */
@@ -904,6 +918,14 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
+/* マウスが乗っているブロックの下の淡い塗り（block-underlay-plugin.ts が blockOuter に付ける class）。
+   ブロック自身の背景なので中身の下に入る（字・表のセル・計算ブロックの白い欄はそのまま）。
+   外側への広がりは box-shadow で付け、レイアウトは動かさない */
+.gph-underlay-hover > .bn-block > .bn-block-content {
+  background-color: rgba(75, 122, 82, 0.07);
+  box-shadow: 0 0 0 4px rgba(75, 122, 82, 0.07);
+  border-radius: 6px;
+}
 /* 見出しブロックの前後の余白。level=1 は data-level 属性が付かないので :not() で拾う。
    実 DOM 構造: .bn-block-outer > .bn-block > .bn-block-content[data-content-type="heading"] */
 .bn-editor
@@ -1000,6 +1022,44 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-tertiary);
 }
+/* ── 横スクロールしても 1 列目（行の名前）を残す（Excel の「ウィンドウ枠の固定」） ──
+   広い表を横へ送ると「どの行の話か」が見えなくなる。1 列目を枠の左に貼り付ける。
+   溢れていない表ではスクロールが起きないので、見た目は変わらない。
+   - 貼り付く位置は枠の左端（sticky の基準は枠の余白の内側なので、余白 --bn-table-handle-size のぶん負にする）。
+     余白に貼ると、その左の隙間から下を流れるセルが覗く
+   - 表は border-collapse なので、罫線は貼り付いたセルと一緒に動かない。右の境目は影で引く
+   - 背景を塗らないと、下を流れるセルが透けて重なる。色付きのセル（data-background-color）は自分の色を残す
+   - 選んだセルの塗りは半透明なので、背景の上に重ねる（下が透けない）
+   - prosemirror-tables の既定 `table{overflow:hidden}` は表自身をスクロールの箱にしてしまい、sticky が
+     枠（.tableWrapper）でなく表に貼り付いて効かない。はみ出しを切る働きは同じ `overflow:clip` に替える
+     （clip はスクロールの箱を作らない）
+   - 印刷・PDF ではスクロールしないので外す（@media print） */
+.bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) {
+  overflow: clip;
+}
+.bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th):first-child {
+  position: sticky;
+  left: calc(-1 * var(--bn-table-handle-size, 9px));
+  z-index: 2;
+  box-shadow: inset -1px 0 0 var(--table-grid);
+}
+.bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th):first-child:not([data-background-color]) {
+  background-color: var(--color-background);
+}
+.bn-editor .ProseMirror .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th).selectedCell:first-child {
+  background-color: var(--color-background) !important;
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--color-primary) 8%, transparent),
+    color-mix(in oklab, var(--color-primary) 8%, transparent)
+  );
+}
+@media print {
+  .bn-editor .bn-block-content[data-content-type="table"] > .tableWrapper table:not([data-calc-table]) tr > :is(td, th):first-child {
+    position: static;
+    box-shadow: none;
+  }
+}
+
 /* scrollbar-width / scrollbar-color を書くと Chrome は ::-webkit-scrollbar を
    丸ごと無視し、macOS では触るまで出ないオーバーレイのままになる（実測で確認）。
    標準プロパティは ::-webkit-scrollbar 非対応のブラウザ（Firefox）にだけ当てる。 */
@@ -1883,11 +1943,11 @@ body.gph-col-resizing * {
    一覧を包む要素は floating-ui が left/top/transform を直接書くので、!important で上書きする */
 body[data-note-tools-menu] *:has(> .bn-suggestion-menu) {
   left: var(--note-tools-menu-left) !important;
-  top: var(--note-tools-menu-top) !important;
+  top: calc(var(--note-tools-menu-top) - var(--note-tools-lift, 0px)) !important;
   transform: translate(-100%, -100%) !important;
 }
 body[data-note-tools-menu] .bn-suggestion-menu {
-  max-height: var(--note-tools-menu-max-height) !important;
+  max-height: calc(var(--note-tools-menu-max-height) - var(--note-tools-lift, 0px)) !important;
 }
 
 /* 触る端末: ノートの中の画像を長押ししても、OS の画像メニュー（保存・コピー・共有）を出さない。
@@ -1906,5 +1966,14 @@ body[data-note-tools-menu] .bn-suggestion-menu {
    道具が押せなくなる（ナレッジ化のトーストは進行中ずっと出ている） */
 body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, .bottom-40),
 body[data-note-tools-dock] .fixed.right-6.bottom-6 {
-  margin-bottom: 64px;
+  /* チャットの入力欄の上へ上げる量（下の .gph-toast）にも足す。こちらの指定が強いので、足さないと消える */
+  margin-bottom: calc(64px + var(--gph-toast-shift-bottom, 0px));
+}
+
+/* 右下のトースト: チャットの入力欄など、よける部品があるときは左か上へずれる。
+   fixed の要素は margin のぶん right / bottom から離れるので、各トーストの bottom-* を変えずにずらせる。
+   値は features/note-tools/toast-avoid.ts が入れる */
+.gph-toast {
+  margin-right: var(--gph-toast-shift-right, 0px);
+  margin-bottom: var(--gph-toast-shift-bottom, 0px);
 }

@@ -9,8 +9,10 @@ const checkMock = vi.hoisted(() => vi.fn());
 const flushMock = vi.hoisted(() => vi.fn());
 const relaunchAppMock = vi.hoisted(() => vi.fn());
 const isTauriMock = vi.hoisted(() => vi.fn());
+const invokeMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: checkMock }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("./flush-on-exit", () => ({ flushEditorsBeforeExit: flushMock }));
 vi.mock("./relaunch", () => ({ relaunchApp: relaunchAppMock }));
 vi.mock("./platform", () => ({ isTauri: isTauriMock }));
@@ -23,7 +25,10 @@ import {
   describeDownloadAttempt,
   hitDownloadTimeout,
   checkForUpdates,
+  refreshAutoUpdateSchedule,
+  type UpdateReadyDetail,
 } from "./updater";
+import { loadSettings, saveSettings } from "../features/settings/store";
 
 describe("classifyUpdaterError", () => {
   it("reqwest の decode エラーをネットワーク扱いにする", () => {
@@ -333,5 +338,102 @@ describe("security: 更新の知らせにセキュリティ修正の有無を載
     const result = await checkForUpdates();
     expect(result.status).toBe("available");
     expect(result.status === "available" && result.security).toBe(false);
+  });
+});
+
+describe("scheduled: 裏で取得して次の起動で入れ替える", () => {
+  const events: string[] = [];
+  let ready: UpdateReadyDetail | null = null;
+  const onAvailable = () => events.push("available");
+  const onReady = (e: Event) => {
+    events.push("ready");
+    ready = (e as CustomEvent<UpdateReadyDetail>).detail;
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    events.length = 0;
+    ready = null;
+    invokeMock.mockReset();
+    checkMock.mockReset();
+    flushMock.mockReset();
+    relaunchAppMock.mockReset();
+    isTauriMock.mockReset();
+    isTauriMock.mockReturnValue(true);
+    checkMock.mockResolvedValue({ version: "1.2.3", rawJson: { security: [{ fixedIn: "0.150.0" }] } });
+    window.addEventListener("graphium-update-available", onAvailable);
+    window.addEventListener("graphium-update-ready", onReady);
+    return () => {
+      refreshOff();
+      window.removeEventListener("graphium-update-available", onAvailable);
+      window.removeEventListener("graphium-update-ready", onReady);
+    };
+  });
+  // 予約したタイマーを次のテストへ残さない
+  const refreshOff = () => {
+    saveSettings({ ...loadSettings(), autoUpdateCheck: false });
+    refreshAutoUpdateSchedule();
+  };
+
+  it("取得できたら ready だけを知らせ、セキュリティ修正の有無を Rust に渡す", async () => {
+    invokeMock.mockResolvedValue({ status: "ready", version: "1.2.3" });
+    await checkForUpdates({ scheduled: true });
+    expect(invokeMock).toHaveBeenCalledWith("auto_update_prepare", { security: true });
+    expect(events).toEqual(["ready"]);
+    expect(ready).toMatchObject({ version: "1.2.3", security: true });
+  });
+
+  it("いま再起動すると、書き出してから起動し直す", async () => {
+    invokeMock.mockResolvedValue({ status: "ready", version: "1.2.3" });
+    await checkForUpdates({ scheduled: true });
+    const order: string[] = [];
+    flushMock.mockImplementation(async () => void order.push("flush"));
+    relaunchAppMock.mockImplementation(async () => void order.push("relaunch"));
+    await ready!.restart();
+    expect(order).toEqual(["flush", "relaunch"]);
+  });
+
+  it("前回から間が無いときは何も知らせない", async () => {
+    invokeMock.mockResolvedValue({ status: "later", version: "1.2.3" });
+    await checkForUpdates({ scheduled: true });
+    expect(events).toEqual([]);
+  });
+
+  it.each(["failed", "unsupported"])("%s のときは従来の知らせに戻す", async (status) => {
+    invokeMock.mockResolvedValue({ status, version: "1.2.3" });
+    await checkForUpdates({ scheduled: true });
+    expect(events).toEqual(["available"]);
+  });
+
+  it("取得に失敗しても従来の知らせは出る", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    invokeMock.mockRejectedValue("error sending request");
+    await checkForUpdates({ scheduled: true });
+    expect(events).toEqual(["available"]);
+  });
+
+  it("手動の確認と、設定オフのときは裏で取得しない", async () => {
+    await checkForUpdates();
+    saveSettings({ ...loadSettings(), autoUpdateInstall: false });
+    await checkForUpdates({ scheduled: true });
+    expect(invokeMock).not.toHaveBeenCalled();
+    expect(events).toEqual(["available", "available"]);
+  });
+
+  it("取得中にオフにされたら、取得済みの更新を捨てる", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command !== "auto_update_prepare") return undefined;
+      saveSettings({ ...loadSettings(), autoUpdateInstall: false });
+      return { status: "ready", version: "1.2.3" };
+    });
+    await checkForUpdates({ scheduled: true });
+    expect(invokeMock).toHaveBeenCalledWith("auto_update_discard");
+    expect(events).toEqual(["available"]);
+  });
+
+  it("設定をオフにすると、取得済みの更新を捨てる", async () => {
+    saveSettings({ ...loadSettings(), autoUpdateInstall: false });
+    refreshAutoUpdateSchedule();
+    await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith("auto_update_discard"));
   });
 });

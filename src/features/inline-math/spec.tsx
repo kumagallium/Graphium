@@ -8,6 +8,7 @@
 // クリックすると小さなポップオーバーで編集できる。入力方式はブロック数式と同じ
 // 設定（視覚エディタ / LaTeX ソース）に従う。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactInlineContentSpec } from "@blocknote/react";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { renderMath } from "../math/render-katex";
@@ -35,6 +36,7 @@ export const InlineMath = createReactInlineContentSpec(
       const editable = (props.editor as any).isEditable !== false;
       // 空で挿入された直後（スラッシュメニュー経由）はすぐ入力できる状態にする
       const [editing, setEditing] = useState(() => editable && latex.trim() === "");
+      const ime = useImeEnterGuard();
       const [draft, setDraft] = useState(latex);
       const [mode] = useState(getMathEditorMode);
       const rootRef = useRef<HTMLSpanElement>(null);
@@ -106,8 +108,11 @@ export const InlineMath = createReactInlineContentSpec(
                   placeholder={t("math.placeholder")}
                   onChange={(e) => { setDraft(e.target.value); commit(e.target.value); }}
                   // BlockNote 側にキーを渡すと本文編集と競合するため止める
+                  {...ime.compositionHandlers}
                   onKeyDown={(e) => {
                     e.stopPropagation();
+                    // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+                    if (ime.isImeKey(e)) return;
                     if (e.key === "Enter" || e.key === "Escape") {
                       e.preventDefault();
                       commit(draft);

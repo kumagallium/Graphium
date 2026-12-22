@@ -32,7 +32,7 @@ export function NarrowScreenZoomHint({
   return (
     // トーストより 1 段下の z（同じ角に重なったときはトーストが上）
     <div
-      className="fixed bottom-4 right-4 z-[9998] w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover shadow-lg p-4 space-y-3"
+      className="gph-toast fixed bottom-4 right-4 z-[9998] w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover shadow-lg p-4 space-y-3"
       role="region"
       aria-label={t("zoom.hint.title")}
     >

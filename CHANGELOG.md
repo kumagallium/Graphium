@@ -1,5 +1,58 @@
 # Changelog
 
+## [v0.226.6](https://github.com/kumagallium/Graphium/compare/v0.226.5...v0.226.6) - 2026-12-22
+
+- [docs] Manual: mark adding files to a chat as added, with a roadmap row (v0.226.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2515
+- [fix] Accept image drop and paste in a note opened in the side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2513
+
+## [v0.226.5](https://github.com/kumagallium/Graphium/compare/v0.226.4...v0.226.5) - 2026-12-22
+
+- [feat] Python block can write a whole table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2504
+
+## [v0.226.4](https://github.com/kumagallium/Graphium/compare/v0.226.3...v0.226.4) - 2026-12-22
+
+- [fix] Keep table caption and add-row button within a horizontally scrolled table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2506
+- [feat] Keep the leftmost table column in place while scrolling sideways by @kumagallium in https://github.com/kumagallium/Graphium/pull/2508
+- [fix] Keep toasts and the capture dock off the chat send button by @kumagallium in https://github.com/kumagallium/Graphium/pull/2509
+
+## [v0.226.3](https://github.com/kumagallium/Graphium/compare/v0.226.2...v0.226.3) - 2026-12-22
+
+- [fix] Make Delete work from the full material view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2505
+- [feat] Add files and pick materials with @ in chat by @kumagallium in https://github.com/kumagallium/Graphium/pull/2510
+
+## [v0.226.2](https://github.com/kumagallium/Graphium/compare/v0.226.1...v0.226.2) - 2026-12-22
+
+- [docs] Manual: mark automatic updates and the intake check as added, with roadmap rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2500
+- [fix] Read text from images however they reach materials by @kumagallium in https://github.com/kumagallium/Graphium/pull/2503
+
+## [v0.226.1](https://github.com/kumagallium/Graphium/compare/v0.226.0...v0.226.1) - 2026-12-22
+
+- [test] Keep a screenshot, trace and browser/API log when the save-path e2e smoke fails by @kumagallium in https://github.com/kumagallium/Graphium/pull/2496
+- [fix] Keep the window responsive while a slow shared folder is read by @kumagallium in https://github.com/kumagallium/Graphium/pull/2320
+
+## [v0.226.0](https://github.com/kumagallium/Graphium/compare/v0.225.4...v0.226.0) - 2026-12-22
+
+- [docs] Manual: mark connecting memos with @ as added in v0.225.3 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2492
+- [feat] Add memos and materials from any screen with the round button by @kumagallium in https://github.com/kumagallium/Graphium/pull/2490
+- [feat] Web clip: keep clips as memos on the page, no note per page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2494
+- [feat] Handwriting: write with a finger on a device where a pen has been used by @kumagallium in https://github.com/kumagallium/Graphium/pull/2495
+- [fix] Stop large notes stalling when clicking or hovering, mostly in the macOS app by @kumagallium in https://github.com/kumagallium/Graphium/pull/2377
+- [fix] Use Excel column names as headings in calculations made from a workbook by @kumagallium in https://github.com/kumagallium/Graphium/pull/2378
+
+## [v0.225.4](https://github.com/kumagallium/Graphium/compare/v0.225.3...v0.225.4) - 2026-12-22
+
+- [feat] Intake: show the amount before a large intake, choose what to bring in, and show time left by @kumagallium in https://github.com/kumagallium/Graphium/pull/2489
+- [fix] Text fields: do not act on the Enter that confirms Japanese input by @kumagallium in https://github.com/kumagallium/Graphium/pull/2484
+
+## [v0.225.3](https://github.com/kumagallium/Graphium/compare/v0.225.2...v0.225.3) - 2026-12-21
+
+- [fix] Rewrite memos in the side panels; connect related memos with a clearer label by @kumagallium in https://github.com/kumagallium/Graphium/pull/2465
+- [feat] Memos: type @ to connect an earlier memo or note while writing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2479
+- [chore] iPad: use the same version number as the desktop app by @kumagallium in https://github.com/kumagallium/Graphium/pull/2481
+- [fix] Side peek header: copy-link icon and Add to Knowledge in the menu, same as the full note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2485
+- [fix] iPad: handwriting and other note tools work while the keyboard is up by @kumagallium in https://github.com/kumagallium/Graphium/pull/2486
+- [feat] Desktop: prepare updates in the background and install them at the next launch by @kumagallium in https://github.com/kumagallium/Graphium/pull/2488
+
 ## [v0.225.2](https://github.com/kumagallium/Graphium/compare/v0.225.1...v0.225.2) - 2026-12-21
 
 - [fix] iPad: drop the prototype badge by @kumagallium in https://github.com/kumagallium/Graphium/pull/2475

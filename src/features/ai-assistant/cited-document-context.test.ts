@@ -13,6 +13,8 @@ import {
   unreadableHtmlContext,
   describeLinkedAsset,
   resolveAttachedNoteContents,
+  resolveAttachedAssetContents,
+  appendAttachedAssetContents,
   __clearPdfTextCacheForTest,
 } from "./cited-document-context";
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -774,5 +776,67 @@ describe("assembleCitedAssetContext — 自作の HTML の素材", () => {
   it("索引に無い素材の文脈は、渡せていないことを伝える一文", () => {
     expect(unreadableHtmlContext("秤量表")).toContain("秤量表");
     expect(unreadableHtmlContext("秤量表")).toContain("中身を渡せていません");
+  });
+});
+
+describe("resolveAttachedAssetContents", () => {
+  beforeEach(() => __clearPdfTextCacheForTest());
+  const entry = (partial: Record<string, unknown>) =>
+    ({ fileId: "f", name: "n", type: "pdf", mimeType: "", url: "", thumbnailUrl: "", uploadedAt: "", usedIn: [], ...partial }) as any;
+  const baseDeps = { captureIndex: null, provider: { getMediaBlobUrl: async () => "" } };
+
+  it("索引の素材を本文にし、読めない 1 件は飛ばして残りを続ける", async () => {
+    const out = await resolveAttachedAssetContents([{ id: "pdf-1" }, { id: "gone" }, { id: "data-1" }], {
+      ...baseDeps,
+      mediaIndex: {
+        media: [
+          entry({ fileId: "pdf-1", name: "論文.pdf", type: "pdf" }),
+          entry({ fileId: "data-1", name: "測定.csv", type: "data" }),
+        ],
+      },
+      loadBlob: async (id) => (id === "data-1" ? new Blob(["a,b\n1,2\n"]) : new Blob()),
+      extractPdfText: async () => ({ text: "PDF の本文" }),
+    });
+    expect(out).toHaveLength(2);
+    expect(out[0]).toContain("## 引用文書: 論文.pdf（PDF）");
+    expect(out[0]).toContain("PDF の本文");
+    expect(out[1]).toContain("a,b");
+  });
+
+  it("url: で始まる一時 URL は索引に無くても URL から本文を取る", async () => {
+    const out = await resolveAttachedAssetContents([{ id: "url:https://example.com/a" }], {
+      ...baseDeps,
+      mediaIndex: null,
+      loadUrlText: async (url) => `取得: ${url}`,
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("取得: https://example.com/a");
+  });
+
+  it("索引に無い自作 HTML の直す依頼は、渡せていないことを伝える（それ以外の索引に無い素材は飛ばす）", async () => {
+    const out = await resolveAttachedAssetContents(
+      [
+        { id: "html-1", title: "ボタン", htmlSource: true },
+        { id: "missing" },
+      ],
+      { ...baseDeps, mediaIndex: { media: [] } },
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("ボタン");
+    expect(out[0]).toContain("渡せていません");
+  });
+});
+
+describe("appendAttachedAssetContents", () => {
+  it("本文があれば、質問の末尾に前置きと枠をつけて足す", () => {
+    const msg = appendAttachedAssetContents("要約して", ["## 引用文書: a"]);
+    expect(msg.startsWith("要約して")).toBe(true);
+    expect(msg).toContain("ドキュメント素材です");
+    expect(msg).toContain("<attached-assets>");
+    expect(msg).toContain("## 引用文書: a");
+  });
+
+  it("本文が無ければ質問のまま返す", () => {
+    expect(appendAttachedAssetContents("要約して", [])).toBe("要約して");
   });
 });

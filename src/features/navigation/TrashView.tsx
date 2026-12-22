@@ -7,7 +7,7 @@
 //   復元 / ゴミ箱に送る の 2 アクション。完全削除はゴミ箱経由のみ。
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Trash2, RotateCcw, AlertTriangle, Archive, Send } from "lucide-react";
 import type { GraphiumIndex, NoteIndexEntry } from "./index-file";
 import { findIncomingReferencesMap } from "./index-file";
@@ -158,6 +158,13 @@ export function TrashView({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<string[] | null>(null);
+  // 完全削除に失敗したときの通知（数秒で消える）。以前は黙って終わり、残ったことに気づけなかった
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  useEffect(() => {
+    if (!deleteFailed) return;
+    const timer = setTimeout(() => setDeleteFailed(false), 8000);
+    return () => clearTimeout(timer);
+  }, [deleteFailed]);
 
   const entries = tab === "trash" ? trashedNotes : archivedNotes;
   // 素材のアーカイブは archive タブのみに出す（素材にゴミ箱概念は無い）
@@ -169,6 +176,9 @@ export function TrashView({
     setBusy(true);
     try {
       await onPermanentDeleteMedia(entry);
+    } catch (err) {
+      console.error("素材の完全削除に失敗:", err);
+      setDeleteFailed(true);
     } finally {
       setBusy(false);
     }
@@ -183,6 +193,9 @@ export function TrashView({
     setBusy(true);
     try {
       await onPermanentDeleteMemo(m.id);
+    } catch (err) {
+      console.error("メモの完全削除に失敗:", err);
+      setDeleteFailed(true);
     } finally {
       setBusy(false);
     }
@@ -270,6 +283,10 @@ export function TrashView({
         return next;
       });
       setConfirmTarget(null);
+    } catch (err) {
+      // 確認ダイアログは開いたまま残す（もう一度押せる）
+      console.error("ノートの完全削除に失敗:", err);
+      setDeleteFailed(true);
     } finally {
       setBusy(false);
     }
@@ -289,6 +306,15 @@ export function TrashView({
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
+      {deleteFailed && (
+        <div
+          className="gph-toast fixed bottom-16 right-4 z-[9999] flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 shadow-lg pl-3 pr-3.5 py-1.5 text-xs text-foreground"
+          role="alert"
+          data-testid="trash-delete-failure"
+        >
+          {t("trash.deleteFailed")}
+        </div>
+      )}
       <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
         <Breadcrumb
           items={[

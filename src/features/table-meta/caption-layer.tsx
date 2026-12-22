@@ -10,6 +10,7 @@
 // テーブルには拡大表示ボタンだけを出す — 名前を付ける入口は ⠿ メニューの
 // 「テーブルに名前を付ける」で、そこから編集要求が来たときだけ入力欄を出す。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarClock, Calculator, FileText, Lock, Maximize2 } from "lucide-react";
@@ -28,7 +29,7 @@ function setCaptionedBlockIds(ids: string[]): void {
   captionedBlockIds.clear();
   for (const id of ids) captionedBlockIds.add(id);
 }
-import { collectTableBlocks } from "./table-cells";
+import { collectTableBlocks, readCellText } from "./table-cells";
 import { calcWrittenCells, type CalcCellWrite } from "./calc-cells";
 import { useTableMetaStore } from "./store";
 import { findColumnNameByType, hasColumnType, type TableSource } from "./types";
@@ -52,6 +53,8 @@ type CaptionPos = {
   hiddenRows: number;
   /** 計算ブロックが値を入れたセル（row は rows の添字で 1 以上）。電卓の印を付ける */
   calcCells: { row: number; col: number }[];
+  /** 見出し行（1 行目）の列名。同じ書き手が全列を書いているかの判定に使う */
+  headers: string[];
 };
 
 /**
@@ -165,6 +168,7 @@ export function TableCaptionLayer({
       if (timer) clearTimeout(timer);
     };
   }, []);
+  const ime = useImeEnterGuard();
   const [draft, setDraft] = useState("");
   // 宣言順の都合で、折りたたみ判定を effect から参照するための ref
   const isCollapsedRef = useRef<(pos: CaptionPos) => boolean>(() => false);
@@ -245,7 +249,19 @@ export function TableCaptionLayer({
       }
       const tableEl = blockEl.querySelector("table");
       // 折りたたみ中は隠した行が高さを持たないので、表の下端がそのまま見えている下端になる
-      const rect = (tableEl ?? blockEl).getBoundingClientRect();
+      const fullRect = (tableEl ?? blockEl).getBoundingClientRect();
+      // 横スクロールした表では、表の左端が枠の外へ出る。名前と表の下の帯は、
+      // 見えている範囲（.tableWrapper との重なり）に合わせる（表といっしょに左へ流れない）
+      // 枠の内側の余白のぶん内へ寄せる（スクロールしていない表と同じ左端にそろう）
+      const wrapperEl = tableEl?.closest(".tableWrapper") as HTMLElement | null | undefined;
+      const wrapperRect = wrapperEl?.getBoundingClientRect();
+      const wrapperStyle = wrapperEl ? getComputedStyle(wrapperEl) : null;
+      const padL = parseFloat(wrapperStyle?.paddingLeft ?? "") || 0;
+      const padR = parseFloat(wrapperStyle?.paddingRight ?? "") || 0;
+      const visLeft = wrapperRect ? Math.max(fullRect.left, wrapperRect.left + padL) : fullRect.left;
+      const visRight = wrapperRect ? Math.min(fullRect.right, wrapperRect.right - padR) : fullRect.right;
+      const rect =
+        visRight > visLeft ? new DOMRect(visLeft, fullRect.top, visRight - visLeft, fullRect.height) : fullRect;
       // 1 行目はヘッダなのでデータ行数から除く
       const rowCount = Math.max(0, (block.content?.rows?.length ?? 1) - 1);
       next.push({
@@ -259,6 +275,7 @@ export function TableCaptionLayer({
         bottom: rect.bottom - rootRect.top + root.scrollTop,
         hiddenRows: Math.max(0, rowCount - COLLAPSED_VISIBLE_ROWS),
         calcCells: calcWrittenCells(block, writesByTable.get(blockId) ?? []),
+        headers: ((block.content?.rows?.[0]?.cells ?? []) as any[]).map((c) => readCellText(c).trim()),
       });
     });
 
@@ -564,8 +581,11 @@ export function TableCaptionLayer({
               placeholder={displayName || t("tableMeta.namePlaceholder")}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={() => commit(blockId)}
+              {...ime.compositionHandlers}
               onKeyDown={(e) => {
                 e.stopPropagation();
+                // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+                if (ime.isImeKey(e)) return;
                 if (e.key === "Enter") commit(blockId);
                 if (e.key === "Escape") setEditing(null);
               }}
@@ -665,7 +685,23 @@ export function TableCaptionLayer({
               }
             }
             if (writers.length === 0) return null;
-            return writers.map((w) => (
+            // 同じ書き手が表の全列を書いているときは、列ごとに並べず 1 個にまとめる（「← Python」）
+            const headerNames = new Set(pos.headers.filter((h) => h !== ""));
+            const columnsOf = (calcId: string) => new Set(writers.filter((w) => w.calcId === calcId).map((w) => w.column.trim()));
+            const writesAll = (calcId: string) => {
+              const cols = columnsOf(calcId);
+              return headerNames.size >= 2 && [...headerNames].every((h) => cols.has(h));
+            };
+            const shown: typeof writers = [];
+            const merged = new Set<string>();
+            for (const w of writers) {
+              if (writesAll(w.calcId)) {
+                if (merged.has(w.calcId)) continue;
+                merged.add(w.calcId);
+                shown.push({ calcId: w.calcId, column: "", calcName: w.calcName });
+              } else shown.push(w);
+            }
+            return shown.map((w) => (
               <button
                 key={`${w.calcId}-${w.column}`}
                 type="button"
@@ -701,10 +737,12 @@ export function TableCaptionLayer({
                 }}
               >
                 <Calculator size={10} strokeWidth={2} />
-                {t("tableMeta.calcWriterBadge", {
-                  column: w.column,
-                  name: w.calcName || t("calc.label"),
-                })}
+                {w.column === ""
+                  ? t("tableMeta.calcWriterBadgeAll", { name: w.calcName || t("calc.label") })
+                  : t("tableMeta.calcWriterBadge", {
+                      column: w.column,
+                      name: w.calcName || t("calc.label"),
+                    })}
               </button>
             ));
           })()}

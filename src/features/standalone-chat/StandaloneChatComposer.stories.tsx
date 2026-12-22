@@ -4,9 +4,10 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { userEvent } from "storybook/test";
 import { LocaleProvider, syncLocale } from "../../i18n";
 import type { GroundingScope } from "../../lib/grounding-scope";
-import { StandaloneChatComposer } from "./StandaloneChatComposer";
+import { StandaloneChatComposer, type ChatAttachControl } from "./StandaloneChatComposer";
 import type { FolderNode } from "../note-context/folder-tree-model";
 
 const meta: Meta<typeof StandaloneChatComposer> = {
@@ -136,4 +137,64 @@ export const FolderScopeNarrow: Story = {
   name: "探すフォルダ: 狭い幅（320px）",
   parameters: { frameWidth: 320 },
   render: () => <WithFolderState initialFolder="AI 会話/パン作り" />,
+};
+
+// ── 会話に添える（@ とファイル） ──
+
+const DEMO_NOTE_INDEX = {
+  version: 1,
+  notes: [
+    { noteId: "n1", title: "発酵の記録 2026-11", modifiedAt: "2026-11-20T00:00:00Z" },
+    { noteId: "n2", title: "ライ麦パンの配合", modifiedAt: "2026-11-02T00:00:00Z" },
+  ],
+} as unknown as NonNullable<ChatAttachControl["noteIndex"]>;
+
+const DEMO_MEDIA_INDEX = {
+  version: 1,
+  media: [
+    { fileId: "a1", name: "パン酵母の研究.pdf", type: "pdf", mimeType: "application/pdf", url: "", thumbnailUrl: "", uploadedAt: "2026-12-01T00:00:00Z", usedIn: [] },
+    { fileId: "a2", name: "配合表.xlsx", type: "document", mimeType: "", url: "", thumbnailUrl: "", uploadedAt: "2026-11-28T00:00:00Z", usedIn: [] },
+    { fileId: "a3", name: "発酵温度.csv", type: "data", mimeType: "text/csv", url: "", thumbnailUrl: "", uploadedAt: "2026-11-25T00:00:00Z", usedIn: [] },
+  ],
+} as unknown as NonNullable<ChatAttachControl["mediaIndex"]>;
+
+function attachControl(overrides: Partial<ChatAttachControl> = {}): ChatAttachControl {
+  return {
+    noteIndex: DEMO_NOTE_INDEX,
+    mediaIndex: DEMO_MEDIA_INDEX,
+    attachedNoteIds: [],
+    attachedAssetIds: [],
+    targetKey: "story",
+    onAttachNote: (id) => console.info("[story] onAttachNote", id),
+    onAttachAsset: (asset) => console.info("[story] onAttachAsset", asset),
+    onUploadAsset: async (file) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      return { fileId: "uploaded", entry: { name: file.name, type: "document" } as never };
+    },
+    ...overrides,
+  };
+}
+
+/** `@` を打つと、ノート・ナレッジと並んで素材（PDF・Word・Excel・データ・URL）が候補に出る。素材の行は空色のアイコン */
+export const MentionWithAssets: Story = {
+  name: "@ の候補に素材が出ている",
+  render: () => <WithScopeState initial="internal" attach={attachControl()} />,
+  play: async ({ canvasElement }) => {
+    const textarea = canvasElement.querySelector("textarea");
+    if (!textarea) return;
+    await userEvent.type(textarea, "この資料を要約して @");
+  },
+};
+
+/** 文書を素材に入れている途中。チップに「入れています」が出て、その間は送信できない */
+export const PuttingFile: Story = {
+  name: "ファイルを入れている途中",
+  render: () => <WithScopeState initial="internal" attach={attachControl()} />,
+  play: async ({ canvasElement }) => {
+    const textarea = canvasElement.querySelector("textarea");
+    const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!textarea || !input) return;
+    await userEvent.type(textarea, "この報告書の結論は？");
+    await userEvent.upload(input, new File(["x"], "月例報告書.docx"));
+  },
 };

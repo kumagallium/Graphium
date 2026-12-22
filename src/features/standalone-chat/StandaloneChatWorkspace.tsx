@@ -28,6 +28,7 @@ import { DEFAULT_STANDALONE_CHAT_SCOPE, toStandaloneChatScope } from "./scope";
 import type { FolderNode } from "../note-context/folder-tree-model";
 import type { StandaloneChat, StandaloneChatSummary } from "./types";
 import type { ChatAppPanel, ChatImageRef } from "../../lib/document-types";
+import type { ChatAttachControl } from "./StandaloneChatComposer";
 
 const GRAPH_OPEN_KEY = "graphium.standaloneChat.graphOpen";
 
@@ -69,6 +70,9 @@ export function StandaloneChatWorkspace({
   aiConfigured = true,
   attachedNotes,
   onRemoveAttachedNote,
+  attachedAssets,
+  onRemoveAttachedAsset,
+  attach,
   onSaveAsAnswer,
   onCreatePlanNote,
   onKeepAppPanel,
@@ -113,6 +117,11 @@ export function StandaloneChatWorkspace({
   aiConfigured?: boolean;
   attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
+  /** 会話（まだ無いときは送る前の下書き）に添えた素材 */
+  attachedAssets?: { id: string; title: string; assetType?: string }[];
+  onRemoveAttachedAsset?: (id: string) => void;
+  /** 入力欄の @ とファイルの受け取り。会話が無いうちの添付は呼び出し側が下書きとして持つ */
+  attach?: ChatAttachControl;
   onSaveAsAnswer?: (question: string, answer: string) => Promise<string | null>;
   /** 回答の提案から計画ノート＋行ごとの工程ノートを作る */
   onCreatePlanNote?: (question: string, answer: string) => void;
@@ -253,6 +262,9 @@ export function StandaloneChatWorkspace({
               failure={failure}
               attachedNotes={attachedNotes}
               onRemoveAttachedNote={onRemoveAttachedNote}
+              attachedAssets={attachedAssets}
+              onRemoveAttachedAsset={onRemoveAttachedAsset}
+              attach={attach}
               onSend={(text, images) => onSend(text, scope, folder, images)}
               onStop={onStop}
               // 狭い画面だけ戻るを出し、子ナビへ戻す。デスクトップは子ナビが隣にあるので不要

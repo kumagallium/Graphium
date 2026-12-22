@@ -18,6 +18,7 @@
 // - ECharts は初描画時に dynamic import（echarts-loader.ts）。SVG レンダラ
 // - 参照切れ（テーブル削除・列名変更・素材の削除）はエラーにせず、その系列だけ空にする
 
+import { onNewFontsLoaded } from "../../lib/font-load-watch";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ChartSpline, Database, PenLine, SlidersHorizontal } from "lucide-react";
@@ -2747,10 +2748,12 @@ export function ChartCanvas({
     void fonts.ready.then(() => {
       if (alive) bumpFontEpoch();
     });
-    fonts.addEventListener("loadingdone", bumpFontEpoch);
+    // 新しい書体が届いたときだけ。WebKit は <style> の差し替えでも読み込みの完了を知らせるので、
+    // そのまま受けると本文にマウスを乗せるたびに図が描き直される（font-load-watch.ts）
+    const stop = onNewFontsLoaded(bumpFontEpoch, fonts);
     return () => {
       alive = false;
-      fonts.removeEventListener("loadingdone", bumpFontEpoch);
+      stop();
     };
   }, []);
 

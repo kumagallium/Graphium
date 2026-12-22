@@ -1337,7 +1337,16 @@ Beyond labelled blocks, images can have their text **read on-device**, with
 no label required. Newly pasted images are read automatically (progress is
 shown in a corner toast; images that were already in the note when it was
 opened are left alone), and the user can also trigger a read from the image
-block's drag-handle menu ("Read text from image"). Reading happens
+block's drag-handle menu ("Read text from image"). Images that land in
+materials without a note are read too, in one background queue
+(`useQueuedBulkOcr`), whichever way they arrive: intake, the phone inbox,
+the capture dock, materials accepted from an MCP offer (unless pasted into
+the open note, which the note's own pass already reads), and images that
+first appear when the material index is rebuilt (for example ones an MCP
+client wrote with `add_material`; nothing is queued on the very first build,
+when every file looks new). One rule (`ocrTargetOfUploaded`) decides what
+is queued: a newly registered image, or an already registered one that has
+no text yet. Reading happens
 entirely on the device; the image itself never leaves it. The desktop app
 reads with PP-OCRv6 small (detection + recognition on ONNX Runtime, in Rust;
 see the on-device OCR row of the dependency table in §7). The model is
@@ -3605,8 +3614,9 @@ Notes:
   same-row range (→ `rowmean` / `rowsum`), `PI()` and a few functions
   (`SQRT`, `ABS`, `EXP`, `LN`, `LOG10`, `LOG`, `POWER`) becomes one line
   `t<sheet>_<letter> = …`, with inputs as `col("Sheet", "column")` and other
-  calculated columns as their variables, ordered by dependency; a comment
-  line names the column and its exception rows. Columns that read another
+  calculated columns as their variables, ordered by dependency; a note at
+  the end of the line names the column (the results table uses it as the
+  heading), and a comment line above lists its exception rows. Columns that read another
   row or a fixed cell, use another function, or depend on such a column are
   left out with a reason; text columns (names, dates) are not calculations
   and are skipped. `attach.ts` evaluates the result once against the note's
@@ -4713,6 +4723,7 @@ extra pages out (DATA_MODEL §7.1 and §8, "Fields a build does not know").
 | Closing a peek, switching notes, unmounting | The editor itself, in its layout-effect cleanup | Yes |
 | Opening the same note somewhere else | The opener asks the live editor to flush, then waits for the queue | Yes |
 | Desktop: closing the window, or the app relaunching itself after applying an update (macOS only, via `relaunch_via_launchd`) | `app-close-requested` handler (`src/lib/flush-on-exit.ts`) | Yes, up to a time limit |
+| Desktop: **Restart now** for an update prepared in the background | `updater.ts` calls `flushEditorsBeforeExit`, then relaunches; the update is applied by the next process, which has no edits yet | Yes, up to a time limit |
 | Desktop: applying an update, on either OS | `updater.ts`'s `install()` calls `flushEditorsBeforeExit` right before `update.install()`, before the installer can end the process | Yes, up to a time limit |
 | Desktop: the OS ending the app (macOS Dock "Quit", log out, shut down; Windows log off, shut down, Task Manager "End task") | Nothing — the app never sees the request | No, edits since the last autosave are lost |
 | Web: closing the tab, reloading | `pagehide` / `visibilitychange` start the write; `beforeunload` holds the page | Only while the confirmation is shown |
@@ -5424,7 +5435,19 @@ The same `src/` tree is built four different ways.
   once it returns. Each `IntakeReceptacle` instance also cancels its own
   scan on unmount, so a receptacle that leaves the screen mid-scan (modal
   closed, folder re-picked) doesn't leave an unreachable scan running to
-  completion. `IntakeFile.getFile()` then reads one file at a time through
+  completion. The scan still does not stat anything, so a large selection
+  (500 files or more, or 1 GiB or more where sizes are known) stops at a
+  confirmation step before the import loop starts. `stat_scanned_files`
+  fills in sizes afterwards, 2,000 paths per call on 8 threads, largest
+  kinds first (video, data, audio, image, document, note), and answers
+  only for paths on the same allowlist `read_scanned_file` uses; a path
+  outside it, a missing file and a directory all come back as `None`, so
+  the command cannot be used to probe for files. The user can start
+  before sizing finishes. `data_dir_free_bytes` reports free space where
+  media is copied to; the import loop re-reads it every 25 materials and
+  stops before a file that would leave less than 2 GiB, because a full
+  disk also breaks note saves. `IntakeFile.getFile()` then reads one file
+  at a time through
   `read_scanned_file` as the import loop reaches it, so nothing is read
   ahead of where the progress bar sits. That command returns raw bytes
   (`tauri::ipc::Response`) rather than the Base64 `read_media_file` uses:
@@ -5507,6 +5530,30 @@ The same `src/` tree is built four different ways.
   the updater plugin's `std::process::exit(0)` ends the process as soon as
   the installer launches, before `update.install()` returns to the
   frontend (see §3.4 "Unsaved edits")
+- Updates are prepared in the background and applied at the next launch
+  (`src-tauri/src/auto_update.rs`, setting `autoUpdateInstall`, on by
+  default). After a scheduled check finds a release, `auto_update_prepare`
+  downloads the package to `<app local data>/updates/` together with the
+  release manifest. At the next launch, `apply_on_startup` runs first in
+  Tauri's `setup`, before any note data is touched, restores the update
+  with `restore_update`, installs it and reopens the app. It is applied at
+  launch rather than at exit because an exit can be part of an OS shutdown,
+  which would cut the installer off halfway. The rules:
+  - Neither the saved manifest nor the package is trusted. The plugin
+    verifies the signature, and that it is bound to the announced version,
+    right before installing. A download is cut off at 500 MB, because the
+    manifest that names its URL is unsigned
+  - Each version is tried once. The attempt is recorded before installing,
+    so a failing update cannot stop the app from starting; the banner with
+    a button takes over
+  - Every running instance holds a shared lock on `updates/instance.lock`,
+    and applying needs the exclusive one. The Windows installer force-quits
+    `Graphium.exe`, so applying while another instance is open would lose
+    its unsaved edits
+  - Updates are applied at most once every 24 hours, except those that
+    include a security fix for the running version
+  - Nothing is prepared when replacing the app would need an administrator
+    (for example under `Program Files`), or in `tauri dev`
 - AI / Knowledge features run inside the app via a Node sidecar:
   `scripts/fetch-node.mjs` downloads Node 22 and renames it to
   `binaries/graphium-server-<triple>[.exe]` so Tauri can spawn it as a
@@ -5977,14 +6024,15 @@ the sidecar only drops it into `<DATA_DIR>/clip/inbox/<id>.json`. The app
 polls `GET /api/clip/inbox` (every few seconds and on focus), and
 `src/features/web-clip/` turns each clip into existing records: the URL
 becomes a URL material (matched by DOI, then by the URL without `#…` and
-tracking parameters), the selection becomes a memo whose `sourceAsset` is
-that material, and the memo is appended as a quote (`quote` block +
-`page.memoQuotes`) to one note per page in a "Web clips" folder — created on
-the first clip, remembered in `MediaIndexEntry.webClip.noteId`. When that note
-is open in the editor the quote goes in through the editor (the same pending
-insert the memo list uses) so autosave does not overwrite it. Only the app
-writes memos and notes; the sidecar never touches them, because the memo
-index is saved as a whole and two writers would lose each other's changes.
+tracking parameters) in a "Web clips" folder, and the selection becomes a
+memo whose `sourceAsset` is that material. No note is created: the memos of a
+page are read from the material (the memo button in its side peek). Earlier
+versions also appended each memo as a quote to one note per page; those notes
+are left as they are. Within one poll the app remembers the materials it has
+just registered, so two clips from the same page never register the page
+twice even when the index it reads is a render behind. Only the app writes
+memos and materials; the sidecar never touches them, because the memo index
+is saved as a whole and two writers would lose each other's changes.
 The app acknowledges each clip with `DELETE /api/clip/inbox/:id` after the
 memo exists. When Graphium is closed the extension keeps clips in
 `chrome.storage.local` (up to 200) and resends them later. The extension asks
@@ -9043,6 +9091,15 @@ The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with 
   DATA_MODEL.md §2.11), which keeps the host from rewriting a cell back and forth. A note from someone else can carry
   `output.writes`, and opening it for editing fills those cells without a run, as opening a note with a `calc` write-back
   does; the values stay inside that note's own tables, are validated like the rest of `output`, and are text.
+- **Writing a whole table is the same request, allowed per table.** `tables["t"] = data_frame` is reported as
+  `tableWrites` (header row and rows). The parent bounds the total cell count (rows × columns over all entries) before
+  it reads any cell, then checks the shape (unique non-empty headers, every row as wide as the headers, text only) and
+  the shared character budget, so a frame that sends shared or huge arrays cannot stall the page. Names are trimmed and
+  resolved against the parent's own copy of the note. A new table is placed only after "Write" is pressed, and only when
+  no other table (caption, automatic name or data table, including one whose file has not loaded yet) has that name and
+  the name is not `__proto__`, `constructor` or `prototype`, so a result cannot take over a name that a `calc` block
+  or a chart reads. Replacing goes only into a `table` block the user allowed (never a data table), happens on
+  "Write" and on later runs, not on opening the note, and the table is then protected through the column channel above.
 - **Asking the AI sends table and column names, not values.** The request started by "Ask AI" lists the note's table
   names and column names (at most 20 tables, 30 columns each) as one JSON line per table inside a fence longer than
   any backtick run in it, with the sentence that the fenced text is data. Nothing is sent until the user presses Send.
@@ -9156,7 +9213,7 @@ people most often need to find.
 | Linked files (materials that point at a file in a registered data place; state check, open / show in folder) | `src/features/linked-files/`, `src/features/settings/DataPlacesSection.tsx`, the `place_*` block in `src-tauri/src/lib.rs` (§4.2; DATA_MODEL.md §6.5) |
 | Mobile capture inbox (phone → desktop media) | `src/features/mobile-capture/inbox/` |
 | AI conversations as materials (reader, route, bring-in section, preview) | `src/lib/conversation/`, `src/server/services/claude-code-sessions.ts`, `src/server/routes/conversations.ts`, `src/features/conversation-import/`, `src/features/intake/`, `src/features/asset-browser/ConversationPreview.tsx` (§3.4) |
-| Web clip (browser extension → memo → note per page) | `extensions/chrome/`, `src/features/web-clip/`, `src/server/routes/clip.ts` |
+| Web clip (browser extension → URL material + memo) | `extensions/chrome/`, `src/features/web-clip/`, `src/server/routes/clip.ts` |
 | Material-science benchmark harness | `tests/benchmark/material-science/` |
 | Release notes UI | `src/features/release-notes/` |
 | Tauri integration | `src-tauri/src/lib.rs`, `src/lib/menu-events.ts` |

@@ -51,9 +51,11 @@ A new note starts as "New note". If you would rather name it once it is written,
 
 <Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> Clicking a row opens that note in the side peek and marks the row with a green bar on its left edge. Press `↓` / `↑` to switch to the next or previous note, so you can read down the list one note at a time; `Enter` opens the note full screen. Switching with the keys doesn't add to the browser history, so going back returns you to where you were before you clicked. See also [Keyboard shortcuts](/shortcuts#notes-list).
 
-<Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view: **Markdown (.md)**, **Copy link**, and — for a regular note that is not archived or in the trash — **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note. A [Knowledge](/knowledge-layer) page in the side peek has **Markdown (.md)** and **Copy link**.
+<Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view: **Markdown (.md)** and **Word (.docx)**, **Add to Knowledge** for a note that is not in Knowledge yet, and — for a regular note that is not archived or in the trash — **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note. A [Knowledge](/knowledge-layer) page in the side peek has **Markdown (.md)** and **Word (.docx)**.
 
-![The ⋯ menu in a note's side peek: Markdown (.md), Copy link, Archive, and Move to trash](/screenshots/side-peek-menu.png)
+To copy the link, press the link icon to the left of `⋯`, as in the full view.
+
+![The ⋯ menu in a note's side peek: Markdown (.md), Word (.docx), Add to Knowledge, Archive, and Move to trash, with the link icon to the left of ⋯](/screenshots/side-peek-menu.png)
 
 ### Open in a separate window <Badge type="tip" text="Added in v0.130.0 (2026-11-13)" /> {#open-in-a-separate-window}
 
@@ -699,9 +701,29 @@ t["Baker's %"] = mass / mass[0] * 100  # ask to write a column
 - A run that ends in an error writes nothing. Numbers are written with up to 12 significant digits, `None` and NaN as an empty cell. Up to 20 columns, 50,000 rows a column, 2,000 characters a cell and about 200 KB in total can be written
 - If two blocks write the same column, only one of them does (a Calculation block first); the other says "Another block writes to …"
 
+**Writing a whole table** {#python-whole-table}
+
+When the result is a table whose rows or columns change from run to run, such as a summary, write the whole table. You do not need to make the table first.
+
+```python
+import pandas as pd
+
+t = pd.DataFrame(tables["Bakes"])
+summary = t.groupby("Flour")["Rise"].mean().reset_index()
+tables["Rise by flour"] = summary    # ask to write the whole table
+```
+
+- `tables["name"] = value` takes a pandas DataFrame, a dict of `{column: [values…]}` or a list of dicts. The first column becomes the row names (a DataFrame whose index is not 0, 1, 2… gets its index as the first column)
+- If there is no table with that name, the block asks the first time "Put the result below as a new table “…”?". Press **Write** and the table appears right below the block. A name another table already has cannot be used
+- If there is a table with that name, it asks "Replace table “…” with this result?". Replacing drops the table's formatting and any column that is not in the result
+- Once allowed, each run makes the table match the result. Adding or removing rows does not stop it
+- A table written as a whole shows a single **← Python** beside its name and cannot be edited by hand. Under the block, it is one "Writes to … (whole table)"
+- Whole tables can hold up to 200,000 cells in all, and about 200 KB of text together with column writes
+- Column writes to three or more columns of the same table are also shown as one "Writes to table (N columns)" under the block
+
 ### How it is kept safe {#python-safety}
 
-The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your other notes or the app's data, and it cannot reach anything on the network. Of the note it is in, it receives a copy of the tables when it uses them, and nothing else; it cannot send that copy anywhere. What it asks to write goes into a table only for the columns you allowed. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
+The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your other notes or the app's data, and it cannot reach anything on the network. Of the note it is in, it receives a copy of the tables when it uses them, and nothing else; it cannot send that copy anywhere. What it asks to write goes only into the columns and tables you allowed. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
 
 ### Python or Calculation {#python-or-calculation}
 
@@ -788,6 +810,7 @@ Open a handwriting space inside the note and write with a pen, a finger or the m
 **Pen and finger**
 
 - Once you have used a pen such as Apple Pencil on a device, the pen writes and a finger scrolls the note. A resting palm leaves no mark.
+- To write with a finger on such a device (for example when you left the pen behind), turn on **Write with a finger** in the space's tools. While it is on, a finger writes and two fingers scroll the note. It turns off by itself when you write with the pen. The button does not appear on a device where a pen has never been used; a finger already writes there.
 - On a device where no pen has been used yet, a finger or the mouse can write too.
 
 **Write on it again**
@@ -800,7 +823,7 @@ Select a finished handwriting image and the toolbar shows **Turn into text (AI r
 
 **On touch devices**
 
-On touch devices, the writing tools gather in a circle at the bottom right of the screen. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. The pen button at the top of the note does not appear on these devices. While the keyboard is up, the tools sit just above it, already open. **Import handwriting** and **Write by voice** appear only when they are available.
+On touch devices, the writing tools gather in a circle at the bottom right of the screen. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. The pen button at the top of the note does not appear on these devices. While the keyboard is up, the tools sit just above it, already open. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, and on a computer, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
 
 ## Templates
 
@@ -892,7 +915,9 @@ A PDF and a Word export print the name shown above a table right above it <Badge
 
 In Word, a table that runs onto the next page repeats its heading row at the top of that page <Badge type="tip" text="Added in v0.224.4 (2026-12-21)" />.
 
-### Expanding a table
+A table wider than the note scrolls sideways. The leftmost column stays in place while you scroll, so you can still tell which row is which, as with frozen panes in a spreadsheet. To see more columns at once, make the note [full width](#readable-line-width) or [expand the table](#expanding-a-table).
+
+### Expanding a table {#expanding-a-table}
 
 A table with more rows than fit comfortably in the note has an **Expand** button above it. It opens the table on its own over the page, with the header row pinned while you scroll, and the row and column count in the corner ("12 rows × 5 columns"). Close it with the ✕, the background, or `Esc`.
 

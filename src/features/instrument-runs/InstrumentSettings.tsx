@@ -4,6 +4,7 @@
 // 合言葉は既定で伏せる（画面共有・スクショで漏れないように）。閉じたら二度と見られないので、
 // 失くしたら装置を消して登録し直す。送る先の URL と、送り方の短い見本も出す。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Eye, EyeOff, Trash2 } from "lucide-react";
 import { useT } from "../../i18n";
@@ -35,6 +36,7 @@ export function InstrumentSettings({
   remove = deleteInstrumentDevice,
   runsUrl = instrumentRunsUrl,
 }: InstrumentSettingsProps) {
+  const ime = useImeEnterGuard();
   const t = useT();
   const [devices, setDevices] = useState<InstrumentDevice[] | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
@@ -187,8 +189,9 @@ export function InstrumentSettings({
             setName(e.target.value);
             if (error) setError(null);
           }}
+          {...ime.compositionHandlers}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void handleRegister();
+            if (e.key === "Enter" && !ime.isImeKey(e)) void handleRegister();
           }}
           maxLength={100}
           placeholder={t("instrument.settings.namePlaceholder")}

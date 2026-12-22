@@ -412,3 +412,116 @@ describe("TableCaptionLayer の本文の高さの変化", () => {
     expect(unobserved).toContain(content);
   });
 });
+
+describe("TableCaptionLayer の書き戻しバッジ", () => {
+  afterEach(() => {
+    cleanup();
+    document.querySelectorAll("[data-label-wrapper]").forEach((n) => n.remove());
+  });
+
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+
+  function Writers({ columns }: { columns: string[] }) {
+    const store = useTableMetaStore();
+    useEffect(() => {
+      store.restore({ [BLOCK_ID]: { caption: "結果" } });
+      store.setCalcWriteback(
+        "py1",
+        columns.map((column) => ({ tableBlockId: BLOCK_ID, column, texts: [], calcName: "Python", source: "python" })),
+      );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  }
+
+  function mountThreeColumnTable(written: string[]) {
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-label-wrapper", "");
+    const outer = document.createElement("div");
+    outer.setAttribute("data-id", BLOCK_ID);
+    outer.setAttribute("data-node-type", "blockOuter");
+    outer.innerHTML = '<div class="tableWrapper"><table><tbody><tr><td></td></tr></tbody></table></div>';
+    wrapper.appendChild(outer);
+    document.body.appendChild(wrapper);
+    const block = {
+      id: BLOCK_ID,
+      type: "table",
+      content: {
+        type: "tableContent",
+        rows: [{ cells: ["組成", "x", "y"].map(cell) }, { cells: ["A", "1", "2"].map(cell) }],
+      },
+      children: [],
+    };
+    const editorRef = { current: { document: [block], getBlock: (id: string) => (id === BLOCK_ID ? block : undefined) } };
+    render(
+      <TableMetaStoreProvider>
+        <Writers columns={written} />
+        <TableCaptionLayer editorRef={editorRef} />
+      </TableMetaStoreProvider>
+    );
+  }
+
+  const badges = () => [...document.body.querySelectorAll("button")].filter((b) => /Python/.test(b.textContent ?? ""));
+
+  it("同じ書き手が表の全列を書いているときは「← Python」1 個にまとめる", async () => {
+    mountThreeColumnTable(["組成", "x", "y"]);
+    await waitFor(() => expect(badges()).toHaveLength(1));
+    expect(badges()[0].textContent?.trim()).toBe("← Python");
+  });
+
+  it("一部の列だけのときは、これまで通り列ごと", async () => {
+    mountThreeColumnTable(["x", "y"]);
+    await waitFor(() => expect(badges()).toHaveLength(2));
+    expect(badges().map((b) => b.textContent?.trim())).toEqual(["x ← Python", "y ← Python"]);
+  });
+});
+
+// 横スクロールした表では、表の左端が枠（.tableWrapper）の外へ出る。キャプションは
+// 表といっしょに左へ流れず、枠の左端＋左の余白に留まる（右も余白を引いた可視幅）。
+describe("TableCaptionLayer の横スクロール", () => {
+  let dom: ReturnType<typeof mountTableDom> | null = null;
+
+  afterEach(() => {
+    cleanup();
+    dom?.wrapper.remove();
+    dom = null;
+  });
+
+  function rectOf(left: number, right: number): DOMRect {
+    return { top: 100, bottom: 400, left, right, width: right - left, height: 300, x: left, y: 100, toJSON: () => ({}) } as DOMRect;
+  }
+
+  async function mountAndGetBox(wrapperRect: [number, number], tableRect: [number, number]) {
+    dom = mountTableDom({ top: 100, bottom: 400 });
+    const table = dom.wrapper.querySelector("table") as HTMLElement;
+    const tw = dom.wrapper.querySelector(".tableWrapper") as HTMLElement;
+    tw.style.paddingLeft = "8px";
+    tw.style.paddingRight = "8px";
+    tw.getBoundingClientRect = () => rectOf(...wrapperRect);
+    table.getBoundingClientRect = () => rectOf(...tableRect);
+    render(
+      <TableMetaStoreProvider>
+        <Seed />
+        <TableCaptionLayer editorRef={makeEditorRef()} />
+      </TableMetaStoreProvider>
+    );
+    return waitFor(() => {
+      const row = dom!.wrapper.querySelector(`[data-table-caption-row="${BLOCK_ID}"]`) as HTMLElement;
+      expect(row).not.toBeNull();
+      return row.style;
+    });
+  }
+
+  it("横スクロールで表の左端が枠の外へ出ても、キャプションは枠の左端＋余白に留まり、幅は可視幅", async () => {
+    const style = await mountAndGetBox([100, 500], [-200, 900]);
+    // rootRect は jsdom では 0。左は 100+8、右は 500-8 なので幅は 392-108=384
+    expect(parseFloat(style.left)).toBe(108);
+    expect(parseFloat(style.maxWidth)).toBe(384);
+  });
+
+  it("スクロールしていない（表が枠の中）ときは表の左端をそのまま使う", async () => {
+    const style = await mountAndGetBox([100, 500], [120, 480]);
+    expect(parseFloat(style.left)).toBe(120);
+    expect(parseFloat(style.maxWidth)).toBe(360);
+  });
+});

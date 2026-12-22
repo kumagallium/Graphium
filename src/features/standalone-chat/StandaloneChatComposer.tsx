@@ -5,7 +5,7 @@
 // 見えるよう、見た目は 1 つに揃える。送信・停止・エラー表示・渡す範囲チップ・
 // Web 検索未設定の警告までをここで持ち、AI 呼び出しと保存は呼び出し側に任せる。
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { composeIntoInput } from "../mcp-apps/panel-message";
 import { Square, Send } from "lucide-react";
 import { Button } from "@ui/button";
@@ -24,9 +24,15 @@ import {
   ChatImageDropOverlay,
   ChatImageNotices,
   PendingChatImageStrip,
+  UploadingChatFileChips,
   useChatImageInput,
   useChatModelAcceptsImages,
+  type ChatAttachedAsset,
 } from "../chat-images";
+import { ChatMentionMenu, useChatMention } from "../ai-assistant/chat-mention";
+import { hiddenKnowledgeKinds } from "../settings/store";
+import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
+import type { GraphiumIndex } from "../navigation/index-file";
 import { VoiceInputButton } from "../voice-input/VoiceInputButton";
 import { appendVoiceText } from "../voice-input/clean-text";
 import type { ChatImageRef } from "../../lib/document-types";
@@ -36,6 +42,28 @@ export type FolderScopeControl = {
   value?: string;
   onChange: (folder: string | undefined) => void;
   folders: readonly FolderNode[];
+};
+
+/**
+ * 会話に添えるもの（ノート・ナレッジ・素材）を入力欄から足す口一式。未指定なら @ もファイルの受け取りも出さない
+ * （画像だけは従来どおり受ける）。使い方（help）の範囲では何も添えられない（渡らないので、受けない）
+ */
+export type ChatAttachControl = {
+  /** @ の候補のもと。無ければ @ のメニューは出ない */
+  noteIndex?: GraphiumIndex | null;
+  /** 素材の索引。素材の候補を出すのに使う */
+  mediaIndex?: MediaIndex | null;
+  /** いま添えているもの（候補から除く） */
+  attachedNoteIds: readonly string[];
+  attachedAssetIds: readonly string[];
+  onAttachNote: (noteId: string) => void;
+  /** @ で素材を選んだとき・文書を素材に入れ終えたとき */
+  /** key は文書を入れ始めた時点の targetKey（@ で選んだときは渡らない）。いまの添える先と違えば添えない */
+  onAttachAsset: (asset: ChatAttachedAsset, targetKey?: string) => void;
+  /** いまの添える先を表すキー（開いている会話の id、下書きなら下書きの世代を含む文字列） */
+  targetKey: string;
+  /** 入力欄に落とした・ボタンで選んだ文書を素材に入れる（既存の素材の登録。同じ中身は登録し直さない） */
+  onUploadAsset?: (file: File) => Promise<{ fileId: string; entry: MediaIndexEntry }>;
 };
 
 export function StandaloneChatComposer({
@@ -51,6 +79,7 @@ export function StandaloneChatComposer({
   autoFocus = false,
   imagesAccepted,
   composeRef,
+  attach,
 }: {
   /** images は保存済みの画像の参照（入力欄が送る直前に保存する） */
   onSend: (text: string, images?: ChatImageRef[]) => void;
@@ -74,6 +103,8 @@ export function StandaloneChatComposer({
   imagesAccepted?: boolean;
   /** MCP Apps のパネルの「チャットで続ける」を入力欄に入れる口（入れるだけで送らない）。親が受け口を持つ */
   composeRef?: MutableRefObject<((text: string) => void) | null>;
+  /** @ でノート・素材を選ぶ・文書を素材に入れて添える口。未指定なら画像だけ受ける */
+  attach?: ChatAttachControl;
 }) {
   const t = useT();
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
@@ -105,16 +136,49 @@ export function StandaloneChatComposer({
       composeRef.current = null;
     };
   }, [composeRef]);
-  const imageInput = useChatImageInput({ disabled: loading });
+  // 使い方（help）は利用者の記録を読まないので、添えるものも受けない
+  const attachOn = !!attach && scope !== "help";
+  const documents = useMemo(
+    () =>
+      attachOn && attach?.onUploadAsset
+        ? { upload: attach.onUploadAsset, targetKey: attach.targetKey, onAttached: attach.onAttachAsset }
+        : undefined,
+    [attachOn, attach?.onUploadAsset, attach?.onAttachAsset, attach?.targetKey],
+  );
+  const imageInput = useChatImageInput({ disabled: loading, documents });
+  const attachedIds = useMemo(
+    () => new Set([...(attach?.attachedNoteIds ?? []), ...(attach?.attachedAssetIds ?? [])]),
+    [attach?.attachedNoteIds, attach?.attachedAssetIds],
+  );
+  // @ の候補（動き・見た目・キー操作はノートのチャットと共通。chat-mention.tsx）
+  const mention = useChatMention({
+    noteIndex: attachOn ? attach?.noteIndex : undefined,
+    mediaIndex: attach?.mediaIndex,
+    attachedIds,
+    hiddenKinds: hiddenKnowledgeKinds(),
+    input,
+    setInput,
+    textareaRef,
+    onPick: (s) => {
+      if (!attach) return;
+      if (s.source === "asset") attach.onAttachAsset({ fileId: s.id, name: s.title, type: s.assetType ?? "document" });
+      else attach.onAttachNote(s.id);
+    },
+  });
+  const mentionOn = attachOn && !!attach?.noteIndex;
   const detectedAccepts = useChatModelAcceptsImages(imagesAccepted === undefined && imageInput.images.length > 0);
   const textOnlyModel = imageInput.images.length > 0 && (imagesAccepted ?? detectedAccepts) === false;
   // 外部参照なのに Web 検索手段が無い構成への警告（ai-assistant/panel.tsx と同じ付属品）
   const webSearch = useWebSearchAvailability(!!onScopeChange && scope === "external");
   const [webSearchHintDismissed, setWebSearchHintDismissed] = useState(false);
 
-  const handleInputChange = useCallback((e: ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value);
-  }, []);
+  const handleInputChange = useCallback(
+    (e: ChangeEvent<HTMLTextAreaElement>) => {
+      setInput(e.target.value);
+      mention.onTextChange(e.target.value, e.target.selectionStart);
+    },
+    [mention.onTextChange],
+  );
 
   const handleSend = useCallback(async () => {
     const trimmed = input.trim();
@@ -132,23 +196,26 @@ export function StandaloneChatComposer({
     onSend(trimmed, refs.length > 0 ? refs : undefined);
     setInput("");
     imageInput.clear();
-  }, [input, loading, onSend, aiConfigured, imageInput]);
+    mention.close();
+  }, [input, loading, onSend, aiConfigured, imageInput, mention.close]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
       // IME 変換確定の Enter は送信扱いにしない（共通ガード。src/lib/ime-enter.ts 参照）
       if (isImeKey(e)) return;
+      // @ のメニューが開いているとき（↑↓・Enter・Tab・Esc）
+      if (mention.onKeyDown(e)) return;
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         void handleSend();
       }
     },
-    [isImeKey, handleSend],
+    [isImeKey, mention.onKeyDown, handleSend],
   );
 
   return (
     <div className="relative w-full min-w-0" {...imageInput.dropHandlers}>
-      <ChatImageDropOverlay visible={imageInput.dragging} />
+      <ChatImageDropOverlay visible={imageInput.dragging} withFiles={!!documents} />
       {failure ? (
         <div className="mb-2">{failure}</div>
       ) : error && (
@@ -163,6 +230,12 @@ export function StandaloneChatComposer({
         </div>
       )}
       <ChatImageNotices error={imageInput.error} textOnlyModel={textOnlyModel} />
+      {/* @ の候補メニュー（ノート・ナレッジ・素材） */}
+      {mention.open && (
+        <ChatMentionMenu suggestions={mention.suggestions} selectedIdx={mention.selectedIdx} onPick={mention.pick} />
+      )}
+      {/* 素材に入れている途中のファイル（入れ終えると上の引用チップに並ぶ） */}
+      <UploadingChatFileChips files={imageInput.uploading} />
       <PendingChatImageStrip images={imageInput.images} onRemove={imageInput.remove} />
       <div className="flex gap-2">
         <Textarea
@@ -172,7 +245,7 @@ export function StandaloneChatComposer({
           {...compositionHandlers}
           onKeyDown={handleKeyDown}
           onPaste={imageInput.onPaste}
-          placeholder={t("standaloneChat.placeholder")}
+          placeholder={mentionOn ? `${t("standaloneChat.placeholder")}  ${t(attach?.mediaIndex ? "aiChat.mentionHintAssets" : "aiChat.mentionHint")}` : t("standaloneChat.placeholder")}
           disabled={loading}
           rows={2}
           autoFocus={autoFocus}
@@ -204,7 +277,7 @@ export function StandaloneChatComposer({
           ピーク（320px 級）ではチップが縮まないので 2 行目に折り返す */}
       <div className="text-xs text-muted-foreground mt-2 flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-1.5">
-          <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} />
+          <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
           <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
         </span>
         {(onScopeChange || folderScope) && (

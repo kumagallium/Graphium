@@ -13,7 +13,10 @@ import {
   parsePythonOutput,
   sha256Hex,
   stringifyPythonOutput,
+  type PythonOutput,
+  type PythonOutputTableWrite,
   type PythonOutputWrite,
+  type PythonResultTableWrite,
   type PythonResultWrite,
   type PythonTablesPayload,
 } from "../../features/python-block/python";
@@ -196,6 +199,115 @@ export function planPythonWrites(params: {
   return { approved, pending, problems };
 }
 
+// ── 表ごとの書き込みの振り分け ──
+//
+// tables["名前"] = DataFrame などで、結果をそのまま 1 つの表にする。許した表は、実行のたびに表の中身を
+// 見出し + 行で置き換え（view.tsx）、全列を列ごとの書き込みと同じ宣言に載せる（保護・印のため）。
+
+/** 許しを待つ表ごとの書き込み。tableBlockId が null なら、その名前の表はまだ無い（新しい表として下に置く） */
+export type PendingPythonTableWrite = PythonResultTableWrite & { tableBlockId: string | null };
+
+export type PythonTableWriteProblem = {
+  table: string;
+  /** dataTable: データ表（素材の表）は表ごとには書き換えられない／reservedName: 新しい表の名前に使えない名前／nameTaken: 置く直前に同じ名前の表があった */
+  reason: "dataTable" | "reservedName" | "nameTaken";
+};
+
+/** 新しい表の名前にできない名前（オブジェクトの組み込みの名前と衝突させない） */
+export const PYTHON_RESERVED_TABLE_NAMES: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * 実行が申告した表ごとの書き込みを振り分ける。
+ *  - その名前の表がある・既に許した → 中身を差し替える（approved・replaced）
+ *  - その名前の表がある・まだ許していない → pending（利用者に聞く）
+ *  - その名前の表が無い → pending（tableBlockId は null。許すと下に新しい表を置く）
+ *  - データ表 → problems
+ * replaced は今回の実行で差し替えたもの（表の中身を置き換えるのはこれだけ。今回書かれなかった許した表は触らない）
+ */
+export function planPythonTableWrites(params: {
+  tableWrites: PythonResultTableWrite[];
+  tables: TableText[];
+  approved: PythonOutputTableWrite[];
+}): {
+  approved: PythonOutputTableWrite[];
+  replaced: PythonOutputTableWrite[];
+  pending: PendingPythonTableWrite[];
+  problems: PythonTableWriteProblem[];
+} {
+  const byName = new Map(params.tables.map((t) => [t.name, t]));
+  const approved = params.approved.map((w) => ({ ...w }));
+  const replaced: PythonOutputTableWrite[] = [];
+  const pending: PendingPythonTableWrite[] = [];
+  const problems: PythonTableWriteProblem[] = [];
+  for (const w of params.tableWrites) {
+    const t = byName.get(w.table);
+    if (!t) {
+      if (PYTHON_RESERVED_TABLE_NAMES.has(w.table)) problems.push({ table: w.table, reason: "reservedName" });
+      else pending.push({ ...w, tableBlockId: null });
+      continue;
+    }
+    if (t.kind !== "table") {
+      problems.push({ table: w.table, reason: "dataTable" });
+      continue;
+    }
+    const hit = approved.find((a) => a.tableBlockId === t.blockId);
+    if (hit) {
+      hit.headers = w.headers;
+      hit.rows = w.rows;
+      replaced.push(hit);
+    } else pending.push({ ...w, tableBlockId: t.blockId });
+  }
+  return { approved, replaced, pending, problems };
+}
+
+/**
+ * 表ごとの書き込みを、全列ぶんの列ごとの書き込みに開く（宣言・行の構成の印・保護は、列ごとの仕組みをそのまま使う）。
+ * 行の構成の印は、置き換えたあとの表のもの（表が結果と合わなくなったら paused になる）
+ */
+export function tableWriteAsColumnWrites(w: PythonOutputTableWrite): PythonOutputWrite[] {
+  return w.headers.map((column, col) => ({
+    tableBlockId: w.tableBlockId,
+    column,
+    texts: w.rows.map((r) => r[col] ?? ""),
+    rows: pythonRowsSignature({ headers: w.headers, rows: w.rows }, column),
+  }));
+}
+
+/** 残した結果が宣言する書き込みの全部（列ごと + 表ごとを開いたもの） */
+export function pythonOutputColumnWrites(output: Pick<PythonOutput, "writes" | "tableWrites"> | null | undefined): PythonOutputWrite[] {
+  return [...(output?.writes ?? []), ...(output?.tableWrites ?? []).flatMap(tableWriteAsColumnWrites)];
+}
+
+/** ブロックの下の「書き込み先」の 1 個ぶん */
+export type PythonWriteChip = {
+  key: string;
+  /** table: 表ごと／columns: 同じ表の 3 列以上をまとめた 1 個／column: 1 列 */
+  kind: "table" | "columns" | "column";
+  tableBlockId: string;
+  columns: string[];
+};
+
+/** 同じ表の列ごとの書き込みを、この列数以上ならチップ 1 個にまとめる */
+export const PYTHON_CHIP_GROUP_MIN = 3;
+
+/** 書き込み先のチップ。表ごと → 1 個、同じ表の列が 3 列以上 → 1 個にまとめ、それ以外は 1 列 1 個（先に出てきた順） */
+export function pythonWriteChips(writes: PythonOutputWrite[], tableWrites: PythonOutputTableWrite[]): PythonWriteChip[] {
+  const chips: PythonWriteChip[] = [];
+  const byTable = new Map<string, string[]>();
+  for (const w of writes) byTable.set(w.tableBlockId, [...(byTable.get(w.tableBlockId) ?? []), w.column]);
+  const done = new Set<string>();
+  for (const w of writes) {
+    const columns = byTable.get(w.tableBlockId) ?? [];
+    if (columns.length >= PYTHON_CHIP_GROUP_MIN) {
+      if (done.has(w.tableBlockId)) continue;
+      done.add(w.tableBlockId);
+      chips.push({ key: `columns:${w.tableBlockId}`, kind: "columns", tableBlockId: w.tableBlockId, columns });
+    } else chips.push({ key: `column:${w.tableBlockId}:${w.column}`, kind: "column", tableBlockId: w.tableBlockId, columns: [w.column] });
+  }
+  for (const w of tableWrites) chips.push({ key: `table:${w.tableBlockId}`, kind: "table", tableBlockId: w.tableBlockId, columns: w.headers });
+  return chips;
+}
+
 // ── 宣言（ホストが表へ入れる内容） ──
 
 /** 表側の印に出す名前 */
@@ -250,18 +362,21 @@ export function pythonWritebackRequests(
  */
 export function remapPythonOutputWrites(raw: unknown, idMap: ReadonlyMap<string, string>): string | null {
   const o = parsePythonOutput(raw);
-  if (!o?.writes?.length) return null;
+  if (!o?.writes?.length && !o?.tableWrites?.length) return null;
   let changed = false;
-  const writes = o.writes.map((w) => {
+  const remap = <T extends { tableBlockId: string }>(w: T): T => {
     const next = idMap.get(w.tableBlockId);
     if (!next || next === w.tableBlockId) return w;
     changed = true;
     return { ...w, tableBlockId: next };
-  });
-  return changed ? stringifyPythonOutput({ ...o, writes }) : null;
+  };
+  const writes = o.writes?.map(remap);
+  const tableWrites = o.tableWrites?.map(remap);
+  return changed ? stringifyPythonOutput({ ...o, ...(writes ? { writes } : {}), ...(tableWrites ? { tableWrites } : {}) }) : null;
 }
 
 /** props.output が書き込む先の表の id */
 export function pythonOutputWriteTableIds(raw: unknown): string[] {
-  return (parsePythonOutput(raw)?.writes ?? []).map((w) => w.tableBlockId);
+  const o = parsePythonOutput(raw);
+  return [...(o?.writes ?? []), ...(o?.tableWrites ?? [])].map((w) => w.tableBlockId);
 }

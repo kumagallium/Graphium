@@ -1,6 +1,7 @@
 // AI アシスタント サイドパネル
 // 右パネルの Chat タブに表示される継続対話 UI
 
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
@@ -53,9 +54,12 @@ import {
   ChatImageNotices,
   ChatMessageImages,
   PendingChatImageStrip,
+  UploadingChatFileChips,
   useChatImageInput,
   useChatModelAcceptsImages,
 } from "../chat-images";
+import { ChatMentionMenu, useChatMention } from "./chat-mention";
+import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
 
 /** チャットに添付されたノート、または素材（PDF/URL）の参照 */
 export type AttachedNote = {
@@ -149,6 +153,16 @@ type AiAssistantPanelProps = {
   citationCount?: number;
   /** 「引用を AI に問う」ボタンが押された。プロンプトを新しいチャットとして送る */
   onVerb?: (prompt: string) => void;
+  /**
+   * 素材の索引。渡すと @ の候補にノート・ナレッジのほかに素材（PDF・Word・Excel・PowerPoint・データ・URL）も出る。
+   * 渡さない画面（素材の右パネル・共有ノートのチャット）は、これまでどおりノートだけ
+   */
+  mediaIndex?: MediaIndex | null;
+  /**
+   * 入力欄に落とした・ボタンで選んだ文書（PDF・Word など）を素材に入れる。渡すと、入れた素材をこのチャットに
+   * 添える（同じ中身が既にあれば登録し直さない）。渡さない画面は、これまでどおり画像だけ受ける
+   */
+  onUploadAsset?: (file: File) => Promise<{ fileId: string; entry: MediaIndexEntry }>;
 };
 
 /**
@@ -208,6 +222,8 @@ export function AiAssistantPanel({
   onPendingDraftConsumed,
   citationCount,
   onVerb,
+  mediaIndex,
+  onUploadAsset,
 }: AiAssistantPanelProps) {
   const {
     messages, loading, error, errorInfo, parkChat,
@@ -227,6 +243,7 @@ export function AiAssistantPanel({
   );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dockAvoidRef = useDockAvoid();
   // IME 確定 Enter 判定（WebKit のイベント順対応。lib/ime-enter.ts 参照）
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
@@ -237,7 +254,25 @@ export function AiAssistantPanel({
   // @ メンション機能
   const [attachedNotes, setAttachedNotes] = useState<AttachedNote[]>([]);
   // 入力欄に添える画像（貼り付け・ドロップ・ボタン）。ノートなしのチャットと同じ部品
-  const imageInput = useChatImageInput({ disabled: loading });
+  // 文書を素材に入れたら、入れた素材をこのチャットの添付に足す（同じ素材は 1 つだけ）
+  const documents = useMemo(
+    () =>
+      onUploadAsset
+        ? {
+            upload: onUploadAsset,
+            // パネルはノートごとに作り直され、添付もパネルの中の state なので、添える先は 1 つだけ
+            targetKey: "panel",
+            onAttached: (a: { fileId: string; name: string; type: string }) =>
+              setAttachedNotes((prev) =>
+                prev.some((n) => n.id === a.fileId)
+                  ? prev
+                  : [...prev, { id: a.fileId, title: a.name, kind: "asset" as const, assetType: a.type }],
+              ),
+          }
+        : undefined,
+    [onUploadAsset],
+  );
+  const imageInput = useChatImageInput({ disabled: loading, documents });
   const imagesAccepted = useChatModelAcceptsImages(imageInput.images.length > 0);
   // grounding スコープ（外部参照/内部参照/ノート内参照）。Composer と共通のチップで切り替える。
   const [scope, setScope] = useState<GroundingScope>(DEFAULT_GROUNDING_SCOPE);
@@ -245,50 +280,24 @@ export function AiAssistantPanel({
   // × で閉じたらこのマウント中は再表示しない（構成を直せば条件ごと消える）。
   const webSearch = useWebSearchAvailability(scope === "external");
   const [webSearchHintDismissed, setWebSearchHintDismissed] = useState(false);
-  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [mentionCursorPos, setMentionCursorPos] = useState(0);
-  const [mentionSelectedIdx, setMentionSelectedIdx] = useState(0);
-  const mentionMenuRef = useRef<HTMLDivElement>(null);
-
-  // メンション候補を計算
-  const mentionSuggestions = (() => {
-    if (mentionQuery === null || !noteIndex) return [];
-    const q = mentionQuery.toLowerCase();
-    const attached = new Set(attachedNotes.map((n) => n.id));
-    const hiddenKinds = hiddenKnowledgeKinds();
-    return noteIndex.notes
-      .filter((n) => !attached.has(n.noteId))
-      .filter((n) => !n.wikiKind || !hiddenKinds.has(n.wikiKind))
-      .filter((n) => !q || n.title.toLowerCase().includes(q))
-      .sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime())
-      .slice(0, 8)
-      .map((n) => ({
-        id: n.noteId,
-        title: n.title,
-        isWiki: n.source === "ai",
-        kind: n.wikiKind,
-      }));
-  })();
-
-  // メンション選択を確定する
-  const confirmMention = useCallback((note: { id: string; title: string; isWiki?: boolean }) => {
-    // テキストから @query 部分を除去
-    const textarea = textareaRef.current;
-    if (textarea) {
-      const before = input.slice(0, mentionCursorPos);
-      const atIdx = before.lastIndexOf("@");
-      const after = input.slice(textarea.selectionStart);
-      setInput(before.slice(0, atIdx) + after);
-      // カーソル位置を調整
-      setTimeout(() => {
-        textarea.selectionStart = textarea.selectionEnd = atIdx;
-        textarea.focus();
-      }, 0);
-    }
-    setAttachedNotes((prev) => [...prev, { id: note.id, title: note.title, isWiki: note.isWiki }]);
-    setMentionQuery(null);
-    setMentionSelectedIdx(0);
-  }, [input, mentionCursorPos]);
+  const mentionAttachedIds = useMemo(() => new Set(attachedNotes.map((n) => n.id)), [attachedNotes]);
+  // 候補の計算・@query の切り出しと除去・選択の移動はノートなしのチャットと共通（chat-mention.tsx）
+  const mention = useChatMention({
+    noteIndex,
+    mediaIndex,
+    attachedIds: mentionAttachedIds,
+    hiddenKinds: hiddenKnowledgeKinds(),
+    input,
+    setInput,
+    textareaRef,
+    onPick: (s) =>
+      setAttachedNotes((prev) => [
+        ...prev,
+        s.source === "asset"
+          ? { id: s.id, title: s.title, kind: "asset", assetType: s.assetType }
+          : { id: s.id, title: s.title, isWiki: s.isWiki },
+      ]),
+  });
 
   // バックエンド接続 + モデル登録状態をチェック（sidecar 死亡時は自動復旧を試みる）
   useEffect(() => {
@@ -398,8 +407,8 @@ export function AiAssistantPanel({
     );
     setAttachedNotes([]);
     imageInput.clear();
-    setMentionQuery(null);
-  }, [input, loading, onSubmit, attachedNotes, scope, aiStatus, openAiSettings, imageInput]);
+    mention.close();
+  }, [input, loading, onSubmit, attachedNotes, scope, aiStatus, openAiSettings, imageInput, mention.close]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -407,35 +416,14 @@ export function AiAssistantPanel({
       // 候補選択、Enter/Tab は変換確定）。isComposing だけでは WKWebView の
       // compositionend → keydown(13) 順を取りこぼすため、共通ガードで判定する。
       if (isImeKey(e)) return;
-      // メンションメニューが開いている場合
-      if (mentionQuery !== null && mentionSuggestions.length > 0) {
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          setMentionSelectedIdx((i) => (i + 1) % mentionSuggestions.length);
-          return;
-        }
-        if (e.key === "ArrowUp") {
-          e.preventDefault();
-          setMentionSelectedIdx((i) => (i - 1 + mentionSuggestions.length) % mentionSuggestions.length);
-          return;
-        }
-        if (e.key === "Enter" || e.key === "Tab") {
-          e.preventDefault();
-          confirmMention(mentionSuggestions[mentionSelectedIdx]);
-          return;
-        }
-        if (e.key === "Escape") {
-          e.preventDefault();
-          setMentionQuery(null);
-          return;
-        }
-      }
+      // メンションメニューが開いている場合（↑↓・Enter・Tab・Esc）
+      if (mention.onKeyDown(e)) return;
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         void handleSubmit();
       }
     },
-    [handleSubmit, mentionQuery, mentionSuggestions, mentionSelectedIdx, confirmMention, isImeKey],
+    [handleSubmit, mention.onKeyDown, isImeKey],
   );
 
   // テキスト入力時の @ 検出
@@ -466,33 +454,9 @@ export function AiAssistantPanel({
       const value = e.target.value;
       setInput(value);
 
-      if (!noteIndex) {
-        setMentionQuery(null);
-        return;
-      }
-
-      const cursorPos = e.target.selectionStart;
-      const textBefore = value.slice(0, cursorPos);
-
-      // カーソル前の最後の @ を探す
-      const atIdx = textBefore.lastIndexOf("@");
-      if (atIdx >= 0) {
-        // @ の直前が空白・行頭であること（単語途中の @ は無視）
-        const charBefore = atIdx > 0 ? textBefore[atIdx - 1] : " ";
-        if (/[\s]/.test(charBefore) || atIdx === 0) {
-          const query = textBefore.slice(atIdx + 1);
-          // クエリにスペースが2つ以上あるか、改行がある → メンション終了
-          if (!/\n/.test(query) && (query.match(/ /g) || []).length <= 1) {
-            setMentionQuery(query);
-            setMentionCursorPos(cursorPos);
-            setMentionSelectedIdx(0);
-            return;
-          }
-        }
-      }
-      setMentionQuery(null);
+      mention.onTextChange(value, e.target.selectionStart);
     },
-    [noteIndex],
+    [mention.onTextChange],
   );
 
   const handleSelectChat = useCallback(
@@ -737,8 +701,9 @@ export function AiAssistantPanel({
           </div>
 
           {/* 入力エリア。ファイルを持ってきたら全体が画像の受け皿になる */}
-          <div className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
-            <ChatImageDropOverlay visible={imageInput.dragging} />
+          {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンや範囲の切り替えに重ならないよう、入力欄ごとよけてもらう */}
+          <div ref={dockAvoidRef} className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
+            <ChatImageDropOverlay visible={imageInput.dragging} withFiles={!!documents} />
             {/* 添付ノートバッジ */}
             {attachedNotes.length > 0 && (
               <div className="flex flex-wrap gap-1 mb-2">
@@ -768,32 +733,8 @@ export function AiAssistantPanel({
               </div>
             )}
             {/* メンション候補メニュー */}
-            {mentionQuery !== null && mentionSuggestions.length > 0 && (
-              <div
-                ref={mentionMenuRef}
-                className="mb-2 border border-border rounded-lg bg-popover shadow-md overflow-hidden max-h-48 overflow-y-auto"
-              >
-                {mentionSuggestions.map((s, i) => (
-                  <button
-                    key={s.id}
-                    onClick={() => confirmMention(s)}
-                    className={`w-full text-left px-3 py-1.5 text-xs flex items-center gap-2 transition-colors ${
-                      i === mentionSelectedIdx
-                        ? "bg-accent text-accent-foreground"
-                        : "hover:bg-muted"
-                    }`}
-                  >
-                    {s.isWiki ? (
-                      <Bot size={11} className="shrink-0 text-violet-500" />
-                    ) : (
-                      <AtSign size={11} className="shrink-0 text-muted-foreground" />
-                    )}
-                    <span className="truncate">
-                      {s.isWiki ? `${s.kind === "summary" ? "Summary" : s.kind === "topic" ? "Topic" : "Concept"}: ${s.title}` : s.title}
-                    </span>
-                  </button>
-                ))}
-              </div>
+            {mention.open && (
+              <ChatMentionMenu suggestions={mention.suggestions} selectedIdx={mention.selectedIdx} onPick={mention.pick} />
             )}
             {/* 外部参照なのに Web 検索手段が無い構成への警告。入力の直上に出し、× で閉じられる */}
             {scope === "external" && webSearch === "missing" && !webSearchHintDismissed && (
@@ -805,6 +746,7 @@ export function AiAssistantPanel({
               error={imageInput.error}
               textOnlyModel={imageInput.images.length > 0 && imagesAccepted === false}
             />
+            <UploadingChatFileChips files={imageInput.uploading} />
             <PendingChatImageStrip images={imageInput.images} onRemove={imageInput.remove} />
             <div className="flex gap-2">
               <Textarea
@@ -814,7 +756,7 @@ export function AiAssistantPanel({
                 {...compositionHandlers}
                 onKeyDown={handleKeyDown}
                 onPaste={imageInput.onPaste}
-                placeholder={noteIndex ? `${t("aiChat.placeholder")}  ${t("aiChat.mentionHint")}` : t("aiChat.placeholder")}
+                placeholder={noteIndex ? `${t("aiChat.placeholder")}  ${t(mediaIndex ? "aiChat.mentionHintAssets" : "aiChat.mentionHint")}` : t("aiChat.placeholder")}
                 disabled={loading}
                 rows={2}
                 className="flex-1 text-xs resize-none"
@@ -844,7 +786,7 @@ export function AiAssistantPanel({
             {/* 3 セグメントのチップは縮まないため、320px 級の狭幅では 2 行目に折り返す */}
             <div className="text-xs text-muted-foreground mt-2 flex flex-wrap items-center justify-between gap-3">
               <span className="flex items-center gap-1.5">
-                <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} />
+                <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
                 <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
                 {t("aiChat.sendHint", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
               </span>

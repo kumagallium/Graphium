@@ -5401,6 +5401,10 @@ function AboutTab() {
   // 自動更新チェックの ON/OFF（既定 ON）。About タブは保存ボタンを持たないので、
   // UsageTab と同じく localStorage へ即時保存する。
   const [autoUpdateCheck, setAutoUpdateCheck] = useState<boolean>(() => loadSettings().autoUpdateCheck);
+  // 見つけた更新を裏で取得し、次の起動で入れ替えるか（既定 ON）
+  const [autoUpdateInstall, setAutoUpdateInstall] = useState<boolean>(
+    () => loadSettings().autoUpdateInstall,
+  );
   // ノート本文の外部メディアを常に読み込むか（既定 OFF = 読み込まない）。
   // 同じ「何が勝手に外へ出るか」の設定なので更新チェックの隣に置く。
   const [allowRemoteContent, setAllowRemoteContent] = useState<boolean>(
@@ -5450,6 +5454,14 @@ function AboutTab() {
     saveSettings({ ...loadSettings(), autoUpdateCheck: next });
     refreshAutoUpdateSchedule();
   }, [autoUpdateCheck]);
+
+  // オフにしたら、取得済みの更新も捨てる（refreshAutoUpdateSchedule が行う）
+  const handleToggleAutoInstall = useCallback(() => {
+    const next = !autoUpdateInstall;
+    setAutoUpdateInstall(next);
+    saveSettings({ ...loadSettings(), autoUpdateInstall: next });
+    refreshAutoUpdateSchedule();
+  }, [autoUpdateInstall]);
 
   // 保存したうえで、開いているノートのゲートに即反映する（再読み込みを待たせない）
   const handleToggleRemoteContent = useCallback(() => {
@@ -5533,6 +5545,33 @@ function AboutTab() {
                   {t("settings.about.autoCheckToggleHelp")}
                 </p>
               </div>
+
+              {/* 裏で取得して次の起動で入れ替える。確認がオフなら働かないので出さない */}
+              {autoUpdateCheck && (
+                <div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleToggleAutoInstall}
+                      role="switch"
+                      aria-checked={autoUpdateInstall}
+                      aria-label={t("settings.about.autoInstallToggle")}
+                      className={`shrink-0 inline-flex items-center rounded-full border border-border transition-colors w-8 h-[18px] ${autoUpdateInstall ? "bg-primary" : "bg-input"}`}
+                    >
+                      <span
+                        className="block w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform duration-200"
+                        style={{ transform: autoUpdateInstall ? "translateX(15px)" : "translateX(1px)" }}
+                      />
+                    </button>
+                    <label className="text-sm font-medium text-foreground">
+                      {t("settings.about.autoInstallToggle")}
+                    </label>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    {t("settings.about.autoInstallToggleHelp")}
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 <Button

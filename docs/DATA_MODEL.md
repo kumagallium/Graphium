@@ -124,7 +124,7 @@ type GraphiumDocument = {
   // folder (localised "Translations" / "Procedures") plus the source
   // material's folders; a plan made from a chat answer (kind: "plan") and its
   // operation notes go to "Procedures"; a new voice note goes to "Voice notes";
-  // web clips go to "Web clips". See
+  // notes made by Web clip in earlier versions are in "Web clips". See
   // `src/features/note-context/generated-folders.ts`.
   // A folder never makes a note a plan: that is `kind` below.
   noteContexts?: string[];
@@ -1796,9 +1796,15 @@ type StandaloneChat = {
   // the AI — is never overwritten by a later AI title.
   title?: string;
   messages: ChatMessage[];
-  // Notes/Knowledge pages attached as context when the chat was started
-  // (e.g. arriving from Composer with an existing @-mention).
+  // Notes/Knowledge pages attached as context: when the chat was started
+  // (e.g. arriving from Composer with an existing @-mention), or picked
+  // with `@` in the chat input. Sent with every question until removed.
   attachedNoteIds?: string[];
+  // Materials attached as context, by media `fileId`: picked with `@`, or
+  // a file added in the chat input (it is put into materials first).
+  // Their text is sent with every question until removed. Optional;
+  // chats saved before this field have none.
+  attachedAssetIds?: string[];
   // Grounding scope used by the most recent send: "external",
   // "internal" (this chat always cross-searches, so "notes" is folded
   // into "internal"), or "help" (answer how to use Graphium from the
@@ -2203,11 +2209,12 @@ index and is not yet written into the PROV export.
 
 **Web clips: `MediaIndexEntry.webClip`.** A URL material created or reused by
 the browser extension's Web clip carries `webClip: { noteId?, doi? }`.
-`noteId` is the note the clips from that page are appended to (one note per
-page, in the "Web clips" folder); when that note is gone (deleted or in the
-trash) the next clip creates a new one and overwrites `noteId`. `doi` is read
-from the page's `citation_doi` / `dc.identifier` / `prism.doi` meta and lets a
-clip from another URL of the same paper land on the same material and note.
+`noteId` is only found on materials clipped by earlier versions, which also
+kept one note per page (in the "Web clips" folder) and appended each clip to
+it as a quote; clips no longer create or update that note, and the field is
+left as written. `doi` is read from the page's `citation_doi` /
+`dc.identifier` / `prism.doi` meta and lets a clip from another URL of the
+same paper land on the same material.
 The field is optional and older indexes simply lack it (the media index
 version is unchanged). Each clipped selection is an ordinary memo: its text is
 `<selection>\n\n— <page title>`, `createdAt` is the time it was clipped, and
@@ -2634,6 +2641,11 @@ type PythonOutput = {
     texts: string[];        // one cell text per data row, from the last run; control characters become spaces
     rows: string;           // "<row count>:<8-hex hash of the row names>" of the table when the run ended (count only when `column` is the first column)
   }[];                      // at most 20; 50,000 rows a column; 2,000 characters a cell; about 200 K characters in total (counted as JSON)
+  tableWrites?: {           // optional: whole tables this block writes (only tables the user allowed)
+    tableBlockId: string;   // the `table` block; an id, not a name (never a `dataTable`)
+    headers: string[];      // header row, 1..200 unique non-empty names
+    rows: string[][];       // data rows from the last run, each as wide as `headers`; the first cell is the row name
+  }[];                      // at most 20; shares the limits of `writes` (characters in total are counted over both)
 };
 ```
 
@@ -2656,7 +2668,19 @@ declaring it (the cells keep their values and move with their rows, a new row st
 code is run again. The signature is a change detector (FNV-1a), not a protection. If another block declares the same table and column, a `python` block yields (always to a
 `calc` block; between two `python` blocks the one with the smaller block id writes). Duplicating, pasting or inserting a
 template remaps `tableBlockId` to the copied table when the table travels with the block (the rule of `calc` targets).
-Both fields are optional and live inside `output`, so they need no new note version: a build from v0.219.0 on that does
+
+`tableWrites` is the same standing request for a whole table (`tables["t"] = data_frame`). The run reports the header
+row and the rows; the user allows it once ("Replace table …" for an existing `table`, or "Put the result below as a new
+table …", which inserts a `table` block after this block, or after the tables this block already writes, and gives it
+the caption). Each later run, and the allowing itself, replaces the table's content with `headers` and `rows` (cell
+formatting and columns not in the result are dropped; column widths are kept when the column count is unchanged); merely
+opening the note does not. The block then declares every column of the table through the `writes` channel above, so
+the table is protected and marked as a whole ("← Python") and the row signature is computed from the replaced table.
+A table that is written whole is not counted in `inputs`. A name that already belongs to another table (by caption,
+automatic name or a data table) is not used for a new table. Columns and whole tables are never written to the same
+table by one block: the kind the latest run used wins.
+
+`inputs`, `writes` and `tableWrites` are optional and live inside `output`, so they need no new note version: a build from v0.219.0 on that does
 not know them keeps the string as it is, shows the result, and drops them only when the code is run again there.
 
 Figures are not embedded: each PNG is saved as a media asset through the same upload as pasted images (it is

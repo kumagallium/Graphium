@@ -3,6 +3,7 @@
 //   - "fullscreen": モバイル向け。画面全体を占有しキーボードを最大化
 //   - "centered":  デスクトップ向け。バックドロップ + 中央カード（軽量モーダル）
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Send, Folder as FolderIcon } from "lucide-react";
@@ -73,6 +74,7 @@ export function CaptureDialog({
   }, []);
   const showReactions = withReactions && variant === "centered" && reactionsAvailable();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const ime = useImeEnterGuard();
   const t = useT();
   const effectiveTarget: MemoTarget | undefined = target
     ? detached && targetRemovable
@@ -182,7 +184,10 @@ export function CaptureDialog({
                         setAddingFolder(false);
                         setNewFolder("");
                       }}
+                      {...ime.compositionHandlers}
                       onKeyDown={(e) => {
+                        // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+                        if (ime.isImeKey(e)) return;
                         // Enter で確定。ダイアログ側の ⌘+Enter とは別なので伝播を止める
                         if (e.key === "Enter") {
                           e.preventDefault();

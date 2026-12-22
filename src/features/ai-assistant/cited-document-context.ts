@@ -26,6 +26,8 @@ import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import type { OfficeTextFailure, OfficeTextResult } from "./office-material-text";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store";
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
+import type { MediaIndexEntry } from "../asset-browser/media-index";
+import { wrapMaterialFrame } from "../wiki/retriever";
 
 // grounding スコープ（external/internal/notes）の型は lib/grounding-scope.ts に一元化（Composer と共有）。
 // 後方互換のためこのモジュールからも re-export する。
@@ -607,4 +609,90 @@ export async function resolveAttachedNoteContents(
     }
   }
   return noteContents;
+}
+
+/** チャットに添付した素材 1 件の参照（fileId と、索引に無いときの表示名） */
+export type AttachedAssetRef = {
+  /** 素材の fileId。"url:<url>" は素材ライブラリに無い一時 URL */
+  id: string;
+  /** チップの題。索引に無い HTML を直す依頼のときの案内文に使う */
+  title?: string;
+  /** 自作の HTML の素材を中身ごと渡す（「AI に直してもらう」の添付だけが立てる） */
+  htmlSource?: boolean;
+};
+
+/** resolveAttachedAssetContents の依存 */
+export type ResolveAttachedAssetContentsDeps = {
+  /** 素材の索引。無ければ一時 URL 以外は解決できない */
+  mediaIndex: { media: MediaIndexEntry[] } | null | undefined;
+  captureIndex: CaptureIndex | null;
+  provider: { getMediaBlobUrl(id: string): Promise<string> };
+  scope?: GroundingScope;
+  loadUrlText?: (url: string) => Promise<string | undefined>;
+  /** 実体の取得・PDF の抽出の差し替え（テスト用。未指定なら本番の読み方） */
+  loadBlob?: (fileId: string) => Promise<Blob>;
+  extractPdfText?: (blob: Blob) => Promise<{ text: string }>;
+};
+
+/**
+ * 添付した素材（fileId の並び）を、AI 文脈に積める Markdown セクション列に展開する。
+ * ノートのチャット（handleAiChatSubmit）・ノートなしのチャット（sendStandaloneChatMessage）・
+ * 素材の「AI に質問」で共通。
+ *
+ * - 素材ライブラリの素材は索引から CitedAsset を作り、assembleCitedAssetContext で本文にする
+ * - "url:" で始まる一時 URL は索引に無いので、fileId から URL を復元して本文を取る
+ * - 直す依頼の HTML が索引に無いときは、黙って飛ばさず「渡せていない」と伝える一文を積む
+ * - 個々の素材が読めなくても、その 1 件だけ飛ばして残りは続ける
+ */
+export async function resolveAttachedAssetContents(
+  assets: readonly AttachedAssetRef[],
+  deps: ResolveAttachedAssetContentsDeps,
+): Promise<string[]> {
+  const contents: string[] = [];
+  for (const ref of assets) {
+    const entry = deps.mediaIndex?.media.find((m) => m.fileId === ref.id);
+    const citedAsset: CitedAsset | null = entry
+      ? {
+          fileId: entry.fileId,
+          name: entry.name,
+          type: entry.type,
+          mimeType: entry.mimeType,
+          ...(ref.htmlSource ? { includeHtmlSource: true } : {}),
+          sourceUrl: entry.type === "url" ? entry.url : undefined,
+          excerpt: entry.urlMeta?.excerpt,
+          placeName: entry.urlMeta?.domain,
+        }
+      : ref.id.startsWith("url:")
+        ? { fileId: ref.id, name: ref.id.slice(4), type: "url", sourceUrl: ref.id.slice(4) }
+        : null;
+    if (!citedAsset) {
+      if (ref.htmlSource) contents.push(unreadableHtmlContext(ref.title ?? ref.id));
+      continue;
+    }
+    try {
+      const md = await assembleCitedAssetContext(citedAsset, {
+        captureIndex: deps.captureIndex,
+        provider: deps.provider,
+        scope: deps.scope,
+        loadUrlText: deps.loadUrlText,
+        loadBlob: deps.loadBlob,
+        extractPdfText: deps.extractPdfText,
+      });
+      if (md) contents.push(md);
+    } catch {
+      // 抽出失敗は無視
+    }
+  }
+  return contents;
+}
+
+/** 添付素材の本文を、質問の末尾に「資料はデータ」の枠で足す。本文が無ければ質問のまま返す */
+export function appendAttachedAssetContents(userMessage: string, assetContents: readonly string[]): string {
+  if (assetContents.length === 0) return userMessage;
+  return [
+    userMessage,
+    "",
+    "以下はユーザーが引用・添付したドキュメント素材です。質問はこの内容を踏まえて回答してください:",
+    wrapMaterialFrame("attached-assets", assetContents.join("\n")),
+  ].join("\n");
 }

@@ -16,12 +16,13 @@
 // 用紙のときだけ描く（PaperFrame の overlay として、用紙の先頭に差し込まれる）。
 // 流れる本文・サイドピーク・共有の閲覧・モバイルでは用紙にならないので出ない。
 
+import { onNewFontsLoaded } from "../../lib/font-load-watch";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../../i18n";
 import { PAPER_SHEET_ATTR } from "../../lib/pane-layout";
 import { collectPageBlocks, measurePageBreaks } from "./measure-print-layout";
-import { placeBreaksOnScreen, type GuideLine } from "./page-breaks";
+import { placeBreaksOnScreen, type GuideLine, type PageBreak } from "./page-breaks";
 import {
   PAGE_NUMBER_FONT_PX,
   PAGE_NUMBER_GAP_PX,
@@ -32,6 +33,8 @@ import {
 
 /** 本文が変わってから測り直すまでの待ち（ms）。打っている最中は何度でも先送りする */
 const REMEASURE_DELAY_MS = 800;
+/** 印刷の木から外す、画面だけの部品（print-note.ts の cloneEditorContent が消す印） */
+const SCREEN_ONLY_SELECTOR = "[data-calc-ui]";
 /** 最初の測りまでの待ち（ms）。エディタが組み上がるのを待つ */
 const FIRST_MEASURE_DELAY_MS = 300;
 
@@ -203,6 +206,10 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
     let disposed = false;
     let timer: number | null = null;
     let seq = 0;
+    // 印刷の木で測ったページの始まり。画面にだけ出る部品（計算ブロックで選んだ値の式など）が
+    // 変わったときは、ノート全体を組み直さずにこれを使い、画面の位置だけを読み直す
+    let lastBreaks: PageBreak[] | null = null;
+    let fullNeeded = true;
 
     const compute = async () => {
       const editor = sheet.querySelector<HTMLElement>(".bn-editor");
@@ -211,14 +218,21 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
         return;
       }
       const mine = ++seq;
-      const breaks = await measurePageBreaks({
-        title: inputRef.current.title,
-        editorElement: editor,
-        labels: inputRef.current.labels,
-        paperSize: "a4",
-      });
+      const full = fullNeeded || !lastBreaks;
+      const breaks = full
+        ? await measurePageBreaks({
+            title: inputRef.current.title,
+            editorElement: editor,
+            labels: inputRef.current.labels,
+            paperSize: "a4",
+          })
+        : lastBreaks!;
       // 測っている間にまた本文が変わった／外れた
       if (disposed || mine !== seq) return;
+      if (full) {
+        lastBreaks = breaks;
+        fullNeeded = false;
+      }
       const screenBlocks = collectPageBlocks(editor, anchor.getBoundingClientRect().top);
       // 線の高さは机の根の上端から測る（= 用紙の上端からの位置 + 用紙の机の中での上端）。
       // 目印は用紙の内側にあるので、目印の根からの距離を足す
@@ -234,7 +248,9 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
     };
 
     // 打っている最中に重い処理を走らせない: 待ってから、ブラウザが手すきのときに測る
-    const schedule = (delay: number) => {
+    // full: 印刷の木から測り直す。false は画面の位置だけ（印刷に出ない部品が変わった）
+    const schedule = (delay: number, full = true) => {
+      if (full) fullNeeded = true;
       if (timer !== null) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         timer = null;
@@ -249,7 +265,14 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
 
     // 本文の変更（文字・ブロックの出入り・見出しの畳み/開き）。見た目に関わらない class
     // （選択・フォーカス）の付け外しでは測り直さない。自分（目印の中）の変化も無視する
+    // 印刷に出ない部品（data-calc-ui。計算ブロックで選んだ値の式など）の中だけの変化は、
+    // 画面の位置を読み直すだけにする。表のセルを押すたびにノート全体を組み直していた
+    const screenOnly = (r: MutationRecord, target: Element) =>
+      target.closest(SCREEN_ONLY_SELECTOR) !== null ||
+      (r.type === "childList" &&
+        [...r.addedNodes, ...r.removedNodes].every((n) => n instanceof Element && n.matches(SCREEN_ONLY_SELECTOR)));
     const mo = new MutationObserver((records) => {
+      let layoutOnly = false;
       for (const r of records) {
         const target = r.target instanceof Element ? r.target : r.target.parentElement;
         if (!target || anchor.contains(target) || !target.closest(".bn-editor")) continue;
@@ -257,9 +280,14 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
           const was = (r.oldValue ?? "").split(/\s+/).includes(HIDDEN_CLASS);
           if (was === target.classList.contains(HIDDEN_CLASS)) continue;
         }
+        if (screenOnly(r, target)) {
+          layoutOnly = true;
+          continue;
+        }
         schedule(REMEASURE_DELAY_MS);
         return;
       }
+      if (layoutOnly) schedule(REMEASURE_DELAY_MS, false);
     });
     mo.observe(sheet, {
       childList: true,
@@ -294,7 +322,9 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
     sheet.addEventListener("load", onLoad, true);
     sheet.addEventListener("error", onLoad, true);
     const fonts = document.fonts;
-    fonts?.addEventListener?.("loadingdone", onLoad);
+    // 新しい書体が届いたときだけ。WebKit は <style> の差し替え（ホバーの塗りなど）でも
+    // 読み込みの完了を知らせるので、そのまま受けるとマウスを動かすたびに全体を測り直す
+    const stopFonts = onNewFontsLoaded(onLoad, fonts);
     void fonts?.ready?.then(() => {
       if (!disposed) schedule(FIRST_MEASURE_DELAY_MS);
     });
@@ -308,7 +338,7 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
       ro?.disconnect();
       sheet.removeEventListener("load", onLoad, true);
       sheet.removeEventListener("error", onLoad, true);
-      fonts?.removeEventListener?.("loadingdone", onLoad);
+      stopFonts();
     };
   }, []);
 

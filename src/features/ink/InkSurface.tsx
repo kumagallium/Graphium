@@ -53,6 +53,13 @@ type Props = {
   onChange: (state: InkSurfaceState) => void;
   /** 書き味の計測（実機で原因を切り分けるため）。渡された入れ物に数を足していく */
   stats?: InkStats;
+  /**
+   * ペンを使ったことがある端末でも、指で書く（ペンを忘れた・人の端末を借りた）。
+   * この間、ノートを送るのは 2 本の指（つまむ動きと一緒に、指の真ん中の動きで送る）
+   */
+  fingerDraws?: boolean;
+  /** ペンが紙に触れたとき（親が「指で書く」を戻す・切り替えを出すのに使う） */
+  onPen?: () => void;
 };
 
 /** ペンの回数・OS に取り消された回数・指で送った回数・動きの知らせ 1 回あたりの点の数・知らせが途絶えた最長の時間 */
@@ -69,7 +76,7 @@ const PEN_SEEN_KEY = "graphium.ink.penSeen";
 // 「この端末でペンを使ったことがあるか」。使ったことがあれば、紙の上の指は送る動きにする。
 // 開き直しても覚えておく（最初の 1 画より前に指で送ろうとして、線を引いてしまわないように）
 let penSeen: boolean | null = null;
-function hasPenBeenSeen(): boolean {
+export function hasPenBeenSeen(): boolean {
   if (penSeen === null) {
     try {
       penSeen = window.localStorage.getItem(PEN_SEEN_KEY) === "1";
@@ -117,10 +124,20 @@ type Active =
   | { kind: "erase"; pointerId: number; pointerType: string; erasedFrom: readonly InkStroke[] }
   | { kind: "scroll"; pointerId: number; pointerType: string; lastY: number; target: HTMLElement }
   // 2 本の指でつまむ（紙の縮尺を変える）。pointerId は 1 本目
-  | { kind: "pinch"; pointerId: number; pointerType: string; otherId: number; startDistance: number; startZoom: number; max: number };
+  // 「指で書く」の間は、2 本の指の真ん中の動きでノートも送る（lastMidY・target があるとき）
+  | {
+      kind: "pinch";
+      pointerId: number;
+      pointerType: string;
+      otherId: number;
+      startDistance: number;
+      startZoom: number;
+      max: number;
+      pan: { lastMidY: number; target: HTMLElement } | null;
+    };
 
 export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurface(
-  { strokes, height, zoom = 1, onZoom, minViewHeight = 0, tool, color, penWidth, readOnly = false, onChange, stats },
+  { strokes, height, zoom = 1, onZoom, minViewHeight = 0, tool, color, penWidth, readOnly = false, onChange, stats, fingerDraws = false, onPen },
   ref,
 ) {
   // つまんでいる間は、ここで持つ縮尺で描く。指を離したら親へ知らせ、親の値（zoom）に戻る
@@ -145,6 +162,8 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
   const fittedZoomRef = useRef(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onPenRef = useRef(onPen);
+  onPenRef.current = onPen;
 
   const context = useCallback(() => canvasRef.current?.getContext("2d") ?? null, []);
 
@@ -289,12 +308,13 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (event.pointerType === "pen") {
       markPenSeen();
+      onPenRef.current?.();
       if (stats) {
         stats.penDown += 1;
         stats.lastMoveAt = 0;
       }
     }
-    const fingerScrolls = event.pointerType === "touch" && hasPenBeenSeen();
+    const fingerScrolls = event.pointerType === "touch" && hasPenBeenSeen() && !fingerDraws;
     if (event.pointerType === "touch") touchesRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const current = activeRef.current;
     // 指が置かれているところへ 2 本目の指が来たら、つまむ動きにする（送り・指の書きかけはやめる）
@@ -319,6 +339,9 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
           startDistance: Math.max(1, distanceBetween(first, second)),
           startZoom: zoomRef.current,
           max: maxZoomFor(strokesRef.current, viewWidthRef.current),
+          pan: fingerDraws
+            ? { lastMidY: (first.y + second.y) / 2, target: scrollParentOf(event.currentTarget) }
+            : null,
         };
         repaint();
         return;
@@ -384,6 +407,11 @@ export const InkSurface = forwardRef<InkSurfaceHandle, Props>(function InkSurfac
       if (!a || !b) return;
       const next = clampZoom((active.startZoom * distanceBetween(a, b)) / active.startDistance, active.max);
       if (next !== zoomRef.current) setPinchZoom(next);
+      if (active.pan) {
+        const midY = (a.y + b.y) / 2;
+        active.pan.target.scrollTop -= midY - active.pan.lastMidY;
+        active.pan.lastMidY = midY;
+      }
       return;
     }
     if (!active || active.pointerId !== event.pointerId) return;
