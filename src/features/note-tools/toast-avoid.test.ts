@@ -20,6 +20,11 @@ describe("toastShift", () => {
     expect(toastShift([input], phone)).toEqual({ right: 0, bottom: 120 });
   });
 
+  it("真ん中に置いた入力欄（ノートなしのチャット）は、横へ飛ばさず上へ上げる", () => {
+    const centered = { left: 502, top: 790, right: 1238, bottom: 880 };
+    expect(toastShift([centered], viewport)).toEqual({ right: 0, bottom: 110 });
+  });
+
   it("見えていない部品（大きさ 0）は無視する", () => {
     const hidden = { left: 0, top: 0, right: 0, bottom: 0 };
     expect(toastShift([hidden], viewport)).toEqual({ right: 0, bottom: 0 });

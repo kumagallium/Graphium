@@ -17,6 +17,9 @@ export const TOAST_ZONE = { width: 400, height: 280 };
 /** 部品の左にこれだけ空いていれば、横へずらす（幅 360px のトースト＋左右の余白） */
 export const TOAST_MIN_ROOM = 400;
 
+/** 部品の右端が画面の右端からこれ以内なら、右に寄せたパネルとみなす（ノートの右パネルは横にアイコンの列 48px がある） */
+export const RIGHT_DOCK_SLACK = 80;
+
 export const SHIFT_RIGHT_VAR = "--gph-toast-shift-right";
 export const SHIFT_BOTTOM_VAR = "--gph-toast-shift-bottom";
 
@@ -34,7 +37,10 @@ export function toastShift(
     const inZone =
       box.right > viewport.width - TOAST_ZONE.width && box.bottom > viewport.height - TOAST_ZONE.height;
     if (!inZone) continue;
-    if (box.left >= TOAST_MIN_ROOM) {
+    // 横へずらすのは、右端に寄せた部品（右パネル）で、左に場所があるときだけ。
+    // 真ん中に置いた入力欄（ノートなしのチャット）を横へよけると、トーストが画面の左下まで飛ぶので上へ上げる
+    const dockedRight = box.right >= viewport.width - RIGHT_DOCK_SLACK;
+    if (dockedRight && box.left >= TOAST_MIN_ROOM) {
       right = Math.max(right, Math.round(viewport.width - box.left));
     } else {
       bottom = Math.max(bottom, Math.round(viewport.height - box.top));
