@@ -58,7 +58,7 @@ Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's brow
 
 ![Writing a memo on the phone](/screenshots/mobile-memo-input.png)
 
-Everything you capture here is meant to travel to your desktop. Each capture joins the **Send queue** the moment it is taken — persisted on the phone, so nothing is lost if you close the browser or go offline. Pending items stay pinned at the top of the home with an unsent count, each row shows its status (**Waiting**, **Sending...**, **Sent**, **Failed** with a retry), and **Send** uploads the queue to your cloud storage (next section). Sent captures stay in the list rather than vanishing, so you can see what already made it across; **Remove from history** clears a row you no longer need. A chip in the header shows whether storage is connected.
+Everything you capture here is meant to travel to your desktop. Each capture joins the **Send queue** the moment it is taken — persisted on the phone, so nothing is lost if you close the browser or go offline. Pending items stay pinned at the top of the home with an unsent count, each row shows its status (**Waiting**, **Sending...**, **Sent**, **Failed** with a retry), and **Send** uploads the queue to your cloud storage (next section). Sent captures stay in the list rather than vanishing, so you can see what already made it across; **Remove from history** clears a row you no longer need. Press the trash button on a row that has not been sent yet and the row turns into **Deleted / Undo** for about 6 seconds before it is removed; it is not sent during that time, and if you leave the screen or close the app meanwhile, the capture is kept. A chip in the header shows whether storage is connected.
 
 ::: tip Install it like an app
 Graphium is an installable web app (PWA). Use your phone browser's "Add to Home Screen" and it launches full-screen, no browser chrome.
@@ -92,6 +92,8 @@ Select several memos at once — drag across cards or shift-click — and act on
 <Badge type="tip" text="Added in v0.56.0 (2026-09-06)" /> When you write a memo, a folder picker sits to the left of the **New memo** button. It starts on the folder of whatever you are looking at — the note's folder when you write from inside a note, the open folder when one is selected in the sidebar, and nothing otherwise (the same rule as **New in folder** for notes) — so most of the time ⌘+Enter is all it takes. A memo you filed shows its folder on the card, and the folder icon in the header filters the gallery down to it. Renaming or deleting a folder carries memos along, exactly as it does notes and materials.
 
 Click a single memo to open its detail: edit the text (an **Edit history** is kept), and switch between the **Used in** tab — a small graph of which notes this memo has been inserted into — and the **History** tab.
+
+Deleting a single memo moves it to the trash, and **Undo** appears at the bottom right for about 6 seconds. On touch devices such as tablets, the buttons on cards and rows are always visible.
 
 <Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the detail you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
