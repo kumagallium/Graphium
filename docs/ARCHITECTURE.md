@@ -9082,6 +9082,15 @@ The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with 
   DATA_MODEL.md §2.11), which keeps the host from rewriting a cell back and forth. A note from someone else can carry
   `output.writes`, and opening it for editing fills those cells without a run, as opening a note with a `calc` write-back
   does; the values stay inside that note's own tables, are validated like the rest of `output`, and are text.
+- **Writing a whole table is the same request, allowed per table.** `tables["t"] = data_frame` is reported as
+  `tableWrites` (header row and rows). The parent bounds the total cell count (rows × columns over all entries) before
+  it reads any cell, then checks the shape (unique non-empty headers, every row as wide as the headers, text only) and
+  the shared character budget, so a frame that sends shared or huge arrays cannot stall the page. Names are trimmed and
+  resolved against the parent's own copy of the note. A new table is placed only after "Write" is pressed, and only when
+  no other table (caption, automatic name or data table, including one whose file has not loaded yet) has that name and
+  the name is not `__proto__`, `constructor` or `prototype`, so a result cannot take over a name that a `calc` block
+  or a chart reads. Replacing goes only into a `table` block the user allowed (never a data table), happens on
+  "Write" and on later runs, not on opening the note, and the table is then protected through the column channel above.
 - **Asking the AI sends table and column names, not values.** The request started by "Ask AI" lists the note's table
   names and column names (at most 20 tables, 30 columns each) as one JSON line per table inside a fence longer than
   any backtick run in it, with the sentence that the fenced text is data. Nothing is sent until the user presses Send.

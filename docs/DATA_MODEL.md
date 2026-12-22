@@ -2635,6 +2635,11 @@ type PythonOutput = {
     texts: string[];        // one cell text per data row, from the last run; control characters become spaces
     rows: string;           // "<row count>:<8-hex hash of the row names>" of the table when the run ended (count only when `column` is the first column)
   }[];                      // at most 20; 50,000 rows a column; 2,000 characters a cell; about 200 K characters in total (counted as JSON)
+  tableWrites?: {           // optional: whole tables this block writes (only tables the user allowed)
+    tableBlockId: string;   // the `table` block; an id, not a name (never a `dataTable`)
+    headers: string[];      // header row, 1..200 unique non-empty names
+    rows: string[][];       // data rows from the last run, each as wide as `headers`; the first cell is the row name
+  }[];                      // at most 20; shares the limits of `writes` (characters in total are counted over both)
 };
 ```
 
@@ -2657,7 +2662,19 @@ declaring it (the cells keep their values and move with their rows, a new row st
 code is run again. The signature is a change detector (FNV-1a), not a protection. If another block declares the same table and column, a `python` block yields (always to a
 `calc` block; between two `python` blocks the one with the smaller block id writes). Duplicating, pasting or inserting a
 template remaps `tableBlockId` to the copied table when the table travels with the block (the rule of `calc` targets).
-Both fields are optional and live inside `output`, so they need no new note version: a build from v0.219.0 on that does
+
+`tableWrites` is the same standing request for a whole table (`tables["t"] = data_frame`). The run reports the header
+row and the rows; the user allows it once ("Replace table …" for an existing `table`, or "Put the result below as a new
+table …", which inserts a `table` block after this block, or after the tables this block already writes, and gives it
+the caption). Each later run, and the allowing itself, replaces the table's content with `headers` and `rows` (cell
+formatting and columns not in the result are dropped; column widths are kept when the column count is unchanged); merely
+opening the note does not. The block then declares every column of the table through the `writes` channel above, so
+the table is protected and marked as a whole ("← Python") and the row signature is computed from the replaced table.
+A table that is written whole is not counted in `inputs`. A name that already belongs to another table (by caption,
+automatic name or a data table) is not used for a new table. Columns and whole tables are never written to the same
+table by one block: the kind the latest run used wins.
+
+`inputs`, `writes` and `tableWrites` are optional and live inside `output`, so they need no new note version: a build from v0.219.0 on that does
 not know them keeps the string as it is, shows the result, and drops them only when the code is run again there.
 
 Figures are not embedded: each PNG is saved as a media asset through the same upload as pasted images (it is

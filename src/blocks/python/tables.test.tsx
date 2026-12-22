@@ -21,6 +21,7 @@ import {
   parsePythonOutput,
   parsePythonResult,
   parsePythonResultWrites,
+  parsePythonResultTableWrites,
   stringifyPythonOutput,
   PYTHON_MAX_WRITE_ROWS,
   PYTHON_RESULT_TYPE,
@@ -28,12 +29,17 @@ import {
 } from "../../features/python-block/python";
 import {
   buildPythonTablesPayload,
+  planPythonTableWrites,
   planPythonWrites,
   pythonInputsDigest,
+  pythonOutputColumnWrites,
+  pythonWriteChips,
+  tableWriteAsColumnWrites,
   pythonRowsSignature,
   pythonWriteKey,
   pythonWritebackRequests,
   remapPythonOutputWrites,
+  pythonOutputWriteTableIds,
   usesTables,
 } from "./tables";
 
@@ -401,5 +407,277 @@ describe("python ブロックと表", () => {
     await waitFor(() => expect(q(container, "python-write-target")?.textContent).toContain("Not writing to"));
     await new Promise((r) => setTimeout(r, 400));
     expect(cellTexts(editor, 2)).toEqual(["", ""]);
+  });
+});
+
+// ── 表ごとの書き込み ──
+
+const RESULT_TABLE = { table: "集計", headers: ["材料", "合計"], rows: [["強力粉", "250"], ["水", "175"], ["塩", "5"]] };
+
+describe("表ごとの書き込み（枠の申告の検証）", () => {
+  it("形・上限を確かめる: 見出しの重複・空・行の幅違い・文字列でない値・行なしは捨てる。制御文字は空白に", () => {
+    const bad = [
+      { table: "A", headers: ["x", "x"], rows: [["1", "2"]] },
+      { table: "A", headers: ["x", " "], rows: [["1", "2"]] },
+      { table: "A", headers: ["x", "y"], rows: [["1"]] },
+      { table: "A", headers: ["x"], rows: [[1]] },
+      { table: "A", headers: ["x"], rows: [] },
+      { table: "A", headers: [], rows: [[]] },
+      { table: "", headers: ["x"], rows: [["1"]] },
+      { table: "A", headers: Array.from({ length: 201 }, (_, i) => `c${i}`), rows: [Array.from({ length: 201 }, () => "")] },
+      { table: "A", headers: ["x"], rows: Array.from({ length: PYTHON_MAX_WRITE_ROWS + 1 }, () => [""]) },
+      "bad",
+    ];
+    expect(parsePythonResultTableWrites(bad)).toEqual([]);
+    const sparse = new Array(1);
+    expect(parsePythonResultTableWrites([{ table: "A", headers: ["x"], rows: [sparse] }])).toEqual([]);
+    expect(parsePythonResultTableWrites([{ table: "A", headers: [" x "], rows: [["7\n0"]] }])).toEqual([{ table: "A", headers: ["x"], rows: [["7 0"]] }]);
+    // 同じ表は後のものが勝つ。200 列までは通る
+    expect(parsePythonResultTableWrites([{ ...RESULT_TABLE }, { ...RESULT_TABLE, rows: [["a", "1"]] }])).toEqual([{ ...RESULT_TABLE, rows: [["a", "1"]] }]);
+    const wide = Array.from({ length: 200 }, (_, i) => `c${i}`);
+    expect(parsePythonResultTableWrites([{ table: "W", headers: wide, rows: [wide.map(() => "1")] }])).toHaveLength(1);
+  });
+
+  it("合計の文字数は、列ごとの書き込みと合わせて上限に収める（結果の取り込み口）", () => {
+    const heavyRow = Array.from({ length: 2 }, () => '"'.repeat(1500));
+    const rows = Array.from({ length: 80 }, () => heavyRow);
+    expect(parsePythonResultTableWrites([{ table: "A", headers: ["x", "y"], rows }])).toEqual([]);
+    const parsed = parsePythonResult(
+      { type: PYTHON_RESULT_TYPE, token: "tok", tableWrites: [RESULT_TABLE, { table: "壊れ", headers: ["x"], rows: [[1]] }] },
+      "tok",
+    )!;
+    expect(parsed.tableWrites).toEqual([RESULT_TABLE]);
+  });
+
+  it("保存形（output.tableWrites）は任意。形が違えば output ごと読まない", () => {
+    const ok = { ...OUTPUT, tableWrites: [{ tableBlockId: "tb1", headers: ["材料", "合計"], rows: [["水", "1"]] }] };
+    expect(parsePythonOutput(JSON.stringify(ok))?.tableWrites).toEqual(ok.tableWrites);
+    expect(parsePythonOutput(JSON.stringify(OUTPUT))).not.toHaveProperty("tableWrites");
+    expect(parsePythonOutput(JSON.stringify({ ...OUTPUT, tableWrites: [{ tableBlockId: "tb1", headers: ["a", "a"], rows: [["1", "2"]] }] }))).toBeNull();
+    expect(parsePythonOutput(JSON.stringify({ ...OUTPUT, tableWrites: [{ tableBlockId: "tb1", headers: ["a"], rows: [["1", "2"]] }] }))).toBeNull();
+    expect(parsePythonOutput(JSON.stringify({ ...OUTPUT, tableWrites: [{ tableBlockId: "a b", headers: ["a"], rows: [["1"]] }] }))).toBeNull();
+    const dup = { tableBlockId: "tb1", headers: ["a"], rows: [["1"]] };
+    expect(parsePythonOutput(JSON.stringify({ ...OUTPUT, tableWrites: [dup, dup] }))).toBeNull();
+  });
+});
+
+describe("表ごとの書き込みの守り", () => {
+  it("総セル数の上限: 共有した巨大な配列を何度並べても、走査の前に弾く", () => {
+    const headers = Array.from({ length: 200 }, (_, i) => `c${i}`);
+    const row = headers.map(() => "");
+    const rows = new Array(50_000).fill(row);
+    const t0 = Date.now();
+    const out = parsePythonResultTableWrites(Array.from({ length: 80 }, (_, i) => ({ table: `T${i}`, headers, rows })));
+    expect(out).toEqual([]);
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+
+  it("表名は trim して扱う。組み込みの名前は新しい表にしない", () => {
+    expect(parsePythonResultTableWrites([{ table: " 集計 ", headers: ["x"], rows: [["1"]] }])[0].table).toBe("集計");
+    const plan = planPythonTableWrites({
+      tableWrites: ["__proto__", "constructor", "prototype"].map((table) => ({ table, headers: ["x"], rows: [["1"]] })),
+      tables: [],
+      approved: [],
+    });
+    expect(plan.pending).toEqual([]);
+    expect(plan.problems.map((p) => p.reason)).toEqual(["reservedName", "reservedName", "reservedName"]);
+  });
+});
+
+describe("表ごとの書き込みの振り分け", () => {
+  const dataTable: TableText = { name: "測定", blockId: "dt1", kind: "dataTable", headers: ["t"], rows: [["0"]], columns: new Map(), sourceHeaders: ["t"] };
+
+  it("表がある → 許していなければ聞く／許した表は差し替え。表が無ければ「新しい表」として聞く。データ表は書けない", () => {
+    const tables = [...textsOf([DOUGH]), dataTable];
+    const plan = planPythonTableWrites({
+      tableWrites: [
+        { table: "Table 1", headers: ["a"], rows: [["1"]] },
+        { table: "新しい表", headers: ["b"], rows: [["2"]] },
+        { table: "測定", headers: ["c"], rows: [["3"]] },
+      ],
+      tables,
+      approved: [],
+    });
+    expect(plan.pending).toEqual([
+      { table: "Table 1", headers: ["a"], rows: [["1"]], tableBlockId: "tb1" },
+      { table: "新しい表", headers: ["b"], rows: [["2"]], tableBlockId: null },
+    ]);
+    expect(plan.problems).toEqual([{ table: "測定", reason: "dataTable" }]);
+    expect(plan.approved).toEqual([]);
+
+    const again = planPythonTableWrites({
+      tableWrites: [{ table: "Table 1", headers: ["a"], rows: [["9"]] }],
+      tables,
+      approved: [{ tableBlockId: "tb1", headers: ["old"], rows: [["x"]] }],
+    });
+    expect(again.pending).toEqual([]);
+    expect(again.approved).toEqual([{ tableBlockId: "tb1", headers: ["a"], rows: [["9"]] }]);
+    expect(again.replaced).toEqual(again.approved);
+  });
+
+  it("全列を列ごとの書き込みに開く（行の構成の印は置き換えたあとの表のもの）。1 列目は行数だけの印", () => {
+    const w = { tableBlockId: "tb1", headers: ["材料", "合計"], rows: [["強力粉", "250"], ["水", "175"]] };
+    const cols = tableWriteAsColumnWrites(w);
+    expect(cols.map((c) => c.column)).toEqual(["材料", "合計"]);
+    expect(cols[1]).toEqual({ tableBlockId: "tb1", column: "合計", texts: ["250", "175"], rows: pythonRowsSignature({ headers: w.headers, rows: w.rows }, "合計") });
+    expect(cols[0].rows).toBe("2:");
+    expect(pythonOutputColumnWrites({ writes: [{ tableBlockId: "tb2", column: "z", texts: [], rows: "0:" }], tableWrites: [w] })).toHaveLength(3);
+    // 表の行が結果と合わなくなったら止める
+    const now = new Map(cols.map((c) => [pythonWriteKey(c), c.rows]));
+    expect(pythonWritebackRequests("b", cols, {}, now).requests).toHaveLength(2);
+    now.set(pythonWriteKey(cols[1]), "3:aaaaaaaa");
+    expect(pythonWritebackRequests("b", cols, {}, now).paused.map((p) => p.column)).toEqual(["合計"]);
+  });
+
+  it("書き込み先のチップ: 表ごとは 1 個、同じ表の列が 3 列以上なら 1 個にまとめ、2 列以下は 1 列 1 個", () => {
+    const col = (tableBlockId: string, column: string) => ({ tableBlockId, column, texts: [], rows: "0:" });
+    const chips = pythonWriteChips(
+      [col("t1", "a"), col("t1", "b"), col("t2", "x"), col("t1", "c"), col("t2", "y")],
+      [{ tableBlockId: "t3", headers: ["p", "q"], rows: [["1", "2"]] }],
+    );
+    expect(chips.map((c) => [c.kind, c.tableBlockId, c.columns])).toEqual([
+      ["columns", "t1", ["a", "b", "c"]],
+      ["column", "t2", ["x"]],
+      ["column", "t2", ["y"]],
+      ["table", "t3", ["p", "q"]],
+    ]);
+  });
+
+  it("複製・テンプレートでは、表ごとの書き込み先も付け替える", () => {
+    const raw = stringifyPythonOutput({ ...OUTPUT, tableWrites: [{ tableBlockId: "tb1", headers: ["a"], rows: [["1"]] }] });
+    expect(pythonOutputWriteTableIds(raw)).toEqual(["tb1"]);
+    expect(remapPythonOutputWrites(raw, new Map([["other", "x"]]))).toBeNull();
+    const next = remapPythonOutputWrites(raw, new Map([["tb1", "tb1-copy"]]));
+    expect(parsePythonOutput(next)?.tableWrites).toEqual([{ tableBlockId: "tb1-copy", headers: ["a"], rows: [["1"]] }]);
+    const blocks = [{ id: "p", type: "python", props: { code: "", output: raw }, children: [] }];
+    remapCalcTargetsInBlocks(blocks, new Map([["tb1", "tb1-copy"]]));
+    expect(parsePythonOutput(blocks[0].props.output)?.tableWrites?.[0].tableBlockId).toBe("tb1-copy");
+  });
+});
+
+const gridOf = (editor: any, id: string): string[][] =>
+  editor.getBlock(id).content.rows.map((r: any) => r.cells.map((c: any) => readCellText(c)));
+
+const T1_RESULT = { ...RESULT_TABLE, table: "Table 1" };
+
+describe("python ブロックと表ごとの書き込み", () => {
+  it("既存の表: 聞いてから置き換える。次の実行からは聞かずに差し替え、行数が変わっても入る。チップは 1 個", async () => {
+    const { container, editor } = await mount('tables["Table 1"] = df');
+    await runAndSend(container, { tableWrites: [T1_RESULT] });
+    await waitFor(() => expect(q(container, "python-table-write-ask")).toBeTruthy());
+    expect(q(container, "python-table-write-ask")!.textContent).toContain("3");
+    // 押すまでは表も保存形も変わらない
+    expect(gridOf(editor, "tb1")[0]).toEqual(["材料", "質量", "比率"]);
+    expect(outputOf(editor)?.tableWrites).toBeUndefined();
+    fireEvent.click(q(container, "python-write-allow")!);
+    await waitFor(() => expect(gridOf(editor, "tb1")).toEqual([["材料", "合計"], ["強力粉", "250"], ["水", "175"], ["塩", "5"]]));
+    expect(outputOf(editor)?.tableWrites).toEqual([{ tableBlockId: "tb1", headers: ["材料", "合計"], rows: RESULT_TABLE.rows }]);
+    expect(container.querySelectorAll('[data-test="python-write-target"]')).toHaveLength(1);
+    expect(q(container, "python-write-target")?.textContent).toContain("whole table");
+    await new Promise((r) => setTimeout(r, 500));
+    expect(gridOf(editor, "tb1")).toHaveLength(4);
+
+    // もう一度実行: 聞かずに、行数の違う結果で置き換わる
+    await runAndSend(container, { tableWrites: [{ ...T1_RESULT, rows: [["水", "1"], ["塩", "2"]] }] });
+    await waitFor(() => expect(gridOf(editor, "tb1")).toEqual([["材料", "合計"], ["水", "1"], ["塩", "2"]]));
+    expect(q(container, "python-table-write-ask")).toBeNull();
+
+    // やめる: 表の中身は残る
+    fireEvent.click(q(container, "python-write-stop")!);
+    await waitFor(() => expect(outputOf(editor)?.tableWrites).toBeUndefined());
+    expect(gridOf(editor, "tb1")).toHaveLength(3);
+  });
+
+  it("「書き込まない」なら表は変わらない。例外で終わった実行・データ表宛ては書かない", async () => {
+    const { container, editor } = await mount('tables["Table 1"] = df');
+    await runAndSend(container, { tableWrites: [T1_RESULT] });
+    await waitFor(() => expect(q(container, "python-table-write-ask")).toBeTruthy());
+    fireEvent.click(q(container, "python-write-deny")!);
+    expect(q(container, "python-table-write-ask")).toBeNull();
+    expect(gridOf(editor, "tb1")[0]).toEqual(["材料", "質量", "比率"]);
+    await runAndSend(container, { error: "ValueError", tableWrites: [T1_RESULT] });
+    await waitFor(() => expect(outputOf(editor)?.error).toBe("ValueError"));
+    expect(q(container, "python-table-write-ask")).toBeNull();
+  });
+
+  it("表が無い名前: 「新しい表として下に置く」を聞き、許すとブロックの直後に表ができて名前が付く。次の実行からはその表を差し替える", async () => {
+    const { container, editor } = await mount('tables["集計"] = df');
+    await runAndSend(container, { tableWrites: [RESULT_TABLE] });
+    await waitFor(() => expect(q(container, "python-table-write-ask")).toBeTruthy());
+    expect(q(container, "python-table-write-ask")!.textContent).toContain("new table");
+    fireEvent.click(q(container, "python-write-allow")!);
+    await waitFor(() => expect(outputOf(editor)?.tableWrites).toHaveLength(1));
+    const written = outputOf(editor)!.tableWrites![0];
+    const ids = editor.document.map((b: any) => b.id);
+    expect(ids.indexOf(written.tableBlockId)).toBe(ids.indexOf("py1") + 1);
+    expect(gridOf(editor, written.tableBlockId)).toEqual([["材料", "合計"], ...RESULT_TABLE.rows]);
+    // 元の表には触らない
+    expect(gridOf(editor, "tb1")[0]).toEqual(["材料", "質量", "比率"]);
+    await waitFor(() => expect(q(container, "python-write-target")?.textContent).toContain("集計"));
+
+    await runAndSend(container, { tableWrites: [{ ...RESULT_TABLE, rows: [["水", "9"]] }] });
+    await waitFor(() => expect(gridOf(editor, written.tableBlockId)).toEqual([["材料", "合計"], ["水", "9"]]));
+    expect(q(container, "python-table-write-ask")).toBeNull();
+  });
+
+  it("手で行を足すなど、表が結果と合わなくなったら止めて知らせる。実行し直すと再開する", async () => {
+    // 保存された結果は 3 行・いまの表は 2 行（合わない）: 開いても中身は置き換えず、止まる
+    const output = stringifyPythonOutput({ ...OUTPUT, tableWrites: [{ tableBlockId: "tb1", headers: ["材料", "合計"], rows: RESULT_TABLE.rows }] });
+    const { container, editor } = await mount('tables["Table 1"] = df', output);
+    await waitFor(() => expect(q(container, "python-write-target")?.textContent).toContain("Not writing to"));
+    expect(gridOf(editor, "tb1")[0]).toEqual(["材料", "質量", "比率"]);
+    await runAndSend(container, { tableWrites: [T1_RESULT] });
+    await waitFor(() => expect(gridOf(editor, "tb1")).toEqual([["材料", "合計"], ...RESULT_TABLE.rows]));
+    await waitFor(() => expect(q(container, "python-write-target")?.textContent).toContain("Writes to"));
+    // 行を足す
+    const cell = (text: string) => ({ type: "tableCell", content: text ? [{ type: "text", text, styles: {} }] : [], props: {} });
+    const block = editor.getBlock("tb1");
+    act(() => {
+      editor.updateBlock("tb1", { content: { ...block.content, rows: [...block.content.rows, { cells: [cell("砂糖"), cell("9")] }] } });
+    });
+    await waitFor(() => expect(q(container, "python-write-target")?.textContent).toContain("Not writing to"));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(gridOf(editor, "tb1")[4]).toEqual(["砂糖", "9"]);
+  });
+
+  it("同じ表の列ごとの書き込みが 3 列以上ならチップは 1 個にまとまり、× で全部止まる", async () => {
+    const sig = (column: string) => pythonRowsSignature({ headers: ["材料", "質量", "比率"], rows: [["強力粉"], ["水"]] }, column);
+    const write = (column: string) => ({ tableBlockId: "tb1", column, texts: column === "材料" ? ["強力粉", "水"] : ["1", "2"], rows: sig(column) });
+    const output = stringifyPythonOutput({ ...OUTPUT, writes: [write("材料"), write("質量"), write("比率")] });
+    const { container, editor } = await mount("x = 1", output);
+    await waitFor(() => expect(container.querySelectorAll('[data-test="python-write-target"]')).toHaveLength(1));
+    expect(q(container, "python-write-target")?.textContent).toContain("3 columns");
+    fireEvent.click(q(container, "python-write-stop")!);
+    await waitFor(() => expect(outputOf(editor)?.writes).toBeUndefined());
+  });
+
+  it("新しい表を置く直前に同じ名前の表（自動名も）があれば、置かずに知らせる", async () => {
+    const { container, editor } = await mount('tables["Table 2"] = df');
+    await runAndSend(container, { tableWrites: [{ ...RESULT_TABLE, table: "Table 2" }] });
+    await waitFor(() => expect(q(container, "python-table-write-ask")).toBeTruthy());
+    // 聞いている間に別の表ができ、その自動名が「Table 2」になった
+    const block = editor.getBlock("tb1");
+    act(() => {
+      editor.insertBlocks([{ type: "table", content: block.content }], "tb1", "after");
+    });
+    const before = editor.document.length;
+    fireEvent.click(q(container, "python-write-allow")!);
+    await waitFor(() => expect(q(container, "python-write-problem")).toBeTruthy());
+    expect(editor.document).toHaveLength(before);
+    expect(outputOf(editor)?.tableWrites).toBeUndefined();
+  });
+
+  it("新しい表を 2 つ順に許すと、コードで頼んだ順（予実 → 提出用）にブロックの下へ並ぶ", async () => {
+    const { container, editor } = await mount('tables["予実"] = df1\ntables["提出用"] = df2');
+    await runAndSend(container, { tableWrites: [{ ...RESULT_TABLE, table: "予実" }, { ...RESULT_TABLE, table: "提出用" }] });
+    await waitFor(() => expect(container.querySelectorAll('[data-test="python-table-write-ask"]')).toHaveLength(2));
+    const allowFirst = () => (container.querySelector('[data-test="python-table-write-ask"] [data-test="python-write-allow"]') as HTMLElement);
+    fireEvent.click(allowFirst());
+    await waitFor(() => expect(outputOf(editor)?.tableWrites).toHaveLength(1));
+    fireEvent.click(allowFirst());
+    await waitFor(() => expect(outputOf(editor)?.tableWrites).toHaveLength(2));
+    const written = outputOf(editor)!.tableWrites!.map((w) => w.tableBlockId);
+    const ids = editor.document.map((b: any) => b.id);
+    expect(ids.slice(ids.indexOf("py1") + 1, ids.indexOf("py1") + 3)).toEqual(written);
   });
 });

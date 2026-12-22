@@ -4749,6 +4749,7 @@ export const ja: Record<string, string> = {
   // 本文の画像ブロックから素材のサイドピークを開く（ツールバーのボタン。ダブルクリックでも開く）
   "tableMeta.sortDesc": "降順で並べ替え",
   "tableMeta.calcWriterBadge": "{column} ← {name}",
+  "tableMeta.calcWriterBadgeAll": "← {name}",
   // 表の名前の横に出す列の属性のバッジ（ホバーで出る説明）
   "tableMeta.noteLinkBadgeHint": "各行のノートへのリンクが付いた列です。この列が行の名前になります。",
   "tableMeta.dateTimeBadgeHint": "行を足すと日時が自動で入る列です。",
@@ -6216,6 +6217,13 @@ export const ja: Record<string, string> = {
   "python.write.noColumn": "表「{table}」に列「{column}」がありません。列を足してから実行してください。",
   "python.write.sourceColumn": "表「{table}」の列「{column}」は素材の列なので書き換えられません。別の列名にしてください。",
   "python.write.tooLarge": "書き込む量が多すぎるため、表には書きませんでした。",
+  "python.write.targetTable": "書き込み先: {table}（表ごと）",
+  "python.write.targetColumns": "書き込み先: {table}（{n} 列）",
+  "python.write.dataTable": "「{table}」はデータ表なので、表ごとには書けません。",
+  "python.tableWrite.askReplace": "表「{table}」を、この結果（{rows} 行 × {cols} 列）で置き換えますか？表の書式と、結果に無い列は消えます。",
+  "python.write.reservedName": "「{table}」は表の名前に使えません。",
+  "python.write.nameTaken": "表「{table}」は既にあります。",
+  "python.tableWrite.askNew": "結果を新しい表「{table}」としてこの下に置きますか？（{rows} 行 × {cols} 列）",
   "python.figure": "図",
   "python.askAi.label": "AI に頼む",
   "python.askAi.hint": "チャットで頼みます。このブロックのコードと、ノートの表の名前・列名が AI に送られます",

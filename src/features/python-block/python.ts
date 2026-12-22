@@ -64,6 +64,8 @@ export type PythonResult = {
   reads?: string[];
   /** コードが表の列へ書こうとした内容（検証済み。実際に書くかは親が決める） */
   writes?: PythonResultWrite[];
+  /** コードが表ごと書こうとした内容（検証済み。実際に書くかは親が決める） */
+  tableWrites?: PythonResultTableWrite[];
 };
 
 const BASE64_RE = /^[A-Za-z0-9+/=]+$/;
@@ -130,6 +132,9 @@ export function parsePythonResult(data: unknown, token: string): PythonResult | 
   if (reads.length > 0) result.reads = reads;
   const writes = parsePythonResultWrites(d.writes);
   if (writes.length > 0) result.writes = writes;
+  // 表ごとの書き込みは、列ごとの書き込みと合わせて 1 回の合計の上限に収める
+  const tableWrites = parsePythonResultTableWrites(d.tableWrites, PYTHON_MAX_WRITE_TOTAL_CHARS - writes.reduce((n, w) => n + totalChars(w.texts), 0));
+  if (tableWrites.length > 0) result.tableWrites = tableWrites;
   return result;
 }
 
@@ -148,6 +153,8 @@ export const PYTHON_MAX_WRITE_CELL_CHARS = 2000;
 export const PYTHON_MAX_WRITE_TOTAL_CHARS = 200 * 1024;
 /** 表・列の名前の長さ */
 export const PYTHON_MAX_NAME_CHARS = 200;
+/** 表ごとに書ける列の数 */
+export const PYTHON_MAX_WRITE_COLUMNS = 200;
 /** 読んだ表として覚える数 */
 export const PYTHON_MAX_READS = 200;
 
@@ -161,6 +168,10 @@ export type PythonOutputWrite = {
   /** 実行したときの表の行の構成の印（行数:行の名前のハッシュ）。いまの表と違えば、この値は当てない */
   rows: string;
 };
+/** 枠が申告した表ごとの書き込み（表は名前で指す。見出し 1 行 + データ行。1 列目が行の名前） */
+export type PythonResultTableWrite = { table: string; headers: string[]; rows: string[][] };
+/** ノートに残す表ごとの書き込み（表はブロックの id で指す） */
+export type PythonOutputTableWrite = { tableBlockId: string; headers: string[]; rows: string[][] };
 /** 残した結果が読んだ表（古さの判定に使う） */
 export type PythonOutputInputs = {
   /** 読んだ表の中身のハッシュ（skip の列を除く） */
@@ -288,6 +299,94 @@ export function parsePythonResultWrites(v: unknown): PythonResultWrite[] {
   return out;
 }
 
+/** 表ごとの書き込みの総セル数の上限（全エントリの 行数 × 列数 の合計。走査の前に弾く） */
+export const PYTHON_MAX_WRITE_CELLS = 200_000;
+
+/** 配列の形だけ見た 行数 × 列数（中身は走査しない）。形が違えば Infinity */
+function shapeCells(headers: unknown, rows: unknown): number {
+  return Array.isArray(headers) && Array.isArray(rows) ? headers.length * rows.length : Infinity;
+}
+
+/** 表ごとの書き込みを JSON にしたときの文字数（見出し + 全セル） */
+export function tableWriteChars(w: { headers: string[]; rows: string[][] }): number {
+  let n = totalChars(w.headers);
+  for (const r of w.rows) n += totalChars(r);
+  return n;
+}
+
+/** 見出しと行の形を検証する。見出しは 1〜200 個・名前の形・重複なし、行は 1 行以上で見出しと同じ幅の文字列だけ。外れたら null */
+function parseTableShape(headersRaw: unknown, rowsRaw: unknown, charBudget: number = PYTHON_MAX_WRITE_TOTAL_CHARS): { headers: string[]; rows: string[][] } | null {
+  if (!Array.isArray(headersRaw) || headersRaw.length < 1 || headersRaw.length > PYTHON_MAX_WRITE_COLUMNS) return null;
+  if (!Array.isArray(rowsRaw) || rowsRaw.length < 1 || rowsRaw.length > PYTHON_MAX_WRITE_ROWS) return null;
+  // 添字で回す（穴あき配列の穴を検証から漏らさない）
+  const headers: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < headersRaw.length; i++) {
+    const h = headersRaw[i];
+    if (!isTableOrColumnName(h)) return null;
+    const name = h.trim();
+    if (seen.has(name)) return null;
+    seen.add(name);
+    headers.push(name);
+  }
+  if (headers.length * rowsRaw.length > PYTHON_MAX_WRITE_CELLS) return null;
+  const rows: string[][] = [];
+  // 文字数の予算を超えた時点で打ち切る（巨大な配列を最後まで走査しない）
+  let chars = totalChars(headers);
+  for (let i = 0; i < rowsRaw.length; i++) {
+    const r = rowsRaw[i];
+    if (!Array.isArray(r) || r.length !== headers.length) return null;
+    const row: string[] = [];
+    for (let j = 0; j < r.length; j++) {
+      if (typeof r[j] !== "string") return null;
+      const c = cleanCellText(r[j]);
+      chars += JSON.stringify(c).length + 1;
+      row.push(c);
+    }
+    if (chars > charBudget) return null;
+    rows.push(row);
+  }
+  return { headers, rows };
+}
+
+/** 枠が申告した表ごとの書き込み。形の合わないもの・上限（budget = 文字数の残り）を超えるぶんは捨てる（同じ表は後のものが勝つ） */
+export function parsePythonResultTableWrites(v: unknown, budget: number = PYTHON_MAX_WRITE_TOTAL_CHARS): PythonResultTableWrite[] {
+  if (!Array.isArray(v)) return [];
+  const byTable = new Map<string, PythonResultTableWrite>();
+  // 走査の前に、全エントリの 行数 × 列数 の累計を弾く（共有した配列を何度も並べて固めに来る送り方への守り）
+  let cells = 0;
+  for (const w of v.slice(0, PYTHON_MAX_WRITES * 4)) {
+    const r = w as Record<string, unknown> | null;
+    if (!r || typeof r !== "object" || !isTableOrColumnName(r.table)) continue;
+    cells += shapeCells(r.headers, r.rows);
+    if (cells > PYTHON_MAX_WRITE_CELLS) break;
+    const shape = parseTableShape(r.headers, r.rows, budget);
+    if (!shape) continue;
+    const table = r.table.trim();
+    byTable.delete(table);
+    byTable.set(table, { table, ...shape });
+  }
+  const out: PythonResultTableWrite[] = [];
+  let chars = 0;
+  for (const w of byTable.values()) {
+    if (out.length >= PYTHON_MAX_WRITES) break;
+    const size = tableWriteChars(w);
+    if (chars + size > budget) continue;
+    chars += size;
+    out.push(w);
+  }
+  return out;
+}
+
+/** 書き込み（列ごと・表ごと）が、数と合計の上限に収まるか */
+export function pythonWritesFit(writes: { texts: string[] }[], tableWrites: { headers: string[]; rows: string[][] }[]): boolean {
+  if (writes.length > PYTHON_MAX_WRITES || tableWrites.length > PYTHON_MAX_WRITES) return false;
+  let chars = 0;
+  for (const w of writes) chars += totalChars(w.texts);
+  for (const w of tableWrites) chars += tableWriteChars(w);
+  return chars <= PYTHON_MAX_WRITE_TOTAL_CHARS;
+}
+
 const BLOCK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 /** 行の構成の印（行数:行の名前のハッシュ）。blocks/python/tables.ts の pythonRowsSignature が作る */
 const ROWS_SIGNATURE_RE = /^\d{1,7}:[0-9a-f]{0,8}$/;
@@ -312,6 +411,26 @@ function parseOutputWrites(v: unknown): PythonOutputWrite[] | null {
     chars += totalChars(texts);
     if (chars > PYTHON_MAX_WRITE_TOTAL_CHARS) return null;
     out.push({ tableBlockId: r.tableBlockId, column, texts, rows: r.rows });
+  }
+  return out;
+}
+
+/** 残した表ごとの書き込み（output.tableWrites）。1 つでも形が違えば null（呼び出し側は output ごと読まない） */
+function parseOutputTableWrites(v: unknown): PythonOutputTableWrite[] | null {
+  if (!Array.isArray(v) || v.length > PYTHON_MAX_WRITES) return null;
+  const out: PythonOutputTableWrite[] = [];
+  const seen = new Set<string>();
+  let cells = 0;
+  for (const w of v) {
+    const r = w as Record<string, unknown> | null;
+    if (!r || typeof r !== "object") return null;
+    cells += shapeCells(r.headers, r.rows);
+    if (cells > PYTHON_MAX_WRITE_CELLS) return null;
+    if (typeof r.tableBlockId !== "string" || !BLOCK_ID_RE.test(r.tableBlockId) || seen.has(r.tableBlockId)) return null;
+    seen.add(r.tableBlockId);
+    const shape = parseTableShape(r.headers, r.rows);
+    if (!shape) return null;
+    out.push({ tableBlockId: r.tableBlockId, ...shape });
   }
   return out;
 }
@@ -427,6 +546,8 @@ export type PythonOutput = {
   inputs?: PythonOutputInputs;
   /** 表の列への書き込み（利用者が許した列だけ。無ければ無い） */
   writes?: PythonOutputWrite[];
+  /** 表ごとの書き込み（利用者が許した表だけ。無ければ無い） */
+  tableWrites?: PythonOutputTableWrite[];
 };
 
 const RUNTIME_RE = /^pyodide [A-Za-z0-9][A-Za-z0-9.+-]{0,31}$/;
@@ -484,6 +605,14 @@ export function parsePythonOutput(raw: unknown): PythonOutput | null {
     if (!parsed) return null;
     writes = parsed;
   }
+  let tableWrites: PythonOutputTableWrite[] | undefined;
+  if (o.tableWrites !== undefined) {
+    const parsed = parseOutputTableWrites(o.tableWrites);
+    if (!parsed) return null;
+    tableWrites = parsed;
+  }
+  // 列ごと・表ごとを合わせた合計の上限
+  if (!pythonWritesFit(writes ?? [], tableWrites ?? [])) return null;
   return {
     v: 1,
     ranAt: o.ranAt,
@@ -498,6 +627,7 @@ export function parsePythonOutput(raw: unknown): PythonOutput | null {
     images,
     ...(inputs ? { inputs } : {}),
     ...(writes && writes.length > 0 ? { writes } : {}),
+    ...(tableWrites && tableWrites.length > 0 ? { tableWrites } : {}),
   };
 }
 
@@ -542,8 +672,9 @@ export function buildPythonOutput(params: {
   ranAt?: string;
   inputs?: PythonOutputInputs;
   writes?: PythonOutputWrite[];
+  tableWrites?: PythonOutputTableWrite[];
 }): PythonOutput {
-  const { result, images, codeSha256, runtimeVersion, ranAt = new Date().toISOString(), inputs, writes } = params;
+  const { result, images, codeSha256, runtimeVersion, ranAt = new Date().toISOString(), inputs, writes, tableWrites } = params;
   return {
     v: 1,
     ranAt,
@@ -558,6 +689,7 @@ export function buildPythonOutput(params: {
     images: images.slice(0, PYTHON_MAX_IMAGES),
     ...(inputs ? { inputs } : {}),
     ...(writes && writes.length > 0 ? { writes: writes.slice(0, PYTHON_MAX_WRITES) } : {}),
+    ...(tableWrites && tableWrites.length > 0 ? { tableWrites: tableWrites.slice(0, PYTHON_MAX_WRITES) } : {}),
   };
 }
 
