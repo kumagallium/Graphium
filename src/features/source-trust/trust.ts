@@ -19,9 +19,14 @@ export type ResolvedTrust = {
   inherited: boolean;
 };
 
-/** path の表記ゆれ（大文字小文字・前後の空白）をそろえた鍵 */
+/** path の表記ゆれ（大文字小文字・区切りごとの前後の空白・Unicode の合成の違い）をそろえた鍵 */
 export function trustKey(path: string): string {
-  return path.trim().toLowerCase();
+  return path
+    .normalize("NFC")
+    .split("/")
+    .map((part) => part.trim())
+    .join("/")
+    .toLowerCase();
 }
 
 /**

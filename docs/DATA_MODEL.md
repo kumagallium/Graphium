@@ -5030,7 +5030,7 @@ type SourceTrust = "trusted" | "excluded";   // "Trusted" / "Don't reference"
 type TrustFile = {
   version: number;
   updatedAt?: string;                         // ISO
-  folders: Record<string, SourceTrust>;       // key: folder path, trimmed and lowercased
+  folders: Record<string, SourceTrust>;       // key: folder path, NFC, each segment trimmed, lowercased
   notes: Record<string, SourceTrust>;         // key: noteId (notes and Knowledge pages)
   media: Record<string, SourceTrust>;         // key: material fileId
 };
@@ -5061,18 +5061,30 @@ app and the MCP server):
    followed to a fixed point) is left out. A page built from a mix of
    left-out and other sources stays, and may still carry sentences that
    came from the left-out source.
+6. A memo has no mark of its own. It is left out when the note it is
+   attached to, the material it quotes (`sourceAsset`), or a note or
+   folder in its `noteContexts` is left out. A memo whose anchor no longer
+   exists is not left out.
 
 **What `excluded` does.** The file is not handed to AI on these paths:
 chat context and the tools the chat model can call, explicit `@`
-attachments, the chat beside an open note or material, making knowledge,
-extracting a procedure, translating a PDF or web page, topic rewriting
-and merging, source checks, lint, and every MCP tool (to an MCP client
-the file does not exist: it is not listed, not found by search, and
-cannot be read by id — ids are matched without regard to letter case or a
-file extension, since a tool's id becomes a file name). One path is not
-covered: summarizing or cleaning up a meeting transcript block acts on
-the block the person is looking at and does not consult the marks. The
-file itself is untouched.
+attachments (including the source PDF, Word or text file a note was made
+from), the chat beside an open note or material, making knowledge (the
+left-out topics and claims are also kept out of routing, claim–topic
+linking, topic typing and frame backfill), extracting a procedure,
+translating a PDF or web page, topic rewriting, merging and reconciling,
+generating a title, reading paper notes into the note, routing a
+recording into steps, embeddings, source checks, lint, and every MCP
+tool (to an MCP client the file does not exist: it is not listed, not
+found by search, not named in the operation log, and cannot be read by
+id — ids are matched without regard to letter case, Unicode form or a
+file extension, since a tool's id becomes a file name). Voice writing in
+a left-out note still works: what the person says is sent, the note's
+existing content is not. One path is not covered: summarizing or
+cleaning up a meeting transcript block acts on the block the person is
+looking at and does not consult the marks. A left-out URL source keeps
+its URL in a visible page's source list (the URL is the source's id);
+its title and text are not shown. The file itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
 
@@ -5080,13 +5092,18 @@ shows how many sources are being left out.
 does not change ranking or what is retrieved.
 
 **Reading rules.** A missing file means no marks. Unknown values are
-dropped entry by entry and the rest is kept, whatever `version` says, so
-that a newer or older build never silently loses an `excluded` mark. If
-the file exists but cannot be read, the app does not send to AI, does not
-overwrite the file, and the MCP tools return an error instead of
-continuing without the marks. The app reads it with
-`readAppDataStrict` (§6.1) for this reason: `readAppData` returns
-`null` for a failed read as well as for a missing file.
+dropped entry by entry and the rest is kept. A file whose `version` is
+newer than the build knows counts as unreadable, so that an older build
+never treats marks it cannot understand as "no marks". If the file exists
+but cannot be read, the app does not send to AI, does not overwrite the
+file, and the MCP tools return an error instead of continuing without the
+marks. The app also waits for the note and media indexes before it sends
+anything when marks exist, because a folder mark cannot be resolved
+without them. Every write re-reads the file first and applies the change
+to what it just read, so a mark set on another device is not overwritten
+by a stale copy. The app reads the file with `readAppDataStrict` (§6.1),
+because `readAppData` returns `null` for a failed read as well as for a
+missing file and so cannot tell "no marks" from "could not read".
 Renaming a folder moves its marks (and its children's); deleting a folder
 drops them. A build that predates this file ignores it and hands every
 source to AI as before.

@@ -49,6 +49,7 @@ beforeEach(() => {
   setWikiIndexForRetriever("");
   __resetAiGateForTest();
   setAiGateIndexes({
+    memos: [],
     notes: [
       { noteId: "old1", noteContexts: ["過去の記録"] },
       { noteId: "mine", noteContexts: ["自分の試作"] },

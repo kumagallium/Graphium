@@ -35,9 +35,14 @@ describe("parseTrustFile", () => {
     expect(file.media).toEqual({ m1: "trusted" });
   });
 
-  it("版が新しくても、読める印は捨てない", () => {
-    const file = parseTrustFile({ version: 99, folders: { a: "excluded" }, future: { x: 1 } });
-    expect(file.folders).toEqual({ a: "excluded" });
+  it("知っている版より新しいファイルは、印なしに倒さず例外にする", () => {
+    expect(() => parseTrustFile({ version: 99, folders: { a: "excluded" } })).toThrow();
+  });
+
+  it("NFD と区切りごとの空白の違いをそろえる。食い違えば「参照しない」が残る", () => {
+    const nfd = "データ".normalize("NFD");
+    expect(parseTrustFile({ folders: { [` ${nfd} / Old `]: "excluded" } }).folders).toEqual({ "データ/old": "excluded" });
+    expect(parseTrustFile({ folders: { "a/b": "excluded", "a / b": "trusted" } }).folders).toEqual({ "a/b": "excluded" });
   });
 
   it("フォルダの鍵は小文字にそろえる", () => {
@@ -202,5 +207,39 @@ describe("collectExcluded", () => {
   it("「信頼できる」だけでは何も外れない", () => {
     const f = fileOf({ folders: { 文献: "trusted" }, notes: { mine: "trusted" } });
     expect(collectExcluded(notes, media, f).noteIds.size).toBe(0);
+  });
+});
+
+describe("メモは付け先に従う", () => {
+  const file = fileOf({ folders: { 秘密: "excluded" }, notes: { secret: "excluded" }, media: { pdfX: "excluded" } });
+  const notes: TrustNoteEntry[] = [
+    { noteId: "secret" },
+    { noteId: "open" },
+    { noteId: "onlyMemo", source: "ai", wikiKind: "concept", derivedFromNotes: ["memo:onNote", "memo:onAsset"] },
+    { noteId: "mixed", source: "ai", wikiKind: "concept", derivedFromNotes: ["memo:onNote", "memo:free"] },
+    // 外れたページに付けたメモ → そのメモだけから作ったページ、と連なる
+    { noteId: "chained", source: "ai", wikiKind: "concept", derivedFromNotes: ["memo:onPage"] },
+  ];
+  const memos = [
+    { id: "onPage", sourceNote: { fileId: "wiki:onlyMemo" } },
+    { id: "onNote", sourceNote: { fileId: "secret" } },
+    { id: "onAsset", sourceNote: { fileId: "open" }, sourceAsset: { fileId: "pdfX" } },
+    { id: "inFolder", noteContexts: ["秘密/下の階層"] },
+    { id: "free" },
+    { id: "lost", sourceNote: { fileId: "gone" }, sourceAsset: { fileId: "goneMedia" } },
+    { id: "openNote", sourceNote: { fileId: "open" }, noteContexts: ["ほか"] },
+  ];
+
+  it("付け先ノート・引用元の素材・フォルダのどれかで外れ、付け先が無い・見つからないメモは外れない", () => {
+    const { sourceIds } = collectExcluded(notes, [], file, memos);
+    const excluded = memos.filter((m) => sourceIds.has(`memo:${m.id}`)).map((m) => m.id);
+    expect(excluded).toEqual(["onPage", "onNote", "onAsset", "inFolder"]);
+  });
+
+  it("外れたメモだけを元にしたページは外れ、残るメモも元にしたページは残る", () => {
+    const { noteIds } = collectExcluded(notes, [], file, memos);
+    expect(noteIds.has("onlyMemo")).toBe(true);
+    expect(noteIds.has("chained")).toBe(true);
+    expect(noteIds.has("mixed")).toBe(false);
   });
 });

@@ -194,3 +194,27 @@ describe("フォルダの改名と削除", () => {
     expect(file.notes).toEqual({ n1: "excluded" });
   });
 });
+
+describe("別の端末の印を消さない", () => {
+  it("手元の写しが古くても、保存先の最新に今回の変更を当てて書く", async () => {
+    const { provider, store } = fakeProvider({ version: 1, folders: {}, notes: {}, media: {} });
+    await ensureTrustFile(provider);
+    store.set(TRUST_APP_DATA_KEY, { version: 1, folders: { 過去の記録: "excluded" }, notes: {}, media: {} });
+    await setNotesTrust(["n1"], "trusted", provider);
+    expect(store.get(TRUST_APP_DATA_KEY)).toMatchObject({ folders: { 過去の記録: "excluded" }, notes: { n1: "trusted" } });
+  });
+
+  it("続けて付けた印が、互いを消さない", async () => {
+    const { provider, store } = fakeProvider();
+    await Promise.all([setNotesTrust(["n1"], "excluded", provider), setMediaTrust(["f1"], "excluded", provider)]);
+    expect(store.get(TRUST_APP_DATA_KEY)).toMatchObject({ notes: { n1: "excluded" }, media: { f1: "excluded" } });
+  });
+
+  it("読み直しに失敗したら、書かずに例外", async () => {
+    const { provider, store, flags } = fakeProvider({ version: 1, folders: { a: "excluded" }, notes: {}, media: {} });
+    await ensureTrustFile(provider);
+    flags.failRead = true;
+    await expect(setNotesTrust(["n1"], "trusted", provider)).rejects.toThrow();
+    expect(store.get(TRUST_APP_DATA_KEY)).toEqual({ version: 1, folders: { a: "excluded" }, notes: {}, media: {} });
+  });
+});

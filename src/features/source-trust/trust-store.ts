@@ -7,7 +7,7 @@
 // フォルダ定義（folder-store）との違い:
 //   - 書けなかったら呼び出し側に知らせる（例外）。印は「次に起動したら消えていた」では困る
 //     —「参照しない」が黙って消えると、外したはずの資料が AI に渡る
-//   - 版が違っても中身を捨てない（parseTrustFile が読める欄を読む）
+//   - 古い版は読める欄を読む。知っている版より新しければ読めない扱い（送らない側）
 //   - 変わったら購読者に知らせる（一覧の印・チャットの範囲がすぐ変わるように）
 // ──────────────────────────────────────────────
 
@@ -70,11 +70,7 @@ export async function ensureTrustFile(provider: StorageProvider = getActiveProvi
     loading = (async () => {
       try {
         // 「無い」（null）だけを空として読む。読み取りの失敗・壊れた中身はここで例外になる
-        const read = await readAppDataFileStrict<unknown>(TRUST_APP_DATA_KEY, TRUST_DRIVE_FILE_NAME, provider);
-        if (read !== null && (typeof read !== "object" || Array.isArray(read))) {
-          throw new Error("AI handling marks file is not an object");
-        }
-        const file = parseTrustFile(read);
+        const file = await readTrustFile(provider);
         cache = file;
         notify();
         return file;
@@ -98,13 +94,40 @@ export async function loadTrustFileForDisplay(provider: StorageProvider = getAct
   }
 }
 
-async function update(
+/** 保存先の印を読む。「無い」は空、読み取りの失敗・壊れた中身・知らない版は例外 */
+async function readTrustFile(provider: StorageProvider): Promise<TrustFile> {
+  const read = await readAppDataFileStrict<unknown>(TRUST_APP_DATA_KEY, TRUST_DRIVE_FILE_NAME, provider);
+  if (read !== null && (typeof read !== "object" || Array.isArray(read))) {
+    throw new Error("AI handling marks file is not an object");
+  }
+  return parseTrustFile(read);
+}
+
+// 書き込みは 1 本ずつ（同時に読み直すと、後の書き込みが先の変更を消す）
+let updateChain: Promise<unknown> = Promise.resolve();
+
+function update(
   mutate: (file: TrustFile) => TrustFile | null,
   provider: StorageProvider,
 ): Promise<TrustFile> {
-  const current = await ensureTrustFile(provider);
-  const next = mutate(current);
-  if (!next) return current;
+  const run = updateChain.then(() => applyUpdate(mutate, provider));
+  updateChain = run.catch(() => {});
+  return run;
+}
+
+async function applyUpdate(
+  mutate: (file: TrustFile) => TrustFile | null,
+  provider: StorageProvider,
+): Promise<TrustFile> {
+  // 手元の写しでなく、保存先の最新に今回の変更を当てる（別の端末で付いた印を消さない）。
+  // 読み直せなければ書かずに例外
+  const latest = await readTrustFile(provider);
+  const next = mutate(latest);
+  if (!next) {
+    cache = latest;
+    notify();
+    return latest;
+  }
   const file: TrustFile = { ...next, version: TRUST_FILE_VERSION, updatedAt: new Date().toISOString() };
   // 先に書く。書けなかったら印は変えない（画面だけ変わって、次の起動で戻るのを防ぐ）
   await writeAppDataFile(TRUST_APP_DATA_KEY, TRUST_DRIVE_FILE_NAME, file, provider);

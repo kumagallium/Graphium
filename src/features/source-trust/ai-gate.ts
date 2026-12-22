@@ -22,6 +22,7 @@ import {
   resolveNoteTrust,
   type ExcludedSets,
   type TrustMediaEntry,
+  type TrustMemoEntry,
   type TrustNoteEntry,
   type TrustNoteFolders,
 } from "./trust-resolve";
@@ -30,6 +31,14 @@ import { isTrustFileEmpty } from "./trust-file-format";
 
 let notes: readonly TrustNoteEntry[] = [];
 let media: readonly TrustMediaEntry[] = [];
+let memos: readonly TrustMemoEntry[] = [];
+// 索引が差し込まれたか。差し込まれる前は、フォルダ由来・派生由来の除外が判定できない
+let notesInjected = false;
+let mediaInjected = false;
+let memosInjected = false;
+
+/** 索引を待つ上限。超えたら送らずに例外（呼び出し側を永久に待たせない） */
+export const INDEX_WAIT_TIMEOUT_MS = 60_000;
 let cached: ExcludedSets | null = null;
 let cachedLookup: { marks: TrustMarks; noteFolders: TrustNoteFolders } | null = null;
 let cachedSourceCount: number | null = null;
@@ -48,21 +57,64 @@ subscribeTrustFile(invalidate);
 /**
  * いまの索引を差し込む。notes はゴミ箱・アーカイブも含む生の索引でよい
  *（外れたノートだけから作ったナレッジを見分けるのに、アーカイブ済みの元も要るため）。
+ * null は「まだ読めていない」、空の配列は「読めて 0 件」。undefined は変えない。
  */
 export function setAiGateIndexes(next: {
   notes?: readonly TrustNoteEntry[] | null;
   media?: readonly TrustMediaEntry[] | null;
+  memos?: readonly TrustMemoEntry[] | null;
 }): void {
-  if (next.notes !== undefined) notes = next.notes ?? [];
-  if (next.media !== undefined) media = next.media ?? [];
+  if (next.notes !== undefined) {
+    notes = next.notes ?? [];
+    notesInjected = next.notes !== null;
+  }
+  if (next.media !== undefined) {
+    media = next.media ?? [];
+    mediaInjected = next.media !== null;
+  }
+  if (next.memos !== undefined) {
+    memos = next.memos ?? [];
+    memosInjected = next.memos !== null;
+  }
   invalidate();
+}
+
+/** 印があるのに索引がまだ揃っていない（このあいだは「送らない」側に倒す） */
+function isIndexPending(): boolean {
+  if (notesInjected && mediaInjected && memosInjected) return false;
+  return isTrustFileLoaded() && !isTrustFileEmpty(getTrustFileSnapshot());
+}
+
+/** 判定できる状態か（印を読み終え、印があるなら索引も差し込まれている） */
+export function isAiGateReady(): boolean {
+  return isTrustFileLoaded() && !isIndexPending();
+}
+
+function waitForIndexes(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      listeners.delete(check);
+    };
+    const check = () => {
+      if (isIndexPending()) return;
+      done();
+      // 画面側の作り直し（題の一覧など）が先に済むよう、1 拍おいて進める
+      setTimeout(resolve, 0);
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error("AI handling marks: the note index is not ready"));
+    }, INDEX_WAIT_TIMEOUT_MS);
+    listeners.add(check);
+  });
 }
 
 /** AI に渡さない ID の集合（同期）。印をまだ読めていないときは空 — 送る前に ensureAiGate を待つこと */
 export function getAiExcluded(): ExcludedSets {
   if (cached) return cached;
   const file = getTrustFileSnapshot();
-  cached = isTrustFileEmpty(file) ? noExcluded() : collectExcluded(notes, media, file);
+  cached = isTrustFileEmpty(file) ? noExcluded() : collectExcluded(notes, media, file, memos);
   return cached;
 }
 
@@ -73,33 +125,48 @@ export function getAiExcluded(): ExcludedSets {
  */
 export async function ensureAiGate(): Promise<ExcludedSets> {
   await ensureTrustFile();
+  if (isIndexPending()) await waitForIndexes();
   return getAiExcluded();
 }
 
 /** そのノート（ナレッジのページを含む）が外れているか */
 export function isNoteExcludedFromAi(noteId: string): boolean {
+  if (isIndexPending()) return true;
   return getAiExcluded().noteIds.has(noteId);
 }
 
 /** その素材が外れているか */
 export function isMediaExcludedFromAi(fileId: string): boolean {
+  if (isIndexPending()) return true;
   return getAiExcluded().mediaIds.has(fileId);
+}
+
+/** そのメモが外れているか（メモは付け先に従う。trust-resolve.ts の規則 5） */
+export function isMemoExcludedFromAi(memoId: string): boolean {
+  return isExcludedFromAi(`memo:${memoId}`);
 }
 
 /**
  * ID の種類を問わず、外れた資料を指すか。
- * noteId・素材の fileId・派生元の ID（`pdf:<fileId>`・`url:<URL>` など）のどれでも受ける
+ * noteId・素材の fileId・派生元の ID（`pdf:<fileId>`・`url:<URL>`・`memo:<id>` など）のどれでも受ける
  *（検索の断片は sourceId に noteId か fileId を持ち、出典は派生元の ID を持つため）。
  */
 export function isExcludedFromAi(id: string): boolean {
+  if (isIndexPending()) return true;
   const sets = getAiExcluded();
   return sets.noteIds.has(id) || sets.mediaIds.has(id) || sets.sourceIds.has(id);
 }
 
 /** 何か 1 つでも外れているか（外すものが無いときに余計な絞り込みをしないため） */
 export function hasAiExcluded(): boolean {
+  if (isIndexPending()) return true;
   const sets = getAiExcluded();
   return sets.noteIds.size > 0 || sets.mediaIds.size > 0;
+}
+
+/** 一覧から「参照しない」のページ・ノートを落とす（AI に題や中身を見せる一覧を作るとき） */
+export function withoutAiExcluded<T>(items: readonly T[], idOf: (item: T) => string): T[] {
+  return items.filter((item) => !isNoteExcludedFromAi(idOf(item)));
 }
 
 /**
@@ -176,17 +243,22 @@ export function useAiExcluded(): ExcludedSets {
 }
 
 /**
- * 印を読み終えたか（React フック）。
+ * 判定できる状態になったか（React フック）。
  * 人の操作を待たずに AI へ送る処理（自動の出典照合など）は、これが true になるまで動かさない
  * — 読み終える前は getAiExcluded が空で、外したはずの資料を送ってしまう。
  */
 export function useAiGateReady(): boolean {
-  return useSyncExternalStore(subscribeTrustFile, isTrustFileLoaded, isTrustFileLoaded);
+  // 印の変化は invalidate 経由でも届くので、こちらの購読で索引の注入も拾える
+  return useSyncExternalStore(subscribe, isAiGateReady, isAiGateReady);
 }
 
 /** テスト用: 索引と集合を空に戻す */
 export function __resetAiGateForTest(): void {
   notes = [];
   media = [];
+  memos = [];
+  notesInjected = false;
+  mediaInjected = false;
+  memosInjected = false;
   invalidate();
 }

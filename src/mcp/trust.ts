@@ -24,6 +24,7 @@ import {
   noExcluded,
   resolveNoteTrust,
   type ExcludedSets,
+  type TrustMemoEntry,
   type TrustNoteEntry,
 } from "../features/source-trust/trust-resolve";
 import { resolveFolderTrust } from "../features/source-trust/trust";
@@ -67,7 +68,12 @@ export function readTrustFile(root = resolveGraphiumRoot()): TrustFile {
     throw new TrustFileUnreadableError(path);
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new TrustFileUnreadableError(path);
-  return parseTrustFile(raw);
+  try {
+    return parseTrustFile(raw);
+  } catch {
+    // 知らない新しい版など、読み取れない形は「印なし」にせず、読めない扱いにする
+    throw new TrustFileUnreadableError(path);
+  }
 }
 
 function readJson<T>(path: string): T | null {
@@ -97,9 +103,13 @@ type Cached = {
  * 道具が受け取る ID はそのままファイル名になる。macOS・Windows のファイルシステムは大文字小文字
  *（と合成の違い）を区別しないので、`ABC…` でも `abc….json` が開く。印の照合だけが完全一致だと、
  * 表記を変えた ID で外した資料が読めてしまう。照合は必ずこの形で行う。
+ *
+ * ファイルシステムは `ſ`（U+017F）を `s`、`K`（U+212A）を `k` と同じ名前に扱うので、小文字化だけでは
+ * 足りない。小文字 → 大文字 → 小文字と通して、ケースフォールディング相当にそろえる
+ *（最初の小文字化は `ẞ` → `ß` → `ss` のため）。
  */
 export function idKey(id: string): string {
-  return id.normalize("NFC").toLowerCase();
+  return id.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
 }
 
 function withKeys(base: Omit<Cached, "noteKeys" | "mediaKeys">): Cached {
@@ -113,13 +123,15 @@ function withKeys(base: Omit<Cached, "noteKeys" | "mediaKeys">): Cached {
 let cache: Cached | null = null;
 
 /**
- * 印の状態を表す文字列。印のファイルと索引 2 つの更新時刻が変われば変わる。
+ * 印の状態を表す文字列。印のファイルと索引 2 つ・メモの一覧の更新時刻が変われば変わる。
  * 外れる集合に依存するキャッシュ（検索索引など）が、印の変更で作り直されるために使う。
  */
 export function trustStateKey(root = resolveGraphiumRoot()): string {
   const dir = appDataDir(root);
   const trustPath = trustFilePath(root);
-  return `${trustPath}|${mtimeOf(trustPath)}|${mtimeOf(join(dir, "note-index.json"))}|${mtimeOf(join(dir, "media-index.json"))}`;
+  // 印のファイルが無ければメモは何も左右しない（メモを書くたびに検索索引を作り直さない）
+  const memos = existsSync(trustPath) ? mtimeOf(join(dir, "captures.json")) : 0;
+  return `${trustPath}|${mtimeOf(trustPath)}|${mtimeOf(join(dir, "note-index.json"))}|${mtimeOf(join(dir, "media-index.json"))}|${memos}`;
 }
 
 function loadState(root: string, extraNotes: readonly TrustNoteEntry[] = []): Cached {
@@ -139,9 +151,10 @@ function loadState(root: string, extraNotes: readonly TrustNoteEntry[] = []): Ca
   } else {
     const notes = readJson<GraphiumIndex>(join(dir, "note-index.json"))?.notes ?? [];
     const media = readJson<{ media?: MediaIndexEntry[] }>(join(dir, "media-index.json"))?.media ?? [];
+    const captures = readJson<{ captures?: TrustMemoEntry[] }>(join(dir, "captures.json"))?.captures;
     state = withKeys({
       key,
-      sets: collectExcluded([...notes, ...extraNotes], media, file),
+      sets: collectExcluded([...notes, ...extraNotes], media, file, Array.isArray(captures) ? captures : []),
       file,
       listed: new Set(notes.map((n) => n.noteId)),
     });
@@ -151,8 +164,8 @@ function loadState(root: string, extraNotes: readonly TrustNoteEntry[] = []): Ca
 }
 
 /**
- * AI に渡さない ID の集合。索引 2 つと印のファイルの更新時刻が変わるまで持つ
- *（道具の呼び出しのたびに 3 ファイルを読み直さない。アプリで印を変えれば、次の呼び出しで効く）。
+ * AI に渡さない ID の集合。索引 2 つ・メモの一覧・印のファイルの更新時刻が変わるまで持つ
+ *（道具の呼び出しのたびに 4 ファイルを読み直さない。アプリで印を変えれば、次の呼び出しで効く）。
  *
  * extraNotes には、索引にまだ載っていないノート（MCP が作ったばかりのもの）を渡せる。
  */

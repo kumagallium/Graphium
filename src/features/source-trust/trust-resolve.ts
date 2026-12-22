@@ -13,6 +13,8 @@
 //      自身の印か、**元にした資料がすべて「参照しない」**のときに外れる
 //      — 元の一部だけが「参照しない」のページは残る（外すとトピックが丸ごと使えなくなる）。
 //        そのページに、外した資料から来た文が残りうる点は、利用者に見える所に書くこと
+//   5. メモは印を直接持たず、付け先に従う。付け先のノート・引用元の素材・メモ自身のフォルダの
+//      どれか 1 つでも「参照しない」なら、そのメモも「参照しない」。付け先が無い・見つからないメモは外さない
 
 import { resolveFolderTrust, trustKey, type ResolvedTrust, type SourceTrust, type TrustMarks } from "./trust";
 import type { TrustFile } from "./trust-file-format";
@@ -185,11 +187,35 @@ export function collectExcludedNoteIds(
   return out;
 }
 
+/** 判定に要るメモの最小の形（CaptureEntry の部分集合） */
+export type TrustMemoEntry = {
+  id: string;
+  noteContexts?: string[];
+  sourceNote?: { fileId: string };
+  sourceAsset?: { fileId: string };
+};
+
+/** メモ 1 件が外れているか（規則 5）。noteIds・mediaIds は外れているノート・素材の集合 */
+function isMemoEntryExcluded(
+  memo: TrustMemoEntry,
+  noteIds: ReadonlySet<string>,
+  mediaIds: ReadonlySet<string>,
+  marks: TrustMarks,
+): boolean {
+  const assetId: unknown = memo.sourceAsset?.fileId;
+  if (typeof assetId === "string" && mediaIds.has(assetId)) return true;
+  const noteKey: unknown = memo.sourceNote?.fileId;
+  if (typeof noteKey === "string" && noteIds.has(noteKey.replace(/^wiki:/, ""))) return true;
+  // captures.json は外で書き換えられうるので、形の崩れたフォルダは読み飛ばす
+  const folders = Array.isArray(memo.noteContexts) ? memo.noteContexts.filter((f) => typeof f === "string") : [];
+  return resolveItemTrust(undefined, folders, marks)?.trust === "excluded";
+}
+
 /** 索引と印から、AI に渡さない ID の集合をまとめて作る */
 export type ExcludedSets = {
   noteIds: Set<string>;
   mediaIds: Set<string>;
-  /** 外れている素材を指す派生元の ID（`pdf:<fileId>`・`url:<URL>` など） */
+  /** 外れている素材・メモを指す派生元の ID（`pdf:<fileId>`・`url:<URL>`・`memo:<id>` など） */
   sourceIds: Set<string>;
 };
 
@@ -197,10 +223,26 @@ export function collectExcluded(
   notes: readonly TrustNoteEntry[],
   media: readonly TrustMediaEntry[],
   file: TrustFile | null | undefined,
+  memos: readonly TrustMemoEntry[] = [],
 ): ExcludedSets {
   const mediaIds = collectExcludedMediaIds(media, file, noteFoldersOf(notes));
   const sourceIds = excludedMediaSourceIds(media, mediaIds);
-  const noteIds = collectExcludedNoteIds(notes, file, sourceIds);
+  let noteIds = collectExcludedNoteIds(notes, file, sourceIds);
+  if (!file) return { noteIds, mediaIds, sourceIds };
+  // メモは外れたノートに従い、ページは外れたメモに従う（ページに付けたメモ → そのメモから作ったページ…）。
+  // 外れるメモが増えなくなるまで繰り返す
+  const marks = folderMarksOf(file);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const memo of memos) {
+      if (typeof memo?.id !== "string" || sourceIds.has(`memo:${memo.id}`)) continue;
+      if (!isMemoEntryExcluded(memo, noteIds, mediaIds, marks)) continue;
+      sourceIds.add(`memo:${memo.id}`);
+      grew = true;
+    }
+    if (grew) noteIds = collectExcludedNoteIds(notes, file, sourceIds);
+  }
   return { noteIds, mediaIds, sourceIds };
 }
 

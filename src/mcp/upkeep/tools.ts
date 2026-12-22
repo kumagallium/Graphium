@@ -25,7 +25,7 @@ import {
   operationOrderTime,
   parseMaintenanceKey,
 } from "../../features/knowledge-maintenance/run-format";
-import { describeUndoImpact, undoMaintenanceOperation } from "../../features/knowledge-maintenance/undo";
+import { describeUndoImpact, undoMaintenanceOperation, type UndoRefusal } from "../../features/knowledge-maintenance/undo";
 import type { MaintenanceOperation } from "../../features/knowledge-maintenance/types";
 import { buildNoteIndex, rebuildSourceBackedWikiDocument, retargetClaimTopicId } from "../../features/wiki/wiki-service";
 import type { TopicSourceRef } from "../../features/wiki/wiki-service";
@@ -670,6 +670,23 @@ function touchesExcludedPage(op: MaintenanceOperation, root: string): boolean {
   );
 }
 
+/** 出せない操作が前提になっているときの言い方（題・ID・理由は出さない） */
+const HIDDEN_BLOCKER = "この一覧に出ない操作（Graphium の操作の記録で確認してください）";
+
+/** 先に取り消す操作の並び。「参照しない」のページに関わる操作は、まとめて 1 つの言い方にする */
+function describeBlockers(blockers: { runId: string; operationId: string; op: MaintenanceOperation }[], root: string): string {
+  const shown = blockers.filter((b) => !touchesExcludedPage(b.op, root));
+  const names = shown.map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(b.op)}`);
+  if (shown.length < blockers.length) names.push(HIDDEN_BLOCKER);
+  return names.join(" / ");
+}
+
+/** 取り消しを断る文。先に取り消す操作の説明に、出せないページの題が混ざらないようにする */
+function describeRefusal(refusal: UndoRefusal, root: string): string {
+  if (refusal.code !== "blocked") return describeRefusalJa(refusal);
+  return `BLOCKED: 先に取り消してください: ${describeBlockers(refusal.blockers, root)}`;
+}
+
 function touchesPage(op: MaintenanceOperation, pageId: string): boolean {
   return (
     op.subject?.wikiId === pageId ||
@@ -715,9 +732,7 @@ export async function listOperations(
     if (state === "applied" || state === "undo_partial" || state === "interrupted") {
       const blockers = findBlockingOperations(runs, { runId, operationId: op.id }, active);
       if (blockers.length > 0) {
-        line += `（先に取り消す操作: ${blockers
-          .map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(b.op)}`)
-          .join(" / ")}）`;
+        line += `（先に取り消す操作: ${describeBlockers(blockers, root)}）`;
       }
     }
     return line;
@@ -747,7 +762,7 @@ export async function undoOperation(input: UndoOperationInput, ctx: ToolContext,
       }
       const impact = await describeUndoImpact(host, runs, target);
       if (!impact.canUndo) {
-        return impact.refusal ? describeRefusalJa(impact.refusal) : "UNSUPPORTED: 取り消せません";
+        return impact.refusal ? describeRefusal(impact.refusal, root) : "UNSUPPORTED: 取り消せません";
       }
 
       // 影響の見積もり
@@ -807,7 +822,7 @@ export async function undoOperation(input: UndoOperationInput, ctx: ToolContext,
         },
         target,
       );
-      if (outcome.status === "refused") return describeRefusalJa(outcome.refusal);
+      if (outcome.status === "refused") return describeRefusal(outcome.refusal, root);
       resetSearchIndex();
       const titleOf = (p: { title: string }) => `「${p.title}」`;
       const hasFailure = outcome.failedPages.length > 0 || outcome.failedFlags.length > 0;

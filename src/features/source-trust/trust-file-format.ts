@@ -9,8 +9,9 @@
 //   - フォルダ・ノート・素材の印を 1 か所で読めると、判定を 1 本にまとめられる
 //   - 索引の版を上げずに済む（既存の利用者の索引を作り直させない）
 //
-// 版が変わっても中身を捨てない（folders の定義とは違う）。読める欄は読む。
+// 古い版の中身は捨てない（folders の定義とは違う）。読める欄は読む。
 // 知らない値・壊れた値はその項目だけ落とす。
+// 知っている版より新しいファイルは、意味が変わっているかもしれないので読めない扱いにする。
 
 import { trustKey, type SourceTrust } from "./trust";
 
@@ -45,18 +46,23 @@ function parseMarks(raw: unknown, normalizeKey: (key: string) => string): Record
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const k = normalizeKey(key);
-    if (k && isTrust(value)) out[k] = value;
+    // そろえると同じ鍵になる項目が食い違うときは「参照しない」を残す
+    if (k && isTrust(value) && out[k] !== "excluded") out[k] = value;
   }
   return out;
 }
 
 /**
  * 読んだ JSON を TrustFile にそろえる。形が合わない項目だけ落とし、残りは生かす。
- * 版が新しくても古くても、読める欄は読む（「参照しない」を黙って失わないため）。
+ * 古い版は読める欄を読む。知っている版より新しければ例外
+ *（「印なし」に倒すと、「参照しない」の資料が AI に渡る）。
  */
 export function parseTrustFile(raw: unknown): TrustFile {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyTrustFile();
   const r = raw as Record<string, unknown>;
+  if (typeof r.version === "number" && r.version > TRUST_FILE_VERSION) {
+    throw new Error(`AI handling marks file version ${r.version} is newer than this app supports`);
+  }
   return {
     version: typeof r.version === "number" ? r.version : TRUST_FILE_VERSION,
     ...(typeof r.updatedAt === "string" ? { updatedAt: r.updatedAt } : {}),

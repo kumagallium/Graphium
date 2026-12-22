@@ -6182,10 +6182,12 @@ editing the notes themselves.
   client such a source does not exist: it is left out of lists and search,
   a tool given its id answers as it does for an unknown id, and its title
   and text are left out of the source lists and lineage of pages that
-  remain. Ids are compared case-insensitively and with a
-  trailing file extension ignored (`idKey` in `src/mcp/trust.ts`): a
-  tool's id becomes a file name, and macOS and Windows open the same file
-  for `ABC` and `abc`. The sets are cached on the modification times of
+  remain, and operations that touched it are neither listed nor named in
+  the operation log. A memo follows the note or material it is attached
+  to. Ids are compared after Unicode normalization and case folding
+  (`idKey` in `src/mcp/trust.ts`), and a material id also matches with a
+  trailing file extension: a tool's id becomes a file name, and macOS and
+  Windows open the same file for `ABC` and `abc`. The sets are cached on the modification times of
   the marks file and the two indexes, so a mark changed in the app applies
   on the next tool call. A marks file that exists but cannot be parsed makes the tools
   fail rather than continue without the marks.

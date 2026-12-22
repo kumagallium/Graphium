@@ -566,8 +566,7 @@ import {
   useTrustFile,
 } from "./features/source-trust/trust-store";
 import { trustKey } from "./features/source-trust/trust";
-import { ensureAiGate, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, setAiGateIndexes, useAiExcluded } from "./features/source-trust/ai-gate";
-import { isTrustFileLoaded } from "./features/source-trust/trust-store";
+import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, setAiGateIndexes, useAiExcluded, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -612,7 +611,7 @@ import {
   ingestNote, backfillFrames, ingestFromUrl, ingestFromChat, ingestFromPdf, ingestFromDocx, ingestFromConversation, ingestFromMultiSource,
   extractPlainTextFromDoc,
   type MultiSourcePart,
-  buildWikiDocument, mergeIntoWikiDocument, rewriteAndMerge, embedWikiSections,
+  buildWikiDocument, mergeIntoWikiDocument, rewriteAndMerge, embedWikiSections as embedWikiSectionsUnchecked,
   extractBodyPreview,
   // Lint（自動実行用）
   lintWikis, buildWikiSnapshots, mergeMissingSourceIssues,
@@ -944,6 +943,15 @@ async function persistUrlSourceText(text: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** ページを埋め込みに送る。「参照しない」のページは本文を送らない（印を確かめられなければ例外） */
+async function embedWikiSections(
+  ...args: Parameters<typeof embedWikiSectionsUnchecked>
+): Promise<number> {
+  await ensureAiGate();
+  if (isNoteExcludedFromAi(args[0])) return 0;
+  return embedWikiSectionsUnchecked(...args);
 }
 
 // 永続保存済みの URL 原文を取得する（B-persist）。cited-document-context の deps に渡し、
@@ -7888,12 +7896,30 @@ function NoteEditorInner({
     // 「元に戻す」を押す時間を残すため、版のトースト（2.6 秒）より長く出す
     aiTitleToastTimerRef.current = window.setTimeout(() => setAiTitleToast(null), 8000);
   }, []);
+  // 「参照しない」のノートでは、紙の読み取り・録音の振り分けを開かない
+  //（どちらも、このノートの手順の題などを AI に送る）。開かなかったら true
+  const aiBlockedForNote = useCallback((noteId: string | null | undefined): boolean => {
+    if (!noteId || !isNoteExcludedFromAi(noteId)) return false;
+    showAiTitleToast({ kind: "error", message: tStatic("trust.chatBlocked") });
+    return true;
+  }, [showAiTitleToast]);
   const handleGenerateTitle = useCallback(async () => {
     if (!ensureAgentConfigured()) return;
     const blocks = editorRef.current?.document ?? [];
     const bodyText = extractPlainTextFromDoc({ pages: [{ blocks }] } as unknown as GraphiumDocument).trim();
     if (!bodyText) {
       showAiTitleToast({ kind: "error", message: tStatic("editor.aiTitle.emptyBody") });
+      return;
+    }
+    // 「参照しない」のノートは、本文を AI に送らない
+    try {
+      await ensureAiGate();
+    } catch {
+      showAiTitleToast({ kind: "error", message: tStatic("trust.loadFailed") });
+      return;
+    }
+    if (fileId && isNoteExcludedFromAi(fileId)) {
+      showAiTitleToast({ kind: "error", message: tStatic("trust.chatBlocked") });
       return;
     }
     const prev = latestTitleRef.current;
@@ -7919,7 +7945,7 @@ function NoteEditorInner({
         setGeneratingTitle(false);
       }
     }
-  }, [markDirty, showAiTitleToast]);
+  }, [fileId, markDirty, showAiTitleToast]);
   // ── Word（.docx）エクスポートハンドラー ──
   // Markdown と同じく今のエディタ内容（未保存の編集含む）が対象。docx は書き出すときに読み込む
   // （最初の読み込みに入れない）。失敗は題のトーストと同じ見え方で知らせる
@@ -8524,7 +8550,7 @@ function NoteEditorInner({
         label: t("paperNotes.buttonHint"),
         onClick: () => {
           void ensureFileId().then((id) => {
-            if (id) {
+            if (id && !aiBlockedForNote(id)) {
               setPaperNotesImage(null);
               setPaperNotesOpen(true);
             }
@@ -8568,7 +8594,7 @@ function NoteEditorInner({
     setImageTranscribeOpener(mainEditor, (source) => {
       // 保存前の新しいノートでは先に保存し、id が付いてから開く（入れた段落の出どころを残すため）
       void ensureFileId().then((id) => {
-        if (!id) return;
+        if (!id || aiBlockedForNote(id)) return;
         setPaperNotesImage(source);
         setPaperNotesOpen(true);
       });
@@ -9054,7 +9080,7 @@ function NoteEditorInner({
             // 保存前の新しいノートでは先に保存し、id が付いてから開く（写真は素材としてノートに結ぶ）
             onClick={() => {
               void ensureFileId().then((id) => {
-                if (id) {
+                if (id && !aiBlockedForNote(id)) {
                   setPaperNotesImage(null);
                   setPaperNotesOpen(true);
                 }
@@ -9069,7 +9095,7 @@ function NoteEditorInner({
             // 保存前の新しいノートでも出す。始めるときに保存し、id が付いてから書き始める
             ensureNoteId={ensureFileId}
             getEditor={() => editorRef.current}
-            onImport={aiAvailable && agentConfigured ? () => setVoiceRoutingOpen(true) : undefined}
+            onImport={aiAvailable && agentConfigured ? () => { if (!aiBlockedForNote(fileId)) setVoiceRoutingOpen(true); } : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
             // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
@@ -11357,8 +11383,9 @@ export function NoteApp() {
   latestNoteIndexRef.current = fm.noteIndex;
   // 声の入力のヒント（ノートの化学式・略語）は、録音を止めた時点の一覧から作る
   useEffect(() => {
-    setVoiceHintSource(fm.noteIndex);
-  }, [fm.noteIndex]);
+    // ヒントは AI の整形にも渡るので、「参照しない」のノートの題・見出しは入れない
+    setVoiceHintSource(fm.noteIndex && { ...fm.noteIndex, notes: withoutAiExcluded(fm.noteIndex.notes, (n) => n.noteId) });
+  }, [fm.noteIndex, aiExcluded]);
   const latestRawNoteIndexRef = useRef(fm.rawNoteIndex);
   latestRawNoteIndexRef.current = fm.rawNoteIndex;
   // 取り込みで作った知見の控え。保存直後は索引への反映（再描画）より次のジョブの開始が
@@ -15103,6 +15130,8 @@ export function NoteApp() {
     const entries: ClaimTopicLinkEntry[] = [];
     for (const [id, meta] of cur.wikiMetas) {
       if (hidden.has(id) || (meta.kind !== "claim" && meta.kind !== "topic")) continue;
+      // 「参照しない」の知見・トピックは、結ぶ段の AI に見せない
+      if (isNoteExcludedFromAi(id)) continue;
       entries.push({ id, kind: meta.kind, derivedFromNotes: meta.derivedFromNotes, topicIds: meta.topicIds });
     }
     return entries;
@@ -15148,6 +15177,7 @@ export function NoteApp() {
     );
     return {
       plan: async () => {
+        await ensureAiGate();
         const { calls, claims, alreadyJudged } = planClaimTopicLinkBackfill(listClaimTopicLinkEntries(), await readCheckpoint());
         return { calls, claims, alreadyJudged };
       },
@@ -15156,6 +15186,7 @@ export function NoteApp() {
         signal: AbortSignal,
       ) => {
         if (!ensureAgentConfigured()) return null;
+        await ensureAiGate();
         const checkpoint = await readCheckpoint();
         const cur = fmRef.current;
         const result = await runClaimTopicLinkBackfill(planClaimTopicLinkBackfill(listClaimTopicLinkEntries(), checkpoint), {
@@ -15229,7 +15260,9 @@ export function NoteApp() {
         // ルーターの判断に関係なく改訂対象へ含めるために使う。
         // answer（回答ページ）も振り分け対象に含める（決定事項）。ルーターには kind で
         // 「回答ページ」と分かるように渡す。
-        const existingTopicRefs: ExistingTopicRef[] = (fm.noteIndex?.notes ?? [])
+        // 「参照しない」のトピックは、振り分けに題・一行説明を出さない
+        await ensureAiGate();
+        const existingTopicRefs: ExistingTopicRef[] = withoutAiExcluded(fm.noteIndex?.notes ?? [], (n) => n.noteId)
           .filter((n) => n.source === "ai" && (n.wikiKind === "topic" || n.wikiKind === "answer"))
           .map((n) => {
             const doc = fm.getCachedDoc(`wiki:${n.noteId}`);
@@ -15247,7 +15280,7 @@ export function NoteApp() {
           });
         const seen = new Set(existingTopicRefs.map((r) => r.id));
         for (const [id, title] of knownTopicRefsRef.current) {
-          if (!seen.has(id)) existingTopicRefs.push({ id, title });
+          if (!seen.has(id) && !isNoteExcludedFromAi(id)) existingTopicRefs.push({ id, title });
         }
         const resolveDeps = buildSourceCheckResolveDeps({
           noteIndex: fm.noteIndex,
@@ -15564,9 +15597,15 @@ export function NoteApp() {
     [asterismExportItems, fm.wikiMetas, pushAsterismExportToast],
   );
 
-  const handleFrameBackfillClick = useCallback(() => {
+  const handleFrameBackfillClick = useCallback(async () => {
     if (frameBackfillBusyRef.current) return;
-    const count = pickBackfillTargets(filterVisibleMetas(fm.wikiMetas, new Set(fm.wikiFiles.map((f) => f.id)))).length;
+    try {
+      await ensureAiGate();
+    } catch {
+      window.alert(tStatic("trust.loadFailed"));
+      return;
+    }
+    const count = pickBackfillTargets(filterVisibleMetas(fm.wikiMetas, new Set(fm.wikiFiles.map((f) => f.id)), isNoteExcludedFromAi)).length;
     if (count === 0) {
       // 対象が無いときは確認ダイアログを出さず、トーストで知らせて終える
       setIngestToast((prev) => ({
@@ -15591,7 +15630,14 @@ export function NoteApp() {
     if (frameBackfillBusyRef.current) return;
     setFrameBackfillConfirm(null);
     // ゴミ箱・アーカイブ済みは fm.wikiFiles に出ないので、対象にも兄弟にも入れない
-    const visibleMetas = filterVisibleMetas(fm.wikiMetas, new Set(fm.wikiFiles.map((f) => f.id)));
+    // 「参照しない」の知見も、対象にも兄弟の題にも入れない
+    try {
+      await ensureAiGate();
+    } catch {
+      window.alert(tStatic("trust.loadFailed"));
+      return;
+    }
+    const visibleMetas = filterVisibleMetas(fm.wikiMetas, new Set(fm.wikiFiles.map((f) => f.id)), isNoteExcludedFromAi);
     const targets = pickBackfillTargets(visibleMetas);
     if (targets.length === 0) return;
     // トーストの停止ボタンで中止できるよう、ingestAbortRef に載せる
@@ -16412,7 +16458,7 @@ export function NoteApp() {
    * 印をまだ読めていないときも回さない（空として進めると、外したはずの資料が AI に渡る）
    */
   const allowIngestSource = useCallback((sourceId: string): boolean => {
-    if (!isTrustFileLoaded()) {
+    if (!isAiGateReady()) {
       void ensureAiGate().catch(() => {});
       window.alert(tStatic("trust.loadFailed"));
       return false;
@@ -17133,8 +17179,14 @@ export function NoteApp() {
   // 語彙索引の title が空のときの補完）
   // 「参照しない」の判定に索引を渡す。ノートは生の索引（アーカイブ済みの元も、派生したナレッジの判定に要る）
   useEffect(() => {
-    setAiGateIndexes({ notes: fm.rawNoteIndex?.notes ?? fm.noteIndex?.notes ?? [], media: fm.mediaIndex?.media ?? [] });
-  }, [fm.rawNoteIndex, fm.noteIndex, fm.mediaIndex]);
+    // 読めていない索引は null（空の配列だと「読めて 0 件」になり、フォルダ由来の除外が効かない）
+    // メモはゴミ箱・アーカイブも含める（そのメモから作ったナレッジの判定に要る）
+    setAiGateIndexes({
+      notes: fm.rawNoteIndex?.notes ?? fm.noteIndex?.notes ?? null,
+      media: fm.mediaIndex?.media ?? null,
+      memos: capture.captureIndex?.captures ?? null,
+    });
+  }, [fm.rawNoteIndex, fm.noteIndex, fm.mediaIndex, capture.captureIndex]);
   useEffect(() => {
     const map = new Map<string, string>();
     for (const n of fm.noteIndex?.notes ?? []) if (n.title && !aiExcluded.noteIds.has(n.noteId)) map.set(n.noteId, n.title);
@@ -18149,6 +18201,20 @@ export function NoteApp() {
     [archiveWikisRecorded],
   );
 
+  // AI に送る対象のページが「参照しない」か、印を確かめられないときの理由（送ってよければ null）
+  const blockedPageReason = useCallback(async (wikiIds: readonly string[]): Promise<string | null> => {
+    try {
+      await ensureAiGate();
+    } catch {
+      return tStatic("trust.loadFailed");
+    }
+    return wikiIds.some(isNoteExcludedFromAi) ? tStatic("trust.pageBlocked") : null;
+  }, []);
+  const pushAiBlockedToast = useCallback((id: string, noteTitle: string, result: string) => {
+    const item: IngestToastItem = { id: `${id}:blocked:${crypto.randomUUID().slice(0, 8)}`, status: "error", noteTitle, result };
+    setIngestToast((prev) => ({ items: [...(prev?.items ?? []), item] }));
+  }, []);
+
   // Wiki 単体の再生成（WikiBanner / Settings の Maintenance タブ両方から呼ばれる）
   // openAfter=true で再生成後にエディタで開く（バナー経由のとき）
   // maintenance: 保守の操作の記録。op があればそれを使い（洞察の統合の一部。閉じない）、run があれば
@@ -18175,6 +18241,12 @@ export function NoteApp() {
     // 新しい版のアプリが保存したページは作り直さない（作り直すと番号が自分の版になり、関所をすり抜ける）
     if (isNewerDocumentVersion(doc)) {
       return { ok: false, error: tStatic("noteVersionGate.notChanged") };
+    }
+    // 「参照しない」のページは、本文を AI に送らない
+    const blocked = await blockedPageReason([wikiId]);
+    if (blocked) {
+      pushAiBlockedToast(`regen:${wikiId}`, doc.title, blocked);
+      return { ok: false, error: blocked };
     }
 
     const wikiTitle = doc.title;
@@ -18520,6 +18592,11 @@ export function NoteApp() {
         for (const rawId of sourceNoteIds) {
           // 自己参照（過去の regenerate 不具合で wiki 自身の ID が混入することがある）はスキップ
           if (rawId === wikiId) continue;
+          // 「参照しない」の元は読み直さない（AI に渡さない）
+          if (isExcludedFromAi(rawId)) {
+            skipped.push(rawId);
+            continue;
+          }
 
           if (rawId.startsWith("pdf:")) {
             const fileId = rawId.slice("pdf:".length);
@@ -18587,7 +18664,8 @@ export function NoteApp() {
             const capId = rawId.slice("memo:".length);
             const capEntry = capture.captureIndex?.captures?.find((c) => c.id === capId);
             const capText = capEntry?.text?.trim();
-            if (capText && !isBlankText(capText)) {
+            // 「参照しない」の付け先を持つメモは読み直さない
+            if (capText && !isBlankText(capText) && !isExcludedFromAi(rawId)) {
               const firstLine = capText.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
               parts.push({ sourceNoteId: rawId, kind: "memo", title: firstLine.slice(0, 40) || "Memo", text: capText });
             } else {
@@ -18848,6 +18926,11 @@ export function NoteApp() {
       composeBody?: (bodies: { id: string; body: string }[]) => string;
     },
   ): Promise<{ merged: number } | void> => {
+    const blocked = await blockedPageReason([keepId, ...mergeIds]);
+    if (blocked) {
+      pushAiBlockedToast(`merge-topics:${keepId}`, fm.wikiMetas.get(keepId)?.title ?? keepId, blocked);
+      return;
+    }
     const targetIds = new Set([keepId, ...mergeIds]);
     const existingTopics: ExistingTopicForMerge[] = fm.wikiFiles
       .filter((wf) => targetIds.has(wf.id) && fm.wikiMetas.get(wf.id)?.kind === "topic")
@@ -19008,6 +19091,11 @@ export function NoteApp() {
     mergeIds: string[],
     options?: { maintenance?: { run: MaintenanceRunHandle } },
   ): Promise<{ merged: number } | void> => {
+    const blocked = await blockedPageReason([keepId, ...mergeIds]);
+    if (blocked) {
+      pushAiBlockedToast(`merge-atoms:${keepId}`, fm.wikiMetas.get(keepId)?.title ?? keepId, blocked);
+      return;
+    }
     const keepTitle = fm.wikiMetas.get(keepId)?.title ?? keepId;
     const toastId = `merge-atoms:${keepId}:${Date.now()}`;
     setIngestToast((prev) => ({
@@ -19137,6 +19225,12 @@ export function NoteApp() {
     if (!doc || !doc.wikiMeta || !kind) return { ok: false, error: "Wiki not found" };
     if (kind !== "claim" && kind !== "atom" && kind !== "topic" && kind !== "answer" && kind !== "summary") {
       return { ok: false, error: `Cannot reconcile a ${kind} page` };
+    }
+    // 「参照しない」のページは送らない。相手の見方も、相手が「参照しない」なら外す
+    const blocked = await blockedPageReason([wikiId]);
+    if (blocked) return { ok: false, error: blocked };
+    if (input.conflicts) {
+      input = { ...input, conflicts: withoutAiExcluded(input.conflicts, (c) => c.otherWikiId) };
     }
     const sourceBacked = typeof doc.wikiMeta.topicMarkdown === "string" && kind !== "claim" && kind !== "atom";
     // 書く言語を 1 回だけ決め、生成と保存言語の記録の両方に使う（空や未対応の保存言語でも食い違わない）
@@ -19862,7 +19956,8 @@ export function NoteApp() {
   // 未分類のトピックに種類を付ける（手入れ → 足りないところを補う）。タイトルと定義の 1 文だけを
   // 50 件ずつ渡し、返った種類を wikiMeta.topicType に書いて保存する。本文は触らない。
   const assignTopicTypesForUpkeep = useCallback(async (onProgress: (done: number, total: number) => void, signal: AbortSignal) => {
-    const targets = fm.wikiFiles
+    await ensureAiGate();
+    const targets = withoutAiExcluded(fm.wikiFiles, (wf) => wf.id)
       .filter((wf) => fm.wikiMetas.get(wf.id)?.kind === "topic" && !fm.wikiMetas.get(wf.id)?.topicType)
       .map((wf) => {
         const doc = fm.getCachedDoc(`wiki:${wf.id}`);

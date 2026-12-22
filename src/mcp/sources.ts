@@ -117,17 +117,13 @@ export function describeSource(
   const prefix = colon > 0 ? id.slice(0, colon) : "";
   const rest = colon > 0 ? id.slice(colon + 1) : id;
 
-  // 「参照しない」の資料は題も URL も返さない（出典の一覧・来歴に残っても中身が出ない）
-  if (isSourceIdExcluded(id, root)) {
-    if (prefix === "url") return { id: "url:(参照しない資料)", kind: "url", title: "（参照しない資料）" };
-    if (prefix in SOURCE_KIND_LABEL && prefix !== "unknown") {
-      return { id, kind: prefix as SourceKind, title: "（参照しない資料）" };
-    }
-    return { id, kind: "unknown", title: id };
-  }
+  // 「参照しない」の資料は、存在しない ID と同じ形で返す（題を引かないだけで、分岐は分けない）。
+  // 形を変えると、外した資料があることが分かってしまう。URL は ID そのものなので、そのまま出る
+  const hidden = isSourceIdExcluded(id, root);
+  const media = hidden ? new Map<string, MediaIndexEntry>() : readMediaIndex(root);
 
   if (prefix === "pdf" || prefix === "document") {
-    const m = readMediaIndex(root).get(rest);
+    const m = media.get(rest);
     return {
       id,
       kind: prefix,
@@ -137,7 +133,7 @@ export function describeSource(
   if (prefix === "url") {
     // URL 素材として登録されていればその名前（ページタイトル）を使う
     let name: string | undefined;
-    for (const m of readMediaIndex(root).values()) {
+    for (const m of media.values()) {
       if (m.type === "url" && m.url === rest) {
         name = m.name;
         break;
@@ -148,20 +144,20 @@ export function describeSource(
   if (prefix === "chat") return { id, kind: "chat", title: "AI チャット" };
   if (prefix === "memo") return { id, kind: "memo", title: "メモ" };
   if (prefix === "conversation") {
-    const m = readMediaIndex(root).get(rest);
+    const m = media.get(rest);
     return { id, kind: "conversation", title: m?.name ?? "AI との会話" };
   }
 
   // 区切りテキストのデータ・画像の素材。素材の一覧から名前を引く（無ければ ID のまま）
   if (prefix === "data" || prefix === "image") {
-    const m = readMediaIndex(root).get(rest);
+    const m = media.get(rest);
     return { id, kind: prefix, title: m?.name ?? id };
   }
   // 共有ストレージのエントリ。名前の控えがないので ID のまま
   if (prefix === "shared") return { id, kind: "shared", title: id };
 
   const table = titles ?? new Map(allEntries(root).map((e) => [e.noteId, e.title]));
-  const title = table.get(id);
+  const title = hidden ? undefined : table.get(id);
   return title !== undefined ? { id, kind: "note", title } : { id, kind: "unknown", title: id };
 }
 

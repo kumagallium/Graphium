@@ -2539,6 +2539,7 @@ export const ja: Record<string, string> = {
   "trust.ingestSkipped": "「参照しない」の資料 {count} 件は外しました",
   "trust.loadFailed": "AI の扱いを読み込めなかったため、送っていません。もう一度お試しください",
   "trust.materialBlocked": "この素材は「参照しない」にしているため、AI に渡していません。AI に聞くときは、一覧で印を外してください",
+  "trust.pageBlocked": "このページは「参照しない」にしているため、AI に渡していません",
   "trust.chatBlocked": "このノートは「参照しない」にしているため、AI に渡していません。AI に聞くときは、一覧で印を外してください",
   "nav.newNoteInFolderTooltip": "「{value}」に入った新しいノートを作ります",
   "nav.newSubfolderIn": "「{value}」の中に作る",

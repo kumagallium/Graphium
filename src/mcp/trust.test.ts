@@ -11,6 +11,11 @@ import { join } from "node:path";
 
 import type { GraphiumIndex, NoteIndexEntry } from "../features/navigation/index-file";
 import type { GraphiumDocument } from "../lib/document-types";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+
+import { registerClaimTools } from "./claim-tools";
 import { listFolders } from "./folders";
 import { traceLineage } from "./lineage";
 import { listMedia, getMediaFile } from "./media-tools";
@@ -20,6 +25,8 @@ import { describeSource, readMediaIndex, resetMediaIndexCache } from "./sources"
 import { findMediaFile, getSourceText, resetSourceTextCache } from "./source-text";
 import { getTopicDetail, listTopics } from "./topics";
 import { isMediaExcluded, isNoteExcluded, isSourceIdExcluded, resetTrustCache, TrustFileUnreadableError } from "./trust";
+import { registerTools } from "./tools";
+import { registerUpkeepTools } from "./upkeep/tools";
 import { readNote, readNoteIndex } from "./vault";
 
 const EXCLUDED_NOTE_TITLE = "秘密フォルダの実験記録";
@@ -298,6 +305,142 @@ describe("「参照しない」の印と MCP", () => {
     // 元がすべて外れた知見は、トピックの一覧にも ID 指定にも出ない
     expect(listTopics({}, root).items.map((t) => t.topicId)).toEqual(["t-part"]);
     expect(getTopicDetail("c-all", root)).toBeNull();
+  });
+
+  /** 登録した道具を、MCP のクライアントから呼ぶ。返り値は本文 */
+  async function callTool(name: string, args: Record<string, unknown>): Promise<string> {
+    const server = new McpServer({ name: "test", version: "0" });
+    registerTools(server);
+    registerUpkeepTools(server);
+    registerClaimTools(server);
+    const client = new Client({ name: "test", version: "0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+    try {
+      const res = await client.callTool({ name, arguments: args });
+      return (res.content as { text?: string }[]).map((c) => c.text ?? "").join("\n");
+    } finally {
+      await client.close();
+    }
+  }
+
+  it("list_operations / undo_operation に、外したページの題と操作を出さない", async () => {
+    writeTrust({ ...MARKS, notes: { ...MARKS.notes, "t-ex": "excluded" } });
+    const runId = (day: string, hex: string) =>
+      `maint-run-202612${day}T000000Z-${hex.repeat(8)}-${hex.repeat(4)}-4${hex.repeat(3)}-8${hex.repeat(3)}-${hex.repeat(12)}`;
+    const writeRun = (id: string, day: string, op: object) =>
+      writeFileSync(
+        join(root, "appdata", `${id}.json`),
+        JSON.stringify({
+          formatVersion: 1,
+          id,
+          startedAt: `2026-12-${day}T00:00:00.000Z`,
+          trigger: "manual",
+          actor: { kind: "app" },
+          operations: [{ id: "op1", startedAt: `2026-12-${day}T00:00:00.000Z`, related: [], pages: [], flags: [], status: "applied", ...op }],
+        }),
+      );
+    const older = runId("01", "a");
+    const newer = runId("02", "b");
+    writeRun(older, "01", {
+      kind: "regenerate",
+      subject: { wikiId: "t-part", title: "見えるトピック" },
+      pages: [{ wikiId: "t-part", title: "見えるトピック", copyKey: `maint-copy-${older.slice("maint-run-".length)}-1` }],
+    });
+    writeRun(newer, "02", {
+      kind: "merge_topics",
+      subject: { wikiId: "t-ex", title: "外したトピックの題" },
+      related: [{ wikiId: "t-part", title: "見えるトピック", role: "absorbed" }],
+      flags: [{ wikiId: "t-part", flag: "archivedAt", before: null, after: "2026-12-02T00:00:00.000Z" }],
+    });
+
+    for (const args of [{}, { pageId: "t-part" }]) {
+      const listed = await callTool("list_operations", args);
+      expect(listed).toContain("先に取り消す操作");
+      expect(listed).not.toContain("外したトピックの題");
+      expect(listed).not.toContain(newer);
+    }
+    const refused = await callTool("undo_operation", { runId: older, operationId: "op1" });
+    expect(refused).toContain("BLOCKED");
+    expect(refused).not.toContain("外したトピックの題");
+    expect(refused).not.toContain(newer);
+  });
+
+  it("別の表記の ID（ſ や K）でも get_note で読めない", async () => {
+    writeFileSync(join(root, "notes", "n-sk.json"), JSON.stringify(doc({ title: "外した別表記のノート", text: "伏せる本文。" })));
+    writeTrust({ ...MARKS, notes: { "n-sk": "excluded" } });
+    for (const id of ["n-sk", "n-\u017fk", "n-s\u212a"]) {
+      expect(isNoteExcluded(id, root), id).toBe(true);
+      const text = await callTool("get_note", { noteId: id });
+      expect(text, id).not.toContain("外した別表記のノート");
+      expect(text, id).not.toContain("伏せる本文");
+    }
+  });
+
+  it("外した出典と、存在しない出典の表示は同じ形になる", async () => {
+    writeTrust(MARKS);
+    for (const prefix of ["pdf", "document", "conversation", "data", "image"]) {
+      const hidden = describeSource(`${prefix}:m-ex`, root);
+      const missing = describeSource(`${prefix}:m-zz`, root);
+      expect(JSON.stringify(hidden).split("m-ex").join("ID"), prefix).toBe(JSON.stringify(missing).split("m-zz").join("ID"));
+    }
+    expect(describeSource("n-ex", root)).toEqual({ id: "n-ex", kind: "unknown", title: "n-ex" });
+    const note = await callTool("get_note", { noteId: "t-part" });
+    expect(note).toContain("PDF m-ex");
+    expect(note).not.toContain("参照しない");
+    expect(note).not.toContain(EXCLUDED_PDF_NAME);
+  });
+
+  it("外したノート・素材に付いたメモは、どの道具からも出ない", async () => {
+    const memo = (id: string, over: object) => ({ id, text: `${id} の本文`, createdAt: "2026-09-01T00:00:00.000Z", ...over });
+    writeFileSync(
+      join(root, "appdata", "captures.json"),
+      JSON.stringify({
+        version: 1,
+        updatedAt: "2026-09-01T00:00:00.000Z",
+        captures: [
+          memo("memo-on-excluded", { sourceNote: { fileId: "n-own" } }),
+          memo("memo-from-excluded-pdf", { sourceNote: { fileId: "n-keep" }, sourceAsset: { fileId: "m-ex", type: "pdf" } }),
+          memo("memo-ok", { sourceNote: { fileId: "n-keep" } }),
+        ],
+      }),
+    );
+    writeFileSync(join(root, "appdata", "feature-flags.json"), JSON.stringify({ claims: true, insights: false }));
+    writeTrust(MARKS);
+    const missing = await callTool("start_claim_task", { noteId: "memo:no-such-memo" });
+    expect(missing).toContain("NOT_FOUND");
+    for (const id of ["memo-on-excluded", "memo-from-excluded-pdf"]) {
+      const text = await callTool("start_claim_task", { noteId: `memo:${id}` });
+      expect(text.split(id).join("ID"), id).toBe(missing.split("no-such-memo").join("ID"));
+    }
+    // 外していないメモは見つかる（この vault にはスキーマが無いので、読めたあとの NO_SCHEMA で止まる）
+    expect(await callTool("start_claim_task", { noteId: "memo:memo-ok" })).toContain("NO_SCHEMA");
+    const note = await callTool("get_note", { noteId: "n-keep" });
+    expect(note).toContain("memo-ok の本文");
+    expect(note).not.toContain("memo-from-excluded-pdf の本文");
+  });
+
+  it("「参照しない」のフォルダに入れたメモは出ず、外れたメモだけが元のページも出ない", async () => {
+    const memo = (id: string, over: object) => ({ id, text: `${id} の本文`, createdAt: "2026-09-01T00:00:00.000Z", ...over });
+    writeFileSync(
+      join(root, "appdata", "captures.json"),
+      JSON.stringify({
+        version: 1,
+        updatedAt: "2026-09-01T00:00:00.000Z",
+        captures: [memo("memo-in-folder", { noteContexts: ["秘密"] }), memo("memo-free", {})],
+      }),
+    );
+    writeFileSync(join(root, "appdata", "feature-flags.json"), JSON.stringify({ claims: true, insights: false }));
+    const page = (from: string[]) =>
+      JSON.stringify(doc({ title: "メモから得た知見", source: "ai", text: "本文。", wikiMeta: wikiMeta("claim", from) }));
+    writeFileSync(join(root, "wiki", "c-memo.json"), page(["memo:memo-in-folder"]));
+    writeFileSync(join(root, "wiki", "c-memo-mixed.json"), page(["memo:memo-in-folder", "memo:memo-free"]));
+    writeTrust(MARKS);
+    expect(readNote("c-memo", root)).toBeNull();
+    expect(readNote("c-memo-mixed", root)).not.toBeNull();
+    expect(isSourceIdExcluded("memo:memo-in-folder", root)).toBe(true);
+    expect(await callTool("start_claim_task", { noteId: "memo:memo-in-folder" })).toContain("NOT_FOUND");
+    expect(await callTool("start_claim_task", { noteId: "memo:memo-free" })).toContain("NO_SCHEMA");
   });
 
   it("印のファイルが壊れた JSON のときは、エラーになり資料を返さない", () => {
