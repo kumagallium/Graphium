@@ -1400,11 +1400,14 @@ export function AssetGalleryView({
     return counts;
   }, [mediaIndex]);
 
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!deleteTarget) return;
+  // 削除できた素材を返す（表示中の詳細を閉じるため）。失敗したら例外のまま上へ流す
+  const handleDeleteConfirm = useCallback(async (): Promise<MediaIndexEntry | null> => {
+    if (!deleteTarget) return null;
+    const target = deleteTarget;
     setDeleting(true);
     try {
-      await onDeleteMedia(deleteTarget);
+      await onDeleteMedia(target);
+      return target;
     } finally {
       setDeleting(false);
       setDeleteTarget(null);
@@ -1455,10 +1458,12 @@ export function AssetGalleryView({
     };
   }, [deleteTarget, countTemplateRefs]);
 
-  const handleArchiveConfirm = useCallback(() => {
-    if (!deleteTarget || !onArchiveMedia) return;
-    onArchiveMedia(deleteTarget);
+  const handleArchiveConfirm = useCallback((): MediaIndexEntry | null => {
+    if (!deleteTarget || !onArchiveMedia) return null;
+    const target = deleteTarget;
+    onArchiveMedia(target);
     setDeleteTarget(null);
+    return target;
   }, [deleteTarget, onArchiveMedia]);
 
   // ── 複数選択（gallery / list 共通）──
@@ -1526,6 +1531,8 @@ export function AssetGalleryView({
       // 順次削除（並列だと mediaIndex の race が起きうる）
       for (const entry of targets) {
         await onDeleteMedia(entry);
+        // サイドピークで開いていた素材を消したら、ピークも閉じる（消えた素材を出し続けない）
+        setDetailEntry((prev) => (prev?.fileId === entry.fileId ? null : prev));
       }
       setSelectedIds(new Set());
     } finally {
@@ -1707,6 +1714,35 @@ export function AssetGalleryView({
     });
   };
 
+  // 削除・アーカイブした素材を表示中なら、その表示を閉じる（消えた素材を出し続けない）。
+  // 全画面なら通常の閉じ方（ノートから来たならノートへ戻る）に合わせる
+  const closeDetailIfRemoved = (removed: MediaIndexEntry | null) => {
+    if (!removed || detailEntry?.fileId !== removed.fileId) return;
+    if (detailFullMode) {
+      exitFull(() => {
+        setDetailEntry(null);
+        setDetailFullMode(false);
+      });
+    } else {
+      setDetailEntry(null);
+    }
+  };
+
+  // 削除確認ダイアログ。全画面ビューは下の早期 return でギャラリーを置き換えるので、
+  // 両方の描画経路で同じものを出す（以前は一覧側にしか無く、全画面で削除を押しても何も起きなかった）
+  const deleteConfirmDialog = deleteTarget ? (
+    <DeleteConfirmDialog
+      fileName={deleteTarget.name}
+      usedInCount={deleteTarget.usedIn.length}
+      snapshotRefCount={snapshotRefCount}
+      templateRefCount={templateRefCount}
+      onConfirm={async () => closeDetailIfRemoved(await handleDeleteConfirm())}
+      onArchive={onArchiveMedia ? () => closeDetailIfRemoved(handleArchiveConfirm()) : undefined}
+      onCancel={() => setDeleteTarget(null)}
+      deleting={deleting}
+    />
+  ) : null;
+
   // Full view 中はギャラリーを完全に置き換える（左ナビは外側に残るので独立して見える）
   if (detailEntry && detailFullMode) {
     // 素材全画面ビューの AI チャットタブ用に、素材ビュー専用の AiAssistantProvider で
@@ -1772,6 +1808,7 @@ export function AssetGalleryView({
             : undefined
         }
       />
+      {deleteConfirmDialog}
       </AiAssistantProvider>
     );
   }
@@ -2527,18 +2564,7 @@ export function AssetGalleryView({
         )}
 
         {/* 削除確認ダイアログ */}
-        {deleteTarget && (
-          <DeleteConfirmDialog
-            fileName={deleteTarget.name}
-            usedInCount={deleteTarget.usedIn.length}
-            snapshotRefCount={snapshotRefCount}
-            templateRefCount={templateRefCount}
-            onConfirm={handleDeleteConfirm}
-            onArchive={onArchiveMedia ? handleArchiveConfirm : undefined}
-            onCancel={() => setDeleteTarget(null)}
-            deleting={deleting}
-          />
-        )}
+        {deleteConfirmDialog}
 
         {/* 一括削除確認ダイアログ */}
         {bulkDeleteOpen && (

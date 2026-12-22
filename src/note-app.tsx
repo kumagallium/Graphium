@@ -21685,7 +21685,9 @@ export function NoteApp() {
               }
             } : undefined}
             derivingDisabled={fm.deriving}
-            onDeleteNote={fm.activeFileId && fm.activeDoc?.source !== "ai" ? async () => {
+            // スキル（skill: キー）はノートの索引に居ないので、ノートとしての削除・アーカイブは効かない
+            // （以前は出ていて、押すと画面だけ閉じてスキルは残った）。スキルはスキル一覧から消す
+            onDeleteNote={fm.activeFileId && !fm.activeFileId.startsWith("skill:") && fm.activeDoc?.source !== "ai" ? async () => {
               const id = fm.activeFileId!;
               if (fm.rawNoteIndex) {
                 const refs = findIncomingReferences(fm.rawNoteIndex, id);
@@ -21700,7 +21702,7 @@ export function NoteApp() {
               fm.handleDelete(id);
               router.navigate({ view: "home" });
             } : undefined}
-            onArchiveNote={fm.activeFileId && fm.activeDoc?.source !== "ai" ? () => {
+            onArchiveNote={fm.activeFileId && !fm.activeFileId.startsWith("skill:") && fm.activeDoc?.source !== "ai" ? () => {
               // アーカイブは派生リンクを守るのが目的なので、削除と違い参照警告は出さない。
               const id = fm.activeFileId!;
               fm.handleArchiveNote(id);
