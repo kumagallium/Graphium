@@ -414,6 +414,7 @@ import { formatSealReport } from "./features/version-seal/report-text";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
 import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, TopicType, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
+import { isDefaultNoteTitle, titleFieldView, titleFromFieldInput } from "./lib/default-note-title";
 import { bodyWidthToDocFields, newNoteBodyWidth,resolveBodyWidth, type BodyWidth, toggleA4Choice, toggleFullWidthChoice, effectivePaperMode, withNormalizedBodyWidth } from "./features/paper-mode/body-width";
 import { PaperFrame } from "./features/paper-mode/PaperFrame";
 import { PageGuides } from "./features/paper-mode/PageGuides";
@@ -1166,6 +1167,10 @@ type NoteEditorProps = {
   onRenameMedia?: (entry: MediaIndexEntry, newName: string) => Promise<void>;
   /** エディタを開いた回（fm.editorKey）。保存先の判定に使う（use-file-manager の saveEditorDoc） */
   editorSession?: number;
+  /** この回のエディタが「利用者がいま作った空のノート」か（題の欄にカーソルを置く）。use-file-manager */
+  isTitleFocusRequested?: (editorSession: number) => boolean;
+  /** 上の要求を使い終えたら落とす */
+  clearTitleFocusRequest?: () => void;
   /**
    * 保存。保存先はエディタを開いた時点で決めた target（保存のたびに開いているノートを読み直さない）。
    * 書けたら true。書かなかった（保存中で捨てた・失敗した）ら false で、エディタは未保存のまま持つ
@@ -1871,6 +1876,8 @@ function NoteEditorInner({
   onRenameMedia,
   docKey,
   editorSession,
+  isTitleFocusRequested,
+  clearTitleFocusRequest,
   onSave,
   canFlushOnUnmount,
   saveRetrySignal,
@@ -2513,6 +2520,24 @@ function NoteEditorInner({
   const [title, setTitle] = useState(initialDoc?.title || tStatic("editor.newNote"));
   // 会議の文字起こしのヒント用に、開いているノートのタイトルを渡す
   useEffect(() => setCurrentNoteTitle(title), [title]);
+  // 題の欄は、既定名（「新しいノート」）のとき空に見せる（lib/default-note-title.ts）
+  const [titleTyped, setTitleTyped] = useState(false);
+  const titleField = titleFieldView(title, titleTyped, t("editor.titlePlaceholder"));
+  // 利用者が新しい空のノートを作った直後は、題の欄にカーソルを置く
+  const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    if (editorSession === undefined || !isTitleFocusRequested?.(editorSession)) return;
+    // ボタンやメニューがフォーカスを戻し終えてから当てる
+    const frame = requestAnimationFrame(() => {
+      // 小窓（ダイアログ）が開いているときは奪わない
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      titleInputRef.current?.focus();
+      clearTitleFocusRequest?.();
+    });
+    return () => cancelAnimationFrame(frame);
+    // 開いた回に 1 度だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── PDF エクスポート（状態のみ — ハンドラーは provDoc 宣言後） ──
   const [pdfExporting, setPdfExporting] = useState(false);
@@ -7834,8 +7859,10 @@ function NoteEditorInner({
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）
       if (noWrite) return;
-      // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）
-      setTitle(e.target.value.replace(/\r?\n/g, ""));
+      // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）。全部消したら既定名に戻す
+      const next = titleFromFieldInput(e.target.value, tStatic("editor.newNote"));
+      setTitleTyped(e.target.value !== "" && isDefaultNoteTitle(next));
+      setTitle(next);
       markDirty();
     },
     [markDirty, noWrite]
@@ -9335,14 +9362,16 @@ function NoteEditorInner({
           >
 
             <textarea
-              value={title}
+              value={titleField.value}
               onChange={handleTitleChange}
+              onBlur={() => setTitleTyped(false)}
               onInput={(e) => {
                 const el = e.currentTarget;
                 el.style.height = "auto";
                 el.style.height = el.scrollHeight + "px";
               }}
               ref={(el) => {
+                titleInputRef.current = el;
                 if (el) {
                   el.style.height = "auto";
                   el.style.height = el.scrollHeight + "px";
@@ -9361,7 +9390,7 @@ function NoteEditorInner({
                 }
               }}
               rows={1}
-              placeholder={t("editor.titlePlaceholder")}
+              placeholder={titleField.placeholder}
               aria-label={t("editor.titlePlaceholder")}
               className="block w-full bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground/50 text-3xl font-bold leading-tight mt-3 mb-5 pl-[var(--gph-gutter-left,54px)] pr-[var(--gph-gutter-right,54px)] resize-none overflow-hidden break-words"
             />
@@ -21648,6 +21677,8 @@ export function NoteApp() {
             fileId={fm.activeFileId?.replace("wiki:", "").replace("skill:", "") ?? fm.activeFileId}
             docKey={fm.activeFileId}
             editorSession={fm.editorKey}
+            isTitleFocusRequested={fm.isTitleFocusRequested}
+            clearTitleFocusRequest={fm.clearTitleFocusRequest}
             initialDoc={fm.activeDoc}
             getKnowledgeSchemaPrompt={fm.getKnowledgeSchemaPrompt}
             getExplicitSkills={pickExplicitSkills}

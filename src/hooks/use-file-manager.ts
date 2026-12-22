@@ -1318,13 +1318,23 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
    * その state から doc を組み直す。後から差し込む方式だと、初回保存で入れた値を
    * 次のオートセーブが「フォルダなし」で上書きしてしまう（v0.51.0 の不具合）。
    */
+  // 利用者がいま作った空のノートを開く回（editorKey）。そのエディタだけが題の欄にカーソルを置く
+  const titleFocusSessionRef = useRef<number | null>(null);
+  const isTitleFocusRequested = useCallback((session: number) => titleFocusSessionRef.current === session, []);
+  const clearTitleFocusRequest = useCallback(() => {
+    titleFocusSessionRef.current = null;
+  }, []);
+
   const handleNewNote = useCallback((folders?: string[]) => {
     const seeded = normalizeNoteContexts(folders);
     setActiveFileId(null);
     // 白紙の新規ノートの本文の幅は設定「新しいノートを A4 の幅で始める」に従う。
     // 種の doc を作るのはフォルダ付きのときだけ（種が無いときはエディタ側が同じ設定を読む）
     setActiveDoc(buildNewNoteDraft(seeded, isNewNotesOnA4()));
-    setEditorKey((k) => k + 1);
+    setEditorKey((k) => {
+      titleFocusSessionRef.current = k + 1;
+      return k + 1;
+    });
     // ギャラリービュー・Wiki リストを閉じる（残っているとレンダリング条件で前のビューが優先される）
     setActiveAssetType(null);
     setActiveLabel(null);
@@ -4462,6 +4472,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     refreshMediaIndex,
     handleOpenFile,
     handleNewNote,
+    isTitleFocusRequested,
+    clearTitleFocusRequest,
     handleNewFromTemplate,
     handleSave,
     saveEditorDoc,
