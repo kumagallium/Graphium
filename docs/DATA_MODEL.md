@@ -5091,7 +5091,15 @@ cleaning up a meeting transcript block acts on the block the person is
 looking at and does not consult the marks. A left-out URL source keeps
 its URL in a visible page's source list (the URL is the source's id);
 its title and text are not shown. A copy of a page that was shared
-before the mark was set is not recalled from the shared folder. The file
+before the mark was set is not recalled from the shared folder, and the
+shared-library chat and embeddings do not consult the marks. An answer
+the model already gave stays in that conversation's history and is sent
+again with the next turn, even if a source it drew on is marked later.
+In a left-out note, actions that start from its chat (saving an answer
+page, making knowledge or a plan from the conversation) do not send
+either. A sentence backed only by a left-out source is treated as
+unbacked by the automatic fix-ups, which neither send that source nor
+delete the sentence. The file
 itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
@@ -5116,11 +5124,12 @@ because `readAppData` returns `null` for a failed read as well as for a
 missing file and so cannot tell "no marks" from "could not read".
 Renaming a folder copies its marks (and its children's) to the new name
 first and drops the old ones only after everything has moved, so a
-rename that stops halfway leaves both names marked. Deleting a folder
-drops its marks, after putting an `excluded` mark directly on each note
-and material that the folder was keeping out — deleting a folder only
-removes the tag, and the files must not become readable by AI because of
-it. Moving a folder under another parent does not carry over a mark it
+rename that stops halfway leaves both names marked. A folder that
+`excluded` applies to — its own mark, one inherited from a parent, or one
+on a child folder — cannot be deleted until the mark is cleared: deleting
+a folder only removes the tag, and the notes, materials and memos in it
+(trashed and archived ones too) must not become readable by AI as a side
+effect. Deleting any other folder drops its marks. Moving a folder under another parent does not carry over a mark it
 only inherited from the old parent. A build that predates this file ignores it and hands every
 source to AI as before.
 

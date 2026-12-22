@@ -334,7 +334,7 @@ import { generateNoteTitle, toChatAppPanels } from "./features/ai-assistant/api"
 import { useSourceLinks } from "./features/ai-assistant/panel";
 import type { AttachedNote } from "./features/ai-assistant/panel";
 import type { AgentChatMessage, AgentRunRequest } from "./features/ai-assistant";
-import { buildAttachmentSuffix } from "./features/ai-assistant/attachment-suffix";
+import { buildAttachmentSuffix, contentForModel } from "./features/ai-assistant/attachment-suffix";
 import { buildChatModelMessages, type TurnWithImages } from "./features/chat-images";
 import { buildQuotedChatMessage, buildQuotedRetrievalQuery } from "./features/ai-assistant/quoted-context";
 import { buildPageRetrievalQuery } from "./features/ai-assistant/retrieval-topic";
@@ -564,11 +564,10 @@ import {
   copyFolderTrust,
   dropFolderTrustKeys,
   setFolderTrust,
-  setMediaTrust,
-  setNotesTrust,
+  ensureTrustFile,
   useTrustFile,
 } from "./features/source-trust/trust-store";
-import { pinsBeforeFolderDelete } from "./features/source-trust/folder-delete-pins";
+import { folderDeleteBlocked } from "./features/source-trust/folder-delete-guard";
 import { trustKey } from "./features/source-trust/trust";
 import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
@@ -664,6 +663,7 @@ import {
   rewriteAnswerFromConversation,
   type AnswerRewriteConversationMessage,
 } from "./features/wiki";
+import { maskExcludedRelations, pickExistingAtoms, withoutExcludedIds } from "./features/wiki/ai-send-filters";
 import { planThingGroups, composeThingBody, type ThingGroup } from "./features/wiki/thing-groups";
 import { useUpkeepJobs } from "./features/wiki/use-upkeep-jobs";
 import type { ThingGroupProgressHooks, ThingGroupResult } from "./features/wiki/ThingGroupsSection";
@@ -5919,7 +5919,7 @@ function NoteEditorInner({
               ].join("\n"),
             };
           }
-          return { role: m.role, content: m.content, images: m.images };
+          return { role: m.role, content: contentForModel(m, isExcludedFromAi), images: m.images };
         });
         // 画像を添えたメッセージは画像パート付き（読めないモデルには端末内 OCR の文字）にする。
         // 組み立て（OCR は 1 枚数秒〜）は実行の中で行い、停止ボタンが効くようにする
@@ -6403,6 +6403,8 @@ function NoteEditorInner({
       } catch {
         return markdown;
       }
+      // このノート自身が「参照しない」なら、回答を名寄せに送らない
+      if (fileId && isNoteExcludedFromAi(fileId)) return markdown;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const aligned = alignAnswerMarkdown(markdown, collectLabelInventory(noteIndex?.notes.filter((n) => !isNoteExcludedFromAi(n.noteId))), {
         useAi: isPreciseTierEnabled(),
@@ -6421,7 +6423,7 @@ function NoteEditorInner({
         clearTimeout(timer);
       }
     },
-    [noteIndex],
+    [noteIndex, fileId],
   );
 
   const handleAiDeriveFromChat = useCallback(
@@ -6441,7 +6443,11 @@ function NoteEditorInner({
       const titleSource = aiAssistant.quotedMarkdown
         ? `引用テキスト:\n${aiAssistant.quotedMarkdown}\n\n質問:\n${question}`
         : question;
-      const chatTitle = await generateTitle(titleSource).catch(() => question.slice(0, 25));
+      // 引用はこのノートの本文なので、「参照しない」なら題を AI に付けさせない
+      const canSend = await ensureAiGate().then(() => !isNoteExcludedFromAi(fileId), () => false);
+      const chatTitle = canSend
+        ? await generateTitle(titleSource).catch(() => question.slice(0, 25))
+        : question.slice(0, 25);
       const doc = buildAiDerivedDocument({
         title: chatTitle,
         quotedMarkdown: aiAssistant.quotedMarkdown || question,
@@ -6495,18 +6501,29 @@ function NoteEditorInner({
       if (!onCreateAnswerNote) return null;
       const cleaned = cleanSuggestionText(answer);
       if (!cleaned.trim()) return null;
+      // 「AI の扱い」の印を読み終えてから送る（確かめられなければ送らない）
+      try {
+        await ensureAiGate();
+      } catch {
+        window.alert(tStatic("trust.loadFailed"));
+        return null;
+      }
       const titleToRef = getSourceTitleToRefMap();
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // それまでの会話を渡して、タイトル・本文とも単体で読める形に書き起こす
       // （指示語・省略の解決。タイトルは deriveSuggestionTitle と違い会話の文脈を補える）。
       // 失敗時（AI 未設定・パース不能等）は null が返るので、今までどおり生の質問文から
       // 作ったタイトル・回答文字列をそのまま使う（保存自体は失敗させない）。
-      const conversation = extractPrecedingConversation(aiAssistant.messages, answer);
-      const rewritten = await rewriteAnswerFromConversation(
+      const conversation = extractPrecedingConversation(
+        aiAssistant.messages.map((m) => ({ role: m.role, content: contentForModel(m, isExcludedFromAi) })),
+        answer,
+      );
+      // このノート自身が「参照しない」なら会話を送らず、書き起こさないまま保存する
+      const rewritten = fileId && isNoteExcludedFromAi(fileId) ? null : await rewriteAnswerFromConversation(
         question,
         markdown,
         conversation,
-        sources,
+        sources.filter((s) => !isExcludedFromAi(s.id)),
         getGenerationLanguage(),
         getChatSynthesisModelName() || undefined,
         undefined,
@@ -6524,7 +6541,7 @@ function NoteEditorInner({
       );
       return onCreateAnswerNote(doc);
     },
-    [onCreateAnswerNote, noteIndex, aiAssistant.messages, getExplicitSkills],
+    [onCreateAnswerNote, noteIndex, aiAssistant.messages, getExplicitSkills, fileId],
   );
 
   // R2 / Loop M2: AI 回答を knowledge ノート（知見=claim / 洞察=atom）として手動取り込みする。
@@ -6563,6 +6580,11 @@ function NoteEditorInner({
       } catch (err) {
         window.alert(tStatic("trust.loadFailed"));
         throw err;
+      }
+      // このノート自身が「参照しない」なら、このノートの会話は送らない
+      if (fileId && isNoteExcludedFromAi(fileId)) {
+        window.alert(tStatic("trust.chatBlocked"));
+        throw new Error("AI handling marks: the note is excluded");
       }
       const cleaned = cleanSuggestionText(answer);
       // ナレッジ化は標準の処理、洞察の抽出は精密な処理の段を使う（設定 → AI → モデルの割り当て）
@@ -10110,9 +10132,14 @@ function NoteEditorInner({
                     onPendingAttachmentConsumed={clearChatAttachment}
                     onReplaceBlocks={handleReplaceBlocksAligned}
                     onDeriveNote={handleAiDeriveFromChat}
-                    onCreatePlanNote={onCreatePlanNote}
+                    onCreatePlanNote={onCreatePlanNote
+                      // このノートが「参照しない」なら、このノートの会話は送らない
+                      ? (q, a) => { void aiBlockedForNote(fileId).then((blocked) => { if (!blocked) onCreatePlanNote(q, a); }); }
+                      : undefined}
                     onSaveAsAnswer={isStandardTierEnabled() ? handleSaveChatAsAnswer : undefined}
-                    onIngestChat={onIngestChat}
+                    onIngestChat={onIngestChat
+                      ? (messages) => { void aiBlockedForNote(fileId).then((blocked) => { if (!blocked) onIngestChat(messages); }); }
+                      : undefined}
                     // 候補ピッカーは知見(claim)・洞察(atom)しか作らない（トピックの等価物が無い）ため、
                     // 知見が OFF のときは機能ごと隠す（知見前提の操作 = 2026-09-17 決定）。
                     onGenerateKnowledgeCandidates={onCreateKnowledgeNote && isClaimsEnabled() ? handleGenerateKnowledgeCandidates : undefined}
@@ -11426,7 +11453,7 @@ export function NoteApp() {
         recentWikiRefsRef.current.delete(id);
         continue;
       }
-      refs.push(ref);
+      if (!isNoteExcludedFromAi(id)) refs.push(ref);
     }
     return refs;
   }, []);
@@ -12005,7 +12032,7 @@ export function NoteApp() {
         standaloneChatAbortRef.current.set(chatId, controller);
         // 画像を添えたメッセージは画像パート付き（読めないモデルには端末内 OCR の文字）にする
         const modelMessages = await buildChatModelMessages([
-          ...baseMessages,
+          ...baseMessages.map((m) => ({ ...m, content: contentForModel(m, isExcludedFromAi) })),
           { role: "user", content: userMessageForModel, images: imageRefs },
         ]);
         controller.signal.throwIfAborted();
@@ -12262,17 +12289,26 @@ export function NoteApp() {
       if (!aiUiEnabled) return null;
       const cleaned = cleanSuggestionText(answer);
       if (!cleaned.trim()) return null;
+      try {
+        await ensureAiGate();
+      } catch {
+        window.alert(tStatic("trust.loadFailed"));
+        return null;
+      }
       const titleToRef = getSourceTitleToRefMap();
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // ノート内チャットの handleSaveChatAsAnswer と同じ書き起こし（タイトルも含む）。
       // 失敗時は markdown（元の回答文字列）・deriveSuggestionTitle(question) をそのまま
       // 使う（保存自体は失敗させない）。
-      const conversation = extractPrecedingConversation(activeStandaloneChat?.messages ?? [], answer);
+      const conversation = extractPrecedingConversation(
+        (activeStandaloneChat?.messages ?? []).map((m) => ({ role: m.role, content: contentForModel(m, isExcludedFromAi) })),
+        answer,
+      );
       const rewritten = await rewriteAnswerFromConversation(
         question,
         markdown,
         conversation,
-        sources,
+        sources.filter((s) => !isExcludedFromAi(s.id)),
         getGenerationLanguage(),
         getChatSynthesisModelName() || undefined,
         undefined,
@@ -14050,19 +14086,16 @@ export function NoteApp() {
   // フォルダの削除（タグ剥がし）。中のノートは消さない。
   const deleteFolderEverywhere = useCallback(
     async (path: string) => {
-      // フォルダの印で「参照しない」になっていた資料は、フォルダを消すと印なしに戻ってしまう。
-      // 消す前に、その資料へ印を直接付けて外れたままにする。付けられなければ消さない
+      // フォルダを消すとタグが外れるだけで、中の資料は残る。「参照しない」が効いているフォルダを
+      // 消すと、中の資料が印なしに戻って AI に渡ってしまうので、先に印を外してもらう。
+      // 印を読めないときも消さない
       try {
-        const pins = pinsBeforeFolderDelete(
-          path,
-          fm.noteIndex?.notes ?? [],
-          fm.mediaIndex?.media ?? [],
-          await ensureAiGate(),
-        );
-        if (pins.noteIds.length > 0) await setNotesTrust(pins.noteIds, "excluded");
-        if (pins.mediaIds.length > 0) await setMediaTrust(pins.mediaIds, "excluded");
+        if (folderDeleteBlocked(path, (await ensureTrustFile()).folders)) {
+          window.alert(tStatic("trust.folderDeleteBlocked"));
+          return;
+        }
       } catch {
-        reportTrustSaveFailure();
+        window.alert(tStatic("trust.loadFailed"));
         return;
       }
       await fm.deleteNoteContextEverywhere(path);
@@ -16080,6 +16113,15 @@ export function NoteApp() {
       }));
 
       try {
+        // 順番を待っている間に「参照しない」が付いた資料は送らない
+        await ensureAiGate();
+        if (isExcludedFromAi(job.noteId)) {
+          pushTrustExcludedNotice();
+          setIngestToast((prev) => ({ items: (prev?.items ?? []).filter((i) => i.id !== jobId) }));
+          ingestPending.drop(jobId);
+          ingestQueueRef.current.shift();
+          continue;
+        }
         // 実行時点の一覧（同じバッチの前のノートが作った知見も含む）を見せる
         const allExistingWikis = currentExistingWikiRefs();
 
@@ -16302,14 +16344,14 @@ export function NoteApp() {
     if (isAtomLayerEnabled() && atomizeBudget > 0) {
       try {
         await ensureAiGate();
-        const allClaimSnapshots = buildClaimSnapshots(
+        const allClaimSnapshots = maskExcludedRelations(buildClaimSnapshots(
           // 「参照しない」で外れた知見は、統合の候補に入れない（呼ぶ時点の印で絞る）
           fm.wikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)),
           fm.wikiMetas,
           fm.getCachedDoc,
           "claim",
           Number.POSITIVE_INFINITY,
-        );
+        ), isNoteExcludedFromAi);
         if (allClaimSnapshots.length < 2) {
           updateStage("atomize", "skipped", tStatic("ingest.needTwoClaims", { count: String(allClaimSnapshots.length) }));
         } else {
@@ -16326,9 +16368,8 @@ export function NoteApp() {
           const coveragePlan = planCoverageSeeds(claimCandidates, MAX_SNAPSHOTS_PER_RUN);
           const seeds = coveragePlan.seeds.slice(0, atomizeBudget);
           // 既存の洞察は id つきで渡す（同じ規則の知見を、既存の洞察への補強として名指しで返せるように）
-          const existingAtoms = [...fm.wikiMetas.entries()]
-            .filter(([, m]) => m.kind === "atom")
-            .map(([id, m]) => ({ id, title: m.title }));
+          // 「参照しない」の洞察は、題も id も送らない
+          const existingAtoms = pickExistingAtoms(fm.wikiMetas, new Set(), isNoteExcludedFromAi).refs;
           let createdAtoms = 0;
           let reinforcedAtoms = 0;
           let contradictedAtoms = 0;
@@ -16355,7 +16396,7 @@ export function NoteApp() {
             const atomResult = await atomizeConcepts(
               slice,
               getGenerationLanguage(),
-              { existingAtoms, model: getPreciseModelName() || undefined, signal },
+              { existingAtoms: existingAtoms.filter((a) => !isNoteExcludedFromAi(a.id)), model: getPreciseModelName() || undefined, signal },
             );
             // 既存 Atom との embedding 類似で「新規」と「重複」に分割し、
             // 重複候補は捨てずに一致先 Atom への支持追加（reinforcement）に回す。
@@ -16367,11 +16408,8 @@ export function NoteApp() {
                 .filter((n) => n.deletedAt || n.archivedAt)
                 .map((n) => n.noteId),
             );
-            const existingAtomDocIds = new Set(
-              [...fm.wikiMetas.entries()]
-                .filter(([id, m]) => m.kind === "atom" && !hiddenWikiIds.has(id))
-                .map(([id]) => id),
-            );
+            // 照合で当たった洞察は本文が判定に送られるので、「参照しない」は照合先に入れない
+            const existingAtomDocIds = pickExistingAtoms(fm.wikiMetas, hiddenWikiIds, isNoteExcludedFromAi).docIds;
             const discoveryResult = await applyAtomDiscoveryResults({
               atoms: atomResult.atoms,
               reinforcements: atomResult.reinforcements,
@@ -16433,7 +16471,7 @@ export function NoteApp() {
     // （2026-09-17 決定を維持）。
     try {
       await ensureAiGate();
-      let snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
+      let snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi);
       const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
       // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
       snapshots = await autoArchiveEmptyWiki(
@@ -16698,6 +16736,9 @@ export function NoteApp() {
     // 知見の抽出と保存。前の素材のこの段が終わってから始める
     const claimStage = mediaIngestQueueRef.current.then(async () => {
       if (signal.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      // 順番を待っている間に「参照しない」が付いた素材は送らない
+      await ensureAiGate();
+      if (isMediaExcludedFromAi(entry.fileId)) throw new Error(tStatic("trust.materialBlocked"));
       ingestPending.start(sourceNoteId);
       const claimsOn = isClaimsEnabled();
       const readingStep = tStatic(claimsOn ? "ingest.stepExtractingClaims" : "ingest.stepReadingText");
@@ -17260,12 +17301,13 @@ export function NoteApp() {
     // 読めていない索引は null（空の配列だと「読めて 0 件」になり、フォルダ由来の除外が効かない）
     // メモはゴミ箱・アーカイブも含める（そのメモから作ったナレッジの判定に要る）
     setAiGateIndexes({
-      notes: fm.rawNoteIndex?.notes ?? fm.noteIndex?.notes ?? null,
+      // ノートの一覧を読めていないときの索引は空でも「0 件」ではないので渡さない
+      notes: fm.noteListReadFailed ? null : (fm.rawNoteIndex?.notes ?? fm.noteIndex?.notes ?? null),
       // 読み込みに失敗して画面用の空を置いているときも null（0 件とは扱わない）
       media: fm.mediaIndexReadFailed ? null : (fm.mediaIndex?.media ?? null),
       memos: capture.captureIndexReadFailed ? null : (capture.captureIndex?.captures ?? null),
     });
-  }, [fm.rawNoteIndex, fm.noteIndex, fm.mediaIndex, fm.mediaIndexReadFailed, capture.captureIndex, capture.captureIndexReadFailed]);
+  }, [fm.rawNoteIndex, fm.noteIndex, fm.noteListReadFailed, fm.mediaIndex, fm.mediaIndexReadFailed, capture.captureIndex, capture.captureIndexReadFailed]);
   useEffect(() => {
     const map = new Map<string, string>();
     for (const n of fm.noteIndex?.notes ?? []) if (n.title && !aiExcluded.noteIds.has(n.noteId)) map.set(n.noteId, n.title);
@@ -17437,7 +17479,7 @@ export function NoteApp() {
           return; // 24h 未満 → スキップ
         }
 
-        let snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
+        let snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi);
         const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
         // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
         snapshots = await autoArchiveEmptyWiki(
@@ -18041,7 +18083,8 @@ export function NoteApp() {
         }
         const existingWikis = buildExistingWikisForIngest(fm.noteIndex?.notes, fm.getCachedDoc);
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
-        const result = await ingestFromChat(chatMessages, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled(), pickExplicitSkills("knowledge"));
+        const sendable = chatMessages.map((m) => ({ ...m, content: contentForModel(m, isExcludedFromAi) }));
+        const result = await ingestFromChat(sendable, chatTitle, existingWikis, getGenerationLanguage(), knowledgeSchema, isClaimsEnabled(), pickExplicitSkills("knowledge"));
         if (result.wikis.length === 0 && isBlankText(result.sourceText)) {
           setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.noReadableText") } : i) }));
           return;
@@ -18411,7 +18454,9 @@ export function NoteApp() {
         // （decompose→shape→abstract→transfer の re-lift）。旧タイトルには寄せない。
         const claimIds = doc.wikiMeta.derivedFromClaims ?? [];
         const snapshots: ClaimSnapshot[] = [];
-        for (const cId of claimIds) {
+        // 「参照しない」の知見は、題も本文も送らない
+        const sendableClaimIds = withoutExcludedIds(claimIds, isNoteExcludedFromAi);
+        for (const cId of sendableClaimIds) {
           const cDoc = await fm.loadDoc(`wiki:${cId}`);
           if (!cDoc) continue;
           const cMeta = fm.wikiMetas.get(cId);
@@ -18434,7 +18479,9 @@ export function NoteApp() {
         if (snapshots.length < 1) {
           const totalSources = claimIds.length;
           const errMsg =
-            totalSources === 0
+            sendableClaimIds.length === 0 && totalSources > 0
+              ? tStatic("trust.pageBlocked")
+              : totalSources === 0
               ? "Atom has no source Concepts recorded"
               : `Atom's ${totalSources} source Concept(s) no longer exist as Claims`;
           setIngestToast((prev) => ({
@@ -19277,7 +19324,7 @@ export function NoteApp() {
     } catch {
       throw new Error(tStatic("trust.loadFailed"));
     }
-    const snapshots = buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc);
+    const snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi);
     if (snapshots.length === 0) {
       return {
         issues: [],
@@ -19654,14 +19701,27 @@ export function NoteApp() {
             // 裏づけの無い文の直し（revise）は、照合の判定の全部にどの文か（statement）が残っているときだけ 1 回で直せる。
             // 文の無い判定が混ざっていれば（旧形式）、どの文を直すか指示できないので従来どおり資料から作り直す。
             // 作り直しに落ちたときは、結果欄の文言が嘘にならないよう手当ての種別も rewrite に差し替えて記録する
-            const unbacked = step.kind === "revise" ? buildUnbacked(profile, resolveSourceTitle) : [];
+            // 「参照しない」の出典の抜粋・理由・題は送らない
+            await ensureAiGate();
+            const unbacked = step.kind === "revise" ? buildUnbacked(profile, resolveSourceTitle, isExcludedFromAi) : [];
+            const disagreements = step.kind === "revise" || step.kind === "reconcile"
+              ? buildDisagreements(profile, resolveSourceTitle, isExcludedFromAi)
+              : [];
+            // 手当ての材料が外れた出典だけだったときは、直さずに残す
+            const hiddenOnly = step.kind === "revise"
+              ? unbacked.length === 0 && buildUnbacked(profile, resolveSourceTitle, () => false).length > 0
+              : step.kind === "reconcile" && disagreements.length === 0;
+            if (hiddenOnly) {
+              sourceDone.push({ step, ok: false });
+              continue;
+            }
             const canRevise = unbacked.length > 0 && unbacked.every((u) => u.statement);
             const done = step.kind === "revise" && !canRevise ? { ...step, kind: "rewrite" as const } : step;
             const res = step.kind === "reconcile" || (step.kind === "revise" && canRevise)
               ? await reconcileWikiById(
                   step.wikiId,
                   {
-                    disagreements: buildDisagreements(profile, resolveSourceTitle),
+                    disagreements,
                     ...(step.kind === "revise" ? { unbacked } : {}),
                   },
                   { maintenance: { run: r }, signal },
@@ -19767,6 +19827,13 @@ export function NoteApp() {
         // ここで拾う候補は「似ている」の提示であって、同じ/矛盾/別物の判定ではない
         // （その判定は洞察discovery の resolveAtomDuplicates 側だけの役割。
         //  矛盾の概念は Topic には持ち込まない）。
+        // 「参照しない」のトピックは、本文を埋め込みに渡さない（似たトピックを探さない）
+        await ensureAiGate();
+        if (cancelled) return;
+        if (isNoteExcludedFromAi(topicId)) {
+          setSimilarTopicsEmbeddingMatch({ topicId, match: null });
+          return;
+        }
         const { duplicates } = await partitionCandidatesByEmbedding(
           [{ title: doc.title, body: extractBodyPreview(doc, 2000) }],
           existingTopicIds,
@@ -19788,7 +19855,7 @@ export function NoteApp() {
       }
     })();
     return () => { cancelled = true; };
-  }, [currentTopicId, fm.activeDoc, similarTopicsLocal.length, fm.wikiFiles, fm.wikiMetas]);
+  }, [currentTopicId, fm.activeDoc, similarTopicsLocal.length, fm.wikiFiles, fm.wikiMetas, aiExcluded]);
 
   const similarTopicsForBanner = useMemo(() => {
     const combined = [...similarTopicsLocal];
@@ -19807,14 +19874,14 @@ export function NoteApp() {
   // ⚠️ 早期 return より前に置くこと（Rules of Hooks）
   const buildAtomizeClaimCandidates = useCallback(async (): Promise<AtomCandidate[]> => {
     await ensureAiGate();
-    const allClaimSnapshots = buildClaimSnapshots(
+    const allClaimSnapshots = maskExcludedRelations(buildClaimSnapshots(
       // 「参照しない」で外れた知見は、統合の候補に入れない（呼ぶ時点の印で絞る）
           fm.wikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)),
       fm.wikiMetas,
       fm.getCachedDoc,
       "claim",
       Number.POSITIVE_INFINITY,
-    );
+    ), isNoteExcludedFromAi);
     const claimModifiedByFileId = new Map(fm.wikiFiles.map((f) => [f.id, f.modifiedTime]));
     const claimEmbeddings = await Promise.all(
       allClaimSnapshots.map((s) => getDocEmbedding(s.id).catch(() => null)),
@@ -19886,9 +19953,8 @@ export function NoteApp() {
     const coveragePlan = planCoverageSeeds(claimCandidates, MAX_SNAPSHOTS_PER_RUN);
     const seeds = coveragePlan.seeds;
     // 既存の洞察は id つきで渡す（同じ規則の知見を、既存の洞察への補強として名指しで返せるように）
-    const existingAtoms = [...fm.wikiMetas.entries()]
-      .filter(([, m]) => m.kind === "atom")
-      .map(([id, m]) => ({ id, title: m.title }));
+    // 「参照しない」の洞察は、題も id も送らない
+    const existingAtoms = pickExistingAtoms(fm.wikiMetas, new Set(), isNoteExcludedFromAi).refs;
 
     const atomLabel = tStatic("settings.maintenance.kind.atom");
     const claimLabel = tStatic("settings.maintenance.kind.claim");
@@ -19932,7 +19998,7 @@ export function NoteApp() {
         const result = await atomizeConcepts(
           slice,
           getGenerationLanguage(),
-          { existingAtoms, model: getPreciseModelName() || undefined, ...(options?.signal ? { signal: options.signal } : {}) },
+          { existingAtoms: existingAtoms.filter((a) => !isNoteExcludedFromAi(a.id)), model: getPreciseModelName() || undefined, ...(options?.signal ? { signal: options.signal } : {}) },
         );
         // クラスタごとに独立して回すため、収束（候補なし）時も次のクラスタは試す。
         // 新しい候補が無くても、既存の洞察への補強の申し出があれば処理する
@@ -19945,11 +20011,8 @@ export function NoteApp() {
             .filter((n) => n.deletedAt || n.archivedAt)
             .map((n) => n.noteId),
         );
-        const existingAtomDocIds = new Set(
-          [...fm.wikiMetas.entries()]
-            .filter(([id, m]) => m.kind === "atom" && !hiddenWikiIds.has(id))
-            .map(([id]) => id),
-        );
+        // 照合で当たった洞察は本文が判定に送られるので、「参照しない」は照合先に入れない
+        const existingAtomDocIds = pickExistingAtoms(fm.wikiMetas, hiddenWikiIds, isNoteExcludedFromAi).docIds;
         const discoveryResult = await applyAtomDiscoveryResults({
           atoms: result.atoms,
           reinforcements: result.reinforcements,

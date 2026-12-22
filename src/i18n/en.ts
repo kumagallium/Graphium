@@ -2538,6 +2538,7 @@ export const en: Record<string, string> = {
   "trust.ingestSkipped": "Left out {count} items marked \"Don't reference\"",
   "trust.loadFailed": "Couldn't load the AI settings, so nothing was sent. Please try again.",
   "trust.materialBlocked": "This material is set to \"Don't reference\", so it wasn't sent to AI. To ask AI about it, clear the mark from the list.",
+  "trust.folderDeleteBlocked": "\"Don't reference\" applies to this folder. Clear it from the folder before you delete the folder.",
   "trust.pageBlocked": "This page is set to Don't reference, so it was not sent to AI",
   "trust.chatBlocked": "This note is set to \"Don't reference\", so it wasn't sent to AI. To ask AI about it, clear the mark from the list.",
   "nav.newNoteInFolderTooltip": "Create a note already in \"{value}\"",

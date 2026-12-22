@@ -27,3 +27,17 @@ export function buildAttachmentSuffix(attachments: ChatAttachmentRef[]): string 
 export function stripAttachmentSuffix(content: string): string {
   return content.replace(/\n\n📎 [^\n]*$/, "");
 }
+
+/**
+ * AI に送る履歴の本文。添付の表示サフィックスには題が入るので、
+ * 後から「参照しない」になった添付の題を落とす（features/source-trust）
+ */
+export function contentForModel(
+  message: Pick<ChatMessage, "content" | "attachments">,
+  isExcluded: (id: string) => boolean,
+): string {
+  const attachments = message.attachments;
+  if (!attachments?.some((a) => isExcluded(a.id))) return message.content;
+  const kept = attachments.filter((a) => !isExcluded(a.id));
+  return stripAttachmentSuffix(message.content) + (kept.length > 0 ? buildAttachmentSuffix(kept) : "");
+}

@@ -1,6 +1,7 @@
 // ファイル管理 hook
 // NoteApp のファイル一覧/キャッシュ/開く/新規/保存/削除/派生/グラフ/インデックスを集約
 
+import { isListMissing, mergeListedState, NOTHING_LISTED, type ListedState } from "../features/source-trust/list-read-state";
 import { isFromModelKnowledge } from "../features/world-grounding/model-knowledge";
 import { hiddenKnowledgeKinds } from "../features/settings/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -357,6 +358,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   const [mediaIndex, setMediaIndex] = useState<MediaIndex | null>(null);
   // 素材の索引を読めず、画面用の空を置いているか（AI の扱いの関門には差し込まない）
   const [mediaIndexReadFailed, setMediaIndexReadFailed] = useState(false);
+  // ノート・ナレッジの一覧を一度も読めていない（索引が空でも「0 件」ではない。AI の関門に渡さない）
+  const listedRef = useRef<ListedState>(NOTHING_LISTED);
+  const [noteListReadFailed, setNoteListReadFailed] = useState(false);
   const mediaIndexRef = useRef<MediaIndex | null>(null);
   // アセットギャラリーの表示状態
   const [activeAssetType, setActiveAssetType] = useState<MediaType | null>(null);
@@ -400,6 +404,12 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       const noteResult = noteSettled.status === "fulfilled" ? noteSettled.value : [];
       const wikiResult = wikiSettled.status === "fulfilled" ? wikiSettled.value : [];
       const skillResult = skillSettled.status === "fulfilled" ? skillSettled.value : [];
+      listedRef.current = mergeListedState(
+        listedRef.current,
+        noteSettled.status === "fulfilled",
+        wikiSettled.status === "fulfilled",
+      );
+      setNoteListReadFailed(isListMissing(listedRef.current));
       console.log(`[wiki-debug] refreshFiles: notes=${noteResult.length}, wikis=${wikiResult.length}`, wikiResult.map(f => f.id));
       // 一覧取得が transient に失敗したとき（sidecar の一時エラー等）に既存の
       // files を空で上書きすると、直後の auto-save が handleSave の新規作成分岐に
@@ -1030,6 +1040,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       setMediaIndex(null);
       setMediaIndexReadFailed(false);
       mediaIndexRef.current = null;
+      listedRef.current = NOTHING_LISTED;
+      setNoteListReadFailed(false);
       setProcessIndex(null);
       processIndexRef.current = null;
       clearLatestProcessIndex();
@@ -4537,6 +4549,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     editMediaContexts,
     remapMediaContextsEverywhere,
     mediaIndexReadFailed,
+    noteListReadFailed,
     handleUpdateMediaSharedRef,
     handleAddUrlBookmark,
     handleLinkPlaceFiles,

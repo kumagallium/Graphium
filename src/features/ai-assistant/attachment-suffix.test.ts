@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAttachmentSuffix,
   formatAttachmentTitle,
-  stripAttachmentSuffix,
-} from "./attachment-suffix";
+  stripAttachmentSuffix, contentForModel } from "./attachment-suffix";
 
 describe("attachment-suffix", () => {
   it("組み立て→除去で元の質問文に戻る（ラウンドトリップ）", () => {
@@ -36,5 +35,19 @@ describe("attachment-suffix", () => {
   it("Wiki 添付は 🤖 プレフィックス付きでフォーマットされる", () => {
     expect(formatAttachmentTitle({ id: "w", title: "T", isWiki: true })).toBe("🤖 T");
     expect(formatAttachmentTitle({ id: "n", title: "T" })).toBe("T");
+  });
+});
+
+describe("contentForModel", () => {
+  const attachments = [{ id: "a", title: "残す" }, { id: "x", title: "SECRET" }];
+  const content = `質問${buildAttachmentSuffix(attachments)}`;
+
+  it("外れた添付の題を履歴から落とす", () => {
+    expect(contentForModel({ content, attachments }, (id) => id === "x")).toBe("質問\n\n📎 残す");
+    expect(contentForModel({ content, attachments }, () => true)).toBe("質問");
+  });
+
+  it("外れた添付が無ければそのまま", () => {
+    expect(contentForModel({ content, attachments }, () => false)).toBe(content);
   });
 });
