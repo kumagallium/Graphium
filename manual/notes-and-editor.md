@@ -790,6 +790,7 @@ Open a handwriting space inside the note and write with a pen, a finger or the m
 **Pen and finger**
 
 - Once you have used a pen such as Apple Pencil on a device, the pen writes and a finger scrolls the note. A resting palm leaves no mark.
+- To write with a finger on such a device (for example when you left the pen behind), turn on **Write with a finger** in the space's tools. While it is on, a finger writes and two fingers scroll the note. It turns off by itself when you write with the pen. The button does not appear on a device where a pen has never been used; a finger already writes there.
 - On a device where no pen has been used yet, a finger or the mouse can write too.
 
 **Write on it again**

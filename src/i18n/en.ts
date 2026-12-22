@@ -6136,6 +6136,7 @@ export const en: Record<string, string> = {
   "ink.tools": "Tools",
   "ink.pen": "Pen",
   "ink.eraser": "Eraser (removes the strokes you touch)",
+  "ink.fingerDraw": "Write with a finger (scroll with two fingers)",
   "ink.color": "Color",
   "ink.colorBlack": "Black",
   "ink.colorRed": "Red",

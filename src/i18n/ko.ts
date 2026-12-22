@@ -5934,6 +5934,7 @@ export const ko: Record<string, string> = {
   "ink.tools": "도구",
   "ink.pen": "펜",
   "ink.eraser": "지우개(닿은 선을 지움)",
+  "ink.fingerDraw": "손가락으로 쓰기(노트 넘기기는 두 손가락)",
   "ink.color": "색",
   "ink.colorBlack": "검정",
   "ink.colorRed": "빨강",
