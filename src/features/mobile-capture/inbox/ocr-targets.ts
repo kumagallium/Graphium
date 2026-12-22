@@ -5,6 +5,7 @@
 // imported に入らないので、そもそも渡ってこない（読み済みを読み直さない）。
 
 import type { BulkOcrTarget } from "../../media-ocr/bulk-ocr";
+import { ocrTargetOfUploaded } from "../../media-ocr/upload-ocr-target";
 import type { MediaIndexEntry } from "../../asset-browser/media-index";
 import type { InboxImportResult } from "./importer";
 
@@ -19,10 +20,11 @@ export function selectInboxOcrTargets(
   for (const item of imported) {
     if (item.kind) continue;
     if (seen.has(item.fileId)) continue;
-    const entry = byId.get(item.fileId);
-    if (!entry || entry.type !== "image" || entry.ocrText) continue;
+    // 届いたばかりの素材だが、読み済みは読み直さない（duplicate 扱いで判定する）
+    const target = ocrTargetOfUploaded(byId.get(item.fileId), true);
+    if (!target) continue;
     seen.add(item.fileId);
-    targets.push({ fileId: entry.fileId, url: entry.url, name: entry.name });
+    targets.push(target);
   }
   return targets;
 }

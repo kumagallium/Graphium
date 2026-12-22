@@ -8,6 +8,7 @@ import { classifyIntakeFiles } from "./classify";
 import { commonRootOf, folderOf } from "./folders";
 import type { IntakeFile, IntakeSelectionExtra } from "./types";
 import type { BulkOcrTarget } from "../media-ocr";
+import { ocrTargetOfUploaded } from "../media-ocr/upload-ocr-target";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 
 /**
@@ -352,9 +353,8 @@ export async function runIntake(
       // 常に対象、既存（duplicate）は ocrText が無いものだけ（読み済みを読み直さない）
       const entry =
         result && typeof result === "object" ? (result as { entry?: MediaIndexEntry }).entry : undefined;
-      if (entry && entry.type === "image" && (!duplicate || !entry.ocrText)) {
-        ocrTargets.push({ fileId: entry.fileId, url: entry.url, name: entry.name });
-      }
+      const ocrTarget = ocrTargetOfUploaded(entry, duplicate === true);
+      if (ocrTarget) ocrTargets.push(ocrTarget);
       const fileId = result && typeof result === "object" ? (result as { fileId?: string }).fileId : undefined;
       // 登録済みだったもの（duplicate）も含める。入れ直したファイルにも「開く」「ナレッジ化」を出すため
       if (fileId) mediaFileIds.push(fileId);

@@ -43,8 +43,13 @@ export type MaterialOfferDeps = {
   uploadAsset: (file: File) => Promise<{ fileId: string; entry: MediaIndexEntry; duplicate: boolean }>;
   /** ノートの題と作成日時（ゴミ箱・見つからないなら undefined — 貼る選択肢を出さない） */
   noteInfo: (noteId: string) => { title: string; createdAt: string } | undefined;
-  /** ノートの末尾に素材を貼る */
-  pasteToNote: (noteId: string, entry: MediaIndexEntry) => Promise<void>;
+  /**
+   * ノートの末尾に素材を貼る。開いているノートのエディタに入れたときは inEditor: true を返す
+   * （そのノートの自動読み取りが画像を拾うので、afterAccept が二重に読まないための印）
+   */
+  pasteToNote: (noteId: string, entry: MediaIndexEntry) => Promise<{ inEditor: boolean } | void>;
+  /** 1 件を素材にし終えたあと（画像の裏読みを積むなど）。失敗しても受け取りは成功のまま */
+  afterAccept?: (info: { entry: MediaIndexEntry; duplicate: boolean; pastedInEditor: boolean }) => void;
 };
 
 function getStore(): OfferStore | null {
@@ -222,9 +227,16 @@ export function useMaterialOffers({ enabled, deps }: { enabled: boolean; deps: M
       const file = new File([bytes as BlobPart], offer.name, { type: offer.mimeType });
       const { entry, duplicate } = await depsRef.current.uploadAsset(file);
       let pasted = false;
+      let pastedInEditor = false;
       if (paste && offer.noteId && offer.noteTitle) {
-        await depsRef.current.pasteToNote(offer.noteId, entry);
+        const where = await depsRef.current.pasteToNote(offer.noteId, entry);
         pasted = true;
+        pastedInEditor = where?.inEditor === true;
+      }
+      try {
+        depsRef.current.afterAccept?.({ entry, duplicate, pastedInEditor });
+      } catch (err) {
+        console.warn("[material-offer] 受け取り後の処理に失敗:", err);
       }
       await removeOffer(store, offer.id);
       forget(offer.id);

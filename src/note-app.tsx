@@ -462,6 +462,7 @@ import type { SharedLibraryNavState } from "./features/sharing/SharedLibraryView
 import { usePublishMemoConnectSources } from "./features/memo-connections/connect-sources";
 import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
+import { ocrTargetOfUploaded, selectDiscoveredOcrTargets } from "./features/media-ocr/upload-ocr-target";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
 import { enqueueInboxTranscribe } from "./features/meeting-recorder/inbox-auto-transcribe";
 import { InboxTranscribeToast, type InboxTranscribeToastState } from "./features/meeting-recorder/InboxTranscribeToast";
@@ -11205,7 +11206,13 @@ export function NoteApp() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isDesktop]);
-  const fm = useFileManager(authenticated);
+  // 素材に入った画像の文字読み取りを後追いで直列に回す（取り込み自体は先に終わらせる）。
+  // 取り込み・受信箱・右下の丸の「素材」・MCP からの受け取り・索引の組み直しで見つかった
+  // 素材のどれも、ここに積む（入れ方で「画像の文字で探せるか」が変わらないように）
+  const intakeOcr = useQueuedBulkOcr();
+  const fm = useFileManager(authenticated, {
+    onMediaDiscovered: (entries) => intakeOcr.enqueue(selectDiscoveredOcrTargets(entries)),
+  });
   // 使わない設定の種別を除いたナレッジの一覧。点検・手入れ・関連ページなど「並べて見せる・
   // まとめて処理する」ところで使う。チャットの検索・索引の手入れ・書き出しは fm.wikiFiles の
   // まま（データは残しているため）
@@ -11572,8 +11579,11 @@ export function NoteApp() {
         setItem("saving", tStatic("captureDock.saving"));
         let ok = true;
         try {
-          await fm.handleUploadMedia(file);
+          const { entry, duplicate } = await fm.handleUploadAsset(file);
           setItem("success", tStatic("captureDock.saved"));
+          // 写真は取り込みと同じく裏で文字を読み取る（動画・読み済みの画像は対象外）
+          const ocrTarget = ocrTargetOfUploaded(entry, duplicate);
+          if (ocrTarget) intakeOcr.enqueue([ocrTarget]);
         } catch (e) {
           ok = false;
           console.error("素材に入れられませんでした:", e);
@@ -11584,7 +11594,7 @@ export function NoteApp() {
         }, ok ? 2500 : 5000);
       }
     },
-    [fm.handleUploadMedia, setIngestToast],
+    [fm.handleUploadAsset, setIngestToast, intakeOcr.enqueue],
   );
   const capturePhoto = useCallback(() => {
     void pickPhotosAndVideos().then((files) => {
@@ -13260,9 +13270,6 @@ export function NoteApp() {
     },
     [fm],
   );
-
-  // 取り込んだ画像の文字読み取りを後追いで直列に回す（取り込み自体は先に終わらせる）
-  const intakeOcr = useQueuedBulkOcr();
 
   // 派生素材（pptx の画像・xlsx のシート CSV）に、元ファイルのフォルダを継がせる。
   // 元が「実験/2026」にあるなら取り出したものも同じ棚に置く方が探しやすい。
@@ -17529,13 +17536,22 @@ export function NoteApp() {
           if (last && lastIsEmpty && blocks.length > 1) editor.insertBlocks([block], last, "before");
           else if (last) editor.insertBlocks([block], last, "after");
           else editor.insertBlocks([block], editor.document[0], "before");
-          return;
+          // 開いているノートに入った画像は、ノートの自動読み取り（useAutoImageOcr）が拾う
+          return { inEditor: true };
         }
         const doc = await fm.loadDoc(noteId);
         if (!doc) throw new Error(`note not found: ${noteId}`);
         const updated = appendBlockToDoc(doc, block);
         if (!updated) throw new Error(`note has no page: ${noteId}`);
         await fm.handleSaveImportedDoc(noteId, updated);
+        return { inEditor: false };
+      },
+      // 受け取った画像も裏で文字を読み取る。開いているノートに貼ったものは、
+      // ノートの自動読み取りと二重に読まないよう、ここでは積まない
+      afterAccept: ({ entry, duplicate, pastedInEditor }) => {
+        if (pastedInEditor) return;
+        const ocrTarget = ocrTargetOfUploaded(entry, duplicate);
+        if (ocrTarget) intakeOcr.enqueue([ocrTarget]);
       },
     },
   });

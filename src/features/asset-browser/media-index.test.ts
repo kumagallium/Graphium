@@ -1917,3 +1917,56 @@ describe("AI との会話の素材（type: conversation）", () => {
     expect(kept?.noteContexts).toEqual(["AI 会話/bakery-notes"]);
   });
 });
+
+describe("ensureMediaIndex（組み直しで初めて見つかった素材を知らせる）", () => {
+  const known: MediaIndexEntry = {
+    fileId: "img-1",
+    name: "old.png",
+    type: "image",
+    mimeType: "image/png",
+    url: "local-media://img-1",
+    thumbnailUrl: "",
+    uploadedAt: "2026-01-01T00:00:00.000Z",
+    usedIn: [],
+  };
+
+  /** listing に img-1（既知）と img-mcp（アプリの外が足した新顔）が並ぶ状態で組み直す */
+  const rebuild = (existing: MediaIndex | null, onDiscovered: (e: MediaIndexEntry[]) => void) => {
+    vi.mocked(getActiveProvider).mockReturnValue({
+      readAppData: vi.fn().mockResolvedValue(existing),
+      writeAppData: vi.fn().mockResolvedValue(undefined),
+      listMediaFiles: vi.fn().mockResolvedValue([
+        { id: "img-1", name: "old.png", mimeType: "image/png", createdTime: "2026-01-01T00:00:00.000Z" },
+        { id: "img-mcp", name: "from-ai.png", mimeType: "image/png", createdTime: "2026-12-22T00:00:00.000Z" },
+      ]),
+      extractFileId: (url: string) => url.replace(/^local-media:\/\//, ""),
+    } as any);
+    const doc = { title: "ノート1", pages: [{ blocks: [] }] };
+    return ensureMediaIndex([{ id: "note-1", name: "ノート1" }], new Map(), async () => doc, [], undefined, {
+      onDiscovered,
+    });
+  };
+
+  it("索引が知らなかった実体だけを渡す", async () => {
+    const onDiscovered = vi.fn();
+    await rebuild({ version: CURRENT_MEDIA_INDEX_VERSION, updatedAt: "2026-01-01T00:00:00.000Z", media: [known] }, onDiscovered);
+    expect(onDiscovered).toHaveBeenCalledTimes(1);
+    expect(onDiscovered.mock.calls[0][0].map((m: MediaIndexEntry) => m.fileId)).toEqual(["img-mcp"]);
+  });
+
+  it("索引がまだ無い（初回の構築）ときは呼ばない — 全素材が新顔に見えるため", async () => {
+    const onDiscovered = vi.fn();
+    await rebuild(null, onDiscovered);
+    expect(onDiscovered).not.toHaveBeenCalled();
+  });
+
+  it("受け手が投げても索引の組み直しは成功する", async () => {
+    const index = await rebuild(
+      { version: CURRENT_MEDIA_INDEX_VERSION, updatedAt: "2026-01-01T00:00:00.000Z", media: [known] },
+      () => {
+        throw new Error("boom");
+      },
+    );
+    expect(index.media.map((m) => m.fileId).sort()).toEqual(["img-1", "img-mcp"]);
+  });
+});
