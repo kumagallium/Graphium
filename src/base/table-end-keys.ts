@@ -7,11 +7,17 @@
 //                                   行を足さず、表の次のブロックへ（無ければ段落を作る）
 // それ以外（途中のセル・Shift 付き・変換中・候補メニュー）は今までどおり。
 // 行の足し方は表の「＋」と同じ（addRowsOrColumns → updateBlock）。
+//
+// 利用者が書けない列（日時が自動で入る列・保護した列・計算が書く列）は、移る先にしない
+// （日時とつながったり、打った字が消えたりする）。「最後の行が全部空」の判定でも数えない。
+// 書ける列が 1 つも無い表では何もせず、既定の動きに任せる。
 
 import { Extension as TiptapExtension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "prosemirror-state";
 import { createExtension } from "@blocknote/core";
 import { SuggestionMenu, TableHandlesExtension } from "@blocknote/core/extensions";
+import { calcWrittenCells } from "../features/table-meta/calc-cells";
+import { getTableProtection, type TableProtection } from "../features/table-meta/column-protection";
 
 const pluginKey = new PluginKey("tableEndKeys");
 
@@ -49,12 +55,61 @@ function isEmptyCell(cell: any): boolean {
   return !hasContent;
 }
 
+/** 利用者が行を足しても書けない列の位置（見出しの名前で引く） */
+function lockedColumns(rects: CellRect[], rules: TableProtection | undefined): Set<number> {
+  const names = new Set([
+    ...(rules?.autoColumns ?? []),
+    ...(rules?.columns ?? []),
+    ...(rules?.calcColumns ?? []),
+  ]);
+  const locked = new Set<number>();
+  for (const r of rects) {
+    if (r.row !== 0 || !names.has(r.node.textContent.trim())) continue;
+    for (let c = r.col; c < r.col + r.colspan; c++) locked.add(c);
+  }
+  return locked;
+}
+
+/**
+ * 「最後の行が空か」で数えないセル: 日時・保護の列のセルと、計算が実際に書いたセル。
+ * 計算の列に人が入れた値（基準の行など）は数える
+ */
+function uncountedCells(
+  table: any,
+  rects: CellRect[],
+  blockId: string,
+  rules: TableProtection | undefined,
+): Set<any> {
+  const skip = new Set<any>();
+  const columnRules = rules && { ...rules, calcColumns: new Set<string>() };
+  const locked = lockedColumns(rects, columnRules);
+  for (const r of rects) if (locked.has(r.col)) skip.add(r.node);
+  if (rules && rules.calcWrites.length > 0) {
+    const rows: any[] = [];
+    table.forEach((row: any) => {
+      const cells: any[] = [];
+      row.forEach((cell: any) =>
+        cells.push({ type: "tableCell", content: [{ type: "text", text: cell.textContent }] }),
+      );
+      rows.push({ cells });
+    });
+    for (const { row, col } of calcWrittenCells({ id: blockId, content: { rows } }, rules.calcWrites)) {
+      skip.add(table.child(row).child(col));
+    }
+  }
+  return skip;
+}
+
 export type TableEndAction =
   | { kind: "add-row"; blockId: string; column: number }
   | { kind: "leave"; blockId: string };
 
 /** 押されたキーが表の端で何をすべきか。何もしない（既定に任せる）なら null */
-export function tableEndActionFor(state: EditorState, key: "Tab" | "Enter"): TableEndAction | null {
+export function tableEndActionFor(
+  state: EditorState,
+  key: "Tab" | "Enter",
+  rulesOf: (blockId: string) => TableProtection | undefined = () => undefined,
+): TableEndAction | null {
   const { $from, $to } = state.selection;
   if (!(state.selection instanceof TextSelection)) return null; // セルをまたぐ選択は既定に任せる
   let depth = $from.depth;
@@ -67,22 +122,31 @@ export function tableEndActionFor(state: EditorState, key: "Tab" | "Enter"): Tab
   const blockId: unknown = $from.node(depth - 3).attrs?.id;
   if (typeof blockId !== "string") return null;
 
-  if (key === "Tab") {
-    // 次のセルが無い ＝ 最後の行の最後のセル
-    const isLast = table.lastChild?.lastChild === cell;
-    return isLast ? { kind: "add-row", blockId, column: 0 } : null;
-  }
+  // Tab は次のセルが無い（最後の行の最後のセル）ときだけ
+  if (key === "Tab" && table.lastChild?.lastChild !== cell) return null;
 
   const rects = cellRects(table);
   const current = rects.find((r) => r.node === cell);
   const height = table.childCount;
-  if (!current || current.row + current.rowspan < height) return null;
+  if (!current) return null;
+  if (key === "Enter" && current.row + current.rowspan < height) return null;
+
+  const rules = rulesOf(blockId);
+  const locked = lockedColumns(rects, rules);
+  const width = Math.max(...rects.map((r) => r.col + r.colspan));
+  let first = 0;
+  while (first < width && locked.has(first)) first++;
+  if (first === width) return null; // 書ける列が 1 つも無い
+
+  if (key === "Tab") return { kind: "add-row", blockId, column: first };
+
+  const skip = uncountedCells(table, rects, blockId, rules);
   const lastRowEmpty = rects
-    .filter((r) => r.row + r.rowspan >= height)
+    .filter((r) => r.row + r.rowspan >= height && !skip.has(r.node))
     .every((r) => isEmptyCell(r.node));
   return lastRowEmpty
     ? { kind: "leave", blockId }
-    : { kind: "add-row", blockId, column: current.col };
+    : { kind: "add-row", blockId, column: locked.has(current.col) ? first : current.col };
 }
 
 /** ブロック blockId の表の、最後の行の column 番目のセル内の先頭位置 */
@@ -119,13 +183,20 @@ function addRowAndMove(editor: any, blockId: string, column: number): boolean {
   return true;
 }
 
-/** 表の次のブロックへ移る。無ければ空の段落を作る */
+/**
+ * 表の次のブロック（入れ子なら次の兄弟）へ移る。文字を打てないブロック（画像・区切り線・
+ * 数式・段組みなど）や、次が無いときは、表の直後に空の段落を作る。打てないブロックへ移ると
+ * ブロックごと選ばれて、続く Backspace で消えるため
+ */
 function leaveTable(editor: any, blockId: string): boolean {
   editor.setTextCursorPosition(blockId, "end");
-  const next =
-    editor.getTextCursorPosition().nextBlock ??
-    editor.insertBlocks([{ type: "paragraph" }], blockId, "after")[0];
-  editor.setTextCursorPosition(next.id, "start");
+  const following = editor.getTextCursorPosition().nextBlock;
+  const content = following && editor.schema.blockSchema[following.type]?.content;
+  const target =
+    content === "inline" || content === "table"
+      ? following
+      : editor.insertBlocks([{ type: "paragraph" }], blockId, "after")[0];
+  editor.setTextCursorPosition(target.id, "start");
   return true;
 }
 
@@ -144,7 +215,9 @@ const tiptapExt = TiptapExtension.create({
             if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
             if (event.isComposing || event.keyCode === 229) return false;
             if (!view.editable || editor.getExtension(SuggestionMenu)?.shown()) return false;
-            const action = tableEndActionFor(view.state, event.key);
+            const action = tableEndActionFor(view.state, event.key, (blockId) =>
+              getTableProtection(editor, blockId),
+            );
             if (!action) return false;
             return action.kind === "leave"
               ? leaveTable(editor, action.blockId)

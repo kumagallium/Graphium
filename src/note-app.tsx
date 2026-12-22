@@ -2530,9 +2530,10 @@ function NoteEditorInner({
     // ボタンやメニューがフォーカスを戻し終えてから当てる
     const frame = requestAnimationFrame(() => {
       // 小窓（ダイアログ）が開いているときは奪わない
+      // 奪わなかったときも要求は使い切る（あとで別の場面に効かせない）
+      clearTitleFocusRequest?.();
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       titleInputRef.current?.focus();
-      clearTitleFocusRequest?.();
     });
     return () => cancelAnimationFrame(frame);
     // 開いた回に 1 度だけ
@@ -7860,12 +7861,15 @@ function NoteEditorInner({
       // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）
       if (noWrite) return;
       // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）。全部消したら既定名に戻す
-      const next = titleFromFieldInput(e.target.value, tStatic("editor.newNote"));
+      // （ナレッジ・スキルのページは空のまま）
+      const isPage = initialDoc?.source === "ai" || initialDoc?.source === "skill";
+      const fallback = isPage ? "" : tStatic("editor.newNote");
+      const next = titleFromFieldInput(e.target.value, fallback);
       setTitleTyped(e.target.value !== "" && isDefaultNoteTitle(next));
       setTitle(next);
       markDirty();
     },
-    [markDirty, noWrite]
+    [markDirty, noWrite, initialDoc?.source]
   );
 
   // ── AI でタイトルを付ける（⋯ メニュー）──

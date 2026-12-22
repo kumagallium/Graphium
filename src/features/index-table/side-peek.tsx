@@ -2907,8 +2907,13 @@ function SidePeekInner({
                 onChange={(e) => {
                   // 新しい版のページは題も変えない（メインの handleTitleChange と同じ）
                   if (readOnlyGate) return;
-                  // 全部消したら既定名に戻す（メインの題の欄と同じ）
-                  const newTitle = titleFromFieldInput(e.target.value, tStatic("editor.newNote"));
+                  // 全部消したら既定名に戻す（メインの題の欄と同じ。ナレッジ・スキルは空のまま）
+                  const isPage =
+                    noteId.startsWith("wiki:") ||
+                    noteId.startsWith("skill:") ||
+                    effectiveDoc?.source === "ai" ||
+                    effectiveDoc?.source === "skill";
+                  const newTitle = titleFromFieldInput(e.target.value, isPage ? "" : tStatic("editor.newNote"));
                   setTitleTyped(e.target.value !== "" && isDefaultNoteTitle(newTitle));
                   if (docRef.current) {
                     docRef.current = { ...docRef.current, title: newTitle };
