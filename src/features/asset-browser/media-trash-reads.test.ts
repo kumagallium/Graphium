@@ -6,7 +6,7 @@ vi.mock("../../lib/storage/registry", () => ({
   getActiveProvider: () => ({ writeAppData, readAppData: async () => null }),
 }));
 
-import { isTrashedSource, readMediaIndex, rollbackTrashedMedia, saveMediaIndex, trashMediaEntry } from "./media-index";
+import { isTrashedSource, readMediaIndex, saveMediaIndex, trashMediaAndSave } from "./media-index";
 import { noteRefsByAsset } from "./asset-memo-counts";
 import { assetIdsForName } from "../block-link/mention-click";
 import { getAssetSuggestions } from "../block-link/mention-menu";
@@ -69,14 +69,20 @@ describe("ゴミ箱の素材", () => {
     expect(noteRefsByAsset(null, [used], { notes }).get("p1")).toEqual([{ noteId: "a", noteTitle: "a" }]);
   });
 
-  it("ゴミ箱へ送る保存に失敗したら、控えも元に戻る", async () => {
+  it("ゴミ箱へ送る保存に失敗したら、画面の一覧も控えも元に戻る", async () => {
     await saveMediaIndex(index(entry("p1")));
     writeAppData.mockRejectedValueOnce(new Error("disk full"));
-    const trashed = trashMediaEntry(index(entry("p1")), "p1");
-    await expect(saveMediaIndex(trashed)).rejects.toThrow("disk full");
-    rollbackTrashedMedia(trashed, "p1");
+    let shown = index(entry("p1"));
+    await expect(trashMediaAndSave(shown, "p1", (next) => { shown = next; }, () => shown)).rejects.toThrow("disk full");
+    expect(shown.media[0].deletedAt).toBeUndefined();
     const read = await readMediaIndex();
     expect(read?.media[0].deletedAt).toBeUndefined();
     expect(read?.media[0].archivedAt).toBeUndefined();
+  });
+
+  it("ナレッジでの使用（wiki:<id>）も、索引の裸の id と照らして数える", () => {
+    const used = entry("p1", { usedIn: [{ noteId: "wiki:w1", noteTitle: "topic", blockId: "__doc__" }] });
+    expect(noteRefsByAsset(null, [used], { notes: [{ noteId: "w1" }] }).get("p1")).toHaveLength(1);
+    expect(noteRefsByAsset(null, [used], { notes: [{ noteId: "w1", deletedAt: "2026-02-01" }] }).has("p1")).toBe(false);
   });
 });

@@ -773,14 +773,28 @@ export async function saveMediaIndex(index: MediaIndex): Promise<void> {
 }
 
 /**
- * ゴミ箱へ送る保存に失敗したときの巻き戻し。画面の一覧だけでなく、控え（latestIndex）も
- * 戻す。控えが送ったままだと、次に読んだ相手や後の保存で、素材がゴミ箱に入る。
+ * 素材をゴミ箱へ送って保存する。保存に失敗したら、画面の一覧と控え（latestIndex）の両方を
+ * 戻して投げ直す。控えが送ったままだと、次に読んだ相手や後の保存で、素材がゴミ箱に入る。
  */
-export function rollbackTrashedMedia(index: MediaIndex, fileId: string): MediaIndex {
-  const rolledBack = restoreTrashedMediaEntry(index, fileId);
-  // 控えは呼んだ時点で戻る。書き直しの失敗は、呼び出し側が元の失敗を知らせるので握る
-  saveMediaIndex(rolledBack).catch((err) => console.warn("メディアインデックス保存失敗:", err));
-  return rolledBack;
+export async function trashMediaAndSave(
+  current: MediaIndex,
+  fileId: string,
+  /** 画面の一覧（ref と state）を差し替える */
+  publish: (next: MediaIndex) => void,
+  /** 失敗したときの土台。保存を待つ間の他の変更を残すため、呼んだ時点の最新を返す */
+  latest: () => MediaIndex | null,
+): Promise<void> {
+  const updated = trashMediaEntry(current, fileId);
+  publish(updated);
+  try {
+    await saveMediaIndex(updated);
+  } catch (err) {
+    const rolledBack = restoreTrashedMediaEntry(latest() ?? updated, fileId);
+    publish(rolledBack);
+    // 控えは呼んだ時点で戻る。書き直しの失敗は、元の失敗を知らせるので握る
+    saveMediaIndex(rolledBack).catch((e) => console.warn("メディアインデックス保存失敗:", e));
+    throw err;
+  }
 }
 
 async function writeMediaIndexNow(normalized: MediaIndex): Promise<void> {

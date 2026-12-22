@@ -584,7 +584,7 @@ import {
   type AutoTidyDone,
 } from "./features/wiki/auto-tidy";
 import {
-  collectSourceCheckFixTargets, planSourceCheckFixes, stillNeedsFix,
+  collectSourceCheckFixTargets, planSourceCheckFixes, stillNeedsFix, holdRestorableStatements, sourceStillExists,
   type AutoSourceCheckDone,
 } from "./features/source-check/auto-fix";
 import { buildDisagreements, buildUnbacked } from "./features/source-check/disagreements";
@@ -6487,7 +6487,7 @@ function NoteEditorInner({
       );
       return onCreateAnswerNote(doc);
     },
-    [onCreateAnswerNote, noteIndex, aiAssistant.messages, getExplicitSkills],
+    [onCreateAnswerNote, noteIndex, mediaIndex, aiAssistant.messages, getExplicitSkills],
   );
 
   // R2 / Loop M2: AI 回答を knowledge ノート（知見=claim / 洞察=atom）として手動取り込みする。
@@ -19372,8 +19372,17 @@ export function NoteApp() {
           const profile = doc?.wikiMeta?.sourceCheck;
           if (profile) beforeProfiles.set(e.id, profile);
         }
-        const profileOf = (id: string) => checked.profiles.get(id) ?? beforeProfiles.get(id);
-        const targets = collectSourceCheckFixTargets(before, checked.profiles, (id) => fm.wikiMetas.get(id), (id) => beforeProfiles.get(id))
+        // ゴミ箱などの戻せる出典が読めなかっただけの文は、手当て（アーカイブ・文の削除）に回さない
+        const isRestorable = (sourceId: string) => sourceStillExists(sourceId, {
+          notes: fm.rawNoteIndex?.notes,
+          media: fm.mediaIndex?.media,
+          captures: capture.captureIndex?.captures,
+        });
+        const held = (profile: SourceCheckProfile) => holdRestorableStatements(profile, isRestorable);
+        const freshProfiles = new Map([...checked.profiles].map(([id, profile]) => [id, held(profile)] as const));
+        const savedProfiles = new Map([...beforeProfiles].map(([id, profile]) => [id, held(profile)] as const));
+        const profileOf = (id: string) => freshProfiles.get(id) ?? savedProfiles.get(id);
+        const targets = collectSourceCheckFixTargets(before, freshProfiles, (id) => fm.wikiMetas.get(id), (id) => savedProfiles.get(id))
           .filter((t) => !releasedIds.has(t.id));
         const steps = planSourceCheckFixes(targets);
         const { resolveSourceTitle } = buildTopicSourceResolvers();

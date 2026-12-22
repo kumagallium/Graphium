@@ -13,7 +13,7 @@ export {
   restoreMediaEntry,
   isTrashedMedia,
   isTrashedSource,
-  rollbackTrashedMedia,
+  trashMediaAndSave,
   untrashedEntry,
   trashMediaEntry,
   restoreTrashedMediaEntry,

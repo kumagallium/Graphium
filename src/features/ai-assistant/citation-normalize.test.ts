@@ -339,4 +339,13 @@ describe("titleRefsForSave", () => {
     // 対応する形の無い種類は付けない
     expect(map.has("録音.m4a")).toBe(false);
   });
+
+  it("注入の記録にだけあって今は無い・ゴミ箱の参照は、出典にしない", () => {
+    const media = [{ fileId: "a9", name: "old.pdf", type: "pdf", url: "", deletedAt: "d", archivedAt: "d" }] as any;
+    const session = new Map([["測定ノート", "note:gone"], ["old.pdf", "asset:a9"], ["消えた題", "w9"]]);
+    const injected = new Map([...session].map(([t, r]) => [t, new Set([r])] as const));
+    const known = new Map([["消えた題", new Set(["w9"])]]);
+    const map = titleRefsForSave(session, [{ noteId: "gone", title: "測定ノート", deletedAt: "d" }], { media, injected, known });
+    expect([...map]).toEqual([]);
+  });
 });

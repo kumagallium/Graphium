@@ -122,6 +122,14 @@ function stripNoteRefPrefix(doc: GraphiumDocument): void {
   if (doc.wikiMeta.derivedFromNotes) {
     doc.wikiMeta.derivedFromNotes = doc.wikiMeta.derivedFromNotes.map(bare);
   }
+  // 本文の正本の引用（[[source:note:<id>]]）と、出典照合の結果の出典 id も同じ形にする。
+  // 直すのは引用の参照だけで、本文の文字列は変えない
+  if (doc.wikiMeta.topicMarkdown) {
+    doc.wikiMeta.topicMarkdown = doc.wikiMeta.topicMarkdown.replace(/(\[\[source:\s*)note:/g, "$1");
+  }
+  for (const entry of doc.wikiMeta.sourceCheck?.entries ?? []) {
+    if (entry?.sourceId) entry.sourceId = bare(entry.sourceId);
+  }
   for (const page of doc.pages ?? []) {
     for (const link of page.knowledgeLinks ?? []) {
       if (link?.targetNoteId) link.targetNoteId = bare(link.targetNoteId);

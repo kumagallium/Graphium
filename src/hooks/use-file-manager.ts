@@ -115,9 +115,8 @@ import {
   generateUrlBookmarkId,
   removeMediaEntry,
   isTrashedMedia,
-  rollbackTrashedMedia,
+  trashMediaAndSave,
   untrashedEntry,
-  trashMediaEntry,
   restoreTrashedMediaEntry,
   archiveMediaEntry,
   restoreMediaEntry,
@@ -3120,18 +3119,15 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // 素材の削除（ギャラリーから呼ぶ）= ゴミ箱に移す。実体は消さない。
   // 保存に失敗したら戻して例外を投げる（画面が「削除できませんでした」を出す）
   const handleTrashMedia = useCallback(async (entry: MediaIndexEntry) => {
-    const current = mediaIndexRef.current ?? createEmptyIndex();
-    const updated = trashMediaEntry(current, entry.fileId);
-    mediaIndexRef.current = updated;
-    setMediaIndex(updated);
-    try {
-      await saveMediaIndex(updated);
-    } catch (err) {
-      const rolledBack = rollbackTrashedMedia(mediaIndexRef.current ?? updated, entry.fileId);
-      mediaIndexRef.current = rolledBack;
-      setMediaIndex(rolledBack);
-      throw err;
-    }
+    await trashMediaAndSave(
+      mediaIndexRef.current ?? createEmptyIndex(),
+      entry.fileId,
+      (next) => {
+        mediaIndexRef.current = next;
+        setMediaIndex(next);
+      },
+      () => mediaIndexRef.current,
+    );
   }, []);
 
   // ゴミ箱の素材を戻す

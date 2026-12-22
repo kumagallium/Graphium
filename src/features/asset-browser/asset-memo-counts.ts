@@ -107,7 +107,8 @@ export function noteRefsByAsset(
   const live = noteIndex ? new Set(noteIndex.notes.filter((n) => !n.deletedAt).map((n) => n.noteId)) : null;
   const byAsset = new Map<string, Map<string, string>>();
   const add = (fileId: string, noteId: string, noteTitle: string) => {
-    if (live && !live.has(noteId)) return;
+    // usedIn のナレッジは "wiki:<id>"、索引の id は接頭辞なし
+    if (live && !live.has(noteId.replace(/^(wiki|skill):/, ""))) return;
     let notes = byAsset.get(fileId);
     if (!notes) byAsset.set(fileId, (notes = new Map()));
     if (!notes.has(noteId)) notes.set(noteId, noteTitle);

@@ -12,7 +12,7 @@
 // この形だけを解釈してクリック可能リンクにする）。解決できない引用は除去する。
 
 import { mediaKnowledgeSourceId } from "../wiki/ingest-skip";
-import type { MediaIndexEntry } from "../asset-browser/media-index";
+import { isTrashedMedia, type MediaIndexEntry } from "../asset-browser/media-index";
 
 export interface NormalizedCitations {
   /** 引用を [Source: "title"] に正規化し、hallucination を除去した本文。 */
@@ -184,11 +184,12 @@ export function convertCitationsToSourceRefs(
  * 同じ題の候補が複数あるときは付けない（間違った出典を付けないため）。ただし、このセッションで
  * 実際に注入・検索した断片（injected）から 1 つに決まるときは、それを使う。
  *
- * notes はゴミ箱・アーカイブを除いた索引の一覧を渡す。
+ * 注入の記録・対応表にあっても、今ある候補（ゴミ箱でないノート・ページ・素材・共有）に
+ * 無い参照は使わない。
  */
 export function titleRefsForSave(
   sessionMap: ReadonlyMap<string, string>,
-  notes: ReadonlyArray<{ noteId: string; title: string; wikiKind?: string; source?: string }>,
+  notes: ReadonlyArray<{ noteId: string; title: string; wikiKind?: string; source?: string; deletedAt?: string }>,
   opts: {
     /** 素材の一覧（asset: の参照を外資料の形に直す・同じ名前の候補を数える） */
     media?: ReadonlyArray<MediaIndexEntry>;
@@ -205,20 +206,36 @@ export function titleRefsForSave(
     set.add(ref);
     candidates.set(title, set);
   };
+  // 今ある参照。題が変わった後の記録も引けるよう、題とは別に持つ
+  const existing = new Set<string>();
   for (const n of notes) {
-    if (!n.title || n.source === "skill") continue;
-    add(n.title, n.wikiKind ? n.noteId : `note:${n.noteId}`);
+    if (n.deletedAt || n.source === "skill") continue;
+    const ref = n.wikiKind ? n.noteId : `note:${n.noteId}`;
+    existing.add(ref);
+    if (n.title) add(n.title, ref);
   }
-  for (const m of media) if (m.name && !m.deletedAt) add(m.name, `asset:${m.fileId}`);
-  for (const [title, refs] of known ?? []) for (const ref of refs) add(title, ref);
+  for (const m of media) {
+    if (isTrashedMedia(m)) continue;
+    existing.add(`asset:${m.fileId}`);
+    if (m.name) add(m.name, `asset:${m.fileId}`);
+  }
+  // 一覧で知っている分は、共有（索引に載らない）だけをそのまま候補にする。
+  // ページは索引にあるものだけ（対応表に残ったゴミ箱のページを候補にしない）
+  for (const [title, refs] of known ?? []) {
+    for (const ref of refs) {
+      if (ref.startsWith("shared:")) existing.add(ref);
+      if (existing.has(ref)) add(title, ref);
+    }
+  }
 
   const mediaById = new Map(media.map((m) => [m.fileId, m]));
   const map = new Map<string, string>();
   for (const title of new Set([...sessionMap.keys(), ...candidates.keys()])) {
-    const seen = injected?.get(title);
-    const pool = seen?.size ? seen : candidates.get(title);
-    if (pool && pool.size > 1) continue;
-    const ref = pool?.size ? [...pool][0] : sessionMap.get(title);
+    const seen = [...(injected?.get(title) ?? [])].filter((r) => existing.has(r));
+    const pool = seen.length ? seen : [...(candidates.get(title) ?? [])];
+    if (pool.length > 1) continue;
+    const session = sessionMap.get(title);
+    const ref = pool[0] ?? (session && existing.has(session) ? session : undefined);
     const id = ref ? toSourceId(ref, mediaById) : undefined;
     if (id) map.set(title, id);
   }
