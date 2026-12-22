@@ -672,6 +672,7 @@ export const ja: Record<string, string> = {
   "calc.unnamed": "名前なし",
   "calc.view.edit": "編集",
   "calc.view.close": "閉じる",
+  "calc.formula.add": "式を書き足す",
   "calc.lineage.label": "この計算の流れ",
   "calc.lineage.reads": "読んだもの",
   "calc.lineage.passes": "渡した先",

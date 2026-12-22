@@ -105,10 +105,13 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
   // チャートの設定ボタン
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
-  // 計算ブロックのボタン。式は画面では畳んでいるが、紙には式と結果の両方を残す（何を計算したかの記録）。
+  // 計算ブロックのボタン。紙には式と結果の両方を残す（何を計算したかの記録）。
   // 結果の表は、画面では中で送れるので、紙では全部の行が見えるように広げる
   clone.querySelectorAll("[data-calc-ui]").forEach((el) => el.remove());
-  clone.querySelectorAll<HTMLElement>("[data-calc-formulas]").forEach((el) => (el.style.display = "flex"));
+  // 数式の見た目（[data-calc-math]）が出ているブロックは、それが式の記録になる。式の文字の欄は開かない
+  clone.querySelectorAll<HTMLElement>("[data-calc-formulas]").forEach((el) => {
+    if (!el.closest('[data-test="calc-block"]')?.querySelector("[data-calc-math]")) el.style.display = "flex";
+  });
   clone.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((el) => (el.style.maxHeight = "none"));
 
   // 数値の列の右寄せは、画面では table-meta の CSS（エディタの枠にだけ効く）なので、複製に付け直す。

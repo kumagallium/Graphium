@@ -13,13 +13,14 @@
 
 import type { MathNode } from "mathjs";
 import { definedBy, trailingComment } from "./chain";
-import { isCommentLine, normalizeUnitSymbols } from "./engine";
+import { isCommentLine, normalizeUnitSymbols, protectUnits, UNIT_PREFIX } from "./engine";
 
 /** mathjs のうち、ここで使う分だけ */
 export type FormulaMath = {
   parse: (expr: string) => MathNode;
   format: (value: unknown, options?: unknown) => string;
   Unit: { isValuelessUnit: (name: string) => boolean };
+  unit: (name: string) => unknown;
 };
 
 export type FormulaOptions = {
@@ -27,6 +28,11 @@ export type FormulaOptions = {
   greek?: boolean;
   /** 上のブロックから渡ってくる変数の名前（単位と見分けるのに使う） */
   defined?: Iterable<string>;
+  /**
+   * 数の後ろの名前は、同じ名前の変数があっても単位として読む（エンジンの unitsFirst と同じ読み方。
+   * 変数を受け渡すブロックで使う）
+   */
+  unitsFirst?: boolean;
 };
 
 export type FormulaLine =
@@ -49,6 +55,16 @@ export type FormulaLine =
 
 /** mathjs が専用の形（根号・絶対値・指数など）で書く関数。こちらでは組み立てない */
 const OWN_TEX = new Set(["sqrt", "cbrt", "nthRoot", "abs", "exp", "pow", "log", "log10", "log2", "factorial", "norm", "floor", "ceil", "conj", "transpose", "inv", "det"]);
+
+/** 数式に出てよい TeX の命令（こちらで組み立てるものと、mathjs の既定の書き方が使うもの） */
+const KNOWN_COMMANDS = new Set([
+  "displaystyle", "mathit", "mathrm", "mathbf", "mathtt", "text", "textbackslash", "textasciicircum", "textasciitilde", "operatorname",
+  "frac", "cdot", "times", "to", "rightarrow", "left", "right", "sqrt", "circ", "Omega", "mu", "infty", "pi", "tau", "phi", "varphi",
+  "leq", "geq", "neq", "wedge", "vee", "veebar", "neg", "mod", "exp", "log", "ln", "lfloor", "rfloor", "lceil", "rceil",
+  "begin", "end", "bmatrix", "cases", "top", "underline", "quad", "qquad", "ldots", "dots",
+  "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta", "iota", "kappa", "lambda", "nu", "xi",
+  "rho", "varrho", "sigma", "varsigma", "upsilon", "chi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi",
+]);
 
 const GREEK = new Set([
   "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi",
@@ -97,6 +113,8 @@ function numberTex(math: FormulaMath, value: unknown): string {
 
 function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek: boolean): { tex: string; literal: boolean } {
   const isUnitName = (name: string) => {
+    // エンジンと同じ規則（protectUnits）で単位と決まった名前
+    if (name.startsWith(UNIT_PREFIX)) return true;
     if (defined.has(name)) return false;
     try {
       return math.Unit.isValuelessUnit(name);
@@ -107,13 +125,16 @@ function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek
   /** 単位だけでできた式（`g/cm^3`・`J/(mol K)`）なら、立体で 1 行に書いた形。そうでなければ null */
   const unitTex = (raw: any): string | null => {
     const node = unwrap(raw);
-    if (node?.isSymbolNode) return isUnitName(node.name) ? unitNameTex(node.name) : null;
+    if (node?.isSymbolNode) return isUnitName(node.name) ? unitNameTex(node.name.replace(UNIT_PREFIX, "")) : null;
     if (!node?.isOperatorNode || node.args.length !== 2) return null;
     const [a, b] = node.args;
     if (node.op === "^") {
       const base = unitTex(a);
       const power = unwrap(b);
-      const exponent = power?.isConstantNode ? String(power.value) : power?.isOperatorNode && power.fn === "unaryMinus" && unwrap(power.args[0])?.isConstantNode ? `-${unwrap(power.args[0]).value}` : null;
+      // 指数は数だけ（文字列をそのまま TeX に入れない）
+      const numberOf = (n: any): number | null => (n?.isConstantNode && typeof n.value === "number" ? n.value : null);
+      const negated = power?.isOperatorNode && power.fn === "unaryMinus" ? numberOf(unwrap(power.args[0])) : null;
+      const exponent = numberOf(power) !== null ? String(numberOf(power)) : negated !== null ? `-${negated}` : null;
       return base !== null && exponent !== null ? `${base}^{${exponent}}` : null;
     }
     if (node.op !== "*" && node.op !== "/") return null;
@@ -186,10 +207,28 @@ function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek
 
   // 関数の括弧。波括弧で 1 つにまとめて、名前との間が空かないようにする
   const call = (args: string) => `{\\left(${args}\\right)}`;
-  const options = { parenthesis: "keep", handler: (node: any): string | undefined => handle(node) };
+  // 節ごとの結果を覚えておく。mathjs の既定の書き方（sqrt・abs など）は引数を 2 回ずつ TeX に
+  // するので、覚えないと入れ子の深さに対して倍々に遅くなる（sqrt を 30 段重ねた 1 行で固まる）
+  const done = new Map<unknown, string>();
+  const options = {
+    parenthesis: "keep",
+    handler: (node: any): string | undefined => {
+      const cached = done.get(node);
+      if (cached !== undefined) return cached;
+      const built = handle(node) ?? (typeof node._toTex === "function" ? (node._toTex(options) as string) : undefined);
+      if (built !== undefined) done.set(node, built);
+      return built;
+    },
+  };
   const tex = (node: any): string => node.toTex(options);
   function handle(node: any): string | undefined {
-    if (node.isSymbolNode) return nameTex(node.name, greek);
+    // オブジェクトは、キーの文字が mathjs の既定の書き方でそのまま TeX に入る。数式にしない
+    if (node.isObjectNode) throw new Error("not typeset");
+    if (node.isSymbolNode) {
+      // 量の形にまとまらなかった単位（`to` の後ろの込み入った式など）も、立体で書く
+      if (node.name.startsWith(UNIT_PREFIX)) return `\\mathrm{${unitNameTex(node.name.replace(UNIT_PREFIX, ""))}}`;
+      return nameTex(node.name, greek);
+    }
     if (node.isConstantNode) {
       if (typeof node.value === "string") return `\\text{“${escapeText(node.value)}”}`;
       if (typeof node.value === "number") return numberTex(math, node.value);
@@ -229,7 +268,11 @@ function buildTex(math: FormulaMath, root: MathNode, defined: Set<string>, greek
   const bare = value?.isOperatorNode && value.fn === "unaryMinus" ? unwrap(value.args[0]) : value;
   const literal = (bare?.isConstantNode && typeof bare.value === "number") || quantity(bare) !== null;
   // 分数を小さくしない（1 行に 1 つの式なので、本文に埋める大きさにする理由がない）
-  return { tex: `\\displaystyle ${tex(root)}`, literal };
+  const built = tex(root);
+  // 知らない命令が混じった TeX は使わない（元の文字のまま見せる）。式の文字は他人が書いたものも
+  // 入るので、こちらと mathjs が作るはずの命令だけを通す
+  for (const m of built.matchAll(/\\([A-Za-z]+)/g)) if (!KNOWN_COMMANDS.has(m[1])) throw new Error("not typeset");
+  return { tex: `\\displaystyle ${built}`, literal };
 }
 
 /** ソースの各行を、数式の見た目の 1 行にする */
@@ -248,7 +291,12 @@ export function formulaLines(math: FormulaMath, source: string, options: Formula
     let tex: string | null = null;
     let literal = false;
     try {
-      const node = math.parse(normalizeUnitSymbols(raw));
+      const normalized = normalizeUnitSymbols(raw);
+      const node = math.parse(
+        options.unitsFirst
+          ? protectUnits(math as unknown as Parameters<typeof protectUnits>[0], normalized, new Map([...defined].map((n) => [n, true])))
+          : normalized,
+      );
       // 関数の引数は、その式の中では変数
       const scope = new Set(defined);
       if ((node as any).isFunctionAssignmentNode) for (const p of (node as any).params as string[]) scope.add(p);

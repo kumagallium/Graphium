@@ -672,6 +672,7 @@ export const en: Record<string, string> = {
   "calc.unnamed": "Untitled",
   "calc.view.edit": "Edit",
   "calc.view.close": "Close",
+  "calc.formula.add": "Add a formula",
   "calc.lineage.label": "Flow of this calculation",
   "calc.lineage.reads": "Reads",
   "calc.lineage.passes": "Passes to",

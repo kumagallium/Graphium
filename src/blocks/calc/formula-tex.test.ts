@@ -67,6 +67,27 @@ describe("formulaLines", () => {
     expect(await tex("s = 1.2e-4")).toBe(" s=1.2\\times10^{-4}");
   });
 
+  it("根号や絶対値を深く重ねても、すぐに終わる", async () => {
+    const nested = (fn: string, depth: number) => `x = ${`${fn}(`.repeat(depth)}1${")".repeat(depth)}`;
+    const started = Date.now();
+    for (const fn of ["sqrt", "abs", "exp", "log", "floor"]) expect(await tex(nested(fn, 60))).not.toBeNull();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("式の文字から TeX の命令を差し込めない（数式にせず、元の文字のまま見せる）", async () => {
+    // オブジェクトのキー
+    expect(await tex('x = {"\\\\href{http://e.test/x}{click}": 1}')).toBeNull();
+    expect(await tex('x = {"}+99999\\\\mathbf{": 1}')).toBeNull();
+    // 単位の指数に置いた文字列
+    for (const source of ['x = 1 g^"\\\\href{http://e}{x}"', 'x = 1 g^"}\\\\rule{99999999em}{99999999em}\\\\mathrm{"', 'x = 3 to g^"}\\\\rule{9em}{9em}\\\\mathrm{"']) {
+      const out = await tex(source);
+      // 命令としての \href・\rule が出ない（文字として出るときは \textbackslash{}href になる）
+      expect(out ?? "").not.toMatch(/\\(href|rule)/);
+    }
+    // 文字列の中の命令は、文字として出る
+    expect(await tex('x = col("\\\\rule{9em}{9em}", "a")')).toContain("\\textbackslash{}rule");
+  });
+
   it("数（と単位）だけの行・関数の定義・注釈・空行を見分ける", async () => {
     const all = await lines(["# 見出し", "", "m = 5 g  # 質量", "n = m * 2", "f(x) = x^2", "x = (1 +"].join("\n"));
     expect(all[0]).toEqual({ kind: "note", text: "見出し" });

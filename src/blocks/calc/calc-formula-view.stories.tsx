@@ -1,5 +1,5 @@
-// 計算ブロックの「数式」の見せ方の試作（部品だけ。ブロックにはまだ組み込んでいない）
-// 実際の計算エンジンで評価する。行を押すと、その行の式の文字を書き直せる
+// 計算ブロックの「数式」の見せ方のストーリー（部品だけ。ブロックとしての姿は view.stories.tsx）
+// 実際の計算エンジンで評価する
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
@@ -10,21 +10,19 @@ import { CalcFormulaView } from "./calc-formula-view";
 import { ZT_SOURCE, ZT_TABLES } from "./table-view.fixture";
 import type { TableColumnsIndex } from "../../features/table-meta/types";
 
-type Args = { greek: boolean; editable: boolean };
+type Args = { greek: boolean };
 
 const meta: Meta<Args> = {
   title: "Blocks/CalcFormulaView",
   parameters: { layout: "padded" },
-  args: { greek: true, editable: true },
+  args: { greek: true },
   argTypes: {
     greek: { name: "ギリシャ文字にする（kappa → κ）", control: "boolean" },
-    editable: { name: "行を押して書き直す", control: "boolean" },
   },
 };
 export default meta;
 
-function Evaluated({ initial, tables, greek, editable }: Args & { initial: string; tables?: TableColumnsIndex }) {
-  const [source, setSource] = useState(initial);
+function Evaluated({ initial: source, tables, greek }: Args & { initial: string; tables?: TableColumnsIndex }) {
   const [state, setState] = useState<{ lines: FormulaLine[]; results: CalcLineResult[] } | null>(null);
   useEffect(() => {
     let stale = false;
@@ -36,17 +34,7 @@ function Evaluated({ initial, tables, greek, editable }: Args & { initial: strin
     };
   }, [source, tables, greek]);
   if (!state) return null;
-  const setLine = (index: number, text: string) => setSource((s) => s.split("\n").map((l, i) => (i === index ? text : l)).join("\n"));
-  return (
-    <CalcFormulaView
-      lines={state.lines}
-      source={source}
-      results={state.results}
-      onChangeLine={editable ? setLine : undefined}
-      onAddLine={editable ? () => setSource((s) => `${s}\n`) : undefined}
-      addLabel="式を書き足す"
-    />
-  );
+  return <CalcFormulaView lines={state.lines} results={state.results} />;
 }
 
 // 値は説明用に作ったもの（実測ではない）

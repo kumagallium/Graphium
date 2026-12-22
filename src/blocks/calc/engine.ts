@@ -366,7 +366,8 @@ export type CalcObservation = {
   evaluate: (node: MathNode) => unknown;
 };
 
-const UNIT_PREFIX = "unit__";
+/** protectUnits が、単位として読ませる名前に付ける印 */
+export const UNIT_PREFIX = "unit__";
 
 /**
  * 数のすぐ後ろに書いた単位を、同じ名前の変数に隠されないようにする（`812 S/cm` の S を、
