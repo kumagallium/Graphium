@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.226.4](https://github.com/kumagallium/Graphium/compare/v0.226.3...v0.226.4) - 2026-12-22
+
+- [fix] Keep table caption and add-row button within a horizontally scrolled table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2506
+- [feat] Keep the leftmost table column in place while scrolling sideways by @kumagallium in https://github.com/kumagallium/Graphium/pull/2508
+- [fix] Keep toasts and the capture dock off the chat send button by @kumagallium in https://github.com/kumagallium/Graphium/pull/2509
+
 ## [v0.226.3](https://github.com/kumagallium/Graphium/compare/v0.226.2...v0.226.3) - 2026-12-22
 
 - [fix] Make Delete work from the full material view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2505
