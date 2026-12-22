@@ -701,7 +701,7 @@ export const ko: Record<string, string> = {
   "calc.fn.polyfit.sig": "polyfit(x, y, degree)",  // 영어 유지
   "calc.fn.polyfit.desc": "다항식으로 근사",
   "calc.fn.polyval.sig": "polyval(fit, x)",  // 영어 유지
-  "calc.fn.polyval.desc": "근사식에 x를 넣은 값 계산",
+  "calc.fn.polyval.desc": "근사식에 x를 넣은 값 계산. 근사(x)로도 쓸 수 있음",
   "calc.fn.r2.sig": "r2(fit)",  // 영어 유지
   "calc.fn.r2.desc": "근사의 결정계수 R²",
   "calc.fn.coeffs.sig": "coeffs(fit)",  // 영어 유지
