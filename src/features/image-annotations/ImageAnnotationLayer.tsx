@@ -5,6 +5,7 @@
 // 制御された部品: items は持ち続けず、変更は必ず onChange で新しい配列を返す。
 // 安全: 文字は SVG の <text> の子として React で入れる（innerHTML は使わない）。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import {
   useCallback,
   useEffect,
@@ -1267,6 +1268,7 @@ function TextInput({
   onCommit: () => void;
   onCancel: () => void;
 }) {
+  const ime = useImeEnterGuard();
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -1290,9 +1292,10 @@ function TextInput({
       aria-label={placeholder}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onCommit}
+      {...ime.compositionHandlers}
       onKeyDown={(e) => {
         // IME 変換の確定 Enter では閉じない
-        if (e.nativeEvent.isComposing) return;
+        if (ime.isImeKey(e)) return;
         if (e.key === "Enter") {
           e.preventDefault();
           onCommit();
@@ -1338,6 +1341,7 @@ function ScalebarInput({
   onCommit: () => void;
   onCancel: () => void;
 }) {
+  const ime = useImeEnterGuard();
   const t = useT();
   const widthRef = useRef<HTMLInputElement>(null);
   const lengthRef = useRef<HTMLInputElement>(null);
@@ -1349,7 +1353,7 @@ function ScalebarInput({
   }, []);
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     // IME 変換の確定 Enter では閉じない
-    if (e.nativeEvent.isComposing) return;
+    if (ime.isImeKey(e)) return;
     if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
@@ -1365,6 +1369,7 @@ function ScalebarInput({
     <div
       role="group"
       aria-label={t("imageAnnotations.tool.scalebar")}
+      {...ime.compositionHandlers}
       onKeyDown={onKeyDown}
       className="absolute z-10 flex flex-col gap-1.5 rounded-lg border border-border bg-card p-2 shadow-sm"
       style={{

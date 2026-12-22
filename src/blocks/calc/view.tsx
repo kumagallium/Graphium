@@ -23,6 +23,7 @@
 // - mathjs は評価が初めて走る瞬間に動的 import する（mathjs-loader）
 // - 配色は design.md のトークン（--color-*）のみを使う
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle } from "lucide-react";
@@ -141,6 +142,7 @@ export const CalcBlock = createReactBlockSpec(
       }, [source]);
 
       // 名前も同じパターン（IME 入力中に updateBlock しないよう blur/Enter で確定）
+      const ime = useImeEnterGuard();
       const [nameDraft, setNameDraft] = useState(calcName);
       const lastCommittedName = useRef(calcName);
       useEffect(() => {
@@ -574,9 +576,10 @@ export const CalcBlock = createReactBlockSpec(
                   data-tooltip={t("calc.nameHint")}
                   onChange={(e) => setNameDraft(e.target.value)}
                   onBlur={() => commitName(nameDraft)}
+                  {...ime.compositionHandlers}
                   onKeyDown={(e) => {
                     e.stopPropagation();
-                    if (e.key === "Enter" && !(e.nativeEvent as { isComposing?: boolean }).isComposing) {
+                    if (e.key === "Enter" && !ime.isImeKey(e)) {
                       (e.target as HTMLInputElement).blur();
                     }
                   }}
@@ -855,9 +858,10 @@ export const CalcBlock = createReactBlockSpec(
                             placeholder={t("calc.writebackNewColumn")}
                             aria-label={t("calc.writebackNewColumn")}
                             onChange={(e) => setNewColumnName(e.target.value)}
+                            {...ime.compositionHandlers}
                             onKeyDown={(e) => {
                               e.stopPropagation();
-                              if (e.key === "Enter" && !(e.nativeEvent as { isComposing?: boolean }).isComposing) {
+                              if (e.key === "Enter" && !ime.isImeKey(e)) {
                                 addNewColumn();
                               }
                             }}

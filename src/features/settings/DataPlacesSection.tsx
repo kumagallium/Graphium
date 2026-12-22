@@ -7,6 +7,7 @@
 // 登録を外しても、リンクした素材も元のファイルも消えない（確認の文にそう書く）。
 // 外す確認は window.confirm ではなくアプリ内の確認（デスクトップ版では window.confirm が素通りするため）。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { FolderPathText } from "./FolderPathText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ChevronDown, ChevronRight, MoreHorizontal, Plus } from "lucide-react";
@@ -281,6 +282,7 @@ function NameInput({
   placeholder: string;
   ariaLabel: string;
 }) {
+  const ime = useImeEnterGuard();
   const [value, setValue] = useState(initial);
   const doneRef = useRef(false);
   const finish = (name: string) => {
@@ -296,7 +298,10 @@ function NameInput({
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(value)}
+      {...ime.compositionHandlers}
       onKeyDown={(e) => {
+        // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+        if (ime.isImeKey(e)) return;
         if (e.key === "Enter") finish(value);
         if (e.key === "Escape") finish(initial);
       }}

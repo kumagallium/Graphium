@@ -4,6 +4,7 @@
 // 代わりに「この値を {server} に渡します」と、外へ出る値を欄の下に見せる。
 // 呼び出し・一覧・表の取り出しは deps で受ける（ストーリーとテストで差し替えられるように）。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isMacLike } from "../../lib/shortcut-label";
 import type { ChatAppPanel } from "../../lib/document-types";
@@ -358,6 +359,7 @@ export function McpAppAskRow({
   disabled?: boolean;
   onAsk: (request: string) => void;
 }) {
+  const ime = useImeEnterGuard();
   const [text, setText] = useState("");
   const busy = status.kind === "busy";
   const canAsk = !busy && !disabled && text.trim() !== "";
@@ -377,9 +379,10 @@ export function McpAppAskRow({
           aria-label={t("mcpApp.ask.label")}
           disabled={busy || disabled}
           onChange={(e) => setText(e.target.value)}
+          {...ime.compositionHandlers}
           onKeyDown={(e) => {
             // 変換の確定の Enter では送らない
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            if (e.key === "Enter" && !ime.isImeKey(e)) {
               e.preventDefault();
               submit();
             }

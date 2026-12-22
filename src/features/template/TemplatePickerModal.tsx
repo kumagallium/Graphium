@@ -11,6 +11,7 @@
 // （useTemplatePicker → insert.ts の loadSharedTemplate）が担うので、コールバックを
 // onSelect / onSelectShared に分けてある。
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilePenLine, Pencil, Trash2 } from "lucide-react";
@@ -77,6 +78,7 @@ function sharedDescription(entry: SharedEntry): string {
 }
 
 export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser, onSelectShared, onEditUser, onClose }: Props) {
+  const ime = useImeEnterGuard();
   const t = useT();
   const [searchQuery, setSearchQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -315,8 +317,11 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                                 aria-label={t("template.user.renameLabel")}
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={(e) => setRenameValue(e.target.value)}
+                                {...ime.compositionHandlers}
                                 onKeyDown={(e) => {
                                   e.stopPropagation();
+                                  // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+                                  if (ime.isImeKey(e)) return;
                                   if (e.key === "Enter") {
                                     e.preventDefault();
                                     void commitRename(rec.id);

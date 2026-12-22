@@ -19,6 +19,7 @@
 // - 計算ブロック・チャートは表示名（caption）で参照する（読み取りのみ。書き戻しは
 //   本文の表だけ）。列の配布は calc/table-scope が peekDataTable で読む
 
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactBlockSpec } from "@blocknote/react";
 import {
   useCallback,
@@ -216,6 +217,7 @@ function CaptionRow({
   onExport?: () => void;
   exportedName?: string | null;
 }) {
+  const ime = useImeEnterGuard();
   const [draft, setDraft] = useState(caption);
   useEffect(() => setDraft(caption), [caption]);
   const name = editable ? (
@@ -225,7 +227,10 @@ function CaptionRow({
       placeholder={t("dataTable.captionPlaceholder")}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => onCommit(draft.trim())}
+      {...ime.compositionHandlers}
       onKeyDown={(e) => {
+        // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
+        if (ime.isImeKey(e)) return;
         if (e.key === "Enter") {
           e.preventDefault();
           (e.currentTarget as HTMLInputElement).blur();
