@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.226.5](https://github.com/kumagallium/Graphium/compare/v0.226.4...v0.226.5) - 2026-12-22
+
+- [feat] Python block can write a whole table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2504
+
 ## [v0.226.4](https://github.com/kumagallium/Graphium/compare/v0.226.3...v0.226.4) - 2026-12-22
 
 - [fix] Keep table caption and add-row button within a horizontally scrolled table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2506
