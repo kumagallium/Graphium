@@ -167,7 +167,8 @@ function Detail({ item, row, items, local, onPick }: { item: CalcViewItem; row: 
   // 行の違う表の列には、選んだ行の値が無い
   const sameRows = (i: CalcViewItem) => i.kind !== "column" || (item.kind === "column" && i.length === item.length);
   return (
-    <div style={styles.detail} aria-live="polite">
+    // data-calc-ui: 選んだ値の式は画面だけのもの。印刷には出さず、改ページの目安も組み直さない
+    <div data-calc-ui style={styles.detail} aria-live="polite">
       <div style={styles.formula}>
         {item.expression ? `${item.name} = ${item.expression}` : origin ? t("calc.view.origin", origin) : item.name}
         {item.kind === "column" && row !== null && <strong style={{ fontWeight: 600 }}>{`  →  ${valueOf(item)}`}</strong>}

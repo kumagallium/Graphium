@@ -226,3 +226,70 @@ describe("PageGuides", () => {
     expect(document.querySelector(".graphium-print-measure")).toBeNull();
   });
 });
+
+describe("PageGuides の測り直し", () => {
+  it("印刷に出ない部品（data-calc-ui）の中だけが変わったときは、ノートを組み直して測らない", async () => {
+    const sheet = document.createElement("div");
+    sheet.setAttribute(PAPER_SHEET_ATTR, "");
+    const editor = document.createElement("div");
+    editor.className = "bn-editor";
+    editor.innerHTML = `<div class="bn-block-group" data-node-type="blockGroup">
+      <div class="bn-block-outer" data-node-type="blockOuter" data-id="b1">
+        <div class="bn-block" data-node-type="blockContainer" data-id="b1">
+          <div class="bn-block-content" data-content-type="calc"><div data-test="calc-block"><div id="pick">表</div></div></div>
+        </div>
+      </div>
+      <div class="bn-block-outer" data-node-type="blockOuter" data-id="b2">
+        <div class="bn-block" data-node-type="blockContainer" data-id="b2">
+          <div class="bn-block-content" data-content-type="paragraph"><p class="bn-inline-content" id="para">本文</p></div>
+        </div>
+      </div>
+    </div>`;
+    document.body.appendChild(sheet);
+    render(
+      <LocaleProvider>
+        <PageGuides title="題名" />
+      </LocaleProvider>,
+      { container: sheet },
+    );
+    sheet.appendChild(editor);
+    const rangeProto = Range.prototype as unknown as { getClientRects?: () => unknown };
+    const hadRects = "getClientRects" in rangeProto;
+    const origRects = rangeProto.getClientRects;
+    rangeProto.getClientRects = () => [];
+    let measures = 0;
+    const bodyMo = new MutationObserver((records) => {
+      for (const r of records) {
+        r.addedNodes.forEach((n) => {
+          if (n instanceof Element && n.classList.contains("graphium-print-measure")) measures++;
+        });
+      }
+    });
+    bodyMo.observe(document.body, { childList: true });
+    const settle = () => new Promise((r) => setTimeout(r, 1300));
+    try {
+      await settle();
+      await waitFor(() => expect(measures).toBeGreaterThan(0));
+      const first = measures;
+
+      // 表のセルを押して、選んだ値の式が出た・変わった
+      const detail = document.createElement("div");
+      detail.setAttribute("data-calc-ui", "");
+      detail.textContent = "kappa = alpha * Cp * D";
+      editor.querySelector("#pick")!.appendChild(detail);
+      await settle();
+      detail.textContent = "ZT = S^2 * sigma * T / kappa";
+      await settle();
+      expect(measures).toBe(first);
+
+      // 本文が変わったら測り直す
+      editor.querySelector("#para")!.textContent = "本文を書き足した";
+      await settle();
+      await waitFor(() => expect(measures).toBe(first + 1));
+    } finally {
+      bodyMo.disconnect();
+      if (hadRects) rangeProto.getClientRects = origRects;
+      else delete rangeProto.getClientRects;
+    }
+  }, 15_000);
+});
