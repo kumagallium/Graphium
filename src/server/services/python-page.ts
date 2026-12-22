@@ -25,7 +25,7 @@ self.onmessage = async (ev) => {
     textBytes += size;
     list.push(line);
   };
-  const result = { kind: "result", stdout: "", stderr: "", images: [], packages: [], imported: [], missing: [], reads: [], writes: [] };
+  const result = { kind: "result", stdout: "", stderr: "", images: [], packages: [], imported: [], missing: [], reads: [], writes: [], tableWrites: [] };
   try {
     post({ kind: "status", phase: "loading-runtime" });
     // classic worker: importScripts は CORS を要らず、CSP の script-src（RT）だけで通る
@@ -54,17 +54,18 @@ from pyodide.code import eval_code_async
 
 # ノートの表（tables）。読んだ表の名前と、書きたい内容（表・列・文字の並び）をここに覚え、実行のあとで親へ申告する。
 # 実際に表へ書くかは親（アプリ）が決める。ここで覚えた値は利用者のコードから書き換えられるので、親は形と上限を確かめ直す
-__graphium_state = {"tables": None, "reads": [], "writes": {}}
+__graphium_state = {"tables": None, "reads": [], "writes": {}, "table_writes": {}}
 
-def __graphium_setup(data_json, max_rows, max_cell, max_total, max_writes):
+def __graphium_setup(data_json, max_rows, max_cell, max_total, max_writes, max_cols):
     data = json.loads(data_json) or {}
     reads = __graphium_state["reads"]
     writes = __graphium_state["writes"]
+    table_writes = __graphium_state["table_writes"]
     omitted = set(data.get("omitted") or [])
     store = {}
 
     def cell(v):
-        if v is None:
+        if v is None or type(v).__name__ in ("NAType", "NaTType"):
             return ""
         if isinstance(v, str):
             s = v
@@ -80,6 +81,75 @@ def __graphium_setup(data_json, max_rows, max_cell, max_total, max_writes):
             else:
                 s = "" if (math.isnan(f) or math.isinf(f)) else format(f, ".12g")
         return s[:max_cell]
+
+    def size_of(texts):
+        return sum(len(json.dumps(s, ensure_ascii=False)) + 1 for s in texts)
+
+    # 書く予定の文字数の合計（列ごと・表ごとの全部）。skip_key / skip_table は差し替えるぶんを除く
+    def total_written(skip_key=None, skip_table=None):
+        total = 0
+        for k, other in writes.items():
+            if k != skip_key:
+                total += size_of(other)
+        for name, (headers, rows) in table_writes.items():
+            if name != skip_table:
+                total += size_of(headers) + sum(size_of(r) for r in rows)
+        return total
+
+    def header_name(h):
+        if isinstance(h, tuple):
+            h = " ".join(str(x) for x in h)
+        return str(h).strip()
+
+    def is_frame(v):
+        return hasattr(v, "columns") and hasattr(v, "index") and hasattr(v, "reset_index")
+
+    def column_items(values):
+        if isinstance(values, (str, bytes)) or not hasattr(values, "__iter__"):
+            raise TypeError("each column must be a list of values")
+        items = values.tolist() if hasattr(values, "tolist") else list(values)
+        return items if isinstance(items, list) else [items]
+
+    # 代入された値を (見出し, 行) にそろえる。DataFrame / {列名: [値…]} / dict の list
+    def to_grid(value):
+        if is_frame(value):
+            if len(value) > max_rows:
+                raise ValueError("too many rows to write to a table (limit " + str(max_rows) + ")")
+            frame = value if type(value.index).__name__ == "RangeIndex" else value.reset_index()
+            headers = [header_name(c) for c in frame.columns]
+            if len(headers) > max_cols:
+                raise ValueError("too many columns to write to a table (limit " + str(max_cols) + ")")
+            rows = frame.astype(object).values.tolist()
+        elif isinstance(value, Mapping):
+            headers = [header_name(c) for c in value.keys()]
+            if len(headers) > max_cols:
+                raise ValueError("too many columns to write to a table (limit " + str(max_cols) + ")")
+            cols = [column_items(v) for v in value.values()]
+            n = len(cols[0]) if cols else 0
+            if any(len(c) != n for c in cols):
+                raise ValueError("every column must have the same number of values")
+            if n > max_rows:
+                raise ValueError("too many rows to write to a table (limit " + str(max_rows) + ")")
+            rows = [[c[i] for c in cols] for i in range(n)]
+        elif isinstance(value, (list, tuple)) and all(isinstance(r, Mapping) for r in value):
+            if len(value) > max_rows:
+                raise ValueError("too many rows to write to a table (limit " + str(max_rows) + ")")
+            keys = []
+            for r in value:
+                for k in r.keys():
+                    if k not in keys:
+                        keys.append(k)
+            headers = [header_name(k) for k in keys]
+            if len(headers) > max_cols:
+                raise ValueError("too many columns to write to a table (limit " + str(max_cols) + ")")
+            rows = [[r.get(k) for k in keys] for r in value]
+        else:
+            raise TypeError("assign a pandas DataFrame, a dict of column lists, or a list of dicts")
+        if not headers or any(h == "" for h in headers) or len(set(headers)) != len(headers):
+            raise ValueError("column names must be non-empty and unique")
+        if not rows:
+            raise ValueError("there are no rows to write to a table")
+        return headers, rows
 
     class Table(dict):
         """One table of the note: column name -> list of values (numbers where the cells read as numbers).
@@ -113,14 +183,13 @@ def __graphium_setup(data_json, max_rows, max_cell, max_total, max_writes):
                 raise ValueError("too many rows to write back (limit " + str(max_rows) + ")")
             if len(items) != len(self.rows):
                 raise ValueError("table " + repr(self.name) + " has " + str(len(self.rows)) + " rows, but " + str(len(items)) + " values were assigned (give one value per row)")
+            if self.name in table_writes:
+                raise ValueError("table " + repr(self.name) + " is already written as a whole table in this run; do not mix tables[name] = ... with tables[name][column] = ...")
             key = (self.name, column.strip())
             if key not in writes and len(writes) >= max_writes:
                 raise ValueError("too many columns to write back (limit " + str(max_writes) + ")")
             texts = [cell(v) for v in items]
-            total = sum(len(json.dumps(s, ensure_ascii=False)) + 1 for s in texts)
-            for k, other in writes.items():
-                if k != key:
-                    total += sum(len(json.dumps(s, ensure_ascii=False)) + 1 for s in other)
+            total = size_of(texts) + total_written(skip_key=key)
             if total > max_total:
                 raise ValueError("too much text to write back to tables")
             writes[key] = texts
@@ -141,6 +210,22 @@ def __graphium_setup(data_json, max_rows, max_cell, max_total, max_writes):
                 reads.append(name)
             return store[name]
 
+        def __setitem__(self, name, value):
+            """tables["name"] = DataFrame / dict of lists / list of dicts: ask the app to write the whole table (the first column names the rows)."""
+            if not isinstance(name, str) or not name.strip():
+                raise KeyError("the table name must be a non-empty string")
+            name = name.strip()
+            if any(k[0] == name for k in writes):
+                raise ValueError("table " + repr(name) + " already has columns written in this run; do not mix tables[name] = ... with tables[name][column] = ...")
+            if name not in table_writes and len(table_writes) >= max_writes:
+                raise ValueError("too many tables to write (limit " + str(max_writes) + ")")
+            headers, rows = to_grid(value)
+            headers = [h[:max_cell] for h in headers]
+            cells = [[cell(v) for v in r] for r in rows]
+            if size_of(headers) + sum(size_of(r) for r in cells) + total_written(skip_table=name) > max_total:
+                raise ValueError("too much text to write back to tables")
+            table_writes[name] = (headers, cells)
+
         def __iter__(self):
             return iter(store)
 
@@ -156,7 +241,8 @@ def __graphium_setup(data_json, max_rows, max_cell, max_total, max_writes):
 
 def __graphium_io():
     writes = [{"table": k[0], "column": k[1], "texts": v} for k, v in __graphium_state["writes"].items()]
-    return json.dumps({"reads": list(__graphium_state["reads"]), "writes": writes})
+    tables = [{"table": name, "headers": h, "rows": r} for name, (h, r) in __graphium_state["table_writes"].items()]
+    return json.dumps({"reads": list(__graphium_state["reads"]), "writes": writes, "tables": tables})
 
 # plt.show() は図を自動で出すので不要。非対話バックエンドの「表示できない」警告だけ出さない（利用者のほかの警告は通常どおり出す）
 warnings.filterwarnings("ignore", message=".*FigureCanvasAgg is non-interactive.*", category=UserWarning)
@@ -225,7 +311,7 @@ def __graphium_figs(max_count, max_bytes):
       }
     })();
     // ノートの表を Python の tables にする（親が渡した写し。無ければ空）
-    pyodide.globals.get("__graphium_setup")(JSON.stringify(tables || null), limits.writeRows, limits.writeCellChars, limits.writeTotalChars, limits.writes);
+    pyodide.globals.get("__graphium_setup")(JSON.stringify(tables || null), limits.writeRows, limits.writeCellChars, limits.writeTotalChars, limits.writes, limits.writeCols);
     post({ kind: "status", phase: "running" });
     try {
       const r = await pyodide.globals.get("__graphium_run")(code);
@@ -246,9 +332,11 @@ def __graphium_figs(max_count, max_bytes):
       const io = JSON.parse(pyodide.globals.get("__graphium_io")());
       result.reads = Array.isArray(io.reads) ? io.reads.slice(0, 200) : [];
       result.writes = Array.isArray(io.writes) ? io.writes.slice(0, limits.writes) : [];
+      result.tableWrites = Array.isArray(io.tables) ? io.tables.slice(0, limits.writes) : [];
     } catch (e) {
       result.reads = [];
       result.writes = [];
+      result.tableWrites = [];
     }
     // この実行で読み込んだパッケージ（名前と版。版は Pyodide の lock から）。取れなければ空
     try {
@@ -304,7 +392,7 @@ export function buildPythonPage({ rt, nonce, proof }: { rt: string; nonce: strin
   var parent = window.parent;
   var RT = ${json(rt)};
   var WORKER_SOURCE = ${json(WORKER_SOURCE)};
-  var LIMITS = { images: 8, imageBytes: 2 * 1024 * 1024, textBytes: 200 * 1024, writes: 20, writeRows: 50000, writeCellChars: 2000, writeTotalChars: 200 * 1024 };
+  var LIMITS = { images: 8, imageBytes: 2 * 1024 * 1024, textBytes: 200 * 1024, writes: 20, writeRows: 50000, writeCellChars: 2000, writeTotalChars: 200 * 1024, writeCols: 200 };
   var MAX_CODE = 200 * 1024;
   // この枠の持ち主の目印。親は遷移の見張りに使う（mcp-app-sandbox と同じ）
   var token = "";
@@ -344,7 +432,7 @@ export function buildPythonPage({ rt, nonce, proof }: { rt: string; nonce: strin
       if (m.kind === "status") {
         parent.postMessage({ type: "graphium:python-status", token: token, phase: m.phase }, "*");
       } else if (m.kind === "result") {
-        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, packages: m.packages, imported: m.imported, missing: m.missing, error: m.error, repr: m.repr, reads: m.reads, writes: m.writes }, "*");
+        parent.postMessage({ type: "graphium:python-result", token: token, stdout: m.stdout, stderr: m.stderr, images: m.images, packages: m.packages, imported: m.imported, missing: m.missing, error: m.error, repr: m.repr, reads: m.reads, writes: m.writes, tableWrites: m.tableWrites }, "*");
       }
     };
     worker.onerror = function (ev) {

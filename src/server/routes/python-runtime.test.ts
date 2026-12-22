@@ -401,11 +401,14 @@ describe("/python-sandbox", () => {
     expect(page).toContain('data.tables && typeof data.tables === "object" ? data.tables : null');
     expect(page).toContain("worker.postMessage({ code: code, rt: RT, limits: LIMITS, tables: tables });");
     // Worker → ページ → 親（申告）。書くかどうかは親が決める
-    expect(page).toContain("reads: m.reads, writes: m.writes }");
+    expect(page).toContain("reads: m.reads, writes: m.writes, tableWrites: m.tableWrites }");
     expect(page).toContain("__graphium_setup");
     expect(page).toContain("__graphium_io");
     // 書き込みの上限は枠の側でも持つ（親でも検証する）
-    expect(page).toContain("writes: 20, writeRows: 50000, writeCellChars: 2000, writeTotalChars: 200 * 1024");
+    expect(page).toContain("writes: 20, writeRows: 50000, writeCellChars: 2000, writeTotalChars: 200 * 1024, writeCols: 200");
+    // 表ごとの書き込み（tables["名前"] = 値）: Python 側で受け、列ごとの書き込みと同じ申告に載せる
+    expect(page).toContain('def __setitem__(self, name, value):');
+    expect(page).toContain("table_writes");
   });
 
   it("ページ: ready + token・生きている印・WebRTC 潰し・1 回だけ受ける・nonce つきのスクリプト", async () => {

@@ -701,9 +701,29 @@ t["Baker's %"] = mass / mass[0] * 100  # ask to write a column
 - A run that ends in an error writes nothing. Numbers are written with up to 12 significant digits, `None` and NaN as an empty cell. Up to 20 columns, 50,000 rows a column, 2,000 characters a cell and about 200 KB in total can be written
 - If two blocks write the same column, only one of them does (a Calculation block first); the other says "Another block writes to …"
 
+**Writing a whole table** {#python-whole-table}
+
+When the result is a table whose rows or columns change from run to run, such as a summary, write the whole table. You do not need to make the table first.
+
+```python
+import pandas as pd
+
+t = pd.DataFrame(tables["Bakes"])
+summary = t.groupby("Flour")["Rise"].mean().reset_index()
+tables["Rise by flour"] = summary    # ask to write the whole table
+```
+
+- `tables["name"] = value` takes a pandas DataFrame, a dict of `{column: [values…]}` or a list of dicts. The first column becomes the row names (a DataFrame whose index is not 0, 1, 2… gets its index as the first column)
+- If there is no table with that name, the block asks the first time "Put the result below as a new table “…”?". Press **Write** and the table appears right below the block. A name another table already has cannot be used
+- If there is a table with that name, it asks "Replace table “…” with this result?". Replacing drops the table's formatting and any column that is not in the result
+- Once allowed, each run makes the table match the result. Adding or removing rows does not stop it
+- A table written as a whole shows a single **← Python** beside its name and cannot be edited by hand. Under the block, it is one "Writes to … (whole table)"
+- Whole tables can hold up to 200,000 cells in all, and about 200 KB of text together with column writes
+- Column writes to three or more columns of the same table are also shown as one "Writes to table (N columns)" under the block
+
 ### How it is kept safe {#python-safety}
 
-The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your other notes or the app's data, and it cannot reach anything on the network. Of the note it is in, it receives a copy of the tables when it uses them, and nothing else; it cannot send that copy anywhere. What it asks to write goes into a table only for the columns you allowed. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
+The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your other notes or the app's data, and it cannot reach anything on the network. Of the note it is in, it receives a copy of the tables when it uses them, and nothing else; it cannot send that copy anywhere. What it asks to write goes only into the columns and tables you allowed. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
 
 ### Python or Calculation {#python-or-calculation}
 

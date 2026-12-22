@@ -413,6 +413,69 @@ describe("TableCaptionLayer の本文の高さの変化", () => {
   });
 });
 
+describe("TableCaptionLayer の書き戻しバッジ", () => {
+  afterEach(() => {
+    cleanup();
+    document.querySelectorAll("[data-label-wrapper]").forEach((n) => n.remove());
+  });
+
+  const cell = (text: string) => [{ type: "text", text, styles: {} }];
+
+  function Writers({ columns }: { columns: string[] }) {
+    const store = useTableMetaStore();
+    useEffect(() => {
+      store.restore({ [BLOCK_ID]: { caption: "結果" } });
+      store.setCalcWriteback(
+        "py1",
+        columns.map((column) => ({ tableBlockId: BLOCK_ID, column, texts: [], calcName: "Python", source: "python" })),
+      );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  }
+
+  function mountThreeColumnTable(written: string[]) {
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-label-wrapper", "");
+    const outer = document.createElement("div");
+    outer.setAttribute("data-id", BLOCK_ID);
+    outer.setAttribute("data-node-type", "blockOuter");
+    outer.innerHTML = '<div class="tableWrapper"><table><tbody><tr><td></td></tr></tbody></table></div>';
+    wrapper.appendChild(outer);
+    document.body.appendChild(wrapper);
+    const block = {
+      id: BLOCK_ID,
+      type: "table",
+      content: {
+        type: "tableContent",
+        rows: [{ cells: ["組成", "x", "y"].map(cell) }, { cells: ["A", "1", "2"].map(cell) }],
+      },
+      children: [],
+    };
+    const editorRef = { current: { document: [block], getBlock: (id: string) => (id === BLOCK_ID ? block : undefined) } };
+    render(
+      <TableMetaStoreProvider>
+        <Writers columns={written} />
+        <TableCaptionLayer editorRef={editorRef} />
+      </TableMetaStoreProvider>
+    );
+  }
+
+  const badges = () => [...document.body.querySelectorAll("button")].filter((b) => /Python/.test(b.textContent ?? ""));
+
+  it("同じ書き手が表の全列を書いているときは「← Python」1 個にまとめる", async () => {
+    mountThreeColumnTable(["組成", "x", "y"]);
+    await waitFor(() => expect(badges()).toHaveLength(1));
+    expect(badges()[0].textContent?.trim()).toBe("← Python");
+  });
+
+  it("一部の列だけのときは、これまで通り列ごと", async () => {
+    mountThreeColumnTable(["x", "y"]);
+    await waitFor(() => expect(badges()).toHaveLength(2));
+    expect(badges().map((b) => b.textContent?.trim())).toEqual(["x ← Python", "y ← Python"]);
+  });
+});
+
 // 横スクロールした表では、表の左端が枠（.tableWrapper）の外へ出る。キャプションは
 // 表といっしょに左へ流れず、枠の左端＋左の余白に留まる（右も余白を引いた可視幅）。
 describe("TableCaptionLayer の横スクロール", () => {

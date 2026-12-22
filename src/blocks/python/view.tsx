@@ -18,7 +18,7 @@ import {
   PYTHON_MAX_CODE_CHARS,
   PYTHON_OUTPUT_MAX_JSON_CHARS,
   PYTHON_RUN_TIMEOUT_MS,
-  fitPythonWrites,
+  pythonWritesFit,
   buildPythonOutput,
   isOutputStale,
   importedPackageLabels,
@@ -32,6 +32,7 @@ import {
   type PythonOutput as SavedPythonOutput,
   type PythonOutputImage,
   type PythonOutputInputs,
+  type PythonOutputTableWrite,
   type PythonOutputWrite,
   type PythonPhase,
   type PythonResult,
@@ -39,16 +40,25 @@ import {
 } from "../../features/python-block/python";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import { computeTableDisplayNames } from "../../features/table-meta/auto-name";
+import { readCellText } from "../../features/table-meta/table-cells";
+import { withProtectionBypass } from "../../features/table-meta/column-protection";
 import { collectTableTexts, type TableText } from "../calc/table-scope";
 import {
   buildPythonTablesPayload,
+  PYTHON_RESERVED_TABLE_NAMES,
+  planPythonTableWrites,
   planPythonWrites,
   pythonInputsDigest,
+  pythonOutputColumnWrites,
+  pythonWriteChips,
   pythonRowsSignature,
   pythonWriteKey,
   pythonWritebackRequests,
   usesTables,
+  type PendingPythonTableWrite,
   type PendingPythonWrite,
+  type PythonTableWriteProblem,
+  type PythonWriteChip,
   type PythonWriteProblem,
 } from "./tables";
 import { reportAiDraftAdopt } from "../../features/document-provenance/ai-draft-adopt";
@@ -146,7 +156,9 @@ export const PythonBlock = createReactBlockSpec(
       const [pendingWrites, setPendingWrites] = useState<PendingPythonWrite[]>([]);
       // 読み込めなかったパッケージ（最後の実行のぶん。ノートには残さない）
       const [missingPackages, setMissingPackages] = useState<string[]>([]);
-      const [writeProblems, setWriteProblems] = useState<(PythonWriteProblem | { reason: "tooLarge" })[]>([]);
+      // 表ごとの書き込みで許しを待つもの（最後の実行のぶん。ノートには残さない）
+      const [pendingTableWrites, setPendingTableWrites] = useState<PendingPythonTableWrite[]>([]);
+      const [writeProblems, setWriteProblems] = useState<(PythonWriteProblem | PythonTableWriteProblem | { reason: "tooLarge" })[]>([]);
 
       // 残した結果が読んだ表の、いまの中身のハッシュ（undefined は数える前。null は表が見つからない）
       const [inputsHash, setInputsHash] = useState<string | null | undefined>(undefined);
@@ -182,14 +194,15 @@ export const PythonBlock = createReactBlockSpec(
 
       // 許した書き込みを宣言する（実際に表へ入れるのはホスト。計算ブロックの書き戻しと同じ口）。
       // 同じ列へほかのブロックが書いているときは譲る
-      const writesKey = JSON.stringify(savedOutput?.writes ?? []);
+      const writesKey = JSON.stringify([savedOutput?.writes ?? [], savedOutput?.tableWrites ?? []]);
       // 書き込み先の表の、いまの行の構成の印。値は実行したときの行の順なので、行が増減・並べ替えされたら
       // 宣言を止める（当て続けると値がほかの列とずれ、新しい行に手で入れた値も消える）。
       // ホストが次に表へ入れる前に止めたいので、本文が変わったその場で数える（待たない）
       const readRowSignatures = (): Map<string, string> => {
         const out = new Map<string, string>();
         const ed = props.editor as any;
-        const writes = parsePythonOutput((ed.getBlock?.(props.block.id)?.props as { output?: unknown } | undefined)?.output)?.writes ?? [];
+        // 列ごとの書き込みと、表ごとの書き込みを全列に開いたもの
+        const writes = pythonOutputColumnWrites(parsePythonOutput((ed.getBlock?.(props.block.id)?.props as { output?: unknown } | undefined)?.output));
         const byTable = new Map<string, TableText | null>();
         for (const w of writes) {
           if (!byTable.has(w.tableBlockId)) {
@@ -204,7 +217,7 @@ export const PythonBlock = createReactBlockSpec(
       };
       const [rowSignatures, setRowSignatures] = useState<Map<string, string>>(() => new Map());
       useEffect(() => {
-        if (!savedOutput?.writes?.length) return;
+        if (!savedOutput?.writes?.length && !savedOutput?.tableWrites?.length) return;
         const refresh = () =>
           setRowSignatures((cur) => {
             const next = readRowSignatures();
@@ -220,7 +233,7 @@ export const PythonBlock = createReactBlockSpec(
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [writesKey, tableStore?.tableColumns]);
       const declared = useMemo(
-        () => pythonWritebackRequests(props.block.id, savedOutput?.writes ?? [], tableStore?.calcWritebacks, rowSignatures),
+        () => pythonWritebackRequests(props.block.id, pythonOutputColumnWrites(savedOutput), tableStore?.calcWritebacks, rowSignatures),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [writesKey, tableStore?.calcWritebacks, props.block.id, rowSignatures],
       );
@@ -240,30 +253,135 @@ export const PythonBlock = createReactBlockSpec(
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
 
-      // 残した結果の書き込みを差し替える（許す・やめる）。保存形の上限を超えるなら何もしない
-      const updateWrites = (mutate: (writes: PythonOutputWrite[]) => PythonOutputWrite[]): boolean => {
+      // 残した結果の書き込み（列ごと・表ごと）を差し替える（許す・やめる）。保存形の上限を超えるなら何もしない
+      const updateOutputWrites = (
+        mutate: (cur: { writes: PythonOutputWrite[]; tableWrites: PythonOutputTableWrite[] }) => { writes: PythonOutputWrite[]; tableWrites: PythonOutputTableWrite[] },
+      ): boolean => {
         const ed = props.editor as any;
         const current = parsePythonOutput((ed.getBlock?.(props.block.id)?.props as { output?: unknown } | undefined)?.output);
         if (!current) return false;
-        const { writes: _prev, ...rest } = current;
-        const next = mutate(current.writes ?? []);
-        const fitted = fitPythonWrites(next);
-        if (fitted.dropped.length > 0) return false;
-        const text = stringifyPythonOutput({ ...rest, ...(next.length > 0 ? { writes: next } : {}) });
+        const { writes: _prev, tableWrites: _prevTables, ...rest } = current;
+        const next = mutate({ writes: current.writes ?? [], tableWrites: current.tableWrites ?? [] });
+        if (!pythonWritesFit(next.writes, next.tableWrites)) return false;
+        const text = stringifyPythonOutput({
+          ...rest,
+          ...(next.writes.length > 0 ? { writes: next.writes } : {}),
+          ...(next.tableWrites.length > 0 ? { tableWrites: next.tableWrites } : {}),
+        });
         if (text.length > PYTHON_OUTPUT_MAX_JSON_CHARS) return false;
         ed.updateBlock(props.block.id, { props: { output: text } });
         return true;
       };
+      // 表の中身を見出し + 行で置き換える（表を保護している列も、自動処理として通す）。同じ中身なら何もしない
+      const applyTableContent = (tableBlockId: string, headers: string[], rows: string[][]) => {
+        const ed = props.editor as any;
+        const block = ed.getBlock?.(tableBlockId);
+        if (!block || block.type !== "table") return;
+        const want = [headers, ...rows];
+        const current: string[][] = (block.content?.rows ?? []).map((r: any) => (r.cells ?? []).map((c: any) => readCellText(c).trim()));
+        if (current.length === want.length && current.every((r, i) => r.length === want[i].length && r.every((c, j) => c === want[i][j].trim()))) return;
+        const { columnWidths, ...rest } = block.content ?? {};
+        const cellOf = (text: string) => (text === "" ? [] : [{ type: "text", text, styles: {} }]);
+        const content = {
+          ...rest,
+          type: "tableContent",
+          rows: want.map((r) => ({ cells: r.map(cellOf) })),
+          ...(Array.isArray(columnWidths) && columnWidths.length === headers.length ? { columnWidths } : {}),
+        };
+        withProtectionBypass(() => ed.updateBlock(tableBlockId, { content }));
+      };
       const allowWrite = (p: PendingPythonWrite) => {
-        const ok = updateWrites((writes) => [
-          ...writes.filter((w) => !(w.tableBlockId === p.tableBlockId && w.column === p.column)),
-          { tableBlockId: p.tableBlockId, column: p.column, texts: p.texts, rows: p.rows },
-        ]);
+        // 同じ表を表ごとに書く許しがあれば、列ごとの書き込みに切り替わる（二重に書かない）
+        const ok = updateOutputWrites((cur) => ({
+          writes: [
+            ...cur.writes.filter((w) => !(w.tableBlockId === p.tableBlockId && w.column === p.column)),
+            { tableBlockId: p.tableBlockId, column: p.column, texts: p.texts, rows: p.rows },
+          ],
+          tableWrites: cur.tableWrites.filter((w) => w.tableBlockId !== p.tableBlockId),
+        }));
         setPendingWrites((cur) => cur.filter((w) => w !== p));
         if (!ok) setWriteProblems((cur) => [...cur, { reason: "tooLarge" }]);
       };
-      const stopWrite = (target: PythonOutputWrite) => {
-        updateWrites((writes) => writes.filter((w) => !(w.tableBlockId === target.tableBlockId && w.column === target.column)));
+      // 表ごとの書き込みを許す。表が無ければ、このブロックの直後に新しい表を置いて名前を付ける
+      // この画面で新しく置いた表の id（次の表を、これらの後ろに並べるため）
+      const placedTablesRef = useRef<Set<string>>(new Set());
+      const allowTableWrite = (p: PendingPythonTableWrite) => {
+        const ed = props.editor as any;
+        setPendingTableWrites((cur) => cur.filter((w) => w !== p));
+        let tableBlockId = p.tableBlockId;
+        let created = false;
+        if (tableBlockId === null) {
+          const cellOf = (text: string) => (text === "" ? [] : [{ type: "text", text, styles: {} }]);
+          const rows = [p.headers, ...p.rows].map((r) => ({ cells: r.map(cellOf) }));
+          // 置く場所: このブロックの直後。すでにこのブロックが表ごと書いている表（保存形の許した表 + この画面で置いた表）が
+          // あれば、文書で最後のその表の後ろに置く（コードで書いた順に並ぶ。前に作った表の上へ割り込まない）。
+          // 直後が続いているかには頼らず、文書全体から探す
+          const owned = new Set<string>([
+            ...placedTablesRef.current,
+            ...(parsePythonOutput((ed.getBlock?.(props.block.id)?.props as { output?: unknown } | undefined)?.output)?.tableWrites ?? []).map(
+              (w) => w.tableBlockId,
+            ),
+          ]);
+          const flat: any[] = [];
+          const walk = (list: any[]) => {
+            for (const b of list ?? []) {
+              flat.push(b);
+              if (Array.isArray(b?.children)) walk(b.children);
+            }
+          };
+          walk(ed.document ?? []);
+          const selfIndex = flat.findIndex((b) => b?.id === props.block.id);
+          let anchor: string = props.block.id;
+          if (selfIndex >= 0) {
+            for (let i = flat.length - 1; i > selfIndex; i--) {
+              if (flat[i]?.type === "table" && owned.has(flat[i].id)) {
+                anchor = flat[i].id;
+                break;
+              }
+            }
+          }
+          // 置く直前に、いまの文書に同じ名前の表（キャプション・自動名・データ表。素材の読み込み前も含む）が無いか見直す。
+          // 同名だと、文書順で先の表を指している参照が乗っ取られる
+          const store = tableStoreRef.current;
+          const taken = new Set(computeTableDisplayNames(ed.document ?? [], store ? store.getCaption : () => "").values());
+          if (taken.has(p.table.trim()) || PYTHON_RESERVED_TABLE_NAMES.has(p.table.trim())) {
+            setWriteProblems((cur) => [...cur, { table: p.table, reason: "nameTaken" }]);
+            return;
+          }
+          const inserted = ed.insertBlocks?.([{ type: "table", content: { type: "tableContent", rows } }], anchor, "after");
+          tableBlockId = inserted?.[0]?.id ?? null;
+          if (tableBlockId === null) {
+            setWriteProblems((cur) => [...cur, { reason: "tooLarge" }]);
+            return;
+          }
+          created = true;
+          placedTablesRef.current.add(tableBlockId);
+          tableStoreRef.current?.setCaption(tableBlockId, p.table);
+        }
+        const id = tableBlockId;
+        const entry: PythonOutputTableWrite = { tableBlockId: id, headers: p.headers, rows: p.rows };
+        // 同じ表への列ごとの書き込みは、表ごとに置き換わる
+        const ok = updateOutputWrites((cur) => ({
+          writes: cur.writes.filter((w) => w.tableBlockId !== id),
+          tableWrites: [...cur.tableWrites.filter((w) => w.tableBlockId !== id), entry],
+        }));
+        if (!ok) {
+          if (created) ed.removeBlocks?.([id]);
+          setWriteProblems((cur) => [...cur, { reason: "tooLarge" }]);
+          return;
+        }
+        applyTableContent(id, p.headers, p.rows);
+      };
+      // 書き込み先のチップの × で止める（表の中身は残す）
+      const stopChip = (chip: PythonWriteChip) => {
+        updateOutputWrites((cur) =>
+          chip.kind === "table"
+            ? { writes: cur.writes, tableWrites: cur.tableWrites.filter((w) => w.tableBlockId !== chip.tableBlockId) }
+            : {
+                writes: cur.writes.filter((w) => !(w.tableBlockId === chip.tableBlockId && chip.columns.includes(w.column))),
+                tableWrites: cur.tableWrites,
+              },
+        );
       };
       const tableNameOfId = (blockId: string): string | undefined => {
         for (const [name, id] of Object.entries(tableStore?.tableBlockIds ?? {})) if (id === blockId) return name;
@@ -343,6 +461,7 @@ export const PythonBlock = createReactBlockSpec(
         const texts = usesTables(code) ? readTables() : null;
         runTablesRef.current = texts ? { runId: runIdRef.current, texts } : null;
         setPendingWrites([]);
+        setPendingTableWrites([]);
         setWriteProblems([]);
         setMissingPackages([]);
         setRun({
@@ -381,7 +500,9 @@ export const PythonBlock = createReactBlockSpec(
           // 今回書いた列はハッシュから除く（書いた直後に自分で「古い」にならないように）
           const snapshot = runTablesRef.current?.runId === runId ? runTablesRef.current.texts : null;
           let inputs: PythonOutputInputs | undefined;
-          const readNames = (result.reads ?? []).filter((n) => snapshot?.some((t) => t.name === n));
+          // 表ごと置き換える表は読んだ表に数えない（置き換えた表は、読んだときの中身と必ず違うため）
+          const wholeNames = new Set((result.tableWrites ?? []).map((w) => w.table));
+          const readNames = (result.reads ?? []).filter((n) => snapshot?.some((t) => t.name === n) && !wholeNames.has(n));
           if (snapshot && readNames.length > 0) {
             const skip = (result.writes ?? []).map((w) => [w.table, w.column] as [string, string]);
             const digest = await pythonInputsDigest(snapshot, readNames, skip);
@@ -393,19 +514,50 @@ export const PythonBlock = createReactBlockSpec(
           const prevRaw = (ed.getBlock?.(props.block.id)?.props as { output?: unknown } | undefined)?.output;
           // 表への書き込み: 例外で終わった実行のぶんは使わない（途中までの値を表に入れない）。
           // 既に許した列は値を差し替え、まだ許していない列は利用者に聞く（押すまで表には入らない）
-          const approvedBefore = parsePythonOutput(prevRaw)?.writes ?? [];
+          const prevOutput = parsePythonOutput(prevRaw);
+          const approvedBefore = prevOutput?.writes ?? [];
+          const tableApprovedBefore = prevOutput?.tableWrites ?? [];
           let writes = approvedBefore;
+          let tableWrites = tableApprovedBefore;
+          let replaced: PythonOutputTableWrite[] = [];
           let pending: PendingPythonWrite[] = [];
-          const problems: (PythonWriteProblem | { reason: "tooLarge" })[] = [];
-          if (!result.error && result.writes && result.writes.length > 0) {
-            const plan = planPythonWrites({ writes: result.writes, tables: snapshot ?? [], approved: approvedBefore });
-            pending = plan.pending;
-            problems.push(...plan.problems);
-            const fitted = fitPythonWrites(plan.approved);
-            if (fitted.dropped.length > 0) problems.push({ reason: "tooLarge" });
-            else writes = plan.approved;
+          let pendingTables: PendingPythonTableWrite[] = [];
+          const problems: (PythonWriteProblem | PythonTableWriteProblem | { reason: "tooLarge" })[] = [];
+          if (!result.error && ((result.writes?.length ?? 0) > 0 || (result.tableWrites?.length ?? 0) > 0)) {
+            let nextWrites = approvedBefore;
+            let nextTables = tableApprovedBefore;
+            let nextReplaced: PythonOutputTableWrite[] = [];
+            if (result.writes && result.writes.length > 0) {
+              const plan = planPythonWrites({ writes: result.writes, tables: snapshot ?? [], approved: approvedBefore });
+              pending = plan.pending;
+              problems.push(...plan.problems);
+              nextWrites = plan.approved;
+            }
+            if (result.tableWrites && result.tableWrites.length > 0) {
+              const plan = planPythonTableWrites({ tableWrites: result.tableWrites, tables: snapshot ?? [], approved: tableApprovedBefore });
+              pendingTables = plan.pending;
+              problems.push(...plan.problems);
+              nextTables = plan.approved;
+              nextReplaced = plan.replaced;
+            }
+            // 同じ表を列ごと・表ごとの両方で書かない: 今回の実行がしたほうに揃える
+            const idOf = new Map((snapshot ?? []).map((t) => [t.name, t.blockId]));
+            const wholeIds = new Set(nextReplaced.map((w) => w.tableBlockId));
+            const columnIds = new Set(
+              (result.writes ?? [])
+                .map((w) => idOf.get(w.table))
+                .filter((id): id is string => !!id && nextWrites.some((a) => a.tableBlockId === id)),
+            );
+            nextWrites = nextWrites.filter((w) => !wholeIds.has(w.tableBlockId));
+            nextTables = nextTables.filter((w) => !columnIds.has(w.tableBlockId));
+            if (!pythonWritesFit(nextWrites, nextTables)) problems.push({ reason: "tooLarge" });
+            else {
+              writes = nextWrites;
+              tableWrites = nextTables;
+              replaced = nextReplaced;
+            }
           }
-          const build = (w: PythonOutputWrite[]) =>
+          const build = (w: PythonOutputWrite[], tw: PythonOutputTableWrite[]) =>
             stringifyPythonOutput(
               buildPythonOutput({
                 result,
@@ -414,12 +566,14 @@ export const PythonBlock = createReactBlockSpec(
                 runtimeVersion: runtime.state?.version || "unknown",
                 inputs,
                 writes: w,
+                tableWrites: tw,
               }),
             );
-          let outputText = build(writes);
-          if (outputText.length > PYTHON_OUTPUT_MAX_JSON_CHARS && writes !== approvedBefore) {
-            // 出力と合わせて保存形の上限を超えるなら、今回の値は入れない（前に許した列の値のまま）
-            outputText = build(approvedBefore);
+          let outputText = build(writes, tableWrites);
+          if (outputText.length > PYTHON_OUTPUT_MAX_JSON_CHARS && (writes !== approvedBefore || tableWrites !== tableApprovedBefore)) {
+            // 出力と合わせて保存形の上限を超えるなら、今回の値は入れない（前に許した列・表の値のまま）
+            outputText = build(approvedBefore, tableApprovedBefore);
+            replaced = [];
             problems.push({ reason: "tooLarge" });
           }
           // それでも超えるなら残さない（超えた形で残すと、読み直したとき結果も許した書き込みも読めなくなる）。
@@ -430,16 +584,19 @@ export const PythonBlock = createReactBlockSpec(
           const nextIds = new Set(images.map((i) => i.fileId));
           const dropped = [...new Set(prevIds)].filter((id) => !nextIds.has(id) && !id.startsWith("shared-blob:"));
           ed.updateBlock(props.block.id, { props: { output: outputText } });
+          // 許した表は、今回の結果で中身を置き換える（今回書かれなかった許した表には触らない）
+          for (const r of replaced) applyTableContent(r.tableBlockId, r.headers, r.rows);
           // 読んだ・書こうとした表に名前が無ければ、いまの自動名（「表 N」）を名前として固定する。
           // 自動名は表の増減や表示言語で変わるので、コードに書いた名前が別の表を指さないように（計算ブロックと同じ）
           const store = tableStoreRef.current;
           if (store && snapshot) {
-            const used = new Set([...readNames, ...(result.writes ?? []).map((w) => w.table)]);
+            const used = new Set([...readNames, ...(result.writes ?? []).map((w) => w.table), ...wholeNames]);
             for (const t of snapshot) {
               if (used.has(t.name) && !store.getCaption(t.blockId)) store.setCaption(t.blockId, t.name);
             }
           }
           setPendingWrites(pending);
+          setPendingTableWrites(pendingTables);
           setWriteProblems(problems);
           setRun((cur) => (cur.kind === "done" && cur.runId === runId ? { kind: "idle" } : cur));
           // 使われなくなった図を一覧から隠す（消さない）。失敗しても結果の保存は成り立っている
@@ -453,6 +610,10 @@ export const PythonBlock = createReactBlockSpec(
         }
       };
 
+      const writeChips = useMemo(
+        () => pythonWriteChips(savedOutput?.writes ?? [], savedOutput?.tableWrites ?? []),
+        [savedOutput],
+      );
       const installed = runtime.state?.installed === true;
       const running = run.kind === "running";
       const rt = runtime.state;
@@ -648,30 +809,60 @@ export const PythonBlock = createReactBlockSpec(
               </button>
             </div>
           ))}
+          {editable && run.kind !== "running" && pendingTableWrites.map((p) => (
+            <div key={`table-${p.table}`} style={styles.writeRow} role="group" data-test="python-table-write-ask">
+              <span style={styles.note}>
+                {t(p.tableBlockId === null ? "python.tableWrite.askNew" : "python.tableWrite.askReplace", {
+                  table: p.table,
+                  rows: String(p.rows.length),
+                  cols: String(p.headers.length),
+                })}
+              </span>
+              <button type="button" onClick={() => allowTableWrite(p)} style={styles.smallButton} data-test="python-write-allow">
+                {t("python.write.allow")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingTableWrites((cur) => cur.filter((w) => w !== p))}
+                style={styles.smallButton}
+                data-test="python-write-deny"
+              >
+                {t("python.write.deny")}
+              </button>
+            </div>
+          ))}
           {run.kind !== "running" && writeProblems.map((p, i) => (
             <div key={i} style={styles.note} role="note" data-test="python-write-problem">
               {p.reason === "tooLarge"
                 ? t("python.write.tooLarge")
-                : t(`python.write.${p.reason}`, { table: p.table, column: p.column })}
+                : p.reason === "dataTable" || p.reason === "reservedName" || p.reason === "nameTaken"
+                  ? t(`python.write.${p.reason}`, { table: p.table })
+                  : t(`python.write.${p.reason}`, { table: p.table, column: "column" in p ? p.column : "" })}
             </div>
           ))}
-          {run.kind !== "running" && (savedOutput?.writes ?? []).length > 0 && (
+          {run.kind !== "running" && writeChips.length > 0 && (
             <div style={styles.writeRow} data-test="python-write-targets">
-              {(savedOutput?.writes ?? []).map((w) => {
-                const label = `${tableNameOfId(w.tableBlockId) ?? t("python.write.missingTable")}.${w.column}`;
-                const yielded = declared.yielded.some((y) => y.tableBlockId === w.tableBlockId && y.column === w.column);
-                const paused = declared.paused.some((y) => y.tableBlockId === w.tableBlockId && y.column === w.column);
+              {writeChips.map((chip) => {
+                const name = tableNameOfId(chip.tableBlockId) ?? t("python.write.missingTable");
+                const label = chip.kind === "column" ? `${name}.${chip.columns[0]}` : name;
+                const hit = (y: PythonOutputWrite) => y.tableBlockId === chip.tableBlockId && chip.columns.includes(y.column);
+                const paused = declared.paused.some(hit);
+                const yielded = declared.yielded.some(hit);
                 return (
-                  <span key={`${w.tableBlockId}-${w.column}`} style={styles.writeChip} data-test="python-write-target">
+                  <span key={chip.key} style={styles.writeChip} data-test="python-write-target">
                     {paused
                       ? t("python.write.paused", { target: label })
                       : yielded
                         ? t("python.write.yielded", { target: label })
-                        : t("python.write.target", { target: label })}
+                        : chip.kind === "table"
+                          ? t("python.write.targetTable", { table: name })
+                          : chip.kind === "columns"
+                            ? t("python.write.targetColumns", { table: name, n: String(chip.columns.length) })
+                            : t("python.write.target", { target: label })}
                     {editable && (
                       <button
                         type="button"
-                        onClick={() => stopWrite(w)}
+                        onClick={() => stopChip(chip)}
                         aria-label={t("python.write.stop")}
                         data-tooltip={t("python.write.stop")}
                         data-tooltip-usage={t("python.write.stopHint")}

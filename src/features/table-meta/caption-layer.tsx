@@ -29,7 +29,7 @@ function setCaptionedBlockIds(ids: string[]): void {
   captionedBlockIds.clear();
   for (const id of ids) captionedBlockIds.add(id);
 }
-import { collectTableBlocks } from "./table-cells";
+import { collectTableBlocks, readCellText } from "./table-cells";
 import { calcWrittenCells, type CalcCellWrite } from "./calc-cells";
 import { useTableMetaStore } from "./store";
 import { findColumnNameByType, hasColumnType, type TableSource } from "./types";
@@ -53,6 +53,8 @@ type CaptionPos = {
   hiddenRows: number;
   /** 計算ブロックが値を入れたセル（row は rows の添字で 1 以上）。電卓の印を付ける */
   calcCells: { row: number; col: number }[];
+  /** 見出し行（1 行目）の列名。同じ書き手が全列を書いているかの判定に使う */
+  headers: string[];
 };
 
 /**
@@ -273,6 +275,7 @@ export function TableCaptionLayer({
         bottom: rect.bottom - rootRect.top + root.scrollTop,
         hiddenRows: Math.max(0, rowCount - COLLAPSED_VISIBLE_ROWS),
         calcCells: calcWrittenCells(block, writesByTable.get(blockId) ?? []),
+        headers: ((block.content?.rows?.[0]?.cells ?? []) as any[]).map((c) => readCellText(c).trim()),
       });
     });
 
@@ -682,7 +685,23 @@ export function TableCaptionLayer({
               }
             }
             if (writers.length === 0) return null;
-            return writers.map((w) => (
+            // 同じ書き手が表の全列を書いているときは、列ごとに並べず 1 個にまとめる（「← Python」）
+            const headerNames = new Set(pos.headers.filter((h) => h !== ""));
+            const columnsOf = (calcId: string) => new Set(writers.filter((w) => w.calcId === calcId).map((w) => w.column.trim()));
+            const writesAll = (calcId: string) => {
+              const cols = columnsOf(calcId);
+              return headerNames.size >= 2 && [...headerNames].every((h) => cols.has(h));
+            };
+            const shown: typeof writers = [];
+            const merged = new Set<string>();
+            for (const w of writers) {
+              if (writesAll(w.calcId)) {
+                if (merged.has(w.calcId)) continue;
+                merged.add(w.calcId);
+                shown.push({ calcId: w.calcId, column: "", calcName: w.calcName });
+              } else shown.push(w);
+            }
+            return shown.map((w) => (
               <button
                 key={`${w.calcId}-${w.column}`}
                 type="button"
@@ -718,10 +737,12 @@ export function TableCaptionLayer({
                 }}
               >
                 <Calculator size={10} strokeWidth={2} />
-                {t("tableMeta.calcWriterBadge", {
-                  column: w.column,
-                  name: w.calcName || t("calc.label"),
-                })}
+                {w.column === ""
+                  ? t("tableMeta.calcWriterBadgeAll", { name: w.calcName || t("calc.label") })
+                  : t("tableMeta.calcWriterBadge", {
+                      column: w.column,
+                      name: w.calcName || t("calc.label"),
+                    })}
               </button>
             ));
           })()}

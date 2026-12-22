@@ -4602,6 +4602,7 @@ export const ko: Record<string, string> = {
   // Open the asset side peek from an image block (toolbar button; double-clicking the image also opens it)
   "tableMeta.sortDesc": "내림차순 정렬",
   "tableMeta.calcWriterBadge": "{column} ← {name}",  // 영어 유지
+  "tableMeta.calcWriterBadgeAll": "← {name}",
   // 表の名前の横に出す列の属性のバッジ（ホバーで出る説明）
   "tableMeta.noteLinkBadgeHint": "각 행을 노트에 링크하고 행의 이름이 되는 열입니다.",
   "tableMeta.dateTimeBadgeHint": "행을 추가하면 이 열에 날짜와 시각이 자동으로 들어갑니다.",

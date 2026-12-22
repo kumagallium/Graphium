@@ -4756,6 +4756,7 @@ export const en: Record<string, string> = {
   // Open the asset side peek from an image block (toolbar button; double-clicking the image also opens it)
   "tableMeta.sortDesc": "Sort descending",
   "tableMeta.calcWriterBadge": "{column} ← {name}",
+  "tableMeta.calcWriterBadgeAll": "← {name}",
   // 表の名前の横に出す列の属性のバッジ（ホバーで出る説明）
   "tableMeta.noteLinkBadgeHint": "This column links each row to its note and names the row.",
   "tableMeta.dateTimeBadgeHint": "Adding a row fills in the date/time in this column.",
@@ -6224,6 +6225,13 @@ export const en: Record<string, string> = {
   "python.write.noColumn": "Table “{table}” has no column “{column}”. Add the column, then run again.",
   "python.write.sourceColumn": "Column “{column}” of table “{table}” comes from the source file and cannot be overwritten. Use another column name.",
   "python.write.tooLarge": "Too much to write, so nothing was written to the table.",
+  "python.write.targetTable": "Writes to {table} (whole table)",
+  "python.write.targetColumns": "Writes to {table} ({n} columns)",
+  "python.write.dataTable": "“{table}” is a data table, so it cannot be written as a whole.",
+  "python.tableWrite.askReplace": "Replace table “{table}” with this result ({rows} rows × {cols} columns)? Formatting and columns not in the result are removed.",
+  "python.write.reservedName": "“{table}” cannot be used as a table name.",
+  "python.write.nameTaken": "Table “{table}” already exists.",
+  "python.tableWrite.askNew": "Put the result below as a new table “{table}”? ({rows} rows × {cols} columns)",
   "python.figure": "Figure",
   "python.askAi.label": "Ask AI",
   "python.askAi.hint": "Asks in the chat. This block's code and the names of this note's tables and their columns are sent to the AI",
