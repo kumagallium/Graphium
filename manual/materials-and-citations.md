@@ -107,7 +107,7 @@ Word files get extra care: the built-in preview converts formats browsers cannot
 
 PowerPoint and Excel files brought in through the intake sheet (below) get their own treatment too: a `.pptx` keeps its slide text searchable and pulls its embedded pictures out as image materials, and a `.xlsx` turns each sheet into its own CSV data material (named `<workbook> / <sheet>.csv`) so it flows through the same table import as any other delimited data. <Badge type="tip" text="Added in v0.65.0 (2026-09-08)" /> A `.pptx` or `.xlsx` already sitting in your library that hasn't been expanded yet can still be expanded later from the material menu (**Extract slides and images** / **Turn sheets into tables**). <Badge type="tip" text="Added in v0.66.0 (2026-09-08)" />
 
-### Adding from any screen {#add-from-any-screen}
+### Adding from any screen <Badge type="tip" text="Added in v0.226.0 (2026-12-22)" /> {#add-from-any-screen}
 
 There is a round button at the bottom right of the screen. It sits in the same place on every screen: Home, materials, knowledge, the graph. Press it and four things to add line up.
 
