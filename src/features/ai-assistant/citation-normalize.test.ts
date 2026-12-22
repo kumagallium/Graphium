@@ -322,6 +322,11 @@ describe("titleRefsForSave", () => {
     expect(map.get("粒成長")).toBe("w1");
     const both = new Map([["同じ題", new Set(["note:n2", "note:n3"])]]);
     expect(titleRefsForSave(new Map(), notes, { injected: both }).has("同じ題")).toBe(false);
+    // 引いた元が今は無いときは、同じ題の別のものを代わりに付けない
+    const one = [{ noteId: "live", title: "測定" }];
+    const gone = new Map([["測定", new Set(["note:gone"])]]);
+    expect(titleRefsForSave(new Map(), one, { injected: gone }).has("測定")).toBe(false);
+    expect(titleRefsForSave(new Map(), one).get("測定")).toBe("live");
   });
 
   it("素材の参照は外部資料の形にする", () => {

@@ -231,7 +231,10 @@ export function titleRefsForSave(
   const mediaById = new Map(media.map((m) => [m.fileId, m]));
   const map = new Map<string, string>();
   for (const title of new Set([...sessionMap.keys(), ...candidates.keys()])) {
-    const seen = [...(injected?.get(title) ?? [])].filter((r) => existing.has(r));
+    const recorded = [...(injected?.get(title) ?? [])];
+    const seen = recorded.filter((r) => existing.has(r));
+    // 引いた元がどれも今は無い。同じ題の別のものを代わりに出典にしない
+    if (recorded.length > 0 && seen.length === 0) continue;
     const pool = seen.length ? seen : [...(candidates.get(title) ?? [])];
     if (pool.length > 1) continue;
     const session = sessionMap.get(title);
