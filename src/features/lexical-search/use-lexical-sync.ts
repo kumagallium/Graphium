@@ -17,6 +17,8 @@ import type { GraphiumIndex } from "../navigation/index-file";
 import type { MediaIndex } from "../asset-browser/media-index";
 import { LEGACY_OFFICE_MAX_BYTES } from "../../lib/legacy-office";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { holdBackgroundWork } from "../../lib/background-work";
+import { getInProcessBackend } from "../../lib/in-process-backend";
 import { getDemoId } from "../../lib/demo/demo-mode";
 import { chunkNoteDocument, chunkPlainText } from "./chunk";
 import { conversationSearchChunks } from "./conversation-chunks";
@@ -28,8 +30,34 @@ import { lexicalSearch, type DesiredSource, type LexicalStatus, type SourceLoade
 const NOTE_RECONCILE_DEBOUNCE_MS = 1200;
 /** mediaIndex が動いてから素材 reconcile を走らせるまでの待ち */
 const ASSET_RECONCILE_DEBOUNCE_MS = 2500;
-/** PDF 抽出は重いので 1 件ごとに間を空ける */
-const PDF_DELAY_MS = 300;
+/**
+ * 素材の抽出で、これだけ働いたら 1 回画面に譲る。元は「PDF 抽出は重いので 1 件ごと
+ * 300 ms 待つ」固定待ちだったが、目的は画面を固めないことだけで、件数に比例して
+ * 待つと 3 万件で 2.5 時間が待ちだけで消える。譲る間隔を時間で決める形に変えた
+ */
+const ASSET_YIELD_BUDGET_MS = 16;
+/**
+ * 素材を同時に読む件数（デスクトップ・Web）。ファイルの読み・sidecar への問い合わせ・pdfjs
+ * （ワーカー）の抽出は待ち時間が大きいので重ねる。索引への追加は 1 件ずつ一覧の順に行う
+ */
+const ASSET_LOAD_CONCURRENCY = 3;
+/** iPad・iPhone は WebView のメモリが厳しいので同時 1 件（重ねない） */
+const ASSET_LOAD_CONCURRENCY_MOBILE = 1;
+/**
+ * 同時に読んでいる素材のバイト数の合計の上限。40 MB 級の PDF が 3 件同時に載ってメモリが
+ * 跳ねるのを避ける。1 件でこれを超えるものは単独で通す。
+ */
+const ASSET_LOAD_MAX_BYTES = 48 * 1024 * 1024;
+/**
+ * 大きさが分からない素材の重さ（素材の索引の行は大きさを持たない。分かるのはリンクした素材だけ）。
+ * 上限の半分にして、同時 2 件までにする。抽出の上限は 40 MB 未満なので、最悪でも 2 件ぶんで済む。
+ * 1 件ずつに倒すと、ほとんどの素材で並列が効かなくなる
+ */
+const ASSET_UNKNOWN_SIZE_WEIGHT = ASSET_LOAD_MAX_BYTES / 2;
+/** loader 1 件の制限時間。大きな PDF の抽出にかかりうる時間を見込む。超えたらその 1 件は失敗扱いで先へ進む */
+const ASSET_LOADER_TIMEOUT_MS = 120_000;
+/** 残りがこれ以上の素材同期の間は、ウィンドウが隠れても WebView を止めさせない */
+const ASSET_HOLD_THRESHOLD = 50;
 /** 抽出対象にする PDF の上限サイズ（これより大きいものは飛ばす） */
 const PDF_MAX_BYTES = 40 * 1024 * 1024;
 
@@ -259,6 +287,8 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
   useEffect(() => {
     if (disabled || !scopeKey || !mediaIndex) return;
     let cancelled = false;
+    // 背景作業の保持。effect の再実行・アンマウントでも必ず解放する（2 回呼んでも安全）
+    let release: () => void = () => {};
     const timer = setTimeout(async () => {
       try {
         await lexicalSearch.ensureLoaded(scopeKey);
@@ -315,11 +345,33 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
         // 抽出できなかった PDF / Office は「空で索引済み」にして毎回の再抽出を避ける（uploadedAt が変われば再試行）
         return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks: text ? chunkPlainText(text) : [] };
       };
-      await lexicalSearch.reconcile(desired, loader, { kinds: ["asset"], delayMs: PDF_DELAY_MS });
+      // 大きな同期の間はウィンドウが隠れても止めない（終わったら必ず解放）
+      // （件数は一覧全体。「これから読む件数」は索引側の判定が要るので、ここでは取っていない）
+      if (desired.length >= ASSET_HOLD_THRESHOLD) release = holdBackgroundWork();
+      // 読む前に分かる大きさ（リンクした素材の控え）。無いものは 1 件ずつ扱う。本体を読まない種類は 0
+      const sizes = new Map((mediaIndexRef.current?.media ?? []).map((m) => [m.fileId, m.link?.size] as const));
+      const weightOf = (d: DesiredSource) => {
+        const mode = plans.get(d.sourceId)?.mode;
+        if (mode === "inline" || mode === "transcript" || mode === "conversation") return 0;
+        return sizes.get(d.sourceId) ?? ASSET_UNKNOWN_SIZE_WEIGHT;
+      };
+      try {
+        await lexicalSearch.reconcile(desired, loader, {
+          kinds: ["asset"],
+          yieldBudgetMs: ASSET_YIELD_BUDGET_MS,
+          concurrency: getInProcessBackend() !== null ? ASSET_LOAD_CONCURRENCY_MOBILE : ASSET_LOAD_CONCURRENCY,
+          weightOf,
+          maxWeight: ASSET_LOAD_MAX_BYTES,
+          loaderTimeoutMs: ASSET_LOADER_TIMEOUT_MS,
+        });
+      } finally {
+        release();
+      }
     }, ASSET_RECONCILE_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      release();
     };
   }, [scopeKey, mediaIndex, disabled, generation, transcriptsEnabled, transcriptRevision]);
 

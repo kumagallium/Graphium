@@ -19,6 +19,7 @@ import {
   type LexicalChunkView,
   type LexicalTermStat,
 } from "./lexical-index";
+import { yieldToEventLoop } from "../data-import/large-file";
 import { lexicalIndexStore } from "./index-store";
 import { chunkNoteDocument, chunkPlainText } from "./chunk";
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -51,6 +52,25 @@ export type SourceLoader = (desired: DesiredSource) => Promise<LexicalSourceInpu
 export type ReconcileOptions = {
   /** 1 件ごとの待ち時間（ms）。リモートストレージへの連打を避けたいときに */
   delayMs?: number;
+  /**
+   * 指定すると delayMs の固定待ちをやめ、「この時間（ms）働くごとに 1 回だけ」画面に譲る。
+   * 件数に比例した待ちが入らないので、数万件でも待ちだけで何時間もかからない
+   */
+  yieldBudgetMs?: number;
+  /**
+   * loader を同時に走らせる件数（既定 1）。索引への追加（メモリ上の更新）は常に
+   * 一覧の順に 1 件ずつ行うので、結果は直列のときと同じ
+   */
+  concurrency?: number;
+  /**
+   * loader が一度に抱える「重さ」の合計の上限と、1 件の重さを返す関数（素材のバイト数など）。
+   * 重さが分からないものは maxWeight を返す（1 件ずつ扱う）。1 件で上限を超えるものは単独で通す。
+   * 重さの勘定は同じレーン（kinds）の古い reconcile が走らせたままの loader とも共有する
+   */
+  weightOf?: (d: DesiredSource) => number;
+  maxWeight?: number;
+  /** loader 1 件の制限時間（ms）。超えたらその 1 件は失敗扱いで先へ進む（loader は止められない） */
+  loaderTimeoutMs?: number;
   /** 一覧に無い索引済みソースを外すか（既定 true）。部分一覧を渡すときは false */
   removeMissing?: boolean;
   /** 対象の種類（removeMissing の範囲もこれに限る）。省略で全部 */
@@ -78,6 +98,16 @@ function whenIdle(fn: () => void, timeoutMs = 3000): void {
   else setTimeout(fn, 0);
 }
 
+/** 描画の機会を 1 回挟んで譲る。隠れているときは rAF が止まるので MessageChannel だけ */
+async function yieldToPaint(): Promise<void> {
+  const visible = typeof document !== "undefined" && !document.hidden && typeof requestAnimationFrame === "function";
+  if (visible) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  await yieldToEventLoop();
+}
+
+/** レーンごとに「いま走っている loader」の数と重さを持つ（reconcile をまたいで共有） */
+type LaneLoad = { count: number; weight: number; waiters: Array<() => void> };
+
 type Listener = (status: LexicalStatus) => void;
 
 class LexicalSearchService {
@@ -91,6 +121,7 @@ class LexicalSearchService {
   private lastNotifyAt = 0;
   private progressTimer: ReturnType<typeof setTimeout> | null = null;
   private reconcileToken = 0;
+  private laneLoads = new Map<string, LaneLoad>();
   private laneTokens = new Map<string, number>();
   private activeLanes = new Set<string>();
   private pendingByLane = new Map<string, number>();
@@ -338,26 +369,97 @@ class LexicalSearchService {
 
       this.pendingByLane.set(lane, stale.length);
       this.setStatus({ state: "indexing", pending: this.totalPending(), processed: 0 });
+      const concurrency = Math.max(1, Math.floor(options.concurrency ?? 1));
+      const maxWeight = options.maxWeight ?? Infinity;
+      const timeoutMs = options.loaderTimeoutMs ?? Infinity;
+      type Loaded = { input: LexicalSourceInput | null } | { error: unknown };
+      const load = this.laneLoads.get(lane) ?? { count: 0, weight: 0, waiters: [] };
+      this.laneLoads.set(lane, load);
+      const weightOf = (t: DesiredSource) => Math.max(0, options.weightOf?.(t) ?? 0);
+      const canStart = (w: number) => load.count < concurrency && (load.count === 0 || load.weight + w <= maxWeight);
+      // loader を 1 件始める。枠は loader が終わる（または時間切れ）まで持つ。同期スローも失敗として握る
+      const start = (target: DesiredSource, w: number): Promise<Loaded> => {
+        load.count++;
+        load.weight += w;
+        return new Promise<Loaded>((resolve) => {
+          let done = false;
+          const finish = (r: Loaded) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            load.count--;
+            load.weight -= w;
+            const ws = load.waiters.splice(0);
+            for (const wake of ws) wake();
+            resolve(r);
+          };
+          // Infinity を setTimeout に渡すと即発火するので、有限のときだけ張る
+          const timer = Number.isFinite(timeoutMs)
+            ? setTimeout(() => finish({ error: new Error(`loader timeout: ${target.sourceId}`) }), timeoutMs)
+            : undefined;
+          Promise.resolve()
+            .then(() => loader(target))
+            .then(
+              (input) => finish({ input }),
+              (error) => finish({ error }),
+            );
+        });
+      };
+      // 先読みの窓。loader（I/O 待ち中心）だけを並べて走らせ、結果は一覧の順に受け取る
+      const inflight: (Promise<Loaded> | undefined)[] = [];
+      let nextStart = 0;
+      let lastYieldAt = Date.now();
       for (let i = 0; i < stale.length; i++) {
         if (!alive()) return processed;
-        const d = stale[i];
-        try {
-          const input = await loader(d);
-          if (!alive()) return processed;
-          if (input) {
-            if (idx.upsertSource({ ...input, fingerprint: d.fingerprint })) this.markDirty();
-          } else {
-            // 読めなかった（削除済みなど）→ 古い索引が残っていれば外す
-            if (idx.removeSource(d.sourceId)) this.markDirty();
+        // 先頭の 1 件は枠が空くまで待つ（古い reconcile の loader が走っていても上限を超えない）
+        if (nextStart === i) {
+          const w = weightOf(stale[i]);
+          while (!canStart(w)) {
+            await new Promise<void>((r) => load.waiters.push(r));
+            if (!alive()) return processed;
           }
-        } catch (e) {
-          this.setProgress({ lastError: e instanceof Error ? e.message : String(e) });
+          inflight[nextStart] = start(stale[nextStart], w);
+          nextStart++;
+        }
+        // 先読み: 枠がすぐ使えるときだけ。生きていなければ新しく始めない
+        while (alive() && nextStart < stale.length && nextStart < i + concurrency) {
+          const w = weightOf(stale[nextStart]);
+          if (!canStart(w)) break;
+          inflight[nextStart] = start(stale[nextStart], w);
+          nextStart++;
+        }
+        const d = stale[i];
+        const loaded = await inflight[i]!;
+        inflight[i] = undefined; // 読み込んだ本文を早く手放す
+        if (!alive()) return processed;
+        if ("error" in loaded) {
+          this.setProgress({ lastError: loaded.error instanceof Error ? loaded.error.message : String(loaded.error) });
+        } else {
+          try {
+            if (loaded.input) {
+              if (idx.upsertSource({ ...loaded.input, fingerprint: d.fingerprint })) this.markDirty();
+            } else {
+              // 読めなかった（削除済みなど）→ 古い索引が残っていれば外す
+              if (idx.removeSource(d.sourceId)) this.markDirty();
+            }
+          } catch (e) {
+            this.setProgress({ lastError: e instanceof Error ? e.message : String(e) });
+          }
         }
         processed++;
         this.pendingByLane.set(lane, stale.length - i - 1);
         this.setProgress({ state: "indexing", pending: this.totalPending(), processed });
-        // UI スレッドを塞がない。リモート連打も避ける
-        await new Promise<void>((r) => setTimeout(r, options.delayMs ?? 0));
+        if (options.yieldBudgetMs !== undefined) {
+          // 働いた時間がまとまったときだけ画面に譲る（固定の待ちは入れない）。
+          // 計れるのはこの追加の処理だけで、先読みの loader の中の CPU 仕事は予算の外
+          if (Date.now() - lastYieldAt >= options.yieldBudgetMs) {
+            await yieldToPaint();
+            lastYieldAt = Date.now();
+          }
+        } else {
+          // UI スレッドを塞がない。リモート連打も避ける
+          await new Promise<void>((r) => setTimeout(r, options.delayMs ?? 0));
+        }
       }
       return processed;
     } finally {
@@ -464,6 +566,7 @@ class LexicalSearchService {
   __resetForTest(): void {
     this.reconcileToken++;
     this.laneTokens.clear();
+    this.laneLoads.clear();
     this.activeLanes.clear();
     this.pendingByLane.clear();
     this.cancelPendingSave();
