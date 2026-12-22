@@ -121,3 +121,33 @@ describe("新しいチャートの提案のカード", () => {
     expect(container.textContent).toContain("Couldn't apply");
   });
 });
+
+describe("Python ブロックの提案のカード", () => {
+  const code = 'tables["合計"] = {"x": [1]}\nprint("<img src=x onerror=alert(1)>")';
+  const p: ChatEditProposal = {
+    id: "p",
+    target: { kind: "note", id: "n1", title: "ノート" },
+    changes: [
+      {
+        id: "c1",
+        op: "block",
+        blockId: "a",
+        before: "予算の入力",
+        after: JSON.stringify({ type: "python", props: { code, tables: [] } }),
+      },
+    ],
+  };
+
+  it("題・置く場所・使う表・コードと、動かないことの注記を出す。コードはテキストとして描く", () => {
+    const { container } = render(
+      <LocaleProvider>
+        <EditProposalCard proposal={p} statuses={{}} onApply={() => {}} onDecline={() => {}} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText("Add Python")).toBeTruthy();
+    expect(container.textContent).toContain("合計");
+    expect(container.textContent).toContain(code);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('[data-test="edit-proposal-python-note"]')?.textContent).toMatch(/does not run it/);
+  });
+});
