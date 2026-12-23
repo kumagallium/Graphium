@@ -27,7 +27,7 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 
 Chaining steps gives you the run order for free — that order becomes the arrows in the graph. Because a label needs a step to attach to, the [labeling UI](#inline-labels) only appears while your cursor is inside one. Outside of steps, Graphium stays a plain, quiet editor.
 
-### Step fields {#step-fields}
+### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
 Under each step title are three fields: **Used** (materials and tools), **Conditions**, and **Made** (outputs). You can fill them in without building a table.
 
