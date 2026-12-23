@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.232.2](https://github.com/kumagallium/Graphium/compare/v0.232.1...v0.232.2) - 2026-12-23
+
+- [fix] Keep the caret after Japanese text confirmed in an empty table cell by @kumagallium in https://github.com/kumagallium/Graphium/pull/2607
+- [docs] Manual: v0.232.0 badge and roadmap row for sharing a folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2608
+- [docs] Manual: dark theme in v0.232.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2606
+- [docs] Manual: saved Python code in v0.232.1 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2612
+- [feat] Use the units written in table headers in calculations by @kumagallium in https://github.com/kumagallium/Graphium/pull/2611
+- [feat] Update the model guide from a per-model measurement by @kumagallium in https://github.com/kumagallium/Graphium/pull/2610
+
 ## [v0.232.1](https://github.com/kumagallium/Graphium/compare/v0.232.0...v0.232.1) - 2026-12-23
 
 - [docs] Manual: v0.232.0 badge for telling chat about the Trusted mark by @kumagallium in https://github.com/kumagallium/Graphium/pull/2601
