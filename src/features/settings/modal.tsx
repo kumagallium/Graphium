@@ -2209,7 +2209,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     <Modal
       open={isOpen}
       onClose={onClose}
-      className={SETTINGS_MODAL_CLASS}
+      className={`gph-touch ${SETTINGS_MODAL_CLASS}`}
     >
       <ModalHeader onClose={onClose} className="shrink-0">
         <span className="flex items-center gap-2">
