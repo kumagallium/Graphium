@@ -38,6 +38,15 @@ describe("modelAcceptsImages", () => {
     expect(modelAcceptsImages({ provider: "openai", modelId: "gemma4-27b", apiBase: "http://localhost:1234/v1" })).toBe(true);
   });
 
+  it("名前に印が無くても、画像を読めると確かめたモデルは読める。同系列の別モデルへは広げない", () => {
+    for (const modelId of ["preview/Kimi-K2.7-Code", "preview/Qwen3.6-35B-A3B", "qwen3.6:35b", "preview/GLM-5.3-Flash", "preview/DeepSeek-V4.1-Flash-1017"]) {
+      expect(modelAcceptsImages({ provider: "openai-compatible", modelId })).toBe(true);
+    }
+    for (const modelId of ["kimi-k2-instruct", "qwen3-0.6b", "glm-4.5", "deepseek-v3", "Weblab-MedLLM-gpt-oss-120b"]) {
+      expect(modelAcceptsImages({ provider: "openai-compatible", modelId })).toBe(false);
+    }
+  });
+
   it("利用者が決めた値が名前の判定より優先される", () => {
     expect(modelAcceptsImages({ provider: "openai-compatible", modelId: "my-private-model", vision: true })).toBe(true);
     expect(modelAcceptsImages({ provider: "anthropic", modelId: "claude-sonnet-5-5", vision: false })).toBe(false);

@@ -1204,7 +1204,7 @@ export const ja: Record<string, string> = {
   "settings.modelFit.level.partial": "条件つき",
   "settings.modelFit.level.poor": "向かない",
   "settings.modelFit.note.default": "出典照合や題付けは、ローカルのモデルでもほぼ足ります。点検や世界照合は、モデルによっては時間がかかったり、見落としが増えたりします。",
-  "settings.modelFit.note.meeting": "清書は発言を書き換えない忠実さが要るので、強いモデルが向いています。",
+  "settings.modelFit.note.meeting": "清書は発言を書き換えない忠実さが要るので、強いモデルが向いています。オープンな大型モデルには、長い会議だと清書やまとめが返らないものがあります。",
   "settings.modelFit.link": "測った結果",
   "settings.standardModel": "標準の処理のモデル",
   "settings.standardModel.summary": "ナレッジ化・トピックの整理・手順の抽出に使います。空欄なら軽い処理のモデル",

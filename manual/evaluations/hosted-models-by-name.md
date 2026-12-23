@@ -1,0 +1,149 @@
+# Hosted open models, measured one by one: which features work? <Badge type="info" text="Measured 2026-12-23 · v0.229.0" />
+
+**What I wanted to know.** The **Model guide** in Settings sorts models into four sizes. But models of the same size do not give the same results. So I measured 11 open models available through an API, one by one, on 32 tasks from the app's AI features.
+
+**In short.**
+
+- **Size alone was not enough to choose by.** The 31B `gemma-4-31B-it` reached the pass line on 28 of the 29 tasks without images. The 120B `gpt-oss-120b` did on 23.
+- **Long meetings separated the models in a different way from short inputs.** `Kimi-K2.7-Code`, `GLM-5.3-Flash` and `DeepSeek-V4.1-Flash` scored high on short inputs. On an 18,000-character meeting, they almost never finished.
+- **Three of the 11 did not reach the pass line on any task.** Adapting the connection to them changed almost nothing.
+
+Because of this, I changed open large models from "not a good fit" to "with limits" for voice notes in the **Model guide**.
+
+## How I measured
+
+| | |
+|---|---|
+| Version | main, shortly after v0.229.0. I called the server directly, not through the app's screens |
+| Models | 11 open models (through a cloud API), and `gpt-6.1-sol` as a reference to compare with |
+| Inputs | Made-up documents in the style of research notes, written with AI. Most are a few hundred to a few thousand characters. 24-84 items per task. Handwriting is images made with handwriting-style fonts. Voice inputs are transcripts with mishearings planted in them |
+| Scoring | One main metric per task, compared by program with answers decided beforehand |
+| Pass line | Set for each task before measuring |
+| Failures | Timeouts (10 minutes) and broken formats count as 0. A timeout was retried once, and two in a row count as 0. I also retried rate limits and connection failures on my side |
+
+The marks come from comparing the mean score and its 95% interval with the pass line.
+
+| Mark | Meaning |
+|---|---|
+| ◎ | The lower end of the interval is on or above the pass line |
+| ○ | The mean is on or above the line, but the lower end is not |
+| △ | The mean is below the line, but the upper end is on or above it |
+| × | Even the upper end is below the line |
+
+When harmful errors, such as made-up content, went over a set share, I lowered the mark by one step.
+
+## Results
+
+The numbers are mean scores from 0 to 1. Higher is better.
+
+Column names are shortened: sol = `gpt-6.1-sol` (the reference), gemma = `gemma-4-31B-it`, Q3.6 = `Qwen3.6-35B-A3B`, Q3-VL = `Qwen3-VL-30B-A3B-Instruct`, oss = `gpt-oss-120b`, MedLLM = `Weblab-MedLLM-gpt-oss-120b`, Kimi = `Kimi-K2.7-Code`, GLM = `GLM-5.3-Flash`, DS = `DeepSeek-V4.1-Flash`. — means the model cannot read images.
+
+| Tier | Task (items, pass line) | sol | gemma | Q3.6 | Q3-VL | oss | MedLLM | Kimi | GLM | DS |
+|---|---|---|---|---|---|---|---|---|---|---|
+| <span class="tier tier-light">Light</span> | Question about a note (80, .90) | ◎ 1.00 | ◎ .96 | ◎ .99 | × .00 | ◎ .99 | ◎ 1.00 | ◎ 1.00 | ◎ 1.00 | ◎ 1.00 |
+| <span class="tier tier-light">Light</span> | Editing a note from chat (48, .70) | ◎ .90 | ○ .77 | ◎ .83 | × .00 | ○ .77 | × .50 | ◎ .94 | ◎ .98 | ◎ .96 |
+| <span class="tier tier-light">Light</span> | Source check (48, .85) | ◎ .99 | ◎ .99 | ◎ .99 | ◎ .93 | ◎ .96 | ◎ .97 | ◎ .98 | ○ .90 | ◎ .98 |
+| <span class="tier tier-light">Light</span> | Lint (24, .80) | ◎ .99 | ◎ .99 | ◎ .95 | × .73 | △ .83 | × .77 | ◎ .95 | ◎ .99 | ◎ 1.00 |
+| <span class="tier tier-light">Light</span> | Topic routing (48, .85) | ◎ .95 | ○ .89 | ◎ .93 | × .56 | △ .79 | △ .84 | ◎ .94 | ◎ .98 | ◎ .92 |
+| <span class="tier tier-light">Light</span> | Merging topics (32, .85) | ◎ .94 | ◎ .97 | ◎ .98 | △ .84 | ○ .88 | ○ .91 | ◎ .93 | ◎ .99 | ◎ .94 |
+| <span class="tier tier-light">Light</span> | Note titles (40, .80) | ◎ 1.00 | ◎ .95 | ◎ .95 | △ .78 | ○ .90 | ◎ .93 | ◎ 1.00 | ◎ 1.00 | ◎ .97 |
+| <span class="tier tier-light">Light</span> | World grounding ¹ (40, .85) | ○ .95 | ◎ .97 | ◎ .97 | ○ .93 | ◎ .97 | ○ .95 | △ .82 | ◎ .97 | ○ .93 |
+| <span class="tier tier-light">Light</span> | Writing an answer up as a page (40, .80) | ◎ .97 | ◎ .90 | ◎ .91 | × .51 | × .67 | × .64 | ◎ .92 | ◎ .94 | ◎ .93 |
+| <span class="tier tier-light">Light</span> | Filling in a tool’s form (40, .80) | ◎ 1.00 | ○ .93 | △ .85 | △ .82 | △ .90 | △ .88 | ◎ .93 | ◎ 1.00 | ◎ 1.00 |
+| <span class="tier tier-light">Light</span> | Finding an MCP server by description (40, .80) | ○ .90 | ◎ .95 | × .23 | ○ .90 | ○ .90 | ○ .85 | ◎ .97 | ◎ .95 | ◎ .97 |
+| <span class="tier tier-standard">Standard</span> | Surveying a long source (24, .70) | ◎ .99 | ◎ .95 | ◎ .92 | △ .66 | ◎ .87 | ◎ .85 | ◎ .95 | ◎ .99 | ◎ .99 |
+| <span class="tier tier-standard">Standard</span> | Revising a topic (40, .85) | ◎ .98 | ◎ .98 | ○ .94 | ○ .88 | ◎ .99 | ◎ .98 | ◎ .99 | ◎ .99 | ◎ .99 |
+| <span class="tier tier-standard">Standard</span> | Tidying topics (24, .80) | ◎ .99 | ◎ .95 | ◎ .94 | △ .77 | ◎ .89 | ◎ .88 | ◎ .95 | ◎ .99 | ◎ .98 |
+| <span class="tier tier-standard">Standard</span> | Noting conflicting sources (32, .85) | ◎ 1.00 | ◎ 1.00 | ○ .96 | × .70 | ◎ 1.00 | ○ .92 | ◎ 1.00 | ◎ 1.00 | ◎ 1.00 |
+| <span class="tier tier-standard">Standard</span> | Assigning topic types (24, .90) | ○ 1.00 | ◎ .99 | ◎ .99 | ◎ .97 | ◎ .99 | ◎ .96 | ◎ 1.00 | ◎ 1.00 | ○ 1.00 |
+| <span class="tier tier-standard">Standard</span> | Procedure extraction (50, .70) | ◎ .94 | ◎ .97 | ◎ .90 | ◎ .84 | ◎ .90 | ◎ .93 | ◎ .96 | ○ .73 | ◎ .97 |
+| <span class="tier tier-advanced">Advanced</span> | Translation (50, .85) | ◎ 1.00 | ◎ 1.00 | ◎ .98 | ◎ .94 | ◎ .99 | ◎ .98 | ◎ 1.00 | ◎ 1.00 | ○ .92 |
+| <span class="tier tier-advanced">Advanced</span> | Glossary for translation (40, .70) | ◎ .97 | ◎ .98 | ◎ .88 | × .59 | ○ .81 | ◎ .84 | ○ .79 | ◎ .86 | × .68 |
+| <span class="tier tier-advanced">Advanced</span> | Matching names (40, .75) | ◎ 1.00 | ◎ .88 | ◎ .98 | △ .75 | ◎ .94 | ◎ .94 | ◎ .95 | ◎ .98 | ◎ .99 |
+| <span class="tier tier-advanced">Advanced</span> | Plan from an answer (36, .80) | ◎ 1.00 | ◎ 1.00 | ◎ .95 | ○ .92 | × .79 | △ .85 | ◎ 1.00 | ◎ .94 | ◎ 1.00 |
+| <span class="tier tier-advanced">Advanced</span> | Checking a plan’s grounds (40, .75) | ◎ 1.00 | ◎ .98 | ◎ .90 | × .53 | ◎ .89 | ◎ .89 | ◎ .99 | ◎ .98 | ◎ .99 |
+| <span class="tier tier-advanced">Advanced</span> | Research before answering ¹ (36, .80) | ○ .92 | × .39 | × .75 | × .00 | × .61 | × .42 | × .78 | ○ .92 | ○ .97 |
+| <span class="tier tier-advanced">Advanced</span> | Transcribing a handwritten page (40, .85) | ◎ .98 | ○ .90 | ○ .89 | ◎ .96 | — | — | ◎ .97 | ◎ .97 | ○ .93 |
+| <span class="tier tier-advanced">Advanced</span> | Handwriting on a printed plan (47, .80) | ◎ .98 | ◎ .88 | ○ .83 | △ .73 | — | — | ◎ .99 | ◎ .98 | ◎ .99 |
+| <span class="tier tier-advanced">Advanced</span> | Locating each line in the photo (36, .80) | ◎ 1.00 | × .54 | × .48 | × .07 | — | — | × .14 | △ .86 | × .61 |
+| Voice | Clean up (36, .75) | ◎ 1.00 | ◎ .98 | ◎ .87 | ◎ .82 | ◎ .88 | ◎ .86 | ◎ .99 | ◎ .99 | ◎ .98 |
+| Voice | Summary (32, .75) | ◎ .99 | ◎ .97 | ◎ .99 | ◎ .90 | ◎ .89 | ◎ .86 | ◎ 1.00 | ◎ .97 | ◎ .99 |
+| Voice | Merging summaries (40, .80) | ◎ .96 | ◎ .99 | ◎ .94 | × .22 | ◎ .90 | ◎ .90 | ◎ .94 | ◎ .99 | ◎ .98 |
+| Voice | Writing by voice (84, .85) | ◎ .99 | ◎ .99 | ○ .92 | × .76 | ◎ .95 | ○ .92 | ◎ .98 | ◎ .99 | ◎ .99 |
+| Voice | Related memos (30, .65) | ◎ .98 | ◎ .97 | ◎ .83 | ○ .74 | ○ .72 | ◎ .78 | ◎ .95 | ◎ 1.00 | ◎ .99 |
+| Voice | Routing speech to steps (32, .90) | ○ 1.00 | ◎ .99 | ◎ .99 | ◎ .96 | ◎ .97 | ◎ .97 | ◎ 1.00 | ◎ .99 | ◎ 1.00 |
+
+¹ Off by default.
+
+Tasks marked ◎ or ○: sol 32 / 32, gemma 30 / 32, Q3.6 28 / 32, Q3-VL 13 / 32, oss 23 / 29, MedLLM 22 / 29, Kimi 29 / 32, GLM 31 / 32, DS 30 / 32.
+
+Three models are not in the table: `llm-jp-3.1-8x13b-instruct4`, `Phi-4-mini-instruct` and `Qwen3-0.6B`. They got × on every task measured.
+
+**Some zeros come from how Graphium connects.** Graphium always sends tools with a chat message. `Qwen3-VL-30B-A3B-Instruct` and the three models not in the table do not accept tools, so they returned errors on the chat tasks. I adapted the connection and measured them again.
+
+- `Qwen3-VL` reached ○ .94 on questions about a note. Editing a note from chat (× .13) and Research before answering (× .17) stayed below the line.
+- `llm-jp-3.1` did not follow instructions in the system field, which is where Graphium writes them. When I moved the instructions, note titles reached ○ .80. Its other tasks stayed at ×.
+- `Phi-4-mini-instruct` and `Qwen3-0.6B` stayed at × even so.
+
+## What happened with long inputs
+
+The scores above are for short inputs. I also ran three long inputs per task and counted only whether a complete reply came back. I did not score whether the content was right.
+
+| Input | gemma | Q3.6 | Q3-VL | oss | MedLLM | Kimi | GLM | DS |
+|---|---|---|---|---|---|---|---|---|
+| Clean up, one chunk (4,500 characters) | 3 / 3 | 2 / 3 | 3 / 3 | 2 / 3 | 3 / 3 | 0 / 3 | 0 / 3 | 0 / 3 |
+| Meeting summary (18,000 characters) | 3 / 3 | 3 / 3 | 1 / 3 | 3 / 3 | 3 / 3 | 0 / 3 | 0 / 3 | 1 / 3 |
+| Procedure extraction (30,000-character document) | 3 / 3 | 3 / 3 | 2 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 0 / 3 | 3 / 3 |
+| Plan (answer of about 2,400 characters) | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 2 / 3 | 0 / 3 | 3 / 3 |
+| Surveying a source (50,000 characters) | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 |
+| Translation (3,000 characters) | 3 / 3 | 2 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 |
+
+Most of the runs that did not finish hit the limit on reply length or the 10-minute timeout. In others, the reply came back in a broken form that could not be used. When a reply ended exactly at the length limit, I took it as cut off and counted it as not finished.
+
+## Tokens used each time
+
+Mean input / output. Output includes the thinking before the answer. Rows that state a length use values from three inputs of that length (for the plan note, only the first call has that length). The other rows are means for short inputs, so longer text uses more.
+
+Making claims and automatic source checks, both off by default, are not included. "Adding to Knowledge" in [AI usage and free tiers](/ai-usage-limits) includes them, so it shows more calls than this table.
+
+| What you do | Calls | gemma | oss | Q3.6 | DS |
+|---|---|---|---|---|---|
+| Short question about a short note | 1 | 9,700 / 4 | 9,100 / 120 | 10,100 / 170 | 10,200 / 58 |
+| Asking for an explanation of a 3,000-character note | 1 | 11,800 / 710 | 11,200 / 2,100 | 12,300 / 1,700 | 12,200 / 3,600 |
+| Editing a short note from chat | 1 | 33,000 / 190 | 26,800 / 380 | 29,200 / 430 | 32,600 / 460 |
+| Research before answering, one question ² | 1 | 15,600 / 20 | 28,600 / 400 | 30,200 / 510 | 31,900 / 360 |
+| Topics from a 4,000-character source (3 topics revised) | 4 | 25,000 / 1,900 | 25,000 / 4,800 | 25,000 / 19,600 | 23,400 / 5,500 |
+| Topics from a 50,000-character paper (14 sections, 3 topics each) | 57 | 387,200 / 26,800 | 383,800 / 67,900 | 387,500 / 276,600 | 359,800 / 79,800 |
+| Procedure note from a 30,000-character document | 2 | 39,100 / 3,400 | 37,200 / 5,200 | 38,300 / 12,700 | 38,200 / 17,300 |
+| Plan note from a 2,400-character answer | 4 | 38,200 / 6,700 | 34,500 / 14,100 | 38,100 / 35,700 | 37,600 / 24,300 |
+| Clean up and summary of a meeting (18,000 characters) | 5 | 51,000 / 27,700 | 52,200 / 71,100 | 50,100 / 107,700 | often no reply |
+| Translating 10 pages (30,000 characters) | 11 | 24,800 / 10,900 | 24,300 / 40,300 | 25,200 / 75,700 | 23,600 / 34,100 |
+| One handwritten page | 2 | 1,300 / 310 | — | 6,600 / 4,900 | 2,800 / 5,100 |
+| Writing by voice, 10 utterances | 10 | 17,500 / 140 | 18,800 / 2,200 | 17,400 / 8,300 | 17,800 / 940 |
+| One source check | 1 | 2,400 / 340 | 2,700 / 990 | 2,300 / 3,200 | 2,500 / 540 |
+| One lint of a small knowledge base | 1 | 4,400 / 790 | 4,500 / 2,900 | 4,400 / 5,600 | 4,600 / 5,700 |
+
+² Off by default. gemma uses little here because it answered most questions without searching. Its score was × .39.
+
+## What I decided
+
+| Where | Before | After | Why |
+|---|---|---|---|
+| Voice notes in the **Model guide**, open large | Not a good fit | With limits | All five models in this class (oss, MedLLM, Kimi, GLM, DS) reached the line on Clean up, Summary and the other voice tasks on short inputs. On long meetings, oss and MedLLM finished almost every time, and the other three almost never did |
+| The **What we measured** link in Settings | The measurement by size | This page | Size alone was not enough to choose by |
+| The starting value of **Reads images** | Off for four models | On | `Kimi-K2.7-Code`, `Qwen3.6-35B-A3B`, `GLM-5.3-Flash` and `DeepSeek-V4.1-Flash` could read images of handwriting-style text |
+
+- The rest of the guide stays the same. I did not measure models running on a computer this time.
+- Voice notes were "not a good fit" because, in the [first measurement](/evaluations/model-tiers-by-feature), models replaced or added words. In the [next one](/evaluations/open-models-by-feature), few of the planted mishearings were corrected. This time, the five models in this class corrected .79-.99 of them, and changed .00-.02 of what should have stayed the same. The inputs are different, so the scores cannot be compared directly.
+
+## Limits
+
+- **Scores run high on inputs I made myself.** On public data (SciFact), source checks scored .75-.84, lower than the .90-.99 in the table (the eight models in it).
+- **I did not measure real handwriting.** The images use handwriting-style fonts, so expect more misreadings with real handwriting.
+- **I did not start from recordings.** The voice tasks start from transcripts I made.
+- AI checked the correct answers and the scoring. No person has checked them. The inputs, answers and scoring were also made with AI.
+- I corrected the scoring once after seeing results, then scored every model again. That changed 16 marks, and 15 of them went up.
+- The marks depend on where the pass line is. Moving it up or down by .05 changes about one in five marks in the table.
+- The reference is from the same model family as the model used to check the answers, so it may have an advantage.
+- There are only three long inputs per task. Timeouts were also affected by the load on my computer and by running things in parallel. Read those counts as a tendency.
+- These are results from one day of one API. Models can change without notice.
