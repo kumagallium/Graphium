@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.232.0** | 2026-12-23 | [List of saved formulas](/notes-and-editor#saved-formulas-list). See, search and delete saved formulas in the Materials tab, set as mathematics next to their names. <!--chip: Formula list--> |
 | **v0.231.0** | 2026-12-23 | [Saved formulas for calculations](/notes-and-editor#reusing-definitions). Keep a constant, a formula or a whole calculation and copy it into other notes. Past notes never change. <!--chip: Saved formulas--> |
 | **v0.230.3** | 2026-12-23 | [Share button on a note](/storage-and-sync#publish-and-unpublish). Check where it goes and share from the top right. A dot shows edits made since; one press updates the copy. |
 | **v0.230.0** | 2026-12-23 | [Choose what AI may reference](/ai-chat-and-ask#choosing-what-ai-may-reference). Mark a folder or note Don't reference and it stays out of chat and Knowledge. Trusted shows beside a cited source. <!--chip: What AI may use--> |
