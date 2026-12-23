@@ -16,6 +16,7 @@
 // 表を読み書きすると他セルを巻き戻す事故になる。calc は「書きたい内容」を
 // ストアに宣言するだけで、ホストが最新の表と突き合わせて差分だけ書く。
 
+import { NAME_PATTERN, toHalfWidth } from "./familiar";
 import { readCellText } from "../../features/table-meta/table-cells";
 import { columnIndexOf, skippedRowIndexes } from "../../features/table-meta/calc-cells";
 import { withProtectionBypass } from "../../features/table-meta/column-protection";
@@ -76,9 +77,11 @@ export function autoVariableName(source: string): string {
   }
 }
 
-/** 行が変数代入（`名前 = 式`）なら変数名を返す。mathjs の識別子は ASCII 限定 */
+const ASSIGNMENT = new RegExp(`^\\s*(${NAME_PATTERN})\\s*=(?!=)`, "u");
+
+/** 行が変数代入（`名前 = 式`）なら変数名を返す */
 export function assignedVariableOf(line: string): string | null {
-  const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)/);
+  const m = ASSIGNMENT.exec(toHalfWidth(line));
   return m ? m[1] : null;
 }
 

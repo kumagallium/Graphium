@@ -50,6 +50,8 @@ export const chartSlashItem = {
     "チャート",
     "グラフ",
     "折れ線",
+    "散布図",
+    "scatter",
     "棒",
     "分布",
     "箱ひげ",

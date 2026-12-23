@@ -596,6 +596,12 @@ talks to LLM and embedding backends.
   The explicit `.*` `./` `.^` spellings keep working. The rewrite replaces
   the arguments of each rewritten operator too (mathjs's `transform` does
   not descend into a replaced node), so `S * S * T` pairs rows all the way in.
+  Before parsing, `src/blocks/calc/familiar.ts` turns everyday notation (`×`,
+  `÷`, `√`, superscripts, full-width digits, thousands separators) into mathjs
+  syntax; the stored text is never changed. It only touches spellings that used
+  to be errors, never strings or comments, and leaves ambiguous ones (`±`,
+  `f(1,000 × 2)`) as errors. Names may use CJK letters; every reader of the
+  formulas (chain, write-back, shelf, typeset view) shares that name pattern.
 - Calc blocks with `props.scope === "note"` share variables, top to bottom in
   document order (`src/blocks/calc/chain.ts`). A block does not receive values:
   the lines it needs from the sharing blocks above it, and the lines those lines

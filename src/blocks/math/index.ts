@@ -34,5 +34,5 @@ export const mathSlashItem = {
     }
     // 挿入直後の数式ブロックは latex が空なので、ブロック側が自動で編集状態になる
   },
-  aliases: ["math", "formula", "equation", "latex", "tex", "数式", "すうしき", "式", "計算式"],
+  aliases: ["math", "formula", "equation", "latex", "tex", "数式", "すうしき", "式"],
 };

@@ -26,11 +26,11 @@ describe("assignedVariableOf", () => {
     expect(assignedVariableOf("w = 5 * 2")).toBe("w");
     expect(assignedVariableOf("  total_2 = sum(x)")).toBe("total_2");
   });
-  it("代入でない行・比較・日本語名は対象外（mathjs の識別子は ASCII 限定）", () => {
+  it("代入でない行・比較は対象外。日本語の名前は変数として扱う", () => {
     expect(assignedVariableOf("1 + 2")).toBeNull();
     expect(assignedVariableOf("x == 3")).toBeNull();
     expect(assignedVariableOf('sum(table["a"]["b"])')).toBeNull();
-    expect(assignedVariableOf("質量 = 3")).toBeNull();
+    expect(assignedVariableOf("質量 = 3")).toBe("質量");
   });
 });
 

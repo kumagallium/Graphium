@@ -13,6 +13,10 @@
 
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
 import { CALC_COMPLETABLE } from "./functions";
+import { NAME_LETTER } from "./familiar";
+
+/** 名前（または数）の途中で終わっているか */
+const NAME_TAIL = new RegExp(`[${NAME_LETTER}0-9.]$`, "u");
 
 /** 関数名の補完を出し始める文字数。1 文字だと変数名を打つたびに出てうるさい */
 const FUNCTION_PREFIX_MIN = 2;
@@ -114,7 +118,7 @@ function computeFunctionSuggestion(line: string, caret: number): CalcSuggestion 
   if (prefix.length < FUNCTION_PREFIX_MIN) return null;
   const head = line.slice(0, line.length - prefix.length);
   // 識別子の前が英数字なら、識別子の途中（または数値に続く単位）
-  if (/[A-Za-z0-9_.]$/.test(head)) return null;
+  if (NAME_TAIL.test(head)) return null;
   // 引用符の数が奇数なら文字列の中
   if ((head.match(/"/g) ?? []).length % 2 === 1) return null;
   const prev = head.trimEnd();
@@ -134,7 +138,7 @@ export function insertCalcFunction(
   name: string,
 ): { text: string; caret: number } {
   const before = text.slice(0, caret);
-  const insert = (/[A-Za-z0-9_)]$/.test(before) ? " " : "") + `${name}(`;
+  const insert = (NAME_TAIL.test(before) || before.endsWith(")") ? " " : "") + `${name}(`;
   return { text: before + insert + text.slice(caret), caret: caret + insert.length };
 }
 

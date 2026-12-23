@@ -12,6 +12,7 @@ import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-typ
 import { getEditFileHost, readTargetBlocks, readTargetCaptions, type EditTarget } from "./controller";
 import { CHART_BLOCK_TYPE, buildChartStyleChange, buildNewChart, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
 import { parseNewBlock, serializeNewBlock } from "./new-block";
+import { isVariableName } from "../../../blocks/calc/familiar";
 import { buildTableIndex, collectTableColumns } from "../../../blocks/calc/table-scope";
 import {
   CALC_BLOCK_TYPE,
@@ -301,7 +302,7 @@ export function createEditToolSession(opts: {
     for (const [i, item] of rawColumns.entries()) {
       const c = (item ?? {}) as Record<string, unknown>;
       const variable = typeof c.variable === "string" ? c.variable.trim() : "";
-      if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(variable)) return `Error: columns #${i + 1}: variable must be a variable name assigned in the formulas.`;
+      if (!isVariableName(variable) || variable.length > 64) return `Error: columns #${i + 1}: variable must be a variable name assigned in the formulas.`;
       const handle = clean(c.table);
       const info = state.blocks.get(handle);
       if (!info || info.table === undefined) return `Error: columns #${i + 1}: "${safeHandle(handle)}" is not a table from ${READ_FOR_EDIT_TOOL}.`;
