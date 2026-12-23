@@ -278,8 +278,8 @@ export function StepNodeCard({ id, data, selected }: NodeProps<StepFlowNode>) {
               padding: "1px 6px",
               fontSize: 10,
               fontWeight: 500,
-              background: "#FAEEDA",
-              color: "#633806",
+              background: "var(--plan-chip-bg)",
+              color: "var(--plan-chip-text)",
             }}
           >
             {t("lineageStack.here")}

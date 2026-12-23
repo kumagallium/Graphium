@@ -73,7 +73,7 @@ const ModalHeader = forwardRef<HTMLDivElement, ModalHeaderProps>(
     >
       <h2 className="text-sm font-semibold text-foreground">{children}</h2>
       {onClose && (
-        <IconButton size="sm" aria-label={t("common.close")} onClick={onClose}>
+        <IconButton size="sm" className="gph-touch-icon" aria-label={t("common.close")} onClick={onClose}>
           <X />
         </IconButton>
       )}

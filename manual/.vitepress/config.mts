@@ -85,6 +85,8 @@ const enSidebar = [
         text: 'Answers and search',
         collapsed: true,
         items: [
+          { text: 'A long attached file', link: '/evaluations/long-attached-material' },
+          { text: 'The Trusted mark', link: '/evaluations/trusted-sources-in-chat' },
           { text: 'How much of a table to index', link: '/evaluations/table-search-limit' },
           { text: 'Asking another AI about past conversations', link: '/evaluations/ai-conversation-recall' },
           { text: 'What reaches the AI', link: '/evaluations/what-reaches-the-ai' },
@@ -138,6 +140,7 @@ const enSidebar = [
         text: 'Importing images and data',
         collapsed: true,
         items: [
+          { text: 'Text recognition of scanned older papers', link: '/evaluations/scanned-paper-ocr' },
           { text: 'Labels inside figures', link: '/evaluations/ocr-figure-labels' },
           { text: 'Finding a transcribed line on the photo', link: '/evaluations/handwriting-line-position' },
           { text: 'Notes on the printed Operations graph', link: '/evaluations/paper-plan-graph-notes' },
@@ -239,6 +242,8 @@ const jaSidebar = [
         text: '答えと検索',
         collapsed: true,
         items: [
+          { text: '長い資料を添えたとき', link: '/ja/evaluations/long-attached-material' },
+          { text: '「信頼できる」の印', link: '/ja/evaluations/trusted-sources-in-chat' },
           { text: '表を検索に載せる量', link: '/ja/evaluations/table-search-limit' },
           { text: '過去の会話のことを別の AI に聞く', link: '/ja/evaluations/ai-conversation-recall' },
           { text: 'AI に届くもの', link: '/ja/evaluations/what-reaches-the-ai' },
@@ -292,6 +297,7 @@ const jaSidebar = [
         text: '画像とデータの取り込み',
         collapsed: true,
         items: [
+          { text: 'スキャンした古い論文の文字認識', link: '/ja/evaluations/scanned-paper-ocr' },
           { text: '図の中のラベル', link: '/ja/evaluations/ocr-figure-labels' },
           { text: '書き起こした行を写真の中で示す', link: '/ja/evaluations/handwriting-line-position' },
           { text: '印刷した工程グラフへの書き込み', link: '/ja/evaluations/paper-plan-graph-notes' },

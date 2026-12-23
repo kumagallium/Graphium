@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
-import { NoteToolsDockView, dockCorner, isKeyboardUp, liftOverBar, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
+import { NoteToolsDockView, dockCorner, isCompactWidth, isKeyboardUp, liftOverBar, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
 
 const tools: NoteTool[] = [
   { id: "ink", icon: <span>i</span>, label: "Handwriting", onClick: () => {} },
@@ -37,6 +37,17 @@ describe("ノートの右下の道具のまとまり", () => {
     const { container } = view({ keyboardUp: true });
     expect(container.querySelectorAll("button")).toHaveLength(2);
     expect(container.querySelector('[data-test="noteToolsToggle"]')).toBeNull();
+  });
+
+  it("狭い幅では、キーボードが出ていても畳んだ丸で始め、押すと道具が並ぶ", () => {
+    const folded = view({ keyboardUp: true, compact: true });
+    expect(folded.container.querySelectorAll("button")).toHaveLength(1);
+    expect(folded.container.querySelector('[data-test="noteToolsToggle"]')).not.toBeNull();
+    folded.unmount();
+    const opened = view({ keyboardUp: true, compact: true, open: true });
+    expect(opened.container.querySelectorAll("button")).toHaveLength(3);
+    expect(isCompactWidth(393)).toBe(true);
+    expect(isCompactWidth(768)).toBe(false);
   });
 
   it("道具を押しても、エディタの選択を動かさない（mousedown の既定の動作を止める）", () => {
@@ -75,6 +86,16 @@ describe("キーボードの上の書式バーとの重なり", () => {
     const css = readFileSync("src/app.css", "utf8");
     expect(css).toMatch(/\.bn-mobile-formatting-toolbar \{\s*pointer-events: none;/);
     expect(css).toMatch(/\.bn-mobile-formatting-toolbar > \* \{\s*pointer-events: auto;/);
+  });
+
+  it("書式バーの続きは、送りの線ではなく端の薄れで伝える（使えないブラウザでは線のまま）", () => {
+    const css = readFileSync("src/app.css", "utf8");
+    const block = css.match(/@supports \(animation-timeline: scroll\(\)\) \{[\s\S]*?\n\}\n/)?.[0] ?? "";
+    expect(block).toMatch(/\.bn-mobile-formatting-toolbar \.bn-toolbar \{\s*scrollbar-width: none;/);
+    expect(block).toContain("mask-image: linear-gradient(");
+    expect(block).toContain("animation-timeline: scroll(self inline), scroll(self inline);");
+    // 線を消すのは、端の薄れが使えるときだけ
+    expect(css.replace(block, "")).not.toMatch(/\.bn-mobile-formatting-toolbar[^{]*\{[^}]*scrollbar-width/);
   });
 });
 

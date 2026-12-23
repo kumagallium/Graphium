@@ -93,6 +93,8 @@ export type AgentRunRequest = {
   no_mcp?: boolean;
   /** Wiki Retriever が検索したコンテキスト */
   wiki_context?: string;
+  /** 「信頼できる」の印が付いた資料がある。サーバーが印の使い方を system prompt に足す */
+  trusted_sources?: boolean;
   /** grounding スコープ。"external"（外部参照）のときサーバーが Web 検索の強制指示を注入する */
   grounding_scope?: GroundingScope;
   /** 構造化出力用のシステムプロンプトに使う言語（"en" | "ja"） */

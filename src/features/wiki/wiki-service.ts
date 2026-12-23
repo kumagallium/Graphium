@@ -21,6 +21,8 @@ import { TOPIC_TYPER_BATCH_SIZE } from "../../server/services/wiki-topic-writer"
 import type { ClaimLinkClaimRef, ClaimLinkTopicRef, ClaimTopicLinkAnswer } from "../../server/services/wiki-claim-topic-linker";
 import { aiErrorFromResponse, notifyEmbeddingFailure } from "../../lib/ai-error";
 import { fetchPdfUrl, isPdfUrlError } from "../../lib/pdf-url";
+import { urlFetchErrorMessage } from "./url-fetch-error";
+import { isAbortError } from "../../lib/abort-error";
 import { embedTexts } from "../embedding/client";
 import { CodedError } from "../../lib/ai-error-codes";
 import { t } from "../../i18n";
@@ -1698,9 +1700,21 @@ export async function ingestFromUrl(
 
   if (!fetchRes.ok) {
     const err = await aiErrorFromResponse(fetchRes, `URL fetch failed (${fetchRes.status})`);
-    if (!isPdfUrlError(err)) throw err;
+    // 取得できなかった理由は、英語の生の文（"Fetch failed: 403 Forbidden" 等）でなく短い説明にする
+    if (!isPdfUrlError(err)) {
+      // 元の文は切り分け用にログへ残す
+      console.warn("[ingest] URL を取得できませんでした:", url, err.message);
+      throw new Error(urlFetchErrorMessage(err.message));
+    }
     // PDF を指す URL は、PDF の素材と同じ道で読む
-    const { blob, fileName } = await fetchPdfUrl(url, signal);
+    let pdf: { blob: Blob; fileName: string };
+    try {
+      pdf = await fetchPdfUrl(url, signal);
+    } catch (pdfErr) {
+      if (isAbortError(pdfErr) || signal?.aborted) throw pdfErr;
+      throw new Error(urlFetchErrorMessage(pdfErr instanceof Error ? pdfErr.message : String(pdfErr)));
+    }
+    const { blob, fileName } = pdf;
     return ingestFromPdf(blob, fileName, `url:${url}`, existingWikis, language, knowledgeSchema, extractClaims, signal, skills);
   }
 
@@ -1772,19 +1786,24 @@ export async function ingestFromPdf(
   signal?: AbortSignal,
   /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */
   skills?: { title: string; prompt: string }[],
-): Promise<IngestResult & { pageCount: number; sourceText: string; sourceTitle: string }> {
+  /** スキャン PDF を OCR で読んでいる間の進み具合（done / total ページ） */
+  onOcrProgress?: (done: number, total: number) => void,
+): Promise<IngestResult & { pageCount: number; sourceText: string; sourceTitle: string; ocrPages?: number }> {
   const { extractPdfText } = await import("./pdf-text-extractor");
-  const extracted = await extractPdfText(blob, signal);
+  // 文字の層が無いスキャン PDF（古い論文に多い）は、ページを端末内 OCR で読む
+  const extracted = await extractPdfText(blob, signal, { ocr: { onProgress: onOcrProgress } });
+  const ocr = extracted.ocrPages ? { ocrPages: extracted.ocrPages } : {};
 
   // 本文の下限・タイトルの決め方・出力言語ヒント・全文の丸めは MCP と共用（source-ingest-input.ts）。
   const input = buildPdfIngestInput(extracted, fileName, language);
-  if (!input.ok) throw new Error(t("ingest.pdfNoText"));
+  // OCR も試したあとなので、それを書き添える（文字の層の無い PDF の取り込みで出る）
+  if (!input.ok) throw new Error(t("ingest.pdfNoTextAfterOcr"));
   const { noteTitle, noteContent } = input;
 
   if (!extractClaims) {
     return {
       wikis: [], tokenUsage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 }, model: null,
-      pageCount: extracted.pageCount, sourceText: extracted.text, sourceTitle: noteTitle,
+      pageCount: extracted.pageCount, sourceText: extracted.text, sourceTitle: noteTitle, ...ocr,
     };
   }
 
@@ -1810,7 +1829,7 @@ export async function ingestFromPdf(
   }
 
   const data = (await res.json()) as IngestResult;
-  return { ...data, pageCount: extracted.pageCount, sourceText: extracted.text, sourceTitle: noteTitle };
+  return { ...data, pageCount: extracted.pageCount, sourceText: extracted.text, sourceTitle: noteTitle, ...ocr };
 }
 
 /**

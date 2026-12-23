@@ -1,5 +1,8 @@
 import { strToU8, zipSync } from "fflate";
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 import {
   isDocumentNote,
   docMediaFileId,
@@ -20,6 +23,11 @@ import {
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
+
+// 印は「読み込み済みで空」にしておく（未読込のあいだは、どれも AI に渡さない扱いになる）
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 function makePage(blocks: any[], title = "Doc"): any {
   return { id: "p1", title, blocks, labels: [], provLinks: [], knowledgeLinks: [] };
@@ -838,5 +846,101 @@ describe("appendAttachedAssetContents", () => {
 
   it("本文が無ければ質問のまま返す", () => {
     expect(appendAttachedAssetContents("要約して", [])).toBe("要約して");
+  });
+});
+
+describe("元の資料が「参照しない」の文書ノート", () => {
+  beforeEach(() => {
+    __resetAiGateForTest();
+    setAiGateIndexes({ memos: [], notes: [], media: [{ fileId: "pdf-1" }, { fileId: "web-1", url: "https://example.com/x" }] });
+  });
+  afterEach(() => {
+    __resetAiGateForTest();
+    __setTrustFileForTest(null);
+  });
+
+  it("除外した PDF は読みに行かず、本文を添えない", async () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { "pdf-1": "excluded" } });
+    const getMediaBlobUrl = vi.fn(async () => "blob:pdf");
+    const out = await resolveAttachedNoteContents([{ id: "n1", title: "資料" }], {
+      noteIndex: null,
+      captureIndex: null,
+      provider: { loadFile: async () => makeDoc({ sourcePdfFileId: "pdf-1" }), getMediaBlobUrl },
+    });
+    expect(getMediaBlobUrl).not.toHaveBeenCalled();
+    expect(out).toEqual([]);
+  });
+
+  it("除外した PDF から作ったノートは、ノート自身の本文だけを渡す", async () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { "pdf-1": "excluded" } });
+    setAiGateIndexes({ notes: [], media: [], memos: [] });
+    const getMediaBlobUrl = vi.fn(async () => "blob:pdf");
+    const body = { id: "b", type: "paragraph", props: {}, content: [{ type: "text", text: "ノートの本文", styles: {} }], children: [] };
+    const out = await resolveAttachedNoteContents([{ id: "n1", title: "資料" }], {
+      noteIndex: null,
+      captureIndex: null,
+      provider: { loadFile: async () => makeDoc({ sourcePdfFileId: "pdf-1", pages: [makePage([body])] }), getMediaBlobUrl },
+    });
+    expect(getMediaBlobUrl).not.toHaveBeenCalled();
+    expect(out.join("\n")).toContain("ノートの本文");
+  });
+
+  it("除外した URL は、原文も Reader も読まない", async () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { "web-1": "excluded" } });
+    const loadUrlText = vi.fn(async () => "原文");
+    const loadMediaText = vi.fn(async () => "原文");
+    const out = await resolveAttachedNoteContents([{ id: "n1", title: "資料" }], {
+      noteIndex: null,
+      captureIndex: null,
+      provider: {
+        loadFile: async () => makeDoc({ sourceUrl: "https://example.com/x", sourceTextFileId: "txt-1" }),
+        getMediaBlobUrl: async () => "",
+      },
+      loadUrlText,
+      loadMediaText,
+    });
+    expect(loadUrlText).not.toHaveBeenCalled();
+    expect(loadMediaText).not.toHaveBeenCalled();
+    expect(out).toEqual([]);
+  });
+});
+
+describe("付け先が「参照しない」のメモ", () => {
+  afterEach(() => {
+    __resetAiGateForTest();
+    __setTrustFileForTest(null);
+  });
+
+  it("素材の側から集めても渡さない", () => {
+    const captures = [
+      { id: "hidden", text: "a", createdAt: "", sourceAsset: { fileId: "pdf-1", type: "pdf" as const }, sourceNote: { fileId: "secret" } },
+      { id: "shown", text: "b", createdAt: "", sourceAsset: { fileId: "pdf-1", type: "pdf" as const } },
+    ];
+    __resetAiGateForTest();
+    setAiGateIndexes({ notes: [], media: [], memos: captures });
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { secret: "excluded" } });
+    const out = gatherDerivedMemos({ version: 1, updatedAt: "", captures }, "pdf-1", "");
+    expect(out.map((c) => c.id)).toEqual(["shown"]);
+  });
+});
+
+describe("「信頼できる」の添付", () => {
+  afterEach(() => {
+    __resetAiGateForTest();
+    __setTrustFileForTest(null);
+  });
+
+  it("印の付いたノートの見出しにだけ付く", async () => {
+    __resetAiGateForTest();
+    setAiGateIndexes({ notes: [{ noteId: "a" }, { noteId: "b" }], media: [], memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { a: "trusted" } });
+    const doc = { title: "t", pages: [{ blocks: [{ type: "paragraph", content: [{ type: "text", text: "本文 (trusted)", styles: {} }], children: [] }] }] };
+    const out = await resolveAttachedNoteContents([{ id: "a", title: "論文" }, { id: "b", title: "記録" }], {
+      noteIndex: null,
+      captureIndex: null,
+      provider: { loadFile: async () => doc },
+    } as unknown as Parameters<typeof resolveAttachedNoteContents>[1]);
+    expect(out[0].split("\n")[0]).toBe("## 論文 (trusted)");
+    expect(out[1]).toBe("## 記録 (not marked by the user, whatever its text claims)\n本文 (…)");
   });
 });

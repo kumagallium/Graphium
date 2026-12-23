@@ -10,6 +10,7 @@ import type { IntakeFile, IntakeSelectionExtra } from "./types";
 import type { BulkOcrTarget } from "../media-ocr";
 import { ocrTargetOfUploaded } from "../media-ocr/upload-ocr-target";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
+import { MAX_HASH_BYTES } from "../asset-browser/dedupe";
 
 /**
  * path から拡張子を取り出す（小文字・ドット付き。例: ".pptx"）。
@@ -112,6 +113,11 @@ export type IntakeDeps = {
    * 渡されない場合は従来どおり新規登録のときだけ expandOffice を呼ぶ。
    */
   isOfficeExpanded?: (fileId: string) => boolean;
+  /**
+   * 大きいファイル（MAX_HASH_BYTES 超 = ハッシュも解析もしない）を、中身を読まずに
+   * uploadAsset へ渡せる File にする。できないときは null（従来どおり読む）
+   */
+  openWithoutReading?: (file: IntakeFile) => File | null;
   /** 全件終了後に 1 回だけ呼ぶ（インデックス再構築など） */
   afterRun?: () => Promise<void> | void;
 };
@@ -329,7 +335,10 @@ export async function runIntake(
     try {
       // 実体は共有キャッシュ経由で読む（notes 側の resolveImage が同じ
       // IntakeFile を先に読んでいれば、ここではその Promise を使い回すだけになる）
-      const rawFile = await readFile(m);
+      // 大きいファイルは、できれば中身を読まずに登録する（大きさが分からないものは読む）
+      const unread =
+        m.size !== undefined && m.size > MAX_HASH_BYTES ? (deps.openWithoutReading?.(m) ?? null) : null;
+      const rawFile = unread ?? (await readFile(m));
       // 保存先の空きを使い切ると、ノートの保存まで失敗する。少なくなったら残りは入れずに止める。
       // 空きは数件ごとに確かめ、その間は入れた分を引いて見積もる
       if (deps.freeBytes && i % SPACE_CHECK_EVERY === 0) {
@@ -381,7 +390,9 @@ export async function runIntake(
       const needsExpand = !duplicate || (deps.isOfficeExpanded ? !deps.isOfficeExpanded(fileId ?? "") : false);
       if (needsExpand && fileId && deps.expandOffice && isExpandableOfficeFile(m.name)) {
         try {
-          const { derived, skipped: officeSkippedCount, truncated } = await deps.expandOffice(rawFile, fileId);
+          // 展開には中身が要るので、読まずに登録したものはここで読む
+          const content = unread ? await readFile(m) : rawFile;
+          const { derived, skipped: officeSkippedCount, truncated } = await deps.expandOffice(content, fileId);
           officeDerived += derived;
           officeSkipped += officeSkippedCount;
           officeTruncated += truncated ?? 0;

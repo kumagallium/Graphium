@@ -166,8 +166,16 @@ export function desiredAssetSources(
       plans.set(m.fileId, { mode: "conversation" });
       names.set(m.fileId, m.name);
     } else if (m.type === "pdf" && includePdf) {
-      desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `pdf:${m.uploadedAt ?? ""}` });
-      plans.set(m.fileId, { mode: "pdf" });
+      // スキャン PDF は、取り込みで OCR して残した文字（ocrText）を索引に載せる（文字の層が無く、
+      // 抽出しても空になるため）。文字の層のある PDF は ocrText を持たないので従来どおり
+      const ocr = sanitizeOcrText(m.ocrText);
+      if (ocr) {
+        desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `pdf-ocr:${fnv1a(ocr)}` });
+        plans.set(m.fileId, { mode: "inline", text: ocr });
+      } else {
+        desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `pdf:${m.uploadedAt ?? ""}` });
+        plans.set(m.fileId, { mode: "pdf" });
+      }
       names.set(m.fileId, m.name);
     } else if ((m.type === "audio" || m.type === "video") && options.transcriptEpoch) {
       // 文字起こしがあるかどうかは素材の索引に無いので、loader が読んでみて決める

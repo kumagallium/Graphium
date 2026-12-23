@@ -760,7 +760,7 @@ export function detectLocalIssues(wikis: WikiSnapshot[]): LintIssue[] {
         title: w.kind === "answer" ? `"${w.title}" is an answer page with no sources` : `"${w.title}" is a topic with no member claims`,
         description: `This page has no Claims or sources linked to it (derivedFromClaims and derivedFromNotes are both empty), likely because all member Claims/sources were deleted.`,
         affectedWikiIds: [w.id],
-        suggestion: w.kind === "answer" ? `Delete this answer page, or link existing sources to it.` : `Delete this topic page, or link existing Claims/sources to it.`,
+        suggestion: w.kind === "answer" ? `Link existing sources to it if there are any. An answer the user chose to keep can stay without sources.` : `Delete this topic page, or link existing Claims/sources to it.`,
       });
     }
   }
@@ -798,10 +798,10 @@ export function detectLocalIssues(wikis: WikiSnapshot[]): LintIssue[] {
 export type AutoArchiveCandidate = {
   id: string;
   title: string;
-  kind: "topic" | "claim" | "answer";
+  kind: "topic" | "claim";
   /**
-   * empty-topic: メンバー知見 0 件の話題（answer も同じ判定を使う） / orphaned-source: 出どころのノートが全て消失した知見 /
-   * sources-gone: 新形式トピック・answer で、資料がすべてノート id かつどれも有効なノートに無い
+   * empty-topic: メンバー知見 0 件の話題 / orphaned-source: 出どころのノートが全て消失した知見 /
+   * sources-gone: 新形式トピックで、資料がすべてノート id かつどれも有効なノートに無い
    */
   reason: "empty-topic" | "orphaned-source" | "sources-gone";
 };
@@ -829,17 +829,19 @@ export function detectAutoArchivable(
   for (const w of wikis) {
     // 新形式トピック（derivedFromNotes に資料 id を持つ）を誤って空判定しないよう、
     // derivedFromClaims と derivedFromNotes の両方が空のときだけ「空トピック」とみなす。
-    // answer（回答ページ）もトピックと同じ規則で扱う（決定事項）。
-    if ((w.kind === "topic" || w.kind === "answer") && (w.derivedFromClaims ?? []).length === 0 && w.derivedFromNotes.length === 0) {
+    // answer（回答ページ）は出典の有無にかかわらず自動では片づけない（決定事項・2026-12-23）。
+    // 利用者が「ナレッジに残す」を押すか MCP の save_answer で頼んで作るページなので、機械が
+    // 片づけると、残したはずのものが次の起動で消える（引用の無い回答は出典が空になる）。
+    if (w.kind === "topic" && (w.derivedFromClaims ?? []).length === 0 && w.derivedFromNotes.length === 0) {
       candidates.push({ id: w.id, title: w.title, kind: w.kind, reason: "empty-topic" });
       continue;
     }
-    // 新形式トピック / answer（derivedFromClaims が空・derivedFromNotes が 1 件以上）で、資料が
+    // 新形式トピック（derivedFromClaims が空・derivedFromNotes が 1 件以上）で、資料が
     // すべてノート id（外部プレフィックス無し）かつ、どれも validNoteIds に無いとき。
     // detectAutoArchivable の claim 側（orphaned-source）と同じ理由で、有効なノートが
     // 1 件も渡されない（起動直後で索引が未読込）ときは判定しない。
     if (
-      (w.kind === "topic" || w.kind === "answer")
+      w.kind === "topic"
       && (w.derivedFromClaims ?? []).length === 0
       && w.derivedFromNotes.length > 0
       && validNoteIds.size > 0

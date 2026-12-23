@@ -5,13 +5,15 @@
 //   - 削除       = そのタグを全ノートから外す（ノート自体は消さない）
 // 実際の書き換えは呼び出し側（note-app）の責務で、この部品は入口と確認だけを持つ。
 
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Share2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Dropdown } from "@/ui/dropdown";
 import type { Rect } from "@/ui/floating-position";
 import { useT } from "../../i18n";
 import { useImeEnterGuard } from "@/hooks/use-ime-enter-guard";
 import { validateFolderPath } from "./folder-tree-model";
+import { TrustMenuItems } from "../source-trust/TrustMenuItems";
+import type { SourceTrust } from "../source-trust/trust";
 
 export type FolderMenuProps = {
   /** 対象フォルダの path（"親" または "親/子"） */
@@ -28,9 +30,20 @@ export type FolderMenuProps = {
   onRename?: (path: string, nextPath: string) => void;
   /** 削除（タグ剥がし）。中のノートは消さない */
   onDelete?: (path: string) => void;
+  /** チームと共有（共有先を設定しているデスクトップ版・iPad / iPhone のアプリだけ渡される） */
+  onShare?: (path: string) => void;
+  /** 消せない理由。あれば「削除」を押したとき、確認の代わりにこの文を出す */
+  deleteBlockedReason?: string;
   /** 開いた瞬間のモード。既定は "menu"。"rename" なら最初から入力欄を出す
    *（ギャラリーの鉛筆アイコンなど、メニューを経ずに直接改名したい呼び出し用） */
   initialMode?: "menu" | "rename";
+  /** このフォルダに付いている「AI の扱い」の印（印なしは null）。onSetTrust とあわせて渡す */
+  trust?: SourceTrust | null;
+  /**
+   * 「AI の扱い」を変えたとき。渡されたときだけ 2 行（信頼できる・参照しない）を出す。
+   * 付いている行をもう一度押すと null（印なし）が来る
+   */
+  onSetTrust?: (path: string, next: SourceTrust | null) => void;
 };
 
 export function FolderMenu({
@@ -42,7 +55,11 @@ export function FolderMenu({
   onClose,
   onRename,
   onDelete,
+  onShare,
+  deleteBlockedReason,
   initialMode = "menu",
+  trust = null,
+  onSetTrust,
 }: FolderMenuProps) {
   const t = useT();
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
@@ -86,6 +103,31 @@ export function FolderMenu({
               <span>{t("nav.renameFolder")}</span>
             </button>
           )}
+          {onShare && (
+            <button
+              type="button"
+              onClick={() => {
+                onShare(path);
+                onClose();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left text-foreground hover:bg-muted transition-colors"
+            >
+              <Share2 size={14} className="text-muted-foreground shrink-0" />
+              <span>{t("share.folderShare.menu")}</span>
+            </button>
+          )}
+          {onSetTrust && (
+            // 押したら閉じる（確認は出さない。いつでも付け直せるので、迷わず押せることを優先）
+            <div className="my-1 py-1 border-y border-border">
+              <TrustMenuItems
+                trust={trust}
+                onChange={(next) => {
+                  onSetTrust(path, next);
+                  onClose();
+                }}
+              />
+            </div>
+          )}
           {onDelete && (
             <button
               type="button"
@@ -122,7 +164,22 @@ export function FolderMenu({
         </div>
       )}
 
-      {mode === "confirmDelete" && (
+      {mode === "confirmDelete" && deleteBlockedReason && (
+        <div className="p-3 space-y-3">
+          <p className="text-sm text-foreground">{deleteBlockedReason}</p>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-2.5 py-1 text-xs rounded border border-border text-muted-foreground hover:bg-muted transition-colors"
+            >
+              {t("common.close")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "confirmDelete" && !deleteBlockedReason && (
         <div className="p-3 space-y-3">
           {/* ファイルマネージャの「フォルダごと消える」とは挙動が違うので、
               中のノートが消えないことを削除の瞬間にはっきり書く */}

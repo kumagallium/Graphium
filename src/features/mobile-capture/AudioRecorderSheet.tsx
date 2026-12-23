@@ -176,7 +176,7 @@ export function AudioRecorderSheetView({
               data-testid="audio-record-button"
               className={`w-20 h-20 rounded-full flex items-center justify-center transition-colors disabled:opacity-60 ${
                 recording
-                  ? "bg-destructive text-white"
+                  ? "bg-destructive text-destructive-foreground"
                   : "bg-primary text-primary-foreground active:opacity-80"
               }`}
             >

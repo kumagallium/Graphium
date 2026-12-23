@@ -47,6 +47,12 @@ export interface StorageProvider {
   // --- メディア ---
   uploadMedia(file: File): Promise<MediaUploadResult>;
   /**
+   * 手元のディスクにあるファイルを、中身を WebView に読み込まずに素材として保存する。
+   * path はデスクトップのフォルダ走査（scan_directory）で得た絶対パスだけを受ける。
+   * filesystem プロバイダだけが実装する。未実装なら呼び出し側は uploadMedia を使う
+   */
+  uploadMediaFromPath?(path: string, name: string, mimeType: string): Promise<MediaUploadResult>;
+  /**
    * メディアファイルの表示用 URL を取得（動画・音声は Blob URL を返す場合あり）。
    * `mimeTypeHint` は MIME を引くための往復を省くための任意のヒント（索引の mimeType）
    */
@@ -84,6 +90,12 @@ export interface StorageProvider {
 
   // --- アプリデータ（インデックスファイル等の内部メタデータ） ---
   readAppData?(key: string): Promise<unknown | null>;
+  /**
+   * readAppData と同じだが、「無い」と「読めない」を分ける: 無ければ null、
+   * 読み取りの失敗・壊れた中身は例外にする（readAppData はどちらも null）。
+   * 読めないときに空として進めてはいけないデータ（AI の扱いの印）のために使う。
+   */
+  readAppDataStrict?(key: string): Promise<unknown | null>;
   writeAppData?(key: string, data: unknown): Promise<void>;
   /** prefix で始まる appData のキー一覧（拡張子なし）。順序は不定。キー・prefix は ^[A-Za-z0-9_-]{1,200}$ のみ。例外は握りつぶさない */
   listAppDataKeys?(prefix: string): Promise<string[]>;

@@ -272,7 +272,7 @@ const WIDE = { width: 1440, height: 900 };
 
 /** 新しいノートに題名を付け、/Data から .dat を渡して取り込み画面まで進める */
 async function openImportScreen(page) {
-  await page.locator('textarea[placeholder="Note title"]').first().fill("Site B environment log");
+  await page.locator('textarea[aria-label="Note title"]').first().fill("Site B environment log");
   await page.locator(".bn-editor").first().click();
   await page.keyboard.type("/Data");
   await page.waitForTimeout(800);

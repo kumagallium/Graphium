@@ -11,6 +11,7 @@ import { toGenerationLanguage } from "../../lib/language";
 import { localizeAiError } from "../../lib/ai-error";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { readMediaIndex } from "../asset-browser/media-index";
+import { ensureAiGate, mediaAiBlockReason, withoutAiExcludedMedia } from "../source-trust/ai-gate";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
 import { insertPaperNotes, verifyInserted } from "./insert-at-place";
@@ -186,9 +187,11 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
     setApplying(false);
     applyingRef.current = false;
     setOutline(buildPaperOutline(getEditor()?.document ?? [], { lockedColumnNames: (id) => lockedColumnNames(getEditor(), id) }));
-    void readMediaIndex().then((index) => {
+    // 「参照しない」の写真は選ばせない。印を確かめられないうちは 1 枚も出さない
+    void Promise.all([readMediaIndex(), ensureAiGate().then(() => true, () => false)]).then(([index, gateOk]) => {
       if (cancelled) return;
-      const list = (index?.media ?? [])
+      if (!gateOk) setPickMessage(t("trust.loadFailed"));
+      const list = withoutAiExcludedMedia(index?.media ?? [])
         .filter(isPaperPhotoCandidate)
         .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0));
       setImages(list);
@@ -212,6 +215,14 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       const ac = new AbortController();
       abortRef.current = ac;
       try {
+        // 送る直前に確かめる（ノートの中の画像から開いた場合は、一覧を通らない）
+        const blocked = await mediaAiBlockReason(src.fileId);
+        if (ac.signal.aborted) return;
+        if (blocked) {
+          setErrorMessage(t(blocked === "excluded" ? "trust.materialBlocked" : "trust.loadFailed"));
+          setStage("error");
+          return;
+        }
         let blob = src.blob;
         if (!blob) {
           const url = await getActiveProvider().getMediaBlobUrl(src.fileId, src.mimeType ?? "image/jpeg");

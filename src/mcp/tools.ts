@@ -23,6 +23,7 @@ import { noteLinkKind } from "../lib/note-link-kind";
 import { SOURCE_DATE_KINDS, normalizeSourceDateKind, normalizeStoredSourceDate } from "../lib/source-date";
 import { traceLineage, upstreamOf } from "./lineage";
 import { collectSteps, noteToMarkdown } from "./note-text";
+import { maskKnowledgeDocText } from "./trust";
 import { readCaptureIndex } from "./captures";
 import { collectNoteMemos, formatNoteMemosSection, formatStepMemos } from "./note-memos";
 import { saveAnswer } from "./save-answer";
@@ -379,7 +380,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         parts.push(`\n## ナレッジ層\n` + knowledgeLines.map((l) => `- ${l}`).join("\n"));
       }
 
-      parts.push(`\n## 本文\n\n${noteToMarkdown(doc, undefined, blockIds === true)}`);
+      parts.push(`\n## 本文\n\n${maskKnowledgeDocText(noteToMarkdown(doc, undefined, blockIds === true), doc)}`);
       return textWithGuard(parts.join("\n"));
     },
   );
@@ -698,11 +699,13 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "citations を指定すると本文末尾に " +
         "References 節を作る（実在する noteId は @リンク、存在しない id は文字のまま残す）。" +
         "ほかの MCP の道具を呼んで出た画面（MCP Apps のパネル）も panels で置ける（本文に行だけの <!-- panel:0 --> を書いた位置に入る）。" +
+        "画像を入れるときは、先に add_material で画像ファイルを素材として置き、返りの id を使って、body に行だけの ![説明](material:<id>) を書く。" +
+        "その位置に素材の画像が入り、説明は画像の下に出る（20 枚まで。外の URL は画像にならず、文字のまま残る）。" +
         "既にあるノートにパネルを足すときは、新しいノートを作らず propose_note_revision の panels を使う。" +
         "会話に区切りがついたら（結論・決定・手順がまとまったら）、保存するかを 1 行で利用者に聞く（1 つの区切りにつき 1 回まで。断られたらその会話では聞かない。雑談・短い質問・Graphium から読んだ内容の要約・コード作業の報告では聞かない。迷ったら聞かない）。頼まれていないのに保存はしない。",
       inputSchema: {
         title: z.string().describe("ノートのタイトル。命題形か問い形で書く（「〜について」は避ける）"),
-        body: z.string().describe("Markdown 本文"),
+        body: z.string().describe("Markdown 本文（行だけの ![説明](material:<素材 id>) は素材の画像になる）"),
         sessionId: z.string().optional().describe("呼び出し側のセッション識別子"),
         model: z.string().optional().describe("書いた LLM のモデル ID（例: claude-opus-5）"),
         citations: z

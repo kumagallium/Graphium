@@ -163,6 +163,29 @@ describe("resolveSourceText - pdf: / document:", () => {
     expect(result).toEqual({ ok: false, kind: "pdf", reason: "empty" });
   });
 
+  it("スキャン PDF（抽出が空）は、取り込みで OCR して素材に残した文字を使う", async () => {
+    const ocr = "古い論文の本文。スキャンした画像から文字認識で読み取った文字が、ここに五十字以上並んでいる想定です。";
+    const deps = baseDeps({
+      loadMediaBytes: async () => new Uint8Array([1]),
+      extractPdfText: async () => ({ title: "", text: " \n " }),
+      findMediaName: () => "old-paper.pdf",
+      findMediaOcrText: (fileId) => (fileId === "scan-1" ? ocr : undefined),
+    });
+    const result = await resolveSourceText("pdf:scan-1", deps);
+    expect(result).toEqual({ ok: true, kind: "pdf", title: "old-paper.pdf", text: ocr, origin: "stored" });
+  });
+
+  it("文字の層がある PDF は、OCR の文字があっても抽出した本文を使う", async () => {
+    const body = "文字の層のある PDF の本文。".repeat(10);
+    const deps = baseDeps({
+      loadMediaBytes: async () => new Uint8Array([1]),
+      extractPdfText: async () => ({ title: "T", text: body }),
+      findMediaOcrText: () => "OCR の文字",
+    });
+    const result = await resolveSourceText("pdf:file-5", deps);
+    expect(result).toMatchObject({ ok: true, text: body, origin: "extracted" });
+  });
+
   it("抽出が例外を投げたら unreadable に degrade する（空なのではなく読めなかった）", async () => {
     const deps = baseDeps({
       loadMediaBytes: async () => new Uint8Array([1]),

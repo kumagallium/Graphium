@@ -63,6 +63,7 @@ describe("computeRevisionSummary: 表の注釈", () => {
     ["noteLinks", { noteLinks: { r1: "n1" } }, "noteLinks"],
     ["edgeLabels", { edgeLabels: { a: { b: "x" } } }, "edgeLabels"],
     ["source", { source: { kind: "delimited-file", fileName: "a.csv", importedAt: "t", options: {} } }, "source"],
+    ["choices", { choices: { 名前: ["a", "b"] } }, "choices"],
   ];
   for (const [name, patch, field] of cases) {
     it(`${name} だけの変更は tableMetaChanged に載る`, () => {

@@ -211,6 +211,29 @@ function toElementwise(math: Awaited<ReturnType<typeof loadMathJs>>, node: MathN
 }
 
 /**
+ * 近似を関数の形で呼ぶ `fit(T)` を、`polyval(fit, T)` に読み替える。
+ *
+ * 数式では近似した関数に値を入れる形（κ(T)）で書くのが普通なので、その書き方も通す。
+ * 値そのものを呼べる関数にせず式の木を読み替えるのは、近似をオブジェクトのまま保つため
+ * （保存・表示・範囲外の警告・表の見せ方は polyval の呼び出しを見ている）。
+ * 関数の定義の引数と同じ名前は、引数のほうを指すので読み替えない
+ */
+function toFitCalls(math: Awaited<ReturnType<typeof loadMathJs>>, node: MathNode, scope: Map<string, unknown>): MathNode {
+  const params = new Set<string>();
+  node.traverse((n) => {
+    if (math.isFunctionAssignmentNode(n)) for (const p of n.params) params.add(p);
+  });
+  const rewrite = (root: MathNode): MathNode =>
+    root.transform((n) => {
+      if (!math.isFunctionNode(n) || !math.isSymbolNode(n.fn) || n.args.length !== 1) return n;
+      const name = n.fn.name;
+      if (params.has(name) || !isPolyFit(scope.get(name))) return n;
+      return new math.FunctionNode(new math.SymbolNode("polyval"), [new math.SymbolNode(name), rewrite(n.args[0])]);
+    });
+  return rewrite(node);
+}
+
+/**
  * 式から使わせない mathjs の関数。mathjs のインスタンスはアプリで 1 つを共有するので、
  * 単位の定義（createUnit）や設定（config）を書き換えると、ほかの計算ブロックの値が
  * 黙って変わる。文字列を式として評価する関数（evaluate / parse …）は、ほかの守りを
@@ -366,7 +389,8 @@ export type CalcObservation = {
   evaluate: (node: MathNode) => unknown;
 };
 
-const UNIT_PREFIX = "unit__";
+/** protectUnits が、単位として読ませる名前に付ける印 */
+export const UNIT_PREFIX = "unit__";
 
 /**
  * 数のすぐ後ろに書いた単位を、同じ名前の変数に隠されないようにする（`812 S/cm` の S を、
@@ -579,9 +603,11 @@ export async function evaluateSource(
     fit.resetExtrapolation();
     try {
       const normalized = normalizeUnitSymbols(trimmed);
-      const parsed = math.parse(unitsFirst ? protectUnits(math, normalized, scope) : normalized);
-      const denied = deniedSymbolIn(math, parsed);
+      const written = math.parse(unitsFirst ? protectUnits(math, normalized, scope) : normalized);
+      const denied = deniedSymbolIn(math, written);
       if (denied) return { kind: "error", text: t("calc.deniedFunction", { name: denied }) };
+      // これより後（評価・表の見せ方・来歴）は、polyval の形だけを見ればよい
+      const parsed = toFitCalls(math, written, scope);
       const value = toElementwise(math, parsed).compile().evaluate(scope);
       const result: CalcLineResult = { kind: "value", text: formatValue(math, value) };
       // 行に収まらない適用範囲は hover に逃がす（結果カラムは左が切れるため）

@@ -66,7 +66,8 @@ import { GraphLinksPanel } from "../network-graph";
 import { NoteMemosSection } from "../asset-browser/NoteMemosSection";
 import { readCaptureIndex, resolveMemoBlockLabel, type CaptureIndex } from "../mobile-capture";
 import type { ViewerNoteGraph } from "../../lib/viewer-window";
-import { requestMemoCreate, requestMemoDelete, requestMemoEdit, requestNoteGraph } from "./viewer-requests";
+import { requestMemoCreate, requestMemoDelete, requestMemoEdit, requestMemoRestore, requestNoteGraph } from "./viewer-requests";
+import { showUndoNotice } from "../../ui/undo-toast";
 
 type LoadState =
   | { phase: "loading" }
@@ -510,6 +511,7 @@ function ViewerMemosPanel({
   noteId: string;
   noteTitle: string;
 }) {
+  const t = useT();
   const [captureIndex, setCaptureIndex] = useState<CaptureIndex | null>(null);
   const reload = useCallback(() => {
     readCaptureIndex()
@@ -544,7 +546,14 @@ function ViewerMemosPanel({
   );
   const handleDelete = useCallback(
     (memoId: string) => {
-      void requestMemoDelete(memoId).then(reload);
+      void requestMemoDelete(memoId).then((ok) => {
+        reload();
+        if (!ok) return;
+        showUndoNotice({
+          message: t("common.movedToTrash"),
+          onUndo: () => void requestMemoRestore(memoId).then(reload),
+        });
+      });
     },
     [reload],
   );

@@ -17,6 +17,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { isTauri } from "@/lib/platform";
+import { createPathSourceFile } from "@/lib/storage/path-source";
+import { getActiveProvider } from "@/lib/storage/registry";
 import { isIpadBuild, pickFolderOnIpad } from "@/lib/storage/shared/picker";
 import { guessMimeType, intakeKindOf, INTAKE_EXTENSIONS, type IntakeKind } from "./classify";
 import type { IntakeFile } from "./types";
@@ -165,6 +167,18 @@ export function folderNameOf(root: string): string | null {
  * 大きさを入れた新しい IntakeFile にも引き継ぐ
  */
 const absolutePathOf = new WeakMap<IntakeFile, string>();
+
+/**
+ * 走査で得たファイルを、中身を読まずに素材へ登録するための File にする。
+ * 走査で得たものでない・大きさが分からない・保存先が直接コピーできないときは null
+ * （呼び出し側は getFile() で読む）
+ */
+export function openWithoutReading(file: IntakeFile): File | null {
+  const path = absolutePathOf.get(file);
+  if (path === undefined || file.size === undefined) return null;
+  if (!getActiveProvider().uploadMediaFromPath) return null;
+  return createPathSourceFile(path, file.name, file.type, file.size);
+}
 
 /** stat_scanned_files が 1 回に受ける件数（Rust 側の上限と同じ） */
 const STAT_CHUNK = 2000;

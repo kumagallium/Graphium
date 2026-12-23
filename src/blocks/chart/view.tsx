@@ -2855,7 +2855,7 @@ export function ChartCanvas({
     >
       {!chart && <div style={styles.loading}>{t("chart.loading")}</div>}
       {/* data-chart-plot: Word 書き出しが図の svg を取るための目印（docx-export/capture-chart.ts） */}
-      <div ref={chartElRef} data-chart-plot style={{ width: "100%", height: figure.height }} />
+      <div ref={chartElRef} data-chart-plot className="gph-paper" style={{ width: "100%", height: figure.height }} />
       {/* 編集の重ね描きは、最後に描き終えた図（appliedFigure）の枠に合わせる。
           「図が最新か（appliedFigure === figure）」で出し入れすると、注釈を保存するたびに
           設定が変わって図が作り直され、その一瞬だけ重ね描きが外れて付け直される
@@ -2981,7 +2981,8 @@ const styles: Record<string, React.CSSProperties> = {
   caption: {
     textAlign: "center",
     fontSize: 14,
-    color: CHART_INK,
+    // 説明文は図の紙の外に置くので、暗い表示では地に合わせる
+    color: `var(--chart-caption-ink, ${CHART_INK})`,
     padding: "6px 24px 0",
     maxWidth: 720,
     margin: "0 auto",

@@ -9,13 +9,13 @@ import { useT } from "../../i18n";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DELIMITED_FILE_ACCEPT } from "../data-import/file-kind";
 import type { MediaIndex, MediaIndexEntry, MediaType } from "./media-index";
+import { buildVersionGroups } from "./material-versions";
 import {
   fetchUrlMetadata,
   generateUrlBookmarkId,
   getFaviconUrl,
   extractDomain,
-  mimeToMediaType,
-} from "./media-index";
+  mimeToMediaType, isTrashedMedia } from "./media-index";
 import { ensureCachedPreviewImage } from "./preview-image";
 import { Favicon } from "./favicon";
 import { MediaPickerTile } from "./MediaPickerTile";
@@ -121,8 +121,11 @@ export function MediaPickerModal({
     if (!mediaIndex) return [];
     // Documents タブには PDF も含める（AssetGalleryView と同じ統合方針）。
     // アーカイブ済み素材は新規挿入の候補に出さない（既存参照の表示は生きる）。
+    // 版のある素材は最新の版だけを候補に出す（素材の一覧と同じ）
+    const { olderIds, versionsOf } = buildVersionGroups(mediaIndex.media);
     let result = mediaIndex.media.filter((m) =>
       !m.archivedAt &&
+      !olderIds.has(m.fileId) &&
       // リンクした素材は拡張子から決めた種類の一覧に出す（挿入は下の handleSelect で常に link）
       isInMediaList(m, mediaType)
     );
@@ -130,6 +133,8 @@ export function MediaPickerModal({
       const q = searchQuery.trim().toLowerCase();
       result = result.filter((m) =>
         m.name.toLowerCase().includes(q) ||
+        // 畳んだ古い版の名前でも、最新の版が引っかかるようにする（素材の一覧と同じ）
+        (versionsOf.get(m.fileId)?.some((v) => v.name.toLowerCase().includes(q)) ?? false) ||
         m.urlMeta?.domain?.toLowerCase().includes(q) ||
         m.urlMeta?.description?.toLowerCase().includes(q) ||
         (m.type === "url" && m.url.toLowerCase().includes(q))
@@ -165,6 +170,8 @@ export function MediaPickerModal({
       (m) => m.type === "url" && m.url === targetUrl,
     );
     if (existing) {
+      // ゴミ箱の素材なら戻してから使う（追加側が同じ URL を見つけて戻す）
+      if (isTrashedMedia(existing)) onAddUrlBookmark(existing);
       handleSelect(existing);
       return;
     }

@@ -13,7 +13,9 @@
 // どれも 1 つの実行に記録し、手入れの履歴から取り消せる。
 // 人が「確認した」（dismissed）ものは直さない（人の判断を上書きしない）。
 
+import { parseExternalSource } from "../network-graph/external-source";
 import type { SourceCheckProfile } from "../../lib/document-types";
+import { parseClaimSourceId } from "./claim-source-id";
 import { hasDisagreement } from "./disagreements";
 import { NEEDS_REVIEW_VERDICT_ORDER, isNeedsReviewVerdict, type NeedsReviewEntry } from "./needs-review";
 
@@ -77,6 +79,46 @@ export function hasUnbackedStatement(profile: SourceCheckProfile): boolean {
     if (flagged && !backed) return true;
   }
   return false;
+}
+
+/**
+ * 出典がいまも残っているか（ゴミ箱・アーカイブでも、索引にあれば戻せる）。
+ * 完全に削除したものは索引から消えるので false。
+ */
+export function sourceStillExists(
+  sourceId: string,
+  deps: {
+    notes?: ReadonlyArray<{ noteId: string }>;
+    media?: ReadonlyArray<{ fileId: string; type: string; url?: string }>;
+    captures?: ReadonlyArray<{ id: string }>;
+  },
+): boolean {
+  const claimId = parseClaimSourceId(sourceId);
+  const parsed = claimId === null ? parseExternalSource(sourceId) : null;
+  if (!parsed) return !!deps.notes?.some((n) => n.noteId === (claimId ?? sourceId));
+  if (parsed.kind === "memo") return !!deps.captures?.some((c) => c.id === parsed.key);
+  if (parsed.kind === "url") return !!deps.media?.some((m) => m.type === "url" && m.url === parsed.key);
+  return !!deps.media?.some((m) => m.fileId === parsed.key);
+}
+
+/**
+ * 裏づける出典が無くても、戻せる出典（ゴミ箱など）が読めなかっただけの文は、判定から外して
+ * 手当ての対象にしない。戻せば裏づくかもしれないものを根拠に、アーカイブや文の削除をしない。
+ */
+export function holdRestorableStatements(
+  profile: SourceCheckProfile,
+  isRestorable: (sourceId: string) => boolean,
+): SourceCheckProfile {
+  const keyOf = (e: SourceCheckProfile["entries"][number]) => e.statementBlockId ?? e.statement ?? "";
+  const supported = new Set(profile.entries.filter((e) => e.verdict === "supported").map(keyOf));
+  const held = new Set(
+    profile.entries
+      .filter((e) => e.verdict === "source-missing" && e.missingReason === "deleted" && isRestorable(e.sourceId))
+      .map(keyOf)
+      .filter((key) => !supported.has(key)),
+  );
+  if (held.size === 0) return profile;
+  return { ...profile, entries: profile.entries.filter((e) => !held.has(keyOf(e))) };
 }
 
 /** 判定の中身から手当てを決める。裏づけの無い文があれば作り直し、割れているだけなら併記、どちらでもなければ無し */

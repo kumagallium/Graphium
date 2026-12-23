@@ -55,6 +55,8 @@ import {
 } from "./material-image-blocks";
 import type { ToolContext } from "./tools";
 import { writeFileAtomic } from "./upkeep/atomic-write";
+import { isDocExcluded } from "./trust";
+import type { GraphiumDocument } from "../lib/document-types";
 import { appDataDir, notesDir, readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
 
 /** 置き換えてよいブロックの種類（Markdown で書けて、書き戻しても形が変わらないもの） */
@@ -345,6 +347,10 @@ export async function proposeNoteRevision(
     doc = JSON.parse(readFileSync(path, "utf8"));
   } catch {
     throw new RevisionError("ノートのファイルを読めませんでした");
+  }
+  // 「参照しない」のノートは、存在しない ID と同じ応答（存在を教えない）
+  if (isDocExcluded(noteId, doc as GraphiumDocument, root)) {
+    throw new RevisionError(`ノートが見つかりません: ${noteId}（ナレッジのページはこの道具では直せません）`);
   }
   if (doc?.source === "ai" || doc?.source === "skill") {
     throw new RevisionError("AI が書いたページ・スキルはこの道具では直せません");

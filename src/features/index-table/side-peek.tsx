@@ -123,6 +123,7 @@ import { registerOpenNoteEditor } from "@/lib/open-note-editors";
 import {
   TableMetaStoreProvider,
   useTableMetaStore,
+  SelectCellLayer,
   TableCaptionLayer,
   TableExpandModal,
   migrateTableMeta,
@@ -141,6 +142,7 @@ import { findColumnNameByType } from "@features/table-meta/types";
 import { pinNoteLinkColumns } from "@features/table-meta/pin-note-link-column";
 import { setColumnProtectionResolver, refreshColumnProtection, resolveTableProtection } from "@features/table-meta/column-protection";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import { isDefaultNoteTitle, titleFieldView, titleFromFieldInput } from "../../lib/default-note-title";
 import {
   getNoteSuggestions,
   getAssetSuggestions,
@@ -572,6 +574,8 @@ function SidePeekInner({
   );
   // タイトル欄の IME 確定 Enter 判定（WebKit のイベント順対応。lib/ime-enter.ts 参照）
   const { compositionHandlers: titleCompositionHandlers, isImeKey: isTitleImeKey } = useImeEnterGuard();
+  // 題の欄は、既定名（「新しいノート」）のとき空に見せる（lib/default-note-title.ts）
+  const [titleTyped, setTitleTyped] = useState(false);
   // @ メニュー「新しいノートを作成」とスラッシュ「新しいノート」の名前入力ダイアログ（IME 安全）
   const { promptNoteName, dialog: newNoteNameDialog } = useNewNoteNamePrompt();
   // picker callbacks をエディタ単位で登録するため、editor 実体を state にも持つ
@@ -603,6 +607,8 @@ function SidePeekInner({
       addLink: (params) => linkStoreRef.current.addLink(params),
       addColumnType: (blockId, columnName, type) =>
         tableMetaStoreRef.current.addColumnType(blockId, columnName, type),
+      setColumnChoices: (blockId, columnName, choices) =>
+        tableMetaStoreRef.current.setColumnChoices(blockId, columnName, choices),
     },
     uploadFile,
     // 計画テンプレートを差し込んだら、このノートを計画にする。docRef に書けば、差し込みで走る
@@ -2724,6 +2730,11 @@ function SidePeekInner({
             />
             {/* 表の名前・取り込み元バッジ・長い表の折りたたみ。メインと同じ層を
                 ピークの外枠に閉じて使う（wrapperEl 無しだとメイン側の表を測る） */}
+            <SelectCellLayer
+              editor={sidePeekEditor}
+              wrapperEl={wrapperEl}
+              readOnly={archived || trashed || readOnlyGate || isReadOnlyPeekId(noteId)}
+            />
             <TableCaptionLayer
               editorRef={editorRef}
               wrapperEl={wrapperEl}
@@ -2898,12 +2909,20 @@ function SidePeekInner({
               {/* 本文の外部メディアをまだ読み込んでいないときの導線（メインエディタと同じ） */}
               <RemoteContentBar scope={remoteScope} variant="inline" />
               <textarea
-                value={effectiveDoc?.title ?? ""}
+                value={titleFieldView(effectiveDoc?.title ?? "", titleTyped, "").value}
+                onBlur={() => setTitleTyped(false)}
                 readOnly={readOnlyGate}
                 onChange={(e) => {
                   // 新しい版のページは題も変えない（メインの handleTitleChange と同じ）
                   if (readOnlyGate) return;
-                  const newTitle = e.target.value.replace(/\r?\n/g, "");
+                  // 全部消したら既定名に戻す（メインの題の欄と同じ。ナレッジ・スキルは空のまま）
+                  const isPage =
+                    noteId.startsWith("wiki:") ||
+                    noteId.startsWith("skill:") ||
+                    effectiveDoc?.source === "ai" ||
+                    effectiveDoc?.source === "skill";
+                  const newTitle = titleFromFieldInput(e.target.value, isPage ? "" : tStatic("editor.newNote"));
+                  setTitleTyped(e.target.value !== "" && isDefaultNoteTitle(newTitle));
                   if (docRef.current) {
                     docRef.current = { ...docRef.current, title: newTitle };
                   }
@@ -2933,7 +2952,10 @@ function SidePeekInner({
                   }
                 }}
                 rows={1}
-                placeholder={tStatic("editor.titlePlaceholder")}
+                placeholder={
+                  titleFieldView(effectiveDoc?.title ?? "", titleTyped, tStatic("editor.titlePlaceholder"))
+                    .placeholder
+                }
                 aria-label={tStatic("editor.titlePlaceholder")}
                 className="block w-full bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground/50 text-3xl font-bold leading-tight mt-1 mb-4 px-[54px] resize-none overflow-hidden break-words"
               />

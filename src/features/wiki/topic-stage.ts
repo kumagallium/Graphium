@@ -581,6 +581,8 @@ export type SourceTopicStageResult = {
    * （無い・0 なら全部載せた。完了表示に件数を出す）
    */
   omittedExistingTopics?: number;
+  /** 途中で「参照しない」になり、送らずに飛ばした（止めた）資料の数 */
+  excluded?: number;
 };
 
 export type SourceTopicStageDeps = {
@@ -638,6 +640,11 @@ export type SourceTopicStageDeps = {
     model?: string,
     signal?: AbortSignal,
   ) => Promise<string | null>;
+  /**
+   * その資料が AI に渡せない（「参照しない」）か。順番が来たとき・資料を送る直前ごとに聞く。
+   * true になった資料はそこで止め、まだ保存していない改訂も書かない。未指定なら確かめない
+   */
+  isSourceExcluded?: (sourceId: string) => Promise<boolean>;
   /** 中断シグナル。窓ループの合間（次の窓に入る前）で見る。未指定なら中断しない */
   signal?: AbortSignal;
   /** 窓ごとの進捗通知（資料が複数窓に分かれたときだけ呼ぶ） */
@@ -813,6 +820,17 @@ export async function runSourceTopicStage(
   for (const source of sources) {
     // 停止は資料の境目でも見る（資料を何本も渡されたとき、残りに入らない）
     if (deps.signal?.aborted) break;
+    // 順番待ちや処理の途中で「参照しない」が付くことがあるので、送る直前ごとに聞き直す
+    let excluded = false;
+    const blocked = async () => {
+      if (excluded) return true;
+      if ((await deps.isSourceExcluded?.(source.id)) && !excluded) {
+        excluded = true;
+        result.excluded = (result.excluded ?? 0) + 1;
+      }
+      return excluded;
+    };
+    if (await blocked()) continue;
     const windows = splitIntoWindows(source.text);
     // 保存するトピックに記録するモデル名。API へのモデル指定（deps.model）とは別に持つ。
     // どちらも無い（一括処理など、設定の既定モデルに任せた呼び出し）ときは、改訂 API が返した
@@ -886,6 +904,7 @@ export async function runSourceTopicStage(
             // 新形式: 前の本文 + 今回の資料全文で改訂する。
             const currentBody = topicDoc.wikiMeta.topicMarkdown;
             const isAnswer = topicDoc.wikiMeta.kind === "answer";
+            if (await blocked()) return;
             const revisedBody = await reviseTopicFromSource(
               topicDoc.title,
               currentBody,
@@ -907,6 +926,7 @@ export async function runSourceTopicStage(
               result.failed++;
               return;
             }
+            if (await blocked()) return;
             const priorIds = (topicDoc.wikiMeta.derivedFromNotes ?? []).filter((id) => id !== source.id);
             const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
             // kind は既存ドキュメントのものを維持する（answer を改訂しても topic に化けない）。
@@ -944,6 +964,7 @@ export async function runSourceTopicStage(
                 generatedByModel: source.generatedByModel,
                 knowledgeSchema: deps.knowledgeSchema,
                 skills: deps.skills,
+                isSourceExcluded: deps.isSourceExcluded,
                 // 中断シグナルはわざと渡さない。途中で止めると、そこまでに読めた資料だけで
                 // 組み直したページを保存してしまい、残りの資料の分が消える（移行は 1 回きり）
                 log: deps.log,
@@ -973,6 +994,7 @@ export async function runSourceTopicStage(
       await mapWithConcurrency([...new Set(route.create)], reviseConcurrency, counted(async (name: string) => {
         if (deps.signal?.aborted) return;
         try {
+          if (await blocked()) return;
           const revisedBody = await reviseTopicFromSource(
             name,
             "",
@@ -993,6 +1015,7 @@ export async function runSourceTopicStage(
             result.failed++;
             return;
           }
+          if (await blocked()) return;
           const newDoc = withPassageContexts(buildSourceTopicDocument(
             name,
             revisedBody,
@@ -1060,6 +1083,7 @@ export async function runSourceTopicStage(
 
     for (const win of windows) {
       if (deps.signal?.aborted) break;
+      if (await blocked()) break;
       deps.onWindowProgress?.({ sourceId: source.id, windowIndex: win.index, windowTotal: windows.length });
       deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: win.index, windowTotal: windows.length });
 
@@ -1150,6 +1174,7 @@ export async function runSourceTopicStage(
                 generatedByModel: source.generatedByModel,
                 knowledgeSchema: deps.knowledgeSchema,
                 skills: deps.skills,
+                isSourceExcluded: deps.isSourceExcluded,
                 log: deps.log,
                 signal: deps.signal,
               },
@@ -1171,6 +1196,7 @@ export async function runSourceTopicStage(
           const isFirstTouch = !state;
           const currentBody = state?.body ?? topicDoc.wikiMeta.topicMarkdown;
           const previouslyCited = win.index === 0 && isFirstTouch && previouslyCitedIds.has(topicId);
+          if (await blocked()) return;
           const revisedBody = await reviseTopicFromSource(
             topicDoc.title,
             currentBody,
@@ -1215,6 +1241,7 @@ export async function runSourceTopicStage(
           if (existingId) {
             // この資料の処理中に既に同名で作成済み: 通常の改訂として扱う（in-memory 更新）。
             const state = touched.get(existingId);
+            if (await blocked()) return;
             const revisedBody = await reviseTopicFromSource(
               name,
               state?.body ?? "",
@@ -1239,6 +1266,7 @@ export async function runSourceTopicStage(
           }
 
           // 初めて: 空本文から改訂して新規作成する（既存の作成経路）。
+          if (await blocked()) return;
           const revisedBody = await reviseTopicFromSource(
             name,
             "",
@@ -1260,6 +1288,7 @@ export async function runSourceTopicStage(
             result.failed++;
             return;
           }
+          if (await blocked()) return;
           const newDoc = withPassageContexts(buildSourceTopicDocument(
             name,
             revisedBody,
@@ -1292,8 +1321,16 @@ export async function runSourceTopicStage(
     // すべての窓（または中断まで）が終わったら、本文が変化したトピックだけ 1 回保存する
     // （新規作成のみで以後触れていないトピックは、作成時に既に保存済みなのでここでは保存しない）。
     const createdIds = new Set(createdNames.values());
+    // 途中で「参照しない」になった資料の改訂は、まだ書いていない分を捨てる
+    const discard = touched.size > 0 && (await blocked());
     for (const [topicId, state] of touched) {
       if (state.body === state.persistedBody) continue;
+      if (discard) {
+        if (!createdIds.has(topicId)) {
+          result.touchedTopicIds = result.touchedTopicIds.filter((id) => id !== topicId);
+        }
+        continue;
+      }
       try {
         const priorIds = (state.priorDoc.wikiMeta?.derivedFromNotes ?? []).filter((id) => id !== source.id);
         const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
@@ -1370,6 +1407,8 @@ export type RebuildTopicFromSourcesDeps = {
     model?: string,
     signal?: AbortSignal,
   ) => Promise<string | null>;
+  /** 「参照しない」になった資料か。資料ごと・窓ごとの送信の直前に聞く（SourceTopicStageDeps と同じ） */
+  isSourceExcluded?: (sourceId: string) => Promise<boolean>;
   /** 中断シグナル。資料ごと・窓ごとのループの合間で見る */
   signal?: AbortSignal;
   /**
@@ -1418,6 +1457,10 @@ export async function rebuildTopicFromSources(
 
   for (const sourceId of uniqueIds) {
     if (stoppedByAbort || deps.signal?.aborted) break;
+    if (await deps.isSourceExcluded?.(sourceId)) {
+      skipped++;
+      continue;
+    }
     const resolved = await deps.resolveSource(sourceId);
     if (!resolved) {
       skipped++;
@@ -1437,8 +1480,15 @@ export async function rebuildTopicFromSources(
     }
 
     let usedThisSource = false;
+    const bodyBeforeSource = body;
     for (const win of windows) {
       if (deps.signal?.aborted) { stoppedByAbort = true; break; }
+      if (await deps.isSourceExcluded?.(sourceId)) {
+        // この資料を読んで書いた分は取り下げる
+        body = bodyBeforeSource;
+        usedThisSource = false;
+        break;
+      }
       const windowText = windows.length > 1 && survey
         ? buildWindowTextWithSurvey(survey, win.index, windows.length, win.text, deps.locale)
         : win.text;
@@ -1597,6 +1647,7 @@ export function mergeSourceTopicStageResults(results: SourceTopicStageResult[]):
     merged.migrated += r.migrated;
     merged.migratedSourcesSkipped += r.migratedSourcesSkipped;
     merged.failed += r.failed;
+    if (r.excluded) merged.excluded = (merged.excluded ?? 0) + r.excluded;
     merged.reroutedToExisting += r.reroutedToExisting;
     merged.createdTopics.push(...r.createdTopics);
     merged.touchedTopicIds.push(...r.touchedTopicIds);

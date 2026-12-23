@@ -11,6 +11,7 @@
 // - 表へ送るボタン（⇥）は答えの後ろに置く。送り先がある行はいつも見せる
 // - 答えの中のクリックは CodeMirror に渡さない（ignoreEvent）。コピー・送り先の選択は呼び出し側
 // - 外から value が変わったら（undo・別ペイン）、onChange を呼ばずに差し替える
+// - 式は色分けする（highlight.ts）。表・列の名前と数値＝入れ替える場所が、黒一色に埋もれないように
 
 import { useEffect, useRef } from "react";
 import { Annotation, EditorState, StateEffect, StateField, Prec, type Extension } from "@codemirror/state";
@@ -25,7 +26,11 @@ import {
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { RangeSetBuilder } from "@codemirror/state";
 import { isCommentLine, type CalcLineResult } from "./engine";
-import { displayResult } from "./result-display";
+import { displayResult, topLevelItems } from "./result-display";
+import { prettyUnit } from "./calc-table-view";
+import type { FormulaLine } from "./formula-tex";
+import { renderMath } from "../../features/math/render-katex";
+import { tokenizeCalcLine, type CalcTokenKind } from "./highlight";
 import { t } from "../../i18n";
 
 /** 行ごとの、答えの横に添えるもの（表へ送るボタン） */
@@ -36,6 +41,8 @@ export type CalcLineExtra = {
   targetLabel?: string;
   /** 変数名（ボタンの説明に使う） */
   varName: string | null;
+  /** 右辺が数（と単位）だけの行。答えを並べると同じ値が 2 つになるので、出さない */
+  literal?: boolean;
 };
 
 export type CalcSourceEditorHandle = {
@@ -54,6 +61,11 @@ type Props = {
   extras: CalcLineExtra[];
   /** 表で見せられないときは、全部の行に答えを出す */
   showAllAnswers: boolean;
+  /**
+   * 数式の見た目（formula-tex.ts の結果と、それを作ったときの式の文字）。渡すと、カーソルの無い行を
+   * 数式で見せる（書いている行だけが式の文字）。null なら全部の行を式の文字で見せる
+   */
+  preview?: { lines: FormulaLine[]; source: string } | null;
   /** コピーした直後の行（「コピーしました」を出す） */
   copiedLine: number | null;
   /** 送り先ピッカーを開いている行（ボタンを出したままにする） */
@@ -75,6 +87,8 @@ type AnswerInput = {
   copiedLine: number | null;
   pickerLine: number | null;
   editable: boolean;
+  /** 数式の見た目。行の番号で引き、式の文字が違えば（行が増減した直後）文字で引き直す */
+  preview: { lines: FormulaLine[]; source: string[]; byText: Map<string, FormulaLine> } | null;
 };
 
 const setInput = StateEffect.define<AnswerInput>();
@@ -84,7 +98,7 @@ const setHovered = StateEffect.define<number | null>();
 const external = Annotation.define<boolean>();
 
 const inputField = StateField.define<AnswerInput>({
-  create: () => ({ results: [], extras: [], showAll: false, copiedLine: null, pickerLine: null, editable: true }),
+  create: () => ({ results: [], extras: [], showAll: false, copiedLine: null, pickerLine: null, editable: true, preview: null }),
   update: (v, tr) => {
     for (const e of tr.effects) if (e.is(setInput)) v = e.value;
     return v;
@@ -117,7 +131,7 @@ const ICON_WRITEBACK =
 type AnswerSpec = {
   line: number;
   /** 値（出すときだけ） */
-  value?: { text: string; full: string; count?: number; detail?: string; warn?: string; copied: boolean };
+  value?: { text: string; full: string; count?: number; detail?: string; warn?: string; copied: boolean; tone: "number" | "note" };
   error?: string;
   writeback?: { label: string; active: boolean };
 };
@@ -156,7 +170,7 @@ class AnswerWidget extends WidgetType {
     if (spec.value) {
       const v = spec.value;
       const val = document.createElement("span");
-      val.className = "cm-calc-value";
+      val.className = v.tone === "number" ? "cm-calc-value" : "cm-calc-value cm-calc-value-note";
       val.textContent = v.copied ? t("calc.copied") : v.text || " ";
       const countLabel = v.count !== undefined ? t("calc.resultCount", { n: v.count.toLocaleString() }) : undefined;
       // 縮めた値・補足（フィットの範囲など）は、ツールチップで全部読める
@@ -191,6 +205,90 @@ class AnswerWidget extends WidgetType {
   }
 }
 
+/**
+ * 数式の行を押したら、その行の終わりにカーソルを置いて書き始める。
+ * 押下をノートのエディタに渡すと、ブロックごと選ばれて式の欄にフォーカスが入らない
+ */
+function writeOnPress(el: HTMLElement, view: EditorView) {
+  el.addEventListener("mousedown", (e) => {
+    if (!view.state.facet(EditorView.editable)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const line = view.state.doc.lineAt(view.posAtDOM(el));
+    view.dispatch({ selection: { anchor: line.to } });
+    view.focus();
+  });
+}
+
+/** カーソルの無い行に置く、数式の見た目（左に呼び名、その右に数式）。数式にできない式は元の文字 */
+class MathLineWidget extends WidgetType {
+  constructor(
+    readonly tex: string | null,
+    readonly raw: string,
+    readonly label: string | undefined,
+  ) {
+    super();
+  }
+  ignoreEvent() {
+    return true;
+  }
+  eq(other: MathLineWidget) {
+    return other.tex === this.tex && other.raw === this.raw && other.label === this.label;
+  }
+  toDOM(view: EditorView) {
+    const box = document.createElement("span");
+    box.className = "cm-calc-math";
+    writeOnPress(box, view);
+    box.setAttribute("data-calc-math-line", "");
+    if (this.label) {
+      const label = document.createElement("span");
+      label.className = "cm-calc-math-label";
+      label.textContent = this.label;
+      box.appendChild(label);
+    }
+    const html = this.tex ? renderMath(this.tex, false).html : null;
+    const body = document.createElement(html ? "span" : "code");
+    body.className = html ? "cm-calc-math-body" : "cm-calc-math-raw";
+    // KaTeX が作った HTML（trust: false）。数式にできない式は文字として入れる
+    if (html) body.innerHTML = html;
+    else body.textContent = this.raw;
+    box.appendChild(body);
+    return box;
+  }
+}
+
+/** 注釈だけの行（`# 材料の情報`）を、見出しとして見せる */
+class NoteLineWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  ignoreEvent() {
+    return true;
+  }
+  eq(other: NoteLineWidget) {
+    return other.text === this.text;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement("span");
+    el.className = "cm-calc-note-line";
+    writeOnPress(el, view);
+    el.textContent = this.text;
+    return el;
+  }
+}
+
+/** 呼び名の列の幅（px）。いちばん長い呼び名に合わせ、上限は 14 字ぶん。呼び名が無ければ 0 */
+export function labelColumnWidth(lines: readonly FormulaLine[]): number {
+  let widest = 0;
+  for (const line of lines) {
+    if (line.kind !== "formula" || !line.label) continue;
+    let em = 0;
+    for (const ch of line.label) em += ch.charCodeAt(0) < 0x2e80 ? 0.58 : 1;
+    widest = Math.max(widest, em);
+  }
+  return widest === 0 ? 0 : Math.ceil(Math.min(widest, 14) * 12) + 20;
+}
+
 /** 行の中の、注釈（# から行末。文字列の中の # は除く）の始まり。無ければ -1 */
 function commentStart(text: string): number {
   let inStr = false;
@@ -203,8 +301,15 @@ function commentStart(text: string): number {
 }
 
 const commentMark = Decoration.mark({ class: "cm-calc-comment" });
+const tokenMarks: Record<CalcTokenKind, Decoration> = {
+  string: Decoration.mark({ class: "cm-calc-string" }),
+  number: Decoration.mark({ class: "cm-calc-number" }),
+  function: Decoration.mark({ class: "cm-calc-function" }),
+  name: Decoration.mark({ class: "cm-calc-name" }),
+};
 const activeLine = Decoration.line({ class: "cm-calc-active" });
 const hoverLine = Decoration.line({ class: "cm-calc-hover" });
+const previewLine = Decoration.line({ class: "cm-calc-preview" });
 
 function buildDecorations(state: EditorState, handlers: { current: Handlers }): DecorationSet {
   const input = state.field(inputField);
@@ -212,6 +317,10 @@ function buildDecorations(state: EditorState, handlers: { current: Handlers }): 
   const hovered = state.field(hoveredField);
   const head = state.selection.main.head;
   const activeNo = focused && input.editable ? state.doc.lineAt(head).number - 1 : null;
+  // 書いている行（選んでいる範囲にかかる行）は式の文字のまま。ほかの行は数式で見せる
+  const writing = focused && input.editable;
+  const selFrom = state.doc.lineAt(state.selection.main.from).number - 1;
+  const selTo = state.doc.lineAt(state.selection.main.to).number - 1;
   const builder = new RangeSetBuilder<Decoration>();
   for (let n = 1; n <= state.doc.lines; n++) {
     const line = state.doc.line(n);
@@ -220,20 +329,48 @@ function buildDecorations(state: EditorState, handlers: { current: Handlers }): 
     const isHovered = i === hovered;
     if (isActive) builder.add(line.from, line.from, activeLine);
     else if (isHovered) builder.add(line.from, line.from, hoverLine);
-    // 注釈は薄く（行全体の注釈も、式の後ろの注釈も）
-    const cs = isCommentLine(line.text) ? line.text.indexOf("#") : commentStart(line.text);
-    if (cs >= 0 && line.from + cs < line.to) builder.add(line.from + cs, line.to, commentMark);
+    const isText = writing && i >= selFrom && i <= selTo;
+    const pv = input.preview;
+    const shown = isText || !pv ? undefined : pv.source[i] === line.text ? pv.lines[i] : pv.byText.get(line.text);
+    if (shown && shown.kind !== "blank" && line.from < line.to) {
+      // 数式の行。式の文字は置き換えて見せるだけで、本文は変えない
+      builder.add(line.from, line.from, previewLine);
+      const widget = shown.kind === "note" ? new NoteLineWidget(shown.text) : new MathLineWidget(shown.tex, shown.raw, shown.label);
+      builder.add(line.from, line.to, Decoration.replace({ widget }));
+    } else {
+      // 式の色分け（行全体が注釈の行は除く。片は注釈の手前で終わる）
+      const wholeComment = isCommentLine(line.text);
+      if (!wholeComment) {
+        for (const tok of tokenizeCalcLine(line.text)) {
+          builder.add(line.from + tok.from, line.from + tok.to, tokenMarks[tok.kind]);
+        }
+      }
+      // 注釈は薄く（行全体の注釈も、式の後ろの注釈も）
+      const cs = wholeComment ? line.text.indexOf("#") : commentStart(line.text);
+      if (cs >= 0 && line.from + cs < line.to) builder.add(line.from + cs, line.to, commentMark);
+    }
 
     const r = input.results[i];
     const extra = input.extras[i];
     const spec: AnswerSpec = { line: i };
     if (r?.kind === "error") spec.error = r.text ?? "";
     if (r?.kind === "value") {
-      const show = input.showAll || isActive || isHovered || !!r.warn;
+      // 答えは、触れたときだけでなくいつも出す（触れるたびに行が増えて、下の行が動くのを避ける）
+      // 数だけの行は、同じ値が 2 つ並ぶので出さない。ただし触れた行には出す（単位に見える名前が
+      // 実は変数で、見えている数と値が違うことがある。確かめる手段を残す）
+      const show = !extra?.literal || isActive || isHovered || input.showAll || !!r.warn;
       if (show) {
         const shown = displayResult(r.text ?? "");
+        // 1 つの値は「= 値」。列・近似は値でなく説明なので、等号を付けず控えめに出す
+        // 列は、短くても長くても同じ見せ方にする（点の数だけ）
+        const points = topLevelItems(r.text ?? "")?.length;
+        const isNumber = points === undefined && !/\bpolyfit\s*\(/.test(line.text);
         spec.value = {
-          text: shown.text,
+          tone: isNumber && !input.showAll ? "number" : "note",
+          // 列は「列であること」と点の数だけを出す（値は下の表にある。長い列で行が増えない）。全文はツールチップ
+          text: isNumber && !input.showAll
+            ? `= ${prettyUnit(shown.text)}`
+            : points !== undefined && !input.showAll ? t("calc.formula.column", { n: points.toLocaleString() }) : shown.text,
           full: r.text ?? "",
           count: shown.count,
           detail: r.detail,
@@ -268,15 +405,46 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: mono, lineHeight: "1.7", overflow: "visible" },
   ".cm-content": { padding: "6px 0", caretColor: "var(--color-foreground)" },
   // 折り返した続きの行は 2 字ぶん字下げ。答え（float）を行の中に収めるため flow-root にする
+  // 左に呼び名の列（--calc-label-w）を空ける。式の文字の行も同じだけ下げて、数式の行と左端をそろえる
   ".cm-line": {
-    padding: "0 10px 0 calc(10px + 2ch)",
+    position: "relative",
+    padding: "0 10px 0 calc(var(--calc-label-w, 0px) + 10px + 2ch)",
     textIndent: "-2ch",
     display: "flow-root",
   },
+  ".cm-line.cm-calc-preview": {
+    paddingLeft: "calc(var(--calc-label-w, 0px) + 10px)",
+    textIndent: "0",
+    fontFamily: "var(--font-sans, inherit)",
+    cursor: "text",
+  },
+  ".cm-calc-math-label": {
+    position: "absolute",
+    left: "0",
+    top: "4px",
+    width: "calc(var(--calc-label-w, 0px) - 10px)",
+    textAlign: "right",
+    fontSize: "12px",
+    lineHeight: "1.5",
+    color: "var(--color-muted-foreground)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  // KaTeX は自分の字を 1.21 倍にする。本文とそろうように、土台を小さくする
+  // 幅に収まらない式は、その行の中で横に送る（枠の外へはみ出して、式の終わりが隠れないように）
+  ".cm-calc-math-body": { display: "inline-block", maxWidth: "100%", overflowX: "auto", overflowY: "hidden", verticalAlign: "top", fontSize: "12.5px", padding: "2px 0", lineHeight: "1.4" },
+  ".cm-calc-math-raw": { fontFamily: mono, fontSize: "13px", overflowWrap: "anywhere" },
+  ".cm-calc-note-line": { display: "inline-block", padding: "6px 0 2px", fontSize: "13px", fontWeight: "600" },
   ".cm-placeholder": { color: "var(--color-text-tertiary)" },
   ".cm-calc-active": { background: "color-mix(in oklab, var(--color-primary) 7%, transparent)" },
   ".cm-calc-hover": { background: "color-mix(in oklab, var(--color-primary) 4%, transparent)" },
   ".cm-calc-comment": { color: "var(--color-text-tertiary)" },
+  // 入れ替える場所（表・列の名前と数値）に色。関数名は読む手がかり、決める変数は太字
+  ".cm-calc-string": { color: "var(--color-syntax-string)" },
+  ".cm-calc-number": { color: "var(--color-syntax-number)" },
+  ".cm-calc-function": { color: "var(--color-syntax-function)" },
+  ".cm-calc-name": { fontWeight: "600" },
   ".cm-calc-answer": {
     float: "right",
     display: "flex",
@@ -291,14 +459,16 @@ const theme = EditorView.theme({
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
-    padding: "0 6px",
-    lineHeight: "1.45",
-    borderRadius: "4px",
-    border: "1px solid var(--color-border-subtle, var(--color-border))",
-    background: "var(--paper-2, var(--color-muted))",
-    color: "var(--color-primary)",
+    padding: "0",
+    lineHeight: "1.7",
+    fontFamily: "var(--font-sans, inherit)",
+    fontSize: "13px",
+    fontWeight: "600",
+    fontVariantNumeric: "tabular-nums",
+    color: "var(--color-foreground)",
     cursor: "pointer",
   },
+  ".cm-calc-value-note": { fontSize: "12px", fontWeight: "400", color: "var(--color-muted-foreground)" },
   ".cm-calc-warn": { display: "inline-flex", color: "var(--color-warning)", cursor: "help" },
   ".cm-calc-error": {
     minWidth: "0",
@@ -343,6 +513,9 @@ export function CalcSourceEditor(props: Props) {
       EditorView.decorations.compute(["doc", "selection", inputField, focusedField, hoveredField], (s) =>
         buildDecorations(s, handlers),
       ),
+      // 行を分けるのは \n だけ（評価と数式の見た目も \n で分ける）。既定では \r でも分かれ、
+      // 行の番号がずれて、別の行の答えや数式が付く
+      EditorState.lineSeparator.of("\n"),
       EditorView.lineWrapping,
       EditorView.editable.of(props.editable),
       EditorState.readOnly.of(!props.editable),
@@ -420,8 +593,16 @@ export function CalcSourceEditor(props: Props) {
     });
   }, [props.value]);
 
+  // 呼び名の列の幅
+  useEffect(() => {
+    hostRef.current?.style.setProperty("--calc-label-w", `${props.preview ? labelColumnWidth(props.preview.lines) : 0}px`);
+  }, [props.preview]);
+
   // 答えの材料を渡す
   useEffect(() => {
+    const source = props.preview ? props.preview.source.split("\n") : [];
+    const byText = new Map<string, FormulaLine>();
+    if (props.preview) source.forEach((text, i) => { if (!byText.has(text) && props.preview!.lines[i]) byText.set(text, props.preview!.lines[i]); });
     viewRef.current?.dispatch({
       effects: setInput.of({
         results: props.results,
@@ -430,9 +611,10 @@ export function CalcSourceEditor(props: Props) {
         copiedLine: props.copiedLine,
         pickerLine: props.pickerLine,
         editable: props.editable,
+        preview: props.preview ? { lines: props.preview.lines, source, byText } : null,
       }),
     });
-  }, [props.results, props.extras, props.showAllAnswers, props.copiedLine, props.pickerLine, props.editable]);
+  }, [props.results, props.extras, props.showAllAnswers, props.copiedLine, props.pickerLine, props.editable, props.preview]);
 
   return <div ref={hostRef} style={{ flex: 1, minWidth: 0 }} />;
 }

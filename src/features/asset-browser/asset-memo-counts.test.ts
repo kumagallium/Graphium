@@ -8,7 +8,7 @@
 // - 0 件の素材はキーを持たない。captureIndex / media が無ければ空
 
 import { describe, it, expect } from "vitest";
-import { countMemosByAsset } from "./asset-memo-counts";
+import { countMemosByAsset, noteRefsByAsset } from "./asset-memo-counts";
 import { filterMemosByAsset } from "./AssetMemosSection";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 import type { MediaIndexEntry } from "./media-index";
@@ -106,5 +106,28 @@ describe("countMemosByAsset", () => {
     expect(countMemosByAsset(undefined, MEDIA).size).toBe(0);
     expect(countMemosByAsset(index(cap("1", "x")), null).size).toBe(0);
     expect(countMemosByAsset(index(cap("1", "x")), []).size).toBe(0);
+  });
+});
+
+describe("noteRefsByAsset", () => {
+  const used = (noteId: string) => ({ noteId, noteTitle: `ノート ${noteId}`, insertedAt: "2026-10-30T00:00:00.000Z" });
+  const pdf = { ...media("p", "paper.pdf"), usedIn: [{ noteId: "n1", noteTitle: "ノート n1", blockId: "b" }] };
+  const ids = (m: Map<string, { noteId: string }[]>) => m.get("p")?.map((r) => r.noteId);
+
+  it("本文への挿入と、挿入済みの引用メモを、ノートの重複なしで数える", () => {
+    const captures = index(
+      cap("1", "引用した文", { sourceAsset: { fileId: "p", type: "pdf" }, usedIn: [used("n1"), used("n2")] }),
+      cap("2", "文\n\n— paper.pdf", { usedIn: [used("n3")] }),
+      // アーカイブしたメモの引用はノートに残るので数える。ゴミ箱のメモは数えない
+      cap("3", "文", { sourceAsset: { fileId: "p", type: "pdf" }, usedIn: [used("n4")], archivedAt: "x" }),
+      cap("4", "文", { sourceAsset: { fileId: "p", type: "pdf" }, usedIn: [used("n5")], deletedAt: "x" }),
+      cap("5", "どこにも挿入していない", { sourceAsset: { fileId: "p", type: "pdf" } }),
+    );
+    expect(ids(noteRefsByAsset(captures, [pdf]))).toEqual(["n1", "n2", "n3", "n4"]);
+  });
+
+  it("メモ索引が無ければ本文への挿入だけ。使われていない素材はキーを持たない", () => {
+    expect(ids(noteRefsByAsset(null, [pdf]))).toEqual(["n1"]);
+    expect(noteRefsByAsset(null, [media("q", "q.png")]).size).toBe(0);
   });
 });

@@ -112,12 +112,16 @@ function BlobMediaPlayer({
 function ResolvedImage({ entry }: { entry: MediaIndexEntry }) {
   const t = useT();
   const [src, setSrc] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const provider = getActiveProvider();
     const fileId = provider.extractFileId(entry.url);
+    setError(null);
     if (!fileId) { setSrc(entry.url); return; }
-    provider.getMediaBlobUrl(fileId).then(setSrc).catch(() => {});
+    // 失敗の理由（大きすぎる等）をそのまま見せる
+    provider.getMediaBlobUrl(fileId).then(setSrc).catch((e) => setError(String(e)));
   }, [entry.url]);
+  if (error) return <div className="flex items-center justify-center text-muted-foreground text-sm">{error}</div>;
   if (!src) return <div className="flex items-center justify-center text-muted-foreground">{t("common.loading")}</div>;
   return <img src={src} alt={entry.name} className="max-w-full max-h-full object-contain rounded" />;
 }

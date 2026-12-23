@@ -274,7 +274,8 @@ export async function runSourceTopicBackfill(
         if (fail(stage.failureError)) break;
       } else {
         consecutiveFailures = 0;
-        if (touched === 0) {
+        // 「参照しない」で止めた資料は「トピックが作れない」ではないので控えに残さない
+        if (touched === 0 && !stage.excluded) {
           result.noTopic++;
           await settleSourceTopicBackfill(sourceId, { claims: deps.claimsOf(sourceId), reason: "no-topic" }, deps);
         }

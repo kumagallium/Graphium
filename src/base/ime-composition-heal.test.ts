@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { BlockNoteEditor } from "@blocknote/core";
+import { Decoration, DecorationSet } from "prosemirror-view";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -101,5 +102,35 @@ describe("空の箇条書きで変換を確定する（WebKit）", () => {
     await nextFrame();
     expect(view.state.doc).toBe(before);
     expect(summary(editor)[0].children[0]).toMatchObject({ id: "empty", type: "bulletListItem" });
+  });
+});
+
+// ステップの欄・数式・計算ブロックなどは、エディタの中に自前の入力欄を描く。そこでの変換は本文と
+// 関係ないのに、カーソルが残っているブロック（ステップの題など）へ確定文字を書き足していた。
+describe("エディタの中に置いた別の入力欄で変換を確定する", () => {
+  /** 本文でない入力欄を、エディタの中に置く（描画した中身は ProseMirror の管轄外） */
+  function mountField(view: any, tag: "input" | "div") {
+    const field = document.createElement(tag);
+    if (tag === "div") field.setAttribute("contenteditable", "true");
+    const { pos, node } = findBlock(view, "next");
+    view.setProps({
+      decorations: (state: any) =>
+        DecorationSet.create(state.doc, [
+          Decoration.widget(pos + node.nodeSize - 2, field, { stopEvent: () => true }),
+        ]),
+    });
+    expect(view.dom.contains(field)).toBe(true);
+    return field;
+  }
+
+  it.each(["input", "div"] as const)("%s の確定文字を本文に書き足さない", async (tag) => {
+    const { editor, view } = setup();
+    editor.setTextCursorPosition("next", "end");
+    const before = view.state.doc;
+    const field = mountField(view, tag);
+    field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "小麦粉" }));
+    await nextFrame();
+    expect(view.state.doc.eq(before)).toBe(true);
   });
 });

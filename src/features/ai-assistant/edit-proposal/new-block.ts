@@ -10,6 +10,7 @@
 
 import { CHART_BLOCK_TYPE, newChartSourceIds, summarizeNewChart, validateNewChart, type NewChartSummary } from "./chart-style";
 import { CALC_BLOCK_TYPE, buildCalcProps, calcPayloadRefs, readCalcCheck, readCalcWriteTo, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
+import { PYTHON_BLOCK_TYPE, buildPythonProps, pythonPayloadRefs, pythonTableNamesInCode } from "./python-proposal";
 
 type T = (key: string, params?: Record<string, string>) => string;
 
@@ -19,7 +20,8 @@ export type NewBlockPayload = { type: string; props: Record<string, unknown> };
 /** カードに出す中身。種類が増えたら、この合併型に足す */
 export type NewBlockSummary =
   | { kind: "chart"; chart: NewChartSummary }
-  | { kind: "calc"; source: string; name: string; writeTo: CalcWriteTo[]; check: CalcCheckSummary | null };
+  | { kind: "calc"; source: string; name: string; writeTo: CalcWriteTo[]; check: CalcCheckSummary | null }
+  | { kind: "python"; code: string; tables: string[] };
 
 type NewBlockKind = {
   /** 検証して、足すブロックの props を返す。通らなければ null */
@@ -59,6 +61,20 @@ const KINDS: Record<string, NewBlockKind> = {
       return built
         ? { kind: "calc", source: built.source, name: built.name ?? "", writeTo: readCalcWriteTo(props), check: readCalcCheck(props) }
         : null;
+    },
+  },
+  // Python ブロック（propose_python）。コードだけを持ち込む。足しても動かさない（実行は利用者が押したときだけ）
+  [PYTHON_BLOCK_TYPE]: {
+    build(props) {
+      return buildPythonProps(props);
+    },
+    refs(props, blocks) {
+      return pythonPayloadRefs(props, blocks);
+    },
+    labelKey: "editProposal.opNewPython",
+    summarize(props) {
+      const built = buildPythonProps(props);
+      return built ? { kind: "python", code: built.code, tables: pythonTableNamesInCode(built.code) } : null;
     },
   },
 };

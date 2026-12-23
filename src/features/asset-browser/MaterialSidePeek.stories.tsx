@@ -456,3 +456,119 @@ export const WithoutMemos: Story = {
     </div>
   ),
 };
+
+// ── 近道の印（AI との会話・画像の文字）。ある時だけ出て、押すと全画面のその面へ ──
+
+/** 押した面を画面に出す（全画面に切り替わる代わり） */
+const ShortcutPeek = ({ entry, memoCount = 0 }: { entry: MediaIndexEntry; memoCount?: number }) => {
+  const [opened, setOpened] = useState<string | null>(null);
+  return (
+    <div style={{ display: "flex", height: "100vh" }}>
+      <div style={{ flex: 1, padding: 24, background: "var(--color-background)" }}>
+        <h2 className="text-base font-semibold text-foreground mb-2">背景</h2>
+        <p className="text-sm text-muted-foreground" data-test="opened-tab">
+          {opened ? `全画面を「${opened}」の面で開く` : "印を押すと、ここに開く面が出る"}
+        </p>
+      </div>
+      <MaterialSidePeek
+        entry={entry}
+        inline
+        onClose={() => {}}
+        onToggleFull={(tab) => setOpened(tab ?? "既定")}
+        onNavigateNote={() => {}}
+        aiAvailable
+        captureIndex={{
+          version: 1,
+          updatedAt: MEMO_AT,
+          captures: Array.from({ length: memoCount }, (_, i) => ({
+            id: `sm${i}`,
+            text: `メモ ${i + 1}`,
+            createdAt: MEMO_AT,
+            sourceAsset: { fileId: entry.fileId, type: entry.type },
+          })),
+        }}
+        onCreateMemo={async () => {}}
+      />
+    </div>
+  );
+};
+
+/** PDF にメモ 3 件・AI との会話が 2 つ残っている。見出しの下に「メモ 3」「AI との会話 2」が並ぶ */
+export const ShortcutChats: Story = {
+  name: "近道の印（PDF・メモ 3・AI との会話 2）",
+  loaders: [
+    async () => {
+      const { getActiveProvider } = await import("../../lib/storage/registry");
+      const { saveAssetChats } = await import("./asset-chat-store");
+      const msg = (role: "user" | "assistant", content: string) => ({ role, content, timestamp: MEMO_AT });
+      await saveAssetChats(getActiveProvider(), PDF.fileId, [
+        { id: "c1", scopeBlockId: "", scopeType: "page", messages: [msg("user", "焼結の初期段階の式は？"), msg("assistant", "…")] },
+        { id: "c2", scopeBlockId: "", scopeType: "page", messages: [msg("user", "粒径依存性は？"), msg("assistant", "…")] },
+      ] as never);
+      return {};
+    },
+  ],
+  render: () => <ShortcutPeek entry={PDF} memoCount={3} />,
+};
+
+/** まだ何も無い PDF。薄い「メモを書く」「AI に質問」だけが並ぶ */
+export const ShortcutEmpty: Story = {
+  name: "近道の印（PDF・まだ何も無い）",
+  render: () => <ShortcutPeek entry={{ ...PDF, fileId: "mat-pdf-empty" }} />,
+};
+
+/** 画像から文字を読み取り済み。見出しの下に「画像の文字」が出る */
+export const ShortcutOcr: Story = {
+  name: "近道の印（画像・読み取った文字あり）",
+  render: () => <ShortcutPeek entry={{ ...IMAGE, ocrText: "SEM 5000x  Cu 900°C 2h" }} />,
+};
+
+/** マニュアル用（英語・パン作り）: PDF のピークの印。メモ 2・AI との会話 1 */
+export const ManualPeekMarkers: Story = {
+  name: "Manual (English, bread world): peek markers",
+  decorators: [
+    (Story) => {
+      syncLocale("en");
+      return (
+        <LocaleProvider>
+          <Story />
+        </LocaleProvider>
+      );
+    },
+  ],
+  loaders: [
+    async () => {
+      const { getActiveProvider } = await import("../../lib/storage/registry");
+      const { saveAssetChats } = await import("./asset-chat-store");
+      const msg = (role: "user" | "assistant", content: string) => ({ role, content, timestamp: MEMO_AT });
+      await saveAssetChats(getActiveProvider(), BREAD_PDF.fileId, [
+        { id: "bc1", scopeBlockId: "", scopeType: "page", messages: [msg("user", "Why does a longer bulk ferment open the crumb?"), msg("assistant", "…")] },
+      ] as never);
+      return {};
+    },
+  ],
+  render: () => (
+    <div style={{ display: "flex", height: "100vh" }}>
+      <div style={{ flex: 1, padding: 24, background: "var(--color-background)" }}>
+        <h2 className="text-base font-semibold text-foreground mb-2">Documents</h2>
+      </div>
+      <MaterialSidePeek
+        entry={BREAD_PDF}
+        inline
+        aiAvailable
+        onClose={() => {}}
+        onToggleFull={() => {}}
+        onNavigateNote={() => {}}
+        captureIndex={{
+          version: 1,
+          updatedAt: MEMO_AT,
+          captures: [
+            { id: "bm1", text: "Autolyse 30 min before adding salt", createdAt: MEMO_AT, sourceAsset: { fileId: BREAD_PDF.fileId, type: "pdf" } },
+            { id: "bm2", text: "Hydration 75% gives the most open crumb", createdAt: MEMO_AT, sourceAsset: { fileId: BREAD_PDF.fileId, type: "pdf" } },
+          ],
+        }}
+        onCreateMemo={async () => {}}
+      />
+    </div>
+  ),
+};

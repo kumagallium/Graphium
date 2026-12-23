@@ -146,7 +146,7 @@ function InboxTile({
         onClick={onInsert}
         data-tooltip={t("mobile.panel.insertOne")}
         aria-label={`${t("mobile.panel.insertOne")}: ${label}`}
-        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-md border border-border bg-background/90 text-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-muted transition-opacity"
+        className="gph-touch-show gph-touch-target absolute top-1.5 right-1.5 w-6 h-6 rounded-md border border-border bg-background/90 text-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-muted transition-opacity"
       >
         <Plus size={13} />
       </button>
@@ -159,7 +159,7 @@ function InboxTile({
         aria-label={`${t("mobile.panel.select")}: ${label}`}
         disabled={busy}
         onClick={onToggle}
-        className={`absolute top-1.5 left-1.5 w-5 h-5 rounded border flex items-center justify-center transition-opacity ${
+        className={`gph-touch-show gph-touch-target absolute top-1.5 left-1.5 w-5 h-5 rounded border flex items-center justify-center transition-opacity ${
           selected
             ? "bg-primary border-primary text-primary-foreground opacity-100"
             : `bg-background/90 border-border text-transparent ${

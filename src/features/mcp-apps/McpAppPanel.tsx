@@ -127,10 +127,6 @@ function viewportFitHeight(el: HTMLElement): number {
   return clampPanelHeight(visible - 24);
 }
 
-function currentTheme(): "light" | "dark" {
-  return typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light";
-}
-
 /** 出せない理由 1 行（見た目だけの部品。ストーリーからも使う） */
 export function McpAppPanelNotice({ reason, server }: { reason: PanelUnavailable; server: string }) {
   const t = useT();
@@ -801,7 +797,8 @@ export function McpAppPanel({
       },
       {
         hostContext: {
-          theme: currentTheme(),
+          // 枠は暗い表示でも白い紙の上に置く。静止画が印刷と書き出しに載るため
+          theme: "light",
           displayMode: displayModeRef.current,
           availableDisplayModes: ["inline", "fullscreen"],
           locale: getLocale(),
@@ -1440,8 +1437,8 @@ export function McpAppPanel({
         }}
         className={
           fullscreen
-            ? "block min-h-0 w-full flex-1 border-0 bg-transparent"
-            : `block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`
+            ? "gph-paper block min-h-0 w-full flex-1 border-0 bg-transparent"
+            : `gph-paper block w-full bg-transparent rounded-md ${state.resource.prefers_border ? "border border-border" : "border-0"}`
         }
         style={fullscreen ? undefined : { height: shownHeight }}
       />

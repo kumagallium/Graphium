@@ -2508,3 +2508,66 @@ describe("この版が知らないものを残す（トピックの改訂・作�
     expect(lostFutureFields(saved, seeded)).toEqual([]);
   });
 });
+
+describe("runSourceTopicStage の「参照しない」", () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  const mockServer = (afterRoute?: () => void) => {
+    global.fetch = vi.fn(async (url: string) => {
+      if (String(url).includes("/route-topics")) {
+        afterRoute?.();
+        return { ok: true, json: async () => ({ update: [], create: ["新トピック"] }) };
+      }
+      return { ok: true, json: async () => ({ body: "## 定義\n本文" }) };
+    }) as any;
+  };
+
+  it("除外の判定が true の資料は送られない（ほかの資料は進む）", async () => {
+    mockServer();
+    const { deps } = makeSourceDeps({ isSourceExcluded: async (id) => id === "note-ex" });
+    const result = await runSourceTopicStage(
+      [{ id: "note-ex", title: "外した資料", text: "ZXSECRET" }, { id: "note-1", title: "資料", text: "本文" }],
+      deps,
+    );
+    const bodies = (global.fetch as any).mock.calls.map((c: any[]) => String(c[1]?.body));
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.some((b: string) => b.includes("ZXSECRET"))).toBe(false);
+    expect(result).toMatchObject({ created: 1, failed: 0, excluded: 1 });
+  });
+
+  it("振り分けのあとに印が付いたら、改訂に送らず書かない", async () => {
+    let excluded = false;
+    mockServer(() => { excluded = true; });
+    const { deps } = makeSourceDeps({ isSourceExcluded: async () => excluded });
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: "本文" }], deps);
+    expect((global.fetch as any).mock.calls).toHaveLength(1);
+    expect(deps.handleCreateWikiFile).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ created: 0, failed: 0, excluded: 1 });
+  });
+
+  it("長い資料の途中で印が付いたら次の窓を送らず、まだ書いていない改訂も保存しない", async () => {
+    let excluded = false;
+    let routes = 0;
+    global.fetch = vi.fn(async (url: string) => {
+      if (String(url).includes("/route-topics")) {
+        if (++routes === 2) excluded = true;
+        return { ok: true, json: async () => ({ update: ["topic-1"], create: [] }) };
+      }
+      return { ok: true, json: async () => ({ body: "## 定義\n改訂した本文" }) };
+    }) as any;
+    const { deps, docs } = makeSourceDeps({
+      existingTopicRefs: [{ id: "topic-1", title: "既存" }],
+      isSourceExcluded: async () => excluded,
+    });
+    docs.set("wiki:topic-1", makeSourceTopicDoc("既存", "## 定義\n旧本文", ["note-0"]));
+    const text = Array.from({ length: 12 }, () => "あ".repeat(1000)).join("\n\n");
+    const result = await runSourceTopicStage([{ id: "note-1", title: "長い資料", text }], deps);
+
+    expect(routes).toBe(2);
+    expect(deps.handleSaveWikiFile).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ updated: 0, excluded: 1, touchedTopicIds: [] });
+  });
+});

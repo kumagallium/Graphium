@@ -65,7 +65,7 @@ export type RevisionSummary = {
    * 注釈（tableMeta）が変わった表のブロック ID と、変わった欄。無ければ省く。
    * 表の名前（caption）は数えない
    */
-  tableMetaChanged?: { blockId: string; fields: ("columns" | "noteLinks" | "edgeLabels" | "source")[] }[];
+  tableMetaChanged?: { blockId: string; fields: ("columns" | "noteLinks" | "edgeLabels" | "source" | "choices")[] }[];
   /** このリビジョンで声から入った段落（声で書く・録音から入れる）。無ければ省く */
   voiceInputs?: VoiceInputRecord[];
   /** このリビジョンで紙の写真から入った段落。無ければ省く */

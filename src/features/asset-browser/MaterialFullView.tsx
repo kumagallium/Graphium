@@ -26,6 +26,7 @@ import type { CitationSource } from "./SelectionPill";
 import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
 import { MaterialMetadataSection } from "./material-metadata-section";
+import { MaterialVersionsSection } from "./MaterialVersionsSection";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import {
   RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
@@ -40,9 +41,11 @@ import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
 import { useAppDataChatPersistence } from "../ai-assistant/use-app-data-chat-persistence";
 import { assetChatsKey } from "./asset-chat-store";
 import { assembleCitedAssetContext } from "../ai-assistant/cited-document-context";
+import { passageQueryOf } from "../ai-assistant/select-passages";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { runAgent } from "../ai-assistant/api";
+import { ensureAiGate, isExcludedFromAi } from "../source-trust/ai-gate";
 import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getGenerationLanguage } from "../../i18n";
@@ -51,10 +54,17 @@ import { isAbortError } from "../../lib/abort-error";
 import { DEFAULT_GROUNDING_SCOPE } from "../../lib/grounding-scope";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
-type RightTab = "graph" | "metadata" | "memos" | "chat" | null;
+/** 全画面の右パネルの面（素材ピークの印から、どの面で開くかを指すのにも使う） */
+export type MaterialFullTab = "graph" | "metadata" | "memos" | "chat";
+type RightTab = MaterialFullTab | null;
 
 export type MaterialFullViewProps = {
   entry: MediaIndexEntry;
+  /**
+   * 開いたときに右パネルで出す面（素材ピークの印から来たとき）。
+   * その面がこの素材で出せないときは既定（グラフ → メタデータ）に戻す
+   */
+  initialRightTab?: MaterialFullTab;
   /** ノート id → フォルダ。素材のフォルダ導出に使う（そのまま詳細ヘッダへ渡す） */
   noteFolderLookup?: NoteFolderLookup;
   /** 素材のフォルダを付け外しする（詳細ヘッダのフォルダ行へそのまま渡す） */
@@ -115,6 +125,7 @@ export type MaterialFullViewProps = {
 
 export function MaterialFullView({
   entry,
+  initialRightTab,
   noteFolderLookup,
   onEditFolders,
   folderSuggestions,
@@ -182,6 +193,18 @@ export function MaterialFullView({
       const controller = new AbortController();
       chatAbortRef.current = controller;
       try {
+        // 「参照しない」の素材は AI に渡さない（印を読めないときも送らない）
+        let blocked: string | null = null;
+        try {
+          await ensureAiGate();
+          if (isExcludedFromAi(entry.fileId)) blocked = t("trust.materialBlocked");
+        } catch {
+          blocked = t("trust.loadFailed");
+        }
+        if (blocked) {
+          aiAssistant.setError(blocked);
+          return;
+        }
         const assetCtx = await assembleCitedAssetContext(
           {
             fileId: entry.fileId,
@@ -195,6 +218,10 @@ export function MaterialFullView({
             captureIndex: captureIndex ?? null,
             provider: getActiveProvider(),
             scope: DEFAULT_GROUNDING_SCOPE,
+            passageQuery: passageQueryOf(
+              question,
+              rewindIndex !== undefined ? aiAssistant.messages.slice(0, rewindIndex) : aiAssistant.messages,
+            ),
             // URL 素材の本文取得。これが無いと excerpt（取り込み時の抜粋）どまりになり、
             // PDF を指す URL（arXiv 等）では文脈が空になって AI が中身に答えられない。
             loadUrlText,
@@ -252,9 +279,15 @@ export function MaterialFullView({
   });
 
   // デフォルト rightTab: Graph が使えるなら graph、ダメなら metadata
-  const [rightTab, setRightTab] = useState<RightTab>(() =>
-    graphAvailable ? "graph" : "metadata",
-  );
+  const chatAvailable =
+    aiAssistant.aiAvailable &&
+    (entry.type === "pdf" || entry.type === "document" || (entry.type === "url" && !isPlaceUrl(entry.url)));
+  const [rightTab, setRightTab] = useState<RightTab>(() => {
+    if (initialRightTab === "chat" && chatAvailable) return "chat";
+    if (initialRightTab === "memos" && captureIndex) return "memos";
+    if (initialRightTab === "metadata") return "metadata";
+    return graphAvailable ? "graph" : "metadata";
+  });
 
   const toggleRight = (tab: RightTab) => {
     setRightTab((cur) => (cur === tab ? null : tab));
@@ -399,6 +432,9 @@ export function MaterialFullView({
                 />
               )}
               {rightTab === "metadata" && (
+                <MaterialVersionsSection entry={entry} mediaIndex={mediaIndex} onSwitchAsset={onSwitchAsset} variant="plain" />
+              )}
+              {rightTab === "metadata" && (
                 <MaterialMetadataSection
                   entry={entry}
                   onNavigateNote={onNavigateNote}
@@ -476,7 +512,7 @@ export function MaterialFullView({
               「AI に質問」タブごと隠す。Provider の aiAvailable が実体
               （AssetGalleryView → note-app の aiUiEnabled）。 */}
           {/* リンクした素材（置き場のファイル）は中身を読んでいないので「AI に質問」は出さない */}
-          {aiAssistant.aiAvailable && (entry.type === "pdf" || entry.type === "document" || (entry.type === "url" && !isPlaceUrl(entry.url))) && (
+          {chatAvailable && (
             <button
               onClick={() => toggleRight("chat")}
               data-tooltip={t("asset.askAi")}

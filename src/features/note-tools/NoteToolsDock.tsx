@@ -113,6 +113,12 @@ const MARGIN = 12;
 /** まとまりの高さ（ボタン 44 + 内側の余白 4×2 + 枠）。その上に出す一覧までのすき間は MENU_GAP */
 const DOCK_HEIGHT = 54;
 
+/** これより狭い画面では、キーボード中もまとまりを畳んで始める（useIsDesktop の境と同じ） */
+export const COMPACT_MAX_WIDTH = 768;
+export function isCompactWidth(width: number): boolean {
+  return width < COMPACT_MAX_WIDTH;
+}
+
 /** いちばん大きかった見える高さから、どれだけ縮んだかでキーボードが出ているかを決める */
 export function isKeyboardUp(fullHeight: number, visibleHeight: number): boolean {
   return fullHeight - visibleHeight > KEYBOARD_MIN_HEIGHT;
@@ -144,6 +150,23 @@ export function liftOverBar(
   if (!bar || bar.height <= 0) return 0;
   if (bar.right <= dock.left - MENU_GAP) return 0;
   return Math.max(0, Math.round(dock.bottom - bar.top + MENU_GAP));
+}
+
+/**
+ * 画面の下端で OS が使う高さ（ホームバーのある iPhone・iPad で 20〜34px。無い端末・ブラウザでは 0）。
+ * CSS の env() は JS から直接読めないので、見えない部品の余白に当てて読む
+ */
+let safeAreaProbe: HTMLElement | null = null;
+export function safeAreaBottom(): number {
+  if (typeof document === "undefined") return 0;
+  if (!safeAreaProbe || !safeAreaProbe.isConnected) {
+    safeAreaProbe = document.createElement("div");
+    safeAreaProbe.style.cssText =
+      "position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)";
+    document.body.appendChild(safeAreaProbe);
+  }
+  const inset = Number.parseFloat(getComputedStyle(safeAreaProbe).paddingBottom);
+  return Number.isFinite(inset) && inset > 0 ? inset : 0;
 }
 
 /** 書式バーの見えている部分（帯ではなく中のバー） */
@@ -200,6 +223,8 @@ type ViewProps = {
   tools: NoteTool[];
   open: boolean;
   keyboardUp: boolean;
+  /** 狭い幅。キーボードが出ていても畳んだ丸で始める（開いたままだと、書式の帯・iOS の帯と 3 段になり本文が狭い） */
+  compact?: boolean;
   onToggle: () => void;
   onPick: (tool: NoteTool) => void;
   /** 丸の読み上げ（既定は「道具を開く／閉じる」） */
@@ -208,9 +233,11 @@ type ViewProps = {
 };
 
 /** 見た目だけ（置き場所は外で決める）。Storybook とテストはこれを使う */
-export function NoteToolsDockView({ tools, open, keyboardUp, onToggle, onPick, openLabel, closeLabel }: ViewProps) {
+export function NoteToolsDockView({ tools, open, keyboardUp, compact = false, onToggle, onPick, openLabel, closeLabel }: ViewProps) {
   const t = useT();
-  const expanded = open || keyboardUp;
+  // 広い幅はキーボード中ずっと開く。狭い幅は押したときだけ開く
+  const pinnedOpen = keyboardUp && !compact;
+  const expanded = open || pinnedOpen;
   const round = "flex shrink-0 items-center justify-center rounded-full";
   return (
     <div
@@ -237,8 +264,8 @@ export function NoteToolsDockView({ tools, open, keyboardUp, onToggle, onPick, o
           {tool.dividerAfter && <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />}
           </Fragment>
         ))}
-      {/* キーボードが出ている間は開いたままにする（閉じるボタンは出さない） */}
-      {!keyboardUp && (
+      {/* 広い幅でキーボードが出ている間は開いたままにする（閉じるボタンは出さない） */}
+      {!pinnedOpen && (
         <button
           type="button"
           aria-label={expanded ? (closeLabel ?? t("noteTools.close")) : (openLabel ?? t("noteTools.open"))}
@@ -304,11 +331,14 @@ export function NoteToolsDock({ tools, force = false, scope = "note", openLabel,
     const hasScreenKeyboard = isTouchDevice();
     const update = () => {
       full = Math.max(full, viewport.height);
-      setKeyboardUp(hasScreenKeyboard && isKeyboardUp(full, viewport.height));
-      // チャットの入力欄など、よける部品に重なるなら、パネルの左か部品の上へよける
+      const keyboard = hasScreenKeyboard && isKeyboardUp(full, viewport.height);
+      setKeyboardUp(keyboard);
       const base = dockCorner(viewport);
+      // ホームバーのある端末では、そのぶん上に置く（キーボードが出ている間は、キーボードの上が下端なので足さない）
+      const inset = keyboard ? 0 : safeAreaBottom();
+      // チャットの入力欄など、よける部品に重なるなら、パネルの左か部品の上へよける
       const lifted = avoidCorner(
-        base,
+        { left: base.left, top: Math.round(base.top - inset) },
         [...avoidElements].map((element) => element.getBoundingClientRect()),
         window.innerWidth,
       );
@@ -428,6 +458,7 @@ export function NoteToolsDock({ tools, force = false, scope = "note", openLabel,
         tools={tools}
         open={open}
         keyboardUp={keyboardUp}
+        compact={isCompactWidth(window.innerWidth)}
         onToggle={() => setOpen((prev) => !prev)}
         onPick={(tool) => {
           setOpen(false);

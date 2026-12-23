@@ -1,6 +1,8 @@
 // 設定モーダル（タブ構成: General / AI Setup）
 
 import { FolderPathText } from "./FolderPathText";
+import { OutboxRootRow } from "./OutboxRootRow";
+import { isIphoneApp } from "../../lib/storage/shared/picker";
 import { safeExternalHref } from "../../lib/safe-href";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft,
@@ -29,9 +31,10 @@ import { ChevronLeft,
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
 import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
+import { applyTheme, THEME_SETTINGS, type ThemeSetting } from "../../lib/theme";
 import { ApiKeyInput } from "./ApiKeyInput";
 import { secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
-import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, getSelectedTheme, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -104,7 +107,7 @@ import { singleModelForAssignment } from "./assignment-collapse";
 import { SharedFoldersSection } from "./SharedFoldersSection";
 import { DataPlacesSection } from "./DataPlacesSection";
 import { MeetingSettingsSection } from "../meeting-recorder/MeetingSettingsSection";
-import { OcrModelSettingsSection } from "../media-ocr/OcrModelSettingsSection";
+import { ImageReadSettingsSection } from "../media-ocr/AiImageReadSettingSection";
 import { LocalEmbeddingModelSection } from "../embedding/LocalEmbeddingModelSection";
 import { DEFAULT_LOCAL_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODELS, isLocalEmbeddingValue, localEmbeddingInfo, localEmbeddingValue, parseLocalEmbeddingValue } from "../embedding/engine";
 import * as localEmbedding from "../embedding/api";
@@ -268,6 +271,11 @@ type SettingsModalProps = {
 export function SettingsModal({ isOpen, onClose, initialTab, initialSection, knowledgePageCount = 0, onReembedAllWikis, bulkBodyWidth }: SettingsModalProps) {
   const { locale, setLocale, t } = useLocale();
   const [tab, setTab] = useState<Tab>("display");
+  // 明るさは選んだ時点で画面に出す。保存せずに閉じたら、保存してある値へ戻す
+  useEffect(() => {
+    if (!isOpen) return;
+    return () => applyTheme(getSelectedTheme());
+  }, [isOpen]);
   // initialTab 指定で開かれたら、そのタブに切り替える（AI 未設定バナーの「Set up AI」等）。
   useEffect(() => {
     // 消えたタブ（2026-11-25 に手入れ画面へ移した "maintenance"）を指定されたら表示タブで開く
@@ -372,6 +380,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const [latinFont, setLatinFont] = useState<LatinFont>("");
   const [jpFont, setJpFont] = useState<JpFont>("");
   const [colorMode, setColorMode] = useState<ColorMode>("");
+  const [theme, setTheme] = useState<ThemeSetting>("");
   // 新しいノートを A4 の幅で始める（個人の設定・既定 OFF）。A4 はモバイルの幅では表示しないので、
   // 設定の行もデスクトップの幅のときだけ出す
   const [newNotesOnA4, setNewNotesOnA4] = useState(false);
@@ -720,9 +729,14 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     </div>
   ) : null;
   // 画像の文字を読む端末内モデル。AI を使わない機能なので、モデル登録の有無・バックエンドの接続に依らず音声ノートと並べて出す（デスクトップのみ）
-  const ocrSection = isTauri() ? (
+  const ocrSection = isTauri() || models.length > 0 ? (
     <div>
-      <OcrModelSettingsSection />
+      {/* 端末内モデル（デスクトップのみ）と「入れた画像を AI でも読む」（モデルを登録しているときだけ）を 1 つの束に並べる */}
+      <ImageReadSettingsSection
+        native={isTauri()}
+        modelNames={models.map((m) => m.name)}
+        fallbackName={preciseModel || standardModel || model || models[0]?.name || ""}
+      />
     </div>
   ) : null;
   // このモデルを選んでいる項目の名前（削除の確認で、どれが既定に戻るかを見せる）。
@@ -830,6 +844,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setLatinFont(settings.latinFont ?? "");
     setJpFont(settings.jpFont ?? "");
     setColorMode(settings.colorMode ?? "");
+    setTheme(settings.theme ?? "");
     setNewNotesOnA4(settings.newNotesOnA4 === true);
     setPanelOriginEnabled(settings.panelOriginEnabled !== false);
     setExperimental(settings.experimental ?? { atomLayer: false, synthesis: false, autoGrounding: false, autoSourceCheck: false, agenticSearch: false });
@@ -1636,6 +1651,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       latinFont,
       jpFont,
       colorMode,
+      theme,
       newNotesOnA4,
       // false のときだけ書く（既定 ON は項目なし）。既存値とマージしているので、ON に戻すときは undefined で上書きして消す
       panelOriginEnabled: panelOriginEnabled ? undefined : false,
@@ -1645,9 +1661,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     });
     applyFontMode(latinFont, jpFont);
     applyColorMode(colorMode);
+    applyTheme(theme);
     setSaved(true);
     setTimeout(() => onClose(), 600);
-  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, panelOriginEnabled, experimental, features, atomizeIngestBudget, onClose]);
+  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, theme, newNotesOnA4, panelOriginEnabled, experimental, features, atomizeIngestBudget, onClose]);
 
   // MCP の登録（追加・編集・削除・有効の切り替え・確認の切り替え）は、変わったらその場で保存する。
   // 「つながった」と出たのに、下の「保存」を押さずに閉じると消える、という罠をなくすため。
@@ -2202,7 +2219,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     <Modal
       open={isOpen}
       onClose={onClose}
-      className={SETTINGS_MODAL_CLASS}
+      className={`gph-touch ${SETTINGS_MODAL_CLASS}`}
     >
       <ModalHeader onClose={onClose} className="shrink-0">
         <span className="flex items-center gap-2">
@@ -2403,6 +2420,34 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   </div>
                 </div>
+              </div>
+            </SettingSection>
+
+            {/* 明るさ（明暗） — 選んだ時点で画面に反映する（色・フォントと同じ） */}
+            <SettingSection band
+              title={t("settings.theme")}
+              summary={t("settings.theme.summary")}
+              details={<p>{t("settings.themeHelp")}</p>}
+            >
+              <div className="relative">
+                <select
+                  aria-label={t("settings.theme")}
+                  value={theme}
+                  onChange={(e) => {
+                    const next = e.target.value as ThemeSetting;
+                    setTheme(next);
+                    applyTheme(next);
+                    setSaved(false);
+                  }}
+                  className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                >
+                  {THEME_SETTINGS.map((v) => (
+                    <option key={v || "light"} value={v}>
+                      {t(v === "" ? "settings.themeLight" : v === "dark" ? "settings.themeDark" : "settings.themeSystem")}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               </div>
             </SettingSection>
 
@@ -2730,118 +2775,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 </p>
               )}
             </SettingSection>
-
-            {/* ── スマホやブラウザから送る ──
-             *  自分のスマホ・自分の Chrome から、この Graphium へ取り込む口。
-             *  人との共有ではないので「人と共有する」とは分ける。一人で使う人も
-             *  触るので、共有より上に置く。 */}
-            <SettingsGroup
-              storageKey="storage-send-in"
-              title={t("settings.group.sendIn.title")}
-              summary={t("settings.group.sendIn.summary")}
-            >
-              {/* モバイル送信 — デスクトップの役割は**受け取り**（同期フォルダを
-                  読む）だけ。だからここにあるのは受信フォルダの指定と、スマホで開く
-                  ための QR。OAuth 接続はここに置かない: トークンは端末ごとの
-                  localStorage なのでデスクトップで接続してもスマホには効かず、しかも
-                  GIS の認可は window.open を使うため Tauri の WebView では必ず失敗する。 */}
-              <SettingSection
-                icon={Smartphone}
-                title={t("settings.mobilePush.title")}
-                summary={t("settings.mobilePush.summary")}
-                details={<p>{t("settings.mobilePush.help")}</p>}
-              >
-                {/* 受信フォルダ（<root>/Inbox/ の親）— 共有フォルダのピッカーと同じ様式。
-                    受信箱ビューのフォルダ設定メニューと同じ localStorage を読み書きする。
-                    Tauri 専用（web にはフォルダを列挙する手段が無い）。 */}
-                {isTauri() ? (
-                  <div className={`${SETTINGS_CARD_CLASS} px-3 py-2 space-y-2 mb-2`}>
-                    <div className="text-xs text-muted-foreground">
-                      {t("settings.mobilePush.inboxRootLabel")}
-                    </div>
-                    {inboxRoot ? (
-                      <div className="text-xs text-foreground"><FolderPathText path={inboxRoot} /></div>
-                    ) : (
-                      <div className="text-xs text-muted-foreground italic">
-                        {t("settings.shared.notSet")}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Button size="sm" variant="ghost" onClick={handlePickInboxRoot}>
-                        {inboxRoot ? t("settings.shared.change") : t("settings.shared.pick")}
-                      </Button>
-                      {inboxRoot && (
-                        <button
-                          onClick={handleClearInboxRoot}
-                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
-                        >
-                          <RotateCcw size={12} />
-                          {t("settings.shared.clear")}
-                        </button>
-                      )}
-                    </div>
-                    {inboxRootError && (
-                      <p className="text-xs text-red-500 flex items-start gap-1">
-                        <AlertCircle size={12} className="mt-0.5 shrink-0" />
-                        <span className="break-all">{inboxRootError}</span>
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {t("settings.mobilePush.inboxRootHelp")}
-                    </p>
-
-                    {/* 取り込み後の後処理（受信箱ビューのフォルダ設定と同じ設定・同じ文言） */}
-                    <label className="pt-1 flex items-start gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={inboxKeepArchive}
-                        onChange={handleToggleInboxKeepArchive}
-                        className="mt-0.5 accent-primary"
-                      />
-                      <span className="text-xs text-foreground">
-                        <span>{t("mobile.keepArchive")}</span>
-                        <span className="block text-[11px] text-muted-foreground mt-0.5">
-                          {t("mobile.keepArchiveHint")}
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground mb-2">
-                    {t("settings.mobilePush.inboxRootDesktopOnly")}
-                  </p>
-                )}
-
-                {/* 接続はスマホ側で — QR + URL（接続ボタンは意図的に置かない） */}
-                <MobileConnectQrCard url={mobileAppUrl} />
-              </SettingSection>
-
-              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
-                  iPad 版には外から届く口が無いので出さない */}
-              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
-              <>
-              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
-              <SettingSection
-                icon={Scissors}
-                title={t("webClip.settings.title")}
-                summary={t("webClip.settings.summary")}
-                details={<p>{t("webClip.settings.help")}</p>}
-              >
-                <WebClipSettings />
-              </SettingSection>
-
-              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
-              <SettingSection
-                icon={Cpu}
-                title={t("instrument.settings.title")}
-                summary={t("instrument.settings.summary")}
-                details={<p>{t("instrument.settings.help")}</p>}
-              >
-                <InstrumentSettings />
-              </SettingSection>
-              </>
-              )}
-            </SettingsGroup>
 
             {/* ── 詳しい設定 ──
              *  索引は端末ローカルの再構築可能なキャッシュで、普段は触らない。 */}
@@ -4423,6 +4356,125 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
          *  バックエンドが無いと、どちらも動かないので案内だけにする */}
         {tab === "connections" && (
           <div className="space-y-6">
+            {/* ── スマホやブラウザから送る ──
+             *  自分のスマホ・自分の Chrome から、この Graphium へ取り込む口。
+             *  人との共有ではないので「人と共有する」とは分ける。一人で使う人も
+             *  触る。バックエンドが無くても使えるので、下の health の分岐の外に置く。
+             *  iPhone は自分が「スマホ」なので、受け取りの設定と QR は出さず、
+             *  パソコンへ送る行だけを畳まずに出す。 */}
+            {isIphoneApp() ? <OutboxRootRow /> : (
+            <SettingsGroup
+              storageKey="storage-send-in"
+              title={t("settings.group.sendIn.title")}
+              summary={t("settings.group.sendIn.summary")}
+            >
+              {/* モバイル送信 — デスクトップの役割は**受け取り**（同期フォルダを
+                  読む）だけ。だからここにあるのは受信フォルダの指定と、スマホで開く
+                  ための QR。OAuth 接続はここに置かない: トークンは端末ごとの
+                  localStorage なのでデスクトップで接続してもスマホには効かず、しかも
+                  GIS の認可は window.open を使うため Tauri の WebView では必ず失敗する。 */}
+              <SettingSection
+                icon={Smartphone}
+                title={t("settings.mobilePush.title")}
+                summary={t("settings.mobilePush.summary")}
+                details={<p>{t("settings.mobilePush.help")}</p>}
+              >
+                {/* 受信フォルダ（<root>/Inbox/ の親）— 共有フォルダのピッカーと同じ様式。
+                    受信箱ビューのフォルダ設定メニューと同じ localStorage を読み書きする。
+                    Tauri 専用（web にはフォルダを列挙する手段が無い）。 */}
+                {isTauri() ? (
+                  <div className={`${SETTINGS_CARD_CLASS} px-3 py-2 space-y-2 mb-2`}>
+                    <div className="text-xs text-muted-foreground">
+                      {t("settings.mobilePush.inboxRootLabel")}
+                    </div>
+                    {inboxRoot ? (
+                      <div className="text-xs text-foreground"><FolderPathText path={inboxRoot} /></div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground italic">
+                        {t("settings.shared.notSet")}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Button size="sm" variant="ghost" onClick={handlePickInboxRoot}>
+                        {inboxRoot ? t("settings.shared.change") : t("settings.shared.pick")}
+                      </Button>
+                      {inboxRoot && (
+                        <button
+                          onClick={handleClearInboxRoot}
+                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
+                        >
+                          <RotateCcw size={12} />
+                          {t("settings.shared.clear")}
+                        </button>
+                      )}
+                    </div>
+                    {inboxRootError && (
+                      <p className="text-xs text-red-500 flex items-start gap-1">
+                        <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                        <span className="break-all">{inboxRootError}</span>
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {t("settings.mobilePush.inboxRootHelp")}
+                    </p>
+
+                    {/* 取り込み後の後処理（受信箱ビューのフォルダ設定と同じ設定・同じ文言） */}
+                    <label className="pt-1 flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={inboxKeepArchive}
+                        onChange={handleToggleInboxKeepArchive}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span className="text-xs text-foreground">
+                        <span>{t("mobile.keepArchive")}</span>
+                        <span className="block text-[11px] text-muted-foreground mt-0.5">
+                          {t("mobile.keepArchiveHint")}
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground mb-2">
+                    {t("settings.mobilePush.inboxRootDesktopOnly")}
+                  </p>
+                )}
+
+                {/* 接続はスマホ側で — QR + URL（接続ボタンは意図的に置かない） */}
+                <MobileConnectQrCard url={mobileAppUrl} />
+              </SettingSection>
+
+              {/* iPad・iPhone のアプリだけ: この端末で残したものをパソコンの受信フォルダへ送る */}
+              <OutboxRootRow />
+
+              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
+                  iPad 版には外から届く口が無いので出さない */}
+              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
+              <>
+              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
+              <SettingSection
+                icon={Scissors}
+                title={t("webClip.settings.title")}
+                summary={t("webClip.settings.summary")}
+                details={<p>{t("webClip.settings.help")}</p>}
+              >
+                <WebClipSettings />
+              </SettingSection>
+
+              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
+              <SettingSection
+                icon={Cpu}
+                title={t("instrument.settings.title")}
+                summary={t("instrument.settings.summary")}
+                details={<p>{t("instrument.settings.help")}</p>}
+              >
+                <InstrumentSettings />
+              </SettingSection>
+              </>
+              )}
+            </SettingsGroup>
+            )}
+
             {!healthLoading && !health ? (
               <div className={`${SETTINGS_CARD_CLASS} p-4`}>
                 <p className="text-xs text-muted-foreground text-center">
