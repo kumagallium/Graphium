@@ -23,6 +23,7 @@
 - **音声**
 - **URL**
 - **計算の式**（[保存した式の一覧](/ja/notes-and-editor#saved-formulas-list)）
+- **Python コード**（[保存したコード](/ja/notes-and-editor#python-saved-code)）
 - **カスタムブロック**（[名前ごとの一覧](/ja/notes-and-editor#custom-block-shelf)）
 - **AI との会話**（[取り込んだ会話](#bring-in-ai-conversations)）
 

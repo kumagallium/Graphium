@@ -758,6 +758,27 @@ tables["Rise by flour"] = summary    # ask to write the whole table
 - Whole tables can hold up to 200,000 cells in all, and about 200 KB of text together with column writes
 - Column writes to three or more columns of the same table are also shown as one "Writes to table (N columns)" under the block
 
+### Keeping code to reuse <Badge type="tip" text="Added in v0.232.1 (2026-12-23)" /> {#python-saved-code}
+
+Give code you use often a name, and copy it into other notes.
+
+- **Save**: click **Saved code** at the top right of a Python block. Under **Save this code**, type a name and click **Save**. A description is optional
+- **Copy**: open **Saved code** in another note and click the one you want. An empty block is filled in. If the block already has code, the copy goes into a new Python block below, so nothing you wrote is overwritten
+
+Copying does not run the code. Press **Run** when you are ready. Only the name, the description and the code are saved; results stay in the note where you ran them.
+
+A copy is not linked to what you saved. Replacing or deleting the saved code later does not change any note, so past records stay as they were.
+
+Saving under a name you already used replaces the earlier code. The button changes to **Replace** when that will happen. To delete one, click × on the right, then **Delete**.
+
+![Saved code opened in a Python block: one saved entry with its name, description and number of lines, and below it a note that this code is already saved](/screenshots/python-saved-code.png)
+
+To look through everything you saved, click **Python code** in the **Materials** tab of the left sidebar. Search by name, description or code, and click a name to read the whole code.
+
+![Python code in the Materials tab: the name and description on the left, and the opened code on the right with the date it was saved](/screenshots/saved-python-list.png)
+
+You can keep up to 200, each up to 50,000 characters. They are kept in the same place as your notes and are not shared with other people in a shared folder.
+
 ### How it is kept safe {#python-safety}
 
 The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your other notes or the app's data, and it cannot reach anything on the network. Of the note it is in, it receives a copy of the tables when it uses them, and nothing else; it cannot send that copy anywhere. What it asks to write goes only into the columns and tables you allowed. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
