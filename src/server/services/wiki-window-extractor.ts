@@ -9,8 +9,8 @@ export type ExtractTopicRef = { title: string; main?: boolean };
 export type ExtractedFact = {
   /** トピックの番号（1 始まり）。空なら「合うページなし」 */
   topics: number[];
-  /** 指された文を空白 1 つでつないだもの */
-  quote: string;
+  /** 指された文（1 文につき 1 要素。資料の文のまま） */
+  quotes: string[];
   text: string;
 };
 
@@ -51,9 +51,12 @@ export function buildWindowExtractorUserMessage(
   sourceTitle: string,
   topics: ExtractTopicRef[],
   shownSection: string,
+  /** 資料の中の何番目の区間か（1 始まり） */
+  section?: { index: number; total: number },
 ): string {
   const list = topics.map((t, i) => `${i + 1}: ${t.title}${t.main ? " (MAIN)" : ""}`).join("\n");
-  return `Document: ${sourceTitle}\n\nTopic pages:\n${list}\n\nSection (source sentences):\n${shownSection}`;
+  const label = section ? `Section ${section.index} of ${section.total}` : "Section";
+  return `Document: ${sourceTitle}\n\nTopic pages:\n${list}\n\n${label} (source sentences):\n${shownSection}`;
 }
 
 /** 書いた文の無害化。使えない行は null */
@@ -108,7 +111,7 @@ export function parseWindowExtractorOutput(
     }
     facts.push({
       topics: topics.filter((t) => t > 0),
-      quote: quotes.map((q) => sentences[q - 1]).join(" "),
+      quotes: quotes.map((q) => sentences[q - 1]),
       text,
     });
   }

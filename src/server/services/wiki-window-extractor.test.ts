@@ -15,7 +15,7 @@ describe("parseWindowExtractorOutput", () => {
   it("番号の重複・範囲外を除き、引用は番号順につなぐ", () => {
     const r = parseWindowExtractorOutput("2, 1, 2, 9, 3 | 3,1,1,7 | 効率の話。", 3, sentences);
     expect(r.facts).toEqual([
-      { topics: [2, 1, 3], quote: `${sentences[0]} ${sentences[2]}`, text: "効率の話。" },
+      { topics: [2, 1, 3], quotes: [sentences[0], sentences[2]], text: "効率の話。" },
     ]);
     expect(r.badLines).toBe(0);
   });
@@ -33,7 +33,7 @@ describe("parseWindowExtractorOutput", () => {
 
   it("数値が引用に無く、近くの文にそろうときは指し直す", () => {
     const r = parseWindowExtractorOutput("1 | 1 | 最高効率は 26.7% である。", 1, sentences);
-    expect(r.facts[0].quote).toBe(sentences[1]);
+    expect(r.facts[0].quotes).toEqual([sentences[1]]);
     expect(r.repaired).toBe(1);
   });
 

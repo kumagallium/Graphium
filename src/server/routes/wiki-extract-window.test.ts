@@ -61,6 +61,9 @@ describe("POST /api/wiki/extract-window", () => {
     ["題が空", { topics: [{ title: "  " }] }],
     ["題が長すぎる", { topics: [{ title: "a".repeat(201) }] }],
     ["Knowledge Schema が無い", { knowledgeSchema: "" }],
+    ["区間の番号が逆", { section: { index: 3, total: 2 } }],
+    ["区間の番号が 0", { section: { index: 0, total: 2 } }],
+    ["区間の番号が大きすぎる", { section: { index: 1, total: 10001 } }],
   ])("%s は 400", async (_name, patch) => {
     expect((await post({ ...valid, ...patch })).status).toBe(400);
     expect(runAgentLoop).not.toHaveBeenCalled();
@@ -79,7 +82,7 @@ describe("POST /api/wiki/extract-window", () => {
     const json = (await res.json()) as any;
     expect(json.sentenceCount).toBe(2);
     expect(json.facts).toHaveLength(3);
-    expect(json.facts[1]).toEqual({ topics: [1], quote: "二つ目の文もここに十分な長さで書いてある。", text: "B。" });
+    expect(json.facts[1]).toEqual({ topics: [1], quotes: ["二つ目の文もここに十分な長さで書いてある。"], text: "B。" });
     expect(json.model).toBe("gpt-oss-120b");
     expect(runAgentLoop.mock.calls[0][0]).toMatchObject({ feature: "wiki.extract-window", maxSteps: 1 });
     expect(runAgentLoop.mock.calls[0][0].messages[0].content).toContain("1: 主題 (MAIN)");
@@ -98,5 +101,25 @@ describe("POST /api/wiki/extract-window", () => {
     runAgentLoop.mockResolvedValue(reply("1 | 1 | A。"));
     expect((await post(valid)).status).toBe(500);
     expect(runAgentLoop).toHaveBeenCalledTimes(2);
+  });
+
+  it("文が少ない区間は文の数だけの行で受け取る", async () => {
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | A。"));
+    const res = await post({ ...valid, source: { ...valid.source, text: "文はこれ一つだけである。" } });
+    expect(res.status).toBe(200);
+    expect(runAgentLoop).toHaveBeenCalledTimes(1);
+  });
+
+  it("文が無い区間は AI を呼ばずに空で返す", async () => {
+    const res = await post({ ...valid, source: { ...valid.source, text: "== 見出し ==" } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).facts).toEqual([]);
+    expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
+  it("区間の番号を user 部に入れる", async () => {
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | A。\n1 | 2 | B。"));
+    await post({ ...valid, section: { index: 2, total: 3 } });
+    expect(runAgentLoop.mock.calls[0][0].messages[0].content).toContain("Section 2 of 3 (source sentences):");
   });
 });

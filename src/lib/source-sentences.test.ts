@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderNumberedSection, splitSourceSentences } from "./source-sentences";
+import { passageAppearsIn } from "./source-citations";
 
 describe("splitSourceSentences", () => {
   it("日本語は句点で分ける", () => {
@@ -39,6 +40,17 @@ describe("splitSourceSentences", () => {
       "短い。",
       "前の文は二十字以上の長さになるように書いてある。 補足。",
     ]);
+  });
+});
+
+describe("切れ端をつないだ文の照合", () => {
+  it.each([
+    "前の文は二十字以上の長さになるように書いてある。\n補足の文。",
+    "前の文は二十字以上の長さになるように書いてある。補足の文。",
+    "The first sentence is long enough to stand alone. See Fig.\n2 now.",
+  ])("空白でつないだ文は資料の文字に一致する: %s", (text) => {
+    const [first] = splitSourceSentences(text);
+    expect(passageAppearsIn(first.text, text)).toBe(true);
   });
 });
 

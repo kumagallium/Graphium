@@ -161,9 +161,9 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
           ok: true,
           json: async () => ({
             facts: [
-              { topics: [no("既存")], quote, text: `既存への行${label}。` },
-              { topics: [], quote, text: `主題への行${label}。` },
-              { topics: [no("既存")], quote: "資料のどこにも存在しない一節の文字列", text: "捨てる行。" },
+              { topics: [no("既存")], quotes: [quote], text: `既存への行${label}。` },
+              { topics: [], quotes: [quote], text: `主題への行${label}。` },
+              { topics: [no("既存")], quotes: ["資料のどこにも存在しない一節の文字列"], text: "捨てる行。" },
             ],
             badLines: 0,
             repaired: 0,
@@ -206,12 +206,29 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
     const quote = "区切り | と参照番号 [12] を含む一節は末尾が参照番号である [14]";
     global.fetch = vi.fn(async (url: string) => {
       if (String(url).includes("/route-topics")) return { ok: true, json: async () => ({ update: [], create: ["題"] }) };
-      return { ok: true, json: async () => ({ facts: [{ topics: [1], quote, text: "行。" }] }) };
+      return { ok: true, json: async () => ({ facts: [{ topics: [1], quotes: [quote, "資料に無い一節の長い文字列"], text: "行。" }] }) };
     }) as any;
     const { deps, docs } = makeSourceDeps({ writeMode: "extract" });
     const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: quote }], deps);
     const body = docs.get(`wiki:${result.createdTopics[0].id}`)?.wikiMeta?.topicMarkdown ?? "";
     expect(body).toBe(`行。[[source:note-1|${quote}]]`);
+  });
+
+  it("出典は文ごとに並べ、資料に無い一節だけを落とす。区間の番号と記録するモデル名も確かめる", async () => {
+    const q1 = "一つ目の根拠になる文はここに書いてある。";
+    const q2 = "離れた場所にある二つ目の根拠の文もここにある。";
+    const sent: any[] = [];
+    global.fetch = vi.fn(async (url: string, init: any) => {
+      if (String(url).includes("/route-topics")) return { ok: true, json: async () => ({ update: [], create: ["題"] }) };
+      sent.push(JSON.parse(init.body));
+      return { ok: true, json: async () => ({ facts: [{ topics: [1], quotes: [q1, q2], text: "行。" }], model: "writer-model" }) };
+    }) as any;
+    const { deps, docs } = makeSourceDeps({ writeMode: "extract" });
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: `${q1}間に挟まる別の文。${q2}` }], deps);
+    const doc = docs.get(`wiki:${result.createdTopics[0].id}`);
+    expect(doc?.wikiMeta?.topicMarkdown).toBe(`行。[[source:note-1|${q1}]][[source:note-1|${q2}]]`);
+    expect(doc?.wikiMeta?.generatedBy.model).toBe("writer-model");
+    expect(sent[0].section).toEqual({ index: 1, total: 1 });
   });
 
   it("writeMode 省略時は extract-window を呼ばない", async () => {

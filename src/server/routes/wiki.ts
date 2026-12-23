@@ -843,6 +843,7 @@ app.post("/extract-window", async (c) => {
     topics?: unknown;
     model?: string;
     knowledgeSchema?: string;
+    section?: { index?: unknown; total?: unknown } | null;
   }>();
 
   const source = body.source;
@@ -861,6 +862,16 @@ app.post("/extract-window", async (c) => {
     }
     topics.push({ title, ...(t?.main === true ? { main: true } : {}) });
   }
+  let section: { index: number; total: number } | undefined;
+  if (body.section !== undefined) {
+    const index = body.section?.index;
+    const total = body.section?.total;
+    const ok = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10000;
+    if (!ok(index) || !ok(total) || index > total) {
+      return c.json({ error: "section must be { index, total } with 1 <= index <= total <= 10000" }, 400);
+    }
+    section = { index, total };
+  }
   const knowledgeSchema = requiredTrimmedString(body.knowledgeSchema);
   if (!knowledgeSchema) {
     return c.json({ error: "knowledgeSchema is required" }, 400);
@@ -875,11 +886,17 @@ app.post("/extract-window", async (c) => {
   let systemPrompt = buildWindowExtractorSystemPrompt(body.language || "en");
   systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
   const { shown, sentences } = renderNumberedSection(splitSourceSentences(source.text));
-  const userMessage = buildWindowExtractorUserMessage(typeof source.title === "string" ? source.title : "", topics, shown);
+  const userMessage = buildWindowExtractorUserMessage(typeof source.title === "string" ? source.title : "", topics, shown, section);
+  const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+  // 見出しだけの区間は抜き出す文が無いので AI を呼ばない
+  if (sentences.length === 0) {
+    return c.json({ facts: [], sentenceCount: 0, badLines: 0, repaired: 0, tokenUsage: usage, model: null });
+  }
+  // 短い区間は文の数だけ行が取れれば受け取る
+  const minFacts = Math.min(EXTRACT_MIN_FACTS, sentences.length);
 
   try {
     const model = await createModel(modelConfig);
-    const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
     // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await runAgentLoop({
@@ -896,7 +913,7 @@ app.post("/extract-window", async (c) => {
       usage.output_tokens += result.tokenUsage?.output_tokens ?? 0;
       usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
       const parsed = parseWindowExtractorOutput(result.message, topics.length, sentences);
-      if (parsed.facts.length >= EXTRACT_MIN_FACTS) {
+      if (parsed.facts.length >= minFacts) {
         return c.json({
           facts: parsed.facts,
           sentenceCount: sentences.length,

@@ -15,7 +15,12 @@ import type { GraphiumDocument } from "../../lib/document-types";
 export type UsageEventLite = { ts: string; feature: string; modelId: string };
 
 /** トピックの本文を書く API の機能名（この呼び出しのモデルが本文を書いた） */
-export const TOPIC_WRITE_FEATURES: ReadonlySet<string> = new Set(["wiki.revise-topic", "wiki.merge-topics"]);
+export const TOPIC_WRITE_FEATURES: ReadonlySet<string> = new Set([
+  "wiki.revise-topic",
+  "wiki.merge-topics",
+  // 抜き出しの書き方では、この呼び出しが本文の文を書く（整理は番号を返すだけなので入れない）
+  "wiki.extract-window",
+]);
 
 /** 書き込み時刻より前に見る幅。改訂は時間切れの再試行込みで数分かかるので広めに取る */
 export const UNKNOWN_MODEL_LOOKBACK_MS = 15 * 60_000;

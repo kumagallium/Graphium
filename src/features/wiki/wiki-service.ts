@@ -3262,9 +3262,9 @@ export function setSourceDateLookup(fn: ((sourceId: string) => string | undefine
   sourceDateLookup = fn;
 }
 
+
 /** 「食い違い・未解決」の節の見出し（日英韓。改訂の指示が書かせる見出しと同じ） */
 const DISAGREEMENT_HEADING_RE = /^#{1,6}\s*(食い違い|disagreements|견해\s*차이)/i;
-
 
 /** 引用の題の後ろに付ける一節の目印（`[[題⟦P:n⟧]]`）。一節の文字（* や $ 等）を本文の書式の
  *  解釈に通さないよう、本文には番号だけを置き、一節そのものは別の配列で渡す */
@@ -4162,7 +4162,7 @@ export async function reviseTopicFromSource(
 }
 
 /** extract-window が返す 1 行分。topics は渡したトピックの番号（1 始まり。空なら合うページなし） */
-export type WindowFact = { topics: number[]; quote: string; text: string };
+export type WindowFact = { topics: number[]; quotes: string[]; text: string };
 export type WindowFacts = { facts: WindowFact[]; badLines: number; repaired: number };
 
 /**
@@ -4182,6 +4182,8 @@ export async function extractWindowFacts(
   onModel?: (model: string) => void,
   /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
   timeoutMs: number = REVISE_TOPIC_CALL_TIMEOUT_MS,
+  /** 資料の中の何番目の窓か（1 始まり） */
+  section?: { index: number; total: number },
 ): Promise<WindowFacts | null> {
   const { headers, body: modelBody } = wikiModelRequest("standard", model);
   try {
@@ -4194,6 +4196,7 @@ export async function extractWindowFacts(
           source: { id: source.id, title: source.title, text: source.text },
           topics,
           knowledgeSchema,
+          ...(section ? { section } : {}),
           ...modelBody,
         }),
         signal: reqSignal,

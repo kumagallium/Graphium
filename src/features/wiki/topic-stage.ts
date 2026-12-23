@@ -1569,6 +1569,8 @@ async function runExtractForSource(ctx: {
         deps.signal,
         (err) => { extractError = err; },
         ctx.noteModel,
+        undefined,
+        { index: win.index + 1, total },
       );
     }
     if (deps.signal?.aborted || (await blocked())) break;
@@ -1583,14 +1585,23 @@ async function runExtractForSource(ctx: {
     // 行にする。資料の文字に無い一節の行は捨てる
     const added = new Map<string, string[]>();
     let dropped = 0;
+    let droppedQuotes = 0;
     for (const fact of extracted.facts) {
-      const line = `${fact.text}${formatSourceCitation(source.id, fact.quote)}`;
-      const citations = parseSourceCitations(line);
-      const citation = citations[citations.length - 1];
-      if (!citation?.passage || citation.unverified || !passageAppearsIn(citation.passage, source.text)) {
+      // 出典は文ごとに並べる。照合は一節ごとに行い、通らないものだけ落とす
+      const citations = fact.quotes.flatMap((quote) => {
+        const formatted = formatSourceCitation(source.id, quote);
+        const citation = parseSourceCitations(formatted)[0];
+        if (!citation?.passage || citation.unverified || !passageAppearsIn(citation.passage, source.text)) {
+          droppedQuotes++;
+          return [];
+        }
+        return [formatted];
+      });
+      if (citations.length === 0) {
         dropped++;
         continue;
       }
+      const line = `${fact.text}${citations.join("")}`;
       const targets = fact.topics.map((n) => list[n - 1]).filter((e): e is ExtractEntry => !!e);
       for (const entry of targets.length ? targets : [list[0]]) {
         let seen = seenLines.get(entry.key);
@@ -1607,8 +1618,8 @@ async function runExtractForSource(ctx: {
         added.set(entry.key, lines);
       }
     }
-    if (dropped > 0 || extracted.badLines > 0) {
-      log("抜き出しで捨てた行:", source.id, "窓", win.index, { quoteNotFound: dropped, badLines: extracted.badLines });
+    if (droppedQuotes > 0 || extracted.badLines > 0) {
+      log("抜き出しで捨てた行:", source.id, "窓", win.index, { quoteNotFound: droppedQuotes, lines: dropped, badLines: extracted.badLines });
     }
 
     // 行が入ったトピックに積む。新規はこの窓の終わりに作る（行が無ければ作らない）
