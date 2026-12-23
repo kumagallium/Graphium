@@ -8,7 +8,7 @@ import type { LineBox } from "./page-lines";
 /** 明るさだけの画像（0 = 黒） */
 export type GrayImage = { data: Uint8Array | Uint8ClampedArray; width: number; height: number };
 
-type Box = [number, number, number, number];
+type Box = NonNullable<LineBox>;
 /** 傾きを戻した座標でのインクの行。y は基準の x での高さ */
 type Row = { y: number; left: number; right: number };
 /** 傾き。写真の上端と下端で違ってよい（斜めから撮った紙） */
@@ -19,6 +19,13 @@ export const SNAP_EDGE = 1333;
 /** 左端がこれ以上離れた書き込みは、別の列として数える（余白のメモ・日付の欄） */
 const COLUMN_GAP = 0.1;
 const MIN_LINES = 3;
+/** 行の間隔が AI の枠の高さのこの倍を超える列（日付だけの欄など）は、行がまばらで数えられないので動かさない */
+const MAX_SPARSE = 2.5;
+/** 上端と下端の傾きの差をどこまで試すか。行を数えるときは狭く、枠に付ける傾きを決めるときは広く取る */
+const ROW_SPREAD = 0.06;
+const TILT_SPREAD = 0.22;
+/** 枠に付ける傾きでは、上端と下端の差が大きい候補ほど少し不利にする（まっすぐな紙で差が出すぎない） */
+const TILT_SPREAD_COST = 0.5;
 /** ずれを探す範囲（上下に何行ぶんまで）と、1 行を何段に刻むか */
 const MAX_DRIFT = 12;
 const DRIFT_STEPS = 5;
@@ -109,8 +116,8 @@ export function findInk(img: GrayImage): { xs: Int32Array; ys: Int32Array } {
 
 const slopeAt = (s: Slope, y: number, h: number) => s.top + ((s.bottom - s.top) * y) / h;
 
-/** 行の間がいちばんはっきり空く傾きを探す */
-export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h: number): Slope {
+/** 行の間がいちばんはっきり空く傾きを探す。spread は上端と下端の差の上限、cost は差の大きい候補の不利の強さ */
+export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h: number, spread = ROW_SPREAD, cost = 0): Slope {
   const n = ink.xs.length;
   const step = Math.max(1, Math.floor(n / 20000));
   const pad = w;
@@ -123,7 +130,7 @@ export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h:
     // 山の高さそのものでなく、隣との差で見る（濃い行 1 本に引っ張られない）
     let v = 0;
     for (let i = 2; i < bins.length; i++) v += Math.min(Math.abs(bins[i] - bins[i - 2]), 60 / step) ** 2;
-    return v;
+    return v * (1 - cost * Math.abs(s.bottom - s.top));
   };
   let best: Slope = { top: 0, bottom: 0 };
   let top = -1;
@@ -131,7 +138,7 @@ export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h:
     const v = score(s);
     if (v > top) [top, best] = [v, s];
   };
-  for (let a = -0.2; a <= 0.2001; a += 0.02) for (let d = -0.06; d <= 0.0601; d += 0.02) visit({ top: a - d / 2, bottom: a + d / 2 });
+  for (let a = -0.2; a <= 0.2001; a += 0.02) for (let d = -spread; d <= spread + 0.0001; d += 0.02) visit({ top: a - d / 2, bottom: a + d / 2 });
   for (const f of [0.01, 0.005]) {
     const c = best;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) visit({ top: c.top + a * f, bottom: c.bottom + b * f });
@@ -278,6 +285,7 @@ export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[])
   const slope = findSlope(ink, w, h);
   const out = [...boxes];
   const groups = groupColumns(boxes);
+  let found = false;
   for (const g of groups) {
     if (g.length < MIN_LINES) continue;
     const own = g.map((i) => boxes[i] as Box);
@@ -287,6 +295,8 @@ export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[])
     const rows = findRows(ink, slope, w, h, from, to);
     if (rows.length < MIN_LINES) continue;
     const gap = median(rows.slice(1).map((r, i) => r.y - rows[i].y));
+    if (gap > MAX_SPARSE * median(own.map((b) => b[3] * h))) continue;
+    found = true;
     const want = g.map((i) => textWidth(lines[i]));
     const unit = median(rows.map((r) => r.right - r.left)) / median(want);
     const at = own.map((b) => {
@@ -305,5 +315,8 @@ export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[])
       out[i] = [x, (y - gap / 2) / h, bw, gap / h];
     });
   }
-  return out;
+  if (!found) return boxes;
+  // 枠の傾きは別に決める。行を数える傾きを同じ広さで探すと、行の少ない写真で行の位置が悪くなった
+  const tilt = findSlope(ink, w, h, TILT_SPREAD, TILT_SPREAD_COST);
+  return out.map((b) => (b ? [b[0], b[1], b[2], b[3], slopeAt(tilt, (b[1] + b[3] / 2) * h, h)] : null));
 }

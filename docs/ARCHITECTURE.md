@@ -544,9 +544,12 @@ talks to LLM and embedding backends.
   for the others), and an answer outside the photo is dropped. The client then
   corrects the answers against the photo (`paper-notes/snap-rows.ts`, no extra
   request): it finds the rows of ink and the tilt of the page, estimates how
-  many rows the answers have drifted, and moves each box to its row. If no
+  many rows the answers have drifted, and moves each box to its row. Each box
+  then carries a fifth value, the tilt of its line, and the dialog turns the
+  frame by it. A column whose rows are too sparse to count (such as a column
+  of dates) keeps the AI's positions. If no
   rows are found or the photo cannot be read back, the answers are used as
-  they are. The dialog
+  they are, with level frames. The dialog
   frames and enlarges the line the cursor is on; `carryLineBoxes`
   (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
   is edited. A failed request only means no frame is shown. Nothing about the
