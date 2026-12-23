@@ -28,6 +28,11 @@ export type TableProtection = {
   calcColumns: Set<string>;
   /** この表への書き戻し宣言（計算が書いたセルの割り出しに使う） */
   calcWrites: CalcCellWrite[];
+  /**
+   * 日時が自動で入る列名（ColumnType "datetime-auto"）。保護はしない。
+   * 表の端の Tab / Enter（base/table-end-keys.ts）が、利用者の打つ列から外すために読む
+   */
+  autoColumns?: Set<string>;
 };
 
 /** 明示的に保護された列名（ColumnType "protected"） */
@@ -69,6 +74,11 @@ export function resolveTableProtection(
     columns: protectedColumnNames(meta),
     calcColumns: calcWrittenColumnNames(calcWritebacks, blockId),
     calcWrites,
+    autoColumns: new Set(
+      Object.entries(meta?.columns ?? {})
+        .filter(([, types]) => types.includes("datetime-auto"))
+        .map(([name]) => name),
+    ),
   };
 }
 

@@ -6,6 +6,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoGalleryView } from "./MemoGalleryView";
 import { LocaleProvider } from "../../i18n";
 import type { CaptureEntry, CaptureIndex } from "./capture-store";
+import { installMemoryMemoConnectionProvider } from "../memo-connections/story-provider";
 import "../../app.css";
 
 const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
@@ -133,4 +134,49 @@ export const GalleryWithSource: Story = {
   ...GalleryLongText,
   name: "ギャラリー表示（付け先の行あり）",
   args: sourceArgs,
+};
+
+// メモを押すと、一覧の横にサイドピークが開く（狭くなった分、補助の列から隠れる）
+const PEEK_MEMOS: CaptureEntry[] = [
+  ...SOURCE_MEMOS,
+  {
+    ...MEMOS[1],
+    modifiedAt: daysAgo(1),
+    sourceNote: { fileId: "n1", title: "カンパーニュの試作" },
+    editHistory: [{ editedAt: daysAgo(1), previousText: "冷蔵発酵は長いと酸味が立つ" }],
+  },
+  MEMOS[0],
+  MEMOS[3],
+];
+
+export const ListWithPeek: Story = {
+  name: "リスト表示（行を押すとサイドピーク・並び替え）",
+  args: {
+    ...sourceArgs,
+    captureIndex: index(PEEK_MEMOS),
+    onEditMemo: () => {},
+    onDeleteMemo: () => {},
+    onArchiveMemo: () => {},
+    onNavigateNote: () => {},
+  },
+};
+
+// つなげたメモの一覧（左ナビの「つなげたメモ」から開いた画面）。
+// s2 から 3 本出ているので、s2 が軸として 1 回だけ出る。s4—s5 は 1 対 1
+export const ConnectedMemos: Story = {
+  name: "つなげたメモ（軸ごとにまとめる）",
+  args: { ...sourceArgs, connectionsOnly: true },
+  decorators: [
+    (StoryFn) => {
+      installMemoryMemoConnectionProvider({
+        connections: [
+          ["s2", "s1"],
+          ["s2", "s3"],
+          ["s2", "s4"],
+          ["s4", "s5"],
+        ],
+      });
+      return <StoryFn />;
+    },
+  ],
 };

@@ -5,6 +5,7 @@
 // 同名の入力 span を合成し、テキスト一致の unification が PROV 上で
 // 出力と入力を 1 つの Entity に merge する。
 
+import { findBlockById } from "./step-table";
 import { makeEntityId } from "../../features/inline-label/styles";
 import { PARENT_ACTIVITY_MARKER } from "../../features/inline-label/attribute-binding";
 import { parseStructuredTable } from "../../features/prov-generator/generator";
@@ -18,17 +19,6 @@ const STYLE_KEY: Record<StepIoKind, string> = {
   attribute: "inlineAttribute",
 };
 
-function findBlockById(blocks: any[], blockId: string): any | null {
-  for (const b of blocks ?? []) {
-    if (!b || typeof b !== "object") continue;
-    if (b.id === blockId) return b;
-    if (Array.isArray(b.children)) {
-      const hit = findBlockById(b.children, blockId);
-      if (hit) return hit;
-    }
-  }
-  return null;
-}
 
 /**
  * step の本文末尾に、指定 kind の span だけを持つ専用行を合成する。
@@ -333,34 +323,7 @@ export function stepHasInputText(doc: any[], stepBlockId: string, text: string):
   return found;
 }
 
-/**
- * step 配下から、指定ラベルの付いたテーブルを探す。
- * グラフや履歴からの追加を「表に書く」形にするときの受け皿を見つけるのに使う。
- * material / tool / output は行が育つ表、attribute は列（キー）に加え行（段階）も育つパラメータ表。
- */
-export function findLabeledTableInStep(
-  doc: any[],
-  labels: Map<string, string> | undefined,
-  stepBlockId: string,
-  label: "material" | "tool" | "output" | "attribute",
-): string | null {
-  const step = findBlockById(doc, stepBlockId);
-  if (!step || !labels) return null;
-  let found: string | null = null;
-  const visit = (blocks: any[]) => {
-    for (const b of blocks ?? []) {
-      if (found) return;
-      if (b?.type === "table" && b.id && labels.get(b.id) === label) {
-        found = b.id;
-        return;
-      }
-      // 入れ子 step の中のテーブルは、その step のものなので降りない
-      if (Array.isArray(b?.children) && b.type !== "step") visit(b.children);
-    }
-  };
-  visit(step.children ?? []);
-  return found;
-}
+export { findLabeledTableInStep } from "./step-table";
 
 // ── 外部参照アウトプットの表行受け取り ──
 //

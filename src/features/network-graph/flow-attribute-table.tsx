@@ -15,6 +15,7 @@
 // 同じ区切りで、見出しにはノードと同じ種類色の帯 + ノートの表と同じラベル
 // チップを置く。表がまだ無いセクションは破線カード。
 
+import { labelInk } from "../../lib/label-ink";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link2, Plus, Trash2, X } from "lucide-react";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -208,7 +209,7 @@ function SectionChip({ kind }: { kind: SectionKind }) {
         lineHeight: 1.6,
         whiteSpace: "nowrap",
         borderRadius: 999,
-        color,
+        color: labelInk(color),
         backgroundColor: `${color}18`,
         border: `1px solid ${color}38`,
         flexShrink: 0,

@@ -5,6 +5,7 @@
 // ビジネスロジック（resolveSourceText の依存の組み立て・plan/run/save）はここに集約し、
 // 各画面コンポーネントは UI 状態だけを持つ。
 
+import { isTrashedSource } from "../asset-browser/media-index";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GraphiumDocument, SourceCheckProfile, WikiMetaSummary } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
@@ -32,6 +33,7 @@ import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { getGenerationLanguage } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { sanitizeOcrText } from "../../lib/ocr-text";
+import { ensureAiGate, isExcludedFromAi } from "../source-trust/ai-gate";
 
 export type SourceCheckTargetKind = "claim" | "topic" | "both";
 /** unchecked-or-stale はおまかせで照合する用（画面の選択肢には出さない） */
@@ -85,6 +87,8 @@ function loadWikiDoc(
  */
 export function buildResolveDeps(deps: UseSourceCheckDeps): ResolveSourceTextDeps {
   return {
+    // 「参照しない」の資料は、原文を AI に送る処理（照合・トピックの書き直し）に渡さない
+    isExcluded: isExcludedFromAi,
     findNote: (noteId) => {
       const entry = deps.rawNoteIndex?.notes.find((n) => n.noteId === noteId);
       return entry ? { deletedAt: entry.deletedAt } : undefined;
@@ -105,6 +109,7 @@ export function buildResolveDeps(deps: UseSourceCheckDeps): ResolveSourceTextDep
         return undefined;
       }
     },
+    isTrashedSource: (sourceId) => isTrashedSource(deps.mediaIndex?.media, sourceId),
     findMediaName: (fileId) => deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.name,
     findMediaOcrText: (fileId) => sanitizeOcrText(deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.ocrText),
     // loadStoredUrlText: URL から「その URL を原文として保存しているノート」を引く既存の
@@ -182,6 +187,9 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
       runningRef.current = docId;
       setRunningDocId(docId);
       try {
+        // 印を読み終えてから（読めなければ例外で止まる）。「参照しない」のページは照合に送らない
+        await ensureAiGate();
+        if (isExcludedFromAi(docId)) return undefined;
         const doc = await loadWikiDoc(docId, deps);
         if (!doc?.wikiMeta) return undefined;
         const statements = buildSourceCheckStatements([{ docId, doc }]);
@@ -245,11 +253,9 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
         target === "both" ? ["claim", "topic", "answer"]
         : target === "topic" ? ["topic", "answer"]
         : [target];
-      const candidates = deps.wikiFiles.filter((f) => {
-        if (excludeIds?.has(f.id)) return false;
-        const meta = deps.wikiMetas.get(f.id);
-        return meta && wantedKinds.includes(meta.kind);
-      });
+      // 「参照しない」のページは送らないので、印を読み終えてから対象を選ぶ
+      await ensureAiGate();
+      const candidates = lintCandidates(deps.wikiFiles, deps.wikiMetas, wantedKinds, excludeIds, isExcludedFromAi);
 
       const targets: SourceCheckTarget[] = [];
       for (const f of candidates) {
@@ -297,7 +303,13 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
       setBatchProgress({ index: 0, total: planResult.plan.groups.length, startedAt });
       setBatchResult(null);
       try {
-        const result = await runSourceCheck(planResult.plan, {
+        // 印を読み終えてから（読めなければ例外で止まる。外れた資料は resolveSourceText が渡さない）
+        await ensureAiGate();
+        // 確認ダイアログを開いている間に印が付いたページは、ここで落とす
+        const statements = [...planResult.statementsById.values()];
+        const sendable = statements.filter((s) => !isExcludedFromAi(s.docId));
+        const plan = sendable.length === statements.length ? planResult.plan : planSourceCheck(sendable);
+        const result = await runSourceCheck(plan, {
           statementsById: planResult.statementsById,
           deps: resolveDeps,
           language: getGenerationLanguage(),
@@ -341,6 +353,21 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
     runLintPlan,
     cancelLintRun,
   };
+}
+
+/** 一括の出典照合の対象にするページ（種類が合い、手放しておらず、「参照しない」でないもの） */
+export function lintCandidates<F extends { id: string }>(
+  files: readonly F[],
+  metas: ReadonlyMap<string, { kind: string }>,
+  wantedKinds: readonly string[],
+  excludeIds: ReadonlySet<string> | undefined,
+  isExcluded: (id: string) => boolean,
+): F[] {
+  return files.filter((f) => {
+    if (excludeIds?.has(f.id) || isExcluded(f.id)) return false;
+    const meta = metas.get(f.id);
+    return !!meta && wantedKinds.includes(meta.kind);
+  });
 }
 
 /**

@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 import { pickNextUncheckedSource, useAutoSourceCheck } from "./use-auto-source-check";
 import type { WikiMetaSummary } from "../../lib/document-types";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
 function meta(over: Partial<WikiMetaSummary>): WikiMetaSummary {
   return { title: "t", kind: "claim", ...over };
 }
+
+// 照合は「AI の扱い」の印を読み終えてから動く。試験では、印なしで読み終えた状態にしておく
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 describe("pickNextUncheckedSource", () => {
   it("未照合（sourceCheckVerdict なし）の claim/topic を返す", () => {
@@ -84,6 +91,24 @@ describe("useAutoSourceCheck", () => {
       vi.advanceTimersByTime(999);
       expect(checkOne).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
+      expect(checkOne).toHaveBeenCalledWith("a");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("「AI の扱い」の印を読み終えるまでは動かない（読む前は、外したページも未照合に見える）", () => {
+    vi.useFakeTimers();
+    try {
+      __setTrustFileForTest(null);
+      const checkOne = vi.fn().mockResolvedValue(undefined);
+      const wikiMetas = new Map<string, WikiMetaSummary>([["a", meta({ kind: "claim" })]]);
+      renderHook(() => useAutoSourceCheck({ enabled: true, wikiMetas, busy: false, checkOne, debounceMs: 1000 }));
+      vi.advanceTimersByTime(5000);
+      expect(checkOne).not.toHaveBeenCalled();
+      // 読み終えたら動く
+      act(() => __setTrustFileForTest(emptyTrustFile()));
+      vi.advanceTimersByTime(1000);
       expect(checkOne).toHaveBeenCalledWith("a");
     } finally {
       vi.useRealTimers();

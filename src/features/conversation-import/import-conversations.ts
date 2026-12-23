@@ -16,6 +16,8 @@ import {
   type ConversationMeta,
   type MediaIndex,
   type MediaIndexEntry,
+  isTrashedMedia,
+  untrashedEntry,
 } from "../asset-browser/media-index";
 import { getActiveProvider } from "../../lib/storage/registry";
 import {
@@ -175,6 +177,7 @@ export function upsertConversationEntries(
   const updated: string[] = [];
   const unchanged: string[] = [];
   const conflicts: string[] = [];
+  let restored = 0;
   const byId = new Map(index.media.map((m, i) => [m.fileId, i]));
   const media = [...index.media];
   for (const item of items) {
@@ -185,10 +188,16 @@ export function upsertConversationEntries(
       created.push(item.fileId);
       continue;
     }
-    const existing = media[at];
+    // ゴミ箱の会話を取り込み直したら戻す（戻さないと、取り込んだのに一覧に出ない）
+    const trashed = isTrashedMedia(media[at]);
+    const existing = untrashedEntry(media[at]);
     if (existing.type !== "conversation") {
       conflicts.push(item.fileId);
       continue;
+    }
+    if (trashed) {
+      media[at] = existing;
+      restored++;
     }
     const title = conversationTitle(item.material, options);
     // v0.147 までの素材は autoName を持たないので、当時の付け方（最初の発言）と比べる
@@ -206,7 +215,7 @@ export function upsertConversationEntries(
     media[at] = { ...existing, name, conversation: { ...item.meta, autoName: title } };
     updated.push(item.fileId);
   }
-  if (created.length === 0 && updated.length === 0 && retitled.length === 0) {
+  if (created.length === 0 && updated.length === 0 && retitled.length === 0 && restored === 0) {
     return { index, created, updated, unchanged, retitled, conflicts };
   }
   return { index: { ...index, updatedAt, media }, created, updated, unchanged, retitled, conflicts };

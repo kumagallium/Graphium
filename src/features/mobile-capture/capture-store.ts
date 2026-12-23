@@ -1,6 +1,7 @@
 // 付箋キャプチャの軽量インデックス（.graphium-captures.json）
 // メディアインデックスと同じパターンで、Google Drive / Local / Filesystem に対応
 
+import { readAppDataFileStrict } from "../../lib/storage/app-data-file";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { normalizeNoteContexts } from "../note-context/context-tags";
 import type { MediaType } from "../asset-browser/media-index";
@@ -242,6 +243,11 @@ export async function readCaptureIndex(): Promise<CaptureIndex | null> {
   if (!fileId) return null;
   const res = await authedFetch(`${DRIVE_API}/files/${fileId}?alt=media`);
   return res.json();
+}
+
+/** readCaptureIndex と同じだが、「無い」と「読めない」を分ける: 無ければ null、読めなければ例外 */
+export async function readCaptureIndexChecked(): Promise<CaptureIndex | null> {
+  return readAppDataFileStrict<CaptureIndex>("captures", INDEX_FILE_NAME);
 }
 
 /**

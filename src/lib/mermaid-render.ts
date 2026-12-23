@@ -227,11 +227,12 @@ export function buildMermaidConfig(theme: MermaidTheme): Record<string, unknown>
   };
 }
 
-/** アプリの見た目（dark クラスがあれば dark） */
+/**
+ * 図の配色。アプリが暗い表示でも明るいまま（チャートと同じく「白い紙の上の図」として扱う）。
+ * 描いた SVG は印刷・Word の書き出しにもそのまま載るので、画面の明暗を持ち込まない。
+ */
 export function currentMermaidTheme(): MermaidTheme {
-  return typeof document !== "undefined" && document.documentElement.classList.contains("dark")
-    ? "dark"
-    : "light";
+  return "light";
 }
 
 // ── 状態（モジュール内に 1 つ） ──

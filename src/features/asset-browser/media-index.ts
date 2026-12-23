@@ -1,12 +1,15 @@
 // .graphium-media-index.json の型定義と Drive 読み書き
 // 全メディアファイルのメタデータを1ファイルに集約し、ギャラリー表示を高速化する
 
+import { parseExternalSource } from "../network-graph/external-source";
 import { isLegacyOfficeMime } from "../../lib/legacy-office";
 import { registerExitFlush } from "../../lib/flush-on-exit";
 import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
-import { readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
+import { cutAt, readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import { getActiveProvider, mediaUrlForActiveProvider } from "../../lib/storage/registry";
+import { acceptRevisionOf, buildVersionGroups } from "./material-versions";
+import { revisionPatch } from "./opened-copy-sync";
 import { isDelimitedDataFile } from "../data-import/file-kind";
 import { normalizeNoteContexts } from "../note-context/context-tags";
 // チャートが直接参照する素材（config.assetSources）を利用ノートに数えるため。
@@ -147,9 +150,10 @@ export function canExtractEmbeddedImages(entry: { type: MediaType; mimeType: str
  */
 export function hasExtractedImages(
   entry: { fileId: string },
-  index: { media: Array<{ derivedFromAssets?: string[] }> },
+  index: { media: Array<{ derivedFromAssets?: string[]; deletedAt?: string; archivedAt?: string }> },
 ): boolean {
-  return index.media.some((m) => m.derivedFromAssets?.includes(entry.fileId));
+  // ゴミ箱の抽出画像は数えない（消したら取り出し直せる）
+  return index.media.some((m) => !isTrashedMedia(m) && m.derivedFromAssets?.includes(entry.fileId));
 }
 
 /**
@@ -345,6 +349,17 @@ export type MediaIndexEntry = {
    */
   ocrText?: string;
   /**
+   * ocrText を AI が読んだときの、モデルの表示名（type === "image" のとき）。
+   *
+   * 素材の詳細の「AI で読む」を押したときだけ入る（写真は利用者が設定したモデルへ送られる）。
+   * 無ければ ocrText は端末内 OCR の読み。AI の読みは ocrText に入るので、探す・AI への本文・
+   * 書き出しのどれにも端末の読みの代わりに使われる。それまでの端末の読みは ocrAltText に移して
+   * 探すときに使い続ける。あとから来る端末の読み（ノートに貼った画像の自動の読み取りなど）は
+   * AI の読みを上書きしない。端末の読みに戻すのは、素材の詳細で読み直したときだけ。
+   * optional なので既存インデックスはそのまま読める。
+   */
+  ocrTextBy?: string;
+  /**
    * 検索用の「別の読み」（macOS の Vision。ocrText と同じ画像の別エンジンの読み）。
    * 素材ギャラリー・Cmd+K・全文の索引で探すときだけ使い、表示・AI への本文・書き出しには
    * 出さない（表示する文字は ocrText だけ）。optional なので既存インデックスはそのまま読める。
@@ -390,6 +405,15 @@ export type MediaIndexEntry = {
    * 温存するため、note-index のような明示的な引き継ぎ処理は不要。
    */
   archivedAt?: string;
+  /**
+   * ゴミ箱に入れた日時（ISO 8601、optional）。ゴミ箱の素材は **archivedAt も必ず持つ**
+   * （一覧・ピッカー・検索・MCP は archivedAt を見て隠すので、それらに手を入れずに隠れる。
+   * この欄を知らない版のアプリでは「アーカイブ」に見える）。実体・本文テキスト・下見・名前は
+   * 残したままで、消すのはゴミ箱の「完全に削除」だけ。
+   * ゴミ箱に入れたときに archivedAt を足した場合は deletedAt と同じ値になる。違う値なら
+   * 元からアーカイブ済みだったので、復元するとアーカイブに戻る。
+   */
+  deletedAt?: string;
   /**
    * モバイル受信箱（同期フォルダ <root>/Inbox/）から取り込んだときの来歴メタ(optional)。
    * 取り込み済み素材は「もはやモバイルのものではない」= 一覧上は普通の素材として扱うが、
@@ -587,6 +611,9 @@ export function isMobileCapture(entry: MediaIndexEntry): boolean {
  *       削除前の参照チェックをすり抜けて消える。bump により既存ノートの参照を一度の再構築で回収する
  *    バージョンが古い既存インデックスは ensureMediaIndex で強制再構築する
  */
+/** ocrTextBy（AI のモデルの表示名）の最大文字数 */
+const MAX_OCR_BY_CHARS = 200;
+
 export const CURRENT_MEDIA_INDEX_VERSION = 16 as const;
 
 /** メディアインデックス全体 */
@@ -994,6 +1021,31 @@ export async function endMediaIndexBatch(): Promise<void> {
   batchMergedIds.clear();
 }
 
+/**
+ * 素材をゴミ箱へ送って保存する。保存に失敗したら、画面の一覧と控え（latestIndex）の両方を
+ * 戻して投げ直す。控えが送ったままだと、次に読んだ相手や後の保存で、素材がゴミ箱に入る。
+ */
+export async function trashMediaAndSave(
+  current: MediaIndex,
+  fileId: string,
+  /** 画面の一覧（ref と state）を差し替える */
+  publish: (next: MediaIndex) => void,
+  /** 失敗したときの土台。保存を待つ間の他の変更を残すため、呼んだ時点の最新を返す */
+  latest: () => MediaIndex | null,
+): Promise<void> {
+  const updated = trashMediaEntry(current, fileId);
+  publish(updated);
+  try {
+    await saveMediaIndex(updated);
+  } catch (err) {
+    const rolledBack = restoreTrashedMediaEntry(latest() ?? updated, fileId);
+    publish(rolledBack);
+    // 控えは呼んだ時点で戻る。書き直しの失敗は、元の失敗を知らせるので握る
+    saveMediaIndex(rolledBack).catch((e) => console.warn("メディアインデックス保存失敗:", e));
+    throw err;
+  }
+}
+
 async function writeMediaIndexNow(normalized: MediaIndex): Promise<void> {
   const provider = getActiveProvider();
   if (provider.writeAppData) {
@@ -1208,27 +1260,52 @@ export async function persistOcrTextPatch(
   fileId: string,
   ocrText: string,
   altText?: string,
+  opts: {
+    /** AI が読んだ結果を書くときの、モデルの表示名。渡すと ocrTextBy に残り、それまでの端末の読みは別の読みへ移る */
+    by?: string;
+    /** 端末の読みで AI の読みを置き換える（素材の詳細で利用者が読み直したときだけ true） */
+    replaceAiReading?: boolean;
+  } = {},
 ): Promise<void> {
   const index = await readMediaIndex();
   if (!index) return;
   const text = sanitizeOcrText(ocrText) ?? "";
   const alt = altText === undefined ? undefined : (sanitizeAltText(altText) ?? "");
   let changed = false;
+  // 端末の読みを書いた画像（AI の読みが無く、利用者が端末の読みへ戻したのでもない）
+  const target = index.media.find((m) => m.fileId === fileId);
+  const deviceRead =
+    !opts.by && !opts.replaceAiReading && target?.type === "image" && !hasAiReading(target) ? target : undefined;
   const nextMedia = index.media.map((m) => {
     if (m.fileId !== fileId) return m;
+    const by = cutAt((opts.by ?? "").trim(), MAX_OCR_BY_CHARS);
+    if (by) {
+      // AI の読み。空なら何も変えない（読めなかった結果で端末の読みを消さない）
+      if (!text || ((m.ocrText ?? "") === text && m.ocrTextBy === by)) return m;
+      changed = true;
+      // それまでの端末の読みは、探すための別の読みに移す（前も AI の読みなら移さない）
+      const carried = sanitizeAltText([hasAiReading(m) ? "" : (m.ocrText ?? ""), m.ocrAltText ?? ""].filter(Boolean).join("\n"));
+      const { ocrAltText: _dropAlt, ...keep } = m;
+      return { ...keep, ocrText: text, ocrTextBy: by, ...(carried ? { ocrAltText: carried } : {}) };
+    }
+    // AI の読みがある素材は、あとから来た端末の読みで上書きしない
+    if (hasAiReading(m) && !opts.replaceAiReading) return m;
     // 同じ値なら書き込まない（無駄な保存とイベントを避ける）
     const sameAlt = alt === undefined || (m.ocrAltText ?? "") === alt;
-    if ((m.ocrText ?? "") === text && sameAlt) return m;
+    if ((m.ocrText ?? "") === text && sameAlt && !m.ocrTextBy) return m;
     changed = true;
-    // 空文字は「読んだが文字が無かった」なのでキー自体を落とす
-    const { ocrText: _omit, ocrAltText: _omitAlt, ...rest } = m;
+    // 空文字は「読んだが文字が無かった」なのでキー自体を落とす。端末の読みに戻るので ocrTextBy も落とす
+    const { ocrText: _omit, ocrAltText: _omitAlt, ocrTextBy: _omitBy, ...rest } = m;
     const next: MediaIndexEntry = { ...rest };
     if (text) next.ocrText = text;
     const nextAlt = alt === undefined ? m.ocrAltText : alt;
     if (nextAlt) next.ocrAltText = nextAlt;
     return next;
   });
-  if (!changed) return;
+  if (!changed) {
+    notifyDeviceRead(deviceRead);
+    return;
+  }
   const next: MediaIndex = {
     ...index,
     updatedAt: new Date().toISOString(),
@@ -1241,6 +1318,7 @@ export async function persistOcrTextPatch(
         new CustomEvent(MEDIA_INDEX_CHANGED_EVENT, { detail: { reason: "ocr-patch", fileId } }),
       );
     }
+    notifyDeviceRead(deviceRead);
   } catch (err) {
     console.warn("OCR テキストの書き戻しに失敗:", err);
   }
@@ -1355,6 +1433,29 @@ export async function persistSourceInfoPatches(
  * 乖離しないよう、useFileManager が listen して `refreshMediaIndex` を呼ぶ。
  */
 export const MEDIA_INDEX_CHANGED_EVENT = "graphium:media-index-changed";
+
+/**
+ * 端末が画像を読み終えた合図（detail: { fileId, mimeType }）。
+ * persistOcrTextPatch が、画像の素材に端末の読みを書くたびに出す（読みが前と同じでも出す）。
+ * AI の読みがある素材・利用者が端末の読みに戻したときは出さない。
+ * 設定「入れた画像を AI でも読む」がこれを聞いて、AI の待ち行列に積む
+ */
+export const MATERIAL_DEVICE_READ_EVENT = "graphium:material-device-read";
+
+/**
+ * ocrText が AI の読みか。印（ocrTextBy）だけあって読みが無い素材は違う扱いにする
+ * （共有の索引に印だけ書かれて、端末の読みが書けなくなるのを防ぐ）
+ */
+export function hasAiReading(entry: Pick<MediaIndexEntry, "ocrText" | "ocrTextBy">): boolean {
+  return typeof entry.ocrTextBy === "string" && !!entry.ocrTextBy.trim() && !!sanitizeOcrText(entry.ocrText);
+}
+
+function notifyDeviceRead(entry: MediaIndexEntry | undefined): void {
+  if (!entry || typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(MATERIAL_DEVICE_READ_EVENT, { detail: { fileId: entry.fileId, mimeType: entry.mimeType } }),
+  );
+}
 
 /** メディアエントリを削除 */
 export function removeMediaEntry(
@@ -1725,8 +1826,10 @@ export function countByType(
   typeOf: (entry: MediaIndexEntry) => MediaType = (e) => e.type,
 ): Record<MediaType, number> {
   const counts: Record<MediaType, number> = { image: 0, video: 0, audio: 0, pdf: 0, url: 0, document: 0, data: 0, memo: 0, conversation: 0, other: 0 };
+  // 一覧と同じ数え方にする（古い版は畳まれて出ないので数えない）
+  const { olderIds } = buildVersionGroups(index.media);
   for (const entry of index.media) {
-    if (entry.archivedAt) continue;
+    if (entry.archivedAt || olderIds.has(entry.fileId)) continue;
     counts[typeOf(entry)]++;
   }
   return counts;
@@ -1735,8 +1838,55 @@ export function countByType(
 /** メディアをアーカイブする（一覧から隠すがバイナリ・URL 解決・usedIn は生かす） */
 export function archiveMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
   const media = index.media.map((entry) =>
-    entry.fileId === fileId ? { ...entry, archivedAt: new Date().toISOString() } : entry,
+    // 古い版のアプリがゴミ箱の素材を「復元」すると deletedAt だけが残る。アーカイブし直したときに
+    // ゴミ箱へ現れないよう、ここで落とす
+    entry.fileId === fileId ? { ...entry, archivedAt: new Date().toISOString(), deletedAt: undefined } : entry,
   );
+  return { ...index, updatedAt: new Date().toISOString(), media };
+}
+
+/** ゴミ箱の素材か（deletedAt だけが残ったものは、古い版で復元されたものなので含めない） */
+export function isTrashedMedia(entry: { deletedAt?: string; archivedAt?: string }): boolean {
+  return Boolean(entry.deletedAt && entry.archivedAt);
+}
+
+/**
+ * 出典 id（`pdf:<fileId>` `url:<url>` など）の素材がゴミ箱にあるか。AI に本文を渡す経路は、
+ * ゴミ箱の素材をゴミ箱のノートと同じ「削除された」扱いにする。アーカイブだけの素材は読める。
+ * URL は、同じ URL の素材が全部ゴミ箱のときだけ。
+ */
+export function isTrashedSource(media: ReadonlyArray<MediaIndexEntry> | undefined, sourceId: string): boolean {
+  const parsed = parseExternalSource(sourceId);
+  if (!parsed || !media) return false;
+  if (parsed.kind === "url") {
+    const same = media.filter((m) => m.type === "url" && m.url === parsed.key);
+    return same.length > 0 && same.every(isTrashedMedia);
+  }
+  const entry = media.find((m) => m.fileId === parsed.key);
+  return !!entry && isTrashedMedia(entry);
+}
+
+/** ゴミ箱から戻した形にする。ゴミ箱に入れる前からアーカイブしていたものは、アーカイブに戻る */
+export function untrashedEntry(entry: MediaIndexEntry): MediaIndexEntry {
+  if (!isTrashedMedia(entry)) return entry;
+  const { deletedAt, archivedAt, ...rest } = entry;
+  return archivedAt === deletedAt ? rest : { ...rest, archivedAt };
+}
+
+/** 素材をゴミ箱に入れる（索引の印だけ。実体には触らない） */
+export function trashMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
+  const now = new Date().toISOString();
+  const media = index.media.map((entry) =>
+    entry.fileId === fileId && !isTrashedMedia(entry)
+      ? { ...entry, deletedAt: now, archivedAt: entry.archivedAt ?? now }
+      : entry,
+  );
+  return { ...index, updatedAt: now, media };
+}
+
+/** ゴミ箱の素材を戻す */
+export function restoreTrashedMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
+  const media = index.media.map((entry) => (entry.fileId === fileId ? untrashedEntry(entry) : entry));
   return { ...index, updatedAt: new Date().toISOString(), media };
 }
 
@@ -1950,6 +2100,36 @@ async function listUploadFiles(): Promise<{ id: string; name: string; mimeType: 
   return data.files || [];
 }
 
+/** MCP の台帳（appdata/mcp-added-media.json）のキー。書くのは src/mcp/media-tools.ts の add_material だけ */
+const MCP_ADDED_LEDGER_KEY = "mcp-added-media";
+
+/**
+ * MCP の add_material が台帳に書いた「前の版」を、素材 id → 前の版の id の表で返す。
+ *
+ * アプリの外（MCP）が置いた素材は、索引の組み直しで初めてアプリに現れる。そのとき版のつながりを
+ * 索引に写すために読む。台帳は外のプロセスが書いたファイルなので、形を確かめて、合わない行は捨てる。
+ * 台帳が無い・読めない・保存先が appdata を持たないときは空（つながりが付かないだけ）
+ */
+async function readMcpRevisionLinks(): Promise<Map<string, string>> {
+  const links = new Map<string, string>();
+  const provider = getActiveProvider();
+  if (!provider.readAppData) return links;
+  let raw: unknown;
+  try {
+    raw = await provider.readAppData(MCP_ADDED_LEDGER_KEY);
+  } catch {
+    return links;
+  }
+  const added = (raw as { added?: unknown } | null)?.added;
+  if (!added || typeof added !== "object" || Array.isArray(added)) return links;
+  for (const row of Object.values(added as Record<string, unknown>)) {
+    const { fileId, revisionOf } = (row ?? {}) as { fileId?: unknown; revisionOf?: unknown };
+    if (typeof fileId !== "string" || typeof revisionOf !== "string") continue;
+    links.set(fileId, revisionOf);
+  }
+  return links;
+}
+
 /** ensureMediaIndex 内で扱う共通の doc shape（block 走査 + document-level 参照に必要なだけ） */
 type IndexableDoc = {
   title: string;
@@ -2038,6 +2218,11 @@ export async function ensureMediaIndex(
   // 重複し、再構築のたびに積み上がる。
   scanned.push(...existingUrlBookmarks);
 
+  // 索引がまだ知らない実体があるときだけ、MCP が書いた「前の版」を読む（新顔に付けるため）
+  const diskIds = new Set(driveFiles.map((f) => f.id));
+  const mcpRevisionLinks =
+    driveFiles.some((f) => !existingMap.has(f.id)) ? await readMcpRevisionLinks() : new Map<string, string>();
+
   // プロバイダー固有の URL 形式を尊重するため、既存エントリの url/thumbnailUrl はそのまま保持する
   //（旧 Drive 形式は読み込み時の normalizeMediaIndexEntry が既に直している）。
   // 新規エントリ（disk にあるが index にまだ無い）はいまのプロバイダのスキームで登録する。
@@ -2053,6 +2238,12 @@ export async function ensureMediaIndex(
       // ここを特定プロバイダの URL に決め打ちすると、別プロバイダでは fileId を取り出せず
       // 一覧が URL をそのまま <img src> に流して壊れる（v0.4 まで Drive 互換で決め打ちしていた）。
       const url = mediaUrlForActiveProvider(file.id);
+      // MCP が新しい版として置いた素材なら、前の版を記録する（前の版の実体がいまもあるときだけ）。
+      // 改訂も派生の一種なので、両方の欄に入れる。前の版が索引にあれば、アプリで開いて取り込んだ版と
+      // 同じく、フォルダ・出どころ・資料の日付も引き継ぐ（引き継がないと、フォルダで絞った一覧から
+      // 前の版は畳まれ、新しい版はフォルダが無くて出ず、まとまりごと見えなくなる）
+      const revisionOf = acceptRevisionOf(file.id, mcpRevisionLinks.get(file.id), (id) => diskIds.has(id));
+      const previousEntry = revisionOf ? existingMap.get(revisionOf) : undefined;
       scanned.push({
         fileId: file.id,
         name: file.name,
@@ -2064,6 +2255,11 @@ export async function ensureMediaIndex(
         thumbnailUrl: url,
         uploadedAt: file.createdTime,
         usedIn: [],
+        ...(previousEntry
+          ? revisionPatch(previousEntry)
+          : revisionOf
+            ? { revisionOf, derivedFromAssets: [revisionOf] }
+            : {}),
       });
     }
   }

@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAttachmentSuffix,
   formatAttachmentTitle,
-  stripAttachmentSuffix,
-} from "./attachment-suffix";
+  stripAttachmentSuffix, contentForModel, questionForModel } from "./attachment-suffix";
 
 describe("attachment-suffix", () => {
   it("組み立て→除去で元の質問文に戻る（ラウンドトリップ）", () => {
@@ -36,5 +35,34 @@ describe("attachment-suffix", () => {
   it("Wiki 添付は 🤖 プレフィックス付きでフォーマットされる", () => {
     expect(formatAttachmentTitle({ id: "w", title: "T", isWiki: true })).toBe("🤖 T");
     expect(formatAttachmentTitle({ id: "n", title: "T" })).toBe("T");
+  });
+});
+
+describe("contentForModel", () => {
+  const attachments = [{ id: "a", title: "残す" }, { id: "x", title: "SECRET" }];
+  const content = `質問${buildAttachmentSuffix(attachments)}`;
+
+  it("外れた添付の題を履歴から落とす", () => {
+    expect(contentForModel({ content, attachments }, (id) => id === "x")).toBe("質問\n\n📎 残す");
+    expect(contentForModel({ content, attachments }, () => true)).toBe("質問");
+  });
+
+  it("外れた添付が無ければそのまま", () => {
+    expect(contentForModel({ content, attachments }, () => false)).toBe(content);
+  });
+});
+
+describe("questionForModel", () => {
+  const attachments = [{ id: "ex", title: "外した資料" }, { id: "ok", title: "資料" }];
+  const content = "どうなる？" + buildAttachmentSuffix(attachments);
+  const messages = [{ role: "user" as const, content, attachments }];
+
+  it("「参照しない」になった添付の題を質問から落とす", () => {
+    expect(questionForModel(content, messages, (id) => id === "ex")).toBe("どうなる？\n\n📎 資料");
+  });
+
+  it("外れた添付が無ければそのまま返す", () => {
+    expect(questionForModel(content, messages, () => false)).toBe(content);
+    expect(questionForModel("別の質問", messages, () => true)).toBe("別の質問");
   });
 });

@@ -32,7 +32,7 @@ vi.mock("../services/tool-approval.js", async (orig) => {
   };
 });
 
-import app, { HELP_GROUNDING_INSTRUCTION, MATERIAL_AS_DATA_GUARD, NO_FALSE_PROMISE_GUARD } from "./agent.js";
+import app, { HELP_GROUNDING_INSTRUCTION, MATERIAL_AS_DATA_GUARD, NO_FALSE_PROMISE_GUARD, TRUSTED_SOURCES_RULE } from "./agent.js";
 
 function post(headers: Record<string, string> = {}, extra: Record<string, unknown> = {}) {
   return app.request("/run", {
@@ -61,6 +61,17 @@ describe("POST /run", () => {
     expect(runAgentLoop.mock.calls[0][0].systemPrompt).toContain(NO_FALSE_PROMISE_GUARD);
     await post({}, { grounding_scope: "help" });
     expect(runAgentLoop.mock.calls[1][0].systemPrompt).toContain(NO_FALSE_PROMISE_GUARD);
+  });
+
+  it("「信頼できる」の使い方は、印があるときだけ、資料の枠より前に入る（使い方の問いには入れない）", async () => {
+    await post({}, { trusted_sources: true, wiki_context: "<notes>X</notes>" });
+    const prompt = runAgentLoop.mock.calls[0][0].systemPrompt as string;
+    expect(prompt).toContain(TRUSTED_SOURCES_RULE);
+    expect(prompt.indexOf(TRUSTED_SOURCES_RULE)).toBeLessThan(prompt.indexOf("<notes>X</notes>"));
+    await post({}, { wiki_context: "<notes>X</notes>" });
+    await post({}, { trusted_sources: "yes" });
+    await post({}, { trusted_sources: true, grounding_scope: "help" });
+    for (const i of [1, 2, 3]) expect(runAgentLoop.mock.calls[i][0].systemPrompt).not.toContain(TRUSTED_SOURCES_RULE);
   });
 
   it("X-MCP-Servers の approvalFreeTools が実行前の確認の guard に渡る", async () => {

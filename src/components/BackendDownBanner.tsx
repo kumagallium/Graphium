@@ -77,10 +77,10 @@ export function BackendDownBanner() {
         flexDirection: "column",
         gap: 6,
         padding: "6px 16px",
-        background: "#fdf2ee",
-        borderBottom: "1px solid #ecc5b8",
+        background: "var(--notice-down-bg)",
+        borderBottom: "1px solid var(--notice-down-border)",
         fontSize: 13,
-        color: "#7a3b26",
+        color: "var(--notice-down-text)",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
@@ -100,9 +100,9 @@ export function BackendDownBanner() {
             fontSize: 12,
             fontWeight: 600,
             borderRadius: 4,
-            border: "1px solid #b0563a",
+            border: "1px solid var(--notice-down-strong)",
             background: "transparent",
-            color: "#7a3b26",
+            color: "var(--notice-down-text)",
             cursor: restarting ? "default" : "pointer",
           }}
         >
@@ -116,9 +116,9 @@ export function BackendDownBanner() {
             fontSize: 12,
             fontWeight: 600,
             borderRadius: 4,
-            border: "1px solid #b0563a",
-            background: restarting ? "#ecc5b8" : "#b0563a",
-            color: "#fff",
+            border: "1px solid var(--notice-down-strong)",
+            background: restarting ? "var(--notice-down-border)" : "var(--notice-down-strong)",
+            color: "var(--notice-on-strong)",
             cursor: restarting ? "default" : "pointer",
           }}
         >

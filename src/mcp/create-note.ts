@@ -26,6 +26,7 @@ import { normalizeSourceDateKind, parseSourceDate, type SourceDateKind } from ".
 import { startsNewNotesOnA4 } from "./feature-flags";
 import { notesDir, readNote, resolveGraphiumRoot } from "./vault";
 import { checkPanelCount, markdownWithPanelsToBlocks, remainingPanelBlocks, type PanelPlacement } from "./app-panel-blocks";
+import { markdownWithImagesToBlocks, vaultMaterialImageResolver } from "./material-image-blocks";
 
 /** 回答が引いた Graphium 内のページ/ノートの参照。id は noteId（wiki も同じ id 空間で読める） */
 export type CitationInput = {
@@ -35,7 +36,10 @@ export type CitationInput = {
 
 export type CreateNoteInput = {
   title: string;
-  /** Markdown 本文 */
+  /**
+   * Markdown 本文。行だけの `![説明](material:<素材 id>)` は素材の画像ブロックになる
+   * （使えない素材なら投げ、ノートは作らない。material-image-blocks.ts）
+   */
   body: string;
   /** 呼び出し側のセッション識別子（あれば） */
   sessionId?: string;
@@ -161,9 +165,17 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
   const refs = buildCitationReferenceBlocks(input.citations ?? [], root);
   const panels = checkPanelCount(input.panels);
   const used = new Set<number>();
+  // 画像の枚数は、パネルで区切られた本文をまたいで数える
+  const imageCount = { images: 0 };
+  const resolveImage = vaultMaterialImageResolver(root);
+  // 素材を指していない本文は、これまでどおりの変換にそのまま渡す
+  const toBlocks = (md: string) =>
+    /material:/i.test(md)
+      ? markdownWithImagesToBlocks(md, resolveImage, "body", markdownToBlocks, imageCount, "keep")
+      : markdownToBlocks(md);
   const bodyBlocks = panels.length
-    ? markdownWithPanelsToBlocks(input.body, panels, used, "body")
-    : markdownToBlocks(input.body);
+    ? markdownWithPanelsToBlocks(input.body, panels, used, "body", toBlocks)
+    : toBlocks(input.body);
   const panelTail = panels.length ? remainingPanelBlocks(panels, used) : [];
 
   const doc: GraphiumDocument = stampDocumentVersion({

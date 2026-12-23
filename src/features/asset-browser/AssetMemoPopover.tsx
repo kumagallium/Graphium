@@ -62,7 +62,7 @@ export function AssetMemoPopover({
             data-tooltip={t("memoAnchor.openFull")}
             data-tooltip-usage={t("memoAnchor.openFullUsage")}
             aria-label={t("memoAnchor.openFull")}
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground transition-colors"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 hover:text-foreground transition-colors"
           >
             <Maximize2 size={13} />
           </button>

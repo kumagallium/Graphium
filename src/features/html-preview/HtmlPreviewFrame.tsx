@@ -152,7 +152,7 @@ export function HtmlPreviewFrame({
               setState("navigated");
             }
           }}
-          className="block h-full w-full border-0"
+          className="gph-paper block h-full w-full border-0"
         />}
       </div>
       {/* 枠の下の 1 行: 左に操作、右に「データは渡していない」の小さな印と「閉じる」 */}

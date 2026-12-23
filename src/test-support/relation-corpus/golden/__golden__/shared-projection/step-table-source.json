@@ -29,6 +29,56 @@
         "preview": "温度 時間 25℃ 10分"
       }
     ],
+    "inlineLabels": [
+      {
+        "blockId": "tbl-ingredients",
+        "label": "material",
+        "text": "強力粉",
+        "entityId": "row_i_flour"
+      },
+      {
+        "blockId": "tbl-ingredients",
+        "label": "attribute",
+        "text": "量: 300g",
+        "entityId": "row_i_flour:量"
+      },
+      {
+        "blockId": "tbl-ingredients",
+        "label": "material",
+        "text": "水",
+        "entityId": "row_i_water"
+      },
+      {
+        "blockId": "tbl-ingredients",
+        "label": "attribute",
+        "text": "量: 200g",
+        "entityId": "row_i_water:量"
+      },
+      {
+        "blockId": "tbl-outputs",
+        "label": "output",
+        "text": "生地",
+        "entityId": "row_o_dough"
+      },
+      {
+        "blockId": "tbl-outputs",
+        "label": "attribute",
+        "text": "重さ: 480g",
+        "entityId": "row_o_dough:重さ"
+      },
+      {
+        "blockId": "tbl-params",
+        "label": "attribute",
+        "text": "温度: 25℃",
+        "entityId": "tbl-params:0:温度"
+      },
+      {
+        "blockId": "tbl-params",
+        "label": "attribute",
+        "text": "時間: 10分",
+        "entityId": "tbl-params:0:時間"
+      }
+    ],
     "process": {
       "noteId": "shared-of-step-table-source",
       "title": "表の取り込み元の見本",

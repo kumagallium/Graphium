@@ -51,6 +51,12 @@ export type ResolveSourceTextResult = ResolvedSourceText | UnresolvedSourceText;
  * 実際の配線（note-app.tsx 側）は本タスクのスコープ外 — UI からの呼び出しは次の担当に委ねる。
  */
 export type ResolveSourceTextDeps = {
+  /**
+   * 「参照しない」の印で AI から外した資料か。true の資料は本文を返さない（読めない資料と同じ扱い）。
+   * 渡すのは noteId か、派生元の ID（`pdf:<fileId>`・`url:<URL>` など）。
+   * ここを通る本文は AI に送られる（トピックの書き直し・要約・出典の照合）ので、この 1 か所で止める
+   */
+  isExcluded?: (sourceId: string) => boolean;
   /** 通常ノートの存在・ゴミ箱判定。NoteIndexEntry から必要最小限だけ渡せばよい */
   findNote: (noteId: string) => { deletedAt?: string } | undefined;
   /**
@@ -82,6 +88,8 @@ export type ResolveSourceTextDeps = {
   loadStoredUrlText?: (url: string) => Promise<string | undefined>;
   /** URL の再取得（既存の /api/wiki/fetch-url 系）。未指定なら常に unreadable 扱い */
   fetchUrlText?: (url: string) => Promise<{ title?: string; description?: string; text: string } | null>;
+  /** 素材の出典（pdf: / url: など）がゴミ箱にあるか。あれば「削除された」で返す */
+  isTrashedSource?: (sourceId: string) => boolean;
   /** メモ（capture）本文の検索。無ければ undefined */
   findCaptureText: (captureId: string) => string | undefined;
   /**
@@ -174,6 +182,9 @@ export async function resolveSourceText(
 ): Promise<ResolveSourceTextResult> {
   // トピックが引く知見（出典照合の中だけで使う "claim:" ID）
   const claimId = parseClaimSourceId(sourceId);
+  if (deps.isExcluded?.(claimId ?? sourceId)) {
+    return { ok: false, kind: claimId !== null ? "claim" : "unknown", reason: "unreadable" };
+  }
   if (claimId !== null) {
     if (!deps.findClaim || !deps.loadClaimDoc) return { ok: false, kind: "claim", reason: "unreadable" };
     const meta = deps.findClaim(claimId);
@@ -205,6 +216,13 @@ export async function resolveSourceText(
     const text = blocks.map((b) => b.text).join("\n");
     if (!text.trim()) return { ok: false, kind: "note", reason: "empty" };
     return { ok: true, kind: "note", title: doc.title, text, origin: "stored", blocks };
+  }
+
+  if (
+    (parsed.kind === "pdf" || parsed.kind === "document" || parsed.kind === "url" || parsed.kind === "conversation") &&
+    deps.isTrashedSource?.(sourceId)
+  ) {
+    return { ok: false, kind: parsed.kind, reason: "deleted" };
   }
 
   switch (parsed.kind) {

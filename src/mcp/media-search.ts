@@ -19,6 +19,7 @@ import { buildSnippet } from "../features/lexical-search/snippet";
 import { tokenize } from "../features/lexical-search/tokenizer";
 import { sourceInfoSearchText } from "../features/asset-browser/source-info-text";
 import { allEntries } from "./search";
+import { excludedSets, trustStateKey } from "./trust";
 import { conversationTextFile } from "./source-text";
 import { readMediaIndex } from "./sources";
 import { appDataDir, resolveGraphiumRoot } from "./vault";
@@ -86,6 +87,8 @@ type ConversationChunk = { sourceId: string; text: string };
 type Cache = {
   root: string;
   mtimeMs: number;
+  /** 組んだときの「参照しない」の印の状態 */
+  trustKey: string;
   mini: MiniSearch<MediaDoc>;
   byId: Map<string, MediaIndexEntry>;
   /** 会話の本文の断片（文書の id → 属する素材と文字） */
@@ -119,7 +122,8 @@ function mediaIndexMtimeMs(root: string): number {
 
 function getIndex(root: string): Cache {
   const mtimeMs = mediaIndexMtimeMs(root);
-  if (cache && cache.root === root && cache.mtimeMs === mtimeMs) return cache;
+  const trustKey = trustStateKey(root);
+  if (cache && cache.root === root && cache.mtimeMs === mtimeMs && cache.trustKey === trustKey) return cache;
 
   const mini = new MiniSearch<MediaDoc>({
     idField: "id",
@@ -164,7 +168,7 @@ function getIndex(root: string): Cache {
     }
   }
   mini.addAll(docs);
-  cache = { root, mtimeMs, mini, byId, chunks };
+  cache = { root, mtimeMs, trustKey, mini, byId, chunks };
   return cache;
 }
 
@@ -177,6 +181,7 @@ export function searchMedia(
   const limit = options.limit ?? 20;
   const { mini, byId, chunks } = getIndex(root);
   const titles = new Map(allEntries(root).map((e) => [e.noteId, e.title]));
+  const excludedNotes = excludedSets(root).noteIds;
   const results = mini.search(query);
   const words = query.trim().split(/\s+/).filter(Boolean);
 
@@ -205,6 +210,8 @@ export function searchMedia(
     for (const u of m.usedIn ?? []) {
       if (seen.has(u.noteId)) continue;
       seen.add(u.noteId);
+      // 「参照しない」のノートが使っている、という事実も題も出さない
+      if (excludedNotes.has(u.noteId)) continue;
       usedIn.push({ noteId: u.noteId, title: titles.get(u.noteId) ?? u.noteTitle ?? u.noteId });
     }
     const snippet = snippets.get(sourceId);

@@ -19,6 +19,8 @@ export type ColumnBehaviorMenuState = {
   noteLink: ColumnBehaviorItem;
   /** 列の保護。見出しが空・重複の列には出さない（列のふるまいは列名で持つため） */
   protect: ColumnBehaviorItem;
+  /** 選択肢から選ぶ。日時が自動で入る列とは併用しない */
+  select: ColumnBehaviorItem;
 };
 
 /** 列名から列の位置を引く。見つからなければ 0（findColumnIndexByName と同じ） */
@@ -50,12 +52,14 @@ export function columnBehaviorMenuState(
     resolveIndex(headers, findColumnNameByType(meta, "datetime-auto")) === 0;
   const noteLinkOn = hasColumnType(meta, "note-link");
 
+  const selectOn = Boolean(columnName && meta?.columns?.[columnName]?.includes("select"));
+
   let dateTime: ColumnBehaviorItem;
   if (columnName !== "" && headers.filter((h) => h === columnName).length > 1) {
     dateTime = null;
   } else if (dateTimeOn) {
     dateTime = "disable";
-  } else if (colIndex === 0 && noteLinkOn) {
+  } else if ((colIndex === 0 && noteLinkOn) || selectOn) {
     dateTime = "blocked";
   } else {
     dateTime = "enable";
@@ -83,7 +87,17 @@ export function columnBehaviorMenuState(
     protect = "disable";
   }
 
-  return { dateTime, noteLink, protect };
+  // 選択肢も列名で持つので、出し方は保護と同じ
+  let select: ColumnBehaviorItem = "enable";
+  if (columnName !== "" && headers.filter((h) => h === columnName).length > 1) {
+    select = null;
+  } else if (selectOn) {
+    select = "disable";
+  } else if (dateTimeOn) {
+    select = "blocked";
+  }
+
+  return { dateTime, noteLink, protect, select };
 }
 
 /**

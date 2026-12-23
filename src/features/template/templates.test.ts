@@ -103,6 +103,7 @@ describe("テンプレート適用（insertTemplateDef を実物の BlockNote �
         setAttributes: () => {},
         addLink: () => {},
         addColumnType: (blockId, columnName, type) => void marks.push({ blockId, columnName, type }),
+        setColumnChoices: () => {},
       },
       t,
     );

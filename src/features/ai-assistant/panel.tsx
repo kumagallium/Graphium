@@ -6,6 +6,9 @@ import { hiddenKnowledgeKinds } from "../settings/store";
 import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
+import { SourceLinkButton } from "./source-link-button";
+import { AiExcludedSourcesNote } from "../source-trust/ExcludedSourcesNote";
+import { isSourceRefTrusted } from "../source-trust/ai-gate";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { rehypeSupSub } from "./rehype-sup-sub";
@@ -704,6 +707,8 @@ export function AiAssistantPanel({
           {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンや範囲の切り替えに重ならないよう、入力欄ごとよけてもらう */}
           <div ref={dockAvoidRef} className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
             <ChatImageDropOverlay visible={imageInput.dragging} withFiles={!!documents} />
+            {/* 「参照しない」で AI に渡らない資料があることを、送る前から見えるようにする（0 件なら出ない） */}
+            <AiExcludedSourcesNote className="-mt-2 mb-1.5" />
             {/* 添付ノートバッジ */}
             {attachedNotes.length > 0 && (
               <div className="flex flex-wrap gap-1 mb-2">
@@ -1464,7 +1469,7 @@ function CandidatePicker({
         <button
           onClick={onAdopt}
           disabled={count === 0 || adopting}
-          className="flex items-center gap-1 px-2 py-0.5 text-xs rounded bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-1 px-2 py-0.5 text-xs rounded bg-emerald-600 text-white dark:text-emerald-950 font-medium hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {adopting && <Loader2 size={10} className="animate-spin" />}
           {count > 0 ? t("aiChat.candidatesSave", { n: String(count) }) : t("aiChat.candidatesSaveNone")}
@@ -1582,17 +1587,8 @@ function replaceSourceLinks(
     const ref = titleToRef.get(title);
     const open = ref ? openHandlerFor(ref, handlers) : null;
     if (open) {
-      const glyph = ref!.startsWith("asset:") ? "📄" : ref!.startsWith("note:") ? "📝" : ref!.startsWith("shared:") ? "🤝" : "📎";
       parts.push(
-        <button
-          key={`${keyPrefix}-src-${n++}`}
-          type="button"
-          onClick={(e) => { e.stopPropagation(); open(); }}
-          data-tooltip={tStatic("aiChat.openSource", { title })}
-          className="inline-flex items-center gap-0.5 px-1 mx-0.5 text-xs text-violet-700 hover:text-violet-900 underline decoration-dotted underline-offset-2 hover:bg-violet-50 rounded transition-colors align-baseline"
-        >
-          {glyph}{title}
-        </button>,
+        <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} sourceRef={ref!} onOpen={open} trusted={isSourceRefTrusted(ref!)} />,
       );
     } else {
       parts.push(match[0]);

@@ -1,5 +1,99 @@
 # Changelog
 
+## [v0.232.0](https://github.com/kumagallium/Graphium/compare/v0.231.1...v0.232.0) - 2026-12-23
+
+- [feat] Write a step in fields: used, conditions, made by @kumagallium in https://github.com/kumagallium/Graphium/pull/2582
+- [docs] Manual: v0.231.1 badge for images in a new note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2584
+- [feat] Group connected memos under a shared memo, with the note on the line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2585
+- [feat] Share a folder of notes to a remembered shared folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2583
+- [fix] Keep the line being typed above the formatting bar on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2588
+- [feat] Tell chat which sources are marked as trusted by @kumagallium in https://github.com/kumagallium/Graphium/pull/2590
+- [fix] Keep step field values readable next to a long item name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2591
+- [feat] List saved calculation formulas in the Materials tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/2592
+- [feat] Let a table column offer a list of choices by @kumagallium in https://github.com/kumagallium/Graphium/pull/2589
+- [feat] Put extracted steps into the step fields by @kumagallium in https://github.com/kumagallium/Graphium/pull/2593
+- [fix] Keep text typed with an IME in a block's own fields out of the note text by @kumagallium in https://github.com/kumagallium/Graphium/pull/2595
+- [feat] Add a dark theme by @kumagallium in https://github.com/kumagallium/Graphium/pull/2597
+- [feat] Pick passages for the question when an attached material is long by @kumagallium in https://github.com/kumagallium/Graphium/pull/2586
+- [fix] Desktop: save materials without base64 and copy large files directly by @kumagallium in https://github.com/kumagallium/Graphium/pull/2594
+
+## [v0.231.1](https://github.com/kumagallium/Graphium/compare/v0.231.0...v0.231.1) - 2026-12-23
+
+- [docs] Manual: v0.231.0 badges and roadmap row for saved calculation definitions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2577
+- [fix] Stop macOS Writing Tools from tying up the window on very long selections by @kumagallium in https://github.com/kumagallium/Graphium/pull/2576
+- Bump hono from 4.13.18 to 4.13.26 in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/kumagallium/Graphium/pull/2546
+- [docs] Manual: version badges and roadmap row for the share button (v0.230.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2574
+- fix(deps): update postcss-selector-parser to 7.2.1 (GHSA-67xj-gfww-g738) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2566
+- [feat] Let create_note place material images in a new note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2579
+- [fix] Say "1 note" instead of "1 notes" on the custom block shelf by @kumagallium in https://github.com/kumagallium/Graphium/pull/2580
+
+## [v0.231.0](https://github.com/kumagallium/Graphium/compare/v0.230.3...v0.231.0) - 2026-12-23
+
+- [fix] Hide card actions after opening a material, and say "1 note" in versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2573
+- [fix] Show row actions on touch devices, and let deletions be undone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2549
+- [feat] Save calculation definitions to reuse in other notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2541
+- [feat] Copy calculation formulas as math blocks by @kumagallium in https://github.com/kumagallium/Graphium/pull/2542
+- [fix] Start new notes in the title, and add table rows with Tab and Enter by @kumagallium in https://github.com/kumagallium/Graphium/pull/2551
+- [fix] Move deleted materials to the Trash, and keep saved answers with their sources by @kumagallium in https://github.com/kumagallium/Graphium/pull/2553
+
+## [v0.230.3](https://github.com/kumagallium/Graphium/compare/v0.230.2...v0.230.3) - 2026-12-23
+
+- [fix] Let the calc block's tools be pressed with a mouse by @kumagallium in https://github.com/kumagallium/Graphium/pull/2571
+- [fix] Write memos on a phone in a bottom field with the send button beside it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2556
+- [feat] Send what you capture in the iPad and iPhone app to your computer's inbox folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2563
+- [fix] Make the sidebar, settings and note menu easier to tap on a phone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2565
+- [feat] Share and update a note from a button at its top right by @kumagallium in https://github.com/kumagallium/Graphium/pull/2570
+
+## [v0.230.2](https://github.com/kumagallium/Graphium/compare/v0.230.1...v0.230.2) - 2026-12-23
+
+- [fix] Report pages that disagree as a notice that opens Upkeep, not as an error by @kumagallium in https://github.com/kumagallium/Graphium/pull/2567
+
+## [v0.230.1](https://github.com/kumagallium/Graphium/compare/v0.230.0...v0.230.1) - 2026-12-23
+
+- [docs] Add figures, badges and a roadmap row for material versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2559
+- [docs] Roadmap rows for v0.229.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2561
+- [docs] Manual: choosing what AI may reference (v0.230.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2562
+- [fix] Handwriting import: tilt the frame with the line, and stop page-tall frames on sparse columns by @kumagallium in https://github.com/kumagallium/Graphium/pull/2568
+
+## [v0.230.0](https://github.com/kumagallium/Graphium/compare/v0.229.0...v0.230.0) - 2026-12-23
+
+- [feat] Mark sources as Trusted or Don't reference for AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2550
+- [fix] Handwriting import: match each line to the rows of ink in the photo by @kumagallium in https://github.com/kumagallium/Graphium/pull/2557
+- [docs] Calc block: version badges and the Excel note figure by @kumagallium in https://github.com/kumagallium/Graphium/pull/2555
+- [feat] Sort the memo list, and open memos in a side peek with reactions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2558
+
+## [v0.229.0](https://github.com/kumagallium/Graphium/compare/v0.228.0...v0.229.0) - 2026-12-23
+
+- [feat] Read material images with AI: a button, a batch action, and an opt-in setting by @kumagallium in https://github.com/kumagallium/Graphium/pull/2543
+- [feat] Write calc formulas in place, without an edit mode by @kumagallium in https://github.com/kumagallium/Graphium/pull/2547
+- [feat] Replace a material in a note with its newest version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2548
+
+## [v0.228.0](https://github.com/kumagallium/Graphium/compare/v0.227.1...v0.228.0) - 2026-12-22
+
+- [feat] Keep versions of a material an assistant redraws by @kumagallium in https://github.com/kumagallium/Graphium/pull/2544
+
+## [v0.227.1](https://github.com/kumagallium/Graphium/compare/v0.227.0...v0.227.1) - 2026-12-22
+
+- [fix] Show the mobile formatting bar's overflow with faded edges instead of a scrollbar line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2539
+- [fix] Start the iPad/iPhone app at the normal home on narrow screens, and keep the capture dock above the bottom bar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2520
+- [fix] Say iPhone instead of iPad when the app runs on an iPhone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2526
+- [fix] Keep the writing tools folded while the keyboard is up on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2535
+- [docs] Manual: mark asking the chat for Python as added, with a roadmap row (v0.227.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2537
+
+## [v0.227.0](https://github.com/kumagallium/Graphium/compare/v0.226.10...v0.227.0) - 2026-12-22
+
+- [feat] Let the chat suggest a Python block that builds tables from tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2531
+- [docs] Add a section on where the project stands by @kumagallium in https://github.com/kumagallium/Graphium/pull/2529
+
+## [v0.226.10](https://github.com/kumagallium/Graphium/compare/v0.226.9...v0.226.10) - 2026-12-22
+
+- [feat] Show calc formulas as typeset math by @kumagallium in https://github.com/kumagallium/Graphium/pull/2527
+- [fix] Say "share variables" plainly in the Japanese calc block label by @kumagallium in https://github.com/kumagallium/Graphium/pull/2528
+
+## [v0.226.9](https://github.com/kumagallium/Graphium/compare/v0.226.8...v0.226.9) - 2026-12-22
+
+- [feat] Color formulas in the calc block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2524
+
 ## [v0.226.8](https://github.com/kumagallium/Graphium/compare/v0.226.7...v0.226.8) - 2026-12-22
 
 - [feat] Show what a material holds right in its side peek by @kumagallium in https://github.com/kumagallium/Graphium/pull/2518

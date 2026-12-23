@@ -114,7 +114,7 @@ async function openApp(hash = "", { viewport = VIEWPORT, models = null, settings
   return { ctx, page };
 }
 
-const titleBox = (page) => page.locator('textarea[placeholder="Note title"]').first();
+const titleBox = (page) => page.locator('textarea[aria-label="Note title"]').first();
 const editorOf = (page) => page.locator(".bn-editor").first();
 
 // 新規ノートを作って題名を入れる（+ Note 直後はフォーカスがボタンに残る）
@@ -725,7 +725,7 @@ figures["folder-picker"] = async () => {
   await page.waitForTimeout(300);
   const pb = await pop.boundingBox();
   const bb = await btn.boundingBox();
-  await page.addStyleTag({ content: ".bn-editor,textarea[placeholder='Note title']{visibility:hidden!important}" });
+  await page.addStyleTag({ content: ".bn-editor,textarea[aria-label='Note title']{visibility:hidden!important}" });
   const x = Math.min(pb.x, bb.x) - 12, y = Math.max(0, bb.y - 16);
   await shoot(page, "folder-picker", { x, y, width: Math.max(pb.x + pb.width, bb.x + bb.width) + 12 - x, height: pb.y + pb.height + 12 - y });
   await ctx.close();

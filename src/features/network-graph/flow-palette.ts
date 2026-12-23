@@ -15,10 +15,10 @@ export type FlowNodeKind = ActivityIoKind | "activity" | "block";
 export type FlowKindColors = { main: string; bg: string; text: string };
 
 export const KIND_PALETTE: Record<FlowNodeKind, FlowKindColors> = {
-  activity: { main: "#5b8fb9", bg: "var(--color-label-activity-bg)", text: "#3f6c92" },
-  material: { main: "#4B7A52", bg: "var(--color-label-entity-bg)", text: "#2d4a32" },
-  tool: { main: "#c08b3e", bg: "var(--color-label-parameter-bg)", text: "#7a5a22" },
-  output: { main: "#c26356", bg: "var(--color-label-result-bg)", text: "#a8513f" },
+  activity: { main: "#5b8fb9", bg: "var(--color-label-activity-bg)", text: "var(--flow-activity-text, #3f6c92)" },
+  material: { main: "#4B7A52", bg: "var(--color-label-entity-bg)", text: "var(--flow-material-text, #2d4a32)" },
+  tool: { main: "#c08b3e", bg: "var(--color-label-parameter-bg)", text: "var(--flow-tool-text, #7a5a22)" },
+  output: { main: "#c26356", bg: "var(--color-label-result-bg)", text: "var(--flow-output-text, #a8513f)" },
   // block: ラベル無し段落から合成された Entity（derived エッジの端点専用）。
   // どの PROV ラベルにも属さないので UI ニュートラルなグレーで表示する
   block: { main: "var(--color-text-tertiary)", bg: "var(--color-surface)", text: "var(--color-text-tertiary)" },

@@ -4,6 +4,7 @@
 // （src/mcp/apps/graph-view.ts）が同じ見た目で描くために、React に依存しない形でここに置く。
 // 見た目を変えるときはここだけを変える（両方に効く）。
 
+import { graphColor } from "./graph-dark";
 import type cytoscape from "cytoscape";
 
 import type { EdgeRelation, NoteNode } from "./graph-builder";
@@ -80,7 +81,7 @@ export function nodeColors(node: NoteNode, mode: GraphColorMode): { fill: string
   if (mode === "simple") {
     const fill = kind === "note" ? SIMPLE_NOTE_FILL : SIMPLE_OTHER_FILL;
     // 枠はホバー時（border-width 3）にだけ見える。塗りより一段濃く
-    return { fill, border: kind === "note" ? SIMPLE_INK : "#8f8c86" };
+    return { fill: graphColor(fill), border: graphColor(kind === "note" ? SIMPLE_INK : "#8f8c86") };
   }
   if (mode === "context" && kind !== "external") {
     const ctx = node.noteContexts?.[0];

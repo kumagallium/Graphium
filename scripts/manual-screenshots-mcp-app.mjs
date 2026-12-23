@@ -86,7 +86,7 @@ if (await welcome.count()) {
   await page.waitForTimeout(1200);
 }
 
-await page.locator('textarea[placeholder="Note title"]').first().fill("Solvent comparison");
+await page.locator('textarea[aria-label="Note title"]').first().fill("Solvent comparison");
 const editor = page.locator(".bn-editor").first();
 await editor.click();
 // 表の下に空の段落を残しておく（表の次にカーソルを置くため）

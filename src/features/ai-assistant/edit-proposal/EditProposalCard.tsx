@@ -288,6 +288,9 @@ function NewBlockBody({
       />
     );
   }
+  if (summary.kind === "python") {
+    return <NewPythonBody code={summary.code} tables={summary.tables} blockId={blockId} before={before} after={after} />;
+  }
   const { series, settings } = summary.chart;
   // 置く場所: 使う表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
   const at = series.findIndex((s) => s.sourceBlockId === blockId);
@@ -401,6 +404,57 @@ function CalcChangeBody({ before, after }: { before: string; after?: string }) {
 }
 
 /** 式は等幅でそのまま（値はテキストとして描く）。狭いチャットでも横に流れないよう、長い行は折り返す */
+/** カードに並べる表の名前の上限（超えた分は数だけ） */
+const PYTHON_CARD_MAX_TABLES = 10;
+
+/** 新しい Python ブロックの案: 置く場所・名前で使う表・コード。足しても動かないことを添える */
+function NewPythonBody({
+  code,
+  tables,
+  blockId,
+  before,
+  after,
+}: {
+  code: string;
+  tables: string[];
+  blockId: string;
+  before?: string;
+  after?: string;
+}) {
+  const t = useT();
+  // 置く場所: コードが指す表の直後か、本文のあるブロックの直後（反映もこの 2 つしか通さない）
+  const readsAnchor = newBlockRefs(after).includes(blockId);
+  const place = readsAnchor ? t("editProposal.newPythonAfterTable") : t("editProposal.insertAfter", { text: oneLine(before ?? "") });
+  return (
+    <div className="min-w-0 bg-emerald-50 px-2 py-1.5 dark:bg-emerald-950/30">
+      <p className="truncate pb-1 text-xs text-muted-foreground" title={place}>{place}</p>
+      {tables.length > 0 && (
+        <div className="pb-1">
+          <p className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">{t("editProposal.pythonTables")}</p>
+          {/* 表の名前は 1 つずつ枠に入れる（名前の中の区切り記号で、1 つを複数に見せさせない）。数と長さは切る */}
+          <ul className="flex flex-wrap gap-1 pt-0.5">
+            {tables.slice(0, PYTHON_CARD_MAX_TABLES).map((name, i) => (
+              <li key={i} className="max-w-full truncate rounded-sm border border-border bg-background/60 px-1 text-xs text-foreground" title={name}>
+                {name.length > 40 ? `${name.slice(0, 40)}…` : name}
+              </li>
+            ))}
+            {tables.length > PYTHON_CARD_MAX_TABLES && (
+              <li className="text-xs text-muted-foreground">{t("editProposal.pythonTablesMore", { n: String(tables.length - PYTHON_CARD_MAX_TABLES) })}</li>
+            )}
+          </ul>
+        </div>
+      )}
+      <p className="pb-0.5 text-[11px] text-muted-foreground" data-test="edit-proposal-python-lines">
+        {t("editProposal.pythonLines", { n: String(code.split("\n").length) })}
+      </p>
+      <div className="max-h-72 overflow-auto rounded-sm bg-background/60 px-1.5 py-1">
+        <CalcSource text={code} />
+      </div>
+      <p className="break-words pt-1.5 text-xs text-muted-foreground" data-test="edit-proposal-python-note">{t("editProposal.pythonRunNote")}</p>
+    </div>
+  );
+}
+
 function CalcSource({ text }: { text: string }) {
   return (
     <pre className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11px] leading-snug text-foreground">{text}</pre>

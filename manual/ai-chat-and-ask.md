@@ -48,7 +48,7 @@ In a note's chat panel, attached items appear as chips above the input and are s
 
 If the attached note was created from a PDF, web page, or Word document, Graphium prioritizes what you distilled from it — your memos and derived knowledge — and falls back to the original text, so the AI answers from your reading rather than a cold document.
 
-Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters. If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
+Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and for a long document [up to about 20,000 characters are picked to fit your question](#adding-files-to-a-chat). If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
 
 When a reply takes a while, the elapsed time appears next to **Thinking...**. You can stop it with the stop button.
 
@@ -65,7 +65,8 @@ A PDF, Word, Excel or PowerPoint file, or a table (CSV and the like), that is no
 
 The file first goes into your [materials](/materials-and-citations). While that happens, **Adding** shows above the input. When it is done, the file becomes the same chip you get from `@`. If a file with the same content is already in your materials, it is not added twice.
 
-- Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters.
+- Only the text is passed to the AI, not the figures inside the file.
+- Up to about 20,000 characters are passed per document. When it does not fit, the opening and the passages that look related to your question are picked for the question you send. Words in the same language as the document are easier to match ([what I measured](/evaluations/long-attached-material)).
 - If the text cannot be read, for example because the file has a password, the AI is told so and can say why.
 - Video, audio and folders dropped onto the input are not added to the chat. The [intake](/materials-and-citations) screen opens for them, as before.
 - While you are [asking how to use Graphium](#asking-how-to-use-graphium), files and `@` are off, so that your own records are not mixed into a question about the app.
@@ -107,6 +108,42 @@ The **Grounding** chip next to the input controls what evidence the AI draws on.
 **This note** is the default: answers stay pinned to what you explicitly cited, which is what you want while writing.
 
 What the cross-search in **Internal** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text, [older Office files](/materials-and-citations#older-office-files), [CSV and Excel tables](/materials-and-citations#searching-tables) — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
+
+### Choosing what AI may reference <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" /> {#choosing-what-ai-may-reference}
+
+When you bring in a large set of past files, AI is handed a published paper and a half-finished record in the same way. A mark on a folder, note or material changes how AI treats it.
+
+| Mark | What it does |
+|---|---|
+| **Trusted** | Tells chat to rest its answer on this source when sources disagree, and shows a mark next to it. It does not change what is searched or how it is ranked |
+| No mark (default) | Handed to AI as usual. Once you mark something as trusted, an answer that rests only on unmarked sources may say so |
+| **Don't reference** | The source is not handed to AI. It stays in your lists and your own search |
+
+You can set a mark in two places:
+
+- **Folders**: right-click a folder in the sidebar and choose under **For AI**. It also applies to the folders, notes and materials inside, unless a folder inside has its own mark. Choose the same mark again to clear it.
+- **Notes and materials**: select one or more in a list and choose **More → For AI…**.
+
+![The folder right-click menu, with Trusted and Don't reference under For AI](/screenshots/source-trust-folder-menu.png)
+
+**Trusted** applies to chat <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> (except the chat beside a material, which looks only at that material). When a trusted source and an unmarked one give different values, chat is told to lead with the trusted one and report the other as a difference. No mark means "not judged yet", so unmarked sources are still used, and a record that only exists in an unmarked note is still found. The mark does not check whether a source is right, and how closely the AI follows it depends on the model ([what I measured](/evaluations/trusted-sources-in-chat)).
+
+The mark stays on the source itself. Knowledge made from a trusted source is not treated as trusted, and the mark is not used when making knowledge or by [assistants connected over MCP](/mcp-server).
+
+**Don't reference** applies to chat, making knowledge, reading materials with AI, and [assistants connected over MCP](/mcp-server). While anything is left out, the chat input shows the count.
+
+![The chat input, showing how many items marked Don't reference were left out](/screenshots/source-trust-chat-count.png)
+
+When marks overlap:
+
+- A mark on a note or material wins over a folder's mark.
+- When a file is in several folders whose marks disagree, **Don't reference** wins.
+- A material also follows the marks on the folders of the notes that use it.
+- A folder that **Don't reference** applies to can't be deleted until you clear the mark.
+
+::: warning Knowledge you already made
+Knowledge made only from sources marked **Don't reference** is left out with them. A page made together with other sources stays, and may still carry sentences from the marked one. Text you wrote in another note is still handed over as it is.
+:::
 
 ### Letting the AI research before answering <Badge type="tip" text="Added in v0.93.0 (2026-10-21)" /> {#letting-the-ai-search-again}
 
@@ -230,7 +267,7 @@ The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Mate
 
 ![The Chat screen: the Chat tab of the left nav lists conversations grouped by date, the conversation is in the middle with its answer and sources, and the graph on the right lights the pages the answer read and used, with pages outside the chosen folder faded](/screenshots/chat-beside-graph.png)
 
-The chat list starts with **+ New chat**, then your past conversations grouped by when they were last updated — **Today**, **Yesterday**, **Previous 7 days**, **Older**. Each row shows the title the AI writes once the first exchange is done; until then it shows the first question. Hovering a row reveals a rename button (pencil) and a delete button. Click the pencil, or double-click the row, to rename the chat in place (Enter to confirm, Esc to cancel); a name you give is never replaced by the AI's title. <Badge type="tip" text="Added in v0.167.0 (2026-11-25)" /> Delete asks for confirmation. When the left nav is collapsed, or on a narrow window, the list moves into the chat screen itself; on a narrow window the list and the conversation take turns, with a back button to return.
+The chat list starts with **+ New chat**, then your past conversations grouped by when they were last updated — **Today**, **Yesterday**, **Previous 7 days**, **Older**. Each row shows the title the AI writes once the first exchange is done; until then it shows the first question. Hovering a row reveals a rename button (pencil) and a delete button (on touch devices they are always visible). Click the pencil, or double-click the row, to rename the chat in place (Enter to confirm, Esc to cancel); a name you give is never replaced by the AI's title. <Badge type="tip" text="Added in v0.167.0 (2026-11-25)" /> Delete asks for confirmation. When the left nav is collapsed, or on a narrow window, the list moves into the chat screen itself; on a narrow window the list and the conversation take turns, with a back button to return.
 
 With nothing selected the right side is a **new chat**: a prompt reading "Ask something to get started" with the input and the **Grounding** chip in the middle of the screen. Your first message creates the conversation, adds it to the list, and moves the input to the bottom, where it stays for the rest of the exchange. `⌘K` and **Ask in chat** on a "Worth investigating" row in [Upkeep's Upkeep tab](/knowledge-layer#log-and-upkeep) start a new conversation on this screen the same way, with the question already sent.
 
@@ -365,7 +402,7 @@ If the answer already reads well as a self-contained explanation — not somethi
 Once you have asked the AI what to try next after reading the procedures of the papers you brought in, the answer can become the plan. Press the clipboard icon (**Make an experiment plan**) at the end of the buttons under the answer and Graphium makes two kinds of notes and opens the plan note.
 
 - **A plan note** (filed in **Procedures** with its operation notes) with background, a **Items & Conditions** table, the common procedure and the expected outcome. Each row of the table is one sample, and the columns after the first are the parameters you vary (for example the substitution x and the calcination temperature). Notes the answer cited are linked with @ under the background.
-- **One operation note per row** holding the common procedure with that row's values. Steps, materials, tools and conditions are highlighted from the start, and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
+- **One operation note per row** holding the common procedure with that row's values. Its materials, tools and conditions are already in the [step fields](/labels-and-provenance#step-fields), and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
 
 ![The buttons under a chat answer: Make an experiment plan, Keep as knowledge, regenerate and fork.](/screenshots/chat-make-plan.png)
 
@@ -419,6 +456,7 @@ What can be edited:
 | Blocks with links, @ mentions, math, and the like; tables and images | Can't be rewritten or deleted; you can add after them |
 | Charts | Their look and the columns each series plots can be changed (see "Asking for a chart look" below); they can't be rewritten or deleted as text |
 | Calculations | Their formulas can be rewritten (see "Asking for a calculation" below); they can't be rewritten or deleted as text |
+| Python | A new block can be added (see "Asking for Python" below). To rewrite the code of a block already in the note, use the block's **Ask AI** |
 
 ### Asking for a chart look <Badge type="tip" text="Added in v0.185.0 (2026-12-03)" /> {#asking-for-a-chart-look}
 
@@ -475,6 +513,18 @@ If a note has tables, you can ask the chat to work numbers out from them ("conve
 What the AI receives is the tables' names and column names. In the chat beside a note, the note's text (tables included) is sent as before.
 
 If you run the same calculation again and again, keep the tables and the Calculation block as a [template](/notes-and-editor#reusing-a-calculation-table).
+
+
+### Asking for Python <Badge type="tip" text="Added in v0.227.0 (2026-12-22)" /> {#asking-for-python}
+
+For work a Calculation block's formulas can't do (making a new table from tables, checking many rows at once, building a report table from input tables), ask the chat ("make a table of the plan summed by category"). The AI suggests a [Python](/notes-and-editor#python) block that reads and writes the note's tables by name.
+
+- An **Add Python** card appears under the answer. It shows where the block goes, the tables named in the code, the number of lines, and the code as written
+- Press **Apply** and the Python block is added to the note. **Adding it does not run it.** Read the code, then press **Run**. The first time it writes to a table or column, you are asked first ([how it stays safe](/notes-and-editor#python-safety))
+- New tables are made when the code [writes a whole table](/notes-and-editor#python-tables). The card's table list also shows names that are not tables yet. It only lists tables whose names are written out in the code, so check the code for which tables it reads and writes
+- For formulas over a table's columns or unit conversions, the AI suggests a [Calculation](#asking-for-a-calculation) instead
+
+You can also have a template made from an empty note. Ask "add an input table for the budget and Python that sums it by category", and the card lists the input table and instructions to add, followed by the Python block.
 
 ## The Composer (⌘K / Ctrl+K) {#the-composer-k}
 

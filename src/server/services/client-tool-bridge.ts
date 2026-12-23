@@ -390,10 +390,39 @@ export const CLIENT_TOOL_DEFS: Record<string, { description: string; inputSchema
       additionalProperties: false,
     },
   },
+  propose_python: {
+    description:
+      "Suggest a new Python block for a note you read with read_for_edit. Use it for work the calc block cannot express: " +
+      "building a new table from other tables (grouping, filtering, joining, reshaping, a summary or report table), checking many rows " +
+      "against rules, or anything that needs pandas or numpy. This does NOT run anything: the user sees the code as a card under your " +
+      "answer and adds or skips it; after adding, it runs only when the user presses Run (Pyodide in a sandbox; the code cannot reach the network or files). " +
+      "Read a table with `tables[\"name\"]` (names exactly as read_for_edit shows them, \"table …, columns: […]\"): a dict of column name → " +
+      "list of values (numbers where the cells read as numbers), with `.rows` (row names, the first column), `.text` (cells as written) and " +
+      "`.units`; `pd.DataFrame(tables[\"name\"])` gives a DataFrame. Write one column back with `tables[\"name\"][\"column\"] = values` (one per row). " +
+      "Write a whole table with `tables[\"name\"] = df` (a DataFrame, a dict of columns, or a list of row dicts): an existing table of " +
+      "that name is replaced, a new name creates a new table right after this block, in the order the code assigns them. " +
+      "Writing asks the user to confirm on the first run. Blank or non-numeric cells stay text: clean them before arithmetic. " +
+      "Keep the code short and readable, with a # comment above each step, and print() a short check the user can read. " +
+      "Use propose_calc instead for row-by-row formulas and unit conversions on existing columns. " +
+      "The block is placed right after the first table the code names, unless `after` names another block. " +
+      "In your reply, say in the user's words what the code does, which tables it reads and writes, and that they press Run after adding it; " +
+      "do not mention block handles or tool names.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", minLength: 1, maxLength: 300, description: "Same target string you passed to read_for_edit" },
+        code: { type: "string", minLength: 1, maxLength: 20000, description: "The Python code (at most 400 lines)" },
+        after: { type: "string", description: "Optional handle of the block to place the Python block after" },
+        reason: { type: "string", maxLength: 300, description: "One or two sentences on why, in the user's language" },
+      },
+      required: ["target", "code"],
+      additionalProperties: false,
+    },
+  },
 };
 
 /** 書き換えの道具（検索の節とは別の節で使い方を書く） */
-const EDIT_TOOLS = ["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc"];
+const EDIT_TOOLS = ["read_for_edit", "propose_edit", "propose_chart_style", "propose_new_chart", "propose_calc", "propose_python"];
 
 /** 既知の道具名だけを残す（重複も除く） */
 export function normalizeClientTools(names: unknown): string[] {
@@ -414,6 +443,7 @@ export function clientToolsPrompt(names: string[]): string {
     if (names.includes("propose_chart_style")) parts.push(CHART_STYLE_PROMPT);
     if (names.includes("propose_new_chart")) parts.push(NEW_CHART_PROMPT);
     if (names.includes("propose_calc")) parts.push(CALC_PROMPT);
+    if (names.includes("propose_python")) parts.push(PYTHON_PROMPT);
     sections.push(parts.join("\n"));
     sections.push(CUSTOM_BLOCK_HTML_PROMPT);
   }
@@ -459,6 +489,14 @@ export const CALC_PROMPT =
   "If the user did not give a value the calculation needs (a density, a heat capacity), write it as a named line with a clear " +
   "placeholder value and a # comment saying to replace it, and say so in your answer.\n" +
   "- To change a calculation that is already in the note, call propose_calc with block set to that calc block.";
+
+/** Python ブロックの提案の使い方（propose_python があるときだけ書き換えの節に足す） */
+export const PYTHON_PROMPT =
+  "- When the user wants a new table made from the note's tables (a summary, a report, a filtered or grouped view), checks over " +
+  "many rows, or a template that turns input tables into output tables, read the note, then call propose_python. " +
+  "For a template from scratch, first propose the input tables and short instructions with propose_edit, then propose the Python block " +
+  "after a block with text; it can create the output tables itself.\n" +
+  "- Prefer propose_calc for formulas on existing columns. Never claim the code has run: the user runs it.";
 
 /**
  * カスタムブロック（自作の HTML）の書き方。ノートの書き換えの道具があるチャットに足す。

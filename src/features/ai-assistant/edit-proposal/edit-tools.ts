@@ -4,6 +4,7 @@
 //   propose_chart_style: チャートの見た目（図の型の形）と、系列の列の選び直しを修正案として出す（同じカードに並ぶ）
 //   propose_new_chart: ノートの中の表から、新しいチャートを足す案を出す（同じカードに並ぶ）
 //   propose_calc: 計算ブロックを足す・既存の計算ブロックの式を書き直す案を出す（その場で一度評価し、エラーは AI に返す）
+//   propose_python: Python ブロックを足す案を出す（動かさない。表の名前の食い違いだけ AI に返す）
 // 番号は read_for_edit で読んだ時点のブロックに振る。propose_edit はその時点の本文を before に控え、
 // 反映するときに今の本文と照らす（edit-ops.ts）。
 
@@ -31,13 +32,22 @@ import {
   trialEvaluateCalc,
 } from "./calc-proposal";
 import { formatBlocksForAi, listBlocksForEdit, markdownToNewBlocks, type BlockForEdit } from "./edit-ops";
+import { PYTHON_BLOCK_TYPE, checkPythonCode, normalizePythonCode, pythonReadTableIds, pythonTableNamesInCode } from "./python-proposal";
 
 export const READ_FOR_EDIT_TOOL = "read_for_edit";
 export const PROPOSE_EDIT_TOOL = "propose_edit";
 export const PROPOSE_CHART_STYLE_TOOL = "propose_chart_style";
 export const PROPOSE_NEW_CHART_TOOL = "propose_new_chart";
 export const PROPOSE_CALC_TOOL = "propose_calc";
-export const EDIT_TOOL_NAMES = [READ_FOR_EDIT_TOOL, PROPOSE_EDIT_TOOL, PROPOSE_CHART_STYLE_TOOL, PROPOSE_NEW_CHART_TOOL, PROPOSE_CALC_TOOL] as const;
+export const PROPOSE_PYTHON_TOOL = "propose_python";
+export const EDIT_TOOL_NAMES = [
+  READ_FOR_EDIT_TOOL,
+  PROPOSE_EDIT_TOOL,
+  PROPOSE_CHART_STYLE_TOOL,
+  PROPOSE_NEW_CHART_TOOL,
+  PROPOSE_CALC_TOOL,
+  PROPOSE_PYTHON_TOOL,
+] as const;
 
 /** 1 回の提案で出せる変更の上限（カードが読み切れる量に抑える） */
 const MAX_CHANGES = 20;
@@ -440,6 +450,79 @@ export function createEditToolSession(opts: {
     );
   };
 
+  const proposePython = async (input: Record<string, unknown>): Promise<string> => {
+    const target = resolve(input.target);
+    if (typeof target === "string") return target;
+    if (target.kind !== "note") return "Error: a Python block can only be added to a note.";
+    const state = reads.get(keyOf(target));
+    if (!state) return `Error: call ${READ_FOR_EDIT_TOOL} for "${target.title}" first.`;
+    const clean = (v: unknown) => (typeof v === "string" ? v.trim().replace(/^\[|\]$/g, "") : "");
+    const code = normalizePythonCode(typeof input.code === "string" ? input.code : "");
+    const bad = checkPythonCode(code);
+    if (bad) return `Error: ${bad}`;
+
+    const blocks = await readTargetBlocks(target);
+    if (!blocks) return `Error: could not read "${target.title}".`;
+    const captions = await readTargetCaptions(target);
+    const names = calcTableNames(blocks, captions);
+    const tableIds = pythonReadTableIds(code, names);
+
+    // 置く場所: 指定が無ければ、コードが名前で指す最初の表のすぐ後ろ。表を指さないコードなら after が要る
+    const afterHandle = clean(input.after);
+    let anchor: BlockForEdit | undefined;
+    if (afterHandle) {
+      anchor = state.blocks.get(afterHandle);
+      if (!anchor) return `Error: unknown block "${safeHandle(afterHandle)}" for after.`;
+    } else {
+      anchor = [...state.blocks.values()].find((b) => b.id === tableIds[0]);
+      if (!anchor) return "Error: after is required when the code uses no table of the note.";
+    }
+    // 置けるのは、コードが指す表の直後か、本文のあるブロックの直後（カードに場所を出せる所だけ）
+    if (!tableIds.includes(anchor.id) && anchor.markdown.trim() === "") {
+      return "Error: after must be one of the tables the code uses, or a block with text.";
+    }
+    if (!findBlockById(blocks, anchor.id)) return `Error: the note changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
+
+    const prevCount = (proposals.get(keyOf(target))?.changes ?? []).length;
+    if (prevCount >= MAX_CHANGES) return `Error: at most ${MAX_CHANGES} changes per answer.`;
+    const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
+    const prev = proposals.get(keyOf(target));
+    const anchorId = anchor.id;
+    const change: ChatEditChange = {
+      id: crypto.randomUUID(),
+      op: "block",
+      blockId: anchorId,
+      before: anchor.markdown,
+      after: serializeNewBlock({ type: PYTHON_BLOCK_TYPE, props: { code, tables: tableIds } }),
+    };
+    // 同じ場所への Python の案を出し直したときは、前の案を置き換える
+    const kept = (prev?.changes ?? []).filter(
+      (c) => !(c.op === "block" && c.blockId === anchorId && parseNewBlock(c.after)?.type === PYTHON_BLOCK_TYPE),
+    );
+    proposals.set(keyOf(target), {
+      id: prev?.id ?? crypto.randomUUID(),
+      target,
+      ...(reason || prev?.reason ? { reason: reason || prev?.reason } : {}),
+      changes: [...kept, change],
+    });
+
+    // コードが指す名前のうち、今のノートに無いもの（書けば新しい表になる。読めば実行時に例外）
+    const known = new Set(names.values());
+    const unknown = pythonTableNamesInCode(code).filter((n) => !known.has(n));
+    const list = [...known].slice(0, 20).map((n) => JSON.stringify(textForAi(n, 80))).join(", ");
+    return (
+      `Proposed a new Python block in "${target.title}". Nothing has run and nothing has been added yet: ` +
+      "the user sees the code as a card under your answer and chooses whether to add it; after adding, the code runs only when the user presses Run, " +
+      "and writing into tables asks the user first. " +
+      (unknown.length > 0
+        ? `These names are not tables of the note yet: ${unknown.slice(0, 10).map((n) => JSON.stringify(textForAi(n, 80))).join(", ")}. ` +
+          "Assigning a whole table to one creates that table on run; reading one fails. If you meant an existing table, call " +
+          `${PROPOSE_PYTHON_TOOL} again with its exact name. `
+        : "") +
+      `Tables in the note: ${list || "(none)"}.`
+    );
+  };
+
   return {
     toolNames: [...EDIT_TOOL_NAMES],
     async execute(name, input) {
@@ -449,6 +532,7 @@ export function createEditToolSession(opts: {
         if (name === PROPOSE_CHART_STYLE_TOOL) return await proposeChartStyle(input);
         if (name === PROPOSE_NEW_CHART_TOOL) return await proposeNewChart(input);
         if (name === PROPOSE_CALC_TOOL) return await proposeCalc(input);
+        if (name === PROPOSE_PYTHON_TOOL) return await proposePython(input);
         return `Error: unknown tool ${name}.`;
       } catch (err) {
         return `Error: ${err instanceof Error ? err.message : String(err)}`;

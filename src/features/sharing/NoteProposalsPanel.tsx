@@ -18,6 +18,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §25b
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GitPullRequestArrow } from "lucide-react";
 import { useT } from "../../i18n";
@@ -235,6 +236,7 @@ function scrollToBlock(blockId: string): void {
   const el = document.querySelector(
     `[data-id="${blockId}"][data-node-type="blockOuter"]`,
   ) as HTMLElement | null;
+  revealStepTable(el);
   el?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 

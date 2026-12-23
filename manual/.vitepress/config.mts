@@ -85,6 +85,8 @@ const enSidebar = [
         text: 'Answers and search',
         collapsed: true,
         items: [
+          { text: 'A long attached file', link: '/evaluations/long-attached-material' },
+          { text: 'The Trusted mark', link: '/evaluations/trusted-sources-in-chat' },
           { text: 'How much of a table to index', link: '/evaluations/table-search-limit' },
           { text: 'Asking another AI about past conversations', link: '/evaluations/ai-conversation-recall' },
           { text: 'What reaches the AI', link: '/evaluations/what-reaches-the-ai' },
@@ -240,6 +242,8 @@ const jaSidebar = [
         text: '答えと検索',
         collapsed: true,
         items: [
+          { text: '長い資料を添えたとき', link: '/ja/evaluations/long-attached-material' },
+          { text: '「信頼できる」の印', link: '/ja/evaluations/trusted-sources-in-chat' },
           { text: '表を検索に載せる量', link: '/ja/evaluations/table-search-limit' },
           { text: '過去の会話のことを別の AI に聞く', link: '/ja/evaluations/ai-conversation-recall' },
           { text: 'AI に届くもの', link: '/ja/evaluations/what-reaches-the-ai' },

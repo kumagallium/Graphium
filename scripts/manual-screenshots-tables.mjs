@@ -75,6 +75,21 @@ const SHOTS = [
     attrs: [["Date/Time", "datetime-auto"]],
   },
   {
+    name: "table-select-column",
+    caption: "Ingredients",
+    rows: [
+      ["Ingredient", "Category", "Cost"],
+      ["Bread flour", "Flour", "480"],
+      ["Milk", "Dairy", "210"],
+      ["Rye flour", "Flour", "520"],
+      ["Sourdough starter", "", "90"],
+    ],
+    attrs: [],
+    choices: { Category: ["Flour", "Dairy", "Leavening", "Other"] },
+    // 空のセルを押して、一覧が出たところを撮る
+    openCell: [4, 1],
+  },
+  {
     name: "table-protected-columns",
     caption: "Dough",
     rows: [
@@ -156,6 +171,7 @@ async function fillNote(shot) {
     const t = editor.document.find((b) => b.type === "table");
     store.setCaption(t.id, shot.caption);
     for (const [col, type] of shot.attrs) store.addColumnType(t.id, col, type);
+    for (const [col, list] of Object.entries(shot.choices ?? {})) store.setColumnChoices(t.id, col, list);
     if (shot.calc) {
       editor.insertBlocks(
         [{
@@ -224,6 +240,13 @@ for (const shot of targets) {
     await page.waitForTimeout(400);
     // 行・列ハンドルと、ブロックの左のつまみの名残を消す（メニューの撮影では本物のハンドルを見せる）
     await page.addStyleTag({ content: ".bn-table-handle,.bn-side-menu{display:none !important}" });
+  }
+  if (shot.openCell) {
+    const [r, c] = shot.openCell;
+    await page.locator('[data-content-type="table"] tr').nth(r).locator("td, th").nth(c).click();
+    await page.locator('[data-test="select-cell-popup"]').waitFor({ state: "visible", timeout: 5000 });
+    await page.waitForTimeout(400);
+    parts.push('[data-test="select-cell-popup"]');
   }
   const clip = await unionBox(parts);
   // ノートへのリンクの列は、行の左に「ノートを作る」アイコンが出る。その分だけ左を広げる

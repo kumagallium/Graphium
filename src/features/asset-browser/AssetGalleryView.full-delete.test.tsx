@@ -100,7 +100,7 @@ describe("素材の全画面表示から削除する", () => {
 
     // 確定すると削除が呼ばれる
     const dialog = screen.getByText("Delete media").closest("div.fixed") as HTMLElement;
-    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Delete");
+    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Move to trash");
     expect(confirm).toBeTruthy();
     await act(async () => {
       fireEvent.click(confirm!);
@@ -136,7 +136,7 @@ describe("素材の全画面表示から削除する", () => {
     fireEvent.click(screen.getByLabelText("Menu"));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     const dialog = screen.getByText("Delete media").closest("div.fixed") as HTMLElement;
-    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Delete");
+    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Move to trash");
     await act(async () => {
       fireEvent.click(confirm!);
     });
