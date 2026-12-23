@@ -6555,7 +6555,7 @@ keeps a small side cache, written only to the local appdata channel
 (`shared-projection.json`, desktop only — never to the shared root):
 
 ```ts
-const SHARED_PROJECTION_VERSION = 2;
+const SHARED_PROJECTION_VERSION = 3;
 
 type SharedProjectionEntry = {
   hash: string;              // SharedEntry.hash when projected; skips re-projection if unchanged

@@ -38,8 +38,10 @@ import { isTauri } from "../../lib/platform";
 /**
  * 投影ファイルの形の版。形を変えたら上げる → 読み込み時に捨てて作り直す。
  * v2: 逆引き用の citedSharedIds / forkedFromSharedId / templateFromSharedId を追加。
+ * v3: ラベル付きの表を行ごとに inlineLabels へ入れる（索引 v43 と同じ読み方）。
+ *     上げないと、読み込み済みの共有ノートだけ表が 1 つの長い名前のまま残る。
  */
-export const SHARED_PROJECTION_VERSION = 2;
+export const SHARED_PROJECTION_VERSION = 3;
 
 const APP_DATA_KEY = "shared-projection";
 const DRIVE_FILE_NAME = ".graphium-shared-projection.json";

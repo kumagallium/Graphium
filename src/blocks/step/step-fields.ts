@@ -10,7 +10,7 @@ import { splitAttrLabel } from "../../features/network-graph/activity-graph-adap
 import { isTableMetaEmpty } from "../../features/table-meta/types";
 import type { TableMeta } from "../../lib/document-types";
 import { TABLE_ROW_IDENTITY_STYLE } from "../../lib/table-row-identity";
-import { findLabeledTableInStep } from "./step-io";
+import { findLabeledTableInStep } from "./step-table";
 
 export type EntityKind = "material" | "tool" | "output";
 
