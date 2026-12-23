@@ -261,6 +261,12 @@ talks to LLM and embedding backends.
   the material is missing from the index, the context says the HTML could not be passed
   (`unreadableHtmlContext`) instead of silently skipping it. The icon is shown only once the HTML
   has loaded.
+  **Long materials.** Every other attached material, and the source text of a cited document note, is passed
+  within a 20,000-character budget per item. When the text does not fit and the caller passes the question
+  (`passageQuery`, built by `passageQueryOf` from the question, the quoted passage and the user's last two questions), `selectPassages`
+  (`src/features/ai-assistant/select-passages.ts`) keeps the opening, the pieces that score highest for the
+  question's words (BM25, computed locally, no AI call) and a few pieces spread evenly over the document, in
+  document order with a mark where text was skipped and the sheet or slide heading a piece belongs to. The context states the full length and that it is an excerpt.
   **Drafts.** Both entry points ("Ask AI to make one" and "Ask AI to change it") make the host remember the
   block as the entry (`askAiTargetRef`, forgotten on switching notes, or when the block is gone or is no longer an
   empty setup state or a `source: "html"` block). When a run of the note's chat finishes and is applied live

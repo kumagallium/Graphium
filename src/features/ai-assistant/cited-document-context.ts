@@ -29,6 +29,7 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { wrapMaterialFrame } from "../wiki/retriever";
+import { MIN_SELECT_BUDGET_CHARS, selectPassages } from "./select-passages";
 import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi, isSourceIdTrusted, isSourceRefTrusted, maskKnowledgeText } from "../source-trust/ai-gate";
 import { markTrustedSection } from "../source-trust/trusted-mark";
 
@@ -154,11 +155,13 @@ export type CitedDocParts = {
 /**
  * パーツを Markdown に組み立てる（純関数）。予算超過分はトリムする。
  * 派生知識が無い場合は原文を予算いっぱいまで載せ、ある場合は余剰予算ぶんだけ原文を抜粋する。
+ * passageQuery（質問）があれば、入りきらない原文は先頭から切らずに、質問に関係する箇所を選ぶ。
  */
 export function formatCitedDocument(
   parts: CitedDocParts,
   budgetChars = DEFAULT_BUDGET_CHARS,
   scope: GroundingScope = DEFAULT_GROUNDING_SCOPE,
+  passageQuery?: string,
 ): string {
   const out: string[] = [];
   out.push(`## 引用文書: ${parts.title}（${parts.mediumLabel}）`);
@@ -203,6 +206,18 @@ export function formatCitedDocument(
     const remaining = budgetChars - used;
     const hasDerived = hasMemos || showKnowledge;
     if (!hasDerived || remaining > FILLER_THRESHOLD_CHARS) {
+      if (passageQuery !== undefined && full.length > remaining && remaining >= MIN_SELECT_BUDGET_CHARS) {
+        const { text, usedChars } = selectPassages(full, passageQuery, remaining);
+        // 渡していない箇所があることを伝える。伝えないと、AI が「書かれていない」と言い切ってしまう
+        out.push(
+          [
+            "### 原文（抜粋）",
+            `（全文 ${full.length} 字のうち、冒頭と、質問に関係しそうな箇所を選んだ ${usedChars} 字です。「中略」「以下省略」の箇所は渡していません。ここに見当たらないことは「書かれていない」と言い切らず、渡された抜粋には見当たらないと答えてください）`,
+            text,
+          ].join("\n"),
+        );
+        return out.join("\n\n");
+      }
       const slice = full.slice(0, Math.max(0, remaining));
       if (slice) {
         const truncated = slice.length < full.length;
@@ -218,6 +233,8 @@ export function formatCitedDocument(
 
 /** assembleCitedDocumentContext の依存（テスト時に差し替え可能） */
 export type CitedDocDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
   /** 素材の索引（ゴミ箱の素材の本文を読まないため） */
   mediaIndex?: { media: MediaIndexEntry[] } | null;
   noteIndex: GraphiumIndex | null;
@@ -440,6 +457,7 @@ export async function assembleCitedDocumentContext(
     { title, mediumLabel, memos, knowledge, fullText },
     deps.budgetChars ?? DEFAULT_BUDGET_CHARS,
     scope,
+    deps.passageQuery,
   );
 }
 
@@ -466,6 +484,8 @@ export type CitedAsset = {
 
 /** assembleCitedAssetContext の依存 */
 export type CitedAssetDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
   captureIndex: CaptureIndex | null;
   provider: { getMediaBlobUrl(id: string): Promise<string> };
   extractPdfText?: (blob: Blob) => Promise<{ text: string }>;
@@ -569,6 +589,7 @@ export async function assembleCitedAssetContext(
     { title: asset.name, mediumLabel, memos, knowledge: [], fullText },
     deps.budgetChars ?? DEFAULT_BUDGET_CHARS,
     deps.scope ?? DEFAULT_GROUNDING_SCOPE,
+    deps.passageQuery,
   );
   // メモの予算とは別枠で足す（メモが長くても、読めなかったことは必ず伝える）
   return unreadable ? `${formatted}\n\n### 原文\n${unreadableMaterialText(unreadable)}` : formatted;
@@ -585,6 +606,8 @@ export type AttachedNoteRef = {
 
 /** resolveAttachedNoteContents の依存（CitedDocDeps とほぼ同形。テスト時に差し替え可能） */
 export type ResolveAttachedNoteContentsDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
   /** 素材の索引（ゴミ箱の素材の本文を読まないため） */
   mediaIndex?: { media: MediaIndexEntry[] } | null;
   noteIndex: GraphiumIndex | null;
@@ -632,6 +655,7 @@ export async function resolveAttachedNoteContents(
           loadUrlText: deps.loadUrlText,
           loadMediaText: deps.loadMediaText,
           mediaIndex: deps.mediaIndex,
+          passageQuery: deps.passageQuery,
         });
         if (assembled) {
           noteContents.push(markTrustedDocument(assembled, isSourceRefTrusted(attached.id)));
@@ -665,6 +689,8 @@ export type AttachedAssetRef = {
 
 /** resolveAttachedAssetContents の依存 */
 export type ResolveAttachedAssetContentsDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
   /** 素材の索引。無ければ一時 URL 以外は解決できない */
   mediaIndex: { media: MediaIndexEntry[] } | null | undefined;
   captureIndex: CaptureIndex | null;
@@ -724,6 +750,7 @@ export async function resolveAttachedAssetContents(
         loadUrlText: deps.loadUrlText,
         loadBlob: deps.loadBlob,
         extractPdfText: deps.extractPdfText,
+        passageQuery: deps.passageQuery,
       });
       // HTML の元の文（AI に直してもらう用）は、書き戻すので印の形を崩さない
       if (md) contents.push(ref.htmlSource ? md : markTrustedDocument(md, isSourceIdTrusted(ref.id)));
