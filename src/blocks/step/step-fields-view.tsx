@@ -57,6 +57,7 @@ import {
   type WriteResult,
 } from "./step-fields-actions";
 import { REVEAL_TABLE_EVENT } from "./reveal";
+import { columnsClass, stageCellClass } from "./stage-layout";
 import { queueStepHiddenTables, setStepHiddenTables } from "./step-fields-hidden-plugin";
 
 /** ステップごとの、最後に足したのが材料か道具か（開いている間だけ覚える） */
@@ -675,11 +676,6 @@ function CondLine({
   );
 }
 
-/** 途中で折り返さない短い値か（全角は 2 と数えて 7 まで。「600 ℃」「12 時間」など） */
-function isShortValue(value: string): boolean {
-  return [...value].reduce((n, c) => n + (c.charCodeAt(0) > 0xff ? 2 : 1), 0) <= 7;
-}
-
 /** 段階のある条件。項目 = 列、段階 = 行の小さな表 */
 function StageTable({
   ctx,
@@ -736,7 +732,7 @@ function StageTable({
               <td key={col}>
                 <FieldText
                   value={row[col] ?? ""}
-                  className={isShortValue(row[col] ?? "") ? "gph-step-nowrap" : undefined}
+                  className={stageCellClass(row[col] ?? "")}
                   label={`${name} ${rowIndex + 1}`}
                   spoken={`${name} ${rowIndex + 1}`}
                   editable={editable}
@@ -1048,7 +1044,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       }}
     >
       <div className="gph-step-body">
-      <div className="gph-step-columns">
+      <div className={columnsClass(fields.stages)}>
         {column(
           t("stepFields.used"),
           entityLines(t("stepFields.used"), fields.used),

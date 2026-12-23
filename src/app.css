@@ -1386,7 +1386,9 @@ div.gph-step-chip {
   /* 折り返した値があっても 1 行目でそろえる（文字の大きさが違う番号も行の高さで合わせる） */
   vertical-align: top;
   line-height: 25px;
-  overflow-wrap: anywhere;
+  /* 単位や英単語の途中では折らない */
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
   border-bottom: 1px solid var(--color-border-subtle);
@@ -1402,6 +1404,24 @@ div.gph-step-chip {
   white-space: nowrap;
   font-size: 12px;
   color: var(--color-muted-foreground);
+}
+.gph-step-stages td .gph-step-text {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+/* 列より長い 1 語だけは途中で折る */
+.gph-step-stages td .gph-step-text.gph-step-breakable {
+  overflow-wrap: anywhere;
+}
+/* いちばん狭い欄では列の間を詰める */
+@container (max-width: 260px) {
+  .bn-editor .gph-step-fields table.gph-step-stages {
+    width: 100%;
+    margin-left: 0;
+  }
+  .bn-editor .gph-step-fields table.gph-step-stages tr > :is(th, td) {
+    padding-right: 5px;
+  }
 }
 .gph-step-stages .gph-step-nowrap,
 .gph-step-stages .gph-step-nowrap * {
@@ -1563,10 +1583,23 @@ div.gph-step-chip {
     grid-area: 2 / 2;
   }
 }
+/* 段階の表が大きいときは、2 列の幅でも 1 列に積む（使ったもの → 条件 → できたもの） */
+@container (min-width: 380px) and (max-width: 619.98px) {
+  .gph-step-columns.gph-step-columns--wide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .gph-step-columns.gph-step-columns--wide > :nth-child(n) {
+    grid-area: auto;
+  }
+}
 @container (min-width: 620px) {
   .gph-step-columns {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: auto;
+  }
+  .gph-step-columns.gph-step-columns--stages {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr);
   }
   .gph-step-columns > :nth-child(n) {
     grid-area: auto;
