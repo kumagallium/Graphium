@@ -23,6 +23,7 @@ import { noteLinkKind } from "../lib/note-link-kind";
 import { SOURCE_DATE_KINDS, normalizeSourceDateKind, normalizeStoredSourceDate } from "../lib/source-date";
 import { traceLineage, upstreamOf } from "./lineage";
 import { collectSteps, noteToMarkdown } from "./note-text";
+import { maskKnowledgeDocText } from "./trust";
 import { readCaptureIndex } from "./captures";
 import { collectNoteMemos, formatNoteMemosSection, formatStepMemos } from "./note-memos";
 import { saveAnswer } from "./save-answer";
@@ -379,7 +380,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         parts.push(`\n## ナレッジ層\n` + knowledgeLines.map((l) => `- ${l}`).join("\n"));
       }
 
-      parts.push(`\n## 本文\n\n${noteToMarkdown(doc, undefined, blockIds === true)}`);
+      parts.push(`\n## 本文\n\n${maskKnowledgeDocText(noteToMarkdown(doc, undefined, blockIds === true), doc)}`);
       return textWithGuard(parts.join("\n"));
     },
   );

@@ -45,6 +45,9 @@ vi.mock("../../blocks/step/view", () => ({
   ],
 }));
 
+const { __setTrustFileForTest } = await import("../source-trust/trust-store");
+const { emptyTrustFile } = await import("../source-trust/trust-file-format");
+const { setAiGateIndexes } = await import("../source-trust/ai-gate");
 const { startVoiceWriting, stopVoiceWriting, buildWritingHint, isHintEcho, VOICE_PROPOSAL_REPLY_MS } = await import("./controller");
 const { getVoiceWritingState, resetVoiceWritingState } = await import("./store");
 const { takeVoiceInputs, resetVoiceInputLog } = await import("./voice-input-log");
@@ -68,6 +71,8 @@ beforeEach(async () => {
   stopVoiceWriting();
   vi.clearAllMocks();
   resetVoiceWritingState();
+  setAiGateIndexes({ notes: [], media: [], memos: [] });
+  __setTrustFileForTest(emptyTrustFile());
   editor = { document: [] };
   api.startVoiceInput.mockResolvedValue(undefined);
   api.cancelVoiceInput.mockResolvedValue(undefined);

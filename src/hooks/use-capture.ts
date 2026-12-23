@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { showUndoNotice } from "../ui/undo-toast";
 import { normalizeNoteContexts } from "../features/note-context/context-tags";
 import {
-  readCaptureIndex,
+  readCaptureIndexChecked,
   saveCaptureIndex,
   createEmptyCaptureIndex,
   addCapture,
@@ -35,6 +35,8 @@ import {
 export function useCapture(authenticated: boolean) {
   const [captureIndex, setCaptureIndex] = useState<CaptureIndex | null>(null);
   const [loading, setLoading] = useState(true);
+  // 索引を読めなかったか（「0 件」と区別する。AI の扱いの関門には差し込まない）
+  const [readFailed, setReadFailed] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const indexRef = useRef<CaptureIndex | null>(null);
 
@@ -42,6 +44,7 @@ export function useCapture(authenticated: boolean) {
   useEffect(() => {
     if (!authenticated) {
       setCaptureIndex(null);
+      setReadFailed(false);
       indexRef.current = null;
       setLoading(true);
       clearCaptureCache();
@@ -55,15 +58,17 @@ export function useCapture(authenticated: boolean) {
     (async () => {
       setLoading(true);
       try {
-        const index = await readCaptureIndex();
+        const index = await readCaptureIndexChecked();
         const resolved = index ?? createEmptyCaptureIndex();
         if (!cancelled) {
+          setReadFailed(false);
           indexRef.current = resolved;
           setCaptureIndex(resolved);
         }
       } catch (err) {
         console.error("キャプチャインデックスの読み込みに失敗:", err);
         if (!cancelled) {
+          setReadFailed(true);
           const empty = createEmptyCaptureIndex();
           indexRef.current = empty;
           setCaptureIndex(empty);
@@ -147,9 +152,15 @@ export function useCapture(authenticated: boolean) {
   // - 保存失敗は **throw する**（importer が failed に数え、Inbox のファイルを
   //   _imported/ へ動かさないので、次回の取り込みで再試行できる — データを落とさない）
   // 作成したメモの id を返す（取り込み結果レポート用）。
+  // 書いた時刻と本文が同じメモが既にあれば作らずその id を返す（iPhone とパソコンが
+  // 同じデータフォルダを共有していると、端末で残したメモが既にある）。
   const handleImportCapture = useCallback(
     async (text: string, createdAt?: string, folder?: string, sourceAsset?: MemoSourceAsset): Promise<string> => {
       const current = indexRef.current ?? createEmptyCaptureIndex();
+      if (createdAt) {
+        const existing = current.captures.find((c) => !c.deletedAt && c.createdAt === createdAt && c.text === text);
+        if (existing) return existing.id;
+      }
       // モバイルで選んだ「送り先」。届いた時点でそのフォルダに入っている状態にする
       const contexts = normalizeNoteContexts(folder ? [folder] : []);
       const entry: CaptureEntry = {
@@ -163,7 +174,18 @@ export function useCapture(authenticated: boolean) {
       const updated = addCapture(current, entry);
       indexRef.current = updated;
       setCaptureIndex(updated);
-      await saveCaptureIndex(updated);
+      try {
+        await saveCaptureIndex(updated);
+      } catch (err) {
+        // 保存できなかったメモは手元にも残さない。残すと次の取り込みで「もうある」と
+        // 判定され、保存されないまま Inbox のファイルが片付けられる
+        if (indexRef.current) {
+          const rolledBack = removeCapture(indexRef.current, entry.id);
+          indexRef.current = rolledBack;
+          setCaptureIndex(rolledBack);
+        }
+        throw err;
+      }
       return entry.id;
     },
     [],
@@ -215,7 +237,9 @@ export function useCapture(authenticated: boolean) {
    * 直した件数を返す。
    */
   const remapCaptureContextsEverywhere = useCallback(
-    async (from: string, to: string | null): Promise<number> => {
+    async (from: string, to: string | null, onFailure?: () => void): Promise<number> => {
+      // 読めていないメモは移せていない
+      if (!indexRef.current || readFailed) onFailure?.();
       const current = indexRef.current ?? createEmptyCaptureIndex();
       const { index: updated, changed } = remapCaptureContexts(current, from, to);
       if (changed === 0) return 0;
@@ -225,10 +249,11 @@ export function useCapture(authenticated: boolean) {
         await saveCaptureIndex(updated);
       } catch (err) {
         console.error("メモのフォルダ一括更新の保存に失敗:", err);
+        onFailure?.();
       }
       return changed;
     },
-    [],
+    [readFailed],
   );
 
   // メモを削除（ゴミ箱送り＝soft-delete。完全削除は handlePermanentDeleteCapture）
@@ -324,8 +349,9 @@ export function useCapture(authenticated: boolean) {
   // インデックスを再読み込み（Pull-to-Refresh 用）
   const refreshCaptures = useCallback(async () => {
     try {
-      const index = await readCaptureIndex();
+      const index = await readCaptureIndexChecked();
       const resolved = index ?? createEmptyCaptureIndex();
+      setReadFailed(false);
       indexRef.current = resolved;
       setCaptureIndex(resolved);
     } catch (err) {
@@ -387,6 +413,7 @@ export function useCapture(authenticated: boolean) {
     handleImportCapture,
     handleEditCaptureContexts,
     remapCaptureContextsEverywhere,
+    captureIndexReadFailed: readFailed,
     handleDeleteCapture,
     handleDeleteCaptureWithUndo,
     handlePermanentDeleteCapture,

@@ -145,6 +145,20 @@ function computeVersionGroups<M extends VersionLike>(media: readonly M[]): Versi
 }
 
 /**
+ * fileId の素材に、同じ種類のより新しい版があれば、その中でいちばん新しい見える版を返す。
+ * 無ければ（最新・版の無い素材・アーカイブ済み）null
+ */
+export function newerVersionOf<M extends VersionLike>(media: readonly M[], fileId: string): M | null {
+  const { versionsOf, olderIds } = buildVersionGroups(media);
+  if (!olderIds.has(fileId)) return null;
+  const list = versionsOf.get(fileId);
+  const self = list?.find((m) => m.fileId === fileId);
+  if (!list || !self) return null;
+  // list は新しい順なので、同じ種類の先頭がいちばん新しい
+  return list.find((m) => (m.type ?? "") === (self.type ?? "")) ?? null;
+}
+
+/**
  * 外から来た「前の版」の指定を、索引に入れてよい形に確かめる。
  * 自分自身・索引に無い素材を指すものは捨てる（undefined）
  */

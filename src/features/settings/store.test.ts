@@ -353,9 +353,9 @@ describe("モデルの改名・削除への追従（設定はモデルを表示�
     localStorage.clear();
   });
 
-  it("名前で覚えている項目は 9 つ（3 段・チャット・旧チャット・埋め込み・照合・旧洞察・音声ノートの清書と要約）", () => {
+  it("名前で覚えている項目は 10（3 段・チャット・旧チャット・埋め込み・照合・旧洞察・音声ノートの清書と要約・画像を AI で読む）", () => {
     expect([...MODEL_NAME_SETTING_KEYS].sort()).toEqual(
-      ["chatModel", "chatSynthesisModel","embeddingModel", "groundingModel", "insightModel", "meetingAiModel", "model", "preciseModel", "standardModel"],
+      ["chatModel", "chatSynthesisModel","embeddingModel", "groundingModel", "imageReadModel", "insightModel", "meetingAiModel", "model", "preciseModel", "standardModel"],
     );
   });
 
@@ -926,5 +926,49 @@ describe("文字起こしモデルの「自動では取り直さない」印", (
     localStorage.setItem("graphium-settings", JSON.stringify({ meetingAutoDownloadDeclined: ["huge", 3, "small"] }));
     expect(isMeetingModelAutoDownloadDeclined("small")).toBe(true);
     expect(isMeetingModelAutoDownloadDeclined("base")).toBe(false);
+  });
+});
+
+describe("aiImageRead — 入れた画像を AI でも読む", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("既定はオフ。保存された値が true そのもの以外（文字列・数・配列）ならオフのまま", async () => {
+    const { isAiImageReadEnabled, setAiImageReadEnabled } = await import("./store");
+    expect(isAiImageReadEnabled()).toBe(false);
+    for (const bad of ["true", 1, [true], {}, null]) {
+      localStorage.setItem("graphium-settings", JSON.stringify({ aiImageRead: bad }));
+      expect(isAiImageReadEnabled()).toBe(false);
+    }
+    localStorage.setItem("graphium-settings", "{壊れた JSON");
+    expect(isAiImageReadEnabled()).toBe(false);
+    setAiImageReadEnabled(true);
+    expect(isAiImageReadEnabled()).toBe(true);
+    setAiImageReadEnabled(false);
+    expect("aiImageRead" in loadSettings()).toBe(false);
+  });
+});
+
+describe("imageReadModel — 素材の画像を AI で読むときのモデル", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("未設定は空（高度な処理のモデルを使う）。選ぶと残り、空に戻すとキーごと消える", async () => {
+    const { getImageReadModel, setImageReadModel } = await import("./store");
+    expect(getImageReadModel()).toBe("");
+    setImageReadModel("Smart");
+    expect(getImageReadModel()).toBe("Smart");
+    setImageReadModel("");
+    expect(getImageReadModel()).toBe("");
+    expect("imageReadModel" in loadSettings()).toBe(false);
+  });
+
+  it("モデルの改名に追従する", async () => {
+    const { getImageReadModel, setImageReadModel } = await import("./store");
+    setImageReadModel("Old");
+    saveSettings(mapModelNameSettings(loadSettings(), (v) => (v === "Old" ? "New" : v)));
+    expect(getImageReadModel()).toBe("New");
   });
 });

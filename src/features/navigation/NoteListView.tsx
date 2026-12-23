@@ -15,6 +15,8 @@ import type { GraphiumIndex } from "./index-file";
 import { NOTE_LIST_SORT_KEYS, NoteListToolbar, type SortKey, type SortDirection } from "./NoteListToolbar";
 import { IntakeReceptacle, type IntakeFile, type IntakeSelectionExtra, type IntakeSource } from "../intake";
 import { useLocale, useT, getDisplayLabelName } from "../../i18n";
+import { useTrustBulkAction } from "../source-trust/use-trust-bulk-action";
+import { NoteTrustMark } from "../source-trust/ItemTrustMark";
 import { listCollationLocale } from "../../lib/locale-format";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { bestHitsBySource, useLexicalStatus } from "../lexical-search";
@@ -264,6 +266,9 @@ export function NoteListView({
   const [bulkApplied, setBulkApplied] = useState<string[]>([]);
   // 選択状態
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // 複数選択のバーの「AI の扱い…」（選んだノートに「信頼できる／参照しない」をまとめて付ける）
+  const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
+  const trustBulk = useTrustBulkAction(selectedIdList, "notes");
   // 削除確認ダイアログ
   const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -736,6 +741,7 @@ export function NoteListView({
               tooltip: t("nav.exportTooltip"),
               onClick: () => onExportNotes([...selectedIds]),
             } satisfies BulkAction] : []),
+            trustBulk.action,
             ...(onArchiveNotes ? [{
               id: "archive",
               label: t("bulk.archive"),
@@ -752,6 +758,7 @@ export function NoteListView({
           deleteLabel={t("nav.deleteSelected", { count: String(selectedIds.size) })}
         />
       )}
+      {trustBulk.menu}
 
       {/* ツールバー */}
       <NoteListToolbar
@@ -1066,6 +1073,8 @@ export function NoteListView({
                     >
                       {entry.title}
                     </span>
+                    {/* 「AI の扱い」の印（信頼できる／参照しない。フォルダから効いている分は薄く） */}
+                    <NoteTrustMark entry={entry} className="ml-1.5 align-middle" />
                     {/* 計画のノート。開いたノートのヘッダーの札と同じアイコンと色 */}
                     {entry.plan && <PlanNoteMark />}
                     {entry.shared && (

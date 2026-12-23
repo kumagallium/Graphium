@@ -357,3 +357,34 @@ describe("trace_lineage は conversation: など外部資料の本体を読み�
     expect(loadDoc.mock.calls.map(([id]) => id)).toEqual(["convnote"]);
   });
 });
+
+describe("trace_lineage の「参照しない」", () => {
+  it("外した資料の ID・URL を出さない", async () => {
+    const doc = {
+      version: 5, title: "公開の子", createdAt: "2026-01-01", modifiedAt: "2026-01-01",
+      pages: [{ id: "p", title: "公開の子", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] }],
+      derivedFromNoteId: "SECRETNOTE", derivedFromBlockId: "b1",
+      sourcePdfFileId: "SECRETPDF", sourceUrl: "https://secret.example/paper",
+    } as unknown as GraphiumDocument;
+    const entry = buildIndexEntry("child", doc);
+    const excluded = new Set(["SECRETNOTE", "pdf:SECRETPDF", "url:https://secret.example/paper"]);
+    const run = (isExcluded?: (id: string) => boolean) => {
+      setProvGraphData({
+        entries: () => [entry],
+        getCachedDoc: (key) => (key === "child" ? doc : undefined),
+        media: () => [],
+        isExcluded,
+      });
+      return runProvTool("trace_lineage", { ref: "child", direction: "both", depth: 3 }, {
+        cite: (_id, title) => `[#1 | "${title}"]`,
+        titleOfNumber: () => undefined,
+      });
+    };
+    // 絞らなければ出ることを先に確かめる（試験が空回りしないように）
+    expect(await run()).toContain("SECRET");
+    const out = await run((id) => excluded.has(id));
+    expect(out).not.toContain("SECRET");
+    expect(out).not.toContain("secret.example");
+    setProvGraphData(null);
+  });
+});

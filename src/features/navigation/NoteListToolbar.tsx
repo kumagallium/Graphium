@@ -34,6 +34,77 @@ export const NOTE_LIST_SORT_KEYS: { key: SortKey; labelKey: string }[] = [
 // labels / knowledgeCount / author でもソートできる。ツールバー側の NOTE_LIST_SORT_KEYS には
 // あえて入れない（一覧上で使うことが少ない sort key を吸い込んで肥大化させない）。
 
+/** 並び替えの基準と向きを選ぶボタンとメニュー。同じ基準をもう一度選んだときの向きの反転は onSort 側で行う */
+export function ListSortMenu<K extends string>({
+  sortKey,
+  sortDir,
+  onSort,
+  options,
+}: {
+  sortKey: K;
+  sortDir: SortDirection;
+  onSort: (key: K) => void;
+  options: readonly { key: K; labelKey: string }[];
+}) {
+  const t = useT();
+  const [showSortMenu, setShowSortMenu] = useState(false);
+  const sortRef = useRef<HTMLDivElement>(null);
+  // Dropdown の外側クリックで閉じた直後に、同じ押下の click でボタンが開き直さないための印
+  const sortWasOpenRef = useRef(false);
+
+  return (
+    <div className="relative" ref={sortRef}>
+      <button
+        onMouseDown={() => {
+          sortWasOpenRef.current = showSortMenu;
+        }}
+        onClick={() => {
+          if (sortWasOpenRef.current) {
+            sortWasOpenRef.current = false;
+            setShowSortMenu(false);
+            return;
+          }
+          setShowSortMenu(true);
+        }}
+        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-muted transition-colors"
+      >
+        {t(options.find((o) => o.key === sortKey)?.labelKey ?? "")}
+        {sortDir === "desc" ? " ↓" : " ↑"}
+      </button>
+      {/* 一覧の overflow・浮かせたピークの下に潜らないよう Dropdown（body・fixed）で出す。
+          項目に w-full を付けると fixed 箱の max-content が膨らむので、flex-col の stretch で幅を揃える */}
+      {showSortMenu && sortRef.current && (
+        <Dropdown
+          position={{
+            top: sortRef.current.getBoundingClientRect().bottom + 4,
+            left: sortRef.current.getBoundingClientRect().left,
+          }}
+          anchorRect={sortRef.current.getBoundingClientRect()}
+          onClose={() => setShowSortMenu(false)}
+          minWidth={120}
+          className="py-1 flex flex-col"
+        >
+          {options.map((opt) => (
+            <button
+              key={opt.key}
+              onClick={() => {
+                onSort(opt.key);
+                setShowSortMenu(false);
+              }}
+              className={`text-left text-xs whitespace-nowrap px-3 py-1.5 hover:bg-muted transition-colors ${
+                sortKey === opt.key ? "text-foreground font-medium" : "text-muted-foreground"
+              }`}
+            >
+              {t(opt.labelKey)}
+              {sortKey === opt.key && (sortDir === "desc" ? " ↓" : " ↑")}
+            </button>
+          ))}
+        </Dropdown>
+      )}
+    </div>
+  );
+}
+
 // K は並び替えキーの型。省略時は既存の SortKey（ノート一覧用）のまま動く。
 // SharedLibraryTable のように候補セットが異なる呼び出し元は sortOptions で
 // 差し替える（例: 共有日 / タイトル / 作者 / 版）。
@@ -57,66 +128,13 @@ export function NoteListToolbar<K extends string = SortKey>({
   searchInputRef?: Ref<HTMLInputElement>;
 }) {
   const t = useT();
-  const [showSortMenu, setShowSortMenu] = useState(false);
-  const sortRef = useRef<HTMLDivElement>(null);
-  // Dropdown の外側クリックで閉じた直後に、同じ押下の click でボタンが開き直さないための印
-  const sortWasOpenRef = useRef(false);
   // 省略時のみ既定候補を使う。K は呼び出し元の sortKey から推論されるため、
   // sortOptions 未指定の呼び出しでは K = SortKey に固定される（呼び出し側で保証）。
   const options = sortOptions ?? (NOTE_LIST_SORT_KEYS as unknown as { key: K; labelKey: string }[]);
 
   return (
     <div className="flex items-center gap-2 px-6 py-2 border-b border-border/50">
-      {/* ソートドロップダウン */}
-      <div className="relative" ref={sortRef}>
-        <button
-          onMouseDown={() => {
-            sortWasOpenRef.current = showSortMenu;
-          }}
-          onClick={() => {
-            if (sortWasOpenRef.current) {
-              sortWasOpenRef.current = false;
-              setShowSortMenu(false);
-              return;
-            }
-            setShowSortMenu(true);
-          }}
-          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-muted transition-colors"
-        >
-          {t(options.find((o) => o.key === sortKey)?.labelKey ?? "")}
-          {sortDir === "desc" ? " ↓" : " ↑"}
-        </button>
-        {/* 一覧の overflow・浮かせたピークの下に潜らないよう Dropdown（body・fixed）で出す。
-            項目に w-full を付けると fixed 箱の max-content が膨らむので、flex-col の stretch で幅を揃える */}
-        {showSortMenu && sortRef.current && (
-          <Dropdown
-            position={{
-              top: sortRef.current.getBoundingClientRect().bottom + 4,
-              left: sortRef.current.getBoundingClientRect().left,
-            }}
-            anchorRect={sortRef.current.getBoundingClientRect()}
-            onClose={() => setShowSortMenu(false)}
-            minWidth={120}
-            className="py-1 flex flex-col"
-          >
-            {options.map((opt) => (
-              <button
-                key={opt.key}
-                onClick={() => {
-                  onSort(opt.key);
-                  setShowSortMenu(false);
-                }}
-                className={`text-left text-xs whitespace-nowrap px-3 py-1.5 hover:bg-muted transition-colors ${
-                  sortKey === opt.key ? "text-foreground font-medium" : "text-muted-foreground"
-                }`}
-              >
-                {t(opt.labelKey)}
-                {sortKey === opt.key && (sortDir === "desc" ? " ↓" : " ↑")}
-              </button>
-            ))}
-          </Dropdown>
-        )}
-      </div>
+      <ListSortMenu sortKey={sortKey} sortDir={sortDir} onSort={onSort} options={options} />
 
       {/* テキスト検索 */}
       <div className="flex-1" />

@@ -594,10 +594,10 @@ export function NoteHeaderMenu({
     .filter((items) => items.length > 0);
 
   return (
-    <div ref={menuRef} className="relative shrink-0">
+    <div ref={menuRef} className="gph-touch relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+        className="gph-touch-icon p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         aria-label={t("common.menu")}
         data-tooltip={t("common.menu")}
       >
@@ -606,7 +606,7 @@ export function NoteHeaderMenu({
       {open && createPortal(
         <div
           ref={setPanelEl}
-          className="fixed w-60 overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
+          className="gph-touch fixed w-60 overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
           style={
             placed
               ? { top: placed.top, left: placed.left, maxHeight: placed.maxHeight }

@@ -62,6 +62,7 @@ import {
   NEWER_VERSION_SHARE_ERROR,
 } from "../../lib/document-version-gate";
 import { invoke } from "@tauri-apps/api/core";
+import { computeSharedContentHash } from "./shared-content";
 import {
   syncReadableCopy,
   type ReadableCopyContext,
@@ -471,6 +472,8 @@ export async function shareGraphiumDocument(
         sharedAt: now,
         hash,
         bodyHash,
+        // 手元の中身（共有で外したものを戻した元の doc）の指紋。あとで変わったかを見分ける
+        contentHash: await computeSharedContentHash(doc),
       },
     };
 

@@ -4,15 +4,18 @@
 // - planForLint: 対象・範囲（unchecked/stale/all）で対象を絞り込む
 // - resolveSourceCheckTitles: sourceId → 表示名の解決
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import {
   useSourceCheck,
   resolveSourceCheckTitles,
+  lintCandidates,
   type UseSourceCheckDeps,
 } from "./use-source-check";
 import type { GraphiumDocument, SourceCheckEntry, WikiMetaSummary } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
 function claimDoc(title: string, derivedFromNotes: string[]): GraphiumDocument {
   return {
@@ -79,6 +82,11 @@ function makeDeps(overrides: Partial<UseSourceCheckDeps> = {}): UseSourceCheckDe
     ...overrides,
   };
 }
+
+// 照合は「AI の扱い」の印を読み終えてから動く。試験では、印なしで読み終えた状態にしておく
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 describe("useSourceCheck.runOne", () => {
   // sourceIds が空の知見は 1-c の "not-recorded" で LLM を呼ばず即座に source-missing に
@@ -321,5 +329,14 @@ describe("resolveSourceCheckTitles", () => {
     ];
     const titles = resolveSourceCheckTitles(entries, { noteIndex: null, mediaIndex: null, wikiMetas: new Map() });
     expect(titles["note-missing"]).toBeUndefined();
+  });
+});
+
+describe("lintCandidates", () => {
+  it("「参照しない」のページ・手放したページ・対象外の種類を落とす", () => {
+    const files = [{ id: "ok" }, { id: "ex" }, { id: "released" }, { id: "atom" }];
+    const metas = new Map([["ok", { kind: "claim" }], ["ex", { kind: "claim" }], ["released", { kind: "claim" }], ["atom", { kind: "atom" }]]);
+    const out = lintCandidates(files, metas, ["claim"], new Set(["released"]), (id) => id === "ex");
+    expect(out).toEqual([{ id: "ok" }]);
   });
 });
