@@ -2062,6 +2062,16 @@ body[data-note-tools-menu] .bn-suggestion-menu {
   .gph-touch .gph-touch-room-row {
     padding-right: 40px;
   }
+  /* 見出しと同じ行にある小さな文字のボタン（くわしく）。行の高さを変えず、押せる範囲だけ広げる */
+  .gph-touch button.gph-touch-inline {
+    position: relative;
+    min-height: 0;
+  }
+  .gph-touch button.gph-touch-inline::after {
+    content: "";
+    position: absolute;
+    inset: -14px -8px;
+  }
   /* 入り切りのスイッチ。見た目はそのままで、押せる範囲だけ上下に広げる */
   .gph-touch button[role="switch"] {
     position: relative;

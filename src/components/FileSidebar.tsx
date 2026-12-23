@@ -363,7 +363,7 @@ function footerIconClass(active: boolean): string {
   }`;
 }
 // 設定のアイコンの右上に付ける AI の接続の点
-const footerDotClass = "absolute top-1 left-1/2 ml-1 w-1.5 h-1.5 rounded-full";
+const footerDotClass = "absolute top-[calc(50%-10px)] left-1/2 ml-1 w-1.5 h-1.5 rounded-full";
 
 export function FileSidebar({
   activeFileId,
@@ -1998,7 +1998,7 @@ export function FileSidebar({
             >
               <Trash2 size={14} />
               {trashCount > 0 && (
-                <span aria-hidden className="absolute top-0 left-1/2 ml-1.5 min-w-3.5 px-0.5 rounded-full bg-sidebar-accent text-[10px] leading-3.5 text-center text-muted-foreground">
+                <span aria-hidden className="absolute top-[calc(50%-14px)] left-1/2 ml-1.5 min-w-3.5 px-0.5 rounded-full bg-sidebar-accent text-[10px] leading-3.5 text-center text-muted-foreground">
                   {trashCount > 99 ? "99+" : trashCount}
                 </span>
               )}

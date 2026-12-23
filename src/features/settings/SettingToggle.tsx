@@ -60,7 +60,7 @@ export function SettingToggle({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-controls={detailsId}
-            className="shrink-0 flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+            className="gph-touch-inline shrink-0 flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
           >
             {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
             {open ? t("settings.detailsHide") : t("settings.detailsShow")}
