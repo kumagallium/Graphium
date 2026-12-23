@@ -1,10 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   buildMentionSuggestions,
   detectMentionQuery,
   removeMentionQuery,
   MENTION_MAX,
 } from "./chat-mention";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
+
+// 印は「読み込み済みで空」にしておく（未読込のあいだは、どれも AI に渡さない扱いになる）
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 const note = (id: string, title: string, modifiedAt: string, extra: Record<string, unknown> = {}) =>
   ({ noteId: id, title, modifiedAt, ...extra }) as any;

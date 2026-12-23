@@ -124,8 +124,6 @@ const SHOTS = {
       "too_far = polyval(c, 900)",
     ].join("\n"));
     await page.waitForTimeout(2500); // 評価の遅延 + mathjs の初回読み込み
-    await page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]')?.click());
-    await page.waitForTimeout(600);
     await page.evaluate(() => document.activeElement?.blur?.());
     await page.mouse.move(5, 790);
     await page.waitForTimeout(400);

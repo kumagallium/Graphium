@@ -7,7 +7,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 const store = vi.hoisted(() => ({ save: vi.fn(async (_index: unknown) => {}) }));
 vi.mock("../features/mobile-capture", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/mobile-capture")>()),
-  readCaptureIndex: async () => ({
+  readCaptureIndexChecked: async () => ({
     version: 1,
     updatedAt: "2026-12-21T08:00:00.000Z",
     captures: [{ id: "m1", text: "前", createdAt: "2026-12-21T08:00:00.000Z" }],

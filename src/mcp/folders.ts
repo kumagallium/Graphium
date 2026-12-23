@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { buildFolderTree, collectFolderSource, type FolderNode } from "../features/note-context/folder-tree-model";
 import { FOLDER_DEFS_VERSION, type FolderDefinitionsFile } from "../features/note-context/folder-defs-format";
 import { allEntries } from "./search";
+import { isFolderExcluded } from "./trust";
 import { appDataDir, resolveGraphiumRoot } from "./vault";
 
 export type FolderList = {
@@ -42,7 +43,11 @@ function readEmptyFolderDefinitions(root: string): string[] {
 export function listFolders(root = resolveGraphiumRoot()): FolderList {
   const { folders, unfiledCount } = collectFolderSource(allEntries(root));
   return {
-    folders: buildFolderTree(folders, readEmptyFolderDefinitions(root)),
+    folders: buildFolderTree(
+      folders,
+      // 「参照しない」のフォルダは、空のフォルダの定義からも外す（名前も出さない）
+      readEmptyFolderDefinitions(root).filter((f) => !isFolderExcluded(f, root)),
+    ),
     unfiledCount,
   };
 }

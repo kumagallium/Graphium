@@ -266,6 +266,12 @@ export class LocalStorageProvider implements StorageProvider {
     }
   }
 
+  async readAppDataStrict(key: string): Promise<unknown | null> {
+    // IndexedDB の失敗は握りつぶさない
+    const record = await withStore<any>(STORE_FILES, "readonly", (store) => store.get(`__app__${key}`));
+    return record?.content ?? null;
+  }
+
   async writeAppData(key: string, data: unknown): Promise<void> {
     await withStore(STORE_FILES, "readwrite", (store) =>
       store.put({ id: `__app__${key}`, name: key, content: data, modifiedTime: new Date().toISOString(), createdTime: new Date().toISOString() })

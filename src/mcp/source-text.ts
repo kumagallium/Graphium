@@ -14,7 +14,8 @@ import { parseExternalSource } from "../features/network-graph/external-source";
 import { WINDOW_OVERLAP, splitIntoWindows } from "../features/wiki/source-windows";
 import { extractPdfTextNode } from "./pdf-text-node";
 import { describeLinkedFile, readMediaIndex } from "./sources";
-import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, wikiDir } from "./vault";
+import { isMediaExcluded, isSourceIdExcluded } from "./trust";
+import { notesDir, readNote, readNoteIndex, readNoteRaw, resolveGraphiumRoot, wikiDir } from "./vault";
 import { extractDocxText } from "../lib/docx-text";
 import { isLegacyOfficeMime, LEGACY_OFFICE_MAX_BYTES } from "../lib/legacy-office";
 import { extractLegacyOfficeText, LegacyOfficeError, type LegacyOfficeFailure } from "../lib/legacy-office/extract";
@@ -72,6 +73,8 @@ const URL_CACHE_MS = 10 * 60 * 1000;
 /** `<root>/media/` から fileId の実体を探す（`.meta.json` / `.txt` / `.transcript.json` / `.cleanup.json` / `.summary.json` は除く。拡張子なしも許す） */
 export function findMediaFile(fileId: string, root: string): string | null {
   if (!fileId || /[\\/]/.test(fileId) || fileId.includes("..")) return null;
+  // 「参照しない」の素材は、どの呼び出し元からも実体を開かせない（ID の表記違いも当てる）
+  if (isMediaExcluded(fileId, root)) return null;
   const dir = join(root, "media");
   let names: string[];
   try {
@@ -218,7 +221,10 @@ export async function resolveFullSourceText(
     kind = parsed.kind;
     const media = readMediaIndex(root).get(parsed.key);
     const file = findMediaFile(parsed.key, root);
-    if (!media && !file) return { ok: false, message: refuse("UNKNOWN_SOURCE", `資料が見つかりません: ${sourceId}`) };
+    // 「参照しない」の素材は、実体のファイルがあっても存在しないものと同じ応答にする
+    if ((!media && !file) || isSourceIdExcluded(sourceId, root)) {
+      return { ok: false, message: refuse("UNKNOWN_SOURCE", `資料が見つかりません: ${sourceId}`) };
+    }
     if (parsed.kind === "document" && options.legacyOffice && isLegacyOfficeMime(media?.mimeType)) {
       return readLegacyOffice(sourceId, media?.name ?? sourceId, file);
     }
@@ -262,7 +268,9 @@ export async function resolveFullSourceText(
     return { ok: false, message: refuse("UNSUPPORTED_FORMAT", `この種類の資料（${parsed.kind}:）は文字起こしできません。`) };
   } else {
     const path = noteFilePath(sourceId, root);
-    if (!path) return { ok: false, message: refuse("UNKNOWN_SOURCE", `ノートまたは資料が見つかりません: ${sourceId}`) };
+    // 「参照しない」のノートは、ファイルがあっても存在しないものと同じ応答にする
+    const hiddenByTrust = !!path && readNote(sourceId, root) === null && readNoteRaw(sourceId, root) !== null;
+    if (!path || hiddenByTrust) return { ok: false, message: refuse("UNKNOWN_SOURCE", `ノートまたは資料が見つかりません: ${sourceId}`) };
     stamp = mtimeOf(path);
   }
 

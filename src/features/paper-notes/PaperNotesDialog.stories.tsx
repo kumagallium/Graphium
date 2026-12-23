@@ -276,3 +276,10 @@ export const PageReviewLocated: Story = {
     lineBoxes: [[0.1, 0.08, 0.5, 0.06], null, [0.12, 0.2, 0.4, 0.05], [0.12, 0.3, 0.6, 0.05], [0.12, 0.4, 0.3, 0.05], [0.12, 0.5, 0.4, 0.05]],
   },
 };
+// 傾いた写真。枠と拡大の中の色が、行の傾きに沿う
+export const PageReviewTilted: Story = {
+  args: {
+    ...PageReviewLocated.args,
+    lineBoxes: PageReviewLocated.args!.lineBoxes!.map((b) => (b ? [b[0], b[1], b[2], b[3], -0.087] : null)),
+  },
+};

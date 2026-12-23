@@ -1014,17 +1014,6 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    BlockNote 0.53 からサイドメニューに data-block-type / data-level が付かないので CSS では合わせられない */
 
 /* テーブルのヘッダー行（1行目）を視覚的に区別 */
-/* 計算ブロックの数式の行（calc-formula-view.tsx）。押すと式の欄がその行で開く */
-[data-calc-math] [data-calc-line] {
-  cursor: text;
-}
-[data-calc-math] [data-calc-line]:hover {
-  background: var(--color-muted);
-}
-[data-calc-math] [data-calc-line]:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
 /* 計算ブロックの結果の表は、自前の見た目を持つ（calc-table-view.tsx）。本文の表の指定を効かせない */
 .bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
   min-width: 0 !important;
@@ -2489,6 +2478,83 @@ body[data-note-tools-menu] .bn-suggestion-menu {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
+  }
+}
+
+/* 触る端末の狭い画面（iPhone・スマホ）: 押す所の高さを 44px にそろえる（Apple の目安は 44pt 四方）。
+   文字とアイコンの大きさは変えない。左ナビ・設定・ノートの「…」に付けた .gph-touch の中だけに効く。
+   PC と、幅の広い iPad には効かない */
+@media (pointer: coarse) and (max-width: 767px) {
+  .gph-touch button:not([role="switch"]),
+  .gph-touch select {
+    min-height: 44px;
+  }
+  /* アイコンだけのボタン。幅も 44px にして、アイコンは中央に置く */
+  .gph-touch .gph-touch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+  }
+  /* 44px のアイコンが並ぶ列は、すき間を足さない（引き出しの幅に収める） */
+  .gph-touch .gph-touch-icons {
+    gap: 0;
+  }
+  /* フォルダの開閉。字下げを変えないよう、見た目の幅はそのままで押せる範囲だけ左右へ広げる */
+  .gph-touch .gph-touch-toggle {
+    position: relative;
+  }
+  .gph-touch .gph-touch-toggle::after {
+    content: "";
+    position: absolute;
+    inset: 0 -8px 0 -14px;
+  }
+  /* 行の右端に重ねる ＋・鉛筆。2 つ並ぶ行で名前の幅を残すため、幅は 36px にする */
+  .gph-touch .gph-touch-action {
+    width: 36px;
+    right: 0;
+  }
+  .gph-touch .gph-touch-action-2nd {
+    right: 36px;
+  }
+  .gph-touch .gph-touch-room-1 {
+    margin-right: 30px;
+  }
+  .gph-touch .gph-touch-room-2 {
+    margin-right: 66px;
+  }
+  .gph-touch .gph-touch-room-row {
+    padding-right: 40px;
+  }
+  /* 見出しと同じ行にある小さな文字のボタン（くわしく）。行の高さを変えず、押せる範囲だけ広げる */
+  .gph-touch button.gph-touch-inline {
+    position: relative;
+    min-height: 0;
+  }
+  .gph-touch button.gph-touch-inline::after {
+    content: "";
+    position: absolute;
+    inset: -14px -8px;
+  }
+  /* 入り切りのスイッチ。見た目はそのままで、押せる範囲だけ上下に広げる */
+  .gph-touch button[role="switch"] {
+    position: relative;
+  }
+  .gph-touch button[role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -14px -6px;
+  }
+}
+/* 上の指定で行が高くなるぶん、高さの低い端末（iPhone SE など）では左ナビの下段を固定せず、
+   一覧と一緒にスクロールさせる（固定のままだと一覧が 3 行ほどしか見えない） */
+@media (pointer: coarse) and (max-width: 767px) and (max-height: 820px) {
+  .gph-touch .gph-touch-short-scroll {
+    overflow-y: auto;
+  }
+  .gph-touch .gph-touch-short-list {
+    flex: none;
+    overflow: visible;
   }
 }
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 設定 › ストレージ の「スマホから送る」セクションのテスト。
+// 設定 › 連携 の「スマホから送る」セクションのテスト。
 //
 // このセクションの役割はデスクトップ = **受け取り側**であることの表現:
 // - 受信フォルダ（<root>/Inbox/ の親）を共有フォルダと同じ作法で指定できる
@@ -34,6 +34,13 @@ vi.mock("../../lib/storage/shared", async () => {
   return { ...actual, pickInboxRoot: () => pickInboxRootMock() };
 });
 
+// iPhone のアプリかどうかだけを差し替える
+const device = vi.hoisted(() => ({ iphone: false }));
+vi.mock("../../lib/storage/shared/picker", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>("../../lib/storage/shared/picker");
+  return { ...actual, isIpadBuild: () => device.iphone, isIphoneApp: () => device.iphone };
+});
+
 // jsdom は matchMedia を持たない。設定モーダルが useIsDesktop（A4 の既定の行の出し分け）を
 // 使うので、デスクトップの幅としてスタブする。
 if (!window.matchMedia) {
@@ -54,6 +61,7 @@ if (!window.matchMedia) {
 
 // 設定モーダルは開いた瞬間にモデル一覧などを引く。ネットワークは黙らせる。
 beforeEach(() => {
+  device.iphone = false;
   localStorage.clear();
   (window as unknown as Record<string, unknown>).__TAURI__ = {};
   vi.stubGlobal(
@@ -75,11 +83,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function renderStorageTab() {
+async function renderConnectionsTab() {
   const { SettingsModal } = await import("./modal");
   const result = render(
     <LocaleProvider>
-      <SettingsModal isOpen onClose={() => {}} initialTab="storage" />
+      <SettingsModal isOpen onClose={() => {}} initialTab="connections" />
     </LocaleProvider>,
   );
   // 「スマホから送る」は「Send from your phone or browser」の束の中にあり、既定では
@@ -89,9 +97,24 @@ async function renderStorageTab() {
   return result;
 }
 
-describe("Settings › Storage — send from your phone section", () => {
+describe("Settings › Connections — send from your phone section", () => {
+  it("on an iPhone, shows only the row that sends to the computer", async () => {
+    device.iphone = true;
+    const { SettingsModal } = await import("./modal");
+    render(
+      <LocaleProvider>
+        <SettingsModal isOpen onClose={() => {}} initialTab="connections" />
+      </LocaleProvider>,
+    );
+    // 畳んだ束に入れず、そのまま見える
+    expect(await screen.findByText("Send to your computer")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Send from your phone or browser/ })).toBeNull();
+    expect(screen.queryByText("Inbox folder")).toBeNull();
+    expect(screen.queryByTestId("mobile-connect-qr-code")).toBeNull();
+  });
+
   it("has no connect/disconnect button (connecting is the phone's job)", async () => {
-    await renderStorageTab();
+    await renderConnectionsTab();
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
     // 端末ごとの client_id 上書きもここには置かない（スマホの設定シートにある）
@@ -99,7 +122,7 @@ describe("Settings › Storage — send from your phone section", () => {
   });
 
   it("guides the user to connect on the phone and shows a locally rendered QR", async () => {
-    await renderStorageTab();
+    await renderConnectionsTab();
     expect(screen.getByText("Connect on your phone")).toBeTruthy();
     expect(screen.getByTestId("mobile-connect-qr-code").querySelector("svg")).toBeTruthy();
     expect(screen.getByTestId("mobile-connect-qr-url").textContent).toContain("app/");
@@ -107,7 +130,7 @@ describe("Settings › Storage — send from your phone section", () => {
 
   it("picks the inbox folder the same way shared storage does", async () => {
     pickInboxRootMock.mockResolvedValue("/Users/me/Google Drive/Graphium");
-    await renderStorageTab();
+    await renderConnectionsTab();
     expect(screen.getByText("Inbox folder")).toBeTruthy();
 
     // 共有フォルダと同じラベル（settings.shared.pick）を使う = 同じ作法
@@ -121,13 +144,13 @@ describe("Settings › Storage — send from your phone section", () => {
   });
 
   it("reflects a folder chosen elsewhere (inbox view) without a reload", async () => {
-    await renderStorageTab();
+    await renderConnectionsTab();
     setInboxRoot("/from/inbox/view");
     await waitFor(() => expect(screen.getByText("/from/inbox/view")).toBeTruthy());
   });
 
   it("toggles keep-archive, writing the same setting the inbox view reads", async () => {
-    await renderStorageTab();
+    await renderConnectionsTab();
     const toggle = screen.getByRole("checkbox", {
       name: /Keep processed files/,
     }) as HTMLInputElement;

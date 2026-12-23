@@ -11,7 +11,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
-import { CaptureDialog } from "./CaptureDialog";
+import { CaptureDialog, sheetBox } from "./CaptureDialog";
 import { __setReactionProviderForTest } from "../reactions/reaction-store";
 import type { MemoTarget } from "./memo-target";
 
@@ -195,5 +195,76 @@ describe("CaptureDialog のリアクション（withReactions）", () => {
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("モバイルの下からの入力欄（sheet）", () => {
+  function sheet(props: Partial<React.ComponentProps<typeof CaptureDialog>> = {}) {
+    const onSubmit = vi.fn(async () => {});
+    const onClose = vi.fn();
+    render(
+      <LocaleProvider>
+        <CaptureDialog variant="sheet" submitting={false} onSubmit={onSubmit} onClose={onClose} {...props} />
+      </LocaleProvider>,
+    );
+    return { onSubmit, onClose };
+  }
+  const send = () => document.querySelector('[data-test="memoSheetSend"]') as HTMLButtonElement;
+  const backdrop = () => document.querySelector('[data-test="memoSheetBackdrop"]') as HTMLElement;
+
+  it("送信は書く欄の横にあり、書くまで押せない。押すと本文が渡る", async () => {
+    const { onSubmit } = sheet();
+    expect(send().disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "焼成を 5 分長くした" } });
+    expect(send().disabled).toBe(false);
+    // 書く欄と同じ行（欄の次の兄弟）にある
+    expect(screen.getByRole("textbox").nextElementSibling).toBe(send());
+    fireEvent.click(send());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("焼成を 5 分長くした", undefined, undefined));
+  });
+
+  it("押した瞬間に欄のフォーカスを外さない（キーボードが閉じて押し損ねない）", () => {
+    sheet();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "メモ" } });
+    const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    send().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("外側を押して閉じるのは、何も書いていないときだけ。× はいつでも閉じる", () => {
+    const { onClose } = sheet();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "書きかけ" } });
+    fireEvent.click(backdrop());
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
+    fireEvent.click(backdrop());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("付け先のチップは欄の上に出て、付け先はそのまま渡る", async () => {
+    const { onSubmit } = sheet({ target: BLOCK });
+    expect(document.querySelector('[data-test="memoTargetChip"]')).not.toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "メモ" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("メモ", undefined, BLOCK));
+  });
+
+  it("ノートの上で開いたときだけ、本文には入らないことを欄の上に書く", () => {
+    sheet({ overNote: true });
+    expect(document.querySelector('[data-test="memoSheetDestination"]')?.textContent).toBe(
+      "Saved as a memo (not added to the note)",
+    );
+    cleanup();
+    sheet();
+    expect(document.querySelector('[data-test="memoSheetDestination"]')).toBeNull();
+  });
+
+  it("置く範囲は、キーボードを除いた見えている範囲", () => {
+    // キーボードが出て、見える範囲が 844 → 508 に縮み、110 送られた（844 は、いちばん大きかった見える高さ）
+    expect(sheetBox({ offsetTop: 110, height: 508 }, 844)).toEqual({ top: 110, height: 508, keyboardUp: true });
+    expect(sheetBox({ offsetTop: 0, height: 844 }, 844)).toEqual({ top: 0, height: 844, keyboardUp: false });
+    expect(sheetBox(null, 844)).toEqual({ top: 0, height: 844, keyboardUp: false });
   });
 });

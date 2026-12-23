@@ -1273,6 +1273,11 @@ export type GraphiumDocument = {
     hash: string;
     /** 共有時の本文 bytes の SHA-256（entry.extra.bodyHash と同じ値。本文が変わっていないかの確認用。古いノートには無い） */
     bodyHash?: string;
+    /**
+     * 共有した時点の、手元のノートの中身の指紋（features/sharing/shared-content.ts）。
+     * 「共有したあとに変更がある」を見分けるために使う。古い版で共有したノートには無い
+     */
+    contentHash?: string;
   };
   /**
    * team-shared エントリを fork して作られたローカルノートの起源情報（Phase 2c）。

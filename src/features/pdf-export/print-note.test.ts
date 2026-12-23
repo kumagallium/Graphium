@@ -88,7 +88,19 @@ describe("cloneEditorContent", () => {
     expect(clone.querySelector("[data-calc-results]")?.textContent).toBe("5 g");
   });
 
-  it("計算ブロックは、画面で式を畳んでいても式と結果の両方を刷り、ボタンは落とす", () => {
+  it("計算ブロックに印刷用の式の一覧があれば、それを刷り、式の欄は刷らない", () => {
+    const editor = makeEditor(`
+      <div data-test="calc-block">
+        <div data-calc-formulas style="display: flex"><textarea data-calc-source></textarea></div>
+        <div data-calc-print style="display: none"><div data-calc-math>ZT = 0.64</div></div>
+      </div>
+    `);
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelector<HTMLElement>("[data-calc-print]")!.style.display).toBe("");
+    expect(clone.querySelector<HTMLElement>("[data-calc-formulas]")!.style.display).toBe("none");
+  });
+
+  it("印刷用の式の一覧が無い計算ブロックは、式の文字と結果の両方を刷り、ボタンは落とす", () => {
     const editor = makeEditor(`
       <div data-test="calc-block">
         <button data-calc-ui>編集</button>

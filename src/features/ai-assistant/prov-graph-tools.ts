@@ -58,6 +58,8 @@ export type AppGraphData = {
   loadDoc?: (noteId: string) => Promise<GraphiumDocument | null>;
   /** 素材の一覧（資料 ID の表示名に使う） */
   media: () => MediaIndexEntry[];
+  /** 「参照しない」か（ノートの ID・`pdf:<fileId>`・`url:<URL>` など）。来歴の結果から落とす */
+  isExcluded?: (id: string) => boolean;
 };
 
 let appData: AppGraphData | null = null;
@@ -287,8 +289,14 @@ export async function runProvTool(
     // 外部資料（pdf: / url: など）は、手前が範囲内のノート（または起点）から辿れたものだけ出す。
     // 範囲の外のノートを経由して着いた資料の名前・URL は、フォルダの柵の外なので出さない
     const reachable = new Set<string>([entry.noteId]);
+    // 「参照しない」の資料は出さず、その先も辿らない
+    const hidden = new Set<string>();
     const shown = nodes.filter((n) => {
       const parent = n.fromId ?? entry.noteId;
+      if (hidden.has(parent) || data.isExcluded?.(n.noteId)) {
+        hidden.add(n.noteId);
+        return false;
+      }
       const ok = isExternalSourceId(n.noteId) ? reachable.has(parent) : inScope(ctx, n.noteId);
       if (ok) reachable.add(n.noteId);
       return ok;
