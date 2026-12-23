@@ -118,7 +118,7 @@ In the right-hand panel of a material or a note, a few **Related memos** can app
 
 ![Two memos in the right-hand panel, each with Related memos just below. The first memo is marked Spark, so its first suggestion was picked by AI and carries a line starting with AI:; the next one is close in meaning, and 1 more is folded. Each suggestion shows where it was written, its date and Connect.](/screenshots/memo-related.png)
 
-If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connections**, just below **Memos** in the left navigation.
+If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connected memos**, just below **Memos** in the left navigation. There, connections that share a memo are grouped under it: the other memos branch off below, and your short note sits on the line between the two.
 
 ### Connecting to an earlier memo or note while you write <Badge type="tip" text="Added in v0.225.3 (2026-12-21)" /> {#memo-mention}
 
@@ -126,7 +126,7 @@ When you are writing a memo and think "this is the same as that one", type <kbd>
 
 ![A memo being written in the right-hand panel: "Same as what I saw here @proof". Below the box is a list with two groups, Earlier memos and Notes, and the first item is highlighted.](/screenshots/memo-mention.png)
 
-Press <kbd>Enter</kbd> once more to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connections** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
+Press <kbd>Enter</kbd> once more to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connected memos** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
 
 This works where you write memos in the right-hand panels and in the small memo windows, and also when you rewrite a memo with the pencil button. It is not available in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>) or in a note opened in a separate window.
 
