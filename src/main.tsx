@@ -3,7 +3,8 @@ import "./lib/frame-guard";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { migrateFromProvnote } from "./lib/migration";
-import { applyFontMode, getSelectedLatinFont, getSelectedJpFont, applyColorMode, getSelectedColorMode } from "./features/settings";
+import { applyTheme } from "./lib/theme";
+import { applyFontMode, getSelectedLatinFont, getSelectedJpFont, applyColorMode, getSelectedColorMode, getSelectedTheme } from "./features/settings";
 import { isOcrNativeEnabled } from "./features/settings/store";
 import { setOcrNativeEnabledReader } from "./lib/ocr";
 import { NoteApp } from "./note-app";
@@ -114,6 +115,7 @@ if (!viewerTarget) migrateFromProvnote();
 // ── フォント・色モード適用（読みやすさ設定） ──
 applyFontMode(getSelectedLatinFont(), getSelectedJpFont());
 applyColorMode(getSelectedColorMode());
+applyTheme(getSelectedTheme());
 
 // ── 見本モード（?demo=<id>）: 帯の分だけアプリの高さを縮める印（app.css の html[data-demo]） ──
 // 別ウィンドウには帯を出さない（見本のデータを読むことだけ引き継ぐ）

@@ -4,6 +4,7 @@
 // 上から、本文（その場で書き直せる）→ 日時とリアクション → フォルダ・付け先・ナレッジ化先・
 // つなげた相手 → 使用先のグラフと編集履歴。
 
+import { followGraphTheme, themedGraphStyle } from "../network-graph/graph-dark";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Archive, BookOpen, History, Network, Pencil, StickyNote, Trash2, X } from "lucide-react";
@@ -22,7 +23,6 @@ import { formatDateTime } from "../../lib/format-datetime";
 import { MemoEditor, type EditMemoHandler } from "../asset-browser/MemoEditor";
 import { ConnectedToMemo } from "../memo-connections/MemoConnectionsSection";
 import {
-  GRAPH_BG_COLOR,
   GRAPH_INIT_OPTIONS,
   baseEdgeStyle,
   baseNodeStyle,
@@ -130,13 +130,14 @@ function MemoUsageGraph({ entry, onNavigate }: { entry: CaptureEntry; onNavigate
     const cy = cytoscape({
       container: graphRef.current,
       elements,
-      style: graphStyle,
+      style: themedGraphStyle(graphStyle),
       layout: { name: "preset" },
       ...GRAPH_INIT_OPTIONS,
       // 小さなグラフなので引きすぎないよう下限を上げる
       minZoom: 0.3,
       maxZoom: 3,
     });
+    followGraphTheme(cy, graphStyle);
 
     const layout = cy.layout({
       name: "fcose",
@@ -192,7 +193,7 @@ function MemoUsageGraph({ entry, onNavigate }: { entry: CaptureEntry; onNavigate
         </span>
         <span className="ml-auto">{t("asset.clickToNavigate")}</span>
       </div>
-      <div ref={graphRef} className="flex-1 min-h-0" style={{ background: GRAPH_BG_COLOR }} />
+      <div ref={graphRef} className="flex-1 min-h-0" style={{ background: "var(--color-background)" }} />
     </>
   );
 }

@@ -52,6 +52,7 @@ export function MermaidImage({ result }: { result: Extract<MermaidRenderResult, 
       alt={t("diagram.alt")}
       draggable={false}
       data-test="mermaid-image"
+      className="gph-paper"
       style={{
         display: "block",
         margin: "0 auto",

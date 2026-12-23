@@ -2,12 +2,14 @@
 //
 // アプリ本体（NoteApp）は読み込まない。入力欄だけを出し、保存はメインの窓に頼む。
 // この窓から呼べるのは quick_memo_submit と quick_memo_hide だけ（Rust が入口で断る）。
+import { applyTheme } from "./lib/theme";
 import "./lib/frame-guard";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { LocaleProvider, refreshLocale } from "./i18n";
 import {
   applyColorMode,
+  getSelectedTheme,
   applyFontMode,
   getSelectedColorMode,
   getSelectedJpFont,
@@ -20,6 +22,7 @@ import "./app.css";
 function syncLook(): void {
   applyFontMode(getSelectedLatinFont(), getSelectedJpFont());
   applyColorMode(getSelectedColorMode());
+  applyTheme(getSelectedTheme());
   refreshLocale();
 }
 syncLook();

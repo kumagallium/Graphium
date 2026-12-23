@@ -106,10 +106,10 @@ export function MissingApiKeyBanner() {
         justifyContent: "center",
         gap: 12,
         padding: "8px 16px",
-        background: "#fff5e0",
-        borderBottom: "1px solid #e6c688",
+        background: "var(--notice-warn-bg)",
+        borderBottom: "1px solid var(--notice-warn-border)",
         fontSize: 13,
-        color: "#7a5a1a",
+        color: "var(--notice-warn-text)",
       }}
       role="alert"
     >
@@ -124,9 +124,9 @@ export function MissingApiKeyBanner() {
           fontSize: 12,
           fontWeight: 600,
           borderRadius: 4,
-          border: "1px solid #b08840",
-          background: "#b08840",
-          color: "#fff",
+          border: "1px solid var(--notice-warn-strong)",
+          background: "var(--notice-warn-strong)",
+          color: "var(--notice-on-strong)",
           cursor: "pointer",
         }}
       >
@@ -138,9 +138,9 @@ export function MissingApiKeyBanner() {
           padding: "3px 8px",
           fontSize: 12,
           borderRadius: 4,
-          border: "1px solid #d6b87a",
+          border: "1px solid var(--notice-warn-border)",
           background: "transparent",
-          color: "#7a5a1a",
+          color: "var(--notice-warn-text)",
           cursor: "pointer",
         }}
         aria-label={t("auth.dismiss")}

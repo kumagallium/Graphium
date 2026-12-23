@@ -9,6 +9,8 @@
 //   - レイアウト切替（有機的 force ⇄ 列）。列モードでは参照（破線）を既定で隠す。
 // 配色は knowledge-colors.ts と 2 ホップグラフ（view.tsx）に合わせている。
 
+import { followGraphTheme, graphColor, themedGraphStyle } from "./graph-dark";
+import { useIsDark } from "../../lib/use-is-dark";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TOPIC_TYPES, type TopicType } from "../../lib/document-types";
 import type { ReactNode } from "react";
@@ -42,7 +44,7 @@ import { globalGraphScope } from "./graph-layout";
 import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "./graph-identity";
 import { GraphSelectionHint } from "./GraphSelectionHint";
 import { fitAvoidingHint, GLOBAL_GRAPH_MAX_ZOOM, GLOBAL_GRAPH_MIN_ZOOM, keptViewport } from "./fit-with-clearance";
-import { GRAPH_BG_COLOR, GRAPH_INIT_OPTIONS } from "./graph-theme";
+import { GRAPH_INIT_OPTIONS } from "./graph-theme";
 import { applyReactionMarks, graphHasReactions } from "./graph-reactions";
 import { ReactionLegendItems } from "./reaction-legend";
 import { useReactions } from "../reactions/reaction-store";
@@ -1981,7 +1983,7 @@ export function GlobalGraphCanvas({
     const cy = cytoscape({
       container: containerRef.current,
       elements: cyElements,
-      style: globalGraphStyle,
+      style: themedGraphStyle(globalGraphStyle),
       layout: initialView ? { name: "preset", fit: false } : { name: "preset" },
       ...(initialView ? { zoom: initialView.zoom, pan: initialView.pan } : {}),
       ...GRAPH_INIT_OPTIONS,
@@ -1993,6 +1995,7 @@ export function GlobalGraphCanvas({
       // 約 50ms になっていた（計測で約 9ms に）。動かしている間だけ少しぼやける
       textureOnViewport: true,
     } as cytoscape.CytoscapeOptions);
+    followGraphTheme(cy, globalGraphStyle);
     // ズームに合わせた見た目は、決めておいた倍率で最初から計算させる（あとで全部を計算し直さない）
     if (initialView) cy.scratch(ZOOM_SCRATCH_KEY, initialView.zoom);
     // 背景はドラッグでパンできる。ノードの上ではドラッグが「動かす」に変わる
@@ -2394,7 +2397,8 @@ export function GlobalGraphCanvas({
     };
   }, []);
 
-  // 色モード切替: cy を作り直さず data 書き換えのみ（レイアウト・ズームを保つ）
+  const isDark = useIsDark();
+  // 色モード・明暗の切替: cy を作り直さず data 書き換えのみ（レイアウト・ズームを保つ）
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) return;
@@ -2412,7 +2416,7 @@ export function GlobalGraphCanvas({
       if (colorMode === "simple") real.addClass("simple");
       else real.removeClass("simple");
     });
-  }, [colorMode, shownNodes]);
+  }, [colorMode, shownNodes, isDark]);
 
   // 大きさモード切替: cy を作り直さず data 書き換えのみ（レイアウト・ズームを保つ）。
   // フォーカス以外（islands で残る橋ノード）・衛星は sizeForNode 内で別枠で扱う。
@@ -2466,7 +2470,7 @@ export function GlobalGraphCanvas({
 
   return (
     <div style={{ position: "relative", width: "100%", height }}>
-      <div ref={containerRef} style={{ width: "100%", height: "100%", background: GRAPH_BG_COLOR }} />
+      <div ref={containerRef} style={{ width: "100%", height: "100%", background: "var(--color-background)" }} />
       {!built && shownNodes.length > 0 && (
         // 最初の構築が済むまで。構築中はメインスレッドが止まるが、回転は合成側で動き続ける
         <div
@@ -2474,7 +2478,7 @@ export function GlobalGraphCanvas({
           aria-live="polite"
           data-graph-arranging=""
           className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-center px-4"
-          style={{ zIndex: 4, background: GRAPH_BG_COLOR }}
+          style={{ zIndex: 4, background: "var(--color-background)" }}
         >
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 size={16} className="animate-spin shrink-0" aria-hidden="true" />
@@ -2593,7 +2597,7 @@ function RelationLegendItems({ data, simple = false }: { data: NoteGraphData; si
             style={{
               width: 16,
               height: 0,
-              borderTop: `2px ${dashed ? "dashed" : "solid"} ${simple ? "#b4b2ad" : REL_COLOR[rel]}`,
+              borderTop: `2px ${dashed ? "dashed" : "solid"} ${simple ? graphColor("#b4b2ad") : REL_COLOR[rel]}`,
               display: "inline-block",
             }}
           />
@@ -2609,15 +2613,16 @@ function RelationLegendItems({ data, simple = false }: { data: NoteGraphData; si
 // 画面と凡例が常に一致する。撤退済み kind の常設表示で混乱させないための作り。
 function Legend({ data, simple = false, reactions = false }: { data: NoteGraphData; simple?: boolean; reactions?: boolean }) {
   const t = useT();
+  const isDark = useIsDark();
   const presentKinds = useMemo(() => new Set(data.nodes.map(kindOf)), [data]);
   if (simple) {
     // シンプル色モード: 種類は「濃い＝ノート / 薄い＝ほか」の 2 段だけ。線は種類を問わず同じ灰
     const items = [
-      presentKinds.has("note") && { key: "note", label: t("globalGraph.kind.note"), fill: SIMPLE_NOTE_FILL },
+      presentKinds.has("note") && { key: "note", label: t("globalGraph.kind.note"), fill: graphColor(SIMPLE_NOTE_FILL, isDark) },
       [...presentKinds].some((k) => k !== "note") && {
         key: "other",
         label: t("globalGraph.legend.knowledgeAndSources"),
-        fill: SIMPLE_OTHER_FILL,
+        fill: graphColor(SIMPLE_OTHER_FILL, isDark),
       },
     ].filter(Boolean) as { key: string; label: string; fill: string }[];
     return (
@@ -3169,7 +3174,7 @@ export function GlobalGraphView({
   }, [onClose, compact]);
 
   return (
-    <div className="flex flex-col h-full w-full" style={{ background: GRAPH_BG_COLOR }}>
+    <div className="flex flex-col h-full w-full" style={{ background: "var(--color-background)" }}>
       {/* ヘッダー / ツールバー（横に並べる小さな表示では出さない） */}
       <div className={`flex items-center gap-3 px-4 py-2 border-b border-border flex-wrap${compact ? " hidden" : ""}`}>
         <span className="text-sm font-bold text-foreground">{t("globalGraph.title")}</span>

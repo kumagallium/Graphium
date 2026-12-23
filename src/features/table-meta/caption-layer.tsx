@@ -483,7 +483,7 @@ export function TableCaptionLayer({
     .filter((pos) => hasColumnType(store.metas.get(pos.blockId), "note-link"))
     .map(
       (pos) =>
-        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tr td:first-child{font-weight:600;background-color:#f0f5ef;color:#2d4a32;}`
+        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tr td:first-child{font-weight:600;background-color:var(--table-key-bg);color:var(--color-secondary-foreground);}`
     )
     .join("");
 

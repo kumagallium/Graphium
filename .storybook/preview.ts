@@ -1,3 +1,4 @@
+import { applyTheme } from '../src/lib/theme';
 import type { Preview } from '@storybook/react-vite'
 import { createElement, useEffect, Fragment, type ReactNode } from 'react'
 import { LocaleProvider } from '../src/i18n'
@@ -25,8 +26,7 @@ function JpFontAxis({ value, children }: { value: string; children?: ReactNode }
 /** 明暗の切り替え。app.css の :root[data-theme="dark"] を効かせる */
 function ThemeAxis({ value, children }: { value: string; children?: ReactNode }) {
   useEffect(() => {
-    if (value === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
-    else document.documentElement.removeAttribute('data-theme');
+    applyTheme(value === 'dark' ? 'dark' : '');
   }, [value]);
   return createElement(Fragment, null, children);
 }

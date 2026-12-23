@@ -1469,7 +1469,7 @@ function CandidatePicker({
         <button
           onClick={onAdopt}
           disabled={count === 0 || adopting}
-          className="flex items-center gap-1 px-2 py-0.5 text-xs rounded bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-1 px-2 py-0.5 text-xs rounded bg-emerald-600 text-white dark:text-emerald-950 font-medium hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {adopting && <Loader2 size={10} className="animate-spin" />}
           {count > 0 ? t("aiChat.candidatesSave", { n: String(count) }) : t("aiChat.candidatesSaveNone")}
