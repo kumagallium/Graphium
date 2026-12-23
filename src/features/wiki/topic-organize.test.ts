@@ -46,7 +46,7 @@ describe("organizeExtractedPages", () => {
     expect(stats.reverted).toBe(0);
   });
 
-  it("重複は落とす。落とす行にしか無い数値・一節があれば落とさない", async () => {
+  it("重複は落とし、根拠の一節は残す行に寄せる。落とす行にしか無い数値があれば落とさない", async () => {
     const lines = [
       line("効率は高い", "同じ根拠の一節である"),
       line("効率は高いと言える", "同じ根拠の一節である"),
@@ -58,8 +58,51 @@ describe("organizeExtractedPages", () => {
         ? { sections: [{ heading: "性能", ids: [1] }], duplicates: [[1, 2, 3, 4]] }
         : fake(step, p);
     const { bodies, stats } = await run([page(lines)], ask);
-    expect(unitsOf(bodies.get("p1")!)).toEqual([lines[0], lines[2], lines[3]].sort());
-    expect(stats).toMatchObject({ dropped: 1, guarded: 2 });
+    expect(unitsOf(bodies.get("p1")!)).toEqual([lines[0] + cite("別の根拠の一節である"), lines[2]].sort());
+    expect(stats).toMatchObject({ dropped: 2, guarded: 1, reverted: 0 });
+  });
+
+  const dup: OrganizeAsk = async (step, p) =>
+    step === "small"
+      ? { sections: [{ heading: "性能", ids: [1] }], duplicates: [[1, 2]] }
+      : fake(step, p);
+
+  it("出典が 4 つを超えるなら落とさない", async () => {
+    const full = line("甲の事実", "一つ目の根拠の一節") + cite("二つ目の根拠の一節") + cite("三つ目の根拠の一節") + cite("四つ目の根拠の一節");
+    const lines = [full, line("甲の事実の言い換え", "五つ目の根拠の一節"), ...many(2)];
+    const { bodies, stats } = await run([page(lines)], dup);
+    expect(unitsOf(bodies.get("p1")!)).toEqual([...lines].sort());
+    expect(stats).toMatchObject({ dropped: 0, guarded: 1 });
+  });
+
+  it("前からある行は、残す側にも落とす側にもならない", async () => {
+    const old = line("前からある事実", "古い根拠の一節である");
+    const added = [line("同じ事実", "新しい根拠の一節である"), line("同じ事実の言い換え", "別の新しい根拠の一節")];
+    const { bodies } = await run([existing(old, added)], async (step, p) =>
+      step === "order" ? { ids: [1, 2], duplicates: [[1, 2]] } : fake(step, p));
+    expect(bodies.get("p1")!.split("\n")).toEqual([old, "## その他", added[0] + cite("別の新しい根拠の一節")]);
+  });
+
+  it("出典を寄せたあとで壊れた応答が来たら元に戻る", async () => {
+    const lines = many(4);
+    const { bodies, stats } = await run([page(lines)], async (step, p) =>
+      step === "small"
+        ? { sections: [{ heading: "概要", ids: [1, 99] }], duplicates: [[1, 2]] }
+        : fake(step, p));
+    expect(bodies.get("p1")).toBe(lines.join("\n"));
+    expect(stats).toMatchObject({ reverted: 1, dropped: 0 });
+  });
+
+  it("移り先で出典が増えていても、主題のページの同じ行は外す", async () => {
+    const shared = [line("共通の文", "一つ目の根拠の一節"), line("共通の言い換え", "二つ目の根拠の一節")];
+    const main = page([shared[0], ...many(30)], { id: "main", title: "主題", isMain: true });
+    const sub = page([...shared, ...many(2, "乙")], { id: "sub", title: "個別" });
+    const { bodies } = await run([main, sub], async (step, p) =>
+      step === "small" && p.title === "個別"
+        ? { sections: [{ heading: "概要", ids: [1, 3, 4] }], duplicates: [[1, 2]] }
+        : fake(step, p));
+    expect(bodies.get("sub")).toContain(shared[0] + cite("二つ目の根拠の一節"));
+    expect(bodies.get("main")).not.toContain(shared[0]);
   });
 
   it("AI が全部失敗しても本文は壊れず、足した順のまま", async () => {
@@ -86,7 +129,8 @@ describe("organizeExtractedPages", () => {
       "- [[以前からの関連A]]",
       "関連の節の後ろに書いた利用者のメモ。",
     ];
-    const added = [line("構造に入る行"), line("置き場の無い行")];
+    // 2 行目にだけ数値があるので、重複と言われても落ちない
+    const added = [line("構造に入る行"), line("置き場の無い 2 番目の行")];
     const { bodies, stats } = await run(
       [
         existing(original.join("\n"), added, { id: "m", title: "主題", isMain: true }),
