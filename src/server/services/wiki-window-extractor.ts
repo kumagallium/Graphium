@@ -3,7 +3,6 @@
 // 返させ、出典の一節は番号からコードが組み立てる（LLM に書き写させない）。
 
 import { generationLanguageName } from "../../lib/language.js";
-import { stripMarkupPairs } from "../../lib/safe-text.js";
 
 export type ExtractTopicRef = { title: string; main?: boolean };
 
@@ -65,61 +64,25 @@ const MAX_LINE_LENGTH = 4000;
 /** 無害化した結果がこれより短い文は捨てる */
 const MIN_FACT_LENGTH = 8;
 
-// 無害化は「消す」より「形が危ないものだけを狙う」。不等号・符号・化学式・期待値の山かっこ
-// のような科学の文は 1 文字も変えない。
+// 書いた文は書き換えない（不等号・符号・化学式・期待値の山かっこを壊さないため）。
+// 構造や出典を壊しうる文は、その行ごと採らない。HTML のタグは表示側が sup / sub 以外を
+// 描かないので触らない。例外は URL を持つリンクと画像だけ。
 
-/** 落とす対象の実在する HTML タグ名 */
-const HTML_TAGS = new Set((
-  "a img script style iframe object embed svg math link meta base form input button textarea select " +
-  "video audio source track div span p br hr b i u s em strong mark small big font center table thead " +
-  "tbody tr td th ul ol li dl dt dd h1 h2 h3 h4 h5 h6 pre code blockquote details summary template slot " +
-  "body html head title noscript canvas picture map area frame frameset applet marquee bgsound xml sup sub"
-).split(" "));
-/** 残してよいタグ（属性なしの上付き・下付き。外すと 10<sup>5</sup> が 105 になる） */
-const KEPT_TAG_RE = /<\/?su[pb]>/iy;
-const TAG_NAME_RE = /<\/?([A-Za-z][A-Za-z0-9]*)/y;
-const isTagSeparator = (c: string | undefined) => c !== undefined && (c === "/" || c.trim() === "");
+/** リンク先が URL の形（scheme:・//・/・\\・#・www.）か。化学式の `(PF6)` などは含まない */
+const URL_SHAPE_RE = /^(?:[a-z][a-z0-9+.\-]*:|\/|\\[\\/]|#|www\.)/i;
+/** URL の判定で読み飛ばす文字（制御文字・タブ・空白） */
+const IGNORED_IN_URL_RE = /[\u0000-\u0020\u007f-\u009f\s]/;
+/** 形を見るのに使う先頭の文字数 */
+const URL_HEAD_LENGTH = 64;
 
-/**
- * `<` の位置 at がタグの始まりか。名前の直後が `>` か、区切りのあとが `>` か属性（値つき）のとき。
- * `a<b かつ c>d` のような比較は、値つきの属性が無いので残る
- */
-function isTagAt(text: string, at: number): boolean {
-  TAG_NAME_RE.lastIndex = at;
-  const m = TAG_NAME_RE.exec(text);
-  if (!m || !HTML_TAGS.has(m[1].toLowerCase())) return false;
-  let i = TAG_NAME_RE.lastIndex;
-  if (text[i] === ">") return true;
-  if (!isTagSeparator(text[i])) return false;
-  while (isTagSeparator(text[i])) i++;
-  if (text[i] === ">") return true;
-  while (/[A-Za-z0-9_:.\-]/.test(text[i] ?? "") || isTagSeparator(text[i])) i++;
-  return text[i] === "=";
-}
-
-/** HTML のタグ・コメント・宣言を落とす（閉じが無ければ行末まで） */
-function stripTags(text: string): string {
-  let out = "";
-  let from = 0;
-  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", at + 1)) {
-    if (at < from) continue;
-    let close: string;
-    if (text.startsWith("<!--", at)) close = "-->";
-    else if (text.startsWith("<?", at) || text.slice(at, at + 9).toUpperCase() === "<!DOCTYPE") close = ">";
-    else {
-      KEPT_TAG_RE.lastIndex = at;
-      if (KEPT_TAG_RE.test(text) || !isTagAt(text, at)) continue;
-      close = ">";
-    }
-    const end = text.indexOf(close, at + 2);
-    out += text.slice(from, at);
-    from = end < 0 ? text.length : end + close.length;
+/** `from` から `to` の手前までがリンク先のとき、URL の形か。`<…>` の囲みは外して見る */
+function isUrlTarget(text: string, from: number, to: number): boolean {
+  let head = "";
+  for (let i = from; i < to && head.length < URL_HEAD_LENGTH; i++) {
+    if (!IGNORED_IN_URL_RE.test(text[i])) head += text[i];
   }
-  return out + text.slice(from);
+  return URL_SHAPE_RE.test(head.startsWith("<") ? head.slice(1) : head);
 }
-
-/** リンク先が URL の形（scheme:・//・/・#・www.）か。化学式の `(PF6)` などは含まない */
-const URL_TARGET_RE = /\s*(?:[a-z][a-z0-9+.\-]*:|\/|#|www\.)/iy;
 
 /** 先が URL の形の Markdown だけを扱う。リンクは文字だけ残し、画像は落とす */
 function stripLinks(text: string): string {
@@ -138,8 +101,7 @@ function stripLinks(text: string): string {
     if (c === "]" && brackets.length) {
       const at = brackets.pop()!;
       const end = text[i + 1] === "(" ? closing.get(i + 1) : undefined;
-      URL_TARGET_RE.lastIndex = i + 2;
-      if (end !== undefined && at < out.length && URL_TARGET_RE.test(text)) {
+      if (end !== undefined && at < out.length && isUrlTarget(text, i + 2, end)) {
         if (out[at - 1] === "!") out.length = at - 1;
         else out[at] = "";
         i = end;
@@ -151,38 +113,22 @@ function stripLinks(text: string): string {
   return out.join("");
 }
 
-/** 箇条書きの印（数字や符号が続くときは残す） */
-const BULLET_RE = /[-*+]\s+(?![\s\d+\-−±.])/y;
-const HEADING_MARK_RE = /#{1,6}(?=\s)/y;
+/** 行頭にあると本文の構造になる記法（見出し・コードの柵・表・数式） */
+const BLOCK_START_RE = /^(?:#{1,6}\s|```|~~~|\||\$\$)/;
+/** 文のどこにあっても出典やコードの範囲を壊しうる記法 */
+const UNSAFE_INSIDE_RE = /\[\[|\]\]|```/;
 
-/** 行頭の見出し・コードの柵・表・数式・箇条書きの印を落とす（不等号や符号は落とさない） */
-function stripLeadingMarks(text: string): string {
-  let i = 0;
-  for (;;) {
-    const c = text[i] ?? "";
-    HEADING_MARK_RE.lastIndex = i;
-    BULLET_RE.lastIndex = i;
-    if (c && c.trim() === "") i++;
-    else if (HEADING_MARK_RE.test(text)) i = HEADING_MARK_RE.lastIndex;
-    else if (text.startsWith("```", i) || text.startsWith("~~~", i)) i += 3;
-    else if (text.startsWith("$$", i)) i += 2;
-    else if (c === "|") i++;
-    else if (BULLET_RE.test(text)) i = BULLET_RE.lastIndex;
-    else break;
-  }
-  return text.slice(i).trim();
-}
-
-/** 書いた文の無害化。使えない行は null */
+/** 書いた文を検査して返す。採らない行は null */
 export function sanitizeFactText(raw: string): string | null {
-  let text = raw.replace(/[\r\n]+/g, " ");
-  // 外したことで別の記法ができることがあるので、変わらなくなるまで（回数は限る）
+  let text = raw.replace(/[\r\n]+/g, " ").trim();
+  // リンクを外したことで別のリンクができることがあるので、変わらなくなるまで（回数は限る）
   for (let pass = 0; ; pass++) {
-    const next = stripLeadingMarks(stripMarkupPairs(stripLinks(stripTags(text))));
+    const next = stripLinks(text).trim();
     if (next === text) break;
     if (pass >= 3) return null;
     text = next;
   }
+  if (BLOCK_START_RE.test(text) || UNSAFE_INSIDE_RE.test(text)) return null;
   if (text.length < MIN_FACT_LENGTH || text.length > MAX_FACT_LENGTH) return null;
   return text;
 }

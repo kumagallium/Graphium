@@ -374,6 +374,17 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
     expect(docs.get(`wiki:${mainId}`)?.wikiMeta?.topicMarkdown).toContain(line);
   });
 
+  it("保存が false のトピックは updated に数えず、onTopicSaved を呼ばず failed に数える", async () => {
+    mockServer();
+    const onTopicSaved = vi.fn();
+    const { deps } = setup({ onTopicSaved });
+    // 既存の topic-1 の保存だけが断られる
+    deps.handleSaveWikiFile = vi.fn(async (id: string) => id !== "topic-1");
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+    expect(result).toMatchObject({ updated: 0, failed: 1, created: 1 });
+    expect(onTopicSaved.mock.calls.map((c) => c[0])).not.toContain("topic-1");
+  });
+
   it("organizeTopics が返した本文で保存する（新規に作ったトピックも保存し直す）", async () => {
     mockServer();
     const organizeTopics = vi.fn(async (pages: Array<{ id: string }>) =>

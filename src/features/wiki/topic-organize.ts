@@ -68,12 +68,14 @@ const isBlank = (line: string) => line.trim() === "";
 const MAX_LABEL_LENGTH = 200;
 
 /**
- * 本文や題に使うトピックの名前を 1 行にする。見出しや引用の記法を持ち込む名前は使わない（null）。
+ * 本文や題に使うトピックの名前を 1 行にする。見出し・引用・リンクの別名の記法を持ち込む名前は
+ * 使わない（null）。`[[題]]` の形にしたとき出典と読まれる名前も使わない。
  * 題の改行から偽の節や出典が本文に入らないようにするため
  */
 export function normalizeTopicLabel(raw: string): string | null {
   const label = raw.replace(/\s+/g, " ").trim().slice(0, MAX_LABEL_LENGTH).trim();
-  if (!label || label.startsWith("#") || label.includes("[[") || label.includes("]]")) return null;
+  if (!label || label.startsWith("#") || label.includes("[[") || label.includes("]]") || label.includes("|")) return null;
+  if (label.toLowerCase().startsWith("source:") || parseSourceCitations(`[[${label}]]`).length > 0) return null;
   return label;
 }
 
@@ -81,7 +83,7 @@ export function normalizeTopicLabel(raw: string): string | null {
 function isRelatedItem(line: string): boolean {
   if (!line.startsWith("- [[") || !line.endsWith("]]") || /[\r\n]/.test(line)) return false;
   const title = line.slice(4, -2);
-  return !!title && !title.includes("[[") && !title.includes("]]");
+  return !!title && !title.includes("[[") && !title.includes("]]") && parseSourceCitations(line).length === 0;
 }
 
 /** 中身の末尾の位置（end の手前の空行は飛ばす） */

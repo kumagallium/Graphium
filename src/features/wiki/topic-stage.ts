@@ -1825,7 +1825,12 @@ async function runExtractForSource(ctx: {
         activityType: "wiki_cross_update",
         sources: sourceRefs.map((r) => r.id),
       });
-      if (ok !== false) saved.add(topicId);
+      if (ok === false) {
+        result.failed++;
+        log("話題の改訂を保存できなかった:", topicId);
+        continue;
+      }
+      saved.add(topicId);
       deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
       if (!createdIds.has(topicId)) result.updated++;
     } catch (err) {

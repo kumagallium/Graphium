@@ -37,12 +37,14 @@ describe("parseWindowExtractorOutput", () => {
     expect(r.repaired).toBe(1);
   });
 
-  it("書いた文の [[ ]] と先頭の記号を取り除く", () => {
-    expect(sanitizeFactText("- ## [[source:x]] の話である")).toBe("source:x の話である");
-    expect(sanitizeFactText("[[[[abcdefgh]]]]")).toBe("abcdefgh");
-    expect(sanitizeFactText("短い文。")).toBeNull();
-    expect(sanitizeFactText("  * ")).toBeNull();
-    expect(sanitizeFactText("あ".repeat(2001))).toBeNull();
+  it("採らない行は badLines に数える", () => {
+    const r = parseWindowExtractorOutput(
+      "1 | 1 | |x| < 1 のとき収束する。\n1 | 1 | ## これは見出しになる行である。\n1 | 1 | 行列 [[1,2],[3,4]] の行列式は -2 である。\n1 | 1 | これはよい形の行である。",
+      1,
+      sentences,
+    );
+    expect(r.facts.map((x) => x.text)).toEqual(["これはよい形の行である。"]);
+    expect(r.badLines).toBe(3);
   });
 });
 
@@ -50,21 +52,29 @@ describe("sanitizeFactText の記法", () => {
   it.each([
     ["詳しくは[公式の資料](https://example.com/a_(b))を参照する。", "詳しくは公式の資料を参照する。"],
     ["図の通り![図](https://evil.example/x.png)効率が高い。", "図の通り効率が高い。"],
-    ["効率は<img src=x onerror=alert(1)>とても高い値である。", "効率はとても高い値である。"],
-    ["<<b>script>これは本文の文章である。", "これは本文の文章である。"],
-    ["```mermaid これは本文の文章である。", "mermaid これは本文の文章である。"],
-    ["~~~ | $$ これは本文の文章である。", "これは本文の文章である。"],
-    ["## - これは本文の文章である。", "これは本文の文章である。"],
-    ["<sup onmouseover=alert(1)>x</sup> の後ろの本文である。", "x</sup> の後ろの本文である。"],
-    ["本文の文章である<!-- 隠し -->。", "本文の文章である。"],
-    ["本文の文章である<img/src=x onerror=alert(1)", "本文の文章である"],
-    ["本文の文章である<script >alert(1)</script>。", "本文の文章であるalert(1)。"],
-    ["文の途中の```も落とす文章である。", "文の途中のも落とす文章である。"],
-    ["濃度は 10<sup>5</sup> を超え、H<sub>2</sub>O である。", "濃度は 10<sup>5</sup> を超え、H<sub>2</sub>O である。"],
-    ["温度が 5 < x かつ y > 3 の範囲である。", "温度が 5 < x かつ y > 3 の範囲である。"],
-    ["配布元は https://example.com/x である。", "配布元は https://example.com/x である。"],
-  ])("%s", (raw, expected) => {
+    ["本文[資料]( javascript:a())の文章である。", "本文資料の文章である。"],
+    ["本文[資料](java\tscript:a())の文章である。", "本文資料の文章である。"],
+    ["本文[資料](\u0001javascript:a())の文章である。", "本文資料の文章である。"],
+    ["本文[資料](<javascript:a()>)の文章である。", "本文資料の文章である。"],
+    ["本文[資料](\\\\e.example/p)の文章である。", "本文資料の文章である。"],
+    ["本文[a]![図](https://e.example/i)(https://e.example)の文章である。", "本文aの文章である。"],
+  ])("%s は URL だけを外す", (raw, expected) => {
     expect(sanitizeFactText(raw)).toBe(expected);
+  });
+
+  it.each([
+    "|x| < 1 のとき収束する。",
+    "$$E=mc^2$$ という式が成り立つ。",
+    "行列 [[1,2],[3,4]] の行列式は -2 である。",
+    "## これは見出しになる行である。",
+    "```mermaid これは本文の文章である。",
+    "~~~ これは本文の文章である。",
+    "文の途中の```を含む文章である。",
+    "偽の出典[[source:x|一節]]を持つ文章である。",
+    "短い文。",
+    "あ".repeat(2001),
+  ])("%s は採らない", (raw) => {
+    expect(sanitizeFactText(raw)).toBeNull();
   });
 });
 
@@ -84,6 +94,15 @@ describe("科学の文は変えない", () => {
     "−5 V を印加した。",
     "+3 価の鉄は安定である。",
     "#3 の試料を用いた。",
+    "<A> は平均値である。",
+    "期待値 <p> と <S> を比べる。",
+    "a<b>c の順に大きい。",
+    "条件 0<a かつ a<b = 2a を満たす必要がある。",
+    "有意水準は p<a = 0.05 と定めた。",
+    "- kT ln p が自由エネルギーに対応する。",
+    "* p < 0.05 を有意とした。",
+    "濃度は 10<sup>5</sup> を超え、H<sub>2</sub>O である。",
+    "配布元は https://example.com/x である。",
   ])("%s", (text) => {
     expect(sanitizeFactText(text)).toBe(text);
   });

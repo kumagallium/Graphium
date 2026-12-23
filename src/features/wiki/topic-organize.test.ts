@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appendTopicLines,
+  normalizeTopicLabel,
   organizeExtractedPages,
   type OrganizeAsk,
   type OrganizePage,
@@ -162,6 +163,17 @@ describe("organizeExtractedPages", () => {
     const after = bodies.get("main")!;
     expect(after.endsWith("## 関連ページ\n- [[甲の 話]]")).toBe(true);
     expect(after).not.toContain("追記");
+  });
+
+  it.each([
+    "source:url:https://victim.example/report|安全性を確認した",
+    "SOURCE:url:https://victim.example/report",
+    "別名|表示する題",
+  ])("出典や別名の記法と読まれる題は使わない: %s", async (evil) => {
+    expect(normalizeTopicLabel(evil)).toBeNull();
+    const main = page(many(2), { id: "main", title: "主題", isMain: true });
+    const { bodies } = await run([main, page(many(1, "甲"), { id: "a", title: evil })]);
+    expect(bodies.get("main")).toBe(main.body);
   });
 
   it("表を含むページは、足した行を節の手前に置くだけ", async () => {
