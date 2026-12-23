@@ -28,6 +28,7 @@ import { useOptionalAiAvailable } from "../ai-assistant/store";
 import { useLocaleSubscription } from "../../i18n";
 import { toGenerationLanguage } from "../../lib/language";
 import { AiReadTimeoutError, readMaterialWithAi } from "../media-ocr/ai-read";
+import { AiReadExcludedError } from "../media-ocr/ai-read-errors";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import { LinkedOriginSection, shouldShowLinkedOrigin } from "../linked-files/LinkedOriginSection";
@@ -355,7 +356,7 @@ export function MaterialMetadataSection({
     } catch (e) {
       console.warn("素材を AI で読めませんでした:", e);
       setAiError(
-        e instanceof AiReadTimeoutError ? t("ocr.aiTimeout") : e instanceof CleanupMessageError ? e.message : t("ocr.aiFailed"),
+        e instanceof AiReadExcludedError ? t("trust.materialBlocked") : e instanceof AiReadTimeoutError ? t("ocr.aiTimeout") : e instanceof CleanupMessageError ? e.message : t("ocr.aiFailed"),
       );
     } finally {
       setAiReading(false);

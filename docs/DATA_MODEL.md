@@ -1146,7 +1146,9 @@ on-device readings (for example the automatic read of the same image inside
 a note) do not overwrite it; reading again on the device from the detail
 panel restores the on-device text and clears `ocrTextBy`. The request is
 `POST /api/paper-notes/transcribe`, the same one the handwritten-page intake
-uses, and is abandoned after 120 seconds.
+uses, and is abandoned after 120 seconds. An image marked "Don't reference"
+(§5.5) is not sent by any of the three: the mark is checked right before the
+request, and the queue skips the image without counting a failure.
 
 **Calculation blocks.** A `calc` block adds nodes to the content graph
 without a label or a link: one Activity `calc_<blockId>`
@@ -5140,7 +5142,8 @@ from), the chat beside an open note or material, making knowledge (the
 left-out topics and claims are also kept out of routing, claim–topic
 linking, topic typing and frame backfill), extracting a procedure,
 translating a PDF or web page, topic rewriting, merging and reconciling,
-generating a title, reading paper notes into the note, routing a
+generating a title, reading a material's image with AI (including the
+automatic read after an image is added), reading paper notes into the note, routing a
 recording into steps (the left-out note and the left-out photo or
 recording alike), making a plan from an answer, finding insights,
 embeddings, source checks, lint, and every MCP

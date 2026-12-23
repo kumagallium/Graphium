@@ -16,6 +16,7 @@
 import { holdBackgroundWork } from "../../lib/background-work";
 import type { GenerationLanguage } from "../../lib/language";
 import { readMaterialWithAi, type AiReadTarget } from "./ai-read";
+import { AiReadExcludedError } from "./ai-read-errors";
 
 export const AI_READ_MAX_CONSECUTIVE_FAILURES = 3;
 /** 失敗が続いて止めたあと、auto の分を受け付けない時間 */
@@ -90,6 +91,13 @@ async function drain(language: () => GenerationLanguage, deps: AiReadQueueDeps):
       try {
         await deps.read(target, language());
       } catch (err) {
+        // 「参照しない」の素材は送っていない。読めた数にも失敗にも数えずに次へ進む
+        if (err instanceof AiReadExcludedError) {
+          autoSent.delete(target.fileId);
+          queue.shift();
+          publish({ ...state, running: queue.length });
+          continue;
+        }
         ok = false;
         console.warn("[ai-read] AI で読めませんでした:", target.fileId, err);
       }
