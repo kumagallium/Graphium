@@ -688,7 +688,12 @@ export const CalcBlock = createReactBlockSpec(
           data-test="calc-block"
           contentEditable={false}
           style={styles.shell}
-          onFocusCapture={() => setWritingNow(true)}
+          onFocusCapture={(e) => {
+            // 「式を書き足す」は書いていない間だけ出る。このボタンに触れただけで書き始めたことにすると、
+            // 押している途中でボタンが消える
+            if ((e.target as Element).closest('[data-test="calc-add-line"]')) return;
+            setWritingNow(true);
+          }}
           onBlurCapture={(e) => {
             if (!pressingInside.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) setWritingNow(false);
           }}
