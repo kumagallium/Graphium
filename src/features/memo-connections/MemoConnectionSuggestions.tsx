@@ -72,9 +72,12 @@ function firstLine(text: string): string {
 export function NoteField({
   note,
   onCommit,
+  variant = "plain",
 }: {
   note: string | undefined;
   onCommit: (note: string) => void;
+  /** edge = つなげたメモの一覧で、線の上に置く丸い札の形 */
+  variant?: "plain" | "edge";
 }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -107,7 +110,10 @@ export function NoteField({
         {...compositionHandlers}
         placeholder={t("memoConnection.notePlaceholder")}
         aria-label={t("memoConnection.addNote")}
-        className="mt-1.5 w-full rounded-md border border-border-subtle bg-transparent px-2 py-1 text-xs text-foreground placeholder:text-text-tertiary focus:outline-none focus:border-primary"
+        className={cn(
+          "w-full border bg-transparent text-xs text-foreground placeholder:text-text-tertiary focus:outline-none focus:border-primary",
+          variant === "edge" ? "rounded-2xl border-primary/40 px-2.5 py-0.5" : "mt-1.5 rounded-md border-border-subtle px-2 py-1",
+        )}
       />
     );
   }
@@ -120,8 +126,15 @@ export function NoteField({
         setEditing(true);
       }}
       className={cn(
-        "mt-1.5 block max-w-full text-left text-xs",
-        note ? "text-foreground" : "text-text-tertiary hover:text-foreground",
+        "block max-w-full text-left text-xs",
+        variant === "edge"
+          ? cn(
+              "rounded-2xl border px-2.5 py-0.5 transition-colors duration-200",
+              note
+                ? "border-transparent bg-primary/10 text-foreground hover:bg-primary/15"
+                : "border-dashed border-border text-text-tertiary hover:border-primary/40 hover:text-foreground",
+            )
+          : cn("mt-1.5", note ? "text-foreground" : "text-text-tertiary hover:text-foreground"),
       )}
       data-tooltip={note ? t("memoConnection.editNote") : undefined}
     >
