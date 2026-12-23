@@ -128,6 +128,13 @@ describe("欄からの書き込み", () => {
     expect(JSON.stringify(editor.document)).toBe(before);
   });
 
+  it("道具の表が無ければ作って tool のラベルを付ける", () => {
+    const { ctx, fields } = setup();
+    addEntity(ctx, "tool", "乳鉢");
+    expect(fields().used.map((r) => [r.kind, r.name])).toEqual([["tool", "乳鉢"]]);
+    expect(ctx.labels().get(fields().used[0].table!.tableId)).toBe("tool");
+  });
+
   it("表が無ければ名前だけの表を作ってラベルを付け、書く行は残す", () => {
     const { editor, ctx, fields } = setup();
     addEntity(ctx, "material", "混合粉");

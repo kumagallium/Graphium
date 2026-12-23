@@ -14,7 +14,7 @@ import {
   setTableCellAt,
 } from "../../features/network-graph/table-row-edit";
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
-import { findBlock, joinAttrText, type CondRow, type EntityRow, type Stages } from "./step-fields";
+import { findBlock, joinAttrText, type CondRow, type EntityKind, type EntityRow, type Stages } from "./step-fields";
 import { findLabeledTableInStep } from "./step-io";
 
 export type FieldsContext = {
@@ -75,8 +75,8 @@ function keepWritingLine(ctx: FieldsContext): void {
   }
 }
 
-/** 物を足す。書くのは名前だけ（量なども「+ 項目」から足す項目の 1 つ） */
-export function addEntity(ctx: FieldsContext, kind: "material" | "output", name: string): void {
+/** 物を足す。書くのは名前だけ（量なども後から足す項目の 1 つ） */
+export function addEntity(ctx: FieldsContext, kind: EntityKind, name: string): void {
   transact(ctx.editor, () => {
     const trimmed = name.trim();
     if (!trimmed) return;

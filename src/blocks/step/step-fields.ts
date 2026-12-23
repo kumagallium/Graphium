@@ -71,7 +71,7 @@ export type StepFields = {
   /** 文章の行が 1 つも無い（子が表だけか、子が無い） */
   noLine: boolean;
   /** 「+」を出せるか（その種類の表が欄で扱えない形なら false） */
-  canAdd: { used: boolean; conditions: boolean; made: boolean };
+  canAdd: { material: boolean; tool: boolean; conditions: boolean; made: boolean };
 };
 
 export type StepFieldsInput = {
@@ -276,7 +276,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     hiddenTableIds: [],
     below: { used: [], conditions: [], made: [] },
     noLine: false,
-    canAdd: { used: true, conditions: true, made: true },
+    canAdd: { material: true, tool: true, conditions: true, made: true },
   };
   const step = findBlock(input.doc, input.stepId);
   if (!step) return result;
@@ -301,9 +301,8 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     if (table === "none") continue;
     const made = kind === "output";
     if (!table) {
-      // 「+」は material / output の表へ書くので、その表が欄で扱えないときは出さない
-      if (kind === "material") result.canAdd.used = false;
-      if (made) result.canAdd.made = false;
+      // 足す操作はその種類の表へ書くので、表が欄で扱えないときは出さない
+      result.canAdd[made ? "made" : (kind as "material" | "tool")] = false;
       continue;
     }
     const target = made ? result.made : result.used;

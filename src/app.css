@@ -1328,15 +1328,6 @@ div.gph-step-chip {
   }
 }
 
-/* 「+」は普段は少し薄く（地に対して 3:1 は保つ）。文字のあるものは薄くしない */
-.gph-step-add:not(.gph-step-add--text) {
-  opacity: 0.7;
-}
-.bn-editor .bn-block:has(> .react-renderer.node-step):hover .gph-step-add,
-.gph-step-add:focus-visible {
-  opacity: 1 !important;
-}
-
 .gph-step-fields {
   position: relative;
   flex: 1 1 100%;
@@ -1416,29 +1407,64 @@ div.gph-step-chip {
 .gph-step-stages th:hover .gph-step-remove {
   opacity: 1;
 }
+/* 足すボタン。足すものの場所に常に出す */
 .gph-step-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 12px;
+  flex-direction: column;
+  align-items: flex-start;
 }
-.gph-step-actions > :is(.gph-step-addrow, .gph-step-param-name) {
-  flex: 1 1 100%;
+.gph-step-actions > .gph-step-addrow {
+  align-self: stretch;
 }
-.gph-step-param-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 13px;
-  font-size: 13px;
-}
-.gph-step-param-line > .gph-step-input {
-  flex: 1 1 0;
-  font-size: 13px;
-}
-.gph-step-add--text {
+.gph-step-actions > .gph-step-add,
+.gph-step-add.gph-step-add--param {
+  position: relative;
   gap: 2px;
+  color: var(--forest-ink);
+  cursor: pointer;
+}
+.gph-step-add.gph-step-add--param {
+  height: 1.6em;
+}
+/* 見た目は変えずに、押せる範囲を 24px 以上にする */
+.gph-step-add.gph-step-add--param::after {
+  content: "";
+  position: absolute;
+  inset: -3px -7px;
+}
+.gph-step-kind {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  overflow: hidden;
   font-size: 12px;
+  line-height: 1.6;
+}
+.gph-step-kind > button {
+  border: 0;
+  padding: 0 6px;
+  background: none;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+.gph-step-kind > button[aria-checked="true"] {
+  background: var(--color-muted);
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+.gph-step-addrow--param {
+  flex: 1 1 100%;
+  font-size: 13px;
+}
+.gph-step-addrow > .gph-step-input {
+  width: 0;
+}
+/* 足す操作は紙に出さない（改ページの目安の測る木にも同じく当てる） */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields :is(.gph-step-add, .gph-step-remove, .gph-step-toggle),
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-extras:not(:has(.gph-step-pair)) {
+  display: none;
 }
 .gph-step-body {
   position: relative;
@@ -1557,7 +1583,7 @@ div.gph-step-chip {
 }
 .gph-step-pair {
   display: inline-flex;
-  align-items: baseline;
+  align-items: flex-start;
   column-gap: 6px;
   min-width: 0;
   max-width: 100%;
@@ -1566,7 +1592,8 @@ div.gph-step-chip {
 }
 .gph-step-pair-name {
   flex: none;
-  max-width: 60%;
+  /* 上限は絶対値で持つ（% だと値が短い組で項目名が折れる） */
+  max-width: 12em;
   color: var(--color-muted-foreground);
 }
 .gph-step-pair-value {
