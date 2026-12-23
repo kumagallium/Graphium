@@ -27,9 +27,26 @@ Latin font options: **Default (Inter)**, **Atkinson Next + Inter numerals (dysle
 
 **Reading colors** <Badge type="tip" text="Added in v0.34.0 (2026-08-13)" /> sits next to the fonts: "Choose a preset for text and paper colors." The presets are **Default (soft green paper)**, **High contrast (darker text)** — body-text contrast goes from about 14:1 to 18:1 — and **White paper (pure white page)**, which removes the green tint from the page.
 
-![The Display & Language tab from the top: Language (English, 日本語, 한국어), Zoom with its shortcuts, Note width (Start new notes on A4 width and the two switch-all buttons), Reading font, and the start of Reading colors](/screenshots/settings-display-tab.png)
+![The Display & Language tab from the top: Language (English, 日本語, 한국어), Zoom with its shortcuts, Show steps in the side panel, Note width (Start new notes on A4 width and the two switch-all buttons), and Reading font](/screenshots/settings-display-tab.png)
 
 Under **Provenance label names** — a collapsed group by default; press **Details** next to a heading to expand any long description — five labels are renameable — the defaults are **Step**, **Input**, **Tool**, **Parameter**, and **Output** — and each row shows its underlying PROV-DM role (`prov:Activity`, `prov:used`, `prov:Entity`, `prov:wasGeneratedBy`). Leave a field empty to use the default; **Reset to defaults** clears all custom names at once.
+
+### Dark theme <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#dark-theme}
+
+**Brightness**, in the **Display & Language** tab, sets whether Graphium is light or dark.
+
+- **Light**: the default. Updating Graphium does not change how it looks.
+- **Match my device**: follows your computer or phone, including when it switches at night.
+- **Dark**: light text on a dark page.
+
+The screen changes as soon as you choose. Press **Save** to keep the choice for next time.
+
+Some things stay light on purpose:
+
+- **Charts, diagrams and handwriting** stay on white paper, so their colors look the same as when you made them.
+- **Printing and exports** always use the light colors, whichever you choose here.
+
+![A sample note in the dark theme: the sidebar, the note text and a table are light on a dark page](/screenshots/dark-theme-note.png)
 
 ## Storage
 
