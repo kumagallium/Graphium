@@ -33,6 +33,8 @@ AI usage depends on the **number of calls**, and on the **input tokens** sent an
 
 As your knowledge grows, the number of checks and revisions grows with it.
 
+The number of tokens also depends on the model. [Hosted open models by name](/evaluations/hosted-models-by-name#tokens-used-each-time) has a table of four models, measured per operation.
+
 A paper with 40,000–60,000 characters of body text is about 12 windows. The tables below count that as "one paper".
 
 ::: warning How much fits in one call (context length)

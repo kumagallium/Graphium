@@ -208,7 +208,7 @@ Click **Edit** on a registered model to set its **Pricing** — input and output
 
 **Edit** on a registered model also has a **Reads images** switch. Features that show photos or figures to the AI (images pasted into chat, [handwritten notes](/labels-and-provenance#paper-notes)) pass images only to models with this switch on.
 
-It starts from a guess based on the model's name. Claude, Gemini, GPT-4o and later, and models whose name contains Gemma 3, Gemma 4, Llama 4, Qwen-VL, LLaVA and the like start on. On an OpenAI-compatible endpoint, a model whose name says nothing (one your organization named, for example) starts off. If you know it can read images, turn it on here. If sending it an image fails, turn it off.
+It starts from a guess based on the model's name. Claude, Gemini, GPT-4o and later, and models whose name contains Gemma 3, Gemma 4, Llama 4, Qwen-VL, LLaVA and the like start on. So do four models I confirmed can read images: Kimi-K2.7-Code, Qwen3.6-35B, GLM-5.3-Flash and DeepSeek-V4.1-Flash. On an OpenAI-compatible endpoint, a model whose name says nothing (one your organization named, for example) starts off. If you know it can read images, turn it on here. If sending it an image fails, turn it off.
 
 ## Model assignment <Badge type="tip" text="Changed in v0.125.0 (2026-11-08)" /> {#model-assignment}
 
@@ -245,7 +245,7 @@ Assignments remember a model by its display name. Rename a model and the assignm
 - The **Chat model** field shows even when advanced work is off (only the **Research before answering** switch disappears then).
 - The [Graphium MCP](/mcp-server) tools that create claims and insights are not affected: the connected assistant makes them with its own model.
 
-Under each tier, a **Model guide** shows which kinds of model fit that job (good fit ✓, conditional −, or poor fit ×). <Badge type="tip" text="Changed in v0.168.0 (2026-11-25)" /> The finer differences between tasks are under each tier's **Details**, and a single link at the end of the three tiers leads to [what we measured](/evaluations/model-tiers-by-feature).
+Under each tier, a **Model guide** shows which kinds of model fit that job (good fit ✓, conditional −, or poor fit ×). <Badge type="tip" text="Changed in v0.168.0 (2026-11-25)" /> The finer differences between tasks are under each tier's **Details**, and a single link at the end of the three tiers leads to [what we measured](/evaluations/hosted-models-by-name), a table by model name. How the sizes were first sorted is in [an earlier measurement](/evaluations/model-tiers-by-feature).
 
 ![The light, standard and advanced tiers, each with its model guide](/screenshots/settings-model-guide.png)
 

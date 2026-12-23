@@ -52,6 +52,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| For voice notes, open large models are "conditional". The link under the model guide opens a table by model name | On short inputs, all five open large models passed all five voice tasks. On an 18,000-character meeting, two finished and three almost never did. A 31B model passed more tasks than a 120B one | [Hosted open models by name](/evaluations/hosted-models-by-name) (2026-12-23) |
 | The model on the lab workstation (one GPU) stays the 4-bit `gemma-4-31B-it` | It beat `gpt-oss-120b` (API) on 21 of 45 metrics and fell behind on 11. It was about level with gemma through an API. World grounding dropped to .40, and long tasks take more than 4 minutes per call | [gemma on a lab workstation](/evaluations/workstation-gemma) (2026-11-20) |
 | For the light work tier, local ~30B is "conditional". The tier structure stays, and four features were moved (duplicate-insight judging and topic routing to Light, procedure extraction to Standard, translation to Advanced) | The two ~30B models measured on a computer were close to the reference point on only 3 and 4 of the 6 tasks. The differences between models showed up between checking work and writing work, not between tiers by difficulty | [Cloud and local models by feature](/evaluations/cloud-and-local-models-by-feature) (2026-11-14) |
 | For the advanced work tier, open large models are "conditional" | For the three models of 100B and up, the intervals overlapped with the reference point on cross-checking work (such as checking grounds and matching names), and they were far from it on plan drafting and generalizing findings. Overlapping intervals do not prove there is no difference | [Open models by feature](/evaluations/open-models-by-feature) (2026-11-12) |
@@ -151,6 +152,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-23 | [Hosted open models, measured one by one: which features work?](/evaluations/hosted-models-by-name) | Choosing a model |
 | 2026-12-23 | [Does the answer reach the AI when a long file is attached to a chat?](/evaluations/long-attached-material) | Answers and search |
 | 2026-12-23 | [Does telling the AI about the Trusted mark change its answers?](/evaluations/trusted-sources-in-chat) | Answers and search |
 | 2026-12-22 | [How well does text recognition read scanned older papers?](/evaluations/scanned-paper-ocr) | Importing images and data |

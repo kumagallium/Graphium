@@ -28,6 +28,13 @@
 // （標準 → 軽い。10B 級でも .90）、手順の抽出（高度 → 標準。30B 級の 5 つのうち 3 つが工程の F1 で基準点の 9 割以上）、
 // 翻訳（標準 → 高度。オープンなモデルで近いのは 1 つだけ）。段の差は「出典に無いことを足さずに長く書けるか」で出た。
 // 下の表のマスは、移したあとも変えていない（決め方が粗く、マスを動かす根拠にしないと決めたため）。
+//
+// 2026-12-23 に、公開されている 11 モデルと参照点（gpt-6.1-sol）を、AI 機能の 32 作業で測り直した
+// （manual/evaluations/hosted-models-by-name.md）。先に決めた正解と機械で比べ、作業ごとの合格線で判定した。
+// 音声ノートのオープンな大型だけを「向かない」から「条件つき」に上げた: 測った 5 つとも短い題材の 5 作業に合格し、
+// 1.8 万字の会議は 2 つが返り、3 つは答える前に長く考えてほとんど返らなかった。
+// 大きさより個々のモデルの差が大きかった（31B の gemma が 30/32、120B の gpt-oss が 23/29）ので、
+// 「測った結果」のリンクはモデル名ごとの表に向ける。パソコン上のモデルは測っていないので、ローカルの欄は変えない。
 
 /** 割り当て枠。default・standard・precise が 3 段（軽い = 照合・判定、標準 = ノートをまとめる、高度 = 出典に忠実に長く書く）、meeting は音声ノートの欄 */
 export type ModelSlot = "default" | "standard" | "precise" | "meeting";
@@ -61,10 +68,11 @@ export const MODEL_FIT: Record<ModelSlot, Record<ModelClass, FitLevel>> = {
   precise: { frontier: "good", openLarge: "partial", local30b: "poor", local10b: "poor" },
   // 清書は発言を書き換えない忠実さが要る。オープンな大型と 30B 級は清書 0/3（語の置き換え・付け足し）、
   // 10B 級はほとんど直せないか時間切れ
-  meeting: { frontier: "good", openLarge: "poor", local30b: "poor", local10b: "poor" },
+  // 2026-12-23: オープンな大型は短い会議なら足りる。長い会議で返らないモデルがあるので条件つき
+  meeting: { frontier: "good", openLarge: "partial", local30b: "poor", local10b: "poor" },
 };
 
 /** 検証の記録のページ（設定画面から開く） */
 export function modelFitEvaluationUrl(locale: string): string {
-  return `https://kumagallium.github.io/Graphium/manual/${locale === "ja" ? "ja/" : ""}evaluations/cloud-and-local-models-by-feature`;
+  return `https://kumagallium.github.io/Graphium/manual/${locale === "ja" ? "ja/" : ""}evaluations/hosted-models-by-name`;
 }

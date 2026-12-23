@@ -3830,7 +3830,7 @@ Notes:
   Whether the chat model can see images is decided by one rule shared by
   client and server (`src/lib/model-vision.ts`: Anthropic, Google, Copilot,
   OpenAI and ChatGPT-plan models except text-only families, and OpenAI-compatible models whose name
-  marks a vision family). For a model that cannot, the client reads each
+  marks a vision family or matches a model confirmed to read images). For a model that cannot, the client reads each
   image with on-device OCR and sends the text instead, and says so above the
   input before sending. The server (`src/server/services/chat-images.ts`)
   accepts only base64 image parts on user turns — never URLs, which the AI
