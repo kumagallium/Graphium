@@ -2,7 +2,7 @@
 // 計算ブロックの見せ方と、ブロックの間の変数の受け渡し（実際のエディタで）
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, configure, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { LocaleProvider } from "../../i18n";
 import { SandboxEditor } from "../../base/editor";
@@ -116,6 +116,55 @@ describe("計算ブロックの見せ方", () => {
     await waitFor(() => expect(mathLines(el()).length).toBe(1));
     expect(textLines(el()).map((l) => l.textContent)).toEqual([expect.stringContaining("E = D * 3")]);
     expect(mathLines(el())[0].textContent).toContain("重さ");
+  });
+
+  it("「式を書き足す」は、フォーカスを受けても消えず、押すと新しい行で書ける", async () => {
+    const { container } = mount([calc("a", "D = 2 g")]);
+    const el = () => block(container, 0);
+    const add = () => el().querySelector('[data-test="calc-add-line"]');
+    await waitFor(() => expect(add()).toBeTruthy());
+    fireEvent.focus(add()!);
+    expect(add()).toBeTruthy();
+    fireEvent.click(add()!);
+    await waitFor(() => expect(editor.getBlock("a").props.source).toBe("D = 2 g\n"));
+  });
+
+  it("余白を押して道具が消えたあと、フォーカスが残ったままの式の欄へ戻ると、また出る", async () => {
+    const { container } = mount([calc("a", "D = 2 g\nE = D * 3")]);
+    const el = () => block(container, 0);
+    const help = () => el().querySelector('[data-test="calc-help-btn"]');
+    await waitFor(() => expect(mathLines(el()).length).toBe(2));
+    const content = el().querySelector<HTMLElement>(".cm-content")!;
+    act(() => content.focus());
+    await waitFor(() => expect(help()).toBeTruthy());
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(help()).toBeNull());
+    expect(document.activeElement).toBe(content);
+    fireEvent.mouseUp(content);
+    await waitFor(() => expect(help()).toBeTruthy());
+  });
+
+  it("「?」を押している間にフォーカスがノートへ移っても、ボタンは消えない。離したあとは消える", async () => {
+    const { container } = mount([calc("a", "D = 2 g\nE = D * 3")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(mathLines(el()).length).toBe(2));
+    const content = () => el().querySelector(".cm-content")!;
+    const help = () => el().querySelector('[data-test="calc-help-btn"]');
+    const note = container.querySelector(".ProseMirror")!;
+    fireEvent.focus(content());
+    await waitFor(() => expect(help()).toBeTruthy());
+    // 本物のマウスの順番: 押下 → 離す → ノートのエディタがフォーカスを取る → クリックが届く
+    fireEvent.pointerDown(help()!);
+    fireEvent.pointerUp(help()!);
+    fireEvent.blur(content(), { relatedTarget: note });
+    expect(help()).toBeTruthy();
+    fireEvent.click(help()!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-help"]')).toBeTruthy());
+    fireEvent.click(help()!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-help"]')).toBeNull());
+    // 押していないときにフォーカスが外へ出たら、書き終えたものとして消す
+    fireEvent.blur(content(), { relatedTarget: note });
+    await waitFor(() => expect(help()).toBeNull());
   });
 
   it("読むだけの画面では、数式で見せるだけで、書き足す入口は出さない", async () => {

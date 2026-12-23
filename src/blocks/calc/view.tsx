@@ -503,15 +503,37 @@ export const CalcBlock = createReactBlockSpec(
       const [writingNow, setWritingNow] = useState(false);
       // フォーカスを持っていた部品が消えると（送り先を選び終えたときなど）、離れた知らせが来ない。
       // ブロックの外を押したら、書き終えたものとして扱う
+      // ブロックの中を押している最中か。中のボタンを押すと、離した直後（クリックが届く前）に
+      // ノートのエディタがフォーカスを取る。
+      // それを「書き終えた」と読むと、押したボタンが消えて押せない
+      const pressingInside = useRef(false);
       useEffect(() => {
         if (!writingNow) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // 印を下ろすのは、クリックが届いてから
+        const onUp = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            pressingInside.current = false;
+          }, 0);
+        };
         const onDown = (e: PointerEvent) => {
           const target = e.target as Element | null;
-          if (shellRef.current?.contains(target) || target?.closest?.('[data-test="calc-help"], [data-test="calc-suggest"], [data-test="calc-writeback-picker"]')) return;
+          clearTimeout(timer);
+          pressingInside.current = shellRef.current?.contains(target) ?? false;
+          if (pressingInside.current || target?.closest?.('[data-test="calc-help"], [data-test="calc-suggest"], [data-test="calc-writeback-picker"]')) return;
           setWritingNow(false);
         };
         document.addEventListener("pointerdown", onDown, true);
-        return () => document.removeEventListener("pointerdown", onDown, true);
+        document.addEventListener("pointerup", onUp, true);
+        document.addEventListener("pointercancel", onUp, true);
+        return () => {
+          clearTimeout(timer);
+          pressingInside.current = false;
+          document.removeEventListener("pointerdown", onDown, true);
+          document.removeEventListener("pointerup", onUp, true);
+          document.removeEventListener("pointercancel", onUp, true);
+        };
       }, [writingNow]);
       // この計算が読む表が 1 つだけなら、その名前。式からは外して、先頭に 1 回だけ出す
       const [singleTable, setSingleTable] = useState<string | undefined>(undefined);
@@ -542,6 +564,11 @@ export const CalcBlock = createReactBlockSpec(
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [draft, borrowedSignature, linked, formulaReady]);
+      /** 式の欄がフォーカスを持っていれば、書いている間の道具を出す */
+      const resumeWriting = (e: { target: EventTarget }) => {
+        const source = sourceWrapRef.current;
+        if (source?.contains(e.target as Node) && source.contains(document.activeElement)) setWritingNow(true);
+      };
       /** 式の欄を開いて、押した行の終わりにカーソルを置く。null は末尾に新しい行を足す */
       const openAt = (line: number | null) => {
         // 開いた式の欄が描かれてから（隠れている間は focus が効かない）
@@ -647,9 +674,19 @@ export const CalcBlock = createReactBlockSpec(
           data-test="calc-block"
           contentEditable={false}
           style={styles.shell}
-          onFocusCapture={() => setWritingNow(true)}
+          onFocusCapture={(e) => {
+            // 「式を書き足す」は書いていない間だけ出る。このボタンに触れただけで書き始めたことにすると、
+            // 押している途中でボタンが消える
+            if ((e.target as Element).closest('[data-test="calc-add-line"]')) return;
+            setWritingNow(true);
+          }}
+          // ノートの余白を押すと、フォーカスは式の欄に残ったまま書き終えた扱いになる。
+          // 戻ってきてもフォーカスの知らせは出ないので、押したとき・打ったときにも見る
+          // （押した数式は式の文字に描き直されるので、click は来ない。離したときを見る）
+          onMouseUpCapture={resumeWriting}
+          onKeyDownCapture={resumeWriting}
           onBlurCapture={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setWritingNow(false);
+            if (!pressingInside.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) setWritingNow(false);
           }}
         >
           <div style={styles.header}>
