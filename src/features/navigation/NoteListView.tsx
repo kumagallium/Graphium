@@ -650,7 +650,8 @@ export function NoteListView({
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
       {/* ヘッダー */}
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+      {/* 狭い幅（スマホ）では、入りきらないボタンを次の行へ送る。1 行に詰めるとパンくずが 1 文字ずつ折れる */}
+      <div className="flex items-center gap-3 px-6 py-4 border-b border-border max-sm:flex-wrap max-sm:px-4">
         {/* フォルダを開いているときは、パンくずに「すべてのノート > 親 > 子」と出す。
             エクスプローラーで「今どこにいるか」を示すのと同じ役割で、途中をクリックすれば
             そこへ戻れる（すべてのノート = 絞り込み解除）。 */}
@@ -660,7 +661,7 @@ export function NoteListView({
             ? [{ label: t("nav.noteList"), onClick: onClearFolder }, ...folderTrail]
             : [{ label: t("nav.noteList") }]),
         ]} />
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs text-muted-foreground max-sm:whitespace-nowrap">
           {loading ? t("nav.loadingNotes") : t("nav.noteCount", { filtered: String(filtered.length), total: String(entries.length) })}
         </span>
         {/* このフォルダに新規ノート — エクスプローラーの「フォルダの中で新規作成」に当たる操作。
@@ -669,7 +670,7 @@ export function NoteListView({
         {showNewNoteInFolder && (
           <button
             onClick={() => onNewNoteInFolder(selectedFolder)}
-            className="ml-auto inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="ml-auto inline-flex shrink-0 items-center gap-1.5 px-2.5 h-8 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             data-tooltip={t("nav.newNoteInFolderTooltip", { value: folderTrail[folderTrail.length - 1]?.label ?? selectedFolder })}
           >
             <Plus size={14} />
@@ -683,7 +684,7 @@ export function NoteListView({
             onClick={onOpenIntake}
             // 右端寄せは「この行で最初に現れる右側ボタン」が担う。フォルダを開いていると
             // その役は新規ノートボタンなので、ここでは付けない（2 つ付くと間が空く）
-            className={`${showNewNoteInFolder ? "" : "ml-auto "}inline-flex items-center justify-center w-8 h-8 rounded-md border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50`}
+            className={`${showNewNoteInFolder ? "" : "ml-auto "}inline-flex shrink-0 items-center justify-center w-8 h-8 rounded-md border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50`}
             data-tooltip={t("sidebar.intake")}
             aria-label={t("sidebar.intake")}
           >
