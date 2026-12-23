@@ -5438,7 +5438,13 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   version cannot read, and fields it does not know, are written back as they
   were. Using a definition copies its `source` into the calculation
   block's `props.source`; nothing in the note refers back to the saved entry, so
-  changing or removing one never changes a note), and
+  changing or removing one never changes a note), the user's saved Python code
+  (`python-snippets`; the same file shape and write rules, with entries
+  `{ name, note, code, addedAt }`: `name` at most 80 characters and unique,
+  `note` an optional one-line description of at most 200, `code` at most 50,000
+  characters, up to 200 entries. Run results are never stored in it. Using an
+  entry copies its `code` into a Python block's `props.code` without running it,
+  and nothing in the note refers back to the entry), and
   other internal metadata.
   On disk (Tauri commands and the server route) the file name is `<key>.json`
   with `%` written as `%25` and `:` as `%3A`, because a `:` in a Windows file

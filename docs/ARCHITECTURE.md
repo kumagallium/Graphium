@@ -103,7 +103,8 @@ talks to LLM and embedding backends.
   is recreated only on a language change.
 - Custom blocks made from your own HTML (`source: "html"`) have a **list by name**
   (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Materials
-  tab, next to the saved calculation formulas in `blocks/calc/SavedFormulasScreen.tsx`). Nothing new is stored: `shelf.ts` reads the media index, takes every
+  tab, next to the saved calculation formulas in `blocks/calc/SavedFormulasScreen.tsx` and the saved Python code in
+  `blocks/python/SavedPythonScreen.tsx`; both of those are stored through `lib/app-data-shelf.ts`). Nothing new is stored: `shelf.ts` reads the media index, takes every
   non-archived HTML material (`isHtmlMaterial`; any HTML can be a block) and groups
   them by **name** (the material's file name without `.html`/`.htm`, NFC-normalized;
   `fileNameFor` names the file when the shelf or a block saves one). Materials with the same name are the **versions**, newest upload first. A block
