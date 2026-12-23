@@ -48,6 +48,13 @@ describe("pickVisionModel", () => {
     expect(pickVisionModel([], ["a"])).toEqual({ model: null, fellBackFrom: null, tierModels: [] });
   });
 
+  it("この用途に選んだモデルを先頭に置けば、それで読む。画像を読めなければ段のモデルへ回す", () => {
+    const list = [claude("picked"), gemma("precise"), textOnly("light")];
+    expect(pickVisionModel(list, ["picked", "precise", "precise", "light"])).toMatchObject({ model: list[0], fellBackFrom: null });
+    const list2 = [textOnly("picked"), gemma("precise"), textOnly("light")];
+    expect(pickVisionModel(list2, ["picked", "precise", "precise", "light"])).toMatchObject({ model: list2[1], fellBackFrom: "picked" });
+  });
+
   it("選ばれている名前が一覧に無ければ回さない（黙って別のモデルにしない）", () => {
     expect(pickVisionModel([gemma("a")], ["gone"])).toEqual({ model: null, fellBackFrom: null, tierModels: [] });
   });

@@ -104,6 +104,7 @@ import {
   useMediaOcrStore,
   useAutoImageOcr,
   useQueuedBulkOcr,
+  useAutoAiRead,
   OcrToast,
 } from "./features/media-ocr";
 import {
@@ -11288,6 +11289,8 @@ export function NoteApp() {
   // 取り込み・受信箱・右下の丸の「素材」・MCP からの受け取り・索引の組み直しで見つかった
   // 素材のどれも、ここに積む（入れ方で「画像の文字で探せるか」が変わらないように）
   const intakeOcr = useQueuedBulkOcr();
+  // 設定「入れた画像を AI でも読む」がオンなら、端末が読み終えた画像を AI にも読ませる（既定はオフ）
+  useAutoAiRead(aiUiEnabled);
   const fm = useFileManager(authenticated, {
     onMediaDiscovered: (entries) => intakeOcr.enqueue(selectDiscoveredOcrTargets(entries)),
   });

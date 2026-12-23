@@ -282,13 +282,15 @@ export async function transcribePaperPage(params: {
   signal?: AbortSignal;
   /** 利用者のスキル（用途 handwriting、明示したものだけ）。0 件なら送らない */
   skills?: AppliedSkill[];
+  /** 利用者がこの用途に選んだモデルの名前（素材の画像を AI で読むとき）。空なら高度な処理のモデルから */
+  modelName?: string;
 }): Promise<{
   markdown: string;
   model: string;
   /** 選ばれていたモデルが画像を読めず、別のモデルで読んだとき（どちらも表示名） */
   fellBack: { from: string; to: string } | null;
 }> {
-  const choice = await choosePaperNotesModel();
+  const choice = await choosePaperNotesModel(params.modelName ?? "");
   const model = choice.name;
   const json = (await postPaperNotes("transcribe", choice, params.signal, {
     language: params.language,

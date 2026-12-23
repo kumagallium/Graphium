@@ -35,7 +35,16 @@ import { usePptxCover } from "./pptx-cover";
 import { canOpenInApp, openInApp, openInAppFailureKey } from "./open-in-app";
 import { matchesAllTokens, sourceInfoSearchText, formatSourceLine } from "./source-info-text";
 import { DELIMITED_FILE_ACCEPT } from "../data-import/file-kind";
-import { runOcrForImage, runBulkOcr, OcrToast, type OcrToastState } from "../media-ocr";
+import {
+  runOcrForImage,
+  runBulkOcr,
+  OcrToast,
+  queueAiReadByUser,
+  getAiReadQueueState,
+  subscribeAiReadQueue,
+  type AiReadQueueState,
+  type OcrToastState,
+} from "../media-ocr";
 import { isSourceLookupTarget, runBulkSourceLookup, type BulkSourceLookupProgress } from "./source-info-bulk";
 import { readEntryBytes } from "./read-entry-bytes";
 import { startPreviewBackfill, usePreviewImage } from "./preview-image";
@@ -1742,6 +1751,16 @@ export function AssetGalleryView({
     }
   }, [ocrableSelected]);
 
+  // 選んだ画像を AI に読ませる（設定したモデルへ写真を送る。待ち行列はアプリに 1 本）。
+  // 積んだら選択を外す。進みは待ち行列の状態から出す（ほかの画面で積んだ分も同じ数に入る）
+  const [aiRead, setAiRead] = useState<AiReadQueueState>(getAiReadQueueState);
+  useEffect(() => subscribeAiReadQueue(setAiRead), []);
+  const handleBulkAiRead = useCallback(() => {
+    if (ocrableSelected.length === 0) return;
+    queueAiReadByUser(ocrableSelected.map((e) => ({ fileId: e.fileId, mimeType: e.mimeType })));
+    setSelectedIds(new Set());
+  }, [ocrableSelected]);
+
   // 一括「DOI から補完」。押したときだけ、選んだ素材の DOI を 1 件ずつ Crossref に送る。
   // 既に Crossref で補完済みの素材と、中を読んでも DOI の無かった PDF は対象にしない
   const sourceLookupTargets = useMemo(
@@ -2286,6 +2305,15 @@ export function AssetGalleryView({
                   ? t("asset.bulkOcrRunning", { done: String(bulkOcr.done), total: String(bulkOcr.total) })
                   : undefined,
                 onClick: () => void handleBulkOcr(),
+              } satisfies BulkAction] : []),
+              ...(aiAvailable && ocrableSelected.length > 0 ? [{
+                id: "ai-read",
+                label: t("bulk.aiRead"),
+                icon: <Bot size={12} />,
+                tooltip: t("asset.bulkAiReadTitle"),
+                subsetCount: ocrableSelected.length,
+                busyLabel: aiRead.running > 0 ? t("asset.bulkAiReadRunning", { count: String(aiRead.running) }) : undefined,
+                onClick: handleBulkAiRead,
               } satisfies BulkAction] : []),
               ...(extractableSelectedCount > 0 && (onExtractPdfPages || onExtractDocxImages) ? [{
                 id: "extract-images",
