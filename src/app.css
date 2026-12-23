@@ -1282,7 +1282,7 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--color-label-activity);
+  color: var(--gph-step-activity-ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
@@ -1302,24 +1302,34 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   visibility: visible;
 }
 
-/* 前手順・次ステップ・「表で開く」は普段は薄く、ステップに触れると濃くする */
-.gph-step-chip,
-.gph-step-toggle,
-.gph-step-add {
-  opacity: 0.4;
-  transition: opacity 0.12s;
+.gph-step-header {
+  container-type: inline-size;
+  /* 線の色のままでは文字が読みにくいので、本文の文字色を混ぜる */
+  --gph-step-activity-ink: color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground));
 }
-.bn-editor .bn-block:has(> .react-renderer.node-step):hover :is(.gph-step-chip, .gph-step-toggle, .gph-step-add),
-:is(.gph-step-chip, .gph-step-toggle, .gph-step-add):is(:focus-within, :focus-visible),
-.gph-step-chip:has([aria-expanded="true"]) {
-  opacity: 1;
+.gph-step-number-text[data-dup] {
+  visibility: hidden;
 }
-@media (hover: none) {
-  .gph-step-chip,
-  .gph-step-toggle,
-  .gph-step-add {
-    opacity: 1;
+/* 狭い画面では前手順をアイコンだけにして、「次ステップ」が次の行へ落ちないようにする */
+@container (max-width: 320px) {
+  .gph-step-header > * {
+    --gph-step-title-min: 9ch;
   }
+  .gph-step-chip > [data-test="step-prev-link"] > span {
+    display: none;
+  }
+  .gph-step-chip > [data-test="step-next"] {
+    max-width: 92px !important;
+  }
+}
+
+/* 「+」は普段は少し薄く（地に対して 3:1 は保つ）。文字のあるものは薄くしない */
+.gph-step-add:not(.gph-step-add--text) {
+  opacity: 0.7;
+}
+.bn-editor .bn-block:has(> .react-renderer.node-step):hover .gph-step-add,
+.gph-step-add:focus-visible {
+  opacity: 1 !important;
 }
 
 .gph-step-fields {
@@ -1456,7 +1466,7 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   gap: 8px;
   margin: 0 0 2px;
   font-size: 12px;
-  color: var(--color-text-tertiary);
+  color: var(--color-muted-foreground);
 }
 /* 行を消す ×。行の右の余白（列の間）に置くので、欄の幅を取らない */
 .gph-step-remove {
@@ -1641,13 +1651,13 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   background: var(--color-muted);
 }
 .gph-step-text--empty {
-  color: var(--color-text-tertiary);
+  color: var(--color-muted-foreground);
 }
 .gph-step-add {
   display: flex;
   align-items: center;
   height: 1.8em;
-  color: var(--color-text-tertiary);
+  color: var(--color-muted-foreground);
 }
 .gph-step-toggle {
   /* 右下の余白に置く（行を 1 つ増やさない） */
@@ -1655,13 +1665,12 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   right: 0;
   bottom: 0;
   font-size: 12px;
-  color: var(--color-text-tertiary);
+  color: var(--color-muted-foreground);
   cursor: pointer;
 }
 .gph-step-toggle--open {
   position: static;
   align-self: flex-end;
-  opacity: 1;
 }
 .gph-step-input {
   box-sizing: border-box;

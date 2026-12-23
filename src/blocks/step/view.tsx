@@ -342,6 +342,9 @@ export function collectStepPredecessorCandidates(
   return out;
 }
 
+/** 既定の題（どの言語で作ったステップでも） */
+const DEFAULT_TITLE = /^(ステップ|Step|스텝)\s*\d+$/;
+
 export const StepBlock = createReactBlockSpec(
   {
     type: "step" as const,
@@ -879,6 +882,7 @@ export const StepBlock = createReactBlockSpec(
         <div
           ref={rootRef}
           data-test="step-block"
+          className="gph-step-header"
           style={{
             display: "flex",
             // 幅が足りないときはチップ群が下の行へ落ちる（タイトルを潰さない）
@@ -898,7 +902,7 @@ export const StepBlock = createReactBlockSpec(
               gap: 8,
               alignItems: "flex-start",
               flex: "1 1 auto",
-              minWidth: "12ch",
+              minWidth: "var(--gph-step-title-min, 12ch)",
             }}
           >
             {/* ステップアイコン。過去の手順からの引き継ぎ入口を兼ねる。
@@ -927,7 +931,15 @@ export const StepBlock = createReactBlockSpec(
                 data-test="step-history-icon"
               >
                 {/* 番号。過去の手順があるときは、マウスを乗せると引き継ぎのアイコンになる */}
-                {number !== null && <span className="gph-step-number-text">{number}</span>}
+                {number !== null && (
+                  <span
+                    className="gph-step-number-text"
+                    // 題が既定の「ステップ N」のときは番号を重ねて読ませない（場所は保つ）
+                    data-dup={DEFAULT_TITLE.test(stepTitle) || undefined}
+                  >
+                    {number}
+                  </span>
+                )}
                 <ListChecks
                   size={18}
                   strokeWidth={2}
@@ -977,7 +989,7 @@ export const StepBlock = createReactBlockSpec(
                     lineHeight: "1.6",
                     fontWeight: 400,
                     fontSize: 13,
-                    color: "var(--color-text-tertiary)",
+                    color: "var(--color-muted-foreground)",
                     pointerEvents: "none",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
@@ -1021,7 +1033,7 @@ export const StepBlock = createReactBlockSpec(
                 whiteSpace: "nowrap",
                 border: "1px dashed var(--color-border)",
                 background: "transparent",
-                color: "var(--color-text-tertiary)",
+                color: "var(--color-muted-foreground)",
               }}
             >
               <History size={11} strokeWidth={2.2} />
@@ -1056,6 +1068,7 @@ export const StepBlock = createReactBlockSpec(
               data-tooltip={linked ? undefined : t("labelUi.prevStepLink")}
               aria-expanded={pickerOpen}
               data-test="step-prev-link"
+              aria-label={chipText}
               ref={pickerTriggerRef}
               style={{
                 display: "inline-flex",
@@ -1075,7 +1088,7 @@ export const StepBlock = createReactBlockSpec(
                 textOverflow: "ellipsis",
                 border: `1px solid ${linked ? "var(--color-label-activity)" : "var(--color-border)"}`,
                 background: linked ? "var(--color-label-activity-bg)" : "transparent",
-                color: linked ? "var(--color-label-activity)" : "var(--color-text-tertiary)",
+                color: linked ? "var(--gph-step-activity-ink)" : "var(--color-muted-foreground)",
               }}
             >
               <Link2 size={11} strokeWidth={2.2} style={{ flex: "0 0 auto" }} />
@@ -1500,8 +1513,8 @@ export const StepBlock = createReactBlockSpec(
                   nextLinks.length > 0 ? "var(--color-label-activity-bg)" : "transparent",
                 color:
                   nextLinks.length > 0
-                    ? "var(--color-label-activity)"
-                    : "var(--color-text-tertiary)",
+                    ? "var(--gph-step-activity-ink)"
+                    : "var(--color-muted-foreground)",
               }}
             >
               {nextLinks.length === 0 && (
