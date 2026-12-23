@@ -27,6 +27,13 @@ import {
   type RetrievedPassage,
   MAX_EMBED_QUERY_CHARS,
 } from "./retriever";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
+
+// 印は「読み込み済みで空」にしておく（未読込のあいだは、どれも AI に渡さない扱いになる）
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 /**
  * embedWikiSections の text-only フォールバック分岐と同じ形で保存する

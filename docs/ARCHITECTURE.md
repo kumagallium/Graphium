@@ -541,7 +541,15 @@ talks to LLM and embedding backends.
   fractions of the photo, or `null`. It is a separate request because asking
   for positions together with the text made some models change the text. The
   unit asked of the model depends on the model ID (pixels for Claude, 0–1000
-  for the others), and an answer outside the photo is dropped. The dialog
+  for the others), and an answer outside the photo is dropped. The client then
+  corrects the answers against the photo (`paper-notes/snap-rows.ts`, no extra
+  request): it finds the rows of ink and the tilt of the page, estimates how
+  many rows the answers have drifted, and moves each box to its row. Each box
+  then carries a fifth value, the tilt of its line, and the dialog turns the
+  frame by it. A column whose rows are too sparse to count (such as a column
+  of dates) keeps the AI's positions. If no
+  rows are found or the photo cannot be read back, the answers are used as
+  they are, with level frames. The dialog
   frames and enlarges the line the cursor is on; `carryLineBoxes`
   (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
   is edited. A failed request only means no frame is shown. Nothing about the
@@ -4679,6 +4687,13 @@ record files ──► reader ──► ConversationMaterial ──► importCon
   marks Knowledge made from an in-app AI chat and carries no way back to the
   text.
 
+**Strict app data read.** `readAppData` returns `null` both for a
+missing key and for a failed read. `readAppDataStrict(key)` (optional,
+implemented by all three providers) returns `null` only for a missing
+key and throws otherwise. The AI handling marks (DATA_MODEL.md §5.5) are
+read with it, because treating an unreadable marks file as "no marks"
+would hand left-out sources to AI.
+
 **App data listing and deletion.** Besides `readAppData` / `writeAppData`,
 providers can implement `listAppDataKeys(prefix)` and `deleteAppData(key)`
 (both optional), used to expire records such as the `maint-*` undo copies.
@@ -5917,6 +5932,11 @@ The same `src/` tree is built four different ways.
   it aside into `<inbox-root>/Inbox/_imported/` (`inbox_mark_imported`).
   All four reject an empty root and any name containing a path separator,
   NUL or `..`, so the reachable surface is exactly one flat directory.
+  A fifth command, `inbox_write`, is the sending side: the iPad and iPhone
+  app uses it to copy captured memos and files into the same `Inbox/`
+  (up to 200 MB each). It writes direct children only, from the main window of the iPad and iPhone app (no names starting
+  with `.`), never overwrites, never creates the root folder itself, and
+  writes through a hidden temporary file that `inbox_list` does not show.
   Symbolic links placed inside `Inbox/` are skipped (`inbox_list` uses the
   directory entry's own type; `inbox_read` and `inbox_mark_imported`
   refuse them), and `inbox_read` refuses a file over 1.4 GB without
@@ -6106,7 +6126,7 @@ optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
 `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
-Storage → Send from your phone or browser → Receive from instruments and
+Connections → Send from your phone or browser → Receive from instruments and
 robots and gets its own token (§6.1).
 The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
@@ -6186,6 +6206,22 @@ an outside agent (Claude Desktop, Claude Code, or anything else speaking MCP)
 can read your vault, add notes to it, maintain the knowledge layer
 (topics and answer pages), and act as the model for claim extraction — never
 editing the notes themselves.
+
+- Sources marked "Don't reference": `src/mcp/trust.ts` reads
+  `appdata/ai-trust.json` (DATA_MODEL.md §5.5) and applies the same rule
+  as the app (`src/features/source-trust/trust-resolve.ts`). To an MCP
+  client such a source does not exist: it is left out of lists and search,
+  a tool given its id answers as it does for an unknown id, and its title
+  and text are left out of the source lists and lineage of pages that
+  remain, and operations that touched it are neither listed nor named in
+  the operation log. A memo follows the note or material it is attached
+  to. Ids are compared after Unicode normalization and case folding
+  (`idKey` in `src/mcp/trust.ts`), and a material id also matches with a
+  trailing file extension: a tool's id becomes a file name, and macOS and
+  Windows open the same file for `ABC` and `abc`. The sets are cached on the modification times of
+  the marks file, the two indexes and the memo list, so a mark changed in the app applies
+  on the next tool call. A marks file that exists but cannot be parsed makes the tools
+  fail rather than continue without the marks.
 
 - Server instructions: `src/mcp/server-instructions.ts` is returned in the MCP `initialize` response (built in `src/mcp/create-server.ts`). It asks the assistant to offer, in one line, to save a conversation at a natural stopping point, and never to save unasked. It is a request to the model, so whether it asks is up to the client and model.
 - Entry: `src/mcp/index.ts`, bundled by `pnpm bundle:mcp` into
@@ -7587,7 +7623,7 @@ unaffected.
 from outside the app — by the browser extension (§4.2). Writing to it needs
 `X-Graphium-Clip-Token`, a 256-bit random token the sidecar keeps in
 `<DATA_DIR>/clip/token` (mode 0600) and compares in constant time. The token
-is shown (masked by default) in Settings → Storage → Send from your phone or
+is shown (masked by default) in Settings → Connections → Send from your phone or
 browser → Web clip as a pairing code `<port>.<token>`, and can be regenerated there.
 Users normally do not paste it: the extension's **Connect to Graphium** sends
 `POST /api/clip/pair`, which the sidecar accepts only when `Origin` is a

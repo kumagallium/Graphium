@@ -155,7 +155,7 @@ export function collectExistingTopicRefs(root: string): ExistingTopicRef[] {
   const idx = readIndexStrict(root);
   if (!idx.ok) return [];
   const refs: ExistingTopicRef[] = [];
-  for (const n of activeWikiEntries(idx.index.notes)) {
+  for (const n of activeWikiEntries(idx.index.notes, root)) {
     if (n.wikiKind !== "topic" && n.wikiKind !== "answer") continue;
     const doc = readWikiDoc(root, n.noteId);
     const oneLiner = doc ? extractTopicOneLiner(doc) : "";

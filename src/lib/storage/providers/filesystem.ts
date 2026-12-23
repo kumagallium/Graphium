@@ -259,6 +259,13 @@ export class LocalFilesystemProvider implements StorageProvider {
     }
   }
 
+  async readAppDataStrict(key: string): Promise<unknown | null> {
+    // 失敗（権限・一時的な読み取りの失敗・壊れた JSON）は握りつぶさない
+    const json = await invoke<string | null>("read_app_data", { key });
+    if (json === null) return null;
+    return JSON.parse(json);
+  }
+
   async writeAppData(key: string, data: unknown): Promise<void> {
     const json = JSON.stringify(data);
     await invoke("write_app_data", { key, data: json });

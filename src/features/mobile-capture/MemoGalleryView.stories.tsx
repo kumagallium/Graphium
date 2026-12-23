@@ -134,3 +134,28 @@ export const GalleryWithSource: Story = {
   name: "ギャラリー表示（付け先の行あり）",
   args: sourceArgs,
 };
+
+// メモを押すと、一覧の横にサイドピークが開く（狭くなった分、補助の列から隠れる）
+const PEEK_MEMOS: CaptureEntry[] = [
+  ...SOURCE_MEMOS,
+  {
+    ...MEMOS[1],
+    modifiedAt: daysAgo(1),
+    sourceNote: { fileId: "n1", title: "カンパーニュの試作" },
+    editHistory: [{ editedAt: daysAgo(1), previousText: "冷蔵発酵は長いと酸味が立つ" }],
+  },
+  MEMOS[0],
+  MEMOS[3],
+];
+
+export const ListWithPeek: Story = {
+  name: "リスト表示（行を押すとサイドピーク・並び替え）",
+  args: {
+    ...sourceArgs,
+    captureIndex: index(PEEK_MEMOS),
+    onEditMemo: () => {},
+    onDeleteMemo: () => {},
+    onArchiveMemo: () => {},
+    onNavigateNote: () => {},
+  },
+};

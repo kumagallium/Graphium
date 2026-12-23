@@ -5,7 +5,7 @@ import { parseExternalSource } from "../network-graph/external-source";
 import { isLegacyOfficeMime } from "../../lib/legacy-office";
 import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
-import { readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
+import { cutAt, readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import { getActiveProvider, mediaUrlForActiveProvider } from "../../lib/storage/registry";
 import { acceptRevisionOf, buildVersionGroups } from "./material-versions";
 import { revisionPatch } from "./opened-copy-sync";
@@ -348,6 +348,17 @@ export type MediaIndexEntry = {
    */
   ocrText?: string;
   /**
+   * ocrText を AI が読んだときの、モデルの表示名（type === "image" のとき）。
+   *
+   * 素材の詳細の「AI で読む」を押したときだけ入る（写真は利用者が設定したモデルへ送られる）。
+   * 無ければ ocrText は端末内 OCR の読み。AI の読みは ocrText に入るので、探す・AI への本文・
+   * 書き出しのどれにも端末の読みの代わりに使われる。それまでの端末の読みは ocrAltText に移して
+   * 探すときに使い続ける。あとから来る端末の読み（ノートに貼った画像の自動の読み取りなど）は
+   * AI の読みを上書きしない。端末の読みに戻すのは、素材の詳細で読み直したときだけ。
+   * optional なので既存インデックスはそのまま読める。
+   */
+  ocrTextBy?: string;
+  /**
    * 検索用の「別の読み」（macOS の Vision。ocrText と同じ画像の別エンジンの読み）。
    * 素材ギャラリー・Cmd+K・全文の索引で探すときだけ使い、表示・AI への本文・書き出しには
    * 出さない（表示する文字は ocrText だけ）。optional なので既存インデックスはそのまま読める。
@@ -599,6 +610,9 @@ export function isMobileCapture(entry: MediaIndexEntry): boolean {
  *       削除前の参照チェックをすり抜けて消える。bump により既存ノートの参照を一度の再構築で回収する
  *    バージョンが古い既存インデックスは ensureMediaIndex で強制再構築する
  */
+/** ocrTextBy（AI のモデルの表示名）の最大文字数 */
+const MAX_OCR_BY_CHARS = 200;
+
 export const CURRENT_MEDIA_INDEX_VERSION = 16 as const;
 
 /** メディアインデックス全体 */
@@ -1011,27 +1025,52 @@ export async function persistOcrTextPatch(
   fileId: string,
   ocrText: string,
   altText?: string,
+  opts: {
+    /** AI が読んだ結果を書くときの、モデルの表示名。渡すと ocrTextBy に残り、それまでの端末の読みは別の読みへ移る */
+    by?: string;
+    /** 端末の読みで AI の読みを置き換える（素材の詳細で利用者が読み直したときだけ true） */
+    replaceAiReading?: boolean;
+  } = {},
 ): Promise<void> {
   const index = await readMediaIndex();
   if (!index) return;
   const text = sanitizeOcrText(ocrText) ?? "";
   const alt = altText === undefined ? undefined : (sanitizeAltText(altText) ?? "");
   let changed = false;
+  // 端末の読みを書いた画像（AI の読みが無く、利用者が端末の読みへ戻したのでもない）
+  const target = index.media.find((m) => m.fileId === fileId);
+  const deviceRead =
+    !opts.by && !opts.replaceAiReading && target?.type === "image" && !hasAiReading(target) ? target : undefined;
   const nextMedia = index.media.map((m) => {
     if (m.fileId !== fileId) return m;
+    const by = cutAt((opts.by ?? "").trim(), MAX_OCR_BY_CHARS);
+    if (by) {
+      // AI の読み。空なら何も変えない（読めなかった結果で端末の読みを消さない）
+      if (!text || ((m.ocrText ?? "") === text && m.ocrTextBy === by)) return m;
+      changed = true;
+      // それまでの端末の読みは、探すための別の読みに移す（前も AI の読みなら移さない）
+      const carried = sanitizeAltText([hasAiReading(m) ? "" : (m.ocrText ?? ""), m.ocrAltText ?? ""].filter(Boolean).join("\n"));
+      const { ocrAltText: _dropAlt, ...keep } = m;
+      return { ...keep, ocrText: text, ocrTextBy: by, ...(carried ? { ocrAltText: carried } : {}) };
+    }
+    // AI の読みがある素材は、あとから来た端末の読みで上書きしない
+    if (hasAiReading(m) && !opts.replaceAiReading) return m;
     // 同じ値なら書き込まない（無駄な保存とイベントを避ける）
     const sameAlt = alt === undefined || (m.ocrAltText ?? "") === alt;
-    if ((m.ocrText ?? "") === text && sameAlt) return m;
+    if ((m.ocrText ?? "") === text && sameAlt && !m.ocrTextBy) return m;
     changed = true;
-    // 空文字は「読んだが文字が無かった」なのでキー自体を落とす
-    const { ocrText: _omit, ocrAltText: _omitAlt, ...rest } = m;
+    // 空文字は「読んだが文字が無かった」なのでキー自体を落とす。端末の読みに戻るので ocrTextBy も落とす
+    const { ocrText: _omit, ocrAltText: _omitAlt, ocrTextBy: _omitBy, ...rest } = m;
     const next: MediaIndexEntry = { ...rest };
     if (text) next.ocrText = text;
     const nextAlt = alt === undefined ? m.ocrAltText : alt;
     if (nextAlt) next.ocrAltText = nextAlt;
     return next;
   });
-  if (!changed) return;
+  if (!changed) {
+    notifyDeviceRead(deviceRead);
+    return;
+  }
   const next: MediaIndex = {
     ...index,
     updatedAt: new Date().toISOString(),
@@ -1044,6 +1083,7 @@ export async function persistOcrTextPatch(
         new CustomEvent(MEDIA_INDEX_CHANGED_EVENT, { detail: { reason: "ocr-patch", fileId } }),
       );
     }
+    notifyDeviceRead(deviceRead);
   } catch (err) {
     console.warn("OCR テキストの書き戻しに失敗:", err);
   }
@@ -1158,6 +1198,29 @@ export async function persistSourceInfoPatches(
  * 乖離しないよう、useFileManager が listen して `refreshMediaIndex` を呼ぶ。
  */
 export const MEDIA_INDEX_CHANGED_EVENT = "graphium:media-index-changed";
+
+/**
+ * 端末が画像を読み終えた合図（detail: { fileId, mimeType }）。
+ * persistOcrTextPatch が、画像の素材に端末の読みを書くたびに出す（読みが前と同じでも出す）。
+ * AI の読みがある素材・利用者が端末の読みに戻したときは出さない。
+ * 設定「入れた画像を AI でも読む」がこれを聞いて、AI の待ち行列に積む
+ */
+export const MATERIAL_DEVICE_READ_EVENT = "graphium:material-device-read";
+
+/**
+ * ocrText が AI の読みか。印（ocrTextBy）だけあって読みが無い素材は違う扱いにする
+ * （共有の索引に印だけ書かれて、端末の読みが書けなくなるのを防ぐ）
+ */
+export function hasAiReading(entry: Pick<MediaIndexEntry, "ocrText" | "ocrTextBy">): boolean {
+  return typeof entry.ocrTextBy === "string" && !!entry.ocrTextBy.trim() && !!sanitizeOcrText(entry.ocrText);
+}
+
+function notifyDeviceRead(entry: MediaIndexEntry | undefined): void {
+  if (!entry || typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(MATERIAL_DEVICE_READ_EVENT, { detail: { fileId: entry.fileId, mimeType: entry.mimeType } }),
+  );
+}
 
 /** メディアエントリを削除 */
 export function removeMediaEntry(

@@ -84,6 +84,12 @@ export interface StorageProvider {
 
   // --- アプリデータ（インデックスファイル等の内部メタデータ） ---
   readAppData?(key: string): Promise<unknown | null>;
+  /**
+   * readAppData と同じだが、「無い」と「読めない」を分ける: 無ければ null、
+   * 読み取りの失敗・壊れた中身は例外にする（readAppData はどちらも null）。
+   * 読めないときに空として進めてはいけないデータ（AI の扱いの印）のために使う。
+   */
+  readAppDataStrict?(key: string): Promise<unknown | null>;
   writeAppData?(key: string, data: unknown): Promise<void>;
   /** prefix で始まる appData のキー一覧（拡張子なし）。順序は不定。キー・prefix は ^[A-Za-z0-9_-]{1,200}$ のみ。例外は握りつぶさない */
   listAppDataKeys?(prefix: string): Promise<string[]>;

@@ -266,6 +266,18 @@ export class ServerFilesystemProvider implements StorageProvider {
     }
   }
 
+  async readAppDataStrict(key: string): Promise<unknown | null> {
+    // 404 だけが「無い」。それ以外の失敗（認証・サーバーの不調・壊れた JSON）は例外にする
+    const res = await fetch(`/api/storage/appdata/${encodeURIComponent(key)}`, {
+      headers: serverAuthHeaders(),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`appdata read failed: ${res.status}`);
+    const text = await res.text();
+    if (!text || text === "null") return null;
+    return JSON.parse(text);
+  }
+
   async writeAppData(key: string, data: unknown): Promise<void> {
     await authedFetchInternal(`/api/storage/appdata/${encodeURIComponent(key)}`, {
       method: "PUT",

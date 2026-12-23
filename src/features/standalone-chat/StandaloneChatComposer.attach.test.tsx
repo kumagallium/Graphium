@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 // ノートなしのチャットの入力欄: @ でノート・素材を選ぶ／文書ファイルを素材に入れて添える。
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider, syncLocale } from "../../i18n";
 import { StandaloneChatComposer, type ChatAttachControl } from "./StandaloneChatComposer";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
-afterEach(cleanup);
+// 印を読み終えるまでは「送らない」側に倒れて @ の候補も空になるので、印なしの状態を置く
+beforeEach(() => __setTrustFileForTest(emptyTrustFile()));
+afterEach(() => {
+  cleanup();
+  __setTrustFileForTest(null);
+});
 syncLocale("ja");
 
 const noteIndex = {

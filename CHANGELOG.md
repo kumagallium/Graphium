@@ -1,5 +1,41 @@
 # Changelog
 
+## [v0.230.3](https://github.com/kumagallium/Graphium/compare/v0.230.2...v0.230.3) - 2026-12-23
+
+- [fix] Let the calc block's tools be pressed with a mouse by @kumagallium in https://github.com/kumagallium/Graphium/pull/2571
+- [fix] Write memos on a phone in a bottom field with the send button beside it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2556
+- [feat] Send what you capture in the iPad and iPhone app to your computer's inbox folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2563
+- [fix] Make the sidebar, settings and note menu easier to tap on a phone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2565
+- [feat] Share and update a note from a button at its top right by @kumagallium in https://github.com/kumagallium/Graphium/pull/2570
+
+## [v0.230.2](https://github.com/kumagallium/Graphium/compare/v0.230.1...v0.230.2) - 2026-12-23
+
+- [fix] Report pages that disagree as a notice that opens Upkeep, not as an error by @kumagallium in https://github.com/kumagallium/Graphium/pull/2567
+
+## [v0.230.1](https://github.com/kumagallium/Graphium/compare/v0.230.0...v0.230.1) - 2026-12-23
+
+- [docs] Add figures, badges and a roadmap row for material versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2559
+- [docs] Roadmap rows for v0.229.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2561
+- [docs] Manual: choosing what AI may reference (v0.230.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2562
+- [fix] Handwriting import: tilt the frame with the line, and stop page-tall frames on sparse columns by @kumagallium in https://github.com/kumagallium/Graphium/pull/2568
+
+## [v0.230.0](https://github.com/kumagallium/Graphium/compare/v0.229.0...v0.230.0) - 2026-12-23
+
+- [feat] Mark sources as Trusted or Don't reference for AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2550
+- [fix] Handwriting import: match each line to the rows of ink in the photo by @kumagallium in https://github.com/kumagallium/Graphium/pull/2557
+- [docs] Calc block: version badges and the Excel note figure by @kumagallium in https://github.com/kumagallium/Graphium/pull/2555
+- [feat] Sort the memo list, and open memos in a side peek with reactions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2558
+
+## [v0.229.0](https://github.com/kumagallium/Graphium/compare/v0.228.0...v0.229.0) - 2026-12-23
+
+- [feat] Read material images with AI: a button, a batch action, and an opt-in setting by @kumagallium in https://github.com/kumagallium/Graphium/pull/2543
+- [feat] Write calc formulas in place, without an edit mode by @kumagallium in https://github.com/kumagallium/Graphium/pull/2547
+- [feat] Replace a material in a note with its newest version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2548
+
+## [v0.228.0](https://github.com/kumagallium/Graphium/compare/v0.227.1...v0.228.0) - 2026-12-22
+
+- [feat] Keep versions of a material an assistant redraws by @kumagallium in https://github.com/kumagallium/Graphium/pull/2544
+
 ## [v0.227.1](https://github.com/kumagallium/Graphium/compare/v0.227.0...v0.227.1) - 2026-12-22
 
 - [fix] Show the mobile formatting bar's overflow with faded edges instead of a scrollbar line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2539

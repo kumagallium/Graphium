@@ -12,7 +12,7 @@ It works with the [desktop app](/desktop-app) and with a self-hosted server. The
 
 ## Register an instrument
 
-1. Open **Settings → Storage**, expand **Send from your phone or browser**, and find **Receive from instruments and robots**.
+1. Open **Settings → Connections**, expand **Send from your phone or browser**, and find **Receive from instruments and robots**.
 2. Type a name for the instrument (for example the furnace's name) and press **Register**.
 3. A token for that instrument appears, hidden behind dots. **Copy it now; it is not shown again.**
 4. Copy the address under **Send to (POST)**. The control software sends runs there.

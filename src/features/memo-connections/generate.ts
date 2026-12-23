@@ -9,6 +9,7 @@
 //   結果はファイルの ai 節に置き、画面では先に並べる（A の作り直しでは消さない）
 
 import { apiBase } from "../../lib/platform";
+import { ensureAiGate, isMemoExcludedFromAi } from "../source-trust/ai-gate";
 import type { GenerationLanguage } from "../../lib/language";
 import { embedTexts } from "../embedding/client";
 import { getMeetingAiModelName, isAgentConfigured, isMemoConnectionsAiEnabled, isPreciseTierEnabled } from "../settings/store";
@@ -180,6 +181,11 @@ export function spreadPick<T>(ranked: readonly T[], count: number): T[] {
   return out;
 }
 
+/** 「参照しない」の付け先を持つメモを落とした一覧 */
+function withoutExcludedMemos(captureIndex: CaptureIndex): CaptureIndex {
+  return { ...captureIndex, captures: captureIndex.captures.filter((c) => !isMemoExcludedFromAi(c.id)) };
+}
+
 // ── 埋め込みの使い回し（A と B で同じメモを 2 度埋め込まない） ──
 
 let vectorCache: { basis: string; vectors: number[][]; model?: string } | null = null;
@@ -208,7 +214,9 @@ export async function ensureMemoConnectionCandidates(captureIndex: CaptureIndex 
   running = true;
   lastRunAt = now;
   try {
-    const memos = selectMemoTargets(captureIndex);
+    // 「参照しない」の付け先を持つメモは、埋め込みにも AI にも送らない。印を読めないときは何もしない
+    await ensureAiGate();
+    const memos = selectMemoTargets(withoutExcludedMemos(captureIndex));
     const basis = memoConnectionBasis(memos);
     const existing = await loadMemoConnectionCandidateFile();
     if (existing?.basis === basis) return;
@@ -259,7 +267,8 @@ export async function ensureMemoConnectionAiPicks(
   aiRunning = true;
   let sent = 0;
   try {
-    const memos = selectMemoTargets(captureIndex);
+    await ensureAiGate();
+    const memos = selectMemoTargets(withoutExcludedMemos(captureIndex));
     if (memos.length < 2) return 0;
     const existing = await loadMemoConnectionCandidateFile();
     const checked = existing?.ai?.checked ?? {};

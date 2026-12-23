@@ -29,6 +29,7 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { wrapMaterialFrame } from "../wiki/retriever";
+import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi, maskKnowledgeText } from "../source-trust/ai-gate";
 
 // grounding スコープ（external/internal/notes）の型は lib/grounding-scope.ts に一元化（Composer と共有）。
 // 後方互換のためこのモジュールからも re-export する。
@@ -104,7 +105,8 @@ export function gatherDerivedMemos(
   return captureIndex.captures.filter((c) => {
     const byAsset = mediaFileId != null && c.sourceAsset?.fileId === mediaFileId;
     const byNote = c.sourceNote?.fileId === noteId;
-    return byAsset || byNote;
+    // 付け先が「参照しない」のメモは渡さない（素材側から集めても、付け先ノートで外れる）
+    return (byAsset || byNote) && !isMemoExcludedFromAi(c.id);
   });
 }
 
@@ -118,7 +120,8 @@ export function gatherDerivedKnowledge(
 ): NoteIndexEntry[] {
   if (!noteIndex) return [];
   return noteIndex.notes.filter(
-    (n) => n.source === "ai" && (n.derivedFromNotes?.includes(noteId) ?? false),
+    // 「参照しない」で外れたナレッジは、引用の文脈にも足さない
+    (n) => n.source === "ai" && (n.derivedFromNotes?.includes(noteId) ?? false) && !isNoteExcludedFromAi(n.noteId),
   );
 }
 
@@ -341,6 +344,13 @@ export function unreadableHtmlContext(name: string): string {
   return `## 引用文書: ${plainLabel(name)}（自作の HTML）\n${HTML_UNREADABLE}`;
 }
 
+/** 文書ノートの元の資料（PDF・Word・取り込んだ原文・URL）のどれかが「参照しない」か */
+function isDocumentSourceExcluded(doc: GraphiumDocument): boolean {
+  const fileIds = [doc.sourcePdfFileId, doc.sourceDocumentFileId, doc.sourceTextFileId];
+  if (fileIds.some((id) => !!id && isExcludedFromAi(id))) return true;
+  return !!doc.sourceUrl && isExcludedFromAi(`url:${doc.sourceUrl}`);
+}
+
 /**
  * 引用文書ノートを AI コンテキスト用の Markdown に組み立てる。
  * 文書ノートでなければ null（呼び出し側は従来の本文抽出にフォールバックする）。
@@ -361,14 +371,18 @@ export async function assembleCitedDocumentContext(
       ? "ドキュメント"
       : "URL";
 
+  // 元の資料が「参照しない」か。その資料に付けたメモも集めない
+  const sourceExcluded = isDocumentSourceExcluded(doc);
+
   // 1ホップ派生メモ
-  const memos = gatherDerivedMemos(deps.captureIndex, mediaFileId, noteId).map(memoContextText);
+  const memos = gatherDerivedMemos(deps.captureIndex, sourceExcluded ? undefined : mediaFileId, noteId).map(memoContextText);
 
   // 1ホップ派生知識（本文をロード）。ノート内参照では二次的なため収集自体をスキップ
   const knowledge: { title: string; text: string }[] = [];
   if (includesCrossSearch(scope)) {
     const knowledgeEntries = gatherDerivedKnowledge(deps.noteIndex, noteId);
     for (const entry of knowledgeEntries) {
+      if (isNoteExcludedFromAi(entry.noteId)) continue;
       try {
         const loader = deps.provider.loadWikiFile ?? deps.provider.loadFile;
         const wikiDoc = await loader.call(deps.provider, entry.noteId);
@@ -382,7 +396,11 @@ export async function assembleCitedDocumentContext(
 
   // 原文/本文: PDF は全文抽出、URL は Reader 経由の原語原文（LLM 加工前）を優先、docx はノート本文
   let fullText: string | undefined;
-  if (doc.sourcePdfFileId) {
+  // 元の資料（PDF・取り込んだ原文・URL）が「参照しない」なら原文は読みに行かず、
+  // ノート自身の本文だけを添える（ノート自身に印が無ければ渡す。MCP の get_note と同じ扱い）
+  if (sourceExcluded) {
+    fullText = blocksToPlainText(doc) || undefined;
+  } else if (doc.sourcePdfFileId) {
     // PDF がゴミ箱なら本体は読まず、ノートの本文だけにする
     const trashed = deps.mediaIndex?.media.some((m) => m.fileId === doc.sourcePdfFileId && isTrashedMedia(m));
     fullText = trashed ? blocksToPlainText(doc) || undefined : await loadPdfFullText(doc.sourcePdfFileId, deps);
@@ -585,6 +603,8 @@ export async function resolveAttachedNoteContents(
   const noteContents: string[] = [];
   for (const attached of attachedNotes) {
     if (attached.kind === "asset") continue;
+    // 「参照しない」の資料は、@ で指されていても本文を渡さない（印を付ける前に指したものも同じ）
+    if (isNoteExcludedFromAi(attached.id)) continue;
     try {
       const doc = attached.isWiki && deps.provider.loadWikiFile
         ? await deps.provider.loadWikiFile(attached.id)
@@ -608,7 +628,8 @@ export async function resolveAttachedNoteContents(
       // プレーンテキスト抽出（ブロック構造から確実にテキストを取得）。children も再帰する
       // 共通ヘルパーに委ねる — トップレベルの content だけ見ると、本文が step・カラムの
       // 中にあるノートが空扱いになり context から丸ごと落ちる。
-      const content = blocksToPlainText(doc);
+      const plain = blocksToPlainText(doc);
+      const content = attached.isWiki ? maskKnowledgeText(plain) : plain;
       if (content.trim()) {
         noteContents.push(`## ${attached.title}\n${content.trim()}`);
       }
@@ -658,6 +679,8 @@ export async function resolveAttachedAssetContents(
 ): Promise<string[]> {
   const contents: string[] = [];
   for (const ref of assets) {
+    // 「参照しない」の素材は渡さない。ノートが覚えている過去の @（citedAssetFileIds）もここで外れる
+    if (isExcludedFromAi(ref.id)) continue;
     const entry = deps.mediaIndex?.media.find((m) => m.fileId === ref.id);
     // ゴミ箱の素材は、ゴミ箱のノートと同じく読まない（下の「索引に無い」と同じ扱い）
     const citedAsset: CitedAsset | null = entry && isTrashedMedia(entry)

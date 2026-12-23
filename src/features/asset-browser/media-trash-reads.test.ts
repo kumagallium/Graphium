@@ -12,6 +12,9 @@ import { assetIdsForName } from "../block-link/mention-click";
 import { getAssetSuggestions } from "../block-link/mention-menu";
 import { resolveAttachedAssetContents } from "../ai-assistant/cited-document-context";
 import { resolveSourceText } from "../source-check/resolve-source-text";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
 const entry = (fileId: string, extra: Record<string, unknown> = {}) =>
   ({ fileId, name: "secret.pdf", type: "pdf", url: "", usedIn: [], uploadedAt: "2026-01-01T00:00:00.000Z", ...extra }) as any;
@@ -19,7 +22,13 @@ const index = (...media: any[]) => ({ version: 1, updatedAt: "2026-01-01T00:00:0
 const gone = { deletedAt: "2026-02-01T00:00:00.000Z", archivedAt: "2026-02-01T00:00:00.000Z" };
 const archived = { archivedAt: "2026-02-01T00:00:00.000Z" };
 
-beforeEach(() => writeAppData.mockClear());
+beforeEach(() => {
+  writeAppData.mockClear();
+  // 「AI の扱い」の印は読み終えた状態にする（読めていないあいだは、どの素材も AI に渡らない）
+  __resetAiGateForTest();
+  setAiGateIndexes({ notes: [], media: [], memos: [] });
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 describe("ゴミ箱の素材", () => {
   it("出典 id で見分ける。アーカイブだけなら読める", () => {
