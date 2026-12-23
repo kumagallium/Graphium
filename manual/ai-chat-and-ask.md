@@ -401,7 +401,7 @@ If the answer already reads well as a self-contained explanation — not somethi
 Once you have asked the AI what to try next after reading the procedures of the papers you brought in, the answer can become the plan. Press the clipboard icon (**Make an experiment plan**) at the end of the buttons under the answer and Graphium makes two kinds of notes and opens the plan note.
 
 - **A plan note** (filed in **Procedures** with its operation notes) with background, a **Items & Conditions** table, the common procedure and the expected outcome. Each row of the table is one sample, and the columns after the first are the parameters you vary (for example the substitution x and the calcination temperature). Notes the answer cited are linked with @ under the background.
-- **One operation note per row** holding the common procedure with that row's values. Steps, materials, tools and conditions are highlighted from the start, and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
+- **One operation note per row** holding the common procedure with that row's values. Its materials, tools and conditions are already in the [step fields](/labels-and-provenance#step-fields), and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
 
 ![The buttons under a chat answer: Make an experiment plan, Keep as knowledge, regenerate and fork.](/screenshots/chat-make-plan.png)
 

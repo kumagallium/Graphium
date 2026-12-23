@@ -12,7 +12,7 @@ import {
 } from "../network-graph/graph-theme";
 import { useT, getDisplayLabelName } from "../../i18n";
 import { Modal, ModalHeader, ModalBody } from "../../ui/modal";
-import type { GraphiumIndex } from "../navigation/index-file";
+import { blockLabelsForNames, type GraphiumIndex } from "../navigation/index-file";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 
 // fcose レイアウト登録（重複防止）
@@ -311,7 +311,7 @@ export function LabelGalleryView({
     if (!noteIndex) return [];
     const result: LabelEntry[] = [];
     for (const note of noteIndex.notes) {
-      for (const l of note.labels) {
+      for (const l of blockLabelsForNames(note)) {
         if (l.label === label) {
           result.push({
             noteId: note.noteId,

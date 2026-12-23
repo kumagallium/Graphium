@@ -2128,6 +2128,25 @@ function resolveCrossNoteLinks(
 
 // ── 中間表現 → PROV-JSON-LD 変換 ──
 
+/**
+ * ノードの構造が使う graphium:* の名前。表の列名がこれと同じ（例: 相を書く "phase" 列）だと
+ * 構造の値を上書きし、読む側にもパラメータとして見えなくなるので、attributes へ回す
+ */
+const STRUCTURAL_PARAM_NAMES = new Set([
+  "blockId",
+  "attributes",
+  "warnings",
+  "entityType",
+  "mediaType",
+  "mediaUrl",
+  "phase",
+  "tableRowId",
+  "partOf",
+  "activityKind",
+  "stageIndex",
+  "documentProvenance",
+]);
+
 function buildProvJsonLd(
   nodes: InternalNode[],
   relations: InternalRelation[],
@@ -2175,8 +2194,13 @@ function buildProvJsonLd(
     if (n.startTime) jsonLdNode["prov:startTime"] = n.startTime;
     if (n.endTime) jsonLdNode["prov:endTime"] = n.endTime;
     // 構造化属性（テーブルから展開された params）
+    const collided: ProvAttribute[] = [];
     if (n.params) {
       for (const [k, v] of Object.entries(n.params)) {
+        if (STRUCTURAL_PARAM_NAMES.has(k)) {
+          collided.push({ "rdfs:label": `${k}: ${v}`, "graphium:blockId": n.blockId });
+          continue;
+        }
         jsonLdNode[`graphium:${k}` as `graphium:${string}`] = v;
       }
     }
@@ -2201,6 +2225,9 @@ function buildProvJsonLd(
         }
         return attr;
       });
+    }
+    if (collided.length > 0) {
+      jsonLdNode["graphium:attributes"] = [...collided, ...(jsonLdNode["graphium:attributes"] ?? [])];
     }
     nodeMap.set(n["@id"], jsonLdNode);
   }

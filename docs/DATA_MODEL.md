@@ -4785,7 +4785,7 @@ type NoteIndexEntry = {
 
 ### 5.1 `INDEX_SCHEMA_VERSION`
 
-Defined in `src/features/navigation/index-file.ts`. Currently **42**.
+Defined in `src/features/navigation/index-file.ts`. Currently **43**.
 Bumping rules:
 
 | Version | Change |
@@ -4828,6 +4828,7 @@ Bumping rules:
 | **40** | Added `editedAt` on `NoteIndexEntry` — for each local calendar day a person changed the note, the last save time that day, oldest first. Collected in `buildIndexEntry` from `documentProvenance`: only revisions whose activity is a human one (`isHumanActivityType`) count, so AI additions, default syncs and source-date changes do not add a day. Day boundaries follow the time zone of the device that built the entry. Knowledge pages (`source: "ai"`) and notes with no human revision do not carry it. Home uses it to show an Updated row on each day a person changed the note's content, instead of only on `modifiedAt`'s day; when a note carries `editedAt`, Home does not add `modifiedAt`'s day (it also moves on saves that are not human revisions, such as a source-date change from MCP, and a row from it would vanish on the next edit), and falls back to `modifiedAt` only when `editedAt` is absent. A title-only rename or a folder move records no revision, so it adds no day. Days follow the time zone of the device that built the entry; a device in another time zone reads the same instants, so a day can split or merge there. Note JSON is not rewritten; a v39 index is rebuilt on launch and picks the field up. |
 | **41** | Added `annotationText` on `NoteIndexEntry` — the newline-joined text of the text annotations on the note's images (`page.imageAnnotations`) and charts (`config.annotations` of `chart` blocks), collected in `buildIndexEntry` (`collectAnnotationText`, through the same sanitizers the readers use) and included in the note list's search, the same way `ocrText` is. A row found only through an annotation shows a small "annotation" badge. Not shown as body text and not in copies, exports or AI input. Note JSON is not rewritten; a v40 index is rebuilt on launch and picks the field up. |
 | **42** | Added `calcValues` on `NoteIndexEntry` — the values computed in calc blocks that leave their block (results, values borrowed by a later calc block, values written back to a table, values a chart reads), each with its variable name, the line's trailing comment and the `calcvalue_…` Entity id the PROV export uses. Collected in `buildIndexEntry` (`calcIndexValuesOf`). `find_notes_using` and `list_entities` (MCP and chat) read them as the kind `calculated`, matching the variable name or the comment. Note JSON is not rewritten; a v41 index is rebuilt on launch and picks the field up. |
+| **43** | Labeled tables (the ones the step fields use) are now indexed row by row in `inlineLabels`. A row of a `material` / `tool` / `output` table adds one entry with the row's name (`entityId` = the row's `tableRowIdentity`), and each filled cell after the first adds an `attribute` entry `"<column>: <value>"`; each filled cell of an `attribute` table adds one `attribute` entry. Before, a table was only one `labels` entry holding all its cells joined, so names written in the step fields did not reach the name lists, the name alignment of step extraction, or `find_notes_using` / `list_entities`. The `labels` entry stays; views that list names skip it for a table already indexed by row (`blockLabelsForNames`). A table with more than 200 rows is not split and keeps only its `labels` entry. The entry shape is unchanged. Note JSON is not rewritten; a v42 index is rebuilt on launch. |
 
 `INDEX_SCHEMA_VERSION` does NOT bump for the retirement of `summary`
 generation (PR3, 2026-09). Unlike the meta-atom withdrawal at v19, this
@@ -6593,7 +6594,7 @@ keeps a small side cache, written only to the local appdata channel
 (`shared-projection.json`, desktop only — never to the shared root):
 
 ```ts
-const SHARED_PROJECTION_VERSION = 2;
+const SHARED_PROJECTION_VERSION = 3;
 
 type SharedProjectionEntry = {
   hash: string;              // SharedEntry.hash when projected; skips re-projection if unchanged

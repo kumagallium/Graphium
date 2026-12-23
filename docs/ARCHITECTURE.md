@@ -2221,12 +2221,28 @@ small.
 | Fetch | `src/server/services/url-fetcher.ts` | Downloads a URL, extracts plain text (HTML / readable subset) |
 | Prompt | `src/server/services/prov-ingester.ts` | Single open-set prompt for any procedural domain (cooking / lab / manufacturing / ML / …) — builds the system + user prompt for the LLM |
 | Parse | same module | Validates the LLM JSON and strips invalid spans / roles |
-| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with labels / inline highlights / `provLinks` already attached |
+| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with `step` blocks and `provLinks` already attached |
+| Fill the step fields | `src/features/url-to-prov/marks-to-tables.ts` | Moves the role-bearing spans of each step into the labeled tables the step fields use, and leaves plain prose |
 
 The prompt asks the LLM to emit *prose with inline-highlighted spans*
 (Phase F format, 2026-05): paragraphs whose `content` is a list of spans,
 where role-bearing spans (`material` / `tool` / `attribute` / `output`)
-get inline highlights and plain narrative spans carry the connectors.
+name what the step used, its conditions and what it made, and plain
+narrative spans carry the connectors.
+The builder reads those spans as inline marks first, because their position
+decides which entity a value belongs to, and then writes them into the
+step's `material` / `tool` / `attribute` / `output` tables — the same
+tables a person fills through the step fields. The prose stays, without
+marks; a moved `<key>: <value>` span reads `<key> <value>` with the
+underscores of the key turned into spaces. Anything a table could not hold
+without loss stays an inline mark: an entity that carries a value without a
+key, the same key twice, or more parameters than the fields take; a name with
+values that the step mentions twice; a name that carries a different value
+for the same key in another step, which the graph would split in two if
+both were table rows (in each case the whole entity stays, so its values
+keep their owner); and a condition without a
+key or with a second, different value for the same key. Only notes being
+created go through this; marks in existing notes are never rewritten.
 The vocabulary is open — there is no fixed list of allowed parameter
 names. The prompt only enforces a few lightweight conventions
 (`<key>: <value>` attribute spans, `snake_case` keys, "same concept →
