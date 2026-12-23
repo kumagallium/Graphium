@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.231.1](https://github.com/kumagallium/Graphium/compare/v0.231.0...v0.231.1) - 2026-12-23
+
+- [docs] Manual: v0.231.0 badges and roadmap row for saved calculation definitions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2577
+- [fix] Stop macOS Writing Tools from tying up the window on very long selections by @kumagallium in https://github.com/kumagallium/Graphium/pull/2576
+- Bump hono from 4.13.18 to 4.13.26 in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/kumagallium/Graphium/pull/2546
+- [docs] Manual: version badges and roadmap row for the share button (v0.230.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2574
+- fix(deps): update postcss-selector-parser to 7.2.1 (GHSA-67xj-gfww-g738) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2566
+- [feat] Let create_note place material images in a new note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2579
+- [fix] Say "1 note" instead of "1 notes" on the custom block shelf by @kumagallium in https://github.com/kumagallium/Graphium/pull/2580
+
 ## [v0.231.0](https://github.com/kumagallium/Graphium/compare/v0.230.3...v0.231.0) - 2026-12-23
 
 - [fix] Hide card actions after opening a material, and say "1 note" in versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2573
