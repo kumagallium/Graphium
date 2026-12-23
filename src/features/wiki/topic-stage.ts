@@ -26,6 +26,8 @@ import {
   routeTopicsForSource,
   reviseTopicFromSource,
   mergeTopicBodies,
+  extractWindowFacts,
+  type WindowFacts,
   type ExistingTopicRef,
   type TopicSourceRef,
   type TopicRouteExistingRef,
@@ -35,6 +37,7 @@ import {
 import { withPassageContexts } from "./passage-context";
 import { splitIntoWindows } from "./source-windows";
 import { findSameTitleTopic, sameTopicTitle } from "../../lib/topic-title-key";
+import { formatSourceCitation, parseSourceCitations, passageAppearsIn } from "../../lib/source-citations";
 import { mapWithConcurrency } from "../../lib/map-with-concurrency";
 import { isAbortError } from "../../lib/abort-error";
 import { aiErrorCodeOf } from "../../lib/ai-error-codes";
@@ -654,6 +657,20 @@ export type SourceTopicStageDeps = {
    */
   reviseConcurrency?: number;
   log?: (...args: unknown[]) => void;
+  /**
+   * トピックの書き方。"revise"（省略時）は窓ごと・トピックごとに本文を書き直す。
+   * "extract" は窓ごとに 1 回だけ抜き出し、本文の末尾に行を足す。
+   * ただし、その資料を既に引いているトピックがあるとき（読み直し）は "revise" で処理する
+   */
+  writeMode?: "revise" | "extract";
+  /**
+   * 行を足したあと、保存の直前に本文を整理する（writeMode "extract" のときだけ呼ぶ）。
+   * 戻りは id → 整理後の本文。返らなかった id は元のまま
+   */
+  organizeTopics?: (
+    pages: Array<{ id: string; title: string; body: string; isMain: boolean }>,
+    ctx: { sourceId: string; language: string; signal?: AbortSignal },
+  ) => Promise<Map<string, string>>;
 };
 
 /**
@@ -815,6 +832,23 @@ export async function runSourceTopicStage(
     // モデルを記録する。無いままだと generatedBy.model が "unknown" で保存される。
     let generatedByModel: string | null = source.generatedByModel ?? deps.model ?? null;
     const noteModel = (model: string) => { generatedByModel ??= model; };
+
+    // 抜き出しの書き方。この資料を既に引いているトピックがあるとき（読み直し）は下の経路のまま
+    if (deps.writeMode === "extract" && !existingTopicRefs.some((t) => t.sourceIds?.includes(source.id))) {
+      await runExtractForSource({
+        source,
+        windows,
+        deps,
+        result,
+        existingTopicRefs,
+        blocked,
+        noteFailure,
+        noteModel,
+        generatedByModel: () => generatedByModel,
+        log,
+      });
+      continue;
+    }
 
     if (windows.length === 1) {
       deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: 0, windowTotal: 1 });
@@ -1327,6 +1361,361 @@ export async function runSourceTopicStage(
   }
 
   return result;
+}
+
+// ── 抜き出しの書き方（writeMode "extract"）──
+// 窓ごとに 1 回だけ LLM を呼び、返った行を各トピックの本文の末尾に足す。出典の一節は
+// サーバーが文の番号から組み立てたもので、保存前に資料の全文と照らす。
+
+/** extract-window に見せるトピックの上限（サーバーの上限と同じ） */
+const EXTRACT_TOPIC_LIMIT = 200;
+
+/** この資料の処理中に触るトピック 1 件。key は既存なら id、未作成なら名前 */
+type ExtractEntry = { key: string; title: string; id?: string; createName?: string };
+
+/** 主題のページを題で見つけるための正規化 */
+const mainTitleKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+async function runExtractForSource(ctx: {
+  source: SourceTopicStageInput;
+  windows: ReturnType<typeof splitIntoWindows>;
+  deps: SourceTopicStageDeps;
+  result: SourceTopicStageResult;
+  existingTopicRefs: ExistingTopicRef[];
+  blocked: () => Promise<boolean>;
+  noteFailure: (err: unknown) => void;
+  noteModel: (model: string) => void;
+  generatedByModel: () => string | null;
+  log: (...args: unknown[]) => void;
+}): Promise<void> {
+  const { source, windows, deps, result, existingTopicRefs, blocked, noteFailure, log } = ctx;
+  const total = windows.length;
+
+  type State = { title: string; body: string; persistedBody: string | null; priorDoc: GraphiumDocument };
+  // 行が入ったトピック（topicId → 状態）。全窓のあとにまとめて保存する
+  const touched = new Map<string, State>();
+  // この資料で行が入った順のトピック（key → entry）
+  const lined = new Map<string, ExtractEntry>();
+  // トピックごとの、本文に既にある行（同じ行は 1 回だけ足す）
+  const seenLines = new Map<string, Set<string>>();
+  const createdIds = new Set<string>();
+  const createdNames = new Map<string, string>();
+  const typeByName = new Map<string, TopicType>();
+  const typeById = new Map<string, TopicType>();
+  const migratedIds = new Set<string>();
+  let main: ExtractEntry | undefined;
+
+  const loadTopic = async (topicId: string) =>
+    touched.get(topicId)?.priorDoc ?? deps.getCachedDoc(`wiki:${topicId}`) ?? (await deps.loadDoc(`wiki:${topicId}`));
+
+  // 旧形式（topicMarkdown を持たない）は資料から組み直して移行し、この資料の残りでは触らない
+  const migrate = async (topicId: string, topicDoc: GraphiumDocument) => {
+    migratedIds.add(topicId);
+    const collectedSourceIds = new Set<string>();
+    for (const claimId of topicDoc.wikiMeta?.derivedFromClaims ?? []) {
+      const claimDoc = deps.getCachedDoc(`wiki:${claimId}`) ?? (await deps.loadDoc(`wiki:${claimId}`));
+      for (const sid of claimDoc?.wikiMeta?.derivedFromNotes ?? []) collectedSourceIds.add(sid);
+    }
+    collectedSourceIds.delete(source.id);
+    const migrateResult = await rebuildTopicFromSources(topicId, [...collectedSourceIds, source.id], {
+      loadDoc: deps.loadDoc,
+      getCachedDoc: deps.getCachedDoc,
+      handleSaveWikiFile: deps.handleSaveWikiFile,
+      resolveSource: async (id) =>
+        id === source.id ? { title: source.title, text: source.text } : deps.resolveSource(id),
+      surveySource: deps.surveySource,
+      noteIndex: deps.noteIndex,
+      locale: deps.locale,
+      model: deps.model,
+      generatedByModel: source.generatedByModel,
+      knowledgeSchema: deps.knowledgeSchema,
+      skills: deps.skills,
+      isSourceExcluded: deps.isSourceExcluded,
+      log: deps.log,
+      signal: deps.signal,
+    });
+    result.migratedSourcesSkipped += migrateResult.sourcesSkipped;
+    if (migrateResult.rebuilt && migrateResult.doc) {
+      deps.onTopicSaved?.(topicId, migrateResult.doc, source.id, "migrate");
+      result.migrated++;
+      result.updated++;
+      result.touchedTopicIds.push(topicId);
+    } else {
+      result.failed++;
+      noteFailure(migrateResult.failureError);
+    }
+  };
+
+  let survey: string | null = null;
+  deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: 0, windowTotal: total });
+  if (total > 1 && deps.surveySource) {
+    try {
+      survey = await deps.surveySource({ title: source.title, text: windows[0].text }, deps.locale, deps.model, deps.signal);
+      if (!survey) log("見取り図が作れなかった（見取り図なしで続行）:", source.id);
+    } catch (err) {
+      log("見取り図の作成に失敗（見取り図なしで続行）:", source.id, err);
+    }
+  }
+
+  for (const win of windows) {
+    if (deps.signal?.aborted) break;
+    if (await blocked()) break;
+    if (total > 1) deps.onWindowProgress?.({ sourceId: source.id, windowIndex: win.index, windowTotal: total });
+    deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: win.index, windowTotal: total });
+    const progress = (written: number) =>
+      deps.onStageProgress?.({ sourceId: source.id, phase: "writing", written, planned: total, windowIndex: win.index, windowTotal: total });
+
+    let route: TopicRouteResult;
+    try {
+      route = await routeTopicsForSource(
+        {
+          id: source.id,
+          title: source.title,
+          text: survey ? buildWindowTextWithSurvey(survey, win.index, total, win.text, deps.locale) : win.text,
+        },
+        existingTopicRefs.map((t) => ({
+          id: t.id,
+          title: t.title,
+          oneLiner: t.oneLiner,
+          ...(t.kind === "answer" ? { kind: "answer" as const } : {}),
+          ...(t.topicType ? { topicType: t.topicType } : {}),
+        })),
+        deps.locale,
+        deps.model,
+        deps.signal,
+        deps.knowledgeSchema,
+      );
+    } catch (err) {
+      if (isAbortError(err) || deps.signal?.aborted) break;
+      result.failed++;
+      noteFailure(err);
+      log("資料の振り分け(route-topics)に失敗:", source.id, "窓", win.index, err);
+      continue;
+    }
+    const rr = rerouteSameTitleCreates(route, existingTopicRefs, log);
+    route = rr.route;
+    result.reroutedToExisting += rr.rerouted;
+    for (const [id, type] of Object.entries(route.types)) if (!typeById.has(id)) typeById.set(id, type);
+    for (const [name, type] of Object.entries(route.createTypes)) if (!typeByName.has(name)) typeByName.set(name, type);
+
+    // この窓の update（旧形式はここで移行して一覧から外す）
+    const updates: ExtractEntry[] = [];
+    const existingIds = new Set(existingTopicRefs.map((t) => t.id));
+    for (const topicId of new Set(route.update)) {
+      if (!existingIds.has(topicId) || migratedIds.has(topicId)) continue;
+      if (deps.signal?.aborted) break;
+      try {
+        const topicDoc = await loadTopic(topicId);
+        if (!topicDoc?.wikiMeta || (topicDoc.wikiMeta.kind !== "topic" && topicDoc.wikiMeta.kind !== "answer")) {
+          log("話題の改訂をスキップ: ドキュメントが見つからない", topicId);
+          result.failed++;
+          continue;
+        }
+        if (typeof topicDoc.wikiMeta.topicMarkdown !== "string") {
+          if (await blocked()) break;
+          await migrate(topicId, topicDoc);
+          continue;
+        }
+        updates.push({ key: topicId, id: topicId, title: topicDoc.title });
+      } catch (err) {
+        if (isAbortError(err) || deps.signal?.aborted) break;
+        result.failed++;
+        noteFailure(err);
+        log("話題の改訂に失敗:", topicId, err);
+      }
+    }
+    const creates: ExtractEntry[] = [...new Set(route.create)].map((name) => {
+      const id = createdNames.get(name);
+      return { key: id ?? `new:${name}`, title: name, createName: name, ...(id ? { id } : {}) };
+    });
+
+    // 主題のページは資料ごとに 1 つ決めて、以後の窓で変えない
+    if (!main) {
+      const sourceKey = mainTitleKey(source.title);
+      const byTitle = [...updates, ...creates].find((e) => {
+        const k = mainTitleKey(e.title);
+        return k !== "" && sourceKey !== "" && (k.includes(sourceKey) || sourceKey.includes(k));
+      });
+      main = byTitle ?? creates[0] ?? updates[0];
+    }
+
+    // LLM に見せる一覧: 主題のページ → 行が入ったトピック → この窓の update・create
+    const list: ExtractEntry[] = [];
+    const inList = new Set<string>();
+    for (const e of [...(main ? [main] : []), ...lined.values(), ...updates, ...creates]) {
+      const id = e.id ?? (e.createName ? createdNames.get(e.createName) : undefined);
+      const key = id ?? e.key;
+      if (inList.has(key)) continue;
+      inList.add(key);
+      list.push({ ...e, key, ...(id ? { id } : {}) });
+    }
+    list.length = Math.min(list.length, EXTRACT_TOPIC_LIMIT);
+    if (list.length === 0) {
+      progress(win.index + 1);
+      continue;
+    }
+
+    progress(win.index);
+    let extracted: WindowFacts | null = null;
+    let extractError: unknown;
+    for (let attempt = 0; attempt < 2 && !extracted; attempt++) {
+      if (deps.signal?.aborted || (await blocked())) break;
+      extracted = await extractWindowFacts(
+        { id: source.id, title: source.title, text: win.text },
+        list.map((e, i) => ({ title: e.title.slice(0, 200), ...(i === 0 ? { main: true } : {}) })),
+        deps.locale,
+        deps.knowledgeSchema,
+        deps.model,
+        deps.signal,
+        (err) => { extractError = err; },
+        ctx.noteModel,
+      );
+    }
+    if (deps.signal?.aborted || (await blocked())) break;
+    if (!extracted) {
+      result.failed++;
+      noteFailure(extractError);
+      log("資料の抜き出し(extract-window)に失敗:", source.id, "窓", win.index);
+      progress(win.index + 1);
+      continue;
+    }
+
+    // 行にする。資料の文字に無い一節の行は捨てる
+    const added = new Map<string, string[]>();
+    let dropped = 0;
+    for (const fact of extracted.facts) {
+      const line = `${fact.text}${formatSourceCitation(source.id, fact.quote)}`;
+      const citations = parseSourceCitations(line);
+      const citation = citations[citations.length - 1];
+      if (!citation?.passage || citation.unverified || !passageAppearsIn(citation.passage, source.text)) {
+        dropped++;
+        continue;
+      }
+      const targets = fact.topics.map((n) => list[n - 1]).filter((e): e is ExtractEntry => !!e);
+      for (const entry of targets.length ? targets : [list[0]]) {
+        let seen = seenLines.get(entry.key);
+        if (!seen) {
+          const doc = entry.id ? await loadTopic(entry.id) : null;
+          const body = touched.get(entry.key)?.body ?? doc?.wikiMeta?.topicMarkdown ?? "";
+          seen = new Set(body.split("\n"));
+          seenLines.set(entry.key, seen);
+        }
+        if (seen.has(line)) continue;
+        seen.add(line);
+        const lines = added.get(entry.key) ?? [];
+        lines.push(line);
+        added.set(entry.key, lines);
+      }
+    }
+    if (dropped > 0 || extracted.badLines > 0) {
+      log("抜き出しで捨てた行:", source.id, "窓", win.index, { quoteNotFound: dropped, badLines: extracted.badLines });
+    }
+
+    // 行が入ったトピックに積む。新規はこの窓の終わりに作る（行が無ければ作らない）
+    for (const entry of list) {
+      const lines = added.get(entry.key);
+      if (!lines) continue;
+      const text = lines.join("\n");
+      try {
+        if (entry.id) {
+          const state = touched.get(entry.id);
+          if (state) {
+            touched.set(entry.id, { ...state, body: `${state.body}\n${text}` });
+          } else {
+            const doc = await loadTopic(entry.id);
+            if (!doc?.wikiMeta) continue;
+            const current = doc.wikiMeta.topicMarkdown ?? "";
+            touched.set(entry.id, {
+              title: entry.title,
+              body: current ? `${current}\n${text}` : text,
+              persistedBody: null,
+              priorDoc: doc,
+            });
+            result.touchedTopicIds.push(entry.id);
+          }
+          lined.set(entry.key, entry);
+          continue;
+        }
+        const name = entry.createName!;
+        if (await blocked()) break;
+        const newDoc = withPassageContexts(buildSourceTopicDocument(
+          name,
+          text,
+          [{ id: source.id, title: source.title }],
+          ctx.generatedByModel(),
+          deps.noteIndex,
+          deps.locale,
+        ), [source]);
+        const type = typeByName.get(name);
+        applyTopicType(newDoc, type);
+        const topicId = await deps.handleCreateWikiFile(newDoc, {
+          activityType: "wiki_ingest",
+          sources: [source.id],
+        });
+        deps.onTopicSaved?.(topicId, newDoc, source.id, "create");
+        existingTopicRefs.push({ id: topicId, title: name, ...(type ? { topicType: type } : {}) });
+        createdNames.set(name, topicId);
+        createdIds.add(topicId);
+        touched.set(topicId, { title: name, body: text, persistedBody: text, priorDoc: newDoc });
+        seenLines.set(topicId, seenLines.get(entry.key)!);
+        const createdEntry = { ...entry, key: topicId, id: topicId };
+        lined.set(topicId, createdEntry);
+        if (main?.key === entry.key) main = createdEntry;
+        result.createdTopics.push({ id: topicId, title: name });
+        result.created++;
+        result.touchedTopicIds.push(topicId);
+      } catch (err) {
+        if (isAbortError(err) || deps.signal?.aborted) break;
+        result.failed++;
+        noteFailure(err);
+        log(entry.id ? "話題の改訂に失敗:" : "話題の新規作成に失敗:", entry.title, err);
+      }
+    }
+    progress(win.index + 1);
+  }
+
+  // 途中で「参照しない」になった資料の改訂は、まだ書いていない分を捨てる
+  const discard = touched.size > 0 && (await blocked());
+  if (deps.organizeTopics && touched.size > 0 && !discard && !deps.signal?.aborted) {
+    const mainId = main?.id ?? (main?.createName ? createdNames.get(main.createName) : undefined);
+    try {
+      const organized = await deps.organizeTopics(
+        [...touched].map(([id, s]) => ({ id, title: s.title, body: s.body, isMain: id === mainId })),
+        { sourceId: source.id, language: deps.locale, signal: deps.signal },
+      );
+      for (const [id, body] of organized) {
+        const state = touched.get(id);
+        if (state && body.trim()) touched.set(id, { ...state, body });
+      }
+    } catch (err) {
+      log("トピックの整理に失敗（整理なしで保存）:", source.id, err);
+    }
+  }
+
+  for (const [topicId, state] of touched) {
+    if (state.body === state.persistedBody) continue;
+    if (discard) {
+      if (!createdIds.has(topicId)) {
+        result.touchedTopicIds = result.touchedTopicIds.filter((id) => id !== topicId);
+      }
+      continue;
+    }
+    try {
+      const priorIds = (state.priorDoc.wikiMeta?.derivedFromNotes ?? []).filter((id) => id !== source.id);
+      const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
+      const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(state.priorDoc, state.body, sourceRefs, ctx.generatedByModel(), deps.noteIndex, state.priorDoc.wikiMeta?.kind ?? "topic", deps.locale), typeById.get(topicId)), [source]);
+      await deps.handleSaveWikiFile(topicId, rewritten, {
+        activityType: "wiki_cross_update",
+        sources: sourceRefs.map((r) => r.id),
+      });
+      deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
+      if (!createdIds.has(topicId)) result.updated++;
+    } catch (err) {
+      result.failed++;
+      noteFailure(err);
+      log("話題の改訂保存に失敗:", topicId, err);
+    }
+  }
 }
 
 // ── 旧形式トピックの新形式への組み直し（移行・手入れ画面の「資料から作り直す」共通）──

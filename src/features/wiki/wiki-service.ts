@@ -4161,6 +4161,60 @@ export async function reviseTopicFromSource(
   }
 }
 
+/** extract-window が返す 1 行分。topics は渡したトピックの番号（1 始まり。空なら合うページなし） */
+export type WindowFact = { topics: number[]; quote: string; text: string };
+export type WindowFacts = { facts: WindowFact[]; badLines: number; repaired: number };
+
+/**
+ * 資料の窓 1 枚から、トピックごとの文を 1 回の呼び出しで抜き出す（/api/wiki/extract-window）。
+ * 時間切れのときだけ 1 回やり直す。失敗時は null（理由は onError に渡す）。
+ */
+export async function extractWindowFacts(
+  source: { id: string; title: string; text: string },
+  topics: Array<{ title: string; main?: boolean }>,
+  language: string,
+  knowledgeSchema: string,
+  /** 使うモデルの表示名。未指定なら設定の既定モデル（wikiBodyModel） */
+  model?: string,
+  signal?: AbortSignal,
+  onError?: (err: unknown) => void,
+  /** 本文を書いたモデル（サーバーが返した ID）を受け取る */
+  onModel?: (model: string) => void,
+  /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
+  timeoutMs: number = REVISE_TOPIC_CALL_TIMEOUT_MS,
+): Promise<WindowFacts | null> {
+  const { headers, body: modelBody } = wikiModelRequest("standard", model);
+  try {
+    const data = await callWithStallGuard("extract-window", signal, timeoutMs, REVISE_TOPIC_RETRIES, async (reqSignal) => {
+      const res = await fetch(`${apiWiki()}/extract-window`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          language,
+          source: { id: source.id, title: source.title, text: source.text },
+          topics,
+          knowledgeSchema,
+          ...modelBody,
+        }),
+        signal: reqSignal,
+      });
+      if (!res.ok) {
+        throw await aiErrorFromResponse(res, `extract-window failed (${res.status})`);
+      }
+      return await res.json() as { facts?: WindowFact[]; badLines?: number; repaired?: number; model?: string };
+    });
+    if (!Array.isArray(data.facts)) {
+      throw new CodedError("extract-window returned no facts", "TOPIC_OUTPUT_UNPARSEABLE");
+    }
+    if (typeof data.model === "string" && data.model.trim()) onModel?.(data.model);
+    return { facts: data.facts, badLines: data.badLines ?? 0, repaired: data.repaired ?? 0 };
+  } catch (err) {
+    console.warn("extractWindowFacts failed:", err);
+    onError?.(err);
+    return null;
+  }
+}
+
 /**
  * 資料どうしの食い違い・別ページとの矛盾を、どちらが正しいかを決めずに両方の側を出典つきで
  * 本文に書く（併記）。サーバー（/api/wiki/reconcile）で次の版の本文を作る。

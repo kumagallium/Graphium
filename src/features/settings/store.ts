@@ -391,6 +391,11 @@ export type ExperimentalSettings = {
    * ON のとき、AI が足りない情報をノートやトピックから自分で検索し直す・ページ全文を読む。
    */
   agenticSearch: boolean;
+  /**
+   * トピックの新しい書き方「区間ごとに 1 回だけ抜き出す」（試験中 / 既定 OFF）。
+   * 設定画面には出さない。
+   */
+  topicExtractOnce?: boolean;
 };
 
 /**
@@ -1012,6 +1017,8 @@ function loadStoredSettings(): Settings {
         autoGrounding: typeof exp?.autoGrounding === "boolean" ? exp.autoGrounding : false,
         autoSourceCheck: typeof exp?.autoSourceCheck === "boolean" ? exp.autoSourceCheck : false,
         agenticSearch: typeof exp?.agenticSearch === "boolean" ? exp.agenticSearch : false,
+        // 無いときは OFF。画面に出さないので、本人が入れたときだけ持ち越す
+        ...(exp?.topicExtractOnce === true ? { topicExtractOnce: true } : {}),
       },
       // ここに来るのは保存済み設定が存在するケース（raw が無ければ関数の先頭で
       // DEFAULT_SETTINGS を返しており、その features は false/false/false）。

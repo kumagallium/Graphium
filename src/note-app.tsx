@@ -15459,6 +15459,8 @@ export function NoteApp() {
           signal: options?.signal,
           onWindowProgress: options?.onWindowProgress,
           onStageProgress: options?.onStageProgress,
+          // 試験中の書き方。state は古い値になるので、走る時点の保存値を読む
+          ...(loadSettings().experimental.topicExtractOnce ? { writeMode: "extract" as const } : {}),
           // 順番待ちや処理の途中で印が付くので、送る直前ごとに確かめる
           isSourceExcluded: async (sourceId) => {
             await ensureAiGate();

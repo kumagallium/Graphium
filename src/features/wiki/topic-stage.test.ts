@@ -128,6 +128,131 @@ function makeSourceDeps(
   return { deps, docs };
 }
 
+describe("runSourceTopicStage（writeMode: extract）", () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  // 窓 2 枚になる資料。窓 1 の文は FIRST、窓 2 の文は SECOND
+  const FIRST = "一つ目の区間にだけ書いてある大事な事実の文である。";
+  const SECOND = "二つ目の区間にだけ書いてある別の大事な事実の文である。";
+  const TEXT = `${FIRST}\n${"あ".repeat(4200)}。\n${SECOND}`;
+  const OLD_BODY = "## 要点\n旧本文[[source:note-0]]";
+  const ORIGINAL: SourceTopicStageInput = { id: "note-1", title: "長い資料", text: TEXT };
+
+  const mockServer = (options: { failSecond?: boolean } = {}) => {
+    const calls: string[] = [];
+    global.fetch = vi.fn(async (url: string, init: any) => {
+      const path = String(url);
+      calls.push(path.slice(path.lastIndexOf("/") + 1));
+      const body = JSON.parse(init.body);
+      if (path.includes("/route-topics")) {
+        return { ok: true, json: async () => ({ update: ["topic-1"], create: ["長い資料の概要", "行が無い題"] }) };
+      }
+      if (path.includes("/extract-window")) {
+        const second = body.source.text.includes(SECOND);
+        if (second && options.failSecond) return { ok: false, status: 500, text: async () => "{}" };
+        const no = (title: string) => body.topics.findIndex((t: any) => t.title === title) + 1;
+        const quote = second ? SECOND : FIRST;
+        const label = second ? "二" : "一";
+        return {
+          ok: true,
+          json: async () => ({
+            facts: [
+              { topics: [no("既存")], quote, text: `既存への行${label}。` },
+              { topics: [], quote, text: `主題への行${label}。` },
+              { topics: [no("既存")], quote: "資料のどこにも存在しない一節の文字列", text: "捨てる行。" },
+            ],
+            badLines: 0,
+            repaired: 0,
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ body: "## 定義\n改訂した本文[[source:note-1]]" }) };
+    }) as any;
+    return calls;
+  };
+
+  const setup = (overrides: Partial<SourceTopicStageDeps> = {}, sourceIds?: string[]) => {
+    const made = makeSourceDeps({
+      writeMode: "extract",
+      existingTopicRefs: [{ id: "topic-1", title: "既存", ...(sourceIds ? { sourceIds } : {}) }],
+      ...overrides,
+    });
+    made.docs.set("wiki:topic-1", makeSourceTopicDoc("既存", OLD_BODY, ["note-0"]));
+    return made;
+  };
+
+  it("新規トピックを作り、既存の本文の末尾に行を足す。出典は資料の文そのまま", async () => {
+    const calls = mockServer();
+    const { deps, docs } = setup();
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+
+    expect(calls.filter((c) => c === "extract-window")).toHaveLength(2);
+    expect(calls).not.toContain("revise-topic");
+    expect(result).toMatchObject({ created: 1, updated: 1, failed: 0 });
+    expect(result.createdTopics.map((t) => t.title)).toEqual(["長い資料の概要"]);
+    expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(
+      `${OLD_BODY}\n既存への行一。[[source:note-1|${FIRST}]]\n既存への行二。[[source:note-1|${SECOND}]]`,
+    );
+    expect(docs.get(`wiki:${result.createdTopics[0].id}`)?.wikiMeta?.topicMarkdown).toBe(
+      `主題への行一。[[source:note-1|${FIRST}]]\n主題への行二。[[source:note-1|${SECOND}]]`,
+    );
+  });
+
+  it("出典に `]`・`|` を含む一節は往復して壊れない", async () => {
+    const quote = "区切り | と参照番号 [12] を含む一節は末尾が参照番号である [14]";
+    global.fetch = vi.fn(async (url: string) => {
+      if (String(url).includes("/route-topics")) return { ok: true, json: async () => ({ update: [], create: ["題"] }) };
+      return { ok: true, json: async () => ({ facts: [{ topics: [1], quote, text: "行。" }] }) };
+    }) as any;
+    const { deps, docs } = makeSourceDeps({ writeMode: "extract" });
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: quote }], deps);
+    const body = docs.get(`wiki:${result.createdTopics[0].id}`)?.wikiMeta?.topicMarkdown ?? "";
+    expect(body).toBe(`行。[[source:note-1|${quote}]]`);
+  });
+
+  it("writeMode 省略時は extract-window を呼ばない", async () => {
+    const calls = mockServer();
+    const { deps } = setup({ writeMode: undefined });
+    await runSourceTopicStage([ORIGINAL], deps);
+    expect(calls).not.toContain("extract-window");
+    expect(calls).toContain("revise-topic");
+  });
+
+  it("この資料を既に引いているトピックがあれば、書き直しの経路で処理する", async () => {
+    const calls = mockServer();
+    const { deps } = setup({}, ["note-1"]);
+    await runSourceTopicStage([ORIGINAL], deps);
+    expect(calls).not.toContain("extract-window");
+    expect(calls).toContain("revise-topic");
+  });
+
+  it("窓 1 つの抜き出しが失敗しても、残りは保存して failed を数える", async () => {
+    const calls = mockServer({ failSecond: true });
+    const { deps, docs } = setup();
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+    expect(calls.filter((c) => c === "extract-window")).toHaveLength(3); // 窓 2 はやり直して 2 回
+    expect(result).toMatchObject({ created: 1, updated: 1, failed: 1 });
+    expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(`${OLD_BODY}\n既存への行一。[[source:note-1|${FIRST}]]`);
+  });
+
+  it("organizeTopics が返した本文で保存する（新規に作ったトピックも保存し直す）", async () => {
+    mockServer();
+    const organizeTopics = vi.fn(async (pages: Array<{ id: string }>) =>
+      new Map(pages.map((p) => [p.id, `整理後[[source:note-1|${FIRST}]]`])));
+    const { deps, docs } = setup({ organizeTopics });
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+    expect(organizeTopics).toHaveBeenCalledTimes(1);
+    expect((organizeTopics.mock.calls[0][0] as any[]).map((p) => p.isMain).filter(Boolean)).toHaveLength(1);
+    for (const id of ["topic-1", result.createdTopics[0].id]) {
+      expect(docs.get(`wiki:${id}`)?.wikiMeta?.topicMarkdown).toBe(`整理後[[source:note-1|${FIRST}]]`);
+    }
+  });
+});
+
 describe("runSourceTopicStage", () => {
   const originalFetch = global.fetch;
 

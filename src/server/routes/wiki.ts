@@ -140,8 +140,20 @@ import { buildKnowledgeSchemaPromptSection } from "../../features/skill/skill-se
 import { appendSkillSection } from "../services/skill-section.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.js";
+import {
+  buildWindowExtractorSystemPrompt,
+  buildWindowExtractorUserMessage,
+  parseWindowExtractorOutput,
+  type ExtractTopicRef,
+} from "../services/wiki-window-extractor.js";
+import { renderNumberedSection, splitSourceSentences } from "../../lib/source-sentences.js";
 
 const app = new Hono();
+
+// extract-window の入力の上限と、やり直しなしで受け取る最小の行数
+const EXTRACT_MAX_TOPICS = 200;
+const EXTRACT_MAX_TITLE_LENGTH = 200;
+const EXTRACT_MIN_FACTS = 3;
 
 function requiredTrimmedString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -818,6 +830,86 @@ app.post("/revise-topic", async (c) => {
     });
   } catch (err) {
     console.error("Wiki revise-topic error:", err);
+    return c.json(errorBody(err), 500);
+  }
+});
+
+// 区間ごとに 1 回だけ抜き出す（トピック段の writeMode "extract"）。
+//   文の番号づけはサーバーが行う（クライアントから番号や文の配列は受け取らない）。
+app.post("/extract-window", async (c) => {
+  const body = await c.req.json<{
+    language?: string;
+    source?: { id?: string; title?: string; text?: unknown };
+    topics?: unknown;
+    model?: string;
+    knowledgeSchema?: string;
+  }>();
+
+  const source = body.source;
+  if (!source || typeof source.text !== "string" || isBlankText(source.text)) {
+    return c.json({ error: "source is required" }, 400);
+  }
+  const rawTopics = Array.isArray(body.topics) ? body.topics : [];
+  if (rawTopics.length < 1 || rawTopics.length > EXTRACT_MAX_TOPICS) {
+    return c.json({ error: `topics must have 1 to ${EXTRACT_MAX_TOPICS} items` }, 400);
+  }
+  const topics: ExtractTopicRef[] = [];
+  for (const t of rawTopics as Array<{ title?: unknown; main?: unknown } | null>) {
+    const title = typeof t?.title === "string" ? t.title.replace(/\s+/g, " ").trim() : "";
+    if (!title || title.length > EXTRACT_MAX_TITLE_LENGTH) {
+      return c.json({ error: `each topic title must have 1 to ${EXTRACT_MAX_TITLE_LENGTH} characters` }, 400);
+    }
+    topics.push({ title, ...(t?.main === true ? { main: true } : {}) });
+  }
+  const knowledgeSchema = requiredTrimmedString(body.knowledgeSchema);
+  if (!knowledgeSchema) {
+    return c.json({ error: "knowledgeSchema is required" }, 400);
+  }
+
+  const modelConfig = resolveModelConfig(c, { modelName: body.model });
+
+  if (!modelConfig) {
+    return c.json(noModelRegisteredBody(), 400);
+  }
+
+  let systemPrompt = buildWindowExtractorSystemPrompt(body.language || "en");
+  systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
+  const { shown, sentences } = renderNumberedSection(splitSourceSentences(source.text));
+  const userMessage = buildWindowExtractorUserMessage(typeof source.title === "string" ? source.title : "", topics, shown);
+
+  try {
+    const model = await createModel(modelConfig);
+    const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+    // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await runAgentLoop({
+        model,
+        modelId: modelConfig.modelId,
+        systemPrompt,
+        messages: [{ role: "user" as const, content: userMessage }],
+        maxSteps: 1,
+        feature: "wiki.extract-window",
+        modelConfig,
+        abortSignal: c.req.raw.signal,
+      });
+      usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
+      usage.output_tokens += result.tokenUsage?.output_tokens ?? 0;
+      usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
+      const parsed = parseWindowExtractorOutput(result.message, topics.length, sentences);
+      if (parsed.facts.length >= EXTRACT_MIN_FACTS) {
+        return c.json({
+          facts: parsed.facts,
+          sentenceCount: sentences.length,
+          badLines: parsed.badLines,
+          repaired: parsed.repaired,
+          tokenUsage: usage,
+          model: result.model,
+        });
+      }
+    }
+    return c.json(topicOutputUnparseableBody(), 500);
+  } catch (err) {
+    console.error("Wiki extract-window error:", err);
     return c.json(errorBody(err), 500);
   }
 });
