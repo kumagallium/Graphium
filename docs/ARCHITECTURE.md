@@ -6291,7 +6291,7 @@ Tools:
 | `list_topics` | index of topics (title + one-line summary + how many sources, or claims for a legacy topic, it draws on), with the total before `limit` — read this before `get_topic`. `folder` keeps only topics derived from notes in that folder |
 | `get_topic` | one topic's body plus what it cites: for a source-based topic the sources themselves (notes, PDFs, Word files, web pages, by name); for a legacy claim-based topic its member claims and each claim's sources (the 2-hop topic → claim → note) |
 | `trace_lineage` | what a note was derived from, and what was derived from it — walks both the PROV layer and the knowledge layer, tagging which one each edge is. Imported sources (`pdf:` / `document:` / `url:`) appear as named terminal nodes, and can also be the starting point ("what came from this PDF?"). Notes linked with an `@` mention are listed separately as connections: they have no direction (a later note often mentions an earlier one), so the assistant is told to judge order from the notes themselves. `get_note` splits the same way (upstream / notes derived from this one / notes linked with `@`) |
-| `create_note` | write a new note (never edits existing ones). `folder` puts it in a folder (`noteContexts`), so conversation records can be gathered in one place and searched with `folder` later. `sourceDate` sets the date of the source the note records (`GraphiumDocument.sourceDate`, parsed by `parseSourceDate`; an unreadable value fails the call instead of being dropped) and `sourceDateKind` its kind; `createdAt` stays the write time. `panels` places MCP Apps panels (`mcpApp` blocks) the assistant got from another server's tool: each `{ server, tool, resourceUri, input?, result? }` goes where the body has a line holding only `<!-- panel:N -->` (not inside a code fence), unplaced ones after the body; see the trust note on panels below (`src/mcp/app-panel-blocks.ts`) |
+| `create_note` | write a new note (never edits existing ones). `folder` puts it in a folder (`noteContexts`), so conversation records can be gathered in one place and searched with `folder` later. `sourceDate` sets the date of the source the note records (`GraphiumDocument.sourceDate`, parsed by `parseSourceDate`; an unreadable value fails the call instead of being dropped) and `sourceDateKind` its kind; `createdAt` stays the write time. `panels` places MCP Apps panels (`mcpApp` blocks) the assistant got from another server's tool: each `{ server, tool, resourceUri, input?, result? }` goes where the body has a line holding only `<!-- panel:N -->` (not inside a code fence), unplaced ones after the body; see the trust note on panels below (`src/mcp/app-panel-blocks.ts`). A body line holding only `![caption](material:<id>)` (not inside a code fence) becomes an image block pointing at that material, at most 20 per call; an unusable material fails the call before the note is written (`src/mcp/material-image-blocks.ts`) |
 | `list_folders` | the folder tree the sidebar shows (`collectFolderSource` + `buildFolderTree` over the index, merged with the empty-folder definitions in `appdata/folders.json`), with note counts and the number of unfiled notes. Lets the agent pick an existing `folder` for `create_note` / `search_notes` / `list_topics` instead of inventing a near-duplicate |
 | `save_answer` | write a new answer page (`WikiKind === "answer"`) into the knowledge layer — the MCP-side counterpart of the in-app "Keep as knowledge" action on a chat message (§3.1c). Unlike `create_note`, the page it creates is later revised by Graphium's own knowledge-layer maintenance (ingest, lint, source check) |
 | `export_prov` | a note's or a plan's PROV-DM as W3C PROV JSON-LD. `scope: "note"` → `buildNoteProvJsonLd` (procedure graph, note `Entity`, body text, memos from `readCaptureIndex`, materials from the media index, named tables), `scope: "plan"` → `buildPlanProvJsonLd` (the plan note and the operation notes it links to). The default is `plan` when the target is a plan note, else `note`. `includeBody` (default true) and `includeChats` (default false) switch the body text and AI chats. See "Note records, annotations and plan export in PROV-JSON-LD" in §3.2 |
@@ -8731,9 +8731,17 @@ not use `material:<id>` is refused instead of being kept as a link. The id is
 checked like any material id (no separators, no `..`) and must resolve to a
 data file whose type is `image/*` and that is not archived, so the adopted
 block never points at a missing or non-image file. The URL is written as
-`file-media://<id>` because revisions are adopted only in the desktop app,
-whose storage reads that form; the file is read straight from `media/`, so a
-material added by `add_material` shows before the app rebuilds its media index.
+`file-media://<id>`, the form the desktop app's storage reads and writes
+(revisions are adopted only there); the file is read straight from `media/`, so
+a material added by `add_material` shows before the app rebuilds its media
+index, which happens at startup and whenever the note list is refreshed.
+`create_note` uses the same helper and the same checks, and fails before the
+note file is written. Two things differ. A line-only image that does not use
+`material:<id>` is not refused: it goes through the normal conversion, which
+has no image syntax and leaves it as text or a text link, so nothing is fetched when the note
+is opened. And a note made this way can be opened in the self-hosted web
+version, whose storage reads only `media-server://`; the image does not show
+there, the same limit as an image pasted in the desktop app.
 The material id must be in the uuid alphabet (`[A-Za-z0-9_-]`): a file-name
 form such as `<id>.png` would reach the file through the legacy lookup but
 miss the media index, and so skip the archived check. The image's name comes
