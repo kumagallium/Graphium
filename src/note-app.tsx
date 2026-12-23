@@ -8712,7 +8712,7 @@ function NoteEditorInner({
       {/* ブロックメニュー「メモ」からのブロック紐付きメモ入力 */}
       {blockMemoTarget && onCreateNoteMemo && (
         <CaptureDialog
-          variant={isDesktop ? "centered" : "fullscreen"}
+          variant={isDesktop ? "centered" : "sheet"}
           // 付け先はこのブロック（選んだ文にメモのときは blockText が選んだ文字）。
           // 「このブロックにメモ」が目的の入口なので ✕ では外せない
           target={{
@@ -22565,7 +22565,7 @@ export function NoteApp() {
       )}
       {showQuickMemoDialog && (
         <CaptureDialog
-          variant={isDesktop ? "centered" : "fullscreen"}
+          variant={isDesktop ? "centered" : "sheet"}
           // 「いま見ているもの」が付け先。チップの ✕ で外すと、どこにも付かないメモになる
           target={quickMemoTarget}
           // 既定値は開いているフォルダ。ノートの「このフォルダに新規」と同じ規則
