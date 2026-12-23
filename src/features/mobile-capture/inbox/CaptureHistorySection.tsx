@@ -103,6 +103,9 @@ export type CaptureHistorySectionProps = {
   /** ストレージ選択（StoragePickerSheet）を開く。connect の実体はピッカー側。 */
   onOpenStoragePicker: () => void;
   onRemoveItem: (id: string) => void;
+  /** 削除を待っている id（行は「削除しました　元に戻す」になる）。 */
+  removingIds?: ReadonlySet<string>;
+  onUndoRemove?: (id: string) => void;
   onRetryFailed: () => void;
   onOpenSettings: () => void;
   /** ローカル項目をタップしたとき（元の詳細モーダルを開く）。 */
@@ -355,6 +358,28 @@ function PushRow({
   );
 }
 
+/** ゴミ箱を押した直後の行。数秒のあいだ、その場で戻せる。高さは元の行と揃える。 */
+function RemovedRow({ onUndo }: { onUndo: () => void }) {
+  const t = useT();
+  return (
+    <div
+      role="status"
+      data-testid="capture-history-row"
+      data-status="removed"
+      className="flex items-center justify-between gap-2 px-2.5 py-2 min-h-[58px] rounded-lg border border-border bg-muted/30"
+    >
+      <span className="text-xs text-muted-foreground">{t("mobile.history.deleted")}</span>
+      <button
+        type="button"
+        onClick={onUndo}
+        className="shrink-0 rounded px-3 py-2 text-xs font-medium text-primary active:bg-muted"
+      >
+        {t("common.undo")}
+      </button>
+    </div>
+  );
+}
+
 /**
  * 過去のローカル項目（この端末のメモ・素材）の 1 行。送信対象ではないので
  * **状態バッジも削除ボタンも出さない** — タップで元の詳細モーダル（そこに削除がある）
@@ -408,6 +433,8 @@ export function CaptureHistorySection({
   onSend,
   onOpenStoragePicker,
   onRemoveItem,
+  removingIds,
+  onUndoRemove,
   onRetryFailed,
   onOpenSettings,
   onOpenLocalItem,
@@ -416,8 +443,10 @@ export function CaptureHistorySection({
 }: CaptureHistorySectionProps) {
   const t = useT();
 
-  const pendingCount = items.filter((i) => i.status === "pending").length;
-  const failedCount = items.filter((i) => i.status === "failed").length;
+  // 削除を待っている分は送らないので、件数にも数えない
+  const live = items.filter((i) => !removingIds?.has(i.id));
+  const pendingCount = live.filter((i) => i.status === "pending").length;
+  const failedCount = live.filter((i) => i.status === "failed").length;
   const unsentCount = pendingCount + failedCount;
 
   // 2 つのデータ源を時刻で混ぜて新しい順に。同時刻は名前 / id の降順で安定させる
@@ -482,7 +511,9 @@ export function CaptureHistorySection({
 
       <div className="flex flex-col gap-1.5">
         {rows.map((row) =>
-          row.source === "push" ? (
+          row.source === "push" && removingIds?.has(row.item.id) ? (
+            <RemovedRow key={`push-${row.item.id}`} onUndo={() => onUndoRemove?.(row.item.id)} />
+          ) : row.source === "push" ? (
             <PushRow
               key={`push-${row.item.id}`}
               item={row.item}

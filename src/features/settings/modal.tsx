@@ -1,6 +1,8 @@
 // 設定モーダル（タブ構成: General / AI Setup）
 
 import { FolderPathText } from "./FolderPathText";
+import { OutboxRootRow } from "./OutboxRootRow";
+import { isIphoneApp } from "../../lib/storage/shared/picker";
 import { safeExternalHref } from "../../lib/safe-href";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft,
@@ -2207,7 +2209,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     <Modal
       open={isOpen}
       onClose={onClose}
-      className={SETTINGS_MODAL_CLASS}
+      className={`gph-touch ${SETTINGS_MODAL_CLASS}`}
     >
       <ModalHeader onClose={onClose} className="shrink-0">
         <span className="flex items-center gap-2">
@@ -2735,118 +2737,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 </p>
               )}
             </SettingSection>
-
-            {/* ── スマホやブラウザから送る ──
-             *  自分のスマホ・自分の Chrome から、この Graphium へ取り込む口。
-             *  人との共有ではないので「人と共有する」とは分ける。一人で使う人も
-             *  触るので、共有より上に置く。 */}
-            <SettingsGroup
-              storageKey="storage-send-in"
-              title={t("settings.group.sendIn.title")}
-              summary={t("settings.group.sendIn.summary")}
-            >
-              {/* モバイル送信 — デスクトップの役割は**受け取り**（同期フォルダを
-                  読む）だけ。だからここにあるのは受信フォルダの指定と、スマホで開く
-                  ための QR。OAuth 接続はここに置かない: トークンは端末ごとの
-                  localStorage なのでデスクトップで接続してもスマホには効かず、しかも
-                  GIS の認可は window.open を使うため Tauri の WebView では必ず失敗する。 */}
-              <SettingSection
-                icon={Smartphone}
-                title={t("settings.mobilePush.title")}
-                summary={t("settings.mobilePush.summary")}
-                details={<p>{t("settings.mobilePush.help")}</p>}
-              >
-                {/* 受信フォルダ（<root>/Inbox/ の親）— 共有フォルダのピッカーと同じ様式。
-                    受信箱ビューのフォルダ設定メニューと同じ localStorage を読み書きする。
-                    Tauri 専用（web にはフォルダを列挙する手段が無い）。 */}
-                {isTauri() ? (
-                  <div className={`${SETTINGS_CARD_CLASS} px-3 py-2 space-y-2 mb-2`}>
-                    <div className="text-xs text-muted-foreground">
-                      {t("settings.mobilePush.inboxRootLabel")}
-                    </div>
-                    {inboxRoot ? (
-                      <div className="text-xs text-foreground"><FolderPathText path={inboxRoot} /></div>
-                    ) : (
-                      <div className="text-xs text-muted-foreground italic">
-                        {t("settings.shared.notSet")}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Button size="sm" variant="ghost" onClick={handlePickInboxRoot}>
-                        {inboxRoot ? t("settings.shared.change") : t("settings.shared.pick")}
-                      </Button>
-                      {inboxRoot && (
-                        <button
-                          onClick={handleClearInboxRoot}
-                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
-                        >
-                          <RotateCcw size={12} />
-                          {t("settings.shared.clear")}
-                        </button>
-                      )}
-                    </div>
-                    {inboxRootError && (
-                      <p className="text-xs text-red-500 flex items-start gap-1">
-                        <AlertCircle size={12} className="mt-0.5 shrink-0" />
-                        <span className="break-all">{inboxRootError}</span>
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {t("settings.mobilePush.inboxRootHelp")}
-                    </p>
-
-                    {/* 取り込み後の後処理（受信箱ビューのフォルダ設定と同じ設定・同じ文言） */}
-                    <label className="pt-1 flex items-start gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={inboxKeepArchive}
-                        onChange={handleToggleInboxKeepArchive}
-                        className="mt-0.5 accent-primary"
-                      />
-                      <span className="text-xs text-foreground">
-                        <span>{t("mobile.keepArchive")}</span>
-                        <span className="block text-[11px] text-muted-foreground mt-0.5">
-                          {t("mobile.keepArchiveHint")}
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground mb-2">
-                    {t("settings.mobilePush.inboxRootDesktopOnly")}
-                  </p>
-                )}
-
-                {/* 接続はスマホ側で — QR + URL（接続ボタンは意図的に置かない） */}
-                <MobileConnectQrCard url={mobileAppUrl} />
-              </SettingSection>
-
-              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
-                  iPad 版には外から届く口が無いので出さない */}
-              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
-              <>
-              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
-              <SettingSection
-                icon={Scissors}
-                title={t("webClip.settings.title")}
-                summary={t("webClip.settings.summary")}
-                details={<p>{t("webClip.settings.help")}</p>}
-              >
-                <WebClipSettings />
-              </SettingSection>
-
-              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
-              <SettingSection
-                icon={Cpu}
-                title={t("instrument.settings.title")}
-                summary={t("instrument.settings.summary")}
-                details={<p>{t("instrument.settings.help")}</p>}
-              >
-                <InstrumentSettings />
-              </SettingSection>
-              </>
-              )}
-            </SettingsGroup>
 
             {/* ── 詳しい設定 ──
              *  索引は端末ローカルの再構築可能なキャッシュで、普段は触らない。 */}
@@ -4428,6 +4318,125 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
          *  バックエンドが無いと、どちらも動かないので案内だけにする */}
         {tab === "connections" && (
           <div className="space-y-6">
+            {/* ── スマホやブラウザから送る ──
+             *  自分のスマホ・自分の Chrome から、この Graphium へ取り込む口。
+             *  人との共有ではないので「人と共有する」とは分ける。一人で使う人も
+             *  触る。バックエンドが無くても使えるので、下の health の分岐の外に置く。
+             *  iPhone は自分が「スマホ」なので、受け取りの設定と QR は出さず、
+             *  パソコンへ送る行だけを畳まずに出す。 */}
+            {isIphoneApp() ? <OutboxRootRow /> : (
+            <SettingsGroup
+              storageKey="storage-send-in"
+              title={t("settings.group.sendIn.title")}
+              summary={t("settings.group.sendIn.summary")}
+            >
+              {/* モバイル送信 — デスクトップの役割は**受け取り**（同期フォルダを
+                  読む）だけ。だからここにあるのは受信フォルダの指定と、スマホで開く
+                  ための QR。OAuth 接続はここに置かない: トークンは端末ごとの
+                  localStorage なのでデスクトップで接続してもスマホには効かず、しかも
+                  GIS の認可は window.open を使うため Tauri の WebView では必ず失敗する。 */}
+              <SettingSection
+                icon={Smartphone}
+                title={t("settings.mobilePush.title")}
+                summary={t("settings.mobilePush.summary")}
+                details={<p>{t("settings.mobilePush.help")}</p>}
+              >
+                {/* 受信フォルダ（<root>/Inbox/ の親）— 共有フォルダのピッカーと同じ様式。
+                    受信箱ビューのフォルダ設定メニューと同じ localStorage を読み書きする。
+                    Tauri 専用（web にはフォルダを列挙する手段が無い）。 */}
+                {isTauri() ? (
+                  <div className={`${SETTINGS_CARD_CLASS} px-3 py-2 space-y-2 mb-2`}>
+                    <div className="text-xs text-muted-foreground">
+                      {t("settings.mobilePush.inboxRootLabel")}
+                    </div>
+                    {inboxRoot ? (
+                      <div className="text-xs text-foreground"><FolderPathText path={inboxRoot} /></div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground italic">
+                        {t("settings.shared.notSet")}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Button size="sm" variant="ghost" onClick={handlePickInboxRoot}>
+                        {inboxRoot ? t("settings.shared.change") : t("settings.shared.pick")}
+                      </Button>
+                      {inboxRoot && (
+                        <button
+                          onClick={handleClearInboxRoot}
+                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
+                        >
+                          <RotateCcw size={12} />
+                          {t("settings.shared.clear")}
+                        </button>
+                      )}
+                    </div>
+                    {inboxRootError && (
+                      <p className="text-xs text-red-500 flex items-start gap-1">
+                        <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                        <span className="break-all">{inboxRootError}</span>
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {t("settings.mobilePush.inboxRootHelp")}
+                    </p>
+
+                    {/* 取り込み後の後処理（受信箱ビューのフォルダ設定と同じ設定・同じ文言） */}
+                    <label className="pt-1 flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={inboxKeepArchive}
+                        onChange={handleToggleInboxKeepArchive}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span className="text-xs text-foreground">
+                        <span>{t("mobile.keepArchive")}</span>
+                        <span className="block text-[11px] text-muted-foreground mt-0.5">
+                          {t("mobile.keepArchiveHint")}
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground mb-2">
+                    {t("settings.mobilePush.inboxRootDesktopOnly")}
+                  </p>
+                )}
+
+                {/* 接続はスマホ側で — QR + URL（接続ボタンは意図的に置かない） */}
+                <MobileConnectQrCard url={mobileAppUrl} />
+              </SettingSection>
+
+              {/* iPad・iPhone のアプリだけ: この端末で残したものをパソコンの受信フォルダへ送る */}
+              <OutboxRootRow />
+
+              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
+                  iPad 版には外から届く口が無いので出さない */}
+              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
+              <>
+              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
+              <SettingSection
+                icon={Scissors}
+                title={t("webClip.settings.title")}
+                summary={t("webClip.settings.summary")}
+                details={<p>{t("webClip.settings.help")}</p>}
+              >
+                <WebClipSettings />
+              </SettingSection>
+
+              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
+              <SettingSection
+                icon={Cpu}
+                title={t("instrument.settings.title")}
+                summary={t("instrument.settings.summary")}
+                details={<p>{t("instrument.settings.help")}</p>}
+              >
+                <InstrumentSettings />
+              </SettingSection>
+              </>
+              )}
+            </SettingsGroup>
+            )}
+
             {!healthLoading && !health ? (
               <div className={`${SETTINGS_CARD_CLASS} p-4`}>
                 <p className="text-xs text-muted-foreground text-center">

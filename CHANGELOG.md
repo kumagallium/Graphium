@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.230.3](https://github.com/kumagallium/Graphium/compare/v0.230.2...v0.230.3) - 2026-12-23
+
+- [fix] Let the calc block's tools be pressed with a mouse by @kumagallium in https://github.com/kumagallium/Graphium/pull/2571
+- [fix] Write memos on a phone in a bottom field with the send button beside it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2556
+- [feat] Send what you capture in the iPad and iPhone app to your computer's inbox folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2563
+- [fix] Make the sidebar, settings and note menu easier to tap on a phone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2565
+- [feat] Share and update a note from a button at its top right by @kumagallium in https://github.com/kumagallium/Graphium/pull/2570
+
 ## [v0.230.2](https://github.com/kumagallium/Graphium/compare/v0.230.1...v0.230.2) - 2026-12-23
 
 - [fix] Report pages that disagree as a notice that opens Upkeep, not as an error by @kumagallium in https://github.com/kumagallium/Graphium/pull/2567

@@ -450,10 +450,12 @@ import {
   pickInboxRoot,
   type SharedEntry,
 } from "./lib/storage/shared";
+import { isIpadBuild } from "./lib/storage/shared/picker";
 // モバイル受信箱（<root>/Inbox/ の未取り込みファイル）。top バレル(./features/mobile-capture)は
 // inbox を再export しないため、inbox サブバレルから直接 import する。
 import {
   getInboxRoot, setInboxRoot, getInboxKeepArchive, setInboxKeepArchive, useInboxConfig, runInboxImport, FolderInbox, InboxView,
+  activeOutboxRoot, sendFileToInbox, sendMemoToInbox, OutboxTooLargeError,
   MobileInboxPanel, INBOX_DRAG_MIME, useInboxPending, cursorInsertTarget, dropInsertTarget, insertInboxItems, readInboxDragNames,
   type InboxInsertable, type InboxInsertTarget, type MobileInboxBinding, type InboxImportResult, type InboxCapturedPayload,
 } from "./features/mobile-capture/inbox";
@@ -680,6 +682,10 @@ import { useLexicalIndexSync } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
 import { NoteHeaderMenu } from "./features/note-header/NoteHeaderMenu";
 import { CopyLinkButton } from "./features/note-header/CopyLinkButton";
+import { ShareButton } from "./features/note-header/ShareButton";
+import { isChangedSinceShared } from "./features/sharing/shared-content";
+import { buildSharedCitationLink } from "./features/sharing/citation-link";
+import { sharedFolderLabel } from "./lib/storage/shared";
 import { checkValidity } from "./features/world-grounding";
 import { saveWorldValidity } from "./features/world-grounding/save";
 import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, alignAnswerMarkdown, type ProvIngesterBlock } from "./features/url-to-prov";
@@ -797,6 +803,7 @@ import { SuggestionMenu } from "@blocknote/core/extensions";
 import { insertPhotoBlock, pickImage, pickPhotosAndVideos } from "./features/note-tools/insert-photo";
 import { CaptureDock, memoNoteTool, onNewMemoRequest } from "./features/note-tools/CaptureDock";
 import { useToastAvoidance } from "./features/note-tools/toast-avoid";
+import { showUndoNotice } from "./ui/undo-toast";
 import { AudioRecorderSheet } from "./features/mobile-capture/AudioRecorderSheet";
 import { isAudioRecordingSupported } from "./features/mobile-capture/audio-recorder";
 import { UrlBookmarkModal } from "./features/asset-browser/UrlBookmarkModal";
@@ -4467,6 +4474,30 @@ function NoteEditorInner({
   useEffect(() => {
     setSharedRefState(initialDoc?.sharedRef);
   }, [initialDoc]);
+  // 共有したあとに中身が変わったか（右上の共有ボタンの点）。開いた文書と、保存できた文書で確かめる。
+  // 指紋の計算は非同期なので、あとから始めた確認だけを採る
+  const [changedSinceShared, setChangedSinceShared] = useState(false);
+  const sharedCheckSeqRef = useRef(0);
+  const checkChangedSinceShared = useCallback((doc: GraphiumDocument | null | undefined) => {
+    const seq = ++sharedCheckSeqRef.current;
+    void isChangedSinceShared(doc)
+      .catch(() => false)
+      .then((changed) => {
+        if (sharedCheckSeqRef.current === seq) setChangedSinceShared(changed);
+      });
+  }, []);
+  // 共有し終えた直後は必ず「変更なし」。途中の確認の結果は捨てる（点が一瞬残らないように、待たずに下ろす）
+  const markJustShared = useCallback(() => {
+    sharedCheckSeqRef.current++;
+    setChangedSinceShared(false);
+  }, []);
+  useEffect(() => {
+    checkChangedSinceShared(initialDoc);
+    return () => {
+      // 閉じた・切り替えたあとに届く結果は捨てる
+      sharedCheckSeqRef.current++;
+    };
+  }, [initialDoc, checkChangedSinceShared]);
 
   // 最後に保存したタイトル。メインエディタのタイトル欄でのリネームを保存時に検知し、
   // @メンションのラベル伝播（onPropagateMentionRename）を発火するための基準。
@@ -4589,6 +4620,7 @@ function NoteEditorInner({
     }
     noteSavedProvenance(provenanceBase, doc.documentProvenance);
     lastWrittenDocRef.current = doc;
+    checkChangedSinceShared(doc);
     lastTakenVoiceRef.current = null;
     lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
@@ -4628,7 +4660,7 @@ function NoteEditorInner({
       }
     }
     return true;
-  }, [saveDoc, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite]);
+  }, [saveDoc, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite, checkChangedSinceShared]);
 
   // 未保存の編集の書き出し。2 つの入口から呼ぶ:
   // - アンマウント時（ノートを切り替えた・一覧や素材ギャラリーへ移った瞬間に残っていた、直前
@@ -4964,7 +4996,8 @@ function NoteEditorInner({
     },
     [isWikiDoc, fileId, rawNoteIndex, noteIndex],
   );
-  const handleShare = useCallback(async (chosenRoot?: string) => {
+  // quiet: 右上の共有ボタンから。成功はボタンの印で分かるので、添えたものや失敗が無ければ窓を開かない
+  const handleShare = useCallback(async (chosenRoot?: string, options?: { quiet?: boolean }) => {
     if (!sharedRoot || !sharedAuthor) return;
     // 新しい版のページは共有しない（共有の写しは知らない欄を外すので、写しが欠ける）
     if (newerVersion) {
@@ -5046,6 +5079,7 @@ function NoteEditorInner({
       notifySharedLibraryChanged();
       // バッジを即時更新（initialDoc は親側で書き替えるまで変わらないので、ローカル state で先に反映）
       setSharedRefState(result.doc.sharedRef);
+      markJustShared();
       // 「この共有エントリは手元のこのノート」を控える（§25b B-6）。共有した
       // この場所だけが両方の id を知っている。控えがあると、あとで共有ライブラリの
       // 提案から「このノートに取り込む」を押したときに手元のノートを走査せず引ける
@@ -5059,15 +5093,13 @@ function NoteEditorInner({
         ? baseMessage + "\n" + t("share.planRowAttached", { plan: planRow.planTitle || t("library.untitled"), row: planRow.ref.rowName })
         : baseMessage;
       // 読める写しだけ置けなかったときは、共有の成功に 1 行足して知らせる（共有は成功している）
-      window.alert(
-        "readableCopy" in result && result.readableCopy === "failed"
-          ? successMessage + "\n" + t("share.readableCopyFailed")
-          : successMessage,
-      );
+      const readableCopyFailed = "readableCopy" in result && result.readableCopy === "failed";
+      if (options?.quiet && !readableCopyFailed && (!planRow || result.isUpdate)) return;
+      window.alert(readableCopyFailed ? successMessage + "\n" + t("share.readableCopyFailed") : successMessage);
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked]);
+  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked, markJustShared]);
 
   // ── 別の共有フォルダへ移す（§26 PR4）──
   // 新しいフォルダへ同じ id で書いてから、元のフォルダで共有解除する（この順なら途中で失敗しても
@@ -5141,6 +5173,7 @@ function NoteEditorInner({
       }
       void saveDocTracked(result.doc);
       setSharedRefState(result.doc.sharedRef);
+      markJustShared();
       const removed = await unshareEntry(sharedRefState.id, {
         root: moveFromRoot,
         author: sharedAuthor,
@@ -5159,7 +5192,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked]);
+  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked, markJustShared]);
 
   // ── テンプレートとして共有（PR 3）──
   // ノート共有（記録のコピー）とは別に、いま開いているページを雛形として配る。
@@ -8552,6 +8585,9 @@ function NoteEditorInner({
   // 空ノートを開いた場合、最初の編集でトリガー済みにして以降隠す。
   const [hasBeenEdited, setHasBeenEdited] = useState(Boolean(initialContent));
   const isSkillDoc = initialDoc?.source === "skill";
+  // 右上の共有ボタン。共有フォルダを登録している人にだけ出す（出す条件はメニューの「チームと共有」と同じ）
+  const showShareButton =
+    isTauri() && !!sharedRoot && !templateEditing && !isSkillDoc && !isProposalShared;
   const showEmptyNoteGuide = !hasBeenEdited && !isWikiDoc && !isSkillDoc;
 
   // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
@@ -8832,7 +8868,7 @@ function NoteEditorInner({
       {/* ブロックメニュー「メモ」からのブロック紐付きメモ入力 */}
       {blockMemoTarget && onCreateNoteMemo && (
         <CaptureDialog
-          variant={isDesktop ? "centered" : "fullscreen"}
+          variant={isDesktop ? "centered" : "sheet"}
           // 付け先はこのブロック（選んだ文にメモのときは blockText が選んだ文字）。
           // 「このブロックにメモ」が目的の入口なので ✕ では外せない
           target={{
@@ -8843,6 +8879,7 @@ function NoteEditorInner({
             asset: resolveBlockAsset(blockMemoTarget.blockId),
           }}
           targetRemovable={false}
+          overNote
           submitting={blockMemoSubmitting}
           // このノートについてのメモなので、候補も既定値もこのノートのフォルダ
           folderOptions={noteContexts}
@@ -9100,7 +9137,8 @@ function NoteEditorInner({
         )}
         {/* 提案として共有しているノートは「共有」ではなく提案の状態を出す
             （このノート自身が共有されているわけではない） */}
-        {isShared && !isProposalShared && (
+        {/* 右上の共有ボタンが出るときは、状態はボタンが見せるのでバッジは出さない */}
+        {isShared && !isProposalShared && !showShareButton && (
           <span
             className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary shrink-0 inline-flex items-center gap-1"
             data-tooltip={t("share.badgeTooltip")}
@@ -9171,6 +9209,25 @@ function NoteEditorInner({
             onAsk={handleVoiceAsk}
             // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
             hideMic={toolsInDock}
+          />
+        )}
+        {showShareButton && (
+          <ShareButton
+            state={!isShared ? "private" : changedSinceShared ? "changed" : "shared"}
+            busy={shareBusy}
+            folders={getSharedFolders().map((f) => ({ root: f.root, name: sharedFolderLabel(f) }))}
+            folderRoot={sharedRefState ? (getSharedLibrarySnapshot().entryRoots[sharedRefState.id] ?? null) : sharedRoot}
+            hint={sharePrivateHistoryHint}
+            disabledReason={shareDisabledReason}
+            onShare={(root) => void handleShare(root, { quiet: true })}
+            onUpdate={() => void handleShare(undefined, { quiet: true })}
+            onCopyCitation={() => {
+              if (sharedRefState) void navigator.clipboard?.writeText(buildSharedCitationLink(sharedRefState.id));
+            }}
+            onOpenShared={() => {
+              if (sharedRefState) openSharedEntry(sharedRefState.id);
+            }}
+            t={t}
           />
         )}
         {copyNoteLink && <CopyLinkButton onCopy={copyNoteLink} t={t} />}
@@ -11755,6 +11812,8 @@ export function NoteApp() {
   // 「いま見ているもの」に付ける: 素材の全画面・サイドピーク → 素材、ノートのエディタにカーソル → ブロック
   // （空の段落はノート）、ノートを開いているだけ → ノート、それ以外 → 付け先なし
   const [quickMemoTarget, setQuickMemoTarget] = useState<MemoTarget>(MEMO_TARGET_NONE);
+  // メモ欄を開いたとき、ノートが見えていたか（未保存の新しいノートは fileId が無いので、エディタの有無で見る）
+  const [quickMemoOverNote, setQuickMemoOverNote] = useState(false);
   // 素材一覧側（AssetGalleryView）で全画面・ピークに開いている素材
   const viewingAssetRef = useRef<MediaIndexEntry | null>(null);
   // ノートの編集面の状況を読む口（NoteEditorInner が登録する）
@@ -11775,6 +11834,7 @@ export function NoteApp() {
         noteView: noteMemoContextRef.current?.() ?? null,
       }),
     );
+    setQuickMemoOverNote(!!noteMemoContextRef.current);
     setShowQuickMemoDialog(true);
   };
   const openQuickMemo = useCallback(() => openQuickMemoRef.current(), []);
@@ -11801,16 +11861,38 @@ export function NoteApp() {
           });
         setItem("saving", tStatic("captureDock.saving"));
         let ok = true;
+        let savedLocally = false;
         try {
           const { entry, duplicate } = await fm.handleUploadAsset(file);
           setItem("success", tStatic("captureDock.saved"));
           // 写真は取り込みと同じく裏で文字を読み取る（動画・読み済みの画像は対象外）
           const ocrTarget = ocrTargetOfUploaded(entry, duplicate);
           if (ocrTarget) intakeOcr.enqueue([ocrTarget]);
+          savedLocally = true;
         } catch (e) {
           ok = false;
           console.error("素材に入れられませんでした:", e);
           setItem("error", tStatic("captureDock.failed"));
+        }
+        // iPad・iPhone のアプリで送り先を選んでいれば、パソコンの受信フォルダへも書く。
+        // 失敗しても端末の保存は成功のまま
+        const outboxRoot = savedLocally && isIpadBuild() ? activeOutboxRoot(getInboxRoot()) : null;
+        if (outboxRoot) {
+          // 待たない: NAS や iCloud への書き込みが遅くても、次の 1 枚の保存を止めない
+          void sendFileToInbox(outboxRoot, file).catch((e) => {
+            console.error("パソコンへ送れませんでした:", e);
+            const sendId = `${id}:send`;
+            const result = tStatic(e instanceof OutboxTooLargeError ? "captureDock.sendTooLarge" : "captureDock.sendFailed");
+            setIngestToast((prev) => ({
+              items: [
+                ...(prev?.items ?? []).filter((i) => i.id !== sendId),
+                { id: sendId, status: "error" as const, noteTitle: file.name, result, excludeFromCount: true },
+              ],
+            }));
+            window.setTimeout(() => {
+              setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== sendId) } : prev));
+            }, 5000);
+          });
         }
         window.setTimeout(() => {
           setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
@@ -11818,6 +11900,32 @@ export function NoteApp() {
       }
     },
     [fm.handleUploadAsset, setIngestToast, intakeOcr.enqueue],
+  );
+  /** iPad・iPhone のアプリで残したメモを、パソコンの受信フォルダへも書く（送り先を選んでいるときだけ） */
+  const sendMemoToComputer = useCallback(
+    (entry: CaptureEntry) => {
+      const outboxRoot = isIpadBuild() ? activeOutboxRoot(getInboxRoot()) : null;
+      if (!outboxRoot) return;
+      // createdAt は端末のメモと同じ値（取り込み側の重複よけに使う）
+      void sendMemoToInbox(outboxRoot, {
+        text: entry.text,
+        createdAt: entry.createdAt,
+        folder: entry.noteContexts?.[0],
+      }).catch((e) => {
+        console.error("パソコンへ送れませんでした:", e);
+        const id = `capture-send:${entry.id}`;
+        setIngestToast((prev) => ({
+          items: [
+            ...(prev?.items ?? []),
+            { id, status: "error" as const, noteTitle: toMemoExcerpt(entry.text), result: tStatic("captureDock.sendFailed"), excludeFromCount: true },
+          ],
+        }));
+        window.setTimeout(() => {
+          setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+        }, 5000);
+      });
+    },
+    [setIngestToast],
   );
   const capturePhoto = useCallback(() => {
     void pickPhotosAndVideos().then((files) => {
@@ -13378,6 +13486,8 @@ export function NoteApp() {
     );
   const viewerDeleteMemoRef = useRef(capture.handleDeleteCapture);
   viewerDeleteMemoRef.current = capture.handleDeleteCapture;
+  const viewerRestoreMemoRef = useRef(capture.handleRestoreCaptureFromTrash);
+  viewerRestoreMemoRef.current = capture.handleRestoreCaptureFromTrash;
   const viewerEditMemoRef = useRef(capture.handleEditCapture);
   viewerEditMemoRef.current = capture.handleEditCapture;
   useEffect(
@@ -13388,6 +13498,7 @@ export function NoteApp() {
         createMemo: (req) => viewerCreateMemoRef.current(req),
         editMemo: (memoId, text) => viewerEditMemoRef.current(memoId, text),
         deleteMemo: (memoId) => viewerDeleteMemoRef.current(memoId),
+        restoreMemo: (memoId) => viewerRestoreMemoRef.current(memoId),
       }),
     [],
   );
@@ -21161,7 +21272,7 @@ export function NoteApp() {
               }
             }}
             captureIndex={capture.captureIndex}
-            onDeleteMemo={capture.handleDeleteCapture}
+            onDeleteMemo={capture.handleDeleteCaptureWithUndo}
             onEditMemo={editMemoInPanel}
             onCreateMemoForAsset={(assetEntry, text) => {
               // Memos タブの入力欄・一覧の小窓から保存されたメモも sourceAsset を埋める
@@ -21313,6 +21424,12 @@ export function NoteApp() {
             onArchiveNotes={async (ids) => {
               for (const id of ids) await fm.handleArchiveNote(id);
             }}
+            onNoteArchived={(id) =>
+              showUndoNotice({
+                message: t("common.archived"),
+                onUndo: () => void fm.handleRestoreFromArchive(id),
+              })
+            }
             onExportNotes={(ids) => setExportTarget(ids)}
             onOpenWikiPeek={(wikiNoteId) => openListPeek(wikiNoteId)}
             onSetNoteContexts={fm.updateNoteContexts}
@@ -21338,6 +21455,7 @@ export function NoteApp() {
               setShowMemos(false);
             }}
             onDeleteMemo={capture.handleDeleteCapture}
+            onDeleteSingleMemo={capture.handleDeleteCaptureWithUndo}
             onArchiveMemo={capture.handleArchiveCapture}
             onEditMemoContexts={capture.handleEditCaptureContexts}
             noteFolders={noteFolderNames}
@@ -21929,7 +22047,7 @@ export function NoteApp() {
             vaultFolders={noteFolderNames}
             loading={capture.captureLoading}
             onCreateCapture={capture.handleCreateCapture}
-            onDeleteCapture={capture.handleDeleteCapture}
+            onDeleteCapture={capture.handleDeleteCaptureWithUndo}
             onEditCapture={editMemoOnMobile}
             onUploadMedia={fm.handleUploadMedia}
             onAddUrlBookmark={fm.handleAddUrlBookmark}
@@ -22438,7 +22556,7 @@ export function NoteApp() {
               return entry;
             }}
             memoContextRef={noteMemoContextRef}
-            onDeleteNoteMemo={capture.handleDeleteCapture}
+            onDeleteNoteMemo={capture.handleDeleteCaptureWithUndo}
             onEditMemo={editMemoInPanel}
             onEditorRef={(editor) => { noteEditorRef.current = editor; }}
             isWikiDoc={fm.activeDoc?.source === "ai"}
@@ -22984,9 +23102,11 @@ export function NoteApp() {
       )}
       {showQuickMemoDialog && (
         <CaptureDialog
-          variant={isDesktop ? "centered" : "fullscreen"}
+          variant={isDesktop ? "centered" : "sheet"}
           // 「いま見ているもの」が付け先。チップの ✕ で外すと、どこにも付かないメモになる
           target={quickMemoTarget}
+          // ノートが見えたまま開くときは、本文には入らないことを欄に書く
+          overNote={quickMemoOverNote}
           // 既定値は開いているフォルダ。ノートの「このフォルダに新規」と同じ規則
           folderOptions={noteFolderNames}
           defaultFolder={selectedFolder ?? undefined}
@@ -22994,8 +23114,10 @@ export function NoteApp() {
           onSubmit={async (text, folder, target, reactions) => {
             const { sourceAsset, sourceNote, sourceEdge } = memoTargetToSources(target ?? MEMO_TARGET_NONE);
             // 失敗したらダイアログを開いたまま文を残す（右下のピルで知らせる）
-            const ok = await saveMemo(text, sourceAsset, sourceNote, folder, { toastOnSuccess: true, sourceEdge, reactions });
-            if (ok) setShowQuickMemoDialog(false);
+            const entry = await saveMemoEntry(text, sourceAsset, sourceNote, folder, { toastOnSuccess: true, sourceEdge, reactions });
+            if (!entry) return;
+            setShowQuickMemoDialog(false);
+            sendMemoToComputer(entry);
           }}
           onClose={() => setShowQuickMemoDialog(false)}
           submitting={capture.capturing}

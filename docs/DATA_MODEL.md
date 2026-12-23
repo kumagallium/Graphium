@@ -165,7 +165,7 @@ type GraphiumDocument = {
   wikiMeta?: WikiMeta;
 
   // ── shared storage refs (Phase 2) ───────────────────
-  sharedRef?: { id; type: "note" | "knowledge"; sharedAt; hash };
+  sharedRef?: { id; type: "note" | "knowledge" | "proposal"; sharedAt; hash; bodyHash?; contentHash? }; // §7.4
   forkedFrom?: { sharedId; hash; authorName; authorEmail; forkedAt };
   // Origin info for a note created from a shared template (§7.1, type
   // "template"). Same shape idea as `forkedFrom` (sharedId/hash) but a
@@ -5340,7 +5340,23 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   appearance settings from an allow-list — never series, data sources or
   captions. Applying one writes those values into the chart's own
   `props.config` and records `figureType: { id, version, name }` there, so
-  the chart renders the same for someone who does not have the type), and
+  the chart renders the same for someone who does not have the type), the
+  user's saved calculation definitions
+  (`calc-definitions`; one file, `{ version: 1, definitions: [{ kind, name,
+  source, addedAt }] }`, newest first. A `kind: "line"` entry is one line of a
+  calculation block's source as the user wrote it — `name = expression  #
+  description` or `f(x) = expression` — at most 400 characters, and `name` is
+  the name that line defines (a line that assigns to an element, `x[2] = …`,
+  cannot be saved). A `kind: "block"` entry is a whole calculation block:
+  `source` is its two or more lines (at most 80 lines and 6,000 characters)
+  and `name` is the block's own name (at most 80 characters). Names are unique
+  across both kinds, and saving an existing name replaces the entry in place,
+  up to 300 definitions. Every entry is re-validated on read and invalid ones
+  are not shown, but a write changes only the entry it touches: entries this
+  version cannot read, and fields it does not know, are written back as they
+  were. Using a definition copies its `source` into the calculation
+  block's `props.source`; nothing in the note refers back to the saved entry, so
+  changing or removing one never changes a note), and
   other internal metadata.
   On disk (Tauri commands and the server route) the file name is `<key>.json`
   with `%` written as `%25` and `:` as `%3A`, because a `:` in a Windows file
@@ -6324,8 +6340,17 @@ sharedRef?: {
   type: "note" | "knowledge" | "proposal";
   sharedAt: string; // ISO 8601
   hash: string;     // SharedEntry.hash at share time
+  bodyHash?: string;     // extra.bodyHash at share time (§7.1)
+  contentHash?: string;  // fingerprint of the note's own content at share time
 };
 ```
+
+`contentHash` tells whether the note changed after it was shared. It is
+computed from the saved form of the note without `modifiedAt`, `chats`,
+`documentProvenance`, `sharedRef`, `noteLinks`, `fullWidth` and
+`paperSize`, so an AI chat or a display change does not count
+(`src/features/sharing/shared-content.ts`). It is absent on notes last
+shared by an older build; those are shown as shared, not as changed.
 
 `type: "proposal"` means the note is shared as a *proposal against
 another note* (§7.1.2) rather than as a copy of itself. A note can

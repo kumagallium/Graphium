@@ -26,8 +26,8 @@
 
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactBlockSpec } from "@blocknote/react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Sigma } from "lucide-react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Library, Sigma } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { buildCalcView, sliceView, type CalcView } from "./table-view";
 import { CalcTableView } from "./calc-table-view";
@@ -40,6 +40,19 @@ import { CalcFormulaView } from "./calc-formula-view";
 import { formulaLines, tablesRead, type FormulaLine, type FormulaMath } from "./formula-tex";
 import { mathBlocksOf, mathHtml, mathLatexOf, mathPlainText, writeMathClipboard } from "./copy-as-math";
 import { loadMathJs } from "./mathjs-loader";
+import { CalcShelfPanel } from "./calc-shelf-panel";
+import {
+  applyDefinitionSuggestion,
+  computeDefinitionSuggestion,
+  definedNames,
+  definitionLabel,
+  placeableBlock,
+  placeableLines,
+  placeDefinition,
+  type CalcDefinition,
+  type CalcDefinitionDraft,
+} from "./shelf";
+import { calcShelfAvailable, deleteCalcDefinition, saveCalcDefinition, useCalcDefinitions } from "./shelf-store";
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import {
   parseCalcResults,
@@ -130,6 +143,14 @@ export const CalcBlock = createReactBlockSpec(
       const [helpOpen, setHelpOpen] = useState(false);
       const helpBtnRef = useRef<HTMLButtonElement>(null);
       const helpBoxRef = useRef<HTMLDivElement>(null);
+      // 定義の棚（よく使う定数・式を置いて、ほかのノートの計算へ写す）
+      const shelf = useCalcDefinitions();
+      const shelfAvailable = calcShelfAvailable();
+      const [shelfOpen, setShelfOpen] = useState(false);
+      const [shelfFailed, setShelfFailed] = useState(false);
+      const [shelfMath, setShelfMath] = useState<FormulaMath | null>(null);
+      const shelfBtnRef = useRef<HTMLButtonElement>(null);
+      const shelfBoxRef = useRef<HTMLDivElement>(null);
       // 書き戻し先ピッカー（⇥ で開く。表 → 列の 2 段選択）
       const [picker, setPicker] = useState<{ varName: string; tableName: string | null } | null>(null);
       // ピッカーの起点（押した ⇥ ボタン）。答えは行ごとに出入りするので、押したときの要素を持つ
@@ -238,9 +259,34 @@ export const CalcBlock = createReactBlockSpec(
       const borrowedSignature = JSON.stringify(borrowed);
       const fullSource = [...borrowed.map((b) => b.line), draft].join("\n");
 
+      // 上の計算が作っている名前（棚の候補から外す。同じ名前を写すと上の値を隠してしまう）
+      const namesAbove = useMemo(() => {
+        if (!linked) return new Set<string>();
+        const doc = (props.editor as any)?.document;
+        const above =
+          (tableStore?.calcSources && sourcesAbove(tableStore.calcSources, props.block.id)) ??
+          sourcesAbove(collectCalcSources(Array.isArray(doc) ? doc : []), props.block.id);
+        return definedNames((above ?? []).map((s) => s.source).join("\n"));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [linked, tableStore?.calcSources, props.block.id]);
+
       const refreshSuggest = (value: string, caret: number) => {
-        setSuggest(computeCalcSuggestion(value, caret, tableIndex, rowNames));
+        const base = computeCalcSuggestion(value, caret, tableIndex, rowNames);
         setSuggestIndex(0);
+        // 表の名前・列の名前を選んでいる途中は、そのまま
+        if (base && base.kind !== "function") return setSuggest(base);
+        const taken = new Set([...definedNames(value), ...namesAbove]);
+        const fromShelf = computeDefinitionSuggestion(value, caret, shelf, taken);
+        if (!fromShelf) return setSuggest(base);
+        // 棚の名前を先に並べる。打ちかけの範囲が同じときだけ、関数の候補も続けて並べる
+        const functions = base && base.replaceFrom === fromShelf.replaceFrom ? base.items : [];
+        setSuggest({
+          kind: "function",
+          style: "call",
+          replaceFrom: fromShelf.replaceFrom,
+          items: [...fromShelf.names, ...functions.filter((name) => !fromShelf.names.includes(name))],
+          definitions: fromShelf.names,
+        });
       };
 
       const applySuggestionAt = (item: string) => {
@@ -254,7 +300,11 @@ export const CalcBlock = createReactBlockSpec(
           }
         }
         const caret = editorHandle.current?.caret() ?? draft.length;
-        const r = applyCalcSuggestion(draft, caret, suggest, item);
+        // 棚の名前を選んだ: 名前を補い、定義の行を上へ写す
+        const fromShelf = suggest.definitions?.includes(item) ? shelf.find((d) => d.name === item) : undefined;
+        const r = fromShelf
+          ? applyDefinitionSuggestion(draft, caret, suggest.replaceFrom, fromShelf)
+          : applyCalcSuggestion(draft, caret, suggest, item);
         setDraft(r.text);
         commit(r.text);
         editorHandle.current?.replace(r.text, r.caret);
@@ -274,6 +324,57 @@ export const CalcBlock = createReactBlockSpec(
         editorHandle.current?.focus();
         refreshSuggest(r.text, r.caret);
       };
+      /** 棚の定義を、カーソルのある行（空でなければその上）へ写す */
+      const copyFromShelf = (def: CalcDefinition) => {
+        const caret = editorHandle.current?.caret() ?? draft.length;
+        const r = placeDefinition(draft, caret, def.source);
+        setDraft(r.text);
+        commit(r.text);
+        setShelfOpen(false);
+        editorHandle.current?.replace(r.text, r.caret);
+        editorHandle.current?.focus();
+        setSuggest(null);
+      };
+      const placeOnShelf = (def: CalcDefinitionDraft) => {
+        void saveCalcDefinition(def).then((ok) => setShelfFailed(!ok));
+      };
+      const removeFromShelf = (name: string) => {
+        void deleteCalcDefinition(name).then((ok) => setShelfFailed(!ok));
+      };
+      const shelfPlaceable = useMemo(() => (shelfOpen ? placeableLines(draft, shelf) : []), [shelfOpen, draft, shelf]);
+      const shelfBlock = useMemo(() => (shelfOpen ? placeableBlock(calcName, draft, shelf) : null), [shelfOpen, calcName, draft, shelf]);
+      /** 棚の一覧の数式の見た目。式を読めないものは null（元の文字で見せる） */
+      const shelfTexOf = useCallback(
+        (line: string) => {
+          if (!shelfMath) return null;
+          const first = formulaLines(shelfMath, line)[0];
+          return first?.kind === "formula" ? first.tex : null;
+        },
+        [shelfMath],
+      );
+      useEffect(() => {
+        if (!shelfOpen) return;
+        setShelfFailed(false);
+        let stale = false;
+        void loadMathJs().then((math) => {
+          if (!stale) setShelfMath(() => math as unknown as FormulaMath);
+        });
+        const onDown = (e: MouseEvent) => {
+          const target = e.target as Node;
+          if (shelfBtnRef.current?.contains(target) || shelfBoxRef.current?.contains(target)) return;
+          setShelfOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+          if (e.key === "Escape") setShelfOpen(false);
+        };
+        document.addEventListener("mousedown", onDown, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+          stale = true;
+          document.removeEventListener("mousedown", onDown, true);
+          document.removeEventListener("keydown", onKey, true);
+        };
+      }, [shelfOpen]);
       useEffect(() => {
         if (!helpOpen) return;
         const onDown = (e: MouseEvent) => {
@@ -522,7 +623,7 @@ export const CalcBlock = createReactBlockSpec(
           const target = e.target as Element | null;
           clearTimeout(timer);
           pressingInside.current = shellRef.current?.contains(target) ?? false;
-          if (pressingInside.current || target?.closest?.('[data-test="calc-help"], [data-test="calc-suggest"], [data-test="calc-writeback-picker"]')) return;
+          if (pressingInside.current || target?.closest?.('[data-test="calc-help"], [data-test="calc-shelf"], [data-test="calc-suggest"], [data-test="calc-writeback-picker"]')) return;
           setWritingNow(false);
         };
         document.addEventListener("pointerdown", onDown, true);
@@ -739,11 +840,52 @@ export const CalcBlock = createReactBlockSpec(
                 aria-label={t("calc.fnHelp")}
                 aria-expanded={helpOpen}
                 data-tooltip={helpOpen ? undefined : t("calc.fnHelp")}
-                onClick={() => setHelpOpen((v) => !v)}
+                onClick={() => {
+                  setShelfOpen(false);
+                  setHelpOpen((v) => !v);
+                }}
                 style={{ ...styles.helpBtn, ...(helpOpen ? styles.helpBtnActive : {}) }}
               >
                 <HelpCircle size={14} strokeWidth={2} />
               </button>
+            )}
+            {editable && shelfAvailable && (writingNow || shelfOpen || empty) && (
+              <button
+                ref={shelfBtnRef}
+                type="button"
+                data-calc-ui
+                data-test="calc-shelf-btn"
+                aria-label={t("calc.shelf.title")}
+                aria-expanded={shelfOpen}
+                data-tooltip={shelfOpen ? undefined : t("calc.shelf.hint")}
+                onClick={() => {
+                  setHelpOpen(false);
+                  setShelfOpen((v) => !v);
+                }}
+                style={{ ...styles.helpBtn, ...(shelfOpen ? styles.helpBtnActive : {}) }}
+              >
+                <Library size={14} strokeWidth={2} />
+              </button>
+            )}
+            {shelfOpen && (
+              <AnchoredPortal
+                anchor={shelfBtnRef.current}
+                placement="bottom-end"
+                containerRef={shelfBoxRef}
+                style={styles.helpBox}
+                data-test="calc-shelf"
+              >
+                <CalcShelfPanel
+                  definitions={shelf}
+                  block={shelfBlock}
+                  placeable={shelfPlaceable}
+                  texOf={shelfTexOf}
+                  failed={shelfFailed}
+                  onCopy={copyFromShelf}
+                  onPlace={placeOnShelf}
+                  onDelete={removeFromShelf}
+                />
+              </AnchoredPortal>
             )}
             {helpOpen && (
               <AnchoredPortal
@@ -879,11 +1021,25 @@ export const CalcBlock = createReactBlockSpec(
                               ...(i === suggestIndex ? styles.suggestItemActive : {}),
                             }}
                           >
-                            <span>{t(calcFunctionSigKey(item))}</span>
-                            <span style={styles.helpDesc}>{t(calcFunctionDescKey(item))}</span>
+                            {suggest.definitions?.includes(item) ? (
+                              // 棚の定義: 式そのものと、説明（無ければ「定義の棚」）
+                              <>
+                                <span>{(shelf.find((d) => d.name === item)?.source ?? item).split("#")[0].trim()}</span>
+                                <span style={styles.helpDesc}>
+                                  {definitionLabel({ kind: "line", source: shelf.find((d) => d.name === item)?.source ?? "" }) || t("calc.shelf.title")}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span>{t(calcFunctionSigKey(item))}</span>
+                                <span style={styles.helpDesc}>{t(calcFunctionDescKey(item))}</span>
+                              </>
+                            )}
                           </button>
                         ))}
-                        <div style={styles.suggestHint}>{t("calc.fnTabHint")}</div>
+                        <div style={styles.suggestHint}>
+                          {t(suggest.definitions?.includes(suggest.items[suggestIndex] ?? "") ? "calc.shelf.tabHint" : "calc.fnTabHint")}
+                        </div>
                       </>
                     ) : (
                       // 表名・列名も関数と同じ縦のリストにする。横並びのチップだと

@@ -346,7 +346,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                             )}
                           </div>
                           {!renaming && (
-                            <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                            <div className="gph-touch-show gph-touch-actions flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                               {onEditUser && (
                                 <button
                                   type="button"
@@ -357,7 +357,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                                     e.stopPropagation();
                                     onEditUser(rec.id);
                                   }}
-                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                                 >
                                   <FilePenLine size={12} />
                                 </button>
@@ -371,7 +371,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                                   setRenameValue(rec.title);
                                   setRenamingId(rec.id);
                                 }}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                               >
                                 <Pencil size={12} />
                               </button>
@@ -383,7 +383,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                                   e.stopPropagation();
                                   void handleDelete(rec);
                                 }}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                               >
                                 <Trash2 size={12} />
                               </button>

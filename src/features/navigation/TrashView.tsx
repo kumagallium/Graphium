@@ -147,7 +147,7 @@ export function TrashView({
   /** メモをゴミ箱から復元 */
   onRestoreMemo?: (captureId: string) => void;
   /** メモを完全削除（テキストごと） */
-  onPermanentDeleteMemo?: (captureId: string) => Promise<void>;
+  onPermanentDeleteMemo?: (captureId: string) => Promise<unknown>;
   /** メモをアーカイブから復元 */
   onRestoreMemoFromArchive?: (captureId: string) => void;
   /** アーカイブ済みメモをゴミ箱に送る */

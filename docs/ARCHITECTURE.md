@@ -5932,6 +5932,11 @@ The same `src/` tree is built four different ways.
   it aside into `<inbox-root>/Inbox/_imported/` (`inbox_mark_imported`).
   All four reject an empty root and any name containing a path separator,
   NUL or `..`, so the reachable surface is exactly one flat directory.
+  A fifth command, `inbox_write`, is the sending side: the iPad and iPhone
+  app uses it to copy captured memos and files into the same `Inbox/`
+  (up to 200 MB each). It writes direct children only, from the main window of the iPad and iPhone app (no names starting
+  with `.`), never overwrites, never creates the root folder itself, and
+  writes through a hidden temporary file that `inbox_list` does not show.
   Symbolic links placed inside `Inbox/` are skipped (`inbox_list` uses the
   directory entry's own type; `inbox_read` and `inbox_mark_imported`
   refuse them), and `inbox_read` refuses a file over 1.4 GB without
@@ -6121,7 +6126,7 @@ optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
 `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
-Storage → Send from your phone or browser → Receive from instruments and
+Connections → Send from your phone or browser → Receive from instruments and
 robots and gets its own token (§6.1).
 The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
@@ -7618,7 +7623,7 @@ unaffected.
 from outside the app — by the browser extension (§4.2). Writing to it needs
 `X-Graphium-Clip-Token`, a 256-bit random token the sidecar keeps in
 `<DATA_DIR>/clip/token` (mode 0600) and compares in constant time. The token
-is shown (masked by default) in Settings → Storage → Send from your phone or
+is shown (masked by default) in Settings → Connections → Send from your phone or
 browser → Web clip as a pairing code `<port>.<token>`, and can be regenerated there.
 Users normally do not paste it: the extension's **Connect to Graphium** sends
 `POST /api/clip/pair`, which the sidecar accepts only when `Origin` is a
