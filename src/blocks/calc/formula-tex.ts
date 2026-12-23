@@ -12,6 +12,7 @@
 // - 名前の `_` の後ろは下付きにする（`S_mean` → S の下に mean）
 
 import type { MathNode } from "mathjs";
+import { isCjkNameChar, readFamiliar } from "./familiar";
 import { definedBy, trailingComment } from "./chain";
 import { isCommentLine, normalizeUnitSymbols, protectUnits, UNIT_PREFIX } from "./engine";
 
@@ -95,8 +96,10 @@ export function nameTex(name: string, greek = true): string {
   const at = name.indexOf("_");
   const base = at > 0 ? name.slice(0, at) : name;
   const sub = at > 0 ? name.slice(at + 1) : "";
-  const head = greek && GREEK.has(base) ? `\\${base}` : base.length === 1 ? ` ${base}` : `\\mathit{${escapeText(base)}}`;
-  return sub ? `${head}_{\\mathrm{${escapeText(sub)}}}` : head;
+  // 日本語の名前は、数式の斜体に字形が無いので本文の書体で書く
+  const cjk = (text: string) => [...text].some(isCjkNameChar);
+  const head = cjk(base) ? `\\text{${escapeText(base)}}` : greek && GREEK.has(base) ? `\\${base}` : base.length === 1 ? ` ${base}` : `\\mathit{${escapeText(base)}}`;
+  return sub ? `${head}_{\\${cjk(sub) ? "text" : "mathrm"}{${escapeText(sub)}}}` : head;
 }
 
 /** 単位の名前を、論文の書き方に寄せる（degC → °C、ohm → Ω、uV → µV） */
@@ -335,7 +338,9 @@ function buildTex(
 /** 1 行を構文木にする（エンジンと同じ読み方）。読めなければ null */
 function parseLine(math: FormulaMath, raw: string, defined: Set<string>, unitsFirst: boolean): MathNode | null {
   try {
-    const normalized = normalizeUnitSymbols(raw);
+    const familiar = readFamiliar(raw, (name) => defined.has(name));
+    if (familiar.ambiguousComma) return null;
+    const normalized = normalizeUnitSymbols(familiar.text);
     return math.parse(
       unitsFirst
         ? protectUnits(math as unknown as Parameters<typeof protectUnits>[0], normalized, new Map([...defined].map((n) => [n, true])))

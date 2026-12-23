@@ -9,6 +9,7 @@
 // - `*` `/` `^` は列（1 次元の配列）に対して行ごとの演算にする（行列演算にはしない）
 
 import { loadMathJs } from "./mathjs-loader";
+import { CJK_LETTER, hasPlusMinus, readFamiliar } from "./familiar";
 import { CalcSizeError } from "./size-guard";
 import { createFitFunctions, formatBound, formatFit, isPolyFit } from "./fit";
 import type { UnitAdapter } from "./fit";
@@ -48,6 +49,8 @@ export type CalcLineResult = {
   text?: string;
   /** 値は返せたが注意が要るとき（フィット範囲外の外挿など）の一言 */
   warn?: string;
+  /** 式が途中で終わっている（打っている途中の行では、エラーを出さずに待つ） */
+  incomplete?: true;
   /** 行に収まらない補足（フィットの適用範囲など）。hover で読ませる */
   detail?: string;
 };
@@ -299,8 +302,21 @@ function explainError(e: unknown, math?: Awaited<ReturnType<typeof loadMathJs>>)
   const undefinedName = message.match(/^Undefined symbol (\S+)$/)?.[1];
   const unit = undefinedName && math ? unitNameFor(math, undefinedName) : null;
   if (unit) return t("calc.errorUnitName", { name: undefinedName!, unit });
+  if (undefinedName) return t("calc.errorUndefinedName", { name: undefinedName });
+  const undefinedFunction = message.match(/^Undefined function (\S+)$/)?.[1];
+  if (undefinedFunction) return t("calc.errorUndefinedFunction", { name: undefinedFunction });
+  if (/^Units do not match/.test(message)) return t("calc.errorUnitsMismatch");
   return message;
 }
+
+/** 構文のエラーが起きた位置（0 始まり）。構文のエラーでなければ null */
+function syntaxErrorAt(e: unknown): number | null {
+  const at = e instanceof Error ? (e as Error & { char?: unknown }).char : undefined;
+  return typeof at === "number" ? at - 1 : null;
+}
+
+/** エラーに載せる、読めなかった場所の文字数 */
+const NEAR_MAX = 12;
 
 /**
  * 単位の記号を mathjs の単位名に置き換える（Ω → ohm、℃・°C → degC、µs・μs → us）。
@@ -410,7 +426,7 @@ export function protectUnits(math: Awaited<ReturnType<typeof loadMathJs>>, line:
       }
     });
   const name = String.raw`[A-Za-z]\w*(?:\^-?\d+)?`;
-  const run = new RegExp(String.raw`(?<![\w.])(\d+\.?\d*(?:[eE][-+]?\d+)?\s*)(${name}(?![\w(])(?:[*/](?:${name}(?![\w(])|\([^()"]*\)))*)`, "g");
+  const run = new RegExp(String.raw`(?<![\w.${CJK_LETTER}])(\d+\.?\d*(?:[eE][-+]?\d+)?\s*)(${name}(?![\w(])(?:[*/](?:${name}(?![\w(])|\([^()"]*\)))*)`, "gu");
   // 文字列（表名・列名）と注釈の中は変えない
   return line
     .split(/("(?:[^"\\]|\\.)*"|#.*$)/)
@@ -553,9 +569,9 @@ export async function evaluateSource(
     // col("表", "列"): 無い表・無い列は理由の分かるエラーにする
     const lookup = (tableName: unknown, columnName: unknown): unknown => {
       const cols = index[String(tableName)];
-      if (!cols) throw new Error(`table not found: ${String(tableName)}`);
+      if (!cols) throw new Error(t("calc.errorTableNotFound", { name: String(tableName) }));
       const values = cols[String(columnName)];
-      if (values === undefined) throw new Error(`column not found: ${String(columnName)}`);
+      if (values === undefined) throw new Error(t("calc.errorColumnNotFound", { name: String(columnName) }));
       return values;
     };
     scope.set("table", index);
@@ -566,16 +582,16 @@ export async function evaluateSource(
     scope.set("cell", (tableName: unknown, rowName: unknown, columnName: unknown): unknown => {
       const table = String(tableName);
       const columns = tables[table];
-      if (!columns) throw new Error(`table not found: ${table}`);
+      if (!columns) throw new Error(t("calc.errorTableNotFound", { name: table }));
       const data = columns[String(columnName)];
-      if (data === undefined) throw new Error(`column not found: ${String(columnName)}`);
+      if (data === undefined) throw new Error(t("calc.errorColumnNotFound", { name: String(columnName) }));
       // 同じ名前の行は先にある方を採る（表・列の同名と同じ規則）
       const rowIndex = (rowNames?.[table] ?? []).indexOf(String(rowName).trim());
-      if (rowIndex < 0) throw new Error(`row not found: ${String(rowName)}`);
+      if (rowIndex < 0) throw new Error(t("calc.errorRowNotFound", { name: String(rowName) }));
       const value = toMathCell(math, data, rowIndex);
       // 空欄は NaN で黙って先へ流さず、どのセルかを言う（1 セルを名指しした以上、ほぼ記入漏れ）
       if (isBlankValue(value)) {
-        throw new Error(`cell is empty: ${table} / ${String(rowName)} / ${String(columnName)}`);
+        throw new Error(t("calc.errorCellEmpty", { name: `${table} / ${String(rowName)} / ${String(columnName)}` }));
       }
       return value;
     });
@@ -600,10 +616,25 @@ export async function evaluateSource(
     if (isCommentLine(line)) return { kind: "comment" };
     const columnAssignment = explainColumnAssignment(trimmed);
     if (columnAssignment) return { kind: "error", text: columnAssignment };
+    if (hasPlusMinus(trimmed)) return { kind: "error", text: t("calc.errorPlusMinus") };
     fit.resetExtrapolation();
     try {
-      const normalized = normalizeUnitSymbols(trimmed);
-      const written = math.parse(unitsFirst ? protectUnits(math, normalized, scope) : normalized);
+      const familiar = readFamiliar(trimmed, (name) => scope.has(name));
+      if (familiar.ambiguousComma) return { kind: "error", text: t("calc.errorThousands") };
+      const normalized = normalizeUnitSymbols(familiar.text);
+      const text = unitsFirst ? protectUnits(math, normalized, scope) : normalized;
+      let written: MathNode;
+      try {
+        written = math.parse(text);
+      } catch (e) {
+        const at = syntaxErrorAt(e);
+        // 左辺の書き間違いは、位置より直し方を言う（explainError）
+        if (at === null || /left hand side/.test((e as Error).message)) throw e;
+        const near = text.slice(at).split(UNIT_PREFIX).join("").trim();
+        return near === "" || near.startsWith("#")
+          ? { kind: "error", text: t("calc.errorIncomplete"), incomplete: true }
+          : { kind: "error", text: t("calc.errorSyntax", { near: near.length > NEAR_MAX ? `${near.slice(0, NEAR_MAX)}…` : near }) };
+      }
       const denied = deniedSymbolIn(math, written);
       if (denied) return { kind: "error", text: t("calc.deniedFunction", { name: denied }) };
       // これより後（評価・表の見せ方・来歴）は、polyval の形だけを見ればよい
