@@ -27,7 +27,7 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Library } from "lucide-react";
+import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Library, Sigma } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { buildCalcView, sliceView, type CalcView } from "./table-view";
 import { CalcTableView } from "./calc-table-view";
@@ -38,6 +38,7 @@ import type { CalcChartTable } from "../../features/table-meta/types";
 import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, definedBy, sourcesAbove } from "./chain";
 import { CalcFormulaView } from "./calc-formula-view";
 import { formulaLines, tablesRead, type FormulaLine, type FormulaMath } from "./formula-tex";
+import { mathBlocksOf, mathHtml, mathLatexOf, mathPlainText, writeMathClipboard } from "./copy-as-math";
 import { loadMathJs } from "./mathjs-loader";
 import { CalcShelfPanel } from "./calc-shelf-panel";
 import {
@@ -695,6 +696,22 @@ export const CalcBlock = createReactBlockSpec(
         setTimeout(() => setCopiedLine((cur) => (cur === index ? null : cur)), 1200);
       };
 
+      // 見えている数式を、数式ブロックとして写す（報告書のノートへ貼る用。計算とはつながらない）
+      const [mathCopied, setMathCopied] = useState<{ skipped: number } | null>(null);
+      const copyAsMath = async () => {
+        const { latex, skipped } = mathLatexOf(formula ?? []);
+        if (latex.length === 0) return;
+        let internal: string | null = null;
+        try {
+          internal = (props.editor as any).blocksToFullHTML(mathBlocksOf(latex));
+        } catch {
+          internal = null;
+        }
+        if (!(await writeMathClipboard({ internal, html: mathHtml(latex), plain: mathPlainText(latex) }))) return;
+        setMathCopied({ skipped });
+        setTimeout(() => setMathCopied(null), skipped > 0 ? 4000 : 1200);
+      };
+
       const lines = draft.split("\n");
       const empty = draft.trim() === "";
 
@@ -768,6 +785,8 @@ export const CalcBlock = createReactBlockSpec(
         () => (formula !== null && formulaReady ? { lines: formula, source: formulaSource } : null),
         [formula, formulaSource, formulaReady],
       );
+      // 写せるのは、画面の数式が今の式と合っているとき（打った直後の古い数式は写さない）
+      const canCopyMath = preview !== null && preview.source === draft && preview.lines.some((l) => l.kind === "formula");
 
       return (
         <div
@@ -922,6 +941,28 @@ export const CalcBlock = createReactBlockSpec(
                   </button>
                 </div>
               </AnchoredPortal>
+            )}
+            {canCopyMath && (
+              // いつも右端に置く。押したときに書くための道具（「?」）が出ると、離す前にボタンが動いて
+              // 押せないので、フォーカスは移さない
+              <button
+                type="button"
+                data-calc-ui
+                data-test="calc-copy-math-btn"
+                aria-label={t("calc.copyMath")}
+                data-tooltip={
+                  !mathCopied
+                    ? t("calc.copyMath")
+                    : mathCopied.skipped > 0
+                      ? t("calc.copyMathSkipped", { n: String(mathCopied.skipped) })
+                      : t("calc.copied")
+                }
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void copyAsMath()}
+                style={styles.helpBtn}
+              >
+                {mathCopied ? <Check size={14} strokeWidth={2} /> : <Sigma size={14} strokeWidth={2} />}
+              </button>
             )}
           </div>
           {singleTable !== undefined && (

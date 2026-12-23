@@ -626,6 +626,8 @@ export const ko: Record<string, string> = {
   "calc.placeholder": "예: target = 5 g",
   "calc.clickToCopy": "클릭하여 복사",
   "calc.copied": "복사했습니다",
+  "calc.copyMath": "수식으로 복사",
+  "calc.copyMathSkipped": "복사했습니다 (너무 긴 수식 {n}행 제외)",
   "calc.errorMark": "?",  // 영어 유지
   "calc.fitSummary": "{degree}차 근사  R²={r2}",
   "calc.fitDetail": "{min}–{max} 범위에서 근사했습니다(점 {n}개)",

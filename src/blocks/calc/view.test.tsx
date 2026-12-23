@@ -119,6 +119,32 @@ describe("計算ブロックの見せ方", () => {
     expect(mathLines(el())[0].textContent).toContain("重さ");
   });
 
+  it("数式としてコピーを押すと、式が数式ブロックの形でクリップボードに入る。書いている間も押せる", async () => {
+    const { container } = mount([calc("a", "# 材料\nD = 2 g # 重さ\nE = D / 4")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(el().querySelector('[data-test="calc-copy-math-btn"]')).toBeTruthy());
+    const set = vi.fn();
+    (document as any).execCommand = vi.fn(() => {
+      const e = new Event("copy", { bubbles: true, cancelable: true }) as any;
+      e.clipboardData = { setData: set };
+      document.body.dispatchEvent(e);
+      return true;
+    });
+    fireEvent.click(el().querySelector('[data-test="calc-copy-math-btn"]')!);
+    await waitFor(() => expect(set).toHaveBeenCalled());
+    const sent = Object.fromEntries(set.mock.calls) as Record<string, string>;
+    expect(sent["text/plain"].split("\n\n")).toHaveLength(2);
+    expect(sent["text/plain"]).toContain("\\frac");
+    // このテストのエディタは数式ブロックを持たないので、ブロックの形（blocknote/html）は置かれない
+    expect(sent["text/html"].match(/data-content-type="math"/g)).toHaveLength(2);
+    // 計算ブロックそのものは変わらない（写すだけ）
+    expect(mathLines(el())).toHaveLength(2);
+    // 書いている間も出ている
+    fireEvent.mouseDown(mathLines(el())[1]);
+    await waitFor(() => expect(textLines(el())).toHaveLength(1));
+    expect(el().querySelector('[data-test="calc-copy-math-btn"]')).toBeTruthy();
+  });
+
   it("「式を書き足す」は、フォーカスを受けても消えず、押すと新しい行で書ける", async () => {
     const { container } = mount([calc("a", "D = 2 g")]);
     const el = () => block(container, 0);

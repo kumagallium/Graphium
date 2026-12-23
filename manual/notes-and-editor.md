@@ -254,6 +254,8 @@ When a block reads only one table, the name of the table is written once above t
 
 ![A calculation block: names on the left, typeset formulas in the middle and answers on the right, with the hydration formula drawn as a fraction](/screenshots/calc-formulas.png)
 
+To quote the formulas in a report, press **Copy as math** (the Σ button in the block's header) and paste into a note. Each formula line arrives as its own [math block](#math); delete the ones you do not need. They look as they do on screen, so a long list of values stays shortened. The pasted blocks are copies: they hold the formula only, not the answer, and do not change when you edit the calculation. Pasted into another app, the same formulas arrive as TeX between `$$`.
+
 Write one expression per line. While you write a long formula, it wraps at the width of the block, with the rest of it indented a little. The answer is at the right end of each line and updates as you type. A line that only sets a number, such as `target = 5 g`, shows no answer, because it would repeat the number. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
 | Line | Result |
