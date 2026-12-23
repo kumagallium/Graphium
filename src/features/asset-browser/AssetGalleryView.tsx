@@ -601,9 +601,11 @@ function MediaCard({
       </div>
 
       {/* 右上アクション群。ホバーで出る操作（URL を開く・削除）の右に、メモの印を置く
-          （印は 1 件以上なら常に見える。操作が出入りしても印の位置は変わらない） */}
+          （印は 1 件以上なら常に見える。操作が出入りしても印の位置は変わらない）。
+          フォーカスで出すのはキーボード操作のときだけ（focus-visible）。focus-within だと、
+          カードを押して詳細を開いたあとも、マウスを外しても操作が出たまま残る */}
       <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity">
           {entry.type === "url" && !isLinkedEntry(entry) && (
             (() => {
               const href = safeExternalHref(entry.url);
