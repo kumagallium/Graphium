@@ -90,6 +90,7 @@ import { mergeIntoTextContainerExtension, withMergeDropCursor } from "./merge-in
 import { withReorderDropLabel } from "./reorder-drop-label";
 import { enterInTextContainerExtension } from "./enter-in-text-container";
 import { tableEndKeysExtension } from "./table-end-keys";
+import { selectCellKeysExtension } from "../features/table-meta/select-cell-keys";
 import { mediaBodyDragExtension } from "./media-body-drag";
 import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
@@ -1150,6 +1151,8 @@ function SandboxEditorInner({
       enterInTextContainerExtension(),
       // 表の端の Tab / Enter で行を足す・表から出る（table-end-keys.ts 参照）
       tableEndKeysExtension(),
+      // 選択肢の一覧が開いている間の ↑ ↓ Enter Esc（table-meta/select-cell-keys.ts 参照）
+      selectCellKeysExtension(),
       // 画像・動画・ファイルを本体で掴めるようにする（media-body-drag.ts 参照）
       mediaBodyDragExtension(),
     ],

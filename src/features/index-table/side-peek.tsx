@@ -123,6 +123,7 @@ import { registerOpenNoteEditor } from "@/lib/open-note-editors";
 import {
   TableMetaStoreProvider,
   useTableMetaStore,
+  SelectCellLayer,
   TableCaptionLayer,
   TableExpandModal,
   migrateTableMeta,
@@ -606,6 +607,8 @@ function SidePeekInner({
       addLink: (params) => linkStoreRef.current.addLink(params),
       addColumnType: (blockId, columnName, type) =>
         tableMetaStoreRef.current.addColumnType(blockId, columnName, type),
+      setColumnChoices: (blockId, columnName, choices) =>
+        tableMetaStoreRef.current.setColumnChoices(blockId, columnName, choices),
     },
     uploadFile,
     // 計画テンプレートを差し込んだら、このノートを計画にする。docRef に書けば、差し込みで走る
@@ -2727,6 +2730,11 @@ function SidePeekInner({
             />
             {/* 表の名前・取り込み元バッジ・長い表の折りたたみ。メインと同じ層を
                 ピークの外枠に閉じて使う（wrapperEl 無しだとメイン側の表を測る） */}
+            <SelectCellLayer
+              editor={sidePeekEditor}
+              wrapperEl={wrapperEl}
+              readOnly={archived || trashed || readOnlyGate || isReadOnlyPeekId(noteId)}
+            />
             <TableCaptionLayer
               editorRef={editorRef}
               wrapperEl={wrapperEl}

@@ -996,6 +996,17 @@ In a [Plan note](#folders) <Badge type="tip" text="Added in v0.74.0 (2026-09-15)
 
 ![A table with a note per row, with Batch and Condition columns](/screenshots/index-table.png)
 
+## Columns with choices {#select-columns}
+
+A column that repeats the same few words, such as a category or a status, can offer them as a list. The wording stays the same, so sorting and totals do not split one thing into two. Open the handle of the column (the ⋮⋮ above it) and turn on **Choose from a list** under **Column attributes**. The values already written in the column become the first choices.
+
+- Click a cell and the choices appear under it. Typing narrows them down. Click one, or move to it with ↓ and press Enter. Esc closes the list.
+- You can still write a value that is not on the list. Press **Add "…" to the choices** to put it on the list.
+- **Edit choices** at the bottom opens the list, where you can add, rename, move and remove choices. Pasting several lines, such as a column from Excel, adds them all at once. Editing the list does not change what is already written in the cells.
+- The choices follow the column when you rename its heading, and they are kept when you save the table as a template.
+- Press the same item again to turn it off. The list is removed; what is written in the cells stays.
+- It cannot be combined with the automatic date/time on the same column.
+
 ## Protecting columns <Badge type="tip" text="Added in v0.106.0 (2026-10-30)" /> {#protecting-columns}
 
 To keep a column from being changed by accident, open the handle of any column (the ⋮⋮ above it) and turn on **Protect** under **Column attributes**. Any column can be protected — one with an empty heading is named first (**Column 2** and so on) — and a lock badge with the column name appears next to the table name. Pressing it again turns it off, after asking you to confirm. Protected cells carry faint diagonal lines (on screen only, not in print or PDF), so you can see which cells you cannot type into without hovering, and a protected column's heading shows a small lock.

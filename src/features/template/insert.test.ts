@@ -95,12 +95,14 @@ function recordingStores() {
     attributes: [] as [string, unknown][],
     links: [] as { sourceBlockId: string; targetBlockId: string; type: string; createdBy: string }[],
     columnTypes: [] as [string, string, string][],
+    choices: [] as [string, string, string[]][],
   };
   const stores: TemplateTargetStores = {
     setLabel: (blockId, label) => void calls.labels.push([blockId, label]),
     setAttributes: (blockId, attrs) => void calls.attributes.push([blockId, attrs]),
     addLink: (params) => void calls.links.push(params),
     addColumnType: (blockId, columnName, type) => void calls.columnTypes.push([blockId, columnName, type]),
+    setColumnChoices: (blockId, columnName, choices) => void calls.choices.push([blockId, columnName, choices]),
   };
   return { stores, calls };
 }
@@ -255,6 +257,22 @@ describe("insertPageTemplate（チームの共有テンプレート）", () => {
     ]);
   });
 
+  it("選択肢の列は、一覧ごと付ける", () => {
+    const editor = makeEditor([paragraph("slash", "/")]);
+    const { stores, calls } = recordingStores();
+    const template = {
+      ...TEMPLATE,
+      tableMeta: { t1: { columns: { 温度: ["select"] }, choices: { 温度: ["高", "低"] } } },
+    } as typeof TEMPLATE;
+
+    insertPageTemplate(editor, editor.getBlock("slash"), template, stores);
+    vi.runAllTimers();
+
+    const table = editor.document.find((b) => b.type === "step").children[0];
+    expect(calls.choices).toEqual([[table.id, "温度", ["高", "低"]]]);
+    expect(calls.columnTypes).toEqual([]);
+  });
+
   it("中身が空なら何もしない（スラッシュのブロックも残す）", () => {
     const editor = makeEditor([paragraph("slash", "/")]);
     const { stores, calls } = recordingStores();
@@ -263,7 +281,7 @@ describe("insertPageTemplate（チームの共有テンプレート）", () => {
     vi.runAllTimers();
 
     expect(editor.document.map((b) => b.id)).toEqual(["slash"]);
-    expect(calls).toEqual({ labels: [], attributes: [], links: [], columnTypes: [] });
+    expect(calls).toEqual({ labels: [], attributes: [], links: [], columnTypes: [], choices: [] });
   });
 });
 

@@ -136,6 +136,19 @@ describe("pageTemplateToBuildResult", () => {
     expect(doc.pages[0].tableMeta![tableId].columns).toEqual({ 温度: ["protected"] });
   });
 
+  it("選択肢の列は、一覧ごと運ばれる", () => {
+    const template = makeTemplate({ tableMeta: { t1: { columns: { 温度: ["select"] }, choices: { 温度: ["高", "低"] } } } });
+    expect(pageTemplateToBuildResult(template).columnTypes).toEqual([
+      { path: [1, 1], type: "select", columnName: "温度", choices: ["高", "低"] },
+    ]);
+    const doc = buildDocumentFromTemplate(template, {
+      title: "N",
+      templateFrom: { sharedId: "sid-1", name: "T", version: 1 } as any,
+    });
+    const tableId = doc.pages[0].blocks[1].children[1].id;
+    expect(doc.pages[0].tableMeta![tableId]).toMatchObject({ columns: { 温度: ["select"] }, choices: { 温度: ["高", "低"] } });
+  });
+
   it("見出しに実在しない列名のふるまいは落とす", () => {
     const r = pageTemplateToBuildResult(
       makeTemplate({ tableMeta: { t1: { columns: { 消えた列: ["datetime-auto"] } } } }),

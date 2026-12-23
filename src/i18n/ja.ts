@@ -4904,6 +4904,17 @@ export const ja: Record<string, string> = {
   // 列の保護（列ハンドルの「列の属性」・表の名前の横のバッジ）
   // 見出しが空の列を保護するときに入れる見出し（n = 何列目か）
   "tableMeta.columnDefaultName": "列 {n}",
+  "tableMeta.columnSelect": "選択肢から選ぶ",
+  "tableMeta.selectEmpty": "選択肢がまだありません",
+  "tableMeta.selectAdd": "「{value}」を選択肢に足す",
+  "tableMeta.selectEdit": "選択肢を編集",
+  "tableMeta.selectAddPlaceholder": "選択肢を追加",
+  "tableMeta.selectRow": "{n} 番目の選択肢",
+  "tableMeta.selectMoveUp": "「{value}」を上へ",
+  "tableMeta.selectRemove": "「{value}」を一覧から外す",
+  "tableMeta.selectEditDone": "完了",
+  "tableMeta.selectOffConfirm": "この列の選択肢をやめますか？選択肢の一覧は消えます。セルに書いた値は残ります。",
+  "tableMeta.selectBadgeHint": "選択肢から選んで入れる列です。一覧に無い値も書けます。",
   "tableMeta.columnProtected": "保護",
   "tableMeta.unprotectConfirm": "この列の保護を外しますか？外すと、この列のセルを編集できるようになります。",
   "tableMeta.protectedBadgeHint": "保護されている列です。列の上の ⋮⋮ の「列の属性」から外せます。",

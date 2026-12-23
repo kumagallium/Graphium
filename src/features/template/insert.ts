@@ -44,6 +44,8 @@ export type TemplateTargetStores = {
     createdBy: "human";
   }) => unknown;
   addColumnType: (blockId: string, columnName: string, type: ColumnType) => void;
+  /** 選択肢の列（type "select"）の一覧を置く */
+  setColumnChoices: (blockId: string, columnName: string, choices: string[]) => void;
 };
 
 /** 挿す中身。公式テンプレートも共有テンプレートもこの形にそろえてから挿す */
@@ -56,7 +58,7 @@ type TemplateInsertion = {
   /** 挿入前に id へ解決した前手順リンク（id は挿入を跨いで保たれる） */
   links: { sourceId: string; targetId: string; type: "informed_by" }[];
   /** 挿入前に id へ解決した「表の列に付けるふるまい」（columnName 省略時は先頭列） */
-  columnTypes: { blockId: string; type: ColumnType; columnName?: string }[];
+  columnTypes: { blockId: string; type: ColumnType; columnName?: string; choices?: string[] }[];
   /** 挿入後にカーソルを置くブロック。null なら挿入した先頭 */
   focusId: string | null;
 };
@@ -128,11 +130,13 @@ function applyInsertion(
       // 列のふるまいは列名をキーに記録する。columnName が挿入した表の見出しに実在
       // すればその列、無ければ先頭列の名前（スラッシュメニューのインデックス/時系列
       // テーブル挿入と同じ記録の仕方）。名前は挿入した表から読む
-      for (const { blockId, type, columnName } of columnTypes) {
+      for (const { blockId, type, columnName, choices } of columnTypes) {
         const inserted = editor.getBlock?.(blockId);
         const headerCells = inserted?.content?.rows?.[0]?.cells ?? [];
         const exists = !!columnName && headerCells.some((c: any) => readCellText(c) === columnName);
-        stores.addColumnType(blockId, exists ? columnName! : readFirstColumnName(inserted), type);
+        const name = exists ? columnName! : readFirstColumnName(inserted);
+        if (type === "select") stores.setColumnChoices(blockId, name, choices ?? []);
+        else stores.addColumnType(blockId, name, type);
       }
     }, 0);
   }
@@ -176,7 +180,7 @@ export function insertTemplateDef(
   });
   const columnTypeIds = (columnTypes ?? []).flatMap((c) => {
     const blockId = idAtPath(c.path);
-    return blockId ? [{ blockId, type: c.type, columnName: c.columnName }] : [];
+    return blockId ? [{ blockId, type: c.type, columnName: c.columnName, choices: c.choices }] : [];
   });
   const focusId = idAtPath(template.focusPath);
 
@@ -206,7 +210,7 @@ export function insertPageTemplate(
   const { blocks, labels, attributes, columnTypes } = pageTemplateToBuildResult(template);
   const columnTypeIds = (columnTypes ?? []).flatMap((c) => {
     const blockId: string | undefined = blockAtPath(blocks, c.path)?.id;
-    return blockId ? [{ blockId, type: c.type, columnName: c.columnName }] : [];
+    return blockId ? [{ blockId, type: c.type, columnName: c.columnName, choices: c.choices }] : [];
   });
 
   applyInsertion(
