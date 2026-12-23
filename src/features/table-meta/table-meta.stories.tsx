@@ -16,6 +16,7 @@ import {
 import { LinkStoreProvider } from "../block-link/store";
 import { TableMetaStoreProvider, useTableMetaStore } from "./store";
 import { TableCaptionLayer } from "./caption-layer";
+import { SelectCellLayer } from "./select-cell-layer";
 import { TableExpandModal, type TableExpandData } from "./expand-modal";
 import { readTableData } from "./table-cells";
 import type { CalcCellWrite } from "./calc-cells";
@@ -94,6 +95,7 @@ function TableMetaDemoInner({
   calcWrites,
   marginTop = 280,
   tableId = TABLE_ID,
+  choices,
 }: {
   content: any[];
   /** 計算ブロックからの書き戻し（ストーリーでは計算ブロックを置かず、宣言だけ流し込む） */
@@ -105,8 +107,11 @@ function TableMetaDemoInner({
   marginTop?: number;
   /** 表のブロック id。1 画面に表を並べるストーリーでは表ごとに変える */
   tableId?: string;
+  /** 選択肢の列（列名 → 一覧） */
+  choices?: Record<string, string[]>;
 }) {
   const editorRef = useRef<any>(null);
+  const [editor, setEditor] = useState<any>(null);
   const store = useTableMetaStore();
   const storeRef = useRef(store);
   storeRef.current = store;
@@ -125,6 +130,7 @@ function TableMetaDemoInner({
       });
     }
     if (caption) store.setCaption(tableId, caption);
+    for (const [name, list] of Object.entries(choices ?? {})) store.setColumnChoices(tableId, name, list);
     if (calcWrites) store.setCalcWriteback("calc-demo", calcWrites);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -152,6 +158,7 @@ function TableMetaDemoInner({
         sideMenu={NoteSideMenu}
         onEditorReady={(editor) => {
           editorRef.current = editor;
+          setEditor(editor);
         }}
         onChange={() => {
           applyLogTableTimestamps(
@@ -162,6 +169,7 @@ function TableMetaDemoInner({
           );
         }}
       />
+      <SelectCellLayer editor={editor} wrapperEl={wrapperEl} />
       <TableCaptionLayer
         editorRef={editorRef}
         wrapperEl={wrapperEl}
@@ -391,6 +399,27 @@ export const PaperLook: StoryObj = {
     <ErrorBoundary>
       <PaperLookRow scope="screen" label="画面（薄い格子つき）" printed={false} />
       <PaperLookRow scope="print" label="PDF・Word（薄い格子なし）" printed />
+    </ErrorBoundary>
+  ),
+};
+
+export const SelectColumn: StoryObj = {
+  name: "選択肢から選ぶ列",
+  render: () => (
+    <ErrorBoundary>
+      <EditorProviders>
+        <TableMetaDemoInner
+          content={tableContent(
+            "「区分」のセルを押すと、選択肢が出る。打つと絞り込まれ、↓ と Enter でも選べる。",
+            ["材料", "区分", "金額"],
+            ["強力粉", "", "480"]
+          )}
+          datetimeColumn={null}
+          caption="材料費"
+          marginTop={40}
+          choices={{ 区分: ["粉", "乳製品", "酵母", "そのほか"] }}
+        />
+      </EditorProviders>
     </ErrorBoundary>
   ),
 };

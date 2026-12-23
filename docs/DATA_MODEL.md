@@ -553,12 +553,21 @@ and the heading of that column are guarded the same way without any annotation;
 cells typed by hand, such as a reference row, stay editable. Automatic writers (date/time
 stamping, calc write-back, the note-link re-pinning) and undo/redo bypass the guard.
 
+`select` is an input aid, not value validation: the editor offers the column's
+`choices` under the cell, and the picked value is written as ordinary cell text.
+Values outside the list are allowed, and editing the list never changes a cell.
+Readers must treat `choices` as untrusted (it travels with shared notes): the editor
+keeps strings only, trimmed and de-duplicated, up to 200 entries of 100 characters.
+It is not combined with `datetime-auto` on one column. In the editor, renaming the
+heading moves both the behavior and its list, and deleting the column drops them.
+
 ```ts
 type ColumnType =
   | "datetime-auto"    // adding a row stamps this column's empty cell with the current time
   | "note-link"        // a row's value can create / open a note of its own
   | "protected"        // column protection: blocks editing the existing cells and renaming /
                         // deleting the heading (rows and other columns stay editable)
+  | "select"           // offers a list of choices when a cell is edited (TableMeta.choices)
   | "planned-input";   // plan note only: cell value lists this table's own row
                         // names (separated by "、" or commas), declaring planned (not
                         // yet executed) edges in the plan's Operations graph. Not part
@@ -573,6 +582,7 @@ type TableMeta = {
   caption?: string;                        // any table can be named; empty means no caption
   columns?: Record<string, ColumnType[]>;  // column name → behaviors on that column
   noteLinks?: Record<string, string>;      // row value → note file ID (note-link data)
+  choices?: Record<string, string[]>;      // select columns: column name → choices, in order
   source?: TableSource;                    // where an imported table came from
   edgeLabels?: Record<string, Record<string, string>>;
                                            // plan note only: names the user gave to lines in
@@ -1331,11 +1341,11 @@ detected and left no version.
 **Labels on media blocks and table annotations.** Since the release after
 v0.199.1, a change to `mediaInlineLabels` (a label added, changed to another
 label or entity, or removed) and a change to the `columns` (column types),
-`noteLinks` (row links), `edgeLabels` (edge names) or `source` (import
-origin) of a `tableMeta` entry also stand as a revision. They are recorded in
+`noteLinks` (row links), `edgeLabels` (edge names), `source` (import
+origin) or `choices` (the lists of `select` columns) of a `tableMeta` entry also stand as a revision. They are recorded in
 two optional `summary` fields, each omitted when empty:
 `mediaLabelsChanged?: string[]` (block IDs) and
-`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source")[] }[]`.
+`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source" | "choices")[] }[]`.
 A table's `caption`, `mediaOcr`, `blockAlignments` and `memoQuotes` are not
 counted: changing only those leaves no version. Only blocks present in both
 the previous and the current save are compared; a block that was added or

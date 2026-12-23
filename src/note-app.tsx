@@ -158,6 +158,7 @@ import { withProtectionBypass, setColumnProtectionResolver, refreshColumnProtect
 import {
   TableMetaStoreProvider,
   useTableMetaStore,
+  SelectCellLayer,
   TableCaptionLayer,
   TableExpandModal,
   migrateTableMeta,
@@ -2787,6 +2788,7 @@ function NoteEditorInner({
       setAttributes: labelStore.setAttributes,
       addLink: linkStore.addLink,
       addColumnType: tableMetaStore.addColumnType,
+      setColumnChoices: tableMetaStore.setColumnChoices,
     },
     uploadFile,
     // 計画テンプレートを差し込んだら、このノートを計画にする（ナレッジ・スキルのページは種類を持たない）
@@ -8888,6 +8890,7 @@ function NoteEditorInner({
           hidden={!isDesktop && rightTab !== null}
         />
       )}
+      <SelectCellLayer editor={mainEditor} readOnly={readOnlyPage} />
       <TableCaptionLayer
           editorRef={editorRef}
           onReimport={handleTableReimport}

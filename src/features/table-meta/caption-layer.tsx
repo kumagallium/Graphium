@@ -13,7 +13,7 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalendarClock, Calculator, FileText, Lock, Maximize2 } from "lucide-react";
+import { CalendarClock, Calculator, FileText, ListChecks, Lock, Maximize2 } from "lucide-react";
 import { t, useLocaleSubscription } from "../../i18n";
 import { LinkedSourceChangedNote } from "../linked-files/LinkedSourceChangedNote";
 import { computeTableDisplayNames } from "./auto-name";
@@ -30,6 +30,7 @@ function setCaptionedBlockIds(ids: string[]): void {
   for (const id of ids) captionedBlockIds.add(id);
 }
 import { collectTableBlocks, readCellText } from "./table-cells";
+import { selectColumnNames } from "./select-column";
 import { calcWrittenCells, type CalcCellWrite } from "./calc-cells";
 import { useTableMetaStore } from "./store";
 import { findColumnNameByType, hasColumnType, type TableSource } from "./types";
@@ -765,6 +766,15 @@ export function TableCaptionLayer({
                 icon: <CalendarClock size={10} strokeWidth={2} />,
                 column: findColumnNameByType(meta, "datetime-auto") ?? "",
                 hint: t("tableMeta.dateTimeBadgeHint"),
+              });
+            }
+            // 選択肢の列は列ごとに 1 つ
+            for (const name of selectColumnNames(meta)) {
+              badges.push({
+                key: `select-${name}`,
+                icon: <ListChecks size={10} strokeWidth={2} />,
+                column: name,
+                hint: t("tableMeta.selectBadgeHint"),
               });
             }
             // 保護は列ごとに 1 つ（計算が書くセルは電卓の印で分かるので、ここは明示の保護だけ）
