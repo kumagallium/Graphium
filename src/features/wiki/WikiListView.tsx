@@ -1466,7 +1466,7 @@ const WikiListRow = memo(function WikiListRow({
         <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => handlers.onDelete(entry.id)}
-            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
+            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
             data-tooltip={t("wikiList.deleteRowTitle")}
             aria-label={t("wikiList.deleteRowTitle")}
           >

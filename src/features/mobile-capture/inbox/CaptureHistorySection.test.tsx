@@ -366,6 +366,25 @@ describe("CaptureHistorySection", () => {
   });
 });
 
+describe("CaptureHistorySection — 削除を待っている行", () => {
+  it("その場で「削除しました　元に戻す」になり、送信の件数から外れる", () => {
+    const onUndoRemove = vi.fn();
+    renderSection({
+      items: [item("a", "a.jpg"), item("b", "b.jpg")],
+      connected: true,
+      configured: true,
+      removingIds: new Set(["a"]),
+      onUndoRemove,
+    });
+
+    expect(rowStates()).toContain("removed");
+    expect(screen.queryByText("a.jpg")).toBeNull();
+    expect(screen.getByRole("button", { name: /\(1\)/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^(Undo|元に戻す)$/ }));
+    expect(onUndoRemove).toHaveBeenCalledWith("a");
+  });
+});
+
 describe("CaptureHistorySection — memo / URL 捕獲", () => {
   const memoItem = item("m", "graphium-20260727-153000-01-memo.graphium.json", {
     mime: "application/vnd.graphium.capture+json",
