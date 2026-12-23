@@ -11,6 +11,7 @@
 // 順に送る（buildLinterWindowMessages）。全ページを必ずどれかの窓で見るので、件数で削る
 // ことはしない。トピックとそのメンバー知見は同じ窓に入れ、重複の見落としを窓の境目だけに抑える
 
+import { capInputBudget } from "./model-capacity.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { generationLanguageName } from "../../lib/language.js";
 import { groupSameTitleTopics } from "../../lib/topic-title-key.js";
@@ -335,6 +336,17 @@ export function numberWikis(wikis: WikiSnapshot[]): { targetWikis: WikiSnapshot[
  * 131,072 トークンのモデル（gpt-oss-120b など）でも出力の余白が残る
  */
 export const LINT_INPUT_BUDGET_TOKENS = 72_000;
+
+/**
+ * モデルの枠から出した点検の予算の下限。これより小さいと窓が細かくなりすぎて呼び出しが数千回になる。
+ * 枠が足りないモデルでは 1 回目で文脈超過のエラーになり、利用者に理由が見える
+ */
+export const LINT_MIN_INPUT_BUDGET_TOKENS = 12_000;
+
+/** 点検 1 窓の予算: 72,000 とモデルの枠から出した値の小さいほう（下限 12,000）。枠が分からなければ 72,000 */
+export function lintBudgetForContext(contextTokens: number | undefined): number {
+  return Math.max(LINT_MIN_INPUT_BUDGET_TOKENS, capInputBudget(LINT_INPUT_BUDGET_TOKENS, contextTokens));
+}
 
 /** 直近ログがこの割合より大きいときは、最初の窓にだけ添える（窓ごとの入力を圧迫しないため） */
 const RECENT_LOG_SHARE_LIMIT = 0.25;

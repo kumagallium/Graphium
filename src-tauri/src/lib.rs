@@ -5464,7 +5464,8 @@ mod macos_print {
 /// `active` の間は覆い隠しの判定（`_windowOcclusionDetectionEnabled`）を切って、隠れて
 /// いても「見えている」扱いのままにする。設定しただけでは次に覆い隠しが変わるまで判定
 /// がやり直されないので、occlusion の変更通知を投げてその場でやり直させる。あわせて
-/// App Nap の対象から外す（アイドルスリープは妨げない）。
+/// App Nap の対象から外し、システムのアイドルスリープも止める（画面のスリープは妨げない）。
+/// ふたを閉じる・手動のスリープは止められない。
 ///
 /// 常時オンにしないのは、隠れている間もアニメーションやタイマーが全速で回り続けて
 /// 電池を食うため。呼び出し側（`src/lib/background-work.ts`）が参照カウントで持つ。
@@ -5531,7 +5532,7 @@ mod macos_background_work {
             if active {
                 if slot.is_none() {
                     *slot = Some(info.beginActivityWithOptions_reason(
-                        NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+                        NSActivityOptions::UserInitiated,
                         ns_string!("Graphium background work"),
                     ));
                 }

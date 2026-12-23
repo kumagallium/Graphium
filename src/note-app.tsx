@@ -5,6 +5,7 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
 import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone, PenLine, ScanText, Camera, MoreHorizontal } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
+import { holdBackgroundWork } from "./lib/background-work";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
 import { newerVersionUpdateAction, runNewerVersionUpdate } from "./features/note-version-gate/update-action";
@@ -36,6 +37,8 @@ import {
 } from "./blocks/mcp-app/html-keep";
 import { htmlBlockName } from "./features/custom-blocks/html-block";
 import { CustomBlockShelfView } from "./features/custom-blocks/CustomBlockShelfView";
+import { SavedPythonScreen } from "./blocks/python/SavedPythonScreen";
+import { savedCodeStore } from "./blocks/python/saved-code-store";
 import { SavedFormulasScreen } from "./blocks/calc/SavedFormulasScreen";
 import { calcShelfAvailable, ensureCalcShelfLoaded, useCalcShelfSnapshot } from "./blocks/calc/shelf-store";
 import { groupShelf } from "./features/custom-blocks/shelf";
@@ -617,7 +620,7 @@ import {
 } from "./features/source-check/auto-fix";
 import { buildDisagreements, buildUnbacked } from "./features/source-check/disagreements";
 import { attachSourceCheck } from "./features/source-check/attach";
-import { ingestPending, leftoverIngest } from "./features/wiki/ingest-pending";
+import { ingestPending, leftoverIngest, launchPendingIds, buildResumeOfferItem, excludeRunning, type PendingIngest } from "./features/wiki/ingest-pending";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
 import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
@@ -627,7 +630,7 @@ import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
 import { useHashRouter, readPeekFromHash, type AppRoute, type RouteActions } from "./hooks/use-hash-router";
 import {
   WikiListView, WikiLogView, WikiLintView, type WikiLintTab, WikiBanner, WikiContextDrawer, findRelatedBySharedSources,
-  IngestToast, stampIngestTimings, type IngestToastState, type IngestToastItem, type IngestStage, type IngestStageStatus,
+  IngestToast, stampIngestTimings, isIngestBusy, type IngestToastState, type IngestToastItem, type IngestStage, type IngestStageStatus,
   ingestNote, backfillFrames, ingestFromUrl, ingestFromChat, ingestFromPdf, ingestFromDocx, ingestFromConversation, ingestFromMultiSource,
   extractPlainTextFromDoc,
   type MultiSourcePart,
@@ -689,7 +692,7 @@ import { planSourceCheck } from "./features/source-check/plan";
 import { wrapMaterialFrame, setWikiIndexForRetriever, setWikiTitleMap, setWikiKindMap, setWikiTopicMembers, setNoteTitleMap, getSourceTitleToRefMap, getInjectedTitleRefs, getKnownTitleRefs } from "./features/wiki/retriever";
 import { setAgentProgress, clearAgentProgress } from "./features/ai-assistant/agent-progress";
 import { setProvGraphData } from "./features/ai-assistant/prov-graph-tools";
-import { useLexicalIndexSync } from "./features/lexical-search";
+import { useLexicalIndexSync, currentScopeKey } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
 import { NoteHeaderMenu } from "./features/note-header/NoteHeaderMenu";
 import { CopyLinkButton } from "./features/note-header/CopyLinkButton";
@@ -783,6 +786,8 @@ import {
   type AssetDisplayMode,
   hasExpandedOffice,
   getLatestMediaIndex,
+  beginMediaIndexBatch,
+  endMediaIndexBatch,
   withFreshUrlMeta,
 } from "./features/asset-browser";
 import { extractEmbeddedPdfImages, embeddedImageToFile } from "./features/asset-browser/pdf-image-extractor";
@@ -955,6 +960,12 @@ function ingestResultNotice(result: { droppedFrames?: number; omittedExistingCla
     ...extra,
   ].filter((n): n is string => !!n);
   return notices.length > 0 ? notices.join("\n") : undefined;
+}
+
+/** トピック段で、既存トピックの一覧がモデルの入力に収まらず外した件数の注記（無ければ undefined） */
+function topicOmittedNotice(result: SourceTopicStageResult | undefined): string | undefined {
+  const n = result?.omittedExistingTopics;
+  return n && n > 0 ? tStatic("ingest.omittedExistingTopics", { n: String(n) }) : undefined;
 }
 
 // URL の原語原文（LLM 加工前）を永続保存し、保存先メディア ID を返す（B-persist）。
@@ -11111,6 +11122,12 @@ export function NoteApp() {
   const setIngestToast = useCallback((update: SetStateAction<IngestToastState>) => {
     setIngestToastRaw((prev) => stampIngestTimings(prev, typeof update === "function" ? update(prev) : update));
   }, []);
+  // ナレッジ化が走っている間は裏作業を保持する（ウィンドウが隠れても WebView を止めず、Mac をスリープさせない）
+  const ingestBusy = isIngestBusy(ingestToast);
+  useEffect(() => {
+    if (!ingestBusy) return;
+    return holdBackgroundWork();
+  }, [ingestBusy]);
   const ingestQueueRef = useRef<{ noteId: string; noteTitle: string; doc: import("./lib/document-types").GraphiumDocument }[]>([]);
   const ingestRunningRef = useRef(false);
   // 話題（topic）の段の直列化キューと、直前の実行が作った話題の控え（runSourceTopicStageForNoteApp 参照）
@@ -11285,6 +11302,7 @@ export function NoteApp() {
   // カスタムブロックの棚の表示状態（左ナビのノートのタブ、テンプレートの下の行から開く）
   const [showCustomBlockShelf, setShowCustomBlockShelf] = useState(false);
   const [showSavedFormulas, setShowSavedFormulas] = useState(false);
+  const [showSavedPython, setShowSavedPython] = useState(false);
   // ノートに紐づかないチャット表示状態。画面（showChatList = 子ナビ + 会話）と
   // 選択中の会話（id）を分けて持つ。id が null なら「新しいチャット」（入力欄が中央）。
   const [showChatList, setShowChatList] = useState(false);
@@ -11572,11 +11590,14 @@ export function NoteApp() {
     [fm.noteIndex],
   );
 
-  // 保存した計算の式（件数は左ナビに出す）
+  // 保存した計算の式と Python コード（件数は左ナビに出す）
   const savedFormulaCount = useCalcShelfSnapshot().definitions.length;
+  const savedPythonCount = savedCodeStore.useSnapshot().definitions.length;
   // 保存先が決まってから読む。先に読むと、サーバー保存に切り替わる前の保存先の件数が残る
   useEffect(() => {
-    if (!authLoading && storageProvider) void ensureCalcShelfLoaded();
+    if (authLoading || !storageProvider) return;
+    void ensureCalcShelfLoaded();
+    void savedCodeStore.ensureLoaded();
   }, [authLoading, storageProvider]);
   // カスタムブロックの棚（名前ごとのまとまりの数は左ナビの件数。生きているノートは題の引き当てに使う）
   const customBlockShelfCount = useMemo(() => groupShelf(fm.mediaIndex?.media ?? []).length, [fm.mediaIndex]);
@@ -12739,6 +12760,7 @@ export function NoteApp() {
     setShowTemplateList(false);
     setShowCustomBlockShelf(false);
     setShowSavedFormulas(false);
+    setShowSavedPython(false);
     setShowChatList(false);
     standaloneChatActiveIdRef.current = null;
     setActiveStandaloneChatId(null);
@@ -13812,7 +13834,7 @@ export function NoteApp() {
   // 既にフォルダを持っている素材（他の資料から取り出し済みで同じ中身だった等）は
   // 尊重して触らない。元にフォルダが無ければ何もしない
   const inheritFolderFromParent = useCallback(
-    async (parentFileId: string, derivedFileId: string | undefined, derivedIsDuplicate: boolean) => {
+    async (parentFileId: string, derivedFileId: string | undefined, derivedIsDuplicate: boolean, deferIndexWrite = false) => {
       if (!derivedFileId) return;
       const index = getLatestMediaIndex() ?? fm.mediaIndex;
       const parentFolders = index?.media.find((m) => m.fileId === parentFileId)?.noteContexts ?? [];
@@ -13822,7 +13844,7 @@ export function NoteApp() {
         if (existing.length > 0) return;
       }
       try {
-        await fm.updateMediaContexts(derivedFileId, parentFolders);
+        await fm.updateMediaContexts(derivedFileId, parentFolders, { deferIndexWrite });
       } catch (err) {
         console.warn("[note-app] 派生素材のフォルダ継承に失敗:", derivedFileId, err);
       }
@@ -13842,6 +13864,7 @@ export function NoteApp() {
       bytes: Uint8Array,
       name: string,
       fileId: string,
+      deferIndexWrite = false,
     ): Promise<{ derived: number; skipped: number; truncated?: number; compacted?: number }> => {
       const lower = name.toLowerCase();
 
@@ -13866,8 +13889,8 @@ export function NoteApp() {
         for (const image of images) {
           try {
             const imageFile = new File([image.bytes as BlobPart], image.name, { type: image.mimeType });
-            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(imageFile, { derivedFromAssets: [fileId] });
-            await inheritFolderFromParent(fileId, derivedId, duplicate);
+            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(imageFile, { derivedFromAssets: [fileId], deferIndexWrite });
+            await inheritFolderFromParent(fileId, derivedId, duplicate, deferIndexWrite);
             derived++;
           } catch (err) {
             console.warn(`[note-app] pptx 画像登録失敗: ${image.name}`, err);
@@ -13885,8 +13908,8 @@ export function NoteApp() {
         for (const sheet of sheets) {
           try {
             const csvFile = new File([sheet.csv], `${bookName} / ${sheet.name}.csv`, { type: "text/csv" });
-            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(csvFile, { derivedFromAssets: [fileId] });
-            await inheritFolderFromParent(fileId, derivedId, duplicate);
+            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(csvFile, { derivedFromAssets: [fileId], deferIndexWrite });
+            await inheritFolderFromParent(fileId, derivedId, duplicate, deferIndexWrite);
             derived++;
           } catch (err) {
             console.warn(`[note-app] xlsx シート登録失敗: ${sheet.name}`, err);
@@ -13908,7 +13931,8 @@ export function NoteApp() {
   const handleExpandOffice = useCallback(
     async (file: File, fileId: string): Promise<{ derived: number; skipped: number; truncated?: number; compacted?: number }> => {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      return expandOfficeBytes(bytes, file.name, fileId);
+      // 取り込みの実行から呼ばれる経路なので、索引の書き込みはまとめてよい
+      return expandOfficeBytes(bytes, file.name, fileId, true);
     },
     [expandOfficeBytes],
   );
@@ -13973,8 +13997,9 @@ export function NoteApp() {
   // 素材の空状態・どこでもドロップの 4 面すべてがこの 1 つの state を開閉する。
   const intake = useIntake({
     importMarkdown: importMarkdownFiles,
-    uploadAsset: (file) => fm.handleUploadAsset(file),
-    setAssetFolder: (fileId, folder) => fm.updateMediaContexts(fileId, [folder]),
+    // 取り込みの実行から来る保存だけ、索引のディスクへの書き込みを遅らせてよい（まとめ書き）
+    uploadAsset: (file) => fm.handleUploadAsset(file, { deferIndexWrite: true }),
+    setAssetFolder: (fileId, folder) => fm.updateMediaContexts(fileId, [folder], { deferIndexWrite: true }),
     expandOffice: handleExpandOffice,
     isOfficeExpanded: (fileId) => {
       // 取り込みのループ中に増えた派生素材まで見たいので、React state（レンダー時点で
@@ -13985,6 +14010,9 @@ export function NoteApp() {
       if (!entry || !index) return false;
       return hasExpandedOffice(entry, index);
     },
+    // 取り込みの実行中は素材の索引の書き込みをまとめる（1 件ごとに全体を書き直さない）
+    beginBatch: beginMediaIndexBatch,
+    endBatch: endMediaIndexBatch,
     afterRun: () => fm.refreshFiles(),
     aiAvailable: aiUiEnabled,
     // 取り込みが終わった画像のうち、まだ文字が読めていないものを裏で読み取り始める
@@ -16290,9 +16318,8 @@ export function NoteApp() {
   );
 
   // Ingest キューを処理する関数
-  const processIngestQueue = useCallback(async () => {
-    if (ingestRunningRef.current) return;
-    ingestRunningRef.current = true;
+  // 本体（実行中フラグは外側の processIngestQueue が持つ。途中で例外が出ても finally で戻る）
+  const runIngestQueue = useCallback(async () => {
     const abortController = new AbortController();
     ingestAbortRef.current.add(abortController);
     const signal = abortController.signal;
@@ -16606,7 +16633,6 @@ export function NoteApp() {
         updateStage("lint", "skipped", tStatic("ingest.aborted"));
       }
       ingestAbortRef.current.delete(abortController);
-      ingestRunningRef.current = false;
       return;
     }
 
@@ -16621,6 +16647,13 @@ export function NoteApp() {
       const topicResult = mergeSourceTopicStageResults(await Promise.all(topicRuns));
       const { detail: doneDetail, unchecked } = await formatSourceTopicStageDetail(topicResult);
       updateStage("topics", "done", doneDetail);
+      // 外した既存トピックの件数は、パイプラインの行の注記に出す
+      const omittedNotice = topicOmittedNotice(topicResult);
+      if (omittedNotice) {
+        setIngestToast((prev) => ({
+          items: (prev?.items ?? []).map((i) => (i.id === pipelineId ? { ...i, notice: omittedNotice } : i)),
+        }));
+      }
       pushTopicStageFailure(topicResult);
       pushSourceCheckPrompt(unchecked);
     }
@@ -16742,7 +16775,6 @@ export function NoteApp() {
           updateStage("atomize", "skipped", tStatic("ingest.aborted"));
           updateStage("lint", "skipped", tStatic("ingest.aborted"));
           ingestAbortRef.current.delete(abortController);
-          ingestRunningRef.current = false;
           return;
         }
         console.error("Atomize failed:", err);
@@ -16809,7 +16841,6 @@ export function NoteApp() {
     }
 
     ingestAbortRef.current.delete(abortController);
-    ingestRunningRef.current = false;
   }, [fm, visibleWikiFiles, capture.handleRecordKnowledged, currentExistingWikiRefs, receiveAutoLintReport]);
 
   // 「参照しない」の資料をナレッジ化から外したことを 1 行で知らせる（黙って落とさない）。
@@ -16859,6 +16890,24 @@ export function NoteApp() {
     pushTrustExcludedNotice();
     return false;
   }, [pushTrustExcludedNotice]);
+
+  // Ingest キューの入口。多重起動を防ぎ、終わったら（例外でも）フラグを戻す。
+  // 走っている最後の段（話題段の完了待ち・atomize・lint）の間に積まれた項目は、
+  // ここで再確認して拾う（拾わないと queued のまま居座り、裏作業の保持も残る）
+  const processIngestQueueRef = useRef<() => Promise<void>>(async () => {});
+  const processIngestQueue = useCallback(async () => {
+    if (ingestRunningRef.current) return;
+    ingestRunningRef.current = true;
+    try {
+      await runIngestQueue();
+    } finally {
+      ingestRunningRef.current = false;
+      if (ingestQueueRef.current.length > 0) {
+        queueMicrotask(() => { void processIngestQueueRef.current(); });
+      }
+    }
+  }, [runIngestQueue]);
+  processIngestQueueRef.current = processIngestQueue;
 
   const enqueueIngest = useCallback((noteId: string, noteTitle: string, doc: import("./lib/document-types").GraphiumDocument) => {
     // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）。
@@ -17221,7 +17270,7 @@ export function NoteApp() {
             : tStatic("ingest.claimsSaved", { count: String(created) });
         // 要約ページを作った／書き直したことは結果の行に添える。失敗の理由は独立行の注記に出す
         const summaryText = summarySaved ? ` · ${tStatic("ingest.summarySaved")}` : "";
-        updateItem({ status: "success", detail: undefined, result: `${claimsText}${summaryText}${topicDetail}`, notice: ingestResultNotice(result, [result.summaryNotice]) });
+        updateItem({ status: "success", detail: undefined, result: `${claimsText}${summaryText}${topicDetail}`, notice: ingestResultNotice(result, [result.summaryNotice, topicOmittedNotice(topicResult)]) });
         if (topicResult) pushTopicStageFailure(topicResult);
       } catch (err) {
         const aborted = isAbortError(err) || signal.aborted;
@@ -17279,6 +17328,7 @@ export function NoteApp() {
         failedSources: result.failedSources,
         aborted: result.aborted,
         stoppedByFailures: result.stoppedByFailures,
+        ...(result.omittedExistingTopics ? { omittedExistingTopics: result.omittedExistingTopics } : {}),
         ...(result.failureError !== undefined ? { failureReason: localizeAiError(result.failureError) } : {}),
       };
     },
@@ -17336,8 +17386,8 @@ export function NoteApp() {
         const { detail, unchecked } = await formatSourceTopicStageDetail(topicResult);
         pushSourceCheckPrompt(unchecked);
         updateItem(touched === 0 && topicResult.failed > 0
-          ? { status: "error", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}` }
-          : { status: "success", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}` });
+          ? { status: "error", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}`, notice: topicOmittedNotice(topicResult) }
+          : { status: "success", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}`, notice: topicOmittedNotice(topicResult) });
         pushTopicStageFailure(topicResult);
       } catch (err) {
         const aborted = isAbortError(err) || signal.aborted;
@@ -17391,11 +17441,11 @@ export function NoteApp() {
     }
   }, [fm, ingestMediaEntry, ingestTopicsOnly, listSourceTopicBackfillEntries, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
 
-  // 前の起動で終わらなかったナレッジ化の続きを回す（iPad だけ。iOS は裏のアプリを終了させることがある）。
+  // 前の起動で終わらなかったナレッジ化の続きを回す。iOS は裏のアプリを終了させることがあるので自動で回す。
+  // デスクトップ版・Web 版は自動では回さず、案内の行の「続ける」で回す（下の offer の effect）。
   // 一覧と AI の設定が読めてから 1 回だけ。AI が未設定なら控えを残したまま何もしない
-  const resumePendingIngestRef = useRef<() => void>(() => {});
-  resumePendingIngestRef.current = () => {
-    const { resume, givenUp } = leftoverIngest;
+  const resumePendingIngestRef = useRef<(target: { resume: PendingIngest[]; givenUp: PendingIngest[] }) => void>(() => {});
+  resumePendingIngestRef.current = ({ resume, givenUp }) => {
     const notice = (key: "ingest.resumed" | "ingest.resumeGivenUp", items: { title: string }[], status: "success" | "error") => {
       if (items.length === 0) return;
       setIngestToast((prev) => ({
@@ -17409,6 +17459,8 @@ export function NoteApp() {
       }));
     };
     notice("ingest.resumeGivenUp", givenUp, "error");
+    // AI が使えないときは回さない（ingestTopicsOnly には AI 未設定のガードが無いので、ここで確かめる）
+    if (!isAgentConfigured() || !isStandardTierEnabled()) return;
     void (async () => {
       const resumed: { title: string }[] = [];
       for (const item of resume) {
@@ -17452,6 +17504,52 @@ export function NoteApp() {
   const ingestResumedRef = useRef(false);
   // aiAvailable は、AI の接続の確かめが済んで使えると分かったときだけ true（読めていないだけの間は始めない）
   const ingestResumeReady = aiAvailable === true && !fm.filesLoading && !!fm.noteIndex && !!fm.mediaIndex && !!capture.captureIndex;
+  // デスクトップ版・Web 版: 控えが残っていれば案内の行を 1 つ出す。AI の費用がかかる処理を、起動のたびに黙って始めないため。
+  // iOS の自動再開と同じ条件（AI が設定済みで、標準の処理がオン）を満たしてから出す。
+  // × で閉じても控えは残し、次の起動でまた出す（消すのは「続ける」で回したときと、3 回止まって諦めたときだけ）。
+  // 控えは保管庫ごと: いまの保管庫（と欄の無い古い控え）の分だけを対象にし、別の保管庫の控えは触らない
+  const offerPendingIngestRef = useRef<() => void>(() => {});
+  offerPendingIngestRef.current = () => {
+    const { resume, givenUp } = ingestPending.takeForResume({ vault: currentScopeKey(), onlyIds: launchPendingIds });
+    // 3 回止まって諦めた分は、再開できる分が 0 件でも知らせる
+    if (givenUp.length > 0) resumePendingIngestRef.current({ resume: [], givenUp });
+    // 索引に無い・対象外で回らないものは数えない（再開の入口と同じ見分け方）
+    const resumable = (item: PendingIngest) => {
+      if (!item.id.includes(":")) return fm.noteIndex?.notes.some((n) => n.noteId === item.id && n.source !== "ai") ?? false;
+      return item.done.includes("claims")
+        || !!fm.mediaIndex?.media.some((m) => mediaKnowledgeSourceId(m) === item.id)
+        || (item.id.startsWith("memo:") && !!capture.captureIndex?.captures.some((c) => `memo:${c.id}` === item.id));
+    };
+    const count = resume.filter(resumable).length;
+    const offerId = `ingest-resume-offer:${crypto.randomUUID()}`;
+    const item = buildResumeOfferItem({
+      id: offerId,
+      message: tStatic("ingest.resumeOffer", { count: String(count) }),
+      actionLabel: tStatic("ingest.resumeOfferAction"),
+      aiReady: isAgentConfigured() && isStandardTierEnabled(),
+      count,
+      onContinue: () => {
+        // 押した時点でも条件を確かめる。満たさなければ再開せず、既存の AI 未設定の導線に任せ、案内の行は残す
+        if (!ensureAgentConfigured() || !isStandardTierEnabled()) return;
+        setIngestToast((p) => (p ? { items: p.items.filter((i) => i.id !== offerId) } : p));
+        // 起動時に固定した一覧ではなく、押した時点の控えを読み直し、いま走っている・待っている id は飛ばす
+        const now = ingestPending.takeForResume({ vault: currentScopeKey(), onlyIds: launchPendingIds });
+        resumePendingIngestRef.current({ resume: excludeRunning(now.resume, ingestPending.sessionIds()), givenUp: [] });
+      },
+    });
+    if (item) setIngestToast((prev) => ({ items: [...(prev?.items ?? []), item] }));
+  };
+  useEffect(() => {
+    if (__GRAPHIUM_IN_PROCESS_CORE__ || !ingestResumeReady || ingestResumedRef.current) return;
+    if (launchPendingIds.size === 0) return;
+    const timer = setInterval(() => {
+      if (!isAgentConfigured() || !isStandardTierEnabled()) return;
+      clearInterval(timer);
+      ingestResumedRef.current = true;
+      offerPendingIngestRef.current();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [ingestResumeReady]);
   useEffect(() => {
     if (!__GRAPHIUM_IN_PROCESS_CORE__ || !ingestResumeReady || ingestResumedRef.current) return;
     if (leftoverIngest.resume.length === 0 && leftoverIngest.givenUp.length === 0) return;
@@ -17459,7 +17557,7 @@ export function NoteApp() {
       if (!isAgentConfigured() || !isStandardTierEnabled()) return;
       clearInterval(timer);
       ingestResumedRef.current = true;
-      resumePendingIngestRef.current();
+      resumePendingIngestRef.current(leftoverIngest);
     }, 2000);
     return () => clearInterval(timer);
   }, [ingestResumeReady]);
@@ -18384,7 +18482,7 @@ export function NoteApp() {
           return;
         }
         const wikiText = result.wikis.length > 0 ? `${result.wikis.length} wiki(s)` : tStatic("ingest.noClaimsTopicsOnly");
-        setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "success" as const, result: `${wikiText}${topicDetail}`, notice: ingestResultNotice(result) } : i) }));
+        setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "success" as const, result: `${wikiText}${topicDetail}`, notice: ingestResultNotice(result, [topicOmittedNotice(topicResult)]) } : i) }));
         if (topicResult) pushTopicStageFailure(topicResult);
       } catch (err) {
         setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: localizeAiError(err) } : i) }));
@@ -19748,6 +19846,8 @@ export function NoteApp() {
     // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     autoUpkeepRunningRef.current = true;
+    // 点検・名寄せ・出典照合の待ちは数十分かかることがある。トーストに走っている行が無いので、ここで裏作業を保持する
+    const releaseBackgroundWork = holdBackgroundWork();
     const abortController = new AbortController();
     const signal = abortController.signal;
     autoUpkeepAbortRef.current = abortController;
@@ -20046,6 +20146,7 @@ export function NoteApp() {
       await endMaintenanceSafely(undefined, run);
       setAutoUpkeepProgress(null);
       autoUpkeepRunningRef.current = false;
+      releaseBackgroundWork();
     }
   }, [fm, visibleWikiFiles, sourceCheck, computeLintReport, legacyTopicList, beginMaintenanceRun, mergeTopicsFromSelection, mergeAtomsFromSelection, regenerateWikiById, reconcileWikiById, archiveWikisRecorded, applyLintBadgeFromReport, buildTopicSourceResolvers]);
 
@@ -20697,6 +20798,9 @@ export function NoteApp() {
     onShowSavedFormulas: calcShelfAvailable() ? () => { closeAllViews(); setShowSavedFormulas(true); setSidebarOpen(false); } : undefined,
     savedFormulasActive: showSavedFormulas,
     savedFormulaCount,
+    onShowSavedPython: savedCodeStore.available() ? () => { closeAllViews(); setShowSavedPython(true); setSidebarOpen(false); } : undefined,
+    savedPythonActive: showSavedPython,
+    savedPythonCount,
     onShowCustomBlockShelf: () => { closeAllViews(); setShowCustomBlockShelf(true); setSidebarOpen(false); },
     customBlockShelfActive: showCustomBlockShelf,
     customBlockCount: customBlockShelfCount,
@@ -21934,6 +22038,8 @@ export function NoteApp() {
           />
         ) : showSavedFormulas ? (
           <SavedFormulasScreen onBack={() => setShowSavedFormulas(false)} />
+        ) : showSavedPython ? (
+          <SavedPythonScreen onBack={() => setShowSavedPython(false)} />
         ) : showCustomBlockShelf ? (
           <CustomBlockShelfView
             onBack={() => setShowCustomBlockShelf(false)}

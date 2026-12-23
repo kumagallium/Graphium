@@ -1,5 +1,6 @@
 // 最初に置く: 枠の中で開かれたデスクトップ版は、ここで止まる
 import "./lib/frame-guard";
+import { releaseBackgroundWorkOnStartup } from "./lib/background-work";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { migrateFromProvnote } from "./lib/migration";
@@ -170,6 +171,8 @@ createRoot(document.getElementById("root")!).render(
 // sidecar の起動は待たない ── 待たせても AI を使わない利用者の起動が遅く
 // なるだけで、起動中であることはサイドバーのナレッジ節が示す。
 if (isTauri() && !viewerTarget) {
+  // 再読み込みで残った Rust 側の裏作業の保持（スリープ止め）を掃除する
+  releaseBackgroundWorkOnStartup();
   void import("@tauri-apps/api/core")
     .then(({ invoke }) => invoke("app_ready"))
     .catch((e) => console.error("[main] app_ready invoke failed", e));

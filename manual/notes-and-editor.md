@@ -268,7 +268,8 @@ Write one expression per line. While you write a long formula, it wraps at the w
 
 What the block understands:
 
-- **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
+- **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined. Names in Japanese or Korean work too.
+- **Everyday notation.** `×`, `÷`, `√`, superscript powers such as `10⁻³`, full-width digits and thousands separators such as `1,000` are calculated as written. `1.5 × 10^-3` is read as one number, so `6 / 1.5 × 10^2` is 6 ÷ 150. Inside the parentheses of a function a `,` separates values, so `max(1,000)` cannot use a thousands separator. In a denominator joined with `·`, such as `J/mol·K`, everything joined is the denominator. `±` cannot be used in a calculation; write the error after `#`.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
 - **Colors.** On the line you are writing, table and column names such as `"Reagents"` are blue, numbers are brown, and function names are purple. The name a line defines is bold, and comments are faint. This makes the places to change easy to find when you reuse a calculation with other data. Units are not colored.
@@ -277,7 +278,7 @@ What the block understands:
 - **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. The line you are writing and the line under the pointer are tinted
 - **Writing back.** The **⇥** that sends a result to a table is on the line you are writing. A line that already writes back to a table keeps its **⇥** when you are not on it
 
-A line that doesn't parse always shows **?** with the reason, and the lines around it keep evaluating.
+A line that doesn't parse shows **?** with the reason (a line you are still typing waits until it is finished), and the lines around it keep evaluating.
 
 #### The table of results <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#calculation-table}
 
@@ -996,7 +997,7 @@ In a [Plan note](#folders) <Badge type="tip" text="Added in v0.74.0 (2026-09-15)
 
 ![A table with a note per row, with Batch and Condition columns](/screenshots/index-table.png)
 
-## Columns with choices {#select-columns}
+## Columns with choices <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#select-columns}
 
 A column that repeats the same few words, such as a category or a status, can offer them as a list. The wording stays the same, so sorting and totals do not split one thing into two. Open the handle of the column (the ⋮⋮ above it) and turn on **Choose from a list** under **Column attributes**. The values already written in the column become the first choices.
 
@@ -1006,6 +1007,8 @@ A column that repeats the same few words, such as a category or a status, can of
 - The choices follow the column when you rename its heading, and they are kept when you save the table as a template.
 - Press the same item again to turn it off. The list is removed; what is written in the cells stays.
 - It cannot be combined with the automatic date/time on the same column.
+
+![An ingredients table with the choices Flour, Dairy, Leavening and Other, and Edit choices, under an empty Category cell](/screenshots/table-select-column.png)
 
 ## Protecting columns <Badge type="tip" text="Added in v0.106.0 (2026-10-30)" /> {#protecting-columns}
 

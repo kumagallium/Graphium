@@ -358,6 +358,33 @@ export const WithElapsed: Story = {
   },
 };
 
+/** 残り時間つき。3 件以上終わると見出しに「残り 約 N 分」が付く */
+export const WithRemainingEstimate: Story = {
+  name: "残り時間の目安",
+  render: () => {
+    const now = Date.now();
+    const min = 60_000;
+    return (
+      <div className="min-h-[360px] p-4">
+        <IngestToast
+          state={{
+            items: [
+              { id: "1", status: "success", noteTitle: "バゲットの発酵メモ", result: "3 wiki(s)", startedAt: now - 8 * min, endedAt: now - 6 * min },
+              { id: "2", status: "success", noteTitle: "クロワッサンの折り込み", result: "2 wiki(s)", startedAt: now - 6 * min, endedAt: now - 4 * min },
+              { id: "3", status: "success", noteTitle: "食パンの焼成温度", result: "1 wiki(s)", startedAt: now - 4 * min, endedAt: now - 2 * min },
+              { id: "4", status: "generating", noteTitle: "天然酵母の育て方", startedAt: now - 2 * min },
+              { id: "5", status: "queued", noteTitle: "ライ麦パンの配合" },
+              { id: "6", status: "queued", noteTitle: "ベーグルのボイル時間" },
+            ],
+          }}
+          onDismiss={() => {}}
+          onStop={() => {}}
+        />
+      </div>
+    );
+  },
+};
+
 /** 自動の点検が食い違いを見つけたとき — 失敗ではないので赤くせず、件数と行き先だけを出す */
 export const ContradictionNotice: Story = {
   name: "食い違いの案内",

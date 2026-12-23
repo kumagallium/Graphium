@@ -12,6 +12,8 @@
 //
 // 複数の処理が重なる（取り込みの直後に OCR キューが続く等）ので参照カウントで
 // 持ち、最初の 1 つでオン、最後の 1 つが終わったらオフにする。
+// 処理中は Mac もアイドルスリープさせない（画面のスリープは妨げない）。
+// ふたを閉じる・手動のスリープは止められない。Windows は今は何もしない。
 // 最小化されたウィンドウは覆い隠しとは別扱いで、これでは止められない。
 
 import { invoke } from "@tauri-apps/api/core";
@@ -49,6 +51,15 @@ export function holdBackgroundWork(): () => void {
     holders -= 1;
     if (holders === 0) setActive(false);
   };
+}
+
+/**
+ * 起動時に 1 回呼ぶ。ページの再読み込みで JS 側のカウントは 0 に戻るが、Rust 側の
+ * activity（スリープ止め・覆い隠しの判定オフ）は残るので、ここで掃除する。
+ */
+export function releaseBackgroundWorkOnStartup(): void {
+  if (!isTauri()) return;
+  setActive(false);
 }
 
 /** テスト用: カウントと待ち行列を初期状態に戻す */

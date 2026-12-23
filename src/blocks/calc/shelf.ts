@@ -12,6 +12,7 @@
 // - 保存は shelf-store.ts（appData の `calc-definitions`）
 
 import { definedBy, trailingComment } from "./chain";
+import { isVariableName, NAME_PATTERN, toHalfWidth } from "./familiar";
 import { CALC_COMPLETABLE } from "./functions";
 
 /** 棚の 1 件 */
@@ -36,8 +37,6 @@ export const CALC_DEFINITION_BLOCK_LINES_MAX = 80;
 export const CALC_DEFINITION_BLOCK_MAX = 6000;
 export const CALC_DEFINITION_NAME_MAX = 80;
 
-const NAME_ONLY = /^[A-Za-z_\u00C0-\u02AF\u0370-\u03FF][A-Za-z_\u00C0-\u02AF\u0370-\u03FF0-9]*$/;
-
 /**
  * 式の欄の 1 行を、棚に置ける形にする。置けない行は null:
  * 名前を作らない行・要素への代入（`x[2] = …`）・長すぎる式
@@ -47,9 +46,9 @@ export function definitionOfLine(line: string): CalcDefinitionDraft | null {
   const trimmed = line.trim();
   if (trimmed === "" || trimmed.length > CALC_DEFINITION_LINE_MAX || trimmed.startsWith("//")) return null;
   const defined = definedBy(trimmed);
-  if (!defined || !NAME_ONLY.test(defined.name)) return null;
+  if (!defined || !isVariableName(defined.name)) return null;
   // `x[2] = …` は名前を作るのでなく、ある列の 1 か所を書き換える
-  if (new RegExp(`^${defined.name}\\s*\\[`).test(trimmed)) return null;
+  if (new RegExp(`^${defined.name}\\s*\\[`).test(toHalfWidth(trimmed))) return null;
   return { kind: "line", name: defined.name, source: trimmed };
 }
 
@@ -205,7 +204,7 @@ export type DefinitionSuggestion = {
 };
 
 const FUNCTION_NAMES = new Set(CALC_COMPLETABLE.map((f) => f.name));
-const TAIL_NAME = /[A-Za-z_\u00C0-\u02AF\u0370-\u03FF][A-Za-z_\u00C0-\u02AF\u0370-\u03FF0-9]*$/;
+const TAIL_NAME = new RegExp(`${NAME_PATTERN}$`, "u");
 
 /**
  * カーソルの直前が名前の打ちかけなら、前方一致する棚の名前を返す。出さない場所:

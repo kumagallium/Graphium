@@ -1345,6 +1345,8 @@ export const TABS_COMPARISON_PROPS = {
   onShowTemplateList: () => {},
   onShowSavedFormulas: () => {},
   savedFormulaCount: 4,
+  onShowSavedPython: () => {},
+  savedPythonCount: 2,
   onShowCustomBlockShelf: () => {},
   customBlockCount: 3,
   onShowProcessGallery: () => {},

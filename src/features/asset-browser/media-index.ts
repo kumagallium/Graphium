@@ -3,6 +3,7 @@
 
 import { parseExternalSource } from "../network-graph/external-source";
 import { isLegacyOfficeMime } from "../../lib/legacy-office";
+import { registerExitFlush } from "../../lib/flush-on-exit";
 import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
 import { cutAt, readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
@@ -697,6 +698,8 @@ export function clearMediaIndexCache(): void {
   cachedFolderId = null;
   cachedIndexFileId = null;
   latestIndex = null;
+  // まとめ書きの状態も初期化する（その後に来た end は深さ 0 で何もしない）
+  resetBatchState();
 }
 
 async function findIndexFileId(): Promise<string | null> {
@@ -749,6 +752,9 @@ async function readStoredMediaIndex(): Promise<MediaIndex | null> {
  * 第三者 favicon URL が消費者へ渡り続けることになるため。
  */
 export async function readMediaIndex(): Promise<MediaIndex | null> {
+  // まとめ書き中は、メモリ上の最新を正とする。1 件ごとにファイルを読み直して
+  // JSON.parse すると、件数に比例して 1 件ごとが遅くなる（全体は件数の 2 乗）
+  if (batchDepth > 0 && latestIndex) return latestIndex;
   const stored = await readStoredMediaIndex();
   if (latestIndex && (!stored || stored.updatedAt <= latestIndex.updatedAt)) {
     return latestIndex;
@@ -775,15 +781,244 @@ export async function readMediaIndex(): Promise<MediaIndex | null> {
  */
 let writeChain: Promise<void> = Promise.resolve();
 
-export async function saveMediaIndex(index: MediaIndex): Promise<void> {
-  const normalized = normalizeMediaIndex(index);
+export type SaveMediaIndexOptions = {
+  /**
+   * まとめ書き中に、ディスクへの書き込みを遅らせてよい保存か。取り込みの実行が自分で
+   * 付ける（実体のファイルを持つ素材の登録・フォルダ付け・Office の展開だけ）。
+   * 付けない保存（URL・会話・録音・貼り付けなど、取り込み以外から来たもの）は、
+   * まとめ書き中でも返る時点でディスクに書かれている（未保存分もまとめて）
+   */
+  deferrable?: boolean;
+};
+
+export async function saveMediaIndex(index: MediaIndex, options?: SaveMediaIndexOptions): Promise<void> {
+  // まとめ書き中は、正規化済みの行を覚えておき、新しい行だけ正規化する（結果は同じ）
+  const normalized = batchDepth > 0 ? normalizeMediaIndexIncremental(index) : normalizeMediaIndex(index);
   // 書き込みを投げる前に同期的に控える。ここを await の後ろに置くと、
   // 保存を待っている間に読んだ相手が古い土台の上で更新を組み立ててしまう。
+  if (batchDepth > 0) {
+    // 自分が消した行を覚える。削除の既存ヘルパ（removeMediaEntry）が明示的に伝えるのが本筋。
+    // それを通らない削除の保険として、件数が減ったときだけ前後を比べる（追加だけの保存では走査しない）
+    const prev = latestIndex;
+    if (prev && normalized.media.length < prev.media.length) {
+      const now = new Set(normalized.media.map((m) => m.fileId));
+      // 合流で足した他人の行は、描画側の古い土台（mediaIndexRef）に無いだけで落ちることがある。
+      // それは「自分が消した」ではないので数えない（次の書き込みでまたディスクから足される）
+      for (const m of prev.media) if (!now.has(m.fileId) && !batchMergedIds.has(m.fileId)) batchRemovedIds.add(m.fileId);
+    }
+    latestIndex = normalized;
+    batchPending += 1;
+    // 遅らせてよい保存は、間隔か件数がたまるまでメモリに控えるだけ。それ以外はすぐ書く
+    if (options?.deferrable) {
+      if (batchPending < BATCH_FLUSH_MAX_PENDING && Date.now() - batchLastFlushAt < BATCH_FLUSH_INTERVAL_MS) {
+        armBatchTimer();
+        return;
+      }
+    }
+    return flushBatch();
+  }
   latestIndex = normalized;
+  const run = enqueueWrite(normalized);
+  // まとめ書きを抜けたあとの最初の保存で全体が書かれる。書き残しの印は成功してから消す
+  if (batchPending > 0) {
+    run.then(() => {
+      if (batchDepth === 0) batchPending = 0;
+    }, () => {});
+  }
+  return run;
+}
+
+function enqueueWrite(normalized: MediaIndex): Promise<void> {
   const run = writeChain.then(() => writeMediaIndexNow(latestIndex ?? normalized));
   // 失敗しても鎖は切らない（次の保存が永久に待たされないように）
   writeChain = run.catch(() => {});
   return run;
+}
+
+// ── まとめ書き（取り込みの実行中だけ） ──
+//
+// 何万件もの取り込みで 1 件ごとに索引の全体を書き直すと、件数の 2 乗で遅くなる。
+// 取り込みの実行が beginMediaIndexBatch〜endMediaIndexBatch で挟んでいる間だけ、
+// 遅らせてよい保存（deferrable）は、索引をメモリ上の最新（latestIndex）に控えるだけにし、
+// ディスクへは次のどれかで書く。取り込みの外の保存は従来どおり毎回書く。
+//   - 最後の書き込みの終わりから 2 秒たった（保存の呼び出し時、または未保存があるときのタイマー）
+//   - 50 件たまった
+//   - 遅らせない保存が来た・取り込みが終わった・アプリを閉じる／隠れるとき
+
+/** 最後の書き込みの終わりからこの時間がたったら書く。落ちたときに失うのは直近この間の索引の行まで（実体のファイルは残る） */
+export const BATCH_FLUSH_INTERVAL_MS = 2000;
+/** この件数の保存要求がたまったら書く。速い小ファイルの連続でも、失う行数を抑える */
+export const BATCH_FLUSH_MAX_PENDING = 50;
+
+let batchDepth = 0;
+/** 書き込みに成功していない保存の数。0 より大きい間は「書き残しあり」（失敗しても残る） */
+let batchPending = 0;
+/** 最後の書き込みが終わった時刻（2 秒の起点） */
+let batchLastFlushAt = 0;
+let batchTimer: ReturnType<typeof setTimeout> | null = null;
+/** 走っているフラッシュ（読み→合流→書き）。重ねない */
+let batchFlushing: Promise<void> | null = null;
+/** フラッシュが走っている間に要求が来た。終わったあとに 1 回だけやり直す */
+let batchFlushAgain = false;
+/** このまとめ書きの間に自分が消した素材の id。合流でディスクから復活させない */
+const batchRemovedIds = new Set<string>();
+/** 合流でディスクから足した行の id */
+const batchMergedIds = new Set<string>();
+/** 正規化済みの行（同一オブジェクトなら再度の正規化は不要。行は不変として扱われる） */
+let normalizedEntries = new WeakSet<MediaIndexEntry>();
+
+function resetBatchState(): void {
+  batchDepth = 0;
+  batchPending = 0;
+  batchFlushAgain = false;
+  clearBatchTimer();
+  batchRemovedIds.clear();
+  batchMergedIds.clear();
+  normalizedEntries = new WeakSet();
+}
+
+/** テスト用: まとめ書きの深さ（漏れの検査に使う） */
+export function getMediaIndexBatchDepth(): number {
+  return batchDepth;
+}
+
+/**
+ * 素材を削除したことをまとめ書きに伝える（removeMediaEntry が呼ぶ）。
+ * 合流でディスクから足し直さない。合流で足した行を消した場合も同じ
+ */
+function noteBatchRemoval(fileId: string): void {
+  if (batchDepth === 0) return;
+  batchRemovedIds.add(fileId);
+  batchMergedIds.delete(fileId);
+}
+
+function normalizeMediaIndexIncremental(index: MediaIndex): MediaIndex {
+  if (!Array.isArray(index?.media)) return index;
+  let changed = false;
+  const media = index.media.map((m) => {
+    if (normalizedEntries.has(m)) return m;
+    const n = normalizeMediaIndexEntry(m);
+    // 正規化の結果だけを覚える（変わった元の行は覚えない。次も正規化が要る）
+    normalizedEntries.add(n);
+    if (n !== m) changed = true;
+    return n;
+  });
+  return changed ? { ...index, media } : index;
+}
+
+function clearBatchTimer(): void {
+  if (batchTimer) {
+    clearTimeout(batchTimer);
+    batchTimer = null;
+  }
+}
+
+/** 書き残しがあるとき、最後の書き込みの終わりから一定時間後に 1 回きりのタイマーを張る（多重に張らない） */
+function armBatchTimer(): void {
+  if (batchTimer || batchFlushing || batchPending === 0) return;
+  batchTimer = setTimeout(() => {
+    batchTimer = null;
+    if (batchPending > 0) {
+      flushBatch().catch((err) => console.warn("メディアインデックス保存失敗:", err));
+    }
+  }, Math.max(0, BATCH_FLUSH_INTERVAL_MS - (Date.now() - batchLastFlushAt)));
+}
+
+/**
+ * まとめ書きの書き込み。前のフラッシュが走っている間は重ねず、終わったあとに 1 回だけやり直す
+ * （書き込みの遅い保存先で積み上がらないため）。返る Promise は、呼び出し時点までの内容が
+ * 書かれたあとに解ける。失敗したら書き残しの印は消さず、次のタイマー・保存・終了時にもう一度書く
+ */
+function flushBatch(): Promise<void> {
+  if (batchFlushing) {
+    batchFlushAgain = true;
+    return batchFlushing;
+  }
+  clearBatchTimer();
+  const run = (async () => {
+    try {
+      do {
+        batchFlushAgain = false;
+        await flushOnce();
+      } while (batchFlushAgain);
+    } finally {
+      batchLastFlushAt = Date.now();
+      batchFlushing = null;
+      armBatchTimer();
+    }
+  })();
+  batchFlushing = run;
+  return run;
+}
+
+/**
+ * 1 回分: 前の書き込みの終わりを待ってからディスクを 1 回読み、他の書き手（sidecar の MCP・
+ * 別ウィンドウ）が足した行のうち「メモリに無く、自分が消してもいない」ものをメモリへ足し、書く。
+ * 同じ id が両方にある行はメモリを採る（このまとめ書き中に自分が触った方が新しい）
+ */
+async function flushOnce(): Promise<void> {
+  const pendingAtStart = batchPending;
+  try {
+    await writeChain;
+    const stored = await readStoredMediaIndex();
+    const mem = latestIndex;
+    if (stored && mem) {
+      const have = new Set(mem.media.map((m) => m.fileId));
+      const extra = stored.media.filter((m) => !have.has(m.fileId) && !batchRemovedIds.has(m.fileId));
+      if (extra.length > 0) {
+        for (const m of extra) batchMergedIds.add(m.fileId);
+        latestIndex = normalizeMediaIndexIncremental({ ...mem, media: [...mem.media, ...extra] });
+      }
+    }
+  } catch (err) {
+    // 読めなくても書く（従来の経路と同じくメモリを正とする）
+    console.warn("メディアインデックスの合流用の読み込みに失敗:", err);
+  }
+  if (!latestIndex) {
+    batchPending = Math.max(0, batchPending - pendingAtStart);
+    return;
+  }
+  await enqueueWrite(latestIndex);
+  // 成功してから印を消す（書いている間に来た保存の分は残す）
+  batchPending = Math.max(0, batchPending - pendingAtStart);
+}
+
+/**
+ * 書き残しがあれば書く（アプリを閉じる・ページが隠れるときの書き出し）。
+ * まとめ書き中でなくても、書き残し（直前の終了時の書き込みの失敗など）があれば書く。無ければ何もしない
+ */
+export function flushPendingMediaIndex(): Promise<void> {
+  if (batchPending === 0 && !batchFlushing) return Promise.resolve();
+  return flushBatch();
+}
+
+// アプリを閉じる・ページが隠れるときの書き出しに載せる（lib 側は登録を受けるだけ）
+registerExitFlush(flushPendingMediaIndex);
+
+/** まとめ書きを始める。必ず endMediaIndexBatch と対で呼ぶ（finally で） */
+export function beginMediaIndexBatch(): void {
+  if (batchDepth === 0) {
+    batchLastFlushAt = Date.now();
+    batchRemovedIds.clear();
+    batchMergedIds.clear();
+    normalizedEntries = new WeakSet();
+  }
+  batchDepth += 1;
+}
+
+/**
+ * まとめ書きを終える。最後の 1 つが閉じたとき、書き残しがあれば既存の保存経路で 1 回書く。
+ * 書き込みの失敗は呼び出し元に投げる（取り込みの結果は返せるよう、呼び出し側で握る）。
+ * 失敗しても書き残しの印は残り、次の保存（まとめ書きの外では全体を書く）や終了時に書き直される
+ */
+export async function endMediaIndexBatch(): Promise<void> {
+  if (batchDepth === 0) return;
+  batchDepth -= 1;
+  if (batchDepth > 0) return;
+  clearBatchTimer();
+  if (batchPending > 0 || batchFlushing) await flushBatch();
+  batchRemovedIds.clear();
+  batchMergedIds.clear();
 }
 
 /**
@@ -1227,6 +1462,7 @@ export function removeMediaEntry(
   index: MediaIndex,
   fileId: string,
 ): MediaIndex {
+  noteBatchRemoval(fileId);
   return {
     ...index,
     updatedAt: new Date().toISOString(),

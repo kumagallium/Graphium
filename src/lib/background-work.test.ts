@@ -14,6 +14,7 @@ vi.mock("./platform", () => ({ isTauri: isTauriMock }));
 
 import {
   holdBackgroundWork,
+  releaseBackgroundWorkOnStartup,
   resetBackgroundWorkForTest,
   flushBackgroundWorkForTest,
 } from "./background-work";
@@ -81,6 +82,28 @@ describe("holdBackgroundWork", () => {
     isTauriMock.mockReturnValue(false);
     const release = holdBackgroundWork();
     release();
+    await flushBackgroundWorkForTest();
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("releaseBackgroundWorkOnStartup", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue(undefined);
+    isTauriMock.mockReset();
+    resetBackgroundWorkForTest();
+  });
+
+  it("Tauri では false を 1 回送り、Web では送らない", async () => {
+    isTauriMock.mockReturnValue(true);
+    releaseBackgroundWorkOnStartup();
+    await flushBackgroundWorkForTest();
+    expect(invokeMock.mock.calls).toEqual([["set_background_work_active", { active: false }]]);
+
+    invokeMock.mockClear();
+    isTauriMock.mockReturnValue(false);
+    releaseBackgroundWorkOnStartup();
     await flushBackgroundWorkForTest();
     expect(invokeMock).not.toHaveBeenCalled();
   });

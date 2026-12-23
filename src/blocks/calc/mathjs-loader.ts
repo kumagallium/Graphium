@@ -10,6 +10,7 @@
 
 import type { MathJsInstance } from "mathjs";
 import { installSizeGuards } from "./size-guard";
+import { isCjkNameChar } from "./familiar";
 
 let mathPromise: Promise<MathJsInstance> | null = null;
 
@@ -25,6 +26,10 @@ export function loadMathJs(): Promise<MathJsInstance> {
       // math.import を使うので、import を塞ぐより先に入れる
       // 状態を書き換える関数（createUnit・config など）は、式の側でエンジンが止める（engine.ts）
       installSizeGuards(math as unknown as Parameters<typeof installSizeGuards>[0]);
+      // 日本語・韓国語の名前（`厚さ = 1 mm`）を変数として読む。この設定はこのインスタンスだけに効く
+      const parse = math.parse as unknown as { isAlpha: (c: string, prev: string, next: string) => boolean };
+      const isAlpha = parse.isAlpha;
+      parse.isAlpha = (c, prev, next) => isAlpha(c, prev, next) || isCjkNameChar(c);
       // よく書かれる単位の別名を受け入れる（Ohm・kOhm。mathjs の正式名は小文字の ohm）。
       // AI も人も Ohm と書きがちで、エラーで止めるより受け入れるほうが確か。記号（Ω・℃）は
       // 単位名にできないので、エンジンが評価の前に式の文字を置き換える（engine.ts）

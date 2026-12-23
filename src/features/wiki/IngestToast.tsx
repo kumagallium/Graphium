@@ -4,6 +4,8 @@
 import { useEffect, useState } from "react";
 import { Bot, Check, X, Loader2, Minus, ChevronDown, ChevronUp, Square } from "lucide-react";
 import { useT } from "../../i18n";
+import { estimateRemainingMs } from "../source-check/eta";
+import { formatRemaining } from "../intake/preflight";
 
 /** パイプライン各ステージの状態 */
 export type IngestStageStatus = "pending" | "running" | "done" | "skipped" | "error";
@@ -85,6 +87,62 @@ export function summarizeIngestToastCounts(items: IngestToastItem[]): {
     aborted: countable.filter((i) => i.status === "aborted").length,
     total: countable.length,
   };
+}
+
+/**
+ * 裏作業（ウィンドウが隠れても止めない・Mac をスリープさせない）を持つべき状態か。
+ * 走っている項目（queued / generating / saving）が 1 つでもあれば true。
+ * keepOpen の案内行や、終わった行だけのときは false。
+ */
+export function isIngestBusy(state: IngestToastState): boolean {
+  return (state?.items ?? []).some(
+    (i) => i.status === "queued" || i.status === "generating" || i.status === "saving",
+  );
+}
+
+/** 前の行が終わってからこの時間以上あいて始まった行は、新しい実行の行とみなす */
+const ETA_RUN_GAP_MS = 60_000;
+
+/**
+ * ナレッジ化全体の残り時間の目安（ms）。見出しの件数と同じ数え方（stages 付き・
+ * excludeFromCount は除外）の行を、いまの実行の分だけで数える。
+ *
+ * - 実行の区切り: startedAt 順に見て、それまでの行の endedAt の最大値 + 60 秒より後に始まった行から
+ *   新しい実行。最後の実行の行だけを使う（古い失敗行などで狂わせない）
+ * - total = 最後の実行の行数 + startedAt を持たない queued の行数。done = そのうち success / error / aborted。
+ *   startedAt を持たない終わった行（案内・失敗の知らせ）は数えない
+ * - stages 付きの行（Knowledge pipeline）が走っている間は出さない。ノートのナレッジ化では
+ *   行が終わったあともトピック段が続くので、行の進みからは残りを出せない
+ * - 残りが無い・3 件終わるまでは null
+ */
+export function ingestEta(state: IngestToastState, now: number = Date.now()): number | null {
+  const items = state?.items ?? [];
+  if (
+    items.some(
+      (i) =>
+        i.stages &&
+        (i.status === "generating" || i.status === "saving" || i.status === "queued" ||
+          i.stages.some((st) => st.status === "pending" || st.status === "running")),
+    )
+  ) {
+    return null;
+  }
+  const rows = items.filter((i) => !i.stages && !i.excludeFromCount);
+  const started = rows
+    .filter((i) => i.startedAt !== undefined)
+    .sort((a, b) => (a.startedAt as number) - (b.startedAt as number));
+  let runStart = 0;
+  let maxEnd = -Infinity;
+  started.forEach((i, idx) => {
+    if (idx > 0 && Number.isFinite(maxEnd) && (i.startedAt as number) > maxEnd + ETA_RUN_GAP_MS) runStart = idx;
+    if (i.endedAt !== undefined) maxEnd = Math.max(maxEnd, i.endedAt);
+  });
+  const run = started.slice(runStart);
+  const waiting = rows.filter((i) => i.startedAt === undefined && i.status === "queued").length;
+  const active = run.some((i) => i.status === "generating" || i.status === "saving") || waiting > 0;
+  if (!active || run.length === 0) return null;
+  const done = run.filter((i) => ITEM_TERMINAL.has(i.status)).length;
+  return estimateRemainingMs(run[0].startedAt as number, done, run.length + waiting, now);
 }
 
 /**
@@ -236,6 +294,9 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
 
   if (!state || items.length === 0) return null;
 
+  // 残り時間の目安（分単位の表示なので、1 秒ごとの now での再計算で足りる）
+  const etaMs = hasActive ? ingestEta(state, now) : null;
+
   // 見出しの件数は、Knowledge pipeline の進捗行・案内行を除いた実際の取り込み結果だけで数える
   const { completed: completedCount, error: errorCount, aborted: abortedCount, total: countableTotal } =
     summarizeIngestToastCounts(items);
@@ -313,7 +374,9 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
             : hasActive
             ? stopping
               ? t("ingest.stopping")
-              : t("ingest.generatingHeader", { done: String(completedCount), total: String(countableTotal) })
+              : `${t("ingest.generatingHeader", { done: String(completedCount), total: String(countableTotal) })}${
+                  etaMs != null ? ` · ${t("intake.remaining.label", { time: formatRemaining(etaMs, t) })}` : ""
+                }`
             : `${t("ingest.doneSummary", { count: String(completedCount) })}${errorCount > 0 ? t("ingest.doneErrorSuffix", { count: String(errorCount) }) : ""}${abortedCount > 0 ? t("ingest.doneAbortedSuffix", { count: String(abortedCount) }) : ""}`
           }
         </span>

@@ -202,6 +202,11 @@ Respond with valid JSON only (no markdown wrapper, no explanation outside JSON):
 }`;
 }
 
+/** 既存トピック一覧の 1 行（ユーザーメッセージと、一覧を予算に収めるときのトークン見積りで共通） */
+export function formatTopicRouterLine(t: TopicRouterExistingRef): string {
+  return `- ${t.kind === "answer" ? "[answer] " : ""}${t.title} (id: ${t.id})${t.kind === "answer" ? "" : ` [type: ${t.topicType ?? "unset"}]`}${t.oneLiner ? `: ${t.oneLiner}` : ""}`;
+}
+
 /**
  * Topic Router 用のユーザーメッセージを構築する。
  */
@@ -210,7 +215,7 @@ export function buildTopicRouterUserMessage(
   existingTopics: TopicRouterExistingRef[],
 ): string {
   const topicListText = existingTopics.length > 0
-    ? existingTopics.map((t) => `- ${t.kind === "answer" ? "[answer] " : ""}${t.title} (id: ${t.id})${t.kind === "answer" ? "" : ` [type: ${t.topicType ?? "unset"}]`}${t.oneLiner ? `: ${t.oneLiner}` : ""}`).join("\n")
+    ? existingTopics.map(formatTopicRouterLine).join("\n")
     : "(none yet)";
 
   return `## Existing topics
@@ -395,7 +400,9 @@ Short sentences. No "This topic discusses..." framing.${ja ? `
 
 ## Language
 
-Output in: ${generationLanguageName(language)}`;
+Output in: ${generationLanguageName(language)}
+
+Write EVERY sentence of the body in that language, even when the source text is in another language — state what the source says in the output language, do not copy source sentences as they are. The only text that stays in the source's language is the passage after \`|\` inside a citation.`;
 }
 
 /**

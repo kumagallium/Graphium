@@ -8,7 +8,7 @@
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Play, Sparkles, Square, Terminal, X } from "lucide-react";
+import { Library, Play, Sparkles, Square, Terminal, X } from "lucide-react";
 import { PythonRunFrame, type PythonFrameProblem } from "../../features/python-block/PythonRunFrame";
 import { HighlightedCodeEditor, HighlightedCodeView } from "../../features/python-block/HighlightedCode";
 import { isPythonBundled, usePythonRuntime } from "../../features/python-block/runtime-client";
@@ -71,6 +71,11 @@ import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
 import { getPythonArchiveUnusedCallback, getPythonAskAiCallback, getPythonSaveFirstCallback, subscribePythonAskAi } from "./callbacks";
 import { clearPythonDraft, usePythonDraft } from "./draft";
 import { PythonDraftView } from "./draft-view";
+import { AnchoredPortal } from "../../ui/anchored-portal";
+import { pythonBlockFor } from "./keep";
+import type { SavedPythonCode } from "./saved-code";
+import { SavedCodePanel } from "./saved-code-panel";
+import { savedCodeStore, savePythonCode } from "./saved-code-store";
 
 /** 実行の前の保存を待つ上限（ms） */
 const SAVE_FIRST_LIMIT_MS = 5000;
@@ -402,6 +407,40 @@ export const PythonBlock = createReactBlockSpec(
       };
 
       // 下書きを「これにする」: props.code だけを変える。実行はしない（出ていた結果・枠は古いコードのものなので外す）
+      // 保存したコード（名前を付けて取っておき、ほかのノートへ写す）
+      const savedCode = savedCodeStore.useSnapshot();
+      const [savedOpen, setSavedOpen] = useState(false);
+      const savedBtnRef = useRef<HTMLButtonElement>(null);
+      const savedBoxRef = useRef<HTMLDivElement>(null);
+      useEffect(() => {
+        if (!savedOpen) return;
+        // 別の端末で保存したものも見えるように、開くたびに読み直す
+        void savedCodeStore.reload();
+        const onDown = (e: MouseEvent) => {
+          const target = e.target as Node;
+          if (savedBtnRef.current?.contains(target) || savedBoxRef.current?.contains(target)) return;
+          setSavedOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+          if (e.key === "Escape") setSavedOpen(false);
+        };
+        document.addEventListener("mousedown", onDown, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+          document.removeEventListener("mousedown", onDown, true);
+          document.removeEventListener("keydown", onKey, true);
+        };
+      }, [savedOpen]);
+      /** 保存したコードをノートへ写す。書きかけのコードは上書きせず、下に新しいブロックとして入れる。動かさない */
+      const insertSaved = (item: SavedPythonCode) => {
+        setSavedOpen(false);
+        if (draft.trim()) {
+          (props.editor as any).insertBlocks([pythonBlockFor(item.code)], props.block, "after");
+          return;
+        }
+        setDraft(item.code);
+        commit(item.code);
+      };
       const useDraft = () => {
         if (!aiDraft || !editable) return;
         const ed = props.editor as any;
@@ -638,6 +677,38 @@ export const PythonBlock = createReactBlockSpec(
                 >
                   <Sparkles size={11} strokeWidth={2} /> {t("python.askAi.label")}
                 </button>
+              )}
+              {editable && savedCodeStore.available() && (
+                <button
+                  ref={savedBtnRef}
+                  type="button"
+                  onClick={() => setSavedOpen((v) => !v)}
+                  aria-expanded={savedOpen}
+                  data-tooltip={savedOpen ? undefined : t("python.saved.title")}
+                  data-tooltip-usage={savedOpen ? undefined : t("python.saved.hint")}
+                  style={styles.smallButton}
+                  data-test="python-saved-btn"
+                >
+                  <Library size={11} strokeWidth={2} /> {t("python.saved.title")}
+                </button>
+              )}
+              {savedOpen && (
+                <AnchoredPortal
+                  anchor={savedBtnRef.current}
+                  placement="bottom-end"
+                  containerRef={savedBoxRef}
+                  style={styles.savedBox}
+                  data-test="python-saved"
+                >
+                  <SavedCodePanel
+                    saved={savedCode.definitions}
+                    status={savedCode.status}
+                    code={draft}
+                    onInsert={insertSaved}
+                    onSave={savePythonCode}
+                    onDelete={savedCodeStore.remove}
+                  />
+                </AnchoredPortal>
               )}
               {editable && !draft.trim() && (
                 <button
@@ -955,7 +1026,19 @@ const styles: Record<string, React.CSSProperties> = {
     color: "var(--color-muted-foreground)",
   },
   title: { display: "inline-flex", alignItems: "center", gap: 6 },
-  buttons: { display: "inline-flex", alignItems: "center", gap: 6 },
+  buttons: { display: "inline-flex", alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap", gap: 6 },
+  savedBox: {
+    // 位置は AnchoredPortal（position:fixed・画面に収める）が決める
+    display: "flex",
+    flexDirection: "column",
+    width: 380,
+    maxWidth: "calc(100vw - 16px)",
+    maxHeight: 420,
+    borderRadius: 6,
+    background: "var(--color-card)",
+    border: "1px solid var(--color-border)",
+    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.08)",
+  },
   smallButton: {
     display: "inline-flex",
     alignItems: "center",

@@ -18,6 +18,8 @@
 import { evaluateSource, type CalcLineResult } from "../../../blocks/calc/engine";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../table-meta/types";
 import { buildTableIndex, collectTableColumns, collectTableRowNames } from "../../../blocks/calc/table-scope";
+import { isVariableName } from "../../../blocks/calc/familiar";
+import { assignedVariableOf } from "../../../blocks/calc/writeback";
 import { borrowedLines, collectCalcSources, sourcesAbove } from "../../../blocks/calc/chain";
 import { computeTableDisplayNames } from "../../table-meta/auto-name";
 import { parseNumeric } from "../../../blocks/chart/chart-data";
@@ -211,7 +213,7 @@ export function isUncomputableOnly(m: CalcColumnMismatch): boolean {
   return !m.reason && m.rows.length > 0 && m.rows.every((r) => r.calc === null && r.table !== null);
 }
 
-const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const VARIABLE_MAX = 64;
 
 /** 案の writeTo を読む（信頼しない入力。blocks を渡すと、今の文書のふつうの表だけに絞る） */
 export function readCalcWriteTo(props: Record<string, unknown>, blocks?: any[]): CalcWriteTo[] {
@@ -221,7 +223,7 @@ export function readCalcWriteTo(props: Record<string, unknown>, blocks?: any[]):
   const seen = new Set<string>();
   for (const raw of props.writeTo.slice(0, 60)) {
     const w = (raw ?? {}) as Record<string, unknown>;
-    if (typeof w.variable !== "string" || !VARIABLE.test(w.variable)) continue;
+    if (typeof w.variable !== "string" || w.variable.length > VARIABLE_MAX || !isVariableName(w.variable)) continue;
     if (typeof w.tableBlockId !== "string" || typeof w.column !== "string" || w.column.length > 200) continue;
     if (tableIds && !tableIds.has(w.tableBlockId)) continue;
     // 1 つの変数は 1 つの列にだけ書く（計算ブロックの targets が変数ごとに 1 つのため）
@@ -267,7 +269,7 @@ export function buildCalcProps(
   if (checkCalcSource(source) !== null) return null;
   const name = cleanCalcName(props.name);
   // 書き戻し先は、式で代入している変数だけ
-  const assigned = new Set(source.split("\n").map((l) => l.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)/)?.[1]).filter(Boolean) as string[]);
+  const assigned = new Set(source.split("\n").map(assignedVariableOf).filter(Boolean) as string[]);
   const writeTo = readCalcWriteTo(props, blocks).filter((w) => assigned.has(w.variable));
   const targets = Object.fromEntries(writeTo.map((w) => [w.variable, { tableBlockId: w.tableBlockId, column: w.column }]));
   return { source, results: "", ...(name ? { name } : {}), ...(writeTo.length > 0 ? { targets: JSON.stringify(targets) } : {}) };
