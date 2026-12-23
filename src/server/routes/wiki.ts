@@ -162,6 +162,8 @@ const app = new Hono();
 const EXTRACT_MAX_TOPICS = 200;
 const EXTRACT_MAX_TITLE_LENGTH = 200;
 const EXTRACT_MIN_FACTS = 3;
+/** 1 回目がこれより長くかかったら読ませ直さない。読ませ直し自体の期限も同じ */
+const EXTRACT_FOLLOW_UP_LIMIT_MS = 120_000;
 // 窓は 4,000 字なので十分な上限
 const EXTRACT_MAX_TEXT_LENGTH = 20000;
 const EXTRACT_MAX_META_LENGTH = 2000;
@@ -922,7 +924,7 @@ app.post("/extract-window", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const ask = async (content: string) => {
+    const ask = async (content: string, signal: AbortSignal = c.req.raw.signal) => {
       const result = await runAgentLoop({
         model,
         modelId: modelConfig.modelId,
@@ -931,13 +933,14 @@ app.post("/extract-window", async (c) => {
         maxSteps: 1,
         feature: "wiki.extract-window",
         modelConfig,
-        abortSignal: c.req.raw.signal,
+        abortSignal: signal,
       });
       usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
       usage.output_tokens += result.tokenUsage?.output_tokens ?? 0;
       usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
       return result;
     };
+    const startedAt = Date.now();
     // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await ask(userMessage);
@@ -948,13 +951,19 @@ app.post("/extract-window", async (c) => {
         // 続けて読み飛ばされた文があれば、そこだけを 1 回読ませ直す（失敗しても 1 回目は返す）
         let followUp: { runs: number; sentences: number; facts: number } | null = null;
         const runs = findUnusedRuns(sentences, facts);
-        if (runs.length) {
+        // 1 回目に時間がかかったときは読ませ直さない（呼び出し元の待ち時間を超えると 1 回目も失われる）
+        if (runs.length && Date.now() - startedAt <= EXTRACT_FOLLOW_UP_LIMIT_MS) {
           const only = new Set(runs.flat());
           followUp = { runs: runs.length, sentences: only.size, facts: 0 };
+          const deadline = new AbortController();
+          const abort = () => deadline.abort();
+          const timer = setTimeout(abort, EXTRACT_FOLLOW_UP_LIMIT_MS);
+          if (c.req.raw.signal.aborted) abort();
+          else c.req.raw.signal.addEventListener("abort", abort, { once: true });
           try {
             const part = `${FOLLOW_UP_NOTE}\n${renderNumberedSection(items, { only }).shown}`;
-            const second = await ask(buildWindowExtractorUserMessage(title, topics, part, section));
-            const more = parseWindowExtractorOutput(second.message, topics.length, sentences);
+            const second = await ask(buildWindowExtractorUserMessage(title, topics, part, section), deadline.signal);
+            const more = parseWindowExtractorOutput(second.message, topics.length, sentences, only);
             const texts = new Set(facts.map((f) => f.text));
             for (const fact of more.facts) {
               if (texts.has(fact.text)) continue;
@@ -966,6 +975,9 @@ app.post("/extract-window", async (c) => {
             repaired += more.repaired;
           } catch (err) {
             console.warn("Wiki extract-window follow-up failed:", err);
+          } finally {
+            clearTimeout(timer);
+            c.req.raw.signal.removeEventListener("abort", abort);
           }
         }
         return c.json({

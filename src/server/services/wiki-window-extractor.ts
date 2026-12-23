@@ -219,6 +219,8 @@ export function parseWindowExtractorOutput(
   output: string,
   topicCount: number,
   sentences: string[],
+  /** 指定すると、この番号の文だけを根拠にした行を採る（読ませ直しで見せた文） */
+  allowed?: ReadonlySet<number>,
 ): ExtractParseResult {
   const facts: ExtractedFact[] = [];
   let badLines = 0;
@@ -229,7 +231,8 @@ export function parseWindowExtractorOutput(
     const m = splitFactLine(line);
     if (!m) { badLines++; continue; }
     const topics = parseIndexes(m[0], 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
-    let quotes = parseIndexes(m[1], 1, sentences.length, true).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
+    const pointed = parseIndexes(m[1], 1, sentences.length, true);
+    let quotes = pointed.slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
     const text = sanitizeFactText(m[2]);
     if (!topics.length || !quotes.length || !text) { badLines++; continue; }
     // 番号のずれの修復: 文の数値が引用のどこにも無く、前後 2 文の中に全部そろう文があれば、そちらを指す
@@ -241,6 +244,7 @@ export function parseWindowExtractorOutput(
         .find((q) => q >= 1 && q <= sentences.length && numbers.every((n) => numbersIn(sentences[q - 1]).includes(n)));
       if (near) { quotes = [near]; repaired++; }
     }
+    if (allowed && ![...pointed, ...quotes].every((q) => allowed.has(q))) { badLines++; continue; }
     facts.push({
       topics: topics.filter((t) => t > 0),
       quotes: quotes.map((q) => sentences[q - 1]),

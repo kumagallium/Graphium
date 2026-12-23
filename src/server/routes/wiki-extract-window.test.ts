@@ -150,6 +150,30 @@ describe("POST /api/wiki/extract-window", () => {
       expect(json.tokenUsage.total_tokens).toBe(24);
     });
 
+    it("見せていない番号を指す行は採らない", async () => {
+      runAgentLoop.mockResolvedValueOnce(reply(first));
+      runAgentLoop.mockResolvedValueOnce(reply("1 | 2 | 使用済みの文を指す行。\n1 | 3-4 | 一部が使用済みの行。\n1 | 12 | 十二番目の事実の文。"));
+      const json = (await (await post(long)).json()) as any;
+      expect(json.facts.map((f: any) => f.text).slice(3)).toEqual(["十二番目の事実の文。"]);
+      expect(json.badLines).toBe(2);
+    });
+
+    it("1 回目が遅いときは読ませ直さない", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        runAgentLoop.mockImplementationOnce(async () => {
+          vi.setSystemTime(Date.now() + 120_001);
+          return reply(first);
+        });
+        const json = (await (await post(long)).json()) as any;
+        expect(runAgentLoop).toHaveBeenCalledTimes(1);
+        expect(json.facts).toHaveLength(3);
+        expect(json.followUp).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("追加の呼び出しが失敗しても 1 回目を返す", async () => {
       runAgentLoop.mockResolvedValueOnce(reply(first));
       runAgentLoop.mockRejectedValueOnce(new Error("boom"));
