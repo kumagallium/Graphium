@@ -748,6 +748,10 @@ PROV-DM information attaches to blocks in four places:
 | **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | Text styles `inlineMaterial` / `inlineTool` / `inlineAttribute` / `inlineOutput` on the block content; the style value is the `entityId`. (`page.highlights[]` is a legacy field, see below.) |
 | **Media inline label** | Same as above but for non-text blocks (image / video / audio / pdf / file) where BlockNote inline styles do not apply. | `page.mediaInlineLabels[blockId]` |
 
+The **step fields** (Used / Conditions / Made, under a step's title) are a
+view, not a fifth carrier: the labelled tables and the highlights stay the
+source of truth, editing a field writes to them, and nothing new is saved.
+
 **Structured tables.** A table is a block whose cells are atomic values,
 so inline highlights do not apply inside cells (the formatting toolbar
 hides the entity-label buttons there). Instead the **whole table** may

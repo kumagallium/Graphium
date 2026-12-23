@@ -25,7 +25,7 @@ This page sets out how far Graphium goes for that use. In short: **you can use i
 
 ## A suggested routine
 
-1. **Write as usual.** Putting procedures in step blocks and labelling inputs and results makes it easier to explain how you got there later.
+1. **Write as usual.** Putting procedures in step blocks and writing inputs and results in the [step fields](/labels-and-provenance#step-fields) makes it easier to explain how you got there later.
 2. **Save points at milestones.** When a run is done, when a result comes in, or before you show it to someone, press `⌘⇧S` (`Ctrl+Shift+S` on Windows). A name makes it easier to find later.
 3. **Seal the points you may need as evidence.** Press the lock button (**Seal as evidence**) on that row of the history. Only a hash of the content leaves your computer; the text and media are not sent.
 4. **Keep the exported zip somewhere else too,** such as a lab NAS or an external disk. Sealed records are files on your computer, so keep a copy in case the computer fails.
