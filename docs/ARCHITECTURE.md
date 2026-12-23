@@ -101,9 +101,9 @@ talks to LLM and embedding backends.
   `NoteEditor`). It is not rebuilt when a new note gets its ID on first save,
   so edits typed while that save is in flight are not lost; the editor itself
   is recreated only on a language change.
-- Custom blocks made from your own HTML (`source: "html"`) have a **shelf**
-  (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Notes
-  tab). Nothing new is stored: `shelf.ts` reads the media index, takes every
+- Custom blocks made from your own HTML (`source: "html"`) have a **list by name**
+  (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Materials
+  tab, next to the saved calculation formulas in `blocks/calc/SavedFormulasScreen.tsx`). Nothing new is stored: `shelf.ts` reads the media index, takes every
   non-archived HTML material (`isHtmlMaterial`; any HTML can be a block) and groups
   them by **name** (the material's file name without `.html`/`.htm`, NFC-normalized;
   `fileNameFor` names the file when the shelf or a block saves one). Materials with the same name are the **versions**, newest upload first. A block

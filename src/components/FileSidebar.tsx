@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
+import { AppWindow, Calculator, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -199,7 +199,12 @@ export type FileSidebarProps = {
   onShowTemplateList?: () => void;
   /** テンプレート一覧がアクティブか */
   templateActive?: boolean;
-  /** カスタムブロックの棚を開く（ノートのタブでテンプレートの下の行） */
+  /** 保存した計算の式の一覧を開く（素材のタブ） */
+  onShowSavedFormulas?: () => void;
+  savedFormulasActive?: boolean;
+  /** 保存した式の数（0 のときは件数を出さない） */
+  savedFormulaCount?: number;
+  /** カスタムブロックの一覧を開く（素材のタブ） */
   onShowCustomBlockShelf?: () => void;
   /** 棚がアクティブか */
   customBlockShelfActive?: boolean;
@@ -348,8 +353,10 @@ const MEDIA_NAV_ITEMS: { type: MediaType; icon: ReactNode }[] = [
   { type: "video", icon: <Video size={14} /> },
   { type: "audio", icon: <Volume2 size={14} /> },
   { type: "url", icon: <Link size={14} /> },
-  { type: "conversation", icon: <MessagesSquare size={14} /> },
 ];
+
+/** AI との会話。使う人が限られるので、素材のタブのいちばん下に置く */
+const CONVERSATION_NAV_ITEM: (typeof MEDIA_NAV_ITEMS)[number] = { type: "conversation", icon: <MessagesSquare size={14} /> };
 
 /** クイックメモのショートカット（判定は note-app.tsx の ⌘⇧M ハンドラ） */
 const MEMO_SHORTCUT = ["mod", "shift", "M"];
@@ -439,6 +446,9 @@ export function FileSidebar({
   onShowCustomBlockShelf,
   customBlockShelfActive = false,
   customBlockCount = 0,
+  onShowSavedFormulas,
+  savedFormulasActive = false,
+  savedFormulaCount = 0,
   onCollapse,
   widthStyle,
   resizeHandle,
@@ -738,9 +748,9 @@ export function FileSidebar({
       ? "chat"
       : activeWikiKind != null || activeWikiView != null
       ? "knowledge"
-      : activeAssetType != null
+      : activeAssetType != null || savedFormulasActive || customBlockShelfActive
         ? "materials"
-        : noteListActive || templateActive || customBlockShelfActive || processGalleryActive || activeLabel != null || memosActive || memoConnectionsActive
+        : noteListActive || templateActive || processGalleryActive || activeLabel != null || memosActive || memoConnectionsActive
           ? "notes"
           : null;
   const screenSignature = [
@@ -753,6 +763,7 @@ export function FileSidebar({
     noteListActive,
     templateActive,
     customBlockShelfActive,
+    savedFormulasActive,
     !!processGalleryActive,
     activeLabel ?? "",
   ].join("|");
@@ -1271,6 +1282,58 @@ export function FileSidebar({
     </>
   );
 
+  // 使い回すために作ったもの（計算の式・カスタムブロック）の行。素材の種類の並びの続きに、見出しを付けずに出す。
+  // 種類の行と同じく、0 件でも行は出し、件数だけ出さない
+  const materialRowClass = (active: boolean) =>
+    `w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
+      active
+        ? "bg-primary/10 text-primary font-semibold"
+        : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+    }`;
+  const madeRows = (
+    <>
+      {onShowSavedFormulas && (
+        <button onClick={onShowSavedFormulas} data-tooltip={t("sidebar.savedFormulasHint")} className={materialRowClass(savedFormulasActive)}>
+          <span className="text-muted-foreground shrink-0"><Calculator size={14} /></span>
+          <span className="flex-1 text-left">{t("savedFormulas.title")}</span>
+          {savedFormulaCount > 0 && <span className="text-xs text-muted-foreground">{savedFormulaCount}</span>}
+        </button>
+      )}
+      {onShowCustomBlockShelf && (
+        <button onClick={onShowCustomBlockShelf} data-tooltip={t("sidebar.customBlocksHint")} className={materialRowClass(customBlockShelfActive)}>
+          <span className="text-muted-foreground shrink-0"><AppWindow size={14} /></span>
+          <span className="flex-1 text-left">{t("sidebar.customBlocks")}</span>
+          {customBlockCount > 0 && <span className="text-xs text-muted-foreground">{customBlockCount}</span>}
+        </button>
+      )}
+    </>
+  );
+
+  const mediaRow = ({ type, icon }: (typeof MEDIA_NAV_ITEMS)[number]) => {
+    // Documents タブには PDF も含まれる（mediaType の内部区別は維持しつつ UI 上で統合）
+    const count = type === "document"
+      ? (mediaCounts?.document ?? 0) + (mediaCounts?.pdf ?? 0)
+      : mediaCounts?.[type] ?? 0;
+    // カウント 0 でも表示（将来のアップロードに備える）
+    return (
+      <button
+        key={type}
+        onClick={() => onShowAssetGallery(type)}
+        className={`w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
+          activeAssetType === type
+            ? "bg-primary/10 text-primary font-semibold"
+            : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        }`}
+      >
+        <span className="text-muted-foreground shrink-0">{icon}</span>
+        <span className="flex-1 text-left">{t(`asset.type.${type}`)}</span>
+        {count > 0 && (
+          <span className="text-xs text-muted-foreground">{count}</span>
+        )}
+      </button>
+    );
+  };
+
   const materialsBlock = (
     <>
         {/* ③ 素材（旧: データ） */}
@@ -1284,30 +1347,9 @@ export function FileSidebar({
         >
             {/* メモとつながり: 1 列の並びでは素材の中。タブ表示ではノートのタブの先頭に置く */}
             {!isTabs && memoRows}
-          {MEDIA_NAV_ITEMS.map(({ type, icon }) => {
-            // Documents タブには PDF も含まれる（mediaType の内部区別は維持しつつ UI 上で統合）
-            const count = type === "document"
-              ? (mediaCounts?.document ?? 0) + (mediaCounts?.pdf ?? 0)
-              : mediaCounts?.[type] ?? 0;
-            // カウント 0 でも表示（将来のアップロードに備える）
-            return (
-              <button
-                key={type}
-                onClick={() => onShowAssetGallery(type)}
-                className={`w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
-                  activeAssetType === type
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                }`}
-              >
-                <span className="text-muted-foreground shrink-0">{icon}</span>
-                <span className="flex-1 text-left">{t(`asset.type.${type}`)}</span>
-                {count > 0 && (
-                  <span className="text-xs text-muted-foreground">{count}</span>
-                )}
-              </button>
-            );
-          })}
+          {MEDIA_NAV_ITEMS.map(mediaRow)}
+          {madeRows}
+          {mediaRow(CONVERSATION_NAV_ITEM)}
         </CollapsibleSection>
     </>
   );
@@ -1406,20 +1448,8 @@ export function FileSidebar({
         <span className="flex-1 text-left">{t("sidebar.shared")}</span>
       </button>
     ) : null;
-  // カスタムブロックの棚の行（テンプレートの行の下。まとまりが 0 件でも行は出し、件数だけ出さない）
-  const customBlockRow = onShowCustomBlockShelf ? (
-    <button
-      onClick={onShowCustomBlockShelf}
-      data-tooltip={t("sidebar.customBlocksHint")}
-      className={noteRowClass(customBlockShelfActive)}
-    >
-      <span className="text-muted-foreground shrink-0"><AppWindow size={14} /></span>
-      <span className="flex-1 text-left">{t("sidebar.customBlocks")}</span>
-      {customBlockCount > 0 && <span className="text-xs text-muted-foreground">{customBlockCount}</span>}
-    </button>
-  ) : null;
   const noteLinksBlock =
-    onShowTemplateList || onShowCustomBlockShelf || showProcessRow || onShowSharedLibrary ? (
+    onShowTemplateList || showProcessRow || onShowSharedLibrary ? (
       <CollapsibleSection storageKey="note-links" title="" bare>
         {onShowTemplateList && (
           <button
@@ -1431,7 +1461,6 @@ export function FileSidebar({
             <span className="flex-1 text-left">{t("sidebar.templates")}</span>
           </button>
         )}
-        {customBlockRow}
         {showProcessRow && (
           <button onClick={onShowProcessGallery} className={noteRowClass(!!processGalleryActive)}>
             <span className="text-muted-foreground shrink-0"><ListOrdered size={14} /></span>
@@ -1461,7 +1490,7 @@ export function FileSidebar({
       {memoRows}
       {/* 線の上は書いたもの、下はノートの見方（プロセス）と型（テンプレート）。どれも押すと画面が開く行。
           下段へ移す案は、下段が混み合うので取り下げた（下段は全部のタブをまたぐものだけ） */}
-      {(showProcessRow || onShowTemplateList || onShowCustomBlockShelf || (!scopeAvailable && onShowSharedLibrary)) && (
+      {(showProcessRow || onShowTemplateList || (!scopeAvailable && onShowSharedLibrary)) && (
         <div className="!my-1.5 border-t border-sidebar-border/50" aria-hidden />
       )}
       {showProcessRow && (
@@ -1481,7 +1510,6 @@ export function FileSidebar({
           <span className="flex-1 text-left">{t("sidebar.templates")}</span>
         </button>
       )}
-      {customBlockRow}
       {!scopeAvailable && sharedButton("note")}
     </CollapsibleSection>
   );

@@ -684,26 +684,34 @@ describe("FileSidebar のタブ", () => {
     for (let i = 0; i < order.length - 1; i++) expect(follows(order[i], order[i + 1])).toBe(true);
   });
 
-  it("ノートのタブのテンプレートの行の下に「カスタムブロック」の行。件数はまとまりの数で、0 件でも行は出す（件数は出さない）", () => {
+  it("素材のタブの種類の並びの続きに「計算の式」「カスタムブロック」の行。0 件でも行は出す（件数は出さない）。ノートのタブには出さない", () => {
     const onShowCustomBlockShelf = vi.fn();
-    renderSidebar({
-      noteIndex: LABELED_INDEX,
-      onSelectFolder: () => {},
-      onShowTemplateList: () => {},
-      onShowCustomBlockShelf,
-      customBlockCount: 5,
-    });
+    const onShowSavedFormulas = vi.fn();
+    const base = { noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowTemplateList: () => {}, onShowCustomBlockShelf, onShowSavedFormulas };
+    renderSidebar({ ...base, defaultTab: "materials", customBlockCount: 5, savedFormulaCount: 4 });
     const panel = within(screen.getByRole("tabpanel"));
-    const template = panel.getByRole("button", { name: /テンプレート|Templates/ });
-    const shelf = panel.getByRole("button", { name: /カスタムブロック|Custom blocks/ });
-    expect(follows(template, shelf)).toBe(true);
-    expect(shelf.textContent).toContain("5");
-    fireEvent.click(shelf);
+    const image = panel.getByRole("button", { name: /^(画像|Images?)/ });
+    const formulas = panel.getByRole("button", { name: /計算の式|Calculation formulas/ });
+    const blocks = panel.getByRole("button", { name: /カスタムブロック|Custom blocks/ });
+    expect(follows(image, formulas)).toBe(true);
+    expect(follows(formulas, blocks)).toBe(true);
+    expect(follows(blocks, panel.getByRole("button", { name: /AI との会話|AI conversations?|AI chats?/ }))).toBe(true);
+    expect(formulas.textContent).toContain("4");
+    expect(blocks.textContent).toContain("5");
+    fireEvent.click(formulas);
+    fireEvent.click(blocks);
+    expect(onShowSavedFormulas).toHaveBeenCalledTimes(1);
     expect(onShowCustomBlockShelf).toHaveBeenCalledTimes(1);
     cleanup();
-    renderSidebar({ noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowTemplateList: () => {}, onShowCustomBlockShelf, customBlockCount: 0 });
-    const zero = within(screen.getByRole("tabpanel")).getByRole("button", { name: /カスタムブロック|Custom blocks/ });
-    expect(zero.textContent).not.toMatch(/\d/);
+    renderSidebar({ ...base, defaultTab: "materials", customBlockCount: 0, savedFormulaCount: 0 });
+    const zero = within(screen.getByRole("tabpanel"));
+    expect(zero.getByRole("button", { name: /計算の式|Calculation formulas/ }).textContent).not.toMatch(/\d/);
+    expect(zero.getByRole("button", { name: /カスタムブロック|Custom blocks/ }).textContent).not.toMatch(/\d/);
+    cleanup();
+    renderSidebar({ ...base, defaultTab: "notes" });
+    const notes = within(screen.getByRole("tabpanel"));
+    expect(notes.queryByRole("button", { name: /計算の式|Calculation formulas/ })).toBeNull();
+    expect(notes.queryByRole("button", { name: /カスタムブロック|Custom blocks/ })).toBeNull();
   });
 
   it("「すべてのノート」の行は押すと一覧を開くだけで、フォルダの開閉は「フォルダ」の見出しが持つ", () => {

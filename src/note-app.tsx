@@ -36,6 +36,8 @@ import {
 } from "./blocks/mcp-app/html-keep";
 import { htmlBlockName } from "./features/custom-blocks/html-block";
 import { CustomBlockShelfView } from "./features/custom-blocks/CustomBlockShelfView";
+import { SavedFormulasScreen } from "./blocks/calc/SavedFormulasScreen";
+import { calcShelfAvailable, ensureCalcShelfLoaded, useCalcShelfSnapshot } from "./blocks/calc/shelf-store";
 import { groupShelf } from "./features/custom-blocks/shelf";
 import {
   clearMcpAppDraft,
@@ -11251,6 +11253,7 @@ export function NoteApp() {
   const [showTemplateList, setShowTemplateList] = useState(false);
   // カスタムブロックの棚の表示状態（左ナビのノートのタブ、テンプレートの下の行から開く）
   const [showCustomBlockShelf, setShowCustomBlockShelf] = useState(false);
+  const [showSavedFormulas, setShowSavedFormulas] = useState(false);
   // ノートに紐づかないチャット表示状態。画面（showChatList = 子ナビ + 会話）と
   // 選択中の会話（id）を分けて持つ。id が null なら「新しいチャット」（入力欄が中央）。
   const [showChatList, setShowChatList] = useState(false);
@@ -11538,6 +11541,12 @@ export function NoteApp() {
     [fm.noteIndex],
   );
 
+  // 保存した計算の式（件数は左ナビに出す）
+  const savedFormulaCount = useCalcShelfSnapshot().definitions.length;
+  // 保存先が決まってから読む。先に読むと、サーバー保存に切り替わる前の保存先の件数が残る
+  useEffect(() => {
+    if (!authLoading && storageProvider) void ensureCalcShelfLoaded();
+  }, [authLoading, storageProvider]);
   // カスタムブロックの棚（名前ごとのまとまりの数は左ナビの件数。生きているノートは題の引き当てに使う）
   const customBlockShelfCount = useMemo(() => groupShelf(fm.mediaIndex?.media ?? []).length, [fm.mediaIndex]);
   const customBlockShelfNotes = useMemo(
@@ -12695,6 +12704,7 @@ export function NoteApp() {
     setShowSkillList(false);
     setShowTemplateList(false);
     setShowCustomBlockShelf(false);
+    setShowSavedFormulas(false);
     setShowChatList(false);
     standaloneChatActiveIdRef.current = null;
     setActiveStandaloneChatId(null);
@@ -20644,6 +20654,10 @@ export function NoteApp() {
     skillActive: showSkillList,
     onShowTemplateList: () => { closeAllViews(); setShowTemplateList(true); setSidebarOpen(false); },
     templateActive: showTemplateList,
+    // 保存できない保存先では行ごと出さない（計算ブロックの保存ボタンと同じ条件）
+    onShowSavedFormulas: calcShelfAvailable() ? () => { closeAllViews(); setShowSavedFormulas(true); setSidebarOpen(false); } : undefined,
+    savedFormulasActive: showSavedFormulas,
+    savedFormulaCount,
     onShowCustomBlockShelf: () => { closeAllViews(); setShowCustomBlockShelf(true); setSidebarOpen(false); },
     customBlockShelfActive: showCustomBlockShelf,
     customBlockCount: customBlockShelfCount,
@@ -21866,6 +21880,8 @@ export function NoteApp() {
             onPeekTemplate={(src) => void openTemplatePeek(src)}
             peekKey={templatePeek?.key ?? null}
           />
+        ) : showSavedFormulas ? (
+          <SavedFormulasScreen onBack={() => setShowSavedFormulas(false)} />
         ) : showCustomBlockShelf ? (
           <CustomBlockShelfView
             onBack={() => setShowCustomBlockShelf(false)}

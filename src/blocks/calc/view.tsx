@@ -872,7 +872,8 @@ export const CalcBlock = createReactBlockSpec(
                 anchor={shelfBtnRef.current}
                 placement="bottom-end"
                 containerRef={shelfBoxRef}
-                style={styles.helpBox}
+                // 名前の列と式の列が並ぶので、「?」の一覧より広く取る
+                style={{ ...styles.helpBox, width: 470 }}
                 data-test="calc-shelf"
               >
                 <CalcShelfPanel
