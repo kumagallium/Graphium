@@ -31,7 +31,7 @@ export type SavedFormulasViewProps = {
 };
 
 /** 日付だけ（端末の時刻で）。読めない値は空 */
-function savedDate(iso: string): string {
+export function savedDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

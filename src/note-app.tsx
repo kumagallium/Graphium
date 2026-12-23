@@ -36,6 +36,8 @@ import {
 } from "./blocks/mcp-app/html-keep";
 import { htmlBlockName } from "./features/custom-blocks/html-block";
 import { CustomBlockShelfView } from "./features/custom-blocks/CustomBlockShelfView";
+import { SavedPythonScreen } from "./blocks/python/SavedPythonScreen";
+import { savedCodeStore } from "./blocks/python/saved-code-store";
 import { SavedFormulasScreen } from "./blocks/calc/SavedFormulasScreen";
 import { calcShelfAvailable, ensureCalcShelfLoaded, useCalcShelfSnapshot } from "./blocks/calc/shelf-store";
 import { groupShelf } from "./features/custom-blocks/shelf";
@@ -11282,6 +11284,7 @@ export function NoteApp() {
   // カスタムブロックの棚の表示状態（左ナビのノートのタブ、テンプレートの下の行から開く）
   const [showCustomBlockShelf, setShowCustomBlockShelf] = useState(false);
   const [showSavedFormulas, setShowSavedFormulas] = useState(false);
+  const [showSavedPython, setShowSavedPython] = useState(false);
   // ノートに紐づかないチャット表示状態。画面（showChatList = 子ナビ + 会話）と
   // 選択中の会話（id）を分けて持つ。id が null なら「新しいチャット」（入力欄が中央）。
   const [showChatList, setShowChatList] = useState(false);
@@ -11569,11 +11572,14 @@ export function NoteApp() {
     [fm.noteIndex],
   );
 
-  // 保存した計算の式（件数は左ナビに出す）
+  // 保存した計算の式と Python コード（件数は左ナビに出す）
   const savedFormulaCount = useCalcShelfSnapshot().definitions.length;
+  const savedPythonCount = savedCodeStore.useSnapshot().definitions.length;
   // 保存先が決まってから読む。先に読むと、サーバー保存に切り替わる前の保存先の件数が残る
   useEffect(() => {
-    if (!authLoading && storageProvider) void ensureCalcShelfLoaded();
+    if (authLoading || !storageProvider) return;
+    void ensureCalcShelfLoaded();
+    void savedCodeStore.ensureLoaded();
   }, [authLoading, storageProvider]);
   // カスタムブロックの棚（名前ごとのまとまりの数は左ナビの件数。生きているノートは題の引き当てに使う）
   const customBlockShelfCount = useMemo(() => groupShelf(fm.mediaIndex?.media ?? []).length, [fm.mediaIndex]);
@@ -12734,6 +12740,7 @@ export function NoteApp() {
     setShowTemplateList(false);
     setShowCustomBlockShelf(false);
     setShowSavedFormulas(false);
+    setShowSavedPython(false);
     setShowChatList(false);
     standaloneChatActiveIdRef.current = null;
     setActiveStandaloneChatId(null);
@@ -20692,6 +20699,9 @@ export function NoteApp() {
     onShowSavedFormulas: calcShelfAvailable() ? () => { closeAllViews(); setShowSavedFormulas(true); setSidebarOpen(false); } : undefined,
     savedFormulasActive: showSavedFormulas,
     savedFormulaCount,
+    onShowSavedPython: savedCodeStore.available() ? () => { closeAllViews(); setShowSavedPython(true); setSidebarOpen(false); } : undefined,
+    savedPythonActive: showSavedPython,
+    savedPythonCount,
     onShowCustomBlockShelf: () => { closeAllViews(); setShowCustomBlockShelf(true); setSidebarOpen(false); },
     customBlockShelfActive: showCustomBlockShelf,
     customBlockCount: customBlockShelfCount,
@@ -21929,6 +21939,8 @@ export function NoteApp() {
           />
         ) : showSavedFormulas ? (
           <SavedFormulasScreen onBack={() => setShowSavedFormulas(false)} />
+        ) : showSavedPython ? (
+          <SavedPythonScreen onBack={() => setShowSavedPython(false)} />
         ) : showCustomBlockShelf ? (
           <CustomBlockShelfView
             onBack={() => setShowCustomBlockShelf(false)}

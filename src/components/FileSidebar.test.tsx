@@ -684,17 +684,23 @@ describe("FileSidebar のタブ", () => {
     for (let i = 0; i < order.length - 1; i++) expect(follows(order[i], order[i + 1])).toBe(true);
   });
 
-  it("素材のタブの種類の並びの続きに「計算の式」「カスタムブロック」の行。0 件でも行は出す（件数は出さない）。ノートのタブには出さない", () => {
+  it("素材のタブの種類の並びの続きに「計算の式」「Python コード」「カスタムブロック」の行。0 件でも行は出す（件数は出さない）。ノートのタブには出さない", () => {
     const onShowCustomBlockShelf = vi.fn();
     const onShowSavedFormulas = vi.fn();
-    const base = { noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowTemplateList: () => {}, onShowCustomBlockShelf, onShowSavedFormulas };
-    renderSidebar({ ...base, defaultTab: "materials", customBlockCount: 5, savedFormulaCount: 4 });
+    const onShowSavedPython = vi.fn();
+    const base = { noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowTemplateList: () => {}, onShowCustomBlockShelf, onShowSavedFormulas, onShowSavedPython };
+    renderSidebar({ ...base, defaultTab: "materials", customBlockCount: 5, savedFormulaCount: 4, savedPythonCount: 3 });
     const panel = within(screen.getByRole("tabpanel"));
     const image = panel.getByRole("button", { name: /^(画像|Images?)/ });
     const formulas = panel.getByRole("button", { name: /計算の式|Calculation formulas/ });
     const blocks = panel.getByRole("button", { name: /カスタムブロック|Custom blocks/ });
     expect(follows(image, formulas)).toBe(true);
-    expect(follows(formulas, blocks)).toBe(true);
+    const python = panel.getByRole("button", { name: /Python コード|Python code/ });
+    expect(follows(formulas, python)).toBe(true);
+    expect(follows(python, blocks)).toBe(true);
+    expect(python.textContent).toContain("3");
+    fireEvent.click(python);
+    expect(onShowSavedPython).toHaveBeenCalledTimes(1);
     expect(follows(blocks, panel.getByRole("button", { name: /AI との会話|AI conversations?|AI chats?/ }))).toBe(true);
     expect(formulas.textContent).toContain("4");
     expect(blocks.textContent).toContain("5");
