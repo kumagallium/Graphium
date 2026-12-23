@@ -79,6 +79,7 @@ import {
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
 import { t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
+import { StepFieldsView, useStepNumber } from "./step-fields-view";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -356,6 +357,7 @@ export const StepBlock = createReactBlockSpec(
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();
+      const number = useStepNumber(props.editor, props.block.id);
       const linkStore = useLinkStore();
       const labelStore = useLabelStore();
       const [pickerOpen, setPickerOpen] = useState(false);
@@ -906,10 +908,11 @@ export const StepBlock = createReactBlockSpec(
             <span
               contentEditable={false}
               ref={historyAnchorRef}
-              style={{ flex: "0 0 auto", position: "relative", marginTop: 2 }}
+              style={{ flex: "0 0 auto", position: "relative" }}
             >
               <button
                 type="button"
+                className="gph-step-number"
                 onClick={() => {
                   if (!hasHistory) return;
                   setParamOpen((v) => !v);
@@ -918,19 +921,18 @@ export const StepBlock = createReactBlockSpec(
                   setOpenOutputsFor(null);
                 }}
                 data-tooltip={hasHistory ? t("stepHistory.namesTitle") : undefined}
+                data-history={hasHistory || undefined}
                 aria-expanded={hasHistory ? paramOpen : undefined}
                 aria-label={hasHistory ? t("stepHistory.namesTitle") : undefined}
                 data-test="step-history-icon"
-                style={{
-                  display: "inline-flex",
-                  padding: 0,
-                  border: "none",
-                  background: "transparent",
-                  color: "var(--color-primary)",
-                  cursor: hasHistory ? "pointer" : "default",
-                }}
               >
-                <ListChecks size={18} strokeWidth={2} />
+                {/* 番号。過去の手順があるときは、マウスを乗せると引き継ぎのアイコンになる */}
+                {number !== null && <span className="gph-step-number-text">{number}</span>}
+                <ListChecks
+                  size={18}
+                  strokeWidth={2}
+                  className={number !== null ? "gph-step-number-icon" : undefined}
+                />
               </button>
               {paramOpen && (
                 <AnchoredPortal
@@ -1002,6 +1004,7 @@ export const StepBlock = createReactBlockSpec(
                 setOpenOutputsFor(null);
               }}
               data-test="step-history-chip"
+              className="gph-step-chip"
               style={{
                 flex: "0 0 auto",
                 display: "inline-flex",
@@ -1028,6 +1031,7 @@ export const StepBlock = createReactBlockSpec(
           {/* 前手順リンク（編集不可）。informed_by を張る・外す */}
           <div
             contentEditable={false}
+            className="gph-step-chip"
             style={{ position: "relative", flex: "0 0 auto" }}
           >
             <button
@@ -1458,6 +1462,7 @@ export const StepBlock = createReactBlockSpec(
           <div
             contentEditable={false}
             ref={nextAnchorRef}
+            className="gph-step-chip"
             style={{ position: "relative", flex: "0 0 auto" }}
           >
             <button
@@ -1567,6 +1572,8 @@ export const StepBlock = createReactBlockSpec(
               </AnchoredPortal>
             )}
           </div>
+          {/* 欄（使ったもの・条件・できたもの）。ヘッダーの下に 1 行まるごと使う */}
+          <StepFieldsView editor={props.editor} stepId={props.block.id} />
         </div>
       );
     },

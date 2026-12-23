@@ -1,0 +1,382 @@
+// ステップの「欄」（使ったもの・条件・できたもの）の中身を、文書から組み立てる純粋関数。
+//
+// 仕様: docs/internal/step-fields-design-2026-12.md
+// 正本はステップ内のラベル付きの表と本文の印で、ここは読むだけ（文書は変えない）。
+
+import { parseAttributeBinding, PARENT_ACTIVITY_MARKER } from "../../features/inline-label/attribute-binding";
+import { STYLE_TO_LABEL, type InlineLabel } from "../../features/inline-label/style-label-map";
+import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
+import { isTableMetaEmpty } from "../../features/table-meta/types";
+import type { TableMeta } from "../../lib/document-types";
+import { TABLE_ROW_IDENTITY_STYLE } from "../../lib/table-row-identity";
+import { findLabeledTableInStep } from "./step-io";
+
+export type EntityKind = "material" | "tool" | "output";
+
+/** 本文の印（material 等に付いた値、または条件） */
+export type MarkRef = {
+  entityId: string;
+  /** 印の文字そのもの（"温度: 900 ℃" や "12.0 g"） */
+  text: string;
+};
+
+export type EntityRow = {
+  key: string;
+  kind: EntityKind;
+  name: string;
+  /** 表の 2 列目（量など）。表の行でなければ空 */
+  value: string;
+  /** 表の行（あれば、名前と値はここへ書く） */
+  table?: { tableId: string; rowIndex: number; colCount: number };
+  /** 同じ種類・名前の本文の印（表の行と 1 行にまとめたもの、または印だけの行） */
+  markIds: string[];
+  /** この物に付いた値の印 */
+  attrs: MarkRef[];
+};
+
+export type CondRow = {
+  key: string;
+  name: string;
+  value: string;
+  table?: { tableId: string; colIndex: number };
+  mark?: MarkRef;
+};
+
+export type StepFields = {
+  used: EntityRow[];
+  conditions: CondRow[];
+  made: EntityRow[];
+  /** 欄の見出しの右に出す列名（量 (g) など） */
+  usedUnits: string[];
+  madeUnits: string[];
+  /** 欄に出したので本文では隠してよい表 */
+  hiddenTableIds: string[];
+  /** 「+」を出せるか（その種類の表が欄で扱えない形なら false） */
+  canAdd: { used: boolean; conditions: boolean; made: boolean };
+};
+
+export type StepFieldsInput = {
+  doc: any[];
+  labels: Map<string, string> | undefined;
+  stepId: string;
+  /** 表の注釈（列の属性・表題など）。あれば表のまま残す */
+  metas?: Map<string, TableMeta>;
+  /** 計算ブロックが書き込む表。欄で直すと上書き・保護と衝突するので表のまま残す */
+  calcTableIds?: Set<string>;
+};
+
+export function findBlock(blocks: any[], id: string): any | null {
+  for (const b of blocks ?? []) {
+    if (!b || typeof b !== "object") continue;
+    if (b.id === id) return b;
+    const hit = findBlock(b.children ?? [], id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** トップレベル（他のステップの中でない）ステップの番号。入れ子なら null */
+export function stepNumber(doc: any[], stepId: string): number | null {
+  let count = 0;
+  let found: number | null = null;
+  const walk = (list: any[]) => {
+    for (const b of list ?? []) {
+      if (found !== null || !b) return;
+      if (b.type === "step") {
+        count += 1;
+        if (b.id === stepId) found = count;
+        continue;
+      }
+      walk(b.children ?? []);
+    }
+  };
+  walk(doc);
+  return found;
+}
+
+const PLAIN_STYLE_KEYS = new Set(["textColor", "backgroundColor", TABLE_ROW_IDENTITY_STYLE]);
+
+function cellContent(cell: any): any[] | null {
+  if (Array.isArray(cell)) return cell;
+  if (cell?.type === "tableCell") return cell.content ?? [];
+  return null;
+}
+
+/** 素の文字だけのセルか（画像・リンク・数式・装飾・メンションが無い） */
+function isPlainCell(cell: any): boolean {
+  if (typeof cell === "string") return true;
+  if ((cell?.props?.colspan ?? 1) > 1 || (cell?.props?.rowspan ?? 1) > 1) return false;
+  const content = cellContent(cell);
+  if (!content) return false;
+  return content.every((c: any) => {
+    if (c?.type !== "text") return false;
+    const styles = c.styles ?? {};
+    if (Object.keys(styles).some((k) => !PLAIN_STYLE_KEYS.has(k))) return false;
+    // 青・赤の文字は @メンション / 他ノート参照の表現
+    if (styles.textColor === "blue" || styles.textColor === "red") return false;
+    return true;
+  });
+}
+
+function cellText(cell: any): string {
+  return (cellContent(cell) ?? [])
+    .map((c: any) => (c?.type === "text" ? c.text : ""))
+    .join("")
+    .trim();
+}
+
+type ParsedTable = { id: string; headers: string[]; rows: string[][] };
+
+/**
+ * 欄で扱える表なら中身を返し、そうでなければ null（表のまま残す）。
+ * "none" はその種類の表が無い状態
+ */
+function readFieldTable(
+  input: StepFieldsInput,
+  label: EntityKind | "attribute",
+): ParsedTable | null | "none" {
+  const id = findLabeledTableInStep(input.doc, input.labels, input.stepId, label);
+  if (!id) return "none";
+  const block = findBlock(input.doc, id);
+  const rows: any[] = block?.content?.rows ?? [];
+  if (rows.length < 2) return null;
+  const meta = input.metas?.get(id);
+  if (meta && !isTableMetaEmpty(meta)) return null;
+  if (input.calcTableIds?.has(id)) return null;
+  if (!rows.every((r) => (r.cells ?? []).every(isPlainCell))) return null;
+  const headers = (rows[0].cells ?? []).map(cellText);
+  if (label === "attribute" ? rows.length !== 2 : headers.length < 1 || headers.length > 2) return null;
+  return { id, headers, rows: rows.slice(1).map((r) => (r.cells ?? []).map(cellText)) };
+}
+
+type ProseMark = {
+  entityId: string;
+  label: InlineLabel;
+  text: string;
+  blockId: string;
+  parent: string | null;
+  start: number;
+  end: number;
+};
+
+type ProseBlock = { id: string; ancestors: string[]; marks: ProseMark[] };
+
+/** ステップ配下の本文の印を、ブロックごとに集める（入れ子のステップは含めない） */
+function collectProse(step: any): ProseBlock[] {
+  const out: ProseBlock[] = [];
+  const walk = (list: any[], ancestors: string[]) => {
+    for (const b of list ?? []) {
+      if (!b || typeof b !== "object" || b.type === "step") continue;
+      if (Array.isArray(b.content)) {
+        const marks = new Map<string, ProseMark>();
+        let offset = 0;
+        const visit = (content: any[]) => {
+          for (const c of content ?? []) {
+            if (c?.type === "link") {
+              visit(c.content);
+              continue;
+            }
+            const length = typeof c?.text === "string" ? c.text.length : 0;
+            for (const [styleKey, label] of Object.entries(STYLE_TO_LABEL)) {
+              const raw = c?.styles?.[styleKey];
+              if (typeof raw !== "string" || !raw) continue;
+              const binding =
+                label === "attribute"
+                  ? parseAttributeBinding(raw)
+                  : { entityId: raw, parentEntityId: null };
+              const key = `${label}:${binding.entityId}`;
+              const prev = marks.get(key);
+              if (prev) {
+                prev.text += c.text;
+                prev.end = offset + length;
+              } else {
+                marks.set(key, {
+                  entityId: binding.entityId,
+                  label,
+                  text: c.text,
+                  blockId: b.id,
+                  parent: binding.parentEntityId,
+                  start: offset,
+                  end: offset + length,
+                });
+              }
+            }
+            offset += length;
+          }
+        };
+        visit(b.content);
+        if (marks.size > 0) out.push({ id: b.id, ancestors, marks: [...marks.values()] });
+      }
+      walk(b.children ?? [], [...ancestors, b.id]);
+    }
+  };
+  walk(step.children ?? [], []);
+  return out;
+}
+
+/** 文書全体に、この entityId の物の印があるか（明示の親が他の場所にある場合の判定） */
+function hasEntityMark(blocks: any[], entityId: string): boolean {
+  const inContent = (content: any[]): boolean =>
+    content.some((c: any) =>
+      c?.type === "link"
+        ? inContent(c.content ?? [])
+        : ["inlineMaterial", "inlineTool", "inlineOutput"].some((k) => c?.styles?.[k] === entityId),
+    );
+  return (blocks ?? []).some(
+    (b) =>
+      (Array.isArray(b?.content) && inContent(b.content)) || hasEntityMark(b?.children ?? [], entityId),
+  );
+}
+
+function distance(a: ProseMark, b: ProseMark): number {
+  const overlap = !(a.end <= b.start || b.end <= a.start);
+  return overlap ? 0 : Math.min(Math.abs(a.start - b.end), Math.abs(b.start - a.end));
+}
+
+export function computeStepFields(input: StepFieldsInput): StepFields {
+  const result: StepFields = {
+    used: [],
+    conditions: [],
+    made: [],
+    usedUnits: [],
+    madeUnits: [],
+    hiddenTableIds: [],
+    canAdd: { used: true, conditions: true, made: true },
+  };
+  const step = findBlock(input.doc, input.stepId);
+  if (!step) return result;
+
+  // ── 表 ──
+  for (const kind of ["material", "tool", "output"] as const) {
+    const table = readFieldTable(input, kind);
+    if (table === "none") continue;
+    const made = kind === "output";
+    if (!table) {
+      // 「+」は material / output の表へ書くので、その表が欄で扱えないときは出さない
+      if (kind === "material") result.canAdd.used = false;
+      if (made) result.canAdd.made = false;
+      continue;
+    }
+    const target = made ? result.made : result.used;
+    let shown = 0;
+    table.rows.forEach((row, rowIndex) => {
+      const name = row[0] ?? "";
+      const value = row[1] ?? "";
+      if (!name && !value) return;
+      shown += 1;
+      target.push({
+        key: `${table.id}:${rowIndex}`,
+        kind,
+        name,
+        value,
+        table: { tableId: table.id, rowIndex, colCount: table.headers.length },
+        markIds: [],
+        attrs: [],
+      });
+    });
+    if (shown === 0) continue;
+    result.hiddenTableIds.push(table.id);
+    const unit = table.headers[1];
+    const units = made ? result.madeUnits : result.usedUnits;
+    if (unit && !units.includes(unit)) units.push(unit);
+  }
+
+  const params = readFieldTable(input, "attribute");
+  if (params === null) result.canAdd.conditions = false;
+  else if (params !== "none") {
+    const row = params.rows[0] ?? [];
+    let shown = 0;
+    params.headers.forEach((name, colIndex) => {
+      const value = row[colIndex] ?? "";
+      if (!name && !value) return;
+      shown += 1;
+      result.conditions.push({
+        key: `${params.id}:${colIndex}`,
+        name,
+        value,
+        table: { tableId: params.id, colIndex },
+      });
+    });
+    if (shown > 0) result.hiddenTableIds.push(params.id);
+  }
+
+  // ── 本文の印 ──
+  const prose = collectProse(step);
+  /** entityId → 欄の行（値の印の行き先を引く） */
+  const rowOfEntity = new Map<string, EntityRow>();
+  for (const block of prose) {
+    for (const mark of block.marks) {
+      if (mark.label === "attribute" || rowOfEntity.has(mark.entityId)) continue;
+      const name = mark.text.trim();
+      if (!name) continue;
+      const target = mark.label === "output" ? result.made : result.used;
+      let row = target.find((r) => r.kind === mark.label && r.name.trim() === name);
+      if (!row) {
+        row = {
+          key: `mark:${mark.label}:${mark.entityId}`,
+          kind: mark.label,
+          name,
+          value: "",
+          markIds: [],
+          attrs: [],
+        };
+        target.push(row);
+      }
+      row.markIds.push(mark.entityId);
+      rowOfEntity.set(mark.entityId, row);
+    }
+  }
+
+  // 値の印の行き先: 明示の親 → 同じブロックの最寄りの物 → 親ブロックの物 → 条件
+  const seenAttrs = new Set<string>();
+  for (const block of prose) {
+    for (const mark of block.marks) {
+      if (mark.label !== "attribute" || seenAttrs.has(mark.entityId)) continue;
+      seenAttrs.add(mark.entityId);
+      const text = mark.text.trim();
+      if (!text) continue;
+      const entities = block.marks.filter((m) => m.label !== "attribute");
+      let owner: EntityRow | undefined;
+      let toCondition = mark.parent === PARENT_ACTIVITY_MARKER;
+      if (!toCondition && mark.parent) {
+        owner = rowOfEntity.get(mark.parent);
+        // 親がこのステップの外にある物なら、その物の値なのでここには出さない
+        if (!owner && hasEntityMark(input.doc, mark.parent)) continue;
+      }
+      if (!toCondition && !owner) {
+        const nearest = [...entities].sort((a, b) => distance(mark, a) - distance(mark, b))[0];
+        if (nearest) owner = rowOfEntity.get(nearest.entityId);
+        else {
+          for (let i = block.ancestors.length - 1; i >= 0 && !owner; i--) {
+            const parent = prose.find((p) => p.id === block.ancestors[i]);
+            const first = parent?.marks.find((m) => m.label !== "attribute");
+            if (first) owner = rowOfEntity.get(first.entityId);
+          }
+        }
+      }
+      const ref: MarkRef = { entityId: mark.entityId, text };
+      if (owner && !toCondition) {
+        owner.attrs.push(ref);
+        continue;
+      }
+      const { key, value } = splitAttrLabel(text);
+      const same = key
+        ? result.conditions.find((c) => c.table && c.name.trim() === key && (!c.value || c.value === value))
+        : undefined;
+      if (same) continue;
+      result.conditions.push({
+        key: `mark:attribute:${mark.entityId}`,
+        name: key ?? "",
+        value,
+        mark: ref,
+      });
+    }
+  }
+  return result;
+}
+
+/** 印の "項目: 値" を、区切り（: / ：と空白）を保ったまま組み直す */
+export function joinAttrText(original: string, name: string, value: string): string {
+  const sep = original.match(/[:：]\s*/)?.[0] ?? ": ";
+  return name.trim() ? `${name.trim()}${sep}${value.trim()}` : value.trim();
+}

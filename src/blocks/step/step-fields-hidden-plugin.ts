@@ -1,0 +1,111 @@
+// 欄に出した表を本文側で隠す。
+//
+// ProseMirror の装飾（Decoration.node）で class を付け、隠すのは app.css の固定の規則。
+// DOM に直接書いたり <style> を足したりしない理由は block-underlay-plugin.ts の冒頭を参照。
+// 文書は変えない（保存も版も発生しない）。
+
+import { createExtension } from "@blocknote/core";
+import { Extension as TiptapExtension } from "@tiptap/core";
+import { Plugin, PluginKey, type EditorState } from "prosemirror-state";
+import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+
+export const STEP_HIDDEN_TABLE_CLASS = "gph-step-field-hidden";
+
+export type HiddenTablesState = {
+  /** ステップ id → 隠す表のブロック id */
+  byStep: Map<string, string[]>;
+  decorations: DecorationSet;
+};
+
+export const stepHiddenTablesKey = new PluginKey<HiddenTablesState>("stepHiddenTables");
+
+type Meta = { stepId: string; tableIds: string[] };
+
+function hiddenIds(byStep: Map<string, string[]>): Set<string> {
+  return new Set([...byStep.values()].flat());
+}
+
+export function buildHiddenDecorations(doc: EditorState["doc"], ids: Set<string>): DecorationSet {
+  if (ids.size === 0) return DecorationSet.empty;
+  const found: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "blockContainer" && ids.has(node.attrs.id)) {
+      found.push(
+        Decoration.node(pos, pos + node.nodeSize, { class: STEP_HIDDEN_TABLE_CLASS }, { tableId: node.attrs.id }),
+      );
+      return false;
+    }
+    return !node.isTextblock;
+  });
+  return DecorationSet.create(doc, found);
+}
+
+/** 消えたステップの指定は捨てる（中の表が外に残っても、隠れたままにしない） */
+function dropMissingSteps(doc: EditorState["doc"], byStep: Map<string, string[]>): Map<string, string[]> {
+  const present = new Set<string>();
+  doc.descendants((node) => {
+    if (node.type.name === "blockContainer" && node.firstChild?.type.name === "step") present.add(node.attrs.id);
+    return !node.isTextblock;
+  });
+  return new Map([...byStep].filter(([stepId]) => present.has(stepId)));
+}
+
+/** カーソルが中にある表は隠さない（打っている最中に表が消えないようにする） */
+export function visibleDecorations(state: EditorState): DecorationSet | undefined {
+  const plugin = stepHiddenTablesKey.getState(state);
+  if (!plugin || plugin.byStep.size === 0) return plugin?.decorations;
+  const { $head } = state.selection;
+  for (let d = $head.depth; d > 0; d--) {
+    const node = $head.node(d);
+    if (node.type.name !== "blockContainer") continue;
+    const mine = plugin.decorations.find(undefined, undefined, (spec) => spec.tableId === node.attrs.id);
+    if (mine.length > 0) return plugin.decorations.remove(mine);
+  }
+  return plugin.decorations;
+}
+
+export function createStepHiddenTablesPlugin(): Plugin<HiddenTablesState> {
+  return new Plugin<HiddenTablesState>({
+    key: stepHiddenTablesKey,
+    state: {
+      init: () => ({ byStep: new Map(), decorations: DecorationSet.empty }),
+      apply(tr, prev) {
+        const meta = tr.getMeta(stepHiddenTablesKey) as Meta | undefined;
+        if (!meta && (!tr.docChanged || prev.byStep.size === 0)) return prev;
+        let byStep = tr.docChanged ? dropMissingSteps(tr.doc, prev.byStep) : prev.byStep;
+        if (meta) {
+          byStep = new Map(byStep);
+          if (meta.tableIds.length > 0) byStep.set(meta.stepId, meta.tableIds);
+          else byStep.delete(meta.stepId);
+        }
+        return { byStep, decorations: buildHiddenDecorations(tr.doc, hiddenIds(byStep)) };
+      },
+    },
+    props: { decorations: visibleDecorations },
+  });
+}
+
+/** そのステップが隠す表を差し替える。変わらないときは transaction を流さない */
+export function setStepHiddenTables(view: EditorView, stepId: string, tableIds: string[]): void {
+  const state = stepHiddenTablesKey.getState(view.state);
+  if (!state) return;
+  const current = state.byStep.get(stepId) ?? [];
+  if (current.join("\n") === tableIds.join("\n")) return;
+  view.dispatch(
+    view.state.tr
+      .setMeta(stepHiddenTablesKey, { stepId, tableIds } satisfies Meta)
+      .setMeta("addToHistory", false),
+  );
+}
+
+export const stepHiddenTablesExtension = createExtension({
+  key: "step-hidden-tables",
+  tiptapExtensions: [
+    TiptapExtension.create({
+      name: "stepHiddenTables",
+      addProseMirrorPlugins() {
+        return [createStepHiddenTablesPlugin()];
+      },
+    }),
+  ],
+});

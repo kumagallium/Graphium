@@ -94,6 +94,7 @@ import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
 import { blockUnderlayExtension } from "@/features/context-label/block-underlay-plugin";
+import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
@@ -1115,6 +1116,8 @@ function SandboxEditorInner({
       documentSearchExtension,
       // マウスが乗っているブロックの下の淡い塗り（装飾で付ける。<style> の差し替えは WebKit で重い）
       blockUnderlayExtension,
+      // ステップの欄に出した表を隠す（装飾で付ける。文書は変えない）
+      stepHiddenTablesExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
       // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）

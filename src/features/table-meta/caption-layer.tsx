@@ -247,6 +247,8 @@ export function TableCaptionLayer({
         domMissing = true;
         return;
       }
+      // ステップの欄に出して隠している表には、名前や ⤢ を重ねない
+      if (blockEl.classList.contains("gph-step-field-hidden")) return;
       const tableEl = blockEl.querySelector("table");
       // 折りたたみ中は隠した行が高さを持たないので、表の下端がそのまま見えている下端になる
       const fullRect = (tableEl ?? blockEl).getBoundingClientRect();
@@ -385,6 +387,8 @@ export function TableCaptionLayer({
         subtree: true,
         childList: true,
         characterData: true,
+        attributes: true,
+        attributeFilter: ["class"],
       });
     }
 
