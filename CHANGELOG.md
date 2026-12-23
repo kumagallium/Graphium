@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.230.1](https://github.com/kumagallium/Graphium/compare/v0.230.0...v0.230.1) - 2026-12-23
+
+- [docs] Add figures, badges and a roadmap row for material versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2559
+- [docs] Roadmap rows for v0.229.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2561
+- [docs] Manual: choosing what AI may reference (v0.230.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2562
+- [fix] Handwriting import: tilt the frame with the line, and stop page-tall frames on sparse columns by @kumagallium in https://github.com/kumagallium/Graphium/pull/2568
+
 ## [v0.230.0](https://github.com/kumagallium/Graphium/compare/v0.229.0...v0.230.0) - 2026-12-23
 
 - [feat] Mark sources as Trusted or Don't reference for AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2550
