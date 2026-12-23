@@ -4382,6 +4382,8 @@ export const ko: Record<string, string> = {
   "ingest.skippedWikiNotes": "지식 베이스 페이지 {count}개는 건너뛰었습니다",
   "ingest.resumed": "지난번에 끝나지 않은 {count}개를 이어서 처리합니다",
   "ingest.resumeGivenUp": "도중에 여러 번 멈춰서 {count}개의 처리를 그만두었습니다",
+  "ingest.resumeOffer": "지난번 지식화가 {count}개 남아 있습니다",
+  "ingest.resumeOfferAction": "계속",
   "ingest.skippedUnchangedNotes": "이미 지식 베이스에 있고 바뀌지 않은 {count}개는 건너뛰었습니다",
   // Current step shown on a material (URL / PDF / Word) ingest row
   "ingest.stepLoadingFile": "파일을 불러오는 중",

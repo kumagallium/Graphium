@@ -5,6 +5,7 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
 import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone, PenLine, ScanText, Camera, MoreHorizontal } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
+import { holdBackgroundWork } from "./lib/background-work";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "./blocks/unknown-block-types";
 import { newerVersionUpdateAction, runNewerVersionUpdate } from "./features/note-version-gate/update-action";
@@ -617,7 +618,7 @@ import {
 } from "./features/source-check/auto-fix";
 import { buildDisagreements, buildUnbacked } from "./features/source-check/disagreements";
 import { attachSourceCheck } from "./features/source-check/attach";
-import { ingestPending, leftoverIngest } from "./features/wiki/ingest-pending";
+import { ingestPending, leftoverIngest, launchPendingIds, buildResumeOfferItem, excludeRunning, type PendingIngest } from "./features/wiki/ingest-pending";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
 import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
@@ -627,7 +628,7 @@ import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
 import { useHashRouter, readPeekFromHash, type AppRoute, type RouteActions } from "./hooks/use-hash-router";
 import {
   WikiListView, WikiLogView, WikiLintView, type WikiLintTab, WikiBanner, WikiContextDrawer, findRelatedBySharedSources,
-  IngestToast, stampIngestTimings, type IngestToastState, type IngestToastItem, type IngestStage, type IngestStageStatus,
+  IngestToast, stampIngestTimings, isIngestBusy, type IngestToastState, type IngestToastItem, type IngestStage, type IngestStageStatus,
   ingestNote, backfillFrames, ingestFromUrl, ingestFromChat, ingestFromPdf, ingestFromDocx, ingestFromConversation, ingestFromMultiSource,
   extractPlainTextFromDoc,
   type MultiSourcePart,
@@ -689,7 +690,7 @@ import { planSourceCheck } from "./features/source-check/plan";
 import { wrapMaterialFrame, setWikiIndexForRetriever, setWikiTitleMap, setWikiKindMap, setWikiTopicMembers, setNoteTitleMap, getSourceTitleToRefMap, getInjectedTitleRefs, getKnownTitleRefs } from "./features/wiki/retriever";
 import { setAgentProgress, clearAgentProgress } from "./features/ai-assistant/agent-progress";
 import { setProvGraphData } from "./features/ai-assistant/prov-graph-tools";
-import { useLexicalIndexSync } from "./features/lexical-search";
+import { useLexicalIndexSync, currentScopeKey } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
 import { NoteHeaderMenu } from "./features/note-header/NoteHeaderMenu";
 import { CopyLinkButton } from "./features/note-header/CopyLinkButton";
@@ -11119,6 +11120,12 @@ export function NoteApp() {
   const setIngestToast = useCallback((update: SetStateAction<IngestToastState>) => {
     setIngestToastRaw((prev) => stampIngestTimings(prev, typeof update === "function" ? update(prev) : update));
   }, []);
+  // ナレッジ化が走っている間は裏作業を保持する（ウィンドウが隠れても WebView を止めず、Mac をスリープさせない）
+  const ingestBusy = isIngestBusy(ingestToast);
+  useEffect(() => {
+    if (!ingestBusy) return;
+    return holdBackgroundWork();
+  }, [ingestBusy]);
   const ingestQueueRef = useRef<{ noteId: string; noteTitle: string; doc: import("./lib/document-types").GraphiumDocument }[]>([]);
   const ingestRunningRef = useRef(false);
   // 話題（topic）の段の直列化キューと、直前の実行が作った話題の控え（runSourceTopicStageForNoteApp 参照）
@@ -16304,9 +16311,8 @@ export function NoteApp() {
   );
 
   // Ingest キューを処理する関数
-  const processIngestQueue = useCallback(async () => {
-    if (ingestRunningRef.current) return;
-    ingestRunningRef.current = true;
+  // 本体（実行中フラグは外側の processIngestQueue が持つ。途中で例外が出ても finally で戻る）
+  const runIngestQueue = useCallback(async () => {
     const abortController = new AbortController();
     ingestAbortRef.current.add(abortController);
     const signal = abortController.signal;
@@ -16620,7 +16626,6 @@ export function NoteApp() {
         updateStage("lint", "skipped", tStatic("ingest.aborted"));
       }
       ingestAbortRef.current.delete(abortController);
-      ingestRunningRef.current = false;
       return;
     }
 
@@ -16763,7 +16768,6 @@ export function NoteApp() {
           updateStage("atomize", "skipped", tStatic("ingest.aborted"));
           updateStage("lint", "skipped", tStatic("ingest.aborted"));
           ingestAbortRef.current.delete(abortController);
-          ingestRunningRef.current = false;
           return;
         }
         console.error("Atomize failed:", err);
@@ -16830,7 +16834,6 @@ export function NoteApp() {
     }
 
     ingestAbortRef.current.delete(abortController);
-    ingestRunningRef.current = false;
   }, [fm, visibleWikiFiles, capture.handleRecordKnowledged, currentExistingWikiRefs, receiveAutoLintReport]);
 
   // 「参照しない」の資料をナレッジ化から外したことを 1 行で知らせる（黙って落とさない）。
@@ -16880,6 +16883,24 @@ export function NoteApp() {
     pushTrustExcludedNotice();
     return false;
   }, [pushTrustExcludedNotice]);
+
+  // Ingest キューの入口。多重起動を防ぎ、終わったら（例外でも）フラグを戻す。
+  // 走っている最後の段（話題段の完了待ち・atomize・lint）の間に積まれた項目は、
+  // ここで再確認して拾う（拾わないと queued のまま居座り、裏作業の保持も残る）
+  const processIngestQueueRef = useRef<() => Promise<void>>(async () => {});
+  const processIngestQueue = useCallback(async () => {
+    if (ingestRunningRef.current) return;
+    ingestRunningRef.current = true;
+    try {
+      await runIngestQueue();
+    } finally {
+      ingestRunningRef.current = false;
+      if (ingestQueueRef.current.length > 0) {
+        queueMicrotask(() => { void processIngestQueueRef.current(); });
+      }
+    }
+  }, [runIngestQueue]);
+  processIngestQueueRef.current = processIngestQueue;
 
   const enqueueIngest = useCallback((noteId: string, noteTitle: string, doc: import("./lib/document-types").GraphiumDocument) => {
     // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）。
@@ -17413,11 +17434,11 @@ export function NoteApp() {
     }
   }, [fm, ingestMediaEntry, ingestTopicsOnly, listSourceTopicBackfillEntries, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
 
-  // 前の起動で終わらなかったナレッジ化の続きを回す（iPad だけ。iOS は裏のアプリを終了させることがある）。
+  // 前の起動で終わらなかったナレッジ化の続きを回す。iOS は裏のアプリを終了させることがあるので自動で回す。
+  // デスクトップ版・Web 版は自動では回さず、案内の行の「続ける」で回す（下の offer の effect）。
   // 一覧と AI の設定が読めてから 1 回だけ。AI が未設定なら控えを残したまま何もしない
-  const resumePendingIngestRef = useRef<() => void>(() => {});
-  resumePendingIngestRef.current = () => {
-    const { resume, givenUp } = leftoverIngest;
+  const resumePendingIngestRef = useRef<(target: { resume: PendingIngest[]; givenUp: PendingIngest[] }) => void>(() => {});
+  resumePendingIngestRef.current = ({ resume, givenUp }) => {
     const notice = (key: "ingest.resumed" | "ingest.resumeGivenUp", items: { title: string }[], status: "success" | "error") => {
       if (items.length === 0) return;
       setIngestToast((prev) => ({
@@ -17431,6 +17452,8 @@ export function NoteApp() {
       }));
     };
     notice("ingest.resumeGivenUp", givenUp, "error");
+    // AI が使えないときは回さない（ingestTopicsOnly には AI 未設定のガードが無いので、ここで確かめる）
+    if (!isAgentConfigured() || !isStandardTierEnabled()) return;
     void (async () => {
       const resumed: { title: string }[] = [];
       for (const item of resume) {
@@ -17474,6 +17497,52 @@ export function NoteApp() {
   const ingestResumedRef = useRef(false);
   // aiAvailable は、AI の接続の確かめが済んで使えると分かったときだけ true（読めていないだけの間は始めない）
   const ingestResumeReady = aiAvailable === true && !fm.filesLoading && !!fm.noteIndex && !!fm.mediaIndex && !!capture.captureIndex;
+  // デスクトップ版・Web 版: 控えが残っていれば案内の行を 1 つ出す。AI の費用がかかる処理を、起動のたびに黙って始めないため。
+  // iOS の自動再開と同じ条件（AI が設定済みで、標準の処理がオン）を満たしてから出す。
+  // × で閉じても控えは残し、次の起動でまた出す（消すのは「続ける」で回したときと、3 回止まって諦めたときだけ）。
+  // 控えは保管庫ごと: いまの保管庫（と欄の無い古い控え）の分だけを対象にし、別の保管庫の控えは触らない
+  const offerPendingIngestRef = useRef<() => void>(() => {});
+  offerPendingIngestRef.current = () => {
+    const { resume, givenUp } = ingestPending.takeForResume({ vault: currentScopeKey(), onlyIds: launchPendingIds });
+    // 3 回止まって諦めた分は、再開できる分が 0 件でも知らせる
+    if (givenUp.length > 0) resumePendingIngestRef.current({ resume: [], givenUp });
+    // 索引に無い・対象外で回らないものは数えない（再開の入口と同じ見分け方）
+    const resumable = (item: PendingIngest) => {
+      if (!item.id.includes(":")) return fm.noteIndex?.notes.some((n) => n.noteId === item.id && n.source !== "ai") ?? false;
+      return item.done.includes("claims")
+        || !!fm.mediaIndex?.media.some((m) => mediaKnowledgeSourceId(m) === item.id)
+        || (item.id.startsWith("memo:") && !!capture.captureIndex?.captures.some((c) => `memo:${c.id}` === item.id));
+    };
+    const count = resume.filter(resumable).length;
+    const offerId = `ingest-resume-offer:${crypto.randomUUID()}`;
+    const item = buildResumeOfferItem({
+      id: offerId,
+      message: tStatic("ingest.resumeOffer", { count: String(count) }),
+      actionLabel: tStatic("ingest.resumeOfferAction"),
+      aiReady: isAgentConfigured() && isStandardTierEnabled(),
+      count,
+      onContinue: () => {
+        // 押した時点でも条件を確かめる。満たさなければ再開せず、既存の AI 未設定の導線に任せ、案内の行は残す
+        if (!ensureAgentConfigured() || !isStandardTierEnabled()) return;
+        setIngestToast((p) => (p ? { items: p.items.filter((i) => i.id !== offerId) } : p));
+        // 起動時に固定した一覧ではなく、押した時点の控えを読み直し、いま走っている・待っている id は飛ばす
+        const now = ingestPending.takeForResume({ vault: currentScopeKey(), onlyIds: launchPendingIds });
+        resumePendingIngestRef.current({ resume: excludeRunning(now.resume, ingestPending.sessionIds()), givenUp: [] });
+      },
+    });
+    if (item) setIngestToast((prev) => ({ items: [...(prev?.items ?? []), item] }));
+  };
+  useEffect(() => {
+    if (__GRAPHIUM_IN_PROCESS_CORE__ || !ingestResumeReady || ingestResumedRef.current) return;
+    if (launchPendingIds.size === 0) return;
+    const timer = setInterval(() => {
+      if (!isAgentConfigured() || !isStandardTierEnabled()) return;
+      clearInterval(timer);
+      ingestResumedRef.current = true;
+      offerPendingIngestRef.current();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [ingestResumeReady]);
   useEffect(() => {
     if (!__GRAPHIUM_IN_PROCESS_CORE__ || !ingestResumeReady || ingestResumedRef.current) return;
     if (leftoverIngest.resume.length === 0 && leftoverIngest.givenUp.length === 0) return;
@@ -17481,7 +17550,7 @@ export function NoteApp() {
       if (!isAgentConfigured() || !isStandardTierEnabled()) return;
       clearInterval(timer);
       ingestResumedRef.current = true;
-      resumePendingIngestRef.current();
+      resumePendingIngestRef.current(leftoverIngest);
     }, 2000);
     return () => clearInterval(timer);
   }, [ingestResumeReady]);
@@ -19770,6 +19839,8 @@ export function NoteApp() {
     // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     autoUpkeepRunningRef.current = true;
+    // 点検・名寄せ・出典照合の待ちは数十分かかることがある。トーストに走っている行が無いので、ここで裏作業を保持する
+    const releaseBackgroundWork = holdBackgroundWork();
     const abortController = new AbortController();
     const signal = abortController.signal;
     autoUpkeepAbortRef.current = abortController;
@@ -20068,6 +20139,7 @@ export function NoteApp() {
       await endMaintenanceSafely(undefined, run);
       setAutoUpkeepProgress(null);
       autoUpkeepRunningRef.current = false;
+      releaseBackgroundWork();
     }
   }, [fm, visibleWikiFiles, sourceCheck, computeLintReport, legacyTopicList, beginMaintenanceRun, mergeTopicsFromSelection, mergeAtomsFromSelection, regenerateWikiById, reconcileWikiById, archiveWikisRecorded, applyLintBadgeFromReport, buildTopicSourceResolvers]);
 

@@ -7,6 +7,7 @@ export { WikiBanner, WikiContextDrawer } from "./WikiBanner";
 export { KnowledgeStatusChip } from "./KnowledgeStatusChip";
 export {
   IngestToast,
+  isIngestBusy,
   stampIngestTimings,
   formatElapsed,
   type IngestToastState,
