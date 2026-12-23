@@ -135,7 +135,7 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
                     {g.columns.map((c, i) => {
                       const on = c.id === selection?.id && r === selection.row;
                       return (
-                        <td key={c.id} title={c.fullCells[r]} onClick={() => pick(c.id, r)} style={{ ...styles.td, ...(i === 0 && !g.rowLabels ? { ...styles.pinned, background: "var(--color-card)" } : {}), ...tone(c.id), ...(on ? styles.cellOn : {}) }}>
+                        <td key={c.id} title={c.fullCells[r]} onClick={() => pick(c.id, r)} style={{ ...styles.td, ...(i === 0 && !g.rowLabels ? { ...styles.pinned, background: "var(--color-background)" } : {}), ...tone(c.id), ...(on ? styles.cellOn : {}) }}>
                           {c.cells[r]}
                         </td>
                       );
@@ -240,21 +240,23 @@ const styles: Record<string, CSSProperties> = {
   caption: { fontSize: 11, color: "var(--color-muted-foreground)" },
   value: { fontVariantNumeric: "tabular-nums", fontSize: 12 },
   rowLabel: {
-    position: "sticky", left: 0, zIndex: 1, padding: "5px 10px", textAlign: "left", fontWeight: 400, whiteSpace: "nowrap", background: "var(--color-accent)",
-    borderBottom: "1px solid var(--color-border-subtle)", borderRight: "1px solid var(--color-border)",
+    position: "sticky", left: 0, zIndex: 1, padding: "5px 10px", textAlign: "left", fontWeight: 400, whiteSpace: "nowrap", background: "var(--color-background)",
+    borderBottom: "1px solid var(--table-grid, var(--color-border-subtle))", borderRight: "1px solid var(--table-grid, var(--color-border-subtle))",
   },
   groupName: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--color-muted-foreground)", marginBottom: 4 },
   groupBody: { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" },
   // 幅は中身に合わせる。2 列の表を横いっぱいに伸ばすと、行を目で追えない
   // エディタの CSS がどのセルにも position を付けるので、重なりの順（角 > 見出し > 左端の列 > 値）は自分で決める
-  scroller: { isolation: "isolate", overflow: "auto", maxWidth: "100%", maxHeight: 360, border: "1px solid var(--color-border)", borderRadius: 6, background: "var(--color-card)" },
+  // 見た目はノートの表（app.css の「論文で一般的な形」）にそろえる: 上と下は太い線、見出しの下は細い線、
+  // ほかは画面だけの薄い格子（--table-grid。印刷・PDF では消える）。塗りと角の丸みは付けない
+  scroller: { isolation: "isolate", overflow: "auto", maxWidth: "100%", maxHeight: 360, borderTop: "2px solid var(--table-rule, var(--color-border))", borderBottom: "2px solid var(--table-rule, var(--color-border))", background: "var(--color-background)" },
   table: { borderCollapse: "separate", borderSpacing: 0, margin: 0, width: "max-content", tableLayout: "auto", overflow: "visible" },
   th: {
-    position: "sticky", top: 0, zIndex: 2, padding: 0, verticalAlign: "bottom", background: "var(--color-accent)",
-    borderBottom: "1px solid var(--color-border)", borderRight: "1px solid var(--color-border-subtle)",
+    position: "sticky", top: 0, zIndex: 2, padding: 0, verticalAlign: "bottom", background: "var(--color-background)",
+    borderBottom: "1px solid var(--table-rule, var(--color-border))", borderRight: "1px solid var(--table-grid, var(--color-border-subtle))",
   },
   // 横に送っても、どの行かが分かるようにいちばん左の列を残す
-  pinned: { position: "sticky", left: 0, zIndex: 1, borderRight: "1px solid var(--color-border)" },
+  pinned: { position: "sticky", left: 0, zIndex: 1, borderRight: "1px solid var(--table-grid, var(--color-border-subtle))" },
   thButton: {
     minWidth: 84,
     display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 1, width: "100%", padding: "6px 10px", border: "none",
@@ -268,11 +270,11 @@ const styles: Record<string, CSSProperties> = {
   unit: { fontSize: 11, fontWeight: 400, color: "var(--color-muted-foreground)", whiteSpace: "nowrap" },
   td: {
     padding: "5px 10px", textAlign: "right", fontVariantNumeric: "tabular-nums", cursor: "pointer", whiteSpace: "nowrap", height: 18,
-    borderBottom: "1px solid var(--color-border-subtle)", borderRight: "1px solid var(--color-border-subtle)",
+    borderBottom: "1px solid var(--table-grid, var(--color-border-subtle))", borderRight: "1px solid var(--table-grid, var(--color-border-subtle))",
   },
   // 見出しは下の行が透けないよう、白と混ぜた塗りにする
-  selected: { background: "color-mix(in oklab, var(--color-primary) 18%, var(--color-card))" },
-  used: { background: "color-mix(in oklab, var(--color-primary) 7%, var(--color-card))" },
+  selected: { background: "color-mix(in oklab, var(--color-primary) 18%, var(--color-background))" },
+  used: { background: "color-mix(in oklab, var(--color-primary) 7%, var(--color-background))" },
   cellOn: { boxShadow: "inset 0 0 0 2px var(--color-primary)" },
   detail: { display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 6, background: "var(--color-muted)" },
   formula: { fontFamily: mono, fontSize: 12, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
