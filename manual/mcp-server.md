@@ -274,7 +274,7 @@ Ask "put this diagram (structure.png) under the overview heading", and the assis
 
 - The diff shows an added **image** block with the file name and the caption. Adopting it puts the image at that spot, with the caption under it.
 - The assistant points at the material with a line holding only `![caption](material:<id>)`. Only materials already in Graphium can go in: an image from a web address is refused, and so are a missing material, a non-image file and an archived material. Up to 20 images per revision.
-- To swap an image for a new version, the assistant removes the old image block and inserts the new one.
+- To swap an image for a new version, the assistant removes the old image block and inserts the new one. When it saves the new file, it can record that it is a new version of the image it placed before; the two then appear as one material with [versions](/materials-and-citations#material-versions). This only works for files the assistant itself added with `add_material`. It is refused for materials you added, and for a file of the assistant's once you have made your own version of it.
 
 #### When a revision is older than the note {#stale-revisions}
 

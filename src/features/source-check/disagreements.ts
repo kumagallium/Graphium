@@ -5,6 +5,18 @@
 
 import type { SourceCheckEntry, SourceCheckProfile } from "../../lib/document-types";
 import type { ReconcileDisagreement, ReconcileSide, ReconcileUnbacked } from "../wiki/reconcile-types";
+import { parseClaimSourceId } from "./claim-source-id";
+
+/**
+ * AI に渡さない出典か（features/source-trust の isExcludedFromAi を渡す）。
+ * 外れた出典の行は抜粋・理由・題ごと結果に入れない。ただし判定の束ね方（裏づけがあるか）には
+ * 全部の行を使う — 外れた出典が裏づけている文を「裏づけが無い」として外さないため
+ */
+type IsExcludedSource = (sourceId: string) => boolean;
+
+function visibleOnly(entries: SourceCheckEntry[], isExcluded: IsExcludedSource): SourceCheckEntry[] {
+  return entries.filter((e) => !isExcluded(parseClaimSourceId(e.sourceId) ?? e.sourceId));
+}
 
 /** 文ごとに判定を束ねる */
 function groupByStatement(profile: SourceCheckProfile): Map<string, SourceCheckEntry[]> {
@@ -35,14 +47,16 @@ export function hasDisagreement(profile: SourceCheckProfile): boolean {
 export function buildDisagreements(
   profile: SourceCheckProfile,
   titleOf: (sourceId: string) => string | undefined,
+  isExcluded: IsExcludedSource,
 ): ReconcileDisagreement[] {
   const toSide = sideBuilder(titleOf);
   const result: ReconcileDisagreement[] = [];
   for (const entries of groupByStatement(profile).values()) {
-    const supporting = entries.filter((e) => e.verdict === "supported");
-    const contradicting = entries.filter((e) => e.verdict === "contradicted");
+    const visible = visibleOnly(entries, isExcluded);
+    const supporting = visible.filter((e) => e.verdict === "supported");
+    const contradicting = visible.filter((e) => e.verdict === "contradicted");
     if (supporting.length === 0 || contradicting.length === 0) continue;
-    const statement = entries.find((e) => e.statement)?.statement;
+    const statement = visible.find((e) => e.statement)?.statement;
     result.push({
       ...(statement ? { statement } : {}),
       supporting: supporting.map(toSide),
@@ -74,17 +88,18 @@ function sideBuilder(titleOf: (sourceId: string) => string | undefined): (e: Sou
 export function buildUnbacked(
   profile: SourceCheckProfile,
   titleOf: (sourceId: string) => string | undefined,
+  isExcluded: IsExcludedSource,
 ): ReconcileUnbacked[] {
   const toSide = sideBuilder(titleOf);
   const result: ReconcileUnbacked[] = [];
   for (const entries of groupByStatement(profile).values()) {
     if (entries.some((e) => e.verdict === "supported")) continue;
-    const flagged = entries.filter((e) => e.verdict === "contradicted" || e.verdict === "not-in-source");
+    const flagged = visibleOnly(entries, isExcluded).filter((e) => e.verdict === "contradicted" || e.verdict === "not-in-source");
     if (flagged.length === 0) continue;
     const contradicted = flagged.some((e) => e.verdict === "contradicted");
     const undecided = entries.some((e) => e.verdict === "unclear" || e.verdict === "source-missing");
     if (!contradicted && undecided) continue;
-    const statement = entries.find((e) => e.statement)?.statement;
+    const statement = flagged.find((e) => e.statement)?.statement;
     result.push({
       ...(statement ? { statement } : {}),
       verdict: contradicted ? "contradicted" : "not-in-source",

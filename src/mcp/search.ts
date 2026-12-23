@@ -15,6 +15,7 @@ import { tokenize } from "../features/lexical-search/tokenizer";
 import type { NoteIndexEntry } from "../features/navigation/index-file";
 import { collectFolderScopeIds } from "../features/note-context/folder-scope";
 import { noteToMarkdown } from "./note-text";
+import { isDocExcluded, maskKnowledgeDocText, trustStateKey } from "./trust";
 import {
   activeNotes,
   noteIndexMtimeMs,
@@ -115,6 +116,8 @@ type IndexCache = {
   entries: Map<string, NoteIndexEntry>;
   /** 構築時に見た note-index.json の更新時刻。Graphium 側の変更を検知するために持つ */
   indexMtimeMs: number;
+  /** 組んだときの「参照しない」の印の状態（trustStateKey） */
+  trustKey: string;
   /** 構築時に見た notes/ 直下の *.json の件数。Skill など外部書き込みの検知に使う */
   notesCount: number;
   /** 構築時に見た wiki/ 直下の *.json の件数。同上 */
@@ -140,7 +143,7 @@ function stepsText(entry: NoteIndexEntry): string {
 }
 
 /** 索引に本文を入れるドキュメント（タイトルとページだけ使う） */
-type IndexedDocument = Pick<GraphiumDocument, "title" | "pages" | "noteContexts">;
+type IndexedDocument = Pick<GraphiumDocument, "title" | "pages" | "noteContexts"> & Partial<Pick<GraphiumDocument, "wikiMeta">>;
 
 /**
  * 索引に入れる本文。ファイルから組むとき（buildIndex）も、作った直後に足すとき
@@ -150,8 +153,8 @@ type IndexedDocument = Pick<GraphiumDocument, "title" | "pages" | "noteContexts"
  * 平文（上付き・下付きのタグを入れない）にするのは本体の語彙索引と揃え、"sup" が語として
  * 当たらないようにするため。「10⁵」は NFKC で「105」として引ける
  */
-function indexText(doc: IndexedDocument | null): string {
-  return doc ? noteToMarkdown(doc, { scripts: false }) : "";
+function indexText(doc: IndexedDocument | null, root: string): string {
+  return doc ? maskKnowledgeDocText(noteToMarkdown(doc, { scripts: false }), doc, root) : "";
 }
 
 /**
@@ -167,7 +170,7 @@ function indexText(doc: IndexedDocument | null): string {
 function buildIndex(root: string): IndexCache {
   const index = readNoteIndex(root);
   const listed = new Set(index?.notes.map((n) => n.noteId));
-  const entries = [...(index ? activeNotes(index) : []), ...scanUnlistedDocuments(listed, root)];
+  const entries = [...(index ? activeNotes(index, root) : []), ...scanUnlistedDocuments(listed, root)];
 
   const docs: SearchDoc[] = [];
   const entryMap = new Map<string, NoteIndexEntry>();
@@ -178,7 +181,7 @@ function buildIndex(root: string): IndexCache {
     docs.push({
       id: entry.noteId,
       title: entry.title ?? "",
-      text: indexText(doc),
+      text: indexText(doc, root),
       labels: labelsText(entry),
       steps: stepsText(entry),
       kind: detailedKindOf(entry),
@@ -194,6 +197,7 @@ function buildIndex(root: string): IndexCache {
     mini,
     entries: entryMap,
     indexMtimeMs: noteIndexMtimeMs(root),
+    trustKey: trustStateKey(root),
     notesCount: counts.notes,
     wikiCount: counts.wiki,
   };
@@ -213,7 +217,14 @@ function buildIndex(root: string): IndexCache {
  * が書き直されるまで古い内容のまま——これは今回の変更でも直らない制限。
  */
 function getIndex(root: string): IndexCache {
-  if (cache && cache.root === root && cache.indexMtimeMs === noteIndexMtimeMs(root)) {
+  // 「参照しない」の印が変わったら（印のファイルの更新時刻が変われば）作り直す。
+  // 外れたノートは索引に入れないので、印の変更が索引に効かないと外れたままの資料が検索に出る
+  if (
+    cache &&
+    cache.root === root &&
+    cache.indexMtimeMs === noteIndexMtimeMs(root) &&
+    cache.trustKey === trustStateKey(root)
+  ) {
     const counts = vaultFileCounts(root);
     if (cache.notesCount === counts.notes && cache.wikiCount === counts.wiki) {
       return cache;
@@ -245,8 +256,10 @@ export function addCreatedNoteToIndex(
   // まだ組んでいなければ何もしない（組むときに、note-index.json にまだ無いファイルとして拾われる）
   if (!cache || cache.root !== root) return;
   if (cache.mini.has(noteId)) return;
+  // 外れたフォルダに作ったノートは、作った直後から検索に出さない
+  if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc), labels: "", steps: "", kind: "note" });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc, root), labels: "", steps: "", kind: "note" });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,
@@ -278,8 +291,9 @@ export function addCreatedWikiToIndex(
 ): void {
   if (!cache || cache.root !== root) return;
   if (cache.mini.has(noteId)) return;
+  if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc), labels: "", steps: "", kind });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc, root), labels: "", steps: "", kind });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,

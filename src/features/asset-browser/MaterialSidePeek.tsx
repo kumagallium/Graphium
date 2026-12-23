@@ -40,6 +40,7 @@ import {
 import { MaterialDetailHeader } from "./material-detail-header";
 import { AssetMemoButton } from "./AssetMemoPopover";
 import { filterMemosByAsset } from "./AssetMemosSection";
+import { MaterialVersionsSection } from "./MaterialVersionsSection";
 import type { CaptureIndex } from "../mobile-capture";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
@@ -423,6 +424,11 @@ export function MaterialSidePeek({
       {footer}
 
       {/* Metadata は SidePeek では非表示（面積圧迫のため）— Full view の右パネルから確認 */}
+
+      {/* 版の並び（版が 2 つ以上ある素材だけ）。素材として実体の無いもの（メモのピーク・未登録 URL）には出さない */}
+      {!isMemoEntry && !onRegisterAsset && (
+        <MaterialVersionsSection entry={entry} mediaIndex={mediaIndex} onSwitchAsset={onSwitchAsset} />
+      )}
 
       {/* Asset graph（関連ノート + 派生）— default open で discoverability 確保 */}
       {onNavigateNote && !isMemoEntry && (

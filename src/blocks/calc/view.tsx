@@ -37,7 +37,7 @@ import { calcChartTable } from "./chart-table";
 import type { CalcChartTable } from "../../features/table-meta/types";
 import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, definedBy, sourcesAbove } from "./chain";
 import { CalcFormulaView } from "./calc-formula-view";
-import { formulaLines, type FormulaLine, type FormulaMath } from "./formula-tex";
+import { formulaLines, tablesRead, type FormulaLine, type FormulaMath } from "./formula-tex";
 import { mathBlocksOf, mathHtml, mathLatexOf, mathPlainText, writeMathClipboard } from "./copy-as-math";
 import { loadMathJs } from "./mathjs-loader";
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
@@ -68,7 +68,10 @@ import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
 import { getLocale, t, useLocaleSubscription } from "../../i18n";
 import { setCalcTranslator } from "./engine";
-import { CalcSourceEditor, type CalcLineExtra, type CalcSourceEditorHandle } from "./source-editor";
+/** これより行の多い計算は、数式の見た目にしない（式の文字のまま見せる） */
+const FORMULA_LINES_MAX = 400;
+
+import { CalcSourceEditor, labelColumnWidth, type CalcLineExtra, type CalcSourceEditorHandle } from "./source-editor";
 
 // エンジンの結果の文言（エラー・外挿の警告）を、利用者の言語で出す
 setCalcTranslator(t);
@@ -112,7 +115,6 @@ export const CalcBlock = createReactBlockSpec(
       // 共有フォルダの他人のノートの式は、開いただけでは動かさない（図ブロックと同じ扱い）
       const mayEvaluate = useContext(DiagramAutoLoadContext);
       // ふだんは結果だけ。まだ何も書いていないブロックは、式の欄から始める
-      const [opened, setOpened] = useState(() => editable && source.trim() === "");
       /** 表の見せ方の材料。null は評価待ち、"unavailable" は式と保存された値だけを見せる */
       const [view, setView] = useState<{ own: CalcView; whole: CalcView } | null | "unavailable">(
         () => (editable || mayEvaluate ? null : "unavailable"),
@@ -496,15 +498,45 @@ export const CalcBlock = createReactBlockSpec(
 
       // 数式の見た目（式を読むときの姿）。評価できた式にだけ作る。式の文字は変えない
       const [formula, setFormula] = useState<FormulaLine[] | null>(null);
+      // formula を作ったときの式の文字（式の欄が、行ごとに今の文字と照らす）
+      const [formulaSource, setFormulaSource] = useState("");
+      // このブロックの中で書いている間だけ、書くための道具（変数の共有）を出す
+      const [writingNow, setWritingNow] = useState(false);
+      // フォーカスを持っていた部品が消えると（送り先を選び終えたときなど）、離れた知らせが来ない。
+      // ブロックの外を押したら、書き終えたものとして扱う
+      useEffect(() => {
+        if (!writingNow) return;
+        const onDown = (e: PointerEvent) => {
+          const target = e.target as Element | null;
+          if (shellRef.current?.contains(target) || target?.closest?.('[data-test="calc-help"], [data-test="calc-suggest"], [data-test="calc-writeback-picker"]')) return;
+          setWritingNow(false);
+        };
+        document.addEventListener("pointerdown", onDown, true);
+        return () => document.removeEventListener("pointerdown", onDown, true);
+      }, [writingNow]);
+      // この計算が読む表が 1 つだけなら、その名前。式からは外して、先頭に 1 回だけ出す
+      const [singleTable, setSingleTable] = useState<string | undefined>(undefined);
       const formulaReady = view !== null && view !== "unavailable";
       useEffect(() => {
         if (!formulaReady) return;
         let stale = false;
         void loadMathJs().then((math) => {
           if (stale) return;
-          // 上から借りた名前は変数（単位と見分ける）
-          const defined = borrowed.flatMap((b) => definedBy(b.line)?.name ?? []);
-          setFormula(formulaLines(math as unknown as FormulaMath, draft, { defined, unitsFirst: linked }));
+          // とても行の多い計算は、数式の見た目を作らない（全部の行を描くと、開いただけで固まる）。
+          // 作れなかったときも、前の式の見た目を残さない（古い式と新しい答えが並ぶ）
+          try {
+            if (draft.split("\n").length > FORMULA_LINES_MAX) throw new Error("too many lines");
+            // 上から借りた名前は変数（単位と見分ける）
+            const defined = borrowed.flatMap((b) => definedBy(b.line)?.name ?? []);
+            const lines = formulaLines(math as unknown as FormulaMath, draft, { defined, unitsFirst: linked, hideSingleTable: true });
+            const tables = tablesRead(math as unknown as FormulaMath, draft);
+            setFormula(lines);
+            setFormulaSource(draft);
+            setSingleTable(tables.length === 1 ? tables[0] : undefined);
+          } catch {
+            setFormula(null);
+            setSingleTable(undefined);
+          }
         });
         return () => {
           stale = true;
@@ -513,7 +545,6 @@ export const CalcBlock = createReactBlockSpec(
       }, [draft, borrowedSignature, linked, formulaReady]);
       /** 式の欄を開いて、押した行の終わりにカーソルを置く。null は末尾に新しい行を足す */
       const openAt = (line: number | null) => {
-        setOpened(true);
         // 開いた式の欄が描かれてから（隠れている間は focus が効かない）
         requestAnimationFrame(() => {
           let text = draft;
@@ -565,11 +596,12 @@ export const CalcBlock = createReactBlockSpec(
             return {
               canWriteback: results[i]?.kind === "value",
               varName,
+              literal: ((f) => f?.kind === "formula" && (f.literal || f.isFunction))(formula?.[i]),
               targetLabel: target ? `${tableNameOfId(target.tableBlockId) ?? "?"}.${target.column}` : undefined,
             };
           }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [draft, results, targets, tableStore?.tableBlockIds],
+        [draft, results, targets, tableStore?.tableBlockIds, formula],
       );
       // ピッカーを開いている変数の行
       const pickerLine = picker ? lines.findIndex((line) => assignedVariableOf(line) === picker.varName) : -1;
@@ -619,13 +651,26 @@ export const CalcBlock = createReactBlockSpec(
         commit(next);
         setPicker({ varName: name, tableName: null });
       };
-      // 表で見せられないとき（共有の閲覧など）は、式をいつも見せる
-      const showFormulas = opened || view === "unavailable";
-      // 式の欄を閉じている間は、式を数式の見た目で並べる。1 つの値は式の右に出すので、下の表からは外す
-      const mathShown = !showFormulas && !empty && formula !== null && formulaReady;
+      // 式の欄はいつも出す。カーソルの無い行は数式で見せるので、開く・閉じるの区別は無い。
+      // 表で見せられないとき（保存された値と合わない閲覧・評価しない閲覧）は、式の文字のまま見せる
+      const preview = useMemo(
+        () => (formula !== null && formulaReady ? { lines: formula, source: formulaSource } : null),
+        [formula, formulaSource, formulaReady],
+      );
+      // 写せるのは、画面の数式が今の式と合っているとき（打った直後の古い数式は写さない）
+      const canCopyMath = preview !== null && preview.source === draft && preview.lines.some((l) => l.kind === "formula");
 
       return (
-        <div ref={shellRef} data-test="calc-block" contentEditable={false} style={styles.shell}>
+        <div
+          ref={shellRef}
+          data-test="calc-block"
+          contentEditable={false}
+          style={styles.shell}
+          onFocusCapture={() => setWritingNow(true)}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setWritingNow(false);
+          }}
+        >
           <div style={styles.header}>
             <span style={styles.headerTitle}>
               <Calculator size={14} strokeWidth={2} />
@@ -649,7 +694,7 @@ export const CalcBlock = createReactBlockSpec(
                 calcName || t("calc.label")
               )}
             </span>
-            {editable && showFormulas && (
+            {editable && (writingNow || helpOpen || empty) && (
               <button
                 ref={helpBtnRef}
                 type="button"
@@ -718,7 +763,9 @@ export const CalcBlock = createReactBlockSpec(
                 </div>
               </AnchoredPortal>
             )}
-            {mathShown && (
+            {canCopyMath && (
+              // いつも右端に置く。押したときに書くための道具（「?」）が出ると、離す前にボタンが動いて
+              // 押せないので、フォーカスは移さない
               <button
                 type="button"
                 data-calc-ui
@@ -731,27 +778,20 @@ export const CalcBlock = createReactBlockSpec(
                       ? t("calc.copyMathSkipped", { n: String(mathCopied.skipped) })
                       : t("calc.copied")
                 }
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => void copyAsMath()}
-                style={{ ...styles.helpBtn, marginLeft: "auto" }}
+                style={styles.helpBtn}
               >
                 {mathCopied ? <Check size={14} strokeWidth={2} /> : <Sigma size={14} strokeWidth={2} />}
               </button>
             )}
-            {view !== "unavailable" && (
-              <button
-                type="button"
-                data-calc-ui
-                data-test="calc-edit-btn"
-                aria-expanded={opened}
-                onClick={() => setOpened(!opened)}
-                style={styles.editBtn}
-              >
-                {t(opened ? "calc.view.close" : editable ? "calc.view.edit" : "calc.view.showFormula")}
-              </button>
-            )}
           </div>
-          {/* 閉じていても DOM には残す（印刷・PDF では式も刷るため。print-note.ts が開く） */}
-          <div data-calc-formulas style={{ ...styles.body, ...(showFormulas ? {} : { display: "none" }) }}>
+          {singleTable !== undefined && (
+            <div data-calc-ui data-calc-table-note style={{ marginLeft: preview ? labelColumnWidth(preview.lines) + 10 : 10, fontSize: 12, color: "var(--color-muted-foreground)" }}>
+              {t("calc.formula.fromTable", { name: singleTable })}
+            </div>
+          )}
+          <div data-calc-formulas style={styles.body}>
             {/* 式の欄。答えは行ごとに、触れた行・書いている行・エラーと注意のある行にだけ出る（source-editor.tsx） */}
             <div ref={sourceWrapRef} style={styles.sourceWrap}>
               <CalcSourceEditor
@@ -762,6 +802,7 @@ export const CalcBlock = createReactBlockSpec(
                 results={results}
                 extras={lineExtras}
                 showAllAnswers={view === "unavailable"}
+                preview={preview}
                 copiedLine={copiedLine}
                 pickerLine={pickerLine}
                 onChange={(text, caret) => {
@@ -964,7 +1005,18 @@ export const CalcBlock = createReactBlockSpec(
                 </AnchoredPortal>
               )}
           </div>
-          {editable && opened && (
+          {editable && !empty && !writingNow && (
+            <button
+              type="button"
+              data-calc-ui
+              data-test="calc-add-line"
+              onClick={() => openAt(null)}
+              style={{ alignSelf: "flex-start", marginLeft: preview ? labelColumnWidth(preview.lines) + 10 : 10, padding: 0, border: "none", background: "none", fontSize: 13, color: "var(--color-primary)", cursor: "pointer" }}
+            >
+              {t("calc.formula.add")}
+            </button>
+          )}
+          {editable && (writingNow || empty) && (
             <label data-calc-ui style={styles.share} data-tooltip={t("calc.view.shareHint")}>
               <input
                 type="checkbox"
@@ -975,20 +1027,16 @@ export const CalcBlock = createReactBlockSpec(
               {t("calc.view.share")}
             </label>
           )}
-          {!empty && view === null && !showFormulas && <div style={styles.emptyNote}>{t("calc.view.computing")}</div>}
-          {mathShown && (
-            <CalcFormulaView
-              lines={formula}
-              results={results}
-              columnAnswers={false}
-              onPickLine={editable ? openAt : undefined}
-              onAdd={editable ? () => openAt(null) : undefined}
-              addLabel={t("calc.formula.add")}
-            />
+          {/* 印刷・PDF 用の式の一覧。式の欄（CodeMirror）は画面に見えている行しか DOM に持たないので、
+              紙にはこちらを刷る（print-note.ts が式の欄と入れ替える）。画面には出さない */}
+          {!empty && preview && (
+            <div data-calc-print style={{ display: "none" }}>
+              <CalcFormulaView lines={preview.lines} results={results} columnAnswers={false} tableName={singleTable} />
+            </div>
           )}
-          {/* 数式の見た目のときは、下に並べるのは列と近似だけ。どちらも無ければ何も出さない */}
-          {!empty && view && view !== "unavailable" && !(mathShown && view.own.groups.length === 0 && view.own.fits.length === 0) && (
-            <CalcTableView view={mathShown ? { ...view.own, scalars: [] } : view.own} whole={view.whole} autoSelect={false} />
+          {/* 1 つの値は、開いていても閉じていても式の右に出す。下に並べるのは列と近似だけ */}
+          {!empty && view && view !== "unavailable" && !(view.own.groups.length === 0 && view.own.fits.length === 0) && (
+            <CalcTableView view={{ ...view.own, scalars: [] }} whole={view.whole} autoSelect={false} />
           )}
           {!empty && lineage && <CalcLineageRow lineage={lineage} onJump={jumpTo} />}
           {empty && !editable && (
@@ -1056,12 +1104,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   body: {
     // 式と結果を 1 つの白い枠にまとめ、間は細い仕切りだけにする（枠の入れ子にしない）
+    // 式の欄は枠で囲まない（読むときは数式の一覧で、書いている行だけが式の文字になる）
     display: "flex",
     alignItems: "stretch",
-    border: "1px solid var(--color-border)",
-    borderRadius: 6,
-    background: "var(--color-card)",
-    overflow: "hidden",
   },
   sourceWrap: {
     flex: 1,

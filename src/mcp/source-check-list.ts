@@ -12,6 +12,7 @@ import {
 } from "../features/source-check/needs-review";
 import { listKnowledgeTargets } from "./knowledge-check";
 import { describeSource, formatSource } from "./sources";
+import { isSourceIdExcluded } from "./trust";
 import { readNote, resolveGraphiumRoot } from "./vault";
 
 const MAX_ENTRIES = 3;
@@ -58,7 +59,11 @@ export function listSourceCheck(root = resolveGraphiumRoot()): string {
   for (const id of wikiIds) {
     const doc = readNote(id, root);
     const page = doc ? toNeedsReviewPage(id, doc) : null;
-    if (page) pages.push(page);
+    if (!page) continue;
+    // 「参照しない」資料の出典の行（抜粋・理由）は出さない。照合の行がすべて外れたページも出さない
+    const visible = page.entries.filter((e) => !isSourceIdExcluded(e.sourceId, root));
+    if (page.entries.length > 0 && visible.length === 0) continue;
+    pages.push({ ...page, entries: visible });
   }
   if (pages.length === 0) {
     return (

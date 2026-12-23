@@ -23,6 +23,8 @@ type SharedNavState = {
   innerFolders: { root: string; folders: { value: string; count: number }[] }[];
 };
 import { FolderTree } from "../features/note-context/FolderTree";
+import { useTrustFile } from "../features/source-trust/trust-store";
+import { folderMarksOf } from "../features/source-trust/trust-resolve";
 import { buildFolderTree, collectFolderSource } from "../features/note-context/folder-tree-model";
 import { isTauri } from "../lib/platform";
 import type { WikiKind } from "../lib/document-types";
@@ -490,6 +492,9 @@ export function FileSidebar({
 
   // フォルダ（noteContexts のフォルダ見せ）。集計規則は folder-tree-model に 1 本化してあり、
   // ノート一覧側（パンくずの親たどり）も同じものを使う
+  // フォルダの「AI の扱い」の印（木の行に出す）
+  const trustFile = useTrustFile();
+  const folderTrustMarks = useMemo(() => folderMarksOf(trustFile), [trustFile]);
   const folderData = useMemo(
     () => collectFolderSource(noteIndex?.notes ?? []),
     [noteIndex],
@@ -895,6 +900,7 @@ export function FileSidebar({
               folders={folderData.folders}
               sharedFolders={folderData.sharedFolders}
               emptyFolders={emptyFolders}
+              trustMarks={folderTrustMarks}
               unfiledCount={folderData.unfiledCount}
               selected={selectedFolder}
               // 一覧は開いたフォルダ自身のノートだけ（子フォルダは一覧の先頭に行として出す）
@@ -1488,6 +1494,7 @@ export function FileSidebar({
         folders={folderData.folders}
         sharedFolders={folderData.sharedFolders}
         emptyFolders={emptyFolders}
+        trustMarks={folderTrustMarks}
         unfiledCount={folderData.unfiledCount}
         selected={selectedFolder}
         onSelectFolder={(path) => onSelectFolder(path, [path])}

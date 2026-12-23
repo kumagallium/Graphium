@@ -3,8 +3,8 @@
 // 見た目だけの OcrModelSettingsView と、Rust とやり取りする OcrModelSettingsSection に分ける。
 // 取得・取り消し・削除の行は LocalEmbeddingModelView / MeetingSettingsView と同じ部品・同じ語彙。
 
-import { useCallback, useEffect, useState } from "react";
-import { useT } from "../../i18n";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useLocale } from "../../i18n";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { SettingToggle } from "../settings/SettingToggle";
 import { isOcrNativeEnabled, setOcrNativeEnabled } from "../settings/store";
@@ -29,6 +29,8 @@ export function OcrModelSettingsView({
   onCancel,
   onDelete,
   defaultOpen = false,
+  extra,
+  extraSummary,
 }: {
   /** Rust から読んだ状態。まだ読めていなければ null */
   status: api.NativeOcrModelStatus | null;
@@ -42,8 +44,13 @@ export function OcrModelSettingsView({
   onDelete: () => void;
   /** 束を最初から開いておくか（Storybook とマニュアルの図用。開閉はブラウザが覚える） */
   defaultOpen?: boolean;
+  /** 同じ束の中に続けて並べる設定（「入れた画像を AI でも読む」）。無ければ端末内モデルだけ */
+  extra?: ReactNode;
+  /** extra の状態を束の 1 行に足す文 */
+  extraSummary?: string;
 }) {
-  const t = useT();
+  const { t, locale } = useLocale();
+  const ownSummary = enabled ? t("settings.ocrModel.summaryOn") : t("settings.ocrModel.summaryOff");
   const present = status?.present ?? false;
   const size = formatMb(status?.expectedBytes ?? FALLBACK_BYTES);
   const percent = downloading && downloading.total > 0 ? Math.min(100, Math.round((downloading.received / downloading.total) * 100)) : 0;
@@ -54,7 +61,7 @@ export function OcrModelSettingsView({
       storageKey="ai-ocr"
       defaultOpen={defaultOpen}
       title={t("settings.ocrModel.title")}
-      summary={enabled ? t("settings.ocrModel.summaryOn") : t("settings.ocrModel.summaryOff")}
+      summary={extraSummary ? [ownSummary, extraSummary].join(locale === "ja" ? "／" : " / ") : ownSummary}
     >
       <div data-testid="ocr-model-settings">
         <SettingToggle
@@ -102,12 +109,17 @@ export function OcrModelSettingsView({
           {error && <p className="mt-1 text-xs text-destructive">{t("settings.ocrModel.error", { message: error })}</p>}
         </SettingToggle>
       </div>
+      {extra}
     </SettingsGroup>
   );
 }
 
 /** Rust とつないだ版。モデルの状態・進捗・エラーと、スイッチの値（設定）を持つ */
-export function OcrModelSettingsSection({ defaultOpen }: { defaultOpen?: boolean } = {}) {
+export function OcrModelSettingsSection({
+  defaultOpen,
+  extra,
+  extraSummary,
+}: { defaultOpen?: boolean; extra?: ReactNode; extraSummary?: string } = {}) {
   const [status, setStatus] = useState<api.NativeOcrModelStatus | null>(null);
   const [downloading, setDownloading] = useState<OcrModelDownloadState>(null);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -174,6 +186,8 @@ export function OcrModelSettingsSection({ defaultOpen }: { defaultOpen?: boolean
       error={error}
       enabled={enabled}
       defaultOpen={defaultOpen}
+      extra={extra}
+      extraSummary={extraSummary}
       onToggle={() => {
         const next = !enabled;
         setOcrNativeEnabled(next);

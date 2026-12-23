@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { pickNextUngrounded } from "./use-auto-grounding";
 import type { WikiMetaSummary } from "../lib/document-types";
+import { emptyTrustFile } from "../features/source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../features/source-trust/trust-store";
+
+// 印は「読み込み済みで空」にしておく（未読込のあいだは、どれも AI に渡さない扱いになる）
+beforeEach(() => {
+  __setTrustFileForTest(emptyTrustFile());
+});
 
 function meta(over: Partial<WikiMetaSummary>): WikiMetaSummary {
   return { title: "t", kind: "atom", ...over };

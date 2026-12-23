@@ -74,6 +74,31 @@ describe("formulaLines", () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
+  it("式に直接書いた 1 列の値は横に並べ、長い列は途中を省く。行列は縦のまま", async () => {
+    expect(await tex("T = [300, 400, 500]")).toBe(" T=\\left[300,\\,400,\\,500\\right]");
+    expect(await tex("T = [1, 2, 3, 4, 5, 6, 7, 8]")).toBe(" T=\\left[1,\\,2,\\,3,\\,\\ldots,\\,8\\right]");
+    expect(await tex("M = [[1, 2], [3, 4]]")).toContain("bmatrix");
+  });
+
+  it("関数の引数や添字の相手になっている列は、長くても途中を省かない（計算に使った値を隠さない）", async () => {
+    expect(await tex("t = sum([1, 1, 1, 4321, 1, 1, 1])")).toContain("4321");
+    expect(await tex("k = [1, 2, 3, 999, 5, 6, 7][4]")).toContain("999");
+  });
+
+  it("数や式に見える列の名前は、表が 1 つでも表の名前を付けたまま見せる", async () => {
+    const one = { hideSingleTable: true };
+    expect(await tex('y = sum(col("T", "Water (g)")) * 2', one)).not.toContain("\\text{T}");
+    expect(await tex('y = sum(col("T", "1000")) * 2', one)).toContain("\\text{T}.\\text{1000}");
+    expect(await tex('y = sum(col("T", "2 + 3")) * 10', one)).toContain("\\text{T}.");
+  });
+
+  it("とても長い式があっても、ほかの行は数式になり、読む表も数えられる", async () => {
+    const long = `a = ${Array(6000).fill("1").join("+")}`;
+    const all = await lines(['y = col("T", "Water")', long].join("\n"), { hideSingleTable: true });
+    expect(all[0]).toMatchObject({ kind: "formula" });
+    expect(all).toHaveLength(2);
+  });
+
   it("式の文字から TeX の命令を差し込めない（数式にせず、元の文字のまま見せる）", async () => {
     // オブジェクトのキー
     expect(await tex('x = {"\\\\href{http://e.test/x}{click}": 1}')).toBeNull();
