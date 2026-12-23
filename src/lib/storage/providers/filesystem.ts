@@ -28,6 +28,59 @@ type RustMediaFileInfo = {
   created_time: string;
 };
 
+/** Rust の RAW_BODY_UNSUPPORTED と揃える（生バイトの本文を受け取れない環境） */
+const RAW_BODY_UNSUPPORTED = "RAW_BODY_UNSUPPORTED";
+// 生バイトを受け取れるかの確認結果（プロセス内で 1 回）。同時に来た保存は同じ確認を待つ。
+// Tauri は custom protocol に 1 度失敗すると以後 postMessage を使い続けるので、
+// 「受け取れない」は覚えたままでよい
+let rawBodySupport: Promise<boolean> | null = null;
+
+/** 本体を送る前に 1 バイトで確かめる（大きい配列を JSON にする無駄を避ける） */
+function canSendRawBody(): Promise<boolean> {
+  rawBodySupport ??= invoke("probe_raw_body", new Uint8Array(1)).then(
+    () => true,
+    (err) => {
+      // 一時的な失敗は覚えない（今回は base64、次の保存で確かめ直す）
+      if (!String(err).includes(RAW_BODY_UNSUPPORTED)) rawBodySupport = null;
+      return false;
+    },
+  );
+  return rawBodySupport;
+}
+
+/** ヘッダーに載せられる形にする（日本語名のため）。壊れたサロゲートは置き換える */
+function encodeHeaderValue(value: string): string {
+  return encodeURIComponent(value.replace(/\p{Surrogate}/gu, "\uFFFD"));
+}
+
+/** 素材の本体を保存する。生バイトで渡し、受け取れない環境だけ base64 に落とす */
+async function saveMediaBytes(fileId: string, file: File): Promise<void> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (await canSendRawBody()) {
+    try {
+      await invoke("save_media_file_raw", bytes, {
+        headers: {
+          "x-file-id": encodeHeaderValue(fileId),
+          "x-file-name": encodeHeaderValue(file.name),
+          "x-file-mime": encodeHeaderValue(file.type),
+        },
+      });
+      return;
+    } catch (err) {
+      // 書き込み先のエラー（容量不足など）は落とし直さずそのまま投げる
+      if (!String(err).includes(RAW_BODY_UNSUPPORTED)) throw err;
+      rawBodySupport = Promise.resolve(false);
+    }
+  }
+  // 1 バイトずつ += で組み立てると数十 MB で数分止まる（src/lib/base64.ts 参照）
+  await invoke("save_media_file", {
+    fileId,
+    name: file.name,
+    mimeType: file.type,
+    data: bytesToBase64(bytes),
+  });
+}
+
 // 認証状態リスナー
 let authListeners: Array<(state: AuthState) => void> = [];
 let signedIn = false;
@@ -145,22 +198,17 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async uploadMedia(file: File): Promise<MediaUploadResult> {
     const id = crypto.randomUUID();
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-
-    // 1 バイトずつ += で組み立てると数十 MB で数分止まる（src/lib/base64.ts 参照）
-    const data = bytesToBase64(bytes);
-
-    await invoke("save_media_file", {
-      fileId: id,
-      name: file.name,
-      mimeType: file.type,
-      data,
-    });
+    await saveMediaBytes(id, file);
 
     // 永続的な URL 形式（セッションをまたいで有効）
     const url = `file-media://${id}`;
     return { fileId: id, url, name: file.name, mimeType: file.type };
+  }
+
+  async uploadMediaFromPath(path: string, name: string, mimeType: string): Promise<MediaUploadResult> {
+    const id = crypto.randomUUID();
+    await invoke<number>("copy_scanned_file_to_media", { path, fileId: id, name, mimeType });
+    return { fileId: id, url: `file-media://${id}`, name, mimeType };
   }
 
   async getMediaBlobUrl(fileId: string, mimeTypeHint?: string): Promise<string> {
