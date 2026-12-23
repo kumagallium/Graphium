@@ -29,6 +29,7 @@ import {
 } from "./trust-resolve";
 import type { ResolvedTrust, TrustMarks } from "./trust";
 import { isTrustFileEmpty } from "./trust-file-format";
+import { collectMentionTitles, maskExcludedMentions, type MentionTitles } from "./mention-mask";
 
 let notes: readonly TrustNoteEntry[] = [];
 let media: readonly TrustMediaEntry[] = [];
@@ -43,12 +44,14 @@ export const INDEX_WAIT_TIMEOUT_MS = 60_000;
 let cached: ExcludedSets | null = null;
 let cachedLookup: { marks: TrustMarks; noteFolders: TrustNoteFolders } | null = null;
 let cachedSourceCount: number | null = null;
+let cachedMentionTitles: MentionTitles | null = null;
 const listeners = new Set<() => void>();
 
 function invalidate(): void {
   cached = null;
   cachedLookup = null;
   cachedSourceCount = null;
+  cachedMentionTitles = null;
   for (const listener of listeners) listener();
 }
 
@@ -181,6 +184,17 @@ export function isMemoExcludedFromAi(memoId: string): boolean {
 export function isExcludedFromAi(id: string): boolean {
   const sets = getAiExcluded();
   return sets.noteIds.has(id) || sets.mediaIds.has(id) || sets.sourceIds.has(id);
+}
+
+/**
+ * ナレッジのページの本文を AI に渡す直前に通す。外れた資料を指す「@題」を落とす
+ *（混在ページの References や文中の引用に、外した資料の題が残っているため）。
+ * 人が書いたノートの本文には使わない。
+ */
+export function maskKnowledgeText(text: string): string {
+  if (!hasAiExcluded() || !isAiGateReady()) return text;
+  cachedMentionTitles ??= collectMentionTitles(notes, media, getAiExcluded());
+  return maskExcludedMentions(text, cachedMentionTitles);
 }
 
 /** 何か 1 つでも外れているか（外すものが無いときに余計な絞り込みをしないため） */

@@ -27,6 +27,7 @@ import {
   type TrustMemoEntry,
   type TrustNoteEntry,
 } from "../features/source-trust/trust-resolve";
+import { collectMentionTitles, maskExcludedMentions, NO_MENTION_TITLES, type MentionTitles } from "../features/source-trust/mention-mask";
 import { resolveFolderTrust } from "../features/source-trust/trust";
 import type { GraphiumDocument } from "../lib/document-types";
 // vault.ts がこのファイルを import する（readNote が外れたノートを返さないため）ので、
@@ -95,6 +96,8 @@ type Cached = {
   /** 外れたノート ID・素材 ID の、照合用の形（idKey） */
   noteKeys: Set<string>;
   mediaKeys: Set<string>;
+  /** ナレッジの本文から落とす「@題」 */
+  mentionTitles: MentionTitles;
 };
 
 /**
@@ -147,14 +150,17 @@ function loadState(root: string, extraNotes: readonly TrustNoteEntry[] = []): Ca
     Object.keys(file.notes).length === 0 &&
     Object.keys(file.media).length === 0
   ) {
-    state = withKeys({ key, sets: noExcluded(), file: null, listed: new Set() });
+    state = withKeys({ key, sets: noExcluded(), file: null, listed: new Set(), mentionTitles: NO_MENTION_TITLES });
   } else {
     const notes = readJson<GraphiumIndex>(join(dir, "note-index.json"))?.notes ?? [];
     const media = readJson<{ media?: MediaIndexEntry[] }>(join(dir, "media-index.json"))?.media ?? [];
     const captures = readJson<{ captures?: TrustMemoEntry[] }>(join(dir, "captures.json"))?.captures;
+    const allNotes = [...notes, ...extraNotes];
+    const sets = collectExcluded(allNotes, media, file, Array.isArray(captures) ? captures : []);
     state = withKeys({
       key,
-      sets: collectExcluded([...notes, ...extraNotes], media, file, Array.isArray(captures) ? captures : []),
+      sets,
+      mentionTitles: collectMentionTitles(allNotes, media, sets),
       file,
       listed: new Set(notes.map((n) => n.noteId)),
     });
@@ -204,6 +210,14 @@ export function isFolderExcluded(path: string, root = resolveGraphiumRoot()): bo
   const state = loadState(root);
   if (!state.file) return false;
   return resolveFolderTrust(path, folderMarksOf(state.file))?.trust === "excluded";
+}
+
+/**
+ * ナレッジのページの本文から、外れた資料を指す「@題」を落とす（混在ページに題が残るため）。
+ * 人が書いたノートの本文はそのまま返す。
+ */
+export function maskKnowledgeDocText(text: string, doc: { wikiMeta?: unknown }, root = resolveGraphiumRoot()): string {
+  return doc.wikiMeta ? maskExcludedMentions(text, loadState(root).mentionTitles) : text;
 }
 
 /** そのノート（ナレッジのページを含む）が「参照しない」で外れているか */

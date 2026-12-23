@@ -24,7 +24,7 @@ import { getSharedLibrarySnapshot } from "../sharing/shared-library-store";
 // 設定も config を直に読む（storage/shared の barrel は Tauri のダイアログまで連れてくる）
 import { getSharedAiEnabled } from "../../lib/storage/shared/config";
 import type { WikiKind } from "../../lib/document-types";
-import { isExcludedFromAi, withAiExcluded } from "../source-trust/ai-gate";
+import { isExcludedFromAi, maskKnowledgeText, withAiExcluded } from "../source-trust/ai-gate";
 
 const MAX_CONTEXT_CHARS = 2000;
 /** ノート本文・素材の断片の合計文字数上限（Wiki の 2000 より低い予算） */
@@ -268,7 +268,8 @@ async function searchLanes(
   const dense = denseBoth.top;
   const lexWikiLane = lexWikiWide.slice(0, LEXICAL_CANDIDATES);
   const lexWiki = lexWikiLane.filter((h) => h.kind !== "shared" || shared.isKnowledge(h.sourceId));
-  const wikiSections = fuseWikiSections(dense, lexWiki);
+  // 混在ページに残る、外した資料の「@題」は渡さない（切り詰める前に落とす）
+  const wikiSections = fuseWikiSections(dense, lexWiki).map((r) => ({ ...r, text: maskKnowledgeText(r.text) }));
   const rankedPageIds = wide ? rankPages(denseBoth.wide, lexWikiWide) : [];
 
   // ノート本文・素材・共有（ナレッジ以外）: 語彙のみ。
@@ -491,6 +492,7 @@ export function readSourceForTool(
   if (chunks.length === 0) return `Not found: ${trimmed} (no text indexed)`;
 
   let body = chunks.map((c) => (c.heading ? `## ${c.heading}\n${c.text}` : c.text)).join("\n\n");
+  if (_wikiTitleMap.has(sourceId)) body = maskKnowledgeText(body);
   if (body.length > MAX_READ_PAGE_CHARS) body = `${body.slice(0, MAX_READ_PAGE_CHARS)}\n…(truncated)`;
   if (number === undefined) number = nextNumber ? nextNumber() : undefined;
   const header = number !== undefined ? `[#${number} | "${title}"]` : `["${title}"]`;
@@ -666,7 +668,7 @@ function formatWikiContext(results: SearchResult[], wikiIndexText?: string | Wik
     sourceId: r.documentId,
     chunkId: r.sectionId,
     title: "",
-    text: r.text,
+    text: maskKnowledgeText(r.text),
     score: r.score,
   }));
   return formatRetrievedContext(sections, [], wikiIndexText, onlyIds);

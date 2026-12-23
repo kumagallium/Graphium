@@ -19,7 +19,7 @@ import {
   type WikiSnapshot,
 } from "../server/services/wiki-linter";
 import { noteToMarkdown } from "./note-text";
-import { excludedSets } from "./trust";
+import { excludedSets, maskKnowledgeDocText } from "./trust";
 import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, scanUnlistedDocuments, wikiDir } from "./vault";
 
 const BODY_PREVIEW_CHARS = 240;
@@ -72,7 +72,7 @@ function relatedClaimsOf(doc: GraphiumDocument): string[] {
 }
 
 /** ファイルから WikiSnapshot を 1 件組む（buildWikiSnapshots と同じ項目）。wikiMeta が無ければ null */
-export function buildSnapshot(id: string, doc: GraphiumDocument, modifiedAt: string): WikiSnapshot | null {
+export function buildSnapshot(id: string, doc: GraphiumDocument, modifiedAt: string, root?: string): WikiSnapshot | null {
   const meta = doc.wikiMeta;
   if (!meta || !SNAPSHOT_KINDS.has(meta.kind)) return null;
   const kind = meta.kind as WikiSnapshot["kind"];
@@ -82,7 +82,7 @@ export function buildSnapshot(id: string, doc: GraphiumDocument, modifiedAt: str
     kind,
     derivedFromNotes: meta.derivedFromNotes ?? [],
     relatedClaims: relatedClaimsOf(doc),
-    bodyPreview: noteToMarkdown(doc, { scripts: false }).slice(0, BODY_PREVIEW_CHARS),
+    bodyPreview: maskKnowledgeDocText(noteToMarkdown(doc, { scripts: false }), doc, root).slice(0, BODY_PREVIEW_CHARS),
     level: kind === "claim" ? meta.level : undefined,
     // topic / answer のメンバー知見（空かどうかが「空のページ」の判定になる）
     derivedFromClaims: kind === "topic" || kind === "answer" ? (meta.derivedFromClaims ?? []) : undefined,
@@ -98,7 +98,7 @@ export function buildSnapshots(root: string, wikiIds: string[]): WikiSnapshot[] 
   for (const id of wikiIds) {
     const doc = readNote(id, root);
     if (!doc) continue;
-    const snap = buildSnapshot(id, doc, fileMtimeIso(id, root));
+    const snap = buildSnapshot(id, doc, fileMtimeIso(id, root), root);
     if (snap) out.push(snap);
   }
   return out;

@@ -5087,7 +5087,14 @@ app and the MCP server):
    source it derives from (`derivedFromNotes` / `derivedFromClaims`,
    followed to a fixed point) is left out. A page built from a mix of
    left-out and other sources stays, and may still carry sentences that
-   came from the left-out source.
+   came from the left-out source. Mentions of the left-out source by title
+   (`@<title>`, in its References and inline citations) are removed from
+   the text when chat, lint, insight finding or an MCP tool reads the page
+   (`mention-mask.ts`); the saved page is not changed. The match is on the
+   source's current title, so a mention written before a rename stays. The
+   text of a page being edited through chat, embedded, or rewritten when
+   knowledge is made is sent with those mentions. Notes a person wrote are
+   never altered: a left-out note named in another note is still named there.
 6. A memo has no mark of its own. It is left out when the note it is
    attached to, the material it quotes (`sourceAsset`), the photo it was
    read from (`generatedBy.sourceFileId`), or a folder in its

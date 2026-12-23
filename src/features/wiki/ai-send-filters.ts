@@ -33,11 +33,16 @@ export function withoutExcludedIds(ids: readonly string[], isExcluded: (id: stri
 export const HIDDEN_RELATION = "(not shown)";
 
 /** ページの写し（点検・洞察の段に送る）の「関連するページ」から、外れたページの id を伏せる */
-export function maskExcludedRelations<T extends { relatedClaims: string[] }>(
+export function maskExcludedRelations<T extends { relatedClaims: string[]; bodyPreview?: string }>(
   snapshots: T[],
   isExcluded: (id: string) => boolean,
+  /** 本文の抜粋に残る、外した資料の「@題」を落とす（ai-gate の maskKnowledgeText） */
+  maskText?: (text: string) => string,
 ): T[] {
-  return snapshots.map((s) =>
+  const masked = maskText
+    ? snapshots.map((s) => (s.bodyPreview ? { ...s, bodyPreview: maskText(s.bodyPreview) } : s))
+    : snapshots;
+  return masked.map((s) =>
     s.relatedClaims.some(isExcluded)
       ? { ...s, relatedClaims: s.relatedClaims.map((id) => (isExcluded(id) ? HIDDEN_RELATION : id)) }
       : s,

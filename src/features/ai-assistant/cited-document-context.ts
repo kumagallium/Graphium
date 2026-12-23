@@ -28,7 +28,7 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { wrapMaterialFrame } from "../wiki/retriever";
-import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi } from "../source-trust/ai-gate";
+import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi, maskKnowledgeText } from "../source-trust/ai-gate";
 
 // grounding スコープ（external/internal/notes）の型は lib/grounding-scope.ts に一元化（Composer と共有）。
 // 後方互換のためこのモジュールからも re-export する。
@@ -620,7 +620,8 @@ export async function resolveAttachedNoteContents(
       // プレーンテキスト抽出（ブロック構造から確実にテキストを取得）。children も再帰する
       // 共通ヘルパーに委ねる — トップレベルの content だけ見ると、本文が step・カラムの
       // 中にあるノートが空扱いになり context から丸ごと落ちる。
-      const content = blocksToPlainText(doc);
+      const plain = blocksToPlainText(doc);
+      const content = attached.isWiki ? maskKnowledgeText(plain) : plain;
       if (content.trim()) {
         noteContents.push(`## ${attached.title}\n${content.trim()}`);
       }

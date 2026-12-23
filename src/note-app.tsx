@@ -569,7 +569,7 @@ import {
 } from "./features/source-trust/trust-store";
 import { folderDeleteBlocked } from "./features/source-trust/folder-delete-guard";
 import { trustKey } from "./features/source-trust/trust";
-import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
+import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, maskKnowledgeText, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -5772,7 +5772,7 @@ function NoteEditorInner({
           userMessage = buildQuotedChatMessage({
             title,
             quotedMarkdown: effectiveQuotedMarkdown,
-            pageMarkdown,
+            pageMarkdown: isWikiDoc ? maskKnowledgeText(pageMarkdown) : pageMarkdown,
             question,
             isFirstMessage,
           });
@@ -5782,9 +5782,11 @@ function NoteEditorInner({
           // AI が編集前の本文しか見えず「修正したノートを見せてください」と返してしまう。
           // それを防ぐため、送信のたびにエディタから最新本文を取り直す。
           const allBlocks = editorRef.current.document;
-          const pageMarkdown = await blocksToMarkdown(editorRef.current, allBlocks, {
+          const rawMarkdown = await blocksToMarkdown(editorRef.current, allBlocks, {
             tableMeta: tableMetaStoreRef.current.getSnapshot(),
           });
+          // ナレッジのページには、外した資料の「@題」が残っていることがある
+          const pageMarkdown = isWikiDoc ? maskKnowledgeText(rawMarkdown) : rawMarkdown;
           if (pageMarkdown.trim()) {
             pageMarkdownForRetrieval = pageMarkdown;
             userMessage = [
@@ -16371,7 +16373,7 @@ export function NoteApp() {
           fm.getCachedDoc,
           "claim",
           Number.POSITIVE_INFINITY,
-        ), isNoteExcludedFromAi);
+        ), isNoteExcludedFromAi, maskKnowledgeText);
         if (allClaimSnapshots.length < 2) {
           updateStage("atomize", "skipped", tStatic("ingest.needTwoClaims", { count: String(allClaimSnapshots.length) }));
         } else {
@@ -16491,7 +16493,7 @@ export function NoteApp() {
     // （2026-09-17 決定を維持）。
     try {
       await ensureAiGate();
-      let snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi);
+      let snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi, maskKnowledgeText);
       const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
       // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
       snapshots = await autoArchiveEmptyWiki(
@@ -17504,7 +17506,7 @@ export function NoteApp() {
           return; // 24h 未満 → スキップ
         }
 
-        let snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi);
+        let snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi, maskKnowledgeText);
         const validNoteIds = new Set(getActiveNotes(fm.noteIndex).map((n) => n.noteId));
         // 機械的な自動アーカイブ（LLM 不要）を lint 本体より先に実行する
         snapshots = await autoArchiveEmptyWiki(
@@ -19349,7 +19351,7 @@ export function NoteApp() {
     } catch {
       throw new Error(tStatic("trust.loadFailed"));
     }
-    const snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi);
+    const snapshots = maskExcludedRelations(buildWikiSnapshots(visibleWikiFiles.filter((f) => !isNoteExcludedFromAi(f.id)), fm.wikiMetas, fm.getCachedDoc), isNoteExcludedFromAi, maskKnowledgeText);
     if (snapshots.length === 0) {
       return {
         issues: [],
@@ -19906,7 +19908,7 @@ export function NoteApp() {
       fm.getCachedDoc,
       "claim",
       Number.POSITIVE_INFINITY,
-    ), isNoteExcludedFromAi);
+    ), isNoteExcludedFromAi, maskKnowledgeText);
     const claimModifiedByFileId = new Map(fm.wikiFiles.map((f) => [f.id, f.modifiedTime]));
     const claimEmbeddings = await Promise.all(
       allClaimSnapshots.map((s) => getDocEmbedding(s.id).catch(() => null)),
@@ -22572,6 +22574,7 @@ export function NoteApp() {
           // （復元できない「所属」を戻す仕組みを作るより軽い。§2.1）
           onRename={(from, to) => void renameFolderEverywhere(from, to)}
           onDelete={(path) => void deleteFolderEverywhere(path)}
+          deleteBlockedReason={folderDeleteBlocked(folderMenu.path, trustFile.folders) ? tStatic("trust.folderDeleteBlocked") : undefined}
           // 「AI の扱い」。チェックはそのフォルダ自身の印だけ（親から効いている印は木の薄い印で見せる）
           trust={trustFile.folders[trustKey(folderMenu.path)] ?? null}
           onSetTrust={(path, next) => void setFolderTrust(path, next).catch(reportTrustSaveFailure)}

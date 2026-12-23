@@ -111,7 +111,8 @@ describe("「参照しない」の印と MCP", () => {
       "t-part": doc({
         title: "ゼニゴケ培養のトピック",
         source: "ai",
-        text: "培養条件のまとめ。",
+        // References に、外した資料の題が残っている
+        text: `培養条件のまとめ。@${EXCLUDED_NOTE_TITLE} @${EXCLUDED_PDF_NAME.replace(".pdf", "")} @公開してよい実験記録`,
         wikiMeta: wikiMeta("topic", ["n-keep", "n-ex", "pdf:m-ex", "pdf:m-ok"]),
       }),
       // 元がすべて外れた知見
@@ -190,6 +191,18 @@ describe("「参照しない」の印と MCP", () => {
     else process.env.GRAPHIUM_ROOT = prevRoot;
     rmSync(root, { recursive: true, force: true });
     resetAll();
+  });
+
+  it("残った混在ページの本文からは、外した資料の「@題」だけが落ちる", () => {
+    expect(getTopicDetail("t-part", root)?.body).toContain(EXCLUDED_NOTE_TITLE);
+    writeTrust(MARKS);
+    const body = getTopicDetail("t-part", root)?.body ?? "";
+    expect(body).toContain("培養条件のまとめ。");
+    expect(body).toContain("@公開してよい実験記録");
+    expect(body).not.toContain(EXCLUDED_NOTE_TITLE);
+    expect(body).not.toContain("機密の測定レポート");
+    // 題で検索しても、混在ページの本文経由では当たらない
+    expect(JSON.stringify(searchNotes(EXCLUDED_NOTE_TITLE, {}, root))).not.toContain(EXCLUDED_NOTE_TITLE);
   });
 
   function resetAll() {

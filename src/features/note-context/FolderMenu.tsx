@@ -30,6 +30,8 @@ export type FolderMenuProps = {
   onRename?: (path: string, nextPath: string) => void;
   /** 削除（タグ剥がし）。中のノートは消さない */
   onDelete?: (path: string) => void;
+  /** 消せない理由。あれば「削除」を押したとき、確認の代わりにこの文を出す */
+  deleteBlockedReason?: string;
   /** 開いた瞬間のモード。既定は "menu"。"rename" なら最初から入力欄を出す
    *（ギャラリーの鉛筆アイコンなど、メニューを経ずに直接改名したい呼び出し用） */
   initialMode?: "menu" | "rename";
@@ -51,6 +53,7 @@ export function FolderMenu({
   onClose,
   onRename,
   onDelete,
+  deleteBlockedReason,
   initialMode = "menu",
   trust = null,
   onSetTrust,
@@ -145,7 +148,22 @@ export function FolderMenu({
         </div>
       )}
 
-      {mode === "confirmDelete" && (
+      {mode === "confirmDelete" && deleteBlockedReason && (
+        <div className="p-3 space-y-3">
+          <p className="text-sm text-foreground">{deleteBlockedReason}</p>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-2.5 py-1 text-xs rounded border border-border text-muted-foreground hover:bg-muted transition-colors"
+            >
+              {t("common.close")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "confirmDelete" && !deleteBlockedReason && (
         <div className="p-3 space-y-3">
           {/* ファイルマネージャの「フォルダごと消える」とは挙動が違うので、
               中のノートが消えないことを削除の瞬間にはっきり書く */}

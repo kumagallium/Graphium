@@ -114,6 +114,36 @@ describe("「参照しない」の資料を AI に渡さない", () => {
     expect(listChunksMock).not.toHaveBeenCalled();
   });
 
+  it("残った混在ページからは、外した資料の「@題」だけが落ちる（チャットの文脈・検索・読む道具）", async () => {
+    const text = "加水率 80% が安定 References: @2022 の記録 @古い報告書 @自分の試作";
+    searchMock.mockImplementation((_q: string, opts: { kinds: string[] }) =>
+      opts.kinds.includes("wiki") ? [lex("wiki", "claimMine", "自分の加水率の知見", text)] : [],
+    );
+    listChunksMock.mockReturnValue([{ chunkId: "a", text, terms: [] }]);
+    setAiGateIndexes({
+      memos: [],
+      notes: [
+        { noteId: "old1", title: "2022 の記録", noteContexts: ["過去の記録"] },
+        { noteId: "mine", title: "自分の試作" },
+        { noteId: "claimMine", source: "ai", wikiKind: "concept", derivedFromNotes: ["old1", "mine"] },
+      ],
+      media: [{ fileId: "pdfOld", name: "古い報告書.pdf", noteContexts: ["過去の記録"] }],
+    });
+    const all = async () => [
+      (await searchKnowledgeForTool("加水率", 0)).text,
+      (await retrieveWikiContext("加水率")) ?? "",
+      readSourceForTool("自分の加水率の知見", new Map()),
+    ];
+    for (const out of await all()) expect(out).toContain("@2022 の記録");
+    __setTrustFileForTest({ ...emptyTrustFile(), folders: { 過去の記録: "excluded" } });
+    for (const out of await all()) {
+      expect(out).not.toContain("2022 の記録");
+      expect(out).not.toContain("古い報告書");
+      expect(out).toContain("加水率 80% が安定");
+      expect(out).toContain("@自分の試作");
+    }
+  });
+
   it("印を外すと、また候補に戻る", async () => {
     __setTrustFileForTest({ ...emptyTrustFile(), notes: { old1: "excluded" } });
     expect((await searchKnowledgeForTool("記録", 0)).text).not.toContain("2022 の記録");

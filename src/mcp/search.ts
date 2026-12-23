@@ -15,7 +15,7 @@ import { tokenize } from "../features/lexical-search/tokenizer";
 import type { NoteIndexEntry } from "../features/navigation/index-file";
 import { collectFolderScopeIds } from "../features/note-context/folder-scope";
 import { noteToMarkdown } from "./note-text";
-import { isDocExcluded, trustStateKey } from "./trust";
+import { isDocExcluded, maskKnowledgeDocText, trustStateKey } from "./trust";
 import {
   activeNotes,
   noteIndexMtimeMs,
@@ -143,7 +143,7 @@ function stepsText(entry: NoteIndexEntry): string {
 }
 
 /** 索引に本文を入れるドキュメント（タイトルとページだけ使う） */
-type IndexedDocument = Pick<GraphiumDocument, "title" | "pages" | "noteContexts">;
+type IndexedDocument = Pick<GraphiumDocument, "title" | "pages" | "noteContexts"> & Partial<Pick<GraphiumDocument, "wikiMeta">>;
 
 /**
  * 索引に入れる本文。ファイルから組むとき（buildIndex）も、作った直後に足すとき
@@ -153,8 +153,8 @@ type IndexedDocument = Pick<GraphiumDocument, "title" | "pages" | "noteContexts"
  * 平文（上付き・下付きのタグを入れない）にするのは本体の語彙索引と揃え、"sup" が語として
  * 当たらないようにするため。「10⁵」は NFKC で「105」として引ける
  */
-function indexText(doc: IndexedDocument | null): string {
-  return doc ? noteToMarkdown(doc, { scripts: false }) : "";
+function indexText(doc: IndexedDocument | null, root: string): string {
+  return doc ? maskKnowledgeDocText(noteToMarkdown(doc, { scripts: false }), doc, root) : "";
 }
 
 /**
@@ -181,7 +181,7 @@ function buildIndex(root: string): IndexCache {
     docs.push({
       id: entry.noteId,
       title: entry.title ?? "",
-      text: indexText(doc),
+      text: indexText(doc, root),
       labels: labelsText(entry),
       steps: stepsText(entry),
       kind: detailedKindOf(entry),
@@ -259,7 +259,7 @@ export function addCreatedNoteToIndex(
   // 外れたフォルダに作ったノートは、作った直後から検索に出さない
   if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc), labels: "", steps: "", kind: "note" });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc, root), labels: "", steps: "", kind: "note" });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,
@@ -293,7 +293,7 @@ export function addCreatedWikiToIndex(
   if (cache.mini.has(noteId)) return;
   if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc), labels: "", steps: "", kind });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc, root), labels: "", steps: "", kind });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,

@@ -57,6 +57,8 @@ export type TrustMediaEntry = {
   /** その素材を使っているノート（そのノートのフォルダも、素材のフォルダとして数える） */
   usedIn?: readonly { noteId: string }[];
   url?: string;
+  /** 題（ナレッジの本文から「@題」を落とすのに使う。判定には使わない） */
+  name?: string;
 };
 
 /** ノート id → そのノートのフォルダ（素材のフォルダを導くための参照表） */
@@ -82,6 +84,8 @@ export function mediaFoldersOf(entry: TrustMediaEntry, noteFolders?: TrustNoteFo
 /** 判定に要るノートの索引エントリの最小の形（NoteIndexEntry の部分集合） */
 export type TrustNoteEntry = {
   noteId: string;
+  /** 題（ナレッジの本文から「@題」を落とすのに使う。判定には使わない） */
+  title?: string;
   noteContexts?: string[];
   source?: string;
   wikiKind?: unknown;
