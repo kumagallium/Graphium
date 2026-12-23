@@ -4,6 +4,7 @@
 // 正本はステップ内のラベル付きの表と本文の印で、ここは読むだけ（文書は変えない）。
 
 import { parseAttributeBinding, PARENT_ACTIVITY_MARKER } from "../../features/inline-label/attribute-binding";
+import { normalizeLabel } from "../../features/context-label/labels";
 import { STYLE_TO_LABEL, type InlineLabel } from "../../features/inline-label/style-label-map";
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
 import { isTableMetaEmpty } from "../../features/table-meta/types";
@@ -18,6 +19,7 @@ export type MarkRef = {
   entityId: string;
   /** 印の文字そのもの（"温度: 900 ℃" や "12.0 g"） */
   text: string;
+  readonly?: boolean;
 };
 
 export type EntityRow = {
@@ -40,6 +42,8 @@ export type EntityRow = {
   markIds: string[];
   /** この物に付いた値の印 */
   attrs: MarkRef[];
+  /** 段落全体・画像に付けたラベル由来。欄は出すだけ */
+  readonly?: boolean;
 };
 
 export type CondRow = {
@@ -50,6 +54,8 @@ export type CondRow = {
   mark?: MarkRef;
   /** 表の列とまとめた本文の印（同じ項目・同じ値） */
   markIds?: string[];
+  /** 段落全体・画像に付けたラベル由来。欄は出すだけ */
+  readonly?: boolean;
 };
 
 export type StepFields = {
@@ -61,6 +67,8 @@ export type StepFields = {
   madeUnits: string[];
   /** 欄に出したので本文では隠してよい表 */
   hiddenTableIds: string[];
+  /** 欄に出せず本文に残っている表（欄ごと） */
+  below: { used: string[]; conditions: string[]; made: string[] };
   /** 文章の行が 1 つも無い（子が表だけか、子が無い） */
   noLine: boolean;
   /** 「+」を出せるか（その種類の表が欄で扱えない形なら false） */
@@ -71,6 +79,8 @@ export type StepFieldsInput = {
   doc: any[];
   labels: Map<string, string> | undefined;
   stepId: string;
+  /** 画像などのメディアに付けたラベル（blockId → ラベル） */
+  mediaLabels?: Map<string, { label: string; entityId: string }>;
   /** 表の注釈（列の属性・表題など）。あれば表のまま残す */
   metas?: Map<string, TableMeta>;
   /** 計算ブロックが書き込む表。欄で直すと上書き・保護と衝突するので表のまま残す */
@@ -256,6 +266,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     usedUnits: [],
     madeUnits: [],
     hiddenTableIds: [],
+    below: { used: [], conditions: [], made: [] },
     noLine: false,
     canAdd: { used: true, conditions: true, made: true },
   };
@@ -414,7 +425,88 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
       });
     }
   }
+  addBlockLabels(input, step, result);
+  collectBelowTables(input, step, result);
   return result;
+}
+
+const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
+
+function blockText(block: any): string {
+  if (MEDIA_TYPES.has(block.type) && block.props?.url) {
+    const url: string = block.props.url;
+    return block.props.name || decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "") || block.id.slice(0, 8);
+  }
+  const read = (content: any[]): string =>
+    content.map((c: any) => (c?.type === "link" ? read(c.content ?? []) : (c?.text ?? ""))).join("");
+  return Array.isArray(block.content) ? read(block.content).trim() : "";
+}
+
+/**
+ * 段落全体・画像に付けたラベルを欄に足す（出すだけ）。扱いは generator に合わせる:
+ * 物はその本文（メディアはファイル名）が名前。値は、親に物のブロックがあればその物に、
+ * 無ければ条件に出す
+ */
+function addBlockLabels(input: StepFieldsInput, step: any, result: StepFields): void {
+  const walk = (list: any[], owner: EntityRow | null) => {
+    for (const b of list ?? []) {
+      if (!b || typeof b !== "object" || b.type === "step") continue;
+      let inner = owner;
+      const raw =
+        b.type === "table"
+          ? undefined
+          : (input.labels?.get(b.id) ??
+            (MEDIA_TYPES.has(b.type) ? input.mediaLabels?.get(b.id)?.label : undefined));
+      const label = raw ? normalizeLabel(raw) : null;
+      const text = label ? blockText(b) : "";
+      if (text && (label === "material" || label === "tool" || label === "output")) {
+        const target = label === "output" ? result.made : result.used;
+        let row = target.find((r) => r.kind === label && r.name.trim() === text);
+        if (!row) {
+          row = {
+            key: `block:${b.id}`,
+            kind: label,
+            name: text,
+            value: "",
+            extras: [],
+            amountSlot: false,
+            canParam: false,
+            paramOptions: [],
+            markIds: [],
+            attrs: [],
+            readonly: true,
+          };
+          target.push(row);
+        }
+        inner = row;
+      } else if (text && label === "attribute") {
+        if (owner) owner.attrs.push({ entityId: `block:${b.id}`, text, readonly: true });
+        else {
+          const { key, value } = splitAttrLabel(text);
+          result.conditions.push({ key: `block:${b.id}`, name: key ?? "", value, readonly: true });
+        }
+      }
+      walk(b.children ?? [], inner);
+    }
+  };
+  walk(step.children ?? [], null);
+}
+
+/** 欄に出せず本文に残る表を、どの欄のものかに分ける */
+function collectBelowTables(input: StepFieldsInput, step: any, result: StepFields): void {
+  const hidden = new Set(result.hiddenTableIds);
+  const walk = (list: any[]) => {
+    for (const b of list ?? []) {
+      if (!b || typeof b !== "object" || b.type === "step") continue;
+      const raw = b.type === "table" && !hidden.has(b.id) ? input.labels?.get(b.id) : undefined;
+      const label = raw ? normalizeLabel(raw) : null;
+      if (label === "material" || label === "tool") result.below.used.push(b.id);
+      else if (label === "attribute") result.below.conditions.push(b.id);
+      else if (label === "output") result.below.made.push(b.id);
+      walk(b.children ?? []);
+    }
+  };
+  walk(step.children ?? []);
 }
 
 /** 印の "項目: 値" を、区切り（: / ：と空白）を保ったまま組み直す */

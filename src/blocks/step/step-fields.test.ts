@@ -168,6 +168,25 @@ describe("computeStepFields: 量以外の項目", () => {
   });
 });
 
+describe("computeStepFields: 段落全体・画像のラベルと、欄に出せない表", () => {
+  it("段落・画像のラベルは出すだけの行になる。値は親の物か条件へ", () => {
+    const image = { id: "i", type: "image", props: { url: "media-server://x", name: "sem.png" }, children: [] };
+    const f = run(
+      [para("p", [text("るつぼ")], [para("q", [text("容量: 30 mL")])]), image, para("r", [text("温度: 900")])],
+      [["p", "tool"], ["q", "attribute"], ["r", "attribute"]],
+      { mediaLabels: new Map([["i", { label: "output", entityId: "e" }]]) },
+    );
+    expect(f.used.map((r) => [r.name, r.readonly, r.attrs.map((a) => a.text)])).toEqual([["るつぼ", true, ["容量: 30 mL"]]]);
+    expect(f.made.map((r) => [r.name, r.readonly])).toEqual([["sem.png", true]]);
+    expect(f.conditions.map((c) => [c.name, c.value, c.readonly])).toEqual([["温度", "900", true]]);
+  });
+
+  it("欄に出せない表は、欄ごとに「下にある」と分かる", () => {
+    const f = run([table("a", [["温度"], ["1"], ["2"]])], [["a", "attribute"]]);
+    expect(f.below).toEqual({ used: [], conditions: ["a"], made: [] });
+  });
+});
+
 it("印の区切りを保って組み直す", () => {
   expect(joinAttrText("温度： 900 ℃", "温度", "950 ℃")).toBe("温度： 950 ℃");
   expect(joinAttrText("30 分", "", "40 分")).toBe("40 分");

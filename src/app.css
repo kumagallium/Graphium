@@ -1339,6 +1339,19 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .gph-step-fields:focus {
   outline: none;
 }
+/* 欄に出せない表があるとき、欄が空に見えないようにする（押すとその表へ） */
+.gph-step-below {
+  align-self: flex-start;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .gph-step-body {
   position: relative;
 }

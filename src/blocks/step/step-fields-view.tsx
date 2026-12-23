@@ -16,6 +16,7 @@ import {
 import { Plus, X } from "lucide-react";
 import { TextSelection } from "prosemirror-state";
 import { useLabelStore } from "../../features/context-label/store";
+import { useMediaInlineLabelStoreOptional } from "../../features/inline-label/media-store";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { t } from "../../i18n";
@@ -67,6 +68,7 @@ export function useStepNumber(editor: any, stepId: string): number | null {
 function useStepFields(editor: any, stepId: string): StepFields {
   const { labels } = useLabelStore();
   const tableMeta = useTableMetaStoreOptional();
+  const mediaLabels = useMediaInlineLabelStoreOptional()?.labels;
   const metas = tableMeta?.metas;
   const calcWritebacks = tableMeta?.calcWritebacks;
   // 中身が同じなら文字列が同じになるので、関係ない編集では描き直さない
@@ -83,12 +85,12 @@ function useStepFields(editor: any, stepId: string): StepFields {
       if (current !== lastDoc || !last) {
         lastDoc = current;
         last = JSON.stringify(
-          computeStepFields({ doc: editor.document ?? [], labels, stepId, metas, calcTableIds }),
+          computeStepFields({ doc: editor.document ?? [], labels, mediaLabels, stepId, metas, calcTableIds }),
         );
       }
       return last;
     };
-  }, [editor, stepId, labels, metas, calcWritebacks]);
+  }, [editor, stepId, labels, mediaLabels, metas, calcWritebacks]);
   const json = useEditorSnapshot(editor, read);
   return useMemo(() => JSON.parse(json) as StepFields, [json]);
 }
@@ -312,6 +314,7 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
   const valueLabel = `${row.name} ${t("stepFields.amount")}`;
   const hasValue = !!row.value || row.attrs.length > 0;
   const [adding, setAdding] = useState(false);
+  const canEdit = editable && !row.readonly;
   return (
     <div className="gph-step-item">
       <div
@@ -323,11 +326,11 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
         <FieldText
           value={row.name}
           label={row.name}
-          editable={editable}
+          editable={canEdit}
           onCommit={(v) => renameEntityRow(ctx, row, v)}
         />
         <Leader dotted={hasValue}>
-          {editable && row.canParam && (
+          {canEdit && row.canParam && (
             <button
               type="button"
               className="gph-step-param"
@@ -346,7 +349,7 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
               <FieldText
                 value={row.value}
                 label={valueLabel}
-                editable={editable}
+                editable={canEdit}
                 onCommit={(v) => setEntityValue(ctx, row, v)}
               />
             )}
@@ -355,13 +358,13 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
                 key={attr.entityId}
                 value={attr.text}
                 label={valueLabel}
-                editable={editable}
+                editable={canEdit && !attr.readonly}
                 onCommit={(v) => renameMark(ctx, attr.entityId, v)}
               />
             ))}
           </span>
         ) : (
-          editable &&
+          canEdit &&
           row.table &&
           row.amountSlot && (
             <span className="gph-step-value gph-step-value--blank">
@@ -375,7 +378,7 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
             </span>
           )
         )}
-        {editable && <RemoveButton name={row.name} onRemove={() => removeEntityRow(ctx, row)} />}
+        {canEdit && <RemoveButton name={row.name} onRemove={() => removeEntityRow(ctx, row)} />}
       </div>
       {row.extras.length > 0 && (
         <div className="gph-step-extras">
@@ -385,7 +388,7 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
               <FieldText
                 value={extra.value}
                 label={`${row.name} ${extra.name}`}
-                editable={editable}
+                editable={canEdit}
                 onCommit={(v) => setExtraValue(ctx, row, extra.colIndex, v)}
               />
             </span>
@@ -408,11 +411,12 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
 
 function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; editable: boolean }) {
   const label = row.name || t("stepFields.conditions");
+  const canEdit = editable && !row.readonly;
   const value = (
     <FieldText
       value={row.value}
       label={`${label} ${t("stepFields.value")}`}
-      editable={editable}
+      editable={canEdit}
       onCommit={(v) => setConditionValue(ctx, row, v)}
     />
   );
@@ -427,7 +431,7 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
           <FieldText
             value={row.name}
             label={label}
-            editable={editable}
+            editable={canEdit}
             onCommit={(v) => renameCondition(ctx, row, v)}
           />
           <Leader dotted />
@@ -436,7 +440,7 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
       ) : (
         value
       )}
-      {editable && <RemoveButton name={row.name || row.value} onRemove={() => removeCondition(ctx, row)} />}
+      {canEdit && <RemoveButton name={row.name || row.value} onRemove={() => removeCondition(ctx, row)} />}
     </div>
   );
 }
@@ -520,13 +524,20 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     );
   }
 
+  const scrollToTable = (tableId: string) => {
+    editor.prosemirrorView?.dom
+      .querySelector(`[data-id=${JSON.stringify(tableId)}]`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
   const column = (
     title: string,
     rows: ReactNode[],
     units: string[],
     add: ReactNode,
+    below: string[],
   ) => {
-    if (!editable && rows.length === 0) return <div />;
+    if (!editable && rows.length === 0 && below.length === 0) return <div />;
     return (
       <div className="gph-step-column" data-step-column={title}>
         <p className="gph-step-column-title">
@@ -534,6 +545,11 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
           {units.length > 0 && <span className="gph-step-unit">{units.join(" / ")}</span>}
         </p>
         {rows}
+        {below.length > 0 && (
+          <button type="button" className="gph-step-below" onClick={() => scrollToTable(below[0])}>
+            {t("stepFields.tableBelow")}
+          </button>
+        )}
         {add}
       </div>
     );
@@ -554,7 +570,8 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
 
   if (
     !editable &&
-    fields.used.length + fields.conditions.length + fields.made.length === 0
+    fields.used.length + fields.conditions.length + fields.made.length === 0 &&
+    Object.values(fields.below).every((ids) => ids.length === 0)
   ) {
     return null;
   }
@@ -583,6 +600,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
           fields.used.map((row) => <EntityLine key={row.key} ctx={ctx} row={row} editable={editable} />),
           fields.usedUnits,
           entityAdd("material", t("stepFields.used"), fields.canAdd.used),
+          fields.below.used,
         )}
         {column(
           t("stepFields.conditions"),
@@ -599,12 +617,14 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
               }}
             />
           ) : null,
+          fields.below.conditions,
         )}
         {column(
           t("stepFields.made"),
           fields.made.map((row) => <EntityLine key={row.key} ctx={ctx} row={row} editable={editable} />),
           fields.madeUnits,
           entityAdd("output", t("stepFields.made"), fields.canAdd.made),
+          fields.below.made,
         )}
       </div>
       {fields.hiddenTableIds.length > 0 && (
