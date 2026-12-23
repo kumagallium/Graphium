@@ -1,12 +1,13 @@
 // 付箋テキスト入力ダイアログ
 // variant により表示方法を切り替える:
-//   - "fullscreen": モバイル向け。画面全体を占有しキーボードを最大化
+//   - "sheet": モバイル向け。下からの入力欄（メッセージアプリの形）。キーボードのすぐ上に
+//     書く欄と送信のボタンを並べ、見ていた画面はうしろに残す
 //   - "centered":  デスクトップ向け。バックドロップ + 中央カード（軽量モーダル）
 
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DIALOG_LAYER } from "@/ui/z-layers";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { X, Send, Folder as FolderIcon } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { X, Send, ArrowUp, StickyNote, Folder as FolderIcon } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { MemoTargetChip } from "./MemoTargetChip";
@@ -14,7 +15,55 @@ import { MEMO_TARGET_NONE, type MemoTarget } from "./memo-target";
 import { ReactionButtons, type ReactionValue } from "../reactions/ReactionButtons";
 import { REACTION_VALUES, reactionsAvailable } from "../reactions/reaction-store";
 
-export type CaptureDialogVariant = "fullscreen" | "centered";
+export type CaptureDialogVariant = "sheet" | "centered";
+
+/** 下からの入力欄で、書く欄が伸びる上限（見えている高さに対する割合） */
+const SHEET_MAX_TEXT_RATIO = 0.45;
+/** これより縮んだらキーボードが出たとみなす（px。base/touch-viewport-follow と同じ） */
+const KEYBOARD_MIN_HEIGHT = 150;
+
+/**
+ * 下からの入力欄を置く範囲（キーボードを除いた、いま見えている範囲）。
+ * iOS はキーボードが出ても画面の枠の高さを変えず、見える範囲だけを縮めて送るので、
+ * 画面の下端に合わせると欄がキーボードの裏に入る。
+ * fullHeight は、これまででいちばん大きかった見える高さ（iOS のアプリでは window.innerHeight も
+ * キーボードと一緒に縮むので、キーボードが出ているかはそこからの縮みで決める）
+ */
+export function sheetBox(
+  viewport: { offsetTop: number; height: number } | null | undefined,
+  fullHeight: number,
+): { top: number; height: number; keyboardUp: boolean } {
+  if (!viewport) return { top: 0, height: fullHeight, keyboardUp: false };
+  return {
+    top: Math.round(viewport.offsetTop),
+    height: Math.round(viewport.height),
+    keyboardUp: fullHeight - viewport.height > KEYBOARD_MIN_HEIGHT,
+  };
+}
+
+function useSheetBox(enabled: boolean) {
+  const fullHeight = useRef(0);
+  const read = () => {
+    const viewport = enabled ? window.visualViewport : null;
+    fullHeight.current = Math.max(fullHeight.current, window.innerHeight, viewport?.height ?? 0);
+    return sheetBox(viewport, fullHeight.current);
+  };
+  const [box, setBox] = useState(read);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!enabled || !viewport) return;
+    const update = () => setBox(read());
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
+  return box;
+}
 
 /** select の「新しいフォルダ…」を表す番兵。フォルダ名には現れない形 */
 const NEW_FOLDER_OPTION = "\u0000new";
@@ -23,12 +72,13 @@ export function CaptureDialog({
   onSubmit,
   onClose,
   submitting,
-  variant = "fullscreen",
+  variant = "sheet",
   target,
   targetRemovable = true,
   folderOptions,
   defaultFolder,
   withReactions = false,
+  overNote = false,
 }: {
   /**
    * 本文と、選んだフォルダ（未選択なら undefined）、付け先。
@@ -60,6 +110,11 @@ export function CaptureDialog({
    * 選んだ状態はこの画面の中だけの一時的なもの。閉じれば捨てる
    */
   withReactions?: boolean;
+  /**
+   * ノートの上に開いているか（sheet のみ）。下からの入力欄はノートが見えたまま開くので、
+   * 「写真を入れる」のように本文へ入ると読める。メモとして残り、本文には入らないことを欄の上に書く
+   */
+  overNote?: boolean;
 }) {
   const [text, setText] = useState("");
   const [folder, setFolder] = useState(defaultFolder ?? "");
@@ -74,6 +129,14 @@ export function CaptureDialog({
   }, []);
   const showReactions = withReactions && variant === "centered" && reactionsAvailable();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const box = useSheetBox(variant === "sheet");
+  // 下からの入力欄は、書いた行数に合わせて伸びる（上限は style の maxHeight）
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (variant !== "sheet" || !el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text, variant, box.height]);
   const ime = useImeEnterGuard();
   const t = useT();
   const effectiveTarget: MemoTarget | undefined = target
@@ -81,6 +144,12 @@ export function CaptureDialog({
       ? MEMO_TARGET_NONE
       : target
     : undefined;
+
+  // 下からの入力欄は、開いたその場でフォーカスする。iOS は、押した操作の続きで入れたフォーカスにだけ
+  // キーボードを出す（下の 100ms 後のフォーカスでは、欄は選ばれてもキーボードが出ない）
+  useLayoutEffect(() => {
+    if (variant === "sheet") textareaRef.current?.focus();
+  }, [variant]);
 
   // オープン時にフォーカス
   useEffect(() => {
@@ -248,58 +317,79 @@ export function CaptureDialog({
     );
   }
 
-  // モバイル: 画面全体を占有するフルスクリーンモーダル
+  // モバイル: 下からの入力欄。キーボードのすぐ上に、書く欄と送信のボタンを横に並べる
+  const hasText = text.trim().length > 0;
   return (
-    <div className={`fixed inset-0 ${DIALOG_LAYER} flex flex-col bg-background`}>
-      {/* ヘッダー */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <button
-          onClick={onClose}
-          disabled={submitting}
-          className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
-        >
-          <X size={20} />
-        </button>
-        <h2 className="text-sm font-semibold text-foreground">
-          {t("memo.new")}
-        </h2>
-        <button
-          onClick={handleSubmit}
-          disabled={!text.trim() || submitting}
-          className="p-1.5 rounded-md text-primary hover:bg-primary/10 transition-colors disabled:text-muted-foreground disabled:opacity-50"
-        >
-          <Send size={18} />
-        </button>
-      </div>
+    <div
+      className={`fixed inset-x-0 ${DIALOG_LAYER} flex flex-col justify-end bg-black/30`}
+      style={{ top: box.top, height: box.height }}
+      data-test="memoSheetBackdrop"
+      // 外側を押して閉じるのは、何も書いていないときだけ（書きかけを失わない）。やめるときは ×
+      onClick={() => { if (!submitting && !hasText) onClose(); }}
+    >
+      <div
+        role="dialog"
+        aria-label={t("memo.new")}
+        className="rounded-t-2xl border-t border-border bg-background shadow-2xl"
+        style={{ paddingBottom: box.keyboardUp ? 8 : "max(0.5rem, env(safe-area-inset-bottom))" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {overNote && (
+          <p className="flex items-center gap-1.5 px-4 pt-2.5 text-xs text-muted-foreground" data-test="memoSheetDestination">
+            <StickyNote size={12} className="shrink-0" aria-hidden />
+            {t("memo.sheetDestination")}
+          </p>
+        )}
+        {/* 付け先（ブロック・ノート・素材に付けるメモの場合のみ） */}
+        {target && !detached && (
+          <MemoTargetChip
+            target={target}
+            removable={targetRemovable}
+            onRemove={() => setDetached(true)}
+            disabled={submitting}
+          />
+        )}
 
-      {/* 付け先（ブロック・ノート・素材に付けるメモの場合のみ） */}
-      {target && !detached && (
-        <MemoTargetChip
-          target={target}
-          removable={targetRemovable}
-          onRemove={() => setDetached(true)}
-          disabled={submitting}
-        />
-      )}
-
-      {/* テキストエリア */}
-      <div className="flex-1 px-4 py-3">
-        <textarea
-          ref={textareaRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={t("memo.placeholder")}
-          disabled={submitting}
-          className="w-full h-full resize-none bg-transparent text-foreground text-base placeholder:text-muted-foreground/60 focus:outline-none disabled:opacity-50"
-        />
-      </div>
-
-      {/* フッターヒント */}
-      <div className="px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-border">
-        <p className="text-[10px] text-muted-foreground text-center">
-          {submitting ? t("memo.saving") : t("memo.hint")}
-        </p>
+        <div className="flex items-end gap-1.5 px-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            aria-label={t("common.close")}
+            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+          >
+            <X size={20} aria-hidden />
+          </button>
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={t("memo.placeholder")}
+            disabled={submitting}
+            rows={1}
+            // 長く書くと上へ伸びる。見えている高さの 45% で止め、そこからは欄の中を送る
+            style={{ maxHeight: Math.max(96, Math.round(box.height * SHEET_MAX_TEXT_RATIO)) }}
+            className="min-h-10 min-w-0 flex-1 resize-none rounded-2xl bg-muted px-3.5 py-2 text-base leading-6 text-foreground placeholder:text-muted-foreground/60 focus:outline-none disabled:opacity-50"
+          />
+          <button
+            type="button"
+            onClick={handleSubmit}
+            // 押した瞬間に欄のフォーカスが外れると、キーボードが閉じて欄ごと下がり、押し損ねる
+            onMouseDown={(e) => e.preventDefault()}
+            disabled={!hasText || submitting}
+            aria-label={t("memo.send")}
+            data-test="memoSheetSend"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors disabled:bg-muted disabled:text-muted-foreground"
+          >
+            <ArrowUp size={20} aria-hidden />
+          </button>
+        </div>
+        {submitting && (
+          <p className="px-4 pt-1.5 text-center text-[11px] text-muted-foreground" role="status">
+            {t("memo.saving")}
+          </p>
+        )}
       </div>
     </div>
   );
