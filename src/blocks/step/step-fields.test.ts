@@ -41,7 +41,7 @@ describe("computeStepFields: 表", () => {
   it("欄にすると情報が落ちる表は、表のまま残す", () => {
     const cases: [string, any, any?][] = [
       ["material", table("x", [["名前", "1", "2", "3", "4", "5", "6"], ["A", "", "", "", "", "", ""]])],
-      ["attribute", table("x", [["温度"], ["1"], ["2"]])],
+      ["attribute", table("x", [["温度", "時間", "雰囲気", "昇温"], ["1", "", "", ""], ["2", "", "", ""]])],
       ["material", table("x", [["名前"], [cell("A", { bold: true as any })]])],
       ["material", table("x", [["名前"], [cell("@A", { textColor: "blue" })]])],
       ["material", table("x", [["名前"], [{ type: "tableCell", content: [{ type: "link", href: "u", content: [text("A")] }] }]])],
@@ -181,8 +181,15 @@ describe("computeStepFields: 段落全体・画像のラベルと、欄に出せ
     expect(f.conditions.map((c) => [c.name, c.value, c.readonly])).toEqual([["温度", "900", true]]);
   });
 
+  it("段階のある条件は小さな表として出し、その表を隠す", () => {
+    const f = run([table("a", [["温度", "時間"], ["600", "2"], ["900", "12"]])], [["a", "attribute"]]);
+    expect(f.stages).toMatchObject({ tableId: "a", headers: ["温度", "時間"], rows: [["600", "2"], ["900", "12"]] });
+    expect(f.hiddenTableIds).toEqual(["a"]);
+    expect(f.conditions).toEqual([]);
+  });
+
   it("欄に出せない表は、欄ごとに「下にある」と分かる", () => {
-    const f = run([table("a", [["温度"], ["1"], ["2"]])], [["a", "attribute"]]);
+    const f = run([table("a", [["温度"], ...Array.from({ length: 9 }, (_, i) => [String(i)])])], [["a", "attribute"]]);
     expect(f.below).toEqual({ used: [], conditions: ["a"], made: [] });
   });
 });

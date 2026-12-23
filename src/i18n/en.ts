@@ -825,6 +825,7 @@ export const en: Record<string, string> = {
   "stepFields.addParam": "Add a parameter",
   "stepFields.removeRow": "Remove",
   "stepFields.tableBelow": "Table below",
+  "stepFields.stage": "Stage",
   "stepFields.amount": "Amount",
   "stepFields.value": "Value",
   "callout.variant.note": "Note",

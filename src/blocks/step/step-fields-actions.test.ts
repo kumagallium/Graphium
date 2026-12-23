@@ -7,7 +7,7 @@ import { inlineLabelStyleSpecs } from "../../features/inline-label/styles";
 import { StepBlock } from "./view";
 import { computeStepFields } from "./step-fields";
 import { generateProvDocument } from "../../features/prov-generator/generator";
-import { addCondition, addEntity, addEntityParam, removeCondition, removeEntityRow, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
+import { addCondition, addEntity, addEntityParam, addStage, addStageColumn, removeCondition, removeEntityRow, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
 import { createStepHiddenTablesPlugin, stepHiddenTablesKey, setStepHiddenTables, visibleDecorations } from "./step-fields-hidden-plugin";
 import { EditorState, TextSelection } from "prosemirror-state";
 
@@ -57,6 +57,27 @@ describe("欄からの書き込み", () => {
     removeCondition(ctx, fields().conditions[0]);
     expect(fields().conditions).toEqual([]);
     expect(editor.document[0].children.filter((c: any) => c.type === "table")).toHaveLength(1);
+    editor.undo();
+    expect(JSON.stringify(editor.document)).toBe(before);
+  });
+
+  it("段階と、段階の表の項目は、それぞれ ⌘Z 1 回で戻る", async () => {
+    const { editor, ctx, fields } = setup();
+    // 取り消しの単位は時間でまとまるので、人の操作の間隔を空ける
+    const pause = () => new Promise((r) => setTimeout(r, 600));
+    addCondition(ctx, "温度", "600");
+    await pause();
+    let before = JSON.stringify(editor.document);
+    addStage(ctx, fields().stageTableId!);
+    expect(fields().stages?.rows).toEqual([["600"], [""]]);
+    editor.undo();
+    expect(JSON.stringify(editor.document)).toBe(before);
+    await pause();
+    addStage(ctx, fields().stageTableId!);
+    await pause();
+    before = JSON.stringify(editor.document);
+    addStageColumn(ctx, fields().stages!, "時間", "2");
+    expect(fields().stages?.rows).toEqual([["600", "2"], ["", ""]]);
     editor.undo();
     expect(JSON.stringify(editor.document)).toBe(before);
   });

@@ -4,6 +4,7 @@
 import { removeInlineEntity, renameInlineEntity } from "../../features/inline-label/entity-edit";
 import {
   addTableColumn,
+  addTableRow,
   appendEntityRowToTable,
   ensureParameterTable,
   readTable,
@@ -13,7 +14,7 @@ import {
   setTableCellAt,
 } from "../../features/network-graph/table-row-edit";
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
-import { findBlock, joinAttrText, type CondRow, type EntityRow } from "./step-fields";
+import { findBlock, joinAttrText, type CondRow, type EntityRow, type Stages } from "./step-fields";
 import { findLabeledTableInStep } from "./step-io";
 
 export type FieldsContext = {
@@ -249,5 +250,35 @@ export function removeCondition(ctx: FieldsContext, row: CondRow): void {
     for (const id of [...(row.markIds ?? []), ...(row.mark ? [row.mark.entityId] : [])]) {
       removeInlineEntity(editor, id, { keepText: true });
     }
+  });
+}
+
+/** 段階（行）を 1 つ足す */
+export function addStage(ctx: FieldsContext, tableId: string): void {
+  addTableRow(ctx.editor, tableId, "");
+}
+
+/** 段階の表に項目（列）を足す。値は最初の段階に入れる */
+export function addStageColumn(ctx: FieldsContext, stages: Stages, name: string, value: string): void {
+  const key = name.trim();
+  if (!key || stages.headers.includes(key)) return;
+  transact(ctx.editor, () => {
+    if (!addTableColumn(ctx.editor, stages.tableId, key)) return;
+    if (value.trim()) setTableCellAt(ctx.editor, stages.tableId, 0, stages.headers.length, value.trim());
+  });
+}
+
+export function setStageCell(ctx: FieldsContext, tableId: string, row: number, col: number, value: string): void {
+  setTableCellAt(ctx.editor, tableId, row, col, value.trim());
+}
+
+export function renameStageColumn(ctx: FieldsContext, tableId: string, col: number, name: string): void {
+  if (name.trim()) renameTableColumn(ctx.editor, tableId, col, name.trim());
+}
+
+export function removeStage(ctx: FieldsContext, tableId: string, row: number): void {
+  transact(ctx.editor, () => {
+    removeTableRowAt(ctx.editor, tableId, row);
+    removeIfEmpty(ctx.editor, tableId);
   });
 }

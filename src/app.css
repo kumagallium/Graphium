@@ -1048,7 +1048,8 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 }
 /* 印刷でページをまたいで分けた表の続き（data-print-continued。measure-print-layout.ts の
    splitTableAtRows）は、先頭の行が見出し行ではないので除く */
-.bn-editor table:not([data-calc-table]):not([data-print-continued]) tr:first-child :is(td, th) {
+.bn-editor table:not([data-calc-table]):not([data-print-continued]):not(.gph-step-stages)
+  tr:first-child :is(td, th) {
   font-weight: 600 !important;
   border-bottom: 1px solid var(--table-rule);
 }
@@ -1351,6 +1352,62 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+/* 段階のある条件の小さな表。本文の表の見た目（上下の線と見出しの下の線）に寄せる */
+.bn-editor .gph-step-fields table.gph-step-stages {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  border-top: 1px solid var(--color-text-tertiary);
+  border-bottom: 1px solid var(--color-text-tertiary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.bn-editor .gph-step-fields table.gph-step-stages tr > :is(th, td) {
+  /* 本文の表の規則（1 行目を見出しにする・格子）を打ち消す */
+  border: 0;
+  background: none;
+  font-weight: 400 !important;
+  padding: 0 6px 0 0;
+  text-align: left;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+.bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+.gph-step-stage-head {
+  display: inline-flex;
+  align-items: center;
+}
+.gph-step-stages .gph-step-remove {
+  position: static;
+  height: 20px;
+}
+.bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-x {
+  width: 0;
+  padding: 0;
+  position: relative;
+}
+.gph-step-stages .gph-step-stage-x .gph-step-remove {
+  position: absolute;
+  right: -17px;
+  top: 2px;
+}
+.gph-step-stages tr:hover .gph-step-remove,
+.gph-step-stages th:hover .gph-step-remove {
+  opacity: 1;
+}
+.gph-step-stage-actions {
+  display: flex;
+  gap: 12px;
+}
+.gph-step-add--text {
+  gap: 2px;
+  font-size: 12px;
 }
 .gph-step-body {
   position: relative;

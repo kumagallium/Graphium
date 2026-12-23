@@ -22,15 +22,22 @@ import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { t } from "../../i18n";
 import {
   computeStepFields,
+  MAX_STAGE_COLUMNS,
   stepNumber,
   type CondRow,
   type EntityRow,
+  type Stages,
   type StepFields,
 } from "./step-fields";
 import {
   addCondition,
   addEntity,
   addEntityParam,
+  addStage,
+  addStageColumn,
+  removeStage,
+  renameStageColumn,
+  setStageCell,
   removeCondition,
   removeEntityRow,
   setExtraValue,
@@ -445,6 +452,117 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
   );
 }
 
+/** 段階のある条件。項目 = 列、段階 = 行の小さな表 */
+function StageTable({ ctx, stages, editable }: { ctx: FieldsContext; stages: Stages; editable: boolean }) {
+  const { tableId, headers, rows } = stages;
+  return (
+    <table className="gph-step-stages" data-test="step-stages">
+      <thead>
+        <tr>
+          {headers.map((name, col) => (
+            <th key={col}>
+              <span className="gph-step-stage-head">
+                <FieldText
+                  value={name}
+                  label={t("graphTable.paramColumn")}
+                  editable={editable}
+                  onCommit={(v) => renameStageColumn(ctx, tableId, col, v)}
+                />
+                {editable && (
+                  <RemoveButton
+                    name={name}
+                    onRemove={() =>
+                      removeCondition(ctx, {
+                        key: `${tableId}:${col}`,
+                        name,
+                        value: "",
+                        table: { tableId, colIndex: col },
+                      })
+                    }
+                  />
+                )}
+              </span>
+            </th>
+          ))}
+          {editable && <th className="gph-step-stage-x" />}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, rowIndex) => (
+          <tr key={rowIndex}>
+            {headers.map((name, col) => (
+              <td key={col}>
+                <FieldText
+                  value={row[col] ?? ""}
+                  label={`${name} ${rowIndex + 1}`}
+                  editable={editable}
+                  onCommit={(v) => setStageCell(ctx, tableId, rowIndex, col, v)}
+                />
+              </td>
+            ))}
+            {editable && (
+              <td className="gph-step-stage-x">
+                <RemoveButton
+                  name={`${t("stepFields.stage")} ${rowIndex + 1}`}
+                  onRemove={() => removeStage(ctx, tableId, rowIndex)}
+                />
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** 条件の欄の下の「+ 項目」「+ 段階」 */
+function StageActions({
+  ctx,
+  stages,
+  stageTableId,
+}: {
+  ctx: FieldsContext;
+  stages: Stages | null;
+  stageTableId: string | null;
+}) {
+  const [adding, setAdding] = useState(false);
+  const canColumn = !!stages && stages.headers.length < MAX_STAGE_COLUMNS;
+  return (
+    <>
+      <div className="gph-step-stage-actions">
+        {canColumn && (
+          <button type="button" className="gph-step-add gph-step-add--text" onClick={() => setAdding(true)}>
+            <Plus size={11} strokeWidth={2} />
+            {t("graphTable.paramColumn")}
+          </button>
+        )}
+        {stageTableId && (
+          <button
+            type="button"
+            className="gph-step-add gph-step-add--text"
+            onClick={(e) => {
+              focusFields(e.currentTarget);
+              addStage(ctx, stageTableId);
+            }}
+          >
+            <Plus size={11} strokeWidth={2} />
+            {t("stepFields.stage")}
+          </button>
+        )}
+      </div>
+      {adding && stages && (
+        <AddRow
+          label={t("stepFields.conditions")}
+          namePlaceholder={t("graphTable.paramColumn")}
+          valuePlaceholder={t("stepFields.value")}
+          onClose={() => setAdding(false)}
+          onAdd={(name, value) => addStageColumn(ctx, stages, name, value)}
+        />
+      )}
+    </>
+  );
+}
+
 export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string }) {
   const fields = useStepFields(editor, stepId);
   const { labels, setLabel } = useLabelStore();
@@ -537,7 +655,8 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     add: ReactNode,
     below: string[],
   ) => {
-    if (!editable && rows.length === 0 && below.length === 0) return <div />;
+    if (!editable && rows.length === 0 && below.length === 0 && !(title === t("stepFields.conditions") && fields.stages))
+      return <div />;
     return (
       <div className="gph-step-column" data-step-column={title}>
         <p className="gph-step-column-title">
@@ -571,6 +690,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
   if (
     !editable &&
     fields.used.length + fields.conditions.length + fields.made.length === 0 &&
+    !fields.stages &&
     Object.values(fields.below).every((ids) => ids.length === 0)
   ) {
     return null;
@@ -604,18 +724,28 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
         )}
         {column(
           t("stepFields.conditions"),
-          fields.conditions.map((row) => <CondLine key={row.key} ctx={ctx} row={row} editable={editable} />),
+          [
+            ...(fields.stages
+              ? [<StageTable key="stages" ctx={ctx} stages={fields.stages} editable={editable} />]
+              : []),
+            ...fields.conditions.map((row) => <CondLine key={row.key} ctx={ctx} row={row} editable={editable} />),
+          ],
           [],
           editable && fields.canAdd.conditions ? (
-            <AddRow
-              label={t("stepFields.conditions")}
-              namePlaceholder={t("graphTable.paramColumn")}
-              valuePlaceholder={t("stepFields.value")}
-              onAdd={(name, value) => {
-                addCondition(ctx, name, value);
-                leaveTables();
-              }}
-            />
+            <>
+              {!fields.stages && (
+                <AddRow
+                  label={t("stepFields.conditions")}
+                  namePlaceholder={t("graphTable.paramColumn")}
+                  valuePlaceholder={t("stepFields.value")}
+                  onAdd={(name, value) => {
+                    addCondition(ctx, name, value);
+                    leaveTables();
+                  }}
+                />
+              )}
+              <StageActions ctx={ctx} stages={fields.stages} stageTableId={fields.stageTableId} />
+            </>
           ) : null,
           fields.below.conditions,
         )}

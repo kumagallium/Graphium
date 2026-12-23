@@ -825,6 +825,7 @@ export const ja: Record<string, string> = {
   "stepFields.addParam": "項目を足す",
   "stepFields.removeRow": "行を消す",
   "stepFields.tableBelow": "下の表",
+  "stepFields.stage": "段階",
   "stepFields.amount": "量",
   "stepFields.value": "値",
   "callout.variant.note": "ノート",

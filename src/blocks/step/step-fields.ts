@@ -61,6 +61,10 @@ export type CondRow = {
 export type StepFields = {
   used: EntityRow[];
   conditions: CondRow[];
+  /** 段階のある条件（あるときは conditions に表の分は入らない） */
+  stages: Stages | null;
+  /** 「+ 段階」を足せる条件の表 */
+  stageTableId: string | null;
   made: EntityRow[];
   /** 欄の見出しの右に出す列名（量 (g) など） */
   usedUnits: string[];
@@ -152,6 +156,12 @@ type ParsedTable = { id: string; headers: string[]; rows: string[][] };
 /** 欄で扱う表の、名前を除いた列数の上限。超える表は表のまま残す */
 const MAX_PARAM_COLUMNS = 5;
 
+/** 段階のある条件を欄の小さな表にできる上限（超える表は本文に表のまま残す） */
+export const MAX_STAGE_COLUMNS = 3;
+export const MAX_STAGES = 8;
+
+export type Stages = { tableId: string; headers: string[]; rows: string[][]; markIds: string[] };
+
 /**
  * 欄で扱える表なら中身を返し、そうでなければ null（表のまま残す）。
  * "none" はその種類の表が無い状態
@@ -170,7 +180,10 @@ function readFieldTable(
   if (input.calcTableIds?.has(id)) return null;
   if (!rows.every((r) => (r.cells ?? []).every(isPlainCell))) return null;
   const headers = (rows[0].cells ?? []).map(cellText);
-  if (label === "attribute" ? rows.length !== 2 : headers.length < 1 || headers.length > MAX_PARAM_COLUMNS + 1) return null;
+  if (label === "attribute") {
+    // 段階（データ行が 2 行以上）は、小さな表に収まる大きさだけ
+    if (rows.length > 2 && (headers.length > MAX_STAGE_COLUMNS || rows.length - 1 > MAX_STAGES)) return null;
+  } else if (headers.length < 1 || headers.length > MAX_PARAM_COLUMNS + 1) return null;
   return { id, headers, rows: rows.slice(1).map((r) => (r.cells ?? []).map(cellText)) };
 }
 
@@ -262,6 +275,8 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
   const result: StepFields = {
     used: [],
     conditions: [],
+    stages: null,
+    stageTableId: null,
     made: [],
     usedUnits: [],
     madeUnits: [],
@@ -329,7 +344,13 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
 
   const params = readFieldTable(input, "attribute");
   if (params === null) result.canAdd.conditions = false;
-  else if (params !== "none") {
+  else if (params !== "none" && params.rows.length > 1) {
+    if (params.rows.some((r) => r.some(Boolean))) {
+      result.stages = { tableId: params.id, headers: params.headers, rows: params.rows, markIds: [] };
+      result.stageTableId = params.rows.length < MAX_STAGES ? params.id : null;
+      result.hiddenTableIds.push(params.id);
+    }
+  } else if (params !== "none") {
     const row = params.rows[0] ?? [];
     let shown = 0;
     params.headers.forEach((name, colIndex) => {
@@ -343,7 +364,10 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
         table: { tableId: params.id, colIndex },
       });
     });
-    if (shown > 0) result.hiddenTableIds.push(params.id);
+    if (shown > 0) {
+      result.hiddenTableIds.push(params.id);
+      if (params.headers.length <= MAX_STAGE_COLUMNS) result.stageTableId = params.id;
+    }
   }
 
   // ── 本文の印 ──
@@ -410,6 +434,12 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
         continue;
       }
       const { key, value } = splitAttrLabel(text);
+      // 段階の表に同じ項目・同じ値があれば重ねない
+      const stageCol = key ? (result.stages?.headers.indexOf(key) ?? -1) : -1;
+      if (stageCol >= 0 && result.stages!.rows.some((r) => r[stageCol] === value)) {
+        result.stages!.markIds.push(mark.entityId);
+        continue;
+      }
       const same = key
         ? result.conditions.find((c) => c.table && c.name.trim() === key && (!c.value || c.value === value))
         : undefined;
