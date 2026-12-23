@@ -36,6 +36,8 @@ export type EntityRow = {
   canParam: boolean;
   /** 項目名の候補（その種類の表に既にある列） */
   paramOptions: string[];
+  /** その種類の表の、名前を除いた列数 */
+  paramCount: number;
   /** 表の行（あれば、名前と値はここへ書く） */
   table?: { tableId: string; rowIndex: number; colCount: number };
   /** 同じ種類・名前の本文の印（表の行と 1 行にまとめたもの、または印だけの行） */
@@ -69,6 +71,9 @@ export type StepFields = {
   /** 欄の見出しの右に出す列名（量 (g) など） */
   usedUnits: string[];
   madeUnits: string[];
+  /** 見出しの右の列名を持つ表（列名を直すとき用） */
+  usedUnitTables: string[];
+  madeUnitTables: string[];
   /** 欄に出したので本文では隠してよい表 */
   hiddenTableIds: string[];
   /** 欄に出せず本文に残っている表（欄ごと） */
@@ -154,7 +159,7 @@ function cellText(cell: any): string {
 type ParsedTable = { id: string; headers: string[]; rows: string[][] };
 
 /** 欄で扱う表の、名前を除いた列数の上限。超える表は表のまま残す */
-const MAX_PARAM_COLUMNS = 5;
+export const MAX_PARAM_COLUMNS = 5;
 
 /** 段階のある条件を欄の小さな表にできる上限（超える表は本文に表のまま残す） */
 export const MAX_STAGE_COLUMNS = 3;
@@ -280,6 +285,8 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     made: [],
     usedUnits: [],
     madeUnits: [],
+    usedUnitTables: [],
+    madeUnitTables: [],
     hiddenTableIds: [],
     below: { used: [], conditions: [], made: [] },
     noLine: false,
@@ -298,6 +305,10 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
   const options = (kind: EntityKind): string[] => {
     const table = tables[kind];
     return table && table !== "none" ? table.headers.slice(1).filter(Boolean) : [];
+  };
+  const paramCount = (kind: EntityKind): number => {
+    const table = tables[kind];
+    return table && table !== "none" ? table.headers.length - 1 : 0;
   };
   for (const kind of ["material", "tool", "output"] as const) {
     const table = tables[kind];
@@ -330,6 +341,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
         amountSlot: kind !== "tool",
         canParam: true,
         paramOptions: options(kind),
+        paramCount: paramCount(kind),
         table: { tableId: table.id, rowIndex, colCount: table.headers.length },
         markIds: [],
         attrs: [],
@@ -340,6 +352,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     const unit = atRight ? table.headers[1] : undefined;
     const units = made ? result.madeUnits : result.usedUnits;
     if (unit && !units.includes(unit)) units.push(unit);
+    if (unit) (made ? result.madeUnitTables : result.usedUnitTables).push(table.id);
   }
 
   const params = readFieldTable(input, "attribute");
@@ -391,6 +404,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
           amountSlot: false,
           canParam: tables[mark.label] !== null,
           paramOptions: options(mark.label),
+          paramCount: paramCount(mark.label),
           markIds: [],
           attrs: [],
         };
@@ -502,6 +516,7 @@ function addBlockLabels(input: StepFieldsInput, step: any, result: StepFields): 
             amountSlot: false,
             canParam: false,
             paramOptions: [],
+            paramCount: 0,
             markIds: [],
             attrs: [],
             readonly: true,

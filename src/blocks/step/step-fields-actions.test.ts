@@ -7,7 +7,7 @@ import { inlineLabelStyleSpecs } from "../../features/inline-label/styles";
 import { StepBlock } from "./view";
 import { computeStepFields } from "./step-fields";
 import { generateProvDocument } from "../../features/prov-generator/generator";
-import { addCondition, addEntity, addEntityParam, addStage, addStageColumn, removeCondition, removeEntityRow, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
+import { addCondition, addEntity, addEntityParam, renameColumn, addStage, addStageColumn, removeCondition, removeEntityRow, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
 import { createStepHiddenTablesPlugin, stepHiddenTablesKey, setStepHiddenTables, visibleDecorations } from "./step-fields-hidden-plugin";
 import { EditorState, TextSelection } from "prosemirror-state";
 
@@ -80,6 +80,15 @@ describe("欄からの書き込み", () => {
     expect(fields().stages?.rows).toEqual([["600", "2"], ["", ""]]);
     editor.undo();
     expect(JSON.stringify(editor.document)).toBe(before);
+  });
+
+  it("列名を直す。同じ名前の列があれば変えない", () => {
+    const { ctx, fields } = setup();
+    addEntity(ctx, "material", "A", "1");
+    renameColumn(ctx, fields().usedUnitTables, 1, "体積 (mL)");
+    expect(fields().usedUnits).toEqual(["体積 (mL)"]);
+    renameColumn(ctx, fields().usedUnitTables, 1, "名前");
+    expect(fields().usedUnits).toEqual(["体積 (mL)"]);
   });
 
   it("項目を足すと列が増え、⌘Z 1 回で戻る", () => {

@@ -158,6 +158,12 @@ describe("computeStepFields: 量以外の項目", () => {
     ]);
   });
 
+  it("列名を持つ表と列数を返す", () => {
+    const f = run([table("m", [["名前", "量", "純度"], ["A", "1", ""]])], [["m", "material"]]);
+    expect(f.usedUnitTables).toEqual(["m"]);
+    expect(f.used[0].paramCount).toBe(2);
+  });
+
   it("道具の 2 列目は、材料と列名が違うなら右端に置かない", () => {
     const f = run(
       [table("m", [["名前", "量 (g)"], ["A", "1"]]), table("t", [["名前", "型番"], ["炉", "K1"]])],

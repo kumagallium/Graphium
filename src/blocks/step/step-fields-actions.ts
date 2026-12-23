@@ -183,12 +183,15 @@ function writeParam(editor: any, tableId: string, rowIndex: number, key: string,
 export function addEntityParam(ctx: FieldsContext, row: EntityRow, name: string, value: string): void {
   const key = name.trim();
   const next = value.trim();
-  if (!key || !next) return;
+  if (!key) return;
   const { editor, stepId } = ctx;
   if (row.table) {
+    // 空にするのは、列がもうあるときだけ（空のまま列を増やさない）
+    if (!next && !readTable(editor, row.table.tableId)?.headers.includes(key, 1)) return;
     writeParam(editor, row.table.tableId, row.table.rowIndex, key, next);
     return;
   }
+  if (!next) return;
   let created = false;
   transact(editor, () => {
     const result = appendEntityRowToTable(
@@ -284,5 +287,17 @@ export function removeStage(ctx: FieldsContext, tableId: string, row: number): v
   transact(ctx.editor, () => {
     removeTableRowAt(ctx.editor, tableId, row);
     removeIfEmpty(ctx.editor, tableId);
+  });
+}
+
+/** 列の名前を直す（右端の見出し・名前の下の項目名）。同じ名前の列がある表は変えない */
+export function renameColumn(ctx: FieldsContext, tableIds: string[], colIndex: number, name: string): void {
+  const next = name.trim();
+  if (!next) return;
+  transact(ctx.editor, () => {
+    for (const id of tableIds) {
+      if (readTable(ctx.editor, id)?.headers.includes(next)) continue;
+      renameTableColumn(ctx.editor, id, colIndex, next);
+    }
   });
 }

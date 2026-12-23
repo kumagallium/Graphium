@@ -1416,9 +1416,29 @@ div.gph-step-chip {
 .gph-step-stages th:hover .gph-step-remove {
   opacity: 1;
 }
-.gph-step-stage-actions {
+.gph-step-actions {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+.gph-step-actions > :is(.gph-step-addrow, .gph-step-param-name) {
+  flex: 1 1 100%;
+}
+.gph-step-param-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 13px;
+  font-size: 13px;
+}
+.gph-step-param-line > .gph-step-input {
+  flex: 1 1 0;
+  font-size: 13px;
+}
+.gph-step-unit {
+  display: inline-flex;
+  gap: 6px;
 }
 .gph-step-add--text {
   gap: 2px;
@@ -1548,10 +1568,6 @@ div.gph-step-chip {
   flex: 1 1 0;
   min-width: 6px;
 }
-/* 「+ 項目」を重ねる行は、狭くても「+」が見える幅を残す */
-.gph-step-leader:has(.gph-step-param) {
-  min-width: 14px;
-}
 .gph-step-leader--dotted::before {
   content: "";
   position: absolute;
@@ -1560,40 +1576,6 @@ div.gph-step-chip {
   top: calc(1.8em - 10px);
   border-bottom: 1px dotted var(--color-text-tertiary);
   opacity: 0.6;
-}
-/* 「+ 項目」は点線の上に重ねる（行の高さも幅も変えない。狭ければ「+」だけ見える） */
-.gph-step-param {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 27px;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  border: 0;
-  padding: 0 1px;
-  background: var(--color-background);
-  font: inherit;
-  font-size: 12px;
-  color: var(--color-muted-foreground);
-  border-radius: 4px;
-  cursor: pointer;
-  opacity: 0;
-}
-.gph-step-param > svg {
-  flex: none;
-}
-.gph-step-row:hover .gph-step-param,
-.gph-step-param:focus-visible {
-  opacity: 1;
-}
-@media (hover: none) {
-  .gph-step-param {
-    opacity: 1;
-  }
 }
 /* 量以外の項目（純度・ロットなど）は名前の下の小さい行 */
 .gph-step-extras {

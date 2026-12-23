@@ -2310,6 +2310,8 @@ export const ko: Record<string, string> = {
   "stepFields.removeRow": "행 삭제",
   "stepFields.tableBelow": "아래 표",
   "stepFields.stage": "단계",
+  "stepFields.add": "추가",
+  "stepFields.paramName": "항목 이름",
   "stepFields.amount": "양",
   "stepFields.value": "값",
   "step.emptyHint": "작업 과정이나 알아차린 점을 적는다",
