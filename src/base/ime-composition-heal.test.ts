@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { BlockNoteEditor } from "@blocknote/core";
 import { Decoration, DecorationSet } from "prosemirror-view";
+import { TextSelection } from "prosemirror-state";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -132,5 +133,95 @@ describe("エディタの中に置いた別の入力欄で変換を確定する"
     field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "小麦粉" }));
     await nextFrame();
     expect(view.state.doc.eq(before)).toBe(true);
+  });
+});
+
+// 表の空のセルで確定すると、WebKit は文字を行の直下に <b> で包んで入れ、prosemirror-view が
+// セルへ戻すときにカーソルを文字の前へ残す（実機の WKWebView のトレースで確定）。
+describe("表の空のセルで変換を確定する（WebKit）", () => {
+  function setupTable(first = "") {
+    const editor = BlockNoteEditor.create({
+      initialContent: [
+        {
+          id: "table",
+          type: "table",
+          content: { type: "tableContent", rows: [{ cells: [first, "隣"] }, { cells: ["", ""] }] },
+        },
+      ],
+      extensions: [imeCompositionHealExtension],
+    } as any) as any;
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    editor.mount(el);
+    const view = editor._tiptapEditor.view;
+    const cells: number[] = [];
+    view.state.doc.descendants((n: any, pos: number) => {
+      if (n.type.name === "tableParagraph") cells.push(pos + 1);
+    });
+    const caret = (pos: number) =>
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+    caret(cells[0] + first.length);
+    return { view, cells, caret };
+  }
+  const start = (view: any) =>
+    view.dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  const end = async (view: any, data: string) => {
+    view.dom.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data }));
+    await nextFrame();
+  };
+
+  it("カーソルを確定文字の後ろへ戻し、付いてしまった太字を外す", async () => {
+    const { view, cells, caret } = setupTable();
+    start(view);
+    const { schema } = view.state;
+    view.dispatch(view.state.tr.insert(cells[0], schema.text("水", [schema.marks.bold.create()])));
+    caret(cells[0]);
+    await end(view, "水");
+    const { $from } = view.state.selection;
+    expect($from.parent.textContent).toBe("水");
+    expect($from.parentOffset).toBe(1);
+    expect($from.parent.firstChild.marks).toEqual([]);
+  });
+
+  it("利用者が選んだ太字は残す", async () => {
+    const { view, cells, caret } = setupTable();
+    const bold = view.state.schema.marks.bold.create();
+    view.dispatch(view.state.tr.setStoredMarks([bold]));
+    start(view);
+    view.dispatch(view.state.tr.insert(cells[0], view.state.schema.text("水", [bold])));
+    caret(cells[0]);
+    await end(view, "水");
+    const { $from } = view.state.selection;
+    expect($from.parentOffset).toBe(1);
+    expect($from.parent.firstChild.marks).toEqual([bold]);
+  });
+
+  it("正しく確定できたときは何もしない", async () => {
+    const { view } = setupTable("塩");
+    start(view);
+    view.dispatch(view.state.tr.insertText("水"));
+    const before = view.state;
+    await end(view, "水");
+    expect(view.state).toBe(before);
+  });
+
+  it("確定のあとに別のセルへ移っていたら、引き戻さない", async () => {
+    const { view, caret } = setupTable();
+    start(view);
+    view.dispatch(view.state.tr.insertText("水"));
+    const next = view.state.selection.from + 4;
+    caret(next);
+    const at = view.state.selection.from;
+    await end(view, "水");
+    expect(view.state.selection.from).toBe(at);
+  });
+
+  it("書式の自動変換などで文字が変わっていたら、書き戻さない", async () => {
+    const { view, cells } = setupTable();
+    start(view);
+    view.dispatch(view.state.tr.insertText("→", cells[0]));
+    const before = view.state.doc;
+    await end(view, "->");
+    expect(view.state.doc).toBe(before);
   });
 });
