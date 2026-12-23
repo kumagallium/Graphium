@@ -14,6 +14,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §23
 
+import { defuseTrustedMark } from "../source-trust/trusted-mark";
 import type { GraphiumDocument, ChatMessage } from "../../lib/document-types";
 import type { SharedEntry, SharedEntryType } from "../../lib/storage/shared";
 import type { AgentChatMessage } from "../ai-assistant/api";
@@ -349,7 +350,8 @@ export function toAgentHistory(
     if (idx === 0 && m.role === "user" && quoted && quotedMarkdown) {
       return {
         role: m.role,
-        content: [
+        // 相手が書いた引用・題に、利用者の「信頼できる」の印を装わせない
+        content: defuseTrustedMark([
           sharedQuotedPreamble(
             quoted.subject.typeLabel,
             quoted.subject.title,
@@ -361,7 +363,7 @@ export function toAgentHistory(
           "---",
           "",
           m.content,
-        ].join("\n"),
+        ].join("\n")),
       };
     }
     return { role: m.role, content: m.content };

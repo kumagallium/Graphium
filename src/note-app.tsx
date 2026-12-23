@@ -578,7 +578,8 @@ import {
 } from "./features/source-trust/trust-store";
 import { folderDeleteBlocked } from "./features/source-trust/folder-delete-guard";
 import { trustKey } from "./features/source-trust/trust";
-import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, maskKnowledgeText, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
+import { defuseTrustedMark, markTrustedSection, trustedSuffix } from "./features/source-trust/trusted-mark";
+import { hasTrustedMarks, isSourceRefTrusted, ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, maskKnowledgeText, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -5840,9 +5841,9 @@ function NoteEditorInner({
               })
             : "";
           userMessage = buildQuotedChatMessage({
-            title,
-            quotedMarkdown: effectiveQuotedMarkdown,
-            pageMarkdown: isWikiDoc ? maskKnowledgeText(pageMarkdown) : pageMarkdown,
+            title: `${defuseTrustedMark(title)}${trustedSuffix(Boolean(fileId) && isSourceRefTrusted(fileId!))}`,
+            quotedMarkdown: defuseTrustedMark(effectiveQuotedMarkdown),
+            pageMarkdown: defuseTrustedMark(isWikiDoc ? maskKnowledgeText(pageMarkdown) : pageMarkdown),
             question,
             isFirstMessage,
           });
@@ -5861,10 +5862,10 @@ function NoteEditorInner({
             pageMarkdownForRetrieval = pageMarkdown;
             userMessage = [
               isFirstMessage
-                ? `以下のノート「${title}」の内容全体について質問があります。`
-                : `以下はノート「${title}」の現在の最新の内容です（あなたが前に見たものから編集されている場合があります）。これを踏まえて回答してください。`,
+                ? `以下のノート「${defuseTrustedMark(title)}」の内容全体について質問があります。`
+                : `以下はノート「${defuseTrustedMark(title)}」の現在の最新の内容です（あなたが前に見たものから編集されている場合があります）。これを踏まえて回答してください。`,
               "",
-              wrapMaterialFrame("open-note", [`ノートタイトル: ${title}`, "", pageMarkdown].join("\n")),
+              wrapMaterialFrame("open-note", markTrustedSection([`ノートタイトル: ${title}`, "", pageMarkdown].join("\n"), Boolean(fileId) && isSourceRefTrusted(fileId!))),
               "",
               question,
             ].join("\n");
@@ -5983,10 +5984,10 @@ function NoteEditorInner({
               role: m.role,
               images: m.images,
               content: [
-                `ノート「${title}」内の以下の内容について質問があります。`,
+                `ノート「${defuseTrustedMark(title)}${trustedSuffix(Boolean(fileId) && isSourceRefTrusted(fileId!))}」内の以下の内容について質問があります。`,
                 "",
                 "---",
-                effectiveQuotedMarkdown,
+                defuseTrustedMark(effectiveQuotedMarkdown),
                 "---",
                 "",
                 m.content,
@@ -6004,6 +6005,7 @@ function NoteEditorInner({
           ...(disabledTools.length > 0 ? { disabled_tools: disabledTools } : {}),
           ...(opts?.noMcp ? { no_mcp: true } : {}),
           ...(wikiContext ? { wiki_context: wikiContext } : {}),
+          ...(hasTrustedMarks() ? { trusted_sources: true } : {}),
           ...(skillPrompts ? { custom_instructions: skillPrompts } : {}),
           // 外部参照（external）のときサーバーが Web 検索の強制指示を system prompt に注入する
           grounding_scope: scope,
@@ -12247,6 +12249,7 @@ export function NoteApp() {
           messages: modelMessages,
           ...(disabledTools.length > 0 ? { disabled_tools: disabledTools } : {}),
           ...(wikiContext ? { wiki_context: wikiContext } : {}),
+          ...(!helpMode && hasTrustedMarks() ? { trusted_sources: true } : {}),
           // 使い方ではマニュアルの節を同じ口（wiki_context）で渡す。[#N] の出典処理には載せない
           ...(helpContext ? { wiki_context: helpContext } : {}),
           ...(skillPrompts ? { custom_instructions: skillPrompts } : {}),

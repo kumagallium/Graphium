@@ -38,6 +38,18 @@ describe("normalizeWikiCitations", () => {
     expect(sources).toEqual(["急冷速度を上げると Al6Ge5 が優先的に形成される"]);
   });
 
+  it("「信頼できる」の印ごと写した番号引用も変換する", () => {
+    for (const cite of ["[#1 (trusted)]", "[#1 (note, trusted)]", "[#1, trusted]", "【#1（trusted）】"]) {
+      expect(normalizeWikiCitations(`急冷で得られます ${cite}。`, WIKI_CONTEXT).sources).toEqual([
+        "急冷速度を上げると Al6Ge5 が優先的に形成される",
+      ]);
+    }
+    expect(normalizeWikiCitations("[9 (trusted)] と [trusted]", WIKI_CONTEXT).sources).toEqual([]);
+    // ふつうの角かっこは触らない。長い空白でも固まらない
+    const plain = `[1 回目の trusted な値] [2${" ".repeat(20000)}`;
+    expect(normalizeWikiCitations(plain, WIKI_CONTEXT).message.trim()).toBe(plain.trim());
+  });
+
   it("# を落とした番号引用 [2] も変換する", () => {
     const { message, sources } = normalizeWikiCitations(
       "Ti 置換が効きます [2]。",

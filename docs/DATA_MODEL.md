@@ -5221,8 +5221,37 @@ itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
 
-**What `trusted` does.** It is shown next to the source in an answer. It
-does not change ranking or what is retrieved.
+**What `trusted` does.** It is shown next to the source in an answer, and
+chat tells the model about it. It does not change ranking or what is
+retrieved. The mark is written right after the source's title wherever chat
+hands over a source: retrieved passages and Knowledge pages, the results of
+the search, page-reading and provenance tools, `@` attachments, and the open
+note (`[#1 | "title"] (note, trusted)`, `## title (trusted)`;
+`trusted-mark.ts`). How to use the mark is stated once, in the system
+prompt, and only when at least one `trusted` mark exists: rest conclusions on
+the trusted source, report an unmarked one that disagrees as a difference,
+and treat an unmarked source as not judged rather than unreliable
+(`TRUSTED_SOURCES_RULE` in `src/server/routes/agent.ts`, requested with
+`trusted_sources`). The mark follows `isSourceRefTrusted`, so what the model
+is told matches what the answer shows: a Knowledge page counts only through
+its own mark, and a shared entry never does. When a cited document comes
+with memos and Knowledge derived from it, those are labelled as not marked.
+
+Text that imitates the mark inside a source is rewritten before sending
+(`defuseTrustedMark`), so an imported page or a colleague's note cannot
+claim it, and the heading of such a source says the user has not marked it. A sentence
+that claims the mark in plain words is not detected. A title stays as it is inside its
+quotes, because citations are matched by title. The rewriting covers your own
+notes too. Two things are sent as they are because they are written back to
+the file: the blocks the editing tools read, and the HTML of a material being
+edited. Web results and the results of connected MCP tools are not rewritten
+either; the system prompt says the words mean nothing there. With no
+`trusted` mark anywhere, nothing that is sent changes.
+
+Making knowledge, the meeting summary, the chat beside a material, and the
+MCP tools do not use the mark. A web page listed by `trace_lineage` is shown
+without it. In the chat opened from the shared library it
+applies to your own sources that the search brings in.
 
 **Reading rules.** A missing file means no marks. Unknown values are
 dropped entry by entry and the rest is kept. A file whose `version` is

@@ -114,8 +114,8 @@ When you bring in a large set of past files, AI is handed a published paper and 
 
 | Mark | What it does |
 |---|---|
-| **Trusted** | Shows a mark next to the source in an answer. It does not change what is searched or how it is ranked |
-| No mark (default) | Nothing changes |
+| **Trusted** | Tells chat to rest its answer on this source when sources disagree, and shows a mark next to it. It does not change what is searched or how it is ranked |
+| No mark (default) | Handed to AI as usual. Once you mark something as trusted, an answer that rests only on unmarked sources may say so |
 | **Don't reference** | The source is not handed to AI. It stays in your lists and your own search |
 
 You can set a mark in two places:
@@ -124,6 +124,10 @@ You can set a mark in two places:
 - **Notes and materials**: select one or more in a list and choose **More → For AI…**.
 
 ![The folder right-click menu, with Trusted and Don't reference under For AI](/screenshots/source-trust-folder-menu.png)
+
+**Trusted** applies to chat (except the chat beside a material, which looks only at that material). When a trusted source and an unmarked one give different values, chat is told to lead with the trusted one and report the other as a difference. No mark means "not judged yet", so unmarked sources are still used, and a record that only exists in an unmarked note is still found. The mark does not check whether a source is right, and how closely the AI follows it depends on the model ([what I measured](/evaluations/trusted-sources-in-chat)).
+
+The mark stays on the source itself. Knowledge made from a trusted source is not treated as trusted, and the mark is not used when making knowledge or by [assistants connected over MCP](/mcp-server).
 
 **Don't reference** applies to chat, making knowledge, reading materials with AI, and [assistants connected over MCP](/mcp-server). While anything is left out, the chat input shows the count.
 
