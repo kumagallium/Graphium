@@ -5263,7 +5263,10 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   `deleteFile`, plus optional `loadFileRaw` (the stored JSON as is, without
   load-time migration; used by the bulk width switch). Files are
   `GraphiumDocument` blobs.
-- **Media** — `uploadMedia`, `getMediaBlobUrl` (with an optional MIME hint so
+- **Media** — `uploadMedia`, optional `uploadMediaFromPath?(path, name,
+  mimeType)` (saves a file that is already on the local disk without reading
+  it into the WebView; only the `filesystem` provider implements it, and only
+  for paths returned by the desktop folder scan), `getMediaBlobUrl` (with an optional MIME hint so
   the provider need not list the library to label a blob), optional
   `getMediaThumbnailUrl` (a downscaled image for galleries and pickers —
   the Tauri provider has Rust render it and cache it under `media/.thumbs/`,

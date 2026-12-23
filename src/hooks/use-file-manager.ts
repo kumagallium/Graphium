@@ -154,6 +154,7 @@ import { documentKindOf, isFilelessMediaEntry, type SourceInfo } from "../featur
 import { parseConversationFileId } from "../lib/conversation/types";
 import { extractPdfSourceInfo } from "../features/asset-browser/source-info";
 import { MAX_HASH_BYTES } from "../features/asset-browser/dedupe";
+import { pathSourceOf } from "../lib/storage/path-source";
 
 import { isIncomingDocNewer } from "./doc-recency";
 import { normalizeNoteContexts } from "../features/note-context/context-tags";
@@ -208,7 +209,13 @@ const saveFile = async (id: string, content: GraphiumDocument) => {
   notifyViewerNoteSaved(id);
 };
 const deleteFile = (id: string) => storage().deleteFile(id);
-const uploadMediaFileWithMeta = (file: File) => storage().uploadMedia(file);
+// 中身を持たない File（大きいファイルの直接コピー）は、実体の場所から保存する
+const uploadMediaFileWithMeta = (file: File) => {
+  const path = pathSourceOf(file);
+  return path === undefined
+    ? storage().uploadMedia(file)
+    : storage().uploadMediaFromPath!(path, file.name, file.type);
+};
 // Wiki ドキュメント操作ヘルパー
 const listWikiFiles = () => storage().listWikiFiles?.() ?? Promise.resolve([]);
 /** reloadWikiPagesFromStorage の結果 */

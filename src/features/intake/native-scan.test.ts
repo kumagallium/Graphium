@@ -35,9 +35,12 @@ import {
   cancelFolderScanNative,
   folderNameOf,
   createFolderScanId,
+  openWithoutReading,
   pickFolderNative,
   scanFolderNative,
 } from "./native-scan";
+import * as registry from "@/lib/storage/registry";
+import { pathSourceOf } from "@/lib/storage/path-source";
 
 const scanned = {
   files: [
@@ -253,5 +256,30 @@ describe("走査結果の path と対象外の内訳", () => {
     expect(folderNameOf("C:\\Users\\me\\data\\")).toBe("data");
     expect(folderNameOf("/")).toBeNull();
     expect(folderNameOf("C:\\")).toBeNull();
+  });
+});
+
+describe("openWithoutReading", () => {
+  it("走査で得て大きさが分かるファイルだけ、中身を持たない File にする", async () => {
+    invokeMock.mockResolvedValueOnce(scanned);
+    const { files } = await scanFolderNative("/Volumes/NAS/work", { scanId: "scan-1" });
+    const provider = vi.spyOn(registry, "getActiveProvider");
+
+    provider.mockReturnValue({ uploadMediaFromPath: vi.fn() } as never);
+    expect(openWithoutReading(files[1])).toBeNull(); // 大きさ不明
+    const sized = { ...files[1], size: 10 };
+    expect(openWithoutReading(sized)).toBeNull(); // 走査で得た実体ではない写し
+
+    provider.mockReturnValue({} as never);
+    files[1].size = 10;
+    expect(openWithoutReading(files[1])).toBeNull(); // 保存先が直接コピーできない
+
+    provider.mockReturnValue({ uploadMediaFromPath: vi.fn() } as never);
+    const file = openWithoutReading(files[1])!;
+    expect(pathSourceOf(file)).toBe("/Volumes/NAS/work/fig.png");
+    expect(file.size).toBe(10);
+    await expect(file.arrayBuffer()).rejects.toThrow();
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    provider.mockRestore();
   });
 });

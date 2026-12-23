@@ -18,7 +18,7 @@ import {
   summarizeIntake,
   type IntakeKind,
 } from "./preflight";
-import { freeBytesOfDataDir, isNativeScanAvailable, statScannedSizes } from "./native-scan";
+import { freeBytesOfDataDir, isNativeScanAvailable, openWithoutReading, statScannedSizes } from "./native-scan";
 
 /** 始める前の確認で待っている選択 */
 type PendingConfirm = {
@@ -113,7 +113,11 @@ export function useIntake(
         const outcome = await runIntake(
           batch,
           // 空きの確認は、呼び出し側が渡さなければデスクトップ版の保存先を見る（ブラウザ版は null）
-          { ...depsRef.current, freeBytes: depsRef.current.freeBytes ?? freeBytesOfDataDir },
+          {
+            ...depsRef.current,
+            freeBytes: depsRef.current.freeBytes ?? freeBytesOfDataDir,
+            openWithoutReading: depsRef.current.openWithoutReading ?? openWithoutReading,
+          },
           (p) => {
             const remainingMs = estimateRemainingMs({
               elapsedMs: Date.now() - startedAt,

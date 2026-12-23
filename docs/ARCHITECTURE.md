@@ -5078,6 +5078,24 @@ The same `src/` tree is built four different ways.
   next to Rust's and disagree with it. Browser builds do nothing; the
   browser's own zoom applies
 - Storage: `filesystem` provider, default path `~/Documents/Graphium/`
+- Media is written with `save_media_file_raw`: the body is the file's raw
+  bytes and the id, name and MIME type travel as percent-encoded headers, so
+  nothing is turned into Base64. Where the raw body cannot get through (Tauri
+  fell back from its custom protocol to `postMessage`, which turns it into
+  JSON) the TypeScript side uses the Base64 command `save_media_file`. It
+  finds this out before the first save with a one-byte `probe_raw_body`
+  call, which writes nothing; a probe that fails for another reason is not
+  remembered. Other errors (a full
+  disk, say) are not retried. `copy_scanned_file_to_media` copies a scanned
+  file straight into `media/` through a `.tmp` name followed by `sync_all`
+  and a rename, and fails if the file got shorter while being copied. All
+  three write the same `<id>.meta.json` (also through a temporary name) and
+  body name. A `<uuid>.<ext>.tmp` left by a crash is removed at startup (and
+  when the data folder changes) once it is 24 hours old — younger ones may be
+  another device still copying into a synced folder
+- `read_media_file` returns Base64 in one JavaScript string, so it refuses a
+  file over 380 MB on Windows and 1.5 GB elsewhere, from its metadata and
+  without reading it
 - Tauri commands (`list_note_files`, etc.) are defined in `lib.rs` and
   matched by TypeScript wrappers. App-data commands: `list_app_data_keys`
   (key names under a prefix, extension stripped) and `delete_app_data`
@@ -5224,7 +5242,7 @@ The same `src/` tree is built four different ways.
   in the background for up to 30 minutes. The level event carries the
   storage state (free space below 2 GB, writes failing) and the stop result
   carries the unsaved and lost lengths. The `<fileId>.meta.json`
-  sidecar that `save_media_file` also writes is written only when the file
+  sidecar that `save_media_file_raw` also writes is written only when the file
   is finalized — the media list is built from those sidecars, so a
   recording in progress never shows up half-written, and a recording in
   which neither side produced samples is deleted instead of being listed
@@ -5519,7 +5537,12 @@ The same `src/` tree is built four different ways.
   disk also breaks note saves. `IntakeFile.getFile()` then reads one file
   at a time through
   `read_scanned_file` as the import loop reaches it, so nothing is read
-  ahead of where the progress bar sits. That command returns raw bytes
+  ahead of where the progress bar sits. A file known to be larger than
+  128 MiB (the limit above which nothing is hashed or parsed) is not read at
+  all: `copy_scanned_file_to_media` copies it inside Rust, under the same
+  allowlist and `O_NOFOLLOW` rules (a large `.pptx` / `.xlsx` is still read
+  afterwards to expand it). A file whose size is unknown is read as before.
+  `read_scanned_file` returns raw bytes
   (`tauri::ipc::Response`) rather than the Base64 `read_media_file` uses:
   a folder walk can turn up a few hundred MB of video, and Base64 puts the
   original plus a ~1.33× string on both sides at once. It refuses any path
