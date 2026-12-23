@@ -138,6 +138,7 @@ Making claims and automatic source checks, both off by default, are not included
 
 ## Limits
 
+- **Conflict of interest.** The API I used for this measurement is provided by my employer.
 - **Scores run high on inputs I made myself.** On public data (SciFact), source checks scored .75-.84, lower than the .90-.99 in the table (the eight models in it).
 - **I did not measure real handwriting.** The images use handwriting-style fonts, so expect more misreadings with real handwriting.
 - **I did not start from recordings.** The voice tasks start from transcripts I made.
