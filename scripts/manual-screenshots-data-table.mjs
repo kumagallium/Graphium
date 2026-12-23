@@ -112,10 +112,7 @@ await page.evaluate(async ({ csv, rows }) => {
 }, { csv: ovenLogCsv(ROWS), rows: ROWS });
 await page.waitForTimeout(2500);
 
-// ⇥ は式の欄にあるので「編集」を開いてから押す → データ表を選ぶ → 列名（既定は変数名 temp_f）→ Add column
-const toggleEdit = () => page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]').click());
-await toggleEdit();
-await page.waitForTimeout(600);
+// ⇥ を押す → データ表を選ぶ → 列名（既定は変数名 temp_f）→ Add column
 // ⇥ はカーソルのある行に出る。式の 1 行目にカーソルを置く（マウスで押すとブロックが選択状態になるので DOM で）
 await page.evaluate(() => {
   const content = document.querySelector('[data-content-type="calc"] .cm-content');
@@ -131,10 +128,10 @@ await picker.getByText("Oven log").first().click();
 await page.waitForTimeout(600);
 await picker.getByRole("button", { name: "Add column" }).click();
 await page.waitForTimeout(1500);
-// ふだんの見え方（式を閉じて、結果の表だけ）に戻して撮る
-await toggleEdit();
-await page.waitForTimeout(600);
+// ふだんの見え方（書いていないとき。式は数式で並ぶ）に戻して撮る
 await page.evaluate(() => document.activeElement?.blur?.());
+// ブロックの外を押した扱いにして、書いている間だけ出る道具（変数の共有・?）を引っ込める
+await page.evaluate(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
 await page.mouse.move(5, 5);
 await page.waitForTimeout(500);
 

@@ -23,3 +23,11 @@ export { ImageOcrToolbarButton } from "./ImageOcrToolbarButton";
 export { OcrToast, type OcrToastState } from "./OcrToast";
 export { useAutoImageOcr } from "./use-auto-ocr";
 export { useQueuedBulkOcr } from "./use-queued-bulk-ocr";
+export { useAutoAiRead } from "./use-auto-ai-read";
+export { queueAiReadByUser } from "./ai-read-entry";
+export {
+  getAiReadQueueState,
+  subscribeAiReadQueue,
+  type AiReadQueueState,
+} from "./ai-read-queue";
+export { ImageReadSettingsSection } from "./AiImageReadSettingSection";

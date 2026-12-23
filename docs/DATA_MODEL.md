@@ -1119,6 +1119,35 @@ schema version 5 is recovered on the next rebuild, which walks every note and
 copies `page.mediaOcr` onto the matching material; a value already written
 from the gallery is never overwritten.
 
+A material's text can also be read by the model the user set up. Three
+entries lead to it, all off unless the user acts: the **Read with AI** link in
+the material's detail panel, **Read with AI** on images selected in the
+material list, and the setting **Also read added images with AI** (off by
+default, stored as `aiImageRead: true` in the app settings). All three read
+with the model named in the app setting `imageReadModel` (the picker under the
+same setting group; empty means the advanced work model, falling back to the
+standard and light work models, and a model that cannot read images is
+replaced by one of those that can). With the setting
+on, every image the device finishes reading is queued for the model
+(`persistOcrTextPatch` raises `graphium:material-device-read`, which
+`useAutoAiRead` listens to), so images added after it was turned on are read
+by the AI however they came in; images that were already there are not sent
+unless they are read again. These are the only paths that send an image off
+the device for reading. The queue reads one image at a time. After three
+failures in a row it drops what is left and takes no automatic work for ten
+minutes; an image queued by the setting is checked against the setting again
+just before it is sent, and is sent automatically at most once per app
+session. The result replaces
+`MediaIndexEntry.ocrText` and the model's display name is stored in
+`MediaIndexEntry.ocrTextBy`, so search, the passages given to an AI and
+exports all use the AI's reading; the on-device reading it replaced moves
+into `ocrAltText` and keeps widening search. While `ocrTextBy` is set, later
+on-device readings (for example the automatic read of the same image inside
+a note) do not overwrite it; reading again on the device from the detail
+panel restores the on-device text and clears `ocrTextBy`. The request is
+`POST /api/paper-notes/transcribe`, the same one the handwritten-page intake
+uses, and is abandoned after 120 seconds.
+
 **Calculation blocks.** A `calc` block adds nodes to the content graph
 without a label or a link: one Activity `calc_<blockId>`
 (`prov:type: "graphium:Calculation"`, `graphium:expression`), `used` edges to

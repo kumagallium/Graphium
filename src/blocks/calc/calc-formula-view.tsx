@@ -1,13 +1,16 @@
-// 計算ブロックの「数式」の見せ方
+// 計算ブロックの式を、数式の一覧として並べる（紙に刷るための姿）
 //
-// 式を、Word の数式の一覧のように並べる。左に呼び名（行の右の注釈）、中央に数式、右に答え。
-// 保存する式の文字は変えない。行を押すと、式の欄（source-editor.tsx）がその行で開く。
+// 左に呼び名（行の右の注釈）、中央に数式、右に答え。画面では、式の欄（source-editor.tsx）が
+// カーソルの無い行を同じ見た目で描く。式の欄は見えている行しか DOM に持たないので、
+// 印刷・PDF にはこちらを使う（view.tsx が隠して置き、print-note.ts が式の欄と入れ替える）。
 // 式から TeX を作るのは formula-tex.ts。ここは描画だけを持つ
 
-import { useMemo, type CSSProperties, type KeyboardEvent } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { renderMath } from "../../features/math/render-katex";
 import type { CalcLineResult } from "./engine";
 import { prettyUnit } from "./calc-table-view";
+import { displayResult } from "./result-display";
+import { t } from "../../i18n";
 import type { FormulaLine } from "./formula-tex";
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -48,42 +51,30 @@ function Formula({ line }: { line: Extract<FormulaLine, { kind: "formula" }> }) 
   const html = useMemo(() => (line.tex ? renderMath(line.tex, false).html : null), [line.tex]);
   // 数式にできない式は、元の文字のまま見せる
   if (!html) return <code style={{ fontFamily: mono, fontSize: 13 }}>{line.raw}</code>;
-  return <span style={{ fontSize: 15 }} dangerouslySetInnerHTML={{ __html: html }} />;
+  // KaTeX は自分の字を 1.21 倍にする。本文（15px）とそろうように、土台を小さくする
+  return <span style={{ fontSize: 12.5 }} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-export function CalcFormulaView({ lines, results, columnAnswers = true, onPickLine, onAdd, addLabel }: {
+export function CalcFormulaView({ lines, results, columnAnswers = true, tableName }: {
   lines: FormulaLine[];
   results: CalcLineResult[];
   /** 列になる行の値を、式の下に先頭だけ出す。すぐ下に結果の表を並べるときは false */
   columnAnswers?: boolean;
-  /** 渡すと、行を押せる（その行を書き直す） */
-  onPickLine?: (index: number) => void;
-  /** 渡すと、末尾に「式を書き足す」を出す */
-  onAdd?: () => void;
-  addLabel?: string;
+  /** この計算が読む、ただ 1 つの表の名前。式から表の名前を外したときに、先頭に 1 回だけ出す */
+  tableName?: string;
 }) {
-  const pickable = (i: number) =>
-    onPickLine
-      ? {
-          role: "button",
-          tabIndex: 0,
-          "data-calc-line": "",
-          onClick: () => onPickLine(i),
-          onKeyDown: (e: KeyboardEvent) => {
-            if (e.key !== "Enter" && e.key !== " ") return;
-            e.preventDefault();
-            e.stopPropagation();
-            onPickLine(i);
-          },
-        }
-      : {};
   return (
-    <div data-calc-math style={{ display: "grid", gridTemplateColumns: "fit-content(14em) minmax(8em, 1fr) fit-content(45%)", columnGap: 20, rowGap: 2 }}>
+    <div data-calc-math style={{ display: "grid", gridTemplateColumns: "fit-content(14em) minmax(8em, 1fr) fit-content(45%)", columnGap: 20, rowGap: 0 }}>
+      {tableName !== undefined && (
+        <div data-calc-table-note style={{ gridColumn: "2 / -1", fontSize: 12, color: "var(--color-muted-foreground)", paddingBottom: 2 }}>
+          {t("calc.formula.fromTable", { name: tableName })}
+        </div>
+      )}
       {lines.map((line, i) => {
         if (line.kind === "blank") return <div key={i} style={{ gridColumn: "1 / -1", height: 8 }} />;
         if (line.kind === "note") {
           return (
-            <div key={i} {...pickable(i)} style={rowStyle}>
+            <div key={i} style={rowStyle}>
               <div style={{ gridColumn: "2 / -1", fontSize: 13, fontWeight: 600, color: "var(--color-foreground)", padding: "6px 0 2px" }}>{line.text}</div>
             </div>
           );
@@ -97,11 +88,15 @@ export function CalcFormulaView({ lines, results, columnAnswers = true, onPickLi
         const answer = value === null || column !== null ? null : prettyUnit(value);
         // 近似は数でなく説明（次数・当てはまり）なので、等号を付けず控えめに出す
         const isNumber = answer !== null && !/\bpolyfit\s*\(/.test(line.raw);
+        // 列は値を下の表に出す。右には「列であること」と点の数だけを薄く出す（答えが無い行に見えないように）
+        const columnNote =
+          !columnAnswers && column !== null ? t("calc.formula.column", { n: String(displayResult(value!).count ?? value!.slice(1, -1).split(", ").length) }) : null;
+        const side = answer ?? columnNote;
         return (
-          <div key={i} {...pickable(i)} style={rowStyle}>
+          <div key={i} style={rowStyle}>
             <div style={labelStyle}>{line.label}</div>
             {/* 右に答えを置かない行は、式に右端まで使わせる */}
-            <div style={{ gridColumn: answer === null ? "2 / -1" : 2, padding: "3px 0", minWidth: 0, overflowX: "auto", overflowY: "hidden" }}>
+            <div style={{ gridColumn: side === null ? "2 / -1" : 2, padding: "2px 0", minWidth: 0, overflowX: "auto", overflowY: "hidden" }}>
               <Formula line={line} />
               {columnAnswers && column !== null && (
                 <div style={{ fontSize: 12, color: "var(--color-muted-foreground)", fontVariantNumeric: "tabular-nums" }}>{column}</div>
@@ -109,36 +104,26 @@ export function CalcFormulaView({ lines, results, columnAnswers = true, onPickLi
               {result?.warn && <div style={{ fontSize: 12, color: "var(--color-warning)" }}>{result.warn}</div>}
               {isError && <div style={{ fontSize: 12, color: "var(--color-error)" }}>{result.text}</div>}
             </div>
-            {answer !== null && (
+            {side !== null && (
               <div
                 title={result?.kind === "value" ? result.detail ?? result.text : undefined}
                 style={{
                   gridColumn: 3,
                   textAlign: "right",
-                  paddingTop: 4,
-                  fontSize: isNumber ? 14 : 12,
+                  paddingTop: 3,
+                  fontSize: isNumber ? 13 : 12,
                   fontWeight: isNumber ? 600 : 400,
                   color: isNumber ? "var(--color-foreground)" : "var(--color-muted-foreground)",
                   fontVariantNumeric: "tabular-nums",
                   whiteSpace: "nowrap",
                 }}
               >
-                {isNumber ? `= ${answer}` : answer}
+                {isNumber ? `= ${answer}` : side}
               </div>
             )}
           </div>
         );
       })}
-      {onAdd && (
-        <button
-          type="button"
-          data-calc-ui
-          onClick={onAdd}
-          style={{ gridColumn: 2, justifySelf: "start", marginTop: 6, padding: 0, border: "none", background: "none", fontSize: 13, color: "var(--color-primary)", cursor: "pointer" }}
-        >
-          {addLabel}
-        </button>
-      )}
     </div>
   );
 }
