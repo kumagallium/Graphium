@@ -185,6 +185,21 @@ function splitFactLine(line: string): [string, string, string] | null {
   return [fields[0], fields[1], text];
 }
 
+/** 書いた文の頭に、もう一度書かれた番号の欄（`13 | …`）。`2 |ψ|` のような式は当てない */
+const REPEATED_INDEX_RE = /^([\d,、\s[\]]{1,40})\|\s+/;
+
+/**
+ * 文の番号を 2 回書いた行（`1 | 13 | 13 | 文`）から、余分な番号を外す。
+ * 根拠の番号と違うときは、どちらが正しいか決められないので採らない（null）
+ */
+function dropRepeatedIndex(text: string, quotes: number[], sentenceCount: number): string | null {
+  const m = REPEATED_INDEX_RE.exec(text);
+  if (!m || !/\d/.test(m[1])) return text;
+  const again = parseIndexes(m[1], 1, sentenceCount);
+  const same = again.length === quotes.length && again.every((n) => quotes.includes(n));
+  return same ? text.slice(m[0].length) : null;
+}
+
 const numbersIn = (s: string): string[] => s.normalize("NFKC").match(/\d{2,}(?:\.\d+)?/g) ?? [];
 
 /**
@@ -239,7 +254,8 @@ export function parseWindowExtractorOutput(
     const topics = parseIndexes(m[0], 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
     const pointed = parseIndexes(m[1], 1, sentences.length, true);
     let quotes = pointed.slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
-    const text = sanitizeFactText(m[2]);
+    const body = dropRepeatedIndex(m[2], pointed, sentences.length);
+    const text = body === null ? null : sanitizeFactText(body);
     if (!topics.length || !quotes.length || !text) { badLines++; continue; }
     // 番号のずれの修復: 文の数値が引用のどこにも無く、前後 2 文の中に全部そろう文があれば、そちらを指す
     const numbers = numbersIn(text);

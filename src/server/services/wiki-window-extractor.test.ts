@@ -167,6 +167,24 @@ describe("番号の欄", () => {
   });
 });
 
+describe("文の番号を 2 回書いた行", () => {
+  // 実モデル（思考なし）が `トピック | 文 | 文 | 書いた文` と書く回があり、番号が本文に残った
+  it("同じ番号なら外す", () => {
+    const r = parseWindowExtractorOutput("1 | 2 | 2 | 最高変換効率は 26.7% に達している。\n1 | 1, 3 | 3, 1 | 市販の電池は効率が低い。", 2, sentences);
+    expect(r.facts.map((f) => f.text)).toEqual(["最高変換効率は 26.7% に達している。", "市販の電池は効率が低い。"]);
+    expect(r.facts[0].quotes).toEqual([sentences[1]]);
+  });
+  it("違う番号なら採らない", () => {
+    const r = parseWindowExtractorOutput("1 | 2 | 3 | 市販モジュールの効率はそれより低い。", 2, sentences);
+    expect(r).toMatchObject({ facts: [], badLines: 1 });
+  });
+  it("式や数で始まる文は変えない", () => {
+    for (const text of ["2 |ψ| の 2 乗は確率密度を表す。", "26.7 % が最高の変換効率である。"]) {
+      expect(parseWindowExtractorOutput(`1 | 2 | ${text}`, 2, sentences).facts[0].text).toBe(text);
+    }
+  });
+});
+
 describe("findUnusedRuns", () => {
   const all = Array.from({ length: 20 }, (_, i) => `文${i + 1}`);
   const used = (...ids: number[]) => [{ topics: [1], quotes: ids.map((i) => all[i - 1]), text: "事実" }];
