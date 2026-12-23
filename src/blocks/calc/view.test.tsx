@@ -289,7 +289,7 @@ describe("定義の棚", () => {
     await waitFor(() => expect(editor.getBlock("a").props.source.split("\n").sort()).toEqual(["R = 8.314 J/(mol K) # 気体定数", "n = 2 mol"]));
     expect(document.querySelector('[data-test="calc-shelf"]')).toBeNull();
     // ブロックに足すのは式の文字だけ
-    expect(Object.keys(editor.getBlock("a").props).sort()).toEqual(["name", "results", "scope", "source", "targets"]);
+    expect(Object.keys(editor.getBlock("a").props).sort()).toEqual(["name", "results", "scope", "source", "targets", "units"]);
   });
 
   it("名前のある計算は、まるごと置ける。写すと全部の行が入る", async () => {
@@ -324,6 +324,41 @@ describe("定義の棚", () => {
     // 空のブロックでは「?」がはじめから出ている（棚のボタンも、使えるなら同じ条件で出る）
     await waitFor(() => expect(block(container, 0).querySelector('[data-test="calc-help-btn"]')).toBeTruthy());
     expect(block(container, 0).querySelector('[data-test="calc-shelf-btn"]')).toBeNull();
+  });
+});
+
+describe("表の見出しの単位", () => {
+  const table = {
+    id: "t",
+    type: "table",
+    content: { type: "tableContent", rows: [{ cells: ["試料", "rho (mΩ cm)"] }, { cells: ["a", "2"] }] },
+  };
+
+  it("設定の無いブロックは値が変わらず、入れると単位付きになる。外せば戻る", async () => {
+    const { container } = mount([table, calc("a", 'col("Table 1","rho (mΩ cm)")[1] * 3')]);
+    await waitFor(() => expect(resultsOf("a")).toEqual(["6"]));
+    const content = await waitFor(() => {
+      const found = block(container, 0).querySelector(".cm-content");
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    fireEvent.focus(content);
+    const box = await waitFor(() => {
+      const found = container.querySelector<HTMLInputElement>('[data-test="calc-header-units"]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(resultsOf("a")).toEqual(["6 mohm cm"]));
+    expect(editor.getBlock("a").props.units).toBe("header");
+    fireEvent.click(container.querySelector('[data-test="calc-header-units"]')!);
+    await waitFor(() => expect(resultsOf("a")).toEqual(["6"]));
+  });
+
+  it("上のブロックから借りた行は、上のブロックの読み方のまま", async () => {
+    mount([table, calc("a", 'r = col("Table 1","rho (mΩ cm)")[1]'), calc("b", "r * 2", { units: "header" })]);
+    await waitFor(() => expect(resultsOf("b")).toEqual(["4"]));
   });
 });
 

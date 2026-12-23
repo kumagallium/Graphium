@@ -63,6 +63,14 @@ const BAKES_TABLE = [
   ["5", "385", "500", "747"],
 ];
 
+/** 見出しに単位を書いた表 */
+const LOAVES_TABLE = [
+  ["Loaf", "Baked weight (g)", "Volume (L)"],
+  ["A", "716", "2.6"],
+  ["B", "727", "2.8"],
+  ["C", "735", "2.9"],
+];
+
 const SHOTS = [
   {
     // 本文「The table of results」「Using the results in a chart」
@@ -103,6 +111,17 @@ const SHOTS = [
     ].join("\n"),
     // 書いている行だけが式の文字になる。4 行目にカーソルを置いて見せる
     focusLine: 3,
+  },
+  {
+    // 本文「Units in table headers」。見出しにだけ単位を書いた表から、密度を出す
+    name: "calc-header-units",
+    table: { caption: "Loaves", rows: LOAVES_TABLE },
+    calcName: "Density of the loaves",
+    source: [
+      'mass = col("Loaves", "Baked weight (g)")',
+      'size = col("Loaves", "Volume (L)")',
+      "density = mass / size to kg/m^3  # Density",
+    ].join("\n"),
   },
   {
     name: "calc-cell",
@@ -213,7 +232,7 @@ async function fillNote(shot) {
         content: { type: "tableContent", rows: table.rows.map((r) => ({ cells: r.map(cell) })) },
       });
     }
-    blocks.push({ type: "calc", id: calcId, props: { source, name: calcName, results: "" } });
+    blocks.push({ type: "calc", id: calcId, props: { source, name: calcName, results: "", units: "header" } });
     if (chart) {
       const series = [{ sourceBlockId: calcId, xColumn: chart.x, yColumn: chart.y }];
       blocks.push({ type: "chart", props: { config: JSON.stringify({ chartType: "line", series }) } });

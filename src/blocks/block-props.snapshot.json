@@ -62,6 +62,11 @@
      "default": "",
      "values": null,
      "type": null
+    },
+    "units": {
+     "default": "",
+     "values": null,
+     "type": null
     }
    }
   },

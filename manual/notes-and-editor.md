@@ -297,6 +297,28 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 - A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
 - PDF and print include both the formulas and the results. Formulas are typeset as on screen. A wide table is scaled down so that every column fits
 
+#### Units in table headers {#header-units}
+
+Write the unit once in the header of a column, as in a paper: `Resistivity (mΩ cm)`, `T / K` or `Mass [g]`. A calculation reads the numbers below it with that unit.
+
+```
+rho   = col("Transport", "Resistivity (mΩ cm)")
+sigma = 1 / rho to S/cm
+```
+
+A resistivity of 1.16 mΩ cm gives 862.1 S/cm. You do not need to work out the factor of 1,000.
+
+![A Loaves table with the units g and L in its headers, and a calculation that divides the two columns and shows the density in kg/m³](/screenshots/calc-header-units.png)
+
+- A unit written in a cell wins over the header: `2 kg` under `Mass (g)` is 2 kg. A cell whose unit does not fit the header, such as `2 mL` under `Mass (g)`, is reported as an error
+- When you write a result back to a column whose header has a unit, the values are converted to that unit and only the numbers are written
+- Some headers stay plain numbers: `(℃)`, angles, `(%)`, `(a.u.)`, and anything that is not a unit, such as `Sample (A)` next to `Sample (B)` or the symbol in `Volume (V)`. For ℃, add 273.15 as before
+- A ⚠ appears next to a line when the unit in its comment differs from the unit of the result, or when you multiply a column by the unit it already has
+
+To treat every column as plain numbers, click into the block and turn off **Use the units in the table headers**, which is under the formulas while you write. It appears when the formulas read a column with a unit in its header. It is off in blocks made before this setting existed, so their results do not change, and in blocks added by an AI suggestion or an Excel import.
+
+A note with a block that uses header units opens as read-only in versions of Graphium that do not have this setting.
+
 #### Using the results in a chart or the source table <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#chart-from-calculation}
 
 You do not need to copy the results into another table.

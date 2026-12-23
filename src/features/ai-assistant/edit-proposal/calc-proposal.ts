@@ -15,9 +15,10 @@
 //   巨大な配列を作る式（ノートに書かれた指示で AI が書かされることもある）で画面を固めない。
 //   mathjs のインスタンスも別になり、画面の計算ブロックの状態に触れない
 
-import { evaluateSource, type CalcLineResult } from "../../../blocks/calc/engine";
+import { evaluateSource, headerUnitLines, type CalcLineResult, type HeaderUnitOptions } from "../../../blocks/calc/engine";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../table-meta/types";
 import { buildTableIndex, collectTableColumns, collectTableRowNames } from "../../../blocks/calc/table-scope";
+import { CALC_UNITS_HEADER } from "../../../blocks/calc/header-unit";
 import { isVariableName } from "../../../blocks/calc/familiar";
 import { assignedVariableOf } from "../../../blocks/calc/writeback";
 import { borrowedLines, collectCalcSources, sourcesAbove } from "../../../blocks/calc/chain";
@@ -120,12 +121,14 @@ export type CalcTrialEvaluator = (
   timeoutMs: number,
   exportNames?: string[],
   unitsFirst?: boolean,
+  headerUnits?: boolean[],
+  exportColumns?: HeaderUnitOptions["exportColumns"],
 ) => Promise<{ lines: CalcLineResult[]; exports: Record<string, string[]> } | null>;
 
 /** 本番: Web Worker で評価し、時間切れなら terminate する。Worker の無い環境（テスト）はその場で評価する */
-export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs, exportNames = [], unitsFirst = false) => {
+export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs, exportNames = [], unitsFirst = false, headerUnits, exportColumns) => {
   if (typeof Worker === "undefined") {
-    return evaluateSource(source, tables, exportNames, rowNames, undefined, undefined, unitsFirst).then((r) => ({ lines: r.lines, exports: r.exports }), () => null);
+    return evaluateSource(source, tables, exportNames, rowNames, undefined, undefined, unitsFirst, { ...headerUnitLines(headerUnits), exportColumns }).then((r) => ({ lines: r.lines, exports: r.exports }), () => null);
   }
   return new Promise((resolve) => {
     const worker = new Worker(new URL("./calc-trial.worker.ts", import.meta.url), { type: "module" });
@@ -138,9 +141,18 @@ export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames
     const timer = setTimeout(() => done(null), timeoutMs);
     worker.onmessage = (ev: MessageEvent<Res>) => done(ev.data && Array.isArray(ev.data.lines) ? ev.data : null);
     worker.onerror = () => done(null);
-    worker.postMessage({ source, tables, rowNames, exportNames, unitsFirst });
+    worker.postMessage({ source, tables, rowNames, exportNames, unitsFirst, headerUnits, exportColumns });
   });
 };
+
+function unitsPropOf(blocks: any[], id: string): unknown {
+  for (const b of blocks ?? []) {
+    if (b?.id === id) return b.props?.units;
+    const inside = Array.isArray(b?.children) ? unitsPropOf(b.children, id) : undefined;
+    if (inside !== undefined) return inside;
+  }
+  return undefined;
+}
 
 /** 今の文書の表で式を一度評価する */
 export async function trialEvaluateCalc(
@@ -152,13 +164,18 @@ export async function trialEvaluateCalc(
   exportNames: string[] = [],
   /** 書き直す計算ブロックの ID。変数を受け渡すブロックなら、上から借りる行も付けて評価する */
   blockId?: string,
+  /** 変数を照らす（書き戻す）列。見出しに単位があれば、本番の書き戻しと同じくその単位の数で比べる */
+  exportColumns?: HeaderUnitOptions["exportColumns"],
 ): Promise<CalcTrial> {
   const names = calcTableNames(blocks, captions);
   const tables = buildTableIndex(collectTableColumns(blocks, names));
   const rowNames = collectTableRowNames(blocks, names);
   const above = blockId ? sourcesAbove(collectCalcSources(blocks), blockId) : null;
-  const borrowed = above ? borrowedLines(above, source).map((b) => b.line) : [];
-  const result = await evaluate([...borrowed, source].join("\n"), tables, rowNames, timeoutMs, exportNames, above !== null);
+  const borrowed = above ? borrowedLines(above, source) : [];
+  // 書き直すブロックの、表の見出しの単位の使い方。新しく足す計算は使わない（AI には、単位を掛けて付けるよう頼んでいる）
+  const ownUnits = blockId ? unitsPropOf(blocks, blockId) === CALC_UNITS_HEADER : false;
+  const headerUnits = [...borrowed.map((b) => b.headerUnits === true), ...source.split("\n").map(() => ownUnits)];
+  const result = await evaluate([...borrowed.map((b) => b.line), source].join("\n"), tables, rowNames, timeoutMs, exportNames, above !== null, headerUnits, exportColumns);
   const lines = result?.lines.slice(borrowed.length);
   if (!lines) {
     return {

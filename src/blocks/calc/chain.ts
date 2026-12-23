@@ -8,15 +8,16 @@
 //   実行の順番というものが無く、上を直せば下も必ず変わる
 // - 要る行だけにするのは、関係のない大きな計算や、関係のない行のエラーを持ち込まないため
 
+import { CALC_UNITS_HEADER } from "./header-unit";
 import { NAME_PATTERN, toHalfWidth } from "./familiar";
 
 export const CALC_SCOPE_NOTE = "note";
 
 /** 受け渡しに参加している計算ブロック（文書の順） */
-export type CalcSource = { id: string; name: string; source: string };
+export type CalcSource = { id: string; name: string; source: string; /** 表の見出しの単位を使うブロック */ headerUnits?: true };
 
 /** 上から借りる 1 行。どのブロックの行かを、元へ移動するために持つ */
-export type BorrowedLine = { blockId: string; line: string };
+export type BorrowedLine = { blockId: string; line: string; /** 元のブロックが見出しの単位を使う（借りた先でも同じ読み方で計算する） */ headerUnits?: true };
 
 /** 文書の中の、受け渡しに参加している計算ブロックを文書の順に集める（カラムや子の中も見る） */
 export function collectCalcSources(blocks: any[]): CalcSource[] {
@@ -24,7 +25,7 @@ export function collectCalcSources(blocks: any[]): CalcSource[] {
   const walk = (list: any[]) => {
     for (const b of list ?? []) {
       if (b?.type === "calc" && b.props?.scope === CALC_SCOPE_NOTE && typeof b.id === "string") {
-        out.push({ id: b.id, name: String(b.props.name ?? ""), source: String(b.props.source ?? "") });
+        out.push({ id: b.id, name: String(b.props.name ?? ""), source: String(b.props.source ?? ""), ...(b.props.units === CALC_UNITS_HEADER ? { headerUnits: true as const } : {}) });
       }
       if (Array.isArray(b?.children)) walk(b.children);
     }
@@ -56,7 +57,7 @@ export function borrowedLines(above: readonly CalcSource[], source: string): Bor
       const name = DEFINES.exec(toHalfWidth(line))?.[1];
       if (!name || !needed.has(name)) continue;
       for (const n of namesIn(line)) needed.add(n);
-      out.push({ blockId: block.id, line });
+      out.push({ blockId: block.id, line, ...(block.headerUnits ? { headerUnits: true as const } : {}) });
     }
   }
   return out.reverse();

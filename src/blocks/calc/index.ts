@@ -1,5 +1,6 @@
 import { CalcBlock } from "./view";
 import { CALC_SCOPE_NOTE } from "./chain";
+import { CALC_UNITS_HEADER } from "./header-unit";
 import type { CustomBlockEntry } from "../../base/schema";
 import { t } from "../../i18n";
 import { Calculator } from "lucide-react";
@@ -25,7 +26,7 @@ export const calcSlashItem = {
     const id = newBlockId();
     markOpenOnInsert(id);
     editor.insertBlocks(
-      [{ id, type: "calc", props: { source: "", results: "", scope: CALC_SCOPE_NOTE } }],
+      [{ id, type: "calc", props: { source: "", results: "", scope: CALC_SCOPE_NOTE, units: CALC_UNITS_HEADER } }],
       currentBlock,
       "after",
     );

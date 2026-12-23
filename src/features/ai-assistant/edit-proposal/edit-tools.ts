@@ -333,7 +333,7 @@ export function createEditToolSession(opts: {
     }
 
     // 今の表で一度評価する。エラーの行があれば案は出さず、直させる
-    const trial = await trialEvaluateCalc(source, blocks, captions, undefined, undefined, checks.map((c) => c.variable), existing?.id);
+    const trial = await trialEvaluateCalc(source, blocks, captions, undefined, undefined, checks.map((c) => c.variable), existing?.id, Object.fromEntries(checks.map((c) => [c.variable, { table: c.table, column: c.column }])));
     const results = describeCalcTrial(source, trial);
     if (trial.errors.length > 0) {
       const names = [...new Set(calcTableNames(blocks, captions).values())].slice(0, 20).map((n) => JSON.stringify(textForAi(n, 80))).join(", ");
