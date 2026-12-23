@@ -48,6 +48,8 @@ export type CondRow = {
   value: string;
   table?: { tableId: string; colIndex: number };
   mark?: MarkRef;
+  /** 表の列とまとめた本文の印（同じ項目・同じ値） */
+  markIds?: string[];
 };
 
 export type StepFields = {
@@ -400,7 +402,10 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
       const same = key
         ? result.conditions.find((c) => c.table && c.name.trim() === key && (!c.value || c.value === value))
         : undefined;
-      if (same) continue;
+      if (same) {
+        (same.markIds ??= []).push(mark.entityId);
+        continue;
+      }
       result.conditions.push({
         key: `mark:attribute:${mark.entityId}`,
         name: key ?? "",

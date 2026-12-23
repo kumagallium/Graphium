@@ -7,6 +7,8 @@ import {
   appendEntityRowToTable,
   ensureParameterTable,
   readTable,
+  removeTableColumn,
+  removeTableRowAt,
   renameTableColumn,
   setTableCellAt,
 } from "../../features/network-graph/table-row-edit";
@@ -209,4 +211,43 @@ export function addEntityParam(ctx: FieldsContext, row: EntityRow, name: string,
 
 export function setExtraValue(ctx: FieldsContext, row: EntityRow, colIndex: number, value: string): void {
   if (row.table) setTableCellAt(ctx.editor, row.table.tableId, row.table.rowIndex, colIndex, value.trim());
+}
+
+/** 中身の残らない表は隠せず見出しだけが出るので、表ごと消す */
+function removeIfEmpty(editor: any, tableId: string): void {
+  const table = readTable(editor, tableId);
+  if (table && !table.rows.some((r) => r.some((c) => c.trim()))) editor.removeBlocks([tableId]);
+}
+
+/**
+ * 物の行を消す。表の行は行ごと、本文の印は印だけを外して文字は残す
+ * （値の印も外す。残すと、持ち主を失って条件に移ってしまう）
+ */
+export function removeEntityRow(ctx: FieldsContext, row: EntityRow): void {
+  const { editor } = ctx;
+  transact(editor, () => {
+    if (row.table) {
+      removeTableRowAt(editor, row.table.tableId, row.table.rowIndex);
+      removeIfEmpty(editor, row.table.tableId);
+    }
+    for (const id of [...row.markIds, ...row.attrs.map((a) => a.entityId)]) {
+      removeInlineEntity(editor, id, { keepText: true });
+    }
+  });
+}
+
+/** 条件を消す。表は列ごと、本文の印は印だけを外す */
+export function removeCondition(ctx: FieldsContext, row: CondRow): void {
+  const { editor } = ctx;
+  transact(editor, () => {
+    if (row.table) {
+      const { tableId, colIndex } = row.table;
+      // 最後の 1 列は列として消せないので、表ごと
+      if (removeTableColumn(editor, tableId, colIndex)) removeIfEmpty(editor, tableId);
+      else editor.removeBlocks([tableId]);
+    }
+    for (const id of [...(row.markIds ?? []), ...(row.mark ? [row.mark.entityId] : [])]) {
+      removeInlineEntity(editor, id, { keepText: true });
+    }
+  });
 }

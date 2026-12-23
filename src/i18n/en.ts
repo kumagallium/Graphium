@@ -823,6 +823,7 @@ export const en: Record<string, string> = {
   "stepFields.openAsTable": "Open as table",
   "stepFields.backToFields": "Back to fields",
   "stepFields.addParam": "Add a parameter",
+  "stepFields.removeRow": "Remove",
   "stepFields.amount": "Amount",
   "stepFields.value": "Value",
   "callout.variant.note": "Note",

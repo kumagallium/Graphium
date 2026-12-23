@@ -1388,8 +1388,38 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   font-size: 12px;
   color: var(--color-text-tertiary);
 }
+/* 行を消す ×。行の右の余白（列の間）に置くので、欄の幅を取らない */
+.gph-step-remove {
+  position: absolute;
+  top: 0;
+  right: -17px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 27px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-muted-foreground);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+}
+.gph-step-row:hover .gph-step-remove,
+.gph-step-remove:focus-visible {
+  opacity: 1;
+}
+.gph-step-remove:hover {
+  background: var(--color-muted);
+}
+@media (hover: none) {
+  .gph-step-remove {
+    opacity: 1;
+  }
+}
 /* 「名前 … 値」は必ず同じ行。名前が長いときは名前の側が折り返す */
 .gph-step-row {
+  position: relative;
   display: flex;
   align-items: baseline;
   column-gap: 6px;

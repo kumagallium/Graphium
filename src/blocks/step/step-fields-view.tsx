@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { TextSelection } from "prosemirror-state";
 import { useLabelStore } from "../../features/context-label/store";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
@@ -30,6 +30,8 @@ import {
   addCondition,
   addEntity,
   addEntityParam,
+  removeCondition,
+  removeEntityRow,
   setExtraValue,
   renameCondition,
   renameEntityRow,
@@ -97,6 +99,24 @@ function useStepFields(editor: any, stepId: string): StepFields {
  */
 function focusFields(from: Element) {
   from.closest<HTMLElement>(".gph-step-fields")?.focus({ preventScroll: true });
+}
+
+/** 行を消す ×。行に触れたときに出す（タッチ端末では常に） */
+function RemoveButton({ name, onRemove }: { name: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      className="gph-step-remove"
+      aria-label={`${name} ${t("stepFields.removeRow")}`}
+      title={t("stepFields.removeRow")}
+      onClick={(e) => {
+        focusFields(e.currentTarget);
+        onRemove();
+      }}
+    >
+      <X size={13} strokeWidth={2} />
+    </button>
+  );
 }
 
 /** この文字数以下の名前は折り返さない */
@@ -355,6 +375,7 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
             </span>
           )
         )}
+        {editable && <RemoveButton name={row.name} onRemove={() => removeEntityRow(ctx, row)} />}
       </div>
       {row.extras.length > 0 && (
         <div className="gph-step-extras">
@@ -415,6 +436,7 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
       ) : (
         value
       )}
+      {editable && <RemoveButton name={row.name || row.value} onRemove={() => removeCondition(ctx, row)} />}
     </div>
   );
 }

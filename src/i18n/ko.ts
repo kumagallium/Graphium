@@ -2307,6 +2307,7 @@ export const ko: Record<string, string> = {
   "stepFields.openAsTable": "표로 열기",
   "stepFields.backToFields": "칸으로 돌아가기",
   "stepFields.addParam": "항목 추가",
+  "stepFields.removeRow": "행 삭제",
   "stepFields.amount": "양",
   "stepFields.value": "값",
   "step.emptyHint": "작업 과정이나 알아차린 점을 적는다",

@@ -823,6 +823,7 @@ export const ja: Record<string, string> = {
   "stepFields.openAsTable": "表で開く",
   "stepFields.backToFields": "欄に戻す",
   "stepFields.addParam": "項目を足す",
+  "stepFields.removeRow": "行を消す",
   "stepFields.amount": "量",
   "stepFields.value": "値",
   "callout.variant.note": "ノート",

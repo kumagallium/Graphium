@@ -7,7 +7,7 @@ import { inlineLabelStyleSpecs } from "../../features/inline-label/styles";
 import { StepBlock } from "./view";
 import { computeStepFields } from "./step-fields";
 import { generateProvDocument } from "../../features/prov-generator/generator";
-import { addCondition, addEntity, addEntityParam, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
+import { addCondition, addEntity, addEntityParam, removeCondition, removeEntityRow, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
 import { createStepHiddenTablesPlugin, stepHiddenTablesKey, setStepHiddenTables, visibleDecorations } from "./step-fields-hidden-plugin";
 import { EditorState, TextSelection } from "prosemirror-state";
 
@@ -35,6 +35,32 @@ function setup() {
 }
 
 describe("欄からの書き込み", () => {
+  it("行を消すと表の行・列が消え、印は外れて文字は残る。⌘Z 1 回で戻る", () => {
+    const { editor, ctx, fields } = setup();
+    addEntity(ctx, "material", "A", "1");
+    addEntity(ctx, "material", "B", "2");
+    addCondition(ctx, "温度", "900");
+    const line = editor.document[0].children.find((c: any) => c.type === "paragraph");
+    editor.updateBlock(line.id, {
+      content: [
+        { type: "text", text: "A", styles: { inlineMaterial: "ent_a" } },
+        { type: "text", text: "3 g", styles: { inlineAttribute: "ent_v@ent_a" } },
+      ],
+    });
+    const before = JSON.stringify(editor.document);
+    removeEntityRow(ctx, fields().used[0]);
+    expect(fields().used.map((r) => r.name)).toEqual(["B"]);
+    expect(fields().conditions.map((c) => c.name)).toEqual(["温度"]);
+    expect(editor.document[0].children.find((c: any) => c.id === line.id).content.map((c: any) => c.text).join("")).toBe("A3 g");
+    editor.undo();
+    expect(JSON.stringify(editor.document)).toBe(before);
+    removeCondition(ctx, fields().conditions[0]);
+    expect(fields().conditions).toEqual([]);
+    expect(editor.document[0].children.filter((c: any) => c.type === "table")).toHaveLength(1);
+    editor.undo();
+    expect(JSON.stringify(editor.document)).toBe(before);
+  });
+
   it("項目を足すと列が増え、⌘Z 1 回で戻る", () => {
     const { editor, ctx, fields } = setup();
     addEntity(ctx, "material", "A", "1");
