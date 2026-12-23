@@ -92,7 +92,7 @@ Press **Summarize again** to redo it. To put it in your note, choose **Write out
 
 A summary made before this layout has only the three lists. Press **Summarize again** to get the overview and the topics. How long the summary is depends on what the model is asked for much more than on the model: asked only for decisions, to-dos and open questions, a stronger model returned no more than a smaller one for the same 56-minute recording. A stronger model does cover the later parts of a long recording more evenly and puts more of the reasons into each point. The measurement is in [Is a short voice-note summary the model's fault, or the request's?](/evaluations/voice-note-summary-shape).
 
-If a part cannot be cleaned up even after one retry — a local model can get stuck repeating itself — the clean copy keeps that part's original utterances in grey and says which times they cover; with names hidden, that part is left out instead. **Clean up again** retries it.
+If the reply for a part is cut off, Graphium retries that part once in two halves. If a half still cannot be cleaned up — a local model can get stuck repeating itself — the clean copy keeps the original utterances of that half in grey and says which times they cover; with names hidden, that half is left out instead. **Clean up again** retries it.
 
 **Copy** in the **Clean copy** and **Summary** tabs copies the whole text in the same form as **Write out** — the hidden text when names are hidden.
 

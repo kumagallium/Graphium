@@ -395,6 +395,14 @@ talks to LLM and embedding backends.
   that an issue may fold into the decision that settles it. With masking
   on, the server masks the items before sending them as well as after. If
   the merge fails, the parts are shown joined in time order.
+  A clean-up chunk whose reply is cut off at the output limit is retried
+  once in two halves (`cleanup-service.ts`; chunks under 20 utterances are
+  retried whole). For models measured to spend the whole output limit on
+  thinking, clean-up and summarize send `reasoning_effort`
+  (`services/short-thinking.ts`, by model name, never to a loopback or LAN
+  endpoint); `runAgentLoop` repeats the call without it when the endpoint
+  rejects the parameter. The merge does not send it, because it combined
+  fewer duplicates without thinking.
   Before either, the block asks
   `POST /api/meeting/context` for the model's loaded context length — only
   answered for a loopback LM Studio model, from its `/api/v0/models` — and,

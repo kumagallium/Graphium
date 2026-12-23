@@ -1,0 +1,31 @@
+// 答える前に長く考えるモデルに、考える量を抑えるよう頼む指定（reasoning_effort）を決める。
+//
+// 長い会議の清書・要約では、考える部分だけで出力の上限を使い切り、本文が 1 文字も返らない
+// モデルがある（提供側の上限なので、こちらで上限を上げても直らない）。測って効いたモデルにだけ送る。
+// - 指定の効き方はモデルごとに違う（同じ系列でも、止めると考えた過程が本文に混ざるものがある）ので、
+//   確かめていないモデルへは広げない
+// - 手元（このパソコン・同じネットワーク）のサーバーは指定の扱いが実装ごとに違うので送らない
+// - 受け付けない接続先では agent-loop が指定なしでやり直す
+
+import type { ModelConfig } from "../config/models.js";
+import { isNearbyApiBase } from "./local-model.js";
+
+/** none = 考えない / low = 少なめに考える */
+export type ShortThinkingEffort = "none" | "low";
+
+/** 2026-12-23〜24 に長い会議で確かめたモデル */
+const SHORT_THINKING_RULES: ReadonlyArray<{ name: RegExp; effort: ShortThinkingEffort }> = [
+  // low では考える部分が減りきらず、上限で切れた
+  { name: /deepseek-v4\.1-flash/i, effort: "none" },
+  // 考えるのを止める指定は効かない。low で短くなる
+  { name: /glm-5\.3-flash/i, effort: "low" },
+];
+
+/** 長い会議の処理でこのモデルに送る指定。要らない・確かめていないモデルは undefined */
+export function shortThinkingEffort(
+  model: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
+): ShortThinkingEffort | undefined {
+  if (!model?.apiBase || (model.provider !== "openai-compatible" && model.provider !== "openai")) return undefined;
+  if (isNearbyApiBase(model.apiBase)) return undefined;
+  return SHORT_THINKING_RULES.find((r) => r.name.test(model.modelId ?? ""))?.effort;
+}

@@ -10,7 +10,7 @@ import { aliasToolNames, restoreToolNames } from "./tool-name-alias.js";
 import { deferTools, type DeferrableTools } from "./deferred-tools.js";
 import { toWellFormed, sanitizeMessages } from "./well-formed-text.js";
 import { CodedError, type AiErrorCode } from "../../lib/ai-error-codes.js";
-import { isLocalCapacityError, isLocalUnavailableError, isNearbyApiBase } from "./local-model.js";
+import { errorText, isLocalCapacityError, isLocalUnavailableError, isNearbyApiBase } from "./local-model.js";
 import { isSubscriptionProvider, runsToolsThroughLanguageModel } from "../../lib/subscription-providers.js";
 import {
   nativeToolsCacheKey,
@@ -50,6 +50,11 @@ export type AgentRunParams = {
    * 打ち切るために、音声ノートの清書が渡す。未指定は従来どおり（Anthropic は 16K、ほかはプロバイダ既定）
    */
   maxOutputTokens?: number;
+  /**
+   * 考える量の指定（reasoning_effort）。長い会議の清書・要約で、考えるだけで上限を使い切るモデルに渡す
+   * （決め方は short-thinking.ts）。OpenAI 互換にだけ効き、受け付けない接続先では指定なしでやり直す
+   */
+  reasoningEffort?: string;
 };
 
 export type AgentRunResult = {
@@ -166,6 +171,20 @@ export function resetTemperatureRejectedModelsForTest(): void {
   temperatureRejectedModels.clear();
 }
 
+/** 考える量の指定を拒んだモデル（接続先とモデル）。プロセスの間だけ覚える */
+const reasoningEffortRejectedModels = new Set<string>();
+
+/** 接続先が考える量の指定（reasoning_effort）を拒んだエラーか */
+export function isReasoningEffortRejectedError(err: unknown): boolean {
+  const status = (err as { statusCode?: number } | undefined)?.statusCode;
+  return (status === 400 || status === 422) && /reasoning[_ ]?effort/i.test(errorText(err));
+}
+
+/** テスト用: 覚えたモデルを忘れる */
+export function resetReasoningEffortRejectedForTest(): void {
+  reasoningEffortRejectedModels.clear();
+}
+
 /** 道具を探す歩のために足す歩数（道具ごとに「探す → 呼ぶ」で 1 歩ずつ増える。上限であって、使った分だけ進む） */
 const DEFERRED_EXTRA_STEPS = 4;
 
@@ -234,7 +253,7 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
     systemPrompt: toWellFormed(params.systemPrompt),
     messages: sanitizeMessages(params.messages),
   };
-  const { model, modelId, systemPrompt, messages, tools, builtinTools, maxSteps = 10, feature, modelConfig, temperature, abortSignal, maxOutputTokens } = safeParams;
+  const { model, modelId, systemPrompt, messages, tools, builtinTools, maxSteps = 10, feature, modelConfig, temperature, abortSignal, maxOutputTokens, reasoningEffort } = safeParams;
 
   const hasTools = !!tools && Object.keys(tools).length > 0;
   const hasBuiltinTools = !!builtinTools && builtinTools.length > 0;
@@ -277,14 +296,18 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
   // あるので、一度拒まれたモデルは覚えて以後送らない
   const supportsTemperature = !isSubscriptionProvider(modelConfig?.provider) && !temperatureRejectedModels.has(modelId);
 
+  const effortKey = `${modelConfig?.apiBase ?? ""}|${modelId}`;
+  const sendsEffort = reasoningEffort !== undefined && !reasoningEffortRejectedModels.has(effortKey);
+
   const startedAt = Date.now();
   let result: Awaited<ReturnType<typeof generateText>>;
-  const generate = (withTemperature: boolean) =>
+  const generate = (withTemperature: boolean, withEffort: boolean) =>
     generateText({
       model,
       system: systemPrompt,
       messages,
       ...(temperature !== undefined && withTemperature ? { temperature } : {}),
+      ...(withEffort && reasoningEffort !== undefined ? { providerOptions: { openaiCompatible: { reasoningEffort } } } : {}),
       // Anthropic は API 仕様上 max_tokens が必須で、未指定だと AI SDK の小さな既定値に
       // 頭打ちされる。現行 Claude は thinking が同じ max_tokens を消費するため、既定値の
       // ままだと atomize / ingest のような長い JSON 出力が本文の途中で切れて壊れ JSON に
@@ -302,14 +325,26 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
       ...(abortSignal ? { abortSignal } : {}),
     });
   try {
-    try {
-      result = await generate(supportsTemperature);
-    } catch (err) {
-      // 温度を拒まれたら、覚えたうえで温度なしで 1 回だけやり直す
-      if (temperature === undefined || !supportsTemperature || !isTemperatureRejectedError(err)) throw err;
-      temperatureRejectedModels.add(modelId);
-      console.warn(`[agent-loop] ${modelId}: temperature を受け付けないモデルなので、温度なしでやり直した`);
-      result = await generate(false);
+    let withTemperature = supportsTemperature;
+    let withEffort = sendsEffort;
+    for (;;) {
+      try {
+        result = await generate(withTemperature, withEffort);
+        break;
+      } catch (err) {
+        // 指定を拒まれたら、覚えたうえでその指定だけを外してやり直す（それぞれ 1 回まで）
+        if (withEffort && isReasoningEffortRejectedError(err)) {
+          reasoningEffortRejectedModels.add(effortKey);
+          withEffort = false;
+          console.warn(`[agent-loop] ${modelId}: reasoning_effort を受け付けない接続先なので、指定なしでやり直した`);
+        } else if (temperature !== undefined && withTemperature && isTemperatureRejectedError(err)) {
+          temperatureRejectedModels.add(modelId);
+          withTemperature = false;
+          console.warn(`[agent-loop] ${modelId}: temperature を受け付けないモデルなので、温度なしでやり直した`);
+        } else {
+          throw err;
+        }
+      }
     }
   } catch (err) {
     // tools を受け付けない endpoint だと分かったら、記憶したうえで text-tool-call 経路へ回す。

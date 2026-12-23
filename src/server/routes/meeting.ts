@@ -50,6 +50,7 @@ import {
 import { MAX_VOICE_TURN_RECENT, MAX_VOICE_TURN_TEXT_CHARS } from "../../features/voice-writing/turn-types.js";
 import { maskText, parseMaskTerms } from "../../lib/meeting-mask.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
+import { shortThinkingEffort } from "../services/short-thinking.js";
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
@@ -145,6 +146,7 @@ app.post("/summarize", async (c) => {
       maxSteps: 1,
       feature: "meeting.summarize",
       modelConfig,
+      reasoningEffort: shortThinkingEffort(modelConfig),
       abortSignal: c.req.raw.signal,
       temperature: 0,
     });
@@ -243,6 +245,7 @@ app.post("/summarize-merge", async (c) => {
       maxSteps: 1,
       feature: "meeting.summarize",
       modelConfig,
+      // 考える量は抑えない。考えずに答えると、重なった項目をまとめ損ねることがある（2026-12-24 の測定）
       abortSignal: c.req.raw.signal,
       temperature: 0,
     });
@@ -327,6 +330,7 @@ app.post("/cleanup", async (c) => {
       maxSteps: 1,
       feature: "meeting.cleanup",
       modelConfig,
+      reasoningEffort: shortThinkingEffort(modelConfig),
       abortSignal: c.req.raw.signal,
       temperature: body.retry === true ? 0.3 : 0,
     });
