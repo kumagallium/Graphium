@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, Calculator, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
+import { AppWindow, Calculator, Terminal, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -199,6 +199,11 @@ export type FileSidebarProps = {
   onShowTemplateList?: () => void;
   /** テンプレート一覧がアクティブか */
   templateActive?: boolean;
+  /** 保存した Python コードの一覧を開く（素材のタブ） */
+  onShowSavedPython?: () => void;
+  savedPythonActive?: boolean;
+  /** 保存したコードの数（0 のときは件数を出さない） */
+  savedPythonCount?: number;
   /** 保存した計算の式の一覧を開く（素材のタブ） */
   onShowSavedFormulas?: () => void;
   savedFormulasActive?: boolean;
@@ -446,6 +451,9 @@ export function FileSidebar({
   onShowCustomBlockShelf,
   customBlockShelfActive = false,
   customBlockCount = 0,
+  onShowSavedPython,
+  savedPythonActive = false,
+  savedPythonCount = 0,
   onShowSavedFormulas,
   savedFormulasActive = false,
   savedFormulaCount = 0,
@@ -748,7 +756,7 @@ export function FileSidebar({
       ? "chat"
       : activeWikiKind != null || activeWikiView != null
       ? "knowledge"
-      : activeAssetType != null || savedFormulasActive || customBlockShelfActive
+      : activeAssetType != null || savedFormulasActive || savedPythonActive || customBlockShelfActive
         ? "materials"
         : noteListActive || templateActive || processGalleryActive || activeLabel != null || memosActive || memoConnectionsActive
           ? "notes"
@@ -764,6 +772,7 @@ export function FileSidebar({
     templateActive,
     customBlockShelfActive,
     savedFormulasActive,
+    savedPythonActive,
     !!processGalleryActive,
     activeLabel ?? "",
   ].join("|");
@@ -1282,7 +1291,7 @@ export function FileSidebar({
     </>
   );
 
-  // 使い回すために作ったもの（計算の式・カスタムブロック）の行。素材の種類の並びの続きに、見出しを付けずに出す。
+  // 使い回すために作ったもの（計算の式・Python コード・カスタムブロック）の行。素材の種類の並びの続きに、見出しを付けずに出す。
   // 種類の行と同じく、0 件でも行は出し、件数だけ出さない
   const materialRowClass = (active: boolean) =>
     `w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
@@ -1297,6 +1306,13 @@ export function FileSidebar({
           <span className="text-muted-foreground shrink-0"><Calculator size={14} /></span>
           <span className="flex-1 text-left">{t("savedFormulas.title")}</span>
           {savedFormulaCount > 0 && <span className="text-xs text-muted-foreground">{savedFormulaCount}</span>}
+        </button>
+      )}
+      {onShowSavedPython && (
+        <button onClick={onShowSavedPython} data-tooltip={t("sidebar.savedPythonHint")} className={materialRowClass(savedPythonActive)}>
+          <span className="text-muted-foreground shrink-0"><Terminal size={14} /></span>
+          <span className="flex-1 text-left">{t("savedPython.title")}</span>
+          {savedPythonCount > 0 && <span className="text-xs text-muted-foreground">{savedPythonCount}</span>}
         </button>
       )}
       {onShowCustomBlockShelf && (
