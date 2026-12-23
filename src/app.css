@@ -1329,20 +1329,46 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   display: flex;
   flex-direction: column;
   padding-left: 26px;
+  /* 欄と文章の間を少し空ける */
+  margin-bottom: 8px;
   font-weight: 400;
   font-size: 15px;
   line-height: 1.8;
   cursor: default;
+}
+.gph-step-body {
+  position: relative;
 }
 .gph-step-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px 24px;
 }
-/* 画面の幅ではなく欄の幅で決める（サイドピークや右パネルを開いた本文は狭い） */
-@container (min-width: 440px) {
+/* 画面の幅ではなく欄の幅で決める（サイドピークや右パネルを開いた本文は狭い）。
+   620px 以上は 3 列、380px 以上は 2 列（左 = 使ったもの・右 = 条件の下にできたもの）、
+   それより狭ければ 1 列 */
+@container (min-width: 380px) {
+  .gph-step-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+  .gph-step-columns > :nth-child(1) {
+    grid-area: 1 / 1 / span 2;
+  }
+  .gph-step-columns > :nth-child(2) {
+    grid-area: 1 / 2;
+  }
+  .gph-step-columns > :nth-child(3) {
+    grid-area: 2 / 2;
+  }
+}
+@container (min-width: 620px) {
   .gph-step-columns {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .gph-step-columns > :nth-child(n) {
+    grid-area: auto;
   }
 }
 .gph-step-column {
@@ -1359,17 +1385,32 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   font-size: 12px;
   color: var(--color-text-tertiary);
 }
+/* 「名前 … 値」は必ず同じ行。名前が長いときは名前の側が折り返す */
 .gph-step-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   column-gap: 6px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.gph-step-row > :is(.gph-step-text, .gph-step-edit) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* 短い名前（「温度」など）は 1 文字ずつに割らない。詰まるときは値の側を折り返す */
+.gph-step-row[data-short] > :is(.gph-step-text, .gph-step-edit) {
+  flex: none;
+  white-space: nowrap;
+}
+.gph-step-row[data-short] > .gph-step-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+}
 .gph-step-dot {
   flex: none;
-  align-self: center;
+  align-self: flex-start;
+  margin-top: calc(0.9em - 3.5px);
   width: 7px;
   height: 7px;
   border-radius: 4px;
@@ -1384,12 +1425,16 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   background: var(--color-label-result);
 }
 .gph-step-leader {
-  flex: 1 1 16px;
+  flex: 1 1 0;
+  min-width: 6px;
   border-bottom: 1px dotted var(--color-text-tertiary);
   transform: translateY(-4px);
   opacity: 0.6;
 }
 .gph-step-value {
+  /* 値は折り返さない。とても長い値だけ、値の中で折り返す */
+  flex: 0 0 auto;
+  max-width: 75%;
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -1437,7 +1482,7 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .gph-step-add {
   display: flex;
   align-items: center;
-  height: 24px;
+  height: 1.8em;
   color: var(--color-text-tertiary);
 }
 .gph-step-toggle {
@@ -1455,15 +1500,52 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   opacity: 1;
 }
 .gph-step-input {
-  max-width: 100%;
+  box-sizing: border-box;
+  height: 1.8em;
   min-width: 0;
   border: 0;
-  border-bottom: 2px solid var(--color-primary);
+  /* 下線は影で引く（枠にすると行の高さが変わる） */
+  box-shadow: inset 0 -2px 0 var(--color-primary);
   background: var(--color-muted);
   outline: none;
   padding: 0 2px;
   font: inherit;
   color: inherit;
+}
+/* 直している間も元の文字を残して場所と高さを保ち、その上に入力欄を重ねる */
+.gph-step-edit {
+  position: relative;
+  max-width: 100%;
+}
+.gph-step-ghost {
+  visibility: hidden;
+}
+.gph-step-edit > .gph-step-input {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  height: 100%;
+  max-width: 100cqw;
+}
+.gph-step-value .gph-step-edit > .gph-step-input {
+  left: auto;
+  right: 0;
+  text-align: right;
+}
+/* 文章の行がまだ無いステップで、欄の下に出す案内（押すと行ができる） */
+.gph-step-hintline {
+  align-self: stretch;
+  margin-top: 8px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-style: italic;
+  text-align: left;
+  color: var(--color-muted-foreground);
+  cursor: text;
 }
 .gph-step-addrow {
   display: flex;
@@ -1476,17 +1558,16 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   flex: 2 1 0;
 }
 
-/* 空のステップの案内（表示だけ。文書・書き出し・索引・AI の本文には入らない）。
-   ステップの子が「空の段落 1 つだけ」のときだけ、その段落に薄い 1 行を出す。
+/* ステップの自由記述の案内（表示だけ。文書・書き出し・索引・AI の本文には入らない）。
+   文章の行がまだ無いステップの空の段落に、薄い 1 行を出す。どの段落かは
+   step-fields-hidden-plugin.ts の装飾が gph-step-hint-line で示す。
    文言は editor.tsx が --gph-step-hint に i18n（step.emptyHint）を入れて渡す
    （言語の切り替えに追従する）。編集可能なエディタだけ（読み取り専用では出さない）。
    BlockNote 既定のプレースホルダーと同じ ::after を使うので、より詳しいセレクタで
    content を上書きし、フォーカス時も二重に出ない。 */
 .bn-editor[contenteditable="true"]
-  .bn-block:has(> .react-renderer.node-step)
-  > .bn-block-group
-  > .bn-block-outer:only-child
-  > .bn-block:not(:has(> .bn-block-group))
+  .bn-block-outer.gph-step-hint-line
+  > .bn-block
   > .bn-block-content[data-content-type="paragraph"]:has(.ProseMirror-trailingBreak:only-child)::after {
   content: var(--gph-step-hint, "");
   color: var(--color-muted-foreground);

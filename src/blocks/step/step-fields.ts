@@ -51,6 +51,8 @@ export type StepFields = {
   madeUnits: string[];
   /** 欄に出したので本文では隠してよい表 */
   hiddenTableIds: string[];
+  /** 文章の行が 1 つも無い（子が表だけか、子が無い） */
+  noLine: boolean;
   /** 「+」を出せるか（その種類の表が欄で扱えない形なら false） */
   canAdd: { used: boolean; conditions: boolean; made: boolean };
 };
@@ -241,10 +243,12 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     usedUnits: [],
     madeUnits: [],
     hiddenTableIds: [],
+    noLine: false,
     canAdd: { used: true, conditions: true, made: true },
   };
   const step = findBlock(input.doc, input.stepId);
   if (!step) return result;
+  result.noLine = (step.children ?? []).every((c: any) => c?.type === "table");
 
   // ── 表 ──
   for (const kind of ["material", "tool", "output"] as const) {

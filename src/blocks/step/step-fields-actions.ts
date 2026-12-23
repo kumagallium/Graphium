@@ -132,3 +132,20 @@ export function addCondition(ctx: FieldsContext, name: string, value: string): v
   }
   if (result.created) keepWritingLine(ctx);
 }
+
+/** 文章を書く行を作り、カーソルを置く（案内を押したとき） */
+export function startWritingLine(ctx: FieldsContext): void {
+  const { editor, stepId } = ctx;
+  const children = () => (findBlock(editor.document ?? [], stepId)?.children ?? []) as any[];
+  const before = children();
+  if (before.length > 0) {
+    editor.insertBlocks([{ type: "paragraph" }], before[before.length - 1].id, "after");
+  } else {
+    editor.updateBlock(stepId, { children: [{ type: "paragraph" }] });
+  }
+  const after = children();
+  const line = after[after.length - 1];
+  if (!line) return;
+  editor.setTextCursorPosition(line.id, "end");
+  editor.focus();
+}

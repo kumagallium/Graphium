@@ -2423,7 +2423,7 @@ export const en: Record<string, string> = {
   "step.chooseExternalNote": "Choose from another note",
   "step.chooseExternalStep": "Choose a step",
   "step.searchExternalNotes": "Search notes",
-  "step.emptyHint": "Write what you did. Label what you used, amounts, conditions and results",
+  "step.emptyHint": "Write what happened and what you noticed",
   "step.noMatchingExternalNotes": "No matching notes",
   "step.externalNoteSummary": "{steps} steps · {outputs} outputs",
   "step.externalOutputCount": "{count} outputs",

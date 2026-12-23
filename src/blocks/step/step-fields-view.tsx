@@ -33,6 +33,7 @@ import {
   renameMark,
   setConditionValue,
   setEntityValue,
+  startWritingLine,
   type FieldsContext,
 } from "./step-fields-actions";
 import { setStepHiddenTables } from "./step-fields-hidden-plugin";
@@ -87,6 +88,9 @@ function useStepFields(editor: any, stepId: string): StepFields {
   return useMemo(() => JSON.parse(json) as StepFields, [json]);
 }
 
+/** この文字数以下の名前は折り返さない */
+const SHORT_NAME = 6;
+
 /** 押すとその場で直せる文字。Enter / blur で確定、Esc で取り消し */
 export function FieldText({
   value,
@@ -128,27 +132,33 @@ export function FieldText({
 
   if (draft !== null) {
     return (
-      <input
-        autoFocus
-        aria-label={label}
-        className={`gph-step-input ${className ?? ""}`}
-        value={draft}
-        size={Math.max(draft.length + 2, 5)}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => finish(true, false)}
-        {...ime.compositionHandlers}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (ime.isImeKey(e)) return;
-          if (e.key === "Enter") {
-            e.preventDefault();
-            finish(true, true);
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            finish(false, true);
-          }
-        }}
-      />
+      <span className={`gph-step-edit ${className ?? ""}`}>
+        <span className="gph-step-text gph-step-ghost" aria-hidden>
+          {value || placeholder || "—"}
+        </span>
+        <input
+          autoFocus
+          aria-label={label}
+          className="gph-step-input"
+          value={draft}
+          // 元の文字より狭くはせず、打つぶんの余裕を持たせる
+          style={{ width: `max(100%, ${Math.min(Math.max(draft.length + 2, 7), 20)}em)` }}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => finish(true, false)}
+          {...ime.compositionHandlers}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (ime.isImeKey(e)) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              finish(true, true);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              finish(false, true);
+            }
+          }}
+        />
+      </span>
     );
   }
   return (
@@ -253,7 +263,7 @@ function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow
   const valueLabel = `${row.name} ${t("stepFields.amount")}`;
   const hasValue = !!row.value || row.attrs.length > 0;
   return (
-    <div className="gph-step-row" data-step-row={row.name}>
+    <div className="gph-step-row" data-step-row={row.name} data-short={row.name.length <= SHORT_NAME || undefined}>
       <span className={`gph-step-dot gph-step-dot--${row.kind}`} aria-hidden />
       <FieldText
         value={row.name}
@@ -310,7 +320,11 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
     />
   );
   return (
-    <div className="gph-step-row" data-step-row={row.name || row.value}>
+    <div
+      className="gph-step-row"
+      data-step-row={row.name || row.value}
+      data-short={(row.name !== "" && row.name.length <= SHORT_NAME) || undefined}
+    >
       {row.name ? (
         <>
           <FieldText
@@ -387,6 +401,12 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     }
   };
 
+  const hintLine = editable && fields.noLine && (
+    <button type="button" className="gph-step-hintline" onClick={() => startWritingLine(ctx)}>
+      {t("step.emptyHint")}
+    </button>
+  );
+
   if (opened) {
     return (
       <div className="gph-step-fields" contentEditable={false}>
@@ -396,6 +416,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
         }}>
           {t("stepFields.backToFields")}
         </button>
+        {hintLine}
       </div>
     );
   }
@@ -455,6 +476,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
         else editor.undo();
       }}
     >
+      <div className="gph-step-body">
       <div className="gph-step-columns">
         {column(
           t("stepFields.used"),
@@ -490,6 +512,8 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
           {t("stepFields.openAsTable")}
         </button>
       )}
+      </div>
+      {hintLine}
     </div>
   );
 }

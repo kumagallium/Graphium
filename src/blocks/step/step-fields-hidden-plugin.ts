@@ -98,13 +98,58 @@ export function setStepHiddenTables(view: EditorView, stepId: string, tableIds: 
   );
 }
 
+export const STEP_HINT_LINE_CLASS = "gph-step-hint-line";
+
+/**
+ * 自由記述の案内を出す段落を選ぶ。ステップの子のうち、表を除くと空の段落 1 つだけ
+ * （= 文章の行がまだ無い）とき、その段落に class を付ける。文書は変えない
+ */
+export function buildHintDecorations(doc: EditorState["doc"]): DecorationSet {
+  const found: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "blockContainer" && node.firstChild?.type.name === "step" && node.childCount > 1) {
+      const group = node.child(1);
+      // blockContainer(+1) > step content > blockGroup(+1) の先頭の子
+      let childPos = pos + 1 + node.child(0).nodeSize + 1;
+      const lines: { from: number; node: typeof node }[] = [];
+      group.forEach((child) => {
+        if (child.firstChild?.type.name !== "table") lines.push({ from: childPos, node: child });
+        childPos += child.nodeSize;
+      });
+      const only = lines.length === 1 ? lines[0] : null;
+      const content = only?.node.firstChild;
+      if (only && only.node.childCount === 1 && content?.type.name === "paragraph" && content.content.size === 0) {
+        found.push(Decoration.node(only.from, only.from + only.node.nodeSize, { class: STEP_HINT_LINE_CLASS }));
+      }
+    }
+    return !node.isTextblock;
+  });
+  return DecorationSet.create(doc, found);
+}
+
+export function createStepHintPlugin(): Plugin<DecorationSet> {
+  const key = new PluginKey<DecorationSet>("stepHintLine");
+  return new Plugin<DecorationSet>({
+    key,
+    state: {
+      init: (_config, state) => buildHintDecorations(state.doc),
+      apply: (tr, prev) => (tr.docChanged ? buildHintDecorations(tr.doc) : prev),
+    },
+    props: {
+      decorations(state) {
+        return key.getState(state);
+      },
+    },
+  });
+}
+
 export const stepHiddenTablesExtension = createExtension({
   key: "step-hidden-tables",
   tiptapExtensions: [
     TiptapExtension.create({
       name: "stepHiddenTables",
       addProseMirrorPlugins() {
-        return [createStepHiddenTablesPlugin()];
+        return [createStepHiddenTablesPlugin(), createStepHintPlugin()];
       },
     }),
   ],

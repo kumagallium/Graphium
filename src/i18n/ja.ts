@@ -2424,7 +2424,7 @@ export const ja: Record<string, string> = {
   "step.chooseExternalNote": "他のノートから選ぶ",
   "step.chooseExternalStep": "ステップを選ぶ",
   "step.searchExternalNotes": "ノートを検索",
-  "step.emptyHint": "何をしたかを書く。使ったもの・量・条件・結果にはラベルを付ける",
+  "step.emptyHint": "作業の様子や気づいたことを書く",
   "step.noMatchingExternalNotes": "一致するノートがありません",
   "step.externalNoteSummary": "{steps} ステップ・{outputs} アウトプット",
   "step.externalOutputCount": "{count} アウトプット",
