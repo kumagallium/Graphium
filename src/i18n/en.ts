@@ -3470,6 +3470,7 @@ export const en: Record<string, string> = {
   "memo.placeholder": "Write your memo here...",
   "memo.saving": "Saving to Google Drive...",
   "memo.send": "Send",
+  "memo.sheetDestination": "Saved as a memo (not added to the note)",
   "memo.hintDesktop": "Press {shortcut} to save",
   "memo.insert": "Insert into note",
   "memo.emptyDesktop": "No memos yet. Click \"New Memo\" or create one from the mobile view.",

@@ -251,6 +251,16 @@ describe("モバイルの下からの入力欄（sheet）", () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("メモ", undefined, BLOCK));
   });
 
+  it("ノートの上で開いたときだけ、本文には入らないことを欄の上に書く", () => {
+    sheet({ overNote: true });
+    expect(document.querySelector('[data-test="memoSheetDestination"]')?.textContent).toBe(
+      "Saved as a memo (not added to the note)",
+    );
+    cleanup();
+    sheet();
+    expect(document.querySelector('[data-test="memoSheetDestination"]')).toBeNull();
+  });
+
   it("置く範囲は、キーボードを除いた見えている範囲", () => {
     // キーボードが出て、見える範囲が 844 → 508 に縮み、110 送られた（844 は、いちばん大きかった見える高さ）
     expect(sheetBox({ offsetTop: 110, height: 508 }, 844)).toEqual({ top: 110, height: 508, keyboardUp: true });

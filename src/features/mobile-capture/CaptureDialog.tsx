@@ -7,7 +7,7 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { X, Send, ArrowUp, Folder as FolderIcon } from "lucide-react";
+import { X, Send, ArrowUp, StickyNote, Folder as FolderIcon } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { MemoTargetChip } from "./MemoTargetChip";
@@ -78,6 +78,7 @@ export function CaptureDialog({
   folderOptions,
   defaultFolder,
   withReactions = false,
+  overNote = false,
 }: {
   /**
    * 本文と、選んだフォルダ（未選択なら undefined）、付け先。
@@ -109,6 +110,11 @@ export function CaptureDialog({
    * 選んだ状態はこの画面の中だけの一時的なもの。閉じれば捨てる
    */
   withReactions?: boolean;
+  /**
+   * ノートの上に開いているか（sheet のみ）。下からの入力欄はノートが見えたまま開くので、
+   * 「写真を入れる」のように本文へ入ると読める。メモとして残り、本文には入らないことを欄の上に書く
+   */
+  overNote?: boolean;
 }) {
   const [text, setText] = useState("");
   const [folder, setFolder] = useState(defaultFolder ?? "");
@@ -328,6 +334,12 @@ export function CaptureDialog({
         style={{ paddingBottom: box.keyboardUp ? 8 : "max(0.5rem, env(safe-area-inset-bottom))" }}
         onClick={(e) => e.stopPropagation()}
       >
+        {overNote && (
+          <p className="flex items-center gap-1.5 px-4 pt-2.5 text-xs text-muted-foreground" data-test="memoSheetDestination">
+            <StickyNote size={12} className="shrink-0" aria-hidden />
+            {t("memo.sheetDestination")}
+          </p>
+        )}
         {/* 付け先（ブロック・ノート・素材に付けるメモの場合のみ） */}
         {target && !detached && (
           <MemoTargetChip

@@ -3469,6 +3469,7 @@ export const ja: Record<string, string> = {
   "memo.placeholder": "メモを入力...",
   "memo.saving": "Google Drive に保存中...",
   "memo.send": "送信",
+  "memo.sheetDestination": "メモとして保存（本文には入りません）",
   "memo.hintDesktop": "{shortcut} で保存",
   "memo.insert": "ノートに挿入",
   "memo.emptyDesktop": "メモがありません。「新規メモ」ボタンから作成するか、モバイルから追加できます。",

@@ -118,6 +118,7 @@ export const SheetOnNote: Story = {
       <CaptureDialog
         variant="sheet"
         target={{ kind: "note", fileId: "n1", title: "SEM 観察 2026-10" }}
+        overNote
         submitting={false}
         onSubmit={async () => {}}
         onClose={() => {}}

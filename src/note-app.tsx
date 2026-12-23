@@ -8723,6 +8723,7 @@ function NoteEditorInner({
             asset: resolveBlockAsset(blockMemoTarget.blockId),
           }}
           targetRemovable={false}
+          overNote
           submitting={blockMemoSubmitting}
           // このノートについてのメモなので、候補も既定値もこのノートのフォルダ
           folderOptions={noteContexts}
@@ -11610,6 +11611,8 @@ export function NoteApp() {
   // 「いま見ているもの」に付ける: 素材の全画面・サイドピーク → 素材、ノートのエディタにカーソル → ブロック
   // （空の段落はノート）、ノートを開いているだけ → ノート、それ以外 → 付け先なし
   const [quickMemoTarget, setQuickMemoTarget] = useState<MemoTarget>(MEMO_TARGET_NONE);
+  // メモ欄を開いたとき、ノートが見えていたか（未保存の新しいノートは fileId が無いので、エディタの有無で見る）
+  const [quickMemoOverNote, setQuickMemoOverNote] = useState(false);
   // 素材一覧側（AssetGalleryView）で全画面・ピークに開いている素材
   const viewingAssetRef = useRef<MediaIndexEntry | null>(null);
   // ノートの編集面の状況を読む口（NoteEditorInner が登録する）
@@ -11630,6 +11633,7 @@ export function NoteApp() {
         noteView: noteMemoContextRef.current?.() ?? null,
       }),
     );
+    setQuickMemoOverNote(!!noteMemoContextRef.current);
     setShowQuickMemoDialog(true);
   };
   const openQuickMemo = useCallback(() => openQuickMemoRef.current(), []);
@@ -22568,6 +22572,8 @@ export function NoteApp() {
           variant={isDesktop ? "centered" : "sheet"}
           // 「いま見ているもの」が付け先。チップの ✕ で外すと、どこにも付かないメモになる
           target={quickMemoTarget}
+          // ノートが見えたまま開くときは、本文には入らないことを欄に書く
+          overNote={quickMemoOverNote}
           // 既定値は開いているフォルダ。ノートの「このフォルダに新規」と同じ規則
           folderOptions={noteFolderNames}
           defaultFolder={selectedFolder ?? undefined}
