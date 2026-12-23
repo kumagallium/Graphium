@@ -78,7 +78,7 @@ describe("selectPassages", () => {
     for (const budget of [0, 1, 10, 1001, 1599, 1600, 5000]) {
       const { text } = selectPassages(solid, "", budget);
       // 絵文字や追加漢字を半分に割らない
-      expect(text.isWellFormed()).toBe(true);
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(text)).toBe(false);
       expect(text.length).toBeLessThanOrEqual(budget);
     }
   });
