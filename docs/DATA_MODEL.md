@@ -2259,7 +2259,10 @@ unarchived member (by `uploadedAt`) of the same `type`; a group whose
 versions differ in type keeps one entry per type. Folded members are not
 archived or changed, and are listed under **Versions** in the material's
 details. The list's search and folder filter also match on a folded member's
-name and folders. Notes keep pointing at the `fileId` they stored. A
+name and folders. Notes keep pointing at the `fileId` they stored: a note's
+block holds one version through `props.url`, and replacing it with the newest
+one is a user action that only rewrites that block's `url` and `name` (the
+media index is not changed; `usedIn` follows at the next save). A
 `revisionOf` that names the entry itself or a missing entry is ignored;
 entries whose `revisionOf` form a cycle are still one group.
 
