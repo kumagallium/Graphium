@@ -180,6 +180,11 @@ export const Mixed: Story = {
   },
 };
 
+/** ゴミ箱を押した直後の行。約 6 秒のあいだ、その場で戻せる（件数と送信の対象からは外れる）。 */
+export const Removing: Story = {
+  args: { ...baseProps, removingIds: new Set(["b"]) },
+};
+
 /** 接続済み + 未送信だけ。[送信 (3)] が見出し行の右端に出る。 */
 export const UnsentOnly: Story = {
   args: { ...baseProps },

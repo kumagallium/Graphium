@@ -2045,6 +2045,11 @@ body[data-note-tools-menu] .bn-suggestion-menu {
     position: absolute;
     inset: 0 -8px 0 -14px;
   }
+  /* この幅では行もボタンも 44px あるので、当たり判定（下の .gph-touch-target）は上下に広げない。
+     広げると隣の行の操作を奪う */
+  .gph-touch .gph-touch-target::after {
+    inset: 0 -6px;
+  }
   /* 行の右端に重ねる ＋・鉛筆。2 つ並ぶ行で名前の幅を残すため、幅は 36px にする */
   .gph-touch .gph-touch-action {
     width: 36px;
@@ -2101,6 +2106,38 @@ body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, 
 body[data-note-tools-dock] .fixed.right-6.bottom-6 {
   /* チャットの入力欄の上へ上げる量（下の .gph-toast）にも足す。こちらの指定が強いので、足さないと消える */
   margin-bottom: calc(64px + var(--gph-toast-shift-bottom, 0px));
+}
+
+/* 触る端末（hover が無い）の行・カードの操作ボタン。hover で出すボタンは PC だけの作りなので、
+   触る端末では最初から見せる。「透明なのに押せる」を作らない（余白に触れただけでメモが消える） */
+@media (hover: none) {
+  .gph-touch-show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* 見せる必要が無いボタンは、透明なあいだは押せなくする */
+  .gph-touch-inert {
+    pointer-events: none;
+  }
+  /* 隣り合うボタンは間を空け、当たり判定を見た目の外まで広げる（間の半分ずつ。重ならない） */
+  .gph-touch-actions {
+    column-gap: 12px;
+  }
+  .gph-touch-target::after {
+    content: "";
+    position: absolute;
+    /* 縦は低い行（約 28px）からはみ出さない量にする。上下の行の操作を奪わない */
+    inset: -4px -6px;
+  }
+}
+
+@layer base {
+  @media (hover: none) {
+    /* absolute で置くボタンは utilities の指定が勝つように、base に置く */
+    :where(.gph-touch-target) {
+      position: relative;
+    }
+  }
 }
 
 /* 右下のトースト: チャットの入力欄など、よける部品があるときは左か上へずれる。

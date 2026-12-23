@@ -59,7 +59,7 @@ Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's brow
 
 ![Writing a memo on the phone](/screenshots/mobile-memo-input.png)
 
-Everything you capture here is meant to travel to your desktop. Each capture joins the **Send queue** the moment it is taken — persisted on the phone, so nothing is lost if you close the browser or go offline. Pending items stay pinned at the top of the home with an unsent count, each row shows its status (**Waiting**, **Sending...**, **Sent**, **Failed** with a retry), and **Send** uploads the queue to your cloud storage (next section). Sent captures stay in the list rather than vanishing, so you can see what already made it across; **Remove from history** clears a row you no longer need. A chip in the header shows whether storage is connected.
+Everything you capture here is meant to travel to your desktop. Each capture joins the **Send queue** the moment it is taken — persisted on the phone, so nothing is lost if you close the browser or go offline. Pending items stay pinned at the top of the home with an unsent count, each row shows its status (**Waiting**, **Sending...**, **Sent**, **Failed** with a retry), and **Send** uploads the queue to your cloud storage (next section). Sent captures stay in the list rather than vanishing, so you can see what already made it across; **Remove from history** clears a row you no longer need. Press the trash button on a row that has not been sent yet and the row turns into **Deleted / Undo** for about 6 seconds before it is removed; it is not sent during that time, and if you leave the screen or close the app meanwhile, the capture is kept. A chip in the header shows whether storage is connected.
 
 ::: tip Install it like an app
 Graphium is an installable web app (PWA). Use your phone browser's "Add to Home Screen" and it launches full-screen, no browser chrome.
@@ -85,7 +85,7 @@ Select several memos at once — drag across cards or shift-click — and act on
 |---|---|
 | **Add to folder** <Badge type="tip" text="Added in v0.56.0 (2026-09-06)" /> | Files the selected memos into a folder — the same folders your notes and materials use |
 | **Archive** | Moves memos out of the gallery without deleting them |
-| Delete (the trash button at the right end) | Removes them permanently (memos already inserted into notes leave the note text untouched) |
+| Delete (the trash button at the right end) | Moves them to the trash (memos already inserted into notes leave the note text untouched) |
 | **Add to Knowledge** | Extracts knowledge entries from the selected memos directly into the [Knowledge layer](/knowledge-layer) — no notes are created |
 
 ![The Memos gallery header with the select-all box ticked, a selection bar reading "3 selected" with Clear selection, Add to folder, Add to Knowledge and Archive buttons and a trash button at the right end, and three checked memo cards, one carrying a red "Bread" folder chip, with the date and reaction buttons at the bottom of each.](/screenshots/memo-gallery-selection.png)
@@ -95,6 +95,8 @@ Select several memos at once — drag across cards or shift-click — and act on
 Memos are listed newest first. Click **Created ↓** in the toolbar to sort by text, what the memo is attached to, uses, folder, or knowledge instead; pick the same item again to reverse the order. In **List** view you can also click a column heading. Memos with nothing in **Attached to** or no folder come last in either direction. <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" />
 
 Click a memo to open it in a panel beside the list. Leave the panel open and click the next memo to keep reading. You can add **Makes sense** and **Spark** here too. The pencil button edits the text, and earlier wording is kept in the **History** tab. The **Used in** tab shows a small graph of the notes this memo has been inserted into. When space is tight, some of the list's columns are hidden. <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" />
+
+Deleting a single memo moves it to the trash, and **Undo** appears at the bottom right for about 6 seconds. On touch devices such as tablets, the buttons on cards and rows are always visible.
 
 <Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the panel you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 

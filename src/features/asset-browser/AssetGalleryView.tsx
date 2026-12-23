@@ -581,7 +581,7 @@ function MediaCard({
           input 自体は pointer-events-none にして、mousedown を包む要素で拾う
           （距離ゼロでも即トグル + そのままドラッグで範囲選択に入るため） */}
       <div
-        className={`absolute top-2 left-2 z-10 cursor-pointer transition-opacity ${
+        className={`gph-touch-show gph-touch-target absolute top-2 left-2 z-10 cursor-pointer transition-opacity ${
           selected || showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100"
         }`}
         data-tooltip={t("asset.dragToRangeSelect")}
@@ -602,7 +602,7 @@ function MediaCard({
           フォーカスで出すのはキーボード操作のときだけ（focus-visible）。focus-within だと、
           カードを押して詳細を開いたあとも、マウスを外しても操作が出たまま残る */}
       <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity">
+        <div className="gph-touch-show gph-touch-actions flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity">
           {entry.type === "url" && !isLinkedEntry(entry) && (
             (() => {
               const href = safeExternalHref(entry.url);
@@ -612,7 +612,7 @@ function MediaCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="bg-background/80 hover:bg-background text-muted-foreground hover:text-primary rounded-full w-5 h-5 flex items-center justify-center transition-colors"
+              className="gph-touch-target bg-background/80 hover:bg-background text-muted-foreground hover:text-primary rounded-full w-5 h-5 flex items-center justify-center transition-colors"
               data-tooltip={t("asset.urlOpen")}
               aria-label={t("asset.urlOpen")}
             >
@@ -623,7 +623,7 @@ function MediaCard({
           )}
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(entry); }}
-            className="bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs transition-colors"
+            className="gph-touch-target bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs transition-colors"
             data-tooltip={t("common.delete")}
             aria-label={t("common.delete")}
           >
@@ -2554,7 +2554,7 @@ export function AssetGalleryView({
                                   pos: { top: rect.bottom + 4, left: rect.left, anchorRect: rect },
                                 });
                               }}
-                              className="ml-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-px rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                              className="gph-touch-show ml-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-px rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
                               data-tooltip={t("asset.foldersTooltip")}
                             >
                               ＋ {t("nav.noteContexts")}
@@ -2665,7 +2665,7 @@ export function AssetGalleryView({
                       <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => setDeleteTarget(entry)}
-                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                          className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                           data-tooltip={t("common.delete")}
                           aria-label={t("common.delete")}
                         >

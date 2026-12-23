@@ -203,6 +203,11 @@ async function putRecords(records: PushQueueRecord[]): Promise<void> {
   });
 }
 
+async function getRecord(id: string): Promise<PushQueueRecord | undefined> {
+  const req = await runTx("readonly", (store) => store.get(id));
+  return req.result as PushQueueRecord | undefined;
+}
+
 async function deleteRecord(id: string): Promise<void> {
   await runTx("readwrite", (store) => store.delete(id));
 }
@@ -225,6 +230,25 @@ async function updateRecord(id: string, patch: Partial<PushQueueRecord>): Promis
       store.put(merged);
     };
   });
+}
+
+// ── 送信の保留 ──
+
+/** 削除を待っている id（「元に戻す」の数秒間）。送らない。メモリだけなので、閉じれば解ける。 */
+const heldIds = new Set<string>();
+/** drain 中に保留が解けた。走り終える前にもう一巡する。 */
+let drainAgain = false;
+
+/** 送信の対象から一時的に外す。すでに送り始めていれば false。 */
+export function holdPushQueueItem(id: string): boolean {
+  if (activeId === id) return false;
+  heldIds.add(id);
+  return true;
+}
+
+export function releasePushQueueItem(id: string): void {
+  // 走っている drain がこの項目を飛ばしたかもしれないので、走り終える前にもう一度流す
+  if (heldIds.delete(id) && draining) drainAgain = true;
 }
 
 // ── 状態購読 ──
@@ -484,87 +508,102 @@ export async function drainPushQueue(
   draining = true;
   const result: DrainResult = { pushed: [], failed: [], deferred: [], aborted: null };
   try {
-    await emit();
-    const records = (await getAllRecords())
-      .filter((record) => record.status === "pending")
-      .sort(sortByEnqueuedAt);
-
-    for (const record of records) {
-      if (record.nextAttemptAt !== undefined && record.nextAttemptAt > Date.now()) {
-        result.deferred.push(record.id);
-        continue;
-      }
-      if (!pusher.isConnected()) {
-        // 事前判定でも中断できるようにしておく（push まで行けば PushAuthError でも中断する）
-        result.aborted = "auth";
-        break;
-      }
-      if (!record.blob) {
-        // 実体を失った pending（本来ありえない）。無限ループを避けて failed に落とす
-        await updateRecord(record.id, {
-          status: "failed",
-          lastError: "capture data is missing",
-          nextAttemptAt: undefined,
-        });
-        result.failed.push({
-          id: record.id,
-          name: record.name,
-          error: "capture data is missing",
-        });
-        continue;
-      }
-      activeId = record.id;
+    // この drain で手を付けた id（もう一巡しても送り直さない）
+    const done = new Set<string>();
+    do {
+      drainAgain = false;
       await emit();
-      try {
-        const file = new File([record.blob], record.name, { type: record.mime });
-        const pushed = await pusher.push(file, {
-          onProgress: (progress) => opts?.onItemProgress?.(record.id, progress),
-        });
-        // 送信完了。レコードは履歴として残し、実体（blob）だけ捨てる
-        await updateRecord(record.id, {
-          status: "sent",
-          sentAt: new Date().toISOString(),
-          blob: undefined,
-          lastError: undefined,
-          nextAttemptAt: undefined,
-        });
-        result.pushed.push({ id: record.id, name: record.name, fileId: pushed.fileId });
-      } catch (err) {
-        if (err instanceof PushAuthError) {
+      const records = (await getAllRecords())
+        .filter((record) => record.status === "pending")
+        .sort(sortByEnqueuedAt);
+
+      for (const { id } of records) {
+        if (done.has(id)) continue;
+        // 一覧は走り始めの写し。前の 1 件を送っている間に消された・戻されたものがあるので、
+        // 送る直前に読み直す
+        const record = await getRecord(id);
+        if (!record || record.status !== "pending") continue;
+        // 保留の確認から activeId を立てるまでの間に await を挟まない（hold が割り込めないように）
+        if (heldIds.has(id)) continue;
+        done.add(id);
+        if (record.nextAttemptAt !== undefined && record.nextAttemptAt > Date.now()) {
+          result.deferred.push(record.id);
+          continue;
+        }
+        if (!pusher.isConnected()) {
+          // 事前判定でも中断できるようにしておく（push まで行けば PushAuthError でも中断する）
           result.aborted = "auth";
-          activeId = null;
           break;
         }
-        const attempts = record.attempts + 1;
-        const message = err instanceof Error ? err.message : String(err);
-        if (attempts >= MAX_ATTEMPTS) {
+        if (!record.blob) {
+          // 実体を失った pending（本来ありえない）。無限ループを避けて failed に落とす
           await updateRecord(record.id, {
-            attempts,
-            lastError: message,
             status: "failed",
+            lastError: "capture data is missing",
             nextAttemptAt: undefined,
           });
-        } else {
-          await updateRecord(record.id, {
-            attempts,
-            lastError: message,
-            nextAttemptAt: Date.now() + backoffDelayMs(attempts),
+          result.failed.push({
+            id: record.id,
+            name: record.name,
+            error: "capture data is missing",
           });
+          continue;
         }
-        result.failed.push({ id: record.id, name: record.name, error: message });
-      } finally {
-        activeId = null;
+        activeId = record.id;
+        await emit();
+        try {
+          const file = new File([record.blob], record.name, { type: record.mime });
+          const pushed = await pusher.push(file, {
+            onProgress: (progress) => opts?.onItemProgress?.(record.id, progress),
+          });
+          // 送信完了。レコードは履歴として残し、実体（blob）だけ捨てる
+          await updateRecord(record.id, {
+            status: "sent",
+            sentAt: new Date().toISOString(),
+            blob: undefined,
+            lastError: undefined,
+            nextAttemptAt: undefined,
+          });
+          result.pushed.push({ id: record.id, name: record.name, fileId: pushed.fileId });
+        } catch (err) {
+          if (err instanceof PushAuthError) {
+            result.aborted = "auth";
+            activeId = null;
+            break;
+          }
+          const attempts = record.attempts + 1;
+          const message = err instanceof Error ? err.message : String(err);
+          if (attempts >= MAX_ATTEMPTS) {
+            await updateRecord(record.id, {
+              attempts,
+              lastError: message,
+              status: "failed",
+              nextAttemptAt: undefined,
+            });
+          } else {
+            await updateRecord(record.id, {
+              attempts,
+              lastError: message,
+              nextAttemptAt: Date.now() + backoffDelayMs(attempts),
+            });
+          }
+          result.failed.push({ id: record.id, name: record.name, error: message });
+        } finally {
+          activeId = null;
+        }
+        await emit();
       }
-      await emit();
-    }
+
+      if (result.pushed.length > 0) {
+        // 保持ポリシーは sent が増えた直後だけ効かせれば足りる
+        await prunePushQueueHistory().catch(() => {});
+      }
+      // 判定から下の draining = false までの間に await を挟まない（解けた合図を取りこぼさない）
+    } while (drainAgain && !result.aborted);
     return result;
   } finally {
     draining = false;
     activeId = null;
-    if (result.pushed.length > 0) {
-      // 保持ポリシーは sent が増えた直後だけ効かせれば足りる
-      await prunePushQueueHistory().catch(() => {});
-    }
     await emit();
   }
 }
