@@ -96,7 +96,7 @@ There are several routes, all ending in the same library:
 | Links already in a note | Clicking a link that is not registered yet — for example one written into the note by an AI chat answer — opens the side peek with an **Add to materials** button in the header. Review the page first, then register it: the URL joins the **URLs** gallery and appears in graphs. Nothing is registered automatically |
 | Slash menu **Bookmark** / **PDF** | Insert a URL card or an embedded PDF viewer directly as a block |
 | Gallery buttons | **Upload** (Images, Data, Videos, Audio), **Add URL** (URLs), and **Add PDF** / **Add Word** under the **⋯** menu in Documents — add materials without touching any note |
-| The circle at the bottom right | From any screen, add photos and videos, a recording or a URL to your materials, without touching any note — see [Adding from any screen](#add-from-any-screen) below |
+| The circle at the bottom right | From any screen with no note open, add photos and videos, a recording or a URL to your materials, without touching any note — see [Adding from any screen](#add-from-any-screen) below |
 | Bring in what you already have | One intake sheet takes in files and folders you already have on disk — see [Bring in what you already have](#bring-in-what-you-already-have) below |
 | Bring in AI conversations | In the desktop app, your Claude Code conversations can be kept as materials — see [Bring in AI conversations](#bring-in-ai-conversations) below |
 | Files an assistant offers | In the desktop app, an assistant such as ChatGPT can offer a file you attached in a chat. It waits in the corner and at the top of **Bring in** until you choose **Bring in** or **Decline** — see [Files you attach in a chat](/mcp-server#files-you-attach-in-a-chat) |
@@ -109,7 +109,7 @@ PowerPoint and Excel files brought in through the intake sheet (below) get their
 
 ### Adding from any screen <Badge type="tip" text="Added in v0.226.0 (2026-12-22)" /> {#add-from-any-screen}
 
-There is a round button at the bottom right of the screen. It sits in the same place on every screen: Home, materials, knowledge, the graph. Press it and four things to add line up.
+There is a round button at the bottom right of the screen. It sits in the same place on every screen with no note open: Home, materials, knowledge, the graph. Press it and four things to add line up.
 
 This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
 
@@ -124,7 +124,7 @@ This is the way in for what is in front of you right now. To bring in files you 
 
 - What you add does not go into a note. To use it in a note later, pick it from `@` or `/`.
 - While a chat is open, the circle moves above the chat's input area. It does not cover the send button.
-- On a touch device with a note open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead. **Write a memo** stays, at the left end of the tools.
+- While a note is open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead, on a computer and on an iPad alike. What you add goes into that note. Only **Write a memo** stays, at the left end of the tools. To add to your materials only, use the circle on a screen with no note open, or the materials screen.
 - While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
 - On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
 

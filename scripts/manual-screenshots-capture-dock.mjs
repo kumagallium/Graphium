@@ -49,6 +49,10 @@ if (await welcome.count()) {
 }
 await page.waitForTimeout(1500);
 
+// 最初の画面は新しいノート。ノートの中の丸は書く道具なので、素材に入れる丸はホームで開く
+await page.getByRole("button", { name: "Home" }).first().click();
+await page.waitForTimeout(1500);
+
 const toggle = page.locator('[data-dock-scope="app"] [data-test="noteToolsToggle"]');
 const tool = (id) => page.locator(`[data-dock-scope="app"] [data-test="noteTool-${id}"]`);
 
