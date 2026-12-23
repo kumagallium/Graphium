@@ -1420,7 +1420,7 @@ div.gph-step-chip {
 .gph-step-add.gph-step-add--param {
   position: relative;
   gap: 2px;
-  color: var(--forest-ink);
+  color: var(--forest);
   cursor: pointer;
 }
 .gph-step-add.gph-step-add--param {
