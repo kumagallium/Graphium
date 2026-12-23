@@ -6,7 +6,7 @@
 
 import { createExtension } from "@blocknote/core";
 import { Extension as TiptapExtension } from "@tiptap/core";
-import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from "prosemirror-state";
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 
 export const STEP_HIDDEN_TABLE_CLASS = "gph-step-field-hidden";
@@ -19,7 +19,7 @@ export type HiddenTablesState = {
 
 export const stepHiddenTablesKey = new PluginKey<HiddenTablesState>("stepHiddenTables");
 
-type Meta = { stepId: string; tableIds: string[] };
+type Meta = [stepId: string, tableIds: string[]][];
 
 function hiddenIds(byStep: Map<string, string[]>): Set<string> {
   return new Set([...byStep.values()].flat());
@@ -116,6 +116,69 @@ export function keepOutOfHiddenTables(
   return next ? newState.tr.setSelection(next).scrollIntoView() : null;
 }
 
+type BlockAt = { pos: number; node: EditorState["doc"]; hidden: boolean };
+
+/** 文書の順に並んだブロック。hidden は、自分か祖先が隠した表 */
+function blocksInOrder(doc: EditorState["doc"], ids: Set<string>): BlockAt[] {
+  const out: BlockAt[] = [];
+  const hiddenEnds: number[] = [];
+  doc.descendants((node, pos) => {
+    while (hiddenEnds.length && pos >= hiddenEnds[hiddenEnds.length - 1]) hiddenEnds.pop();
+    if (node.type.name === "blockContainer") {
+      if (ids.has(node.attrs.id)) hiddenEnds.push(pos + node.nodeSize);
+      out.push({ pos, node, hidden: hiddenEnds.length > 0 });
+    }
+    return !node.isTextblock;
+  });
+  return out;
+}
+
+/**
+ * 隠した表の隣で Backspace / Delete を押したときの動き。標準のままだと、行がステップの外へ
+ * 出たり、見えていない表が消えたりする。隣が隠した表でないときは false（標準の動き）。
+ *
+ * Backspace（行の先頭）: 隠した表を飛ばし、その前の見えている文章へつなげる。無ければ何もしない。
+ * Delete（行の末尾）: 何もしない。
+ */
+export function handleDeleteBesideHidden(view: EditorView, key: "Backspace" | "Delete"): boolean {
+  const state = view.state;
+  const plugin = stepHiddenTablesKey.getState(state);
+  if (!plugin || plugin.byStep.size === 0) return false;
+  const { selection } = state;
+  const { $head } = selection;
+  if (!selection.empty || !$head.parent.isTextblock || $head.depth < 2) return false;
+  const atEdge = key === "Backspace" ? $head.parentOffset === 0 : $head.parentOffset === $head.parent.content.size;
+  if (!atEdge) return false;
+  const blocks = blocksInOrder(state.doc, hiddenIds(plugin.byStep));
+  const index = blocks.findIndex((b) => b.pos === $head.before($head.depth - 1));
+  if (index < 0 || blocks[index].hidden) return false;
+  if (key === "Delete") return !!blocks[index + 1]?.hidden;
+  if (!blocks[index - 1]?.hidden) return false;
+  // 見出しや箇条書きは、標準どおりまず段落に戻る（ステップの外へは出ない）
+  if ($head.parent.type.name !== "paragraph") return false;
+  let i = index - 1;
+  while (i >= 0 && blocks[i].hidden) i--;
+  const target = blocks[i]?.node.firstChild;
+  // つなげ先が文章でない（ステップ名・画像・表など）ときは何もしない
+  if (!target?.isTextblock || target.type.name === "step" || !target.type.inlineContent) return true;
+  const current = blocks[index];
+  const end = blocks[i].pos + 1 + target.nodeSize - 1;
+  const inline = current.node.firstChild!.content;
+  const children = current.node.childCount > 1 ? current.node.child(1) : null;
+  const tr = state.tr.delete(current.pos, current.pos + current.node.nodeSize);
+  // 後ろから順に書く（前の位置はずれない）。字下げの子はつなげ先の子に移す
+  if (children) {
+    // つなげ先が今の行の親のこともあるので、消した後の形を見る
+    const owner = tr.doc.nodeAt(blocks[i].pos)!;
+    if (owner.childCount > 1) tr.insert(blocks[i].pos + owner.nodeSize - 2, children.content);
+    else tr.insert(blocks[i].pos + owner.nodeSize - 1, children);
+  }
+  tr.insert(end, inline);
+  tr.setSelection(TextSelection.create(tr.doc, end));
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
 export function createStepHiddenTablesPlugin(): Plugin<HiddenTablesState> {
   return new Plugin<HiddenTablesState>({
     key: stepHiddenTablesKey,
@@ -127,8 +190,10 @@ export function createStepHiddenTablesPlugin(): Plugin<HiddenTablesState> {
         let byStep = tr.docChanged ? dropMissingSteps(tr.doc, prev.byStep) : prev.byStep;
         if (meta) {
           byStep = new Map(byStep);
-          if (meta.tableIds.length > 0) byStep.set(meta.stepId, meta.tableIds);
-          else byStep.delete(meta.stepId);
+          for (const [stepId, tableIds] of meta) {
+            if (tableIds.length > 0) byStep.set(stepId, tableIds);
+            else byStep.delete(stepId);
+          }
         }
         return { byStep, decorations: buildHiddenDecorations(tr.doc, hiddenIds(byStep)) };
       },
@@ -140,13 +205,14 @@ export function createStepHiddenTablesPlugin(): Plugin<HiddenTablesState> {
 
 /** そのステップが隠す表を差し替える。変わらないときは transaction を流さない */
 export function setStepHiddenTables(view: EditorView, stepId: string, tableIds: string[]): void {
+  queued.get(view)?.delete(stepId);
   const state = stepHiddenTablesKey.getState(view.state);
   if (!state) return;
   const current = state.byStep.get(stepId) ?? [];
   if (current.join("\n") === tableIds.join("\n")) return;
   view.dispatch(
     view.state.tr
-      .setMeta(stepHiddenTablesKey, { stepId, tableIds } satisfies Meta)
+      .setMeta(stepHiddenTablesKey, [[stepId, tableIds]] satisfies Meta)
       .setMeta("addToHistory", false),
   );
 }
@@ -201,9 +267,48 @@ export const stepHiddenTablesExtension = createExtension({
   tiptapExtensions: [
     TiptapExtension.create({
       name: "stepHiddenTables",
+      // 標準の Backspace / Delete より先に見る
+      priority: 10000,
+      addKeyboardShortcuts() {
+        const run = (key: "Backspace" | "Delete") => () => handleDeleteBesideHidden(this.editor.view, key);
+        return {
+          Backspace: run("Backspace"),
+          "Mod-Backspace": run("Backspace"),
+          "Alt-Backspace": run("Backspace"),
+          Delete: run("Delete"),
+          "Mod-Delete": run("Delete"),
+          "Alt-Delete": run("Delete"),
+        };
+      },
       addProseMirrorPlugins() {
         return [createStepHiddenTablesPlugin(), createStepHintPlugin()];
       },
     }),
   ],
 });
+
+const queued = new WeakMap<EditorView, Map<string, string[]>>();
+
+/**
+ * 同じ描画でまとめて来る指定を 1 回のトランザクションで流す。ステップごとに流すと、
+ * ステップの多いノートを開くときに装飾の作り直しと表の測り直しがステップの数だけ起きる
+ */
+export function queueStepHiddenTables(view: EditorView, stepId: string, tableIds: string[]): void {
+  const waiting = queued.get(view);
+  if (waiting) {
+    waiting.set(stepId, tableIds);
+    return;
+  }
+  const batch = new Map([[stepId, tableIds]]);
+  queued.set(view, batch);
+  const flush = () => {
+    if (view.isDestroyed) return void queued.delete(view);
+    // 日本語の変換中は流さない（変換中の文字に触る描き直しを避ける）
+    if (view.composing) return void setTimeout(flush, 200);
+    queued.delete(view);
+    const current = stepHiddenTablesKey.getState(view.state)?.byStep;
+    const changed = [...batch].filter(([id, ids]) => (current?.get(id) ?? []).join("\n") !== ids.join("\n"));
+    if (changed.length > 0) view.dispatch(view.state.tr.setMeta(stepHiddenTablesKey, changed satisfies Meta));
+  };
+  setTimeout(flush, 0);
+}

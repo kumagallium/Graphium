@@ -832,6 +832,7 @@ export const en: Record<string, string> = {
   "stepFields.nextStage": "Next stage",
   "stepFields.material": "Material",
   "stepFields.tool": "Tool",
+  "stepFields.exists": "\"{name}\" is already there",
   "stepFields.kind": "Material or tool",
   "stepFields.paramName": "Parameter name",
   "stepFields.amount": "Amount",

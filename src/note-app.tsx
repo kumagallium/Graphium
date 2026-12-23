@@ -791,6 +791,7 @@ import { sanitizeOcrText } from "./lib/ocr-text";
 import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, embeddingFailureText, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
+import { revealStepTable } from "./blocks/step/reveal";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
@@ -7083,9 +7084,9 @@ function NoteEditorInner({
   const scrollToBlock = useCallback((blockId: string) => {
     const safe = blockId.replace(/["\\]/g, "");
     requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-id="${safe}"][data-node-type="blockOuter"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const target = document.querySelector(`[data-id="${safe}"][data-node-type="blockOuter"]`);
+      revealStepTable(target);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   }, []);
 

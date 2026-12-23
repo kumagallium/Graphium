@@ -16,7 +16,7 @@ import {
 } from "react";
 import { Plus, X } from "lucide-react";
 import { TextSelection } from "prosemirror-state";
-import { useLabelStore } from "../../features/context-label/store";
+import { useLabelStore, useProvLabelsEnabled } from "../../features/context-label/store";
 import { useMediaInlineLabelStoreOptional } from "../../features/inline-label/media-store";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -27,6 +27,7 @@ import {
   joinAttrText,
   MAX_PARAM_COLUMNS,
   MAX_STAGE_COLUMNS,
+  needsStageNumbers,
   stepNumber,
   type CondRow,
   type MarkRef,
@@ -53,8 +54,10 @@ import {
   setConditionValue,
   startWritingLine,
   type FieldsContext,
+  type WriteResult,
 } from "./step-fields-actions";
-import { setStepHiddenTables } from "./step-fields-hidden-plugin";
+import { REVEAL_TABLE_EVENT } from "./reveal";
+import { queueStepHiddenTables, setStepHiddenTables } from "./step-fields-hidden-plugin";
 
 /** ステップごとの、最後に足したのが材料か道具か（開いている間だけ覚える） */
 const lastKinds = new WeakMap<object, Map<string, "material" | "tool">>();
@@ -77,7 +80,18 @@ function useEditorSnapshot<T>(editor: any, read: () => T): T {
 
 /** トップレベルのステップ番号（入れ子は null）。前のステップが増減したら追従する */
 export function useStepNumber(editor: any, stepId: string): number | null {
-  return useEditorSnapshot(editor, () => stepNumber(editor.document ?? [], stepId));
+  return useEditorSnapshot(editor, () => stepNumber(readDocument(editor), stepId));
+}
+
+const documents = new WeakMap<object, any[]>();
+
+/** 同じ版の文書は 1 回だけ読む（ステップの数だけ全体を読み直さない） */
+function readDocument(editor: any): any[] {
+  const key = editor.prosemirrorState?.doc;
+  if (!key) return editor.document ?? [];
+  let blocks = documents.get(key);
+  if (!blocks) documents.set(key, (blocks = editor.document ?? []));
+  return blocks!;
 }
 
 function useStepFields(editor: any, stepId: string): StepFields {
@@ -100,7 +114,7 @@ function useStepFields(editor: any, stepId: string): StepFields {
       if (current !== lastDoc || !last) {
         lastDoc = current;
         last = JSON.stringify(
-          computeStepFields({ doc: editor.document ?? [], labels, mediaLabels, stepId, metas, calcTableIds }),
+          computeStepFields({ doc: readDocument(editor), labels, mediaLabels, stepId, metas, calcTableIds }),
         );
       }
       return last;
@@ -144,6 +158,7 @@ export function FieldText({
   editable,
   placeholder,
   className,
+  spoken,
 }: {
   value: string;
   label: string;
@@ -152,6 +167,8 @@ export function FieldText({
   /** 空のときに出す薄い文字 */
   placeholder?: string;
   className?: string;
+  /** ボタンの読み上げ（値だけだと何の値か分からないので項目名を添える） */
+  spoken?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const ime = useImeEnterGuard();
@@ -224,7 +241,7 @@ export function FieldText({
     <button
       ref={buttonRef}
       type="button"
-      aria-label={value ? undefined : label}
+      aria-label={spoken ? `${spoken} ${value}`.trim() : value ? undefined : label}
       className={`gph-step-text ${value ? "" : "gph-step-text--empty"} ${className ?? ""}`}
       onClick={() => {
         done.current = false;
@@ -251,7 +268,8 @@ export function AddRow({
   namePlaceholder: string;
   /** 無ければ名前だけを聞く */
   valuePlaceholder?: string;
-  onAdd: (name: string, value: string) => void;
+  /** false を返すと入力欄を閉じない（同じ名前がある） */
+  onAdd: (name: string, value: string) => void | boolean;
   /** 名前の候補 */
   options?: string[];
   /** 指定すると最初から入力中で、閉じるときに呼ぶ（「+」は出さない） */
@@ -269,11 +287,12 @@ export function AddRow({
   const done = useRef(false);
 
   const finish = (commit: boolean) => {
-    if (done.current) return;
+    if (done.current) return false;
+    if (commit && draft?.name.trim() && onAdd(draft.name, draft.value) === false) return false;
     done.current = true;
-    if (commit && draft?.name.trim()) onAdd(draft.name, draft.value);
     setDraft(null);
     onClose?.();
+    return true;
   };
 
   if (!draft) {
@@ -308,8 +327,7 @@ export function AddRow({
         if (e.key === "Enter") {
           e.preventDefault();
           const input = e.currentTarget;
-          finish(true);
-          focusFields(input);
+          if (finish(true)) focusFields(input);
         } else if (e.key === "Escape") {
           e.preventDefault();
           const input = e.currentTarget;
@@ -374,6 +392,7 @@ function MarkPair({ ctx, attr, editable }: { ctx: FieldsContext; attr: MarkRef; 
       value={
         <FieldText
           value={value}
+          spoken={key ?? t("stepFields.value")}
           label={key ?? t("stepFields.value")}
           editable={canEdit}
           onCommit={(v) => v.trim() && write(key ?? "", v)}
@@ -539,7 +558,9 @@ function EntityLine({
   row,
   editable,
   options,
+  notify,
 }: {
+  notify: (name: string, result: WriteResult) => void;
   ctx: FieldsContext;
   row: EntityRow;
   editable: boolean;
@@ -576,7 +597,7 @@ function EntityLine({
                     value={extra.name}
                     label={t("graphTable.paramColumn")}
                     editable={canEdit && !!row.table}
-                    onCommit={(v) => row.table && renameColumn(ctx, row.table.tableId, extra.colIndex, v)}
+                    onCommit={(v) => row.table && notify(v, renameColumn(ctx, row.table.tableId, extra.colIndex, v))}
                   />
                 )
               }
@@ -584,6 +605,7 @@ function EntityLine({
                 <FieldText
                   value={extra.value}
                   label={`${row.name} ${extra.name}`}
+                  spoken={`${row.name} ${extra.name}`}
                   editable={canEdit}
                   onCommit={(v) => setExtraValue(ctx, row, extra.colIndex, v)}
                 />
@@ -600,17 +622,6 @@ function EntityLine({
   );
 }
 
-/** 行を見分ける名前。印の行に値を書いて表の行になっても変わらないようにする */
-function rowIds(rows: EntityRow[]): string[] {
-  const seen = new Map<string, number>();
-  return rows.map((row) => {
-    const base = `${row.kind}:${row.name}`;
-    const n = seen.get(base) ?? 0;
-    seen.set(base, n + 1);
-    return `${base}:${n}`;
-  });
-}
-
 /** 値を書ける行か。列がもう上限の表には、新しい項目名では書けない */
 function takesParam(row: EntityRow, key: string): boolean {
   return (
@@ -620,13 +631,25 @@ function takesParam(row: EntityRow, key: string): boolean {
   );
 }
 
-function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; editable: boolean }) {
+function CondLine({
+  ctx,
+  row,
+  editable,
+  notify,
+}: {
+  ctx: FieldsContext;
+  row: CondRow;
+  editable: boolean;
+  notify: (name: string, result: WriteResult) => void;
+}) {
   const label = row.name || t("stepFields.conditions");
   const canEdit = editable && !row.readonly;
   const value = (
     <FieldText
       value={row.value}
       label={`${label} ${t("stepFields.value")}`}
+      spoken={label}
+      placeholder={t("stepFields.value")}
       editable={canEdit}
       onCommit={(v) => setConditionValue(ctx, row, v)}
     />
@@ -641,7 +664,7 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
               value={row.name}
               label={label}
               editable={canEdit}
-              onCommit={(v) => renameCondition(ctx, row, v)}
+              onCommit={(v) => notify(v, renameCondition(ctx, row, v))}
             />
           )
         }
@@ -653,12 +676,25 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
 }
 
 /** 段階のある条件。項目 = 列、段階 = 行の小さな表 */
-function StageTable({ ctx, stages, editable }: { ctx: FieldsContext; stages: Stages; editable: boolean }) {
+function StageTable({
+  ctx,
+  stages,
+  editable,
+  notify,
+}: {
+  ctx: FieldsContext;
+  stages: Stages;
+  editable: boolean;
+  notify: (name: string, result: WriteResult) => void;
+}) {
   const { tableId, headers, rows } = stages;
+  // 番号は表示だけ（表にも書き出しにも書かない）。右のパネルと同じく行の順に 1 から
+  const numbered = needsStageNumbers(stages);
   return (
     <table className="gph-step-stages" data-test="step-stages">
       <thead>
         <tr>
+          {numbered && <th className="gph-step-stage-no">{t("stepFields.stage")}</th>}
           {headers.map((name, col) => (
             <th key={col}>
               <span className="gph-step-stage-head">
@@ -666,7 +702,7 @@ function StageTable({ ctx, stages, editable }: { ctx: FieldsContext; stages: Sta
                   value={name}
                   label={t("graphTable.paramColumn")}
                   editable={editable}
-                  onCommit={(v) => renameStageColumn(ctx, tableId, col, v)}
+                  onCommit={(v) => notify(v, renameStageColumn(ctx, tableId, col, v))}
                 />
                 {editable && (
                   <RemoveButton
@@ -690,11 +726,13 @@ function StageTable({ ctx, stages, editable }: { ctx: FieldsContext; stages: Sta
       <tbody>
         {rows.map((row, rowIndex) => (
           <tr key={rowIndex}>
+            {numbered && <td className="gph-step-stage-no">{rowIndex + 1}</td>}
             {headers.map((name, col) => (
               <td key={col}>
                 <FieldText
                   value={row[col] ?? ""}
                   label={`${name} ${rowIndex + 1}`}
+                  spoken={`${name} ${rowIndex + 1}`}
                   editable={editable}
                   onCommit={(v) => setStageCell(ctx, tableId, rowIndex, col, v)}
                 />
@@ -720,7 +758,9 @@ function StageActions({
   ctx,
   stages,
   stageTableId,
+  notify,
 }: {
+  notify: (name: string, result: WriteResult) => void;
   ctx: FieldsContext;
   stages: Stages | null;
   stageTableId: string | null;
@@ -756,7 +796,11 @@ function StageActions({
           namePlaceholder={t("graphTable.paramColumn")}
           valuePlaceholder={t("stepFields.value")}
           onClose={() => setAdding(false)}
-          onAdd={(name, value) => addStageColumn(ctx, stages, name, value)}
+          onAdd={(name, value) => {
+            const result = addStageColumn(ctx, stages, name, value);
+            notify(name, result);
+            return result !== "exists";
+          }}
         />
       )}
     </>
@@ -765,6 +809,8 @@ function StageActions({
 
 export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string }) {
   const fields = useStepFields(editor, stepId);
+  // 来歴ラベルをオフにしている間は欄を出さず、表をそのまま見せる
+  const enabled = useProvLabelsEnabled();
   const { labels, setLabel } = useLabelStore();
   const labelsRef = useRef(labels);
   labelsRef.current = labels;
@@ -779,22 +825,36 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     setOpened(next);
   };
 
-  const hiddenKey = opened ? "" : fields.hiddenTableIds.join("\n");
+  const hiddenKey = opened || !enabled ? "" : fields.hiddenTableIds.join("\n");
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const apply = () => {
       const view = editor.prosemirrorView;
-      if (!view || view.isDestroyed) return;
-      // 日本語の変換中は流さない（変換中の文字に触る描き直しを避ける）
-      if (view.composing) {
-        timer = setTimeout(apply, 200);
-        return;
-      }
-      setStepHiddenTables(view, stepId, hiddenKey ? hiddenKey.split("\n") : []);
+      if (view && !view.isDestroyed) queueStepHiddenTables(view, stepId, hiddenKey ? hiddenKey.split("\n") : []);
     };
-    timer = setTimeout(apply, 0);
+    // マウント直後はビューがまだ無いことがある
+    if (editor.prosemirrorView) return apply();
+    const timer = setTimeout(apply, 0);
     return () => clearTimeout(timer);
   }, [editor, stepId, hiddenKey]);
+
+  // 隠した表へ飛ぶ操作が来たら「表で開く」にする。呼び出し元が続けてスクロールするので同期で出す
+  const hiddenIds = useRef(fields.hiddenTableIds);
+  hiddenIds.current = fields.hiddenTableIds;
+  useEffect(() => {
+    const reveal = (event: Event) => {
+      const element = (event as CustomEvent<Element>).detail;
+      const view = editor.prosemirrorView;
+      if (!view || view.isDestroyed || !view.dom.contains(element)) return;
+      const id = element.closest("[data-id]")?.getAttribute("data-id");
+      if (!id || !hiddenIds.current.includes(id)) return;
+      setStepHiddenTables(view, stepId, []);
+      toggleOpened(true);
+    };
+    window.addEventListener(REVEAL_TABLE_EVENT, reveal);
+    return () => window.removeEventListener(REVEAL_TABLE_EVENT, reveal);
+    // toggleOpened は毎回作り直されるが、中身は editor と stepId だけで決まる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, stepId]);
 
   const ctx: FieldsContext = {
     editor,
@@ -802,7 +862,6 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     labels: () => labelsRef.current,
     setLabel,
     nameColumn: t("graphTable.nameColumn"),
-    amountColumn: t("stepFields.amount"),
   };
 
   /** 表を作った直後などにカーソルが表の中へ移ると隠れないので、ステップ名の末尾へ戻す */
@@ -829,6 +888,18 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     lastKinds.set(editor, map);
     setKind(next);
   };
+
+  /** 同じ名前があって何も変えなかったことを、その欄の下で知らせる */
+  const [notice, setNotice] = useState<{ column: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const notifyIn = (column: string) => (name: string, result: WriteResult) =>
+    setNotice(result === "exists" ? { column, text: t("stepFields.exists", { name: name.trim() }) } : null);
+
+  if (!enabled) return null;
 
   const hintLine = editable && fields.noLine && (
     <button type="button" className="gph-step-hintline" onClick={() => startWritingLine(ctx)}>
@@ -874,6 +945,10 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
           </button>
         )}
         {add}
+        {/* 読み上げに届くよう、中身の無いときも置いておく */}
+        <p className="gph-step-notice" role="status">
+          {notice?.column === title ? notice.text : ""}
+        </p>
       </div>
     );
   };
@@ -890,8 +965,10 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
           namePlaceholder={t("graphTable.nameColumn")}
           lead={material && tool ? <KindToggle kind={chosen} onChange={chooseKind} /> : undefined}
           onAdd={(name) => {
-            addEntity(ctx, chosen, name);
+            const result = addEntity(ctx, chosen, name);
+            notifyIn(t("stepFields.used"))(name, result);
             leaveTables();
+            return result !== "exists";
           }}
         />
       </div>
@@ -905,26 +982,30 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
         text={t("stepFields.addMade")}
         namePlaceholder={t("graphTable.nameColumn")}
         onAdd={(name) => {
-          addEntity(ctx, "output", name);
+          const result = addEntity(ctx, "output", name);
+          notifyIn(t("stepFields.made"))(name, result);
           leaveTables();
+          return result !== "exists";
         }}
       />
     </div>
   );
 
-  const entityLines = (rows: EntityRow[]) => {
-    const ids = rowIds(rows);
+  const entityLines = (column: string, rows: EntityRow[]) => {
     const namesOf = (row: EntityRow) => [
       ...row.extras.map((e) => e.name),
       ...row.attrs.map((a) => splitAttrLabel(a.text).key ?? t("stepFields.amount")),
     ];
     // 候補は「量」と、同じ欄で使った名前（この行にもうあるものは出さない）
     const used = [t("stepFields.amount"), ...rows.flatMap((r) => [...namesOf(r), ...r.paramOptions])];
-    return rows.map((row, i) => {
+    return rows.map((row) => {
       const own = new Set(namesOf(row));
       return (
         <EntityLine
-          key={ids[i]}
+          // 名前を鍵に入れない（直すと作り直されてフォーカスを失う）。印のある物は印の id
+          // （表の行になっても変わらない）
+          key={row.markIds[0] ?? row.key}
+          notify={notifyIn(column)}
           ctx={ctx}
           row={row}
           editable={editable}
@@ -964,7 +1045,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       <div className="gph-step-columns">
         {column(
           t("stepFields.used"),
-          entityLines(fields.used),
+          entityLines(t("stepFields.used"), fields.used),
           addUsed(),
           fields.below.used,
         )}
@@ -972,9 +1053,25 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
           t("stepFields.conditions"),
           [
             ...(fields.stages
-              ? [<StageTable key="stages" ctx={ctx} stages={fields.stages} editable={editable} />]
+              ? [
+                  <StageTable
+                    key="stages"
+                    ctx={ctx}
+                    stages={fields.stages}
+                    editable={editable}
+                    notify={notifyIn(t("stepFields.conditions"))}
+                  />,
+                ]
               : []),
-            ...fields.conditions.map((row) => <CondLine key={row.key} ctx={ctx} row={row} editable={editable} />),
+            ...fields.conditions.map((row) => (
+              <CondLine
+                key={row.key}
+                ctx={ctx}
+                row={row}
+                editable={editable}
+                notify={notifyIn(t("stepFields.conditions"))}
+              />
+            )),
           ],
           editable && fields.canAdd.conditions ? (
             <div className="gph-step-actions">
@@ -985,19 +1082,26 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
                   namePlaceholder={t("graphTable.paramColumn")}
                   valuePlaceholder={t("stepFields.value")}
                   onAdd={(name, value) => {
-                    addCondition(ctx, name, value);
+                    const result = addCondition(ctx, name, value);
+                    notifyIn(t("stepFields.conditions"))(name, result);
                     leaveTables();
+                    return result !== "exists";
                   }}
                 />
               )}
-              <StageActions ctx={ctx} stages={fields.stages} stageTableId={fields.stageTableId} />
+              <StageActions
+                ctx={ctx}
+                stages={fields.stages}
+                stageTableId={fields.stageTableId}
+                notify={notifyIn(t("stepFields.conditions"))}
+              />
             </div>
           ) : null,
           fields.below.conditions,
         )}
         {column(
           t("stepFields.made"),
-          entityLines(fields.made),
+          entityLines(t("stepFields.made"), fields.made),
           addMade,
           fields.below.made,
         )}

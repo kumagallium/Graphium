@@ -111,8 +111,11 @@ export function renameInlineEntity(editor: any, entityId: string, newText: strin
 export function removeInlineEntity(
   editor: any,
   entityId: string,
-  /** keepText: 専用行でもブロックは消さず、印だけを外して文字を残す */
-  options?: { keepText?: boolean },
+  /**
+   * keepText: 専用行でもブロックは消さず、印だけを外して文字を残す。
+   * withinStepId: このステップの中だけを見る（入れ子のステップ・ほかのステップの同じ印は残す）
+   */
+  options?: { keepText?: boolean; withinStepId?: string },
 ): { removedBlocks: number; unstyled: number } {
   if (!editor || !entityId) return { removedBlocks: 0, unstyled: 0 };
   const toRemove: string[] = [];
@@ -174,7 +177,22 @@ export function removeInlineEntity(
     }
   };
 
-  visit(editor.document ?? []);
+  const scope = options?.withinStepId;
+  if (scope) {
+    const find = (blocks: any[]): any => {
+      for (const b of blocks ?? []) {
+        const found = b?.id === scope ? b : find(b?.children ?? []);
+        if (found) return found;
+      }
+      return null;
+    };
+    const own = (list: any[]): any[] =>
+      (list ?? []).filter((b) => b?.type !== "step").map((b) => ({ ...b, children: own(b.children) }));
+    const step = find(editor.document ?? []);
+    visit(step ? [{ ...step, children: own(step.children) }] : []);
+  } else {
+    visit(editor.document ?? []);
+  }
 
   for (const u of toUnstyle) {
     try {

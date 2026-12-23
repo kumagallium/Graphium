@@ -832,6 +832,7 @@ export const ja: Record<string, string> = {
   "stepFields.nextStage": "次の段階",
   "stepFields.material": "材料",
   "stepFields.tool": "道具",
+  "stepFields.exists": "「{name}」はもうあります",
   "stepFields.kind": "材料か道具か",
   "stepFields.paramName": "項目名",
   "stepFields.amount": "量",

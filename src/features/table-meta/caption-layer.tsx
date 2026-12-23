@@ -15,6 +15,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarClock, Calculator, FileText, Lock, Maximize2 } from "lucide-react";
 import { t, useLocaleSubscription } from "../../i18n";
+import { STEP_HIDDEN_TABLE_CLASS } from "../../blocks/step/step-fields-hidden-plugin";
 import { LinkedSourceChangedNote } from "../linked-files/LinkedSourceChangedNote";
 import { computeTableDisplayNames } from "./auto-name";
 import { numericColumnsOfContent } from "./numeric-columns";
@@ -248,7 +249,7 @@ export function TableCaptionLayer({
         return;
       }
       // ステップの欄に出して隠している表には、名前や ⤢ を重ねない
-      if (blockEl.classList.contains("gph-step-field-hidden")) return;
+      if (blockEl.classList.contains(STEP_HIDDEN_TABLE_CLASS)) return;
       const tableEl = blockEl.querySelector("table");
       // 折りたたみ中は隠した行が高さを持たないので、表の下端がそのまま見えている下端になる
       const fullRect = (tableEl ?? blockEl).getBoundingClientRect();
@@ -379,7 +380,12 @@ export function TableCaptionLayer({
     };
     observeContent();
     if (editorEl) {
-      observer = new MutationObserver(() => {
+      observer = new MutationObserver((mutations) => {
+        // class の変化はマウスを動かすだけでも起きる。表を隠す class が変わったときだけ測り直す
+        const hiddenChanged = (m: MutationRecord) =>
+          (m.oldValue?.includes(STEP_HIDDEN_TABLE_CLASS) ?? false) !==
+          (m.target as Element).classList.contains(STEP_HIDDEN_TABLE_CLASS);
+        if (mutations.every((m) => m.type === "attributes" && !hiddenChanged(m))) return;
         observeContent();
         compute();
       });
@@ -389,6 +395,7 @@ export function TableCaptionLayer({
         characterData: true,
         attributes: true,
         attributeFilter: ["class"],
+        attributeOldValue: true,
       });
     }
 

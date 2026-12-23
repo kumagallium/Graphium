@@ -5,6 +5,7 @@
 // 反映する。Cmd+F の購読・ヒット間ナビゲーション・該当箇所へのスクロールも
 // ここで面倒を見る。エディタ単位で 1 つ使う想定（現状はメインエディタのみ）。
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { searchPluginKey, type SearchMeta, type SearchPluginState } from "./search-plugin";
 import {
@@ -89,6 +90,7 @@ export function useDocumentSearch(editor: any): DocumentSearchControls {
         item?.kind === "scope"
           ? item.range.startContainer.parentElement
           : (view.dom.querySelector(".gph-search-match--active") as HTMLElement | null);
+      revealStepTable(el);
       el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     });
   }, [editor]);

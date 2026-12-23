@@ -28,7 +28,6 @@ function setup() {
     labels: () => labels,
     setLabel: (id, label) => labels.set(id, label),
     nameColumn: "名前",
-    amountColumn: "量",
   };
   const fields = () => computeStepFields({ doc: editor.document, labels, stepId: "s" });
   return { editor, ctx, fields };
@@ -103,7 +102,7 @@ describe("欄からの書き込み", () => {
     expect(JSON.stringify(editor.document)).toBe(before);
   });
 
-  it("印だけの行に足すと表の行ができる。印は残り、値の印は列へ移り、PROV には 1 回だけ出る", () => {
+  it("印だけの行に足すと表の行ができ、本文の印は残る。PROV にはそれぞれ 1 回だけ出る", () => {
     const { editor, ctx, fields } = setup();
     editor.updateBlock(editor.document[0].children[0].id, {
       content: [
@@ -116,14 +115,11 @@ describe("欄からの書き込み", () => {
     addEntityParam(ctx, fields().used[0], "純度", "99.9 %");
     const row = fields().used[0];
     expect(fields().used).toHaveLength(1);
-    expect([row.name, row.markIds, row.attrs]).toEqual(["混合粉", ["ent_p"], []]);
-    expect(row.extras.map((e) => e.value)).toEqual(["14 g", "99.9 %"]);
-    expect(JSON.stringify(editor.document)).toContain('"text":"14 g","styles":{}');
+    expect([row.name, row.markIds, row.attrs.map((a) => a.text)]).toEqual(["混合粉", ["ent_p"], ["14 g"]]);
+    expect(row.extras.map((e) => e.value)).toEqual(["99.9 %"]);
     const prov = JSON.stringify(generateProvDocument({ blocks: editor.document, labels: ctx.labels(), links: [] }));
-    // 値はエンティティの項目に 1 回ずつ（本文の文字はステップの説明文として別に残る）
     expect(prov.split('"graphium:純度":"99.9 %"')).toHaveLength(2);
     expect(prov.split("99.9 %")).toHaveLength(2);
-    expect(prov.split('"graphium:量":"14 g"')).toHaveLength(2);
     editor.undo();
     expect(JSON.stringify(editor.document)).toBe(before);
   });

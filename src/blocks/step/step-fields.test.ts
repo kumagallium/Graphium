@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeStepFields, joinAttrText, stepNumber } from "./step-fields";
+import { computeStepFields, joinAttrText, needsStageNumbers, stepNumber } from "./step-fields";
 
 const text = (t: string, styles: Record<string, string> = {}) => ({ type: "text", text: t, styles });
 const cell = (t: string, styles: Record<string, string> = {}) => ({ type: "tableCell", content: [text(t, styles)] });
@@ -203,4 +203,20 @@ it("番号はトップレベルのステップの文書順", () => {
   expect(stepNumber(doc, "a")).toBe(1);
   expect(stepNumber(doc, "b")).toBe(2);
   expect(stepNumber(doc, "inner")).toBeNull();
+});
+
+describe("needsStageNumbers", () => {
+  const stages = (headers: string[], rows: string[][]) => ({ tableId: "t", headers, rows, markIds: [] });
+
+  it("順の分からない表には番号を添える", () => {
+    expect(needsStageNumbers(stages(["温度", "時間"], [["600", "2"], ["900", "12"]]))).toBe(true);
+    expect(needsStageNumbers(stages(["温度"], [["1"], ["3"]]))).toBe(true);
+  });
+
+  it("自分で番号の列を作った表には添えない", () => {
+    for (const head of ["段階", "No.", "Ｎｏ", "#", "Stage"]) {
+      expect(needsStageNumbers(stages([head, "温度"], [["a", "600"], ["b", "900"]]))).toBe(false);
+    }
+    expect(needsStageNumbers(stages(["順", "温度"], [["1", "600"], ["２", "900"]]))).toBe(false);
+  });
 });

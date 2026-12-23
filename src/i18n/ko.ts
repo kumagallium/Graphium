@@ -2329,6 +2329,7 @@ export const ko: Record<string, string> = {
   "stepFields.nextStage": "다음 단계",
   "stepFields.material": "재료",
   "stepFields.tool": "도구",
+  "stepFields.exists": "'{name}'은(는) 이미 있습니다",
   "stepFields.kind": "재료인지 도구인지",
   "stepFields.paramName": "항목 이름",
   "stepFields.amount": "양",

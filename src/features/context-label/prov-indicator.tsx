@@ -9,6 +9,7 @@
 // クリックで統合パネル（ラベル変更 + リンク一覧 + リンク追加）を開く。
 // ──────────────────────────────────────────────
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLabelStore, useProvLabelsEnabled } from "./store";
@@ -513,6 +514,7 @@ function ProvPanel({
       `[data-id="${targetId}"][data-node-type="blockOuter"]`
     );
     if (el) {
+      revealStepTable(el);
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       (el as HTMLElement).style.outline = "2px solid #5b8fb9";
       setTimeout(() => {

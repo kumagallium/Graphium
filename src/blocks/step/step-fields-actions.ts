@@ -13,8 +13,15 @@ import {
   renameTableColumn,
   setTableCellAt,
 } from "../../features/network-graph/table-row-edit";
-import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
-import { findBlock, joinAttrText, type CondRow, type EntityKind, type EntityRow, type Stages } from "./step-fields";
+import {
+  computeStepFields,
+  findBlock,
+  joinAttrText,
+  type CondRow,
+  type EntityKind,
+  type EntityRow,
+  type Stages,
+} from "./step-fields";
 import { findLabeledTableInStep } from "./step-io";
 
 export type FieldsContext = {
@@ -24,31 +31,44 @@ export type FieldsContext = {
   setLabel: (blockId: string, label: string) => void;
   /** 列の名前（i18n 済み） */
   nameColumn: string;
-  amountColumn: string;
 };
+
+/** 足せた・直せたか。"exists" は同じ名前がもうあって、何も変えなかった */
+export type WriteResult = "done" | "exists";
+
+function currentFields(ctx: FieldsContext) {
+  return computeStepFields({ doc: ctx.editor.document ?? [], labels: ctx.labels(), stepId: ctx.stepId });
+}
 
 export function renameEntityRow(ctx: FieldsContext, row: EntityRow, name: string): void {
   const next = name.trim();
   // 名前の無い行は作らない（行を消すのは「表で開く」から）
   if (!next || next === row.name) return;
-  if (row.table) setTableCellAt(ctx.editor, row.table.tableId, row.table.rowIndex, 0, next);
-  // 1 行にまとめた本文の印も同じ名前にする（残すと 2 行に割れる）
-  for (const id of row.markIds) renameInlineEntity(ctx.editor, id, next);
+  // 表の名前と本文の印を一緒に直し、⌘Z 1 回で戻す
+  transact(ctx.editor, () => {
+    if (row.table) setTableCellAt(ctx.editor, row.table.tableId, row.table.rowIndex, 0, next);
+    // 1 行にまとめた本文の印も同じ名前にする（残すと 2 行に割れる）
+    for (const id of row.markIds) renameInlineEntity(ctx.editor, id, next);
+  });
 }
 
 /** 本文の印の文字を直す */
 export function renameMark(ctx: FieldsContext, entityId: string, text: string): void {
-  if (text.trim()) renameInlineEntity(ctx.editor, entityId, text.trim());
+  if (text.trim()) transact(ctx.editor, () => renameInlineEntity(ctx.editor, entityId, text.trim()));
 }
 
-export function renameCondition(ctx: FieldsContext, row: CondRow, name: string): void {
+export function renameCondition(ctx: FieldsContext, row: CondRow, name: string): WriteResult {
   const next = name.trim();
-  if (next === row.name) return;
+  if (next === row.name) return "done";
+  if (next && currentFields(ctx).conditions.some((c) => c.name === next && c.key !== row.key)) return "exists";
   if (row.table) {
-    if (next) renameTableColumn(ctx.editor, row.table.tableId, row.table.colIndex, next);
+    if (!next) return "done";
+    if (readTable(ctx.editor, row.table.tableId)?.headers.includes(next)) return "exists";
+    renameTableColumn(ctx.editor, row.table.tableId, row.table.colIndex, next);
   } else if (row.mark) {
     renameMark(ctx, row.mark.entityId, joinAttrText(row.mark.text, next, row.value));
   }
+  return "done";
 }
 
 export function setConditionValue(ctx: FieldsContext, row: CondRow, value: string): void {
@@ -76,10 +96,12 @@ function keepWritingLine(ctx: FieldsContext): void {
 }
 
 /** 物を足す。書くのは名前だけ（量なども後から足す項目の 1 つ） */
-export function addEntity(ctx: FieldsContext, kind: EntityKind, name: string): void {
+export function addEntity(ctx: FieldsContext, kind: EntityKind, name: string): WriteResult {
+  const trimmed = name.trim();
+  if (!trimmed) return "done";
+  const fields = currentFields(ctx);
+  if ([...fields.used, ...fields.made].some((r) => r.kind === kind && r.name.trim() === trimmed)) return "exists";
   transact(ctx.editor, () => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
     const result = appendEntityRowToTable(
       ctx.editor,
       ctx.stepId,
@@ -91,12 +113,19 @@ export function addEntity(ctx: FieldsContext, kind: EntityKind, name: string): v
     if (result.created) ctx.setLabel(result.tableBlockId, kind);
     if (result.created) keepWritingLine(ctx);
   });
+  return "done";
 }
 
-export function addCondition(ctx: FieldsContext, name: string, value: string): void {
+export function addCondition(ctx: FieldsContext, name: string, value: string): WriteResult {
+  const key = name.trim();
+  if (!key) return "done";
+  const same = currentFields(ctx).conditions.find((c) => c.name.trim() === key);
+  if (same) {
+    if (same.value || !value.trim()) return "exists";
+    setConditionValue(ctx, same, value);
+    return "done";
+  }
   transact(ctx.editor, () => {
-    const key = name.trim();
-    if (!key) return;
     const result = ensureParameterTable(ctx.editor, ctx.stepId, key, (id) =>
       findLabeledTableInStep(ctx.editor.document ?? [], ctx.labels(), id, "attribute"),
     );
@@ -115,6 +144,7 @@ export function addCondition(ctx: FieldsContext, name: string, value: string): v
     }
     if (result.created) keepWritingLine(ctx);
   });
+  return "done";
 }
 
 /** 文章を書く行を作り、カーソルを置く（案内を押したとき） */
@@ -153,8 +183,8 @@ function writeParam(editor: any, tableId: string, rowIndex: number, key: string,
 }
 
 /**
- * 物に項目（純度・ロットなど）を足す。本文の印だけの行は、印を残したまま表に行を作る
- * （フローチャートの onMoveEntityToTable と同じ考え方。同名は 1 つにまとまる）。
+ * 物に項目（純度・ロットなど）を足す。本文の印だけの行は表に行を作り、足した項目だけを書く。
+ * 本文の印（名前も値も）は触らない。欄では表の値と印の値が同じ行に並ぶ。
  */
 export function addEntityParam(ctx: FieldsContext, row: EntityRow, name: string, value: string): void {
   const key = name.trim();
@@ -162,13 +192,13 @@ export function addEntityParam(ctx: FieldsContext, row: EntityRow, name: string,
   if (!key) return;
   const { editor, stepId } = ctx;
   if (row.table) {
+    const { tableId, rowIndex } = row.table;
     // 空にするのは、列がもうあるときだけ（空のまま列を増やさない）
-    if (!next && !readTable(editor, row.table.tableId)?.headers.includes(key, 1)) return;
-    writeParam(editor, row.table.tableId, row.table.rowIndex, key, next);
+    if (!next && !readTable(editor, tableId)?.headers.includes(key, 1)) return;
+    transact(editor, () => writeParam(editor, tableId, rowIndex, key, next));
     return;
   }
   if (!next) return;
-  let created = false;
   transact(editor, () => {
     const result = appendEntityRowToTable(
       editor,
@@ -178,18 +208,11 @@ export function addEntityParam(ctx: FieldsContext, row: EntityRow, name: string,
       ctx.nameColumn,
     );
     if (!result) return;
-    created = result.created;
     if (result.created) ctx.setLabel(result.tableBlockId, row.kind);
     const rowIndex = readTable(editor, result.tableBlockId)?.rows.findIndex((r) => r[0] === row.name) ?? -1;
     if (rowIndex < 0) return;
-    // 値の印は列へ移す（印を残すと同じ事実が 2 回数えられる）。本文の文字は残す
-    for (const attr of row.attrs) {
-      const parsed = splitAttrLabel(attr.text);
-      writeParam(editor, result.tableBlockId, rowIndex, parsed.key ?? ctx.amountColumn, parsed.value);
-      removeInlineEntity(editor, attr.entityId, { keepText: true });
-    }
     writeParam(editor, result.tableBlockId, rowIndex, key, next);
-    if (created) keepWritingLine(ctx);
+    if (result.created) keepWritingLine(ctx);
   });
 }
 
@@ -215,7 +238,7 @@ export function removeEntityRow(ctx: FieldsContext, row: EntityRow): void {
       removeIfEmpty(editor, row.table.tableId);
     }
     for (const id of [...row.markIds, ...row.attrs.map((a) => a.entityId)]) {
-      removeInlineEntity(editor, id, { keepText: true });
+      removeInlineEntity(editor, id, { keepText: true, withinStepId: ctx.stepId });
     }
   });
 }
@@ -226,12 +249,12 @@ export function removeCondition(ctx: FieldsContext, row: CondRow): void {
   transact(editor, () => {
     if (row.table) {
       const { tableId, colIndex } = row.table;
-      // 最後の 1 列は列として消せないので、表ごと
-      if (removeTableColumn(editor, tableId, colIndex)) removeIfEmpty(editor, tableId);
-      else editor.removeBlocks([tableId]);
+      // その列だけを消す。表ごと消すのは最後の 1 列のときだけ
+      // （値の空な表でも、ほかの項目名は残す）
+      if (!removeTableColumn(editor, tableId, colIndex)) editor.removeBlocks([tableId]);
     }
     for (const id of [...(row.markIds ?? []), ...(row.mark ? [row.mark.entityId] : [])]) {
-      removeInlineEntity(editor, id, { keepText: true });
+      removeInlineEntity(editor, id, { keepText: true, withinStepId: ctx.stepId });
     }
   });
 }
@@ -242,21 +265,28 @@ export function addStage(ctx: FieldsContext, tableId: string): void {
 }
 
 /** 段階の表に項目（列）を足す。値は最初の段階に入れる */
-export function addStageColumn(ctx: FieldsContext, stages: Stages, name: string, value: string): void {
+export function addStageColumn(ctx: FieldsContext, stages: Stages, name: string, value: string): WriteResult {
   const key = name.trim();
-  if (!key || stages.headers.includes(key)) return;
+  if (!key) return "done";
+  if (stages.headers.includes(key)) return "exists";
   transact(ctx.editor, () => {
     if (!addTableColumn(ctx.editor, stages.tableId, key)) return;
     if (value.trim()) setTableCellAt(ctx.editor, stages.tableId, 0, stages.headers.length, value.trim());
   });
+  return "done";
 }
 
 export function setStageCell(ctx: FieldsContext, tableId: string, row: number, col: number, value: string): void {
   setTableCellAt(ctx.editor, tableId, row, col, value.trim());
 }
 
-export function renameStageColumn(ctx: FieldsContext, tableId: string, col: number, name: string): void {
-  if (name.trim()) renameTableColumn(ctx.editor, tableId, col, name.trim());
+export function renameStageColumn(ctx: FieldsContext, tableId: string, col: number, name: string): WriteResult {
+  const next = name.trim();
+  const headers = readTable(ctx.editor, tableId)?.headers;
+  if (!next || headers?.[col] === next) return "done";
+  if (headers?.includes(next)) return "exists";
+  renameTableColumn(ctx.editor, tableId, col, next);
+  return "done";
 }
 
 export function removeStage(ctx: FieldsContext, tableId: string, row: number): void {
@@ -267,8 +297,6 @@ export function removeStage(ctx: FieldsContext, tableId: string, row: number): v
 }
 
 /** 名前の下の項目名（列の名前）を直す。同じ名前の列がある表は変えない */
-export function renameColumn(ctx: FieldsContext, tableId: string, colIndex: number, name: string): void {
-  const next = name.trim();
-  if (!next || readTable(ctx.editor, tableId)?.headers.includes(next)) return;
-  renameTableColumn(ctx.editor, tableId, colIndex, next);
+export function renameColumn(ctx: FieldsContext, tableId: string, colIndex: number, name: string): WriteResult {
+  return renameStageColumn(ctx, tableId, colIndex, name);
 }

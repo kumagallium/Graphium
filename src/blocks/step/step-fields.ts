@@ -158,6 +158,16 @@ export const MAX_STAGES = 8;
 export type Stages = { tableId: string; headers: string[]; rows: string[][]; markIds: string[] };
 
 /**
+ * 段階の表に、表示だけの番号（1, 2, 3）を添えるか。利用者が自分で番号の列を
+ * 作っているとき（1 列目の見出しがそれらしい語か、値が 1 からの連番）は二重になるので足さない
+ */
+export function needsStageNumbers(stages: Stages): boolean {
+  const norm = (v: string | undefined) => (v ?? "").normalize("NFKC").trim().toLowerCase();
+  if (["段階", "stage", "단계", "no", "no.", "#"].includes(norm(stages.headers[0]))) return false;
+  return !stages.rows.every((row, i) => norm(row[0]) === String(i + 1));
+}
+
+/**
  * 欄で扱える表なら中身を返し、そうでなければ null（表のまま残す）。
  * "none" はその種類の表が無い状態
  */

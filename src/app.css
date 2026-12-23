@@ -1390,6 +1390,15 @@ div.gph-step-chip {
   font-weight: 500;
   color: var(--color-muted-foreground);
 }
+/* 段階の番号（表示だけの列）。値より目立たせない */
+.bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-no {
+  /* 表は固定レイアウトなので幅を持たせる（0 にすると隣の列に重なる） */
+  width: 3.6em;
+  padding-right: 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
 .gph-step-stage-head {
   display: inline-flex;
   align-items: center;
@@ -1465,6 +1474,24 @@ div.gph-step-chip {
 }
 .gph-step-addrow > .gph-step-input {
   width: 0;
+}
+/* 同じ名前があって足さなかった・直さなかったときの短い知らせ */
+.gph-step-notice {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+}
+/* 紙には、案内文と中身の無い欄の見出しを出さない。欄が全部空なら欄ごと出さない */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-hintline,
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-notice,
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-column:not(:has(.gph-step-row, .gph-step-stages, .gph-step-below)),
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields:not(:has(.gph-step-row, .gph-step-stages, .gph-step-below)) {
+  display: none;
+}
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-hint-line .bn-block-content::after {
+  content: none !important;
 }
 /* 足す操作は紙に出さない（改ページの目安の測る木にも同じく当てる） */
 :is(#graphium-print-root, .graphium-print-measure) .gph-step-fields :is(.gph-step-add, .gph-step-remove, .gph-step-toggle),
