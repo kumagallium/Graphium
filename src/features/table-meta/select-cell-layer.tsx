@@ -219,9 +219,9 @@ export function SelectCellLayer({
   }, [follow, evaluate, store.metas]);
 
   useEffect(() => {
-    if (!editor) return;
     // editor.onEditorContentChange は購読を外せないので、同じ出来事を元のエディタで受ける
-    const tiptap = editor._tiptapEditor;
+    const tiptap = editor?._tiptapEditor;
+    if (typeof tiptap?.on !== "function") return;
     const onUpdate = () => {
       if (!readOnly) follow();
       evaluate();

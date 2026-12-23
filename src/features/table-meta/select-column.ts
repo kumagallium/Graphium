@@ -24,13 +24,16 @@ export function normalizeChoices(input: unknown): string[] {
   return [...out];
 }
 
+// 列名は利用者の文字なので、"constructor" などで継承したものを引かない
+const hasOwn = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+
 /** 列の選択肢。選択肢の列でなければ null（一覧がまだ空の列は []） */
 export function columnChoices(meta: TableMeta | undefined, columnName: string): string[] | null {
   const columns = meta?.columns;
-  if (!columnName || !columns || !Object.hasOwn(columns, columnName)) return null;
+  if (!columnName || !columns || !hasOwn(columns, columnName)) return null;
   if (!columns[columnName]?.includes("select")) return null;
   const choices = meta?.choices;
-  return normalizeChoices(choices && Object.hasOwn(choices, columnName) ? choices[columnName] : []);
+  return normalizeChoices(choices && hasOwn(choices, columnName) ? choices[columnName] : []);
 }
 
 /** 選択肢の列の名前 */
