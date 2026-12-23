@@ -1,6 +1,8 @@
 // ラベル付きブロックのギャラリービュー
 // 同じ内容（preview）を1行にグループ化し、クリックでネットワークモーダルを表示する
 
+import { labelInk } from "../../lib/label-ink";
+import { followGraphTheme, themedGraphStyle } from "../network-graph/graph-dark";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
@@ -73,7 +75,6 @@ export type LabelGalleryViewProps = {
 
 // ── ネットワークモーダル ──
 
-const GRAPH_BG = "#fafdf7";
 const CENTER_COLOR = "#4B7A52";
 const NOTE_COLOR = "#5b8fb9";
 const EDGE_COLOR = "#b8d4bb";
@@ -185,13 +186,14 @@ function LabelNetworkModal({
       const cy = cytoscape({
         container: containerRef.current,
         elements,
-        style: networkStyle,
+        style: themedGraphStyle(networkStyle),
         layout: { name: "preset" },
         ...GRAPH_INIT_OPTIONS,
         // 小さなグラフなので引きすぎないよう下限を上げる
         minZoom: 0.3,
         maxZoom: 3,
       });
+      followGraphTheme(cy, networkStyle);
 
       const layout = cy.layout({
         name: "fcose",
@@ -278,7 +280,7 @@ function LabelNetworkModal({
           <div
             ref={containerRef}
             className="w-full"
-            style={{ height: 360, background: GRAPH_BG }}
+            style={{ height: 360, background: "var(--color-background)" }}
           />
         </ModalBody>
       </div>
@@ -440,7 +442,7 @@ export function LabelGalleryView({
           className="inline-block text-sm font-semibold rounded-full px-2.5 py-0.5"
           style={{
             backgroundColor: color + "18",
-            color,
+            color: labelInk(color),
             border: `1px solid ${color}38`,
           }}
         >

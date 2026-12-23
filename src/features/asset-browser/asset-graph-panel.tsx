@@ -2,6 +2,7 @@
 // 旧 MediaDetailModal から分離して、MaterialSidePeek / 右パネル / Full view 等で再利用できる
 // 形にしたもの。表示するか自体は呼び出し側で判定する（showGraph 判定はこのコンポーネントの中）。
 
+import { followGraphTheme, themedGraphStyle } from "../network-graph/graph-dark";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +13,7 @@ import { assetGraphScope } from "../network-graph/graph-layout";
 import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "../network-graph/graph-identity";
 import { GraphSelectionHint } from "../network-graph/GraphSelectionHint";
 import { fitAvoidingHint } from "../network-graph/fit-with-clearance";
-import { GRAPH_BG_COLOR, GRAPH_INIT_OPTIONS } from "../network-graph/graph-theme";
+import { GRAPH_INIT_OPTIONS } from "../network-graph/graph-theme";
 import { applyZoomStyle } from "../network-graph/global-graph-stylesheet";
 import { assetGraphLayoutParams, assetGraphStyle } from "./asset-graph-style";
 import {
@@ -356,13 +357,14 @@ export function AssetGraphPanel({
     const cy = cytoscape({
       container: graphContainerRef.current,
       elements,
-      style: assetGraphStyle,
+      style: themedGraphStyle(assetGraphStyle),
       layout: { name: "preset" },
       ...GRAPH_INIT_OPTIONS,
       // 素材まわりはふつう小さなグラフなので、引きすぎないよう下限を上げる（多いときだけ下げる）
       minZoom: layoutParams.minZoom,
       maxZoom: 3,
     });
+    followGraphTheme(cy, assetGraphStyle);
 
     // 拡大しても点と題は画面上でほとんど大きくしない（間が開く）。全体グラフと同じく、
     // ズームが止まって 150ms たってから 1 回だけ合わせる（最中に書き換えると重い）
@@ -570,7 +572,7 @@ export function AssetGraphPanel({
       >
         <div
           className="relative flex flex-col rounded-lg shadow-2xl overflow-hidden"
-          style={{ background: GRAPH_BG_COLOR, width: "min(1400px, 95vw)", height: "92vh" }}
+          style={{ background: "var(--color-background)", width: "min(1400px, 95vw)", height: "92vh" }}
           onClick={(e) => e.stopPropagation()}
         >
           {legendBar}
@@ -587,7 +589,7 @@ export function AssetGraphPanel({
   return (
     <div className="flex flex-col h-full">
       {legendBar}
-      <div className="flex-1 relative" style={{ background: GRAPH_BG_COLOR }}>
+      <div className="flex-1 relative" style={{ background: "var(--color-background)" }}>
         <div ref={graphContainerRef} className="w-full h-full" />
         <GraphSelectionHint show={showSelectionHint} />
       </div>

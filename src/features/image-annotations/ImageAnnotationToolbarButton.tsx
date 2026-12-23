@@ -34,8 +34,8 @@ export function ImageAnnotationToolbarButton({ blockId, editor }: Props) {
       className={[
         "bn-button inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors",
         hasAnnotations
-          ? "text-[#4B7A52] hover:bg-[rgba(75,122,82,0.12)]"
-          : "text-muted-foreground hover:bg-black/5",
+          ? "text-[var(--color-label-entity)] hover:bg-[rgba(75,122,82,0.12)]"
+          : "text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10",
       ].join(" ")}
       data-test="imageAnnotationButton"
     >

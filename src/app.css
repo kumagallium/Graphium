@@ -60,6 +60,15 @@
   src: url('/fonts/jetbrains-mono.woff2') format('woff2');
 }
 
+/* dark: は OS の設定ではなく、アプリのテーマ（html.dark）に従わせる。印刷では効かせない */
+@custom-variant dark {
+  @media not print {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
+
 /* BlockNoteのshadcnテーマCSSをTailwindに認識させる */
 @source "../node_modules/@blocknote/shadcn";
 @source "../node_modules/@blocknote/core";
@@ -208,6 +217,28 @@
   --sky-soft: oklch(0.95 0.035 230);
   --sky-ink: oklch(0.38 0.09 230);
 
+  /* 上の帯（更新・接続・キー未設定の知らせ）と、フロー図の文字・予定の印 */
+  --notice-ok-text: #2d5a32;
+  --notice-ok-border: #c5ddc8;
+  --notice-ok-strong: #4b7a52;
+  --notice-ng-text: #aa3333;
+  --notice-warn-bg: #fff5e0;
+  --notice-warn-border: #e6c688;
+  --notice-warn-text: #7a5a1a;
+  --notice-warn-strong: #b08840;
+  --notice-down-bg: #fdf2ee;
+  --notice-down-border: #ecc5b8;
+  --notice-down-text: #7a3b26;
+  --notice-down-strong: #b0563a;
+  --notice-on-strong: #ffffff;
+  --flow-activity-text: #3f6c92;
+  --flow-material-text: #2d4a32;
+  --flow-tool-text: #7a5a22;
+  --flow-output-text: #a8513f;
+  --plan-chip-bg: #faeeda;
+  --plan-chip-text: #633806;
+  --table-key-bg: #f0f5ef;
+
   /* Radii */
   --r-1: 6px;
   --r-2: 8px;
@@ -279,6 +310,215 @@
   --paper-3: oklch(0.958 0 0);
   --rule: oklch(0.896 0 0);
   --rule-2: oklch(0.913 0 0);
+}
+
+/* ============================================================
+   ダークテーマ — 設定「明るさ」/ src/lib/theme.ts
+   ------------------------------------------------------------
+   data-color-mode（読みやすさ）とは別の軸にする。暗い紙でも高コントラストを選べるように。
+   明るいテーマは「紙がいちばん明るく、面は一段暗い」。暗いテーマでは逆に、
+   手前の面ほど明るくする（影は暗い紙の上でほとんど見えないため）。
+   scene に対応が無い色（@theme の実値）だけ --color-* を直接差し替える。
+   @media not print: 紙には常に明るい配色で刷る。画面が暗くても、印刷・PDF では
+   このかたまりが丸ごと外れて :root の値に戻る。
+   ============================================================ */
+@media not print {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --paper: oklch(0.21 0.01 150);
+    --paper-2: oklch(0.245 0.011 150);
+    --paper-3: oklch(0.29 0.014 150);
+    --ink: oklch(0.92 0.012 150);
+    --ink-2: oklch(0.84 0.014 150);
+    --ink-3: oklch(0.75 0.018 150);
+    --ink-4: oklch(0.67 0.02 150);
+    --rule: oklch(0.36 0.014 150);
+    --rule-2: oklch(0.32 0.012 150);
+
+    /* ブランド: 暗い紙の上で文字にも面にも使えるよう明るくし、上に載る文字は暗くする */
+    --forest: oklch(0.74 0.1 150);
+    --forest-soft: oklch(0.32 0.045 150);
+    --forest-ink: oklch(0.88 0.07 150);
+    --amber: oklch(0.78 0.13 65);
+    --amber-soft: oklch(0.33 0.05 65);
+    --amber-ink: oklch(0.88 0.08 70);
+    --rose: oklch(0.73 0.13 25);
+    --rose-soft: oklch(0.33 0.06 25);
+    --rose-ink: oklch(0.88 0.06 25);
+    --sky: oklch(0.75 0.09 230);
+    --sky-soft: oklch(0.32 0.045 230);
+    --sky-ink: oklch(0.88 0.05 230);
+
+    --label-ink-keep: 65%;
+    --chart-caption-ink: var(--ink-2);
+    --ember: var(--amber-ink);
+    --notice-ok-text: var(--forest-ink);
+    --notice-ok-border: oklch(0.45 0.06 150);
+    --notice-ok-strong: var(--forest);
+    --notice-ng-text: var(--rose-ink);
+    --notice-warn-bg: var(--amber-soft);
+    --notice-warn-border: oklch(0.47 0.07 65);
+    --notice-warn-text: var(--amber-ink);
+    --notice-warn-strong: var(--amber);
+    --notice-down-bg: var(--rose-soft);
+    --notice-down-border: oklch(0.47 0.09 25);
+    --notice-down-text: var(--rose-ink);
+    --notice-down-strong: var(--rose);
+    --notice-on-strong: oklch(0.2 0.02 150);
+    --flow-activity-text: oklch(0.86 0.05 240);
+    --flow-material-text: oklch(0.86 0.06 150);
+    --flow-tool-text: oklch(0.87 0.07 75);
+    --flow-output-text: oklch(0.86 0.06 28);
+    --plan-chip-bg: var(--amber-soft);
+    --plan-chip-text: var(--amber-ink);
+    --table-key-bg: var(--paper-3);
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.2);
+    --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.3);
+    --shadow-3: 0 4px 10px rgba(0, 0, 0, 0.4), 0 24px 60px rgba(0, 0, 0, 0.45);
+
+    /* 入力欄の枠は「どこに書けるか」の手がかりなので、罫線より明るくする */
+    --color-input: oklch(0.5 0.016 150);
+    --color-card: oklch(0.245 0.011 150);
+    --color-popover: oklch(0.27 0.012 150);
+    --color-primary-foreground: oklch(0.2 0.03 150);
+    --color-secondary-foreground: var(--forest-ink);
+    --color-accent-foreground: var(--forest-ink);
+    --color-sidebar-primary-foreground: oklch(0.2 0.03 150);
+    --color-sidebar-accent-foreground: var(--forest-ink);
+    --color-destructive: oklch(0.72 0.15 25);
+    --color-destructive-foreground: oklch(0.2 0.04 25);
+
+    --color-success: var(--forest-ink);
+    --color-success-bg: var(--forest-soft);
+    --color-success-border: oklch(0.45 0.06 150);
+    --color-error: var(--rose-ink);
+    --color-error-bg: var(--rose-soft);
+    --color-error-border: oklch(0.47 0.09 25);
+    --color-info: var(--sky-ink);
+    --color-info-bg: var(--sky-soft);
+    --color-info-border: oklch(0.45 0.06 230);
+    --color-warning: var(--amber-ink);
+    --color-warning-bg: var(--amber-soft);
+    --color-warning-border: oklch(0.47 0.07 65);
+
+    --color-syntax-string: oklch(0.77 0.09 240);
+    --color-syntax-number: oklch(0.79 0.1 75);
+    --color-syntax-function: oklch(0.78 0.08 300);
+
+    /* PROV ラベル: 色相は明るいテーマと同じ。明るさだけ上げる */
+    --color-label-activity: oklch(0.75 0.08 240);
+    --color-label-activity-bg: oklch(0.31 0.035 240);
+    --color-label-entity: oklch(0.75 0.09 150);
+    --color-label-entity-bg: oklch(0.31 0.035 150);
+    --color-label-parameter: oklch(0.78 0.1 75);
+    --color-label-parameter-bg: oklch(0.32 0.035 75);
+    --color-label-sample: oklch(0.76 0.08 300);
+    --color-label-sample-bg: oklch(0.31 0.035 300);
+    --color-label-result: oklch(0.75 0.11 28);
+    --color-label-result-bg: oklch(0.32 0.045 28);
+
+    /* Tailwind の色名クラス（text-amber-700 / bg-red-50 など）。薄い面は暗く、濃い文字は明るく
+       読み替える。300〜500 はどちらの紙でも読めるのでそのまま。800〜950 は既にある dark: の
+       指定（dark:bg-amber-950/30 など）が暗い色として使っているので変えない */
+    --color-red-50: oklch(0.29 0.035 25);
+    --color-red-100: oklch(0.33 0.045 25);
+    --color-red-200: oklch(0.43 0.060 25);
+    --color-red-600: oklch(0.76 0.130 25);
+    --color-red-700: oklch(0.8 0.110 25);
+    --color-rose-50: oklch(0.29 0.035 15);
+    --color-rose-100: oklch(0.33 0.045 15);
+    --color-rose-200: oklch(0.43 0.060 15);
+    --color-rose-600: oklch(0.76 0.130 15);
+    --color-rose-700: oklch(0.8 0.110 15);
+    --color-amber-50: oklch(0.29 0.030 75);
+    --color-amber-100: oklch(0.33 0.038 75);
+    --color-amber-200: oklch(0.43 0.051 75);
+    --color-amber-600: oklch(0.76 0.111 75);
+    --color-amber-700: oklch(0.8 0.093 75);
+    --color-orange-50: oklch(0.29 0.032 55);
+    --color-orange-100: oklch(0.33 0.041 55);
+    --color-orange-200: oklch(0.43 0.054 55);
+    --color-orange-600: oklch(0.76 0.117 55);
+    --color-orange-700: oklch(0.8 0.099 55);
+    --color-yellow-50: oklch(0.29 0.028 95);
+    --color-yellow-100: oklch(0.33 0.036 95);
+    --color-yellow-200: oklch(0.43 0.048 95);
+    --color-yellow-600: oklch(0.76 0.104 95);
+    --color-yellow-700: oklch(0.8 0.088 95);
+    --color-green-50: oklch(0.29 0.032 150);
+    --color-green-100: oklch(0.33 0.041 150);
+    --color-green-200: oklch(0.43 0.054 150);
+    --color-green-600: oklch(0.76 0.117 150);
+    --color-green-700: oklch(0.8 0.099 150);
+    --color-emerald-50: oklch(0.29 0.030 160);
+    --color-emerald-100: oklch(0.33 0.038 160);
+    --color-emerald-200: oklch(0.43 0.051 160);
+    --color-emerald-600: oklch(0.76 0.111 160);
+    --color-emerald-700: oklch(0.8 0.093 160);
+    --color-sky-50: oklch(0.29 0.026 235);
+    --color-sky-100: oklch(0.33 0.034 235);
+    --color-sky-200: oklch(0.43 0.045 235);
+    --color-sky-600: oklch(0.76 0.098 235);
+    --color-sky-700: oklch(0.8 0.083 235);
+    --color-blue-50: oklch(0.29 0.030 255);
+    --color-blue-100: oklch(0.33 0.038 255);
+    --color-blue-200: oklch(0.43 0.051 255);
+    --color-blue-600: oklch(0.76 0.111 255);
+    --color-blue-700: oklch(0.8 0.093 255);
+    --color-violet-50: oklch(0.29 0.030 295);
+    --color-violet-100: oklch(0.33 0.038 295);
+    --color-violet-200: oklch(0.43 0.051 295);
+    --color-violet-600: oklch(0.76 0.111 295);
+    --color-violet-700: oklch(0.8 0.093 295);
+
+    /* BlockNote の文字色・背景色（ブロックの「色」）。既定は明るい紙が前提の淡い背景と濃い文字 */
+  }
+  :root[data-theme="dark"],
+  :root[data-theme="dark"] .bn-root.bn-root {
+    --bn-colors-highlights-gray-text: oklch(0.8 0.012 150);
+    --bn-colors-highlights-gray-background: oklch(0.36 0.006 150);
+    --bn-colors-highlights-brown-text: oklch(0.8 0.05 55);
+    --bn-colors-highlights-brown-background: oklch(0.36 0.025 55);
+    --bn-colors-highlights-red-text: oklch(0.8 0.11 25);
+    --bn-colors-highlights-red-background: oklch(0.36 0.055 25);
+    --bn-colors-highlights-orange-text: oklch(0.8 0.11 55);
+    --bn-colors-highlights-orange-background: oklch(0.36 0.055 55);
+    --bn-colors-highlights-yellow-text: oklch(0.8 0.11 90);
+    --bn-colors-highlights-yellow-background: oklch(0.36 0.055 90);
+    --bn-colors-highlights-green-text: oklch(0.8 0.1 150);
+    --bn-colors-highlights-green-background: oklch(0.36 0.05 150);
+    --bn-colors-highlights-blue-text: oklch(0.8 0.09 240);
+    --bn-colors-highlights-blue-background: oklch(0.36 0.045 240);
+    --bn-colors-highlights-purple-text: oklch(0.8 0.09 300);
+    --bn-colors-highlights-purple-background: oklch(0.36 0.045 300);
+    --bn-colors-highlights-pink-text: oklch(0.8 0.1 350);
+    --bn-colors-highlights-pink-background: oklch(0.36 0.05 350);
+  }
+  /* 暗い紙での高コントラスト: 文字の階層だけを明るくする（紙は真っ黒にしない） */
+  :root[data-theme="dark"][data-color-mode="high-contrast"] {
+    --ink: oklch(0.98 0.005 150);
+    --ink-2: oklch(0.92 0.008 150);
+    --ink-3: oklch(0.85 0.012 150);
+    --ink-4: oklch(0.76 0.015 150);
+  }
+  :root[data-theme="dark"] .bn-root.bn-root {
+    --bn-colors-editor-background: var(--color-background);
+    --bn-colors-menu-text: var(--color-popover-foreground);
+    --bn-colors-menu-background: var(--color-popover);
+    --bn-colors-tooltip-text: var(--color-foreground);
+    --bn-colors-tooltip-background: var(--color-popover);
+    --bn-colors-hovered-text: var(--color-foreground);
+    --bn-colors-hovered-background: var(--color-accent);
+    --bn-colors-selected-text: var(--color-primary-foreground);
+    --bn-colors-selected-background: var(--color-primary);
+    --bn-colors-disabled-text: var(--color-text-tertiary);
+    --bn-colors-disabled-background: var(--color-muted);
+    --bn-colors-shadow: rgba(0, 0, 0, 0.4);
+    --bn-colors-border: var(--color-border);
+    --bn-colors-side-menu: var(--color-text-tertiary);
+  }
 }
 
 @layer base {
@@ -412,7 +652,7 @@
   font-weight: 500;
 }
 .wiki-banner-dropdown-item.is-current:hover {
-  background-color: oklch(0.90 0.06 150) !important;
+  background-color: color-mix(in oklab, var(--color-primary) 25%, var(--color-popover)) !important;
 }
 
 /* 表の列・行ハンドル（⋮⋮）のメニュー: 見出し（列 / 並べ替え / 計算 / 列の属性）の下の
@@ -978,8 +1218,8 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    ブロック自身の背景なので中身の下に入る（字・表のセル・計算ブロックの白い欄はそのまま）。
    外側への広がりは box-shadow で付け、レイアウトは動かさない */
 .gph-underlay-hover > .bn-block > .bn-block-content {
-  background-color: rgba(75, 122, 82, 0.07);
-  box-shadow: 0 0 0 4px rgba(75, 122, 82, 0.07);
+  background-color: color-mix(in srgb, var(--color-label-entity) 7%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-label-entity) 7%, transparent);
   border-radius: 6px;
 }
 /* 見出しブロックの前後の余白。level=1 は data-level 属性が付かないので :not() で拾う。
@@ -1150,6 +1390,46 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 .bn-editor [data-content-type="codeBlock"] > div > select > option {
   color: var(--color-foreground) !important;
   background-color: var(--color-card) !important;
+}
+
+/* 暗い表示のコードの色。shiki が明るいテーマの色を文字ごとに書き込むので、明暗だけ裏返す
+   （色相は元に戻す）。印刷では効かせない */
+@media not print {
+  :root[data-theme="dark"] .bn-editor [data-content-type="codeBlock"] pre code span[style*="color"],
+  :root[data-theme="dark"] .gph-code-token[style*="color"] {
+    filter: invert(1) hue-rotate(180deg);
+  }
+  /* Python のコメント（min-light の #c2c3c5）は薄い灰色なので、裏返すと背景に沈む */
+  :root[data-theme="dark"] .bn-editor [data-content-type="codeBlock"] pre code span[style*="#C2C3C5" i],
+  :root[data-theme="dark"] .bn-editor [data-content-type="codeBlock"] pre code span[style*="rgb(194, 195, 197)"],
+  :root[data-theme="dark"] .gph-code-token[style*="rgb(194, 195, 197)"] {
+    color: var(--color-text-tertiary) !important;
+    filter: none;
+  }
+}
+
+/* 図（チャート・Mermaid・自作の画面）は白い紙の上に描く前提の色なので、暗い表示でも白い紙を敷く。
+   論文に載せる図の見え方と、印刷・Word に出る見え方を画面で確かめられるようにするため */
+@media not print {
+  /* 検索で見つかった語は黄色の地のまま。上の文字だけ濃くする */
+  :root[data-theme="dark"] .bn-editor .gph-search-match {
+    color: #1a2e1d;
+  }
+  :root[data-theme="dark"] ::highlight(gph-search),
+  :root[data-theme="dark"] ::highlight(gph-content-match) {
+    color: #1a2e1d;
+  }
+  :root[data-theme="dark"] .react-flow__attribution {
+    background: transparent;
+  }
+  :root[data-theme="dark"] .react-flow__attribution a {
+    color: var(--color-text-tertiary);
+  }
+  :root[data-theme="dark"] .gph-paper {
+    background-color: #ffffff;
+    color-scheme: light;
+    border-radius: 6px;
+  }
 }
 
 /* インラインコード — 段落中の `code` も同様にライトテーマで馴染ませる */

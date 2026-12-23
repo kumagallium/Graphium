@@ -31,9 +31,10 @@ import { ChevronLeft,
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
 import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
+import { applyTheme, THEME_SETTINGS, type ThemeSetting } from "../../lib/theme";
 import { ApiKeyInput } from "./ApiKeyInput";
 import { secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
-import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, getSelectedTheme, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -270,6 +271,11 @@ type SettingsModalProps = {
 export function SettingsModal({ isOpen, onClose, initialTab, initialSection, knowledgePageCount = 0, onReembedAllWikis, bulkBodyWidth }: SettingsModalProps) {
   const { locale, setLocale, t } = useLocale();
   const [tab, setTab] = useState<Tab>("display");
+  // 明るさは選んだ時点で画面に出す。保存せずに閉じたら、保存してある値へ戻す
+  useEffect(() => {
+    if (!isOpen) return;
+    return () => applyTheme(getSelectedTheme());
+  }, [isOpen]);
   // initialTab 指定で開かれたら、そのタブに切り替える（AI 未設定バナーの「Set up AI」等）。
   useEffect(() => {
     // 消えたタブ（2026-11-25 に手入れ画面へ移した "maintenance"）を指定されたら表示タブで開く
@@ -374,6 +380,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const [latinFont, setLatinFont] = useState<LatinFont>("");
   const [jpFont, setJpFont] = useState<JpFont>("");
   const [colorMode, setColorMode] = useState<ColorMode>("");
+  const [theme, setTheme] = useState<ThemeSetting>("");
   // 新しいノートを A4 の幅で始める（個人の設定・既定 OFF）。A4 はモバイルの幅では表示しないので、
   // 設定の行もデスクトップの幅のときだけ出す
   const [newNotesOnA4, setNewNotesOnA4] = useState(false);
@@ -837,6 +844,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setLatinFont(settings.latinFont ?? "");
     setJpFont(settings.jpFont ?? "");
     setColorMode(settings.colorMode ?? "");
+    setTheme(settings.theme ?? "");
     setNewNotesOnA4(settings.newNotesOnA4 === true);
     setPanelOriginEnabled(settings.panelOriginEnabled !== false);
     setExperimental(settings.experimental ?? { atomLayer: false, synthesis: false, autoGrounding: false, autoSourceCheck: false, agenticSearch: false });
@@ -1643,6 +1651,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       latinFont,
       jpFont,
       colorMode,
+      theme,
       newNotesOnA4,
       // false のときだけ書く（既定 ON は項目なし）。既存値とマージしているので、ON に戻すときは undefined で上書きして消す
       panelOriginEnabled: panelOriginEnabled ? undefined : false,
@@ -1652,9 +1661,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     });
     applyFontMode(latinFont, jpFont);
     applyColorMode(colorMode);
+    applyTheme(theme);
     setSaved(true);
     setTimeout(() => onClose(), 600);
-  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, panelOriginEnabled, experimental, features, atomizeIngestBudget, onClose]);
+  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, theme, newNotesOnA4, panelOriginEnabled, experimental, features, atomizeIngestBudget, onClose]);
 
   // MCP の登録（追加・編集・削除・有効の切り替え・確認の切り替え）は、変わったらその場で保存する。
   // 「つながった」と出たのに、下の「保存」を押さずに閉じると消える、という罠をなくすため。
@@ -2410,6 +2420,34 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   </div>
                 </div>
+              </div>
+            </SettingSection>
+
+            {/* 明るさ（明暗） — 選んだ時点で画面に反映する（色・フォントと同じ） */}
+            <SettingSection band
+              title={t("settings.theme")}
+              summary={t("settings.theme.summary")}
+              details={<p>{t("settings.themeHelp")}</p>}
+            >
+              <div className="relative">
+                <select
+                  aria-label={t("settings.theme")}
+                  value={theme}
+                  onChange={(e) => {
+                    const next = e.target.value as ThemeSetting;
+                    setTheme(next);
+                    applyTheme(next);
+                    setSaved(false);
+                  }}
+                  className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                >
+                  {THEME_SETTINGS.map((v) => (
+                    <option key={v || "light"} value={v}>
+                      {t(v === "" ? "settings.themeLight" : v === "dark" ? "settings.themeDark" : "settings.themeSystem")}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               </div>
             </SettingSection>
 

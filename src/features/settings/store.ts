@@ -1,6 +1,7 @@
 // 設定の永続化・取得
 // localStorage を使ってユーザー設定を保存する
 
+import { THEME_SETTINGS, type ThemeSetting } from "../../lib/theme";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { isDemoMode } from "../../lib/demo/demo-mode";
 import type { WikiKind } from "../../lib/document-types";
@@ -557,6 +558,8 @@ export type Settings = {
   jpFont: JpFont;
   /** 読みやすさ（色）モード。空文字 = デフォルト（緑がかった紙色） */
   colorMode: ColorMode;
+  /** 明暗。空文字 = 明るい（既定）、"system" = 端末に合わせる */
+  theme: ThemeSetting;
   /** 実験的機能のオン/オフ */
   experimental: ExperimentalSettings;
   /** Asterism 連携（受け口）。型の語彙は Graphium では持たず、利用者が Asterism の
@@ -667,6 +670,7 @@ const DEFAULT_SETTINGS: Settings = {
   latinFont: "",
   jpFont: "",
   colorMode: "",
+  theme: "",
   asterism: {
     ...ASTERISM_RECOMMENDED,
     typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs },
@@ -1003,6 +1007,7 @@ function loadStoredSettings(): Settings {
       latinFont: migratedLatin,
       jpFont: migratedJp,
       colorMode: migratedColorMode,
+      theme: parsed.theme !== undefined && THEME_SETTINGS.includes(parsed.theme) ? parsed.theme : "",
       chatSynthesisModel: tiers.chatSynthesisModel,
       asterism: normalizeAsterismSettings((parsed as { asterism?: unknown }).asterism),
       experimental: {
@@ -1770,6 +1775,12 @@ export function getSelectedJpFont(): JpFont {
 export function getSelectedColorMode(): ColorMode {
   const v = loadSettings().colorMode;
   return COLOR_MODES.includes(v) ? v : "";
+}
+
+/** 選択中の明暗を取得する（空文字 = 明るい） */
+export function getSelectedTheme(): ThemeSetting {
+  const v = loadSettings().theme;
+  return THEME_SETTINGS.includes(v) ? v : "";
 }
 
 /**

@@ -1,6 +1,7 @@
 // ノート一覧ビュー（メインエディタ領域に表示）
 // 全ノートをテーブル形式で表示し、ソート・フィルタ・検索・削除に対応
 
+import { labelInk } from "../../lib/label-ink";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1153,7 +1154,7 @@ export function NoteListView({
                               style={{
                                 padding: "0px 6px",
                                 backgroundColor: color + "18",
-                                color,
+                                color: labelInk(color),
                                 border: `1px solid ${color}38`,
                                 lineHeight: 1.6,
                               }}
