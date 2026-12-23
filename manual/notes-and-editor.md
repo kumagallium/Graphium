@@ -244,9 +244,9 @@ Your last-used mode is remembered on this device. Formulas are stored as LaTeX a
 
 A formula shows the reader what you did. **Calculation** (`/calculation`) actually does the arithmetic — the weighing, the dilution, the yield you would otherwise work out on a phone calculator and type in as a bare number.
 
-A block lists its formulas as typeset math: the `# name` written at the end of a line on the left, the formula in the middle, and the answer on the right. A division becomes a fraction, and names such as `kappa` or `sigma` become Greek letters. Columns and fits appear in the table and plot below.
+<Badge type="tip" text="Changed in v0.226.10 (2026-12-22)" /> A block lists its formulas as typeset math: the `# name` written at the end of a line on the left, the formula in the middle, and the answer on the right. A division becomes a fraction, and names such as `kappa` or `sigma` become Greek letters. Columns and fits appear in the table and plot below.
 
-There is no separate editing mode. Click a formula to write on that line: only the line you are writing turns into the text you typed, and it becomes typeset math again when you leave it. The arrow keys move from line to line the same way, and **Add a formula** under the list starts a new line. A line that cannot be typeset is shown as you wrote it. In someone else's note in a shared folder, formulas are shown as written.
+<Badge type="tip" text="Changed in v0.229.0 (2026-12-23)" /> There is no separate editing mode. Click a formula to write on that line: only the line you are writing turns into the text you typed, and it becomes typeset math again when you leave it. The arrow keys move from line to line the same way, and **Add a formula** under the list starts a new line. A line that cannot be typeset is shown as you wrote it. In someone else's note in a shared folder, formulas are shown as written.
 
 When a block reads only one table, the name of the table is written once above the formulas (**Reads from the table “Bakes”**) and the formulas show only the column names. The same formulas then read naturally when you reuse them with another table. A list of values written in a formula, such as `[300, 400, 500]`, is shown in one row; a long list shows its first three values and its last.
 
