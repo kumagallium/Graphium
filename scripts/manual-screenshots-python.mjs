@@ -89,7 +89,7 @@ if (await welcome.count()) {
   await page.waitForTimeout(1200);
 }
 
-await page.locator('textarea[placeholder="Note title"]').first().fill("Dough rise");
+await page.locator('textarea[aria-label="Note title"]').first().fill("Dough rise");
 const editor = page.locator(".bn-editor").first();
 await editor.click();
 // 1 行目の段落（撮るときにここをクリックして、ブロックの選択枠を外す）

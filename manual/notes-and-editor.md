@@ -18,7 +18,7 @@ Graphium deliberately does not bind `⌘⇧N` (`Ctrl+Shift+N` on Windows/Linux) 
 
 ### Title with AI <Badge type="tip" text="Added in v0.92.3 (2026-10-21)" /> {#title-with-ai}
 
-A new note starts as "New note". If you would rather name it once it is written, open **⋯** at the top right and choose **Title with AI**. Your AI model reads the note and replaces the current title. While it works, the item reads "Writing a title…".
+The title field of a new note is empty and shows "New note" in grey; a note you leave untitled is saved under that name. Press **Enter** in the title to move to the body. If you would rather name it once it is written, open **⋯** at the top right and choose **Title with AI**. Your AI model reads the note and replaces the current title. While it works, the item reads "Writing a title…".
 
 - After the swap, "Title updated" appears at the bottom right. **Undo** there brings the previous title back (`⌘Z` in the title field does not).
 - If you change the title yourself while the AI is still working, your title stays.
