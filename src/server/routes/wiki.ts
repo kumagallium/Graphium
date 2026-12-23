@@ -853,7 +853,7 @@ app.post("/revise-topic", async (c) => {
 app.post("/extract-window", async (c) => {
   const body = await c.req.json<{
     language?: string;
-    source?: { id?: string; title?: string; text?: unknown };
+    source?: { id?: string; title?: string; text?: unknown; leadingPartial?: unknown };
     topics?: unknown;
     model?: string;
     knowledgeSchema?: string;
@@ -868,6 +868,10 @@ app.post("/extract-window", async (c) => {
   if (tooLong(source.text, EXTRACT_MAX_TEXT_LENGTH)
     || tooLong(source.title, EXTRACT_MAX_META_LENGTH) || tooLong(source.id, EXTRACT_MAX_META_LENGTH)) {
     return c.json({ error: "source is too long" }, 400);
+  }
+  const leadingPartial = source.leadingPartial;
+  if (leadingPartial !== undefined && typeof leadingPartial !== "boolean") {
+    return c.json({ error: "source.leadingPartial must be a boolean" }, 400);
   }
   const rawTopics = Array.isArray(body.topics) ? body.topics : [];
   if (rawTopics.length < 1 || rawTopics.length > EXTRACT_MAX_TOPICS) {
@@ -904,7 +908,7 @@ app.post("/extract-window", async (c) => {
 
   let systemPrompt = buildWindowExtractorSystemPrompt(body.language || "en");
   systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
-  const items = splitSourceSentences(source.text);
+  const items = splitSourceSentences(source.text, { leadingPartial });
   const { shown, sentences } = renderNumberedSection(items);
   const title = typeof source.title === "string" ? source.title : "";
   const userMessage = buildWindowExtractorUserMessage(title, topics, shown, section);

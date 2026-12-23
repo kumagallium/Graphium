@@ -4171,7 +4171,7 @@ export type WindowFacts = { facts: WindowFact[]; badLines: number; repaired: num
  * 時間切れのときだけ 1 回やり直す。失敗時は null（理由は onError に渡す）。
  */
 export async function extractWindowFacts(
-  source: { id: string; title: string; text: string },
+  source: { id: string; title: string; text: string; leadingPartial?: boolean },
   topics: Array<{ title: string; main?: boolean }>,
   language: string,
   knowledgeSchema: string,
@@ -4195,7 +4195,12 @@ export async function extractWindowFacts(
         body: JSON.stringify({
           language,
           // 題と id はサーバーの上限に合わせて切る（URL の id は長くなりうる）
-          source: { id: source.id.slice(0, 2000), title: source.title.slice(0, 2000), text: source.text },
+          source: {
+            id: source.id.slice(0, 2000),
+            title: source.title.slice(0, 2000),
+            text: source.text,
+            ...(source.leadingPartial ? { leadingPartial: true } : {}),
+          },
           topics,
           knowledgeSchema,
           ...(section ? { section } : {}),

@@ -35,7 +35,7 @@ import {
   type NoteIndex,
 } from "./wiki-service";
 import { withPassageContexts } from "./passage-context";
-import { splitIntoWindows } from "./source-windows";
+import { hasLeadingPartial, splitIntoWindows } from "./source-windows";
 import { findSameTitleTopic, sameTopicTitle } from "../../lib/topic-title-key";
 import { appendTopicLines, normalizeTopicLabel } from "./topic-organize";
 import { formatSourceCitation, parseSourceCitations, passageAppearsIn } from "../../lib/source-citations";
@@ -1635,7 +1635,12 @@ async function runExtractForSource(ctx: {
     for (let attempt = 0; attempt < 2 && !extracted; attempt++) {
       if (deps.signal?.aborted || (await blocked())) break;
       extracted = await extractWindowFacts(
-        { id: source.id, title: source.title, text: win.text },
+        {
+          id: source.id,
+          title: source.title,
+          text: win.text,
+          ...(hasLeadingPartial(source.text, win, windows[win.index - 1]) ? { leadingPartial: true } : {}),
+        },
         list.map((e, i) => ({ title: e.title.slice(0, 200), ...(i === 0 ? { main: true } : {}) })),
         deps.locale,
         deps.knowledgeSchema,

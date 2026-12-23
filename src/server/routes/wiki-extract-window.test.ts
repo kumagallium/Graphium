@@ -64,6 +64,7 @@ describe("POST /api/wiki/extract-window", () => {
     ["本文が長すぎる", { source: { ...valid.source, text: "a".repeat(20001) } }],
     ["資料の題が長すぎる", { source: { ...valid.source, title: "a".repeat(2001) } }],
     ["資料の id が長すぎる", { source: { ...valid.source, id: "a".repeat(2001) } }],
+    ["leadingPartial が真偽値でない", { source: { ...valid.source, leadingPartial: "true" } }],
     ["区間の番号が逆", { section: { index: 3, total: 2 } }],
     ["区間の番号が 0", { section: { index: 0, total: 2 } }],
     ["区間の番号が大きすぎる", { section: { index: 1, total: 10001 } }],
@@ -118,6 +119,14 @@ describe("POST /api/wiki/extract-window", () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as any).facts).toEqual([]);
     expect(runAgentLoop).not.toHaveBeenCalled();
+  });
+
+  it("leadingPartial なら先頭の切れ端に番号を振らず、続く短い文は番号を持つ", async () => {
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。"));
+    const res = await post({ ...valid, source: { ...valid.source, text: "た切れ端。短い文だ。", leadingPartial: true } });
+    const json = (await res.json()) as any;
+    expect(runAgentLoop.mock.calls[0][0].messages[0].content).toContain("(…) た切れ端。\n1: 短い文だ。");
+    expect(json.facts[0].quotes).toEqual(["短い文だ。"]);
   });
 
   describe("読み飛ばした文の読ませ直し", () => {
