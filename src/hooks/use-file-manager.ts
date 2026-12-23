@@ -116,6 +116,10 @@ import {
   addMediaEntry,
   generateUrlBookmarkId,
   removeMediaEntry,
+  isTrashedMedia,
+  trashMediaAndSave,
+  untrashedEntry,
+  restoreTrashedMediaEntry,
   archiveMediaEntry,
   restoreMediaEntry,
   syncUsedIn,
@@ -1345,13 +1349,23 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
    * その state から doc を組み直す。後から差し込む方式だと、初回保存で入れた値を
    * 次のオートセーブが「フォルダなし」で上書きしてしまう（v0.51.0 の不具合）。
    */
+  // 利用者がいま作った空のノートを開く回（editorKey）。そのエディタだけが題の欄にカーソルを置く
+  const titleFocusSessionRef = useRef<number | null>(null);
+  const isTitleFocusRequested = useCallback((session: number) => titleFocusSessionRef.current === session, []);
+  const clearTitleFocusRequest = useCallback(() => {
+    titleFocusSessionRef.current = null;
+  }, []);
+
   const handleNewNote = useCallback((folders?: string[]) => {
     const seeded = normalizeNoteContexts(folders);
     setActiveFileId(null);
     // 白紙の新規ノートの本文の幅は設定「新しいノートを A4 の幅で始める」に従う。
     // 種の doc を作るのはフォルダ付きのときだけ（種が無いときはエディタ側が同じ設定を読む）
     setActiveDoc(buildNewNoteDraft(seeded, isNewNotesOnA4()));
-    setEditorKey((k) => k + 1);
+    setEditorKey((k) => {
+      titleFocusSessionRef.current = k + 1;
+      return k + 1;
+    });
     // ギャラリービュー・Wiki リストを閉じる（残っているとレンダリング条件で前のビューが優先される）
     setActiveAssetType(null);
     setActiveLabel(null);
@@ -3153,7 +3167,30 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     }
   }, []);
 
-  // メディア削除（ギャラリーから呼ぶ）
+  // 素材の削除（ギャラリーから呼ぶ）= ゴミ箱に移す。実体は消さない。
+  // 保存に失敗したら戻して例外を投げる（画面が「削除できませんでした」を出す）
+  const handleTrashMedia = useCallback(async (entry: MediaIndexEntry) => {
+    await trashMediaAndSave(
+      mediaIndexRef.current ?? createEmptyIndex(),
+      entry.fileId,
+      (next) => {
+        mediaIndexRef.current = next;
+        setMediaIndex(next);
+      },
+      () => mediaIndexRef.current,
+    );
+  }, []);
+
+  // ゴミ箱の素材を戻す
+  const handleRestoreMediaFromTrash = useCallback((entry: MediaIndexEntry) => {
+    const current = mediaIndexRef.current ?? createEmptyIndex();
+    const updated = restoreTrashedMediaEntry(current, entry.fileId);
+    mediaIndexRef.current = updated;
+    setMediaIndex(updated);
+    saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+  }, []);
+
+  // 素材の完全削除（ゴミ箱の「完全に削除」と、再抽出の後始末だけが呼ぶ）
   const handleDeleteMedia = useCallback(async (entry: MediaIndexEntry) => {
     // URL ブックマークは Drive 上にファイルがないので削除 API を呼ばない
     if (entry.type === "conversation") {
@@ -3277,22 +3314,25 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   const handleAddUrlBookmark = useCallback((entry: MediaIndexEntry) => {
     const current = mediaIndexRef.current ?? createEmptyIndex();
     // URL の重複チェック（mediaIndexRef は常に最新）
-    const existing = entry.type === "url"
-      ? current.media.find((m) => m.type === "url" && m.url === entry.url)
-      : undefined;
+    const sameUrl = entry.type === "url"
+      ? current.media.filter((m) => m.type === "url" && m.url === entry.url)
+      : [];
+    const existing = sameUrl.find((m) => !isTrashedMedia(m)) ?? sameUrl[0];
     if (existing) {
+      // ゴミ箱の中の同じ URL に吸われると、登録したのに一覧に出ない。戻す
+      const trashed = isTrashedMedia(existing);
       // 既に登録済み。usedIn の事前充填付き（SidePeek 経路）なら usedIn だけマージする。
       // SidePeek の保存は syncUsedIn を通らないため、ここで取り込まないと
       // 「2 回目以降の利用ノート」のグラフエッジが恒久的に欠落する。
       const incoming = entry.usedIn.filter(
         (u) => !existing.usedIn.some((e) => e.noteId === u.noteId),
       );
-      if (incoming.length === 0) return;
+      if (incoming.length === 0 && !trashed) return;
       const updated = {
         ...current,
         updatedAt: new Date().toISOString(),
         media: current.media.map((m) =>
-          m === existing ? { ...m, usedIn: [...m.usedIn, ...incoming] } : m,
+          m === existing ? { ...untrashedEntry(m), usedIn: [...m.usedIn, ...incoming] } : m,
         ),
       };
       mediaIndexRef.current = updated;
@@ -4503,6 +4543,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     refreshMediaIndex,
     handleOpenFile,
     handleNewNote,
+    isTitleFocusRequested,
+    clearTitleFocusRequest,
     handleNewFromTemplate,
     handleSave,
     saveEditorDoc,
@@ -4542,6 +4584,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleUploadMedia,
     handleUploadAsset,
     handleDeleteMedia,
+    handleTrashMedia,
+    handleRestoreMediaFromTrash,
     handleArchiveMedia,
     archiveUnusedMedia,
     handleRestoreMedia,

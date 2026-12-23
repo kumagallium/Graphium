@@ -12,6 +12,7 @@
 // バックオフ待ち（deferred）のアイテムはタイマーでは追わず、次の自然なトリガに任せる。
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createDelayedRemoval, type DelayedRemoval } from "./delayed-removal";
 import { PUSH_STATUS_EVENT } from "./push-events";
 import type {
   InboxPusher,
@@ -73,8 +74,15 @@ export type PushQueueUi = {
    * こけても connectError は出さない（本来の操作を邪魔しない）。
    */
   renewOnGesture: () => void;
-  /** アイテムを 1 件取り下げる。 */
+  /**
+   * アイテムを 1 件取り下げる。まだ送っていないものは少し待ってから消す
+   * （その間は removingIds に入り、送らない）。送信済みはすぐ一覧から外す。
+   */
   removeItem: (id: string) => void;
+  /** 削除を待っている id。 */
+  removingIds: ReadonlySet<string>;
+  /** 削除をやめる。 */
+  undoRemove: (id: string) => void;
   /** failed を pending に戻し、接続が生きていれば再送する。 */
   retryFailed: () => void;
   /**
@@ -360,8 +368,39 @@ export function usePushQueue(): PushQueueUi {
       });
   }, [maybeDrain]);
 
+  const [removingIds, setRemovingIds] = useState<ReadonlySet<string>>(new Set());
+  const removalRef = useRef<DelayedRemoval | null>(null);
+
+  // 画面を離れる・アプリを裏に回すときは、待っている分を消さずに残す
+  useEffect(() => {
+    const removal = createDelayedRemoval({
+      // 行が出ている = モジュールは読み込み済み
+      hold: (id) => modRef.current?.holdPushQueueItem(id) ?? false,
+      release: (id) => modRef.current?.releasePushQueueItem(id),
+      remove: async (id) => (await loadModule()).removePushQueueItem(id),
+      onChange: setRemovingIds,
+    });
+    removalRef.current = removal;
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") removal.cancelAll();
+    };
+    const onPageHide = () => removal.cancelAll();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", onPageHide);
+      removal.cancelAll();
+    };
+  }, [loadModule]);
+
   const removeItem = useCallback(
     (id: string) => {
+      const status = snapshotRef.current?.items.find((item) => item.id === id)?.status;
+      if (status !== "sent") {
+        removalRef.current?.request(id);
+        return;
+      }
       void loadModule()
         .then((mod) => mod.removePushQueueItem(id))
         .catch((err) => {
@@ -369,6 +408,15 @@ export function usePushQueue(): PushQueueUi {
         });
     },
     [loadModule],
+  );
+
+  const undoRemove = useCallback(
+    (id: string) => {
+      removalRef.current?.undo(id);
+      // 保留の間に送り損ねた分を流す
+      maybeDrain();
+    },
+    [maybeDrain],
   );
 
   const retryFailed = useCallback(() => {
@@ -429,6 +477,8 @@ export function usePushQueue(): PushQueueUi {
     connectProvider,
     renewOnGesture,
     removeItem,
+    removingIds,
+    undoRemove,
     retryFailed,
     getItemFile,
     getItemThumbnail,

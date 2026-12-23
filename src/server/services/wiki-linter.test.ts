@@ -314,10 +314,14 @@ describe("detectAutoArchivable - 新形式トピックの資料全滅（sources-
     expect(detectAutoArchivable(wikis, new Set(["note-alive"]))).toEqual([]);
   });
 
-  it("answer（回答ページ）も同じ規則で sources-gone を検出し、kind を answer のまま返す", () => {
+  it("answer（回答ページ）は出典が全部消えても自動では片づけない", () => {
     const wikis = [{ ...topic("a1", ["note-gone-a", "note-gone-b"]), kind: "answer" as const }];
-    const out = detectAutoArchivable(wikis, new Set(["note-alive"]));
-    expect(out).toEqual([{ id: "a1", title: "a1", kind: "answer", reason: "sources-gone" }]);
+    expect(detectAutoArchivable(wikis, new Set(["note-alive"]))).toEqual([]);
+  });
+
+  it("answer（回答ページ）は出典が空でも自動では片づけない", () => {
+    const wikis = [{ ...topic("a2", []), kind: "answer" as const }];
+    expect(detectAutoArchivable(wikis, new Set(["note-alive"]))).toEqual([]);
   });
 });
 

@@ -363,7 +363,7 @@ function footerIconClass(active: boolean): string {
   }`;
 }
 // 設定のアイコンの右上に付ける AI の接続の点
-const footerDotClass = "absolute top-1 left-1/2 ml-1 w-1.5 h-1.5 rounded-full";
+const footerDotClass = "absolute top-[calc(50%-10px)] left-1/2 ml-1 w-1.5 h-1.5 rounded-full";
 
 export function FileSidebar({
   activeFileId,
@@ -796,9 +796,9 @@ export function FileSidebar({
     }
   }, [onRefresh, refreshing]);
   // 低い画面（下の 5 項目が中段と一緒にスクロールする）で、下にまだ項目があることを示すフェード用。
-  // 一致する条件は下の入れ物の [@media(max-height:620px)] と同じ値にそろえる
+  // 一致する条件は下の入れ物の [@media(max-height:620px)] と、app.css の .gph-touch-short-scroll の条件にそろえる
   const { ref: sidebarScrollRef, moreBelow: sidebarMoreBelow } =
-    useScrollMoreBelow("(max-height: 620px)");
+    useScrollMoreBelow("(max-height: 620px), (pointer: coarse) and (max-width: 767px) and (max-height: 820px)");
   // 取り込みの行。枠線を外した軽い 1 行（採用）/ 旧配置（比較用）。
   // タブ表示ではモバイルと同じ行に並ぶので flex-1 にする
   const intakeWidth = isTabs ? "flex-1 min-w-0" : "w-full";
@@ -836,7 +836,7 @@ export function FileSidebar({
       onClick={onShowMobile}
       aria-label={t("mobile.title")}
       data-tooltip={t("mobile.title")}
-      className={`ml-auto shrink-0 flex items-center gap-1 rounded-lg px-2 py-1 text-sm transition-colors hover:bg-sidebar-accent ${
+      className={`gph-touch-icon ml-auto shrink-0 flex items-center gap-1 rounded-lg px-2 py-1 text-sm transition-colors hover:bg-sidebar-accent ${
         mobileActive ? "text-primary" : "text-sidebar-foreground/70 hover:text-sidebar-foreground"
       }`}
     >
@@ -1217,7 +1217,9 @@ export function FileSidebar({
                 <button
                   onClick={onShowMemos}
                   className={`w-full flex items-center gap-2 pl-2 py-1 rounded text-sm transition-colors ${
-                    !onNewMemo ? "pr-2" : memosActive ? "pr-7" : "pr-7 md:pr-2"
+                    onNewMemo ? "gph-touch-room-row " : ""
+                  }${
+                    !onNewMemo ? "pr-2" : memosActive ? "pr-7" : "pr-7 md:pr-2 md:[@media(hover:none)]:pr-7"
                   } ${
                     memosActive
                       ? "bg-primary/10 text-primary font-semibold"
@@ -1240,10 +1242,10 @@ export function FileSidebar({
                     onClick={onNewMemo}
                     aria-label={t("sidebar.newMemoTooltip", { shortcut: formatShortcut(MEMO_SHORTCUT, { macSeparator: "+" }) })}
                     data-tooltip={t("sidebar.newMemoTooltip", { shortcut: formatShortcut(MEMO_SHORTCUT, { macSeparator: "+" }) })}
-                    className={`absolute right-1 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
+                    className={`gph-touch-action gph-touch-target absolute right-1 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
                       memosActive
                         ? "opacity-100"
-                        : "opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                        : "gph-touch-show opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
                     }`}
                   >
                     <Plus size={14} />
@@ -1530,7 +1532,7 @@ export function FileSidebar({
 
   return (
     <aside
-      className="relative w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full"
+      className="gph-touch relative w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full"
       style={widthStyle ? { width: widthStyle } : undefined}
     >
       {/* 右端の幅のドラッグハンドル（デスクトップだけ）。aside の直下に置く（フックが親の実寸を読む） */}
@@ -1548,17 +1550,17 @@ export function FileSidebar({
           ) : (
             <BrandLockup className="h-7" />
           )}
-          <div className="flex items-center gap-2">
+          <div className="gph-touch-icons flex items-center gap-2">
             {pairedHeader && !wideNote && mobileButton}
             {onBack && (
-              <NavBackButton onBack={onBack} canGoBack={canGoBack ?? false} />
+              <NavBackButton onBack={onBack} canGoBack={canGoBack ?? false} className="gph-touch-icon" />
             )}
             <button
               onClick={handleRefresh}
               aria-busy={refreshing}
               aria-label={t("sidebar.refresh")}
               data-tooltip={t("sidebar.refresh")}
-              className="text-muted-foreground hover:text-foreground transition-colors"
+              className="gph-touch-icon text-muted-foreground hover:text-foreground transition-colors"
             >
               <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
             </button>
@@ -1831,9 +1833,9 @@ export function FileSidebar({
           気づけない。一番下までスクロールすると消える。高い画面（固定のとき）では出さない。 */}
       <div
         ref={sidebarScrollRef}
-        className="flex-1 min-h-0 flex flex-col [@media(max-height:620px)]:overflow-y-auto"
+        className="gph-touch-short-scroll flex-1 min-h-0 flex flex-col [@media(max-height:620px)]:overflow-y-auto"
       >
-      <div role={isTabs ? "tabpanel" : undefined} id={isTabs ? panelDomId : undefined} aria-labelledby={isTabs ? tabDomId(activeTab) : undefined} className="flex-1 overflow-y-auto pb-2 [@media(max-height:620px)]:flex-none [@media(max-height:620px)]:overflow-y-visible">
+      <div role={isTabs ? "tabpanel" : undefined} id={isTabs ? panelDomId : undefined} aria-labelledby={isTabs ? tabDomId(activeTab) : undefined} className="gph-touch-short-list flex-1 overflow-y-auto pb-2 [@media(max-height:620px)]:flex-none [@media(max-height:620px)]:overflow-y-visible">
         {isTabs && activeTab === "chat" ? (
           // チャットのタブ: 会話一覧（会話を押すとチャット画面で開く）。自分の側でも共有の側でも同じ
           chatNav
@@ -1996,7 +1998,7 @@ export function FileSidebar({
             >
               <Trash2 size={14} />
               {trashCount > 0 && (
-                <span aria-hidden className="absolute top-0 left-1/2 ml-1.5 min-w-3.5 px-0.5 rounded-full bg-sidebar-accent text-[10px] leading-3.5 text-center text-muted-foreground">
+                <span aria-hidden className="absolute top-[calc(50%-14px)] left-1/2 ml-1.5 min-w-3.5 px-0.5 rounded-full bg-sidebar-accent text-[10px] leading-3.5 text-center text-muted-foreground">
                   {trashCount > 99 ? "99+" : trashCount}
                 </span>
               )}

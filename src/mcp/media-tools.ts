@@ -28,7 +28,7 @@ import type { MediaIndexEntry, MediaType } from "../features/asset-browser/media
 import { computeBlobHash } from "../lib/storage/shared/hash";
 import { MEDIA_TYPES } from "./media-search";
 import { READ_INJECTION_GUARD } from "./injection-guard";
-import { readMediaIndex } from "./sources";
+import { isMediaTrashed, readMediaIndex } from "./sources";
 import { isMediaExcluded } from "./trust";
 import { writeFileAtomic } from "./upkeep/atomic-write";
 import { acquireWriteLock } from "./upkeep/guard";
@@ -350,8 +350,11 @@ export async function getMediaFile(
   if (bad) throw new MediaToolError(bad);
   const dir = mediaDir(root);
   const p = findMediaDataFile(dir, options.id);
-  // 「参照しない」の素材は、実体があっても存在しない id と同じ応答にする
-  if (!p || isMediaExcluded(options.id, root)) throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  // 「参照しない」の素材とゴミ箱の素材（利用者が消したもの）は、id を知っていても返さない。
+  // 実体があっても、存在しない id と同じ応答にする
+  if (!p || isMediaTrashed(options.id, root) || isMediaExcluded(options.id, root)) {
+    throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  }
   const size = (await stat(p)).size;
   const meta = readMediaMeta(dir, options.id);
   const indexed = meta ? undefined : readMediaIndex(root).get(options.id);

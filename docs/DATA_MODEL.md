@@ -165,7 +165,7 @@ type GraphiumDocument = {
   wikiMeta?: WikiMeta;
 
   // ── shared storage refs (Phase 2) ───────────────────
-  sharedRef?: { id; type: "note" | "knowledge"; sharedAt; hash };
+  sharedRef?: { id; type: "note" | "knowledge" | "proposal"; sharedAt; hash; bodyHash?; contentHash? }; // §7.4
   forkedFrom?: { sharedId; hash; authorName; authorEmail; forkedAt };
   // Origin info for a note created from a shared template (§7.1, type
   // "template"). Same shape idea as `forkedFrom` (sharedId/hash) but a
@@ -3281,14 +3281,27 @@ same `derivedFromNotes` id space, same References block — built through
   `reviseTopicFromSource` (with an added instruction that the page
   keeps answering its question), appears in `buildWikiSnapshots` /
   `WikiSnapshot.kind` and is covered by the Wiki Linter's local checks
-  (empty-answer via `derivedFromClaims`+`derivedFromNotes`,
-  `missing-source`, `sources-gone` auto-archive) the same way a Topic
-  is, is a target for "Rebuild from sources"
+  (empty-answer via `derivedFromClaims`+`derivedFromNotes` and
+  `missing-source`) the same way a Topic is, is a target for "Rebuild from sources"
   (`rebuildTopicFromSources` / `planTopicRebuild`, kind preserved), and
   is included in source check (`buildSourceCheckStatements`,
   `sourceCheckLlmCallsFor`, `useAutoSourceCheck`). A source that already
   cites the Answer page (`derivedFromNotes`) is always revised on
   re-ingest regardless of the router's decision, same as a Topic.
+- **Never auto-archived (2026-12-23).** `detectAutoArchivable` skips
+  `answer` for both `empty-topic` and `sources-gone`, and `planAutoTidy`
+  does not archive an `answer` reported as `orphan`. The user asked for
+  the page to be kept, and an answer with no citations has no sources.
+- **Sources at save time.** `titleRefsForSave` turns each cited title
+  into the id stored in `derivedFromNotes`: a bare id for notes and
+  pages, `pdf:` / `document:` / `url:` / `conversation:` / `data:` /
+  `image:` for materials (other material types are not recorded and the
+  citation stays as text), `shared:` for shared entries. Titles the
+  session map lacks are looked up in the note index and the media index.
+  A title with several candidates is left unresolved unless the
+  fragments injected or searched in this session point to exactly one.
+  Older pages that stored `note:<id>` are read as the bare id
+  (`migrateToLatest`); files are not rewritten.
 - **Creation paths.** As of 2026-09-18 there are two ways to create an
   Answer page, both calling `buildSourceBackedWikiDocument("answer",
   ...)` so the resulting page is indistinguishable once saved:
@@ -4863,6 +4876,27 @@ silently strip the flag. A rebuild that was already running when a flag
 was set or cleared takes the in-memory index as the truth, so a note
 restored meanwhile does not go back to the Trash.
 
+**Materials.** `MediaIndexEntry` (the media index) uses the same two
+fields, `archivedAt` and `deletedAt`, both optional ISO 8601 strings.
+A material in the Trash **always carries both**: most list, picker and
+search code only looks at `archivedAt`, and an app version that does
+not know `deletedAt` shows the material as archived. Code that hands a
+material's content to AI (attachments and `@` citations, source check,
+rebuilding pages from sources, the MCP tools) treats a trashed material
+like a trashed note, i.e. as deleted; an archived one stays readable.
+The `@` menu does not offer trashed materials. An export includes a
+trashed material only when a note still uses it, not when it is merely
+a source of a Knowledge page. When trashing
+added `archivedAt`, it equals `deletedAt`; restoring then removes both.
+A different `archivedAt` means the material was already archived, and
+restoring returns it to the Archive. A `deletedAt` without `archivedAt`
+(restored by an older version) is not treated as trashed. The file, its
+extracted text, preview, name and memos stay until **Delete
+permanently** removes the file and the entry. Re-adding the same file
+creates a new material; re-adding the same URL, linked file or AI
+conversation restores the trashed entry. `get_media_file` and
+`get_source_text` refuse a trashed material.
+
 Undoing a recorded maintenance operation (§2.4, "Maintenance run
 records") also moves these flags: an absorbed Topic / Insight that was
 trashed, or a page that was archived, goes back to its prior state. Only
@@ -5340,7 +5374,23 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   appearance settings from an allow-list — never series, data sources or
   captions. Applying one writes those values into the chart's own
   `props.config` and records `figureType: { id, version, name }` there, so
-  the chart renders the same for someone who does not have the type), and
+  the chart renders the same for someone who does not have the type), the
+  user's saved calculation definitions
+  (`calc-definitions`; one file, `{ version: 1, definitions: [{ kind, name,
+  source, addedAt }] }`, newest first. A `kind: "line"` entry is one line of a
+  calculation block's source as the user wrote it — `name = expression  #
+  description` or `f(x) = expression` — at most 400 characters, and `name` is
+  the name that line defines (a line that assigns to an element, `x[2] = …`,
+  cannot be saved). A `kind: "block"` entry is a whole calculation block:
+  `source` is its two or more lines (at most 80 lines and 6,000 characters)
+  and `name` is the block's own name (at most 80 characters). Names are unique
+  across both kinds, and saving an existing name replaces the entry in place,
+  up to 300 definitions. Every entry is re-validated on read and invalid ones
+  are not shown, but a write changes only the entry it touches: entries this
+  version cannot read, and fields it does not know, are written back as they
+  were. Using a definition copies its `source` into the calculation
+  block's `props.source`; nothing in the note refers back to the saved entry, so
+  changing or removing one never changes a note), and
   other internal metadata.
   On disk (Tauri commands and the server route) the file name is `<key>.json`
   with `%` written as `%25` and `:` as `%3A`, because a `:` in a Windows file
@@ -6324,8 +6374,17 @@ sharedRef?: {
   type: "note" | "knowledge" | "proposal";
   sharedAt: string; // ISO 8601
   hash: string;     // SharedEntry.hash at share time
+  bodyHash?: string;     // extra.bodyHash at share time (§7.1)
+  contentHash?: string;  // fingerprint of the note's own content at share time
 };
 ```
+
+`contentHash` tells whether the note changed after it was shared. It is
+computed from the saved form of the note without `modifiedAt`, `chats`,
+`documentProvenance`, `sharedRef`, `noteLinks`, `fullWidth` and
+`paperSize`, so an AI chat or a display change does not count
+(`src/features/sharing/shared-content.ts`). It is absent on notes last
+shared by an older build; those are shown as shared, not as changed.
 
 `type: "proposal"` means the note is shared as a *proposal against
 another note* (§7.1.2) rather than as a copy of itself. A note can

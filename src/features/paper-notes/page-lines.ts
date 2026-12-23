@@ -1,9 +1,10 @@
 // 手書きのページの書き起こし（1 行ずつの文）と、写真の中の位置を結ぶ計算
 
-import type { PaperRecord } from "./types";
-
-/** 写真の中のおおよその位置 [left, top, width, height]（写真の幅・高さを 1 とする）。分からなければ null */
-export type LineBox = PaperRecord["box"];
+/**
+ * 写真の中のおおよその位置 [left, top, width, height]（写真の幅・高さを 1 とする）。分からなければ null。
+ * 5 つ目は行の傾き（右へ 1 画素進むと下がる画素数。写真から行を見つけたときだけ付く）。枠は中心を軸に回す
+ */
+export type LineBox = [left: number, top: number, width: number, height: number, tilt?: number] | null;
 
 export const UNREAD_MARK = "[?]";
 

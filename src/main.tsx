@@ -23,6 +23,7 @@ import { installBackspaceNavigationGuard } from "./lib/backspace-navigation-guar
 import "./app.css";
 import { installTooltips } from "./ui/tooltip";
 import { ConfirmHost } from "./ui/confirm-dialog";
+import { UndoToastHost } from "./ui/undo-toast";
 import { AppErrorBoundary } from "./ui/app-error-boundary";
 import { getDemoId } from "./lib/demo/demo-mode";
 import { DemoBanner } from "./features/demo/DemoBanner";
@@ -143,6 +144,8 @@ createRoot(document.getElementById("root")!).render(
           <ConfirmHost />
         </>
       )}
+      {/* 「〜しました　元に戻す」。本体と別ウィンドウの両方で使う */}
+      <UndoToastHost />
       </AppErrorBoundary>
     </LocaleProvider>
   </StrictMode>

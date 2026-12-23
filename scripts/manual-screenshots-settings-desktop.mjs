@@ -1,8 +1,8 @@
 /**
- * マニュアル用スクリーンショット撮影（設定ダイアログ・デスクトップ版の Storage > スマホから送る / About）
+ * マニュアル用スクリーンショット撮影（設定ダイアログ・デスクトップ版の Connections > スマホから送る / About）
  *
  * Tauri 前提のタブなので、Storybook の StorageDesktop ストーリー（invoke を偽装）で撮る。
- * - mobile-upload-settings: Storage タブで「Send from your phone or browser」を開き、「Send from your phone」（QR）を上端に寄せる
+ * - mobile-upload-settings: Connections タブで「Send from your phone or browser」を開き、「Send from your phone」（QR）を上端に寄せる
  * - settings-about-updates: About タブ。版の表示はストーリーの invoke が null を返すと「–」になるので、
  *   src を触らず、ストーリーのモジュールを取得時に書き換えて版（plugin:app|version）を答えさせる
  *
@@ -76,7 +76,8 @@ async function open() {
 
 // 1) スマホから送る
 if (want("mobile-upload-settings")) {
-  const { ctx, page } = await open();
+  const { ctx, page, portal } = await open();
+  await portal.getByRole("button", { name: "Connections", exact: true }).click();
   await page.getByText("Send from your phone or browser").first().click();
   await page.waitForTimeout(500);
   await page.getByText("Send from your phone", { exact: true }).first().evaluate((el) => el.scrollIntoView({ block: "start" }));

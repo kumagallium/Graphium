@@ -871,12 +871,12 @@ export function SharedLibraryTable({
                       )}
                     </td>
                     <td className="py-2 px-3" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="gph-touch-show gph-touch-actions flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         {item.kind === "blob" && (
                           <>
                             <button
                               onClick={() => onSelect(item.parent)}
-                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                              className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                               data-tooltip={t("library.openParentNote")}
                               aria-label={t("library.openParentNote")}
                             >
@@ -886,7 +886,7 @@ export function SharedLibraryTable({
                               onClick={() => void handleImportBlob(item.parent, item)}
                               // 取り込みは blob root から bytes を読む。未設定なら押せない理由を出す
                               disabled={!onImportBlob || isBusy}
-                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+                              className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
                               data-tooltip={
                                 onImportBlob ? t("library.importBlob") : t("share.noBlobRootPreview")
                               }
@@ -900,7 +900,7 @@ export function SharedLibraryTable({
                           <>
                             <button
                               onClick={() => onCopyCitation(entry)}
-                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                              className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                               data-tooltip={t("share.copyCitation")}
                               aria-label={t("share.copyCitation")}
                             >
@@ -914,7 +914,7 @@ export function SharedLibraryTable({
                               <button
                                 onClick={() => onFork(entry)}
                                 disabled={isBusy}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+                                className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
                                 data-tooltip={
                                   entry.type === "knowledge"
                                     ? t("library.forkToKnowledge")
@@ -933,7 +933,7 @@ export function SharedLibraryTable({
                               <button
                                 onClick={() => onUnshare(entry)}
                                 disabled={isBusy}
-                                className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+                                className="gph-touch-target p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
                                 data-tooltip={
                                   entry.type === "proposal"
                                     ? t("library.withdrawProposal")

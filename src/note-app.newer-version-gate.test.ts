@@ -46,7 +46,7 @@ describe("note-app.tsx の関所", () => {
 
   it("帯を出し、共有を止める", () => {
     expect(source).toMatch(/\{newerVersion && \(\s*<NewerVersionBanner/);
-    expect(head("const handleShare = useCallback(async (chosenRoot?: string) => {")).toContain("if (newerVersion)");
+    expect(head("const handleShare = useCallback(async (chosenRoot?: string, options?: { quiet?: boolean }) => {")).toContain("if (newerVersion)");
   });
 
   it("題の入力・メモ・音声・選択の保存は、読むだけの判定に入っている", () => {

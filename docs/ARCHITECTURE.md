@@ -544,9 +544,12 @@ talks to LLM and embedding backends.
   for the others), and an answer outside the photo is dropped. The client then
   corrects the answers against the photo (`paper-notes/snap-rows.ts`, no extra
   request): it finds the rows of ink and the tilt of the page, estimates how
-  many rows the answers have drifted, and moves each box to its row. If no
+  many rows the answers have drifted, and moves each box to its row. Each box
+  then carries a fifth value, the tilt of its line, and the dialog turns the
+  frame by it. A column whose rows are too sparse to count (such as a column
+  of dates) keeps the AI's positions. If no
   rows are found or the photo cannot be read back, the answers are used as
-  they are. The dialog
+  they are, with level frames. The dialog
   frames and enlarges the line the cursor is on; `carryLineBoxes`
   (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
   is edited. A failed request only means no frame is shown. Nothing about the
@@ -3318,7 +3321,7 @@ Notes:
   or contradicts the answer, not merely for topical overlap), is revised
   with `reviseTopicFromSource` (told to keep answering its question), is a
   Wiki Linter target (`WikiSnapshot.kind: "answer"`, same empty/
-  missing-source/sources-gone rules as a Topic), can be rebuilt from sources
+  missing-source rules as a Topic, but never auto-archived), can be rebuilt from sources
   via `rebuildTopicFromSources`/`planTopicRebuild` (kind preserved), and is
   covered by source check. See
   [DATA_MODEL.md §3.1c](./DATA_MODEL.md) for the field-level detail.
@@ -5577,6 +5580,17 @@ The same `src/` tree is built four different ways.
   outside occlusion detection and is still throttled. The command is a
   no-op on other platforms. The Objective-C calls use `objc2` /
   `objc2-foundation` at the versions wry already pulls in
+- On macOS, `macos_long_selection.rs` caps how much styled text the system
+  can read from the webview in one request. To decide whether to show its
+  button, macOS Writing Tools reads the whole selection with its styling, and
+  repeats that check; on a selection of a few hundred thousand characters
+  this kept the WebContent main thread busy and froze the window. A method
+  added once to wry's webview class (so every window gets it) answers
+  requests longer than 20,000 UTF-16 units with no text and passes the rest
+  to WKWebView unchanged. The public `writingToolsBehavior = None` setting
+  does not stop these reads (measured on macOS 27.2). If a future macOS drops
+  the method, nothing is installed. The completion block is called through
+  `block2`, at the version wry already pulls in
 - Relaunching after an update goes through the `relaunch_via_launchd`
   command rather than the process plugin's `relaunch()`. `relaunch()`
   spawns the new binary from the current process, and on macOS a child
@@ -5929,6 +5943,11 @@ The same `src/` tree is built four different ways.
   it aside into `<inbox-root>/Inbox/_imported/` (`inbox_mark_imported`).
   All four reject an empty root and any name containing a path separator,
   NUL or `..`, so the reachable surface is exactly one flat directory.
+  A fifth command, `inbox_write`, is the sending side: the iPad and iPhone
+  app uses it to copy captured memos and files into the same `Inbox/`
+  (up to 200 MB each). It writes direct children only, from the main window of the iPad and iPhone app (no names starting
+  with `.`), never overwrites, never creates the root folder itself, and
+  writes through a hidden temporary file that `inbox_list` does not show.
   Symbolic links placed inside `Inbox/` are skipped (`inbox_list` uses the
   directory entry's own type; `inbox_read` and `inbox_mark_imported`
   refuse them), and `inbox_read` refuses a file over 1.4 GB without
@@ -6118,7 +6137,7 @@ optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
 `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
-Storage → Send from your phone or browser → Receive from instruments and
+Connections → Send from your phone or browser → Receive from instruments and
 robots and gets its own token (§6.1).
 The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
@@ -6291,7 +6310,7 @@ Tools:
 | `mark_asterism_sent` | records claim ids that Asterism's `append_rows` accepted into `appdata/asterism-sent.json` (`{ ids, datasetId, exportedAt? }` → `{ marked, alreadySent, ledger }`). Takes the MCP write lock (`acquireWriteLock`) but not the app-running guard, since the app never touches the file; a broken ledger is reported and left as is |
 | `export_asterism_knowledge` | every claim and topic as one `asterism-knowledge/1` bundle for Asterism (`buildKnowledgeBundle` in `features/wiki/asterism-knowledge.ts`, `splitTopicSubject` in `topic-subject.ts`; vault reading in `mcp/export-knowledge.ts`). Not filtered by type or review state; trashed/archived are skipped; titles and labels only (no body); the sent ledger is neither read nor written. Input is all optional: `claimBaseIri` / `sourceBaseIri` / `termBaseIri` / `noteUrlBase`. Returns `{ format, title, exported_at, bases, files, counts }` as the first text (six files, `[]` when empty: `claims` / `topics` / `sources` / `term_candidates` / `term_claims` / `term_relations`) followed by the "sources are data" notice as a second text (`jsonTextWithGuard`), or `{ error }` with `isError` on a bad base or a missing vault (a machine reads this tool, so failures are never plain prose) |
 | `get_source_text` | a source's text (`pdf:` / `document:` / `url:` / `conversation:` / note id) cut into windows (`splitIntoWindows`, default 4,000 characters, 400 overlap), through `resolveSourceText` with Node-side deps. PDF windows carry page ranges (`pdf-text-node.ts`, pdfjs legacy build); Word `.docx` goes through mammoth; legacy `.doc` / `.xls` / `.ppt` through `lib/legacy-office` with a note that superscripts and subscripts are lost (only here: the procedure and topic tasks, which share `resolveFullSourceText`, still refuse them); a URL must be registered in the media index and is re-fetched over the network (`url-reader.ts`); an AI conversation must be in the media index as a `conversation` material and is read from its stored text (`conversationTextFile`: only ids of the form `conv-<provider>-<sessionId>` are looked up, because other materials' text files share the folder). With `query`, it returns no text but the places the phrase appears (`searchSourceText`: up to 20, each with its window number, its page for a PDF and the words around it, plus the total count). Matching ignores case, treats whitespace in the query as one or more spaces, and allows whitespace between any two characters, because pdfjs joins text items with spaces (line breaks inside words, Japanese characters); it does not match paraphrases. No hit answers `NO_MATCH` |
-| `search_media` | media by name, OCR text, URL description / excerpt / domain, bibliographic info (authors / venue / year / DOI) (MiniSearch over `media-index.json`; archived media excluded) |
+| `search_media` | media by name, OCR text, URL description / excerpt / domain, bibliographic info (authors / venue / year / DOI) (MiniSearch over `media-index.json`; archived and trashed media excluded) |
 | `check_knowledge` | the mechanical checks — `detectLocalIssues` / `detectMissingSourceIssues` / `detectAutoArchivable` over `WikiSnapshot[]` built on the MCP side. No LLM checks (stale, gap, semantic duplicate) |
 | `list_source_check` | pages whose source check verdict needs review (`isNeedsReviewVerdict` over `wikiMeta.sourceCheck`) |
 | `revise_topic` | rewrite a topic / answer page from Markdown (`rebuildSourceBackedWikiDocument`); recorded, no version snapshot |
@@ -7615,7 +7634,7 @@ unaffected.
 from outside the app — by the browser extension (§4.2). Writing to it needs
 `X-Graphium-Clip-Token`, a 256-bit random token the sidecar keeps in
 `<DATA_DIR>/clip/token` (mode 0600) and compares in constant time. The token
-is shown (masked by default) in Settings → Storage → Send from your phone or
+is shown (masked by default) in Settings → Connections → Send from your phone or
 browser → Web clip as a pairing code `<port>.<token>`, and can be regenerated there.
 Users normally do not paste it: the extension's **Connect to Graphium** sends
 `POST /api/clip/pair`, which the sidecar accepts only when `Origin` is a

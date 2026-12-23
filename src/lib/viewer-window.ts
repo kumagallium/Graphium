@@ -263,7 +263,9 @@ export type ViewerToMainMessage =
   /** メモを書き直してほしい（返事は memo-result） */
   | { type: "memo-edit"; nonce: string; memoId: string; text: string }
   /** メモを消してほしい（返事は memo-result） */
-  | { type: "memo-delete"; nonce: string; memoId: string };
+  | { type: "memo-delete"; nonce: string; memoId: string }
+  /** 消したメモを戻してほしい（返事は memo-result） */
+  | { type: "memo-restore"; nonce: string; memoId: string };
 
 /** メイン → 別ウィンドウ */
 export type MainToViewerMessage =

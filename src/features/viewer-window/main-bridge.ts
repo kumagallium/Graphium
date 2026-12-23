@@ -57,7 +57,9 @@ export type ViewerMainBridgeDeps = {
   /** 別ウィンドウのメモのパネルから頼まれたメモを書き直す（成否を返す） */
   editMemo?: (memoId: string, text: string) => Promise<boolean>;
   /** 別ウィンドウのメモのパネルから頼まれたメモを消す */
-  deleteMemo?: (memoId: string) => Promise<void> | void;
+  deleteMemo?: (memoId: string) => Promise<boolean | void> | boolean | void;
+  /** 別ウィンドウで消したメモを戻す */
+  restoreMemo?: (memoId: string) => Promise<boolean | void> | boolean | void;
   /** テスト用の差し替え口 */
   send?: (msg: MainToViewerMessage) => void;
   subscribe?: (fn: (msg: ViewerToMainMessage) => void) => () => void;
@@ -287,16 +289,19 @@ export function installViewerMainBridge(deps: ViewerMainBridgeDeps): () => void 
           .then((ok) => reply(ok === true), () => reply(false));
         return;
       }
-      case "memo-delete": {
+      case "memo-delete":
+      case "memo-restore": {
         const { nonce, memoId } = msg;
+        const run = msg.type === "memo-delete" ? deps.deleteMemo : deps.restoreMemo;
         const reply = (ok: boolean) => {
           if (disposed) return;
           send({ type: "memo-result", nonce, ok });
         };
-        if (!deps.deleteMemo) return reply(false);
+        if (!run) return reply(false);
         void Promise.resolve()
-          .then(() => deps.deleteMemo!(memoId))
-          .then(() => reply(true), () => reply(false));
+          .then(() => run(memoId))
+          // false は保存できなかった合図
+          .then((ok) => reply(ok !== false), () => reply(false));
         return;
       }
     }

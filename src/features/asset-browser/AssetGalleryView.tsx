@@ -65,7 +65,7 @@ import { MemoChip, canHoverDevice } from "./MemoChip";
 import { AssetMemoPopover } from "./AssetMemoPopover";
 import type { EditMemoHandler } from "./MemoEditor";
 import { filterMemosByAsset } from "./AssetMemosSection";
-import { countMemosByAsset } from "./asset-memo-counts";
+import { countMemosByAsset, noteRefsByAsset } from "./asset-memo-counts";
 import { AiAssistantProvider } from "../ai-assistant/store";
 import type { KnowledgeKindLookup } from "./asset-graph-panel";
 import type { CitationSource } from "./SelectionPill";
@@ -103,7 +103,7 @@ function DeleteConfirmDialog({
   deleting,
 }: {
   fileName: string;
-  /** この素材を参照しているノート数（usedIn） */
+  /** この素材を使っているノート数（本文への挿入と引用のつながり） */
   usedInCount: number;
   /** この素材を参照している版スナップショット数（null = 集計中） */
   snapshotRefCount: number | null;
@@ -155,17 +155,14 @@ function DeleteConfirmDialog({
           <button
             onClick={onConfirm}
             disabled={deleting || counting}
+            data-testid="delete-to-trash"
             className={
               showArchive
                 ? "px-3 py-1.5 text-xs rounded border border-destructive/60 text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
                 : "px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
             }
           >
-            {deleting
-              ? t("asset.deleting")
-              : showArchive
-                ? t("asset.deletePermanently")
-                : t("common.delete")}
+            {deleting ? t("asset.deleting") : t("asset.moveToTrash")}
           </button>
           {showArchive && (
             <button
@@ -224,7 +221,7 @@ function BulkDeleteConfirmDialog({
             disabled={deleting}
             className="px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
           >
-            {deleting ? t("asset.deleting") : t("common.delete")}
+            {deleting ? t("asset.deleting") : t("asset.moveToTrash")}
           </button>
         </div>
       </div>
@@ -584,7 +581,7 @@ function MediaCard({
           input 自体は pointer-events-none にして、mousedown を包む要素で拾う
           （距離ゼロでも即トグル + そのままドラッグで範囲選択に入るため） */}
       <div
-        className={`absolute top-2 left-2 z-10 cursor-pointer transition-opacity ${
+        className={`gph-touch-show gph-touch-target absolute top-2 left-2 z-10 cursor-pointer transition-opacity ${
           selected || showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100"
         }`}
         data-tooltip={t("asset.dragToRangeSelect")}
@@ -601,9 +598,11 @@ function MediaCard({
       </div>
 
       {/* 右上アクション群。ホバーで出る操作（URL を開く・削除）の右に、メモの印を置く
-          （印は 1 件以上なら常に見える。操作が出入りしても印の位置は変わらない） */}
+          （印は 1 件以上なら常に見える。操作が出入りしても印の位置は変わらない）。
+          フォーカスで出すのはキーボード操作のときだけ（focus-visible）。focus-within だと、
+          カードを押して詳細を開いたあとも、マウスを外しても操作が出たまま残る */}
       <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        <div className="gph-touch-show gph-touch-actions flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity">
           {entry.type === "url" && !isLinkedEntry(entry) && (
             (() => {
               const href = safeExternalHref(entry.url);
@@ -613,7 +612,7 @@ function MediaCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="bg-background/80 hover:bg-background text-muted-foreground hover:text-primary rounded-full w-5 h-5 flex items-center justify-center transition-colors"
+              className="gph-touch-target bg-background/80 hover:bg-background text-muted-foreground hover:text-primary rounded-full w-5 h-5 flex items-center justify-center transition-colors"
               data-tooltip={t("asset.urlOpen")}
               aria-label={t("asset.urlOpen")}
             >
@@ -624,7 +623,7 @@ function MediaCard({
           )}
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(entry); }}
-            className="bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs transition-colors"
+            className="gph-touch-target bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs transition-colors"
             data-tooltip={t("common.delete")}
             aria-label={t("common.delete")}
           >
@@ -828,6 +827,8 @@ export type AssetGalleryViewProps = {
   onSaveImageAsAsset?: (imageUrl: string, sourceEntry: MediaIndexEntry) => Promise<void>;
   /** Memos タブ用のキャプチャインデックス */
   captureIndex?: import("../mobile-capture").CaptureIndex | null;
+  /** 素材を使っているノートの数を、今あるノートだけにするため */
+  noteIndex?: { notes: ReadonlyArray<{ noteId: string; deletedAt?: string }> } | null;
   /** Memos タブからメモを削除 */
   onDeleteMemo?: (memoId: string) => void;
   /** メモの書き直し（オプション）。失敗したら reject する */
@@ -947,6 +948,7 @@ export function AssetGalleryView({
   onSaveSelectionAsMemo,
   onSaveImageAsAsset,
   captureIndex,
+  noteIndex,
   onDeleteMemo,
   onEditMemo,
   onCreateMemoForAsset,
@@ -1319,6 +1321,12 @@ export function AssetGalleryView({
   // 版のまとまり（revisionOf でつながった素材）。一覧には最新の版だけを出し、古い版は畳む
   const versionGroups = useMemo(() => buildVersionGroups(mediaIndex?.media ?? []), [mediaIndex]);
 
+  // 素材の使用先（本文への挿入と、引用のつながり）。一覧の「参照」と削除の確認が同じものを見る
+  const noteRefs = useMemo(
+    () => noteRefsByAsset(captureIndex, mediaIndex?.media, noteIndex),
+    [captureIndex, mediaIndex, noteIndex],
+  );
+
   const filtered = useMemo(() => {
     if (!mediaIndex) return [];
     let result = mediaIndex.media.filter((m) => {
@@ -1355,7 +1363,7 @@ export function AssetGalleryView({
           m.name.toLowerCase().includes(q) ||
           // 畳んだ古い版の名前でも、最新の版が引っかかるようにする
           (versionGroups.versionsOf.get(m.fileId)?.some((v) => v.name.toLowerCase().includes(q)) ?? false) ||
-          m.usedIn.some((u) => u.noteTitle.toLowerCase().includes(q)) ||
+          (noteRefs.get(m.fileId)?.some((u) => u.noteTitle.toLowerCase().includes(q)) ?? false) ||
           m.urlMeta?.domain?.toLowerCase().includes(q) ||
           m.urlMeta?.description?.toLowerCase().includes(q) ||
           (m.type === "url" && m.url.toLowerCase().includes(q)) ||
@@ -1385,13 +1393,13 @@ export function AssetGalleryView({
         // 資料の日付（無ければ一覧の日付で補う）。保存形は文字列の順が時間の順
         cmp = materialSourceDateSortKey(a).localeCompare(materialSourceDateSortKey(b));
       } else if (sortKey === "usedIn") {
-        cmp = a.usedIn.length - b.usedIn.length;
+        cmp = (noteRefs.get(a.fileId)?.length ?? 0) - (noteRefs.get(b.fileId)?.length ?? 0);
       } else {
         cmp = a.name.localeCompare(b.name);
       }
       return sortAsc ? cmp : -cmp;
     });
-  }, [mediaIndex, versionGroups, mediaType, searchQuery, conversationBodyHits, sortKey, sortAsc, docFilter, folderFilter, noteFolderLookup, emptyLookup]);
+  }, [mediaIndex, versionGroups, mediaType, searchQuery, conversationBodyHits, sortKey, sortAsc, docFilter, folderFilter, noteFolderLookup, emptyLookup, noteRefs]);
 
   // 資料の日付の列は、表示中のどの素材にも付いていないときは出さない（ノート一覧と同じ）。
   // ただし資料の日付で並べている間は出しておく（絞り込みで列と矢印だけ消え、並びだけ残るのを避ける）
@@ -1588,10 +1596,10 @@ export function AssetGalleryView({
     const noteIds = new Set<string>();
     for (const e of filtered) {
       if (!selectedIds.has(e.fileId)) continue;
-      for (const u of e.usedIn) noteIds.add(u.noteId);
+      for (const u of noteRefs.get(e.fileId) ?? []) noteIds.add(u.noteId);
     }
     return noteIds.size;
-  }, [filtered, selectedIds]);
+  }, [filtered, selectedIds, noteRefs]);
   const handleBulkDeleteConfirm = useCallback(async () => {
     if (selectedIds.size === 0) return;
     const targets = filtered.filter((e) => selectedIds.has(e.fileId));
@@ -1833,7 +1841,7 @@ export function AssetGalleryView({
   const deleteConfirmDialog = deleteTarget ? (
     <DeleteConfirmDialog
       fileName={deleteTarget.name}
-      usedInCount={deleteTarget.usedIn.length}
+      usedInCount={noteRefs.get(deleteTarget.fileId)?.length ?? 0}
       snapshotRefCount={snapshotRefCount}
       templateRefCount={templateRefCount}
       onConfirm={async () => closeDetailIfRemoved(await handleDeleteConfirm())}
@@ -2546,7 +2554,7 @@ export function AssetGalleryView({
                                   pos: { top: rect.bottom + 4, left: rect.left, anchorRect: rect },
                                 });
                               }}
-                              className="ml-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-px rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                              className="gph-touch-show ml-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-px rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
                               data-tooltip={t("asset.foldersTooltip")}
                             >
                               ＋ {t("nav.noteContexts")}
@@ -2644,7 +2652,7 @@ export function AssetGalleryView({
                         </td>
                       )}
                       <td className="py-2 px-2 text-center text-xs text-muted-foreground tabular-nums">
-                        {entry.usedIn.length > 0 ? entry.usedIn.length : <span className="text-muted-foreground/30">—</span>}
+                        {noteRefs.get(entry.fileId)?.length ?? <span className="text-muted-foreground/30">—</span>}
                       </td>
                       {hasSourceDateColumn && (
                         <td className="py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
@@ -2657,7 +2665,7 @@ export function AssetGalleryView({
                       <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => setDeleteTarget(entry)}
-                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                          className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                           data-tooltip={t("common.delete")}
                           aria-label={t("common.delete")}
                         >
