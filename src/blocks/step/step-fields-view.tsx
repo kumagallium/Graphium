@@ -633,6 +633,7 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
   );
   return (
     <div className="gph-step-row" data-step-row={row.name || row.value}>
+      <span className="gph-step-dot gph-step-dot--condition" aria-hidden />
       <Pair
         name={
           row.name && (

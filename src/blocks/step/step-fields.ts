@@ -170,6 +170,8 @@ function readFieldTable(
   const block = findBlock(input.doc, id);
   const rows: any[] = block?.content?.rows ?? [];
   if (rows.length < 2) return null;
+  // 表に字下げで付けたメモや図は、表を隠すと一緒に見えなくなる
+  if (block.children?.length > 0) return null;
   const meta = input.metas?.get(id);
   if (meta && !isTableMetaEmpty(meta)) return null;
   if (input.calcTableIds?.has(id)) return null;

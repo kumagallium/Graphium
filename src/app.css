@@ -1361,8 +1361,9 @@ div.gph-step-chip {
 }
 /* 段階のある条件の小さな表。本文の表の見た目（上下の線と見出しの下の線）に寄せる */
 .bn-editor .gph-step-fields table.gph-step-stages {
-  width: 100%;
-  margin: 0;
+  /* 左は、点のある行の文字の位置にそろえる */
+  width: calc(100% - 13px);
+  margin: 0 0 0 13px;
   border-collapse: collapse;
   border-top: 1px solid var(--color-text-tertiary);
   border-bottom: 1px solid var(--color-text-tertiary);
@@ -1570,6 +1571,10 @@ div.gph-step-chip {
 }
 .gph-step-dot--output {
   background: var(--color-label-result);
+}
+/* 条件はステップそのものに付くので、ステップの色 */
+.gph-step-dot--condition {
+  background: var(--color-label-activity);
 }
 /* 「項目名 値」の組。物の項目は名前の下に並べ、条件は 1 行に 1 組。
    組は途中で折り返さず、次の行へ送る。1 組が欄より長いときだけ値の中で折り返す */

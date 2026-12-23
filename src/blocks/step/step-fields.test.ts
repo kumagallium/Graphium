@@ -55,6 +55,14 @@ describe("computeStepFields: 表", () => {
     }
   });
 
+  it("字下げでメモを付けた表は、メモごと隠れないように表のまま残す", () => {
+    const withMemo = { ...table("m", [["名前"], ["A"]]), children: [para("memo", [text("湿気に注意")])] };
+    const f = run([withMemo], [["m", "material"]]);
+    expect(f.hiddenTableIds).toEqual([]);
+    expect(f.used).toEqual([]);
+    expect(f.below.used).toEqual(["m"]);
+  });
+
   it("行の色や行 ID は素の文字とみなす", () => {
     const f = run(
       [table("m", [["名前"], [cell("A", { backgroundColor: "yellow", tableRowIdentity: "r1" })]])],
