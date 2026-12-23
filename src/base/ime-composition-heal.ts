@@ -22,6 +22,12 @@
 //     「前置 + 確定文字 + 後置」になっているか検証する。壊れていれば正しい内容に上書きし、
 //     直後にできた「新規 id の余計な block」を削除する。
 //
+// 表の空のセルでは壊れ方が違う。WebKit は確定の直前にセルの段落ごと消し、確定文字を行（<tr>）の
+// 直下に入れる。prosemirror-view はセルへ戻すが（fixUpBadSafariComposition）、WebKit が文字を別の
+// 要素で包んだとき（見出しの行では太字の <b>。1 列目でも起きる）はカーソルを戻し損ね、文字の前に残す
+// （「水」に続けて「て」と打つと「て水」になる）。<b> は太字の書式としても残る。文字は正しいので、
+// カーソルと書式だけを直す（healCell）。
+//
 // 本文の変換だけを対象にする。ステップの欄・数式・計算ブロックなどがエディタの中に描く入力欄の変換も
 // ここまで届くが、本文は何も変わらないのが正しい。見分けずに「確定文字が本文に無い」と判断すると、
 // カーソルが残っているブロック（ステップの題など）へ書き足してしまう。
@@ -34,7 +40,7 @@
 
 import { Extension as TiptapExtension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
-import { Fragment } from "prosemirror-model";
+import { Fragment, type Mark } from "prosemirror-model";
 import { createExtension } from "@blocknote/core";
 
 const pluginKey = new PluginKey("imeCompositionHeal");
@@ -42,7 +48,8 @@ const pluginKey = new PluginKey("imeCompositionHeal");
 /** メニューの選択で変換を打ち切ったことを知らせる DOM イベント。名前は patches/@blocknote__core と揃える */
 export const COMPOSITION_DROPPED_EVENT = "gph-composition-dropped";
 
-type Captured = {
+type CapturedBlock = {
+  kind: "block";
   blockId: string;
   /** compositionstart 時の blockContainer の位置と、そのノード（種類・属性の復元用） */
   blockPos: number;
@@ -52,6 +59,19 @@ type Captured = {
   preIds: Set<string>;
   hadEnter: boolean;
 };
+
+/** 表のセルの中の変換。セルの段落の位置は、変換がこのセルの中しか変えないので動かない */
+type CapturedCell = {
+  kind: "cell";
+  blockId: string;
+  paragraphPos: number;
+  before: Fragment;
+  after: Fragment;
+  marks: readonly Mark[];
+  hadEnter: boolean;
+};
+
+type Captured = CapturedBlock | CapturedCell;
 
 /**
  * イベントが本文のものか。ブロックが自前で描いた部分（入力欄など）から来たものは false。
@@ -129,7 +149,20 @@ const tiptapExt = TiptapExtension.create({
               const tbEnd = t.$from.end();
               const before = state.doc.slice(tbStart, sel.from).content;
               const after = state.doc.slice(sel.to, tbEnd).content;
+              if (t.$from.parent.type.name === "tableParagraph") {
+                captured = {
+                  kind: "cell",
+                  blockId: t.blockId,
+                  paragraphPos: t.$from.before(),
+                  before,
+                  after,
+                  marks: state.storedMarks ?? t.$from.marks(),
+                  hadEnter: false,
+                };
+                return;
+              }
               captured = {
+                kind: "block",
                 blockId: t.blockId,
                 blockPos: t.blockPos,
                 blockNode: t.blockNode,
@@ -157,7 +190,8 @@ const tiptapExt = TiptapExtension.create({
             // 出るため、ブラウザが paint する前のこのフックで直して壊れた状態を見せない。
             pendingHeal = requestAnimationFrame(() => {
               pendingHeal = null;
-              heal(cap, confirmed);
+              if (cap.kind === "cell") healCell(cap, confirmed);
+              else heal(cap, confirmed);
             });
           };
 
@@ -167,7 +201,41 @@ const tiptapExt = TiptapExtension.create({
             pendingHeal = null;
           };
 
-          const heal = (cap: Captured, confirmed: string) => {
+          const healCell = (cap: CapturedCell, confirmed: string) => {
+            try {
+              if (!confirmed || view.composing || view.isDestroyed) return;
+              const { state } = view;
+              const paragraph = state.doc.nodeAt(cap.paragraphPos);
+              if (paragraph?.type.name !== "tableParagraph") return;
+              const start = cap.paragraphPos + 1;
+              if (findTarget(state)?.blockId !== cap.blockId) return;
+              // 確定のあとに別のセルへ移っていたら、カーソルを引き戻さない
+              const { selection } = state;
+              if (!selection.empty || selection.$from.start() !== start) return;
+
+              const correct = cap.before
+                .append(Fragment.from(state.schema.text(confirmed, cap.marks)))
+                .append(cap.after);
+              // 文字まで違うのは、書式の自動変換などの正しい変化かもしれないので触らない
+              const textOf = (f: Fragment) => f.textBetween(0, f.size, "", "\ufffc");
+              if (textOf(paragraph.content) !== textOf(correct)) return;
+
+              const caret = start + cap.before.size + confirmed.length;
+              const contentOk = paragraph.content.eq(correct);
+              if (contentOk && selection.from === caret) return;
+
+              const tr = state.tr;
+              if (!contentOk) tr.replaceWith(start, start + paragraph.content.size, correct);
+              tr.setSelection(TextSelection.create(tr.doc, caret));
+              tr.setMeta("imeCompositionHeal", true);
+              tr.setMeta("addToHistory", false);
+              view.dispatch(tr);
+            } catch {
+              /* fail-safe: 何かあれば PM の結果をそのまま残す（正常入力を壊さない） */
+            }
+          };
+
+          const heal = (cap: CapturedBlock, confirmed: string) => {
             try {
               if (view.composing || view.isDestroyed) return;
               const state = view.state;
