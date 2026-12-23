@@ -14,7 +14,7 @@ const FOLDERS = [
 const noop = () => {};
 
 /** ノートの帯に並べた姿。押すと状態が進む（共有する → 共有済み） */
-function HeaderDemo({ initial, folderCount = 1, immediate }: { initial: ShareButtonState; folderCount?: number; immediate?: boolean }) {
+function HeaderDemo({ initial, folderCount = 1, disabledReason }: { initial: ShareButtonState; folderCount?: number; disabledReason?: string }) {
   const [state, setState] = useState(initial);
   const [busy, setBusy] = useState(false);
   const run = () => {
@@ -34,7 +34,7 @@ function HeaderDemo({ initial, folderCount = 1, immediate }: { initial: ShareBut
         folders={FOLDERS.slice(0, folderCount)}
         folderRoot={FOLDERS[0].root}
         hint={t("share.privateHistoryExcludedHint")}
-        immediate={immediate}
+        disabledReason={disabledReason}
         onShare={run}
         onUpdate={run}
         onCopyCitation={noop}
@@ -69,13 +69,16 @@ const meta: Meta<typeof HeaderDemo> = {
 export default meta;
 type Story = StoryObj<typeof HeaderDemo>;
 
-/** 案 A: 押すと共有先が出て、「共有する」で確定する（2 回） */
-export const PrivateConfirm: Story = { name: "未共有（案 A 確かめてから）", args: { initial: "private" } };
-/** 案 B: 押すとそのまま共有する（1 回） */
-export const PrivateImmediate: Story = { name: "未共有（案 B すぐ共有）", args: { initial: "private", immediate: true } };
+/** 未共有。押すと共有先が出て、「共有する」で確定する */
+export const PrivateConfirm: Story = { name: "未共有", args: { initial: "private" } };
 /** 共有フォルダが 2 つ以上なら、その場で選ぶ */
 export const PrivateChooseFolder: Story = { name: "未共有（共有先を選ぶ）", args: { initial: "private", folderCount: 2 } };
 /** 共有済み。押すと共有先と引用リンク */
 export const Shared: Story = { name: "共有済み", args: { initial: "shared" } };
 /** 共有したあとに変更あり。押すと更新する */
 export const Changed: Story = { name: "共有後に変更あり", args: { initial: "changed" } };
+/** 名前とメールが未登録などで、まだ共有できない。理由はヒントに出す */
+export const Disabled: Story = {
+  name: "まだ共有できない",
+  args: { initial: "private", disabledReason: "先に「設定 → 共有」で名前とメールを登録してください。" },
+};

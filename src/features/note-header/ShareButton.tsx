@@ -1,11 +1,11 @@
 // ノート右上の「共有」アイコン（「リンクをコピー」の隣）。共有の状態を 1 つのアイコンで見せ、
 // その状態で次にすることを、押すだけでできるようにする。
 //   未共有           → 共有先を確かめて共有する
-//   共有済み         → 共有先と、引用リンク
+//   共有済み         → 共有先と、引用リンク・更新
 //   共有後に変更あり → 共有コピーを更新する
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Library, Loader2, Quote, Share2 } from "lucide-react";
+import { Check, Library, Loader2, Quote, RefreshCw, Share2 } from "lucide-react";
 import { useFloatingPlacement } from "@/ui/floating-position";
 import { Button } from "@/ui/button";
 
@@ -17,12 +17,12 @@ export type ShareButtonProps = {
   busy?: boolean;
   /** 登録してある共有フォルダ。2 件以上なら、初めて共有するときにここで選ぶ */
   folders: { root: string; name: string }[];
-  /** 最初に選んでおく共有フォルダ（既定の共有先。共有済みなら、いまの共有先） */
-  folderRoot: string;
+  /** 最初に選んでおく共有フォルダ（既定の共有先。共有済みなら、いまの共有先。まだ分からなければ null） */
+  folderRoot: string | null;
   /** 共有するものについての補足（AI チャットと編集来歴を含めるか） */
   hint?: string;
-  /** true: 未共有で押したら、確かめずにそのまま共有する（共有フォルダが 1 つのときだけ） */
-  immediate?: boolean;
+  /** いま共有できない理由。あるときは押せず、ヒントに理由を出す */
+  disabledReason?: string;
   onShare: (root: string) => void;
   onUpdate: () => void;
   onCopyCitation: () => void;
@@ -31,11 +31,14 @@ export type ShareButtonProps = {
 };
 
 export function ShareButton({
-  state, busy, folders, folderRoot, hint, immediate, onShare, onUpdate, onCopyCitation, onOpenShared, t,
+  state, busy, folders, folderRoot, hint, disabledReason, onShare, onUpdate, onCopyCitation, onOpenShared, t,
 }: ShareButtonProps) {
   const [open, setOpen] = useState(false);
   const [root, setRoot] = useState(folderRoot);
   const [copied, setCopied] = useState(false);
+  // 共有・更新が終わった直後の 1.5 秒だけ、チェックの印を出す（知らせの窓は開かない）
+  const [justDone, setJustDone] = useState(false);
+  const wasBusy = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [panelEl, setPanelEl] = useState<HTMLDivElement | null>(null);
   const placed = useFloatingPlacement(wrapRef.current, panelEl, open, { placement: "bottom-end" }, [state]);
@@ -64,6 +67,18 @@ export function ShareButton({
     };
   }, [open, panelEl]);
 
+  useEffect(() => {
+    const finished = wasBusy.current && !busy && state === "shared";
+    wasBusy.current = !!busy;
+    if (!finished) return;
+    setJustDone(true);
+    const timer = setTimeout(() => setJustDone(false), 1500);
+    return () => {
+      clearTimeout(timer);
+      setJustDone(false);
+    };
+  }, [busy, state]);
+
   const label = busy
     ? t("share.sharing")
     : state === "changed"
@@ -76,14 +91,12 @@ export function ShareButton({
     if (state === "changed") {
       setOpen(false);
       onUpdate();
-    } else if (state === "private" && immediate && folders.length === 1) {
-      onShare(folderRoot);
     } else {
       setOpen((v) => !v);
     }
   };
 
-  const folderName = folders.find((f) => f.root === folderRoot)?.name ?? folderRoot;
+  const folderName = folders.find((f) => f.root === folderRoot)?.name ?? null;
   const rowClass =
     "w-full flex items-center gap-2.5 px-2 py-1.5 text-xs text-foreground rounded hover:bg-muted transition-colors";
 
@@ -92,16 +105,16 @@ export function ShareButton({
       <button
         type="button"
         onClick={press}
-        disabled={busy}
+        disabled={busy || !!disabledReason}
         aria-label={label}
         aria-expanded={state === "changed" ? undefined : open}
         data-tooltip={open ? undefined : label}
-        data-tooltip-usage={state === "changed" ? t("share.changedHint") : undefined}
-        className={`relative p-1.5 rounded-md transition-colors hover:bg-muted ${
+        data-tooltip-usage={disabledReason ?? (state === "changed" ? t("share.changedHint") : undefined)}
+        className={`relative p-1.5 rounded-md transition-colors hover:bg-muted disabled:opacity-50 ${
           state === "private" ? "text-muted-foreground hover:text-foreground" : "text-primary"
         }`}
       >
-        {busy ? <Loader2 size={16} className="animate-spin" /> : <Share2 size={16} />}
+        {busy ? <Loader2 size={16} className="animate-spin" /> : justDone ? <Check size={16} /> : <Share2 size={16} />}
         {state === "changed" && !busy && (
           <span aria-hidden className="absolute top-0.5 right-0.5 h-2 w-2 rounded-full bg-orange-400 ring-2 ring-background" />
         )}
@@ -118,7 +131,9 @@ export function ShareButton({
               : { top: 0, left: 0, visibility: "hidden" }
           }
         >
-          <p className="text-[11px] text-muted-foreground">{t("share.folder.label")}</p>
+          {(state === "private" || folderName) && (
+            <p className="text-[11px] text-muted-foreground">{t("share.folder.label")}</p>
+          )}
           {state === "private" ? (
             <>
               {folders.length > 1 ? (
@@ -142,8 +157,10 @@ export function ShareButton({
               {hint && <p className="mt-2 text-xs text-muted-foreground">{hint}</p>}
               <Button
                 size="sm"
+                disabled={!root}
                 className="mt-3 w-full"
                 onClick={() => {
+                  if (!root) return;
                   setOpen(false);
                   onShare(root);
                 }}
@@ -153,8 +170,19 @@ export function ShareButton({
             </>
           ) : (
             <>
-              <p className="mt-0.5 text-sm font-medium text-foreground truncate">{folderName}</p>
-              <div className="mt-2 -mx-1 border-t border-border pt-2">
+              {folderName && <p className="mt-0.5 text-sm font-medium text-foreground truncate">{folderName}</p>}
+              <div className={`-mx-1 ${folderName ? "mt-2 border-t border-border pt-2" : ""}`}>
+                <button
+                  type="button"
+                  className={rowClass}
+                  onClick={() => {
+                    setOpen(false);
+                    onUpdate();
+                  }}
+                >
+                  <RefreshCw size={14} />
+                  {t("share.reshareToTeam")}
+                </button>
                 <button
                   type="button"
                   className={rowClass}
