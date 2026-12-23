@@ -2256,6 +2256,7 @@ export const ja: Record<string, string> = {
   "customBlockShelf.latest": "最新",
   "customBlockShelf.versionNotUsed": "使われていません",
   "customBlockShelf.versionUsed": "{n} 件のノート",
+  "customBlockShelf.versionUsed.one": "{n} 件のノート",
   "customBlockShelf.usedNotes": "使っているノート（{n}）",
   "customBlockShelf.archiveConfirm": "「{name}」のすべての版をアーカイブします。削除ではありません。棚と素材の一覧から隠れるだけで、使っているノートのブロックはそのまま動きます。「ゴミ箱・アーカイブ」の「アーカイブした素材」から、いつでも一覧に戻せます。",
   "customBlockShelf.empty": "カスタムブロックはまだありません。ノートで / を打って「カスタムブロック」を置くと作れます。",
