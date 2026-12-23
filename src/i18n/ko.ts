@@ -5531,6 +5531,7 @@ export const ko: Record<string, string> = {
   "asset.versions.title": "버전 ({n})",
   "asset.versions.latest": "최신",
   "asset.versions.used": "노트 {n}개",
+  "asset.versions.used.one": "노트 {n}개",
   "asset.versions.notUsed": "사용되지 않음",
   "asset.versions.newer": "새 버전",
   "asset.versions.newerTip": "이 자료에는 새 버전이 있습니다",

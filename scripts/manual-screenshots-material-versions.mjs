@@ -265,8 +265,6 @@ if (!only || only === "versions") {
   await page.getByRole("img", { name: "proofing-curve-v3.png" }).first().click();
   const section = page.getByTestId("material-versions");
   await section.waitFor({ state: "visible", timeout: 180000 });
-  // 押したカードにフォーカスが残ると削除の × が出るので外す
-  await page.evaluate(() => document.activeElement?.blur());
   await page.mouse.move(1270, 790);
   await page.waitForTimeout(1500);
   // 左ナビを除き、下は Versions の節の終わりで切る（印と 3 行が同じ 1 枚に入る）

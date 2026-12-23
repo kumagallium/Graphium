@@ -59,7 +59,9 @@ export function MaterialVersionsSection({ entry, mediaIndex, onSwitchAsset, vari
                 </span>
               )}
               <span className="shrink-0 text-muted-foreground">
-                {n > 0 ? t("asset.versions.used", { n: String(n) }) : t("asset.versions.notUsed")}
+                {n > 0
+                  ? t(n === 1 ? "asset.versions.used.one" : "asset.versions.used", { n: String(n) })
+                  : t("asset.versions.notUsed")}
               </span>
             </>
           );
