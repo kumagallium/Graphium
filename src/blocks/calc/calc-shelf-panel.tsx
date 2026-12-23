@@ -8,7 +8,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { Check, X } from "lucide-react";
 import { t } from "../../i18n";
 import { renderMath } from "../../features/math/render-katex";
-import { definitionLabel, filterDefinitions, formulaCount, type CalcDefinition, type CalcDefinitionDraft, type Placeable } from "./shelf";
+import { CALC_DEFINITION_LINE_MAX, definitionLabel, filterDefinitions, formulaCount, type CalcDefinition, type CalcDefinitionDraft, type Placeable } from "./shelf";
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
@@ -51,25 +51,37 @@ function withoutComment(line: string): string {
   return line;
 }
 
-/** まるごとの 1 件の見出し: 名前と、式の数 */
-function BlockTitle({ def }: { def: Pick<CalcDefinition, "name" | "source"> }) {
-  return (
-    <span style={{ display: "inline-flex", alignItems: "baseline", gap: 8, fontSize: 13 }}>
-      <span style={{ fontWeight: 600 }}>{def.name}</span>
-      <span style={{ fontSize: 11, color: "var(--color-muted-foreground)" }}>{t("calc.shelf.lines", { n: String(formulaCount(def)) })}</span>
-    </span>
-  );
-}
-
-function Formula({ line, texOf }: { line: string; texOf: (line: string) => string | null }) {
+export function Formula({ line, texOf }: { line: string; texOf: (line: string) => string | null }) {
   const html = useMemo(() => {
-    const tex = texOf(line);
+    // まるごとの中の行には長さの決まりが無い。長い式は組み立てに時間がかかるので、文字で見せる
+    const tex = line.length <= CALC_DEFINITION_LINE_MAX ? texOf(line) : null;
     const rendered = tex ? renderMath(tex, false).html : null;
     // 記号を何百も重ねた式は、1 行でも巨大な HTML になる。並べると一覧が固まるので、文字で見せる
     return rendered && rendered.length <= FORMULA_HTML_MAX ? rendered : null;
   }, [line, texOf]);
   if (!html) return <code style={{ fontFamily: mono, fontSize: 12 }}>{withoutComment(line)}</code>;
   return <span style={{ fontSize: 14 }} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/**
+ * 1 件の中身: 左に名前、右に式（計算ブロックの「左に説明、右に式」と同じ並び）。
+ * 名前は、1 行の式なら説明（無ければ式が作る名前）、まるごとなら計算の名前。まるごとの式は行の数だけ見せる
+ */
+function Entry({ def, texOf, note }: { def: Pick<CalcDefinition, "kind" | "name" | "source">; texOf: (line: string) => string | null; note?: string }) {
+  const isBlock = def.kind === "block";
+  return (
+    <>
+      <span style={{ ...styles.name, fontWeight: isBlock ? 600 : undefined }}>{isBlock ? def.name : definitionLabel(def) || def.name}</span>
+      {isBlock ? (
+        <span style={styles.count}>
+          {t("calc.shelf.lines", { n: String(formulaCount(def)) })}
+          {note && ` · ${note}`}
+        </span>
+      ) : (
+        <span style={styles.formula}><Formula line={def.source} texOf={texOf} /></span>
+      )}
+    </>
+  );
 }
 
 export function CalcShelfPanel({ definitions, block, placeable, texOf, onCopy, onPlace, onDelete, failed = false }: CalcShelfPanelProps) {
@@ -110,10 +122,7 @@ export function CalcShelfPanel({ definitions, block, placeable, texOf, onCopy, o
                 onClick={() => onCopy(def)}
                 style={styles.rowMain}
               >
-                <span style={styles.formula}>
-                  {def.kind === "block" ? <BlockTitle def={def} /> : <Formula line={def.source} texOf={texOf} />}
-                </span>
-                <span style={styles.desc}>{definitionLabel(def)}</span>
+                <Entry def={def} texOf={texOf} />
               </button>
               {armed === def.name ? (
                 <button type="button" data-test="calc-shelf-delete-confirm" onClick={() => { setArmed(null); onDelete(def.name); }} style={styles.danger}>
@@ -141,10 +150,7 @@ export function CalcShelfPanel({ definitions, block, placeable, texOf, onCopy, o
             {[...(block !== null && block !== "unnamed" ? [block] : []), ...placeable].map((p) => (
               <div key={`${p.kind}:${p.name}`} style={styles.row}>
                 <span style={{ ...styles.rowMain, cursor: "default" }}>
-                  <span style={styles.formula}>
-                    {p.kind === "block" ? <BlockTitle def={p} /> : <Formula line={p.source} texOf={texOf} />}
-                  </span>
-                  <span style={styles.desc}>{p.kind === "block" ? t("calc.shelf.whole") : definitionLabel(p)}</span>
+                  <Entry def={p} texOf={texOf} note={p.kind === "block" ? t("calc.shelf.whole") : undefined} />
                 </span>
                 {p.state === "same" ? (
                   <span style={styles.placed} aria-label={t("calc.shelf.placed")} data-tooltip={t("calc.shelf.placed")}>
@@ -194,12 +200,8 @@ const styles: Record<string, CSSProperties> = {
     flex: 1,
     minWidth: 0,
     display: "flex",
-    // 長い式は 1 行を使い、説明は次の行へ回る
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    columnGap: 16,
-    rowGap: 0,
+    alignItems: "center",
+    columnGap: 12,
     border: "none",
     borderRadius: 4,
     padding: "4px 8px",
@@ -208,8 +210,10 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
     textAlign: "left",
   },
-  formula: { maxWidth: "100%", overflowX: "auto", overflowY: "hidden", whiteSpace: "nowrap", padding: "2px 0" },
-  desc: { marginLeft: "auto", fontSize: 11, color: "var(--color-muted-foreground)", textAlign: "right" },
+  // 名前の列は幅をそろえ、長い名前は折り返す。長い式は、式の列の中で横に送る
+  name: { flex: "0 0 112px", minWidth: 0, fontSize: 12, lineHeight: 1.4, overflowWrap: "anywhere" },
+  formula: { flex: 1, minWidth: 0, overflowX: "auto", overflowY: "hidden", whiteSpace: "nowrap", padding: "2px 0" },
+  count: { flex: 1, minWidth: 0, fontSize: 11, color: "var(--color-muted-foreground)" },
   iconBtn: {
     display: "inline-flex",
     alignItems: "center",

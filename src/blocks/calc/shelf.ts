@@ -62,8 +62,11 @@ export function definitionOfBlock(name: string, source: string): CalcDefinitionD
   const trimmedName = name.normalize("NFC").trim();
   if (trimmedName === "" || trimmedName.length > CALC_DEFINITION_NAME_MAX || /[\n\r]/.test(trimmedName)) return null;
   const lines = source.replace(/\r\n?/g, "\n").split("\n").map((l) => l.trimEnd());
-  while (lines.length > 0 && lines[0].trim() === "") lines.shift();
-  while (lines.length > 0 && lines[lines.length - 1].trim() === "") lines.pop();
+  // 先頭の空行は位置だけ進めてまとめて落とす（1 行ずつ詰めると、空行だけの巨大な中身で固まる）
+  const start = lines.findIndex((l) => l.trim() !== "");
+  if (start < 0) return null;
+  lines.splice(0, start);
+  while (lines[lines.length - 1].trim() === "") lines.pop();
   const text = lines.join("\n");
   if (lines.filter((l) => l.trim() !== "").length < 2) return null;
   if (lines.length > CALC_DEFINITION_BLOCK_LINES_MAX || text.length > CALC_DEFINITION_BLOCK_MAX) return null;

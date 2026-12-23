@@ -81,7 +81,11 @@ function isWritableFile(raw: unknown): boolean {
 
 // ── 状態 ──
 
+/** loading: まだ読めていない・ready: 読めた・failed: 在るのに読めない（空と見分けて知らせる） */
+export type CalcShelfStatus = "loading" | "ready" | "failed";
+
 let definitions: CalcDefinition[] = [];
+let status: CalcShelfStatus = "loading";
 let loadedFor: ReadyProvider | null = null;
 let loadPromise: Promise<void> | null = null;
 let generation = 0;
@@ -105,6 +109,7 @@ function subscribe(listener: () => void): () => void {
 export function resetCalcShelfForTest(): void {
   generation++;
   definitions = [];
+  status = "loading";
   loadedFor = null;
   loadPromise = null;
   writeChain = Promise.resolve();
@@ -150,13 +155,28 @@ export function ensureCalcShelfLoaded(): Promise<void> {
       // 読んでいる間に書き込みが済んでいたら、そちらが新しい
       if (epoch !== writeEpoch) return;
       definitions = res.state === "ok" ? parseCalcShelfFile(res.raw) : [];
+      // 知らない版・違う形のファイルは、空ではなく「読めない」
+      status = res.state === "absent" || isWritableFile(res.raw) ? "ready" : "failed";
       emit();
     } catch (err) {
       console.warn("定義の棚の読み込みに失敗:", err);
-      if (gen === generation) loadPromise = null;
+      if (gen === generation) {
+        loadPromise = null;
+        status = "failed";
+        emit();
+      }
     }
   })();
   return loadPromise;
+}
+
+/**
+ * 保存先から読み直す（一覧の画面を開いたとき）。別の端末が足した・直したものを、見ないまま消さないため。
+ * 読み直しているあいだも、今の一覧は消さない
+ */
+export function reloadCalcShelf(): Promise<void> {
+  loadPromise = null;
+  return ensureCalcShelfLoaded();
 }
 
 /** 保存してあった 1 件の名前（読めない形なら null） */
@@ -189,6 +209,7 @@ function mutate(change: (current: unknown[]) => unknown[] | null): Promise<boole
       if (gen === generation) {
         writeEpoch++;
         definitions = parseCalcShelfFile(file);
+        status = "ready";
         emit();
       }
       return true;
@@ -234,4 +255,16 @@ export function useCalcDefinitions(): CalcDefinition[] {
     void ensureCalcShelfLoaded();
   }, []);
   return useSyncExternalStore(subscribe, getCalcDefinitions, getCalcDefinitions);
+}
+
+/** 棚の定義の一覧と読み込みの状態。読み込みは始めない（保存先が決まる前から出ている左ナビ・一覧の画面用） */
+export function useCalcShelfSnapshot(): { definitions: CalcDefinition[]; status: CalcShelfStatus } {
+  return {
+    definitions: useSyncExternalStore(subscribe, getCalcDefinitions, getCalcDefinitions),
+    status: useSyncExternalStore(subscribe, getStatus, getStatus),
+  };
+}
+
+function getStatus(): CalcShelfStatus {
+  return status;
 }

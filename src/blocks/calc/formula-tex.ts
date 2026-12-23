@@ -138,6 +138,17 @@ function tableReadBy(node: any): string | null {
   return null;
 }
 
+/** 節ごとの結果を覚える（同じ式の中で、同じ節には同じ答えを返す関数だけに使う） */
+function remember<K, V>(read: (key: K) => V): (key: K) => V {
+  const seen = new Map<K, V>();
+  return (key) => {
+    if (seen.has(key)) return seen.get(key) as V;
+    const value = read(key);
+    seen.set(key, value);
+    return value;
+  };
+}
+
 function buildTex(
   math: FormulaMath,
   root: MathNode,
@@ -146,7 +157,8 @@ function buildTex(
   /** 表の名前を式に出さない（この計算が読む表は 1 つだけで、名前は見出しに 1 回出す） */
   hideTable = false,
 ): { tex: string; literal: boolean } {
-  const isUnitName = (name: string) => {
+  // 量と単位を読む 4 つは、どの節からも左の端まで読みに行く。覚えないと、長い掛け算で式の長さの 3 乗に近く遅くなる
+  const isUnitName = remember((name: string) => {
     // エンジンと同じ規則（protectUnits）で単位と決まった名前
     if (name.startsWith(UNIT_PREFIX)) return true;
     if (defined.has(name)) return false;
@@ -155,9 +167,9 @@ function buildTex(
     } catch {
       return false;
     }
-  };
+  });
   /** 単位だけでできた式（`g/cm^3`・`J/(mol K)`）なら、立体で 1 行に書いた形。そうでなければ null */
-  const unitTex = (raw: any): string | null => {
+  const unitTex = remember((raw: any): string | null => {
     const node = unwrap(raw);
     if (node?.isSymbolNode) return isUnitName(node.name) ? unitNameTex(node.name.replace(UNIT_PREFIX, "")) : null;
     if (!node?.isOperatorNode || node.args.length !== 2) return null;
@@ -179,9 +191,9 @@ function buildTex(
     // 分母が掛け算なら括弧で囲む（J/(mol K)）
     const inner = unwrap(b);
     return `${left}/${inner?.isOperatorNode && inner.op === "*" ? `(${right})` : right}`;
-  };
+  });
   /** 数に単位が付いた量（`4.209 g/cm^3`）なら、数と単位。そうでなければ null */
-  const quantity = (raw: any): { number: string; unit: string } | null => {
+  const quantity = remember((raw: any): { number: string; unit: string } | null => {
     const node = unwrap(raw);
     if (!node?.isOperatorNode || node.args.length !== 2 || (node.op !== "*" && node.op !== "/")) return null;
     const [a, b] = node.args;
@@ -197,12 +209,12 @@ function buildTex(
     const inner = unwrap(b);
     const wrapped = node.op === "/" && inner?.isOperatorNode && inner.op === "*" ? `(${unit})` : unit;
     return { number: head.number, unit: node.op === "*" ? `${head.unit}\\,${wrapped}` : `${head.unit}/${wrapped}` };
-  };
+  });
   /**
    * 式の終わりに付いた量（`x * 1 mm^2/s` の `1 mm^2/s`）。数のすぐ後ろの単位は掛け算より先に
    * まとまるので、構文木では `(x * (1 mm^2)) / s` と分かれている。これを 1 つの量に戻す
    */
-  const tail = (raw: any): { head: any | null; number: string; unit: string } | null => {
+  const tail = remember((raw: any): { head: any | null; number: string; unit: string } | null => {
     const whole = quantity(raw);
     if (whole) return { head: null, ...whole };
     if (!raw?.isOperatorNode || raw.args.length !== 2 || (raw.op !== "*" && raw.op !== "/")) return null;
@@ -217,7 +229,7 @@ function buildTex(
     const inner = unwrap(b);
     const wrapped = raw.op === "/" && inner?.isOperatorNode && inner.op === "*" ? `(${unit})` : unit;
     return { ...before, unit: raw.op === "*" ? `${before.unit}\\,${wrapped}` : `${before.unit}/${wrapped}` };
-  };
+  });
   const text = (node: any): string | null => (node?.isConstantNode && typeof node.value === "string" ? node.value : null);
   /** 表の列・セルを読む式なら「表.列」の形 */
   const readTex = (node: any): string | null => {

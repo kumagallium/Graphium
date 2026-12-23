@@ -460,8 +460,8 @@ figures["sidebar-tabs"] = async () => {
   const ctx = await browser.newContext({ viewport: { width: 1560, height: 900 }, deviceScaleFactor: 2, locale: "en-US" });
   await ctx.addInitScript(() => localStorage.setItem("graphium_locale", "en"));
   const page = await ctx.newPage();
-  await page.goto(`${SB}?id=components-filesidebar-ia-proposal--tabs-each-tab&viewMode=story`);
-  await page.locator("[data-variant=chat]").waitFor({ state: "visible", timeout: 30000 });
+  await page.goto(`${SB}?id=components-filesidebar-ia-proposal--tabs-each-tab&viewMode=story`, { timeout: 180000 });
+  await page.locator("[data-variant=chat]").waitFor({ state: "visible", timeout: 120000 });
   await page.getByText("Proofing temperature for brioche", { exact: true }).first().waitFor({ state: "visible", timeout: 20000 });
   await page.waitForTimeout(1000);
   await page.evaluate(() => {
