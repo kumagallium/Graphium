@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.232.1** | 2026-12-23 | [Saved Python code](/notes-and-editor#python-saved-code). Name code you use often and copy it into other notes. Copying does not run it, and past notes never change. |
 | **v0.232.0** | 2026-12-23 | [Share a folder of notes](/storage-and-sync#share-a-folder). See which notes are not shared yet or have changed since, then share them together |
 | **v0.232.0** | 2026-12-23 | [Ask about long files](/ai-chat-and-ask#attaching-files-to-a-chat). When a file does not fit, passages related to your question are passed. Works best in the language of the file. |
 | **v0.232.0** | 2026-12-23 | [Write a step in fields](/labels-and-provenance#step-fields). Used, Conditions and Made sit under each step title. Write without building a table; existing tables and highlights show there too. |
