@@ -38,6 +38,7 @@ import type { ReconcileInput, ReconcileOutput } from "./reconcile-types";
 import type { GraphiumIndex } from "../navigation";
 import { extractDocxText } from "../../lib/docx-text";
 import { buildTopicMentionLinks, findTopicMentions } from "./topic-mention-links";
+import { DISAGREEMENT_HEADING_RE, type OrganizePayload, type OrganizeStep } from "./topic-organize";
 import {
   SOURCE_CITATION_RE,
   UNVERIFIED_PASSAGE_NOTE,
@@ -3263,9 +3264,6 @@ export function setSourceDateLookup(fn: ((sourceId: string) => string | undefine
 }
 
 
-/** 「食い違い・未解決」の節の見出し（日英韓。改訂の指示が書かせる見出しと同じ） */
-const DISAGREEMENT_HEADING_RE = /^#{1,6}\s*(食い違い|disagreements|견해\s*차이)/i;
-
 /** 引用の題の後ろに付ける一節の目印（`[[題⟦P:n⟧]]`）。一節の文字（* や $ 等）を本文の書式の
  *  解釈に通さないよう、本文には番号だけを置き、一節そのものは別の配列で渡す */
 const PASSAGE_MARK_RE = /\u27E6P:(\d+)\u27E7$/;
@@ -4214,6 +4212,41 @@ export async function extractWindowFacts(
   } catch (err) {
     console.warn("extractWindowFacts failed:", err);
     onError?.(err);
+    return null;
+  }
+}
+
+/**
+ * 抜き出したページの整理の 1 段（/api/wiki/organize-topic）。番号と見出しだけが返る。
+ * 時間切れのときだけ 1 回やり直す。失敗時は null。
+ */
+export async function organizeTopicStep(
+  step: OrganizeStep,
+  payload: OrganizePayload,
+  language: string,
+  knowledgeSchema: string,
+  /** 使うモデルの表示名。未指定なら設定の既定モデル（wikiBodyModel） */
+  model?: string,
+  signal?: AbortSignal,
+  /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
+  timeoutMs: number = REVISE_TOPIC_CALL_TIMEOUT_MS,
+): Promise<Record<string, unknown> | null> {
+  const { headers, body: modelBody } = wikiModelRequest("standard", model);
+  try {
+    return await callWithStallGuard("organize-topic", signal, timeoutMs, REVISE_TOPIC_RETRIES, async (reqSignal) => {
+      const res = await fetch(`${apiWiki()}/organize-topic`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ step, language, ...payload, knowledgeSchema, ...modelBody }),
+        signal: reqSignal,
+      });
+      if (!res.ok) {
+        throw await aiErrorFromResponse(res, `organize-topic failed (${res.status})`);
+      }
+      return await res.json() as Record<string, unknown>;
+    });
+  } catch (err) {
+    console.warn("organizeTopicStep failed:", step, err);
     return null;
   }
 }

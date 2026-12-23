@@ -37,6 +37,7 @@ import {
 import { withPassageContexts } from "./passage-context";
 import { splitIntoWindows } from "./source-windows";
 import { findSameTitleTopic, sameTopicTitle } from "../../lib/topic-title-key";
+import { appendTopicLines } from "./topic-organize";
 import { formatSourceCitation, parseSourceCitations, passageAppearsIn } from "../../lib/source-citations";
 import { mapWithConcurrency } from "../../lib/map-with-concurrency";
 import { isAbortError } from "../../lib/abort-error";
@@ -1631,14 +1632,14 @@ async function runExtractForSource(ctx: {
         if (entry.id) {
           const state = touched.get(entry.id);
           if (state) {
-            touched.set(entry.id, { ...state, body: `${state.body}\n${text}` });
+            touched.set(entry.id, { ...state, body: appendTopicLines(state.body, text) });
           } else {
             const doc = await loadTopic(entry.id);
             if (!doc?.wikiMeta) continue;
             const current = doc.wikiMeta.topicMarkdown ?? "";
             touched.set(entry.id, {
               title: entry.title,
-              body: current ? `${current}\n${text}` : text,
+              body: appendTopicLines(current, text),
               persistedBody: null,
               priorDoc: doc,
             });
@@ -1714,7 +1715,16 @@ async function runExtractForSource(ctx: {
     try {
       const priorIds = (state.priorDoc.wikiMeta?.derivedFromNotes ?? []).filter((id) => id !== source.id);
       const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
-      const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(state.priorDoc, state.body, sourceRefs, ctx.generatedByModel(), deps.noteIndex, state.priorDoc.wikiMeta?.kind ?? "topic", deps.locale), typeById.get(topicId)), [source]);
+      // この実行で作ったページは索引にまだ無いので、関連ページの [[題]] が結べるよう後ろに足す。
+      // 資料と同じ題は足さない（出典の表示がトピックへのリンクに化けるため）
+      const sourceTitles = new Set(sourceRefs.map((r) => r.title));
+      const noteIndex = [
+        ...(deps.noteIndex ?? []),
+        ...[...touched]
+          .filter(([, s]) => !sourceTitles.has(s.title))
+          .map(([id, s]) => ({ id, title: s.title, isWiki: true, kind: "topic" as const })),
+      ];
+      const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(state.priorDoc, state.body, sourceRefs, ctx.generatedByModel(), noteIndex, state.priorDoc.wikiMeta?.kind ?? "topic", deps.locale), typeById.get(topicId)), [source]);
       await deps.handleSaveWikiFile(topicId, rewritten, {
         activityType: "wiki_cross_update",
         sources: sourceRefs.map((r) => r.id),

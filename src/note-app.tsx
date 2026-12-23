@@ -604,7 +604,9 @@ import { attachSourceCheck } from "./features/source-check/attach";
 import { ingestPending, leftoverIngest } from "./features/wiki/ingest-pending";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
-import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup } from "./features/wiki/wiki-service";
+import { extractSectionsFromBlocks, buildRewrittenPages, urlReferenceTitle, reconcileWikiPage, setSourceDateLookup, organizeTopicStep } from "./features/wiki/wiki-service";
+import { organizeExtractedPages } from "./features/wiki/topic-organize";
+import type { SourceTopicStageDeps } from "./features/wiki/topic-stage";
 import { findSourceDrift, type SourceDrift } from "./features/wiki/source-drift";
 import { SourceDriftNotice } from "./features/wiki/SourceDriftNotice";
 import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
@@ -15460,7 +15462,20 @@ export function NoteApp() {
           onWindowProgress: options?.onWindowProgress,
           onStageProgress: options?.onStageProgress,
           // 試験中の書き方。state は古い値になるので、走る時点の保存値を読む
-          ...(loadSettings().experimental.topicExtractOnce ? { writeMode: "extract" as const } : {}),
+          ...(loadSettings().experimental.topicExtractOnce
+            ? {
+                writeMode: "extract" as const,
+                // 抜き出しで行を足したページは、保存の前に番号だけで整理する
+                organizeTopics: async (pages, ctx) =>
+                  (await organizeExtractedPages(pages, {
+                    language: ctx.language,
+                    signal: ctx.signal,
+                    ask: (step, payload) =>
+                      organizeTopicStep(step, payload, ctx.language, knowledgeSchema, undefined, ctx.signal),
+                    log: (...args: unknown[]) => console.warn(...args),
+                  })).bodies,
+              } satisfies Partial<SourceTopicStageDeps>
+            : {}),
           // 順番待ちや処理の途中で印が付くので、送る直前ごとに確かめる
           isSourceExcluded: async (sourceId) => {
             await ensureAiGate();

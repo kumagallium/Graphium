@@ -147,6 +147,12 @@ import {
   type ExtractTopicRef,
 } from "../services/wiki-window-extractor.js";
 import { renderNumberedSection, splitSourceSentences } from "../../lib/source-sentences.js";
+import {
+  buildOrganizeSystemPrompt,
+  buildOrganizeUserMessage,
+  isOrganizeStep,
+  parseOrganizeOutput,
+} from "../services/wiki-topic-organizer.js";
 
 const app = new Hono();
 
@@ -154,6 +160,9 @@ const app = new Hono();
 const EXTRACT_MAX_TOPICS = 200;
 const EXTRACT_MAX_TITLE_LENGTH = 200;
 const EXTRACT_MIN_FACTS = 3;
+// organize-topic の入力の上限
+const ORGANIZE_MAX_SENTENCES = 120;
+const ORGANIZE_MAX_HEADINGS = 40;
 
 function requiredTrimmedString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -927,6 +936,84 @@ app.post("/extract-window", async (c) => {
     return c.json(topicOutputUnparseableBody(), 500);
   } catch (err) {
     console.error("Wiki extract-window error:", err);
+    return c.json(errorBody(err), 500);
+  }
+});
+
+// 抜き出しで行を足したページの整理。LLM は番号と見出しだけを返し、本文はクライアントが
+// 元の行のまま組み立てる。プロンプトは step ごとにサーバーが持つ。
+app.post("/organize-topic", async (c) => {
+  const body = await c.req.json<{
+    step?: unknown;
+    language?: string;
+    title?: unknown;
+    sentences?: unknown;
+    headings?: unknown;
+    model?: string;
+    knowledgeSchema?: string;
+  }>();
+
+  const step = body.step;
+  if (!isOrganizeStep(step)) {
+    return c.json({ error: "unknown step" }, 400);
+  }
+  const title = requiredTrimmedString(body.title);
+  if (!title || title.length > 200) {
+    return c.json({ error: "title must have 1 to 200 characters" }, 400);
+  }
+  const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+  const sentences = body.sentences;
+  if (!Array.isArray(sentences) || sentences.length < 1 || sentences.length > ORGANIZE_MAX_SENTENCES
+    || !sentences.every((s) => isText(s, 4000))) {
+    return c.json({ error: `sentences must have 1 to ${ORGANIZE_MAX_SENTENCES} items of 1 to 4000 characters` }, 400);
+  }
+  const headings = body.headings === undefined ? [] : body.headings;
+  if (!Array.isArray(headings) || headings.length > ORGANIZE_MAX_HEADINGS || !headings.every((h) => isText(h, 120))) {
+    return c.json({ error: `headings must have 0 to ${ORGANIZE_MAX_HEADINGS} items of 1 to 120 characters` }, 400);
+  }
+  if (step === "assign" && headings.length === 0) {
+    return c.json({ error: "headings are required for assign" }, 400);
+  }
+  const knowledgeSchema = requiredTrimmedString(body.knowledgeSchema);
+  if (!knowledgeSchema) {
+    return c.json({ error: "knowledgeSchema is required" }, 400);
+  }
+
+  const modelConfig = resolveModelConfig(c, { modelName: body.model });
+
+  if (!modelConfig) {
+    return c.json(noModelRegisteredBody(), 400);
+  }
+
+  let systemPrompt = buildOrganizeSystemPrompt(step, body.language || "en");
+  systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
+  const userMessage = buildOrganizeUserMessage(step, title, sentences as string[], headings as string[]);
+
+  try {
+    const model = await createModel(modelConfig);
+    const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await runAgentLoop({
+        model,
+        modelId: modelConfig.modelId,
+        systemPrompt,
+        messages: [{ role: "user" as const, content: userMessage }],
+        maxSteps: 1,
+        feature: "wiki.organize-topic",
+        modelConfig,
+        abortSignal: c.req.raw.signal,
+      });
+      usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
+      usage.output_tokens += result.tokenUsage?.output_tokens ?? 0;
+      usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
+      const parsed = parseOrganizeOutput(step, result.message, sentences.length, headings.length);
+      if (parsed) {
+        return c.json({ ...parsed, tokenUsage: usage, model: result.model });
+      }
+    }
+    return c.json(topicOutputUnparseableBody(), 500);
+  } catch (err) {
+    console.error("Wiki organize-topic error:", err);
     return c.json(errorBody(err), 500);
   }
 });
