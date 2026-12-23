@@ -1,7 +1,7 @@
 // 欄からの書き込み。表はフローチャートのパネルと同じ関数（table-row-edit.ts）、
 // 本文の印は renameInlineEntity を通す（どちらも ⌘Z で戻る）。
 
-import { renameInlineEntity } from "../../features/inline-label/entity-edit";
+import { removeInlineEntity, renameInlineEntity } from "../../features/inline-label/entity-edit";
 import {
   addTableColumn,
   appendEntityRowToTable,
@@ -10,6 +10,7 @@ import {
   renameTableColumn,
   setTableCellAt,
 } from "../../features/network-graph/table-row-edit";
+import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
 import { findBlock, joinAttrText, type CondRow, type EntityRow } from "./step-fields";
 import { findLabeledTableInStep } from "./step-io";
 
@@ -148,4 +149,64 @@ export function startWritingLine(ctx: FieldsContext): void {
   if (!line) return;
   editor.setTextCursorPosition(line.id, "end");
   editor.focus();
+}
+
+/** 複数の書き換えを 1 回の取り消しにまとめる */
+function transact(editor: any, run: () => void): void {
+  if (editor.transact) editor.transact(run);
+  else run();
+}
+
+/** 表の列に値を書く。列が無ければ足す。1 列目（名前の列）には書かない */
+function writeParam(editor: any, tableId: string, rowIndex: number, key: string, value: string): void {
+  const headers = readTable(editor, tableId)?.headers;
+  if (!headers) return;
+  let col = headers.indexOf(key, 1);
+  if (col < 0) {
+    if (!addTableColumn(editor, tableId, key)) return;
+    col = headers.length;
+  }
+  setTableCellAt(editor, tableId, rowIndex, col, value);
+}
+
+/**
+ * 物に項目（純度・ロットなど）を足す。本文の印だけの行は、印を残したまま表に行を作る
+ * （フローチャートの onMoveEntityToTable と同じ考え方。同名は 1 つにまとまる）。
+ */
+export function addEntityParam(ctx: FieldsContext, row: EntityRow, name: string, value: string): void {
+  const key = name.trim();
+  const next = value.trim();
+  if (!key || !next) return;
+  const { editor, stepId } = ctx;
+  if (row.table) {
+    writeParam(editor, row.table.tableId, row.table.rowIndex, key, next);
+    return;
+  }
+  let created = false;
+  transact(editor, () => {
+    const result = appendEntityRowToTable(
+      editor,
+      stepId,
+      row.name,
+      (id) => findLabeledTableInStep(editor.document ?? [], ctx.labels(), id, row.kind),
+      ctx.nameColumn,
+    );
+    if (!result) return;
+    created = result.created;
+    if (result.created) ctx.setLabel(result.tableBlockId, row.kind);
+    const rowIndex = readTable(editor, result.tableBlockId)?.rows.findIndex((r) => r[0] === row.name) ?? -1;
+    if (rowIndex < 0) return;
+    // 値の印は列へ移す（印を残すと同じ事実が 2 回数えられる）。本文の文字は残す
+    for (const attr of row.attrs) {
+      const parsed = splitAttrLabel(attr.text);
+      writeParam(editor, result.tableBlockId, rowIndex, parsed.key ?? ctx.amountColumn, parsed.value);
+      removeInlineEntity(editor, attr.entityId, { keepText: true });
+    }
+    writeParam(editor, result.tableBlockId, rowIndex, key, next);
+    if (created) keepWritingLine(ctx);
+  });
+}
+
+export function setExtraValue(ctx: FieldsContext, row: EntityRow, colIndex: number, value: string): void {
+  if (row.table) setTableCellAt(ctx.editor, row.table.tableId, row.table.rowIndex, colIndex, value.trim());
 }

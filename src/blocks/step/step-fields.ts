@@ -24,8 +24,16 @@ export type EntityRow = {
   key: string;
   kind: EntityKind;
   name: string;
-  /** 表の 2 列目（量など）。表の行でなければ空 */
+  /** 右端に出す値（表の 2 列目。量など）。表の行でなければ空 */
   value: string;
+  /** 名前の下の小さい行に出す項目（3 列目以降と、右端に置かない道具の 2 列目） */
+  extras: { colIndex: number; name: string; value: string }[];
+  /** 右端の値を欄で足せるか */
+  amountSlot: boolean;
+  /** 項目を足せるか（その種類の表が欄で扱えない形なら false） */
+  canParam: boolean;
+  /** 項目名の候補（その種類の表に既にある列） */
+  paramOptions: string[];
   /** 表の行（あれば、名前と値はここへ書く） */
   table?: { tableId: string; rowIndex: number; colCount: number };
   /** 同じ種類・名前の本文の印（表の行と 1 行にまとめたもの、または印だけの行） */
@@ -129,6 +137,9 @@ function cellText(cell: any): string {
 
 type ParsedTable = { id: string; headers: string[]; rows: string[][] };
 
+/** 欄で扱う表の、名前を除いた列数の上限。超える表は表のまま残す */
+const MAX_PARAM_COLUMNS = 5;
+
 /**
  * 欄で扱える表なら中身を返し、そうでなければ null（表のまま残す）。
  * "none" はその種類の表が無い状態
@@ -147,7 +158,7 @@ function readFieldTable(
   if (input.calcTableIds?.has(id)) return null;
   if (!rows.every((r) => (r.cells ?? []).every(isPlainCell))) return null;
   const headers = (rows[0].cells ?? []).map(cellText);
-  if (label === "attribute" ? rows.length !== 2 : headers.length < 1 || headers.length > 2) return null;
+  if (label === "attribute" ? rows.length !== 2 : headers.length < 1 || headers.length > MAX_PARAM_COLUMNS + 1) return null;
   return { id, headers, rows: rows.slice(1).map((r) => (r.cells ?? []).map(cellText)) };
 }
 
@@ -251,8 +262,17 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
   result.noLine = (step.children ?? []).every((c: any) => c?.type === "table");
 
   // ── 表 ──
+  const tables = {
+    material: readFieldTable(input, "material"),
+    tool: readFieldTable(input, "tool"),
+    output: readFieldTable(input, "output"),
+  };
+  const options = (kind: EntityKind): string[] => {
+    const table = tables[kind];
+    return table && table !== "none" ? table.headers.slice(1).filter(Boolean) : [];
+  };
   for (const kind of ["material", "tool", "output"] as const) {
-    const table = readFieldTable(input, kind);
+    const table = tables[kind];
     if (table === "none") continue;
     const made = kind === "output";
     if (!table) {
@@ -261,18 +281,27 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
       if (made) result.canAdd.made = false;
       continue;
     }
+    // 道具の 2 列目は、材料と列名が違うなら右端に置かない（「量 (g)」の下に型番が並ばないように）
+    const material = tables.material;
+    const atRight =
+      kind !== "tool" || (material !== "none" && !!material && material.headers[1] === table.headers[1]);
     const target = made ? result.made : result.used;
     let shown = 0;
     table.rows.forEach((row, rowIndex) => {
-      const name = row[0] ?? "";
-      const value = row[1] ?? "";
-      if (!name && !value) return;
+      if (!row.some(Boolean)) return;
       shown += 1;
+      const extras = table.headers
+        .map((name, colIndex) => ({ colIndex, name, value: row[colIndex] ?? "" }))
+        .filter((e) => e.colIndex >= (atRight ? 2 : 1) && e.value);
       target.push({
         key: `${table.id}:${rowIndex}`,
         kind,
-        name,
-        value,
+        name: row[0] ?? "",
+        value: atRight ? (row[1] ?? "") : "",
+        extras,
+        amountSlot: kind !== "tool",
+        canParam: true,
+        paramOptions: options(kind),
         table: { tableId: table.id, rowIndex, colCount: table.headers.length },
         markIds: [],
         attrs: [],
@@ -280,7 +309,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     });
     if (shown === 0) continue;
     result.hiddenTableIds.push(table.id);
-    const unit = table.headers[1];
+    const unit = atRight ? table.headers[1] : undefined;
     const units = made ? result.madeUnits : result.usedUnits;
     if (unit && !units.includes(unit)) units.push(unit);
   }
@@ -321,6 +350,10 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
           kind: mark.label,
           name,
           value: "",
+          extras: [],
+          amountSlot: false,
+          canParam: tables[mark.label] !== null,
+          paramOptions: options(mark.label),
           markIds: [],
           attrs: [],
         };

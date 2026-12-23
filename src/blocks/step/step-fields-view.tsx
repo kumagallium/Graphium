@@ -6,6 +6,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -28,6 +29,8 @@ import {
 import {
   addCondition,
   addEntity,
+  addEntityParam,
+  setExtraValue,
   renameCondition,
   renameEntityRow,
   renameMark,
@@ -86,6 +89,14 @@ function useStepFields(editor: any, stepId: string): StepFields {
   }, [editor, stepId, labels, metas, calcWritebacks]);
   const json = useEditorSnapshot(editor, read);
   return useMemo(() => JSON.parse(json) as StepFields, [json]);
+}
+
+/**
+ * 入力欄が消えるとフォーカスが body へ落ちて ⌘Z がどこにも届かなくなるので、
+ * 欄の根元へ移す（根元がキーを受けてエディタへ渡す）
+ */
+function focusFields(from: Element) {
+  from.closest<HTMLElement>(".gph-step-fields")?.focus({ preventScroll: true });
 }
 
 /** この文字数以下の名前は折り返さない */
@@ -183,13 +194,22 @@ export function AddRow({
   namePlaceholder,
   valuePlaceholder,
   onAdd,
+  options,
+  onClose,
 }: {
   label: string;
   namePlaceholder: string;
   valuePlaceholder: string;
   onAdd: (name: string, value: string) => void;
+  /** 名前の候補 */
+  options?: string[];
+  /** 指定すると最初から入力中で、閉じるときに呼ぶ（「+」は出さない） */
+  onClose?: () => void;
 }) {
-  const [draft, setDraft] = useState<{ name: string; value: string } | null>(null);
+  const [draft, setDraft] = useState<{ name: string; value: string } | null>(
+    onClose ? { name: "", value: "" } : null,
+  );
+  const listId = useId();
   const ime = useImeEnterGuard();
   const done = useRef(false);
 
@@ -198,6 +218,7 @@ export function AddRow({
     done.current = true;
     if (commit && draft?.name.trim()) onAdd(draft.name, draft.value);
     setDraft(null);
+    onClose?.();
   };
 
   if (!draft) {
@@ -221,6 +242,7 @@ export function AddRow({
       aria-label={`${label} ${placeholder}`}
       placeholder={placeholder}
       className={`gph-step-input gph-step-input--${key}`}
+      list={key === "name" && options?.length ? listId : undefined}
       value={draft[key]}
       onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
       {...ime.compositionHandlers}
@@ -229,10 +251,14 @@ export function AddRow({
         if (ime.isImeKey(e)) return;
         if (e.key === "Enter") {
           e.preventDefault();
+          const input = e.currentTarget;
           finish(true);
+          focusFields(input);
         } else if (e.key === "Escape") {
           e.preventDefault();
+          const input = e.currentTarget;
           finish(false);
+          focusFields(input);
         }
       }}
     />
@@ -246,64 +272,114 @@ export function AddRow({
     >
       {input("name", namePlaceholder)}
       {input("value", valuePlaceholder)}
+      {!!options?.length && (
+        <datalist id={listId}>
+          {options.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      )}
     </div>
   );
 }
 
-function Leader({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <span className="gph-step-leader" aria-hidden />
-      <span className="gph-step-value">{children}</span>
-    </>
-  );
+/** 名前と値の間。値があれば点線を引く。children は点線の上に重ねる操作 */
+function Leader({ dotted, children }: { dotted: boolean; children?: ReactNode }) {
+  return <span className={`gph-step-leader ${dotted ? "gph-step-leader--dotted" : ""}`}>{children}</span>;
 }
 
 function EntityLine({ ctx, row, editable }: { ctx: FieldsContext; row: EntityRow; editable: boolean }) {
   const valueLabel = `${row.name} ${t("stepFields.amount")}`;
   const hasValue = !!row.value || row.attrs.length > 0;
+  const [adding, setAdding] = useState(false);
   return (
-    <div className="gph-step-row" data-step-row={row.name} data-short={row.name.length <= SHORT_NAME || undefined}>
-      <span className={`gph-step-dot gph-step-dot--${row.kind}`} aria-hidden />
-      <FieldText
-        value={row.name}
-        label={row.name}
-        editable={editable}
-        onCommit={(v) => renameEntityRow(ctx, row, v)}
-      />
-      {hasValue ? (
-        <Leader>
-          {row.value && (
-            <FieldText
-              value={row.value}
-              label={valueLabel}
-              editable={editable}
-              onCommit={(v) => setEntityValue(ctx, row, v)}
-            />
+    <div className="gph-step-item">
+      <div
+        className="gph-step-row"
+        data-step-row={row.name}
+        data-short={row.name.length <= SHORT_NAME || undefined}
+      >
+        <span className={`gph-step-dot gph-step-dot--${row.kind}`} aria-hidden />
+        <FieldText
+          value={row.name}
+          label={row.name}
+          editable={editable}
+          onCommit={(v) => renameEntityRow(ctx, row, v)}
+        />
+        <Leader dotted={hasValue}>
+          {editable && row.canParam && (
+            <button
+              type="button"
+              className="gph-step-param"
+              aria-label={`${row.name} ${t("stepFields.addParam")}`}
+              title={t("stepFields.addParam")}
+              onClick={() => setAdding(true)}
+            >
+              <Plus size={11} strokeWidth={2} />
+              {t("graphTable.paramColumn")}
+            </button>
           )}
-          {row.attrs.map((attr) => (
-            <FieldText
-              key={attr.entityId}
-              value={attr.text}
-              label={valueLabel}
-              editable={editable}
-              onCommit={(v) => renameMark(ctx, attr.entityId, v)}
-            />
-          ))}
         </Leader>
-      ) : (
-        editable &&
-        row.table && (
-          <span className="gph-step-value gph-step-value--blank">
-            <FieldText
-              value=""
-              label={valueLabel}
-              editable
-              placeholder={t("stepFields.amount")}
-              onCommit={(v) => setEntityValue(ctx, row, v)}
-            />
+        {hasValue ? (
+          <span className="gph-step-value">
+            {row.value && (
+              <FieldText
+                value={row.value}
+                label={valueLabel}
+                editable={editable}
+                onCommit={(v) => setEntityValue(ctx, row, v)}
+              />
+            )}
+            {row.attrs.map((attr) => (
+              <FieldText
+                key={attr.entityId}
+                value={attr.text}
+                label={valueLabel}
+                editable={editable}
+                onCommit={(v) => renameMark(ctx, attr.entityId, v)}
+              />
+            ))}
           </span>
-        )
+        ) : (
+          editable &&
+          row.table &&
+          row.amountSlot && (
+            <span className="gph-step-value gph-step-value--blank">
+              <FieldText
+                value=""
+                label={valueLabel}
+                editable
+                placeholder={t("stepFields.amount")}
+                onCommit={(v) => setEntityValue(ctx, row, v)}
+              />
+            </span>
+          )
+        )}
+      </div>
+      {row.extras.length > 0 && (
+        <div className="gph-step-extras">
+          {row.extras.map((extra) => (
+            <span key={extra.colIndex} className="gph-step-extra" data-step-param={extra.name}>
+              {extra.name && <span className="gph-step-extra-name">{extra.name}</span>}
+              <FieldText
+                value={extra.value}
+                label={`${row.name} ${extra.name}`}
+                editable={editable}
+                onCommit={(v) => setExtraValue(ctx, row, extra.colIndex, v)}
+              />
+            </span>
+          ))}
+        </div>
+      )}
+      {adding && (
+        <AddRow
+          label={`${row.name} ${t("stepFields.addParam")}`}
+          namePlaceholder={t("graphTable.paramColumn")}
+          valuePlaceholder={t("stepFields.value")}
+          options={row.paramOptions}
+          onClose={() => setAdding(false)}
+          onAdd={(name, value) => addEntityParam(ctx, row, name, value)}
+        />
       )}
     </div>
   );
@@ -333,7 +409,8 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
             editable={editable}
             onCommit={(v) => renameCondition(ctx, row, v)}
           />
-          <Leader>{value}</Leader>
+          <Leader dotted />
+          <span className="gph-step-value">{value}</span>
         </>
       ) : (
         value
@@ -465,6 +542,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       className="gph-step-fields"
       contentEditable={false}
       data-test="step-fields"
+      tabIndex={-1}
       onKeyDown={(e) => {
         // 確定した後は欄のボタンにフォーカスが残るので、取り消し・やり直しをエディタへ渡す
         if (!(e.metaKey || e.ctrlKey) || (e.target as HTMLElement).tagName === "INPUT") return;

@@ -111,6 +111,8 @@ export function renameInlineEntity(editor: any, entityId: string, newText: strin
 export function removeInlineEntity(
   editor: any,
   entityId: string,
+  /** keepText: 専用行でもブロックは消さず、印だけを外して文字を残す */
+  options?: { keepText?: boolean },
 ): { removedBlocks: number; unstyled: number } {
   if (!editor || !entityId) return { removedBlocks: 0, unstyled: 0 };
   const toRemove: string[] = [];
@@ -161,7 +163,7 @@ export function removeInlineEntity(
   const visit = (blocks: any[]) => {
     for (const b of blocks ?? []) {
       if (b?.id && Array.isArray(b.content) && contentHasEntity(b.content, entityId)) {
-        if (isDedicatedRow(b)) {
+        if (!options?.keepText && isDedicatedRow(b)) {
           toRemove.push(b.id);
         } else {
           const { next, mutated } = stripStyles(b.content);

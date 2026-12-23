@@ -40,7 +40,7 @@ describe("computeStepFields: 表", () => {
 
   it("欄にすると情報が落ちる表は、表のまま残す", () => {
     const cases: [string, any, any?][] = [
-      ["material", table("x", [["名前", "量", "備考"], ["A", "1", "n"]])],
+      ["material", table("x", [["名前", "1", "2", "3", "4", "5", "6"], ["A", "", "", "", "", "", ""]])],
       ["attribute", table("x", [["温度"], ["1"], ["2"]])],
       ["material", table("x", [["名前"], [cell("A", { bold: true as any })]])],
       ["material", table("x", [["名前"], [cell("@A", { textColor: "blue" })]])],
@@ -142,6 +142,29 @@ describe("computeStepFields: 本文の印", () => {
       [["a", "attribute"]],
     );
     expect(f.conditions).toHaveLength(1);
+  });
+});
+
+describe("computeStepFields: 量以外の項目", () => {
+  it("2 列目は右端、3 列目以降は名前の下。空は出さず、中身は落とさない", () => {
+    const f = run(
+      [table("m", [["名前", "量 (g)", "純度", "ロット", "粒径", "型番"], ["A", "1", "99 %", "", "5 um", "K1"], ["", "", "", "L2", "", ""]])],
+      [["m", "material"]],
+    );
+    expect(f.hiddenTableIds).toEqual(["m"]);
+    expect(f.used.map((r) => [r.name, r.value, r.extras.map((e) => `${e.name}=${e.value}`)])).toEqual([
+      ["A", "1", ["純度=99 %", "粒径=5 um", "型番=K1"]],
+      ["", "", ["ロット=L2"]],
+    ]);
+  });
+
+  it("道具の 2 列目は、材料と列名が違うなら右端に置かない", () => {
+    const f = run(
+      [table("m", [["名前", "量 (g)"], ["A", "1"]]), table("t", [["名前", "型番"], ["炉", "K1"]])],
+      [["m", "material"], ["t", "tool"]],
+    );
+    expect(f.usedUnits).toEqual(["量 (g)"]);
+    expect(f.used[1]).toMatchObject({ value: "", extras: [{ name: "型番", value: "K1" }] });
   });
 });
 

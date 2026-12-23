@@ -6,7 +6,8 @@ import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs 
 import { inlineLabelStyleSpecs } from "../../features/inline-label/styles";
 import { StepBlock } from "./view";
 import { computeStepFields } from "./step-fields";
-import { addCondition, addEntity, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
+import { generateProvDocument } from "../../features/prov-generator/generator";
+import { addCondition, addEntity, addEntityParam, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
 import { createStepHiddenTablesPlugin, stepHiddenTablesKey, setStepHiddenTables, visibleDecorations } from "./step-fields-hidden-plugin";
 import { EditorState, TextSelection } from "prosemirror-state";
 
@@ -34,6 +35,41 @@ function setup() {
 }
 
 describe("欄からの書き込み", () => {
+  it("項目を足すと列が増え、⌘Z 1 回で戻る", () => {
+    const { editor, ctx, fields } = setup();
+    addEntity(ctx, "material", "A", "1");
+    const before = JSON.stringify(editor.document);
+    addEntityParam(ctx, fields().used[0], "純度", "99.9 %");
+    expect(fields().used[0].extras).toEqual([{ colIndex: 2, name: "純度", value: "99.9 %" }]);
+    editor.undo();
+    expect(JSON.stringify(editor.document)).toBe(before);
+  });
+
+  it("印だけの行に足すと表の行ができる。印は残り、値の印は列へ移り、PROV には 1 回だけ出る", () => {
+    const { editor, ctx, fields } = setup();
+    editor.updateBlock(editor.document[0].children[0].id, {
+      content: [
+        { type: "text", text: "混合粉", styles: { inlineMaterial: "ent_p" } },
+        { type: "text", text: " ", styles: {} },
+        { type: "text", text: "14 g", styles: { inlineAttribute: "ent_m@ent_p" } },
+      ],
+    });
+    const before = JSON.stringify(editor.document);
+    addEntityParam(ctx, fields().used[0], "純度", "99.9 %");
+    const row = fields().used[0];
+    expect(fields().used).toHaveLength(1);
+    expect([row.name, row.value, row.markIds, row.attrs]).toEqual(["混合粉", "14 g", ["ent_p"], []]);
+    expect(row.extras.map((e) => e.value)).toEqual(["99.9 %"]);
+    expect(JSON.stringify(editor.document)).toContain('"text":"14 g","styles":{}');
+    const prov = JSON.stringify(generateProvDocument({ blocks: editor.document, labels: ctx.labels(), links: [] }));
+    // 値はエンティティの項目に 1 回ずつ（本文の文字はステップの説明文として別に残る）
+    expect(prov.split('"graphium:純度":"99.9 %"')).toHaveLength(2);
+    expect(prov.split("99.9 %")).toHaveLength(2);
+    expect(prov.split('"graphium:量":"14 g"')).toHaveLength(2);
+    editor.undo();
+    expect(JSON.stringify(editor.document)).toBe(before);
+  });
+
   it("表が無ければ作ってラベルを付け、書く行は残す。値を足すと「量」の列ができる", () => {
     const { editor, ctx, fields } = setup();
     addEntity(ctx, "material", "混合粉", "");
