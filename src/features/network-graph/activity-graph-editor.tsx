@@ -13,6 +13,7 @@
 // 毎レンダーでグラフ全体が再構築されてしまう。
 // ──────────────────────────────────────────────
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import {
   useCallback,
@@ -320,6 +321,7 @@ export function ActivityGraphEditor({
       `[data-id="${blockId}"][data-node-type="blockOuter"]`,
     );
     if (!el) return;
+    revealStepTable(el);
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     // ハイライトは要素の style ではなく <style> の data-id セレクタで当てる。
     // フォーカス移動で step ブロックの DOM が再マウントされ、要素に直接

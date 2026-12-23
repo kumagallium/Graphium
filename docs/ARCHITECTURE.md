@@ -1303,6 +1303,14 @@ Labels come in two passes that operate on the same blocks:
    structured-table block label instead). Implemented in
    `src/features/inline-label/`.
 
+Under each step title the editor shows the **step fields** (Used /
+Conditions / Made). They are a view over the step's labelled tables and
+highlights (`src/blocks/step/step-fields.ts` reads,
+`step-fields-actions.ts` writes); opening a note changes nothing in it. A
+table shown in the fields is hidden in the body until **Open as table**. A
+table the fields would lose information from stays in the body. With
+provenance labels turned off the fields are not shown.
+
 The two passes are independent: a note can have only block-level labels,
 only inline labels, both, or neither. The PROV generator merges both
 sources when building the graph.

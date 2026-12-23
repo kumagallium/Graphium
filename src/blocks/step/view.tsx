@@ -79,6 +79,7 @@ import {
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
 import { t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
+import { StepFieldsView, useStepNumber } from "./step-fields-view";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -341,6 +342,9 @@ export function collectStepPredecessorCandidates(
   return out;
 }
 
+/** 既定の題（どの言語で作ったステップでも） */
+const DEFAULT_TITLE = /^(ステップ|Step|스텝)\s*\d+$/;
+
 export const StepBlock = createReactBlockSpec(
   {
     type: "step" as const,
@@ -356,6 +360,7 @@ export const StepBlock = createReactBlockSpec(
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();
+      const number = useStepNumber(props.editor, props.block.id);
       const linkStore = useLinkStore();
       const labelStore = useLabelStore();
       const [pickerOpen, setPickerOpen] = useState(false);
@@ -877,16 +882,10 @@ export const StepBlock = createReactBlockSpec(
         <div
           ref={rootRef}
           data-test="step-block"
-          style={{
-            display: "flex",
-            // 幅が足りないときはチップ群が下の行へ落ちる（タイトルを潰さない）
-            flexWrap: "wrap",
-            gap: 8,
-            alignItems: "flex-start",
-            fontWeight: 600,
-            width: "100%",
-          }}
+          className="gph-step-header"
         >
+          {/* 見出しの帯。幅が足りないときはチップ群が下の行へ落ちる（タイトルを潰さない） */}
+          <div className="gph-step-band">
           {/* アイコン + ステップ名を 1 ユニットで折り返す（アイコンだけ孤立させない）。
               minWidth を確保しないと、狭幅でチップに押されてタイトルが
               1 文字ずつ縦に折り返す（実測）。足りなければチップ側が下の行へ wrap する */}
@@ -896,7 +895,7 @@ export const StepBlock = createReactBlockSpec(
               gap: 8,
               alignItems: "flex-start",
               flex: "1 1 auto",
-              minWidth: "12ch",
+              minWidth: "var(--gph-step-title-min, 12ch)",
             }}
           >
             {/* ステップアイコン。過去の手順からの引き継ぎ入口を兼ねる。
@@ -906,10 +905,11 @@ export const StepBlock = createReactBlockSpec(
             <span
               contentEditable={false}
               ref={historyAnchorRef}
-              style={{ flex: "0 0 auto", position: "relative", marginTop: 2 }}
+              style={{ flex: "0 0 auto", position: "relative" }}
             >
               <button
                 type="button"
+                className="gph-step-number"
                 onClick={() => {
                   if (!hasHistory) return;
                   setParamOpen((v) => !v);
@@ -918,19 +918,26 @@ export const StepBlock = createReactBlockSpec(
                   setOpenOutputsFor(null);
                 }}
                 data-tooltip={hasHistory ? t("stepHistory.namesTitle") : undefined}
+                data-history={hasHistory || undefined}
                 aria-expanded={hasHistory ? paramOpen : undefined}
                 aria-label={hasHistory ? t("stepHistory.namesTitle") : undefined}
                 data-test="step-history-icon"
-                style={{
-                  display: "inline-flex",
-                  padding: 0,
-                  border: "none",
-                  background: "transparent",
-                  color: "var(--color-primary)",
-                  cursor: hasHistory ? "pointer" : "default",
-                }}
               >
-                <ListChecks size={18} strokeWidth={2} />
+                {/* 番号。過去の手順があるときは、マウスを乗せると引き継ぎのアイコンになる */}
+                {number !== null && (
+                  <span
+                    className="gph-step-number-text"
+                    // 題が既定の「ステップ N」のときは番号を重ねて読ませない（場所は保つ）
+                    data-dup={DEFAULT_TITLE.test(stepTitle) || undefined}
+                  >
+                    {number}
+                  </span>
+                )}
+                <ListChecks
+                  size={18}
+                  strokeWidth={2}
+                  className={number !== null ? "gph-step-number-icon" : undefined}
+                />
               </button>
               {paramOpen && (
                 <AnchoredPortal
@@ -975,7 +982,7 @@ export const StepBlock = createReactBlockSpec(
                     lineHeight: "1.6",
                     fontWeight: 400,
                     fontSize: 13,
-                    color: "var(--color-text-tertiary)",
+                    color: "var(--color-muted-foreground)",
                     pointerEvents: "none",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
@@ -1002,6 +1009,7 @@ export const StepBlock = createReactBlockSpec(
                 setOpenOutputsFor(null);
               }}
               data-test="step-history-chip"
+              className="gph-step-chip"
               style={{
                 flex: "0 0 auto",
                 display: "inline-flex",
@@ -1018,7 +1026,7 @@ export const StepBlock = createReactBlockSpec(
                 whiteSpace: "nowrap",
                 border: "1px dashed var(--color-border)",
                 background: "transparent",
-                color: "var(--color-text-tertiary)",
+                color: "var(--color-muted-foreground)",
               }}
             >
               <History size={11} strokeWidth={2.2} />
@@ -1028,6 +1036,7 @@ export const StepBlock = createReactBlockSpec(
           {/* 前手順リンク（編集不可）。informed_by を張る・外す */}
           <div
             contentEditable={false}
+            className="gph-step-chip"
             style={{ position: "relative", flex: "0 0 auto" }}
           >
             <button
@@ -1052,6 +1061,8 @@ export const StepBlock = createReactBlockSpec(
               data-tooltip={linked ? undefined : t("labelUi.prevStepLink")}
               aria-expanded={pickerOpen}
               data-test="step-prev-link"
+              data-linked={linked || undefined}
+              aria-label={chipText}
               ref={pickerTriggerRef}
               style={{
                 display: "inline-flex",
@@ -1070,8 +1081,8 @@ export const StepBlock = createReactBlockSpec(
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 border: `1px solid ${linked ? "var(--color-label-activity)" : "var(--color-border)"}`,
-                background: linked ? "var(--color-label-activity-bg)" : "transparent",
-                color: linked ? "var(--color-label-activity)" : "var(--color-text-tertiary)",
+                background: "var(--color-background)",
+                color: linked ? "var(--gph-step-activity-ink)" : "var(--color-muted-foreground)",
               }}
             >
               <Link2 size={11} strokeWidth={2.2} style={{ flex: "0 0 auto" }} />
@@ -1458,6 +1469,7 @@ export const StepBlock = createReactBlockSpec(
           <div
             contentEditable={false}
             ref={nextAnchorRef}
+            className="gph-step-chip"
             style={{ position: "relative", flex: "0 0 auto" }}
           >
             <button
@@ -1474,6 +1486,7 @@ export const StepBlock = createReactBlockSpec(
               data-tooltip={nextLinks.length > 0 ? t("step.nextStep") : undefined}
               aria-expanded={nextOpen}
               data-test="step-next"
+              data-linked={nextLinks.length > 0 || undefined}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -1491,12 +1504,11 @@ export const StepBlock = createReactBlockSpec(
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 border: `1px solid ${nextLinks.length > 0 ? "var(--color-label-activity)" : "var(--color-border)"}`,
-                background:
-                  nextLinks.length > 0 ? "var(--color-label-activity-bg)" : "transparent",
+                background: "var(--color-background)",
                 color:
                   nextLinks.length > 0
-                    ? "var(--color-label-activity)"
-                    : "var(--color-text-tertiary)",
+                    ? "var(--gph-step-activity-ink)"
+                    : "var(--color-muted-foreground)",
               }}
             >
               {nextLinks.length === 0 && (
@@ -1567,6 +1579,9 @@ export const StepBlock = createReactBlockSpec(
               </AnchoredPortal>
             )}
           </div>
+          {/* 欄（使ったもの・条件・できたもの）。ヘッダーの下に 1 行まるごと使う */}
+          </div>
+          <StepFieldsView editor={props.editor} stepId={props.block.id} />
         </div>
       );
     },
