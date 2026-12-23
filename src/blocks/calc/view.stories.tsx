@@ -7,6 +7,7 @@ import { SandboxEditor } from "../../base/editor";
 import { calcBlock } from "./index";
 import { publishTableColumns } from "./table-scope";
 import { ZT_BLOCKS, ZT_TABLES } from "./table-view.fixture";
+import { __setCalcShelfProviderForTest } from "./shelf-store";
 import "../../app.css";
 // SandboxEditor は note-app と同じ Context 群を要求する（chart のストーリーと同じ理由）
 import {
@@ -324,3 +325,82 @@ export const ManualFunctionHelp: StoryObj = {
   play: async ({ canvasElement }) => openFunctionHelp(canvasElement),
 };
 
+// ── 定義の棚 ──
+// 値は説明用に作ったもの（実測ではない）
+const SHELF_DEFINITIONS = [
+  { name: "R", kind: "line", source: "R = 8.314 J/(mol K)  # 気体定数", addedAt: "2026-12-20T09:00:00.000Z" },
+  { name: "kB", kind: "line", source: "kB = 1.380649e-23 J/K  # ボルツマン定数", addedAt: "2026-12-20T09:01:00.000Z" },
+  { name: "ZT", kind: "line", source: "ZT(S, sigma, kappa, T) = S^2 * sigma * T / kappa  # 性能指数", addedAt: "2026-12-21T10:00:00.000Z" },
+  { name: "L0", kind: "line", source: "L0 = 2.44e-8  # ローレンツ数 WΩ/K²", addedAt: "2026-12-21T10:05:00.000Z" },
+  // 計算ブロックまるごと（定数と、それを使う式がそろって意味を持つもの）
+  {
+    name: "熱伝導率",
+    kind: "block",
+    source: ["# レーザーフラッシュ法", "D = 4.209  # 密度 g/cm³", "Cp = 0.45  # 比熱 J/(g·K)", "kappa(alpha) = alpha * D * Cp * 100  # 熱伝導率 W/(m·K)"].join("\n"),
+    addedAt: "2026-12-19T10:00:00.000Z",
+  },
+];
+const SHELF_SOURCE = [
+  "S = 172 uV/K  # ゼーベック係数",
+  "sigma = 3.3e4 S/m  # 電気伝導率",
+  "PF = S^2 * sigma  # 出力因子",
+  "L0 = 2.45e-8  # ローレンツ数 WΩ/K²",
+].join("\n");
+
+/** ストーリーの中だけの保存先（メモリ）。開き直すと最初の中身に戻る */
+function ShelfInMemory({ definitions, children }: { definitions: typeof SHELF_DEFINITIONS; children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let data: unknown = { version: 1, definitions };
+    __setCalcShelfProviderForTest({
+      readAppData: async () => data,
+      writeAppData: async (_key, next) => {
+        data = next;
+      },
+      listAppDataKeys: async () => ["calc-definitions"],
+    });
+    setReady(true);
+    return () => __setCalcShelfProviderForTest(null);
+  }, [definitions]);
+  return ready ? <>{children}</> : null;
+}
+
+// 棚のボタンを押して一覧を開く（ストーリーの play で使う）
+async function openShelf(canvasElement: HTMLElement) {
+  for (let i = 0; i < 50; i++) {
+    // 棚のボタンは、書いている間だけ出る。枠がフォーカスを持たないと知らせが出ないので、自分で出す
+    const content = canvasElement.querySelector<HTMLElement>('[data-test="calc-block"] .cm-content');
+    content?.focus();
+    content?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    const btn = canvasElement.querySelector<HTMLButtonElement>('[data-test="calc-shelf-btn"]');
+    if (btn) {
+      btn.click();
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+const shelfStory = (definitions: typeof SHELF_DEFINITIONS, source: string) => () => (
+  <ShelfInMemory definitions={definitions}>
+    <EditorProviders>
+      <div style={{ maxWidth: 800, minHeight: 520, border: "1px solid #e5e7eb", borderRadius: 12 }}>
+        <SandboxEditor blocks={[calcBlock]} initialContent={[{ type: "calc", props: { source, results: "", scope: "note", name: "出力因子" } }]} />
+      </div>
+    </EditorProviders>
+  </ShelfInMemory>
+);
+
+export const DefinitionShelf: StoryObj = {
+  name: "定義の棚（置く・写す・置き換える）",
+  render: shelfStory(SHELF_DEFINITIONS, SHELF_SOURCE),
+  play: async ({ canvasElement }) => openShelf(canvasElement),
+};
+
+const NO_DEFINITIONS: typeof SHELF_DEFINITIONS = [];
+export const DefinitionShelfEmpty: StoryObj = {
+  name: "定義の棚（まだ何も無い）",
+  render: shelfStory(NO_DEFINITIONS, SHELF_SOURCE),
+  play: async ({ canvasElement }) => openShelf(canvasElement),
+};
