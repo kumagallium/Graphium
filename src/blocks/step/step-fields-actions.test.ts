@@ -7,7 +7,7 @@ import { inlineLabelStyleSpecs } from "../../features/inline-label/styles";
 import { StepBlock } from "./view";
 import { computeStepFields } from "./step-fields";
 import { generateProvDocument } from "../../features/prov-generator/generator";
-import { addCondition, addEntity, addEntityParam, renameColumn, addStage, addStageColumn, removeCondition, removeEntityRow, renameEntityRow, setEntityValue, type FieldsContext } from "./step-fields-actions";
+import { addCondition, addEntity, addEntityParam, renameColumn, addStage, addStageColumn, removeCondition, removeEntityRow, renameEntityRow, type FieldsContext } from "./step-fields-actions";
 import { createStepHiddenTablesPlugin, stepHiddenTablesKey, setStepHiddenTables, visibleDecorations } from "./step-fields-hidden-plugin";
 import { EditorState, TextSelection } from "prosemirror-state";
 
@@ -37,8 +37,8 @@ function setup() {
 describe("欄からの書き込み", () => {
   it("行を消すと表の行・列が消え、印は外れて文字は残る。⌘Z 1 回で戻る", () => {
     const { editor, ctx, fields } = setup();
-    addEntity(ctx, "material", "A", "1");
-    addEntity(ctx, "material", "B", "2");
+    addEntity(ctx, "material", "A");
+    addEntity(ctx, "material", "B");
     addCondition(ctx, "温度", "900");
     const line = editor.document[0].children.find((c: any) => c.type === "paragraph");
     editor.updateBlock(line.id, {
@@ -82,21 +82,23 @@ describe("欄からの書き込み", () => {
     expect(JSON.stringify(editor.document)).toBe(before);
   });
 
-  it("列名を直す。同じ名前の列があれば変えない", () => {
+  it("項目名を直す。同じ名前の列があれば変えない", () => {
     const { ctx, fields } = setup();
-    addEntity(ctx, "material", "A", "1");
-    renameColumn(ctx, fields().usedUnitTables, 1, "体積 (mL)");
-    expect(fields().usedUnits).toEqual(["体積 (mL)"]);
-    renameColumn(ctx, fields().usedUnitTables, 1, "名前");
-    expect(fields().usedUnits).toEqual(["体積 (mL)"]);
+    addEntity(ctx, "material", "A");
+    addEntityParam(ctx, fields().used[0], "量", "1 mL");
+    const table = fields().used[0].table!.tableId;
+    renameColumn(ctx, table, 1, "体積");
+    expect(fields().used[0].extras.map((e) => e.name)).toEqual(["体積"]);
+    renameColumn(ctx, table, 1, "名前");
+    expect(fields().used[0].extras.map((e) => e.name)).toEqual(["体積"]);
   });
 
   it("項目を足すと列が増え、⌘Z 1 回で戻る", () => {
     const { editor, ctx, fields } = setup();
-    addEntity(ctx, "material", "A", "1");
+    addEntity(ctx, "material", "A");
     const before = JSON.stringify(editor.document);
     addEntityParam(ctx, fields().used[0], "純度", "99.9 %");
-    expect(fields().used[0].extras).toEqual([{ colIndex: 2, name: "純度", value: "99.9 %" }]);
+    expect(fields().used[0].extras).toEqual([{ colIndex: 1, name: "純度", value: "99.9 %" }]);
     editor.undo();
     expect(JSON.stringify(editor.document)).toBe(before);
   });
@@ -114,8 +116,8 @@ describe("欄からの書き込み", () => {
     addEntityParam(ctx, fields().used[0], "純度", "99.9 %");
     const row = fields().used[0];
     expect(fields().used).toHaveLength(1);
-    expect([row.name, row.value, row.markIds, row.attrs]).toEqual(["混合粉", "14 g", ["ent_p"], []]);
-    expect(row.extras.map((e) => e.value)).toEqual(["99.9 %"]);
+    expect([row.name, row.markIds, row.attrs]).toEqual(["混合粉", ["ent_p"], []]);
+    expect(row.extras.map((e) => e.value)).toEqual(["14 g", "99.9 %"]);
     expect(JSON.stringify(editor.document)).toContain('"text":"14 g","styles":{}');
     const prov = JSON.stringify(generateProvDocument({ blocks: editor.document, labels: ctx.labels(), links: [] }));
     // 値はエンティティの項目に 1 回ずつ（本文の文字はステップの説明文として別に残る）
@@ -126,14 +128,11 @@ describe("欄からの書き込み", () => {
     expect(JSON.stringify(editor.document)).toBe(before);
   });
 
-  it("表が無ければ作ってラベルを付け、書く行は残す。値を足すと「量」の列ができる", () => {
+  it("表が無ければ名前だけの表を作ってラベルを付け、書く行は残す", () => {
     const { editor, ctx, fields } = setup();
-    addEntity(ctx, "material", "混合粉", "");
-    const types = editor.document[0].children.map((c: any) => c.type);
-    expect(types).toEqual(["table", "paragraph"]);
-    setEntityValue(ctx, fields().used[0], "14 g");
-    expect(fields().used.map((r) => [r.name, r.value])).toEqual([["混合粉", "14 g"]]);
-    expect(fields().usedUnits).toEqual(["量"]);
+    addEntity(ctx, "material", "混合粉");
+    expect(editor.document[0].children.map((c: any) => c.type)).toEqual(["table", "paragraph"]);
+    expect(fields().used.map((r) => [r.name, r.extras, r.paramCount])).toEqual([["混合粉", [], 0]]);
     renameEntityRow(ctx, fields().used[0], "原料粉");
     expect(fields().used[0].name).toBe("原料粉");
   });
@@ -150,7 +149,7 @@ describe("欄からの書き込み", () => {
 
   it("表を隠す装飾は文書を変えず、カーソルが中にある表は隠さない", () => {
     const { editor, ctx, fields } = setup();
-    addEntity(ctx, "material", "A", "");
+    addEntity(ctx, "material", "A");
     const view = editor.prosemirrorView;
     const plugin = createStepHiddenTablesPlugin();
     view.updateState(view.state.reconfigure({ plugins: [...view.state.plugins, plugin] }));

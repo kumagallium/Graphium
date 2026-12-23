@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,13 +20,16 @@ import { useLabelStore } from "../../features/context-label/store";
 import { useMediaInlineLabelStoreOptional } from "../../features/inline-label/media-store";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
 import { t } from "../../i18n";
 import {
   computeStepFields,
+  joinAttrText,
   MAX_PARAM_COLUMNS,
   MAX_STAGE_COLUMNS,
   stepNumber,
   type CondRow,
+  type MarkRef,
   type EntityRow,
   type Stages,
   type StepFields,
@@ -47,7 +51,6 @@ import {
   renameEntityRow,
   renameMark,
   setConditionValue,
-  setEntityValue,
   startWritingLine,
   type FieldsContext,
 } from "./step-fields-actions";
@@ -130,9 +133,6 @@ function RemoveButton({ name, onRemove }: { name: string; onRemove: () => void }
   );
 }
 
-/** この文字数以下の名前は折り返さない */
-const SHORT_NAME = 6;
-
 /** 押すとその場で直せる文字。Enter / blur で確定、Esc で取り消し */
 export function FieldText({
   value,
@@ -155,6 +155,19 @@ export function FieldText({
   const done = useRef(false);
   const refocus = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // 入力欄は自分の欄の中に収める（隣の欄の見出しや値に重ねない）
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    const column = input?.closest<HTMLElement>(".gph-step-column");
+    if (!input?.parentElement || !column) return;
+    input.style.left = "0px";
+    const box = column.getBoundingClientRect();
+    const start = input.parentElement.getBoundingClientRect().left;
+    const width = Math.min(input.offsetWidth, box.width);
+    input.style.maxWidth = `${box.width}px`;
+    input.style.left = `${Math.min(0, box.right - start - width)}px`;
+  }, [draft]);
   useEffect(() => {
     if (draft === null && refocus.current) {
       refocus.current = false;
@@ -179,6 +192,7 @@ export function FieldText({
           {value || placeholder || "—"}
         </span>
         <input
+          ref={inputRef}
           autoFocus
           aria-label={label}
           className="gph-step-input"
@@ -231,7 +245,8 @@ export function AddRow({
 }: {
   label: string;
   namePlaceholder: string;
-  valuePlaceholder: string;
+  /** 無ければ名前だけを聞く */
+  valuePlaceholder?: string;
   onAdd: (name: string, value: string) => void;
   /** 名前の候補 */
   options?: string[];
@@ -306,7 +321,7 @@ export function AddRow({
       }}
     >
       {input("name", namePlaceholder)}
-      {input("value", valuePlaceholder)}
+      {valuePlaceholder !== undefined && input("value", valuePlaceholder)}
       {!!options?.length && (
         <datalist id={listId}>
           {options.map((o) => (
@@ -318,9 +333,44 @@ export function AddRow({
   );
 }
 
-/** 名前と値の間。値があれば点線を引く。children は点線の上に重ねる操作 */
-function Leader({ dotted, children }: { dotted: boolean; children?: ReactNode }) {
-  return <span className={`gph-step-leader ${dotted ? "gph-step-leader--dotted" : ""}`}>{children}</span>;
+/** 「項目名 値」の 1 組。並べ方は CSS（.gph-step-pair）だけで決める */
+function Pair({ name, value, param }: { name?: ReactNode; value: ReactNode; param?: string }) {
+  return (
+    <span className="gph-step-pair" data-step-param={param}>
+      {name && <span className="gph-step-pair-name">{name}</span>}
+      <span className="gph-step-pair-value">{value}</span>
+    </span>
+  );
+}
+
+/** 本文の値の印（"温度: 900 ℃" や "14 g"）を項目名と値に分けて出す */
+function MarkPair({ ctx, attr, editable }: { ctx: FieldsContext; attr: MarkRef; editable: boolean }) {
+  const { key, value } = splitAttrLabel(attr.text);
+  const canEdit = editable && !attr.readonly;
+  const write = (name: string, next: string) => renameMark(ctx, attr.entityId, joinAttrText(attr.text, name, next));
+  return (
+    <Pair
+      param={key ?? undefined}
+      name={
+        key && (
+          <FieldText value={key} label={t("graphTable.paramColumn")} editable={canEdit} onCommit={(v) => write(v, value)} />
+        )
+      }
+      value={
+        <FieldText
+          value={value}
+          label={key ?? t("stepFields.value")}
+          editable={canEdit}
+          onCommit={(v) => v.trim() && write(key ?? "", v)}
+        />
+      }
+    />
+  );
+}
+
+/** 項目名の無い値の印は「量」として扱う */
+function attrNamed(row: EntityRow, name: string): MarkRef | undefined {
+  return row.attrs.find((a) => (splitAttrLabel(a.text).key ?? t("stepFields.amount")) === name);
 }
 
 function EntityLine({
@@ -338,17 +388,13 @@ function EntityLine({
   /** 入力欄で出している項目名（小さい行に二重に出さない） */
   inputName?: string;
 }) {
-  const valueLabel = `${row.name} ${t("stepFields.amount")}`;
-  const hasValue = !!row.value || row.attrs.length > 0;
   const canEdit = editable && !row.readonly;
   const extras = row.extras.filter((e) => e.name !== inputName);
+  const editing = inputName ? attrNamed(row, inputName) : undefined;
+  const attrs = row.attrs.filter((a) => a !== editing);
   return (
     <div className="gph-step-item">
-      <div
-        className="gph-step-row"
-        data-step-row={row.name}
-        data-short={row.name.length <= SHORT_NAME || undefined}
-      >
+      <div className="gph-step-row" data-step-row={row.name}>
         <span className={`gph-step-dot gph-step-dot--${row.kind}`} aria-hidden />
         <FieldText
           value={row.name}
@@ -356,64 +402,36 @@ function EntityLine({
           editable={canEdit}
           onCommit={(v) => renameEntityRow(ctx, row, v)}
         />
-        <Leader dotted={hasValue} />
-        {hasValue ? (
-          <span className="gph-step-value">
-            {row.value && (
-              <FieldText
-                value={row.value}
-                label={valueLabel}
-                editable={canEdit}
-                onCommit={(v) => setEntityValue(ctx, row, v)}
-              />
-            )}
-            {row.attrs.map((attr) => (
-              <FieldText
-                key={attr.entityId}
-                value={attr.text}
-                label={valueLabel}
-                editable={canEdit && !attr.readonly}
-                onCommit={(v) => renameMark(ctx, attr.entityId, v)}
-              />
-            ))}
-          </span>
-        ) : (
-          canEdit &&
-          row.table &&
-          row.amountSlot && (
-            <span className="gph-step-value gph-step-value--blank">
-              <FieldText
-                value=""
-                label={valueLabel}
-                editable
-                placeholder={t("stepFields.amount")}
-                onCommit={(v) => setEntityValue(ctx, row, v)}
-              />
-            </span>
-          )
-        )}
         {canEdit && <RemoveButton name={row.name} onRemove={() => removeEntityRow(ctx, row)} />}
       </div>
-      {extras.length > 0 && (
+      {extras.length + attrs.length > 0 && (
         <div className="gph-step-extras">
           {extras.map((extra) => (
-            <span key={extra.colIndex} className="gph-step-extra" data-step-param={extra.name}>
-              {extra.name && (
+            <Pair
+              key={extra.colIndex}
+              param={extra.name}
+              name={
+                extra.name && (
+                  <FieldText
+                    value={extra.name}
+                    label={t("graphTable.paramColumn")}
+                    editable={canEdit && !!row.table}
+                    onCommit={(v) => row.table && renameColumn(ctx, row.table.tableId, extra.colIndex, v)}
+                  />
+                )
+              }
+              value={
                 <FieldText
-                  value={extra.name}
-                  label={t("graphTable.paramColumn")}
-                  className="gph-step-extra-name"
-                  editable={canEdit && !!row.table}
-                  onCommit={(v) => row.table && renameColumn(ctx, [row.table.tableId], extra.colIndex, v)}
+                  value={extra.value}
+                  label={`${row.name} ${extra.name}`}
+                  editable={canEdit}
+                  onCommit={(v) => setExtraValue(ctx, row, extra.colIndex, v)}
                 />
-              )}
-              <FieldText
-                value={extra.value}
-                label={`${row.name} ${extra.name}`}
-                editable={canEdit}
-                onCommit={(v) => setExtraValue(ctx, row, extra.colIndex, v)}
-              />
-            </span>
+              }
+            />
+          ))}
+          {attrs.map((attr) => (
+            <MarkPair key={attr.entityId} ctx={ctx} attr={attr} editable={canEdit} />
           ))}
         </div>
       )}
@@ -435,7 +453,11 @@ function rowIds(rows: EntityRow[]): string[] {
 
 /** 値を書ける行か。列がもう上限の表には、新しい項目名では書けない */
 function takesParam(row: EntityRow, key: string): boolean {
-  return !row.readonly && row.canParam && (row.paramOptions.includes(key) || row.paramCount < MAX_PARAM_COLUMNS);
+  return (
+    !row.readonly &&
+    row.canParam &&
+    (row.paramOptions.includes(key) || !!attrNamed(row, key) || row.paramCount < MAX_PARAM_COLUMNS)
+  );
 }
 
 /** 「+ 項目」の 1 行分の入力欄。離れたら書き込む（空のままなら何もしない） */
@@ -451,9 +473,10 @@ function ParamInput({
   /** 入力欄の外へ出た */
   onLeave: () => void;
 }) {
-  const current =
-    row.extras.find((e) => e.name === name)?.value ??
-    (row.table && row.paramOptions[0] === name ? row.value : "");
+  const extra = row.extras.find((e) => e.name === name)?.value;
+  // 本文の印に同じ項目があれば、そこを直す（表にも書くと値が二重になる）
+  const attr = extra === undefined ? attrNamed(row, name) : undefined;
+  const current = extra ?? (attr ? splitAttrLabel(attr.text).value : "");
   const [draft, setDraft] = useState(current);
   const written = useRef(current);
   const cancelled = useRef(false);
@@ -461,7 +484,10 @@ function ParamInput({
   const commit = () => {
     if (cancelled.current || draft.trim() === written.current) return;
     written.current = draft.trim();
-    addEntityParam(ctx, row, name, draft);
+    if (!attr) addEntityParam(ctx, row, name, draft);
+    else if (draft.trim()) {
+      renameMark(ctx, attr.entityId, joinAttrText(attr.text, splitAttrLabel(attr.text).key ?? "", draft));
+    }
   };
   /** 同じ欄の次（前）の入力欄へ。無ければ閉じる */
   const move = (input: HTMLInputElement, step: 1 | -1) => {
@@ -579,25 +605,20 @@ function CondLine({ ctx, row, editable }: { ctx: FieldsContext; row: CondRow; ed
     />
   );
   return (
-    <div
-      className="gph-step-row"
-      data-step-row={row.name || row.value}
-      data-short={(row.name !== "" && row.name.length <= SHORT_NAME) || undefined}
-    >
-      {row.name ? (
-        <>
-          <FieldText
-            value={row.name}
-            label={label}
-            editable={canEdit}
-            onCommit={(v) => renameCondition(ctx, row, v)}
-          />
-          <Leader dotted />
-          <span className="gph-step-value">{value}</span>
-        </>
-      ) : (
-        value
-      )}
+    <div className="gph-step-row" data-step-row={row.name || row.value}>
+      <Pair
+        name={
+          row.name && (
+            <FieldText
+              value={row.name}
+              label={label}
+              editable={canEdit}
+              onCommit={(v) => renameCondition(ctx, row, v)}
+            />
+          )
+        }
+        value={value}
+      />
       {canEdit && <RemoveButton name={row.name || row.value} onRemove={() => removeCondition(ctx, row)} />}
     </div>
   );
@@ -816,8 +837,6 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
   const column = (
     title: string,
     rows: ReactNode[],
-    units: string[],
-    unitTables: string[],
     add: ReactNode,
     below: string[],
   ) => {
@@ -825,22 +844,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       return <div />;
     return (
       <div className="gph-step-column" data-step-column={title}>
-        <p className="gph-step-column-title">
-          <span>{title}</span>
-          {units.length > 0 && (
-            <span className="gph-step-unit">
-              {units.map((unit) => (
-                <FieldText
-                  key={unit}
-                  value={unit}
-                  label={t("graphTable.paramColumn")}
-                  editable={editable}
-                  onCommit={(v) => renameColumn(ctx, unitTables, 1, v)}
-                />
-              ))}
-            </span>
-          )}
-        </p>
+        <p className="gph-step-column-title">{title}</p>
         {rows}
         {below.length > 0 && (
           <button type="button" className="gph-step-below" onClick={() => scrollToTable(below[0])}>
@@ -870,16 +874,15 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
             label={title}
             text={t("stepFields.add")}
             namePlaceholder={t("graphTable.nameColumn")}
-            valuePlaceholder={t("stepFields.amount")}
-            onAdd={(name, value) => {
-              addEntity(ctx, kind, name, value);
+            onAdd={(name) => {
+              addEntity(ctx, kind, name);
               leaveTables();
             }}
           />
         )}
         {param?.side === side && param.name === null ? (
           <ParamName
-            options={[...new Set(writable.flatMap((r) => r.paramOptions))]}
+            options={[...new Set([t("stepFields.amount"), ...writable.flatMap((r) => r.paramOptions)])]}
             onName={(name) => {
               const ids = rowIds(rows);
               // 書ける行が無い名前なら開かない
@@ -960,8 +963,6 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
         {column(
           t("stepFields.used"),
           entityLines("used", fields.used),
-          fields.usedUnits,
-          fields.usedUnitTables,
           entityActions("material", t("stepFields.used"), fields.canAdd.used, fields.used),
           fields.below.used,
         )}
@@ -973,8 +974,6 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
               : []),
             ...fields.conditions.map((row) => <CondLine key={row.key} ctx={ctx} row={row} editable={editable} />),
           ],
-          [],
-          [],
           editable && fields.canAdd.conditions ? (
             <div className="gph-step-actions">
               {!fields.stages && (
@@ -997,8 +996,6 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
         {column(
           t("stepFields.made"),
           entityLines("made", fields.made),
-          fields.madeUnits,
-          fields.madeUnitTables,
           entityActions("output", t("stepFields.made"), fields.canAdd.made, fields.made),
           fields.below.made,
         )}

@@ -28,11 +28,10 @@ describe("computeStepFields: 表", () => {
       ],
       [["m", "material"], ["t", "tool"], ["a", "attribute"], ["o", "output"]],
     );
-    expect(f.used.map((r) => [r.kind, r.name, r.value])).toEqual([
-      ["material", "BaCO3", "12.0"],
-      ["tool", "乳鉢", ""],
+    expect(f.used.map((r) => [r.kind, r.name, r.extras.map((e) => `${e.name}=${e.value}`)])).toEqual([
+      ["material", "BaCO3", ["量 (g)=12.0"]],
+      ["tool", "乳鉢", []],
     ]);
-    expect(f.usedUnits).toEqual(["量 (g)"]);
     expect(f.conditions.map((r) => [r.name, r.value])).toEqual([["温度", "900 ℃"], ["時間", "12 時間"]]);
     expect(f.made.map((r) => r.name)).toEqual(["焼成体"]);
     expect(f.hiddenTableIds.sort()).toEqual(["a", "m", "o", "t"]);
@@ -145,32 +144,18 @@ describe("computeStepFields: 本文の印", () => {
   });
 });
 
-describe("computeStepFields: 量以外の項目", () => {
-  it("2 列目は右端、3 列目以降は名前の下。空は出さず、中身は落とさない", () => {
+describe("computeStepFields: 物の項目", () => {
+  it("2 列目以降はすべて項目。空は出さず、中身は落とさない", () => {
     const f = run(
-      [table("m", [["名前", "量 (g)", "純度", "ロット", "粒径", "型番"], ["A", "1", "99 %", "", "5 um", "K1"], ["", "", "", "L2", "", ""]])],
+      [table("m", [["名前", "量", "純度", "ロット", "粒径", "型番"], ["A", "1", "99 %", "", "5 um", "K1"], ["", "", "", "L2", "", ""]])],
       [["m", "material"]],
     );
     expect(f.hiddenTableIds).toEqual(["m"]);
-    expect(f.used.map((r) => [r.name, r.value, r.extras.map((e) => `${e.name}=${e.value}`)])).toEqual([
-      ["A", "1", ["純度=99 %", "粒径=5 um", "型番=K1"]],
-      ["", "", ["ロット=L2"]],
+    expect(f.used.map((r) => [r.name, r.extras.map((e) => `${e.name}=${e.value}`)])).toEqual([
+      ["A", ["量=1", "純度=99 %", "粒径=5 um", "型番=K1"]],
+      ["", ["ロット=L2"]],
     ]);
-  });
-
-  it("列名を持つ表と列数を返す", () => {
-    const f = run([table("m", [["名前", "量", "純度"], ["A", "1", ""]])], [["m", "material"]]);
-    expect(f.usedUnitTables).toEqual(["m"]);
-    expect(f.used[0].paramCount).toBe(2);
-  });
-
-  it("道具の 2 列目は、材料と列名が違うなら右端に置かない", () => {
-    const f = run(
-      [table("m", [["名前", "量 (g)"], ["A", "1"]]), table("t", [["名前", "型番"], ["炉", "K1"]])],
-      [["m", "material"], ["t", "tool"]],
-    );
-    expect(f.usedUnits).toEqual(["量 (g)"]);
-    expect(f.used[1]).toMatchObject({ value: "", extras: [{ name: "型番", value: "K1" }] });
+    expect(f.used[0].paramCount).toBe(5);
   });
 });
 

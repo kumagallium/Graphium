@@ -26,12 +26,8 @@ export type EntityRow = {
   key: string;
   kind: EntityKind;
   name: string;
-  /** 右端に出す値（表の 2 列目。量など）。表の行でなければ空 */
-  value: string;
-  /** 名前の下の小さい行に出す項目（3 列目以降と、右端に置かない道具の 2 列目） */
+  /** 名前の下に「項目名 値」で出す項目（表の 2 列目以降） */
   extras: { colIndex: number; name: string; value: string }[];
-  /** 右端の値を欄で足せるか */
-  amountSlot: boolean;
   /** 項目を足せるか（その種類の表が欄で扱えない形なら false） */
   canParam: boolean;
   /** 項目名の候補（その種類の表に既にある列） */
@@ -39,7 +35,7 @@ export type EntityRow = {
   /** その種類の表の、名前を除いた列数 */
   paramCount: number;
   /** 表の行（あれば、名前と値はここへ書く） */
-  table?: { tableId: string; rowIndex: number; colCount: number };
+  table?: { tableId: string; rowIndex: number };
   /** 同じ種類・名前の本文の印（表の行と 1 行にまとめたもの、または印だけの行） */
   markIds: string[];
   /** この物に付いた値の印 */
@@ -68,12 +64,6 @@ export type StepFields = {
   /** 「+ 段階」を足せる条件の表 */
   stageTableId: string | null;
   made: EntityRow[];
-  /** 欄の見出しの右に出す列名（量 (g) など） */
-  usedUnits: string[];
-  madeUnits: string[];
-  /** 見出しの右の列名を持つ表（列名を直すとき用） */
-  usedUnitTables: string[];
-  madeUnitTables: string[];
   /** 欄に出したので本文では隠してよい表 */
   hiddenTableIds: string[];
   /** 欄に出せず本文に残っている表（欄ごと） */
@@ -283,10 +273,6 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
     stages: null,
     stageTableId: null,
     made: [],
-    usedUnits: [],
-    madeUnits: [],
-    usedUnitTables: [],
-    madeUnitTables: [],
     hiddenTableIds: [],
     below: { used: [], conditions: [], made: [] },
     noLine: false,
@@ -320,10 +306,6 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
       if (made) result.canAdd.made = false;
       continue;
     }
-    // 道具の 2 列目は、材料と列名が違うなら右端に置かない（「量 (g)」の下に型番が並ばないように）
-    const material = tables.material;
-    const atRight =
-      kind !== "tool" || (material !== "none" && !!material && material.headers[1] === table.headers[1]);
     const target = made ? result.made : result.used;
     let shown = 0;
     table.rows.forEach((row, rowIndex) => {
@@ -331,28 +313,22 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
       shown += 1;
       const extras = table.headers
         .map((name, colIndex) => ({ colIndex, name, value: row[colIndex] ?? "" }))
-        .filter((e) => e.colIndex >= (atRight ? 2 : 1) && e.value);
+        .filter((e) => e.colIndex >= 1 && e.value);
       target.push({
         key: `${table.id}:${rowIndex}`,
         kind,
         name: row[0] ?? "",
-        value: atRight ? (row[1] ?? "") : "",
         extras,
-        amountSlot: kind !== "tool",
         canParam: true,
         paramOptions: options(kind),
         paramCount: paramCount(kind),
-        table: { tableId: table.id, rowIndex, colCount: table.headers.length },
+        table: { tableId: table.id, rowIndex },
         markIds: [],
         attrs: [],
       });
     });
     if (shown === 0) continue;
     result.hiddenTableIds.push(table.id);
-    const unit = atRight ? table.headers[1] : undefined;
-    const units = made ? result.madeUnits : result.usedUnits;
-    if (unit && !units.includes(unit)) units.push(unit);
-    if (unit) (made ? result.madeUnitTables : result.usedUnitTables).push(table.id);
   }
 
   const params = readFieldTable(input, "attribute");
@@ -399,9 +375,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
           key: `mark:${mark.label}:${mark.entityId}`,
           kind: mark.label,
           name,
-          value: "",
           extras: [],
-          amountSlot: false,
           canParam: tables[mark.label] !== null,
           paramOptions: options(mark.label),
           paramCount: paramCount(mark.label),
@@ -511,9 +485,7 @@ function addBlockLabels(input: StepFieldsInput, step: any, result: StepFields): 
             key: `block:${b.id}`,
             kind: label,
             name: text,
-            value: "",
             extras: [],
-            amountSlot: false,
             canParam: false,
             paramOptions: [],
             paramCount: 0,

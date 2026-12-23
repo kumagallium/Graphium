@@ -1436,10 +1436,6 @@ div.gph-step-chip {
   flex: 1 1 0;
   font-size: 13px;
 }
-.gph-step-unit {
-  display: inline-flex;
-  gap: 6px;
-}
 .gph-step-add--text {
   gap: 2px;
   font-size: 12px;
@@ -1486,9 +1482,6 @@ div.gph-step-chip {
   min-width: 0;
 }
 .gph-step-column-title {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
   margin: 0 0 2px;
   font-size: 12px;
   color: var(--color-muted-foreground);
@@ -1522,7 +1515,7 @@ div.gph-step-chip {
     opacity: 1;
   }
 }
-/* 「名前 … 値」は必ず同じ行。名前が長いときは名前の側が折り返す */
+/* 物の名前の行 */
 .gph-step-row {
   position: relative;
   display: flex;
@@ -1534,16 +1527,6 @@ div.gph-step-chip {
 .gph-step-row > :is(.gph-step-text, .gph-step-edit) {
   flex: 0 1 auto;
   min-width: 0;
-}
-/* 短い名前（「温度」など）は 1 文字ずつに割らない。詰まるときは値の側を折り返す */
-.gph-step-row[data-short] > :is(.gph-step-text, .gph-step-edit) {
-  flex: none;
-  white-space: nowrap;
-}
-.gph-step-row[data-short] > .gph-step-value {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: none;
 }
 .gph-step-dot {
   flex: none;
@@ -1562,22 +1545,8 @@ div.gph-step-chip {
 .gph-step-dot--output {
   background: var(--color-label-result);
 }
-.gph-step-leader {
-  position: relative;
-  align-self: stretch;
-  flex: 1 1 0;
-  min-width: 6px;
-}
-.gph-step-leader--dotted::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(1.8em - 10px);
-  border-bottom: 1px dotted var(--color-text-tertiary);
-  opacity: 0.6;
-}
-/* 量以外の項目（純度・ロットなど）は名前の下の小さい行 */
+/* 「項目名 値」の組。物の項目は名前の下に並べ、条件は 1 行に 1 組。
+   組は途中で折り返さず、次の行へ送る。1 組が欄より長いときだけ値の中で折り返す */
 .gph-step-extras {
   display: flex;
   flex-wrap: wrap;
@@ -1585,40 +1554,27 @@ div.gph-step-chip {
   padding-left: 13px;
   font-size: 13px;
   line-height: 1.6;
-  overflow-wrap: anywhere;
 }
-.gph-step-extra {
+.gph-step-pair {
   display: inline-flex;
   align-items: baseline;
-  column-gap: 4px;
+  column-gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.gph-step-pair-name {
+  flex: none;
+  max-width: 60%;
+  color: var(--color-muted-foreground);
+}
+.gph-step-pair-value {
+  flex: 0 1 auto;
   min-width: 0;
 }
 .gph-step-extra-name {
   color: var(--color-muted-foreground);
-}
-.gph-step-value {
-  /* 値は折り返さない。とても長い値だけ、値の中で折り返す */
-  flex: 0 0 auto;
-  max-width: 75%;
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  column-gap: 8px;
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
-/* 値がまだ無い行の入力口は、行に触れたときだけ見せる */
-.gph-step-value--blank {
-  opacity: 0;
-}
-.gph-step-row:hover .gph-step-value--blank,
-.gph-step-value--blank:focus-within {
-  opacity: 1;
-}
-@media (hover: none) {
-  .gph-step-value--blank {
-    opacity: 1;
-  }
 }
 .gph-step-text,
 .gph-step-add,
@@ -1690,12 +1646,6 @@ div.gph-step-chip {
   top: 0;
   left: 0;
   height: 100%;
-  max-width: 100cqw;
-}
-.gph-step-value .gph-step-edit > .gph-step-input {
-  left: auto;
-  right: 0;
-  text-align: right;
 }
 /* 文章の行がまだ無いステップで、欄の下に出す案内（押すと行ができる） */
 .gph-step-hintline {

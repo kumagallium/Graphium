@@ -36,18 +36,6 @@ export function renameEntityRow(ctx: FieldsContext, row: EntityRow, name: string
   for (const id of row.markIds) renameInlineEntity(ctx.editor, id, next);
 }
 
-export function setEntityValue(ctx: FieldsContext, row: EntityRow, value: string): void {
-  if (!row.table) return;
-  const next = value.trim();
-  if (next === row.value) return;
-  const { tableId, rowIndex } = row.table;
-  if ((readTable(ctx.editor, tableId)?.headers.length ?? 0) < 2) {
-    if (!next) return;
-    addTableColumn(ctx.editor, tableId, ctx.amountColumn);
-  }
-  setTableCellAt(ctx.editor, tableId, rowIndex, 1, next);
-}
-
 /** 本文の印の文字を直す */
 export function renameMark(ctx: FieldsContext, entityId: string, text: string): void {
   if (text.trim()) renameInlineEntity(ctx.editor, entityId, text.trim());
@@ -87,12 +75,8 @@ function keepWritingLine(ctx: FieldsContext): void {
   }
 }
 
-export function addEntity(
-  ctx: FieldsContext,
-  kind: "material" | "output",
-  name: string,
-  value: string,
-): void {
+/** 物を足す。書くのは名前だけ（量なども「+ 項目」から足す項目の 1 つ） */
+export function addEntity(ctx: FieldsContext, kind: "material" | "output", name: string): void {
   transact(ctx.editor, () => {
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -105,14 +89,6 @@ export function addEntity(
     );
     if (!result) return;
     if (result.created) ctx.setLabel(result.tableBlockId, kind);
-    if (value.trim()) {
-      const table = readTable(ctx.editor, result.tableBlockId);
-      const rowIndex = table?.rows.findIndex((r) => r[0] === trimmed) ?? -1;
-      if (table && rowIndex >= 0 && !table.rows[rowIndex][1]) {
-        if (table.headers.length < 2) addTableColumn(ctx.editor, result.tableBlockId, ctx.amountColumn);
-        setTableCellAt(ctx.editor, result.tableBlockId, rowIndex, 1, value.trim());
-      }
-    }
     if (result.created) keepWritingLine(ctx);
   });
 }
@@ -290,14 +266,9 @@ export function removeStage(ctx: FieldsContext, tableId: string, row: number): v
   });
 }
 
-/** 列の名前を直す（右端の見出し・名前の下の項目名）。同じ名前の列がある表は変えない */
-export function renameColumn(ctx: FieldsContext, tableIds: string[], colIndex: number, name: string): void {
+/** 名前の下の項目名（列の名前）を直す。同じ名前の列がある表は変えない */
+export function renameColumn(ctx: FieldsContext, tableId: string, colIndex: number, name: string): void {
   const next = name.trim();
-  if (!next) return;
-  transact(ctx.editor, () => {
-    for (const id of tableIds) {
-      if (readTable(ctx.editor, id)?.headers.includes(next)) continue;
-      renameTableColumn(ctx.editor, id, colIndex, next);
-    }
-  });
+  if (!next || readTable(ctx.editor, tableId)?.headers.includes(next)) return;
+  renameTableColumn(ctx.editor, tableId, colIndex, next);
 }
