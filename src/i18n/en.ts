@@ -851,7 +851,7 @@ export const en: Record<string, string> = {
   "stepFields.stage": "Stage",
   "stepFields.addUsed": "Material or tool",
   "stepFields.addMade": "Output",
-  "stepFields.addInfo": "Amount, model no., etc.",
+  "stepFields.addInfo": "Amount, model…",
   "stepFields.addInfoMade": "Amount, etc.",
   "stepFields.addCondition": "Condition",
   "stepFields.nextStage": "Next stage",

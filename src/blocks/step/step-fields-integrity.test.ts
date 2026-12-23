@@ -7,6 +7,8 @@ import { inlineLabelStyleSpecs } from "../../features/inline-label/styles";
 import { StepBlock } from "./view";
 import { computeStepFields } from "./step-fields";
 import * as A from "./step-fields-actions";
+import { buildPaperOutline } from "../../features/paper-notes/outline";
+import { insertPaperNotes } from "../../features/paper-notes/insert-at-place";
 import { TextSelection } from "prosemirror-state";
 import { deleteVisibleText, setStepHiddenTables, stepHiddenTablesExtension, stepHiddenTablesKey } from "./step-fields-hidden-plugin";
 
@@ -299,5 +301,23 @@ describe("貼り付けと日本語変換の始まり", () => {
     expect(run(view, plugin.props)).toBeFalsy();
     expect(view.state.selection.empty).toBe(true);
     expect(dump(editor.document).slice(0, 3)).toEqual(["step 焼く", "  paragraph", "  table 名前 / A"]);
+  });
+});
+
+describe("欄の形の紙への書き込みを、隠した表の行の下へ入れる", () => {
+  it("足した段落は隠れず、表も値も変わらない", () => {
+    const { editor } = setup(
+      [step([table("m", [["名前"], ["A"]]), { id: "p", type: "paragraph", content: "本文" }])],
+      [["m", "material"]],
+    );
+    const view = editor._tiptapEditor.view;
+    setStepHiddenTables(view, "s", ["m"]);
+    const outline = buildPaperOutline(editor.document);
+    const place = outline.findIndex((l) => l.kind === "block" && l.blockId === "m") + 1;
+    const done = insertPaperNotes(editor, outline, [{ place, text: "手書き", recordId: "r" }]);
+    expect(done.inserted).toBe(1);
+    expect(dump(editor.document).slice(0, 4)).toEqual(["step 焼く", "  table 名前 / A", "  paragraph 手書き", "  paragraph 本文"]);
+    const hidden = stepHiddenTablesKey.getState(view.state)!.decorations.find();
+    expect(hidden.map((d: any) => d.spec.tableId)).toEqual(["m"]);
   });
 });

@@ -1487,7 +1487,14 @@ div.gph-step-chip {
   cursor: pointer;
 }
 .gph-step-add.gph-step-add--param {
-  height: 1.6em;
+  min-height: 1.6em;
+  /* 折れるときは、2 行目を文字の頭にそろえ、「+」は 1 行目に置く */
+  height: auto;
+  align-items: flex-start;
+}
+.gph-step-add--param > svg {
+  flex: none;
+  margin-top: calc(0.8em - 5.5px);
 }
 /* 見た目は変えずに、押せる範囲を 24px 以上にする */
 .gph-step-add.gph-step-add--param::after {
@@ -1545,12 +1552,6 @@ div.gph-step-chip {
 /* つながっていない「前手順」「次ステップ」は足すためのボタンなので紙に出さない */
 :is(#graphium-print-root, .graphium-print-measure) .gph-step-chip > :is([data-test="step-prev-link"], [data-test="step-next"]):not([data-linked]) {
   display: none !important;
-}
-/* 値の無い所は紙では空白にする（「値」「—」を出さず、あとで手で書ける幅を残す） */
-:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields .gph-step-text--empty {
-  display: inline-block;
-  min-width: 4em;
-  visibility: hidden;
 }
 /* 足す操作は紙に出さない（改ページの目安の測る木にも同じく当てる） */
 :is(#graphium-print-root, .graphium-print-measure) .gph-step-fields :is(.gph-step-add, .gph-step-remove, .gph-step-toggle),

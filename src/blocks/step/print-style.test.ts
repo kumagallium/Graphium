@@ -10,12 +10,6 @@ const rule = (selector: string) => {
 };
 
 describe("欄の印刷用の規則", () => {
-  it("値の無い所は「値」を出さず、書き込める空白にする", () => {
-    const found = rule(".gph-step-fields .gph-step-text--empty {\n  display: inline-block");
-    expect(found).toContain("visibility: hidden");
-    expect(found).toContain("min-width");
-  });
-
   it("つながっていない前手順・次ステップは出さない", () => {
     expect(rule('.gph-step-chip > :is([data-test="step-prev-link"], [data-test="step-next"]):not([data-linked])')).toContain(
       "display: none",

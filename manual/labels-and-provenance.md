@@ -32,7 +32,7 @@ Chaining steps gives you the run order for free — that order becomes the arrow
 Under each step title are three fields: **Used** (materials and tools), **Conditions**, and **Made** (outputs). You can fill them in without building a table.
 
 - **+ Material or tool** and **+ Output** add a name. For **+ Material or tool**, choose **Material** or **Tool** before you type.
-- **+ Amount, model no., etc.** on a row (**+ Amount, etc.** on an output) adds an item as a name and a value. Once a row has an item, a small **+** adds more. A material, tool or output takes up to five items.
+- **+ Amount, model…** on a row (**+ Amount, etc.** on an output) adds an item as a name and a value. Once a row has an item, a small **+** adds more. A material, tool or output takes up to five items.
 - **+ Condition** adds a name and a value. **+ Next stage** turns the conditions into a small table with numbered stages.
 - Click a name or a value to edit it. The **×** that appears on a row removes it.
 - If you add a name that is already there, the field says it is already there and nothing changes.
@@ -45,7 +45,7 @@ The fields are another view of the step's [labelled tables](#context-labels-on-t
 
 Some tables can't be shown in fields without losing information. They stay as tables, and the field says **Table below**. This applies, for example, to a named table, merged cells, cells with images, links, math or text formatting, more than five item columns, and staged conditions with more than three columns or eight stages. When a step has two or more tables with the same label, the second one onward stays a table.
 
-PDF export and printing use the field layout; a condition with no value appears as its name only. Word and Markdown export use tables. When provenance labels are turned off, steps show their tables without fields.
+PDF export and printing use the field layout. A step whose underlying tables have an empty cell prints as those tables instead, so that you can [write in the blank cells on paper](#paper-notes); the screen does not change. Word and Markdown export use tables. When provenance labels are turned off, steps show their tables without fields.
 
 ## The provenance graph panel
 
