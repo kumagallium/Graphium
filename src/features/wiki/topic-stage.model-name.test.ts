@@ -97,6 +97,8 @@ function makeDeps(overrides: Partial<SourceTopicStageDeps> = {}) {
     }),
     existingTopicRefs: [],
     locale: "ja",
+    // 改訂のモデルの同時数は問い合わせない（呼び出しの並びを見るテストのため）
+    resolveReviseParallel: async () => undefined,
     knowledgeSchema: "schema",
     resolveSource: vi.fn(async () => undefined),
     log: vi.fn(),

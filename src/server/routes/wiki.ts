@@ -24,7 +24,7 @@ import {
   buildGapCoverageUserMessage,
   parseGapCoverage,
   buildLinterWindowMessages,
-  LINT_INPUT_BUDGET_TOKENS,
+  lintBudgetForContext,
   mergeWindowIssues,
   mergeWindowQuestions,
   parseLinterOutput,
@@ -139,6 +139,15 @@ import {
 import { buildKnowledgeSchemaPromptSection } from "../../features/skill/skill-service.js";
 import { appendSkillSection } from "../services/skill-section.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
+import { capInputBudget, getModelCapacity, learnContextFromError } from "../services/model-capacity.js";
+import {
+  ROUTER_BUDGET_SAFETY,
+  ROUTER_OUTPUT_MARGIN_TOKENS,
+  routerListBudget,
+  selectTopicsForRouter,
+  topicListTokens,
+} from "../services/topic-router-index.js";
+import { INGEST_INPUT_BUDGET_TOKENS } from "../services/ingest-existing-index.js";
 import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.js";
 
 const app = new Hono();
@@ -182,6 +191,9 @@ app.post("/ingest", async (c) => {
     return c.json(noModelRegisteredBody(), 400);
   }
 
+  // 入力の予算は 72,000 と、モデルの枠から出した予算の小さいほう（枠が分からなければ 72,000）
+  const ingestCapacity = await getModelCapacity(modelConfig);
+
   // プロンプトの組み立ては MCP の課題配布と共有する（wiki-prompts.ts）
   const { systemPrompt, userMessage, existingIndex } = buildIngestPrompt({
     noteId: body.noteId,
@@ -192,6 +204,7 @@ app.post("/ingest", async (c) => {
     provSummary: body.provSummary,
     skills: body.skills,
     knowledgeSchema,
+    inputBudgetTokens: capInputBudget(INGEST_INPUT_BUDGET_TOKENS, ingestCapacity.contextTokens),
   });
 
   try {
@@ -376,10 +389,12 @@ app.post("/lint", async (c) => {
   }
 
   const systemPrompt = buildLinterSystemPrompt(body.language || "en");
+  // 1 窓の予算は 72,000 と、モデルの枠から出した予算の小さいほう（枠が分からなければ 72,000）
+  const lintBudget = lintBudgetForContext((await getModelCapacity(modelConfig)).contextTokens);
   // ナレッジが大きいと 1 回では送れないので、窓に分けて順に送る（LINT_INPUT_BUDGET_TOKENS ごと）。
   // 見出しの番号（#N）は全体で通しなので、どの窓の応答も同じ numberToId で引き直せる
   const { messages: windowMessages, numberToId } = buildLinterWindowMessages(body.wikis, body.recentLog, {
-    budgetTokens: LINT_INPUT_BUDGET_TOKENS,
+    budgetTokens: lintBudget,
     reservedTokens: estimateTokens(systemPrompt),
   });
 
@@ -469,7 +484,7 @@ app.post("/lint", async (c) => {
   if (model && gapIssues.length > 0 && topicTitles.length > 0) {
     const coverageSystem = buildGapCoverageSystemPrompt(body.language || "en");
     const coverageUser = buildGapCoverageUserMessage(gapIssues, topicTitles);
-    if (estimateTokens(coverageSystem) + estimateTokens(coverageUser) <= LINT_INPUT_BUDGET_TOKENS) {
+    if (estimateTokens(coverageSystem) + estimateTokens(coverageUser) <= lintBudget) {
       try {
         const result = await runAgentLoop({
           model,
@@ -688,6 +703,15 @@ app.post("/consolidate-topics", async (c) => {
   }
 });
 
+// モデルの容量（1 回の文脈長・サーバーが同時に処理できる数）を返す。副作用なし。
+//   クライアントが、改訂に使うモデルの同時数を決めるのに使う。モデル未登録・調べられないときは {}
+app.post("/model-capacity", async (c) => {
+  const body = await c.req.json<{ model?: string }>().catch(() => ({}) as { model?: string });
+  const modelConfig = resolveModelConfig(c, { modelName: body?.model });
+  if (!modelConfig) return c.json({});
+  return c.json(await getModelCapacity(modelConfig));
+});
+
 // 新形式トピックの振り分け（資料 1 本 → 改訂する既存トピック / 新規に作るトピック名）。
 //   埋め込み類似度・正規化タイトル一致による機械的な名寄せは撤去し、資料全文と既存トピックの
 //   index を LLM に渡して自分で判断させる。件数の上限・しきい値は置かない。
@@ -716,20 +740,60 @@ app.post("/route-topics", async (c) => {
 
   let systemPrompt = buildTopicRouterSystemPrompt(body.language || "en");
   systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
-  const userMessage = buildTopicRouterUserMessage(body.source, body.existingTopics ?? []);
+  const allTopics = body.existingTopics ?? [];
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
-      model,
-      modelId: modelConfig.modelId,
-      systemPrompt,
-      messages: [{ role: "user" as const, content: userMessage }],
-      maxSteps: 1,
-      feature: "wiki.route-topics",
-      modelConfig,
-      abortSignal: c.req.raw.signal,
-    });
+    // 既存トピックの一覧は、モデルの入力（1 回の枠）に収まるうちは全部送る。枠が分かって収まらない
+    // ときだけ、資料と言葉の重なりが多い順に絞る。枠が分からない（クラウドなど）ときは今までどおり全部
+    const capacity = await getModelCapacity(modelConfig);
+    const sourceText = `${body.source.title}\n${body.source.text}`;
+    const fixedPromptTokens =
+      estimateTokens(systemPrompt) + estimateTokens(buildTopicRouterUserMessage(body.source, []));
+    let selection = selectTopicsForRouter(
+      allTopics,
+      sourceText,
+      routerListBudget(capacity.contextTokens, fixedPromptTokens),
+    );
+    let result: Awaited<ReturnType<typeof runAgentLoop>> | undefined;
+    // 枠を超えたと断られたら、一覧を縮めてやり直す（最大 2 回やり直し）
+    for (let attempt = 0; ; attempt++) {
+      const userMessage = buildTopicRouterUserMessage(body.source, selection.shown);
+      try {
+        result = await runAgentLoop({
+          model,
+          modelId: modelConfig.modelId,
+          systemPrompt,
+          messages: [{ role: "user" as const, content: userMessage }],
+          maxSteps: 1,
+          feature: "wiki.route-topics",
+          modelConfig,
+          abortSignal: c.req.raw.signal,
+        });
+        break;
+      } catch (err) {
+        if (attempt >= 2 || selection.shown.length === 0 || !isContextOverflowError(err)) throw err;
+        const sentListTokens = topicListTokens(selection.shown);
+        const learned = learnContextFromError(modelConfig, err);
+        let nextBudget = Math.floor(sentListTokens / 2);
+        if (learned) {
+          // 実測の比（断られた量 ÷ 見積り）で、枠に収まる一覧の見積りを出す
+          const ratio = learned.promptTokens / (estimateTokens(systemPrompt) + estimateTokens(userMessage));
+          const learnedBudget =
+            Math.floor(((learned.contextTokens - ROUTER_OUTPUT_MARGIN_TOKENS) / ratio) * ROUTER_BUDGET_SAFETY) -
+            fixedPromptTokens;
+          // 必ず縮める（比が小さく出て、今回と同じかそれ以上になるときは半分）
+          if (Number.isFinite(learnedBudget) && learnedBudget < sentListTokens) nextBudget = learnedBudget;
+        }
+        const next = selectTopicsForRouter(allTopics, sourceText, nextBudget);
+        // 下限（MIN_EXISTING_INDEX_TOKENS）に当たって縮まないなら、やり直しても同じなので失敗として返す
+        if (next.shown.length >= selection.shown.length) throw err;
+        console.warn(
+          `Wiki route-topics: 文脈の枠を超えたため一覧を ${selection.shown.length} 件から ${next.shown.length} 件に縮めてやり直す`,
+        );
+        selection = next;
+      }
+    }
 
     const parsed = parseTopicRouterOutput(result.message);
     if (!parsed) {
@@ -741,6 +805,8 @@ app.post("/route-topics", async (c) => {
       create: parsed.create,
       createTypes: parsed.createTypes,
       types: parsed.types,
+      // 一覧に載せなかった既存トピックの数（0 でも返す）
+      omittedTopics: selection.omitted,
       tokenUsage: result.tokenUsage,
       model: result.model,
     });

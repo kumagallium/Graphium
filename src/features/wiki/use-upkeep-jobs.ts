@@ -675,7 +675,10 @@ function sourceTopicsResultStatus(t: TFn, outcome: SourceTopicBackfillOutcome): 
       ? ` · ${t("settings.maintenance.sourceTopics.failed", { count: String(outcome.failedSources) })}`
       : "")
     + (outcome.stoppedByFailures ? ` · ${t("settings.maintenance.sourceTopics.stoppedByFailures")}` : "")
-    + (outcome.failureReason ? ` · ${outcome.failureReason}` : "");
+    + (outcome.failureReason ? ` · ${outcome.failureReason}` : "")
+    + (outcome.omittedExistingTopics && outcome.omittedExistingTopics > 0
+      ? ` · ${t("ingest.omittedExistingTopics", { n: String(outcome.omittedExistingTopics) })}`
+      : "");
   return { kind: "result", tone: warn ? "warn" : "ok", text };
 }
 

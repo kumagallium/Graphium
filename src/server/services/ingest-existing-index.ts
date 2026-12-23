@@ -35,7 +35,7 @@ export type ExistingClaimIndex = {
 };
 
 /** 2 文字ずつの並び（小文字化・空白を詰める）。和文は空白で区切れないので語ではなく文字で見る */
-function bigrams(text: string): Set<string> {
+export function bigrams(text: string): Set<string> {
   const s = text.toLowerCase().replace(/\s+/g, "");
   const out = new Set<string>();
   const chars = [...s];
@@ -49,7 +49,7 @@ export function titleRelevance(title: string, sourceText: string): number {
 }
 
 /** 知見タイトルの並びのうち、本文にも出るものの割合（0..1） */
-function relevance(title: string, source: Set<string>): number {
+export function relevance(title: string, source: Set<string>): number {
   const t = bigrams(title);
   if (t.size === 0) return 0;
   let hit = 0;

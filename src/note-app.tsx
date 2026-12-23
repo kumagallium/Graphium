@@ -957,6 +957,12 @@ function ingestResultNotice(result: { droppedFrames?: number; omittedExistingCla
   return notices.length > 0 ? notices.join("\n") : undefined;
 }
 
+/** トピック段で、既存トピックの一覧がモデルの入力に収まらず外した件数の注記（無ければ undefined） */
+function topicOmittedNotice(result: SourceTopicStageResult | undefined): string | undefined {
+  const n = result?.omittedExistingTopics;
+  return n && n > 0 ? tStatic("ingest.omittedExistingTopics", { n: String(n) }) : undefined;
+}
+
 // URL の原語原文（LLM 加工前）を永続保存し、保存先メディア ID を返す（B-persist）。
 // 空文字・未対応プロバイダ・保存失敗時は undefined を返し、呼び出し側は B-runtime の
 // loadUrlText（都度 Reader 取得）にフォールバックする。取り込み/翻訳の成功時に呼ぶ。
@@ -16621,6 +16627,13 @@ export function NoteApp() {
       const topicResult = mergeSourceTopicStageResults(await Promise.all(topicRuns));
       const { detail: doneDetail, unchecked } = await formatSourceTopicStageDetail(topicResult);
       updateStage("topics", "done", doneDetail);
+      // 外した既存トピックの件数は、パイプラインの行の注記に出す
+      const omittedNotice = topicOmittedNotice(topicResult);
+      if (omittedNotice) {
+        setIngestToast((prev) => ({
+          items: (prev?.items ?? []).map((i) => (i.id === pipelineId ? { ...i, notice: omittedNotice } : i)),
+        }));
+      }
       pushTopicStageFailure(topicResult);
       pushSourceCheckPrompt(unchecked);
     }
@@ -17221,7 +17234,7 @@ export function NoteApp() {
             : tStatic("ingest.claimsSaved", { count: String(created) });
         // 要約ページを作った／書き直したことは結果の行に添える。失敗の理由は独立行の注記に出す
         const summaryText = summarySaved ? ` · ${tStatic("ingest.summarySaved")}` : "";
-        updateItem({ status: "success", detail: undefined, result: `${claimsText}${summaryText}${topicDetail}`, notice: ingestResultNotice(result, [result.summaryNotice]) });
+        updateItem({ status: "success", detail: undefined, result: `${claimsText}${summaryText}${topicDetail}`, notice: ingestResultNotice(result, [result.summaryNotice, topicOmittedNotice(topicResult)]) });
         if (topicResult) pushTopicStageFailure(topicResult);
       } catch (err) {
         const aborted = isAbortError(err) || signal.aborted;
@@ -17279,6 +17292,7 @@ export function NoteApp() {
         failedSources: result.failedSources,
         aborted: result.aborted,
         stoppedByFailures: result.stoppedByFailures,
+        ...(result.omittedExistingTopics ? { omittedExistingTopics: result.omittedExistingTopics } : {}),
         ...(result.failureError !== undefined ? { failureReason: localizeAiError(result.failureError) } : {}),
       };
     },
@@ -17336,8 +17350,8 @@ export function NoteApp() {
         const { detail, unchecked } = await formatSourceTopicStageDetail(topicResult);
         pushSourceCheckPrompt(unchecked);
         updateItem(touched === 0 && topicResult.failed > 0
-          ? { status: "error", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}` }
-          : { status: "success", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}` });
+          ? { status: "error", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}`, notice: topicOmittedNotice(topicResult) }
+          : { status: "success", detail: undefined, result: `${tStatic("ingest.topicsOnly")} · ${detail}`, notice: topicOmittedNotice(topicResult) });
         pushTopicStageFailure(topicResult);
       } catch (err) {
         const aborted = isAbortError(err) || signal.aborted;
@@ -18384,7 +18398,7 @@ export function NoteApp() {
           return;
         }
         const wikiText = result.wikis.length > 0 ? `${result.wikis.length} wiki(s)` : tStatic("ingest.noClaimsTopicsOnly");
-        setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "success" as const, result: `${wikiText}${topicDetail}`, notice: ingestResultNotice(result) } : i) }));
+        setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "success" as const, result: `${wikiText}${topicDetail}`, notice: ingestResultNotice(result, [topicOmittedNotice(topicResult)]) } : i) }));
         if (topicResult) pushTopicStageFailure(topicResult);
       } catch (err) {
         setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: localizeAiError(err) } : i) }));

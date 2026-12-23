@@ -4476,6 +4476,7 @@ export const ja: Record<string, string> = {
   "ingest.sourceCheckPending": "未照合 {count} 文",
   "ingest.droppedFrames": "原文で確認できなかった構造を {n} 件破棄",
   "ingest.omittedExistingClaims": "AI に一度に送れる量に収めるため、関係の薄い既存の知見 {n} 件は統合の候補に入れていません",
+  "ingest.omittedExistingTopics": "既存トピックの一覧が AI の入力に収まらず、{n} 件を一覧から外しました（資料と言葉の重なりが多い順に載せています）",
   "decisionPrompt.title": "判断の理由を書く",
   "decisionPrompt.description": "理由が書かれていない判断です。書いた文は、そのまま元のノートの末尾に追記されます。閉じても何も書かれません。",
   "decisionPrompt.actionQuote": "行動",

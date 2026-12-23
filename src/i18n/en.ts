@@ -4476,6 +4476,7 @@ export const en: Record<string, string> = {
   "ingest.sourceCheckPending": "{count} unchecked statement(s) in topics",
   "ingest.droppedFrames": "{n} frame item(s) dropped: not found verbatim in the source",
   "ingest.omittedExistingClaims": "To fit what the AI can read at once, {n} less-related existing claim(s) were not offered as merge targets",
+  "ingest.omittedExistingTopics": "The list of existing topics did not fit the model's input, so {n} were left out (those sharing the most words with the source are listed first)",
   "decisionPrompt.title": "Write the rationale",
   "decisionPrompt.description": "This decision has no stated rationale. What you write is appended to the end of the source note as-is. Closing this writes nothing.",
   "decisionPrompt.actionQuote": "Action",

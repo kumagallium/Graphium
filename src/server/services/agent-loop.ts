@@ -204,10 +204,14 @@ export async function runAgentLoop(params: AgentRunParams): Promise<AgentRunResu
     }
     // 手元（このパソコン・同じネットワーク）で動くモデルの文脈の枠が足りなかったらしい失敗は、設定の見直しを案内する
     if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalCapacityError(err)) {
-      throw new CodedError(
+      const coded = new CodedError(
         "The local model ran out of room for this request. In LM Studio (or your local server), raise the context length, set the number of requests it handles at once to 1, and load the model again.",
         "LOCAL_MODEL_CAPACITY",
       );
+      // 元の失敗を cause に残す。振り分け（/route-topics）が、サーバーの返した
+      // 「送った量・枠の大きさ」を読んで一覧を縮めるのに使う（応答の JSON には出ない）
+      (coded as { cause?: unknown }).cause = err;
+      throw coded;
     }
     // 手元で動くモデルが応答しない・読み込めない（入れ替えの競合・未読み込み・サーバー停止）
     if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalUnavailableError(err)) {

@@ -130,3 +130,14 @@ describe("mergeWindowIssues / mergeWindowQuestions", () => {
     expect(merged.map((x) => x.question)).toEqual(["What happens at 30C?", "Another"]);
   });
 });
+
+describe("lintBudgetForContext", () => {
+  it("枠が分からなければ 72,000、枠が小さくても下限 12,000、大きい枠は 72,000 止まり", async () => {
+    const { lintBudgetForContext } = await import("./wiki-linter.ts");
+    expect(lintBudgetForContext(undefined)).toBe(72_000);
+    expect(lintBudgetForContext(4096)).toBe(12_000);
+    expect(lintBudgetForContext(8192)).toBe(12_000);
+    expect(lintBudgetForContext(32768)).toBe(18_063);
+    expect(lintBudgetForContext(131_072)).toBe(72_000);
+  });
+});

@@ -49,6 +49,8 @@ export type SourceTopicBackfillOutcome = {
   stoppedByFailures: boolean;
   /** 失敗の理由（画面に出せる文） */
   failureReason?: string;
+  /** 振り分けで、モデルの入力に収まらず一覧から外した既存トピックの数の最大値 */
+  omittedExistingTopics?: number;
 };
 export type SourceTopicBackfillProgressView = {
   done: number;

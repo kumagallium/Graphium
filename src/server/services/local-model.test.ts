@@ -25,6 +25,16 @@ describe("isLocalCapacityError", () => {
   });
 });
 
+describe("fetchLoadedContext の送り方", () => {
+  it("リダイレクトを追わない（redirect: error）で、結果は今までどおり読む", async () => {
+    const f = vi.fn(async () => ({ ok: true, json: async () => ({ data: [{ id: "m", state: "loaded", loaded_context_length: 4096 }] }) }) as unknown as Response);
+    expect(await fetchLoadedContext("http://localhost:1234/v1", "m", f as unknown as typeof fetch)).toBe(4096);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://localhost:1234/api/v0/models");
+    expect(init.redirect).toBe("error");
+  });
+});
+
 describe("fetchLoadedContext", () => {
   const reply = (body: unknown, ok = true) => vi.fn(async () => ({ ok, json: async () => body }) as Response);
   it("LM Studio の /api/v0/models から、読み込み中のそのモデルの長さを読む", async () => {
@@ -77,6 +87,39 @@ describe("isContextOverflowError", () => {
     const { isContextOverflowError } = await import("./local-model.ts");
     for (const message of ["Upstream error 502 Bad Gateway", "Invalid API key", "rate limit exceeded"]) {
       expect(isContextOverflowError(new Error(message)), message).toBe(false);
+    }
+  });
+
+  it("レート制限・クォータの文言は、文脈超過に似た言い回しを含んでも拾わない", async () => {
+    const { isContextOverflowError } = await import("./local-model.ts");
+    for (const message of [
+      "Rate limit reached for gpt-4 on tokens per min (TPM): Limit 30000, Used 28000, Requested 4000. Please try again in 5s",
+      "Request too large for gpt-4: Limit 6000, Used 3000, Requested 4000 (tokens per min)",
+      "429 Too Many Requests: too many tokens in this minute",
+      "You exceeded your current quota; the request exceeds the limit of your plan",
+      "rate_limit_exceeded: input exceeds the limit",
+    ]) {
+      expect(isContextOverflowError(new Error(message)), message).toBe(false);
+    }
+  });
+
+  it("要求 1 回が上限より大きい形のレート制限は、縮めれば通るので文脈超過として拾う", async () => {
+    const { isContextOverflowError } = await import("./local-model.ts");
+    for (const message of [
+      "Rate limit reached for model on tokens per min (TPM): Limit 6000, Requested 9000. Please reduce your message size and try again.",
+      "Request too large for gpt-4 in organization on tokens per min (TPM): Limit 10000, Requested 12000.",
+    ]) {
+      expect(isContextOverflowError(new Error(message)), message).toBe(true);
+    }
+  });
+
+  it("llama.cpp の文言（context size・n_ctx）は拾う", async () => {
+    const { isContextOverflowError } = await import("./local-model.ts");
+    for (const message of [
+      "request (40000 tokens) exceeds the available context size (32768 tokens)",
+      "the request exceeds the context window of the model",
+    ]) {
+      expect(isContextOverflowError(new Error(message)), message).toBe(true);
     }
   });
 });

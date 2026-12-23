@@ -4294,6 +4294,7 @@ export const ko: Record<string, string> = {
   "ingest.sourceCheckPending": "토픽에 대조하지 않은 문장 {count}개",
   "ingest.droppedFrames": "원문에서 그대로 확인되지 않은 구조 항목 {n}개를 버렸습니다",
   "ingest.omittedExistingClaims": "AI가 한 번에 읽을 수 있는 양에 맞추기 위해, 관련성이 낮은 기존 지견 {n}개는 통합 후보에서 뺐습니다",
+  "ingest.omittedExistingTopics": "기존 토픽 목록이 AI의 입력에 다 들어가지 않아 {n}개를 목록에서 뺐습니다(자료와 겹치는 말이 많은 순으로 실었습니다)",
   "decisionPrompt.title": "판단 이유 쓰기",
   "decisionPrompt.description": "이유가 적혀 있지 않은 판단입니다. 쓴 내용은 원본 노트 끝에 그대로 덧붙여집니다. 닫으면 아무것도 쓰지 않습니다.",
   "decisionPrompt.actionQuote": "행동",
