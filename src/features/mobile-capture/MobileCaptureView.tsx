@@ -259,7 +259,7 @@ export function MobileCaptureView({
   vaultFolders?: readonly string[];
   loading: boolean;
   onCreateCapture: (text: string) => Promise<unknown>;
-  onDeleteCapture?: (captureId: string) => Promise<void>;
+  onDeleteCapture?: (captureId: string) => Promise<unknown>;
   onEditCapture?: (captureId: string, newText: string) => void;
   onUploadMedia?: (file: File) => Promise<string>;
   onAddUrlBookmark?: (entry: MediaIndexEntry) => void;
@@ -307,8 +307,12 @@ export function MobileCaptureView({
   // ファイル選択に使うのでログインの窓を開けない — 帯でのタップで開く。
   const [reconnectNudge, setReconnectNudge] = useState(false);
   const unsentCount = useMemo(
-    () => push.items.filter((item) => item.status === "pending" || item.status === "failed").length,
-    [push.items],
+    () =>
+      push.items.filter(
+        (item) =>
+          (item.status === "pending" || item.status === "failed") && !push.removingIds.has(item.id),
+      ).length,
+    [push.items, push.removingIds],
   );
   useEffect(() => {
     if (push.connected || unsentCount === 0) setReconnectNudge(false);
@@ -814,6 +818,8 @@ export function MobileCaptureView({
           onSend={push.drainNow}
           onOpenStoragePicker={() => setShowStoragePicker(true)}
           onRemoveItem={push.removeItem}
+          removingIds={push.removingIds}
+          onUndoRemove={push.undoRemove}
           onRetryFailed={push.retryFailed}
           onOpenSettings={() => setShowSettingsSheet(true)}
           onOpenLocalItem={handleOpenLocalItem}

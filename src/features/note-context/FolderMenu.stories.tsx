@@ -62,3 +62,26 @@ export const ChildFolder: Story = {
     </div>
   ),
 };
+
+export const DeleteBlocked: Story = {
+  name: "削除できない（「参照しない」が効いている）",
+  render: () => (
+    <div className="p-6 bg-background" style={{ minHeight: 320 }}>
+      <p className="text-xs text-muted-foreground mb-3">
+        「フォルダを削除」を押すと、確認の代わりに、先に印を外すよう案内する。
+      </p>
+      <FolderMenu
+        path="学生データ"
+        name="学生データ"
+        noteCount={5}
+        position={{ top: 120, left: 40 }}
+        onClose={() => {}}
+        onRename={() => {}}
+        onDelete={() => {}}
+        trust="excluded"
+        onSetTrust={() => {}}
+        deleteBlockedReason="このフォルダには「参照しない」が効いています。消す前に、フォルダの「参照しない」を外してください"
+      />
+    </div>
+  ),
+};

@@ -226,10 +226,10 @@ export function SkillListView({
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="gph-touch-actions flex items-center gap-1 shrink-0">
                     <button
                       onClick={(e) => { e.stopPropagation(); onEditSkill(entry.id); }}
-                      className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground transition-all p-1"
+                      className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground transition-all p-1"
                       data-tooltip={t("skill.editTooltip")}
                       aria-label={t("skill.editTooltip")}
                     >
@@ -250,7 +250,7 @@ export function SkillListView({
                       <button
                         onClick={(e) => handleDelete(e, entry.id, entry.title)}
                         disabled={deletingId === entry.id}
-                        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
+                        className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                         data-tooltip={t("common.delete")}
                         aria-label={t("common.delete")}
                       >

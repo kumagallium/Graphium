@@ -20,6 +20,7 @@ import { sanitizeOfferText } from "../features/material-offer/offer-file";
 import type { Block } from "./markdown-to-blocks";
 import { findMediaDataFile, guessMimeType, mediaDir, validateMediaId } from "./media-tools";
 import { readMediaIndex } from "./sources";
+import { isMediaExcluded } from "./trust";
 
 export class MaterialImageError extends Error {}
 
@@ -55,7 +56,8 @@ export function vaultMaterialImageResolver(root: string): MaterialImageResolver 
       throw new MaterialImageError(`${where}: 素材 id が正しくありません（add_material の返りの id をそのまま使ってください）`);
     }
     const dir = mediaDir(root);
-    if (!findMediaDataFile(dir, id)) {
+    // 「参照しない」の素材は、存在しない id と同じ応答にする（名前も種類も返さない）
+    if (!findMediaDataFile(dir, id) || isMediaExcluded(id, root)) {
       throw new MaterialImageError(`${where}: 素材 ${id} が見つかりません（add_material の返りの id を使ってください）`);
     }
     let meta: { name?: unknown; mimeType?: unknown } = {};

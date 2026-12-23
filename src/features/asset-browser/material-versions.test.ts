@@ -1,7 +1,7 @@
 // material-versions.ts（版のまとまり）のテスト
 
 import { describe, expect, it } from "vitest";
-import { acceptRevisionOf, buildVersionGroups, type VersionLike } from "./material-versions";
+import { acceptRevisionOf, buildVersionGroups, newerVersionOf, type VersionLike } from "./material-versions";
 
 const v = (fileId: string, uploadedAt: string, over: Partial<VersionLike> = {}): VersionLike => ({
   fileId,
@@ -142,5 +142,43 @@ describe("buildVersionGroups（種類・規模・キャッシュ）", () => {
     const a = make();
     expect(buildVersionGroups(a)).toBe(buildVersionGroups(a));
     expect(buildVersionGroups(make())).not.toBe(buildVersionGroups(a));
+  });
+});
+
+describe("newerVersionOf", () => {
+  const list = () => [
+    v("v1", "2026-01-01T00:00:00Z", { type: "image" }),
+    v("v2", "2026-01-02T00:00:00Z", { type: "image", revisionOf: "v1" }),
+    v("v3", "2026-01-03T00:00:00Z", { type: "image", revisionOf: "v2" }),
+  ];
+
+  it("最新は null、古い版は最新を返す", () => {
+    const media = list();
+    expect(newerVersionOf(media, "v3")).toBeNull();
+    expect(newerVersionOf(media, "v1")?.fileId).toBe("v3");
+    expect(newerVersionOf(media, "v2")?.fileId).toBe("v3");
+  });
+
+  it("種類が違う版があるときは、同じ種類の最新を返す", () => {
+    const media = [
+      ...list(),
+      v("p4", "2026-01-04T00:00:00Z", { type: "pdf", revisionOf: "v3" }),
+    ];
+    expect(newerVersionOf(media, "v1")?.fileId).toBe("v3");
+    expect(newerVersionOf(media, "v3")).toBeNull();
+    expect(newerVersionOf(media, "p4")).toBeNull();
+  });
+
+  it("アーカイブ済みの最新は選ばない", () => {
+    const media = list();
+    media[2] = { ...media[2], archivedAt: "2026-02-01T00:00:00Z" };
+    expect(newerVersionOf(media, "v1")?.fileId).toBe("v2");
+    expect(newerVersionOf(media, "v2")).toBeNull();
+  });
+
+  it("まとまりの無い素材・索引に無い id は null", () => {
+    const media = [v("a", "2026-01-01T00:00:00Z")];
+    expect(newerVersionOf(media, "a")).toBeNull();
+    expect(newerVersionOf(media, "nope")).toBeNull();
   });
 });

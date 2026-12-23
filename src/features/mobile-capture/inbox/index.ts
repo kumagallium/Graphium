@@ -7,6 +7,17 @@ export {
   useInboxConfig,
   INBOX_CONFIG_EVENT,
 } from "./config";
+export {
+  getOutboxRoot,
+  activeOutboxRoot,
+  setOutboxRoot,
+  useOutboxRoot,
+  sendFileToInbox,
+  sendMemoToInbox,
+  OutboxTooLargeError,
+  OUTBOX_MAX_BYTES,
+  OUTBOX_CONFIG_EVENT,
+} from "./outbox";
 export { getMobileAppUrl, GRAPHIUM_PUBLIC_APP_URL } from "./app-url";
 export { MobileConnectQrCard } from "./MobileConnectQrCard";
 export type { MobileConnectQrCardProps } from "./MobileConnectQrCard";

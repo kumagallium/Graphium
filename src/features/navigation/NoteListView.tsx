@@ -15,6 +15,8 @@ import type { GraphiumIndex } from "./index-file";
 import { NOTE_LIST_SORT_KEYS, NoteListToolbar, type SortKey, type SortDirection } from "./NoteListToolbar";
 import { IntakeReceptacle, type IntakeFile, type IntakeSelectionExtra, type IntakeSource } from "../intake";
 import { useLocale, useT, getDisplayLabelName } from "../../i18n";
+import { useTrustBulkAction } from "../source-trust/use-trust-bulk-action";
+import { NoteTrustMark } from "../source-trust/ItemTrustMark";
 import { listCollationLocale } from "../../lib/locale-format";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { bestHitsBySource, useLexicalStatus } from "../lexical-search";
@@ -121,6 +123,7 @@ export function NoteListView({
   onBack,
   onDeleteNotes,
   onArchiveNotes,
+  onNoteArchived,
   onExportNotes,
   onOpenWikiPeek,
   onIngestNotes,
@@ -155,6 +158,8 @@ export function NoteListView({
   onDeleteNotes?: (noteIds: string[]) => Promise<void>;
   /** 選択ノートをアーカイブ（削除ではなく退避。参照・引用は保持） */
   onArchiveNotes?: (noteIds: string[]) => Promise<void>;
+  /** 行のボタンで 1 件だけアーカイブした。「元に戻す」を出すのに使う */
+  onNoteArchived?: (noteId: string) => void;
   /**
    * 選んだノートの書き出しを始める（中身を選ぶ画面を開く。Markdown・来歴・素材を 1 つの ZIP に）。
    * 書き出してもノートは変わらないので、選択は残す（書き出してからアーカイブする、のように続けられる）
@@ -261,6 +266,9 @@ export function NoteListView({
   const [bulkApplied, setBulkApplied] = useState<string[]>([]);
   // 選択状態
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // 複数選択のバーの「AI の扱い…」（選んだノートに「信頼できる／参照しない」をまとめて付ける）
+  const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
+  const trustBulk = useTrustBulkAction(selectedIdList, "notes");
   // 削除確認ダイアログ
   const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -733,6 +741,7 @@ export function NoteListView({
               tooltip: t("nav.exportTooltip"),
               onClick: () => onExportNotes([...selectedIds]),
             } satisfies BulkAction] : []),
+            trustBulk.action,
             ...(onArchiveNotes ? [{
               id: "archive",
               label: t("bulk.archive"),
@@ -749,6 +758,7 @@ export function NoteListView({
           deleteLabel={t("nav.deleteSelected", { count: String(selectedIds.size) })}
         />
       )}
+      {trustBulk.menu}
 
       {/* ツールバー */}
       <NoteListToolbar
@@ -1063,6 +1073,8 @@ export function NoteListView({
                     >
                       {entry.title}
                     </span>
+                    {/* 「AI の扱い」の印（信頼できる／参照しない。フォルダから効いている分は薄く） */}
+                    <NoteTrustMark entry={entry} className="ml-1.5 align-middle" />
                     {/* 計画のノート。開いたノートのヘッダーの札と同じアイコンと色 */}
                     {entry.plan && <PlanNoteMark />}
                     {entry.shared && (
@@ -1189,7 +1201,7 @@ export function NoteListView({
                             pos: { top: rect.bottom + 4, left: rect.left, anchorRect: rect },
                           });
                         }}
-                        className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                        className="gph-touch-show opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
                         data-tooltip={t("nav.addContext")}
                       >
                         ＋ {t("nav.noteContexts")}
@@ -1279,11 +1291,11 @@ export function NoteListView({
                   {/* 個別アクション（ホバーで表示: アーカイブ / 削除） */}
                   {(onDeleteNotes || onArchiveNotes) && (
                     <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="gph-touch-actions flex items-center justify-end gap-1">
                         {onArchiveNotes && (
                           <button
-                            onClick={() => { void onArchiveNotes([entry.noteId]); }}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
+                            onClick={() => { void onArchiveNotes([entry.noteId]).then(() => onNoteArchived?.(entry.noteId)); }}
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
                             data-tooltip={t("nav.archive")}
                             aria-label={t("nav.archive")}
                           >
@@ -1293,7 +1305,7 @@ export function NoteListView({
                         {onDeleteNotes && (
                           <button
                             onClick={() => setDeleteTarget([entry.noteId])}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                             data-tooltip={t("nav.delete")}
                             aria-label={t("nav.delete")}
                           >

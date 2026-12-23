@@ -20,6 +20,9 @@ import {
 } from "./asset-folders";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import { useT } from "../../i18n";
+import { useTrustBulkAction } from "../source-trust/use-trust-bulk-action";
+import { MediaTrustMark } from "../source-trust/ItemTrustMark";
+import { ensureAiGate, withoutAiExcludedMedia } from "../source-trust/ai-gate";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { thumbnailUrlFor, useInView } from "./thumbnail-source";
 import { DataSummaryLine, DataThumbnail } from "./data-thumbnail";
@@ -35,7 +38,16 @@ import { usePptxCover } from "./pptx-cover";
 import { canOpenInApp, openInApp, openInAppFailureKey } from "./open-in-app";
 import { matchesAllTokens, sourceInfoSearchText, formatSourceLine } from "./source-info-text";
 import { DELIMITED_FILE_ACCEPT } from "../data-import/file-kind";
-import { runOcrForImage, runBulkOcr, OcrToast, type OcrToastState } from "../media-ocr";
+import {
+  runOcrForImage,
+  runBulkOcr,
+  OcrToast,
+  queueAiReadByUser,
+  getAiReadQueueState,
+  subscribeAiReadQueue,
+  type AiReadQueueState,
+  type OcrToastState,
+} from "../media-ocr";
 import { isSourceLookupTarget, runBulkSourceLookup, type BulkSourceLookupProgress } from "./source-info-bulk";
 import { readEntryBytes } from "./read-entry-bytes";
 import { startPreviewBackfill, usePreviewImage } from "./preview-image";
@@ -572,7 +584,7 @@ function MediaCard({
           input 自体は pointer-events-none にして、mousedown を包む要素で拾う
           （距離ゼロでも即トグル + そのままドラッグで範囲選択に入るため） */}
       <div
-        className={`absolute top-2 left-2 z-10 cursor-pointer transition-opacity ${
+        className={`gph-touch-show gph-touch-target absolute top-2 left-2 z-10 cursor-pointer transition-opacity ${
           selected || showCheckbox ? "opacity-100" : "opacity-0 group-hover:opacity-100"
         }`}
         data-tooltip={t("asset.dragToRangeSelect")}
@@ -589,9 +601,11 @@ function MediaCard({
       </div>
 
       {/* 右上アクション群。ホバーで出る操作（URL を開く・削除）の右に、メモの印を置く
-          （印は 1 件以上なら常に見える。操作が出入りしても印の位置は変わらない） */}
+          （印は 1 件以上なら常に見える。操作が出入りしても印の位置は変わらない）。
+          フォーカスで出すのはキーボード操作のときだけ（focus-visible）。focus-within だと、
+          カードを押して詳細を開いたあとも、マウスを外しても操作が出たまま残る */}
       <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        <div className="gph-touch-show gph-touch-actions flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 transition-opacity">
           {entry.type === "url" && !isLinkedEntry(entry) && (
             (() => {
               const href = safeExternalHref(entry.url);
@@ -601,7 +615,7 @@ function MediaCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="bg-background/80 hover:bg-background text-muted-foreground hover:text-primary rounded-full w-5 h-5 flex items-center justify-center transition-colors"
+              className="gph-touch-target bg-background/80 hover:bg-background text-muted-foreground hover:text-primary rounded-full w-5 h-5 flex items-center justify-center transition-colors"
               data-tooltip={t("asset.urlOpen")}
               aria-label={t("asset.urlOpen")}
             >
@@ -612,7 +626,7 @@ function MediaCard({
           )}
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(entry); }}
-            className="bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs transition-colors"
+            className="gph-touch-target bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs transition-colors"
             data-tooltip={t("common.delete")}
             aria-label={t("common.delete")}
           >
@@ -646,6 +660,7 @@ function MediaCard({
             <p className="text-xs font-medium text-foreground truncate min-w-0 flex-1" title={entry.name}>
               {entry.name}
             </p>
+            <MediaTrustMark entry={entry} className="self-center" />
             {isLinkedEntry(entry) && <LinkedBadge />}
             {entry.pageCount !== undefined && (
               <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
@@ -1529,6 +1544,9 @@ export function AssetGalleryView({
   // 表示中エントリーの順序付き ID（範囲選択用）
   const orderedIds = useMemo(() => filtered.map((e) => e.fileId), [filtered]);
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
+  // 複数選択のバーの「AI の扱い…」（選んだ素材に「信頼できる／参照しない」をまとめて付ける）
+  const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
+  const trustBulk = useTrustBulkAction(selectedIdList, "media");
   const allSelected = filtered.length > 0 && filtered.every((e) => selectedIds.has(e.fileId));
   const someSelected = selectedIds.size > 0;
   // 一覧のメモの印。件数は 1 回の集計で全素材分を数える（素材ごとに全メモを走査しない）。
@@ -1741,6 +1759,26 @@ export function AssetGalleryView({
       setBulkOcr(null);
     }
   }, [ocrableSelected]);
+
+  // 選んだ画像を AI に読ませる（設定したモデルへ写真を送る。待ち行列はアプリに 1 本）。
+  // 積んだら選択を外す。進みは待ち行列の状態から出す（ほかの画面で積んだ分も同じ数に入る）
+  const [aiRead, setAiRead] = useState<AiReadQueueState>(getAiReadQueueState);
+  useEffect(() => subscribeAiReadQueue(setAiRead), []);
+  const handleBulkAiRead = useCallback(async () => {
+    if (ocrableSelected.length === 0) return;
+    try {
+      await ensureAiGate();
+    } catch {
+      window.alert(t("trust.loadFailed"));
+      return;
+    }
+    // 「参照しない」の素材は送らないので、外した件数を伝えてから残りを積む（送る直前にも readMaterialWithAi が見る）
+    const sendable = withoutAiExcludedMedia(ocrableSelected);
+    const skipped = ocrableSelected.length - sendable.length;
+    if (sendable.length > 0) queueAiReadByUser(sendable.map((e) => ({ fileId: e.fileId, mimeType: e.mimeType })));
+    setSelectedIds(new Set());
+    if (skipped > 0) window.alert(t("trust.ingestSkipped", { count: String(skipped) }));
+  }, [ocrableSelected, t]);
 
   // 一括「DOI から補完」。押したときだけ、選んだ素材の DOI を 1 件ずつ Crossref に送る。
   // 既に Crossref で補完済みの素材と、中を読んでも DOI の無かった PDF は対象にしない
@@ -2287,6 +2325,15 @@ export function AssetGalleryView({
                   : undefined,
                 onClick: () => void handleBulkOcr(),
               } satisfies BulkAction] : []),
+              ...(aiAvailable && ocrableSelected.length > 0 ? [{
+                id: "ai-read",
+                label: t("bulk.aiRead"),
+                icon: <Bot size={12} />,
+                tooltip: t("asset.bulkAiReadTitle"),
+                subsetCount: ocrableSelected.length,
+                busyLabel: aiRead.running > 0 ? t("asset.bulkAiReadRunning", { count: String(aiRead.running) }) : undefined,
+                onClick: () => void handleBulkAiRead(),
+              } satisfies BulkAction] : []),
               ...(extractableSelectedCount > 0 && (onExtractPdfPages || onExtractDocxImages) ? [{
                 id: "extract-images",
                 label: t("bulk.extractImages"),
@@ -2305,11 +2352,13 @@ export function AssetGalleryView({
                 busyLabel: bulkDownloading ? t("asset.downloading") : undefined,
                 onClick: () => void handleBulkDownload(),
               } satisfies BulkAction] : []),
+              trustBulk.action,
             ]}
             onDelete={() => setBulkDeleteOpen(true)}
             deleteLabel={t("asset.deleteSelected", { count: String(selectedIds.size) })}
           />
         )}
+        {trustBulk.menu}
 
         {/* メイン表示（ギャラリー or リスト） */}
         <div className="flex-1 overflow-auto px-6 py-4">
@@ -2455,6 +2504,7 @@ export function AssetGalleryView({
                           <span className="text-foreground truncate" title={entry.name}>
                             {entry.name}
                           </span>
+                          <MediaTrustMark entry={entry} />
                           {entry.type === "url" && !isLinkedEntry(entry) && (
                             (() => {
                               const href = safeExternalHref(entry.url);
@@ -2498,7 +2548,7 @@ export function AssetGalleryView({
                                   pos: { top: rect.bottom + 4, left: rect.left, anchorRect: rect },
                                 });
                               }}
-                              className="ml-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-px rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                              className="gph-touch-show ml-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-px rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
                               data-tooltip={t("asset.foldersTooltip")}
                             >
                               ＋ {t("nav.noteContexts")}
@@ -2609,7 +2659,7 @@ export function AssetGalleryView({
                       <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => setDeleteTarget(entry)}
-                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                          className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                           data-tooltip={t("common.delete")}
                           aria-label={t("common.delete")}
                         >

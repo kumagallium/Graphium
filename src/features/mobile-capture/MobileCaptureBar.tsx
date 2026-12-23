@@ -92,7 +92,7 @@ export function MobileCaptureBar({
   ];
 
   return (
-    <div className="border-t border-border bg-background px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <div data-toast-avoid className="border-t border-border bg-background px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       <div className={`grid ${GRID_COLS[buttons.length - 1]} gap-1`}>
         {buttons.map((b) => (
           <button

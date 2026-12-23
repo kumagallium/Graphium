@@ -108,9 +108,16 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   // 計算ブロックのボタン。紙には式と結果の両方を残す（何を計算したかの記録）。
   // 結果の表は、画面では中で送れるので、紙では全部の行が見えるように広げる
   clone.querySelectorAll("[data-calc-ui]").forEach((el) => el.remove());
-  // 数式の見た目（[data-calc-math]）が出ているブロックは、それが式の記録になる。式の文字の欄は開かない
+  // 紙に刷る式は、印刷用の式の一覧（[data-calc-print]。数式の見た目）。あるブロックは、式の欄と入れ替える。
+  // 無いブロック（評価しない閲覧など）は、式の欄の文字を刷る
   clone.querySelectorAll<HTMLElement>("[data-calc-formulas]").forEach((el) => {
-    if (!el.closest('[data-test="calc-block"]')?.querySelector("[data-calc-math]")) el.style.display = "flex";
+    const print = el.closest('[data-test="calc-block"]')?.querySelector<HTMLElement>("[data-calc-print]");
+    if (print) {
+      print.style.display = "";
+      el.style.display = "none";
+    } else {
+      el.style.display = "flex";
+    }
   });
   clone.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((el) => (el.style.maxHeight = "none"));
 

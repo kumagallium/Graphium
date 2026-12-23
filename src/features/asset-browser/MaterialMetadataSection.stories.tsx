@@ -77,3 +77,22 @@ export const ManualEnglish: Story = {
     },
   },
 };
+
+/** 手書きのページの写真を AI で読んだあと（「AI の読み（モデル名）」が文字の上に出る） */
+export const ImageReadByAi: Story = {
+  args: {
+    entry: {
+      fileId: "img-1",
+      name: "notebook-page-12.jpg",
+      type: "image",
+      mimeType: "image/jpeg",
+      url: "",
+      thumbnailUrl: "",
+      uploadedAt: "2026-12-22T01:10:00.000Z",
+      usedIn: [],
+      ocrText: "## Sourdough, loaf 12\n\n- Flour 500 g, water 375 g (75 %)\n- Bulk ferment 5 h at 26 °C\n- Crumb is more open than loaf 11",
+      ocrTextBy: "Claude Opus",
+      ocrAltText: "Sourdough loaf 12 Flour 500g water 375g",
+    },
+  },
+};

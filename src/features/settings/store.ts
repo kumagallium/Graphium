@@ -468,6 +468,16 @@ export type Settings = {
    */
   ocrNativeEnabled?: boolean;
   /**
+   * 入れた画像を、端末で読んだあとに AI でも読むか（既定はオフ。オンだけを持つ）。
+   * オンにすると、これから入れる画像が利用者の設定したモデルへ送られる
+   */
+  aiImageRead?: boolean;
+  /**
+   * 素材の画像を AI で読むときのモデルの表示名（「AI で読む」と、aiImageRead がオンのときの自動の読み）。
+   * 空・未保存なら高度な処理の段（→ 標準 → 軽い）。ノートの手書きの取り込みには使わない
+   */
+  imageReadModel?: string;
+  /**
    * 声で書くとき、AI が聞き違いを直し、頼んだ形に整えるか。未設定 = オン。
    * 実際に使うのは、AI のモデルが使えるときだけ（呼び出し側で判定）
    */
@@ -1070,6 +1080,9 @@ function loadStoredSettings(): Settings {
         typeof parsed.meetingLiveTranscribe === "boolean" ? parsed.meetingLiveTranscribe : true,
       // オフだけを持つ（未設定・壊れた値はオン）
       ...(parsed.ocrNativeEnabled === false ? { ocrNativeEnabled: false } : {}),
+      // オンだけを持つ（未設定・壊れた値はオフ。黙って画像を外へ送らない）
+      ...(parsed.aiImageRead === true ? { aiImageRead: true } : {}),
+      ...(typeof parsed.imageReadModel === "string" && parsed.imageReadModel ? { imageReadModel: parsed.imageReadModel } : {}),
       ...(parsed.voiceWritingAi === false ? { voiceWritingAi: false } : {}),
       ...(parsed.memoConnectionsAi === false ? { memoConnectionsAi: false } : {}),
       ...(parsed.autoOpenStepPanel === false ? { autoOpenStepPanel: false } : {}),
@@ -1127,6 +1140,7 @@ export const MODEL_NAME_SETTING_KEYS = [
   "groundingModel",
   "insightModel",
   "meetingAiModel",
+  "imageReadModel",
 ] as const satisfies readonly (keyof Settings)[];
 
 /**
@@ -1551,6 +1565,28 @@ export function isOcrNativeEnabled(): boolean {
 export function setOcrNativeEnabled(on: boolean): void {
   const { ocrNativeEnabled: _old, ...rest } = loadSettings();
   saveSettings({ ...rest, ...(on ? {} : { ocrNativeEnabled: false }) });
+}
+
+/** 入れた画像を AI でも読む設定か（未設定はオフ。画像を読み終えるたびに即時判定する） */
+export function isAiImageReadEnabled(): boolean {
+  return loadSettings().aiImageRead === true;
+}
+
+/** 入れた画像を AI でも読むかを保存する（他の設定は触らない。オフに戻すときはキーごと消す） */
+export function setAiImageReadEnabled(on: boolean): void {
+  const { aiImageRead: _old, ...rest } = loadSettings();
+  saveSettings({ ...rest, ...(on ? { aiImageRead: true } : {}) });
+}
+
+/** 素材の画像を AI で読むときに選んだモデル名（空 = 高度な処理のモデル） */
+export function getImageReadModel(): string {
+  return loadSettings().imageReadModel ?? "";
+}
+
+/** 素材の画像を AI で読むときのモデルを保存する（他の設定は触らない。空に戻すときはキーごと消す） */
+export function setImageReadModel(name: string): void {
+  const { imageReadModel: _old, ...rest } = loadSettings();
+  saveSettings({ ...rest, ...(name ? { imageReadModel: name } : {}) });
 }
 
 /** 声で書くとき AI で整える設定か（未設定はオン） */

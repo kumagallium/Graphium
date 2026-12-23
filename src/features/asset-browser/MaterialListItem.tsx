@@ -296,7 +296,7 @@ export function MaterialListItem({
         <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => onDelete(entry)}
-            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
             data-tooltip={t("common.delete")}
             aria-label={t("common.delete")}
           >

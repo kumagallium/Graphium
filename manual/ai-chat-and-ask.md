@@ -108,6 +108,38 @@ The **Grounding** chip next to the input controls what evidence the AI draws on.
 
 What the cross-search in **Internal** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text, [older Office files](/materials-and-citations#older-office-files), [CSV and Excel tables](/materials-and-citations#searching-tables) — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
 
+### Choosing what AI may reference <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" /> {#choosing-what-ai-may-reference}
+
+When you bring in a large set of past files, AI is handed a published paper and a half-finished record in the same way. A mark on a folder, note or material changes how AI treats it.
+
+| Mark | What it does |
+|---|---|
+| **Trusted** | Shows a mark next to the source in an answer. It does not change what is searched or how it is ranked |
+| No mark (default) | Nothing changes |
+| **Don't reference** | The source is not handed to AI. It stays in your lists and your own search |
+
+You can set a mark in two places:
+
+- **Folders**: right-click a folder in the sidebar and choose under **For AI**. It also applies to the folders, notes and materials inside, unless a folder inside has its own mark. Choose the same mark again to clear it.
+- **Notes and materials**: select one or more in a list and choose **More → For AI…**.
+
+![The folder right-click menu, with Trusted and Don't reference under For AI](/screenshots/source-trust-folder-menu.png)
+
+**Don't reference** applies to chat, making knowledge, reading materials with AI, and [assistants connected over MCP](/mcp-server). While anything is left out, the chat input shows the count.
+
+![The chat input, showing how many items marked Don't reference were left out](/screenshots/source-trust-chat-count.png)
+
+When marks overlap:
+
+- A mark on a note or material wins over a folder's mark.
+- When a file is in several folders whose marks disagree, **Don't reference** wins.
+- A material also follows the marks on the folders of the notes that use it.
+- A folder that **Don't reference** applies to can't be deleted until you clear the mark.
+
+::: warning Knowledge you already made
+Knowledge made only from sources marked **Don't reference** is left out with them. A page made together with other sources stays, and may still carry sentences from the marked one. Text you wrote in another note is still handed over as it is.
+:::
+
 ### Letting the AI research before answering <Badge type="tip" text="Added in v0.93.0 (2026-10-21)" /> {#letting-the-ai-search-again}
 
 The cross-search above runs once, with your question, before the AI starts. If you turn on **Research before answering** in [Settings](/settings) → AI → **Chat** (off by default), chat replies use the **Chat model** if you picked one, otherwise the **Advanced work model** from Model assignment (stronger models gain more from it), and the AI also gets read-only tools in **Internal** and **External** chats, and in chats without a note open. Two of them look things up by words and meaning:
@@ -230,7 +262,7 @@ The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Mate
 
 ![The Chat screen: the Chat tab of the left nav lists conversations grouped by date, the conversation is in the middle with its answer and sources, and the graph on the right lights the pages the answer read and used, with pages outside the chosen folder faded](/screenshots/chat-beside-graph.png)
 
-The chat list starts with **+ New chat**, then your past conversations grouped by when they were last updated — **Today**, **Yesterday**, **Previous 7 days**, **Older**. Each row shows the title the AI writes once the first exchange is done; until then it shows the first question. Hovering a row reveals a rename button (pencil) and a delete button. Click the pencil, or double-click the row, to rename the chat in place (Enter to confirm, Esc to cancel); a name you give is never replaced by the AI's title. <Badge type="tip" text="Added in v0.167.0 (2026-11-25)" /> Delete asks for confirmation. When the left nav is collapsed, or on a narrow window, the list moves into the chat screen itself; on a narrow window the list and the conversation take turns, with a back button to return.
+The chat list starts with **+ New chat**, then your past conversations grouped by when they were last updated — **Today**, **Yesterday**, **Previous 7 days**, **Older**. Each row shows the title the AI writes once the first exchange is done; until then it shows the first question. Hovering a row reveals a rename button (pencil) and a delete button (on touch devices they are always visible). Click the pencil, or double-click the row, to rename the chat in place (Enter to confirm, Esc to cancel); a name you give is never replaced by the AI's title. <Badge type="tip" text="Added in v0.167.0 (2026-11-25)" /> Delete asks for confirmation. When the left nav is collapsed, or on a narrow window, the list moves into the chat screen itself; on a narrow window the list and the conversation take turns, with a back button to return.
 
 With nothing selected the right side is a **new chat**: a prompt reading "Ask something to get started" with the input and the **Grounding** chip in the middle of the screen. Your first message creates the conversation, adds it to the list, and moves the input to the bottom, where it stays for the rest of the exchange. `⌘K` and **Ask in chat** on a "Worth investigating" row in [Upkeep's Upkeep tab](/knowledge-layer#log-and-upkeep) start a new conversation on this screen the same way, with the question already sent.
 

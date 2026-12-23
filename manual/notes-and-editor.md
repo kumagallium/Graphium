@@ -78,6 +78,8 @@ With two displays, press **Open in a separate window** in the side peek's header
 
 Selecting rows lets you act in bulk: move notes to trash, archive them, or add all of them to a folder at once. To select several rows, drag down the list or click one row's checkbox and shift-click another — the range between them joins the selection. The drag can start anywhere on a row except the title text itself — grabbing the title text [carries the note to a folder](#folders) instead. Archived and trashed notes live in the **Trash & Archive** view — archiving shelves a note while links and citations to it keep resolving. <Badge type="tip" text="Added in v0.61.1 (2026-09-08)" />
 
+Archiving a single note with the button at the right end of its row shows **Undo** at the bottom right for about 6 seconds. With a mouse the button appears when you hover the row; on touch devices it is always visible.
+
 ![The notes list with link counts, labels, and folder columns](/screenshots/notes-list.png)
 
 When the window is narrow, the list leaves out some columns so the title keeps a readable width: **Author** first, then **Created**, **Source date**, **Folder**, **Labels**, and the book icon that counts knowledge items. When even that is not enough, the title column is narrowed a little further so the **Modified** column is never cut off. **Created** and **Source date** order stay available in the sort menu at the top left even when those columns are hidden, and the date you are sorting by then shows in small type to the right of each title (for example **Source 2016**), so a narrow list next to an open note still shows the dates. A column you are filtering by stays visible.
@@ -244,11 +246,15 @@ Your last-used mode is remembered on this device. Formulas are stored as LaTeX a
 
 A formula shows the reader what you did. **Calculation** (`/calculation`) actually does the arithmetic — the weighing, the dilution, the yield you would otherwise work out on a phone calculator and type in as a bare number.
 
-A block normally lists its formulas as typeset math: the `# name` written at the end of a line on the left, the formula in the middle, and the answer on the right. A division becomes a fraction, and names such as `kappa` or `sigma` become Greek letters. Columns and fits appear in the table and plot below. Click a formula or **Edit** to open the formula box and rewrite from that line; **Close** goes back to the typeset list. A block you have just added starts with the formula box open. A line that cannot be typeset is shown as you wrote it. In someone else's note in a shared folder, formulas are shown as written.
+<Badge type="tip" text="Changed in v0.226.10 (2026-12-22)" /> A block lists its formulas as typeset math: the `# name` written at the end of a line on the left, the formula in the middle, and the answer on the right. A division becomes a fraction, and names such as `kappa` or `sigma` become Greek letters. Columns and fits appear in the table and plot below.
 
-![A closed calculation block: names on the left, typeset formulas in the middle and answers on the right, with the hydration formula drawn as a fraction](/screenshots/calc-formulas.png)
+<Badge type="tip" text="Changed in v0.229.0 (2026-12-23)" /> There is no separate editing mode. Click a formula to write on that line: only the line you are writing turns into the text you typed, and it becomes typeset math again when you leave it. The arrow keys move from line to line the same way, and **Add a formula** under the list starts a new line. A line that cannot be typeset is shown as you wrote it. In someone else's note in a shared folder, formulas are shown as written.
 
-<Badge type="tip" text="Changed in v0.222.3 (2026-12-18)" /> In the formulas, write one expression per line. A long formula wraps at the width of the box, with the rest of it indented a little. The answer appears at the right end of the line you are writing and the line under the pointer, and updates as you type; the table below shows the values of every line at once. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
+When a block reads only one table, the name of the table is written once above the formulas (**Reads from the table “Bakes”**) and the formulas show only the column names. The same formulas then read naturally when you reuse them with another table. A list of values written in a formula, such as `[300, 400, 500]`, is shown in one row; a long list shows its first three values and its last.
+
+![A calculation block: names on the left, typeset formulas in the middle and answers on the right, with the hydration formula drawn as a fraction](/screenshots/calc-formulas.png)
+
+Write one expression per line. While you write a long formula, it wraps at the width of the block, with the rest of it indented a little. The answer is at the right end of each line and updates as you type. A line that only sets a number, such as `target = 5 g`, shows no answer, because it would repeat the number. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
 | Line | Result |
 |---|---|
@@ -263,11 +269,11 @@ What the block understands:
 - **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
-- **Colors.** In the formula area, table and column names such as `"Reagents"` are blue, numbers are brown, and function names are purple. The name a line defines is bold, and comments are faint. This makes the places to change easy to find when you reuse a calculation with other data. Units are not colored.
+- **Colors.** On the line you are writing, table and column names such as `"Reagents"` are blue, numbers are brown, and function names are purple. The name a line defines is bold, and comments are faint. This makes the places to change easy to find when you reuse a calculation with other data. Units are not colored.
 - **Click an answer to copy it.** The line says **Click to copy**, then **Copied**.
-- **How results are shown.** Results are shown to about 5 significant digits. A result with many values, like a table column, is shown as its first two values and its last value: `[16.03, 15.693, …, 10.022]`. Hover over it to see how many values there are. When the values share a unit, the unit is written once at the end. A value too long for the width of the box ends in **…**. Clicking always copies every value with every digit
-- **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. A line showing its answer is tinted
-- **What is always shown.** A warning mark (such as a value read outside the fitted range) and the **⇥** of a line that writes back to a table are shown even when you are not on that line
+- **How results are shown.** Results are shown to about 5 significant digits. A single value is shown as `= value`. A result with many values, like a table column, shows only that it is a column and how many values it has (**column · 5 values**); the values are in the table below. A fit shows its degree and R². A value too long for the width of the block ends in **…**. Clicking always copies every value with every digit
+- **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. The line you are writing and the line under the pointer are tinted
+- **Writing back.** The **⇥** that sends a result to a table is on the line you are writing. A line that already writes back to a table keeps its **⇥** when you are not on it
 
 A line that doesn't parse always shows **?** with the reason, and the lines around it keep evaluating.
 
@@ -277,7 +283,7 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 
 | Result of the line | How it appears |
 |---|---|
-| A single value (`target = 5 g`) | The value, to the right of its formula. While the formula box is open, name and value are listed side by side below |
+| A single value (`target = 5 g`) | The value, to the right of its formula |
 | A column (array), whether read from a table or calculated | One column of a table with matching rows: **Input**, **Intermediate**, **Result**, from left to right |
 | A `polyfit` | A small plot of the measured points and the fitted line |
 
@@ -308,7 +314,7 @@ You can split a long calculation into several Calculation blocks and put text an
 - A variable set below cannot be used above
 - A name right after a number or after `to` is read as a unit. Even if you have a variable called `S`, the `S` in `812 S/cm` is still siemens
 
-To keep a block apart from the others, press **Edit** and turn off **Share variables with other calculations**. It is off in blocks made before this setting existed, and in blocks added by an AI suggestion or an Excel import. To share, turn it on in both the block above and the block below.
+To keep a block apart from the others, click into the block and turn off **Share variables with other calculations**, which is under the formulas while you write. It is off in blocks made before this setting existed, and in blocks added by an AI suggestion or an Excel import. To share, turn it on in both the block above and the block below.
 
 A note that shares variables opens as read-only in versions of Graphium that do not have this setting.
 
@@ -329,7 +335,7 @@ Values that appear in the provenance can also be found across notes. Through the
 
 The note stores both the expressions and the values they produced. That matters for a lab record: the numbers you worked with stay readable years later, even if the maths library underneath changes.
 
-![A calculation block opened with Edit: the formulas use the full width, the line with the caret shows its answer at its right end, and the results of every line are listed below as names and values](/screenshots/calc-block.png)
+![A calculation block while writing: the line with the caret is shown as the text that was typed, with its answer at its right end, and the other lines stay as typeset formulas](/screenshots/calc-block.png)
 
 A result can also become a column of a data table — see [adding a computed column](#adding-a-computed-column).
 
@@ -339,7 +345,7 @@ For steps, loops, curve fitting, libraries or a figure, use a [Python block](#py
 
 Type the first two letters of a function name and the block suggests the functions that start with them, each with how to call it and what it does — `me` offers `mean(column)` and `median(column)`. Press **Tab** to insert the highlighted one; the caret lands inside the parentheses. **Enter** still starts a new line, because the same letters often begin a variable name you are typing. Choosing `col` goes straight on to suggesting your tables and their columns; move through those with **↑↓** and insert with **Tab** or **Enter**.
 
-For the whole list, click the **?** at the block's top right (**Functions and syntax**). It starts with how each kind of result appears, then groups a short set of functions — reading a table column or a single cell, sums and averages, rounding and roots, curve fitting — with the bits of syntax that are easy to forget (`to` for units, how columns combine). Clicking a function inserts it where the caret is. The list is a starting point, not a limit: any function of the underlying maths library works when you write it, and `column("table", "column")` is accepted as a longer spelling of `col`.
+For the whole list, click the **?** at the block's top right (**Functions and syntax**); it is there while you write in the block. It starts with how each kind of result appears, then groups a short set of functions — reading a table column or a single cell, sums and averages, rounding and roots, curve fitting — with the bits of syntax that are easy to forget (`to` for units, how columns combine). Clicking a function inserts it where the caret is. The list is a starting point, not a limit: any function of the underlying maths library works when you write it, and `column("table", "column")` is accepted as a longer spelling of `col`.
 
 ![The Functions and syntax list opened from the ? in a calculation block](/screenshots/calc-function-list.png)
 
@@ -841,7 +847,7 @@ The modal is searchable and lists each template's **Source** (**Official** or **
 
 ![The Insert Template modal with the Plan and Operation templates](/screenshots/template-picker.png)
 
-<Badge type="tip" text="Added in v0.88.0 (2026-10-09)" /> To keep a page as your own template, open the note's **⋯** menu and choose **Save as template**, then give it a name and an optional description. It is stored in your current storage, so no shared folder is needed. Your templates appear in the same table, after the built-in ones and before the team's, marked **Mine** in the Source column; selecting one inserts it into the current note. Hover a row to show **Rename** and **Delete** at its right edge: rename in place (Enter to confirm, Esc to cancel), and delete asks for confirmation first.
+<Badge type="tip" text="Added in v0.88.0 (2026-10-09)" /> To keep a page as your own template, open the note's **⋯** menu and choose **Save as template**, then give it a name and an optional description. It is stored in your current storage, so no shared folder is needed. Your templates appear in the same table, after the built-in ones and before the team's, marked **Mine** in the Source column; selecting one inserts it into the current note. Hover a row to show **Rename** and **Delete** at its right edge: rename in place (Enter to confirm, Esc to cancel), and delete asks for confirmation first. On touch devices these buttons are always visible.
 
 <Badge type="tip" text="Added in v0.100.0 (2026-10-28)" /> To change what one of your templates contains, hover its row and choose **Edit contents**. The template opens in the main area in the same editor as a note, under a bar that reads **Editing template**, so steps, labels, tables and images are edited the way you edit a note. Changes are saved automatically, and no note is created. Choose **Done** to go back to where you were (the template list, if you opened it from there), or **Revert changes** to return the template to what it contained when you opened it. Notes you already made from the template stay as they are; the change applies the next time you use it.
 
@@ -1287,7 +1293,7 @@ Under the title of every note sits a **Folder** button. Folder names are free-fo
 
 **Plan notes** <Badge type="tip" text="Added in v0.74.0 (2026-09-15)" /> <Badge type="tip" text="Changed in v0.154.0 (2026-11-22)" />: choose **Treat as a plan** in a note's **⋯** menu (a check mark shows it is on) and the note becomes a **Plan note** — the rows of its [table with a note per row](#the-index-table) become **Operation notes**. Choose it again to turn the note back into an ordinary note. The **Plan Template** and **Make an experiment plan** in [AI chat](/ai-chat-and-ask) start a note that is already a plan, and inserting the Plan Template into a note you have open (`/` → **Template**) turns that note into a plan too. Folders have nothing to do with it: a plan stays a plan wherever you file it. You can tell a plan at a glance: <Badge type="tip" text="Added in v0.161.0 (2026-11-24)" /> an open Plan note shows a **Plan** tag to the left of its title at the top, and in the note list a plan icon appears next to its title. Earlier versions made a note a plan by filing it in a folder named **Plan** ("計画" in Japanese); notes you filed there stay plans, and that folder is now an ordinary folder you can rename or delete.
 
-<Badge type="tip" text="Added in v0.49.0 (2026-08-31)" /> The sidebar's **Notes** tab lists your **Folders** too (open or close the list by pressing the **Folders** heading). Folders holding the most notes come first (a folder counts the notes in its subfolders too; folders with the same count go by name). It shows up to eight top-level folders; with more, **Show N more** appears — press it to see them all, and it turns into **Show less**. If the selected folder is among the hidden ones, the full list is open from the start. Click one and the notes list shows only what is inside it. The notes inside a subfolder don't mix into the parent's list, just as in Finder or File Explorer; open a subfolder from the left nav, where it is listed under its parent. <Badge type="tip" text="Changed in v0.156.3 (2026-11-24)" /> Notes that are in no folder collect under **Unfiled**. **New folder** creates an empty folder to fill later, and the **+** that appears when you hover a folder creates one inside it (nesting goes one level deep).
+<Badge type="tip" text="Added in v0.49.0 (2026-08-31)" /> The sidebar's **Notes** tab lists your **Folders** too (open or close the list by pressing the **Folders** heading). Folders holding the most notes come first (a folder counts the notes in its subfolders too; folders with the same count go by name). It shows up to eight top-level folders; with more, **Show N more** appears — press it to see them all, and it turns into **Show less**. If the selected folder is among the hidden ones, the full list is open from the start. Click one and the notes list shows only what is inside it. The notes inside a subfolder don't mix into the parent's list, just as in Finder or File Explorer; open a subfolder from the left nav, where it is listed under its parent. <Badge type="tip" text="Changed in v0.156.3 (2026-11-24)" /> Notes that are in no folder collect under **Unfiled**. **New folder** creates an empty folder to fill later, and the **+** that appears when you hover a folder (on touch devices, when you select it) creates one inside it (nesting goes one level deep).
 
 <Badge type="tip" text="Added in v0.51.0 (2026-09-01)" /> While a folder is open, the breadcrumb above the list reads **All Notes › Sourdough › Day 7** — click any step to go back to it, or **All Notes** to drop the filter. **New in folder** starts a note already inside the folder you are looking at, and right-clicking a folder offers **Rename** and **Delete folder**.
 
