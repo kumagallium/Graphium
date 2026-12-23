@@ -5,6 +5,7 @@
 // クリックでリンク一覧を展開し、ターゲットへの遷移や削除ができる。
 // ──────────────────────────────────────────────
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "lucide-react";
@@ -172,6 +173,7 @@ function LinkDetailPanel({
       `[data-id="${targetId}"][data-node-type="blockOuter"]`
     );
     if (el) {
+      revealStepTable(el);
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       // ハイライトエフェクト
       (el as HTMLElement).style.outline = "2px solid #5b8fb9";

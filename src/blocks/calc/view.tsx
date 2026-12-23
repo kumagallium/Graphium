@@ -29,6 +29,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Library, Sigma } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
+import { revealStepTable } from "../step/reveal";
 import { buildCalcView, sliceView, type CalcView } from "./table-view";
 import { CalcTableView } from "./calc-table-view";
 import { CalcLineageRow } from "./calc-lineage-row";
@@ -489,6 +490,8 @@ export const CalcBlock = createReactBlockSpec(
           container?.querySelector<HTMLElement>('[data-test="calc-block"]') ??
           container?.querySelector<HTMLElement>(".bn-block-content") ??
           container;
+        // 欄に出して隠した表は、先に「表で開く」にする
+        if (el) revealStepTable(el);
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
         el?.animate?.([{ boxShadow: "0 0 0 2px var(--color-primary)" }, { boxShadow: "0 0 0 2px transparent" }], { duration: 1400 });
       };

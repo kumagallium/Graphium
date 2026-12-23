@@ -272,7 +272,7 @@ Open the note in Graphium and **AI revisions 1** appears at the top. Click it an
 
 Ask "put this diagram (structure.png) under the overview heading", and the assistant first saves the file as a material (`add_material`), then proposes a revision that places it (`propose_note_revision`). Like any revision, the note doesn't change until you adopt it.
 
-- For a new note, there is nothing to adopt: ask "save this as a note, with the diagram at the top", and the assistant puts the image in the body of `create_note`.
+- For a new note, there is nothing to adopt: ask "save this as a note, with the diagram at the top", and the assistant puts the image in the body of `create_note`. <Badge type="tip" text="Added in v0.231.1 (2026-12-23)" />
 - For a revision, the diff shows an added **image** block with the file name and the caption. Adopting it puts the image at that spot, with the caption under it.
 - The assistant points at the material with a line holding only `![caption](material:<id>)`. Only materials already in Graphium can go in: an image from a web address is refused, and so are a missing material, a non-image file and an archived material. Up to 20 images per revision, or per new note. In a new note, an image from a web address isn't refused; it stays as text.
 - To swap an image for a new version, the assistant removes the old image block and inserts the new one. When it saves the new file, it can record that it is a new version of the image it placed before; the two then appear as one material with [versions](/materials-and-citations#material-versions). This only works for files the assistant itself added with `add_material`. It is refused for materials you added, and for a file of the assistant's once you have made your own version of it.

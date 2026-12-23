@@ -166,6 +166,7 @@ export function normalizeTableRowIdentities(doc: GraphiumDocument): GraphiumDocu
 export function syncTableRowIdentitiesToEditor(editor: {
   document?: any[];
   updateBlock: (id: string, patch: { content: any }) => unknown;
+  transact?: (run: () => void) => unknown;
 }): any[] {
   const currentBlocks = editor.document ?? [];
   const normalizedDoc = normalizeTableRowIdentities({
@@ -197,7 +198,10 @@ export function syncTableRowIdentitiesToEditor(editor: {
       }
     }
   };
-  syncBlocks(currentBlocks, normalizedBlocks);
+  // 1 表ずつ流すと描き直しが表の数だけ起き、表の多いノートを開くのが遅くなる
+  const write = () => syncBlocks(currentBlocks, normalizedBlocks);
+  if (editor.transact) editor.transact(write);
+  else write();
   return normalizedBlocks;
 }
 

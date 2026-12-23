@@ -33,6 +33,7 @@
 // Web クリップや素材から書いたメモは付け先がノートではないため、この段が無いと
 // 「引用は本文にあるのに、メモの欄は空」に見えていた。カードを押すと引用ブロックを示す。
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Pilcrow, ArrowRight, Quote } from "lucide-react";
@@ -140,6 +141,7 @@ function scrollToBlock(blockId: string) {
     `[data-id="${blockId}"][data-node-type="blockOuter"]`
   ) as HTMLElement | null;
   if (!el) return;
+  revealStepTable(el);
   el.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 

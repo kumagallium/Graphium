@@ -489,6 +489,10 @@ import {
   type SharedNoteViewProps,
   materializeSharedBlobs,
   BulkShareModal,
+  FolderShareButton,
+  FolderShareHost,
+  removeFolderShareLinksUnder,
+  renameFolderShareLinks,
   notifySharedLibraryChanged,
   refreshSharedLibrary,
   getSharedLibraryRoot,
@@ -795,6 +799,7 @@ import { sanitizeOcrText } from "./lib/ocr-text";
 import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, embeddingFailureText, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
+import { revealStepTable } from "./blocks/step/reveal";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
@@ -7118,9 +7123,9 @@ function NoteEditorInner({
   const scrollToBlock = useCallback((blockId: string) => {
     const safe = blockId.replace(/["\\]/g, "");
     requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-id="${safe}"][data-node-type="blockOuter"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const target = document.querySelector(`[data-id="${safe}"][data-node-type="blockOuter"]`);
+      revealStepTable(target);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   }, []);
 
@@ -10571,6 +10576,20 @@ class ListSidePeekBoundary extends Component<
 }
 
 // ── メインアプリ ──
+/** チームと共有できるか（デスクトップ版・iPad / iPhone のアプリで、共有フォルダと名前の登録が済んでいる） */
+function canShareToTeam(): boolean {
+  return isTauri() && !!getSharedRoot() && !!loadAuthorIdentity();
+}
+
+/** 保存済みのノートを読む。読めなければ null */
+async function loadSavedNote(id: string): Promise<GraphiumDocument | null> {
+  try {
+    return await getActiveProvider().loadFile(id);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 起動時のストレージ初期化が失敗したときの画面。
  *
@@ -10959,6 +10978,10 @@ export function NoteApp() {
   } | null>(null);
   // 一括チーム共有の対象（null 以外で BulkShareModal を表示）
   const [bulkShareTargets, setBulkShareTargets] = useState<BulkShareTarget[] | null>(null);
+  // フォルダの共有: 確かめる画面を開いているフォルダと、確かめ終えた共有先（まとめて共有へ渡す）
+  const [folderSharePath, setFolderSharePath] = useState<string | null>(null);
+  const [folderShareRoot, setFolderShareRoot] = useState<string | null>(null);
+  const [folderShareRevision, setFolderShareRevision] = useState(0);
   // 全ノードグラフ（全画面オーバーレイ）。開いている間だけ index からグラフを構築する。
   // データ構築は fm 宣言後に行う（globalGraphData）。
   const [showGlobalGraph, setShowGlobalGraph] = useState(false);
@@ -14286,6 +14309,16 @@ export function NoteApp() {
     setFolderContextFilter([]);
   }, [closeAllViews, fm, router]);
 
+  // フォルダを開いた一覧を出す（サイドバーのフォルダと、フォルダのメニューの「チームと共有」から）
+  const showFolderList = useCallback((path: string, contextValues: string[]) => {
+    closeAllViews();
+    fm.setShowNoteList(true);
+    setSidebarOpen(false);
+    router.navigate({ view: "notes" });
+    setSelectedFolder(path);
+    setFolderContextFilter(contextValues);
+  }, [closeAllViews, fm, router]);
+
   // フォルダの改名（タグ付け替え）。実体は noteContexts のタグ + appdata の空フォルダ定義
   // なので、どちらも書き換える。サイドバーの FolderMenu とギャラリーの改名入口の両方から
   // 呼ばれる共通関数。
@@ -14309,6 +14342,7 @@ export function NoteApp() {
       await capture.remapCaptureContextsEverywhere(from, to, onFailure);
       await fm.remapMediaContextsEverywhere(from, to, onFailure);
       setEmptyFolders(await renameFolderDefinition(from, to));
+      renameFolderShareLinks(from, to);
       // 旧名に残ったものがあるときは、旧名の印も残す
       if (!leftBehind) await dropFolderTrustKeys(obsoleteTrustKeys).catch(reportTrustSaveFailure);
       // 開いていたフォルダの名前が変わったら選択も新しい名前へ移す
@@ -14341,6 +14375,7 @@ export function NoteApp() {
       await capture.remapCaptureContextsEverywhere(path, null);
       await fm.remapMediaContextsEverywhere(path, null);
       setEmptyFolders(await removeFolderDefinition(path));
+      removeFolderShareLinksUnder(path);
       // フォルダが無くなるので、そのフォルダの印も除く（同じ名前で作り直したとき、古い印が効かないように）
       await removeFolderTrust(path).catch(reportTrustSaveFailure);
       // 開いていたフォルダを消したら、全ノート表示に戻す
@@ -20527,14 +20562,7 @@ export function NoteApp() {
     onShowNoteList: showNoteList,
     noteListActive: fm.showNoteList,
     selectedFolder,
-    onSelectFolder: (path: string, contextValues: string[]) => {
-      closeAllViews();
-      fm.setShowNoteList(true);
-      setSidebarOpen(false);
-      router.navigate({ view: "notes" });
-      setSelectedFolder(path);
-      setFolderContextFilter(contextValues);
-    },
+    onSelectFolder: showFolderList,
     onSelectUnfiledFolder: () => {
       closeAllViews();
       fm.setShowNoteList(true);
@@ -21508,6 +21536,19 @@ export function NoteApp() {
               isTauri() && getSharedRoot() && loadAuthorIdentity()
                 ? (ids) =>
                     setBulkShareTargets(ids.map((id) => ({ id, kind: "note" as const })))
+                : undefined
+            }
+            renderFolderShare={
+              canShareToTeam()
+                ? (path) => (
+                    <FolderShareButton
+                      path={path}
+                      notes={fm.noteIndex?.notes ?? []}
+                      loadNote={loadSavedNote}
+                      revision={folderShareRevision}
+                      onOpen={setFolderSharePath}
+                    />
+                  )
                 : undefined
             }
             onIngestNotes={standardUiEnabled ? ingestNoteIds : undefined}
@@ -22794,6 +22835,15 @@ export function NoteApp() {
           // （復元できない「所属」を戻す仕組みを作るより軽い。§2.1）
           onRename={(from, to) => void renameFolderEverywhere(from, to)}
           onDelete={(path) => void deleteFolderEverywhere(path)}
+          // 先に一覧へ移る。共有は保存済みの中身で行うので、開いて編集中のノートを保存し終えた状態にする
+          onShare={
+            canShareToTeam()
+              ? (path) => {
+                  showFolderList(path, [path]);
+                  setFolderSharePath(path);
+                }
+              : undefined
+          }
           deleteBlockedReason={folderDeleteBlocked(folderMenu.path, trustFile.folders) ? tStatic("trust.folderDeleteBlocked") : undefined}
           // 「AI の扱い」。チェックはそのフォルダ自身の印だけ（親から効いている印は木の薄い印で見せる）
           trust={trustFile.folders[trustKey(folderMenu.path)] ?? null}
@@ -22867,6 +22917,20 @@ export function NoteApp() {
       )}
       {/* ブラウザ拡張機能からの接続の申し込み（Web クリップの承認するペアリング） */}
       {webClipReady && <WebClipPairingPrompt />}
+      {folderSharePath && canShareToTeam() && fm.noteIndex && (
+        <FolderShareHost
+          key={folderSharePath}
+          path={folderSharePath}
+          notes={fm.noteIndex.notes}
+          loadNote={loadSavedNote}
+          onShare={(ids, root) => {
+            setFolderSharePath(null);
+            setFolderShareRoot(root);
+            setBulkShareTargets(ids.map((id) => ({ id, kind: "note" as const })));
+          }}
+          onClose={() => setFolderSharePath(null)}
+        />
+      )}
       {bulkShareTargets && (() => {
         const bulkRoot = getSharedRoot();
         const bulkAuthor = loadAuthorIdentity();
@@ -22874,18 +22938,13 @@ export function NoteApp() {
         return (
           <BulkShareModal
             targets={bulkShareTargets}
+            confirmedRoot={folderShareRoot ?? undefined}
             deps={{
               root: bulkRoot,
               author: bulkAuthor,
               blobRoot: getBlobRoot() ?? undefined,
               // 対象は保存済みドキュメント（開いている未保存編集は含まれない）
-              loadNote: async (id) => {
-                try {
-                  return await getActiveProvider().loadFile(id);
-                } catch {
-                  return null;
-                }
-              },
+              loadNote: loadSavedNote,
               saveNote: fm.handleSaveNoteById,
               loadKnowledge: async (id) => {
                 try {
@@ -22908,6 +22967,8 @@ export function NoteApp() {
             onClose={(didShareAny) => {
               if (didShareAny) notifySharedLibraryChanged();
               setBulkShareTargets(null);
+              setFolderShareRoot(null);
+              setFolderShareRevision((n) => n + 1);
             }}
           />
         );

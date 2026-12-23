@@ -745,9 +745,9 @@ describe("FileSidebar のタブ", () => {
 });
 
 describe("FileSidebar のメモのつながり入口", () => {
-  const NAV = /^(つながり|Connections)$/;
+  const NAV = /^(つなげたメモ|Connected memos)$/;
 
-  it("memoConnectionCount が 0 のときは「つながり」の行を出さない", () => {
+  it("memoConnectionCount が 0 のときは「つなげたメモ」の行を出さない", () => {
     renderSidebar({ defaultTab: "notes", memoConnectionCount: 0, onShowMemoConnections: () => {} });
     expect(screen.queryByText(NAV)).toBeNull();
   });

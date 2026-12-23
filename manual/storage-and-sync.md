@@ -157,6 +157,24 @@ The same multi-select bar exists in the list view of the material gallery, so yo
 
 The button appears in the desktop app once a shared folder and an identity are set. What travels is the saved version of each item, so save the note you are editing before you share it.
 
+### Share a folder of notes {#share-a-folder}
+
+When you keep a project in one folder, you can share its notes together. Open the folder and press the share button (**Share folder**) at the top right of the list, or choose **Share with team…** from the folder's menu in the sidebar.
+
+![The window for sharing a folder: where to share, a list of notes not shared yet with one unticked, a note changed since it was shared, and a Share button with the count](/screenshots/folder-share-dialog.png)
+
+The window lists two kinds of notes, subfolders included: those not shared yet, and those changed since you shared them. Untick the ones you want to leave out, then press **Share**. Notes already shared and unchanged are only counted.
+
+- **It remembers your choice.** Next time, the same destination is selected and the notes you left out are still unticked. This is kept on the device you are using, not synced. **Forget destination** clears the destination only: notes already shared stay shared, and the ones you left out stay unticked. If you untick everything, press **Close without sharing** to remember it.
+- **The button shows what is waiting.** Once a folder has a destination, the button turns green, and a number shows how many notes are not shared yet or have changed. Notes you left out are not counted.
+- **Nothing is shared automatically.** A new note you put in the folder is shared only when you press **Share**.
+- **Subfolders can have their own destination.** If you shared a subfolder on its own, its notes are left out when you share the parent.
+- **Notes you unshared are not shared again.** A note that was shared before but has no copy in a shared folder now is left out, and only counted. To share it again, open the note.
+- **Sources that aren't in the destination are removed.** Titles and quotes from notes and materials that are not shared there are taken out of the copies, the same as **Share without them** for a single note. To keep them, share that note on its own and choose **Share as is**.
+- **Notes that cite another shared folder are not shared here.** They are listed with the reason at the end. Open the note and use its own share button to review it.
+
+A note you last shared with a version before v0.230.3 is not shown as changed until you update it once.
+
 ### Share a page as a template <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
 The **Share** row of a note's `⋯` menu also has **Share as template**, next to **Share with team**. Unlike a regular share, this hands out the page as a reusable starting point instead of a record: give it a name (defaults to the note's title) and, optionally, a description. It shares the page exactly as it stands — Graphium does not strip results or filled-in values for you, so clear anything you do not want to hand out before sharing.

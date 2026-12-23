@@ -20,6 +20,12 @@ function cellText(cell: any): string {
     .trim();
 }
 
+/** 何も入っていないセルか。画像・リンク・数式だけのセルは空ではない */
+function isBlankCell(cell: any): boolean {
+  const content = Array.isArray(cell) ? cell : (cell?.content ?? []);
+  return content.every((c: any) => c?.type === "text" && !String(c.text ?? "").trim());
+}
+
 /**
  * 値から inline content を組み立てる共通ルール。
  * - `@画像素材名` → インライン画像（セルの中に画像が見える）。行 ID が要る名前セルは
@@ -213,8 +219,9 @@ export function appendEntityRowToTable(
       const existingRow = rows.findIndex((r, i) => i > 0 && cellText(r.cells?.[0]) === trimmed);
       if (existingRow >= 0) return { tableBlockId: existingId, created: false };
       const colCount = rows[0]?.cells?.length ?? 1;
-      // 既存の空行（1 列目が空）があればそこへ書く。無ければ末尾に足す。
-      const emptyIndex = rows.findIndex((r, i) => i > 0 && cellText(r.cells?.[0]) === "");
+      // どのセルも空の行があれば使い回す。無ければ末尾に足す
+      // （名前だけが空で値のある行は、利用者の記録なので上書きしない）
+      const emptyIndex = rows.findIndex((r, i) => i > 0 && (r.cells ?? []).every(isBlankCell));
       const newCells = Array.from({ length: colCount }, (_, i) =>
         withCellText(rows[1]?.cells?.[i] ?? rows[0]?.cells?.[i], i === 0 ? trimmed : ""),
       );
@@ -287,7 +294,9 @@ function placeBlockInStep(editor: any, stepBlockId: string, block: any): string 
   const onlyEmptyPara =
     children.length === 1 &&
     last?.type === "paragraph" &&
-    !(last.content ?? []).some((c: any) => typeof c?.text === "string" && c.text.trim() !== "");
+    // リンク・画像・数式だけの段落や、字下げの子を持つ段落は空ではない（置き換えると消える）
+    (last.content ?? []).length === 0 &&
+    !last.children?.length;
 
   try {
     if (!last) {

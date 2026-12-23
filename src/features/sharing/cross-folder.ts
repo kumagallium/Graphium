@@ -55,6 +55,14 @@ export function findCrossFolderCitations(
 
 type Translate = (key: string, vars?: Record<string, string>) => string;
 
+/** まとめて共有で、このノートだけ共有しなかった理由の文 */
+export function crossFolderCitationText(cross: CrossFolderCitation[], t: Translate): string {
+  const list = cross
+    .map((c) => t("share.crossFolder.item", { name: c.label, count: String(c.count) }))
+    .join(t("share.crossFolder.separator"));
+  return t("share.folderShare.crossFolder", { list });
+}
+
 /** 警告文（確認ダイアログの本文）。テストからも使う */
 export function crossFolderWarningText(cross: CrossFolderCitation[], targetRoot: string, t: Translate): string {
   const target = findSharedFolderByRoot(targetRoot);
