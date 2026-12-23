@@ -351,7 +351,7 @@ load time.
 | **10** | Same shape as 9; no migration. Written only for a note that has a `calc` block sharing its variables (`scope: "note"`). Builds up to v0.221.7 do not know this, so they open a version 10 note read-only. See §8, "Version 10". |
 | **11** | Same shape as 10; no migration. Written only for a note that has an `mcpApp` block recording where its input came from (`inputSources`) or which server version drew it (`serverReport`). Builds up to v0.222.0 do not know these, so they open a version 11 note read-only. See §8, "Version 11". |
 | **12** | Same shape as 11; no migration. Written only for a note that has a handwriting space still being written (an `ink` block). Builds up to v0.224.1 do not know the block, so they open a version 12 note read-only. See §8, "Version 12". |
-| **13** | Same shape as 12; no migration. Written only for a note that has a `calc` block using the units in table headers (`units: "header"`). Builds up to v0.232.0 do not know this, so they open a version 13 note read-only. See §8, "Version 13". |
+| **13** | Same shape as 12; no migration. Written only for a note that has a `calc` block using the units in table headers (`units: "header"`). Builds up to v0.232.1 do not know this, so they open a version 13 note read-only. See §8, "Version 13". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
@@ -7092,7 +7092,7 @@ The block is a draft. **Done** saves the writing as a PNG in the note's media an
 
 ### Version 13
 
-Builds up to v0.232.0 do not know the `units` prop of a `calc` block. `"header"` means that a column is read with the
+Builds up to v0.232.1 do not know the `units` prop of a `calc` block. `"header"` means that a column is read with the
 unit written in its header, such as `Resistivity (mΩ cm)`; `""` (the default, and every block saved before) means that
 such a column is plain numbers. Such a build would drop the prop on save and evaluate the block without the units, so the
 saved results, and the values the block writes back to a table, would change. A note that contains the following is
@@ -7100,7 +7100,7 @@ therefore written as 13 (`level: 13`; `MAX_DOCUMENT_VERSION` is 13) and those bu
 
 | Added in | What makes a note version 13 | What an older build would lose |
 |---|---|---|
-| the release after v0.232.0 | a `calc` block with `units: "header"` | the units of the columns, and the results that depend on them |
+| v0.232.2 | a `calc` block with `units: "header"` | the units of the columns, and the results that depend on them |
 
 Turning the setting off in every block takes the note back to a lower version on the next save.
 
