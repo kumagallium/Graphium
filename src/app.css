@@ -1259,8 +1259,10 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   padding: 0;
 }
 
-/* ステップの中身の左の縦線は出さない（欄と文章が同じ左端にそろう） */
+/* ステップの中身の左の縦線は出さない（欄と文章が同じ左端にそろう）。
+   BlockNote の線の規則と詳細度が並ぶと読み込み順で負けるので、.bn-block-group を足して上回る */
 .bn-editor
+  .bn-block-group
   .bn-block:has(> .react-renderer.node-step)
   > .bn-block-group
   > .bn-block-outer::before {

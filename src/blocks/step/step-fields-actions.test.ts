@@ -76,5 +76,9 @@ describe("欄からの書き込み", () => {
     });
     const state: EditorState = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, inTable)));
     expect(visibleDecorations(state)!.find()).toHaveLength(0);
+
+    // ステップが消えたら、隠す指定も残らない
+    editor.removeBlocks(["s"]);
+    expect(stepHiddenTablesKey.getState(view.state)!.byStep.size).toBe(0);
   });
 });
