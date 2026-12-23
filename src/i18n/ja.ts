@@ -5762,6 +5762,7 @@ export const ja: Record<string, string> = {
   "asset.versions.title": "バージョン（{n}）",
   "asset.versions.latest": "最新",
   "asset.versions.used": "{n} 件のノート",
+  "asset.versions.used.one": "{n} 件のノート",
   "asset.versions.notUsed": "使われていません",
   "asset.versions.newer": "新しいバージョン",
   "asset.versions.newerTip": "この素材には新しいバージョンがあります",

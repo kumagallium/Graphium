@@ -5759,6 +5759,7 @@ export const en: Record<string, string> = {
   "asset.versions.title": "Versions ({n})",
   "asset.versions.latest": "Latest",
   "asset.versions.used": "{n} notes",
+  "asset.versions.used.one": "{n} note",
   "asset.versions.notUsed": "Not used",
   "asset.versions.newer": "Newer version",
   "asset.versions.newerTip": "This material has a newer version",
