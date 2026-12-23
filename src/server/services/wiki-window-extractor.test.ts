@@ -150,6 +150,76 @@ describe("崩れた行", () => {
   });
 });
 
+describe("文の番号のずれの指し直し", () => {
+  const parse = (output: string, source: string[]) => parseWindowExtractorOutput(output, 1, source);
+  const ja = [
+    "太陽電池は光を電気に変える装置である。",
+    "リチウムイオン電池の負極には黒鉛が使われる。",
+    "正極にはコバルト酸リチウムが広く使われる。",
+    "電解液には有機溶媒が用いられる。",
+  ];
+
+  it("英語の資料に日本語の事実でも、数値と記号で 1 つ後ろに直す", () => {
+    const en = [
+      "The band gap decides how much light is absorbed.",
+      "Doping lowers it twenty-fold, from 1.12 eV to 0.05 eV.",
+      "Devices are usually sealed in glass.",
+    ];
+    const r = parse("1 | 1 | バンドギャップは1.12 eVから0.05 eVへ約20倍低下する。", en);
+    expect(r.facts[0].quotes).toEqual([en[1]]);
+    expect(r.repaired).toBe(1);
+  });
+
+  it("日本語どうしで 1 つ前を指していたら直す", () => {
+    const r = parse("1 | 1 | リチウムイオン電池の負極材料は黒鉛である。", ja);
+    expect(r.facts[0].quotes).toEqual([ja[1]]);
+    expect(r.repaired).toBe(1);
+  });
+
+  it("正しい行は動かさない", () => {
+    const r = parse("1 | 3 | 正極材料にはコバルト酸リチウムが使われる。", ja);
+    expect(r.facts[0].quotes).toEqual([ja[2]]);
+    expect(r.repaired).toBe(0);
+  });
+
+  it("同点なら直さない", () => {
+    const source = ["装置の値は 42 である。", "何も書いていない文。", "別の値も 42 である。"];
+    const r = parse("1 | 2 | 値は 42 と報告されている。", source);
+    expect(r.facts[0].quotes).toEqual([source[1]]);
+    expect(r.repaired).toBe(0);
+  });
+
+  const words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliett", "kilo", "lima"];
+  const source = words.map((w) => `The ${w} item.`);
+  const blank = (n: number) => `1 | ${n} | これは手がかりの無い事実の行である。`;
+
+  it("同じずれを前後 3 行まで広げる", () => {
+    const r = parse([1, 2, 3, 4].map(blank).concat("1 | 5 | foxtrot の項目である。", [6, 7, 8, 9].map(blank)).join("\n"), source);
+    expect(r.facts.map((f) => words.findIndex((w) => f.quotes[0].includes(w)) + 1)).toEqual([1, 3, 4, 5, 6, 7, 8, 9, 9]);
+    expect(r).toMatchObject({ repaired: 1, propagated: 6 });
+  });
+
+  it("手がかりの合う行と、番号が続かない行で止まる", () => {
+    const r = parse([blank(2), "1 | 3 | foxtrot は使わず charlie の項目である。", "1 | 4 | echo の項目である。", blank(5), blank(9)].join("\n"), source);
+    expect(r.facts.map((f) => f.quotes[0])).toEqual([source[1], source[2], source[4], source[5], source[8]]);
+    expect(r).toMatchObject({ repaired: 1, propagated: 1 });
+  });
+
+  it("範囲はまとめてずれる", () => {
+    const r = parse("1 | 3-4 | echo と foxtrot の項目である。", source);
+    expect(r.facts[0].quotes).toEqual([source[4], source[5]]);
+  });
+
+  it("長い入力でも速い", () => {
+    const many = Array.from({ length: 500 }, (_, i) => `文 ${i} 番の長い装置の説明である ${"word ".repeat(30)}`);
+    const text = "漢字の並びを持つ長い事実である word ".repeat(40);
+    const output = Array.from({ length: 500 }, (_, i) => `1 | ${i + 1} | ${text}`).join("\n");
+    const start = performance.now();
+    parse(output, many);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+});
+
 describe("findUnusedRuns", () => {
   const all = Array.from({ length: 20 }, (_, i) => `文${i + 1}`);
   const used = (...ids: number[]) => [{ topics: [1], quotes: ids.map((i) => all[i - 1]), text: "事実" }];
