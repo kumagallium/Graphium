@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import {
   Archive, ArchiveRestore, BookOpen, BookPlus, Check, ChevronDown, ChevronRight, ClipboardList,
   FileDown, FileText, FileType, FolderInput, GitBranch, GitPullRequestArrow, LayoutTemplate,
-  MoreHorizontal, MoveHorizontal, Pin, RectangleVertical, Save, Share2, Sparkles, Trash2,
+  MoreHorizontal, MoveHorizontal, PenLine, Pin, RectangleVertical, Save, Share2, Sparkles, Trash2,
   UploadCloud,
 } from "lucide-react";
 import { useFloatingPlacement } from "@/ui/floating-position";
@@ -16,6 +16,8 @@ export type NoteHeaderMenuProps = {
   onSave: () => void;
   /** 版を残す（対象外ノートでは undefined にして項目ごと隠す） */
   onTakeSnapshot?: () => void;
+  /** ノートに署名する（対象外・読み取り専用のノートでは undefined にして項目ごと隠す） */
+  onSign?: () => void;
   saveDisabled: boolean;
   /** 本文から AI にタイトルを付けさせる（AI 未設定・対象外ノートでは undefined にして項目ごと隠す） */
   onGenerateTitle?: () => void;
@@ -114,6 +116,7 @@ export type NoteHeaderMenuProps = {
 export function NoteHeaderMenu({
   onSave,
   onTakeSnapshot,
+  onSign,
   saveDisabled,
   onGenerateTitle,
   generatingTitle,
@@ -257,6 +260,17 @@ export function NoteHeaderMenu({
         <Pin size={14} />
         <span className="flex-1 text-left">{t("version.take")}</span>
         <kbd className={kbdClass}>{formatShortcut(["mod", "shift", "S"])}</kbd>
+      </button>
+    ),
+    onSign && (
+      <button
+        key="sign"
+        className={itemClass}
+        data-tooltip={t("signature.menuHint")}
+        onClick={() => { onSign(); setOpen(false); }}
+      >
+        <PenLine size={14} />
+        <span className="flex-1 text-left">{t("signature.menu")}</span>
       </button>
     ),
     onGenerateTitle && (

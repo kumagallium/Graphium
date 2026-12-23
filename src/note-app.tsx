@@ -417,6 +417,10 @@ import {
   retryPendingProofs,
 } from "./features/version-seal/seal-actions";
 import { formatSealReport } from "./features/version-seal/report-text";
+import { useNoteSignatures } from "./features/note-signature/useNoteSignatures";
+import { SignNoteDialog } from "./features/note-signature/SignNoteDialog";
+import { NoteSignaturesBadge } from "./features/note-signature/NoteSignaturesBadge";
+import { NoteSignaturesPanel } from "./features/note-signature/NoteSignaturesPanel";
 import { collectEvidenceFiles, zipEvidence } from "./features/version-seal/evidence-export";
 import type { ChatAppPanel, ChatEditProposal, ChatImageRef, ChatMessage, GraphiumDocument, NoteLink, PaperSize, SourceCheckEntry, SourceCheckProfile, TopicType, WikiMeta } from "./lib/document-types";
 import { applyNewNoteWidth } from "./features/paper-mode/new-note-draft";
@@ -8423,6 +8427,27 @@ function NoteEditorInner({
     };
   }, [fileId, snapshots]);
 
+  // ── ノートへの署名（手書き）──
+  // 状態と処理は useNoteSignatures に寄せる。ここは入口・印・ダイアログの接続だけ。
+  const signatureEnabled = !!fileId && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill";
+  const noteSignatures = useNoteSignatures({
+    getProvider: getActiveProvider,
+    noteId: fileId ?? undefined,
+    enabled: signatureEnabled,
+    title,
+    // 署名の直前に、いまの編集を通常の保存経路で確定してから全文を読む（「版を残す」と同じ手順）
+    saveAndLoadDoc: async () => {
+      await handleSave();
+      return getActiveProvider().loadFile(fileId!);
+    },
+    loadSavedDoc: async () => (fileId ? getActiveProvider().loadFile(fileId) : null),
+    saving,
+    onToast: showVersionToast,
+    onSnapshotsChanged: () => {
+      if (fileId) void listSnapshots(getActiveProvider(), fileId).then(setSnapshots);
+    },
+  });
+
   // 証拠 zip の書き出し。中身（全文と素材）と大きさを先に伝えてから保存先を選んでもらう
   const handleExportSeal = useCallback(
     async (snapshotId: string, askFirst = true) => {
@@ -9234,6 +9259,39 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
+        {/* ノートへの署名。印「署名 N」を押すと一覧が開く（0 件なら出ない） */}
+        {signatureEnabled && (
+          <NoteSignaturesBadge
+            count={noteSignatures.count}
+            changed={noteSignatures.anyChanged}
+            onClick={noteSignatures.openPanel}
+          />
+        )}
+        {signatureEnabled && (
+          <SignNoteDialog
+            open={noteSignatures.dialogOpen}
+            onClose={noteSignatures.closeDialog}
+            onSubmit={(input) => void noteSignatures.sign(input)}
+            defaultName={loadAuthorIdentity()?.name ?? ""}
+            busy={noteSignatures.busy}
+          />
+        )}
+        {signatureEnabled && (
+          <NoteSignaturesPanel
+            open={noteSignatures.panelOpen}
+            onClose={noteSignatures.closePanel}
+            signatures={noteSignatures.summaries}
+            inks={noteSignatures.inks}
+            canOpenVersion={(id) => snapshots.some((m) => m.id === id)}
+            onOpenVersion={(snapshotId) => {
+              // 一覧を閉じてから、履歴の「版を開く」と同じ入口で開く
+              noteSignatures.closePanel();
+              if (!isDesktop) setRightTab(null);
+              setSidePeekNoteId(`snapshot:${snapshotId}`);
+            }}
+            onWithdraw={(id) => void noteSignatures.withdraw(id)}
+          />
+        )}
         {/* 手書きの欄をノートの中に開く（AI は要らない。普通のノートだけ）。カーソルの場所、無ければ末尾 */}
         {!isWikiDoc && !isSkillDoc && !readOnlyPage && inkUpload && !toolsInDock && (
           <InkButton
@@ -9299,6 +9357,7 @@ function NoteEditorInner({
               ? handleTakeSnapshot
               : undefined
           }
+          onSign={signatureEnabled && !readOnlyPage ? noteSignatures.openDialog : undefined}
           saveDisabled={saving}
           onGenerateTitle={
             // 普通のノートだけ（Wiki / Skill の題は別の仕組みが持つ）。AI を使っていないなら出さない。

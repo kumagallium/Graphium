@@ -42,7 +42,7 @@ export type AttachResult =
   | { status: "unsupported" }
   | { status: "not_sealed" };
 
-type PostJson = (url: string, body: unknown) => Promise<{ status: number; json: unknown }>;
+export type PostJson = (url: string, body: unknown) => Promise<{ status: number; json: unknown }>;
 type GetJson = (url: string) => Promise<{ status: number; json: unknown }>;
 
 const defaultGet: GetJson = async (url) => {
@@ -70,7 +70,7 @@ export function makeHeaderFetcher(get: GetJson = defaultGet): (height: number) =
   };
 }
 
-const defaultPost: PostJson = async (url, body) => {
+export const defaultPost: PostJson = async (url, body) => {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
