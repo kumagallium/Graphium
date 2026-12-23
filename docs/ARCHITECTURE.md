@@ -2713,6 +2713,24 @@ sequenceDiagram
 
 Notes:
 
+- **Experimental write mode (off by default, no UI).** With
+  `experimental.topicExtractOnce` set, a first read of a source skips
+  `revise-topic`. Each window is sent once to `POST /api/wiki/extract-window`
+  (`wiki-window-extractor.ts`): the server numbers the window's sentences
+  (`src/lib/source-sentences.ts`), the model returns lines of
+  `topic numbers | sentence numbers | fact`, and the citation passage is
+  assembled from the numbered source sentences by code, never from model
+  text. A line whose text could break the page structure or forge a citation
+  is rejected, not rewritten. Lines are appended to their Topics; then
+  `POST /api/wiki/organize-topic` (`wiki-topic-organizer.ts`,
+  `features/wiki/topic-organize.ts`) asks the model only for numbers and
+  headings, and code rebuilds the body from the unchanged lines. Organizing
+  may move or drop **only lines added in this run**; existing lines,
+  headings and sections stay byte-for-byte, and an invariant check restores
+  the unorganized body when a response would break that. A re-read of a
+  source that Topics already cite, and answer pages, keep the path above.
+  The mode is not the default because measured runs still showed citations
+  attached to a neighbouring sentence in some runs.
 - **Trigger:** a note is ingested only when the user asks —
   **Add to Knowledge** on one note, the note list's multi-select or the
   intake's completion screen for many, or turning memos into Knowledge.

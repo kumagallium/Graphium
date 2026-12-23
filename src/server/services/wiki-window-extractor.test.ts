@@ -28,8 +28,7 @@ describe("parseWindowExtractorOutput", () => {
   it("札の欄の範囲は不採用・文の欄の広すぎる範囲は両端だけ", () => {
     const r = parseWindowExtractorOutput("1-3 | 1 | 札の欄に範囲を書いた行は採らない。", 3, sentences);
     expect(r).toMatchObject({ facts: [], badLines: 1 });
-    const many = Array.from({ length: 12 }, (_, i) => `これは describe("parseWindowExtractorOutput", () => {
- 番目の文として置いた文である。`);
+    const many = Array.from({ length: 12 }, (_, i) => `これは ${i + 1} 番目の文として置いた文である。`);
     const wide = parseWindowExtractorOutput("1 | 2-9 | 広い範囲は両端だけを根拠にする行である。", 3, many);
     expect(wide.facts[0].quotes).toEqual([many[1], many[8]]);
   });
