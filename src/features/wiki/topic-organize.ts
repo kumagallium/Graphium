@@ -5,7 +5,7 @@
 // 原則: 動かせる・落とせるのは、この実行で足した行だけ。前からページにあった行・見出し・節は
 // 1 文字も変えず、順も変えない。
 
-import { SOURCE_CITATION_RE, parseSourceCitations, type SourceCitation } from "../../lib/source-citations";
+import { SOURCE_CITATION_RE, parseSourceCitations } from "../../lib/source-citations";
 
 export type OrganizeStep = "small" | "outline" | "assign" | "order" | "keep" | "dependent";
 export type OrganizePayload = { title: string; sentences: string[]; headings?: string[] };
@@ -44,8 +44,6 @@ const DEP_CHUNK = 80;
 const HUB_UNITS = 30; // これ以上の主題のページだけ、ほかのページと同じ行を外す
 const HUB_KEEP = 8; // 外しても、これより少なくはしない
 const MAX_UNIT_LINES = 4;
-/** 重複の出典を寄せるとき、1 行に付ける出典の上限 */
-const MAX_CITATIONS_PER_LINE = 4;
 const CONCURRENCY = 4;
 /** サーバーが 1 回に受け取る数と長さ */
 const MAX_SENTENCES = 120;
@@ -133,9 +131,7 @@ function sectionEnd(lines: string[], headings: Heading[], heading: Heading): num
 /** 並べ替えの単位。前の文に頼る行は、頼られる行と 1 つにまとめる */
 type Unit = { lines: string[]; claim: string };
 
-/** 出典を除いた文の部分 */
-export const claimOf = (line: string) => line.replace(SOURCE_CITATION_RE, "").trim();
-const citationKey = (c: SourceCitation) => `${c.sourceId}\u0000${c.passage ?? ""}`;
+const claimOf = (line: string) => line.replace(SOURCE_CITATION_RE, "").trim();
 const sentenceOf = (u: Unit) => (u.claim || u.lines.join(" ")).slice(0, MAX_SENTENCE_LENGTH);
 const numbersOf = (s: string): string[] => s.normalize("NFKC").match(/\d+(?:\.\d+)?/g) ?? [];
 const citationsOf = (u: Unit) => u.lines.flatMap((l) => parseSourceCitations(l));
@@ -155,42 +151,26 @@ function checked(value: unknown, max: number): number[] {
   return value as number[];
 }
 
-/** 残す行の末尾に、落とす行の出典を足した記録 */
-type Merge = { from: string; to: string; donors: string[] };
-
-/**
- * 重複の組から、落とす単位を決める。落とす行にしか無い出典は、残す単位の最後の行へ足してから落とす。
- * 落とす行にしか無い数値があるとき・出典が上限を超えて足せないときは落とさない
- */
-function dropsFrom(groups: unknown, units: Unit[], ctx: Ctx): Set<number> {
-  const { stats } = ctx;
+/** 重複の組から、落とす単位を決める（落とす行にしか無い数値・一節・資料があれば落とさない） */
+function dropsFrom(groups: unknown, units: Unit[], stats: OrganizeStats): Set<number> {
   const drop = new Set<number>();
   const kept = new Set<number>();
   for (const g of Array.isArray(groups) ? groups : []) {
     const ids = checked(g, units.length);
     const keep = ids[0];
     if (keep === undefined || drop.has(keep)) continue;
+    const citations = citationsOf(units[keep - 1]);
     const numbers = new Set(numbersOf(units[keep - 1].claim));
+    const passages = new Set(citations.map((c) => c.passage));
+    const sources = new Set(citations.map((c) => c.sourceId));
     for (const d of ids.slice(1)) {
       // 一度残すと決めた文は落とさない（組どうしで打ち消し合うと内容が消える）
       if (kept.has(d) || drop.has(d)) continue;
-      if (numbersOf(units[d - 1].claim).some((x) => !numbers.has(x))) {
+      const lost = numbersOf(units[d - 1].claim).some((x) => !numbers.has(x))
+        || citationsOf(units[d - 1]).some((c) => !sources.has(c.sourceId) || (c.passage !== undefined && !passages.has(c.passage)));
+      if (lost) {
         stats.guarded++;
         continue;
-      }
-      const have = new Set(citationsOf(units[keep - 1]).map(citationKey));
-      const extra = [...new Map(citationsOf(units[d - 1]).map((c) => [citationKey(c), c])).values()]
-        .filter((c) => !have.has(citationKey(c)));
-      if (extra.length) {
-        const lines = units[keep - 1].lines;
-        const from = lines[lines.length - 1];
-        if (parseSourceCitations(from).length + extra.length > MAX_CITATIONS_PER_LINE) {
-          stats.guarded++;
-          continue;
-        }
-        const to = from + extra.map((c) => c.raw).join("");
-        lines[lines.length - 1] = to;
-        ctx.merges.push({ from, to, donors: units[d - 1].lines });
       }
       drop.add(d);
       kept.add(keep);
@@ -207,34 +187,7 @@ const render = (sections: Section[]): string =>
     .map((s) => `## ${s.heading}\n${linesOfUnits(s.units).join("\n")}`)
     .join("\n\n");
 
-type Ctx = {
-  language: string;
-  ask: OrganizeAsk;
-  stats: OrganizeStats;
-  log: (...args: unknown[]) => void;
-  /** いま整理しているページで出典を足した行 */
-  merges: Merge[];
-};
-
-/**
- * 出典を足した行を足す前の形に戻す。文が変わっている・元の出典が欠けている・落とした行に無い出典や
- * この実行の資料でない出典が増えている、のどれかなら null
- */
-function restoreMerged(lines: string[], merges: Merge[], added: string[]): string[] | null {
-  const runSources = new Set(added.flatMap((l) => parseSourceCitations(l).map((c) => c.sourceId)));
-  const out = [...lines];
-  for (const { from, to, donors } of [...merges].reverse()) {
-    const tail = to.slice(from.length);
-    const allowed = new Set(donors.flatMap((l) => parseSourceCitations(l)).map(citationKey));
-    const at = out.lastIndexOf(to);
-    if (at < 0 || !to.startsWith(from) || tail.replace(SOURCE_CITATION_RE, "") !== ""
-      || parseSourceCitations(tail).some((c) => !allowed.has(citationKey(c)) || !runSources.has(c.sourceId))) {
-      return null;
-    }
-    out[at] = from;
-  }
-  return out;
-}
+type Ctx = { language: string; ask: OrganizeAsk; stats: OrganizeStats; log: (...args: unknown[]) => void };
 
 /** 並べた結果。null は整理できなかった（元の順のまま使う） */
 type Arranged = { body: string; dropped: Unit[] } | null;
@@ -250,7 +203,7 @@ function safeHeading(heading: unknown, language: string): string {
 async function arrangeSmall(title: string, units: Unit[], ctx: Ctx): Promise<Arranged> {
   const answer = await ctx.ask("small", { title, sentences: units.map(sentenceOf) });
   if (!answer || !Array.isArray(answer.sections)) return null;
-  const drop = dropsFrom(answer.duplicates, units, ctx);
+  const drop = dropsFrom(answer.duplicates, units, ctx.stats);
   // 同じ番号が 2 つの節に出るのも重複として扱う
   checked(answer.sections.flatMap((s: any) => s?.ids ?? []), units.length);
   const used = new Set<number>();
@@ -302,7 +255,7 @@ async function arrangeBig(title: string, units: Unit[], ctx: Ctx): Promise<Arran
       if (part.length < 3) return part;
       const answer = await ctx.ask("order", { title, sentences: part.map(sentenceOf), headings: [heading] });
       if (!answer) return part;
-      const drop = dropsFrom(answer.duplicates, part, ctx);
+      const drop = dropsFrom(answer.duplicates, part, ctx.stats);
       const order = checked(answer.ids, part.length).filter((x) => !drop.has(x));
       const used = new Set(order);
       dropped.push(...[...drop].map((x) => part[x - 1]));
@@ -387,7 +340,7 @@ async function placeIntoExisting(title: string, original: string[], units: Unit[
     if (part.length < 2) continue;
     const answer = await ctx.ask("order", { title, sentences: part.map(sentenceOf) });
     if (!answer) continue;
-    dropped.push(...[...dropsFrom(answer.duplicates, part, ctx)].map((x) => part[x - 1]));
+    dropped.push(...[...dropsFrom(answer.duplicates, part, ctx.stats)].map((x) => part[x - 1]));
   }
   const droppedSet = new Set(dropped);
   const rest = units.filter((u) => !droppedSet.has(u));
@@ -447,15 +400,12 @@ function addRelated(lines: string[], titles: string[], language: string): { line
   return { lines: next, inserted };
 }
 
-/**
- * others は主題でないページの整理後の本文（主題のページを整理するときだけ使う）。
- * 戻りの plain は、出典を足す前の形の行
- */
+/** others は主題でないページの整理後の本文（主題のページを整理するときだけ使う） */
 async function organizePage(
   page: OrganizePage,
   others: { titles: string[]; lines: Set<string> },
   ctx: Ctx,
-): Promise<{ body: string; plain: string[] }> {
+): Promise<string> {
   const all = page.body.split("\n");
   const added = page.addedLines;
   const original = without(all, added);
@@ -470,7 +420,7 @@ async function organizePage(
   // 表・コード・数式のあるページは、足した行を節の手前に置いたまま
   if (hasMultilineBlock(all)) {
     const related = addRelated(all, titles, ctx.language);
-    return { body: related.lines.join("\n"), plain: related.lines };
+    return related.lines.join("\n");
   }
 
   let units = await buildUnits(page.title, added, ctx);
@@ -492,7 +442,6 @@ async function organizePage(
       dropped = result.dropped;
       lines = result.body.split("\n");
     } else {
-      ctx.merges.length = 0;
       lines = without(all, linesOfUnits(moved));
     }
   } else {
@@ -502,8 +451,6 @@ async function organizePage(
       newLines.push(...placed.inserted);
       dropped = placed.dropped;
     } else {
-      // 出典を足した行は使わないので、記録も捨てる
-      ctx.merges.length = 0;
       lines = without(all, linesOfUnits(moved));
     }
   }
@@ -511,22 +458,20 @@ async function organizePage(
   lines = related.lines;
   newLines.push(...related.inserted);
 
-  // 検査: 足した行は「残った（出典が増えた形を含む）・重複で落とした・外した」にちょうど 1 回ずつ。
+  // 検査: 足した行は「残った・重複で落とした・外した」にちょうど 1 回ずつ。
   // 前からあるページは、足した行と新しく作った行を除くと元の本文と同じ
   const gone = linesOfUnits([...moved, ...dropped]);
   const expected = without(added, gone);
   const addedSet = new Set(added);
-  const plain = restoreMerged(lines, ctx.merges, added);
-  if (!plain) throw new InvalidAnswer("出典を足した行が検査に通らない");
-  const remaining = plain.filter((l) => addedSet.has(l));
+  const remaining = lines.filter((l) => addedSet.has(l));
   const once = remaining.length === expected.length && without(remaining, expected).length === 0;
   const untouched = isNew
-    ? arranged || without(plain, [...remaining, ...newLines]).every(isBlank)
-    : without(plain, [...remaining, ...newLines]).join("\n") === original.join("\n");
+    ? arranged || without(lines, [...remaining, ...newLines]).every(isBlank)
+    : without(lines, [...remaining, ...newLines]).join("\n") === original.join("\n");
   if (!once || !untouched) throw new InvalidAnswer("整理後の本文が検査に通らない");
   ctx.stats.moved += moved.length;
   ctx.stats.dropped += dropped.length;
-  return { body: lines.join("\n"), plain };
+  return lines.join("\n");
 }
 
 /**
@@ -573,14 +518,12 @@ export async function organizeExtractedPages(
       waiting.shift()?.();
     }
   };
+  const ctx: Ctx = { language: opts.language, ask, stats, log };
+
   const bodies = new Map<string, string>();
-  const plainLines = new Map<string, string[]>();
   const organize = async (page: OrganizePage, others: { titles: string[]; lines: Set<string> }) => {
     try {
-      const ctx: Ctx = { language: opts.language, ask, stats, log, merges: [] };
-      const result = await organizePage(page, others, ctx);
-      bodies.set(page.id, result.body);
-      plainLines.set(page.id, result.plain);
+      bodies.set(page.id, await organizePage(page, others, ctx));
     } catch (err) {
       stats.reverted++;
       log("トピックの整理を取りやめた（足しただけの本文のまま）:", page.title, err);
@@ -590,8 +533,7 @@ export async function organizeExtractedPages(
   // 主題のページは最後に整理する（外した行が、ほかのページの整理後にも残っていることを確かめるため）
   const subPages = pages.filter((p) => !p.isMain);
   await Promise.all(subPages.map((p) => organize(p, { titles: [], lines: new Set() })));
-  // 出典を足す前の行で比べる（移り先で出典が増えていても、同じ文の行はそこにある）
-  const elsewhere = new Set(subPages.flatMap((p) => plainLines.get(p.id) ?? p.body.split("\n")));
+  const elsewhere = new Set(subPages.flatMap((p) => (bodies.get(p.id) ?? p.body).split("\n")));
   for (const page of pages.filter((p) => p.isMain)) {
     await organize(page, {
       titles: pages.filter((p) => p.id !== page.id).map((p) => p.title),

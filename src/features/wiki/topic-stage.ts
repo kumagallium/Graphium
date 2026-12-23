@@ -37,7 +37,7 @@ import {
 import { withPassageContexts } from "./passage-context";
 import { hasLeadingPartial, splitIntoWindows } from "./source-windows";
 import { findSameTitleTopic, sameTopicTitle } from "../../lib/topic-title-key";
-import { appendTopicLines, claimOf, normalizeTopicLabel } from "./topic-organize";
+import { appendTopicLines, normalizeTopicLabel } from "./topic-organize";
 import { formatSourceCitation, parseSourceCitations, passageAppearsIn } from "../../lib/source-citations";
 import { mapWithConcurrency } from "../../lib/map-with-concurrency";
 import { isAbortError } from "../../lib/abort-error";
@@ -1799,11 +1799,10 @@ async function runExtractForSource(ctx: {
     if (topicId === mainId && !discard) {
       // 整理で主題のページから外れた行のうち、移り先に保存できていないものは戻す
       const others = [...touched].filter(([id]) => id !== mainId);
-      // 整理で出典が増えた行があるので、出典を除いた文で比べる
-      const moved = new Set(others.flatMap(([, s]) => s.body.split("\n").map(claimOf)));
-      const persisted = new Set(others.flatMap(([id, s]) => (saved.has(id) ? s.body : s.persistedBody ?? "").split("\n").map(claimOf)));
-      const present = new Set(state.body.split("\n").map(claimOf));
-      const lost = state.addedLines.filter((l) => !present.has(claimOf(l)) && moved.has(claimOf(l)) && !persisted.has(claimOf(l)));
+      const moved = new Set(others.flatMap(([, s]) => s.body.split("\n")));
+      const persisted = new Set(others.flatMap(([id, s]) => (saved.has(id) ? s.body : s.persistedBody ?? "").split("\n")));
+      const present = new Set(state.body.split("\n"));
+      const lost = state.addedLines.filter((l) => !present.has(l) && moved.has(l) && !persisted.has(l));
       if (lost.length) state = { ...state, body: appendTopicLines(state.body, lost.join("\n")) };
     }
     if (state.body === state.persistedBody) {
