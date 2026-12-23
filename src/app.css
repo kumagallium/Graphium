@@ -281,6 +281,92 @@
   --rule-2: oklch(0.913 0 0);
 }
 
+/* ============================================================
+   ダークテーマ（見本の段階: 設定 UI からはまだ切り替わらない）
+   ------------------------------------------------------------
+   data-color-mode（読みやすさ）とは別の軸にする。暗い紙でも高コントラストを選べるように。
+   明るいテーマは「紙がいちばん明るく、面は一段暗い」。暗いテーマでは逆に、
+   手前の面ほど明るくする（影は暗い紙の上でほとんど見えないため）。
+   scene に対応が無い色（@theme の実値）だけ --color-* を直接差し替える。
+   ============================================================ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --paper: oklch(0.21 0.01 150);
+  --paper-2: oklch(0.245 0.011 150);
+  --paper-3: oklch(0.29 0.014 150);
+  --ink: oklch(0.92 0.012 150);
+  --ink-2: oklch(0.84 0.014 150);
+  --ink-3: oklch(0.75 0.018 150);
+  --ink-4: oklch(0.64 0.02 150);
+  --rule: oklch(0.36 0.014 150);
+  --rule-2: oklch(0.32 0.012 150);
+
+  /* ブランド: 暗い紙の上で文字にも面にも使えるよう明るくし、上に載る文字は暗くする */
+  --forest: oklch(0.74 0.1 150);
+  --forest-soft: oklch(0.32 0.045 150);
+  --forest-ink: oklch(0.88 0.07 150);
+  --amber: oklch(0.78 0.13 65);
+  --amber-soft: oklch(0.33 0.05 65);
+  --amber-ink: oklch(0.88 0.08 70);
+  --rose: oklch(0.73 0.13 25);
+  --rose-soft: oklch(0.33 0.06 25);
+  --rose-ink: oklch(0.88 0.06 25);
+  --sky: oklch(0.75 0.09 230);
+  --sky-soft: oklch(0.32 0.045 230);
+  --sky-ink: oklch(0.88 0.05 230);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.2);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.3);
+  --shadow-3: 0 4px 10px rgba(0, 0, 0, 0.4), 0 24px 60px rgba(0, 0, 0, 0.45);
+
+  --color-card: oklch(0.245 0.011 150);
+  --color-popover: oklch(0.27 0.012 150);
+  --color-primary-foreground: oklch(0.2 0.03 150);
+  --color-secondary-foreground: var(--forest-ink);
+  --color-accent-foreground: var(--forest-ink);
+  --color-sidebar-primary-foreground: oklch(0.2 0.03 150);
+  --color-sidebar-accent-foreground: var(--forest-ink);
+  --color-destructive: oklch(0.72 0.15 25);
+  --color-destructive-foreground: oklch(0.2 0.04 25);
+
+  --color-success: var(--forest-ink);
+  --color-success-bg: var(--forest-soft);
+  --color-success-border: oklch(0.45 0.06 150);
+  --color-error: var(--rose-ink);
+  --color-error-bg: var(--rose-soft);
+  --color-error-border: oklch(0.47 0.09 25);
+  --color-info: var(--sky-ink);
+  --color-info-bg: var(--sky-soft);
+  --color-info-border: oklch(0.45 0.06 230);
+  --color-warning: var(--amber-ink);
+  --color-warning-bg: var(--amber-soft);
+  --color-warning-border: oklch(0.47 0.07 65);
+
+  --color-syntax-string: oklch(0.77 0.09 240);
+  --color-syntax-number: oklch(0.79 0.1 75);
+  --color-syntax-function: oklch(0.78 0.08 300);
+
+  /* PROV ラベル: 色相は明るいテーマと同じ。明るさだけ上げる */
+  --color-label-activity: oklch(0.75 0.08 240);
+  --color-label-activity-bg: oklch(0.31 0.035 240);
+  --color-label-entity: oklch(0.75 0.09 150);
+  --color-label-entity-bg: oklch(0.31 0.035 150);
+  --color-label-parameter: oklch(0.78 0.1 75);
+  --color-label-parameter-bg: oklch(0.32 0.035 75);
+  --color-label-sample: oklch(0.76 0.08 300);
+  --color-label-sample-bg: oklch(0.31 0.035 300);
+  --color-label-result: oklch(0.75 0.11 28);
+  --color-label-result-bg: oklch(0.32 0.045 28);
+}
+/* 暗い紙での高コントラスト: 文字の階層だけを明るくする（紙は真っ黒にしない） */
+:root[data-theme="dark"][data-color-mode="high-contrast"] {
+  --ink: oklch(0.98 0.005 150);
+  --ink-2: oklch(0.92 0.008 150);
+  --ink-3: oklch(0.85 0.012 150);
+  --ink-4: oklch(0.76 0.015 150);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -22,6 +22,15 @@ function JpFontAxis({ value, children }: { value: string; children?: ReactNode }
   return createElement(Fragment, null, children);
 }
 
+/** 明暗の切り替え。app.css の :root[data-theme="dark"] を効かせる */
+function ThemeAxis({ value, children }: { value: string; children?: ReactNode }) {
+  useEffect(() => {
+    if (value === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+  }, [value]);
+  return createElement(Fragment, null, children);
+}
+
 const preview: Preview = {
   parameters: {
     controls: {
@@ -34,6 +43,19 @@ const preview: Preview = {
   // ツールバーの日本語フォント切り替え。既定 "" はアプリの初期状態と同じ
   // （OS のシステムフォント）なので、既存ストーリーの見た目は変わらない。
   globalTypes: {
+    theme: {
+      name: 'Theme',
+      description: '明暗（ダークモードの見本）',
+      toolbar: {
+        title: 'Theme',
+        icon: 'mirror',
+        items: [
+          { value: 'light', title: 'Light' },
+          { value: 'dark', title: 'Dark' },
+        ],
+        dynamicTitle: true,
+      },
+    },
     jpFont: {
       name: 'JP font',
       description: '日本語フォント（設定モーダルの「日本語フォント」と同じ軸）',
@@ -51,6 +73,7 @@ const preview: Preview = {
   },
   initialGlobals: {
     jpFont: '',
+    theme: 'light',
   },
   // useT() を使うコンポーネントが Provider 無しで落ちるので、全ストーリーを
   // LocaleProvider で包む。ブラウザロケールに従って en / ja を切り替える既存挙動を
@@ -60,7 +83,11 @@ const preview: Preview = {
       createElement(
         JpFontAxis,
         { value: String(context.globals.jpFont ?? '') },
-        createElement(LocaleProvider, null, createElement(Story)),
+        createElement(
+          ThemeAxis,
+          { value: String(context.globals.theme ?? 'light') },
+          createElement(LocaleProvider, null, createElement(Story)),
+        ),
       ),
   ],
 };
