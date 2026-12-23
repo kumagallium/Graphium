@@ -7056,6 +7056,21 @@ Key pieces:
   not the working process — and a Settings → Sharing switch (mirrored as
   a checkbox in the bulk share dialog) puts them back for people who
   want the process shared too (DATA_MODEL.md §7.1)
+- **Sharing a folder of notes** — `FolderShareButton` (note list header)
+  and the folder menu open `FolderShareHost`, which reads the notes in the
+  folder and its subfolders and sorts them into not shared, changed and
+  unchanged (`folder-share-plan.ts`). A subfolder with a destination of
+  its own is left out. The user reviews the list and presses Share;
+  nothing is shared automatically. The write goes through `bulkShare`
+  with `safeSources`, which settles without asking what a single share
+  asks about: sources that are not in the destination folder are removed
+  from the copy, and a note that cites an entry in another shared folder
+  is not shared but reported, so the user can review it on its own. The
+  destination and the notes left out are remembered per device
+  (DATA_MODEL.md §7.4). Notes linked to each other in one run keep their
+  links: the referenced note goes first, and a link to a note that is not
+  shared yet is left out until that note has been written, so a failure
+  or a cancel never leaves the title of an unshared note behind
 - **Several shared folders** — Settings → Sharing keeps a list of shared
   folders (`getSharedFolders()` in `src/lib/storage/shared/config.ts`,
   stored as `graphium-shared-folders` in `localStorage`), each with its
