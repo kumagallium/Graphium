@@ -1541,6 +1541,10 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   position: relative;
   align-self: stretch;
   flex: 1 1 0;
+  min-width: 6px;
+}
+/* 「+ 項目」を重ねる行は、狭くても「+」が見える幅を残す */
+.gph-step-leader:has(.gph-step-param) {
   min-width: 14px;
 }
 .gph-step-leader--dotted::before {
