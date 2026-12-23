@@ -1307,6 +1307,11 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   /* 線の色のままでは文字が読みにくいので、本文の文字色を混ぜる */
   --gph-step-activity-ink: color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground));
 }
+/* チップを包む箱は行の高さの影響を受けないようにする（中身が文字かアイコンかで
+   基準線が変わり、前手順と次ステップが 1〜2px ずれる） */
+div.gph-step-chip {
+  display: flex;
+}
 .gph-step-number-text[data-dup] {
   visibility: hidden;
 }
