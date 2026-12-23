@@ -15,6 +15,7 @@ import {
   buildUrlPeekEntry,
   isMobileCapture,
   persistOcrTextPatch,
+  MATERIAL_DEVICE_READ_EVENT,
   clearMediaIndexCache,
   saveMediaIndex,
   getFaviconUrl,
@@ -1113,6 +1114,91 @@ describe("persistOcrTextPatch", () => {
     await persistOcrTextPatch("img-1", "テキスト");
     expect(writeAppData).not.toHaveBeenCalled();
   });
+
+  it("AI の読みは ocrText に入り、モデル名を残し、それまでの端末の読みは別の読みへ移る", async () => {
+    const w = setup(indexOf(image({ ocrText: "焼給 800", ocrAltText: "焼結 800" })));
+    await persistOcrTextPatch("img-1", "焼結温度 800℃ で 2 h", undefined, { by: "claude-opus" });
+    const m = written(w).media[0];
+    expect(m.ocrText).toBe("焼結温度 800℃ で 2 h");
+    expect(m.ocrTextBy).toBe("claude-opus");
+    expect(m.ocrAltText).toBe("焼給 800\n焼結 800");
+  });
+
+  it("AI の読みを読み直しても、前の AI の読みは別の読みへ移さない", async () => {
+    const w = setup(indexOf(image({ ocrText: "古い AI の読み", ocrTextBy: "model-a", ocrAltText: "端末" })));
+    await persistOcrTextPatch("img-1", "新しい AI の読み", undefined, { by: "model-b" });
+    expect(written(w).media[0]).toMatchObject({ ocrText: "新しい AI の読み", ocrTextBy: "model-b", ocrAltText: "端末" });
+  });
+
+  it("AI の読みが空なら、端末の読みを消さない", async () => {
+    const w = setup(indexOf(image({ ocrText: "端末の読み" })));
+    await persistOcrTextPatch("img-1", "  ", undefined, { by: "model-a" });
+    expect(w).not.toHaveBeenCalled();
+  });
+
+  it("AI の読みがある素材は、あとから来た端末の読みで上書きしない", async () => {
+    const w = setup(indexOf(image({ ocrText: "AI の読み", ocrTextBy: "model-a" })));
+    await persistOcrTextPatch("img-1", "端末の読み", "別の読み");
+    expect(w).not.toHaveBeenCalled();
+  });
+
+  it("端末の読みを書いた画像は、読み終えた合図を出す（読みが前と同じでも出す）", async () => {
+    const heard: unknown[] = [];
+    const on = (e: Event) => heard.push((e as CustomEvent).detail);
+    // このファイルは node 環境で走るので、合図を受ける window を用意する
+    vi.stubGlobal("window", new EventTarget());
+    window.addEventListener(MATERIAL_DEVICE_READ_EVENT, on);
+    try {
+      setup(indexOf(image({ ocrText: "同じ" })));
+      await persistOcrTextPatch("img-1", "新しい読み", "");
+      await persistOcrTextPatch("img-1", "同じ", undefined);
+      expect(heard).toEqual([
+        { fileId: "img-1", mimeType: "image/png" },
+        { fileId: "img-1", mimeType: "image/png" },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("AI の読みを書いたとき・AI の読みがある素材・端末の読みへ戻したとき・画像でない素材は、合図を出さない", async () => {
+    const heard: unknown[] = [];
+    const on = (e: Event) => heard.push((e as CustomEvent).detail);
+    // このファイルは node 環境で走るので、合図を受ける window を用意する
+    vi.stubGlobal("window", new EventTarget());
+    window.addEventListener(MATERIAL_DEVICE_READ_EVENT, on);
+    try {
+      setup(indexOf(image()));
+      await persistOcrTextPatch("img-1", "AI の読み", undefined, { by: "model-a" });
+      clearMediaIndexCache();
+      setup(indexOf(image({ ocrText: "AI の読み", ocrTextBy: "model-a" })));
+      await persistOcrTextPatch("img-1", "端末の読み", "");
+      await persistOcrTextPatch("img-1", "端末の読み", "", { replaceAiReading: true });
+      clearMediaIndexCache();
+      setup(indexOf(image({ type: "document", mimeType: "application/vnd.ms-powerpoint" })));
+      await persistOcrTextPatch("img-1", "スライドの文字");
+      expect(heard).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("印（ocrTextBy）だけあって読みが無い素材には、端末の読みを書ける", async () => {
+    const w = setup(indexOf(image({ ocrTextBy: "x" })));
+    await persistOcrTextPatch("img-1", "端末の読み", "");
+    const m = written(w).media[0];
+    expect(m.ocrText).toBe("端末の読み");
+    expect(m.ocrTextBy).toBeUndefined();
+  });
+
+  it("素材の詳細で読み直したときは、端末の読みに戻し、モデル名を消す", async () => {
+    const w = setup(indexOf(image({ ocrText: "AI の読み", ocrTextBy: "model-a", ocrAltText: "古い" })));
+    await persistOcrTextPatch("img-1", "端末の読み", "", { replaceAiReading: true });
+    const m = written(w).media[0];
+    expect(m.ocrText).toBe("端末の読み");
+    expect(m.ocrTextBy).toBeUndefined();
+    expect(m.ocrAltText).toBeUndefined();
+  });
 });
 
 describe("favicon（第三者サービスを使わない）", () => {
@@ -1968,5 +2054,141 @@ describe("ensureMediaIndex（組み直しで初めて見つかった素材を知
       },
     );
     expect(index.media.map((m) => m.fileId).sort()).toEqual(["img-1", "img-mcp"]);
+  });
+});
+
+describe("ensureMediaIndex（MCP の台帳の revisionOf を新しい実体に写す）", () => {
+  const prevEntry: MediaIndexEntry = {
+    fileId: "proofing-v1",
+    name: "proofing-curve.png",
+    type: "image",
+    mimeType: "image/png",
+    url: "local-media://proofing-v1",
+    thumbnailUrl: "",
+    uploadedAt: "2026-01-01T00:00:00.000Z",
+    usedIn: [],
+  };
+  const existingOf = (media: MediaIndexEntry[]): MediaIndex => ({
+    version: CURRENT_MEDIA_INDEX_VERSION,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    media,
+  });
+  const file = (id: string) => ({ id, name: "proofing-curve.png", mimeType: "image/png", createdTime: "2026-12-22T00:00:00.000Z" });
+
+  /** ledger は台帳（mcp-added-media）の中身。索引は existing を返す */
+  const rebuild = (existing: MediaIndex | null, ledger: unknown, files: ReturnType<typeof file>[]) => {
+    vi.mocked(getActiveProvider).mockReturnValue({
+      readAppData: vi.fn(async (key: string) => (key === "mcp-added-media" ? ledger : existing)),
+      writeAppData: vi.fn().mockResolvedValue(undefined),
+      listMediaFiles: vi.fn().mockResolvedValue(files),
+      extractFileId: (url: string) => url.replace(/^local-media:\/\//, ""),
+    } as any);
+    const doc = { title: "ノート1", pages: [{ blocks: [] }] };
+    return ensureMediaIndex([{ id: "note-1", name: "ノート1" }], new Map(), async () => doc);
+  };
+  const ledgerOf = (rows: object[]) => ({ added: Object.fromEntries(rows.map((r, i) => [`sha256:${i}`, r])) });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("台帳に revisionOf がある新しい実体は、revisionOf と derivedFromAssets が付く", async () => {
+    const index = await rebuild(
+      existingOf([prevEntry]),
+      ledgerOf([{ fileId: "proofing-v2", name: "proofing-curve.png", revisionOf: "proofing-v1" }]),
+      [file("proofing-v1"), file("proofing-v2")],
+    );
+    const e = index.media.find((m) => m.fileId === "proofing-v2")!;
+    expect(e.revisionOf).toBe("proofing-v1");
+    expect(e.derivedFromAssets).toEqual(["proofing-v1"]);
+  });
+
+  it("前の版が索引にあってフォルダと出どころを持つとき、新しい版がそれを引き継ぐ", async () => {
+    const prev: MediaIndexEntry = {
+      ...prevEntry,
+      noteContexts: ["パン作り"],
+      sourceInfo: { origin: "手元の実験" } as any,
+    };
+    const index = await rebuild(
+      existingOf([prev]),
+      ledgerOf([{ fileId: "proofing-v2", name: "proofing-curve.png", revisionOf: "proofing-v1" }]),
+      [file("proofing-v1"), file("proofing-v2")],
+    );
+    const e = index.media.find((m) => m.fileId === "proofing-v2")!;
+    expect(e.noteContexts).toEqual(["パン作り"]);
+    expect(e.sourceInfo).toEqual({ origin: "手元の実験" });
+    expect(e.revisionOf).toBe("proofing-v1");
+  });
+
+  it("前の版の実体が listing に無ければ revisionOf は付かない", async () => {
+    const index = await rebuild(
+      existingOf([prevEntry]),
+      ledgerOf([{ fileId: "proofing-v2", name: "proofing-curve.png", revisionOf: "proofing-v1" }]),
+      [file("proofing-v2")],
+    );
+    const e = index.media.find((m) => m.fileId === "proofing-v2")!;
+    expect(e.revisionOf).toBeUndefined();
+    expect(e.derivedFromAssets).toBeUndefined();
+  });
+
+  it("台帳が壊れていても投げず、revisionOf は付かない", async () => {
+    const broken: unknown[] = [
+      { added: [] },
+      { added: [{ fileId: "proofing-v2", revisionOf: "proofing-v1" }] },
+      { added: { a: null } },
+      { added: { a: "文字列" } },
+      { added: { a: { fileId: 123, revisionOf: "proofing-v1" } } },
+      { added: { a: { fileId: "proofing-v2", revisionOf: 5 } } },
+      null,
+      "壊れた台帳",
+    ];
+    for (const ledger of broken) {
+      const index = await rebuild(existingOf([prevEntry]), ledger, [file("proofing-v1"), file("proofing-v2")]);
+      const e = index.media.find((m) => m.fileId === "proofing-v2")!;
+      expect(e).toBeDefined();
+      expect(e.revisionOf).toBeUndefined();
+    }
+  });
+});
+
+describe("countByType（版の畳み込み）", () => {
+  const e = (fileId: string, type: MediaIndexEntry["type"], over: Partial<MediaIndexEntry> = {}): MediaIndexEntry => ({
+    fileId,
+    name: fileId,
+    type,
+    mimeType: "",
+    url: "",
+    thumbnailUrl: "",
+    uploadedAt: "2026-01-01T00:00:00.000Z",
+    usedIn: [],
+    ...over,
+  });
+  const idx = (media: MediaIndexEntry[]): MediaIndex => ({
+    version: CURRENT_MEDIA_INDEX_VERSION,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    media,
+  });
+
+  it("畳まれた古い版を数えない（画像 v1 ← v2 と別の画像 1 つで image は 2）", () => {
+    const counts = countByType(
+      idx([
+        e("proofing-v1", "image"),
+        e("proofing-v2", "image", { uploadedAt: "2026-01-02T00:00:00.000Z", revisionOf: "proofing-v1" }),
+        e("other-img", "image"),
+      ]),
+    );
+    expect(counts.image).toBe(2);
+  });
+
+  it("種類が違う版（画像 v1 ← PDF v2）は image 1・pdf 1 と数える", () => {
+    const counts = countByType(
+      idx([
+        e("proofing-v1", "image"),
+        e("proofing-v2", "pdf", { uploadedAt: "2026-01-02T00:00:00.000Z", revisionOf: "proofing-v1" }),
+      ]),
+    );
+    expect(counts.image).toBe(1);
+    expect(counts.pdf).toBe(1);
+    expect(counts.document).toBe(0);
   });
 });

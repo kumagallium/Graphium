@@ -19,6 +19,8 @@ import { useT } from "../../i18n";
 import { useImeEnterGuard } from "@/hooks/use-ime-enter-guard";
 import { buildFolderTree, sharedCountsByFolder, splitFolderPath, validateFolderPath, UNFILED_PATH, type FolderNode } from "./folder-tree-model";
 import { FOLDER_DRAG_MIME, readDraggedNoteIds } from "./folder-drop";
+import { TrustMark } from "../source-trust/TrustMark";
+import { resolveFolderTrust, type TrustMarks } from "../source-trust/trust";
 
 export { UNFILED_PATH };
 
@@ -93,6 +95,11 @@ export type FolderTreeProps = {
    * 未分類と「＋ 新しいフォルダ」は上限に数えず常に出す。
    */
   maxTopLevel?: number;
+  /**
+   * フォルダに付けた「AI の扱い」の印（信頼できる・参照しない）。渡すと名前の右に印を出す。
+   * 親の印は子にも効くので、子には薄い印を出す。
+   */
+  trustMarks?: TrustMarks;
 };
 
 // 行の外殻。シェブロン（開閉）と本体（選択）は別ボタンにするため
@@ -119,6 +126,7 @@ export function FolderTree({
   onFolderContextMenu,
   onDropNotes,
   maxTopLevel,
+  trustMarks,
 }: FolderTreeProps) {
   const t = useT();
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
@@ -320,6 +328,7 @@ export function FolderTree({
     const isDropTarget = dropTarget === key;
     // 行右端の絶対配置アクション数（＋ と 鉛筆）。件数を左へ逃がす幅の計算に使う
     const actionCount = (canAddChild ? 1 : 0) + (canRename ? 1 : 0);
+    const folderTrust = resolveFolderTrust(node.path, trustMarks);
     return (
       <div
         key={node.path}
@@ -443,7 +452,7 @@ export function FolderTree({
               {!isChild && hasChildren && isOpen ? <FolderOpen size={14} /> : <Folder size={14} />}
             </span>
             <span className="flex-1 truncate">{node.name}</span>
-            {node.totalCount > 0 && (
+            {(node.totalCount > 0 || folderTrust) && (
               // ＋・鉛筆が出ている間は件数をその左に逃がす（重ねて隠さない）。
               // 位置が動くのはアクションが出ている行だけなので、他セクションとの縦揃えは保たれる。
               <span
@@ -473,7 +482,10 @@ export function FolderTree({
                     {sharedCounts.get(node.path.toLowerCase())}
                   </span>
                 )}
-                {node.totalCount}
+                {/* 「AI の扱い」の印。件数のすぐ左に置く（件数の右端の縦揃えを崩さない）。
+                    ＋・鉛筆が出るときは件数と一緒に左へ逃げる */}
+                {folderTrust && <TrustMark trust={folderTrust.trust} inherited={folderTrust.inherited} />}
+                {node.totalCount > 0 && node.totalCount}
               </span>
             )}
           </button>

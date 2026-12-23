@@ -54,7 +54,11 @@ function mount(blocks: any[], { editable = true, autoLoad = true } = {}) {
 const calc = (id: string, source: string, props: Record<string, string> = {}) => ({ id, type: "calc", props: { source, scope: "note", ...props } });
 const resultsOf = (id: string): (string | undefined)[] => JSON.parse(editor.getBlock(id).props.results || "[]").map((l: any) => l.text);
 const block = (c: HTMLElement, i: number) => c.querySelectorAll<HTMLElement>('[data-test="calc-block"]')[i];
-const formulasShown = (el: HTMLElement) => el.querySelector<HTMLElement>("[data-calc-formulas]")!.style.display !== "none";
+/** 式の欄の中で、数式で見せている行 */
+const mathLines = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>("[data-calc-formulas] [data-calc-math-line]")];
+/** 式の欄の中で、式の文字のまま見せている行 */
+const textLines = (el: HTMLElement) =>
+  [...el.querySelectorAll<HTMLElement>("[data-calc-formulas] .cm-line")].filter((l) => !l.querySelector("[data-calc-math-line], .cm-calc-note-line"));
 
 describe("計算ブロックの間の変数", () => {
   it("上の変数を使い、上を直すと下の結果も変わる。借りた名前を見せる", async () => {
@@ -85,45 +89,51 @@ describe("計算ブロックの間の変数", () => {
 });
 
 describe("計算ブロックの見せ方", () => {
-  it("ふだんは数式の見た目で、編集を押すと式の欄に替わる", async () => {
+  it("式の欄はいつも出ていて、カーソルの無い行は数式で見せる。編集のボタンは無い", async () => {
     const { container } = mount([calc("a", "D = 2 g # 重さ")]);
     const el = () => block(container, 0);
-    await waitFor(() => expect(el().querySelector("[data-calc-math]")?.textContent).toContain("重さ"));
-    expect(formulasShown(el())).toBe(false);
-    fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
-    expect(formulasShown(el())).toBe(true);
-    expect(el().querySelector("[data-calc-math]")).toBeNull();
+    await waitFor(() => expect(mathLines(el())[0]?.textContent).toContain("重さ"));
+    expect(textLines(el())).toEqual([]);
+    expect(el().querySelector('[data-test="calc-edit-btn"]')).toBeNull();
   });
 
   it("1 つの値は式の右に出し、下の表には重ねて出さない", async () => {
     const { container } = mount([calc("a", "D = 2 g # 重さ\nE = D * 3 # 三倍")]);
     const el = () => block(container, 0);
-    await waitFor(() => expect(el().querySelector("[data-calc-math]")?.textContent).toContain("= 6 g"));
+    await waitFor(() => expect(el().querySelector('[data-calc-answer="1"]')?.textContent).toContain("= 6 g"));
     // 数だけの行（D = 2 g）は、答えを並べない
-    expect(el().querySelector("[data-calc-math]")!.textContent).not.toContain("= 2 g");
+    await waitFor(() => expect(el().querySelector('[data-calc-answer="0"]')).toBeNull());
     // 下の表（定数の並び）には出さない。表に出すものが無ければ、空の案内も出さない
-    const below = () => [...el().children].filter((c) => !c.matches("[data-calc-formulas], [data-calc-math]")).map((c) => c.textContent).join("");
-    expect(below()).not.toContain("三倍");
+    const below = [...el().children].filter((c) => !c.matches("[data-calc-formulas], [data-calc-print]")).map((c) => c.textContent).join("");
+    expect(below).not.toContain("三倍");
     expect(el().querySelector("[data-calc-table]")).toBeNull();
-    // 式の欄を開くと、今までどおり下に値が並ぶ
-    fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
-    await waitFor(() => expect(below()).toContain("三倍"));
   });
 
-  it("数式の行を押すと、式の欄が開く", async () => {
+  it("数式の行を押すと、その行だけが式の文字になる", async () => {
     const { container } = mount([calc("a", "D = 2 g # 重さ\nE = D * 3")]);
     const el = () => block(container, 0);
-    await waitFor(() => expect(el().querySelectorAll("[data-calc-line]").length).toBe(2));
-    fireEvent.click(el().querySelectorAll("[data-calc-line]")[1]);
-    expect(formulasShown(el())).toBe(true);
+    await waitFor(() => expect(mathLines(el()).length).toBe(2));
+    fireEvent.mouseDown(mathLines(el())[1]);
+    await waitFor(() => expect(mathLines(el()).length).toBe(1));
+    expect(textLines(el()).map((l) => l.textContent)).toEqual([expect.stringContaining("E = D * 3")]);
+    expect(mathLines(el())[0].textContent).toContain("重さ");
   });
 
-  it("読むだけの画面では、数式の行は押せない", async () => {
+  it("読むだけの画面では、数式で見せるだけで、書き足す入口は出さない", async () => {
     const saved = { results: JSON.stringify([{ kind: "value", text: "2 g" }]) };
     const { container } = mount([calc("a", "D = 2 g # 重さ", saved)], { editable: false });
     const el = () => block(container, 0);
-    await waitFor(() => expect(el().querySelector("[data-calc-math]")).toBeTruthy());
-    expect(el().querySelector("[data-calc-line]")).toBeNull();
+    await waitFor(() => expect(mathLines(el()).length).toBe(1));
+    expect(el().querySelector('[data-test="calc-add-line"]')).toBeNull();
+    expect(el().querySelector('[data-test="calc-share"]')).toBeNull();
+  });
+
+  it("印刷用に、式の全部の行を数式で持つ（画面には出さない）", async () => {
+    const { container } = mount([calc("a", "D = 2 g # 重さ\nE = D * 3 # 三倍")]);
+    const print = () => block(container, 0).querySelector<HTMLElement>("[data-calc-print]");
+    await waitFor(() => expect(print()?.textContent).toContain("三倍"));
+    expect(print()!.style.display).toBe("none");
+    expect(print()!.textContent).toContain("= 6 g");
   });
 
   it("配列の行は、表から読んだだけの列でも、表に出る", async () => {
@@ -135,26 +145,27 @@ describe("計算ブロックの見せ方", () => {
 
   it("空のブロックは式の欄から始まる", async () => {
     const { container } = mount([calc("a", "")]);
-    await waitFor(() => expect(block(container, 0)).toBeTruthy());
-    expect(formulasShown(block(container, 0))).toBe(true);
+    await waitFor(() => expect(block(container, 0).querySelector("[data-calc-formulas] .cm-content")).toBeTruthy());
+    expect(mathLines(block(container, 0))).toEqual([]);
   });
 
-  it("読むだけの画面: 保存された値と同じなら表、違えば記録した値のまま見せる", async () => {
+  it("読むだけの画面: 保存された値と同じなら数式、違えば式の文字と記録した値のまま見せる", async () => {
     const saved = (text: string) => ({ results: JSON.stringify([{ kind: "value", text }]) });
     const { container } = mount([calc("a", "D = 2 g # 重さ", saved("2 g")), calc("b", "E = 4 g # 別", saved("99 g"))], { editable: false });
-    await waitFor(() => expect(formulasShown(block(container, 0))).toBe(false));
-    await waitFor(() => expect(formulasShown(block(container, 1))).toBe(true));
-    expect(block(container, 1).textContent).toContain("99 g");
+    await waitFor(() => expect(mathLines(block(container, 0)).length).toBe(1));
+    await waitFor(() => expect(block(container, 1).textContent).toContain("99 g"));
+    expect(mathLines(block(container, 1))).toEqual([]);
+    expect(block(container, 1).querySelector("[data-calc-print]")).toBeNull();
   });
 
   it("他人のノートは、開いただけでは評価せず、式と保存された値を見せる", async () => {
     const { container } = mount([calc("a", "D = 2 g", { results: JSON.stringify([{ kind: "value", text: "2 g" }]) })], { editable: false, autoLoad: false });
     await waitFor(() => expect(block(container, 0)).toBeTruthy());
     await new Promise((r) => setTimeout(r, 400));
-    expect(formulasShown(block(container, 0))).toBe(true);
-    expect(block(container, 0).querySelector('[data-test="calc-edit-btn"]')).toBeNull();
+    expect(block(container, 0).querySelector("[data-calc-formulas] .cm-content")?.textContent).toContain("D = 2 g");
     // 数式の見た目も作らない（式を読み解くのは、評価してよいノートだけ）
-    expect(block(container, 0).querySelector("[data-calc-math]")).toBeNull();
+    expect(mathLines(block(container, 0))).toEqual([]);
+    expect(block(container, 0).querySelector("[data-calc-print]")).toBeNull();
   });
 });
 
@@ -173,8 +184,8 @@ describe("定義の棚", () => {
   };
   afterEach(() => __setCalcShelfProviderForTest(null));
   const openShelf = async (el: () => HTMLElement) => {
-    await waitFor(() => expect(el().querySelector('[data-test="calc-edit-btn"]')).toBeTruthy());
-    if (!formulasShown(el())) fireEvent.click(el().querySelector('[data-test="calc-edit-btn"]')!);
+    // 棚のボタンは、書いている間に出る（空のブロックでは、はじめから出ている）
+    fireEvent.focus(el().querySelector(".cm-content")!);
     await waitFor(() => expect(el().querySelector('[data-test="calc-shelf-btn"]')).toBeTruthy());
     fireEvent.click(el().querySelector('[data-test="calc-shelf-btn"]')!);
     await waitFor(() => expect(document.querySelector('[data-test="calc-shelf"]')).toBeTruthy());
@@ -235,7 +246,8 @@ describe("定義の棚", () => {
     __setCalcShelfProviderForTest({});
     const { container } = mount([calc("a", "")]);
     await waitFor(() => expect(block(container, 0)).toBeTruthy());
-    expect(formulasShown(block(container, 0))).toBe(true);
+    // 空のブロックでは「?」がはじめから出ている（棚のボタンも、使えるなら同じ条件で出る）
+    await waitFor(() => expect(block(container, 0).querySelector('[data-test="calc-help-btn"]')).toBeTruthy());
     expect(block(container, 0).querySelector('[data-test="calc-shelf-btn"]')).toBeNull();
   });
 });

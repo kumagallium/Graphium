@@ -76,12 +76,10 @@ const SHOTS = [
       "dough = water + flour  # Dough weight",
       "loss = (dough - baked) / dough * 100  # Loss in the oven (%)",
     ].join("\n"),
-    // 表の見え方を撮るので、式は開かない
-    closed: true,
     chart: { x: "water", y: "loss" },
   },
   {
-    // 本文（notes-and-editor.md「Calculation」）の冒頭。式の欄を閉じている間の、数式の見た目
+    // 本文（notes-and-editor.md「Calculation」）の冒頭。書いていないときの、数式の見た目
     name: "calc-formulas",
     calcName: "Dough for two loaves",
     source: [
@@ -92,7 +90,6 @@ const SHOTS = [
       "dough = flour + water + salt  # Dough weight",
       "loaf = dough / 2  # One loaf",
     ].join("\n"),
-    closed: true,
   },
   {
     // 本文（notes-and-editor.md「Calculation」）の BaTiO₃ 5 g の秤量の表と同じ 5 行
@@ -104,8 +101,8 @@ const SHOTS = [
       "mol = target / BaTiO3",
       "mol * BaCO3 to g",
     ].join("\n"),
-    // 答えは触れている行にだけ出る。最後の行にカーソルを置いて 1 つ見せる
-    focusLine: 4,
+    // 書いている行だけが式の文字になる。4 行目にカーソルを置いて見せる
+    focusLine: 3,
   },
   {
     name: "calc-cell",
@@ -231,20 +228,19 @@ async function fillNote(shot) {
   }, { table: shot.table ?? null, source: shot.source, calcName: shot.calcName ?? "", chart: shot.chart ?? null, calcId: `shot-${shot.name}` });
   // 評価（200ms の遅延 + mathjs の初回読み込み）と表の配布を待つ
   await page.waitForTimeout(2000);
-  if (!shot.closed) {
-    // 式の欄を開く（DOM の click。マウスで押すとブロックが選択状態になる）
-    await page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]')?.click());
-    await page.waitForTimeout(600);
-  }
 }
 
-/** 式の欄の n 行目（0 始まり）の末尾にカーソルを置く。マウスで押すとブロックが選択状態になるので DOM で */
+/**
+ * 式の欄の n 行目（0 始まり）で書き始める。書いていない行は数式で描かれているので、その行を押す
+ * （押すと行の終わりにカーソルが入り、その行だけ式の文字になる）。マウスで押すとブロックが
+ * 選択状態になるので、押下の知らせを DOM で出す
+ */
 async function focusCalcLine(n) {
   await page.evaluate((i) => {
-    const content = document.querySelector('[data-content-type="calc"] .cm-content');
-    const line = content.querySelectorAll(".cm-line")[i];
-    content.focus();
-    document.getSelection().collapse(line, line.childNodes.length);
+    const line = document.querySelectorAll('[data-content-type="calc"] .cm-content .cm-line')[i];
+    const target = line.querySelector("[data-calc-math-line], .cm-calc-note-line");
+    if (!target) throw new Error(`数式の行が見つかりません: ${i}`);
+    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   }, n);
   await page.waitForTimeout(400);
 }
@@ -272,10 +268,8 @@ async function fillShelf(lines) {
     const place = whole ? '[data-test="calc-shelf-place-block"]' : '[data-test="calc-shelf-place"]';
     // ブロックの id は撮るものの名前から作る。同じ id で入れ直すと、前のブロックが残る
     await fillNote({ name: `shelf-seed-${i}`, source: whole ? item.source : item, calcName: whole ? item.name : "" });
-    // 式の欄が開いていなければ開く（棚のボタンは、式の欄を開いている間だけ出る）
-    if ((await page.locator('[data-test="calc-shelf-btn"]').count()) === 0) {
-      await page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]')?.click());
-    }
+    // 棚のボタンは書いている間だけ出るので、先に式の欄へ入る
+    await focusCalcLine(0);
     await page.waitForSelector('[data-test="calc-shelf-btn"]', { timeout: 5000 });
     await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
     await page.waitForSelector('[data-test="calc-shelf"]', { timeout: 5000 });
@@ -303,12 +297,15 @@ for (const shot of targets) {
   await page.evaluate(() => (document.activeElement)?.blur?.());
   if (shot.focusLine != null) await focusCalcLine(shot.focusLine);
   if (shot.openHelp) {
+    // ? は書いている間だけ出るので、先に式の欄へ入る。
     // マウスで押すとブロックが選択状態（青枠）になり、左にハンドルも出る。DOM の click で開く
+    await focusCalcLine(0);
     await page.evaluate(() => document.querySelector('[data-test="calc-help-btn"]').click());
     await page.waitForTimeout(600);
     parts.push('[data-test="calc-help"]');
   }
   if (shot.openShelf) {
+    await focusCalcLine(0);
     await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
     await page.waitForSelector('[data-test="calc-shelf"] .katex', { timeout: 5000 });
     await page.waitForTimeout(400);

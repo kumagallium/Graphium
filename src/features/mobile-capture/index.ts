@@ -3,6 +3,7 @@ export { CaptureDialog } from "./CaptureDialog";
 export { MemoGalleryView } from "./MemoGalleryView";
 export {
   readCaptureIndex,
+  readCaptureIndexChecked,
   saveCaptureIndex,
   createEmptyCaptureIndex,
   addCapture,

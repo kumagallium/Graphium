@@ -13,6 +13,7 @@ import { collectFolderScopeIds } from "../features/note-context/folder-scope";
 import { extractOneLiner, noteToMarkdown } from "./note-text";
 import { allEntries } from "./search";
 import { describeSource, type SourceRef } from "./sources";
+import { maskKnowledgeDocText } from "./trust";
 import { readNote, resolveGraphiumRoot } from "./vault";
 
 export type TopicListItem = {
@@ -54,7 +55,7 @@ export function listTopics(
     items.push({
       topicId: entry.noteId,
       title: entry.title,
-      oneLiner: extractOneLiner(doc),
+      oneLiner: maskKnowledgeDocText(extractOneLiner(doc), doc, root),
       // 新形式トピック（資料から作る）は derivedFromClaims を使わず derivedFromNotes に
       // 資料 id を持つ。両者は意味が違う（知見 vs 資料）ので別々に数える。
       claimCount: doc.wikiMeta?.derivedFromClaims?.length ?? 0,
@@ -129,7 +130,7 @@ export function getTopicDetail(idOrTitle: string, root = resolveGraphiumRoot()):
   return {
     topicId: entry.noteId,
     title: entry.title,
-    body: noteToMarkdown(doc),
+    body: maskKnowledgeDocText(noteToMarkdown(doc), doc, root),
     members,
     sources,
   };

@@ -7,6 +7,7 @@ import { toGenerationLanguage } from "../../lib/language";
 import { localizeAiError } from "../../lib/ai-error";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { readMediaIndex } from "../asset-browser/media-index";
+import { ensureAiGate, mediaAiBlockReason, withoutAiExcludedMedia } from "../source-trust/ai-gate";
 import { readTranscript } from "../meeting-recorder/api";
 import { parseTranscriptSegments } from "../meeting-recorder/transcript-format";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
@@ -77,9 +78,15 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
     setPlayingId(null);
     audioFileIdRef.current = null;
     setSteps(collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title })));
-    void readMediaIndex().then((index) => {
+    // 「参照しない」の録音は選ばせない。印を確かめられないうちは 1 件も出さない
+    void Promise.all([readMediaIndex(), ensureAiGate().then(() => true, () => false)]).then(([index, gateOk]) => {
       if (cancelled) return;
-      const audios = (index?.media ?? [])
+      if (!gateOk) {
+        setErrorMessage(t("trust.loadFailed"));
+        setStage("error");
+        return;
+      }
+      const audios = withoutAiExcludedMedia(index?.media ?? [])
         .filter((m) => m.type === "audio" && !m.archivedAt)
         .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0))
         .map((m) => ({ fileId: m.fileId, name: m.name, uploadedAt: m.uploadedAt, mimeType: m.mimeType }));
@@ -98,6 +105,14 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
   const route = useCallback(
     async (rec: AudioRecording) => {
       setNoTranscriptFileId(null);
+      // 送る直前に確かめる（選んだあとに印が付くこともある）
+      const blocked = await mediaAiBlockReason(rec.fileId);
+      if (blocked) {
+        setErrorMessage(t(blocked === "excluded" ? "trust.materialBlocked" : "trust.loadFailed"));
+        setSelected(rec);
+        setStage("error");
+        return;
+      }
       let segments;
       try {
         segments = parseTranscriptSegments(await readTranscript(rec.fileId));
