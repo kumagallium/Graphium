@@ -30,8 +30,14 @@ import { shareKnowledge } from "./share-knowledge";
 import { shareMedia } from "./share-media";
 import { shareReference } from "./share-reference";
 import { isPlaceUrl } from "../linked-files/link-url";
-import { ensureSharedEntryRoots, resolveOwnCopyRoot } from "./shared-library-store";
+import {
+  ensureSharedEntryRoots,
+  getSharedLibrarySnapshot,
+  resolveOwnCopyRoot,
+} from "./shared-library-store";
 import { getBlobRoot } from "../../lib/storage/shared/config";
+import { crossFolderCitationText, findCrossFolderCitations } from "./cross-folder";
+import { collectReferencedSourceIds, resolveUnsharedSourceIds } from "./unshared-sources";
 
 /**
  * 一括共有の 1 件ぶんの書き込み先。新規は deps の既定の共有先、
@@ -41,9 +47,11 @@ import { getBlobRoot } from "../../lib/storage/shared/config";
 function targetFor(
   deps: BulkShareDeps,
   existingSharedId: string | undefined,
+  /** この回で書いたエントリの置き場所（一覧の読み直しより新しい） */
+  rootsInRun: Readonly<Record<string, string>> = {},
 ): { root: string; blobRoot: string | null } | null {
   if (!existingSharedId) return { root: deps.root, blobRoot: deps.blobRoot ?? null };
-  const root = resolveOwnCopyRoot(existingSharedId, deps.root);
+  const root = rootsInRun[existingSharedId] ?? resolveOwnCopyRoot(existingSharedId, deps.root);
   if (!root) return null;
   return { root, blobRoot: root === deps.root ? deps.blobRoot ?? null : getBlobRoot(root) };
 }
@@ -91,6 +99,12 @@ export type BulkShareDeps = {
    * ノート / Knowledge にのみ効く（素材は元から本文を持たない）。
    */
   includePrivateHistory?: boolean;
+  /**
+   * true のとき、単発の共有で聞いている 2 つのことを、聞かずに安全な側へ倒す（フォルダの共有）。
+   *   - 共有先に無い資料の題や一節は、共有コピーから外す（「外して共有」と同じ）
+   *   - 別の共有フォルダにあるものを引用しているノートは、共有せずに理由を返す
+   */
+  safeSources?: boolean;
   /** 読める写しの来歴で、つながりの相手の種類と題を引くためのノートの索引（無ければ相手は出ない） */
   noteIndex?: GraphiumIndex | null;
   /** 読める写しの来歴で、素材の名前を引くための素材の索引 */
@@ -225,6 +239,43 @@ export function orderPlansFirst(
   return [...targets.filter(isPlan), ...targets.filter((t) => !isPlan(t))];
 }
 
+/**
+ * 参照される側のノートを前に寄せる。先に共有してあれば、参照する側はつながりを付けたまま 1 回で共有できる
+ * （互いに参照しているときと、先に出す計画ノートだけ、あとから入れ直す）
+ */
+async function orderReferencedFirst(
+  targets: BulkShareTarget[],
+  loadNote: BulkShareDeps["loadNote"],
+): Promise<BulkShareTarget[]> {
+  const byId = new Map(targets.filter((x) => x.kind === "note").map((x) => [x.id, x]));
+  const out: BulkShareTarget[] = [];
+  const seen = new Set<BulkShareTarget>();
+  // 入れ子の呼び出しにしない（つながりが長くても、呼び出しの深さで落ちないように）
+  for (const start of targets) {
+    if (seen.has(start)) continue;
+    seen.add(start);
+    const stack: { target: BulkShareTarget; refs: string[] | null }[] = [{ target: start, refs: null }];
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1];
+      if (!top.refs) {
+        const doc = top.target.kind === "note" ? await loadNote(top.target.id).catch(() => null) : null;
+        top.refs = doc ? collectReferencedSourceIds(doc, [top.target.id]).filter((id) => byId.has(id)) : [];
+      }
+      const next = top.refs.shift();
+      if (next === undefined) {
+        out.push(top.target);
+        stack.pop();
+        continue;
+      }
+      const target = byId.get(next)!;
+      if (seen.has(target)) continue;
+      seen.add(target);
+      stack.push({ target, refs: null });
+    }
+  }
+  return out;
+}
+
 export async function bulkShare(
   targets: BulkShareTarget[],
   deps: BulkShareDeps,
@@ -235,17 +286,38 @@ export async function bulkShare(
   // 再共有の書き込み先（自分の共有コピーがあるフォルダ）を引く前に、一覧を読み終えておく
   await ensureSharedEntryRoots();
 
+  // この回で共有したエントリの置き場所。一覧の読み直しを待たずに「共有先にある」と分かるように
+  const rootsInRun: Record<string, string> = {};
+  /** この回で共有できたノート（読み直しを待たずに、共有の記録を引けるように） */
+  const sharedInRun = new Map<string, GraphiumDocument>();
+  /** 相手がまだ共有されていなかったので題を外したノート → その相手 */
+  const retries = new Map<string, string[]>();
+  const batchNoteIds = new Set(targets.filter((x) => x.kind === "note").map((x) => x.id));
+
   // 計画ノートを先に共有する。行のノートは、計画の共有の id が決まってからでないと
   // 「どの計画のどの行か」を添えられない（計画と行のノートをまとめて共有する場面）。
   // 索引が無ければ並べ替えない（受け取った順のまま）
+  if (deps.safeSources) targets = await orderReferencedFirst(targets, deps.loadNote);
   targets = orderPlansFirst(targets, deps.noteIndex ?? null);
 
-  for (let i = 0; i < targets.length; i++) {
+  const total = targets.length;
+  const queue = [...targets];
+  for (let i = 0; i < queue.length || (i === total && retries.size > 0); i++) {
+    // ひと通り終わったら、相手がこの回で同じ共有フォルダに入ったノートだけ、外した題を入れ直す
+    if (i === total) {
+      const rootOf = (id: string) => rootsInRun[sharedInRun.get(id)?.sharedRef?.id ?? ""];
+      for (const target of targets) {
+        const own = rootOf(target.id);
+        if (own && retries.get(target.id)?.some((id) => rootOf(id) === own)) queue.push(target);
+      }
+      if (queue.length === total) break;
+    }
+    const retrying = i >= total;
     if (deps.isCancelled?.()) {
-      cancelled = true;
+      cancelled = !retrying;
       break;
     }
-    const target = targets[i];
+    const target = queue[i];
     if (target.kind === "media") {
       // 素材はドキュメントを読まない別経路。ノート / Knowledge の流れは触らない
       const one = await shareOneMedia(target, deps, i, targets.length);
@@ -254,13 +326,17 @@ export async function bulkShare(
       continue;
     }
     const isKnowledge = target.kind === "knowledge";
+    // 入れ直しの結果は数えない（共有は済んでいる。失敗しても、題が外れたまま残るだけ）
+    const report = (r: BulkShareItemResult) => {
+      if (!retrying) results.push(r);
+    };
     let title = "";
     try {
       const doc = isKnowledge
         ? await deps.loadKnowledge(target.id)
         : await deps.loadNote(target.id);
       if (!doc) {
-        results.push({
+        report({
           ...target,
           title: target.id,
           ok: false,
@@ -269,12 +345,41 @@ export async function bulkShare(
         continue;
       }
       title = doc.title || "(untitled)";
-      deps.onProgress?.(i, targets.length, title);
+      if (!retrying) deps.onProgress?.(i, targets.length, title);
 
-      const dest = targetFor(deps, doc.sharedRef?.id);
-      if (!dest) {
-        results.push({ ...target, title, ok: false, error: t("share.failed.folderUnreachable") });
+      const entryRoots = deps.safeSources ? { ...getSharedLibrarySnapshot().entryRoots, ...rootsInRun } : {};
+      // 共有をやめた・届かないノートを、選んだ共有先へ新しく出し直さない（folder-share-plan の missing）
+      if (deps.safeSources && doc.sharedRef && !entryRoots[doc.sharedRef.id]) {
+        report({ ...target, title, ok: false, error: t("share.folderShare.missingCopy") });
         continue;
+      }
+      const dest = targetFor(deps, doc.sharedRef?.id, rootsInRun);
+      if (!dest) {
+        report({ ...target, title, ok: false, error: t("share.failed.folderUnreachable") });
+        continue;
+      }
+      let hideSourceIds: Set<string> | undefined;
+      if (deps.safeSources) {
+        const cross = findCrossFolderCitations(doc, dest.root, entryRoots);
+        if (cross.length > 0) {
+          report({ ...target, title, ok: false, error: crossFolderCitationText(cross, t) });
+          continue;
+        }
+        hideSourceIds = await resolveUnsharedSourceIds(
+          collectReferencedSourceIds(doc, [target.id]),
+          dest.root,
+          {
+            // 共有フォルダにある写しだけを「共有先にある」とみなす（roots を渡すと、共有をやめたノートも含まれる）
+            entryRoots,
+            loadDoc: async (id) => sharedInRun.get(id) ?? (await deps.loadNote(id)) ?? (await deps.loadKnowledge(id)),
+          },
+        );
+        // 一緒に共有するはずの、まだ共有していないノートの題は外しておき、相手が済んでから入れ直す。
+        // 先に入れると、相手が失敗・キャンセルになったとき、共有していないノートの題だけが残る
+        if (!retrying) {
+          const waiting = [...hideSourceIds].filter((id) => batchNoteIds.has(id));
+          if (waiting.length > 0) retries.set(target.id, waiting);
+        }
       }
       const share = isKnowledge ? shareKnowledge : shareNote;
       // 計画の行の記録なら、どの計画のどの行かを添える（単発の共有と同じ）。
@@ -294,10 +399,11 @@ export async function bulkShare(
         readable: isKnowledge
           ? undefined
           : { noteId: target.id, noteIndex: deps.noteIndex ?? null, mediaIndex: deps.mediaIndex ?? null },
+        ...(hideSourceIds && hideSourceIds.size > 0 ? { hideSourceIds } : {}),
         ...(planRow ? { planRow: planRow.ref } : {}),
       });
       if (!result.ok) {
-        results.push({ ...target, title, ok: false, error: result.error });
+        report({ ...target, title, ok: false, error: result.error });
         continue;
       }
 
@@ -307,12 +413,13 @@ export async function bulkShare(
       // 共有エントリ → 手元のノートの控え。ここは両方の id を知っている数少ない場所で、
       // 控えが無いと「このノートに取り込む」がノートの走査に落ちる（単発の共有と同じ扱い）
       if (result.doc.sharedRef) {
+        rootsInRun[result.doc.sharedRef.id] = dest.root;
         void saveSharedNoteLink(result.doc.sharedRef.id, target.id).catch(() => {});
       }
       if (!saved) {
         // shared 側には書けたがローカルの sharedRef 書き戻しに失敗。
         // 次回 Share で同 id に繋がらなくなるので失敗として報告する
-        results.push({
+        report({
           ...target,
           title,
           ok: false,
@@ -321,7 +428,8 @@ export async function bulkShare(
         continue;
       }
 
-      results.push({
+      sharedInRun.set(target.id, result.doc);
+      report({
         ...target,
         title,
         ok: true,
@@ -329,7 +437,7 @@ export async function bulkShare(
         ...(result.readableCopy === "failed" ? { readableCopyFailed: true } : {}),
       });
     } catch (e) {
-      results.push({
+      report({
         ...target,
         title: title || target.id,
         ok: false,

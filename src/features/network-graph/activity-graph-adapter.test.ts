@@ -3,6 +3,7 @@ import {
   provDocToStepGraph,
   provDocToFlowGraph,
   computeStepDistinguishers,
+  splitAttrLabel,
 } from "./activity-graph-adapter";
 import type { ProvJsonLd } from "../prov-generator/generator";
 
@@ -808,5 +809,26 @@ describe("段階（stage）行 — provDocToFlowGraph", () => {
       { label: "時間: 2h", stage: 2 },
     ]);
     expect(steps[0].stageCount).toBe(5);
+  });
+});
+
+describe("splitAttrLabel は比や時刻を割らない", () => {
+  it.each([
+    "Mg : Si : Sn = 2.00 : 0.98 : 0.02",
+    "混合比 1:3",
+    "比1：3",
+    "10:30",
+  ])("%s は全体が値", (label) => {
+    expect(splitAttrLabel(label)).toEqual({ key: null, value: label });
+  });
+
+  it.each([
+    ["開始: 10:30", "開始", "10:30"],
+    ["温度: 900 ℃", "温度", "900 ℃"],
+    ["雰囲気：Ar", "雰囲気", "Ar"],
+    ["混合比: 1:3", "混合比", "1:3"],
+    ["D50: 3 µm", "D50", "3 µm"],
+  ])("%s は項目名と値に割る", (label, key, value) => {
+    expect(splitAttrLabel(label)).toEqual({ key, value });
   });
 });

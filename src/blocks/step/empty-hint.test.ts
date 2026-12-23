@@ -5,46 +5,63 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stepToMarkdown } from "./to-markdown";
+import { Schema } from "prosemirror-model";
 import { t } from "../../i18n";
+import { buildHintDecorations } from "./step-fields-hidden-plugin";
 
 const css = readFileSync(resolve(__dirname, "../../app.css"), "utf8");
 const rule = css.match(/(\.bn-editor\[contenteditable="true"\][\s\S]*?)::after\s*\{([^}]*)\}/);
 const selector = rule![1].replace(/\s+/g, " ").trim();
 
-const para = (empty: boolean) =>
-  `<div class="bn-block-outer"><div class="bn-block"><div class="bn-block-content" data-content-type="paragraph"><p class="bn-inline-content">${
-    empty ? '<br class="ProseMirror-trailingBreak">' : "書いた"
-  }</p></div></div></div>`;
+const schema = new Schema({
+  nodes: {
+    doc: { content: "blockContainer+" },
+    text: {},
+    blockContainer: { content: "blockContent blockGroup?", attrs: { id: { default: null } } },
+    blockGroup: { content: "blockContainer+" },
+    step: { group: "blockContent", content: "text*" },
+    paragraph: { group: "blockContent", content: "text*" },
+    heading: { group: "blockContent", content: "text*" },
+    table: { group: "blockContent" },
+  },
+});
+const block = (type: string, text = "", children: any[] = []) =>
+  schema.node("blockContainer", null, [
+    schema.node(type, null, text ? [schema.text(text)] : []),
+    ...(children.length ? [schema.node("blockGroup", null, children)] : []),
+  ]);
+/** 案内が付いた行の数 */
+const hints = (...blocks: any[]) => buildHintDecorations(schema.node("doc", null, blocks)).find().length;
+const step = (...children: any[]) => block("step", "焼結", children);
 
-function build(opts: { editable?: boolean; inStep?: boolean; paragraphs?: boolean[] }) {
-  const { editable = true, inStep = true, paragraphs = [true] } = opts;
-  const group = `<div class="bn-block-group">${paragraphs.map(para).join("")}</div>`;
-  const body = inStep
-    ? `<div class="bn-block-outer"><div class="bn-block"><div class="react-renderer node-step"></div>${group}</div></div>`
-    : `<div class="bn-block-outer"><div class="bn-block"><div class="bn-block-content" data-content-type="heading"></div>${group}</div></div>`;
-  document.body.innerHTML = `<div class="bn-editor" contenteditable="${editable}">${body}</div>`;
-  return document.querySelectorAll(".bn-block-content[data-content-type='paragraph']");
-}
-const hit = (els: NodeListOf<Element>) => [...els].map((e) => e.matches(selector));
-
-describe("空のステップの案内", () => {
+describe("ステップの自由記述の案内", () => {
   it("規則を CSS から取り出せる（content は i18n 由来の変数）", () => {
     expect(rule![2]).toContain("var(--gph-step-hint");
   });
-  it("ステップの中の空の段落 1 つだけ → 付く", () => {
-    expect(hit(build({}))).toEqual([true]);
+  it("空の段落 1 つだけ → 付く", () => {
+    expect(hints(step(block("paragraph")))).toBe(1);
+  });
+  it("表のほかに空の段落 1 つ（隠れた表と書く行） → 付く", () => {
+    expect(hints(step(block("table"), block("paragraph")))).toBe(1);
+    expect(hints(step(block("paragraph"), block("table")))).toBe(1);
   });
   it("書き始めたら付かない", () => {
-    expect(hit(build({ paragraphs: [false] }))).toEqual([false]);
+    expect(hints(step(block("paragraph", "書いた")))).toBe(0);
+    expect(hints(step(block("paragraph", "書いた"), block("paragraph")))).toBe(0);
   });
-  it("段落が 2 つ以上 → 付かない", () => {
-    expect(hit(build({ paragraphs: [true, true] }))).toEqual([false, false]);
+  it("段落が 2 つ以上・見出し・ステップの外 → 付かない", () => {
+    expect(hints(step(block("paragraph"), block("paragraph")))).toBe(0);
+    expect(hints(step(block("heading")))).toBe(0);
+    expect(hints(block("paragraph"))).toBe(0);
   });
-  it("ステップの外の空の段落 → 付かない", () => {
-    expect(hit(build({ inStep: false }))).toEqual([false]);
-  });
-  it("読み取り専用 → 付かない", () => {
-    expect(hit(build({ editable: false }))).toEqual([false]);
+  it("装飾の class が付いた行にだけ出し、読み取り専用では出さない", () => {
+    const html = (editable: boolean, cls: string) => {
+      document.body.innerHTML = `<div class="bn-editor" contenteditable="${editable}"><div class="bn-block-outer ${cls}"><div class="bn-block"><div class="bn-block-content" data-content-type="paragraph"><p class="bn-inline-content"><br class="ProseMirror-trailingBreak"></p></div></div></div></div>`;
+      return document.querySelector(".bn-block-content")!.matches(selector);
+    };
+    expect(html(true, "gph-step-hint-line")).toBe(true);
+    expect(html(false, "gph-step-hint-line")).toBe(false);
+    expect(html(true, "")).toBe(false);
   });
 });
 

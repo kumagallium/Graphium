@@ -524,7 +524,9 @@ export function CustomBlockShelfView({
                       <span className="rounded-full bg-primary/10 px-1.5 text-[11px] leading-[18px] text-primary">{t("customBlockShelf.latest")}</span>
                     )}
                     <span className="ml-auto text-muted-foreground">
-                      {n > 0 ? t("customBlockShelf.versionUsed", { n: String(n) }) : t("customBlockShelf.versionNotUsed")}
+                      {n > 0
+                        ? t(n === 1 ? "customBlockShelf.versionUsed.one" : "customBlockShelf.versionUsed", { n: String(n) })
+                        : t("customBlockShelf.versionNotUsed")}
                     </span>
                   </button>
                 );

@@ -525,3 +525,26 @@ describe("TableCaptionLayer の横スクロール", () => {
     expect(parseFloat(style.maxWidth)).toBe(360);
   });
 });
+
+describe("class の変化と測り直し", () => {
+  it("欄が表を隠す class の付け外しでだけ測り直す（ほかの class の変化では測らない）", async () => {
+    const dom = mountTableDom({ top: 100, bottom: 400 });
+    const editorRef = makeEditorRef();
+    const getBlock = vi.fn(editorRef.current.getBlock);
+    editorRef.current.getBlock = getBlock;
+    render(
+      <TableMetaStoreProvider>
+        <TableCaptionLayer editorRef={editorRef} />
+      </TableMetaStoreProvider>,
+    );
+    await waitFor(() => expect(getBlock).toHaveBeenCalled());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    const outer = dom.wrapper.querySelector(`[data-id="${BLOCK_ID}"]`)!;
+    const calls = getBlock.mock.calls.length;
+    await act(async () => outer.classList.add("hovered"));
+    expect(getBlock.mock.calls.length).toBe(calls);
+    await act(async () => outer.classList.add("gph-step-field-hidden"));
+    expect(getBlock.mock.calls.length).toBeGreaterThan(calls);
+    dom.wrapper.remove();
+  });
+});

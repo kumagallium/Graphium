@@ -748,6 +748,10 @@ PROV-DM information attaches to blocks in four places:
 | **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | Text styles `inlineMaterial` / `inlineTool` / `inlineAttribute` / `inlineOutput` on the block content; the style value is the `entityId`. (`page.highlights[]` is a legacy field, see below.) |
 | **Media inline label** | Same as above but for non-text blocks (image / video / audio / pdf / file) where BlockNote inline styles do not apply. | `page.mediaInlineLabels[blockId]` |
 
+The **step fields** (Used / Conditions / Made, under a step's title) are a
+view, not a fifth carrier: the labelled tables and the highlights stay the
+source of truth, editing a field writes to them, and nothing new is saved.
+
 **Structured tables.** A table is a block whose cells are atomic values,
 so inline highlights do not apply inside cells (the formatting toolbar
 hides the entity-label buttons there). Instead the **whole table** may
@@ -6385,6 +6389,30 @@ computed from the saved form of the note without `modifiedAt`, `chats`,
 `paperSize`, so an AI chat or a display change does not count
 (`src/features/sharing/shared-content.ts`). It is absent on notes last
 shared by an older build; those are shown as shared, not as changed.
+
+Where a folder of notes is usually shared, and which notes the user left
+out, are remembered separately, on the device only (`localStorage`,
+`graphium-folder-share`), because shared folder paths differ from device
+to device:
+
+```ts
+{
+  // folder path (NFC, each segment trimmed, lowercased) → path of the shared folder
+  links: Record<string, string>;
+  // ids of notes the user left out. Kept per note, not per folder, so that
+  // renaming, merging or unlinking a folder never ticks them again
+  skipped: string[];
+}
+```
+
+It never causes anything to be shared by itself; it only preselects the
+destination and the notes the next time the user shares that folder. An
+link whose path is no longer a registered shared folder is ignored.
+Which notes are new or changed is worked out from `sharedRef` when the
+folder is opened, so neither the note nor the index carries it. A note
+that has a `sharedRef` but no copy in any registered shared folder (it
+was unshared, or the folder can't be reached) is left out, so sharing a
+folder never brings back a share that was withdrawn.
 
 `type: "proposal"` means the note is shared as a *proposal against
 another note* (§7.1.2) rather than as a copy of itself. A note can
