@@ -12,6 +12,31 @@ const sentences = [
 ];
 
 describe("parseWindowExtractorOutput", () => {
+  // 実モデルが、カンマでなく空白・読点・範囲で番号を書く回があった（複数のページに札が付く行ほど落ち、区間の一部が抜けた）
+  it("番号の区切りが空白・読点・範囲でも読む", () => {
+    const r = parseWindowExtractorOutput(
+      ["2 1 | 1 | 空白で区切った札の行である。", "3、1 | 2 | 読点で区切った札の行である。", "1 | 1-2 | 範囲で書いた根拠の行である。", "1 | 1〜3 | 波線の範囲で書いた根拠の行である。"].join("\n"),
+      3,
+      sentences,
+    );
+    expect(r.badLines).toBe(0);
+    expect(r.facts.map((f) => f.topics)).toEqual([[2, 1], [3, 1], [1], [1]]);
+    expect(r.facts[2].quotes).toEqual([sentences[0], sentences[1]]);
+    expect(r.facts[3].quotes).toEqual([sentences[0], sentences[1], sentences[2]]);
+  });
+  it("札の欄では範囲を埋めない・広すぎる範囲は両端だけ", () => {
+    const r = parseWindowExtractorOutput("1-3 | 1 | 札の欄の範囲は両端だけを読む行である。", 3, sentences);
+    expect(r.facts[0].topics).toEqual([1, 3]);
+    const many = Array.from({ length: 12 }, (_, i) => `これは describe("parseWindowExtractorOutput", () => {
+ 番目の文として置いた文である。`);
+    const wide = parseWindowExtractorOutput("1 | 2-9 | 広い範囲は両端だけを根拠にする行である。", 3, many);
+    expect(wide.facts[0].quotes).toEqual([many[1], many[8]]);
+  });
+  it("番号の欄が病的に長くても速い", () => {
+    const t0 = performance.now();
+    parseWindowExtractorOutput(`${"1 ".repeat(4000)}| ${"2-".repeat(4000)}3 | 長い番号の欄を持つ行である。`, 3, sentences);
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
   it("番号の重複・範囲外を除き、引用は番号順につなぐ", () => {
     const r = parseWindowExtractorOutput("2, 1, 2, 9, 3 | 3,1,1,7 | 効率についての話である。", 3, sentences);
     expect(r.facts).toEqual([

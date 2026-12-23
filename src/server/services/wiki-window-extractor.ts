@@ -134,7 +134,7 @@ export function sanitizeFactText(raw: string): string | null {
 }
 
 /** 番号の欄に入ってよい文字 */
-const INDEX_FIELD_RE = /^[\d,\s[\]]*$/;
+const INDEX_FIELD_RE = /^[\d,\s[\]、，・;；\-–—~〜～]*$/;
 
 /**
  * 1 行を「トピックの番号 | 文の番号 | 書いた文」に分ける。最初の 2 つの `|` で切る
@@ -154,14 +154,38 @@ function splitFactLine(line: string): [string, string, string] | null {
 
 const numbersIn = (s: string): string[] => s.normalize("NFKC").match(/\d{2,}(?:\.\d+)?/g) ?? [];
 
-function parseIndexes(raw: string, min: number, max: number): number[] {
-  const values = raw
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .map(Number)
-    .filter((x) => Number.isInteger(x) && x >= min && x <= max);
-  return [...new Set(values)];
+/**
+ * 番号の列を読む。AI はカンマのほか、空白・読点・範囲（1-2）でも書くので、どれも受ける
+ * （カンマだけにすると、複数のページに札が付く行ほど捨てられて、区間の一部が抜け落ちる）。
+ * 線形: 数字の並びを順に拾い、あいだが範囲の記号だけなら、その範囲を埋める（幅は RANGE_MAX まで）
+ */
+const RANGE_MAX = 3;
+const RANGE_MARKS = new Set(["-", "–", "—", "~", "〜", "～"]);
+function parseIndexes(raw: string, min: number, max: number, allowRange = false): number[] {
+  const values: number[] = [];
+  let i = 0;
+  let prev: number | null = null;
+  let gap = "";
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (ch >= "0" && ch <= "9") {
+      let j = i;
+      while (j < raw.length && raw[j] >= "0" && raw[j] <= "9" && j - i < 9) j++;
+      const n = Number(raw.slice(i, j));
+      const mark = gap.trim();
+      if (allowRange && prev !== null && mark.length === 1 && RANGE_MARKS.has(mark) && n > prev && n - prev < RANGE_MAX) {
+        for (let k = prev + 1; k < n; k++) values.push(k);
+      }
+      values.push(n);
+      prev = n;
+      gap = "";
+      i = j;
+    } else {
+      gap += ch;
+      i++;
+    }
+  }
+  return [...new Set(values.filter((x) => x >= min && x <= max))];
 }
 
 export function parseWindowExtractorOutput(
@@ -178,7 +202,7 @@ export function parseWindowExtractorOutput(
     const m = splitFactLine(line);
     if (!m) { badLines++; continue; }
     const topics = parseIndexes(m[0], 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
-    let quotes = parseIndexes(m[1], 1, sentences.length).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
+    let quotes = parseIndexes(m[1], 1, sentences.length, true).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
     const text = sanitizeFactText(m[2]);
     if (!topics.length || !quotes.length || !text) { badLines++; continue; }
     // 番号のずれの修復: 文の数値が引用のどこにも無く、前後 2 文の中に全部そろう文があれば、そちらを指す
