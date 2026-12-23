@@ -14,17 +14,7 @@ export type ExtractedFact = {
   text: string;
 };
 
-export type ExtractParseResult = {
-  facts: ExtractedFact[];
-  badLines: number;
-  repaired: number;
-  /** 書き出しが番号の指す文に合った行 */
-  anchored: number;
-  /** 書き出しに合わせて番号を指し直した行 */
-  shifted: number;
-  /** 書き出しに合う文が定まらず、番号のままにした行 */
-  unanchored: number;
-};
+export type ExtractParseResult = { facts: ExtractedFact[]; badLines: number; repaired: number };
 
 /** 1 行に付けるトピック・根拠の文の上限 */
 const MAX_TOPICS_PER_LINE = 3;
@@ -35,14 +25,14 @@ const MAX_FACT_LENGTH = 2000;
 export function buildWindowExtractorSystemPrompt(language: string): string {
   const name = generationLanguageName(language);
   const example = language === "ja"
-    ? "3 | 12 | 実験室での最高変換 | 結晶シリコン太陽電池の実験室での最高変換効率は 26.7% である。"
-    : "3 | 12 | The highest laboratory | The highest laboratory conversion efficiency of crystalline silicon solar cells is 26.7%.";
+    ? "3 | 12 | 結晶シリコン太陽電池の実験室での最高変換効率は 26.7% である。"
+    : "3 | 12 | The highest laboratory conversion efficiency of crystalline silicon solar cells is 26.7%.";
   return `You extract knowledge from ONE section of a source document into sentences for a set of topic pages.
 
 You are given the document title, a numbered list of topic pages (one is marked MAIN: the page about the document's subject as a whole), and the section. Source sentences are numbered; lines starting with "##" are section headings for context only and have no number.
 
 Return plain lines and nothing else, one line per extracted fact:
-<topic numbers> | <source sentence numbers> | <opening words of the source sentence> | <the fact, written in ${name}>
+<topic numbers> | <source sentence numbers> | <the fact, written in ${name}>
 
 Example:
 ${example}
@@ -54,7 +44,6 @@ Rules:
 - Topic numbers: the pages where a reader would look for this fact, most specific page first. Usually 1 or 2 pages, at most 3. Use 0 only when no page fits.
 - The MAIN page: ALSO add its number when the fact belongs in an overview of the document's subject: its definition, how it works in principle, its main parts and main types, the key milestones and who achieved them, the headline numbers, the main advantages, limits and uses. Details of one material, one process or one product go only to their specific page. Facts in the opening section of the document almost always belong on the MAIN page.
 - Source sentence numbers: the 1 to 3 numbered source sentences that support the line. Check that the number you write is the number printed in front of that sentence.
-- Opening words: copy the first few words (about 3 words in English, about 8 characters in Japanese) of the first source sentence you numbered, exactly as they appear in the source. Do not translate or rephrase them.
 - Use only what the section says. No outside knowledge. Do not write the source text itself.`;
 }
 
@@ -174,64 +163,20 @@ export function sanitizeFactText(raw: string): string | null {
 /** 番号の欄に入ってよい文字 */
 const INDEX_FIELD_RE = /^[\d,\s[\]、，・;；\-–—~〜～]*$/;
 
-/** 根拠の文の書き出しの欄の長さの上限（超える欄は書き出しと見なさない） */
-const MAX_OPENING_LENGTH = 120;
-
-/** `|` の両側に空白があるか */
-const isSpacedBar = (line: string, at: number) => /\s/.test(line[at - 1] ?? "") && /\s/.test(line[at + 1] ?? "");
-
 /**
- * 1 行を「トピックの番号 | 文の番号 | 書き出し | 書いた文」に分ける（書き出しの無い 3 欄の行も受ける）。
- * `|` の位置で切る（正規表現 1 本で読むと、崩れた行で後戻りが膨らむ）
+ * 1 行を「トピックの番号 | 文の番号 | 書いた文」に分ける。最初の 2 つの `|` で切る
+ * （正規表現 1 本で読むと、崩れた行で後戻りが膨らむ）
  */
-function splitFactLine(line: string): { topics: string; quotes: string; opening: string; text: string } | null {
+function splitFactLine(line: string): [string, string, string] | null {
   if (line.length > MAX_LINE_LENGTH) return null;
   const first = line.indexOf("|");
   const second = first < 0 ? -1 : line.indexOf("|", first + 1);
   if (second < 0) return null;
   const topics = line.slice(0, first);
   const quotes = line.slice(first + 1, second);
-  let text = line.slice(second + 1).trim();
-  if (!INDEX_FIELD_RE.test(topics) || !INDEX_FIELD_RE.test(quotes)) return null;
-  // 3 つ目の欄が書き出しか、書いた文の中の `|`（`|x|` など）か。区切りを空白つきで書く行では、
-  // 3 つ目の区切りも空白つきのときだけ書き出しと見なす
-  let opening = "";
-  const third = line.indexOf("|", second + 1);
-  if (third >= 0 && (!isSpacedBar(line, second) || isSpacedBar(line, third))) {
-    const field = line.slice(second + 1, third).trim();
-    if (field.length <= MAX_OPENING_LENGTH && !INDEX_FIELD_RE.test(field)) {
-      opening = field;
-      text = line.slice(third + 1).trim();
-    }
-  }
-  if (!text) return null;
-  return { topics: topics.replace(/[[\]]/g, ""), quotes: quotes.replace(/[[\]]/g, ""), opening, text };
-}
-
-/** 書き出しの照合に使う形（表記のゆれ・空白・記号を除く） */
-const anchorKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-/** これより短い書き出しは使わない */
-const MIN_ANCHOR_LENGTH = 3;
-/** 文の先頭がこの字数そろえば合うと見なす（書き出しが短ければ全部） */
-const ANCHOR_MATCH_LENGTH = 6;
-/** 指された番号の近くを探す順（1 つ前の番号を書く誤りが多いので、後ろから） */
-const NEAR_OFFSETS = [1, -1, 2, -2, 3, -3];
-
-/**
- * 書き出しに合わせて根拠の文の番号（1 始まり・昇順）を確かめる。
- * heads は文ごとの照合用の形
- */
-function anchorQuotes(quotes: number[], key: string, heads: string[]): { quotes: number[]; result: "anchored" | "shifted" | "unanchored" } {
-  const head = key.slice(0, ANCHOR_MATCH_LENGTH);
-  const matches = (n: number) => n >= 1 && n <= heads.length && heads[n - 1].startsWith(head);
-  if (matches(quotes[0])) return { quotes, result: "anchored" };
-  const d = NEAR_OFFSETS.find((o) => matches(quotes[0] + o));
-  if (d !== undefined) {
-    return { quotes: quotes.map((q) => q + d).filter((q) => q >= 1 && q <= heads.length), result: "shifted" };
-  }
-  const all: number[] = [];
-  for (let n = 1; n <= heads.length && all.length < 2; n++) if (matches(n)) all.push(n);
-  return all.length === 1 ? { quotes: all, result: "shifted" } : { quotes, result: "unanchored" };
+  const text = line.slice(second + 1).trim();
+  if (!INDEX_FIELD_RE.test(topics) || !INDEX_FIELD_RE.test(quotes) || !text) return null;
+  return [topics.replace(/[[\]]/g, ""), quotes.replace(/[[\]]/g, ""), text];
 }
 
 const numbersIn = (s: string): string[] => s.normalize("NFKC").match(/\d{2,}(?:\.\d+)?/g) ?? [];
@@ -278,30 +223,19 @@ export function parseWindowExtractorOutput(
   const facts: ExtractedFact[] = [];
   let badLines = 0;
   let repaired = 0;
-  const anchors = { anchored: 0, shifted: 0, unanchored: 0 };
-  const heads = sentences.map(anchorKey);
   for (const raw of output.split("\n")) {
     const line = raw.trim();
     if (!line) continue;
     const m = splitFactLine(line);
     if (!m) { badLines++; continue; }
-    const topics = parseIndexes(m.topics, 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
-    let quotes = parseIndexes(m.quotes, 1, sentences.length, true).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
-    const text = sanitizeFactText(m.text);
+    const topics = parseIndexes(m[0], 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
+    let quotes = parseIndexes(m[1], 1, sentences.length, true).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
+    const text = sanitizeFactText(m[2]);
     if (!topics.length || !quotes.length || !text) { badLines++; continue; }
-    // 番号より書き出しを信じる
-    const key = anchorKey(m.opening);
-    const usable = key.length >= MIN_ANCHOR_LENGTH;
-    if (usable) {
-      const anchor = anchorQuotes(quotes, key, heads);
-      quotes = anchor.quotes;
-      anchors[anchor.result]++;
-    }
-    // 書き出しが無い・使えない行の番号のずれの修復: 文の数値が引用のどこにも無く、
-    // 前後 2 文の中に全部そろう文があれば、そちらを指す
+    // 番号のずれの修復: 文の数値が引用のどこにも無く、前後 2 文の中に全部そろう文があれば、そちらを指す
     const numbers = numbersIn(text);
     const quoted = numbersIn(quotes.map((q) => sentences[q - 1]).join(" "));
-    if (!usable && numbers.length && !numbers.some((n) => quoted.includes(n))) {
+    if (numbers.length && !numbers.some((n) => quoted.includes(n))) {
       const near = [1, -1, 2, -2]
         .map((d) => quotes[0] + d)
         .find((q) => q >= 1 && q <= sentences.length && numbers.every((n) => numbersIn(sentences[q - 1]).includes(n)));
@@ -313,5 +247,5 @@ export function parseWindowExtractorOutput(
       text,
     });
   }
-  return { facts, badLines, repaired, ...anchors };
+  return { facts, badLines, repaired };
 }

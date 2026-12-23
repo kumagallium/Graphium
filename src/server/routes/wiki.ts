@@ -915,7 +915,7 @@ app.post("/extract-window", async (c) => {
   const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
   // 見出しだけの区間は抜き出す文が無いので AI を呼ばない
   if (sentences.length === 0) {
-    return c.json({ facts: [], sentenceCount: 0, badLines: 0, repaired: 0, anchored: 0, shifted: 0, unanchored: 0, followUp: null, tokenUsage: usage, model: null });
+    return c.json({ facts: [], sentenceCount: 0, badLines: 0, repaired: 0, followUp: null, tokenUsage: usage, model: null });
   }
   // 短い区間は文の数だけ行が取れれば受け取る
   const minFacts = Math.min(EXTRACT_MIN_FACTS, sentences.length);
@@ -944,7 +944,7 @@ app.post("/extract-window", async (c) => {
       const parsed = parseWindowExtractorOutput(result.message, topics.length, sentences);
       if (parsed.facts.length >= minFacts) {
         const { facts } = parsed;
-        let { badLines, repaired, anchored, shifted, unanchored } = parsed;
+        let { badLines, repaired } = parsed;
         // 続けて読み飛ばされた文があれば、そこだけを 1 回読ませ直す（失敗しても 1 回目は返す）
         let followUp: { runs: number; sentences: number; facts: number } | null = null;
         const runs = findUnusedRuns(sentences, facts);
@@ -964,9 +964,6 @@ app.post("/extract-window", async (c) => {
             }
             badLines += more.badLines;
             repaired += more.repaired;
-            anchored += more.anchored;
-            shifted += more.shifted;
-            unanchored += more.unanchored;
           } catch (err) {
             console.warn("Wiki extract-window follow-up failed:", err);
           }
@@ -976,9 +973,6 @@ app.post("/extract-window", async (c) => {
           sentenceCount: sentences.length,
           badLines,
           repaired,
-          anchored,
-          shifted,
-          unanchored,
           followUp,
           tokenUsage: usage,
           model: result.model,

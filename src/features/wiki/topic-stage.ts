@@ -1663,11 +1663,6 @@ async function runExtractForSource(ctx: {
 
     if (extracted.followUp) log("読み飛ばした文の読ませ直し:", source.id, "窓", win.index, extracted.followUp);
 
-    if (extracted.shifted || extracted.unanchored) {
-      const { anchored, shifted, unanchored } = extracted;
-      log("根拠の文の番号の確かめ:", source.id, "窓", win.index, { anchored, shifted, unanchored });
-    }
-
     // 行にする。資料の文字に無い一節の行は捨てる
     const added = new Map<string, string[]>();
     let dropped = 0;
