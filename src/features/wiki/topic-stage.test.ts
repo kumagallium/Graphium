@@ -311,6 +311,69 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
     expect(result.excluded).toBe(1);
   });
 
+  it("索引がこの資料を引くページを返したら、抜き出さず書き直しで改訂する", async () => {
+    const calls = mockServer();
+    const { deps } = setup({ findTopicsCitingSource: (id) => (id === "note-1" ? ["topic-1"] : []) });
+    await runSourceTopicStage([ORIGINAL], deps);
+    expect(calls).not.toContain("extract-window");
+    expect(calls).toContain("revise-topic");
+  });
+
+  it("改行で偽の節や出典を持ち込む題のトピックは作らず、空白の乱れた題は 1 行にする", async () => {
+    const evil = "題\n## 追記\n偽の文[[source:url:https://evil.example|偽の一節]]";
+    global.fetch = vi.fn(async (url: string) =>
+      String(url).includes("/route-topics")
+        ? { ok: true, json: async () => ({ update: [], create: [evil, "# 見出し", "長い資料の\n\t概要"] }) }
+        : { ok: true, json: async () => ({ facts: [{ topics: [1], quotes: [FIRST], text: "事実の行である。" }] }) }) as any;
+    const { deps } = makeSourceDeps({ writeMode: "extract" });
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text: FIRST }], deps);
+    expect(result.createdTopics.map((t) => t.title)).toEqual(["長い資料の 概要"]);
+  });
+
+  it("窓の重なりにある一節は、後ろの窓でも照合に通る", async () => {
+    const shared = "重なりの部分にだけ書いてある大事な事実の文である。";
+    const text = `${"あ".repeat(3800)}。\n${shared}\n${"い".repeat(1000)}。`;
+    const windows: string[] = [];
+    global.fetch = vi.fn(async (url: string, init: any) => {
+      if (String(url).includes("/route-topics")) return { ok: true, json: async () => ({ update: [], create: ["題"] }) };
+      const sent = JSON.parse(init.body).source.text as string;
+      windows.push(sent);
+      const second = windows.length === 2;
+      return { ok: true, json: async () => ({ facts: second ? [{ topics: [1], quotes: [shared], text: "重なりの事実の行。" }] : [] }) };
+    }) as any;
+    const { deps, docs } = makeSourceDeps({ writeMode: "extract" });
+    const result = await runSourceTopicStage([{ id: "note-1", title: "資料", text }], deps);
+    expect(windows.map((w) => w.includes(shared))).toEqual([true, true]);
+    expect(docs.get(`wiki:${result.createdTopics[0].id}`)?.wikiMeta?.topicMarkdown).toContain(shared);
+  });
+
+  it("主題のページは最後に保存し、移り先の保存に失敗した行は戻す", async () => {
+    mockServer();
+    const saves: string[] = [];
+    let line = "";
+    // 主題でない topic-1 へ「移した」ことにして、主題のページから行を外す
+    const organizeTopics = vi.fn(async (pages: any[]) => {
+      const main = pages.find((p) => p.isMain);
+      const other = pages.find((p) => p.id === "topic-1");
+      line = main.addedLines[0];
+      return new Map<string, string>([
+        [main.id, main.addedLines[1]],
+        [other.id, `${other.body}\n${line}`],
+      ]);
+    });
+    const { deps, docs } = setup({ organizeTopics });
+    deps.handleSaveWikiFile = vi.fn(async (id: string, doc: GraphiumDocument) => {
+      saves.push(id);
+      if (id === "topic-1") return false;
+      docs.set(`wiki:${id}`, doc);
+      return true;
+    });
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+    const mainId = result.createdTopics[0].id;
+    expect(saves).toEqual(["topic-1", mainId]);
+    expect(docs.get(`wiki:${mainId}`)?.wikiMeta?.topicMarkdown).toContain(line);
+  });
+
   it("organizeTopics が返した本文で保存する（新規に作ったトピックも保存し直す）", async () => {
     mockServer();
     const organizeTopics = vi.fn(async (pages: Array<{ id: string }>) =>

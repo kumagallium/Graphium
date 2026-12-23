@@ -37,7 +37,7 @@ import {
 import { withPassageContexts } from "./passage-context";
 import { splitIntoWindows } from "./source-windows";
 import { findSameTitleTopic, sameTopicTitle } from "../../lib/topic-title-key";
-import { appendTopicLines } from "./topic-organize";
+import { appendTopicLines, normalizeTopicLabel } from "./topic-organize";
 import { formatSourceCitation, parseSourceCitations, passageAppearsIn } from "../../lib/source-citations";
 import { mapWithConcurrency } from "../../lib/map-with-concurrency";
 import { isAbortError } from "../../lib/abort-error";
@@ -665,6 +665,11 @@ export type SourceTopicStageDeps = {
    */
   writeMode?: "revise" | "extract";
   /**
+   * この資料を出典にしているトピック・回答ページの id（writeMode "extract" の前に聞く）。
+   * existingTopicRefs の sourceIds は読み込み済みのページの分しか無いので、索引から引く
+   */
+  findTopicsCitingSource?: (sourceId: string) => string[] | Promise<string[]>;
+  /**
    * 行を足したあと、保存の直前に本文を整理する（writeMode "extract" のときだけ呼ぶ）。
    * 戻りは id → 整理後の本文。返らなかった id は元のまま
    */
@@ -843,8 +848,14 @@ export async function runSourceTopicStage(
 
     // 抜き出しの書き方。この資料を既に引いているトピックがあるとき（読み直し）は下の経路のまま。
     // id に引用の記法を壊す文字があるときも使わない
+    const citing = deps.writeMode === "extract" ? await deps.findTopicsCitingSource?.(source.id) : undefined;
+    if (citing?.length) {
+      // 読み直し: 書き直しの経路で、引いているページを必ず改訂対象にする
+      markAsCiting(existingTopicRefs, new Set(citing), source.id);
+    }
     if (
       deps.writeMode === "extract"
+      && !citing?.length
       && !/[\]|\r\n]/.test(source.id)
       && !existingTopicRefs.some((t) => t.sourceIds?.includes(source.id))
     ) {
@@ -1386,6 +1397,31 @@ const EXTRACT_TOPIC_LIMIT = 200;
 /** この資料の処理中に触るトピック 1 件。key は既存なら id、未作成なら名前 */
 type ExtractEntry = { key: string; title: string; id?: string; createName?: string };
 
+/** 一覧の控えに「この資料を引いている」を足す（呼び出し側の控えは書き換えず、差し替える） */
+function markAsCiting(refs: ExistingTopicRef[], ids: Set<string>, sourceId: string): void {
+  for (const [i, ref] of refs.entries()) {
+    if (ids.has(ref.id) && !ref.sourceIds?.includes(sourceId)) {
+      refs[i] = { ...ref, sourceIds: [...(ref.sourceIds ?? []), sourceId] };
+    }
+  }
+}
+
+/** 新規に作る名前を 1 行にそろえ、使えない名前を外す */
+function normalizeCreates(route: TopicRouteResult, log: (...args: unknown[]) => void): TopicRouteResult {
+  const create: string[] = [];
+  const createTypes: TopicRouteResult["createTypes"] = {};
+  for (const raw of route.create) {
+    const name = normalizeTopicLabel(raw);
+    if (name === null) {
+      log("使えない題なのでトピックを作らない:", raw);
+      continue;
+    }
+    create.push(name);
+    if (route.createTypes[raw]) createTypes[name] = route.createTypes[raw];
+  }
+  return { ...route, create, createTypes };
+}
+
 /** 主題のページを題で見つけるための正規化 */
 const mainTitleKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 
@@ -1507,7 +1543,7 @@ async function runExtractForSource(ctx: {
       log("資料の振り分け(route-topics)に失敗:", source.id, "窓", win.index, err);
       continue;
     }
-    const rr = rerouteSameTitleCreates(route, existingTopicRefs, log);
+    const rr = rerouteSameTitleCreates(normalizeCreates(route, log), existingTopicRefs, log);
     route = rr.route;
 
     const existingIds = new Set(existingTopicRefs.map((t) => t.id));
@@ -1523,9 +1559,7 @@ async function runExtractForSource(ctx: {
     }
     if (win.index === 0 && alreadyCited.size > 0) {
       // 読み直し: 書き直しの経路で、引いているページを必ず改訂対象にする
-      for (const [i, ref] of existingTopicRefs.entries()) {
-        if (alreadyCited.has(ref.id)) existingTopicRefs[i] = { ...ref, sourceIds: [...(ref.sourceIds ?? []), source.id] };
-      }
+      markAsCiting(existingTopicRefs, alreadyCited, source.id);
       return "reread";
     }
 
@@ -1631,7 +1665,7 @@ async function runExtractForSource(ctx: {
       const citations = fact.quotes.flatMap((quote) => {
         const formatted = formatSourceCitation(source.id, quote);
         const citation = parseSourceCitations(formatted)[0];
-        if (!citation?.passage || citation.unverified || !passageAppearsIn(citation.passage, source.text)) {
+        if (!citation?.passage || citation.unverified || !passageAppearsIn(citation.passage, win.text)) {
           droppedQuotes++;
           return [];
         }
@@ -1728,8 +1762,8 @@ async function runExtractForSource(ctx: {
 
   // 途中で「参照しない」になった資料の改訂は、まだ書いていない分を捨てる
   let discard = touched.size > 0 && (await blocked());
+  const mainId = main?.id ?? (main?.createName ? createdNames.get(main.createName) : undefined);
   if (deps.organizeTopics && touched.size > 0 && !discard && !deps.signal?.aborted) {
-    const mainId = main?.id ?? (main?.createName ? createdNames.get(main.createName) : undefined);
     try {
       const organized = await deps.organizeTopics(
         [...touched].map(([id, s]) => ({ id, title: s.title, body: s.body, isMain: id === mainId, addedLines: s.addedLines })),
@@ -1751,8 +1785,23 @@ async function runExtractForSource(ctx: {
     discard = await blocked();
   }
 
-  for (const [topicId, state] of touched) {
-    if (state.body === state.persistedBody) continue;
+  // 主題のページは最後に保存する（外した行の移り先が保存できたかを確かめてから）
+  const saveOrder = [...touched].sort(([a], [b]) => Number(a === mainId) - Number(b === mainId));
+  const saved = new Set<string>();
+  for (let [topicId, state] of saveOrder) {
+    if (topicId === mainId && !discard) {
+      // 整理で主題のページから外れた行のうち、移り先に保存できていないものは戻す
+      const others = [...touched].filter(([id]) => id !== mainId);
+      const moved = new Set(others.flatMap(([, s]) => s.body.split("\n")));
+      const persisted = new Set(others.flatMap(([id, s]) => (saved.has(id) ? s.body : s.persistedBody ?? "").split("\n")));
+      const present = new Set(state.body.split("\n"));
+      const lost = state.addedLines.filter((l) => !present.has(l) && moved.has(l) && !persisted.has(l));
+      if (lost.length) state = { ...state, body: appendTopicLines(state.body, lost.join("\n")) };
+    }
+    if (state.body === state.persistedBody) {
+      saved.add(topicId);
+      continue;
+    }
     if (discard) {
       if (!createdIds.has(topicId)) {
         result.touchedTopicIds = result.touchedTopicIds.filter((id) => id !== topicId);
@@ -1772,10 +1821,11 @@ async function runExtractForSource(ctx: {
           .map(([id, s]) => ({ id, title: s.title, isWiki: true, kind: "topic" as const })),
       ];
       const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(state.priorDoc, state.body, sourceRefs, ctx.generatedByModel(), noteIndex, state.priorDoc.wikiMeta?.kind ?? "topic", deps.locale), typeById.get(topicId)), [source]);
-      await deps.handleSaveWikiFile(topicId, rewritten, {
+      const ok = await deps.handleSaveWikiFile(topicId, rewritten, {
         activityType: "wiki_cross_update",
         sources: sourceRefs.map((r) => r.id),
       });
+      if (ok !== false) saved.add(topicId);
       deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
       if (!createdIds.has(topicId)) result.updated++;
     } catch (err) {

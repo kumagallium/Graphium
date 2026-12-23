@@ -65,32 +65,63 @@ const MAX_LINE_LENGTH = 4000;
 /** 無害化した結果がこれより短い文は捨てる */
 const MIN_FACT_LENGTH = 8;
 
-/** 残してよいタグ（上付き・下付き。外すと 10<sup>5</sup> が 105 になる） */
-const KEPT_TAGS = new Set(["<sup>", "</sup>", "<sub>", "</sub>"]);
-const TAG_START_RE = /^[A-Za-z/!]$/;
+// 無害化は「消す」より「形が危ないものだけを狙う」。不等号・符号・化学式・期待値の山かっこ
+// のような科学の文は 1 文字も変えない。
 
-/** HTML のタグを落とす。外したことで新しくできるタグも残さない */
-function stripTags(text: string): string {
-  const out: string[] = [];
-  const opens: number[] = [];
-  for (const c of text) {
-    if (c === "<") opens.push(out.length);
-    if (c === ">" && opens.length) {
-      const at = opens.pop()!;
-      if (TAG_START_RE.test(out[at + 1] ?? "")) {
-        const tag = `${out.slice(at, at + 6).join("")}>`.toLowerCase();
-        if (!(out.length - at <= 5 && KEPT_TAGS.has(tag))) {
-          out.length = at;
-          continue;
-        }
-      }
-    }
-    out.push(c);
-  }
-  return out.join("");
+/** 落とす対象の実在する HTML タグ名 */
+const HTML_TAGS = new Set((
+  "a img script style iframe object embed svg math link meta base form input button textarea select " +
+  "video audio source track div span p br hr b i u s em strong mark small big font center table thead " +
+  "tbody tr td th ul ol li dl dt dd h1 h2 h3 h4 h5 h6 pre code blockquote details summary template slot " +
+  "body html head title noscript canvas picture map area frame frameset applet marquee bgsound xml sup sub"
+).split(" "));
+/** 残してよいタグ（属性なしの上付き・下付き。外すと 10<sup>5</sup> が 105 になる） */
+const KEPT_TAG_RE = /<\/?su[pb]>/iy;
+const TAG_NAME_RE = /<\/?([A-Za-z][A-Za-z0-9]*)/y;
+const isTagSeparator = (c: string | undefined) => c !== undefined && (c === "/" || c.trim() === "");
+
+/**
+ * `<` の位置 at がタグの始まりか。名前の直後が `>` か、区切りのあとが `>` か属性（値つき）のとき。
+ * `a<b かつ c>d` のような比較は、値つきの属性が無いので残る
+ */
+function isTagAt(text: string, at: number): boolean {
+  TAG_NAME_RE.lastIndex = at;
+  const m = TAG_NAME_RE.exec(text);
+  if (!m || !HTML_TAGS.has(m[1].toLowerCase())) return false;
+  let i = TAG_NAME_RE.lastIndex;
+  if (text[i] === ">") return true;
+  if (!isTagSeparator(text[i])) return false;
+  while (isTagSeparator(text[i])) i++;
+  if (text[i] === ">") return true;
+  while (/[A-Za-z0-9_:.\-]/.test(text[i] ?? "") || isTagSeparator(text[i])) i++;
+  return text[i] === "=";
 }
 
-/** Markdown のリンクは文字だけ残し、画像は落とす */
+/** HTML のタグ・コメント・宣言を落とす（閉じが無ければ行末まで） */
+function stripTags(text: string): string {
+  let out = "";
+  let from = 0;
+  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", at + 1)) {
+    if (at < from) continue;
+    let close: string;
+    if (text.startsWith("<!--", at)) close = "-->";
+    else if (text.startsWith("<?", at) || text.slice(at, at + 9).toUpperCase() === "<!DOCTYPE") close = ">";
+    else {
+      KEPT_TAG_RE.lastIndex = at;
+      if (KEPT_TAG_RE.test(text) || !isTagAt(text, at)) continue;
+      close = ">";
+    }
+    const end = text.indexOf(close, at + 2);
+    out += text.slice(from, at);
+    from = end < 0 ? text.length : end + close.length;
+  }
+  return out + text.slice(from);
+}
+
+/** リンク先が URL の形（scheme:・//・/・#・www.）か。化学式の `(PF6)` などは含まない */
+const URL_TARGET_RE = /\s*(?:[a-z][a-z0-9+.\-]*:|\/|#|www\.)/iy;
+
+/** 先が URL の形の Markdown だけを扱う。リンクは文字だけ残し、画像は落とす */
 function stripLinks(text: string): string {
   // 丸括弧の対応を先に 1 回で調べる
   const closing = new Map<number, number>();
@@ -107,7 +138,8 @@ function stripLinks(text: string): string {
     if (c === "]" && brackets.length) {
       const at = brackets.pop()!;
       const end = text[i + 1] === "(" ? closing.get(i + 1) : undefined;
-      if (end !== undefined && at < out.length) {
+      URL_TARGET_RE.lastIndex = i + 2;
+      if (end !== undefined && at < out.length && URL_TARGET_RE.test(text)) {
         if (out[at - 1] === "!") out.length = at - 1;
         else out[at] = "";
         i = end;
@@ -119,14 +151,23 @@ function stripLinks(text: string): string {
   return out.join("");
 }
 
-/** 行頭の見出し・箇条書き・引用・表・コード・数式の記号を落とす */
+/** 箇条書きの印（数字や符号が続くときは残す） */
+const BULLET_RE = /[-*+]\s+(?![\s\d+\-−±.])/y;
+const HEADING_MARK_RE = /#{1,6}(?=\s)/y;
+
+/** 行頭の見出し・コードの柵・表・数式・箇条書きの印を落とす（不等号や符号は落とさない） */
 function stripLeadingMarks(text: string): string {
   let i = 0;
   for (;;) {
     const c = text[i] ?? "";
-    if (c && (c.trim() === "" || "#-*|>".includes(c))) i++;
-    else if (text.startsWith("~~~", i)) i += 3;
+    HEADING_MARK_RE.lastIndex = i;
+    BULLET_RE.lastIndex = i;
+    if (c && c.trim() === "") i++;
+    else if (HEADING_MARK_RE.test(text)) i = HEADING_MARK_RE.lastIndex;
+    else if (text.startsWith("```", i) || text.startsWith("~~~", i)) i += 3;
     else if (text.startsWith("$$", i)) i += 2;
+    else if (c === "|") i++;
+    else if (BULLET_RE.test(text)) i = BULLET_RE.lastIndex;
     else break;
   }
   return text.slice(i).trim();

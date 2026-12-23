@@ -65,6 +65,25 @@ const pick = (table: Record<string, string>, language: string) => table[language
 
 const isBlank = (line: string) => line.trim() === "";
 
+const MAX_LABEL_LENGTH = 200;
+
+/**
+ * 本文や題に使うトピックの名前を 1 行にする。見出しや引用の記法を持ち込む名前は使わない（null）。
+ * 題の改行から偽の節や出典が本文に入らないようにするため
+ */
+export function normalizeTopicLabel(raw: string): string | null {
+  const label = raw.replace(/\s+/g, " ").trim().slice(0, MAX_LABEL_LENGTH).trim();
+  if (!label || label.startsWith("#") || label.includes("[[") || label.includes("]]")) return null;
+  return label;
+}
+
+/** 関連ページの節に足してよい行の形（`- [[題]]` の 1 行だけ） */
+function isRelatedItem(line: string): boolean {
+  if (!line.startsWith("- [[") || !line.endsWith("]]") || /[\r\n]/.test(line)) return false;
+  const title = line.slice(4, -2);
+  return !!title && !title.includes("[[") && !title.includes("]]");
+}
+
 /** 中身の末尾の位置（end の手前の空行は飛ばす） */
 function contentEnd(lines: string[], end: number, floor: number): number {
   let at = end;
@@ -166,7 +185,7 @@ const render = (sections: Section[]): string =>
     .map((s) => `## ${s.heading}\n${linesOfUnits(s.units).join("\n")}`)
     .join("\n\n");
 
-type Ctx = { language: string; ask: OrganizeAsk; stats: OrganizeStats };
+type Ctx = { language: string; ask: OrganizeAsk; stats: OrganizeStats; log: (...args: unknown[]) => void };
 
 /** 並べた結果。null は整理できなかった（元の順のまま使う） */
 type Arranged = { body: string; dropped: Unit[] } | null;
@@ -369,8 +388,10 @@ function addRelated(lines: string[], titles: string[], language: string): { line
   );
   const items = titles
     .filter((t) => !present.has(`- [[${t}]]`) && !present.has(`- ${t}`))
-    .map((t) => (t.includes("[[") || t.includes("]]") ? `- ${t}` : `- [[${t}]]`));
+    .map((t) => `- [[${t}]]`);
   if (items.length === 0) return { lines, inserted: [] };
+  // 組み立てた行の形を確かめる（崩れた行は本文に入れない）
+  if (!items.every(isRelatedItem)) throw new InvalidAnswer("関連ページの行の形が崩れている");
   const inserted = heading ? items : [`## ${pick(RELATED_HEADING, language)}`, ...items];
   const next = [...lines];
   next.splice(heading ? sectionEnd(lines, headings, heading) : contentEnd(lines, lines.length, 0), 0, ...inserted);
@@ -387,7 +408,13 @@ async function organizePage(
   const added = page.addedLines;
   const original = without(all, added);
   const isNew = original.every(isBlank);
-  const titles = page.isMain ? [...new Set(others.titles)] : [];
+  const titles = page.isMain
+    ? [...new Set(others.titles.flatMap((t) => {
+        const label = normalizeTopicLabel(t);
+        if (label === null) ctx.log("関連ページに載せない題:", t);
+        return label === null ? [] : [label];
+      }))]
+    : [];
   // 表・コード・数式のあるページは、足した行を節の手前に置いたまま
   if (hasMultilineBlock(all)) {
     const related = addRelated(all, titles, ctx.language);
@@ -489,7 +516,7 @@ export async function organizeExtractedPages(
       waiting.shift()?.();
     }
   };
-  const ctx: Ctx = { language: opts.language, ask, stats };
+  const ctx: Ctx = { language: opts.language, ask, stats, log };
 
   const bodies = new Map<string, string>();
   const organize = async (page: OrganizePage, others: { titles: string[]; lines: Set<string> }) => {

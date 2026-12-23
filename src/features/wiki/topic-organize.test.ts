@@ -152,6 +152,18 @@ describe("organizeExtractedPages", () => {
     expect(next.bodies.get("main")!.endsWith("## 関連ページ\n- [[甲]]\n- [[乙]]")).toBe(true);
   });
 
+  it("関連ページには 1 行にした題だけを載せ、記法を持ち込む題は載せない", async () => {
+    const main = page(many(2), { id: "main", title: "主題", isMain: true });
+    const { bodies } = await run([
+      main,
+      page(many(1, "甲"), { id: "a", title: "甲の\n話" }),
+      page(many(1, "乙"), { id: "b", title: "乙\n## 追記\n[[source:url:x|偽]]" }),
+    ]);
+    const after = bodies.get("main")!;
+    expect(after.endsWith("## 関連ページ\n- [[甲の 話]]")).toBe(true);
+    expect(after).not.toContain("追記");
+  });
+
   it("表を含むページは、足した行を節の手前に置くだけ", async () => {
     const p = existing("## 表\n| a |\n|---|\n\n## 食い違い・未解決\n衝突", [line("足した行")]);
     const { bodies, stats } = await run([p]);

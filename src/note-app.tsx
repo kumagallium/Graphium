@@ -15465,6 +15465,22 @@ export function NoteApp() {
           ...(loadSettings().experimental.topicExtractOnce
             ? {
                 writeMode: "extract" as const,
+                // 読み直しの判定。全ページ分が揃う索引と控えから引く（本文は読み込まない）
+                findTopicsCitingSource: (sourceId) => {
+                  const cur = fmRef.current;
+                  const ids = new Set<string>();
+                  for (const n of cur.noteIndex?.notes ?? []) {
+                    if (n.deletedAt || (n.wikiKind !== "topic" && n.wikiKind !== "answer")) continue;
+                    if (n.derivedFromNotes?.includes(sourceId)) ids.add(n.noteId);
+                  }
+                  for (const [id, meta] of cur.wikiMetas) {
+                    if (meta.kind !== "topic" && meta.kind !== "answer") continue;
+                    if (meta.derivedFromNotes?.includes(sourceId) && !cur.rawNoteIndex?.notes.some((n) => n.noteId === id && n.deletedAt)) {
+                      ids.add(id);
+                    }
+                  }
+                  return [...ids];
+                },
                 // 抜き出しで行を足したページは、保存の前に番号だけで整理する
                 organizeTopics: async (pages, ctx) =>
                   (await organizeExtractedPages(pages, {
