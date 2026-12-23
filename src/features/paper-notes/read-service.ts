@@ -12,6 +12,7 @@ import { choosePaperNotesModel, type PaperModelChoice } from "./vision-model";
 import { badOutputMessage } from "../meeting-recorder/bad-output";
 import { isFillableCell, lastLineOfStep, toServerOutline, withCellPrefix, type PaperPlaceLine } from "./outline";
 import type { LineBox } from "./page-lines";
+import { SNAP_EDGE, snapLineBoxes, type GrayImage } from "./snap-rows";
 import type { PaperRecord, PaperStep } from "./types";
 
 /** 送る写真。width / height は縮めたあとの画素数（行の位置を画素で答えるモデルに伝える） */
@@ -327,7 +328,34 @@ export async function locatePaperPageLines(params: {
     ...(choice.name ? { model: choice.name } : {}),
   })) as { lineBoxes?: unknown };
   const boxes = json.lineBoxes;
-  return Array.isArray(boxes) && boxes.length === lines.length ? boxes.map((b) => (isBox(b) ? b : null)) : none;
+  if (!Array.isArray(boxes) || boxes.length !== lines.length) return none;
+  const answered: LineBox[] = boxes.map((b) => (isBox(b) ? b : null));
+  try {
+    return snapLineBoxes(await toGray(params.image), lines, answered);
+  } catch {
+    // 写真を読み直せない環境では、AI の答えのまま使う
+    return answered;
+  }
+}
+
+/** 送った写真を、行を探すための明るさだけの画像にする */
+async function toGray(image: PreparedImage): Promise<GrayImage> {
+  const img = new Image();
+  img.src = `data:${image.mediaType};base64,${image.data}`;
+  await img.decode();
+  const k = SNAP_EDGE / Math.max(img.naturalWidth, img.naturalHeight);
+  const width = Math.max(1, Math.round(img.naturalWidth * k));
+  const height = Math.max(1, Math.round(img.naturalHeight * k));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("canvas unavailable");
+  ctx.drawImage(img, 0, 0, width, height);
+  const rgba = ctx.getImageData(0, 0, width, height).data;
+  const data = new Uint8Array(width * height);
+  for (let i = 0; i < data.length; i++) data[i] = Math.round(rgba[i * 4] * 0.299 + rgba[i * 4 + 1] * 0.587 + rgba[i * 4 + 2] * 0.114);
+  return { data, width, height };
 }
 
 /** 送るヘッダー。Web 版は選んだモデルの設定を載せる（ほかのモデルのキーは載せない） */

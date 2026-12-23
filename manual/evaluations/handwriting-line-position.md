@@ -2,7 +2,7 @@
 
 **Question.** Graphium transcribes a photo of a handwritten page and shows the text next to the photo. A reader of the blog asked whether clicking a `[?]` (a word the AI could not read) jumps to that spot on the photo. It did not: you had to look for it. Can the AI that transcribed the page also say where each line is, and does asking for it make the transcription worse?
 
-**Short answer.** It can, if it is asked separately. When positions were asked for in the same request, the transcription itself got worse: one model broke up tables and margin notes, and the other two each lost something small. Asked in a second request, Claude Opus 5.5 pointed at the right line for all 168 lines. Claude Opus 4.7 and gemma-4-31B were often one line off, but the right line was still inside an enlarged strip 15% of the photo's height for about 90% of the lines or more. **The writing is in handwriting-style fonts, not real handwriting.** **Decision:** the text is shown first, the positions are asked for in the background, and the enlarged strip under the photo is tall enough to show the neighboring lines.
+**Short answer.** It can, if it is asked separately. When positions were asked for in the same request, the transcription itself got worse: one model broke up tables and margin notes, and the other two each lost something small. Asked in a second request, Claude Opus 5.5 pointed at the right line for all 168 lines. Claude Opus 4.7 and gemma-4-31B were often one line off, but the right line was still inside an enlarged strip 15% of the photo's height for about 90% of the lines or more. **The writing is in handwriting-style fonts, not real handwriting; on real pages the results are worse (see the correction added on 2026-12-23).** **Decision:** the text is shown first, the positions are asked for in the background, and the enlarged strip under the photo is tall enough to show the neighboring lines.
 
 ## How it was measured
 
@@ -38,15 +38,31 @@ The two runs differ slightly in the wording of the request and in how the lines 
 - The answers of gemma-4-31B were further off in the lower half of the page than in the upper half.
 - The separate request took 15 to 33 seconds in the median, and 6 to 51 seconds for single pages, with several running at a time on a busy computer.
 
+### Correcting the answers against the photo (added 2026-12-23)
+
+A reader expected the frame to drift most on a slanted or crowded page. That was right: on the page of 28 lines tilted by 5 degrees, the strip contained the line for only 19 (Claude Opus 4.7) and 15 (gemma-4-31B) of the 28. The models tend to space the lines evenly, so the error grows toward the bottom.
+
+Graphium now looks for the rows of ink in the photo, estimates how many rows the answers have drifted, and moves them back. No extra request is sent. I applied this to the answers saved above, and to new answers for photos of my own notebook: 7 pages of real handwriting by one person, with grid lines, sketches and crossed-out words. On the real pages the text was fixed to the transcription by Claude Opus 5.5. A line was scored only when a separate text recognizer (macOS Vision) had read it clearly enough to tell where it is, which left 122 lines.
+
+| Model | Font samples (168): right line | Real pages (122): right line | Real pages (122): in the strip |
+|---|---|---|---|
+| Claude Opus 5.5 | 168 → 168 | 110 → 111 | 120 → 121 |
+| Claude Opus 4.7 | 97 → 168 | 38 → 65 | 103 → 104 |
+| gemma-4-31B | 79 → 168 | 11 → 29 | 46 → 62 |
+
+- **Samples in fonts were not enough to judge this.** An earlier version that matched lines to rows one by one also got 168 of 168 on the font samples, but on the real pages it moved correct answers of Claude Opus 5.5 to wrong lines (110 → 89). It was not adopted.
+- **On real handwriting the model still matters most.** With gemma-4-31B, about half of the lines are still outside the strip.
+
 ## Decisions
 
 - **Positions are asked for in a second request, after the text is shown.** The transcription stays exactly as it was. The cost is one more request to the AI per page.
 - **Any line can be looked up, not only `[?]`.** A word that was misread with confidence has no mark.
 - **The enlarged strip shows the neighboring lines**, because the position is approximate.
+- **The answers are corrected against the rows of ink in the photo** (added 2026-12-23). If no rows are found, the AI's answer is used as it is.
 - **An answer outside the photo is thrown away**, and if no position comes back, nothing is marked on the photo. Moving from one `[?]` to the next still works.
 
 ## Limits
 
-- The pages are typed in handwriting-style fonts. Real handwriting, with crossing lines and uneven spacing, was not measured and may do worse.
+- Most of this page was measured on handwriting-style fonts. The real handwriting is 7 pages by one person, only the lines the text recognizer could read were scored, and the weights of the correction were chosen on the same pages, so other handwriting may do worse.
 - Ten images, and each condition was run only once. Claude Opus 4.7 differs by 44 lines between the script and the feature, and I did not check whether that comes from the wording or from chance.
 - Only these three models were measured.

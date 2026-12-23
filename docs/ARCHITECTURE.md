@@ -541,7 +541,12 @@ talks to LLM and embedding backends.
   fractions of the photo, or `null`. It is a separate request because asking
   for positions together with the text made some models change the text. The
   unit asked of the model depends on the model ID (pixels for Claude, 0–1000
-  for the others), and an answer outside the photo is dropped. The dialog
+  for the others), and an answer outside the photo is dropped. The client then
+  corrects the answers against the photo (`paper-notes/snap-rows.ts`, no extra
+  request): it finds the rows of ink and the tilt of the page, estimates how
+  many rows the answers have drifted, and moves each box to its row. If no
+  rows are found or the photo cannot be read back, the answers are used as
+  they are. The dialog
   frames and enlarges the line the cursor is on; `carryLineBoxes`
   (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
   is edited. A failed request only means no frame is shown. Nothing about the
