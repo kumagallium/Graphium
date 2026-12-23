@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.230.0](https://github.com/kumagallium/Graphium/compare/v0.229.0...v0.230.0) - 2026-12-23
+
+- [feat] Mark sources as Trusted or Don't reference for AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2550
+- [fix] Handwriting import: match each line to the rows of ink in the photo by @kumagallium in https://github.com/kumagallium/Graphium/pull/2557
+- [docs] Calc block: version badges and the Excel note figure by @kumagallium in https://github.com/kumagallium/Graphium/pull/2555
+- [feat] Sort the memo list, and open memos in a side peek with reactions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2558
+
 ## [v0.229.0](https://github.com/kumagallium/Graphium/compare/v0.228.0...v0.229.0) - 2026-12-23
 
 - [feat] Read material images with AI: a button, a batch action, and an opt-in setting by @kumagallium in https://github.com/kumagallium/Graphium/pull/2543
