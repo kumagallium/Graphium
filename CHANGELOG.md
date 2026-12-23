@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.232.0](https://github.com/kumagallium/Graphium/compare/v0.231.1...v0.232.0) - 2026-12-23
+
+- [feat] Write a step in fields: used, conditions, made by @kumagallium in https://github.com/kumagallium/Graphium/pull/2582
+- [docs] Manual: v0.231.1 badge for images in a new note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2584
+- [feat] Group connected memos under a shared memo, with the note on the line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2585
+- [feat] Share a folder of notes to a remembered shared folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2583
+- [fix] Keep the line being typed above the formatting bar on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2588
+- [feat] Tell chat which sources are marked as trusted by @kumagallium in https://github.com/kumagallium/Graphium/pull/2590
+- [fix] Keep step field values readable next to a long item name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2591
+- [feat] List saved calculation formulas in the Materials tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/2592
+- [feat] Let a table column offer a list of choices by @kumagallium in https://github.com/kumagallium/Graphium/pull/2589
+- [feat] Put extracted steps into the step fields by @kumagallium in https://github.com/kumagallium/Graphium/pull/2593
+- [fix] Keep text typed with an IME in a block's own fields out of the note text by @kumagallium in https://github.com/kumagallium/Graphium/pull/2595
+- [feat] Add a dark theme by @kumagallium in https://github.com/kumagallium/Graphium/pull/2597
+- [feat] Pick passages for the question when an attached material is long by @kumagallium in https://github.com/kumagallium/Graphium/pull/2586
+- [fix] Desktop: save materials without base64 and copy large files directly by @kumagallium in https://github.com/kumagallium/Graphium/pull/2594
+
 ## [v0.231.1](https://github.com/kumagallium/Graphium/compare/v0.231.0...v0.231.1) - 2026-12-23
 
 - [docs] Manual: v0.231.0 badges and roadmap row for saved calculation definitions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2577
