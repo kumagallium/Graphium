@@ -3843,6 +3843,8 @@ export const ko: Record<string, string> = {
   "share.copyCitationHint": "복사한 링크를 노트에 붙여 넣으면 인용 카드로 삽입됩니다",
   "share.copied": "복사했습니다",
   "share.badge": "공유됨",
+  "share.changedHint": "공유한 뒤에 변경되었습니다. 누르면 업데이트합니다",
+  "share.openShared": "공유 폴더 화면에서 보기",
   "share.badgeTooltip": "이 노트의 사본이 팀 공유 폴더에 있습니다.",
   "share.disabled.desktopOnly": "공유는 지금은 데스크톱 앱에서만 됩니다.",
   "share.disabled.noRoot": "먼저 '설정 → 공유'에서 공유 폴더를 지정해 주세요.",

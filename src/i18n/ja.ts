@@ -4006,6 +4006,8 @@ export const ja: Record<string, string> = {
   "share.copyCitationHint": "コピーしたリンクをノートに貼り付けると、引用カードとして挿入されます",
   "share.copied": "コピーしました",
   "share.badge": "共有済み",
+  "share.changedHint": "共有したあとに変更があります。押すと更新します",
+  "share.openShared": "共有フォルダの画面で見る",
   "share.badgeTooltip": "このノートはチームの共有フォルダにコピーがあります。",
   "share.disabled.desktopOnly": "共有は現在デスクトップ版のみ対応です。",
   "share.disabled.noRoot": "先に「設定 → 共有」で共有フォルダを指定してください。",
