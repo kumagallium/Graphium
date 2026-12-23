@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.232.0** | 2026-12-23 | [Write a step in fields](/labels-and-provenance#step-fields). Used, Conditions and Made sit under each step title. Write without building a table; existing tables and highlights show there too. |
 | **v0.232.0** | 2026-12-23 | [Columns with choices](/notes-and-editor#select-columns). Fill in a category or a status from a list, so sorting and totals stay together. Other values are allowed. |
 | **v0.232.0** | 2026-12-23 | [List of saved formulas](/notes-and-editor#saved-formulas-list). See, search and delete saved formulas in the Materials tab, set as mathematics next to their names. <!--chip: Formula list--> |
 | **v0.231.0** | 2026-12-23 | [Saved formulas for calculations](/notes-and-editor#reusing-definitions). Keep a constant, a formula or a whole calculation and copy it into other notes. Past notes never change. <!--chip: Saved formulas--> |
