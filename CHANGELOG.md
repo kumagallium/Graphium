@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.232.1](https://github.com/kumagallium/Graphium/compare/v0.232.0...v0.232.1) - 2026-12-23
+
+- [docs] Manual: v0.232.0 badge for telling chat about the Trusted mark by @kumagallium in https://github.com/kumagallium/Graphium/pull/2601
+- [docs] Manual: v0.232.0 badge and roadmap row for the list of saved formulas by @kumagallium in https://github.com/kumagallium/Graphium/pull/2600
+- [docs] Manual: columns with choices (v0.232.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2599
+- [docs] Manual: v0.232.0 badge and roadmap row for step fields by @kumagallium in https://github.com/kumagallium/Graphium/pull/2603
+- [fix] Index material text without the fixed wait between files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2533
+- [fix] Read calculations the way people write them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2605
+- [fix] Write topic bodies in the output language for foreign-language sources by @kumagallium in https://github.com/kumagallium/Graphium/pull/2538
+- [fix] Fit topic routing to the model's context and slots, so small local servers stop failing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2522
+- [fix] Write the material index in batches during bulk intake by @kumagallium in https://github.com/kumagallium/Graphium/pull/2532
+- [fix] Keep knowledge generation running in the background and awake by @kumagallium in https://github.com/kumagallium/Graphium/pull/2523
+- [feat] Save Python code by name and reuse it in other notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2598
+- [docs] Manual: v0.232.0 badge and roadmap row for long attached materials by @kumagallium in https://github.com/kumagallium/Graphium/pull/2602
+
 ## [v0.232.0](https://github.com/kumagallium/Graphium/compare/v0.231.1...v0.232.0) - 2026-12-23
 
 - [feat] Write a step in fields: used, conditions, made by @kumagallium in https://github.com/kumagallium/Graphium/pull/2582
