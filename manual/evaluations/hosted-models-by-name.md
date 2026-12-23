@@ -89,6 +89,8 @@ Three models are not in the table: `llm-jp-3.1-8x13b-instruct4`, `Phi-4-mini-ins
 
 The scores above are for short inputs. I also ran three long inputs per task and counted only whether a complete reply came back. I did not score whether the content was right.
 
+<!-- eval-counts -->
+
 | Input | gemma | Q3.6 | Q3-VL | oss | MedLLM | Kimi | GLM | DS |
 |---|---|---|---|---|---|---|---|---|
 | Clean up, one chunk (4,500 characters) | 3 / 3 | 2 / 3 | 3 / 3 | 2 / 3 | 3 / 3 | 0 / 3 | 0 / 3 | 0 / 3 |
@@ -97,6 +99,8 @@ The scores above are for short inputs. I also ran three long inputs per task and
 | Plan (answer of about 2,400 characters) | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 2 / 3 | 0 / 3 | 3 / 3 |
 | Surveying a source (50,000 characters) | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 |
 | Translation (3,000 characters) | 3 / 3 | 2 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 | 3 / 3 |
+
+The cell colors mean: all came back (green), only some came back (yellow), none came back (red).
 
 Most of the runs that did not finish hit the limit on reply length or the 10-minute timeout. In others, the reply came back in a broken form that could not be used. When a reply ended exactly at the length limit, I took it as cut off and counted it as not finished.
 
@@ -145,6 +149,8 @@ I changed three things.
 - **Less thinking.** Graphium asks these two models for it, only for Clean up and Summary. `DeepSeek` answers without thinking, and `GLM` thinks less.
 - **Split replies are read.** `DeepSeek` sometimes returns a clean copy in two pieces. Before, Graphium could not read it and threw it away.
 - **A part that is cut off is retried in two halves.** This is for Clean up, with any model (parts under 20 utterances are not split). Before, the same amount was sent again.
+
+<!-- eval-counts -->
 
 | Long input | GLM before | GLM after | DS before | DS after |
 |---|---|---|---|---|
