@@ -141,7 +141,7 @@ describe("計算ブロックの見せ方", () => {
     fireEvent.pointerDown(document.body);
     await waitFor(() => expect(help()).toBeNull());
     expect(document.activeElement).toBe(content);
-    fireEvent.click(content);
+    fireEvent.mouseUp(content);
     await waitFor(() => expect(help()).toBeTruthy());
   });
 
