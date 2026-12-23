@@ -379,7 +379,7 @@ export function FolderTree({
             data-tooltip={t("nav.toggleFolder", { value: node.name })}
             aria-expanded={isOpen}
             onClick={() => toggleExpand(key)}
-            className="w-4 h-4 ml-2 shrink-0 inline-flex items-center justify-center rounded hover:bg-sidebar-accent"
+            className="gph-touch-toggle w-4 h-4 ml-2 shrink-0 inline-flex items-center justify-center rounded hover:bg-sidebar-accent"
           >
             {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           </button>
@@ -461,10 +461,10 @@ export function FolderTree({
                     ? ""
                     : actionCount === 1
                       ? isActive
-                        ? "mr-6"
+                        ? "gph-touch-room-1 mr-6"
                         : "group-hover:mr-6"
                       : isActive
-                        ? "mr-12"
+                        ? "gph-touch-room-2 mr-12"
                         : "group-hover:mr-12"
                 }`}
               >
@@ -502,7 +502,7 @@ export function FolderTree({
             aria-label={t("nav.newSubfolderIn", { value: node.name })}
             onClick={() => openDraftUnder(node.path)}
             // right-1.5 = 6px: アイコンの右端が他セクションの件数の右端（同じ pr-2 の内側）に揃う
-            className={`absolute right-1.5 w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
+            className={`gph-touch-action absolute right-1.5 w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
               isActive
                 ? "opacity-100"
                 : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
@@ -519,8 +519,8 @@ export function FolderTree({
             data-tooltip={t("nav.renameFolder")}
             aria-label={t("nav.renameFolder")}
             onClick={() => startEditing(node)}
-            className={`absolute ${
-              canAddChild ? "right-7" : "right-1.5"
+            className={`gph-touch-action absolute ${
+              canAddChild ? "gph-touch-action-2nd right-7" : "right-1.5"
             } w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
               isActive
                 ? "opacity-100"
