@@ -54,6 +54,21 @@ describe("切れ端をつないだ文の照合", () => {
   });
 });
 
+describe("病的な入力", () => {
+  it.each([
+    ["= が 4,000 個と x", "=".repeat(4000) + "x"],
+    ["= が 20,000 個", "=".repeat(20000)],
+    ["空白が 20,000 個", "a" + " ".repeat(20000) + "b"],
+    ["= のあとに空白", "=" + " ".repeat(20000) + "x"],
+    ["# のあとに空白", "#" + " ".repeat(20000) + "x"],
+    ["句点のあとに空白", "a." + " ".repeat(20000) + "b"],
+  ])("%s は 50ms 以内に終わる", (_name, text) => {
+    const start = performance.now();
+    splitSourceSentences(text);
+    expect(performance.now() - start).toBeLessThan(50);
+  });
+});
+
 describe("renderNumberedSection", () => {
   it("見出しには番号を振らない", () => {
     const { shown, sentences } = renderNumberedSection([

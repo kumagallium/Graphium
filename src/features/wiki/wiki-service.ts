@@ -4191,7 +4191,8 @@ export async function extractWindowFacts(
         headers,
         body: JSON.stringify({
           language,
-          source: { id: source.id, title: source.title, text: source.text },
+          // 題と id はサーバーの上限に合わせて切る（URL の id は長くなりうる）
+          source: { id: source.id.slice(0, 2000), title: source.title.slice(0, 2000), text: source.text },
           topics,
           knowledgeSchema,
           ...(section ? { section } : {}),

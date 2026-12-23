@@ -9,8 +9,12 @@ import {
 const cite = (quote: string) => `[[source:note-1|${quote}]]`;
 const line = (text: string, quote = `${text}の根拠になる一節`) => `${text}${cite(quote)}`;
 const many = (n: number, prefix = "事実") => Array.from({ length: n }, (_, i) => line(`${prefix}その${i + 1}番`));
+/** この実行で作ったページ（全部が足した行） */
 const page = (lines: string[], extra: Partial<OrganizePage> = {}): OrganizePage =>
-  ({ id: "p1", title: "ページ", body: lines.join("\n"), isMain: false, ...extra });
+  ({ id: "p1", title: "ページ", body: lines.join("\n"), isMain: false, addedLines: lines, ...extra });
+/** 前からある本文に行を足したページ */
+const existing = (original: string, added: string[], extra: Partial<OrganizePage> = {}): OrganizePage =>
+  page([], { body: appendTopicLines(original, added.join("\n")), addedLines: added, ...extra });
 
 const unitsOf = (body: string) => body.split("\n").filter((l) => l.includes("[[source:")).sort();
 const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
@@ -41,45 +45,130 @@ describe("organizeExtractedPages", () => {
     expect(stats.reverted).toBe(0);
   });
 
-  it("重複は落とす。落とす文にだけある数値があれば落とさない", async () => {
-    const lines = [line("効率は高い", "同じ根拠の一節である"), line("効率は高いと言える"), line("効率は 26.7% である"), line("その他の事実である")];
+  it("重複は落とす。落とす行にしか無い数値・一節があれば落とさない", async () => {
+    const lines = [
+      line("効率は高い", "同じ根拠の一節である"),
+      line("効率は高いと言える", "同じ根拠の一節である"),
+      line("効率は 26.7% である", "同じ根拠の一節である"),
+      line("効率は良好である", "別の根拠の一節である"),
+    ];
     const ask: OrganizeAsk = async (step, p) =>
       step === "small"
-        ? { sections: [{ heading: "性能", ids: [1, 4] }], duplicates: [[1, 2, 3]] }
+        ? { sections: [{ heading: "性能", ids: [1] }], duplicates: [[1, 2, 3, 4]] }
         : fake(step, p);
     const { bodies, stats } = await run([page(lines)], ask);
     expect(unitsOf(bodies.get("p1")!)).toEqual([lines[0], lines[2], lines[3]].sort());
-    expect(stats).toMatchObject({ dropped: 1, guarded: 1 });
+    expect(stats).toMatchObject({ dropped: 1, guarded: 2 });
   });
 
-  it("AI が全部失敗しても本文は壊れず、元の順のまま", async () => {
-    const body = `## 定義\n${many(3).join("\n")}\n\n## 要点\n${many(70, "要点").join("\n")}`;
-    const { bodies } = await run([{ id: "p1", title: "ページ", body, isMain: false }], async () => null);
-    expect(bodies.get("p1")).toBe(body);
+  it("AI が全部失敗しても本文は壊れず、足した順のまま", async () => {
+    const lines = many(70, "要点");
+    const original = `## 定義\n${many(3).join("\n")}`;
+    const pages = [page(lines), existing(original, lines, { id: "p2" })];
+    const { bodies } = await run(pages, async () => null);
+    for (const p of pages) expect(bodies.get(p.id)).toBe(p.body);
   });
 
-  it("主題のページからは、まったく同じ行が別のページにあるときだけ外す", async () => {
+  it("前からある行・見出し・節は 1 文字も変えず、足した行だけを節の末尾に入れる", async () => {
+    const original = [
+      "利用者が以前から持つ定義の文である。",
+      "",
+      "## 構造",
+      "- 出典の無い手書きの注意点である。",
+      "- 出典の無い別の結論である。",
+      line("古い資料の事実である"),
+      "",
+      "## 食い違い・未解決",
+      line("値が食い違う"),
+      "",
+      "## 関連ページ",
+      "- [[以前からの関連A]]",
+      "関連の節の後ろに書いた利用者のメモ。",
+    ];
+    const added = [line("構造に入る行"), line("置き場の無い行")];
+    const { bodies, stats } = await run(
+      [
+        existing(original.join("\n"), added, { id: "m", title: "主題", isMain: true }),
+        page(many(1, "甲"), { id: "s", title: "別ページ" }),
+      ],
+      // 壊れた答え: 番号をまとめて重複と言っても、前からある行には届かない
+      async (step, p) => {
+        if (step === "assign") return { assign: [1, 0] };
+        if (step === "order") return { ids: [], duplicates: [[1, 2]] };
+        return fake(step, p);
+      },
+    );
+    expect(bodies.get("m")!.split("\n")).toEqual([
+      ...original.slice(0, 6), added[0], "## その他", added[1], ...original.slice(6), "- [[別ページ]]",
+    ]);
+    expect(stats.reverted).toBe(0);
+  });
+
+  it("見出しの無いページは「その他」の節に足し、既にあればその末尾に足す", async () => {
+    const added = [line("足した行")];
+    const plain = await run([existing("前からある文である。", added)]);
+    expect(plain.bodies.get("p1")).toBe(`前からある文である。\n## その他\n${added[0]}`);
+    const again = await run([existing(plain.bodies.get("p1")!, [line("次の行")])], async (step, p) =>
+      step === "assign" ? { assign: [0] } : fake(step, p));
+    expect(again.bodies.get("p1")).toBe(`前からある文である。\n## その他\n${added[0]}\n${line("次の行")}`);
+  });
+
+  it("主題のページから外すのは、足した行で、整理後の別ページに同じ行があるときだけ", async () => {
     const shared = many(10, "共通");
     const sameQuoteOnly = line("主題だけの言い方", "共有する根拠の一節である");
     const other = line("別の言い方", "共有する根拠の一節である");
-    const main = page([...shared, sameQuoteOnly, ...many(25)], { id: "main", title: "主題", isMain: true });
-    const sub = page([...shared, other], { id: "sub", title: "個別" });
+    const old = line("前からある共通の行");
+    const main = existing([old, ...many(25)].join("\n"), [...shared, sameQuoteOnly], { id: "main", title: "主題", isMain: true });
+    const sub = page([...shared, other, old], { id: "sub", title: "個別" });
     const { bodies, stats } = await run([main, sub]);
     const after = bodies.get("main")!;
     expect(stats.moved).toBe(10);
     for (const l of shared) expect(after).not.toContain(l);
     expect(after).toContain(sameQuoteOnly);
-    expect(unitsOf(bodies.get("sub")!)).toEqual([...shared, other].sort());
+    expect(after).toContain(old);
   });
 
-  it("特別な節は末尾に元のまま残し、主題のページの関連ページは全ページを挙げる", async () => {
-    const special = `## 食い違い・未解決\n${line("値が食い違う")}`;
-    const main = page(many(5), { id: "main", title: "主題", isMain: true });
-    main.body = `${main.body}\n\n${special}\n\n## 関連ページ\n- [[古い題]]`;
-    const { bodies } = await run([main, page(many(2, "甲"), { id: "a", title: "甲" }), page(many(2, "乙"), { id: "b", title: "乙" })]);
-    const after = bodies.get("main")!;
-    expect(after.endsWith(`${special}\n\n## 関連ページ\n- [[甲]]\n- [[乙]]`)).toBe(true);
-    expect(after).not.toContain("古い題");
+  it("別ページの整理で落ちた行は、主題のページから外さない", async () => {
+    const shared = [line("共通の文", "同じ根拠の一節である"), line("共通の言い換え", "同じ根拠の一節である")];
+    const main = page([...shared, ...many(30)], { id: "main", title: "主題", isMain: true });
+    const sub = page([...shared, ...many(2, "乙")], { id: "sub", title: "個別" });
+    const { bodies } = await run([main, sub], async (step, p) =>
+      step === "small" && p.title === "個別"
+        ? { sections: [{ heading: "概要", ids: [1, 3, 4] }], duplicates: [[1, 2]] }
+        : fake(step, p));
+    expect(bodies.get("main")).toContain(shared[1]);
+    expect(bodies.get("main")).not.toContain(shared[0]);
+  });
+
+  it("関連ページは無い題だけを足し、節が無ければ作る", async () => {
+    const main = page(many(2), { id: "main", title: "主題", isMain: true });
+    const { bodies } = await run([main, page(many(2, "甲"), { id: "a", title: "甲" })]);
+    expect(bodies.get("main")!.endsWith("## 関連ページ\n- [[甲]]")).toBe(true);
+    const next = await run([
+      existing(bodies.get("main")!, [line("新しい行")], { id: "main", title: "主題", isMain: true }),
+      page(many(2, "甲"), { id: "a", title: "甲" }),
+      page(many(2, "乙"), { id: "b", title: "乙" }),
+    ]);
+    expect(next.bodies.get("main")!.endsWith("## 関連ページ\n- [[甲]]\n- [[乙]]")).toBe(true);
+  });
+
+  it("表を含むページは、足した行を節の手前に置くだけ", async () => {
+    const p = existing("## 表\n| a |\n|---|\n\n## 食い違い・未解決\n衝突", [line("足した行")]);
+    const { bodies, stats } = await run([p]);
+    expect(bodies.get("p1")).toBe(p.body);
+    expect(stats.calls).toBe(0);
+  });
+
+  it("途中で止める条件が立ったら AI を呼ばず、どのページも変えない", async () => {
+    let calls = 0;
+    const lines = many(130);
+    const { bodies } = await organizeExtractedPages([page(lines)], {
+      language: "ja",
+      ask: async (step, p) => { calls++; return fake(step, p); },
+      shouldStop: () => calls >= 2,
+    });
+    expect(calls).toBe(2);
+    expect(bodies.get("p1")).toBe(lines.join("\n"));
   });
 
   it.each([

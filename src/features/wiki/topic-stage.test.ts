@@ -256,6 +256,61 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
     expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(`${OLD_BODY}\n既存への行一。[[source:note-1|${FIRST}]]`);
   });
 
+  it("索引に出典が無くても、本文がこの資料を引いていれば書き直しの経路にする", async () => {
+    const calls = mockServer();
+    const { deps, docs } = setup();
+    docs.set("wiki:topic-1", makeSourceTopicDoc("既存", "## 要点\n前に読んだ行[[source:note-1]]", ["note-1"]));
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+    expect(calls).not.toContain("extract-window");
+    expect(calls).toContain("revise-topic");
+    expect(result.failed).toBe(0);
+  });
+
+  it("2 つ目の窓で分かった引用済みのトピックには行を足さない", async () => {
+    mockServer();
+    const serve = global.fetch as any;
+    let routes = 0;
+    global.fetch = vi.fn(async (url: string, init: any) =>
+      String(url).includes("/route-topics")
+        ? { ok: true, json: async () => ({ update: ++routes === 1 ? [] : ["topic-1"], create: ["長い資料の概要"] }) }
+        : serve(url, init)) as any;
+    const { deps, docs } = setup();
+    docs.set("wiki:topic-1", makeSourceTopicDoc("既存", "前に読んだ行[[source:note-1]]", ["note-1"]));
+    await runSourceTopicStage([ORIGINAL], deps);
+    expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe("前に読んだ行[[source:note-1]]");
+  });
+
+  it.each(["note]1", "url:a|b", "note\n1"])("id に記法を壊す文字があるときは抜き出さない: %j", async (id) => {
+    const calls = mockServer();
+    const { deps } = setup();
+    await runSourceTopicStage([{ ...ORIGINAL, id }], deps);
+    expect(calls).not.toContain("extract-window");
+  });
+
+  it("回答ページには行を足さない", async () => {
+    mockServer();
+    const { deps, docs } = setup();
+    docs.set("wiki:topic-1", makeSourceAnswerDoc("既存", OLD_BODY, ["note-0"]));
+    await runSourceTopicStage([ORIGINAL], deps);
+    expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(OLD_BODY);
+  });
+
+  it("整理の間に「参照しない」になったら、足した行を保存しない", async () => {
+    mockServer();
+    let excluded = false;
+    const organizeTopics = vi.fn(async (pages: any[], ctx: any) => {
+      excluded = true;
+      expect(await ctx.shouldStop()).toBe(true);
+      expect(pages.find((p) => p.id === "topic-1").addedLines).toHaveLength(2);
+      return new Map<string, string>();
+    });
+    const { deps, docs } = setup({ organizeTopics, isSourceExcluded: async () => excluded });
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+    expect(organizeTopics).toHaveBeenCalledTimes(1);
+    expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(OLD_BODY);
+    expect(result.excluded).toBe(1);
+  });
+
   it("organizeTopics が返した本文で保存する（新規に作ったトピックも保存し直す）", async () => {
     mockServer();
     const organizeTopics = vi.fn(async (pages: Array<{ id: string }>) =>

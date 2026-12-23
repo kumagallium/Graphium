@@ -13,20 +13,20 @@ const sentences = [
 
 describe("parseWindowExtractorOutput", () => {
   it("番号の重複・範囲外を除き、引用は番号順につなぐ", () => {
-    const r = parseWindowExtractorOutput("2, 1, 2, 9, 3 | 3,1,1,7 | 効率の話。", 3, sentences);
+    const r = parseWindowExtractorOutput("2, 1, 2, 9, 3 | 3,1,1,7 | 効率についての話である。", 3, sentences);
     expect(r.facts).toEqual([
-      { topics: [2, 1, 3], quotes: [sentences[0], sentences[2]], text: "効率の話。" },
+      { topics: [2, 1, 3], quotes: [sentences[0], sentences[2]], text: "効率についての話である。" },
     ]);
     expect(r.badLines).toBe(0);
   });
 
   it("0 は「合うページなし」で topics が空になる", () => {
-    const r = parseWindowExtractorOutput("[0] | [1] | 普及している。", 2, sentences);
+    const r = parseWindowExtractorOutput("[0] | [1] | 広く普及している装置である。", 2, sentences);
     expect(r.facts[0].topics).toEqual([]);
   });
 
   it("形の違う行・番号の無い行は badLines に数える", () => {
-    const r = parseWindowExtractorOutput("前置き\n9 | 1 | 範囲外の題\n1 | 9 | 範囲外の文\n\n1 | 1 | よい行。", 2, sentences);
+    const r = parseWindowExtractorOutput("前置き\n9 | 1 | 範囲外の題を指した行\n1 | 9 | 範囲外の文を指した行\n\n1 | 1 | これはよい形の行である。", 2, sentences);
     expect(r.facts).toHaveLength(1);
     expect(r.badLines).toBe(3);
   });
@@ -38,10 +38,42 @@ describe("parseWindowExtractorOutput", () => {
   });
 
   it("書いた文の [[ ]] と先頭の記号を取り除く", () => {
-    expect(sanitizeFactText("- ## [[source:x]] の話")).toBe("source:x の話");
-    expect(sanitizeFactText("[[[[a]]]]")).toBe("a");
+    expect(sanitizeFactText("- ## [[source:x]] の話である")).toBe("source:x の話である");
+    expect(sanitizeFactText("[[[[abcdefgh]]]]")).toBe("abcdefgh");
+    expect(sanitizeFactText("短い文。")).toBeNull();
     expect(sanitizeFactText("  * ")).toBeNull();
     expect(sanitizeFactText("あ".repeat(2001))).toBeNull();
+  });
+});
+
+describe("sanitizeFactText の記法", () => {
+  it.each([
+    ["詳しくは[公式の資料](https://example.com/a_(b))を参照する。", "詳しくは公式の資料を参照する。"],
+    ["図の通り![図](https://evil.example/x.png)効率が高い。", "図の通り効率が高い。"],
+    ["効率は<img src=x onerror=alert(1)>とても高い値である。", "効率はとても高い値である。"],
+    ["<<b>script>これは本文の文章である。", "これは本文の文章である。"],
+    ["```mermaid これは本文の文章である。", "mermaid これは本文の文章である。"],
+    ["~~~> | $$ これは本文の文章である。", "これは本文の文章である。"],
+    ["文の途中の```も落とす文章である。", "文の途中のも落とす文章である。"],
+    ["濃度は 10<sup>5</sup> を超え、H<sub>2</sub>O である。", "濃度は 10<sup>5</sup> を超え、H<sub>2</sub>O である。"],
+    ["温度が 5 < x かつ y > 3 の範囲である。", "温度が 5 < x かつ y > 3 の範囲である。"],
+    ["配布元は https://example.com/x である。", "配布元は https://example.com/x である。"],
+  ])("%s", (raw, expected) => {
+    expect(sanitizeFactText(raw)).toBe(expected);
+  });
+});
+
+describe("崩れた行", () => {
+  it.each([
+    ["区切りのあとに空白", "1|" + " ".repeat(4000) + "x"],
+    ["番号のあとに空白", "1" + " ".repeat(32000) + "x"],
+    ["かっこの開きが続く", "1|1|" + "[".repeat(3990)],
+    ["タグの開きが続く", "1|1|" + "<a".repeat(1990)],
+    ["リンクの開きが続く", "1|1|" + "[](".repeat(1300)],
+  ])("%s でも 50ms 以内に終わる", (_name, line) => {
+    const start = performance.now();
+    parseWindowExtractorOutput(line, 2, sentences);
+    expect(performance.now() - start).toBeLessThan(50);
   });
 });
 

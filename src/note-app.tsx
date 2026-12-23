@@ -15470,6 +15470,7 @@ export function NoteApp() {
                   (await organizeExtractedPages(pages, {
                     language: ctx.language,
                     signal: ctx.signal,
+                    shouldStop: ctx.shouldStop,
                     ask: (step, payload) =>
                       organizeTopicStep(step, payload, ctx.language, knowledgeSchema, undefined, ctx.signal),
                     log: (...args: unknown[]) => console.warn(...args),

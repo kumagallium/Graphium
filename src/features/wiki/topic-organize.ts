@@ -1,6 +1,9 @@
 // 抜き出し（writeMode "extract"）で行を足したトピックページの整理。
 // LLM は番号と見出しだけを返し、本文は元の行のままここで組み立てる（文は書き直さない）。
 // LLM の呼び出しは引数の ask で受け取る（この中は段取りだけ）。
+//
+// 原則: 動かせる・落とせるのは、この実行で足した行だけ。前からページにあった行・見出し・節は
+// 1 文字も変えず、順も変えない。
 
 import { SOURCE_CITATION_RE, parseSourceCitations } from "../../lib/source-citations";
 
@@ -9,7 +12,15 @@ export type OrganizePayload = { title: string; sentences: string[]; headings?: s
 /** step ごとの正規化済みの応答。失敗は null */
 export type OrganizeAsk = (step: OrganizeStep, payload: OrganizePayload) => Promise<any | null>;
 
-export type OrganizePage = { id: string; title: string; body: string; isMain: boolean };
+export type OrganizePage = {
+  id: string;
+  title: string;
+  /** 足した行を含む本文 */
+  body: string;
+  isMain: boolean;
+  /** この実行で足した行 */
+  addedLines: string[];
+};
 
 export type OrganizeStats = {
   calls: number;
@@ -22,7 +33,7 @@ export type OrganizeStats = {
   moved: number;
   /** 前の文につないだ行 */
   joined: number;
-  /** 検査に通らず元の本文に戻したページ */
+  /** 検査に通らず「足しただけ」の形に戻したページ */
   reverted: number;
 };
 
@@ -34,9 +45,11 @@ const HUB_UNITS = 30; // これ以上の主題のページだけ、ほかのペ�
 const HUB_KEEP = 8; // 外しても、これより少なくはしない
 const MAX_UNIT_LINES = 4;
 const CONCURRENCY = 4;
-/** サーバーが 1 回に受け取る文の数と、1 文の長さ */
+/** サーバーが 1 回に受け取る数と長さ */
 const MAX_SENTENCES = 120;
 const MAX_SENTENCE_LENGTH = 4000;
+const MAX_HEADINGS = 40;
+const MAX_HEADING_LENGTH = 120;
 
 /** 前の文に頼る書き出し（AI を待たずに分かるもの） */
 const DEP_RE = /^(しかし|そのため|このため|また、|さらに|一方、|ただし|なお、|したがって|そこで|次いで|同年|同社|同地域|同製品|同電池|同グループ|これ|それ|前者|後者|彼ら|当時)/;
@@ -44,85 +57,54 @@ const DEP_RE = /^(しかし|そのため|このため|また、|さらに|一方
 /** 「食い違い・未解決」の節の見出し（日英韓。改訂の指示が書かせる見出しと同じ） */
 export const DISAGREEMENT_HEADING_RE = /^#{1,6}\s*(食い違い|disagreements|견해\s*차이)/i;
 const RELATED_HEADING_RE = /^#{1,6}\s*(関連ページ|related pages|관련 페이지)\s*$/i;
+const HEADING_RE = /^(#{1,6})\s/;
 
 const RELATED_HEADING: Record<string, string> = { ja: "関連ページ", en: "Related pages", ko: "관련 페이지" };
 const REST_HEADING: Record<string, string> = { ja: "その他", en: "Other", ko: "기타" };
 const pick = (table: Record<string, string>, language: string) => table[language.split("-")[0]] ?? table.en;
 
-type ParsedBody = {
-  /** 整理の対象（見出し・空行・単位の行を元の順で） */
-  main: Array<{ line: string; unit: boolean }>;
-  /** 特別な節（そのまま残す） */
-  special: string[];
-  /** 関連ページの節（見出しと題の行） */
-  related: string[];
-};
+const isBlank = (line: string) => line.trim() === "";
 
-const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
-
-/** 出典の一節に改行があって割れた行は、記号が閉じるまでつなぐ（3 行まで） */
-function repairLines(body: string): string[] {
-  const out: string[] = [];
-  let open = "";
-  let parts: string[] = [];
-  const flush = () => { out.push(...parts); open = ""; parts = []; };
-  for (const raw of body.split("\n")) {
-    if (/^#{1,6}\s/.test(raw) || (!open && !raw.trim())) {
-      if (open) flush();
-      out.push(raw);
-      continue;
-    }
-    const current = open ? `${open} ${raw.trim()}` : raw;
-    if (count(current, /\[\[/g) > count(current, /\]\]/g)) {
-      parts.push(raw);
-      if (parts.length >= 3) flush();
-      else open = current;
-      continue;
-    }
-    open = "";
-    parts = [];
-    out.push(current);
-  }
-  if (open) flush();
-  return out;
-}
-
-function parseBody(body: string): ParsedBody {
-  const parsed: ParsedBody = { main: [], special: [], related: [] };
-  let specialLevel = 0;
-  let inRelated = false;
-  for (const line of repairLines(body)) {
-    const heading = /^(#{1,6})\s/.exec(line);
-    if (heading) {
-      inRelated = false;
-      if (specialLevel && heading[1].length <= specialLevel) specialLevel = 0;
-      if (!specialLevel && DISAGREEMENT_HEADING_RE.test(line)) specialLevel = heading[1].length;
-      else if (!specialLevel && RELATED_HEADING_RE.test(line)) {
-        inRelated = true;
-        parsed.related.push(line);
-        continue;
-      }
-    }
-    if (specialLevel) parsed.special.push(line);
-    // 関連ページの節のあとに足された行は出典を持つので、本文の行として扱う
-    else if (inRelated && !line.includes("[[source:")) {
-      if (line.trim()) parsed.related.push(line);
-    } else parsed.main.push({ line, unit: !heading && !!line.trim() });
-  }
-  return parsed;
+/** 中身の末尾の位置（end の手前の空行は飛ばす） */
+function contentEnd(lines: string[], end: number, floor: number): number {
+  let at = end;
+  while (at > floor && isBlank(lines[at - 1])) at--;
+  return at;
 }
 
 /**
- * 抜き出した行を本文に足す。末尾が特別な節・関連ページの節なら、その手前に入れる
- * （後ろに足すと節の中の行になってしまう）
+ * 抜き出した行を本文に足す。特別な節・関連ページの節があれば、その手前に入れる
+ * （後ろに足すと節の中の行になってしまう）。元の行は 1 つも変えない
  */
 export function appendTopicLines(body: string, lines: string): string {
   if (!body) return lines;
   const all = body.split("\n");
-  const at = all.findIndex((l) => DISAGREEMENT_HEADING_RE.test(l) || RELATED_HEADING_RE.test(l));
-  if (at < 0) return `${body}\n${lines}`;
-  const head = all.slice(0, at).join("\n").replace(/\n+$/, "");
-  return `${head ? `${head}\n` : ""}${lines}\n\n${all.slice(at).join("\n")}`;
+  const found = all.findIndex((l) => DISAGREEMENT_HEADING_RE.test(l) || RELATED_HEADING_RE.test(l));
+  const at = found < 0 ? all.length : contentEnd(all, found, 0);
+  all.splice(at, 0, ...lines.split("\n"));
+  return all.join("\n");
+}
+
+type Heading = { at: number; text: string; special: boolean; related: boolean };
+
+/** 見出しの一覧。特別な節の中の小見出しも special */
+function headingsOf(lines: string[]): Heading[] {
+  const out: Heading[] = [];
+  let specialLevel = 0;
+  lines.forEach((line, at) => {
+    const m = HEADING_RE.exec(line);
+    if (!m) return;
+    if (specialLevel && m[1].length <= specialLevel) specialLevel = 0;
+    if (!specialLevel && DISAGREEMENT_HEADING_RE.test(line)) specialLevel = m[1].length;
+    out.push({ at, text: line.slice(m[1].length).trim(), special: specialLevel > 0, related: RELATED_HEADING_RE.test(line) });
+  });
+  return out;
+}
+
+/** 見出し heading の節の末尾（次の見出しの手前） */
+function sectionEnd(lines: string[], headings: Heading[], heading: Heading): number {
+  const next = headings.find((h) => h.at > heading.at);
+  return contentEnd(lines, next ? next.at : lines.length, heading.at + 1);
 }
 
 /** 並べ替えの単位。前の文に頼る行は、頼られる行と 1 つにまとめる */
@@ -131,24 +113,24 @@ type Unit = { lines: string[]; claim: string };
 const claimOf = (line: string) => line.replace(SOURCE_CITATION_RE, "").trim();
 const sentenceOf = (u: Unit) => (u.claim || u.lines.join(" ")).slice(0, MAX_SENTENCE_LENGTH);
 const numbersOf = (s: string): string[] => s.normalize("NFKC").match(/\d+(?:\.\d+)?/g) ?? [];
-const sourcesOf = (u: Unit) => u.lines.flatMap((l) => parseSourceCitations(l).map((c) => c.sourceId));
+const citationsOf = (u: Unit) => u.lines.flatMap((l) => parseSourceCitations(l));
+const linesOfUnits = (units: Unit[]) => units.flatMap((u) => u.lines);
 
 /** AI が無い番号・同じ番号の繰り返しを返した（そのページは整理しない） */
 class InvalidAnswer extends Error {}
 
-function checked(value: unknown, max: number, min = 1): number[] {
+function checked(value: unknown, max: number): number[] {
   if (!Array.isArray(value)) throw new InvalidAnswer("番号の一覧が無い");
   const seen = new Set<number>();
   for (const x of value) {
-    if (!Number.isInteger(x) || x < min || x > max) throw new InvalidAnswer(`範囲外の番号: ${x}`);
-    // 0（置き場なし）は何度出てもよい
-    if (x !== 0 && seen.has(x)) throw new InvalidAnswer(`番号の重複: ${x}`);
+    if (!Number.isInteger(x) || x < 1 || x > max) throw new InvalidAnswer(`範囲外の番号: ${x}`);
+    if (seen.has(x)) throw new InvalidAnswer(`番号の重複: ${x}`);
     seen.add(x);
   }
   return value as number[];
 }
 
-/** 重複の組から、落とす単位を決める（落とす文にだけある数値・出典があれば落とさない） */
+/** 重複の組から、落とす単位を決める（落とす行にしか無い数値・一節・資料があれば落とさない） */
 function dropsFrom(groups: unknown, units: Unit[], stats: OrganizeStats): Set<number> {
   const drop = new Set<number>();
   const kept = new Set<number>();
@@ -156,12 +138,16 @@ function dropsFrom(groups: unknown, units: Unit[], stats: OrganizeStats): Set<nu
     const ids = checked(g, units.length);
     const keep = ids[0];
     if (keep === undefined || drop.has(keep)) continue;
+    const citations = citationsOf(units[keep - 1]);
     const numbers = new Set(numbersOf(units[keep - 1].claim));
-    const sources = new Set(sourcesOf(units[keep - 1]));
+    const passages = new Set(citations.map((c) => c.passage));
+    const sources = new Set(citations.map((c) => c.sourceId));
     for (const d of ids.slice(1)) {
       // 一度残すと決めた文は落とさない（組どうしで打ち消し合うと内容が消える）
       if (kept.has(d) || drop.has(d)) continue;
-      if (numbersOf(units[d - 1].claim).some((x) => !numbers.has(x)) || sourcesOf(units[d - 1]).some((s) => !sources.has(s))) {
+      const lost = numbersOf(units[d - 1].claim).some((x) => !numbers.has(x))
+        || citationsOf(units[d - 1]).some((c) => !sources.has(c.sourceId) || (c.passage !== undefined && !passages.has(c.passage)));
+      if (lost) {
         stats.guarded++;
         continue;
       }
@@ -177,13 +163,21 @@ type Section = { heading: string; units: Unit[] };
 const render = (sections: Section[]): string =>
   sections
     .filter((s) => s.units.length)
-    .map((s) => `## ${s.heading}\n${s.units.flatMap((u) => u.lines).join("\n")}`)
+    .map((s) => `## ${s.heading}\n${linesOfUnits(s.units).join("\n")}`)
     .join("\n\n");
 
 type Ctx = { language: string; ask: OrganizeAsk; stats: OrganizeStats };
 
 /** 並べた結果。null は整理できなかった（元の順のまま使う） */
 type Arranged = { body: string; dropped: Unit[] } | null;
+
+/** AI の見出しが特別な節・関連ページの節に見えるときは「その他」にする（次の回に節として扱われる） */
+function safeHeading(heading: unknown, language: string): string {
+  const line = `## ${String(heading)}`;
+  return DISAGREEMENT_HEADING_RE.test(line) || RELATED_HEADING_RE.test(line)
+    ? pick(REST_HEADING, language)
+    : String(heading);
+}
 
 async function arrangeSmall(title: string, units: Unit[], ctx: Ctx): Promise<Arranged> {
   const answer = await ctx.ask("small", { title, sentences: units.map(sentenceOf) });
@@ -195,7 +189,7 @@ async function arrangeSmall(title: string, units: Unit[], ctx: Ctx): Promise<Arr
   const sections: Section[] = answer.sections.map((s: any) => {
     const ids = (s.ids as number[]).filter((x) => !drop.has(x));
     ids.forEach((x) => used.add(x));
-    return { heading: String(s.heading), units: ids.map((x) => units[x - 1]) };
+    return { heading: safeHeading(s.heading, ctx.language), units: ids.map((x) => units[x - 1]) };
   });
   const rest = units.filter((_, i) => !used.has(i + 1) && !drop.has(i + 1));
   if (rest.length) sections.push({ heading: pick(REST_HEADING, ctx.language), units: rest });
@@ -205,6 +199,24 @@ async function arrangeSmall(title: string, units: Unit[], ctx: Ctx): Promise<Arr
 const chunksOf = <T>(items: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
+/** 単位を見出しへ振る。戻りは単位ごとの見出しの番号（0 は置き場なし）。全部失敗なら null */
+async function assignUnits(title: string, units: Unit[], headings: string[], ctx: Ctx): Promise<number[] | null> {
+  const chunks = chunksOf(units, ASSIGN_CHUNK);
+  const answers = await Promise.all(
+    chunks.map((chunk) => ctx.ask("assign", { title, sentences: chunk.map(sentenceOf), headings })),
+  );
+  if (answers.every((a) => !a)) return null;
+  return chunks.flatMap((chunk, c) => {
+    const assign = answers[c]?.assign;
+    if (assign !== undefined
+      && (!Array.isArray(assign) || assign.length > chunk.length
+        || assign.some((h: unknown) => !Number.isInteger(h) || (h as number) < 0 || (h as number) > headings.length))) {
+      throw new InvalidAnswer("見出しの番号が範囲外");
+    }
+    return chunk.map((_, i) => (assign?.[i] as number | undefined) ?? 0);
+  });
+}
+
 async function arrangeBig(title: string, units: Unit[], ctx: Ctx): Promise<Arranged> {
   // 見出しを決めるだけなので、多すぎるときは全体から均等に抜いて見せる
   const sample = units.length <= MAX_SENTENCES
@@ -212,31 +224,13 @@ async function arrangeBig(title: string, units: Unit[], ctx: Ctx): Promise<Arran
     : Array.from({ length: MAX_SENTENCES }, (_, i) => units[Math.floor((i * units.length) / MAX_SENTENCES)]);
   const outline = await ctx.ask("outline", { title, sentences: sample.map(sentenceOf) });
   if (!outline || !Array.isArray(outline.headings) || outline.headings.length === 0) return null;
-  const headings: string[] = outline.headings.map(String);
-  const chunks = chunksOf(units, ASSIGN_CHUNK);
-  const answers = await Promise.all(
-    chunks.map((chunk) => ctx.ask("assign", { title, sentences: chunk.map(sentenceOf), headings })),
-  );
-  const buckets: Unit[][] = headings.map(() => []);
-  const stray: Unit[] = [];
-  chunks.forEach((chunk, c) => {
-    const assign = answers[c]?.assign;
-    if (assign !== undefined) {
-      if (!Array.isArray(assign) || assign.length > chunk.length
-        || assign.some((h: unknown) => !Number.isInteger(h) || (h as number) < 0 || (h as number) > headings.length)) {
-        throw new InvalidAnswer("見出しの番号が範囲外");
-      }
-    }
-    chunk.forEach((u, i) => {
-      const h = assign?.[i] ?? 0;
-      if (h > 0) buckets[h - 1].push(u);
-      else stray.push(u);
-    });
-  });
-  if (stray.length === units.length) return null;
+  const headings: string[] = outline.headings.map((h: unknown) => safeHeading(h, ctx.language));
+  const assigned = await assignUnits(title, units, headings, ctx);
+  if (!assigned || assigned.every((h) => h === 0)) return null;
   const dropped: Unit[] = [];
   const sections: Section[] = await Promise.all(headings.map(async (heading, h) => {
-    const parts = await Promise.all(chunksOf(buckets[h], MAX_SENTENCES).map(async (part) => {
+    const bucket = units.filter((_, i) => assigned[i] === h + 1);
+    const parts = await Promise.all(chunksOf(bucket, MAX_SENTENCES).map(async (part) => {
       if (part.length < 3) return part;
       const answer = await ctx.ask("order", { title, sentences: part.map(sentenceOf), headings: [heading] });
       if (!answer) return part;
@@ -249,11 +243,12 @@ async function arrangeBig(title: string, units: Unit[], ctx: Ctx): Promise<Arran
     }));
     return { heading, units: parts.flat() };
   }));
+  const stray = units.filter((_, i) => assigned[i] === 0);
   if (stray.length) sections.push({ heading: pick(REST_HEADING, ctx.language), units: stray });
   return { body: render(sections), dropped };
 }
 
-/** 前の文に頼る行を、直前の単位につなぐ */
+/** 足した行のうち前の文に頼る行を、直前の単位につなぐ */
 async function buildUnits(title: string, lines: string[], ctx: Ctx): Promise<Unit[]> {
   const claims = lines.map(claimOf);
   const dependent = new Set<number>();
@@ -279,9 +274,12 @@ async function buildUnits(title: string, lines: string[], ctx: Ctx): Promise<Uni
   return units;
 }
 
-/** 主題のページから、まったく同じ行がほかのページにある単位を外す。戻りは外した単位 */
-async function moveFromMain(title: string, units: Unit[], elsewhere: Set<string>, ctx: Ctx): Promise<Unit[]> {
-  if (units.length < HUB_UNITS) return [];
+/**
+ * 主題のページから、まったく同じ行がほかのページ（整理後）にある単位を外す。戻りは外した単位。
+ * total はページ全体の文の数
+ */
+async function moveFromMain(title: string, units: Unit[], total: number, elsewhere: Set<string>, ctx: Ctx): Promise<Unit[]> {
+  if (total < HUB_UNITS) return [];
   const movable = units.filter((u) => u.lines.every((l) => elsewhere.has(l)));
   const keep = new Set<Unit>();
   for (const part of chunksOf(movable, DEP_CHUNK)) {
@@ -291,91 +289,184 @@ async function moveFromMain(title: string, units: Unit[], elsewhere: Set<string>
     for (const x of checked(answer.keep, part.length)) keep.add(part[x - 1]);
   }
   const candidates = movable.filter((u) => !keep.has(u));
-  const canMove = Math.max(0, Math.min(candidates.length, units.length - HUB_KEEP));
+  const canMove = Math.max(0, Math.min(candidates.length, total - HUB_KEEP));
   return candidates.slice(candidates.length - canMove);
 }
 
-/** 表・コード・複数行の数式は行を並べ替えると壊れるので、整理しない */
-const HAS_MULTILINE_BLOCK_RE = /^\s*(```|\||\$\$\s*$)/m;
+/** 表・コード・複数行の数式は行を並べ替えたり差し込んだりすると壊れる */
+const hasMultilineBlock = (lines: string[]) =>
+  lines.some((line) => {
+    const t = line.trim();
+    return t.startsWith("```") || t.startsWith("~~~") || t.startsWith("|") || t === "$$";
+  });
 
-/** 本文の単位の行が、入力から「落とした分」を除いたものと一致するか */
-function sameLines(body: string, expected: string[]): boolean {
-  const actual = parseBody(body).main.filter((x) => x.unit).map((x) => x.line);
-  if (actual.length !== expected.length) return false;
-  const a = [...actual].sort();
-  const b = [...expected].sort();
-  return a.every((line, i) => line === b[i]);
+/** 行の列から、counts にある行を数のぶんだけ取り除く */
+function without(lines: string[], remove: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const l of remove) counts.set(l, (counts.get(l) ?? 0) + 1);
+  return lines.filter((l) => {
+    const n = counts.get(l) ?? 0;
+    if (n > 0) counts.set(l, n - 1);
+    return n === 0;
+  });
 }
 
+/** 前からある本文はそのままに、足した単位だけを節の末尾に入れる */
+async function placeIntoExisting(title: string, original: string[], units: Unit[], ctx: Ctx): Promise<{ lines: string[]; inserted: string[]; dropped: Unit[] } | null> {
+  // 足した行どうしの重複だけを落とす（前からある行とは比べない）
+  const dropped: Unit[] = [];
+  for (const part of chunksOf(units, MAX_SENTENCES)) {
+    if (part.length < 2) continue;
+    const answer = await ctx.ask("order", { title, sentences: part.map(sentenceOf) });
+    if (!answer) continue;
+    dropped.push(...[...dropsFrom(answer.duplicates, part, ctx.stats)].map((x) => part[x - 1]));
+  }
+  const droppedSet = new Set(dropped);
+  const rest = units.filter((u) => !droppedSet.has(u));
+
+  const headings = headingsOf(original);
+  const targets = headings.filter((h) => !h.special && !h.related && h.text).slice(0, MAX_HEADINGS);
+  let assigned: number[] = rest.map(() => 0);
+  if (targets.length && rest.length) {
+    const answer = await assignUnits(title, rest, targets.map((h) => h.text.slice(0, MAX_HEADING_LENGTH)), ctx);
+    if (!answer) return null;
+    assigned = answer;
+  }
+
+  const inserts = new Map<number, string[]>();
+  const inserted: string[] = [];
+  const insert = (at: number, lines: string[]) => inserts.set(at, [...(inserts.get(at) ?? []), ...lines]);
+  targets.forEach((h, i) => {
+    const lines = linesOfUnits(rest.filter((_, k) => assigned[k] === i + 1));
+    if (lines.length) insert(sectionEnd(original, headings, h), lines);
+  });
+  const stray = linesOfUnits(rest.filter((_, k) => assigned[k] === 0));
+  if (stray.length) {
+    const label = pick(REST_HEADING, ctx.language);
+    const existing = targets.find((h) => h.text === label);
+    if (existing) insert(sectionEnd(original, headings, existing), stray);
+    else {
+      const tail = headings.find((h) => h.special || h.related);
+      inserted.push(`## ${label}`);
+      insert(tail ? contentEnd(original, tail.at, 0) : contentEnd(original, original.length, 0), [`## ${label}`, ...stray]);
+    }
+  }
+  const lines: string[] = [];
+  for (let i = 0; i <= original.length; i++) {
+    lines.push(...(inserts.get(i) ?? []));
+    if (i < original.length) lines.push(original[i]);
+  }
+  return { lines, inserted, dropped };
+}
+
+/** 関連ページの節に、まだ無い題を足す（前からある行は残す）。節が無ければ末尾に作る */
+function addRelated(lines: string[], titles: string[], language: string): { lines: string[]; inserted: string[] } {
+  if (titles.length === 0) return { lines, inserted: [] };
+  const headings = headingsOf(lines);
+  const heading = headings.find((h) => h.related && !h.special);
+  const present = new Set(
+    heading ? lines.slice(heading.at + 1, sectionEnd(lines, headings, heading)).map((l) => l.trim()) : [],
+  );
+  const items = titles
+    .filter((t) => !present.has(`- [[${t}]]`) && !present.has(`- ${t}`))
+    .map((t) => (t.includes("[[") || t.includes("]]") ? `- ${t}` : `- [[${t}]]`));
+  if (items.length === 0) return { lines, inserted: [] };
+  const inserted = heading ? items : [`## ${pick(RELATED_HEADING, language)}`, ...items];
+  const next = [...lines];
+  next.splice(heading ? sectionEnd(lines, headings, heading) : contentEnd(lines, lines.length, 0), 0, ...inserted);
+  return { lines: next, inserted };
+}
+
+/** others は主題でないページの整理後の本文（主題のページを整理するときだけ使う） */
 async function organizePage(
   page: OrganizePage,
-  parsed: ParsedBody,
-  others: Array<{ title: string; lines: string[] }>,
+  others: { titles: string[]; lines: Set<string> },
   ctx: Ctx,
 ): Promise<string> {
-  if (HAS_MULTILINE_BLOCK_RE.test(page.body)) return page.body;
-  const lines = parsed.main.filter((x) => x.unit).map((x) => x.line);
-  let units = await buildUnits(page.title, lines, ctx);
-  const elsewhere = new Set(others.flatMap((o) => o.lines));
-  const moved = page.isMain ? await moveFromMain(page.title, units, elsewhere, ctx) : [];
+  const all = page.body.split("\n");
+  const added = page.addedLines;
+  const original = without(all, added);
+  const isNew = original.every(isBlank);
+  const titles = page.isMain ? [...new Set(others.titles)] : [];
+  // 表・コード・数式のあるページは、足した行を節の手前に置いたまま
+  if (hasMultilineBlock(all)) {
+    const related = addRelated(all, titles, ctx.language);
+    return related.lines.join("\n");
+  }
+
+  let units = await buildUnits(page.title, added, ctx);
+  const total = units.length + (isNew ? 0 : original.filter((l) => !isBlank(l) && !HEADING_RE.test(l)).length);
+  const moved = page.isMain ? await moveFromMain(page.title, units, total, others.lines, ctx) : [];
   const movedSet = new Set(moved);
   units = units.filter((u) => !movedSet.has(u));
 
-  let arranged: Arranged = null;
-  if (units.length > BIG_UNITS) arranged = await arrangeBig(page.title, units, ctx);
-  else if (units.length >= MIN_UNITS) arranged = await arrangeSmall(page.title, units, ctx);
-
-  let main: string;
-  if (arranged) {
-    main = arranged.body;
+  let lines: string[];
+  const newLines: string[] = [];
+  let dropped: Unit[] = [];
+  let arranged = false;
+  if (isNew) {
+    let result: Arranged = null;
+    if (units.length > BIG_UNITS) result = await arrangeBig(page.title, units, ctx);
+    else if (units.length >= MIN_UNITS) result = await arrangeSmall(page.title, units, ctx);
+    if (result) {
+      arranged = true;
+      dropped = result.dropped;
+      lines = result.body.split("\n");
+    } else {
+      lines = without(all, linesOfUnits(moved));
+    }
   } else {
-    // 並べられなかった: 元の順と見出しのまま、外した行だけを除く
-    const removed = moved.flatMap((u) => u.lines);
-    main = parsed.main
-      .filter((x) => {
-        const at = x.unit ? removed.indexOf(x.line) : -1;
-        if (at >= 0) removed.splice(at, 1);
-        return at < 0;
-      })
-      .map((x) => x.line)
-      .join("\n")
-      .trim();
+    const placed = units.length ? await placeIntoExisting(page.title, original, units, ctx) : null;
+    if (placed) {
+      lines = placed.lines;
+      newLines.push(...placed.inserted);
+      dropped = placed.dropped;
+    } else {
+      lines = without(all, linesOfUnits(moved));
+    }
   }
+  const related = addRelated(lines, titles, ctx.language);
+  lines = related.lines;
+  newLines.push(...related.inserted);
 
-  const titles = page.isMain ? [...new Set(others.map((o) => o.title))] : [];
-  const related = titles.length
-    ? [
-        `## ${pick(RELATED_HEADING, ctx.language)}`,
-        ...titles.map((t) => (/\[\[|\]\]/.test(t) ? `- ${t}` : `- [[${t}]]`)),
-      ]
-    : parsed.related;
-  const blocks = [main, parsed.special.join("\n").trim(), related.join("\n").trim()].filter(Boolean);
-  // 何も変えていないページは、空行の違いだけで書き直さない
-  if (!arranged && moved.length === 0 && titles.length === 0) return page.body;
-  const body = blocks.join("\n\n");
-
-  // 検査: 入力の行 −（重複）−（外した行）と一致しなければ、元の本文に戻す
-  const expected = [...lines];
-  for (const line of [...moved, ...(arranged?.dropped ?? [])].flatMap((u) => u.lines)) {
-    const at = expected.indexOf(line);
-    if (at >= 0) expected.splice(at, 1);
-  }
-  if (!sameLines(body, expected)) throw new InvalidAnswer("整理後の行が入力と一致しない");
+  // 検査: 足した行は「残った・重複で落とした・外した」にちょうど 1 回ずつ。
+  // 前からあるページは、足した行と新しく作った行を除くと元の本文と同じ
+  const gone = linesOfUnits([...moved, ...dropped]);
+  const expected = without(added, gone);
+  const addedSet = new Set(added);
+  const remaining = lines.filter((l) => addedSet.has(l));
+  const once = remaining.length === expected.length && without(remaining, expected).length === 0;
+  const untouched = isNew
+    ? arranged || without(lines, [...remaining, ...newLines]).every(isBlank)
+    : without(lines, [...remaining, ...newLines]).join("\n") === original.join("\n");
+  if (!once || !untouched) throw new InvalidAnswer("整理後の本文が検査に通らない");
   ctx.stats.moved += moved.length;
-  ctx.stats.dropped += arranged?.dropped.length ?? 0;
-  return body;
+  ctx.stats.dropped += dropped.length;
+  return lines.join("\n");
 }
 
 /**
- * ページを整理する。戻りの bodies は全ページ分（整理しなかった・できなかったページは元の本文）
+ * ページを整理する。戻りの bodies は全ページ分（整理しなかった・できなかったページは入力の本文）
  */
 export async function organizeExtractedPages(
   pages: OrganizePage[],
-  opts: { language: string; ask: OrganizeAsk; signal?: AbortSignal; log?: (...args: unknown[]) => void },
+  opts: {
+    language: string;
+    ask: OrganizeAsk;
+    signal?: AbortSignal;
+    /** AI を呼ぶ前に毎回聞く。true になったら残りを飛ばし、どのページも変えない */
+    shouldStop?: () => boolean | Promise<boolean>;
+    log?: (...args: unknown[]) => void;
+  },
 ): Promise<{ bodies: Map<string, string>; stats: OrganizeStats }> {
   const stats: OrganizeStats = { calls: 0, failed: 0, dropped: 0, guarded: 0, moved: 0, joined: 0, reverted: 0 };
   const log = opts.log ?? (() => {});
   const originals = new Map(pages.map((p) => [p.id, p.body]));
+  let stopped = false;
+  const stop = async () => {
+    stopped ||= !!opts.signal?.aborted || !!(await opts.shouldStop?.());
+    return stopped;
+  };
 
   // 同時に走らせる呼び出しは CONCURRENCY 本まで
   let running = 0;
@@ -384,7 +475,7 @@ export async function organizeExtractedPages(
     while (running >= CONCURRENCY) await new Promise<void>((resolve) => waiting.push(resolve));
     running++;
     try {
-      if (opts.signal?.aborted) return null;
+      if (await stop()) return null;
       stats.calls++;
       const answer = await opts.ask(step, payload);
       if (!answer) stats.failed++;
@@ -400,21 +491,27 @@ export async function organizeExtractedPages(
   };
   const ctx: Ctx = { language: opts.language, ask, stats };
 
-  const parsed = pages.map((p) => parseBody(p.body));
-  const linesList = parsed.map((b) => b.main.filter((x) => x.unit).map((x) => x.line));
   const bodies = new Map<string, string>();
-  await Promise.all(pages.map(async (page, i) => {
-    const others = pages
-      .map((p, k) => ({ title: p.title, lines: p.isMain ? [] : linesList[k], k }))
-      .filter((o) => o.k !== i);
+  const organize = async (page: OrganizePage, others: { titles: string[]; lines: Set<string> }) => {
     try {
-      bodies.set(page.id, await organizePage(page, parsed[i], others, ctx));
+      bodies.set(page.id, await organizePage(page, others, ctx));
     } catch (err) {
       stats.reverted++;
-      log("トピックの整理を取りやめた（元の本文のまま）:", page.title, err);
+      log("トピックの整理を取りやめた（足しただけの本文のまま）:", page.title, err);
       bodies.set(page.id, page.body);
     }
-  }));
+  };
+  // 主題のページは最後に整理する（外した行が、ほかのページの整理後にも残っていることを確かめるため）
+  const subPages = pages.filter((p) => !p.isMain);
+  await Promise.all(subPages.map((p) => organize(p, { titles: [], lines: new Set() })));
+  const elsewhere = new Set(subPages.flatMap((p) => (bodies.get(p.id) ?? p.body).split("\n")));
+  for (const page of pages.filter((p) => p.isMain)) {
+    await organize(page, {
+      titles: pages.filter((p) => p.id !== page.id).map((p) => p.title),
+      lines: elsewhere,
+    });
+  }
   // 途中で止められたら、どのページも変えない
-  return { bodies: opts.signal?.aborted ? originals : bodies, stats };
+  await stop();
+  return { bodies: stopped ? originals : bodies, stats };
 }

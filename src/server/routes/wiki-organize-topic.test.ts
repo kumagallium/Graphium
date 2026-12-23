@@ -74,7 +74,7 @@ describe("POST /api/wiki/organize-topic", () => {
   it.each([
     [
       "small",
-      { sections: [{ heading: "## [[概要]]\n", ids: [3, 3, 9, 1] }, { heading: "次", ids: [1, 2] }, { heading: " ", ids: [2] }], duplicates: [[1, 2, 2, 0], [3]], extra: "x" },
+      { sections: [{ heading: "## [[概要]]\n", ids: [3, 3, 9, 1] }, { heading: "次", ids: [1, 2] }, { heading: " ", ids: [2] }], duplicates: [[1, 2, 2], [2, 3, 0], [3], [1, "2"], [1, 2]], extra: "x" },
       { sections: [{ heading: "概要", ids: [3, 1] }, { heading: "次", ids: [2] }], duplicates: [[1, 2]] },
     ],
     ["outline", { headings: ["a".repeat(100), "# 次", ""] }, { headings: ["a".repeat(80), "次"] }],

@@ -61,6 +61,9 @@ describe("POST /api/wiki/extract-window", () => {
     ["題が空", { topics: [{ title: "  " }] }],
     ["題が長すぎる", { topics: [{ title: "a".repeat(201) }] }],
     ["Knowledge Schema が無い", { knowledgeSchema: "" }],
+    ["本文が長すぎる", { source: { ...valid.source, text: "a".repeat(20001) } }],
+    ["資料の題が長すぎる", { source: { ...valid.source, title: "a".repeat(2001) } }],
+    ["資料の id が長すぎる", { source: { ...valid.source, id: "a".repeat(2001) } }],
     ["区間の番号が逆", { section: { index: 3, total: 2 } }],
     ["区間の番号が 0", { section: { index: 0, total: 2 } }],
     ["区間の番号が大きすぎる", { section: { index: 1, total: 10001 } }],
@@ -76,13 +79,13 @@ describe("POST /api/wiki/extract-window", () => {
   });
 
   it("番号から引用を組み立てて返す", async () => {
-    runAgentLoop.mockResolvedValue(reply("1 | 1 | A。\n1 | 2 | B。\n0 | 1 | C。"));
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。\n1 | 2 | 二つ目の事実の文。\n0 | 1 | 三つ目の事実の文。"));
     const res = await post(valid);
     expect(res.status).toBe(200);
     const json = (await res.json()) as any;
     expect(json.sentenceCount).toBe(2);
     expect(json.facts).toHaveLength(3);
-    expect(json.facts[1]).toEqual({ topics: [1], quotes: ["二つ目の文もここに十分な長さで書いてある。"], text: "B。" });
+    expect(json.facts[1]).toEqual({ topics: [1], quotes: ["二つ目の文もここに十分な長さで書いてある。"], text: "二つ目の事実の文。" });
     expect(json.model).toBe("gpt-oss-120b");
     expect(runAgentLoop.mock.calls[0][0]).toMatchObject({ feature: "wiki.extract-window", maxSteps: 1 });
     expect(runAgentLoop.mock.calls[0][0].messages[0].content).toContain("1: 主題 (MAIN)");
@@ -90,7 +93,7 @@ describe("POST /api/wiki/extract-window", () => {
 
   it("良い行が 3 行未満なら 1 回だけやり直す", async () => {
     runAgentLoop.mockResolvedValueOnce(reply("こわれた応答"));
-    runAgentLoop.mockResolvedValueOnce(reply("1 | 1 | A。\n1 | 2 | B。\n1 | 1 | C。"));
+    runAgentLoop.mockResolvedValueOnce(reply("1 | 1 | 一つ目の事実の文。\n1 | 2 | 二つ目の事実の文。\n1 | 1 | 三つ目の事実の文。"));
     const res = await post(valid);
     expect(res.status).toBe(200);
     expect(((await res.json()) as any).tokenUsage.total_tokens).toBe(24);
@@ -98,13 +101,13 @@ describe("POST /api/wiki/extract-window", () => {
   });
 
   it("やり直しても 3 行未満なら失敗", async () => {
-    runAgentLoop.mockResolvedValue(reply("1 | 1 | A。"));
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。"));
     expect((await post(valid)).status).toBe(500);
     expect(runAgentLoop).toHaveBeenCalledTimes(2);
   });
 
   it("文が少ない区間は文の数だけの行で受け取る", async () => {
-    runAgentLoop.mockResolvedValue(reply("1 | 1 | A。"));
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。"));
     const res = await post({ ...valid, source: { ...valid.source, text: "文はこれ一つだけである。" } });
     expect(res.status).toBe(200);
     expect(runAgentLoop).toHaveBeenCalledTimes(1);
@@ -118,7 +121,7 @@ describe("POST /api/wiki/extract-window", () => {
   });
 
   it("区間の番号を user 部に入れる", async () => {
-    runAgentLoop.mockResolvedValue(reply("1 | 1 | A。\n1 | 2 | B。"));
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。\n1 | 2 | 二つ目の事実の文。"));
     await post({ ...valid, section: { index: 2, total: 3 } });
     expect(runAgentLoop.mock.calls[0][0].messages[0].content).toContain("Section 2 of 3 (source sentences):");
   });

@@ -160,6 +160,9 @@ const app = new Hono();
 const EXTRACT_MAX_TOPICS = 200;
 const EXTRACT_MAX_TITLE_LENGTH = 200;
 const EXTRACT_MIN_FACTS = 3;
+// 窓は 4,000 字なので十分な上限
+const EXTRACT_MAX_TEXT_LENGTH = 20000;
+const EXTRACT_MAX_META_LENGTH = 2000;
 // organize-topic の入力の上限
 const ORGANIZE_MAX_SENTENCES = 120;
 const ORGANIZE_MAX_HEADINGS = 40;
@@ -858,6 +861,11 @@ app.post("/extract-window", async (c) => {
   const source = body.source;
   if (!source || typeof source.text !== "string" || isBlankText(source.text)) {
     return c.json({ error: "source is required" }, 400);
+  }
+  const tooLong = (v: unknown, max: number) => typeof v === "string" && v.length > max;
+  if (tooLong(source.text, EXTRACT_MAX_TEXT_LENGTH)
+    || tooLong(source.title, EXTRACT_MAX_META_LENGTH) || tooLong(source.id, EXTRACT_MAX_META_LENGTH)) {
+    return c.json({ error: "source is too long" }, 400);
   }
   const rawTopics = Array.isArray(body.topics) ? body.topics : [];
   if (rawTopics.length < 1 || rawTopics.length > EXTRACT_MAX_TOPICS) {

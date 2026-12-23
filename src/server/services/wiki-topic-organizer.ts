@@ -4,6 +4,7 @@
 import { generationLanguageName } from "../../lib/language.js";
 import { SOURCE_CITATION_RE } from "../../lib/source-citations.js";
 import { extractJsonObjectFromProse } from "./llm-json.js";
+import { stripMarkupPairs } from "../../lib/safe-text.js";
 
 export const ORGANIZE_STEPS = ["small", "outline", "assign", "order", "keep", "dependent"] as const;
 export type OrganizeStep = (typeof ORGANIZE_STEPS)[number];
@@ -127,8 +128,7 @@ export function buildOrganizeUserMessage(
 /** 見出しの無害化。使えなければ空文字 */
 export function sanitizeHeading(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  let text = raw.replace(/[\r\n]+/g, " ");
-  while (/\[\[|\]\]/.test(text)) text = text.replace(/\[\[|\]\]/g, "");
+  const text = stripMarkupPairs(raw.replace(/[\r\n]+/g, " "));
   return text.replace(/^[\s#]+/, "").trim().slice(0, MAX_HEADING_LENGTH).trim();
 }
 
@@ -137,8 +137,11 @@ function numbers(value: unknown, count: number): number[] {
   return [...new Set(value.map(Number).filter((x) => Number.isInteger(x) && x >= 1 && x <= count))];
 }
 
+/** 重複の組は、範囲外・整数でない・同じ番号が 1 つでもあれば組ごと捨てる（詰めると意味が変わる） */
 const groups = (value: unknown, count: number): number[][] =>
-  (Array.isArray(value) ? value : []).map((g) => numbers(g, count)).filter((g) => g.length >= 2);
+  (Array.isArray(value) ? value : []).filter((g): g is number[] =>
+    Array.isArray(g) && g.length >= 2 && new Set(g).size === g.length
+    && g.every((x) => Number.isInteger(x) && x >= 1 && x <= count));
 
 function normalize(
   step: OrganizeStep,

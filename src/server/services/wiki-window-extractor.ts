@@ -3,6 +3,7 @@
 // 返させ、出典の一節は番号からコードが組み立てる（LLM に書き写させない）。
 
 import { generationLanguageName } from "../../lib/language.js";
+import { stripMarkupPairs } from "../../lib/safe-text.js";
 
 export type ExtractTopicRef = { title: string; main?: boolean };
 
@@ -59,17 +60,110 @@ export function buildWindowExtractorUserMessage(
   return `Document: ${sourceTitle}\n\nTopic pages:\n${list}\n\n${label} (source sentences):\n${shownSection}`;
 }
 
+/** 応答の 1 行の長さの上限（これを超える行は捨てる） */
+const MAX_LINE_LENGTH = 4000;
+/** 無害化した結果がこれより短い文は捨てる */
+const MIN_FACT_LENGTH = 8;
+
+/** 残してよいタグ（上付き・下付き。外すと 10<sup>5</sup> が 105 になる） */
+const KEPT_TAGS = new Set(["<sup>", "</sup>", "<sub>", "</sub>"]);
+const TAG_START_RE = /^[A-Za-z/!]$/;
+
+/** HTML のタグを落とす。外したことで新しくできるタグも残さない */
+function stripTags(text: string): string {
+  const out: string[] = [];
+  const opens: number[] = [];
+  for (const c of text) {
+    if (c === "<") opens.push(out.length);
+    if (c === ">" && opens.length) {
+      const at = opens.pop()!;
+      if (TAG_START_RE.test(out[at + 1] ?? "")) {
+        const tag = `${out.slice(at, at + 6).join("")}>`.toLowerCase();
+        if (!(out.length - at <= 5 && KEPT_TAGS.has(tag))) {
+          out.length = at;
+          continue;
+        }
+      }
+    }
+    out.push(c);
+  }
+  return out.join("");
+}
+
+/** Markdown のリンクは文字だけ残し、画像は落とす */
+function stripLinks(text: string): string {
+  // 丸括弧の対応を先に 1 回で調べる
+  const closing = new Map<number, number>();
+  const parens: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "(") parens.push(i);
+    else if (text[i] === ")" && parens.length) closing.set(parens.pop()!, i);
+  }
+  const out: string[] = [];
+  const brackets: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "[") brackets.push(out.length);
+    if (c === "]" && brackets.length) {
+      const at = brackets.pop()!;
+      const end = text[i + 1] === "(" ? closing.get(i + 1) : undefined;
+      if (end !== undefined && at < out.length) {
+        if (out[at - 1] === "!") out.length = at - 1;
+        else out[at] = "";
+        i = end;
+        continue;
+      }
+    }
+    out.push(c);
+  }
+  return out.join("");
+}
+
+/** 行頭の見出し・箇条書き・引用・表・コード・数式の記号を落とす */
+function stripLeadingMarks(text: string): string {
+  let i = 0;
+  for (;;) {
+    const c = text[i] ?? "";
+    if (c && (c.trim() === "" || "#-*|>".includes(c))) i++;
+    else if (text.startsWith("~~~", i)) i += 3;
+    else if (text.startsWith("$$", i)) i += 2;
+    else break;
+  }
+  return text.slice(i).trim();
+}
+
 /** 書いた文の無害化。使えない行は null */
 export function sanitizeFactText(raw: string): string | null {
   let text = raw.replace(/[\r\n]+/g, " ");
-  // `[[[` のような重なりを外したあとに `[[` が残らないよう、無くなるまで繰り返す
-  while (/\[\[|\]\]/.test(text)) text = text.replace(/\[\[|\]\]/g, "");
-  text = text.replace(/^[\s#\-*]+/, "").trim();
-  if (!text || text.length > MAX_FACT_LENGTH) return null;
+  // 外したことで別の記法ができることがあるので、変わらなくなるまで（回数は限る）
+  for (let pass = 0; ; pass++) {
+    const next = stripLeadingMarks(stripMarkupPairs(stripLinks(stripTags(text))));
+    if (next === text) break;
+    if (pass >= 3) return null;
+    text = next;
+  }
+  if (text.length < MIN_FACT_LENGTH || text.length > MAX_FACT_LENGTH) return null;
   return text;
 }
 
-const LINE_RE = /^\[?([\d,\s]+)\]?\s*\|\s*\[?([\d,\s]+)\]?\s*\|\s*(.+)$/;
+/** 番号の欄に入ってよい文字 */
+const INDEX_FIELD_RE = /^[\d,\s[\]]*$/;
+
+/**
+ * 1 行を「トピックの番号 | 文の番号 | 書いた文」に分ける。最初の 2 つの `|` で切る
+ * （正規表現 1 本で読むと、崩れた行で後戻りが膨らむ）
+ */
+function splitFactLine(line: string): [string, string, string] | null {
+  if (line.length > MAX_LINE_LENGTH) return null;
+  const first = line.indexOf("|");
+  const second = first < 0 ? -1 : line.indexOf("|", first + 1);
+  if (second < 0) return null;
+  const topics = line.slice(0, first);
+  const quotes = line.slice(first + 1, second);
+  const text = line.slice(second + 1).trim();
+  if (!INDEX_FIELD_RE.test(topics) || !INDEX_FIELD_RE.test(quotes) || !text) return null;
+  return [topics.replace(/[[\]]/g, ""), quotes.replace(/[[\]]/g, ""), text];
+}
 
 const numbersIn = (s: string): string[] => s.normalize("NFKC").match(/\d{2,}(?:\.\d+)?/g) ?? [];
 
@@ -94,11 +188,11 @@ export function parseWindowExtractorOutput(
   for (const raw of output.split("\n")) {
     const line = raw.trim();
     if (!line) continue;
-    const m = line.match(LINE_RE);
+    const m = splitFactLine(line);
     if (!m) { badLines++; continue; }
-    const topics = parseIndexes(m[1], 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
-    let quotes = parseIndexes(m[2], 1, sentences.length).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
-    const text = sanitizeFactText(m[3]);
+    const topics = parseIndexes(m[0], 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
+    let quotes = parseIndexes(m[1], 1, sentences.length).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
+    const text = sanitizeFactText(m[2]);
     if (!topics.length || !quotes.length || !text) { badLines++; continue; }
     // 番号のずれの修復: 文の数値が引用のどこにも無く、前後 2 文の中に全部そろう文があれば、そちらを指す
     const numbers = numbersIn(text);
