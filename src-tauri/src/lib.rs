@@ -1130,6 +1130,7 @@ fn write_graphium_root(path: Option<String>) -> Result<(), String> {
     write_app_config(&config)?;
     // 新しい保存先に旧形式（拡張子なし）メディアがあれば拡張子を付与する
     migrate_media_extensions();
+    spawn_stale_media_tmp_cleanup();
     Ok(())
 }
 
@@ -1621,6 +1622,54 @@ fn migrate_media_extensions_in(dir: &std::path::Path) {
     }
 }
 
+/// 直接コピーの途中で落ちて残った一時ファイルを消すまでの時間。同期フォルダでは
+/// 別の端末がコピー中のことがあるので、新しいものは残す。
+const STALE_MEDIA_TMP_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// `<uuid>.<ext>.tmp`（copy_into_media の一時名）の形か。
+fn is_media_copy_tmp_name(name: &str) -> bool {
+    let Some((id, ext)) = name.strip_suffix(".tmp").and_then(|s| s.split_once('.')) else {
+        return false;
+    };
+    id.len() == 36
+        && uuid::Uuid::try_parse(id).is_ok()
+        && !ext.is_empty()
+        && ext.len() <= 8
+        && ext.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// `dir` 直下の古い一時ファイルだけを消す。形の違うもの・フォルダ・リンクは触らない。
+fn remove_stale_media_tmp(dir: &Path, now: std::time::SystemTime) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_str().is_some_and(is_media_copy_tmp_name) {
+            continue;
+        }
+        // DirEntry::metadata はシンボリックリンクを辿らない
+        let stale = entry.metadata().is_ok_and(|m| {
+            m.is_file()
+                && m.modified()
+                    .ok()
+                    .and_then(|t| now.duration_since(t).ok())
+                    .is_some_and(|age| age >= STALE_MEDIA_TMP_AGE)
+        });
+        if stale {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// 起動を待たせないよう、裏のスレッドで掃除する（NAS の保存先は一覧が遅いことがある）。
+fn spawn_stale_media_tmp_cleanup() {
+    thread::spawn(|| {
+        if let Ok(dir) = media_dir() {
+            remove_stale_media_tmp(&dir, std::time::SystemTime::now());
+        }
+    });
+}
+
 /// 現在の Graphium ルートに対してメディア拡張子マイグレーションを実行する。
 /// 起動時と保存先変更時に呼ぶ。失敗しても致命的ではない（次回起動で再試行される）。
 fn migrate_media_extensions() {
@@ -1660,36 +1709,244 @@ fn save_media_file_sync(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(&data)
         .map_err(|e| format!("Base64 デコード失敗: {e}"))?;
+    save_media_bytes(&media_dir()?, &file_id, &name, &mime_type, &bytes)
+}
 
-    let dir = media_dir()?;
+/// 素材の本体とメタデータを `dir` に書く（base64 版と生バイト版の共通部分）。
+fn save_media_bytes(
+    dir: &Path,
+    file_id: &str,
+    name: &str,
+    mime_type: &str,
+    bytes: &[u8],
+) -> Result<(), String> {
+    validate_id_component(file_id)?;
+    write_media_meta(dir, file_id, name, mime_type)?;
+    let data_path = media_body_path(dir, file_id, name, mime_type)?;
+    remove_other_media_body(dir, file_id, &data_path);
+    fs::write(&data_path, bytes).map_err(|e| format!("メディア書き込み失敗: {e}"))
+}
 
-    // メタデータを JSON で保存
+/// メタデータ（`<id>.meta.json`）を書く。
+fn write_media_meta(dir: &Path, file_id: &str, name: &str, mime_type: &str) -> Result<(), String> {
     let meta = serde_json::json!({
         "id": file_id,
         "name": name,
         "mimeType": mime_type,
         "createdTime": humantime::format_rfc3339(std::time::SystemTime::now()).to_string(),
     });
-    let meta_path = join_id_component(&dir, &file_id, ".meta.json")?;
-    fs::write(
-        &meta_path,
-        serde_json::to_string(&meta).unwrap(),
-    )
-    .map_err(|e| format!("メタデータ書き込み失敗: {e}"))?;
+    let meta_path = join_id_component(dir, file_id, ".meta.json")?;
+    // 途中で落ちても壊れた meta が残らないよう、一時名に書いてから rename する
+    let tmp_path = join_id_component(dir, file_id, ".meta.json.tmp")?;
+    let result = fs::write(&tmp_path, serde_json::to_string(&meta).unwrap())
+        .and_then(|()| fs::rename(&tmp_path, &meta_path))
+        .map_err(|e| format!("メタデータ書き込み失敗: {e}"));
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    result
+}
 
-    // バイナリデータを拡張子付きで保存（Finder 等でそのまま開けるようにする）
-    let filename = match media_ext(&name, &mime_type) {
+/// 本体の保存先。拡張子付き（Finder 等でそのまま開けるようにする）。
+fn media_body_path(dir: &Path, file_id: &str, name: &str, mime_type: &str) -> Result<PathBuf, String> {
+    let filename = match media_ext(name, mime_type) {
         Some(ext) => format!("{file_id}.{ext}"),
-        None => file_id.clone(),
+        None => file_id.to_string(),
     };
-    let data_path = join_id_component(&dir, &filename, "")?;
-    // 同じ id の既存本体が別名で残っていれば削除（再アップロードで拡張子が変わるケース）
-    if let Some(existing) = find_media_data_file(&dir, &file_id) {
+    join_id_component(dir, &filename, "")
+}
+
+/// 同じ id の既存本体が別名で残っていれば削除（再アップロードで拡張子が変わるケース）
+fn remove_other_media_body(dir: &Path, file_id: &str, data_path: &Path) {
+    if let Some(existing) = find_media_data_file(dir, file_id) {
         if existing != data_path {
             let _ = fs::remove_file(&existing);
         }
     }
-    fs::write(&data_path, bytes).map_err(|e| format!("メディア書き込み失敗: {e}"))
+}
+
+/// 生バイトを受け取れない環境（custom protocol が使えず postMessage に落ちて、
+/// 本文が JSON になった）を表すエラー。TS 側はこの文字列を見て base64 の経路へ落とす
+/// （src/lib/storage/providers/filesystem.ts と揃える）。
+const RAW_BODY_UNSUPPORTED: &str = "RAW_BODY_UNSUPPORTED: 生バイトの本文を受け取れません";
+
+/// ヘッダーの値（TS の encodeURIComponent）を元の文字列に戻す。
+fn percent_decode(value: &str) -> Result<String, String> {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = bytes
+                .get(i + 1..i + 3)
+                .filter(|h| h.iter().all(u8::is_ascii_hexdigit))
+                .and_then(|h| std::str::from_utf8(h).ok())
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+                .ok_or_else(|| "不正なパーセントエンコード".to_string())?;
+            out.push(hex);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "ヘッダーが UTF-8 ではありません".to_string())
+}
+
+fn media_header(headers: &tauri::http::HeaderMap, key: &str) -> Result<String, String> {
+    let value = headers
+        .get(key)
+        .ok_or_else(|| format!("ヘッダーがありません: {key}"))?
+        .to_str()
+        .map_err(|_| format!("ヘッダーが読めません: {key}"))?;
+    percent_decode(value)
+}
+
+/// 生バイトの本文が届く環境かを確かめる（何も書かない）。大きい本体を送ってから
+/// JSON に化けていたと分かるのを避けるため、TS 側は最初の保存の前に 1 バイトで呼ぶ。
+#[tauri::command]
+fn probe_raw_body(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(_) => Ok(()),
+        _ => Err(RAW_BODY_UNSUPPORTED.to_string()),
+    }
+}
+
+/// メディアファイルを保存（本文は生バイト、id・名前・MIME はヘッダー）。
+/// base64 にしないので、大きい素材でも文字列化と復号のぶんのメモリと時間が要らない。
+#[tauri::command]
+async fn save_media_file_raw(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
+        return Err(RAW_BODY_UNSUPPORTED.to_string());
+    };
+    let headers = request.headers();
+    let file_id = media_header(headers, "x-file-id")?;
+    let name = media_header(headers, "x-file-name")?;
+    let mime_type = media_header(headers, "x-file-mime")?;
+    let bytes = body.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_id_component(&file_id)?;
+        save_media_bytes(&media_dir()?, &file_id, &name, &mime_type, &bytes)
+    })
+    .await
+    .map_err(|e| format!("メディア保存タスク失敗: {e}"))?
+}
+
+/// `src` を media へ流し込む。一時名に書いてから rename するので、途中で失敗しても
+/// 中途半端な本体は残らない。`expected`（開いた時点の大きさ）までだけ読み、それに
+/// 満たなければ（コピー中に短くなった）失敗にする。返り値はコピーしたバイト数。
+fn copy_into_media<R: Read + ?Sized>(
+    dir: &Path,
+    src: &mut R,
+    expected: u64,
+    file_id: &str,
+    name: &str,
+    mime_type: &str,
+) -> Result<u64, String> {
+    validate_id_component(file_id)?;
+    let data_path = media_body_path(dir, file_id, name, mime_type)?;
+    // `.tmp` は find_media_data_file が本体とみなさない
+    let filename = match media_ext(name, mime_type) {
+        Some(ext) => format!("{file_id}.{ext}.tmp"),
+        None => format!("{file_id}.tmp"),
+    };
+    let tmp_path = join_id_component(dir, &filename, "")?;
+    // create_new: 既にある（リンクを含む）ものの先へは書かない
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp_path)
+        .map_err(|e| format!("メディア書き込み失敗: {e}"))?;
+    let result = std::io::copy(&mut src.take(expected), &mut out)
+        .map_err(|e| format!("メディアのコピー失敗: {e}"))
+        .and_then(|n| {
+            if n != expected {
+                return Err(format!(
+                    "コピー中にファイルの大きさが変わりました（{expected} → {n} バイト）"
+                ));
+            }
+            out.sync_all()
+                .map_err(|e| format!("メディア書き込み失敗: {e}"))?;
+            drop(out);
+            write_media_meta(dir, file_id, name, mime_type)?;
+            remove_other_media_body(dir, file_id, &data_path);
+            fs::rename(&tmp_path, &data_path).map_err(|e| {
+                if let Ok(meta_path) = join_id_component(dir, file_id, ".meta.json") {
+                    let _ = fs::remove_file(meta_path);
+                }
+                format!("メディア書き込み失敗: {e}")
+            })?;
+            Ok(n)
+        });
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    result
+}
+
+/// 許可リストを通ったパスだけを media へコピーする（読み口は read_scanned_file と同じ）。
+fn copy_allowlisted_into_media(
+    dir: &Path,
+    allowed: bool,
+    path: &Path,
+    file_id: &str,
+    name: &str,
+    mime_type: &str,
+) -> Result<u64, String> {
+    if !allowed {
+        return Err("許可されていないパスです（先に scan_directory で走査してください）".to_string());
+    }
+    let mut src = open_allowlisted_file(path).map_err(|e| format!("ファイルを開けません: {e}"))?;
+    let meta = src
+        .metadata()
+        .map_err(|e| format!("ファイルを開けません: {e}"))?;
+    if !meta.is_file() {
+        return Err("通常のファイルではありません".to_string());
+    }
+    copy_into_media(dir, &mut src, meta.len(), file_id, name, mime_type)
+}
+
+/// 走査で見つけた大きいファイルを、WebView に読み込まずに media へコピーする。
+#[tauri::command]
+async fn copy_scanned_file_to_media(
+    app: tauri::AppHandle,
+    path: String,
+    file_id: String,
+    name: String,
+    mime_type: String,
+) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let candidate = PathBuf::from(&path);
+        let allowed = {
+            let state = app.state::<ScanAllowlistState>();
+            let guard = state.0.lock().unwrap();
+            is_path_allowlisted(&guard, &candidate)
+        };
+        copy_allowlisted_into_media(&media_dir()?, allowed, &candidate, &file_id, &name, &mime_type)
+    })
+    .await
+    .map_err(|e| format!("メディアコピータスク失敗: {e}"))?
+}
+
+/// read_media_file が返せる大きさの上限（バイト）。中身は Base64（4/3 倍）の 1 本の文字列で
+/// WebView に渡るので、JavaScript の文字列の上限を超えると受け取れない。Windows の WebView2
+/// （V8）は約 5.3 億文字なので元データ 380 MB、macOS / iOS（JavaScriptCore）は約 21 億文字
+/// なので 1.5 GB で止める。超えるものは読む前に断る（読むだけでメモリを使い果たさないように）。
+const MAX_READ_MEDIA_BYTES: u64 = if cfg!(windows) { 380_000_000 } else { 1_500_000_000 };
+
+/// 素材の本体を読む。大きさは metadata で見て、`max` を超えるものは中身を読まない。
+fn read_media_within(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    let size = fs::metadata(path)
+        .map_err(|e| format!("メディア読み取り失敗: {e}"))?
+        .len();
+    if size > max {
+        return Err(format!(
+            "ファイルが大きすぎてアプリ内では表示できません（{} MB。上限は {} MB）",
+            size / 1_000_000,
+            max / 1_000_000
+        ));
+    }
+    fs::read(path).map_err(|e| format!("メディア読み取り失敗: {e}"))
 }
 
 /// メディアファイルを読み込み（Base64 エンコードして返す）。
@@ -1701,7 +1958,7 @@ async fn read_media_file(file_id: String) -> Result<String, String> {
         let dir = media_dir()?;
         let path = find_media_data_file(&dir, &file_id)
             .ok_or_else(|| format!("メディアが見つかりません: {file_id}"))?;
-        let bytes = fs::read(&path).map_err(|e| format!("メディア読み取り失敗: {e}"))?;
+        let bytes = read_media_within(&path, MAX_READ_MEDIA_BYTES)?;
         Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
     })
     .await
@@ -7128,6 +7385,9 @@ pub fn run() {
             write_skill_file,
             delete_skill_file,
             save_media_file,
+            save_media_file_raw,
+            probe_raw_body,
+            copy_scanned_file_to_media,
             read_media_file,
             open_media_in_app,
             list_changed_opened_copies,
@@ -7341,6 +7601,7 @@ pub fn run() {
             // 旧形式（拡張子なし）メディアの拡張子付与マイグレーション。
             // フロントエンドのロード前に同期実行するので、読み込みとの競合はない。
             migrate_media_extensions();
+            spawn_stale_media_tmp_cleanup();
 
             // 文字起こし用に渡された一時の wav（前回の取り消し漏れ・異常終了の残り）を消す
             meeting_transcribe::cleanup_input_tmp();
@@ -8101,6 +8362,156 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // パストラバーサル防御
         assert!(validate_entry_type("../notes").is_err());
         assert!(validate_entry_type("").is_err());
+    }
+
+    // --- 生バイト保存・直接コピー ---
+
+    #[test]
+    fn save_media_bytes_keeps_japanese_name_and_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        save_media_bytes(dir.path(), "id1", "実験 写真.PNG", "image/png", b"abc").unwrap();
+        assert_eq!(fs::read(dir.path().join("id1.png")).unwrap(), b"abc");
+        let meta: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.path().join("id1.meta.json")).unwrap()).unwrap();
+        assert_eq!(meta["name"], "実験 写真.PNG");
+        assert_eq!(meta["mimeType"], "image/png");
+
+        // 拡張子が変わる再保存では、別名の旧本体が消える
+        save_media_bytes(dir.path(), "id1", "a.jpg", "image/jpeg", b"xyz").unwrap();
+        assert!(!dir.path().join("id1.png").exists());
+        assert_eq!(fs::read(dir.path().join("id1.jpg")).unwrap(), b"xyz");
+    }
+
+    #[test]
+    fn save_media_bytes_rejects_bad_id() {
+        let dir = tempfile::tempdir().unwrap();
+        for bad in ["../x", "/tmp/x", "", ".hidden", "a/b"] {
+            assert!(save_media_bytes(dir.path(), bad, "a.txt", "text/plain", b"a").is_err(), "{bad}");
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn percent_decode_restores_encoded_header() {
+        assert_eq!(percent_decode("%E5%86%99%E7%9C%9F%201.png").unwrap(), "写真 1.png");
+        assert_eq!(percent_decode("").unwrap(), "");
+        assert!(percent_decode("%E5%").is_err());
+        assert!(percent_decode("%+1").is_err());
+        assert!(percent_decode("%FF").is_err());
+    }
+
+    #[test]
+    fn copy_scanned_file_copies_only_allowlisted() {
+        let src_dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let src = src_dir.path().join("動画.mp4");
+        fs::write(&src, b"movie").unwrap();
+
+        let denied = copy_allowlisted_into_media(dir.path(), false, &src, "id1", "動画.mp4", "video/mp4");
+        assert!(denied.is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+
+        let n = copy_allowlisted_into_media(dir.path(), true, &src, "id1", "動画.mp4", "video/mp4").unwrap();
+        assert_eq!(n, 5);
+        assert_eq!(fs::read(dir.path().join("id1.mp4")).unwrap(), b"movie");
+        assert!(dir.path().join("id1.meta.json").exists());
+        assert!(!dir.path().join("id1.mp4.tmp").exists());
+
+        // 許可されていても、id で media の外へは書けない
+        assert!(copy_allowlisted_into_media(dir.path(), true, &src, "../x", "a.mp4", "video/mp4").is_err());
+    }
+
+    #[test]
+    fn copy_into_media_leaves_nothing_on_failure() {
+        struct Broken(bool);
+        impl Read for Broken {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if self.0 {
+                    return Err(std::io::Error::other("途中で切れた"));
+                }
+                self.0 = true;
+                buf[0] = 1;
+                Ok(1)
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        assert!(copy_into_media(dir.path(), &mut Broken(false), 10, "id1", "a.mp4", "video/mp4").is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn copy_into_media_fails_when_source_got_shorter() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut src: &[u8] = b"abc";
+        assert!(copy_into_media(dir.path(), &mut src, 5, "id1", "a.mp4", "video/mp4").is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+
+        // 伸びていた場合は、開いた時点の大きさまでを写す
+        let mut src: &[u8] = b"abcdef";
+        assert_eq!(copy_into_media(dir.path(), &mut src, 3, "id2", "a.mp4", "video/mp4").unwrap(), 3);
+        assert_eq!(fs::read(dir.path().join("id2.mp4")).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn copy_into_media_removes_meta_when_rename_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        // 本体の名前を中身のあるフォルダにして、rename を失敗させる
+        fs::create_dir_all(dir.path().join("id1.mp4").join("x")).unwrap();
+        let mut src: &[u8] = b"abc";
+        assert!(copy_into_media(dir.path(), &mut src, 3, "id1", "a.mp4", "video/mp4").is_err());
+        assert!(!dir.path().join("id1.meta.json").exists());
+        assert!(!dir.path().join("id1.meta.json.tmp").exists());
+        assert!(!dir.path().join("id1.mp4.tmp").exists());
+    }
+
+    #[test]
+    fn read_media_within_refuses_large_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.bin");
+        fs::write(&path, b"1234").unwrap();
+        assert_eq!(read_media_within(&path, 4).unwrap(), b"1234");
+        assert!(read_media_within(&path, 3).unwrap_err().contains("大きすぎて"));
+    }
+
+    #[test]
+    fn remove_stale_media_tmp_only_old_uuid_tmp() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+        let stale = dir.path().join(format!("{id}.mp4.tmp"));
+        let keep = [
+            format!("{id}.mp4"),
+            format!("{id}.tmp"),
+            format!("{id}.meta.json.tmp"),
+            "note.mp4.tmp".to_string(),
+            format!("{id}.toolongext.tmp"),
+        ];
+        fs::write(&stale, b"x").unwrap();
+        for name in &keep {
+            fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let now = std::time::SystemTime::now();
+        // 書いたばかりのものは消さない（別の端末がコピー中かもしれない）
+        remove_stale_media_tmp(dir.path(), now);
+        assert!(stale.exists());
+
+        remove_stale_media_tmp(dir.path(), now + STALE_MEDIA_TMP_AGE + Duration::from_secs(60));
+        assert!(!stale.exists());
+        for name in &keep {
+            assert!(dir.path().join(name).exists(), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_scanned_file_refuses_symlink() {
+        let src_dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let target = src_dir.path().join("secret.txt");
+        fs::write(&target, b"secret").unwrap();
+        let link = src_dir.path().join("link.txt");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(copy_allowlisted_into_media(dir.path(), true, &link, "id1", "link.txt", "text/plain").is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     #[test]

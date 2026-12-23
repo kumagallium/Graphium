@@ -31,6 +31,7 @@ function Tokens({ code, lines }: { code: string; lines: CodeToken[][] | null }) 
           {line.map((tok, j) => (
             <span
               key={j}
+              className="gph-code-token"
               style={{
                 color: tok.color,
                 fontStyle: tok.italic ? "italic" : undefined,

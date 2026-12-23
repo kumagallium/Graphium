@@ -15,15 +15,15 @@ import { computeSelectionToolbarPosition, findFrameTop } from "./toolbar-positio
 // BlockNote の色定義
 const BLOCK_COLORS = [
   { name: "default", label: "Default", value: "default", bg: "transparent" },
-  { name: "gray", label: "Gray", value: "gray", bg: "#ebeced" },
-  { name: "brown", label: "Brown", value: "brown", bg: "#e9e5e3" },
-  { name: "red", label: "Red", value: "red", bg: "#fbe4e4" },
-  { name: "orange", label: "Orange", value: "orange", bg: "#f6e9d9" },
-  { name: "yellow", label: "Yellow", value: "yellow", bg: "#fbf3db" },
-  { name: "green", label: "Green", value: "green", bg: "#ddedea" },
-  { name: "blue", label: "Blue", value: "blue", bg: "#ddebf1" },
-  { name: "purple", label: "Purple", value: "purple", bg: "#eae4f2" },
-  { name: "pink", label: "Pink", value: "pink", bg: "#f4dfeb" },
+  { name: "gray", label: "Gray", value: "gray", bg: "var(--bn-colors-highlights-gray-background, #ebeced)" },
+  { name: "brown", label: "Brown", value: "brown", bg: "var(--bn-colors-highlights-brown-background, #e9e5e3)" },
+  { name: "red", label: "Red", value: "red", bg: "var(--bn-colors-highlights-red-background, #fbe4e4)" },
+  { name: "orange", label: "Orange", value: "orange", bg: "var(--bn-colors-highlights-orange-background, #f6e9d9)" },
+  { name: "yellow", label: "Yellow", value: "yellow", bg: "var(--bn-colors-highlights-yellow-background, #fbf3db)" },
+  { name: "green", label: "Green", value: "green", bg: "var(--bn-colors-highlights-green-background, #ddedea)" },
+  { name: "blue", label: "Blue", value: "blue", bg: "var(--bn-colors-highlights-blue-background, #ddebf1)" },
+  { name: "purple", label: "Purple", value: "purple", bg: "var(--bn-colors-highlights-purple-background, #eae4f2)" },
+  { name: "pink", label: "Pink", value: "pink", bg: "var(--bn-colors-highlights-pink-background, #f4dfeb)" },
 ] as const;
 
 type SelectionToolbarProps = {
@@ -160,7 +160,7 @@ export function SelectionToolbar({ selectedBlockIds, onClear }: SelectionToolbar
   return (
     <div
       ref={toolbarRef}
-      className="fixed flex items-center gap-1 rounded-lg border border-border bg-white px-2 py-1 shadow-md"
+      className="fixed flex items-center gap-1 rounded-lg border border-border bg-popover px-2 py-1 shadow-md"
       // 実寸を測って置くまでは見せない。ピーク（100）より上、色パレット・メニュー（9999）より下
       style={{
         top: position?.top ?? 0,
@@ -199,7 +199,7 @@ export function SelectionToolbar({ selectedBlockIds, onClear }: SelectionToolbar
           // 色パレットは body 直下へ出し、画面の内側に収める（位置は AnchoredPortal が決める）
           <AnchoredPortal
             anchor={colorButtonRef.current}
-            className="flex flex-wrap gap-1 rounded-lg border border-border bg-white p-2 shadow-lg w-[140px]"
+            className="flex flex-wrap gap-1 rounded-lg border border-border bg-popover p-2 shadow-lg w-[140px]"
           >
             {BLOCK_COLORS.map((c) => (
               <button
@@ -209,7 +209,7 @@ export function SelectionToolbar({ selectedBlockIds, onClear }: SelectionToolbar
                 aria-label={c.label}
                 className="w-6 h-6 rounded border border-border-subtle hover:scale-110 transition-transform"
                 style={{
-                  backgroundColor: c.bg === "transparent" ? "#fafdf7" : c.bg,
+                  backgroundColor: c.bg === "transparent" ? "var(--color-background)" : c.bg,
                 }}
               />
             ))}

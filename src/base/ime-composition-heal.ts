@@ -22,6 +22,10 @@
 //     「前置 + 確定文字 + 後置」になっているか検証する。壊れていれば正しい内容に上書きし、
 //     直後にできた「新規 id の余計な block」を削除する。
 //
+// 本文の変換だけを対象にする。ステップの欄・数式・計算ブロックなどがエディタの中に描く入力欄の変換も
+// ここまで届くが、本文は何も変わらないのが正しい。見分けずに「確定文字が本文に無い」と判断すると、
+// カーソルが残っているブロック（ステップの題など）へ書き足してしまう。
+//
 // 誤爆を避けるため、壊れを検出したときだけ dispatch する（正常時は完全に no-op）。
 // composition 中に Enter を押した場合（改行を伴う）は対象外にする。
 // 「/」「@」のメニューから項目を選んで変換を打ち切った場合も対象外にする。メニューが元ブロックの
@@ -48,6 +52,20 @@ type Captured = {
   preIds: Set<string>;
   hadEnter: boolean;
 };
+
+/**
+ * イベントが本文のものか。ブロックが自前で描いた部分（入力欄など）から来たものは false。
+ * 判定は prosemirror-view の eventBelongsToView と揃える（capture で直接聞くため、自分で見分ける）。
+ */
+function isFromDocument(root: HTMLElement, event: Event): boolean {
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return false;
+  let node = target as (Node & { pmViewDesc?: { stopEvent(e: Event): boolean } }) | null;
+  for (; node && node !== root; node = node.parentNode) {
+    if (node.pmViewDesc?.stopEvent(event)) return false;
+  }
+  return node === root;
+}
 
 const tiptapExt = TiptapExtension.create({
   name: "imeCompositionHeal",
@@ -95,7 +113,10 @@ const tiptapExt = TiptapExtension.create({
             return ids;
           };
 
-          const onCompStart = () => {
+          const onCompStart = (e: CompositionEvent) => {
+            // 前の変換の控えも捨てる。残すと、別の入力欄の確定文字で本文を直してしまう
+            captured = null;
+            if (!isFromDocument(view.dom, e)) return;
             try {
               const state = view.state;
               const t = findTarget(state);

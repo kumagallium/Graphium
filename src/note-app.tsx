@@ -392,6 +392,7 @@ import { needsReadConfirm, recordLinkedImport } from "./features/linked-files/li
 import { readErrorMessageKey } from "./features/linked-files/places";
 import { displayTypeOf, resolvePickerDisplayMode } from "./features/linked-files/display-type";
 import { appendAttachedAssetContents, gatherDerivedKnowledge, resolveAttachedAssetContents, resolveAttachedNoteContents, type GroundingScope } from "./features/ai-assistant/cited-document-context";
+import { passageQueryOf } from "./features/ai-assistant/select-passages";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, isHelpScope } from "./lib/grounding-scope";
 import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, saveSettings, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
 import { useStorage, type StorageInitFailure } from "./lib/storage/use-storage";
@@ -5887,6 +5888,7 @@ function NoteEditorInner({
             captureIndex: captureIndexProp ?? null,
             provider: getActiveProvider(),
             scope,
+            passageQuery: passageQueryOf(question, baseMessages, effectiveQuotedMarkdown),
             loadUrlText,
             loadMediaText,
           });
@@ -5923,6 +5925,7 @@ function NoteEditorInner({
               captureIndex: captureIndexProp ?? null,
               provider: getActiveProvider(),
               scope,
+              passageQuery: passageQueryOf(question, baseMessages, effectiveQuotedMarkdown),
               loadUrlText,
             },
           );
@@ -12174,6 +12177,7 @@ export function NoteApp() {
             // 横断検索と同じ読み替え後の範囲で展開する（「ノート内参照」が残った会話で
             // 添付ノートの派生知識だけが落ちないように）
             scope: effectiveScope,
+            passageQuery: passageQueryOf(text, baseMessages),
             loadUrlText,
             loadMediaText,
           });
@@ -12198,6 +12202,7 @@ export function NoteApp() {
               captureIndex: capture.captureIndex ?? null,
               provider,
               scope: effectiveScope,
+              passageQuery: passageQueryOf(text, baseMessages),
               loadUrlText,
             },
           );

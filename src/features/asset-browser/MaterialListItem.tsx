@@ -2,6 +2,7 @@
 // Note 行と視覚言語を揃えつつ、素材固有の列（type / usedIn / derived-from）を持つ <tr>
 // 親テーブルから渡される列幅・ヘッダと合わせて使う。
 
+import { labelInk } from "../../lib/label-ink";
 import { safeExternalHref } from "../../lib/safe-href";
 import { Image as ImageIcon, Video, Volume2, FileText, Files, Paperclip, Link as LinkIcon, ExternalLink, GitBranch, Table, MessagesSquare, File as FileIcon } from "lucide-react";
 import { materialListDate, type MediaIndexEntry, type MediaType } from "./media-index";
@@ -72,7 +73,7 @@ function TypeBadge({ type }: { type: MediaType }) {
       style={{
         padding: "0px 6px",
         backgroundColor: color + "18",
-        color,
+        color: labelInk(color),
         border: `1px solid ${color}38`,
         lineHeight: 1.6,
       }}

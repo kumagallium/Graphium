@@ -624,7 +624,7 @@ A maintenance session looks different. Quit Graphium first, then:
 
 ### Labels make it much better
 
-`find_notes_using` and `list_entities` read the **material / tool / condition / output** highlights you put in your notes. If you have not labelled anything yet, those two tools have nothing to work with — search, topics and the other tools still work fine.
+`find_notes_using` and `list_entities` read what you wrote in the [step fields](/labels-and-provenance#step-fields) and the **material / tool / condition / output** highlights you put in your notes. If you have not labelled anything yet, those two tools have nothing to work with — search, topics and the other tools still work fine.
 
 This is the payoff of labelling: once a handful of notes name the same instrument, "which of my experiments used this?" becomes a question you can just ask. See [Labels & provenance](/labels-and-provenance).
 

@@ -48,7 +48,7 @@ In a note's chat panel, attached items appear as chips above the input and are s
 
 If the attached note was created from a PDF, web page, or Word document, Graphium prioritizes what you distilled from it — your memos and derived knowledge — and falls back to the original text, so the AI answers from your reading rather than a cold document.
 
-Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters. If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
+Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and for a long document [up to about 20,000 characters are picked to fit your question](#adding-files-to-a-chat). If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
 
 When a reply takes a while, the elapsed time appears next to **Thinking...**. You can stop it with the stop button.
 
@@ -65,7 +65,8 @@ A PDF, Word, Excel or PowerPoint file, or a table (CSV and the like), that is no
 
 The file first goes into your [materials](/materials-and-citations). While that happens, **Adding** shows above the input. When it is done, the file becomes the same chip you get from `@`. If a file with the same content is already in your materials, it is not added twice.
 
-- Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters.
+- Only the text is passed to the AI, not the figures inside the file.
+- Up to about 20,000 characters are passed per document. When it does not fit, the opening and the passages that look related to your question are picked for the question you send. Words in the same language as the document are easier to match ([what I measured](/evaluations/long-attached-material)).
 - If the text cannot be read, for example because the file has a password, the AI is told so and can say why.
 - Video, audio and folders dropped onto the input are not added to the chat. The [intake](/materials-and-citations) screen opens for them, as before.
 - While you are [asking how to use Graphium](#asking-how-to-use-graphium), files and `@` are off, so that your own records are not mixed into a question about the app.
@@ -401,7 +402,7 @@ If the answer already reads well as a self-contained explanation — not somethi
 Once you have asked the AI what to try next after reading the procedures of the papers you brought in, the answer can become the plan. Press the clipboard icon (**Make an experiment plan**) at the end of the buttons under the answer and Graphium makes two kinds of notes and opens the plan note.
 
 - **A plan note** (filed in **Procedures** with its operation notes) with background, a **Items & Conditions** table, the common procedure and the expected outcome. Each row of the table is one sample, and the columns after the first are the parameters you vary (for example the substitution x and the calcination temperature). Notes the answer cited are linked with @ under the background.
-- **One operation note per row** holding the common procedure with that row's values. Steps, materials, tools and conditions are highlighted from the start, and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
+- **One operation note per row** holding the common procedure with that row's values. Its materials, tools and conditions are already in the [step fields](/labels-and-provenance#step-fields), and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
 
 ![The buttons under a chat answer: Make an experiment plan, Keep as knowledge, regenerate and fork.](/screenshots/chat-make-plan.png)
 

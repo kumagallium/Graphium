@@ -2,6 +2,7 @@
 // Cytoscape.js + fcose で派生関係をヌルヌル可視化
 // design.md テーマカラー準拠
 
+import { followGraphTheme, themedGraphStyle } from "./graph-dark";
 import { useEffect, useRef, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, RotateCcw, SmilePlus, X } from "lucide-react";
@@ -25,7 +26,6 @@ import { DIALOG_LAYER } from "@/ui/z-layers";
 import { fitAvoidingHint } from "./fit-with-clearance";
 import {
   GRAPH_ACCENT_COLOR,
-  GRAPH_BG_COLOR,
   GRAPH_INIT_OPTIONS,
   GRAPH_PROPOSAL_NODE_BORDER,
   GRAPH_PROPOSAL_NODE_COLOR,
@@ -521,12 +521,13 @@ export function NetworkGraphPanel({
     const cy = cytoscape({
       container: containerRef.current,
       elements,
-      style: cytoscapeStyle,
+      style: themedGraphStyle(cytoscapeStyle),
       layout: { name: "preset" },
       // ラベル衝突を抑えるため、ホバー時にフルラベルを表示する設定
       // （ノード自体の label は data.label = 省略形）
       ...GRAPH_INIT_OPTIONS,
     });
+    followGraphTheme(cy, cytoscapeStyle);
 
     // fcose レイアウト実行（要素描画後にアニメーション開始）
     // ラベル重なり対策 + ホップ距離の可視化:
@@ -941,7 +942,7 @@ export function NetworkGraphPanel({
       >
         <div
           className="relative flex flex-col rounded-lg shadow-2xl overflow-hidden"
-          style={{ background: GRAPH_BG_COLOR, width: "min(1400px, 95vw)", height: "92vh" }}
+          style={{ background: "var(--color-background)", width: "min(1400px, 95vw)", height: "92vh" }}
           onClick={(e) => e.stopPropagation()}
         >
           {legendBar}
@@ -957,7 +958,7 @@ export function NetworkGraphPanel({
   }
 
   return (
-    <div className="flex flex-col h-full" style={{ background: GRAPH_BG_COLOR }}>
+    <div className="flex flex-col h-full" style={{ background: "var(--color-background)" }}>
       {legendBar}
       <div className="flex-1 relative">
         <div ref={containerRef} className="w-full h-full" />

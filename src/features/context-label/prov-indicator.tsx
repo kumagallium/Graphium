@@ -9,6 +9,7 @@
 // クリックで統合パネル（ラベル変更 + リンク一覧 + リンク追加）を開く。
 // ──────────────────────────────────────────────
 
+import { labelInk } from "../../lib/label-ink";
 import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -429,7 +430,7 @@ export function ProvIndicatorLayer({
                 padding: compact ? "0px" : "0px 6px",
                 ...(compact ? { minWidth: 20, textAlign: "center" as const } : null),
                 backgroundColor: color + "18",
-                color: color,
+                color: color && labelInk(color),
                 border: `1px solid ${color}38`,
                 lineHeight: 1.6,
               }}
@@ -539,7 +540,7 @@ function ProvPanel({
               style={{
                 padding: "0px 6px",
                 backgroundColor: color + "18",
-                color: color,
+                color: color && labelInk(color),
                 border: `1px solid ${color}38`,
                 lineHeight: 1.6,
               }}
@@ -551,7 +552,7 @@ function ProvPanel({
           )}
           <button
             onClick={() => setShowLabelPicker(!showLabelPicker)}
-            className="ml-auto text-[10px] text-[#5b8fb9] bg-transparent border-none cursor-pointer underline"
+            className="ml-auto text-[10px] text-[var(--color-label-activity)] bg-transparent border-none cursor-pointer underline"
           >
             {showLabelPicker ? t("common.close") : t("common.change")}
           </button>
@@ -650,7 +651,7 @@ function ProvPanel({
         {/* ── 前手順リンク追加（procedure ラベル or step コンテナ） ── */}
         {(label === "procedure" || blockType === "step") && <>
         <DropdownDivider />
-        <DropdownSectionHeader className="text-[#5b8fb9]">
+        <DropdownSectionHeader className="text-[var(--color-label-activity)]">
           {t("labelUi.prevStepLink")}
         </DropdownSectionHeader>
         <button
@@ -679,7 +680,7 @@ function ProvPanel({
             setHeadingCandidates(candidates);
             setShowPrevStepPicker(true);
           }}
-          className="flex items-center w-full text-left px-3 py-1.5 text-sm bg-info/10 text-[#5b8fb9] rounded mx-1.5 cursor-pointer border-none"
+          className="flex items-center w-full text-left px-3 py-1.5 text-sm bg-info/10 text-[var(--color-label-activity)] rounded mx-1.5 cursor-pointer border-none"
           style={{ width: "calc(100% - 12px)" }}
         >
           <span className="mr-1">→</span>

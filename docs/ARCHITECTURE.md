@@ -261,6 +261,12 @@ talks to LLM and embedding backends.
   the material is missing from the index, the context says the HTML could not be passed
   (`unreadableHtmlContext`) instead of silently skipping it. The icon is shown only once the HTML
   has loaded.
+  **Long materials.** Every other attached material, and the source text of a cited document note, is passed
+  within a 20,000-character budget per item. When the text does not fit and the caller passes the question
+  (`passageQuery`, built by `passageQueryOf` from the question, the quoted passage and the user's last two questions), `selectPassages`
+  (`src/features/ai-assistant/select-passages.ts`) keeps the opening, the pieces that score highest for the
+  question's words (BM25, computed locally, no AI call) and a few pieces spread evenly over the document, in
+  document order with a mark where text was skipped and the sheet or slide heading a piece belongs to. The context states the full length and that it is an excerpt.
   **Drafts.** Both entry points ("Ask AI to make one" and "Ask AI to change it") make the host remember the
   block as the entry (`askAiTargetRef`, forgotten on switching notes, or when the block is gone or is no longer an
   empty setup state or a `source: "html"` block). When a run of the note's chat finishes and is applied live
@@ -2221,12 +2227,28 @@ small.
 | Fetch | `src/server/services/url-fetcher.ts` | Downloads a URL, extracts plain text (HTML / readable subset) |
 | Prompt | `src/server/services/prov-ingester.ts` | Single open-set prompt for any procedural domain (cooking / lab / manufacturing / ML / …) — builds the system + user prompt for the LLM |
 | Parse | same module | Validates the LLM JSON and strips invalid spans / roles |
-| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with labels / inline highlights / `provLinks` already attached |
+| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with `step` blocks and `provLinks` already attached |
+| Fill the step fields | `src/features/url-to-prov/marks-to-tables.ts` | Moves the role-bearing spans of each step into the labeled tables the step fields use, and leaves plain prose |
 
 The prompt asks the LLM to emit *prose with inline-highlighted spans*
 (Phase F format, 2026-05): paragraphs whose `content` is a list of spans,
 where role-bearing spans (`material` / `tool` / `attribute` / `output`)
-get inline highlights and plain narrative spans carry the connectors.
+name what the step used, its conditions and what it made, and plain
+narrative spans carry the connectors.
+The builder reads those spans as inline marks first, because their position
+decides which entity a value belongs to, and then writes them into the
+step's `material` / `tool` / `attribute` / `output` tables — the same
+tables a person fills through the step fields. The prose stays, without
+marks; a moved `<key>: <value>` span reads `<key> <value>` with the
+underscores of the key turned into spaces. Anything a table could not hold
+without loss stays an inline mark: an entity that carries a value without a
+key, the same key twice, or more parameters than the fields take; a name with
+values that the step mentions twice; a name that carries a different value
+for the same key in another step, which the graph would split in two if
+both were table rows (in each case the whole entity stays, so its values
+keep their owner); and a condition without a
+key or with a second, different value for the same key. Only notes being
+created go through this; marks in existing notes are never rewritten.
 The vocabulary is open — there is no fixed list of allowed parameter
 names. The prompt only enforces a few lightweight conventions
 (`<key>: <value>` attribute spans, `snake_case` keys, "same concept →
@@ -5086,6 +5108,24 @@ The same `src/` tree is built four different ways.
   next to Rust's and disagree with it. Browser builds do nothing; the
   browser's own zoom applies
 - Storage: `filesystem` provider, default path `~/Documents/Graphium/`
+- Media is written with `save_media_file_raw`: the body is the file's raw
+  bytes and the id, name and MIME type travel as percent-encoded headers, so
+  nothing is turned into Base64. Where the raw body cannot get through (Tauri
+  fell back from its custom protocol to `postMessage`, which turns it into
+  JSON) the TypeScript side uses the Base64 command `save_media_file`. It
+  finds this out before the first save with a one-byte `probe_raw_body`
+  call, which writes nothing; a probe that fails for another reason is not
+  remembered. Other errors (a full
+  disk, say) are not retried. `copy_scanned_file_to_media` copies a scanned
+  file straight into `media/` through a `.tmp` name followed by `sync_all`
+  and a rename, and fails if the file got shorter while being copied. All
+  three write the same `<id>.meta.json` (also through a temporary name) and
+  body name. A `<uuid>.<ext>.tmp` left by a crash is removed at startup (and
+  when the data folder changes) once it is 24 hours old — younger ones may be
+  another device still copying into a synced folder
+- `read_media_file` returns Base64 in one JavaScript string, so it refuses a
+  file over 380 MB on Windows and 1.5 GB elsewhere, from its metadata and
+  without reading it
 - Tauri commands (`list_note_files`, etc.) are defined in `lib.rs` and
   matched by TypeScript wrappers. App-data commands: `list_app_data_keys`
   (key names under a prefix, extension stripped) and `delete_app_data`
@@ -5232,7 +5272,7 @@ The same `src/` tree is built four different ways.
   in the background for up to 30 minutes. The level event carries the
   storage state (free space below 2 GB, writes failing) and the stop result
   carries the unsaved and lost lengths. The `<fileId>.meta.json`
-  sidecar that `save_media_file` also writes is written only when the file
+  sidecar that `save_media_file_raw` also writes is written only when the file
   is finalized — the media list is built from those sidecars, so a
   recording in progress never shows up half-written, and a recording in
   which neither side produced samples is deleted instead of being listed
@@ -5527,7 +5567,12 @@ The same `src/` tree is built four different ways.
   disk also breaks note saves. `IntakeFile.getFile()` then reads one file
   at a time through
   `read_scanned_file` as the import loop reaches it, so nothing is read
-  ahead of where the progress bar sits. That command returns raw bytes
+  ahead of where the progress bar sits. A file known to be larger than
+  128 MiB (the limit above which nothing is hashed or parsed) is not read at
+  all: `copy_scanned_file_to_media` copies it inside Rust, under the same
+  allowlist and `O_NOFOLLOW` rules (a large `.pptx` / `.xlsx` is still read
+  afterwards to expand it). A file whose size is unknown is read as before.
+  `read_scanned_file` returns raw bytes
   (`tauri::ipc::Response`) rather than the Base64 `read_media_file` uses:
   a folder walk can turn up a few hundred MB of video, and Base64 puts the
   original plus a ~1.33× string on both sides at once. It refuses any path

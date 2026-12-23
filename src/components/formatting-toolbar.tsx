@@ -49,10 +49,10 @@ type InlineLabelKey = keyof typeof LABEL_TO_STYLE;
 const INLINE_LABEL_ORDER: InlineLabelKey[] = ["material", "tool", "attribute", "output"];
 
 const INLINE_LABEL_COLOR_CLASS: Record<InlineLabelKey, string> = {
-  material: "text-[#4B7A52] hover:bg-[rgba(75,122,82,0.12)]",
-  tool: "text-[#c08b3e] hover:bg-[rgba(192,139,62,0.12)]",
+  material: "text-[var(--color-label-entity)] hover:bg-[rgba(75,122,82,0.12)]",
+  tool: "text-[var(--color-label-parameter)] hover:bg-[rgba(192,139,62,0.12)]",
   attribute: "text-[#8a8a8a] hover:bg-[rgba(160,160,160,0.12)]",
-  output: "text-[#c26356] hover:bg-[rgba(194,99,86,0.12)]",
+  output: "text-[var(--color-label-result)] hover:bg-[rgba(194,99,86,0.12)]",
 };
 
 
@@ -378,7 +378,7 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
                 className={[
                   "bn-button inline-flex items-center justify-center rounded transition-colors px-1.5 py-0.5 text-[11px] font-semibold",
                   INLINE_LABEL_COLOR_CLASS[label],
-                  isActive ? "bg-black/5 ring-1 ring-current/30" : "",
+                  isActive ? "bg-black/5 dark:bg-white/10 ring-1 ring-current/30" : "",
                 ].join(" ")}
                 data-test={`inlineLabel-${label}`}
               >

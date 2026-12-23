@@ -36,7 +36,7 @@ export type MemoQuotePopoverProps = {
 
 const actionClass =
   "inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs " +
-  "text-foreground hover:bg-black/5 transition-colors cursor-pointer";
+  "text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer";
 
 export function MemoQuotePopover({
   anchor,
