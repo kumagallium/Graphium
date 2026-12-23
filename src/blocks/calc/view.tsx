@@ -36,6 +36,7 @@ import { CalcLineageRow } from "./calc-lineage-row";
 import { calcLineageOf } from "./provenance";
 import { calcChartTable } from "./chart-table";
 import type { CalcChartTable } from "../../features/table-meta/types";
+import { CALC_UNITS_HEADER, headerUnitsOf } from "./header-unit";
 import { borrowedLines, CALC_SCOPE_NOTE, collectCalcSources, definedBy, sourcesAbove } from "./chain";
 import { CalcFormulaView } from "./calc-formula-view";
 import { formulaLines, tablesRead, type FormulaLine, type FormulaMath } from "./formula-tex";
@@ -112,6 +113,9 @@ export const CalcBlock = createReactBlockSpec(
       // 変数を受け渡す範囲。"note" ならノートの中の計算ブロックどうしで上から下へ渡す。
       // 空はブロック内で閉じる（この項目より前に作ったブロック）
       scope: { default: "" },
+      // 表の見出しに書いた単位の扱い。"header" なら、`抵抗率 (mΩ cm)` の列を mΩ cm の値として読む。
+      // 空は、単位の無い数として読む（この項目より前に作ったブロック）
+      units: { default: "" },
     },
     content: "none" as const,
   },
@@ -126,6 +130,7 @@ export const CalcBlock = createReactBlockSpec(
       const editable = (props.editor as any).isEditable !== false;
       const targets = useMemo(() => parseCalcTargets(savedTargets), [savedTargets]);
       const linked = (props.block.props as { scope?: string }).scope === CALC_SCOPE_NOTE;
+      const headerUnits = (props.block.props as { units?: string }).units === CALC_UNITS_HEADER;
       // 共有フォルダの他人のノートの式は、開いただけでは動かさない（図ブロックと同じ扱い）
       const mayEvaluate = useContext(DiagramAutoLoadContext);
       // ふだんは結果だけ。まだ何も書いていないブロックは、式の欄から始める
@@ -259,6 +264,12 @@ export const CalcBlock = createReactBlockSpec(
       }, [linked, draft, tableStore?.calcSources]);
       const borrowedSignature = JSON.stringify(borrowed);
       const fullSource = [...borrowed.map((b) => b.line), draft].join("\n");
+      const anyHeaderUnits = headerUnits || borrowed.some((b) => b.headerUnits);
+      /** 行ごとの、表の見出しの単位の使い方。上から借りた行は、元のブロックと同じ */
+      const unitOptions = {
+        unitsFirst: linked,
+        headerUnits: anyHeaderUnits ? (i: number) => (i < borrowed.length ? borrowed[i].headerUnits === true : headerUnits) : undefined,
+      };
 
       // 上の計算が作っている名前（棚の候補から外す。同じ名前を写すと上の値を隠してしまう）
       const namesAbove = useMemo(() => {
@@ -465,7 +476,7 @@ export const CalcBlock = createReactBlockSpec(
       const publishChart = (own: CalcView | null) => {
         let table: CalcChartTable | null | undefined;
         tableStore?.setCalcChart(props.block.id, {
-          signature: JSON.stringify([own !== null, calcName, borrowed.length, linked]) + fullSource + tableSignature,
+          signature: JSON.stringify([own !== null, calcName, borrowedSignature, linked, headerUnits]) + fullSource + tableSignature,
           name: calcName,
           hasColumns: (own?.groups.length ?? 0) > 0,
           read: () => (table === undefined ? (table = own && calcChartTable(own, tableIndex, rowNames)) : table),
@@ -508,7 +519,7 @@ export const CalcBlock = createReactBlockSpec(
           if (!editable) {
             // 読むだけの画面では、計算し直した値が保存された値と同じときだけ表で見せる。
             // 違えば（表が届いていない・計算の作りが変わった）、記録した値のほうを見せる
-            const whole = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, { unitsFirst: linked });
+            const whole = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, unitOptions);
             if (gen !== evalGen.current) return;
             const own = whole.lines.slice(borrowed.length);
             const saved = parseCalcResults(savedResults);
@@ -537,7 +548,10 @@ export const CalcBlock = createReactBlockSpec(
           // 書き戻すのは、このブロックで代入した変数だけ（上から借りた同じ名前の値を書かない）
           const assigned = new Set(sourceLines.map(assignedVariableOf));
           const outcome = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, {
-            unitsFirst: linked,
+            ...unitOptions,
+            ...(headerUnits
+              ? { exportColumns: Object.fromEntries(plans.flatMap((p) => (p.tableName ? [[p.name, { table: p.tableName, column: p.target.column }]] : []))) }
+              : {}),
             exportNames: Object.keys(targets).filter((n) => assigned.has(n)),
             references: references.filter((r) => assigned.has(r.name)),
           });
@@ -588,7 +602,7 @@ export const CalcBlock = createReactBlockSpec(
         }, 200);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [draft, editable, mayEvaluate, linked, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName]);
+      }, [draft, editable, mayEvaluate, linked, headerUnits, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName]);
 
       // ブロックが消えたら宣言も消す（残ると表が同期され続ける）
       useEffect(() => {
@@ -669,6 +683,26 @@ export const CalcBlock = createReactBlockSpec(
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [draft, borrowedSignature, linked, formulaReady]);
+      // このブロックの式が、見出しに単位を書いた列を読んでいるか（読んでいるときだけ、使うかどうかを選べる）
+      const [readsHeaderUnits, setReadsHeaderUnits] = useState(false);
+      useEffect(() => {
+        if (!writingNow) return;
+        let stale = false;
+        const reads = extractReadColumns(draft);
+        for (const c of extractReadCells(draft)) reads.add(`${c.table} ${c.column}`);
+        void loadMathJs().then((math) => {
+          if (stale) return;
+          setReadsHeaderUnits(
+            Object.entries(tableIndex ?? {}).some(([table, columns]) =>
+              [...headerUnitsOf(math, Object.keys(columns)).keys()].some((column) => !columns[column].unit && reads.has(`${table} ${column}`)),
+            ),
+          );
+        });
+        return () => {
+          stale = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [draft, writingNow, tableSignature]);
       /** 式の欄がフォーカスを持っていれば、書いている間の道具を出す */
       const resumeWriting = (e: { target: EventTarget }) => {
         const source = sourceWrapRef.current;
@@ -1222,6 +1256,17 @@ export const CalcBlock = createReactBlockSpec(
                 onChange={(e) => (props.editor as any).updateBlock(props.block, { props: { scope: e.target.checked ? CALC_SCOPE_NOTE : "" } })}
               />
               {t("calc.view.share")}
+            </label>
+          )}
+          {editable && writingNow && readsHeaderUnits && (
+            <label data-calc-ui style={styles.share} data-tooltip={t("calc.view.headerUnitsHint")}>
+              <input
+                type="checkbox"
+                data-test="calc-header-units"
+                checked={headerUnits}
+                onChange={(e) => (props.editor as any).updateBlock(props.block, { props: { units: e.target.checked ? CALC_UNITS_HEADER : "" } })}
+              />
+              {t("calc.view.headerUnits")}
             </label>
           )}
           {/* 印刷・PDF 用の式の一覧。式の欄（CodeMirror）は画面に見えている行しか DOM に持たないので、

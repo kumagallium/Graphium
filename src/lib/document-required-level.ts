@@ -39,8 +39,13 @@ export const LEVEL_11 = 11;
  * 欄は「書き終える」で標準の画像ブロックに替わるので、書きかけの欄が無くなれば、そのノートは下の段に戻る
  */
 export const LEVEL_12 = 12;
+/**
+ * calc.units（表の見出しの単位を計算に使う）を足した段。知らない版は保存で消し、見出しの単位を付けずに
+ * 計算し直すので、値が（黙って）変わる。表へ書き戻していれば、表の値も変わる
+ */
+export const LEVEL_13 = 13;
 /** このアプリが書く、いちばん新しい段（MAX_DOCUMENT_VERSION の元） */
-export const LATEST_DOCUMENT_LEVEL = LEVEL_12;
+export const LATEST_DOCUMENT_LEVEL = LEVEL_13;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -64,6 +69,7 @@ export const LEVEL_7_FEATURES = [
   { id: "block.python", since: "v0.213.0", level: 7, loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
   { id: "python.output", since: "v0.219.0", level: 8, loss: "Python ブロックに残した実行結果（出力・図の参照）が消える" },
   { id: "calc.scope", since: "v0.221.7 の次", level: 10, loss: "計算ブロックの間の変数の受け渡しが切れ、下の計算がエラーになる" },
+  { id: "calc.units", since: "v0.232.0 の次", level: 13, loss: "表の見出しの単位を付けずに計算し直され、値が変わる" },
   { id: "block.pageBreak", since: "v0.214.2", level: 7, loss: "改ページが消える（古い版は種類を知らない）" },
   { id: "block.ink", since: "v0.224.1 の次", level: 12, loss: "書きかけの手書きの欄が丸ごと消える（古い版は種類を知らない）" },
   { id: "chart.chartType=box", since: "v0.197.0", level: 7, loss: "箱ひげ図が折れ線に読み替えられ、保存で種類が消える" },
@@ -100,8 +106,9 @@ export function level7FeaturesOfBlock(block: unknown): Level7FeatureId[] {
     if (nonEmpty(props.serverReport)) out.push("mcpApp.serverReport");
   } else if (block.type === "python" && nonEmpty(props.output)) {
     out.push("python.output");
-  } else if (block.type === "calc" && nonEmpty(props.scope)) {
-    out.push("calc.scope");
+  } else if (block.type === "calc") {
+    if (nonEmpty(props.scope)) out.push("calc.scope");
+    if (nonEmpty(props.units)) out.push("calc.units");
   } else if (block.type === "chart" && typeof props.config === "string" && props.config !== "") {
     // 設定は JSON の文字列。読めない設定は、古い版でも読めないまま持ち越されるので数えない
     let config: unknown;

@@ -617,6 +617,20 @@ talks to LLM and embedding backends.
   (`812 S/cm`) or after `to` is read as a unit even when a variable of that name
   exists, because a variable defined in another block would otherwise change the
   meaning of a unit out of sight.
+- Calc blocks with `props.units === "header"` read a column with the unit written in
+  its header (`Resistivity (mΩ cm)`, `T / K`; `src/blocks/calc/header-unit.ts`). A
+  unit in a cell wins over the header, and one that does not fit it is an error.
+  A header is left as plain numbers when the
+  unit could be used wrongly without any visible sign (℃, angles) or usually
+  means something else (`(C)`, `(Mg)`, `Sample (A)` beside `Sample (B)`). The
+  choice is made per line: a line taken from a block above keeps that block's
+  reading, and the table readers are swapped in the parsed formula, so a function
+  keeps the reading of the block that defines it. A value written back to a column
+  with a unit in its header is converted and written as a number. Blocks saved
+  before this setting have an empty `units` and give the same results as before.
+  Blocks from the slash menu or a table column start with `"header"`; ones from
+  the chat's AI (which is told to multiply by the unit) and the Excel import
+  (whose results are compared with the values Excel saved) start empty.
 - A calc block shows its results as a table, and the formulas open with "Edit"
   (as the diagram block does with its code). `src/blocks/calc/table-view.ts`
   builds the table from the same evaluation: single values become a row of

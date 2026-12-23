@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyEditChange } from "./edit-ops";
-import { calcPayloadRefs, cleanCalcName, trialEvaluateCalc, type CalcTrialEvaluator } from "./calc-proposal";
+import { calcPayloadRefs, compareCalcColumns, cleanCalcName, trialEvaluateCalc, type CalcTrialEvaluator } from "./calc-proposal";
 
 const para = (id: string, text: string) => ({ id, type: "paragraph", props: {}, content: [{ type: "text", text, styles: {} }], children: [] });
 const table = (id: string) => ({
@@ -65,5 +65,21 @@ describe("変数を受け渡す計算ブロックの書き直し", () => {
     const blocks = [calc("a", "D = 1"), calc("b", "x = 1", "")];
     expect((await trialEvaluateCalc("y = D", blocks, {}, undefined, undefined, [], "b")).errors).toHaveLength(1);
     expect((await trialEvaluateCalc("y = D", blocks, {})).errors).toHaveLength(1);
+  });
+});
+
+describe("trialEvaluateCalc: 表の見出しの単位を使うブロックの書き直し", () => {
+  it("書き戻す列の単位で照らす（本番の書き戻しと同じ値）", async () => {
+    const row = (...cells: string[]) => ({ cells: cells.map((text) => [{ type: "text", text, styles: {} }]) });
+    const blocks = [
+      { id: "t", type: "table", content: { type: "tableContent", rows: [row("rho (mΩ cm)", "σ (S/cm)"), row("1.16", "862.06897"), row("1.30", "769.23077")] }, children: [] },
+      { id: "c", type: "calc", props: { source: "x = 1", units: "header" }, children: [] },
+    ];
+    const name = "P";
+    const check = { variable: "s", table: name, column: "σ (S/cm)" };
+    const run = (source: string) => trialEvaluateCalc(source, blocks, { t: name }, undefined, undefined, ["s"], "c", { s: { table: name, column: check.column } });
+    const matched = async (source: string) => compareCalcColumns(await run(source), [check]).matched.length;
+    expect(await matched('s = 1 / col("P","rho (mΩ cm)")')).toBe(1);
+    expect(await matched('s = 1000 / col("P","rho (mΩ cm)")')).toBe(0);
   });
 });

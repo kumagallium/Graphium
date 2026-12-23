@@ -31,6 +31,7 @@ import { computeTableDisplayNames } from "./auto-name";
 import { useTableMetaStoreOptional } from "./store";
 import { withProtectionBypass } from "./column-protection";
 import { columnChoices } from "./select-column";
+import { CALC_UNITS_HEADER } from "../../blocks/calc/header-unit";
 
 function SortColumnItems({ orientation }: { orientation: "row" | "column" }) {
   const Components = useComponentsContext()!;
@@ -288,7 +289,7 @@ function UseColumnInCalcItem({ blockId, colIndex }: { blockId: string; colIndex:
       [
         {
           type: "calc",
-          props: { source: `sum(table[${quoteName(tableName)}][${quoteName(columnName)}])` },
+          props: { source: `sum(table[${quoteName(tableName)}][${quoteName(columnName)}])`, units: CALC_UNITS_HEADER },
         },
       ],
       blockId,

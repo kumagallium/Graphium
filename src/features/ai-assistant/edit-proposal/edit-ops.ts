@@ -14,6 +14,7 @@ import { blockToMarkdown, parseMarkdownToBlocks } from "../../skill/skill-servic
 import { CHART_BLOCK_TYPE, applyChartChange, chartRawConfig, describeChartForAi, describeTablesForAi } from "./chart-style";
 import { buildNewBlock, newBlockRefs } from "./new-block";
 import { CALC_SCOPE_NOTE } from "../../../blocks/calc/chain";
+import { CALC_UNITS_HEADER } from "../../../blocks/calc/header-unit";
 import { CALC_BLOCK_TYPE, cleanCalcName, normalizeCalcSource, parseCalcRewrite } from "./calc-proposal";
 
 /** 文字のブロックとして書き換えを許す種別 */
@@ -133,7 +134,7 @@ export function listBlocksForEdit(
 function describeCalcForAi(b: any): Pick<BlockForEdit, "calc" | "calcSource"> {
   const name = cleanCalcName(b?.props?.name);
   return {
-    calc: `calc block${name ? ` ${JSON.stringify(name)}` : ""} — to change its formulas, use propose_calc with block set to this handle${b?.props?.scope === CALC_SCOPE_NOTE ? "; it can use variables of the linked calc blocks above it" : ""}`,
+    calc: `calc block${name ? ` ${JSON.stringify(name)}` : ""} — to change its formulas, use propose_calc with block set to this handle${b?.props?.scope === CALC_SCOPE_NOTE ? "; it can use variables of the linked calc blocks above it" : ""}${b?.props?.units === CALC_UNITS_HEADER ? "; in this block a column already carries the unit in its header, such as (mohm cm) or (K), so do not multiply by that unit again (degrees Celsius, angles and % stay plain numbers)" : ""}`,
     calcSource: normalizeCalcSource(String(b?.props?.source ?? "")),
   };
 }
