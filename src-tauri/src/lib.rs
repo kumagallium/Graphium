@@ -64,6 +64,8 @@ mod trash {
     }
 }
 #[cfg(target_os = "macos")]
+mod macos_long_selection;
+#[cfg(target_os = "macos")]
 mod ocr_vision;
 mod quick_memo;
 mod ui_zoom;
@@ -7270,6 +7272,12 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 ios_layout::keep_below_system_strip(&window);
                 ios_audio::watch_background();
+            }
+            // 長い選択で作文ツールの判定が画面を固めるのを防ぐ
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ =
+                    window.with_webview(|webview| macos_long_selection::install(webview.inner()));
             }
             let _ = BOOT_AT.set(std::time::Instant::now());
             // ウィンドウのサイズ・位置を前回終了時の状態に復元する（デスクトップのみ）。
