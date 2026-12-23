@@ -10,6 +10,7 @@ import { AtSign, Bot, FileText, Link as LinkIcon } from "lucide-react";
 import type { WikiKind } from "../../lib/document-types";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
+import { isMediaExcludedFromAi, isNoteExcludedFromAi } from "../source-trust/ai-gate";
 
 /** メニューに並べる件数（ノート・ナレッジ・素材の合計） */
 export const MENTION_MAX = 8;
@@ -58,6 +59,8 @@ export function buildMentionSuggestions(opts: {
   const notes: { at: number; item: MentionSuggestion }[] = [];
   for (const n of noteIndex.notes) {
     if (attachedIds.has(n.noteId)) continue;
+    // 「参照しない」の資料は AI に渡らないので、@ の候補にも出さない
+    if (isNoteExcludedFromAi(n.noteId)) continue;
     if (n.wikiKind && hiddenKinds.has(n.wikiKind)) continue;
     if (!matches(n.title)) continue;
     notes.push({
@@ -68,6 +71,7 @@ export function buildMentionSuggestions(opts: {
   const assets: { at: number; item: MentionSuggestion }[] = [];
   for (const m of mediaIndex?.media ?? []) {
     if (!isMentionableAsset(m)) continue;
+    if (isMediaExcludedFromAi(m.fileId)) continue;
     if (attachedIds.has(m.fileId)) continue;
     if (!matches(m.name)) continue;
     assets.push({ at: stamp(m.uploadedAt), item: { id: m.fileId, title: m.name, source: "asset", assetType: m.type } });

@@ -92,9 +92,11 @@ Select several memos at once — drag across cards or shift-click — and act on
 
 <Badge type="tip" text="Added in v0.56.0 (2026-09-06)" /> When you write a memo, a folder picker sits to the left of the **New memo** button. It starts on the folder of whatever you are looking at — the note's folder when you write from inside a note, the open folder when one is selected in the sidebar, and nothing otherwise (the same rule as **New in folder** for notes) — so most of the time ⌘+Enter is all it takes. A memo you filed shows its folder on the card, and the folder icon in the header filters the gallery down to it. Renaming or deleting a folder carries memos along, exactly as it does notes and materials.
 
-Click a single memo to open its detail: edit the text (an **Edit history** is kept), and switch between the **Used in** tab — a small graph of which notes this memo has been inserted into — and the **History** tab.
+Memos are listed newest first. Click **Created ↓** in the toolbar to sort by text, what the memo is attached to, uses, folder, or knowledge instead; pick the same item again to reverse the order. In **List** view you can also click a column heading. Memos with nothing in **Attached to** or no folder come last in either direction. <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" />
 
-<Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the detail you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
+Click a memo to open it in a panel beside the list. Leave the panel open and click the next memo to keep reading. You can add **Makes sense** and **Spark** here too. The pencil button edits the text, and earlier wording is kept in the **History** tab. The **Used in** tab shows a small graph of the notes this memo has been inserted into. When space is tight, some of the list's columns are hidden. <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" />
+
+<Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the panel you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
 To look at one kind of memo at a time, use the link button in the toolbar (**Filter by source**). **No target** keeps the memos that stand on their own, **Notes** the ones attached to a note (a paragraph, a step or an arrow included), **Materials** the ones attached to a material, and **Handwritten notes** the ones the AI read from a [photo of paper](/labels-and-provenance#paper-notes). A memo on an image or PDF block in a note counts as both a note memo and a material memo. A handwritten memo counts only as handwritten, even though it is also attached to a step or an arrow. Only kinds you have memos of are listed. The filter works together with the folder and reaction filters.
 
@@ -133,7 +135,7 @@ If you have set up an AI model, memos you marked with **Spark** also get partner
 A memo is raw material; sooner or later you pull it into a note.
 
 - **Slash menu**: type `/memo` in the editor. The **Memo** item ("Insert from saved memos", under **Media**) opens the **Select memo** picker, where you can search and pick one.
-- **From the gallery**: open a memo's detail while a note is open and click **Insert into note**.
+- **From the gallery**: with a note open, hover over a memo card and click **Insert into note**.
 
 From the gallery, Graphium asks whether to **Insert and keep memo** or **Insert and delete memo** — keep it if you expect to cite the same thought elsewhere (the slash menu always keeps the memo). Every memo goes in as a single quote block, line breaks included. A memo that carries a source (one made with **Save as memo** from a reader view) shows its source after the text.
 

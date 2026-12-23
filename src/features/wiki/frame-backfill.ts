@@ -23,12 +23,14 @@ export const SIBLING_MAX = 50;
 /**
  * 一覧に出ている知見（ゴミ箱・アーカイブ済みを除く）だけに wikiMetas を絞る。
  * wikiMetas はゴミ箱送り・アーカイブでは消えないので、呼び出し側が可視 id で絞ってから渡す。
+ * isExcluded は「参照しない」のページ。対象にも兄弟の知見の題にも入れない。
  */
 export function filterVisibleMetas(
   wikiMetas: Map<string, WikiMetaSummary>,
   visibleIds: ReadonlySet<string>,
+  isExcluded: (id: string) => boolean = () => false,
 ): Map<string, WikiMetaSummary> {
-  return new Map([...wikiMetas].filter(([id]) => visibleIds.has(id)));
+  return new Map([...wikiMetas].filter(([id]) => visibleIds.has(id) && !isExcluded(id)));
 }
 
 /** 補完の対象: claim かつ（decision 役割 or principle）かつ frame 未保有 */

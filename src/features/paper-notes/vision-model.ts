@@ -49,9 +49,14 @@ export function pickVisionModel<T extends VisionCandidate>(list: T[], tierNames:
   return alt ? { model: alt, fellBackFrom: first.name, tierModels } : { model: first, fellBackFrom: null, tierModels };
 }
 
-/** 段の名前。軽い（既定）は設定の名前、未設定なら一覧の先頭（serverDefault はデスクトップ版の既定名） */
-function tierNames(serverDefault?: string): string[] {
-  return [getPreciseModelName(), getStandardModelName(), getSelectedModel() || serverDefault || ""];
+/**
+ * 段の名前。軽い（既定）は設定の名前、未設定なら一覧の先頭（serverDefault はデスクトップ版の既定名）。
+ * preferred は、この用途に利用者が選んだモデル（素材の画像を AI で読むときの設定）。あれば先頭に置く
+ */
+function tierNames(serverDefault?: string, preferred = ""): string[] {
+  return [preferred, getPreciseModelName(), getStandardModelName(), getSelectedModel() || serverDefault || ""].filter(
+    (n, i) => i > 0 || n,
+  );
 }
 
 export type PaperModelChoice = {
@@ -64,11 +69,14 @@ export type PaperModelChoice = {
   tierModels: string[];
 };
 
-/** 紙の書き込みを読むモデルを決める（Web 版はブラウザの一覧、デスクトップ版は /models） */
-export async function choosePaperNotesModel(): Promise<PaperModelChoice> {
+/**
+ * 紙の書き込みを読むモデルを決める（Web 版はブラウザの一覧、デスクトップ版は /models）。
+ * chosen は利用者がこの用途に選んだモデルの名前（空なら高度な処理のモデルから）
+ */
+export async function choosePaperNotesModel(chosen = ""): Promise<PaperModelChoice> {
   if (!isTauri()) {
     const list = getLLMModels();
-    const names = tierNames(list[0]?.name);
+    const names = tierNames(list[0]?.name, chosen);
     // 選ばれている名前が一覧に無いとき、今までどおり名前だけ送る（ヘッダーなし → 未登録の案内）
     if (names[0] && !list.some((m) => m.name === names[0])) return { name: names[0], fellBackFrom: null, tierModels: [] };
     const pick = pickVisionModel(list, names);
@@ -76,7 +84,7 @@ export async function choosePaperNotesModel(): Promise<PaperModelChoice> {
       ? { name: pick.model.name, config: pick.model, fellBackFrom: pick.fellBackFrom, tierModels: pick.tierModels }
       : { name: "", fellBackFrom: null, tierModels: [] };
   }
-  const preferred = getPreciseModelName();
+  const preferred = chosen || getPreciseModelName();
   try {
     const { models, default: defaultName } = await fetchModels();
     const list: VisionCandidate[] = models.map((m) => ({
@@ -86,7 +94,7 @@ export async function choosePaperNotesModel(): Promise<PaperModelChoice> {
       apiBase: m.api_base || undefined,
       vision: m.vision,
     }));
-    const names = tierNames(defaultName);
+    const names = tierNames(defaultName, chosen);
     if (names[0] && !list.some((m) => m.name === names[0])) return { name: names[0], fellBackFrom: null, tierModels: [] };
     const pick = pickVisionModel(list, names);
     return { name: pick.model?.name ?? preferred, fellBackFrom: pick.fellBackFrom, tierModels: pick.tierModels };

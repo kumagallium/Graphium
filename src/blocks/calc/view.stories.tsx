@@ -264,9 +264,12 @@ const FUNCTIONS_SOURCE = [
 
 // ? を押して一覧を開く（ストーリーの play で使う）
 async function openFunctionHelp(canvasElement: HTMLElement) {
-  // エディタの描画を待ち、式の欄を開いてから ? を押す
+  // エディタの描画を待ち、式の欄に入ってから ? を押す（? は書いている間だけ出る）
   for (let i = 0; i < 50; i++) {
-    canvasElement.querySelector<HTMLButtonElement>('[data-test="calc-edit-btn"][aria-expanded="false"]')?.click();
+    const source = canvasElement.querySelector<HTMLElement>("[data-calc-source]");
+    source?.focus();
+    // Storybook の枠がフォーカスを持たないときは focus の知らせが出ないので、自分で出す
+    source?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     const btn = canvasElement.querySelector<HTMLButtonElement>('[data-test="calc-help-btn"]');
     if (btn) {
       btn.click();

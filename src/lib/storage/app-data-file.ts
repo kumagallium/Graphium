@@ -85,6 +85,44 @@ export async function readAppDataFile<T>(
   return (await res.json()) as T;
 }
 
+/**
+ * readAppDataFile と同じだが、「無い」と「読めない」を分ける: 無ければ null、
+ * 読み取りの失敗・壊れた中身は例外にする。
+ *
+ * readAppDataFile は、保存先によっては失敗も null で返す（デスクトップの filesystem・
+ * セルフホストの server-fs）。読めないときに空として進めてはいけないデータ
+ *（AI の扱いの印 — 空にすると「参照しない」の資料が AI に渡る）は、こちらで読む。
+ */
+export async function readAppDataFileStrict<T>(
+  key: string,
+  driveFileName: string,
+  provider: StorageProvider = getActiveProvider(),
+): Promise<T | null> {
+  if (provider.readAppDataStrict) {
+    return ((await provider.readAppDataStrict(key)) as T | null) ?? null;
+  }
+  if (provider.readAppData) {
+    return ((await provider.readAppData(key)) as T | null) ?? null;
+  }
+  const cache = cacheFor(provider);
+  let fileId = cache.fileIds.get(driveFileName) ?? null;
+  if (!fileId) {
+    const folderId = await getFolderId(provider);
+    const query = `name='${driveFileName}' and '${folderId}' in parents and trashed=false`;
+    const list = await provider.authedFetch(
+      `${DRIVE_API}/files?q=${encodeURIComponent(query)}&fields=files(id)&spaces=drive`,
+    );
+    // 一覧の取得に失敗したときの応答（エラーの JSON）を「ファイルが無い」と読まない
+    if (!list.ok) throw new Error(`appdata lookup failed: ${list.status}`);
+    fileId = (await list.json()).files?.[0]?.id ?? null;
+    if (!fileId) return null;
+    cache.fileIds.set(driveFileName, fileId);
+  }
+  const res = await provider.authedFetch(`${DRIVE_API}/files/${fileId}?alt=media`);
+  if (!res.ok) throw new Error(`appdata read failed: ${res.status}`);
+  return (await res.json()) as T;
+}
+
 /** アプリ付随データを書く（無ければ作る） */
 export async function writeAppDataFile(
   key: string,

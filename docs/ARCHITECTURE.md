@@ -541,7 +541,12 @@ talks to LLM and embedding backends.
   fractions of the photo, or `null`. It is a separate request because asking
   for positions together with the text made some models change the text. The
   unit asked of the model depends on the model ID (pixels for Claude, 0–1000
-  for the others), and an answer outside the photo is dropped. The dialog
+  for the others), and an answer outside the photo is dropped. The client then
+  corrects the answers against the photo (`paper-notes/snap-rows.ts`, no extra
+  request): it finds the rows of ink and the tilt of the page, estimates how
+  many rows the answers have drifted, and moves each box to its row. If no
+  rows are found or the photo cannot be read back, the answers are used as
+  they are. The dialog
   frames and enlarges the line the cursor is on; `carryLineBoxes`
   (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
   is edited. A failed request only means no frame is shown. Nothing about the
@@ -4679,6 +4684,13 @@ record files ──► reader ──► ConversationMaterial ──► importCon
   marks Knowledge made from an in-app AI chat and carries no way back to the
   text.
 
+**Strict app data read.** `readAppData` returns `null` both for a
+missing key and for a failed read. `readAppDataStrict(key)` (optional,
+implemented by all three providers) returns `null` only for a missing
+key and throws otherwise. The AI handling marks (DATA_MODEL.md §5.5) are
+read with it, because treating an unreadable marks file as "no marks"
+would hand left-out sources to AI.
+
 **App data listing and deletion.** Besides `readAppData` / `writeAppData`,
 providers can implement `listAppDataKeys(prefix)` and `deleteAppData(key)`
 (both optional), used to expire records such as the `maint-*` undo copies.
@@ -6187,6 +6199,22 @@ can read your vault, add notes to it, maintain the knowledge layer
 (topics and answer pages), and act as the model for claim extraction — never
 editing the notes themselves.
 
+- Sources marked "Don't reference": `src/mcp/trust.ts` reads
+  `appdata/ai-trust.json` (DATA_MODEL.md §5.5) and applies the same rule
+  as the app (`src/features/source-trust/trust-resolve.ts`). To an MCP
+  client such a source does not exist: it is left out of lists and search,
+  a tool given its id answers as it does for an unknown id, and its title
+  and text are left out of the source lists and lineage of pages that
+  remain, and operations that touched it are neither listed nor named in
+  the operation log. A memo follows the note or material it is attached
+  to. Ids are compared after Unicode normalization and case folding
+  (`idKey` in `src/mcp/trust.ts`), and a material id also matches with a
+  trailing file extension: a tool's id becomes a file name, and macOS and
+  Windows open the same file for `ABC` and `abc`. The sets are cached on the modification times of
+  the marks file, the two indexes and the memo list, so a mark changed in the app applies
+  on the next tool call. A marks file that exists but cannot be parsed makes the tools
+  fail rather than continue without the marks.
+
 - Server instructions: `src/mcp/server-instructions.ts` is returned in the MCP `initialize` response (built in `src/mcp/create-server.ts`). It asks the assistant to offer, in one line, to save a conversation at a natural stopping point, and never to save unasked. It is a request to the model, so whether it asks is up to the client and model.
 - Entry: `src/mcp/index.ts`, bundled by `pnpm bundle:mcp` into
   `dist-mcp/graphium-mcp.mjs` (a single file, run with `node`)
@@ -6287,7 +6315,7 @@ Tools:
 | `submit_rewrite` | take the client's answer to the tidy-up task `submit_claims` returns for a merged claim (`buildRewritePrompt`, shared with `/rewrite`) and replace that page's body; recorded |
 | `list_media` | machine-facing (for another app using Graphium as its source of files, e.g. Asterism): materials from `media-index.json` that have a data file (no URL / memo, no archived), newest `uploadedAt` first, narrowed by `exts` (dotted, case-insensitive), `folder` (`noteContexts`) or `type`; `size` is `stat`ed from `media/`. Returns the JSON text `{ items: [{ id, name, type, mimeType, size?, uploadedAt, folder?, contentHash? }] }`; errors are `isError` + `{ error }` (all three media tools) |
 | `get_media_file` | one material by id, resolved in `media/` directly (not through the index, so an id returned by `add_material` or an archived material works): `{ id, name, mimeType, size, bytes_base64? }`, the bytes only with `inline: true` and at most 32 MiB. The id is validated first (no `/` `\\` `..` NUL or leading dot) |
-| `add_material` | put a file into `media/` from `bytes_base64` + `name` (+ `mimeType`); no `path` (never reads the caller's disk), no `folder` yet, 32 MiB cap. Duplicate check by SHA-256 (`computeBlobHash`, the app's key) against the index's `contentHash` (not archived, data file present) and the MCP's own ledger `appdata/mcp-added-media.json` (a ledger hit merges only while the file still exists and is not archived in the index). New files are written as `<uuid>.<ext>.tmp` then renamed (the app's listing skips `.tmp`), the `.meta.json` sidecar atomically after, under `mcp-write-lock.json`. The media index is not written (v1): the app's `ensureMediaIndex` picks the file up on its next rebuild, so the result is `{ id, duplicate: false, indexed: false }`, or `{ id, duplicate: true }` |
+| `add_material` | put a file into `media/` from `bytes_base64` + `name` (+ `mimeType`); no `path` (never reads the caller's disk), no `folder` yet, 32 MiB cap. Duplicate check by SHA-256 (`computeBlobHash`, the app's key) against the index's `contentHash` (not archived, data file present) and the MCP's own ledger `appdata/mcp-added-media.json` (a ledger hit merges only while the file still exists and is not archived in the index). New files are written as `<uuid>.<ext>.tmp` then renamed (the app's listing skips `.tmp`), the `.meta.json` sidecar atomically after, under `mcp-write-lock.json`. The media index is not written (v1): the app's `ensureMediaIndex` picks the file up on its next rebuild, so the result is `{ id, duplicate: false, indexed: false }`, or `{ id, duplicate: true }`. Optional `revisionOf: <id>` makes the new file a version of an earlier one: the id must be one `add_material` returned (present in the ledger), its file must exist and it must not be archived; and no material linked to it by `revisionOf` may come from outside `add_material`; otherwise the call fails before anything is written. The ledger row is written before the `.meta.json` sidecar, because the app reads the link once, when it first sees the file. The link is stored in the ledger row and returned as `revisionOf`; the app copies it into the media index when it discovers the file (DATA_MODEL "Material versions"). A merge (`duplicate: true`) records no link |
 | `offer_material` | ask for a local file to become a material, by absolute `path` (+ `name`, + `note_id`). The MCP does **not** add it: it copies the file into `appdata/` as a pending offer (`material-offer-<id>.json` description, `material-offer-bytes-<id>.json` base64 body, mode 0600; `src/features/material-offer/offer-file.ts`) and the desktop app shows it until the person brings it in (normal material upload with the duplicate check, optionally a block at the end of `note_id`) or declines it. **Allowlist, not denylist:** only the OS temp folder (`os.tmpdir()`, `/tmp`) and `~/{Desktop,Documents,Downloads,Pictures}` are accepted, minus hidden path segments and the vault itself; the check runs on the literal path before any fs call (so a UNC path never triggers an SMB connection) and again after `realpath`. The file is opened once with `O_NOFOLLOW | O_NONBLOCK` and `fstat`ed: it must be a regular file, the same `dev`/`ino` as the checked path, and `nlink === 1` (a hard link cannot dress a file from elsewhere as an allowed one). Also refused: symlinks, empty files, more than 32 MiB, blocked extensions (`src/lib/blocked-material-exts.ts`), names starting with a dot; control and format characters are stripped from the name. At most 50 pending offers, each kept 14 days. Returns `{ status: offered | already_offered | already_material, id?, materialId?, message }` |
 | `propose_note_revision` | propose edits to an existing human note (`notes/` only; not Knowledge pages, AI pages, skills, archived notes or notes in the Trash) without editing it (`src/mcp/note-revision-offer.ts`). `edits` are applied in order to page 1: `replace` a block by id with Markdown (only text-like blocks — paragraph, heading, list items, quote, code, table, math, diagram; the id, children and other props are kept, and `level` / `language` / `checked` / `latex` / `source` come from the new Markdown), `insert` Markdown `after` / `before` a block or at the end, `delete` a block. Blocks not named stay byte for byte. A block can be named once per call; ids must exist in the current note. Links in the new Markdown keep only `http` / `https` / `mailto` targets; any other link becomes its text. The result goes to `appdata/note-revision-offer-<id>.json` (mode 0600, at most 5 pending per note and 50 in all, 2 M characters, 14 days) and the desktop app shows it in the note's "AI revisions" panel as a three-way diff (as proposed / this note now / the offer), reusing the shared-proposal diff and apply (`proposal-diff`, `proposal-apply`). Only the changes the person checks are applied, after a version of the note is kept, and the revision is recorded as `ai_revision_adopt`. Block-level edits rather than a whole Markdown body because a Markdown round trip of `get_note` left 369 of 507 real notes with a non-empty diff (images, steps, transcripts, split paragraphs; measured 2026-12-08). `panels` adds MCP Apps panels the same way as `create_note` (a `<!-- panel:N -->` line inside an `insert` / `replace` Markdown, or the end of page 1; a call may carry only `panels`). A line holding only `![caption](material:<id>)` inside an `insert` / `replace` Markdown becomes an `image` block that points at that material (`url: file-media://<id>`, the caption under the image; `src/mcp/material-image-blocks.ts`). The material must already be in `media/` (put it there with `add_material`), be an image and not be archived, or the call fails; an image line pointing at any other URL is refused. At most 20 images per call. Returns `{ id, noteId, title, summary, message }` |
 | `show_note` | draw one note inside the conversation as a read-only preview (MCP Apps, see below). The text result is only a one-line summary; `structuredContent.graphiumNote` carries the note id the preview fetches with `note_preview`. Opening it is recorded as an AI use, like `get_note` |
@@ -8640,7 +8668,15 @@ text append `READ_INJECTION_GUARD` as a separate text part. The MCP side
 fetches registered web pages only from public addresses (redirects are
 re-checked one hop at a time; loopback, private, link-local and metadata
 addresses are refused) and `add_material` refuses executable, script and
-shortcut extensions.
+shortcut extensions. `add_material`'s `revisionOf` can name only a material
+that `add_material` itself placed, and only while every material linked to it
+by `revisionOf` was also placed by `add_material`: the list shows the newest
+version of a group and folds the earlier ones, so letting it name any
+material — or a material the person has since revised — would let an
+assistant steered by a note or a web page push a person's own file out of
+the list behind a file of its choosing. The app treats the ledger it reads
+the link from as outside input: it takes two string fields, and drops a link
+to the entry itself or to a file that is not in `media/`.
 
 `offer_material` is the one MCP tool that reads a path the caller names. The
 premise of its safety is **a person approves every file**: an assistant steered
