@@ -128,13 +128,16 @@ function ownUnitOf(math: Awaited<ReturnType<typeof loadMathJs>>, written: string
     .replace(new RegExp(`${ERROR}$`), "")
     .replace(/[\s*※†‡§?？!！]+$/, "")
     .trim();
+  // `J/(mol K)` の括弧は単位の一部で、注記ではない
   const note = /^(.*?)\s*[(（]([^()（）]*)[)）]$/.exec(text);
-  if (note) {
+  if (note && !/[/*·⋅^]$/.test(note[1])) {
     // `1.5 (kg)` は単位、`300 (RT)`・`1.5 (a)` は注記
-    const inside = note[1] === "" ? readUnit(math, note[2].trim()) : null;
+    const inside = note[1] === "" && note[2].trim() !== "RT" ? readUnit(math, note[2].trim()) : null;
     if (inside) return inside;
     // 数が入っていれば、値の一部かもしれない（`1.5 (×10^3)`）
     if (/\d/.test(note[2]) && !/^\d{1,2}$/.test(note[2].trim())) return null;
+    // 桁を表す書き足し（`1.2 (千)`・`1.2 (k)`）を外すと、桁の違う値になる
+    if (/^[×x*]?\s*(百|千|万|億|k|M|G|m|µ|μ|n|thousand|million)$/.test(note[2].trim())) return null;
     text = note[1];
   }
   return text === "" ? "" : readUnit(math, text);
@@ -142,6 +145,9 @@ function ownUnitOf(math: Awaited<ReturnType<typeof loadMathJs>>, written: string
 
 /** 書かれた単位を mathjs の書き方にする。見出しと同じ読み方（`W/mK` は W/(m K)）を先に試す */
 function readUnit(math: Awaited<ReturnType<typeof loadMathJs>>, text: string): string | null {
+  // mathjs は単位の前や間の数を黙って無視する（`1 000 mm` の `000 mm`、`5+3 mm` の `+3 mm`）
+  if (/^[^\p{L}°%(]*\d/u.test(text) && !/^1\s*\/\s*[\p{L}(]/u.test(text)) return null;
+  if (/\p{L}[^\p{L}]*\s\d/u.test(text)) return null;
   if (/^(℃|°\s*C|degC)$/.test(text)) return "degC";
   if (/^(℉|°\s*F|degF)$/.test(text)) return "degF";
   for (const candidate of [unitExpression(text), text]) {

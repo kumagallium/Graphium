@@ -112,10 +112,10 @@ describe("見出しの単位を使う計算", () => {
       const index = buildTableIndex(collectTableColumns(blocks, new Map([["t", "P"]])));
       return (await evaluateSource(source, index, [], undefined, undefined, undefined, false, own)).lines[0];
     };
-    for (const [header, cell] of [["κ (W/mK)", "1.16 W/mK"], ["Cp (J/g K)", "1.16 J/g K"], ["μ (cm2/Vs)", "1.16 cm2/V s"], ["d (mm)", "1.16 (a)"], ["d (mm)", "1.16 mm ± 0.1"], ["d (mm)", "1.16(2) mm"], ["d (mm)", "1.16 (mm)"]])
+    for (const [header, cell] of [["κ (W/mK)", "1.16 W/mK"], ["Cp (J/g K)", "1.16 J/g K"], ["μ (cm2/Vs)", "1.16 cm2/V s"], ["d (mm)", "1.16 (a)"], ["d (mm)", "1.16 mm ± 0.1"], ["d (mm)", "1.16(2) mm"], ["d (mm)", "1.16 (mm)"], ["Cp (J/(mol K))", "1.16 J/(mol K)"], ["κ (W/(m K))", "1.16 W/(m K)"], ["α (1/K)", "1.16 1/K"], ["T (K)", "1.16 (RT)"]])
       expect((await read(header, [cell, "2"], `col("P","${header}")[1]`)).text, cell).toMatch(/^1\.16 /);
     // 桁や意味の変わる続きは、先頭の数だけで進めない
-    for (const cell of ["1.2×10^-3", "1.2×10⁻³", "3*10^19", "12:30", "1 000", "3/4", "1.5–2.0", "5+3", "3 個"]) {
+    for (const cell of ["1.2×10^-3", "1.2×10⁻³", "3*10^19", "12:30", "1 000", "3/4", "1.5–2.0", "5+3", "3 個", "1 000 mm", "12 345 mm", "1-2 mm", "5+3 mm", "3/4 mm", "1 1/2 mm", "1 cm 5 mm", "1.2 (千)", "1.2 (k)", "1.2 (×千)"]) {
       const line = await read("d (mm)", [cell, "2"], 'col("P","d (mm)")[1]');
       expect(line.kind === "error" || line.text === "0.0012 mm" || line.text === "1.2e-3 mm", `${cell} → ${line.text}`).toBe(true);
     }
