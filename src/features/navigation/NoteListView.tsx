@@ -3,7 +3,7 @@
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
@@ -129,6 +129,7 @@ export function NoteListView({
   onIngestNotes,
   onSetNoteContexts,
   onShareSelected,
+  renderFolderShare,
   contextFilter: controlledContextFilter,
   onContextFilterChange,
   selectedFolder,
@@ -214,6 +215,8 @@ export function NoteListView({
    * デスクトップ + shared root + identity が揃っている場合にのみ渡される。
    */
   onShareSelected?: (noteIds: string[]) => void;
+  /** 開いているフォルダの「共有」ボタン（共有先を設定しているときだけ渡される）。見出しの右側に置く */
+  renderFolderShare?: (folderPath: string) => ReactNode;
   /** 投入口（既存資料の一括持ち込み）を開く。ヘッダのアイコンボタンは渡されたときだけ表示。 */
   onOpenIntake?: () => void;
   /**
@@ -673,6 +676,7 @@ export function NoteListView({
             <span>{t("nav.newNoteInFolder")}</span>
           </button>
         )}
+        {showNewNoteInFolder && renderFolderShare?.(selectedFolder)}
         {/* 投入口ボタン（選択中でなければ表示） */}
         {!someSelected && onOpenIntake && (
           <button
