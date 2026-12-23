@@ -5,7 +5,7 @@
 //   - 削除       = そのタグを全ノートから外す（ノート自体は消さない）
 // 実際の書き換えは呼び出し側（note-app）の責務で、この部品は入口と確認だけを持つ。
 
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Share2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Dropdown } from "@/ui/dropdown";
 import type { Rect } from "@/ui/floating-position";
@@ -30,6 +30,8 @@ export type FolderMenuProps = {
   onRename?: (path: string, nextPath: string) => void;
   /** 削除（タグ剥がし）。中のノートは消さない */
   onDelete?: (path: string) => void;
+  /** チームと共有（共有先を設定しているデスクトップ版・iPad / iPhone のアプリだけ渡される） */
+  onShare?: (path: string) => void;
   /** 消せない理由。あれば「削除」を押したとき、確認の代わりにこの文を出す */
   deleteBlockedReason?: string;
   /** 開いた瞬間のモード。既定は "menu"。"rename" なら最初から入力欄を出す
@@ -53,6 +55,7 @@ export function FolderMenu({
   onClose,
   onRename,
   onDelete,
+  onShare,
   deleteBlockedReason,
   initialMode = "menu",
   trust = null,
@@ -98,6 +101,19 @@ export function FolderMenu({
             >
               <Pencil size={14} className="text-muted-foreground shrink-0" />
               <span>{t("nav.renameFolder")}</span>
+            </button>
+          )}
+          {onShare && (
+            <button
+              type="button"
+              onClick={() => {
+                onShare(path);
+                onClose();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left text-foreground hover:bg-muted transition-colors"
+            >
+              <Share2 size={14} className="text-muted-foreground shrink-0" />
+              <span>{t("share.folderShare.menu")}</span>
             </button>
           )}
           {onSetTrust && (

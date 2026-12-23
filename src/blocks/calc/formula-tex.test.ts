@@ -67,6 +67,11 @@ describe("formulaLines", () => {
     expect(await tex("s = 1.2e-4")).toBe(" s=1.2\\times10^{-4}");
   });
 
+  it("掛け算を長くつないだ 1 行でも固まらない", async () => {
+    expect(await tex(`y = x${"*k".repeat(195)}`)).not.toBeNull();
+    expect(await tex(`y = 2 g${"*m".repeat(195)}`)).not.toBeNull();
+  });
+
   it("根号や絶対値を深く重ねても、すぐに終わる", async () => {
     const nested = (fn: string, depth: number) => `x = ${`${fn}(`.repeat(depth)}1${")".repeat(depth)}`;
     const started = Date.now();

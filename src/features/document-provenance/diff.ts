@@ -165,8 +165,8 @@ function collectBlockIds(blocks: any[]): Map<string, any> {
 }
 
 
-type TableMetaField = "columns" | "noteLinks" | "edgeLabels" | "source";
-const TABLE_META_FIELDS: TableMetaField[] = ["columns", "noteLinks", "edgeLabels", "source"];
+type TableMetaField = "columns" | "noteLinks" | "edgeLabels" | "source" | "choices";
+const TABLE_META_FIELDS: TableMetaField[] = ["columns", "noteLinks", "edgeLabels", "source", "choices"];
 
 /**
  * 空を落とす（深く）。undefined / null のキー、空のオブジェクト、空の配列は「無い」と同じ。
@@ -215,6 +215,8 @@ function tableMetaFieldKey(meta: Record<string, any> | undefined, field: TableMe
   const v = meta?.[field];
   if (v === undefined || v === null) return "";
   if (field === "columns") return columnsKey(v);
+  // 選択肢は列名を含めない（columns と同じ。見出しの改名は表のブロックの変更として版になる）
+  if (field === "choices") return Object.values(v as Record<string, unknown>).map(nonEmptyKey).filter(Boolean).sort().join("|");
   // noteLinks・edgeLabels・source: 空の入れ物と undefined / null のキーを深く落として比べる
   return nonEmptyKey(v);
 }

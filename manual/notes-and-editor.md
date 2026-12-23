@@ -35,7 +35,7 @@ The title field of a new note is empty and shows "New note" in grey; a note you 
 
 ![The Folder menu open on Home: All folders is checked, then Baking class, Sandwich loaf trials, Curry study and Recipe copies, each with the day of its newest record and its number of records, and Not in a folder at the end](/screenshots/home-folder-filter.png)
 
-![The left nav shown five times: once per tab on the Mine side, and once on the Shared side. The top is the same throughout: Search with ⌘K, + Note, and Bring in with a phone icon and 3. Under it is the Mine / Shared switch, then the tabs. On Mine, Notes lists All Notes and Memos, then a thin line, Steps and Templates, then Labels (collapsed), then the Folders heading with its folders. Knowledge lists Topics, Q&A, Claims and Insights (both with a Prototype badge) and Summaries, then Log and Upkeep. Materials lists Images, Documents, Data, Videos, Audio, URLs and AI conversations. Chat lists + New chat, then conversations grouped by Today, Yesterday, Previous 7 days and Older. On Shared, the same four tabs stay (Notes, Knowledge, Materials and Chat), and Notes lists Notes (selected) and Proposals, then a thin line, Steps, Templates and Labels, all with counts, then a Shared folder section with All shared folders, Whole lab and Bread team, each with its own folders indented under it. Skill and Global Graph stay at the bottom, with a row of five icons under them: Settings (gear, with a green dot when AI is connected), Trash & Archive, Ask how to (question mark), Send feedback (speech bubble), and Release Notes.](/screenshots/sidebar-tabs.png)
+![The left nav shown five times: once per tab on the Mine side, and once on the Shared side. The top is the same throughout: Search with ⌘K, + Note, and Bring in with a phone icon and 3. Under it is the Mine / Shared switch, then the tabs. On Mine, Notes lists All Notes and Memos, then a thin line, Steps and Templates, then Labels (collapsed), then the Folders heading with its folders. Knowledge lists Topics, Q&A, Claims and Insights (both with a Prototype badge) and Summaries, then Log and Upkeep. Materials lists Images, Documents, Data, Videos, Audio, URLs, Calculation formulas, Custom blocks and AI conversations. Chat lists + New chat, then conversations grouped by Today, Yesterday, Previous 7 days and Older. On Shared, the same four tabs stay (Notes, Knowledge, Materials and Chat), and Notes lists Notes (selected) and Proposals, then a thin line, Steps, Templates and Labels, all with counts, then a Shared folder section with All shared folders, Whole lab and Bread team, each with its own folders indented under it. Skill and Global Graph stay at the bottom, with a row of five icons under them: Settings (gear, with a green dot when AI is connected), Trash & Archive, Ask how to (question mark), Send feedback (speech bubble), and Release Notes.](/screenshots/sidebar-tabs.png)
 
 <Badge type="tip" text="Added in v0.222.0 (2026-12-18)" /> You can change the sidebar's width by dragging its right edge (220–480px). Widen it to read long titles or deep folders. Double-click the right edge to go back to the default width. The width you choose is remembered. In a narrow window, the sidebar narrows on its own to leave room for the note and the right panel.
 
@@ -351,24 +351,30 @@ For the whole list, click the **?** at the block's top right (**Functions and sy
 
 ![The Functions and syntax list opened from the ? in a calculation block](/screenshots/calc-function-list.png)
 
-### Keeping definitions to reuse <Badge type="tip" text="Added in v0.231.0 (2026-12-23)" /> {#reusing-definitions}
+### Keeping formulas to reuse <Badge type="tip" text="Added in v0.231.0 (2026-12-23)" /> {#reusing-definitions}
 
-A constant such as the gas constant, or a formula you always write the same way, can be kept in **Saved definitions** and copied into calculations in other notes. You can save one line of a calculation, or a whole calculation block.
+A constant such as the gas constant, or a formula you always write the same way, can be saved and copied into calculations in other notes. You can save one line of a calculation, or a whole calculation block.
 
-- **Save**: click a formula in a calculation block and open the shelf button that appears at its top right (**Saved definitions**). **Save from this calculation** lists the block's formulas; click **Save** on the one you want to keep.
+- **Save**: click a formula in a calculation block and open the **Saved formulas** button that appears at its top right. **Save from this calculation** lists the block's formulas; click **Save** on the one you want to keep.
 - **Save a whole calculation**: when constants and the formulas that use them only make sense together, save the block as one. Give the calculation block a name, and **This whole calculation** appears at the top of **Save from this calculation**. It is listed under that name.
 - **Copy**: in a calculation block in another note, open the same button and click an entry. Its formula is inserted above the line the caret is on; a whole calculation inserts all of its lines.
-- **Copy by typing its name**: while writing a formula, type the first letters of a saved name and it appears in the suggestions. Press **Tab** to insert the name; the definition's line is copied to the line above. Only entries saved as one line are suggested.
+- **Copy by typing its name**: while writing a formula, type the first letters of a saved name and it appears in the suggestions. Press **Tab** to insert the name; the saved line is copied to the line above. Only entries saved as one line are suggested.
 
-A line can be saved when it has the form `name = expression` or `f(x) = expression`. The `# description` at the end of the line is saved with it and shown at the right of the list. A formula that reads a table (`col`, `cell`) can be saved too, but the note you copy it into needs a table with the same name.
+A line can be saved when it has the form `name = expression` or `f(x) = expression`. The `# description` at the end of the line is saved with it and shown as its name at the left of the list. A formula that reads a table (`col`, `cell`) can be saved too, but the note you copy it into needs a table with the same name.
 
-A copied formula is not connected to the saved one. Replacing or removing a saved definition later changes neither the formula nor the result in the notes it was copied into, so a calculation in a past record never changes afterwards. To use a corrected definition in a note, copy it again.
+A copied formula is not connected to the saved one. Replacing or deleting a saved formula later changes neither the formula nor the result in the notes it was copied into, so a calculation in a past record never changes afterwards. To use a corrected formula in a note, copy it again.
 
-Saving under a name that is already saved replaces the earlier entry; when the two differ, the button reads **Replace**. To remove an entry, click the × at its right and then **Remove**.
+Saving under a name that is already saved replaces the earlier entry; when the two differ, the button reads **Replace**. To delete an entry, click the × at its right and then **Delete**.
 
-![A calculation block with Saved definitions open: saved entries listed at the top, and this calculation's formulas with Save buttons below](/screenshots/calc-shelf.png)
+![A calculation block with Saved formulas open: saved entries listed at the top, and this calculation's formulas with Save buttons below](/screenshots/calc-shelf.png)
 
-There is one set of saved definitions, kept in the same place as your notes. It is not shared with other people in a shared folder.
+#### Looking through saved formulas {#saved-formulas-list}
+
+Click **Calculation formulas** in the **Materials** tab of the left sidebar to see everything you saved, set as mathematics. The **Name** on the left is the `# description` of a single line (or its variable name if it has none), or the name of a whole calculation. Search by name, formula or description, and click a whole calculation to open the formulas inside. Delete what you no longer need with × and **Delete**. To copy one into a note, use **Saved formulas** in a calculation block.
+
+![Calculation formulas in the Materials tab: names on the left, formulas set as mathematics on the right with their dates, and the whole calculation "Baking loss" opened to show its three formulas](/screenshots/saved-formulas.png)
+
+There is one set of saved formulas, kept in the same place as your notes. It is not shared with other people in a shared folder.
 
 ### Reading one cell <Badge type="tip" text="Added in v0.101.0 (2026-10-28)" /> {#reading-one-cell}
 
@@ -532,18 +538,18 @@ If you ask in the chat directly, without starting from a block <Badge type="tip"
 
 The block's name comes from `name` in `<script type="application/json" id="graphium-block">` inside the HTML (or else `<title>`, or else the file name). How the HTML reports its result is described in the mcpApp section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md).
 
-#### The shelf <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> {#custom-block-shelf}
+#### The list of custom blocks <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> {#custom-block-shelf}
 
-The HTML materials you have gather by name under **Custom blocks** in the left sidebar, on the **Notes** tab, below **Templates** (the row is there even when you have none yet; the count is the number of names; any HTML can become a block).
+The HTML materials you have gather by name under **Custom blocks** in the left sidebar, on the **Materials** tab (the row is there even when you have none yet; the count is the number of names; any HTML can become a block).
 
 - **It is a list by name.** HTML files with the same name are grouped as **versions**. The table shows the name (with its description underneath), the number of versions, the number of notes that use it, and when it was updated. Sort with the column headings and narrow the list with **Search by name**
 - **Press a row to open its details on the right.** The selected version of the HTML runs right there (anything you type there is not saved). Press a version in the list (its date, **Latest**, and how many notes use it) to run that one instead. Press a note title under **Used in** to open that note
 - **Put in a new note**: creates a new note with one block of that version and opens it. The HTML is used as it is, so no copy is added
 - **Export HTML**: saves that version's HTML as a file
-- **Archive**: archives every version of that name. Nothing is deleted: they are only hidden from the shelf and the media list, and blocks in notes keep working. To bring them back, press **Restore to library** under **Archived media** in **Trash & Archive** ([Archive and trash](/storage-and-sync#archive-and-trash))
-- **Import HTML**: adds an `.html` file to the shelf (up to 512 KB). A block manifest is not required: the name comes from the manifest, else `<title>`, else the file name. One with the same name becomes a new version. If a material with the same content already exists, no new version is made; you see "A version with the same content already exists" and that version opens
+- **Archive**: archives every version of that name. Nothing is deleted: they are only hidden from Custom blocks and the media list, and blocks in notes keep working. To bring them back, press **Restore to library** under **Archived media** in **Trash & Archive** ([Archive and trash](/storage-and-sync#archive-and-trash))
+- **Import HTML**: adds an `.html` file to the list (up to 512 KB). A block manifest is not required: the name comes from the manifest, else `<title>`, else the file name. One with the same name becomes a new version. If a material with the same content already exists, no new version is made; you see "A version with the same content already exists" and that version opens
 
-<Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> When the shelf has a newer version of the material the block uses (same name), the block's header shows **A newer version is available**. Press it to see that version as a draft labeled **Newer version (date)**. It runs with the input saved in the block, so you can compare it with the current version on the same values. **Use this** switches the block (no new material is added) and **Discard** leaves it as it was. The note never switches on its own.
+<Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> When there is a newer version of the material the block uses (same name), the block's header shows **A newer version is available**. Press it to see that version as a draft labeled **Newer version (date)**. It runs with the input saved in the block, so you can compare it with the current version on the same values. **Use this** switches the block (no new material is added) and **Discard** leaves it as it was. The note never switches on its own.
 
 Under **HTML used before** when you place a block, the latest version of each name is one row. For names with two or more versions, press **{n} versions** to open the older ones by date and pick any of them.
 
@@ -989,6 +995,17 @@ Such a table is an ordinary table with the row-to-note behavior switched on, so 
 In a [Plan note](#folders) <Badge type="tip" text="Added in v0.74.0 (2026-09-15)" />, the notes created from a table's rows are **Operation notes**, and they show up as a chain of operations in the right panel's Steps tab — see [Step blocks](/labels-and-provenance#step-blocks). The row order in the table is just the order you typed them in, not the chain: the connections come from each operation note's own steps choosing another operation's output as an input. A plan's table can also carry an **Input from** column: writing other rows' names into a row's cell (comma-separated) declares planned lines in that Operations graph — see [The provenance graph panel](/labels-and-provenance#the-provenance-graph-panel).
 
 ![A table with a note per row, with Batch and Condition columns](/screenshots/index-table.png)
+
+## Columns with choices {#select-columns}
+
+A column that repeats the same few words, such as a category or a status, can offer them as a list. The wording stays the same, so sorting and totals do not split one thing into two. Open the handle of the column (the ⋮⋮ above it) and turn on **Choose from a list** under **Column attributes**. The values already written in the column become the first choices.
+
+- Click a cell and the choices appear under it. Typing narrows them down. Click one, or move to it with ↓ and press Enter. Esc closes the list.
+- You can still write a value that is not on the list. Press **Add "…" to the choices** to put it on the list.
+- **Edit choices** at the bottom opens the list, where you can add, rename, move and remove choices. Pasting several lines, such as a column from Excel, adds them all at once. Editing the list does not change what is already written in the cells.
+- The choices follow the column when you rename its heading, and they are kept when you save the table as a template.
+- Press the same item again to turn it off. The list is removed; what is written in the cells stays.
+- It cannot be combined with the automatic date/time on the same column.
 
 ## Protecting columns <Badge type="tip" text="Added in v0.106.0 (2026-10-30)" /> {#protecting-columns}
 

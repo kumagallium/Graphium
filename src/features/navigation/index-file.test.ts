@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
+  blockLabelsForNames,
   buildIndexEntry,
   tryBuildIndexEntry,
   updateIndexEntry,
@@ -767,7 +768,7 @@ describe("ensureIndex の更新日時（v30）", () => {
 
     const result = await ensureIndex([mockFile("a")], docCache, existing);
     expect(result.version).toBe(INDEX_SCHEMA_VERSION);
-    expect(INDEX_SCHEMA_VERSION).toBe(42);
+    expect(INDEX_SCHEMA_VERSION).toBe(43);
     const a = result.notes.find((n) => n.noteId === "a");
     expect(a?.modifiedAt).toBe("2026-03-31T00:00:00Z");
     expect(a?.fileModifiedAt).toBe("2026-03-31T12:00:00Z");
@@ -940,6 +941,69 @@ describe("見出し・step・ラベルのプレビューの inline の文字列�
       ],
     };
     expect(extractBlockText(block)).toBe("H2O を $10^5$ Pa で");
+  });
+});
+
+describe("ラベル付きの表を行ごとに集める（v43）", () => {
+  const cell = (text: string, id?: string) => ({
+    type: "tableCell",
+    content: text ? [{ type: "text", text, styles: id ? { tableRowIdentity: id } : {} }] : [],
+    props: {},
+  });
+  const table = (id: string, rows: any[][]) => ({
+    id,
+    type: "table",
+    content: { type: "tableContent", rows: rows.map((cells) => ({ cells })) },
+    children: [],
+  });
+  const entryOf = (blocks: any[], labels: Record<string, string>) =>
+    buildIndexEntry("n1", {
+      version: 7,
+      title: "t",
+      pages: [{ id: "main", title: "t", blocks, labels, provLinks: [], knowledgeLinks: [] }],
+      createdAt: "2026-12-23T00:00:00.000Z",
+      modifiedAt: "2026-12-23T00:00:00.000Z",
+    } as any);
+
+  it("物の表は行の名前と項目、条件の表は値のあるセルが 1 件ずつになる（ステップの中も）", () => {
+    const entry = entryOf(
+      [
+        {
+          id: "s1",
+          type: "step",
+          content: [],
+          children: [
+            table("m", [[cell("名前"), cell("量")], [cell("BaCO₃", "row_a"), cell("12 g")], [cell("TiO₂", "row_b"), cell("")], [cell(""), cell("3 g")]]),
+            table("c", [[cell("温度"), cell("時間")], [cell("900 ℃"), cell("")]]),
+          ],
+        },
+      ],
+      { m: "material", c: "attribute" },
+    );
+    expect(entry.inlineLabels?.map((l) => [l.blockId, l.label, l.text])).toEqual([
+      ["m", "material", "BaCO₃"],
+      ["m", "attribute", "量: 12 g"],
+      ["m", "material", "TiO₂"],
+      ["c", "attribute", "温度: 900 ℃"],
+    ]);
+    expect(entry.inlineLabels?.[0].entityId).toBe("row_a");
+    // 種類での絞り込みは labels を見るので残し、名前の一覧では表をつないだ文字を出さない
+    expect(entry.labels.map((l) => l.blockId)).toEqual(["m", "c"]);
+    expect(blockLabelsForNames(entry)).toEqual([]);
+  });
+
+  it("行が多い表・行の形が崩れた表は行に分けず、ノートは索引に残る", () => {
+    const big = table("big", [[cell("名前")], ...Array.from({ length: 201 }, (_, i) => [cell(`s${i}`)])]);
+    const broken = { id: "br", type: "table", content: { type: "tableContent", rows: [{ cells: [cell("名前")] }, {}] }, children: [] };
+    const entry = entryOf([big, broken], { big: "material", br: "material" });
+    expect(entry.inlineLabels).toBeUndefined();
+    expect(blockLabelsForNames(entry).map((l) => l.blockId)).toContain("big");
+  });
+
+  it("ラベルの無い表は集めず、名前の行がまだ無い表は今までどおり labels だけに出る", () => {
+    const entry = entryOf([table("x", [[cell("名前")], [cell("A")]]), table("e", [[cell("名前")], [cell("")]])], { e: "tool" });
+    expect(entry.inlineLabels).toBeUndefined();
+    expect(blockLabelsForNames(entry).map((l) => l.blockId)).toEqual(["e"]);
   });
 });
 

@@ -627,11 +627,25 @@ export function provDocToFlowGraph(doc: ProvJsonLd | null): FlowGraphData {
   return { steps, entities: Array.from(entities.values()), edges };
 }
 
+/** 数の間のコロン（比・時刻）。数の直前が英字なら名前の一部（D50: 3 など）なので数えない */
+const NUMBER_COLON = /(?<![A-Za-z\d.])\d+(?:\.\d+)?\s*[:：]\s*\d/;
+/** 両側が数字ではないコロン */
+const WORD_COLON = /(?<![\d\s])\s*[:：]|[:：]\s*(?![\d\s])/;
+
 /** 「key: value」形式の属性ラベルを 2 列表示用に分解する（全角コロン対応）。
- *  コロンが無い / key が長すぎる（文中コロンの誤爆）場合は value のみ扱い。 */
+ *  コロンが無い / key が長すぎる（文中コロンの誤爆）場合は value のみ扱い。
+ *  比や時刻（混合比 1:3、Mg : Si = 2 : 1）は割らずに全体を値にする。 */
 export function splitAttrLabel(label: string): { key: string | null; value: string } {
   const m = label.match(/^([^:：]{1,24})[:：]\s*(.+)$/);
-  if (m) return { key: m[1].trim(), value: m[2].trim() };
+  if (m) {
+    const colon = label.search(/[:：]/);
+    // 最初のコロンが数の間にある
+    const ratio = NUMBER_COLON.exec(label);
+    const insideNumbers = !!ratio && ratio.index + ratio[0].search(/[:：]/) === colon;
+    // 「=」より前に、数の間でないコロンがもう 1 つある（Mg : Si : Sn = …）
+    const again = WORD_COLON.test(label.slice(colon + 1).split(/[=＝]/)[0]);
+    if (!insideNumbers && !again) return { key: m[1].trim(), value: m[2].trim() };
+  }
   return { key: null, value: label };
 }
 

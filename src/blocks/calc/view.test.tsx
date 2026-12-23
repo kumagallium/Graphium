@@ -326,3 +326,24 @@ describe("定義の棚", () => {
     expect(block(container, 0).querySelector('[data-test="calc-shelf-btn"]')).toBeNull();
   });
 });
+
+describe("この計算の流れから移る", () => {
+  it("相手が欄に出して隠した所なら、先に見せる合図を出す（jumpTo は表も計算も同じ道）", async () => {
+    const { container } = mount([calc("a", "D = 2 g"), calc("b", "y = D * 3")]);
+    const chip = await waitFor(() => {
+      const found = block(container, 1).querySelector<HTMLElement>("[data-calc-lineage] button");
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    vi.stubGlobal("CSS", { escape: (s: string) => s }); // jsdom には CSS.escape が無い
+    HTMLElement.prototype.scrollIntoView = () => {};
+    container.querySelector<HTMLElement>('[data-id="a"]')!.classList.add("gph-step-field-hidden");
+    const seen: unknown[] = [];
+    const listen = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener("graphium:reveal-step-table", listen);
+    fireEvent.click(chip);
+    window.removeEventListener("graphium:reveal-step-table", listen);
+    vi.unstubAllGlobals();
+    expect(seen).toHaveLength(1);
+  });
+});

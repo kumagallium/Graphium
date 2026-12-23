@@ -388,6 +388,8 @@ export async function submitProcedure(
   const conceptChanges = Object.values(conceptMapping).reduce((n, m) => n + Object.keys(m ?? {}).length, 0);
   const aligned = applyLabelMapping(blocks, mergeMappings(spelling.mapping, conceptMapping));
 
+  // 表の列名・フォルダ名を、手順を書いた言語に合わせる
+  syncLocale(task.language as Parameters<typeof syncLocale>[0]);
   const model = input.model?.trim() || null;
   const now = new Date().toISOString();
   const built = buildProvNoteDocument({
@@ -422,7 +424,6 @@ export async function submitProcedure(
   Object.assign(built, newNoteWidthDocFields(startsNewNotesOnA4(root)));
 
   // 置き場所: 種類のフォルダ（「手順」）＋素材のフォルダ＋指定のフォルダ（アプリの generatedNoteFolders と同じ規則）
-  syncLocale(task.language as Parameters<typeof syncLocale>[0]);
   const media = p.fileId ? readMediaIndex(root).get(p.fileId) : undefined;
   const urlMedia = p.sourceUrl
     ? [...readMediaIndex(root).values()].find((m) => m.type === "url" && m.url === p.sourceUrl)

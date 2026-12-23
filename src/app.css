@@ -1037,7 +1037,8 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 }
 /* 印刷でページをまたいで分けた表の続き（data-print-continued。measure-print-layout.ts の
    splitTableAtRows）は、先頭の行が見出し行ではないので除く */
-.bn-editor table:not([data-calc-table]):not([data-print-continued]) tr:first-child :is(td, th) {
+.bn-editor table:not([data-calc-table]):not([data-print-continued]):not(.gph-step-stages)
+  tr:first-child :is(td, th) {
   font-weight: 600 !important;
   border-bottom: 1px solid var(--table-rule);
 }
@@ -1221,48 +1222,612 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    タイトルと子をまとめて括るには blockContainer 側を選ぶ必要があるため
    :has(> .react-renderer.node-step) を使う（直下に .bn-block-content は来ない）。
 
-   体裁は「静かな全周枠」: 枠線で "箱（コンテナ）" と分かるようにしつつ、
-   本体には地色（塗り）を使わない。中に入るテーブル・画像・コードは自前の面を
-   持つので、土台まで面にすると重なって読みにくくなる。塗りはヘッダー
-   （ステップ名）だけに使い、線＝構造・面＝ヘッダーの役割分担を保つ。 */
+   体裁は「実験ノートの欄」（docs/internal/step-fields-design-2026-12.md）:
+   枠を使わず、番号とステップ名の行だけに薄い色の帯を敷いて区切る。その下に
+   「使ったもの・条件・できたもの」の欄が並ぶ（step-fields-view.tsx）。 */
 .bn-editor .bn-block:has(> .react-renderer.node-step) {
-  border: 1px solid var(--color-border-subtle);
-  border-left: 3px solid var(--color-primary);
-  border-radius: 8px;
+  border-top: 1px solid var(--color-border-subtle);
   /* padding-right は 10px 未満に保つこと（8px）。
      BlockNote のサイドメニューはネスト解決のために「ブロック右端 − 10px」を
      再プローブする（core/src/extensions/SideMenu/SideMenu.ts getBlockFromMousePos）。
      右 padding がそれ以上あるとプローブがカード自身に当たり、step 内の子ブロックの
      ドラッグハンドルが常に step 本体に化ける。 */
-  padding: 4px 8px 10px 12px;
-  margin: 8px 0;
+  padding: 0 8px 14px 0;
   /* 表の右への張り出し（--gph-table-bleed）は「本文カラムの外の余白」を前提にした
-     量で、カードの枠を持つこの中では枠を突き抜けてしまう（右パネルを開いた
-     1280px 幅で 23〜45px、狭いほど大きい）。.gph-column と同じ流儀で、カードの中では
-     張り出しを止め、上の max-width:100% どおり「カード内で横スクロール」に倒す。 */
+     量で、ステップの中では区切りの線より外へ突き抜けてしまう（右パネルを開いた
+     1280px 幅で 23〜45px、狭いほど大きい）。.gph-column と同じ流儀で、ステップの中では
+     張り出しを止め、上の max-width:100% どおり「中で横スクロール」に倒す。 */
   --gph-table-bleed: 0px;
 }
-
-/* ステップ名は「カードのヘッダー」として読ませる。
-   太字だけだと下の子本文と地続きに見えて、どこまでが名前か分かりにくい。 */
+/* 下の線は、ステップが続かないところだけ（続くところは次の上の線が兼ねる） */
+.bn-editor
+  .bn-block-outer:not(:has(+ .bn-block-outer > .bn-block > .react-renderer.node-step))
+  > .bn-block:has(> .react-renderer.node-step) {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
 .bn-editor .bn-block-content[data-content-type="step"] {
-  background: var(--color-muted);
-  border-radius: 6px;
-  padding: 2px 8px;
-  margin-bottom: 4px;
+  padding: 0;
 }
 
-/* 空のステップの案内（表示だけ。文書・書き出し・索引・AI の本文には入らない）。
-   ステップの子が「空の段落 1 つだけ」のときだけ、その段落に薄い 1 行を出す。
+/* ステップの中身の左の縦線は出さない（欄と文章が同じ左端にそろう）。
+   BlockNote の線の規則と詳細度が並ぶと読み込み順で負けるので、.bn-block-group を足して上回る */
+.bn-editor
+  .bn-block-group
+  .bn-block:has(> .react-renderer.node-step)
+  > .bn-block-group
+  > .bn-block-outer::before {
+  border-left: none;
+}
+
+/* 欄に出した表（step-fields-hidden-plugin.ts の装飾が class を付ける） */
+.bn-editor .bn-block-outer.gph-step-field-hidden {
+  display: none;
+}
+
+.gph-step-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--gph-step-activity-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.gph-step-number > * {
+  grid-area: 1 / 1;
+}
+.gph-step-number[data-history] {
+  cursor: pointer;
+}
+.gph-step-number[data-history]:hover .gph-step-number-text,
+.gph-step-number[data-history]:focus-visible .gph-step-number-text,
+.gph-step-number .gph-step-number-icon {
+  visibility: hidden;
+}
+.gph-step-number[data-history]:hover .gph-step-number-icon,
+.gph-step-number[data-history]:focus-visible .gph-step-number-icon {
+  visibility: visible;
+}
+
+.gph-step-header {
+  container-type: inline-size;
+  /* 帯を区切りの線と同じ右端まで届かせる（ブロックの右 padding の分） */
+  width: calc(100% + 8px);
+  flex: none;
+  font-weight: 600;
+  /* 線の色のままでは文字が読みにくいので、本文の文字色を混ぜる */
+  --gph-step-activity-ink: color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground));
+}
+/* ステップの始まりの目印。右のフロー図の「ステップ」と同じ青 */
+.gph-step-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  /* 左は 0（番号の箱の余白で足り、題と欄の左端がそろう） */
+  padding: 7px 8px 7px 0;
+  margin-bottom: 10px;
+  background: var(--color-label-activity-bg);
+}
+/* チップを包む箱は行の高さの影響を受けないようにする（中身が文字かアイコンかで
+   基準線が変わり、前手順と次ステップが 1〜2px ずれる） */
+div.gph-step-chip {
+  display: flex;
+}
+.gph-step-number-text[data-dup] {
+  visibility: hidden;
+}
+/* 狭い画面では前手順をアイコンだけにして、「次ステップ」が次の行へ落ちないようにする */
+@container (max-width: 320px) {
+  .gph-step-band > * {
+    --gph-step-title-min: 9ch;
+  }
+  .gph-step-chip > [data-test="step-prev-link"] > span {
+    display: none;
+  }
+  .gph-step-chip > [data-test="step-next"] {
+    max-width: 92px !important;
+  }
+}
+
+.gph-step-fields {
+  position: relative;
+  min-width: 0;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  padding-left: 26px;
+  margin-right: 8px;
+  /* 欄と文章の間を少し空ける */
+  margin-bottom: 8px;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.8;
+  cursor: default;
+}
+.gph-step-fields:focus {
+  outline: none;
+}
+/* 欄に出せない表があるとき、欄が空に見えないようにする（押すとその表へ） */
+.gph-step-below {
+  align-self: flex-start;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* 段階のある条件の小さな表。本文の表の見た目（上下の線と見出しの下の線）に寄せる */
+.bn-editor .gph-step-fields table.gph-step-stages {
+  /* 左は、点のある行の文字の位置にそろえる */
+  width: calc(100% - 13px);
+  margin: 0 0 0 13px;
+  /* 本文の表は固定レイアウト。ここは番号の列を詰めて値に譲るので内容に合わせる */
+  table-layout: auto;
+  border-collapse: collapse;
+  border-top: 1px solid var(--color-text-tertiary);
+  border-bottom: 1px solid var(--color-text-tertiary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.bn-editor .gph-step-fields table.gph-step-stages tr > :is(th, td) {
+  /* 本文の表の規則（1 行目を見出しにする・格子）を打ち消す */
+  border: 0;
+  background: none;
+  font-weight: 400 !important;
+  padding: 0 10px 0 0;
+  text-align: left;
+  /* 折り返した値があっても 1 行目でそろえる（文字の大きさが違う番号も行の高さで合わせる） */
+  vertical-align: top;
+  line-height: 25px;
+  /* 単位や英単語の途中では折らない */
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+/* 段階の番号（表示だけの列）。値より目立たせない */
+.bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-no {
+  /* 見出しが入る最小の幅まで詰める */
+  width: 1%;
+  padding-right: 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+.gph-step-stages td .gph-step-text {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+/* 列より長い 1 語だけは途中で折る */
+.gph-step-stages td .gph-step-text.gph-step-breakable {
+  overflow-wrap: anywhere;
+}
+/* いちばん狭い欄では列の間を詰める */
+@container (max-width: 260px) {
+  .bn-editor .gph-step-fields table.gph-step-stages {
+    width: 100%;
+    margin-left: 0;
+  }
+  .bn-editor .gph-step-fields table.gph-step-stages tr > :is(th, td) {
+    padding-right: 5px;
+  }
+}
+.gph-step-stages .gph-step-nowrap,
+.gph-step-stages .gph-step-nowrap * {
+  white-space: nowrap;
+}
+/* 短い見出し（雰囲気など）は 1 行に収める */
+.gph-step-stage-head .gph-step-text {
+  min-width: 3em;
+}
+.gph-step-stages .gph-step-remove {
+  position: static;
+  height: 20px;
+}
+/* 見出しの × は幅を取らず、列に触れたときだけ右端に重ねる */
+.bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
+  position: relative;
+}
+.gph-step-stages th .gph-step-remove {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  background: var(--color-background);
+  pointer-events: none;
+}
+.gph-step-stages th:hover .gph-step-remove,
+.gph-step-stages th .gph-step-remove:focus-visible {
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .gph-step-stages th .gph-step-remove {
+    position: static;
+    pointer-events: auto;
+  }
+}
+.bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-x {
+  width: 0;
+  padding: 0;
+  position: relative;
+}
+.gph-step-stages .gph-step-stage-x .gph-step-remove {
+  position: absolute;
+  right: -17px;
+  top: 2px;
+}
+.gph-step-stages tr:hover .gph-step-remove,
+.gph-step-stages th:hover .gph-step-remove {
+  opacity: 1;
+}
+/* 足すボタン。足すものの場所に常に出す */
+.gph-step-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.gph-step-actions > .gph-step-addrow {
+  align-self: stretch;
+}
+.gph-step-actions > .gph-step-add,
+.gph-step-add.gph-step-add--param {
+  position: relative;
+  gap: 2px;
+  color: var(--forest);
+  cursor: pointer;
+}
+.gph-step-add.gph-step-add--param {
+  min-height: 1.6em;
+  /* 折れるときは、2 行目を文字の頭にそろえ、「+」は 1 行目に置く */
+  height: auto;
+  align-items: flex-start;
+}
+.gph-step-add--param > svg {
+  flex: none;
+  margin-top: calc(0.8em - 5.5px);
+}
+/* 見た目は変えずに、押せる範囲を 24px 以上にする */
+.gph-step-add.gph-step-add--param::after {
+  content: "";
+  position: absolute;
+  inset: -3px -7px;
+}
+.gph-step-kind {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.gph-step-kind > button {
+  border: 0;
+  padding: 0 6px;
+  background: none;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+.gph-step-kind > button[aria-checked="true"] {
+  background: var(--color-muted);
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+.gph-step-addrow--param {
+  flex: 1 1 100%;
+  font-size: 13px;
+}
+.gph-step-addrow > .gph-step-input {
+  width: 0;
+}
+/* 同じ名前があって足さなかった・直さなかったときの短い知らせ */
+.gph-step-notice {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+}
+/* 紙には、案内文と中身の無い欄の見出しを出さない。欄が全部空なら欄ごと出さない */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-hintline,
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-notice,
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-column:not(:has(.gph-step-row, .gph-step-stages, .gph-step-below)),
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields:not(:has(.gph-step-row, .gph-step-stages, .gph-step-below)) {
+  display: none;
+}
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-hint-line .bn-block-content::after {
+  content: none !important;
+}
+/* つながっていない「前手順」「次ステップ」は足すためのボタンなので紙に出さない */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-chip > :is([data-test="step-prev-link"], [data-test="step-next"]):not([data-linked]) {
+  display: none !important;
+}
+/* 足す操作は紙に出さない（改ページの目安の測る木にも同じく当てる） */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields :is(.gph-step-add, .gph-step-remove, .gph-step-toggle),
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-extras:not(:has(.gph-step-pair)) {
+  display: none;
+}
+.gph-step-body {
+  position: relative;
+}
+.gph-step-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 24px;
+}
+/* 画面の幅ではなく欄の幅で決める（サイドピークや右パネルを開いた本文は狭い）。
+   620px 以上は 3 列、380px 以上は 2 列（左 = 使ったもの・右 = 条件の下にできたもの）、
+   それより狭ければ 1 列 */
+@container (min-width: 380px) {
+  .gph-step-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+  .gph-step-columns > :nth-child(1) {
+    grid-area: 1 / 1 / span 2;
+  }
+  .gph-step-columns > :nth-child(2) {
+    grid-area: 1 / 2;
+  }
+  .gph-step-columns > :nth-child(3) {
+    grid-area: 2 / 2;
+  }
+}
+/* 段階の表が大きいときは、2 列の幅でも 1 列に積む（使ったもの → 条件 → できたもの） */
+@container (min-width: 380px) and (max-width: 619.98px) {
+  .gph-step-columns.gph-step-columns--wide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .gph-step-columns.gph-step-columns--wide > :nth-child(n) {
+    grid-area: auto;
+  }
+}
+@container (min-width: 620px) {
+  .gph-step-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .gph-step-columns.gph-step-columns--stages {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr);
+  }
+  .gph-step-columns > :nth-child(n) {
+    grid-area: auto;
+  }
+}
+.gph-step-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+.bn-editor .gph-step-column-title {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+/* 行を消す ×。行の右の余白（列の間）に置くので、欄の幅を取らない */
+.gph-step-remove {
+  position: absolute;
+  top: 0;
+  right: -17px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 27px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-muted-foreground);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+}
+.gph-step-row:hover .gph-step-remove,
+.gph-step-remove:focus-visible {
+  opacity: 1;
+}
+.gph-step-remove:hover {
+  background: var(--color-muted);
+}
+@media (hover: none) {
+  .gph-step-remove {
+    opacity: 1;
+  }
+}
+/* 物の名前の行 */
+.gph-step-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  column-gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gph-step-row > :is(.gph-step-text, .gph-step-edit) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.gph-step-dot {
+  flex: none;
+  align-self: flex-start;
+  margin-top: calc(0.9em - 3.5px);
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+}
+.gph-step-dot--material {
+  background: var(--color-label-entity);
+}
+.gph-step-dot--tool {
+  background: var(--color-label-parameter);
+}
+.gph-step-dot--output {
+  background: var(--color-label-result);
+}
+/* 条件はステップそのものに付くので、ステップの色 */
+.gph-step-dot--condition {
+  background: var(--color-label-activity);
+}
+/* 「項目名 値」の組。物の項目は名前の下に並べ、条件は 1 行に 1 組。
+   組は途中で折り返さず、次の行へ送る。1 組が欄より長いときだけ値の中で折り返す */
+.gph-step-extras {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding-left: 13px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.gph-step-pair {
+  display: inline-flex;
+  align-items: flex-start;
+  column-gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  /* 項目名が長くて値の幅が残らないときは、値を次の行へ送る */
+  flex-wrap: wrap;
+}
+.gph-step-pair-name {
+  flex: none;
+  /* 上限は絶対値で持つ（% だと値が短い組で項目名が折れる） */
+  max-width: 12em;
+  color: var(--color-muted-foreground);
+}
+.gph-step-pair-value {
+  /* 7em 入れば項目名の右で折り返し、入らなければ下の行へ（短い値は値の幅で判定する） */
+  flex: 1 1 7em;
+  max-width: max-content;
+  min-width: 0;
+}
+.gph-step-text,
+.gph-step-add,
+.gph-step-toggle {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  border-radius: 4px;
+  cursor: text;
+}
+.gph-step-text {
+  min-width: 1em;
+  max-width: 100%;
+}
+.gph-step-text:hover,
+.gph-step-add:hover,
+.gph-step-toggle:hover {
+  background: var(--color-muted);
+}
+.gph-step-text--empty {
+  color: var(--color-muted-foreground);
+}
+.gph-step-add {
+  display: flex;
+  align-items: center;
+  height: 1.8em;
+  color: var(--color-muted-foreground);
+}
+.gph-step-toggle {
+  /* 右下の余白に置く（行を 1 つ増やさない） */
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+.gph-step-toggle--open {
+  position: static;
+  align-self: flex-end;
+}
+/* とても狭い欄では、左の「+ できたもの」と重なるので次の行に置く */
+@container (max-width: 240px) {
+  .gph-step-toggle {
+    position: static;
+    display: block;
+    margin-left: auto;
+  }
+}
+.gph-step-input {
+  box-sizing: border-box;
+  height: 1.8em;
+  min-width: 0;
+  border: 0;
+  /* 下線は影で引く（枠にすると行の高さが変わる） */
+  box-shadow: inset 0 -2px 0 var(--color-primary);
+  background: var(--color-muted);
+  outline: none;
+  padding: 0 2px;
+  font: inherit;
+  color: inherit;
+}
+/* 直している間も元の文字を残して場所と高さを保ち、その上に入力欄を重ねる */
+.gph-step-edit {
+  position: relative;
+  max-width: 100%;
+}
+.gph-step-ghost {
+  visibility: hidden;
+}
+.gph-step-edit > .gph-step-input {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  height: 100%;
+}
+/* 文章の行がまだ無いステップで、欄の下に出す案内（押すと行ができる） */
+.gph-step-hintline {
+  align-self: stretch;
+  margin-top: 8px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-style: italic;
+  text-align: left;
+  color: var(--color-muted-foreground);
+  cursor: text;
+}
+.gph-step-addrow {
+  display: flex;
+  gap: 8px;
+}
+.gph-step-addrow .gph-step-input--name {
+  flex: 3 1 0;
+}
+.gph-step-addrow .gph-step-input--value {
+  flex: 2 1 0;
+}
+
+/* ステップの自由記述の案内（表示だけ。文書・書き出し・索引・AI の本文には入らない）。
+   文章の行がまだ無いステップの空の段落に、薄い 1 行を出す。どの段落かは
+   step-fields-hidden-plugin.ts の装飾が gph-step-hint-line で示す。
    文言は editor.tsx が --gph-step-hint に i18n（step.emptyHint）を入れて渡す
    （言語の切り替えに追従する）。編集可能なエディタだけ（読み取り専用では出さない）。
    BlockNote 既定のプレースホルダーと同じ ::after を使うので、より詳しいセレクタで
    content を上書きし、フォーカス時も二重に出ない。 */
 .bn-editor[contenteditable="true"]
-  .bn-block:has(> .react-renderer.node-step)
-  > .bn-block-group
-  > .bn-block-outer:only-child
-  > .bn-block:not(:has(> .bn-block-group))
+  .bn-block-outer.gph-step-hint-line
+  > .bn-block
   > .bn-block-content[data-content-type="paragraph"]:has(.ProseMirror-trailingBreak:only-child)::after {
   content: var(--gph-step-hint, "");
   color: var(--color-muted-foreground);

@@ -115,8 +115,8 @@ When you bring in a large set of past files, AI is handed a published paper and 
 
 | Mark | What it does |
 |---|---|
-| **Trusted** | Shows a mark next to the source in an answer. It does not change what is searched or how it is ranked |
-| No mark (default) | Nothing changes |
+| **Trusted** | Tells chat to rest its answer on this source when sources disagree, and shows a mark next to it. It does not change what is searched or how it is ranked |
+| No mark (default) | Handed to AI as usual. Once you mark something as trusted, an answer that rests only on unmarked sources may say so |
 | **Don't reference** | The source is not handed to AI. It stays in your lists and your own search |
 
 You can set a mark in two places:
@@ -125,6 +125,10 @@ You can set a mark in two places:
 - **Notes and materials**: select one or more in a list and choose **More → For AI…**.
 
 ![The folder right-click menu, with Trusted and Don't reference under For AI](/screenshots/source-trust-folder-menu.png)
+
+**Trusted** applies to chat (except the chat beside a material, which looks only at that material). When a trusted source and an unmarked one give different values, chat is told to lead with the trusted one and report the other as a difference. No mark means "not judged yet", so unmarked sources are still used, and a record that only exists in an unmarked note is still found. The mark does not check whether a source is right, and how closely the AI follows it depends on the model ([what I measured](/evaluations/trusted-sources-in-chat)).
+
+The mark stays on the source itself. Knowledge made from a trusted source is not treated as trusted, and the mark is not used when making knowledge or by [assistants connected over MCP](/mcp-server).
 
 **Don't reference** applies to chat, making knowledge, reading materials with AI, and [assistants connected over MCP](/mcp-server). While anything is left out, the chat input shows the count.
 
@@ -398,7 +402,7 @@ If the answer already reads well as a self-contained explanation — not somethi
 Once you have asked the AI what to try next after reading the procedures of the papers you brought in, the answer can become the plan. Press the clipboard icon (**Make an experiment plan**) at the end of the buttons under the answer and Graphium makes two kinds of notes and opens the plan note.
 
 - **A plan note** (filed in **Procedures** with its operation notes) with background, a **Items & Conditions** table, the common procedure and the expected outcome. Each row of the table is one sample, and the columns after the first are the parameters you vary (for example the substitution x and the calcination temperature). Notes the answer cited are linked with @ under the background.
-- **One operation note per row** holding the common procedure with that row's values. Steps, materials, tools and conditions are highlighted from the start, and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
+- **One operation note per row** holding the common procedure with that row's values. Its materials, tools and conditions are already in the [step fields](/labels-and-provenance#step-fields), and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
 
 ![The buttons under a chat answer: Make an experiment plan, Keep as knowledge, regenerate and fork.](/screenshots/chat-make-plan.png)
 

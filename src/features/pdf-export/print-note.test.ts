@@ -372,3 +372,45 @@ describe("printJobName", () => {
     expect(printJobName("   ")).toBeNull();
   });
 });
+
+describe("欄に出して隠した表に空のセルがあるステップは、紙では元の表で出す", () => {
+  const step = (id: string, cells: string) => `
+    <div data-node-type="blockOuter" data-id="${id}"><div class="bn-block">
+      <div class="react-renderer node-step"><div data-test="step-fields">欄</div></div>
+      <div class="bn-block-group">
+        <div data-node-type="blockOuter" data-id="${id}-t" class="gph-step-field-hidden"><div class="bn-block">
+          <div class="bn-block-content" data-content-type="table"><table><tbody>
+            <tr><td>名前</td><td></td></tr><tr>${cells}</tr>
+          </tbody></table></div>
+        </div></div>
+      </div>
+    </div></div>`;
+
+  it("空のセルがあるステップだけ、欄を外して表を見せる（見出しの行の空は数えない）", () => {
+    const editor = document.createElement("div");
+    editor.innerHTML = step("blank", "<td>A</td><td> </td>") + step("full", "<td>B</td><td>1 g</td>");
+    const clone = cloneEditorContent(editor);
+    const state = (id: string) => [
+      !!clone.querySelector(`[data-id="${id}"] [data-test="step-fields"]`),
+      clone.querySelector(`[data-id="${id}-t"]`)!.classList.contains("gph-step-field-hidden"),
+    ];
+    expect(state("blank")).toEqual([false, false]);
+    expect(state("full")).toEqual([true, true]);
+    expect(editor.querySelectorAll("[data-test=step-fields]")).toHaveLength(2);
+  });
+});
+
+describe("隠した表を元の表で出すときの表の名前", () => {
+  it("画面に名前の行が無くても、目印から読んで表の上に置く", () => {
+    const editor = makeEditor(
+      `<div data-node-type="blockOuter" data-id="t"><div class="bn-block-content" data-content-type="table"><table></table></div></div>`,
+    );
+    const root = document.createElement("div");
+    root.setAttribute("data-table-fold-scope", "x");
+    root.innerHTML = `<span hidden data-hidden-table-id="t" data-hidden-table-name="表 1"></span>`;
+    root.appendChild(editor);
+    document.body.appendChild(root);
+    expect(cloneEditorContent(editor).querySelector(".graphium-print-table-caption")?.textContent).toBe("表 1");
+    root.remove();
+  });
+});

@@ -78,3 +78,15 @@ describe("columnBehaviorMenuState の protect（列の保護）", () => {
     expect(columnBehaviorMenuState(headers, dateTimeOnSecond, 1).protect).toBe("enable");
   });
 });
+
+describe("columnBehaviorMenuState / 選択肢から選ぶ", () => {
+  it("どの列にも付けられ、日時の列とは併用しない。同じ名前の見出しがあれば出さない", () => {
+    expect(columnBehaviorMenuState(headers, undefined, 2).select).toBe("enable");
+    expect(columnBehaviorMenuState(headers, dateTimeOnSecond, 1).select).toBe("blocked");
+    expect(columnBehaviorMenuState(headers, { columns: { 収率: ["select"] } }, 2)).toMatchObject({
+      select: "disable",
+      dateTime: "blocked",
+    });
+    expect(columnBehaviorMenuState(["a", "a"], undefined, 0).select).toBeNull();
+  });
+});

@@ -12,6 +12,7 @@
 //
 // 取り込みそのもの（版を残す → 適用 → エディタ反映 → 来歴 → 保存）は呼び出し側（note-app）の onAdopt。
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { useT } from "../../i18n";
@@ -73,6 +74,7 @@ function formatDate(iso: string): string {
 function scrollToBlock(blockId: string): void {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(blockId)) return;
   const el = document.querySelector(`[data-id="${blockId}"][data-node-type="blockOuter"]`) as HTMLElement | null;
+  revealStepTable(el);
   el?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 

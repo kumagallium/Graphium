@@ -24,9 +24,12 @@ export type EntityKind = EntityLabel | "calculated";
 
 export const ENTITY_KINDS: EntityKind[] = [...ENTITY_LABELS, "calculated"];
 
-/** 横断照合用のキー。表示は原文のまま返す */
+/**
+ * 横断照合用のキー。表示は原文のまま返す。
+ * `_` は空白とみなす（手順抽出の項目名は、印では substrate_temperature、欄では substrate temperature）
+ */
 export function normalizeEntityText(text: string): string {
-  return text.normalize("NFKC").trim().toLowerCase();
+  return text.normalize("NFKC").replace(/[_\s]+/g, " ").trim().toLowerCase();
 }
 
 export type EntityOccurrence = {

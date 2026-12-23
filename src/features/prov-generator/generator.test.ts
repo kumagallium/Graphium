@@ -3908,3 +3908,27 @@ describe("Activity 自由記述の除外は「実際に出たもの」だけ", (
     expect(text).toContain("孤立した図");
   });
 });
+
+describe("構造に使う名前と同じ列名", () => {
+  const h = { id: "h1", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "手順" }], children: [] };
+  const table = (id: string, rows: string[][]) => ({
+    id,
+    type: "table",
+    content: { type: "tableContent", rows: rows.map((r) => ({ cells: r.map((text) => [{ type: "text", text, styles: {} }]) })) },
+    children: [],
+  });
+
+  it("相を書く phase 列は、構造の値を上書きせず属性として残る", () => {
+    const doc = generateProvDocument({
+      blocks: [h, table("m", [["名前", "phase", "purity"], ["Al2O3", "γ", "4N"]]), table("c", [["phase"], ["α"]])],
+      labels: new Map([["h1", "procedure"], ["m", "material"], ["c", "attribute"]]),
+      links: [],
+    });
+    const entity = doc["@graph"].find((n) => n["rdfs:label"] === "Al2O3") as any;
+    const activity = doc["@graph"].find((n) => n["@id"] === "activity_h1") as any;
+    expect(entity["graphium:phase"]).not.toBe("γ");
+    expect(entity["graphium:purity"]).toBe("4N");
+    expect(entity["graphium:attributes"].map((a: any) => a["rdfs:label"])).toEqual(["phase: γ"]);
+    expect(activity["graphium:attributes"].map((a: any) => a["rdfs:label"])).toEqual(["phase: α"]);
+  });
+});

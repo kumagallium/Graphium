@@ -101,9 +101,9 @@ talks to LLM and embedding backends.
   `NoteEditor`). It is not rebuilt when a new note gets its ID on first save,
   so edits typed while that save is in flight are not lost; the editor itself
   is recreated only on a language change.
-- Custom blocks made from your own HTML (`source: "html"`) have a **shelf**
-  (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Notes
-  tab). Nothing new is stored: `shelf.ts` reads the media index, takes every
+- Custom blocks made from your own HTML (`source: "html"`) have a **list by name**
+  (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Materials
+  tab, next to the saved calculation formulas in `blocks/calc/SavedFormulasScreen.tsx`). Nothing new is stored: `shelf.ts` reads the media index, takes every
   non-archived HTML material (`isHtmlMaterial`; any HTML can be a block) and groups
   them by **name** (the material's file name without `.html`/`.htm`, NFC-normalized;
   `fileNameFor` names the file when the shelf or a block saves one). Materials with the same name are the **versions**, newest upload first. A block
@@ -1309,6 +1309,14 @@ Labels come in two passes that operate on the same blocks:
    structured-table block label instead). Implemented in
    `src/features/inline-label/`.
 
+Under each step title the editor shows the **step fields** (Used /
+Conditions / Made). They are a view over the step's labelled tables and
+highlights (`src/blocks/step/step-fields.ts` reads,
+`step-fields-actions.ts` writes); opening a note changes nothing in it. A
+table shown in the fields is hidden in the body until **Open as table**. A
+table the fields would lose information from stays in the body. With
+provenance labels turned off the fields are not shown.
+
 The two passes are independent: a note can have only block-level labels,
 only inline labels, both, or neither. The PROV generator merges both
 sources when building the graph.
@@ -2219,12 +2227,28 @@ small.
 | Fetch | `src/server/services/url-fetcher.ts` | Downloads a URL, extracts plain text (HTML / readable subset) |
 | Prompt | `src/server/services/prov-ingester.ts` | Single open-set prompt for any procedural domain (cooking / lab / manufacturing / ML / …) — builds the system + user prompt for the LLM |
 | Parse | same module | Validates the LLM JSON and strips invalid spans / roles |
-| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with labels / inline highlights / `provLinks` already attached |
+| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with `step` blocks and `provLinks` already attached |
+| Fill the step fields | `src/features/url-to-prov/marks-to-tables.ts` | Moves the role-bearing spans of each step into the labeled tables the step fields use, and leaves plain prose |
 
 The prompt asks the LLM to emit *prose with inline-highlighted spans*
 (Phase F format, 2026-05): paragraphs whose `content` is a list of spans,
 where role-bearing spans (`material` / `tool` / `attribute` / `output`)
-get inline highlights and plain narrative spans carry the connectors.
+name what the step used, its conditions and what it made, and plain
+narrative spans carry the connectors.
+The builder reads those spans as inline marks first, because their position
+decides which entity a value belongs to, and then writes them into the
+step's `material` / `tool` / `attribute` / `output` tables — the same
+tables a person fills through the step fields. The prose stays, without
+marks; a moved `<key>: <value>` span reads `<key> <value>` with the
+underscores of the key turned into spaces. Anything a table could not hold
+without loss stays an inline mark: an entity that carries a value without a
+key, the same key twice, or more parameters than the fields take; a name with
+values that the step mentions twice; a name that carries a different value
+for the same key in another step, which the graph would split in two if
+both were table rows (in each case the whole entity stays, so its values
+keep their owner); and a condition without a
+key or with a second, different value for the same key. Only notes being
+created go through this; marks in existing notes are never rewritten.
 The vocabulary is open — there is no fixed list of allowed parameter
 names. The prompt only enforces a few lightweight conventions
 (`<key>: <value>` attribute spans, `snake_case` keys, "same concept →
@@ -6308,7 +6332,7 @@ Tools:
 | `list_topics` | index of topics (title + one-line summary + how many sources, or claims for a legacy topic, it draws on), with the total before `limit` — read this before `get_topic`. `folder` keeps only topics derived from notes in that folder |
 | `get_topic` | one topic's body plus what it cites: for a source-based topic the sources themselves (notes, PDFs, Word files, web pages, by name); for a legacy claim-based topic its member claims and each claim's sources (the 2-hop topic → claim → note) |
 | `trace_lineage` | what a note was derived from, and what was derived from it — walks both the PROV layer and the knowledge layer, tagging which one each edge is. Imported sources (`pdf:` / `document:` / `url:`) appear as named terminal nodes, and can also be the starting point ("what came from this PDF?"). Notes linked with an `@` mention are listed separately as connections: they have no direction (a later note often mentions an earlier one), so the assistant is told to judge order from the notes themselves. `get_note` splits the same way (upstream / notes derived from this one / notes linked with `@`) |
-| `create_note` | write a new note (never edits existing ones). `folder` puts it in a folder (`noteContexts`), so conversation records can be gathered in one place and searched with `folder` later. `sourceDate` sets the date of the source the note records (`GraphiumDocument.sourceDate`, parsed by `parseSourceDate`; an unreadable value fails the call instead of being dropped) and `sourceDateKind` its kind; `createdAt` stays the write time. `panels` places MCP Apps panels (`mcpApp` blocks) the assistant got from another server's tool: each `{ server, tool, resourceUri, input?, result? }` goes where the body has a line holding only `<!-- panel:N -->` (not inside a code fence), unplaced ones after the body; see the trust note on panels below (`src/mcp/app-panel-blocks.ts`) |
+| `create_note` | write a new note (never edits existing ones). `folder` puts it in a folder (`noteContexts`), so conversation records can be gathered in one place and searched with `folder` later. `sourceDate` sets the date of the source the note records (`GraphiumDocument.sourceDate`, parsed by `parseSourceDate`; an unreadable value fails the call instead of being dropped) and `sourceDateKind` its kind; `createdAt` stays the write time. `panels` places MCP Apps panels (`mcpApp` blocks) the assistant got from another server's tool: each `{ server, tool, resourceUri, input?, result? }` goes where the body has a line holding only `<!-- panel:N -->` (not inside a code fence), unplaced ones after the body; see the trust note on panels below (`src/mcp/app-panel-blocks.ts`). A body line holding only `![caption](material:<id>)` (not inside a code fence) becomes an image block pointing at that material, at most 20 per call; an unusable material fails the call before the note is written (`src/mcp/material-image-blocks.ts`) |
 | `list_folders` | the folder tree the sidebar shows (`collectFolderSource` + `buildFolderTree` over the index, merged with the empty-folder definitions in `appdata/folders.json`), with note counts and the number of unfiled notes. Lets the agent pick an existing `folder` for `create_note` / `search_notes` / `list_topics` instead of inventing a near-duplicate |
 | `save_answer` | write a new answer page (`WikiKind === "answer"`) into the knowledge layer — the MCP-side counterpart of the in-app "Keep as knowledge" action on a chat message (§3.1c). Unlike `create_note`, the page it creates is later revised by Graphium's own knowledge-layer maintenance (ingest, lint, source check) |
 | `export_prov` | a note's or a plan's PROV-DM as W3C PROV JSON-LD. `scope: "note"` → `buildNoteProvJsonLd` (procedure graph, note `Entity`, body text, memos from `readCaptureIndex`, materials from the media index, named tables), `scope: "plan"` → `buildPlanProvJsonLd` (the plan note and the operation notes it links to). The default is `plan` when the target is a plan note, else `note`. `includeBody` (default true) and `includeChats` (default false) switch the body text and AI chats. See "Note records, annotations and plan export in PROV-JSON-LD" in §3.2 |
@@ -7054,6 +7078,21 @@ Key pieces:
   not the working process — and a Settings → Sharing switch (mirrored as
   a checkbox in the bulk share dialog) puts them back for people who
   want the process shared too (DATA_MODEL.md §7.1)
+- **Sharing a folder of notes** — `FolderShareButton` (note list header)
+  and the folder menu open `FolderShareHost`, which reads the notes in the
+  folder and its subfolders and sorts them into not shared, changed and
+  unchanged (`folder-share-plan.ts`). A subfolder with a destination of
+  its own is left out. The user reviews the list and presses Share;
+  nothing is shared automatically. The write goes through `bulkShare`
+  with `safeSources`, which settles without asking what a single share
+  asks about: sources that are not in the destination folder are removed
+  from the copy, and a note that cites an entry in another shared folder
+  is not shared but reported, so the user can review it on its own. The
+  destination and the notes left out are remembered per device
+  (DATA_MODEL.md §7.4). Notes linked to each other in one run keep their
+  links: the referenced note goes first, and a link to a note that is not
+  shared yet is left out until that note has been written, so a failure
+  or a cancel never leaves the title of an unshared note behind
 - **Several shared folders** — Settings → Sharing keeps a list of shared
   folders (`getSharedFolders()` in `src/lib/storage/shared/config.ts`,
   stored as `graphium-shared-folders` in `localStorage`), each with its
@@ -8748,9 +8787,17 @@ not use `material:<id>` is refused instead of being kept as a link. The id is
 checked like any material id (no separators, no `..`) and must resolve to a
 data file whose type is `image/*` and that is not archived, so the adopted
 block never points at a missing or non-image file. The URL is written as
-`file-media://<id>` because revisions are adopted only in the desktop app,
-whose storage reads that form; the file is read straight from `media/`, so a
-material added by `add_material` shows before the app rebuilds its media index.
+`file-media://<id>`, the form the desktop app's storage reads and writes
+(revisions are adopted only there); the file is read straight from `media/`, so
+a material added by `add_material` shows before the app rebuilds its media
+index, which happens at startup and whenever the note list is refreshed.
+`create_note` uses the same helper and the same checks, and fails before the
+note file is written. Two things differ. A line-only image that does not use
+`material:<id>` is not refused: it goes through the normal conversion, which
+has no image syntax and leaves it as text or a text link, so nothing is fetched when the note
+is opened. And a note made this way can be opened in the self-hosted web
+version, whose storage reads only `media-server://`; the image does not show
+there, the same limit as an image pasted in the desktop app.
 The material id must be in the uuid alphabet (`[A-Za-z0-9_-]`): a file-name
 form such as `<id>.png` would reach the file through the legacy lookup but
 miss the media index, and so skip the archived check. The image's name comes

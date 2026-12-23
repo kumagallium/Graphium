@@ -36,6 +36,8 @@ import {
 } from "./blocks/mcp-app/html-keep";
 import { htmlBlockName } from "./features/custom-blocks/html-block";
 import { CustomBlockShelfView } from "./features/custom-blocks/CustomBlockShelfView";
+import { SavedFormulasScreen } from "./blocks/calc/SavedFormulasScreen";
+import { calcShelfAvailable, ensureCalcShelfLoaded, useCalcShelfSnapshot } from "./blocks/calc/shelf-store";
 import { groupShelf } from "./features/custom-blocks/shelf";
 import {
   clearMcpAppDraft,
@@ -158,6 +160,7 @@ import { withProtectionBypass, setColumnProtectionResolver, refreshColumnProtect
 import {
   TableMetaStoreProvider,
   useTableMetaStore,
+  SelectCellLayer,
   TableCaptionLayer,
   TableExpandModal,
   migrateTableMeta,
@@ -488,6 +491,10 @@ import {
   type SharedNoteViewProps,
   materializeSharedBlobs,
   BulkShareModal,
+  FolderShareButton,
+  FolderShareHost,
+  removeFolderShareLinksUnder,
+  renameFolderShareLinks,
   notifySharedLibraryChanged,
   refreshSharedLibrary,
   getSharedLibraryRoot,
@@ -575,7 +582,8 @@ import {
 } from "./features/source-trust/trust-store";
 import { folderDeleteBlocked } from "./features/source-trust/folder-delete-guard";
 import { trustKey } from "./features/source-trust/trust";
-import { ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, maskKnowledgeText, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
+import { defuseTrustedMark, markTrustedSection, trustedSuffix } from "./features/source-trust/trusted-mark";
+import { hasTrustedMarks, isSourceRefTrusted, ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, maskKnowledgeText, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -794,6 +802,7 @@ import { sanitizeOcrText } from "./lib/ocr-text";
 import { aiErrorFromResponse, ensureAgentConfigured, localizeAiError, embeddingFailureText, AI_NOT_CONFIGURED_EVENT, EMBEDDING_FAILED_EVENT, COPILOT_AUTH_EXPIRED_EVENT, CHATGPT_AUTH_EXPIRED_EVENT, CHATGPT_LIMIT_REACHED_EVENT } from "./lib/ai-error";
 import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
+import { revealStepTable } from "./blocks/step/reveal";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
@@ -2788,6 +2797,7 @@ function NoteEditorInner({
       setAttributes: labelStore.setAttributes,
       addLink: linkStore.addLink,
       addColumnType: tableMetaStore.addColumnType,
+      setColumnChoices: tableMetaStore.setColumnChoices,
     },
     uploadFile,
     // 計画テンプレートを差し込んだら、このノートを計画にする（ナレッジ・スキルのページは種類を持たない）
@@ -5836,9 +5846,9 @@ function NoteEditorInner({
               })
             : "";
           userMessage = buildQuotedChatMessage({
-            title,
-            quotedMarkdown: effectiveQuotedMarkdown,
-            pageMarkdown: isWikiDoc ? maskKnowledgeText(pageMarkdown) : pageMarkdown,
+            title: `${defuseTrustedMark(title)}${trustedSuffix(Boolean(fileId) && isSourceRefTrusted(fileId!))}`,
+            quotedMarkdown: defuseTrustedMark(effectiveQuotedMarkdown),
+            pageMarkdown: defuseTrustedMark(isWikiDoc ? maskKnowledgeText(pageMarkdown) : pageMarkdown),
             question,
             isFirstMessage,
           });
@@ -5857,10 +5867,10 @@ function NoteEditorInner({
             pageMarkdownForRetrieval = pageMarkdown;
             userMessage = [
               isFirstMessage
-                ? `以下のノート「${title}」の内容全体について質問があります。`
-                : `以下はノート「${title}」の現在の最新の内容です（あなたが前に見たものから編集されている場合があります）。これを踏まえて回答してください。`,
+                ? `以下のノート「${defuseTrustedMark(title)}」の内容全体について質問があります。`
+                : `以下はノート「${defuseTrustedMark(title)}」の現在の最新の内容です（あなたが前に見たものから編集されている場合があります）。これを踏まえて回答してください。`,
               "",
-              wrapMaterialFrame("open-note", [`ノートタイトル: ${title}`, "", pageMarkdown].join("\n")),
+              wrapMaterialFrame("open-note", markTrustedSection([`ノートタイトル: ${title}`, "", pageMarkdown].join("\n"), Boolean(fileId) && isSourceRefTrusted(fileId!))),
               "",
               question,
             ].join("\n");
@@ -5981,10 +5991,10 @@ function NoteEditorInner({
               role: m.role,
               images: m.images,
               content: [
-                `ノート「${title}」内の以下の内容について質問があります。`,
+                `ノート「${defuseTrustedMark(title)}${trustedSuffix(Boolean(fileId) && isSourceRefTrusted(fileId!))}」内の以下の内容について質問があります。`,
                 "",
                 "---",
-                effectiveQuotedMarkdown,
+                defuseTrustedMark(effectiveQuotedMarkdown),
                 "---",
                 "",
                 m.content,
@@ -6002,6 +6012,7 @@ function NoteEditorInner({
           ...(disabledTools.length > 0 ? { disabled_tools: disabledTools } : {}),
           ...(opts?.noMcp ? { no_mcp: true } : {}),
           ...(wikiContext ? { wiki_context: wikiContext } : {}),
+          ...(hasTrustedMarks() ? { trusted_sources: true } : {}),
           ...(skillPrompts ? { custom_instructions: skillPrompts } : {}),
           // 外部参照（external）のときサーバーが Web 検索の強制指示を system prompt に注入する
           grounding_scope: scope,
@@ -7119,9 +7130,9 @@ function NoteEditorInner({
   const scrollToBlock = useCallback((blockId: string) => {
     const safe = blockId.replace(/["\\]/g, "");
     requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-id="${safe}"][data-node-type="blockOuter"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const target = document.querySelector(`[data-id="${safe}"][data-node-type="blockOuter"]`);
+      revealStepTable(target);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
   }, []);
 
@@ -8891,6 +8902,7 @@ function NoteEditorInner({
           hidden={!isDesktop && rightTab !== null}
         />
       )}
+      <SelectCellLayer editor={mainEditor} readOnly={readOnlyPage} />
       <TableCaptionLayer
           editorRef={editorRef}
           onReimport={handleTableReimport}
@@ -10572,6 +10584,20 @@ class ListSidePeekBoundary extends Component<
 }
 
 // ── メインアプリ ──
+/** チームと共有できるか（デスクトップ版・iPad / iPhone のアプリで、共有フォルダと名前の登録が済んでいる） */
+function canShareToTeam(): boolean {
+  return isTauri() && !!getSharedRoot() && !!loadAuthorIdentity();
+}
+
+/** 保存済みのノートを読む。読めなければ null */
+async function loadSavedNote(id: string): Promise<GraphiumDocument | null> {
+  try {
+    return await getActiveProvider().loadFile(id);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 起動時のストレージ初期化が失敗したときの画面。
  *
@@ -10960,6 +10986,10 @@ export function NoteApp() {
   } | null>(null);
   // 一括チーム共有の対象（null 以外で BulkShareModal を表示）
   const [bulkShareTargets, setBulkShareTargets] = useState<BulkShareTarget[] | null>(null);
+  // フォルダの共有: 確かめる画面を開いているフォルダと、確かめ終えた共有先（まとめて共有へ渡す）
+  const [folderSharePath, setFolderSharePath] = useState<string | null>(null);
+  const [folderShareRoot, setFolderShareRoot] = useState<string | null>(null);
+  const [folderShareRevision, setFolderShareRevision] = useState(0);
   // 全ノードグラフ（全画面オーバーレイ）。開いている間だけ index からグラフを構築する。
   // データ構築は fm 宣言後に行う（globalGraphData）。
   const [showGlobalGraph, setShowGlobalGraph] = useState(false);
@@ -11254,6 +11284,7 @@ export function NoteApp() {
   const [showTemplateList, setShowTemplateList] = useState(false);
   // カスタムブロックの棚の表示状態（左ナビのノートのタブ、テンプレートの下の行から開く）
   const [showCustomBlockShelf, setShowCustomBlockShelf] = useState(false);
+  const [showSavedFormulas, setShowSavedFormulas] = useState(false);
   // ノートに紐づかないチャット表示状態。画面（showChatList = 子ナビ + 会話）と
   // 選択中の会話（id）を分けて持つ。id が null なら「新しいチャット」（入力欄が中央）。
   const [showChatList, setShowChatList] = useState(false);
@@ -11541,6 +11572,12 @@ export function NoteApp() {
     [fm.noteIndex],
   );
 
+  // 保存した計算の式（件数は左ナビに出す）
+  const savedFormulaCount = useCalcShelfSnapshot().definitions.length;
+  // 保存先が決まってから読む。先に読むと、サーバー保存に切り替わる前の保存先の件数が残る
+  useEffect(() => {
+    if (!authLoading && storageProvider) void ensureCalcShelfLoaded();
+  }, [authLoading, storageProvider]);
   // カスタムブロックの棚（名前ごとのまとまりの数は左ナビの件数。生きているノートは題の引き当てに使う）
   const customBlockShelfCount = useMemo(() => groupShelf(fm.mediaIndex?.media ?? []).length, [fm.mediaIndex]);
   const customBlockShelfNotes = useMemo(
@@ -12229,6 +12266,7 @@ export function NoteApp() {
           messages: modelMessages,
           ...(disabledTools.length > 0 ? { disabled_tools: disabledTools } : {}),
           ...(wikiContext ? { wiki_context: wikiContext } : {}),
+          ...(!helpMode && hasTrustedMarks() ? { trusted_sources: true } : {}),
           // 使い方ではマニュアルの節を同じ口（wiki_context）で渡す。[#N] の出典処理には載せない
           ...(helpContext ? { wiki_context: helpContext } : {}),
           ...(skillPrompts ? { custom_instructions: skillPrompts } : {}),
@@ -12700,6 +12738,7 @@ export function NoteApp() {
     setShowSkillList(false);
     setShowTemplateList(false);
     setShowCustomBlockShelf(false);
+    setShowSavedFormulas(false);
     setShowChatList(false);
     standaloneChatActiveIdRef.current = null;
     setActiveStandaloneChatId(null);
@@ -14281,6 +14320,16 @@ export function NoteApp() {
     setFolderContextFilter([]);
   }, [closeAllViews, fm, router]);
 
+  // フォルダを開いた一覧を出す（サイドバーのフォルダと、フォルダのメニューの「チームと共有」から）
+  const showFolderList = useCallback((path: string, contextValues: string[]) => {
+    closeAllViews();
+    fm.setShowNoteList(true);
+    setSidebarOpen(false);
+    router.navigate({ view: "notes" });
+    setSelectedFolder(path);
+    setFolderContextFilter(contextValues);
+  }, [closeAllViews, fm, router]);
+
   // フォルダの改名（タグ付け替え）。実体は noteContexts のタグ + appdata の空フォルダ定義
   // なので、どちらも書き換える。サイドバーの FolderMenu とギャラリーの改名入口の両方から
   // 呼ばれる共通関数。
@@ -14304,6 +14353,7 @@ export function NoteApp() {
       await capture.remapCaptureContextsEverywhere(from, to, onFailure);
       await fm.remapMediaContextsEverywhere(from, to, onFailure);
       setEmptyFolders(await renameFolderDefinition(from, to));
+      renameFolderShareLinks(from, to);
       // 旧名に残ったものがあるときは、旧名の印も残す
       if (!leftBehind) await dropFolderTrustKeys(obsoleteTrustKeys).catch(reportTrustSaveFailure);
       // 開いていたフォルダの名前が変わったら選択も新しい名前へ移す
@@ -14336,6 +14386,7 @@ export function NoteApp() {
       await capture.remapCaptureContextsEverywhere(path, null);
       await fm.remapMediaContextsEverywhere(path, null);
       setEmptyFolders(await removeFolderDefinition(path));
+      removeFolderShareLinksUnder(path);
       // フォルダが無くなるので、そのフォルダの印も除く（同じ名前で作り直したとき、古い印が効かないように）
       await removeFolderTrust(path).catch(reportTrustSaveFailure);
       // 開いていたフォルダを消したら、全ノート表示に戻す
@@ -20522,14 +20573,7 @@ export function NoteApp() {
     onShowNoteList: showNoteList,
     noteListActive: fm.showNoteList,
     selectedFolder,
-    onSelectFolder: (path: string, contextValues: string[]) => {
-      closeAllViews();
-      fm.setShowNoteList(true);
-      setSidebarOpen(false);
-      router.navigate({ view: "notes" });
-      setSelectedFolder(path);
-      setFolderContextFilter(contextValues);
-    },
+    onSelectFolder: showFolderList,
     onSelectUnfiledFolder: () => {
       closeAllViews();
       fm.setShowNoteList(true);
@@ -20649,6 +20693,10 @@ export function NoteApp() {
     skillActive: showSkillList,
     onShowTemplateList: () => { closeAllViews(); setShowTemplateList(true); setSidebarOpen(false); },
     templateActive: showTemplateList,
+    // 保存できない保存先では行ごと出さない（計算ブロックの保存ボタンと同じ条件）
+    onShowSavedFormulas: calcShelfAvailable() ? () => { closeAllViews(); setShowSavedFormulas(true); setSidebarOpen(false); } : undefined,
+    savedFormulasActive: showSavedFormulas,
+    savedFormulaCount,
     onShowCustomBlockShelf: () => { closeAllViews(); setShowCustomBlockShelf(true); setSidebarOpen(false); },
     customBlockShelfActive: showCustomBlockShelf,
     customBlockCount: customBlockShelfCount,
@@ -21501,6 +21549,19 @@ export function NoteApp() {
                     setBulkShareTargets(ids.map((id) => ({ id, kind: "note" as const })))
                 : undefined
             }
+            renderFolderShare={
+              canShareToTeam()
+                ? (path) => (
+                    <FolderShareButton
+                      path={path}
+                      notes={fm.noteIndex?.notes ?? []}
+                      loadNote={loadSavedNote}
+                      revision={folderShareRevision}
+                      onOpen={setFolderSharePath}
+                    />
+                  )
+                : undefined
+            }
             onIngestNotes={standardUiEnabled ? ingestNoteIds : undefined}
             onOpenIntake={intake.openIntake}
             onIntakeFiles={(files, _source, extra) => void intake.run(files, extra)}
@@ -21871,6 +21932,8 @@ export function NoteApp() {
             onPeekTemplate={(src) => void openTemplatePeek(src)}
             peekKey={templatePeek?.key ?? null}
           />
+        ) : showSavedFormulas ? (
+          <SavedFormulasScreen onBack={() => setShowSavedFormulas(false)} />
         ) : showCustomBlockShelf ? (
           <CustomBlockShelfView
             onBack={() => setShowCustomBlockShelf(false)}
@@ -22783,6 +22846,15 @@ export function NoteApp() {
           // （復元できない「所属」を戻す仕組みを作るより軽い。§2.1）
           onRename={(from, to) => void renameFolderEverywhere(from, to)}
           onDelete={(path) => void deleteFolderEverywhere(path)}
+          // 先に一覧へ移る。共有は保存済みの中身で行うので、開いて編集中のノートを保存し終えた状態にする
+          onShare={
+            canShareToTeam()
+              ? (path) => {
+                  showFolderList(path, [path]);
+                  setFolderSharePath(path);
+                }
+              : undefined
+          }
           deleteBlockedReason={folderDeleteBlocked(folderMenu.path, trustFile.folders) ? tStatic("trust.folderDeleteBlocked") : undefined}
           // 「AI の扱い」。チェックはそのフォルダ自身の印だけ（親から効いている印は木の薄い印で見せる）
           trust={trustFile.folders[trustKey(folderMenu.path)] ?? null}
@@ -22856,6 +22928,20 @@ export function NoteApp() {
       )}
       {/* ブラウザ拡張機能からの接続の申し込み（Web クリップの承認するペアリング） */}
       {webClipReady && <WebClipPairingPrompt />}
+      {folderSharePath && canShareToTeam() && fm.noteIndex && (
+        <FolderShareHost
+          key={folderSharePath}
+          path={folderSharePath}
+          notes={fm.noteIndex.notes}
+          loadNote={loadSavedNote}
+          onShare={(ids, root) => {
+            setFolderSharePath(null);
+            setFolderShareRoot(root);
+            setBulkShareTargets(ids.map((id) => ({ id, kind: "note" as const })));
+          }}
+          onClose={() => setFolderSharePath(null)}
+        />
+      )}
       {bulkShareTargets && (() => {
         const bulkRoot = getSharedRoot();
         const bulkAuthor = loadAuthorIdentity();
@@ -22863,18 +22949,13 @@ export function NoteApp() {
         return (
           <BulkShareModal
             targets={bulkShareTargets}
+            confirmedRoot={folderShareRoot ?? undefined}
             deps={{
               root: bulkRoot,
               author: bulkAuthor,
               blobRoot: getBlobRoot() ?? undefined,
               // 対象は保存済みドキュメント（開いている未保存編集は含まれない）
-              loadNote: async (id) => {
-                try {
-                  return await getActiveProvider().loadFile(id);
-                } catch {
-                  return null;
-                }
-              },
+              loadNote: loadSavedNote,
               saveNote: fm.handleSaveNoteById,
               loadKnowledge: async (id) => {
                 try {
@@ -22897,6 +22978,8 @@ export function NoteApp() {
             onClose={(didShareAny) => {
               if (didShareAny) notifySharedLibraryChanged();
               setBulkShareTargets(null);
+              setFolderShareRoot(null);
+              setFolderShareRevision((n) => n + 1);
             }}
           />
         );

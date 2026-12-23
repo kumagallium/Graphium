@@ -90,11 +90,13 @@ import { mergeIntoTextContainerExtension, withMergeDropCursor } from "./merge-in
 import { withReorderDropLabel } from "./reorder-drop-label";
 import { enterInTextContainerExtension } from "./enter-in-text-container";
 import { tableEndKeysExtension } from "./table-end-keys";
+import { selectCellKeysExtension } from "../features/table-meta/select-cell-keys";
 import { mediaBodyDragExtension } from "./media-body-drag";
 import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
 import { blockUnderlayExtension } from "@/features/context-label/block-underlay-plugin";
+import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
@@ -1116,6 +1118,8 @@ function SandboxEditorInner({
       documentSearchExtension,
       // マウスが乗っているブロックの下の淡い塗り（装飾で付ける。<style> の差し替えは WebKit で重い）
       blockUnderlayExtension,
+      // ステップの欄に出した表を隠す（装飾で付ける。文書は変えない）
+      stepHiddenTablesExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
       // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）
@@ -1147,6 +1151,8 @@ function SandboxEditorInner({
       enterInTextContainerExtension(),
       // 表の端の Tab / Enter で行を足す・表から出る（table-end-keys.ts 参照）
       tableEndKeysExtension(),
+      // 選択肢の一覧が開いている間の ↑ ↓ Enter Esc（table-meta/select-cell-keys.ts 参照）
+      selectCellKeysExtension(),
       // 画像・動画・ファイルを本体で掴めるようにする（media-body-drag.ts 参照）
       mediaBodyDragExtension(),
     ],

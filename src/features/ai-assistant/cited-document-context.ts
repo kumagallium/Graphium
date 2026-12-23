@@ -30,7 +30,8 @@ import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { wrapMaterialFrame } from "../wiki/retriever";
 import { MIN_SELECT_BUDGET_CHARS, selectPassages } from "./select-passages";
-import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi, maskKnowledgeText } from "../source-trust/ai-gate";
+import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi, isSourceIdTrusted, isSourceRefTrusted, maskKnowledgeText } from "../source-trust/ai-gate";
+import { markTrustedSection } from "../source-trust/trusted-mark";
 
 // grounding スコープ（external/internal/notes）の型は lib/grounding-scope.ts に一元化（Composer と共有）。
 // 後方互換のためこのモジュールからも re-export する。
@@ -124,6 +125,18 @@ export function gatherDerivedKnowledge(
     // 「参照しない」で外れたナレッジは、引用の文脈にも足さない
     (n) => n.source === "ai" && (n.derivedFromNotes?.includes(noteId) ?? false) && !isNoteExcludedFromAi(n.noteId),
   );
+}
+
+/**
+ * 引用した文書に「信頼できる」の印を付ける。印は文書そのものに付いたもので、
+ * 同じ節に並ぶメモや、そこから作った知見には及ばないので、そのことを見出しに書く
+ */
+function markTrustedDocument(markdown: string, trusted: boolean): string {
+  const marked = markTrustedSection(markdown, trusted);
+  if (!trusted) return marked;
+  return marked
+    .replace(/^### あなたの派生メモ（\d+件）$/m, "$& — not marked")
+    .replace(/^### この文書から導いた知見・洞察（\d+件）$/m, "$& — not marked");
 }
 
 /** 組み立て用パーツ */
@@ -645,7 +658,7 @@ export async function resolveAttachedNoteContents(
           passageQuery: deps.passageQuery,
         });
         if (assembled) {
-          noteContents.push(assembled);
+          noteContents.push(markTrustedDocument(assembled, isSourceRefTrusted(attached.id)));
           continue;
         }
       }
@@ -655,7 +668,7 @@ export async function resolveAttachedNoteContents(
       const plain = blocksToPlainText(doc);
       const content = attached.isWiki ? maskKnowledgeText(plain) : plain;
       if (content.trim()) {
-        noteContents.push(`## ${attached.title}\n${content.trim()}`);
+        noteContents.push(markTrustedSection(`## ${attached.title}\n${content.trim()}`, isSourceRefTrusted(attached.id)));
       }
     } catch {
       // ロード失敗（削除済み等）は該当の 1 件だけ読み飛ばして続行する
@@ -739,7 +752,8 @@ export async function resolveAttachedAssetContents(
         extractPdfText: deps.extractPdfText,
         passageQuery: deps.passageQuery,
       });
-      if (md) contents.push(md);
+      // HTML の元の文（AI に直してもらう用）は、書き戻すので印の形を崩さない
+      if (md) contents.push(ref.htmlSource ? md : markTrustedDocument(md, isSourceIdTrusted(ref.id)));
     } catch {
       // 抽出失敗は無視
     }

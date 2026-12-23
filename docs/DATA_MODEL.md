@@ -553,12 +553,21 @@ and the heading of that column are guarded the same way without any annotation;
 cells typed by hand, such as a reference row, stay editable. Automatic writers (date/time
 stamping, calc write-back, the note-link re-pinning) and undo/redo bypass the guard.
 
+`select` is an input aid, not value validation: the editor offers the column's
+`choices` under the cell, and the picked value is written as ordinary cell text.
+Values outside the list are allowed, and editing the list never changes a cell.
+Readers must treat `choices` as untrusted (it travels with shared notes): the editor
+keeps strings only, trimmed and de-duplicated, up to 200 entries of 100 characters.
+It is not combined with `datetime-auto` on one column. In the editor, renaming the
+heading moves both the behavior and its list, and deleting the column drops them.
+
 ```ts
 type ColumnType =
   | "datetime-auto"    // adding a row stamps this column's empty cell with the current time
   | "note-link"        // a row's value can create / open a note of its own
   | "protected"        // column protection: blocks editing the existing cells and renaming /
                         // deleting the heading (rows and other columns stay editable)
+  | "select"           // offers a list of choices when a cell is edited (TableMeta.choices)
   | "planned-input";   // plan note only: cell value lists this table's own row
                         // names (separated by "、" or commas), declaring planned (not
                         // yet executed) edges in the plan's Operations graph. Not part
@@ -573,6 +582,7 @@ type TableMeta = {
   caption?: string;                        // any table can be named; empty means no caption
   columns?: Record<string, ColumnType[]>;  // column name → behaviors on that column
   noteLinks?: Record<string, string>;      // row value → note file ID (note-link data)
+  choices?: Record<string, string[]>;      // select columns: column name → choices, in order
   source?: TableSource;                    // where an imported table came from
   edgeLabels?: Record<string, Record<string, string>>;
                                            // plan note only: names the user gave to lines in
@@ -747,6 +757,10 @@ PROV-DM information attaches to blocks in four places:
 | **Block label** | On **table blocks** *inside a step*: a `material` / `tool` / `output` *structured-table* marker, or `attribute` for a *parameter table* (see below). Applied from the drag-handle menu. The `#` affordance is gone entirely. Legacy heading labels no longer survive loading: the v6 migration converts `procedure` headings into `step` blocks and strips `plan` / `result` (§2.1). Free-form tags in older notes remain as inert data and can be removed. | `page.labels[blockId]` |
 | **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | Text styles `inlineMaterial` / `inlineTool` / `inlineAttribute` / `inlineOutput` on the block content; the style value is the `entityId`. (`page.highlights[]` is a legacy field, see below.) |
 | **Media inline label** | Same as above but for non-text blocks (image / video / audio / pdf / file) where BlockNote inline styles do not apply. | `page.mediaInlineLabels[blockId]` |
+
+The **step fields** (Used / Conditions / Made, under a step's title) are a
+view, not a fifth carrier: the labelled tables and the highlights stay the
+source of truth, editing a field writes to them, and nothing new is saved.
 
 **Structured tables.** A table is a block whose cells are atomic values,
 so inline highlights do not apply inside cells (the formatting toolbar
@@ -1331,11 +1345,11 @@ detected and left no version.
 **Labels on media blocks and table annotations.** Since the release after
 v0.199.1, a change to `mediaInlineLabels` (a label added, changed to another
 label or entity, or removed) and a change to the `columns` (column types),
-`noteLinks` (row links), `edgeLabels` (edge names) or `source` (import
-origin) of a `tableMeta` entry also stand as a revision. They are recorded in
+`noteLinks` (row links), `edgeLabels` (edge names), `source` (import
+origin) or `choices` (the lists of `select` columns) of a `tableMeta` entry also stand as a revision. They are recorded in
 two optional `summary` fields, each omitted when empty:
 `mediaLabelsChanged?: string[]` (block IDs) and
-`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source")[] }[]`.
+`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source" | "choices")[] }[]`.
 A table's `caption`, `mediaOcr`, `blockAlignments` and `memoQuotes` are not
 counted: changing only those leaves no version. Only blocks present in both
 the previous and the current save are compared; a block that was added or
@@ -4771,7 +4785,7 @@ type NoteIndexEntry = {
 
 ### 5.1 `INDEX_SCHEMA_VERSION`
 
-Defined in `src/features/navigation/index-file.ts`. Currently **42**.
+Defined in `src/features/navigation/index-file.ts`. Currently **43**.
 Bumping rules:
 
 | Version | Change |
@@ -4814,6 +4828,7 @@ Bumping rules:
 | **40** | Added `editedAt` on `NoteIndexEntry` — for each local calendar day a person changed the note, the last save time that day, oldest first. Collected in `buildIndexEntry` from `documentProvenance`: only revisions whose activity is a human one (`isHumanActivityType`) count, so AI additions, default syncs and source-date changes do not add a day. Day boundaries follow the time zone of the device that built the entry. Knowledge pages (`source: "ai"`) and notes with no human revision do not carry it. Home uses it to show an Updated row on each day a person changed the note's content, instead of only on `modifiedAt`'s day; when a note carries `editedAt`, Home does not add `modifiedAt`'s day (it also moves on saves that are not human revisions, such as a source-date change from MCP, and a row from it would vanish on the next edit), and falls back to `modifiedAt` only when `editedAt` is absent. A title-only rename or a folder move records no revision, so it adds no day. Days follow the time zone of the device that built the entry; a device in another time zone reads the same instants, so a day can split or merge there. Note JSON is not rewritten; a v39 index is rebuilt on launch and picks the field up. |
 | **41** | Added `annotationText` on `NoteIndexEntry` — the newline-joined text of the text annotations on the note's images (`page.imageAnnotations`) and charts (`config.annotations` of `chart` blocks), collected in `buildIndexEntry` (`collectAnnotationText`, through the same sanitizers the readers use) and included in the note list's search, the same way `ocrText` is. A row found only through an annotation shows a small "annotation" badge. Not shown as body text and not in copies, exports or AI input. Note JSON is not rewritten; a v40 index is rebuilt on launch and picks the field up. |
 | **42** | Added `calcValues` on `NoteIndexEntry` — the values computed in calc blocks that leave their block (results, values borrowed by a later calc block, values written back to a table, values a chart reads), each with its variable name, the line's trailing comment and the `calcvalue_…` Entity id the PROV export uses. Collected in `buildIndexEntry` (`calcIndexValuesOf`). `find_notes_using` and `list_entities` (MCP and chat) read them as the kind `calculated`, matching the variable name or the comment. Note JSON is not rewritten; a v41 index is rebuilt on launch and picks the field up. |
+| **43** | Labeled tables (the ones the step fields use) are now indexed row by row in `inlineLabels`. A row of a `material` / `tool` / `output` table adds one entry with the row's name (`entityId` = the row's `tableRowIdentity`), and each filled cell after the first adds an `attribute` entry `"<column>: <value>"`; each filled cell of an `attribute` table adds one `attribute` entry. Before, a table was only one `labels` entry holding all its cells joined, so names written in the step fields did not reach the name lists, the name alignment of step extraction, or `find_notes_using` / `list_entities`. The `labels` entry stays; views that list names skip it for a table already indexed by row (`blockLabelsForNames`). A table with more than 200 rows is not split and keeps only its `labels` entry. The entry shape is unchanged. Note JSON is not rewritten; a v42 index is rebuilt on launch. |
 
 `INDEX_SCHEMA_VERSION` does NOT bump for the retirement of `summary`
 generation (PR3, 2026-09). Unlike the meta-atom withdrawal at v19, this
@@ -5217,8 +5232,37 @@ itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
 
-**What `trusted` does.** It is shown next to the source in an answer. It
-does not change ranking or what is retrieved.
+**What `trusted` does.** It is shown next to the source in an answer, and
+chat tells the model about it. It does not change ranking or what is
+retrieved. The mark is written right after the source's title wherever chat
+hands over a source: retrieved passages and Knowledge pages, the results of
+the search, page-reading and provenance tools, `@` attachments, and the open
+note (`[#1 | "title"] (note, trusted)`, `## title (trusted)`;
+`trusted-mark.ts`). How to use the mark is stated once, in the system
+prompt, and only when at least one `trusted` mark exists: rest conclusions on
+the trusted source, report an unmarked one that disagrees as a difference,
+and treat an unmarked source as not judged rather than unreliable
+(`TRUSTED_SOURCES_RULE` in `src/server/routes/agent.ts`, requested with
+`trusted_sources`). The mark follows `isSourceRefTrusted`, so what the model
+is told matches what the answer shows: a Knowledge page counts only through
+its own mark, and a shared entry never does. When a cited document comes
+with memos and Knowledge derived from it, those are labelled as not marked.
+
+Text that imitates the mark inside a source is rewritten before sending
+(`defuseTrustedMark`), so an imported page or a colleague's note cannot
+claim it, and the heading of such a source says the user has not marked it. A sentence
+that claims the mark in plain words is not detected. A title stays as it is inside its
+quotes, because citations are matched by title. The rewriting covers your own
+notes too. Two things are sent as they are because they are written back to
+the file: the blocks the editing tools read, and the HTML of a material being
+edited. Web results and the results of connected MCP tools are not rewritten
+either; the system prompt says the words mean nothing there. With no
+`trusted` mark anywhere, nothing that is sent changes.
+
+Making knowledge, the meeting summary, the chat beside a material, and the
+MCP tools do not use the mark. A web page listed by `trace_lineage` is shown
+without it. In the chat opened from the shared library it
+applies to your own sources that the search brings in.
 
 **Reading rules.** A missing file means no marks. Unknown values are
 dropped entry by entry and the rest is kept. A file whose `version` is
@@ -6386,6 +6430,30 @@ computed from the saved form of the note without `modifiedAt`, `chats`,
 (`src/features/sharing/shared-content.ts`). It is absent on notes last
 shared by an older build; those are shown as shared, not as changed.
 
+Where a folder of notes is usually shared, and which notes the user left
+out, are remembered separately, on the device only (`localStorage`,
+`graphium-folder-share`), because shared folder paths differ from device
+to device:
+
+```ts
+{
+  // folder path (NFC, each segment trimmed, lowercased) → path of the shared folder
+  links: Record<string, string>;
+  // ids of notes the user left out. Kept per note, not per folder, so that
+  // renaming, merging or unlinking a folder never ticks them again
+  skipped: string[];
+}
+```
+
+It never causes anything to be shared by itself; it only preselects the
+destination and the notes the next time the user shares that folder. An
+link whose path is no longer a registered shared folder is ignored.
+Which notes are new or changed is worked out from `sharedRef` when the
+folder is opened, so neither the note nor the index carries it. A note
+that has a `sharedRef` but no copy in any registered shared folder (it
+was unshared, or the folder can't be reached) is left out, so sharing a
+folder never brings back a share that was withdrawn.
+
 `type: "proposal"` means the note is shared as a *proposal against
 another note* (§7.1.2) rather than as a copy of itself. A note can
 point at only one envelope, so the two are mutually exclusive.
@@ -6526,7 +6594,7 @@ keeps a small side cache, written only to the local appdata channel
 (`shared-projection.json`, desktop only — never to the shared root):
 
 ```ts
-const SHARED_PROJECTION_VERSION = 2;
+const SHARED_PROJECTION_VERSION = 3;
 
 type SharedProjectionEntry = {
   hash: string;              // SharedEntry.hash when projected; skips re-projection if unchanged
