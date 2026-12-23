@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("./ai-read", () => ({ readMaterialWithAi: vi.fn() }));
 vi.mock("../../lib/background-work", () => ({ holdBackgroundWork: () => () => {} }));
 
+import { AiReadExcludedError } from "./ai-read-errors";
 import {
   AI_READ_MAX_CONSECUTIVE_FAILURES,
   AI_READ_PAUSE_MS,
@@ -52,6 +53,17 @@ describe("enqueueAiRead", () => {
     enqueueAiRead([{ fileId: "a" }], lang, read);
     await idle();
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("「参照しない」の素材は、失敗に数えずに飛ばし、続いても止めない", async () => {
+    const read = vi.fn(async (t: { fileId: string }) => {
+      if (t.fileId !== "ok") throw new AiReadExcludedError();
+      return { text: "x", model: "m" };
+    });
+    const many = Array.from({ length: AI_READ_MAX_CONSECUTIVE_FAILURES + 1 }, (_, i) => ({ fileId: `x${i}` }));
+    enqueueAiRead([...many, { fileId: "ok" }], lang, read);
+    await idle();
+    expect(getAiReadQueueState()).toMatchObject({ done: 1, failed: 0, aborted: false });
   });
 
   it("失敗しても次へ進み、失敗に数える", async () => {

@@ -28,6 +28,7 @@ import { buildNotePreview, flattenPreviewBlocks, type NotePreview } from "./note
 import type { ToolContext } from "./tools";
 import { findMediaDataFile, mediaDir, validateMediaId } from "./media-tools";
 import { getEntry } from "./search";
+import { isMediaExcluded } from "./trust";
 import { readNote, vaultExists } from "./vault";
 
 export const NOTE_PREVIEW_URI = "ui://graphium/note-preview.html";
@@ -110,6 +111,8 @@ export function resolvePreviewImages(preview: NotePreview, root?: string): Recor
     if (block.kind !== "media" || block.mediaType !== "image" || !block.mediaId || !block.blockId) continue;
     if (count >= IMAGES_MAX_COUNT) break;
     if (validateMediaId(block.mediaId) !== null) continue;
+    // 「参照しない」の画像は、見えるノートに貼ってあっても配らない
+    if (isMediaExcluded(block.mediaId, root)) continue;
     const file = findMediaDataFile(dir, block.mediaId);
     if (!file) continue;
     const mime = IMAGE_MIME[extname(file).toLowerCase()];

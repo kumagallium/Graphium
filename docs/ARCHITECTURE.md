@@ -4679,6 +4679,13 @@ record files ──► reader ──► ConversationMaterial ──► importCon
   marks Knowledge made from an in-app AI chat and carries no way back to the
   text.
 
+**Strict app data read.** `readAppData` returns `null` both for a
+missing key and for a failed read. `readAppDataStrict(key)` (optional,
+implemented by all three providers) returns `null` only for a missing
+key and throws otherwise. The AI handling marks (DATA_MODEL.md §5.5) are
+read with it, because treating an unreadable marks file as "no marks"
+would hand left-out sources to AI.
+
 **App data listing and deletion.** Besides `readAppData` / `writeAppData`,
 providers can implement `listAppDataKeys(prefix)` and `deleteAppData(key)`
 (both optional), used to expire records such as the `maint-*` undo copies.
@@ -6186,6 +6193,22 @@ an outside agent (Claude Desktop, Claude Code, or anything else speaking MCP)
 can read your vault, add notes to it, maintain the knowledge layer
 (topics and answer pages), and act as the model for claim extraction — never
 editing the notes themselves.
+
+- Sources marked "Don't reference": `src/mcp/trust.ts` reads
+  `appdata/ai-trust.json` (DATA_MODEL.md §5.5) and applies the same rule
+  as the app (`src/features/source-trust/trust-resolve.ts`). To an MCP
+  client such a source does not exist: it is left out of lists and search,
+  a tool given its id answers as it does for an unknown id, and its title
+  and text are left out of the source lists and lineage of pages that
+  remain, and operations that touched it are neither listed nor named in
+  the operation log. A memo follows the note or material it is attached
+  to. Ids are compared after Unicode normalization and case folding
+  (`idKey` in `src/mcp/trust.ts`), and a material id also matches with a
+  trailing file extension: a tool's id becomes a file name, and macOS and
+  Windows open the same file for `ABC` and `abc`. The sets are cached on the modification times of
+  the marks file, the two indexes and the memo list, so a mark changed in the app applies
+  on the next tool call. A marks file that exists but cannot be parsed makes the tools
+  fail rather than continue without the marks.
 
 - Server instructions: `src/mcp/server-instructions.ts` is returned in the MCP `initialize` response (built in `src/mcp/create-server.ts`). It asks the assistant to offer, in one line, to save a conversation at a natural stopping point, and never to save unasked. It is a request to the model, so whether it asks is up to the client and model.
 - Entry: `src/mcp/index.ts`, bundled by `pnpm bundle:mcp` into

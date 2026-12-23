@@ -2,7 +2,7 @@
 // 素材の詳細の「AI で読む」: 押すと写真を AI に読ませ、読みとモデル名を素材に残す
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import { LocaleProvider } from "../../i18n";
+import { LocaleProvider, t } from "../../i18n";
 import type { MediaIndexEntry } from "./media-index";
 
 const aiAvailable = vi.hoisted(() => ({ value: true }));
@@ -28,6 +28,9 @@ vi.mock("../../lib/storage/registry", () => ({
 }));
 
 import { MaterialMetadataSection } from "./material-metadata-section";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
 const image = (over: Partial<MediaIndexEntry> = {}): MediaIndexEntry => ({
   fileId: "img-1",
@@ -51,10 +54,14 @@ const show = (entry: MediaIndexEntry) =>
 beforeEach(() => {
   vi.clearAllMocks();
   aiAvailable.value = true;
+  setAiGateIndexes({ notes: [], media: [], memos: [] });
+  __setTrustFileForTest(emptyTrustFile());
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ blob: async () => new Blob(["x"]) }));
 });
 afterEach(() => {
   cleanup();
+  __resetAiGateForTest();
+  __setTrustFileForTest(null);
   vi.unstubAllGlobals();
 });
 
@@ -63,6 +70,14 @@ describe("素材の詳細の「AI で読む」", () => {
     aiAvailable.value = false;
     show(image({ ocrText: "abc" }));
     expect(screen.queryByTestId("ocr-read-with-ai")).toBeNull();
+  });
+
+  it("「参照しない」の素材は送らず、理由を出す", async () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { "img-1": "excluded" } });
+    show(image({ ocrText: "abc" }));
+    fireEvent.click(screen.getByTestId("ocr-read-with-ai"));
+    expect((await screen.findByTestId("ocr-ai-error")).textContent).toBe(t("trust.materialBlocked"));
+    expect(transcribePaperPage).not.toHaveBeenCalled();
   });
 
   it("押すと AI の読みとモデル名を素材に残し、読みの上にモデル名を出す", async () => {

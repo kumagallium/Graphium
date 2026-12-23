@@ -23,6 +23,7 @@ import { readCaptureIndex } from "./captures";
 import { extractPdfTextNode } from "./pdf-text-node";
 import { conversationTextFile, findMediaFile } from "./source-text";
 import { describeLinkedFile, readMediaIndex } from "./sources";
+import { isDocExcluded, isNoteExcluded } from "./trust";
 import { getFlags } from "./upkeep/index-store";
 import { notesDir, wikiDir } from "./vault";
 import type { GenerationLanguage } from "../lib/language";
@@ -101,6 +102,7 @@ function loadNote(root: string, noteId: string): LoadedClaimSource {
   const path = join(notesDir(root), `${noteId}.json`);
   if (!existsSync(path)) {
     if (existsSync(join(wikiDir(root), `${noteId}.json`))) {
+      if (isNoteExcluded(noteId, root)) return notFound("ノート", noteId);
       return { ok: false, message: `NOT_A_NOTE: ナレッジのページは対象外です（通常のノートだけが対象です）: ${noteId}` };
     }
     return notFound("ノート", noteId);
@@ -111,6 +113,8 @@ function loadNote(root: string, noteId: string): LoadedClaimSource {
   } catch {
     return { ok: false, message: `NOT_FOUND: ノートを読めません: ${noteId}` };
   }
+  // 「参照しない」のノートは存在しない ID と同じ応答（存在を教えない）
+  if (isDocExcluded(noteId, doc, root)) return notFound("ノート", noteId);
   if (doc.source === "ai" || doc.source === "skill") {
     return { ok: false, message: `NOT_A_NOTE: AI 派生のページ・Skill は対象外です（通常のノートだけが対象です）: ${noteId}` };
   }
