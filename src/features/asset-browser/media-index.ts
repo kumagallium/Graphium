@@ -1,6 +1,7 @@
 // .graphium-media-index.json の型定義と Drive 読み書き
 // 全メディアファイルのメタデータを1ファイルに集約し、ギャラリー表示を高速化する
 
+import { parseExternalSource } from "../network-graph/external-source";
 import { isLegacyOfficeMime } from "../../lib/legacy-office";
 import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
@@ -148,9 +149,10 @@ export function canExtractEmbeddedImages(entry: { type: MediaType; mimeType: str
  */
 export function hasExtractedImages(
   entry: { fileId: string },
-  index: { media: Array<{ derivedFromAssets?: string[] }> },
+  index: { media: Array<{ derivedFromAssets?: string[]; deletedAt?: string; archivedAt?: string }> },
 ): boolean {
-  return index.media.some((m) => m.derivedFromAssets?.includes(entry.fileId));
+  // ゴミ箱の抽出画像は数えない（消したら取り出し直せる）
+  return index.media.some((m) => !isTrashedMedia(m) && m.derivedFromAssets?.includes(entry.fileId));
 }
 
 /**
@@ -402,6 +404,15 @@ export type MediaIndexEntry = {
    * 温存するため、note-index のような明示的な引き継ぎ処理は不要。
    */
   archivedAt?: string;
+  /**
+   * ゴミ箱に入れた日時（ISO 8601、optional）。ゴミ箱の素材は **archivedAt も必ず持つ**
+   * （一覧・ピッカー・検索・MCP は archivedAt を見て隠すので、それらに手を入れずに隠れる。
+   * この欄を知らない版のアプリでは「アーカイブ」に見える）。実体・本文テキスト・下見・名前は
+   * 残したままで、消すのはゴミ箱の「完全に削除」だけ。
+   * ゴミ箱に入れたときに archivedAt を足した場合は deletedAt と同じ値になる。違う値なら
+   * 元からアーカイブ済みだったので、復元するとアーカイブに戻る。
+   */
+  deletedAt?: string;
   /**
    * モバイル受信箱（同期フォルダ <root>/Inbox/）から取り込んだときの来歴メタ(optional)。
    * 取り込み済み素材は「もはやモバイルのものではない」= 一覧上は普通の素材として扱うが、
@@ -773,6 +784,31 @@ export async function saveMediaIndex(index: MediaIndex): Promise<void> {
   // 失敗しても鎖は切らない（次の保存が永久に待たされないように）
   writeChain = run.catch(() => {});
   return run;
+}
+
+/**
+ * 素材をゴミ箱へ送って保存する。保存に失敗したら、画面の一覧と控え（latestIndex）の両方を
+ * 戻して投げ直す。控えが送ったままだと、次に読んだ相手や後の保存で、素材がゴミ箱に入る。
+ */
+export async function trashMediaAndSave(
+  current: MediaIndex,
+  fileId: string,
+  /** 画面の一覧（ref と state）を差し替える */
+  publish: (next: MediaIndex) => void,
+  /** 失敗したときの土台。保存を待つ間の他の変更を残すため、呼んだ時点の最新を返す */
+  latest: () => MediaIndex | null,
+): Promise<void> {
+  const updated = trashMediaEntry(current, fileId);
+  publish(updated);
+  try {
+    await saveMediaIndex(updated);
+  } catch (err) {
+    const rolledBack = restoreTrashedMediaEntry(latest() ?? updated, fileId);
+    publish(rolledBack);
+    // 控えは呼んだ時点で戻る。書き直しの失敗は、元の失敗を知らせるので握る
+    saveMediaIndex(rolledBack).catch((e) => console.warn("メディアインデックス保存失敗:", e));
+    throw err;
+  }
 }
 
 async function writeMediaIndexNow(normalized: MediaIndex): Promise<void> {
@@ -1566,8 +1602,55 @@ export function countByType(
 /** メディアをアーカイブする（一覧から隠すがバイナリ・URL 解決・usedIn は生かす） */
 export function archiveMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
   const media = index.media.map((entry) =>
-    entry.fileId === fileId ? { ...entry, archivedAt: new Date().toISOString() } : entry,
+    // 古い版のアプリがゴミ箱の素材を「復元」すると deletedAt だけが残る。アーカイブし直したときに
+    // ゴミ箱へ現れないよう、ここで落とす
+    entry.fileId === fileId ? { ...entry, archivedAt: new Date().toISOString(), deletedAt: undefined } : entry,
   );
+  return { ...index, updatedAt: new Date().toISOString(), media };
+}
+
+/** ゴミ箱の素材か（deletedAt だけが残ったものは、古い版で復元されたものなので含めない） */
+export function isTrashedMedia(entry: { deletedAt?: string; archivedAt?: string }): boolean {
+  return Boolean(entry.deletedAt && entry.archivedAt);
+}
+
+/**
+ * 出典 id（`pdf:<fileId>` `url:<url>` など）の素材がゴミ箱にあるか。AI に本文を渡す経路は、
+ * ゴミ箱の素材をゴミ箱のノートと同じ「削除された」扱いにする。アーカイブだけの素材は読める。
+ * URL は、同じ URL の素材が全部ゴミ箱のときだけ。
+ */
+export function isTrashedSource(media: ReadonlyArray<MediaIndexEntry> | undefined, sourceId: string): boolean {
+  const parsed = parseExternalSource(sourceId);
+  if (!parsed || !media) return false;
+  if (parsed.kind === "url") {
+    const same = media.filter((m) => m.type === "url" && m.url === parsed.key);
+    return same.length > 0 && same.every(isTrashedMedia);
+  }
+  const entry = media.find((m) => m.fileId === parsed.key);
+  return !!entry && isTrashedMedia(entry);
+}
+
+/** ゴミ箱から戻した形にする。ゴミ箱に入れる前からアーカイブしていたものは、アーカイブに戻る */
+export function untrashedEntry(entry: MediaIndexEntry): MediaIndexEntry {
+  if (!isTrashedMedia(entry)) return entry;
+  const { deletedAt, archivedAt, ...rest } = entry;
+  return archivedAt === deletedAt ? rest : { ...rest, archivedAt };
+}
+
+/** 素材をゴミ箱に入れる（索引の印だけ。実体には触らない） */
+export function trashMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
+  const now = new Date().toISOString();
+  const media = index.media.map((entry) =>
+    entry.fileId === fileId && !isTrashedMedia(entry)
+      ? { ...entry, deletedAt: now, archivedAt: entry.archivedAt ?? now }
+      : entry,
+  );
+  return { ...index, updatedAt: now, media };
+}
+
+/** ゴミ箱の素材を戻す */
+export function restoreTrashedMediaEntry(index: MediaIndex, fileId: string): MediaIndex {
+  const media = index.media.map((entry) => (entry.fileId === fileId ? untrashedEntry(entry) : entry));
   return { ...index, updatedAt: new Date().toISOString(), media };
 }
 

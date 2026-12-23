@@ -22,6 +22,8 @@ vi.mock("../../lib/storage/registry", () => ({
   getActiveProvider: () => ({
     getMediaBlobUrl: vi.fn().mockResolvedValue("blob:photo"),
     loadFile: vi.fn().mockResolvedValue(null),
+    // 送る前に、素材がゴミ箱に入っていないか一覧で確かめる
+    readAppData: vi.fn().mockResolvedValue(null),
     extractFileId: () => null,
   }),
   mediaUrlForActiveProvider: (id: string) => id,

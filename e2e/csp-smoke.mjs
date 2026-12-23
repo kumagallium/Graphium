@@ -118,7 +118,7 @@ async function run() {
 
     // (3) ノート作成・入力
     await page.getByRole("button", { name: "+ Note" }).click({ timeout: 20_000 });
-    const title = page.getByPlaceholder("Note title");
+    const title = page.getByRole("textbox", { name: "Note title" });
     await title.waitFor({ timeout: 20_000 });
     await title.fill("CSP smoke");
     const editor = page.locator(".bn-editor").first();

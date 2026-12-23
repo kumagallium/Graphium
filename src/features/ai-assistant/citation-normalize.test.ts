@@ -6,6 +6,7 @@ import {
   appendMcpErrors,
   appendToolChanges,
   convertCitationsToSourceRefs,
+  titleRefsForSave,
 } from "./citation-normalize";
 
 // Retriever が注入する wikiContext を模した fixture。
@@ -286,5 +287,70 @@ describe("appendToolChanges", () => {
     expect(appendToolChanges("回答", [{ server: "web", tool: "fetch" }, { server: "web", tool: "crawl" }], "変わった")).toBe(
       "回答\n\n---\nℹ️ 変わった\n\n  - web: fetch\n  - web: crawl",
     );
+  });
+});
+
+describe("titleRefsForSave", () => {
+  const notes = [
+    { noteId: "n1", title: "焼成条件" },
+    { noteId: "n2", title: "同じ題" },
+    { noteId: "n3", title: "同じ題" },
+    { noteId: "w1", title: "粒成長", wikiKind: "claim" },
+    { noteId: "n4", title: "粒成長" },
+    { noteId: "s1", title: "スキル", source: "skill" },
+  ];
+
+  it("セッションに無い題はノートの索引で補う（ノートは裸の id）", () => {
+    const map = titleRefsForSave(new Map(), notes);
+    expect(map.get("焼成条件")).toBe("n1");
+    const { sources } = convertCitationsToSourceRefs('根拠 [Source: "焼成条件"]', map);
+    expect(sources).toEqual([{ id: "n1", title: "焼成条件" }]);
+    expect(map.has("スキル")).toBe(false);
+  });
+
+  it("同じ題の候補が複数あるときは、対応表にあっても付けない", () => {
+    const session = new Map([["同じ題", "note:n3"], ["粒成長", "w1"]]);
+    const map = titleRefsForSave(session, notes);
+    expect(map.has("同じ題")).toBe(false);
+    expect(map.has("粒成長")).toBe(false);
+  });
+
+  it("実際に注入・検索した断片で 1 つに決まるときは、その id を使う", () => {
+    const injected = new Map([["同じ題", new Set(["note:n3"])], ["粒成長", new Set(["w1"])]]);
+    const map = titleRefsForSave(new Map(), notes, { injected });
+    expect(map.get("同じ題")).toBe("n3");
+    expect(map.get("粒成長")).toBe("w1");
+    const both = new Map([["同じ題", new Set(["note:n2", "note:n3"])]]);
+    expect(titleRefsForSave(new Map(), notes, { injected: both }).has("同じ題")).toBe(false);
+    // 引いた元が今は無いときは、同じ題の別のものを代わりに付けない
+    const one = [{ noteId: "live", title: "測定" }];
+    const gone = new Map([["測定", new Set(["note:gone"])]]);
+    expect(titleRefsForSave(new Map(), one, { injected: gone }).has("測定")).toBe(false);
+    expect(titleRefsForSave(new Map(), one).get("測定")).toBe("live");
+  });
+
+  it("素材の参照は外部資料の形にする", () => {
+    const media = [
+      { fileId: "a1", name: "論文.pdf", type: "pdf", url: "" },
+      { fileId: "a2", name: "表.csv", type: "data", url: "" },
+      { fileId: "a3", name: "頁", type: "url", url: "https://example.com/x" },
+      { fileId: "a4", name: "録音.m4a", type: "audio", url: "" },
+    ] as any;
+    const session = new Map(media.map((m: any) => [m.name, `asset:${m.fileId}`]) as [string, string][]);
+    const map = titleRefsForSave(session, [], { media });
+    expect(map.get("論文.pdf")).toBe("pdf:a1");
+    expect(map.get("表.csv")).toBe("data:a2");
+    expect(map.get("頁")).toBe("url:https://example.com/x");
+    // 対応する形の無い種類は付けない
+    expect(map.has("録音.m4a")).toBe(false);
+  });
+
+  it("注入の記録にだけあって今は無い・ゴミ箱の参照は、出典にしない", () => {
+    const media = [{ fileId: "a9", name: "old.pdf", type: "pdf", url: "", deletedAt: "d", archivedAt: "d" }] as any;
+    const session = new Map([["測定ノート", "note:gone"], ["old.pdf", "asset:a9"], ["消えた題", "w9"]]);
+    const injected = new Map([...session].map(([t, r]) => [t, new Set([r])] as const));
+    const known = new Map([["消えた題", new Set(["w9"])]]);
+    const map = titleRefsForSave(session, [{ noteId: "gone", title: "測定ノート", deletedAt: "d" }], { media, injected, known });
+    expect([...map]).toEqual([]);
   });
 });

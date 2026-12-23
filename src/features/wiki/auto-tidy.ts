@@ -167,6 +167,11 @@ export function planAutoTidy(
     if (issue.type !== "orphan") return;
     const id = issue.affectedWikiIds[0];
     if (!id || touched.has(id)) return;
+    // 回答ページは利用者が残すと決めたもの。出典が無くても自動では片づけず、未対応にも数えない
+    if (deps.kindById.get(id) === "answer") {
+      handled.add(idx);
+      return;
+    }
     archives.push({ kind: "archive", wikiId: id });
     touched.add(id);
     handled.add(idx);

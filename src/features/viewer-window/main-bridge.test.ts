@@ -269,6 +269,14 @@ describe("installViewerMainBridge のグラフとメモの依頼", () => {
     b.dispose();
   });
 
+  it("memo-restore が restoreMemo を呼ぶ。保存できなければ ok:false", async () => {
+    const restoreMemo = vi.fn(async () => false);
+    const b = setup(50, { restoreMemo });
+    b.viewer({ type: "memo-restore", nonce: "r1", memoId: "c1" });
+    await vi.waitFor(() => expect(b.sent).toContainEqual({ type: "memo-result", nonce: "r1", ok: false }));
+    expect(restoreMemo).toHaveBeenCalledWith("c1");
+  });
+
   it("memo-delete が deleteMemo を呼ぶ。例外・依存なしは ok:false", async () => {
     const deleteMemo = vi.fn();
     const b = setup(50, { deleteMemo });

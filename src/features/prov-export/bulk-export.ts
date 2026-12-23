@@ -26,6 +26,7 @@
 // 読むのは保存済みの内容（エディタで開いている未保存の編集は含まない）。Markdown の一括書き出しと同じ。
 // 1 件の失敗では止めず、失敗した件数を返し、index.jsonld にも残す。
 
+import { isTrashedMedia } from "../asset-browser/media-index";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
@@ -498,6 +499,8 @@ export async function buildProvZipFiles(
       for (const fileId of knowledgeMaterialIds(k.page.doc, mediaByKey)) {
         const entry = mediaById.get(fileId);
         if (!entry || !isIriSafeId(fileId)) continue;
+        // ゴミ箱の素材は、派生元としてだけでは入れない（ノートが今も使っている分は上で拾っている）
+        if (isTrashedMedia(entry) && !usedBy.has(fileId)) continue;
         const row = usedBy.get(fileId) ?? { entry, noteIds: new Set<string>() };
         row.noteIds.add(k.page.id);
         usedBy.set(fileId, row);
@@ -522,6 +525,8 @@ export async function buildProvZipFiles(
       for (const fileId of knowledgeMaterialIds(k.page.doc, mediaByKey)) {
         const entry = mediaById.get(fileId);
         if (!entry || !isIriSafeId(fileId)) continue;
+        // ゴミ箱の素材は、派生元としてだけでは入れない（ノートが今も使っている分は上で拾っている）
+        if (isTrashedMedia(entry) && !usedBy.has(fileId)) continue;
         const row = usedBy.get(fileId) ?? { entry, noteIds: new Set<string>() };
         row.noteIds.add(k.page.id);
         usedBy.set(fileId, row);

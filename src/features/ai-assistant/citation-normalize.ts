@@ -11,6 +11,9 @@
 // 揃える（panel.tsx replaceSourceLinks / source-mentions.ts linkifySourceMentions が
 // この形だけを解釈してクリック可能リンクにする）。解決できない引用は除去する。
 
+import { mediaKnowledgeSourceId } from "../wiki/ingest-skip";
+import { isTrashedMedia, type MediaIndexEntry } from "../asset-browser/media-index";
+
 export interface NormalizedCitations {
   /** 引用を [Source: "title"] に正規化し、hallucination を除去した本文。 */
   message: string;
@@ -169,6 +172,101 @@ export function convertCitationsToSourceRefs(
     return `[[source:${ref}]]`;
   });
   return { markdown, sources };
+}
+
+/**
+ * 回答を「ナレッジに残す」ときの、タイトル → 出典 id の対応を作る。
+ *
+ * 返す値は derivedFromNotes とリンクにそのまま保存する形（他のナレッジページと同じ）:
+ * ノート・ナレッジのページは裸の id、素材は `pdf:` `url:` などの外部資料の形、共有は `shared:<id>`。
+ * 画面の対応表（sessionMap）の `note:` `asset:` はここで直す。
+ *
+ * 同じ題の候補が複数あるときは付けない（間違った出典を付けないため）。ただし、このセッションで
+ * 実際に注入・検索した断片（injected）から 1 つに決まるときは、それを使う。
+ *
+ * 注入の記録・対応表にあっても、今ある候補（ゴミ箱でないノート・ページ・素材・共有）に
+ * 無い参照は使わない。
+ */
+export function titleRefsForSave(
+  sessionMap: ReadonlyMap<string, string>,
+  notes: ReadonlyArray<{ noteId: string; title: string; wikiKind?: string; source?: string; deletedAt?: string }>,
+  opts: {
+    /** 素材の一覧（asset: の参照を外資料の形に直す・同じ名前の候補を数える） */
+    media?: ReadonlyArray<MediaIndexEntry>;
+    /** このセッションで実際に注入・検索した断片の参照（題 → 参照の集合） */
+    injected?: ReadonlyMap<string, ReadonlySet<string>>;
+    /** 一覧で知っているページ・共有の参照（題 → 参照の集合） */
+    known?: ReadonlyMap<string, ReadonlySet<string>>;
+  } = {},
+): Map<string, string> {
+  const { media = [], injected, known } = opts;
+  const candidates = new Map<string, Set<string>>();
+  const add = (title: string, ref: string) => {
+    const set = candidates.get(title) ?? new Set<string>();
+    set.add(ref);
+    candidates.set(title, set);
+  };
+  // 今ある参照。題が変わった後の記録も引けるよう、題とは別に持つ
+  const existing = new Set<string>();
+  for (const n of notes) {
+    if (n.deletedAt || n.source === "skill") continue;
+    const ref = n.wikiKind ? n.noteId : `note:${n.noteId}`;
+    existing.add(ref);
+    if (n.title) add(n.title, ref);
+  }
+  for (const m of media) {
+    if (isTrashedMedia(m)) continue;
+    existing.add(`asset:${m.fileId}`);
+    if (m.name) add(m.name, `asset:${m.fileId}`);
+  }
+  // 一覧で知っている分は、共有（索引に載らない）だけをそのまま候補にする。
+  // ページは索引にあるものだけ（対応表に残ったゴミ箱のページを候補にしない）
+  for (const [title, refs] of known ?? []) {
+    for (const ref of refs) {
+      if (ref.startsWith("shared:")) existing.add(ref);
+      if (existing.has(ref)) add(title, ref);
+    }
+  }
+
+  const mediaById = new Map(media.map((m) => [m.fileId, m]));
+  const map = new Map<string, string>();
+  for (const title of new Set([...sessionMap.keys(), ...candidates.keys()])) {
+    const recorded = [...(injected?.get(title) ?? [])];
+    const seen = recorded.filter((r) => existing.has(r));
+    // 引いた元がどれも今は無い。同じ題の別のものを代わりに出典にしない
+    if (recorded.length > 0 && seen.length === 0) continue;
+    const pool = seen.length ? seen : [...(candidates.get(title) ?? [])];
+    if (pool.length > 1) continue;
+    const session = sessionMap.get(title);
+    const ref = pool[0] ?? (session && existing.has(session) ? session : undefined);
+    const id = ref ? toSourceId(ref, mediaById) : undefined;
+    if (id) map.set(title, id);
+  }
+  return map;
+}
+
+/** 画面の参照（`note:` `asset:` 付き）を、保存する出典 id に直す。直せないものは undefined */
+function toSourceId(ref: string, mediaById: ReadonlyMap<string, MediaIndexEntry>): string | undefined {
+  if (ref.startsWith("note:")) return ref.slice("note:".length);
+  if (!ref.startsWith("asset:")) return ref;
+  const entry = mediaById.get(ref.slice("asset:".length));
+  if (!entry) return undefined;
+  const source = mediaKnowledgeSourceId(entry);
+  if (source) return source;
+  // 原文の取り出しに対応していない素材も、素材として開ける形で残す。
+  // 対応する形の無い種類（音声・動画など）は付けず、引用の文字のまま本文に残す
+  switch (entry.type) {
+    case "data":
+      return `data:${entry.fileId}`;
+    case "image":
+      return `image:${entry.fileId}`;
+    case "document":
+      return `document:${entry.fileId}`;
+    case "url":
+      return entry.url ? `url:${entry.url}` : undefined;
+    default:
+      return undefined;
+  }
 }
 
 /**
