@@ -783,6 +783,8 @@ import {
   type AssetDisplayMode,
   hasExpandedOffice,
   getLatestMediaIndex,
+  beginMediaIndexBatch,
+  endMediaIndexBatch,
   withFreshUrlMeta,
 } from "./features/asset-browser";
 import { extractEmbeddedPdfImages, embeddedImageToFile } from "./features/asset-browser/pdf-image-extractor";
@@ -13818,7 +13820,7 @@ export function NoteApp() {
   // 既にフォルダを持っている素材（他の資料から取り出し済みで同じ中身だった等）は
   // 尊重して触らない。元にフォルダが無ければ何もしない
   const inheritFolderFromParent = useCallback(
-    async (parentFileId: string, derivedFileId: string | undefined, derivedIsDuplicate: boolean) => {
+    async (parentFileId: string, derivedFileId: string | undefined, derivedIsDuplicate: boolean, deferIndexWrite = false) => {
       if (!derivedFileId) return;
       const index = getLatestMediaIndex() ?? fm.mediaIndex;
       const parentFolders = index?.media.find((m) => m.fileId === parentFileId)?.noteContexts ?? [];
@@ -13828,7 +13830,7 @@ export function NoteApp() {
         if (existing.length > 0) return;
       }
       try {
-        await fm.updateMediaContexts(derivedFileId, parentFolders);
+        await fm.updateMediaContexts(derivedFileId, parentFolders, { deferIndexWrite });
       } catch (err) {
         console.warn("[note-app] 派生素材のフォルダ継承に失敗:", derivedFileId, err);
       }
@@ -13848,6 +13850,7 @@ export function NoteApp() {
       bytes: Uint8Array,
       name: string,
       fileId: string,
+      deferIndexWrite = false,
     ): Promise<{ derived: number; skipped: number; truncated?: number; compacted?: number }> => {
       const lower = name.toLowerCase();
 
@@ -13872,8 +13875,8 @@ export function NoteApp() {
         for (const image of images) {
           try {
             const imageFile = new File([image.bytes as BlobPart], image.name, { type: image.mimeType });
-            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(imageFile, { derivedFromAssets: [fileId] });
-            await inheritFolderFromParent(fileId, derivedId, duplicate);
+            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(imageFile, { derivedFromAssets: [fileId], deferIndexWrite });
+            await inheritFolderFromParent(fileId, derivedId, duplicate, deferIndexWrite);
             derived++;
           } catch (err) {
             console.warn(`[note-app] pptx 画像登録失敗: ${image.name}`, err);
@@ -13891,8 +13894,8 @@ export function NoteApp() {
         for (const sheet of sheets) {
           try {
             const csvFile = new File([sheet.csv], `${bookName} / ${sheet.name}.csv`, { type: "text/csv" });
-            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(csvFile, { derivedFromAssets: [fileId] });
-            await inheritFolderFromParent(fileId, derivedId, duplicate);
+            const { fileId: derivedId, duplicate } = await fm.handleUploadAsset(csvFile, { derivedFromAssets: [fileId], deferIndexWrite });
+            await inheritFolderFromParent(fileId, derivedId, duplicate, deferIndexWrite);
             derived++;
           } catch (err) {
             console.warn(`[note-app] xlsx シート登録失敗: ${sheet.name}`, err);
@@ -13914,7 +13917,8 @@ export function NoteApp() {
   const handleExpandOffice = useCallback(
     async (file: File, fileId: string): Promise<{ derived: number; skipped: number; truncated?: number; compacted?: number }> => {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      return expandOfficeBytes(bytes, file.name, fileId);
+      // 取り込みの実行から呼ばれる経路なので、索引の書き込みはまとめてよい
+      return expandOfficeBytes(bytes, file.name, fileId, true);
     },
     [expandOfficeBytes],
   );
@@ -13979,8 +13983,9 @@ export function NoteApp() {
   // 素材の空状態・どこでもドロップの 4 面すべてがこの 1 つの state を開閉する。
   const intake = useIntake({
     importMarkdown: importMarkdownFiles,
-    uploadAsset: (file) => fm.handleUploadAsset(file),
-    setAssetFolder: (fileId, folder) => fm.updateMediaContexts(fileId, [folder]),
+    // 取り込みの実行から来る保存だけ、索引のディスクへの書き込みを遅らせてよい（まとめ書き）
+    uploadAsset: (file) => fm.handleUploadAsset(file, { deferIndexWrite: true }),
+    setAssetFolder: (fileId, folder) => fm.updateMediaContexts(fileId, [folder], { deferIndexWrite: true }),
     expandOffice: handleExpandOffice,
     isOfficeExpanded: (fileId) => {
       // 取り込みのループ中に増えた派生素材まで見たいので、React state（レンダー時点で
@@ -13991,6 +13996,9 @@ export function NoteApp() {
       if (!entry || !index) return false;
       return hasExpandedOffice(entry, index);
     },
+    // 取り込みの実行中は素材の索引の書き込みをまとめる（1 件ごとに全体を書き直さない）
+    beginBatch: beginMediaIndexBatch,
+    endBatch: endMediaIndexBatch,
     afterRun: () => fm.refreshFiles(),
     aiAvailable: aiUiEnabled,
     // 取り込みが終わった画像のうち、まだ文字が読めていないものを裏で読み取り始める
