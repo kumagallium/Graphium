@@ -69,10 +69,12 @@ libc = "0.2"
 # macOS: 取り込み等の長い処理の間、隠れたウィンドウでも WKWebView を止めさせない
 # （set_background_work_active）。wry が既に使っている版に揃え、依存を増やさない。
 [target.'cfg(target_os = "macos")'.dependencies]
+# 長い選択で固まるのを防ぐ（macos_long_selection.rs）: 完了ブロックを呼ぶ。objc2 系が既に使っている版
+block2 = "0.6"
 objc2 = { version = "0.6", features = ["exception"] }
 # どのアプリからでもメモ（quick_memo.rs）: 片付けたあと、元のアプリを前面に戻す。tao が既に使っている版
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication"] }
-objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSError", "NSNotification", "NSProcessInfo", "NSString"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSError", "NSNotification", "NSProcessInfo", "NSRange", "NSString"] }
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "VNRecognizeTextRequest", "VNObservation", "VNRequest", "VNRequestHandler", "VNTypes"] }
 
 # Windows: sidecar (node.exe) を Job Object で本体プロセスに連動終了させる。

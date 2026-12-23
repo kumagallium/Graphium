@@ -5588,6 +5588,17 @@ The same `src/` tree is built four different ways.
   outside occlusion detection and is still throttled. The command is a
   no-op on other platforms. The Objective-C calls use `objc2` /
   `objc2-foundation` at the versions wry already pulls in
+- On macOS, `macos_long_selection.rs` caps how much styled text the system
+  can read from the webview in one request. To decide whether to show its
+  button, macOS Writing Tools reads the whole selection with its styling, and
+  repeats that check; on a selection of a few hundred thousand characters
+  this kept the WebContent main thread busy and froze the window. A method
+  added once to wry's webview class (so every window gets it) answers
+  requests longer than 20,000 UTF-16 units with no text and passes the rest
+  to WKWebView unchanged. The public `writingToolsBehavior = None` setting
+  does not stop these reads (measured on macOS 27.2). If a future macOS drops
+  the method, nothing is installed. The completion block is called through
+  `block2`, at the version wry already pulls in
 - Relaunching after an update goes through the `relaunch_via_launchd`
   command rather than the process plugin's `relaunch()`. `relaunch()`
   spawns the new binary from the current process, and on macOS a child
