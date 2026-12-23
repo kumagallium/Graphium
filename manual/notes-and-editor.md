@@ -996,7 +996,7 @@ A column that repeats the same few words, such as a category or a status, can of
 
 - Click a cell and the choices appear under it. Typing narrows them down. Click one, or move to it with ↓ and press Enter. Esc closes the list.
 - You can still write a value that is not on the list. Press **Add "…" to the choices** to put it on the list.
-- **Edit choices** at the bottom opens the list, one choice per line. Editing the list does not change what is already written in the cells.
+- **Edit choices** at the bottom opens the list, where you can add, rename, move and remove choices. Pasting several lines, such as a column from Excel, adds them all at once. Editing the list does not change what is already written in the cells.
 - The choices follow the column when you rename its heading, and they are kept when you save the table as a template.
 - Press the same item again to turn it off. The list is removed; what is written in the cells stays.
 - It cannot be combined with the automatic date/time on the same column.

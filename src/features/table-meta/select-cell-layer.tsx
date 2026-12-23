@@ -270,10 +270,10 @@ export function SelectCellLayer({
   const root = rootOf();
   if (!open || !root) return null;
   const { cell } = open;
-  const finishEditing = () => {
+  const finishEditing = (refocus: boolean) => {
     openRef.current = null;
     close();
-    editor.focus?.();
+    if (refocus) editor.focus?.();
   };
   return createPortal(
     <div
@@ -295,12 +295,12 @@ export function SelectCellLayer({
       {open.editing ? (
         <SelectChoicesEditor
           choices={choices}
-          onCommit={(next) => {
+          onCommit={(next, outside) => {
             if (!openRef.current?.editing) return; // 「完了」のあとの blur
             store.setColumnChoices(cell.blockId, cell.header, next);
-            finishEditing();
+            finishEditing(!outside);
           }}
-          onCancel={finishEditing}
+          onCancel={() => finishEditing(true)}
         />
       ) : (
         <SelectCellPopup

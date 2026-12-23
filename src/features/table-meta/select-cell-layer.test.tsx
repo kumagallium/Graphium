@@ -152,15 +152,42 @@ describe("選択肢の一覧", () => {
     expect(options()).toEqual([]);
   });
 
-  it("一覧を編集できる。セルの値は変わらない", () => {
+  const openEditor = () => {
     show(META);
     goto(5);
     act(() => screen.getByText(/Edit choices/).click());
-    const area = screen.getByRole("textbox", { name: /Choices/ });
-    fireEvent.change(area, { target: { value: "粉\n\n酵母\n粉" } });
+    return screen.getByRole("textbox", { name: "Add a choice" });
+  };
+
+  it("一覧を 1 件ずつ編集できる（追加・書き換え・上へ・外す）。セルの値は変わらない", () => {
+    const add = openEditor();
+    fireEvent.change(add, { target: { value: "酵母" } });
+    fireEvent.keyDown(add, { key: "Enter" });
+    expect((add as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByRole("textbox", { name: "Choice 1" }), { target: { value: "小麦粉" } });
+    fireEvent.click(screen.getByRole("button", { name: 'Move "酵母" up' }));
+    fireEvent.click(screen.getByRole("button", { name: 'Remove "全粒粉" from the choices' }));
+    fireEvent.change(add, { target: { value: "塩" } }); // 打ちかけも入る
     act(() => screen.getByText("Done").click());
-    expect(store.getSnapshot().t.choices).toEqual({ 区分: ["粉", "酵母"] });
+    expect(store.getSnapshot().t.choices).toEqual({ 区分: ["小麦粉", "酵母", "乳製品", "塩"] });
     expect(text(2, 1)).toBe("乳");
+  });
+
+  it("複数行の貼り付けは 1 行ずつ足し、重複は入れない。Esc でやめると何も変えない", () => {
+    const add = openEditor();
+    fireEvent.paste(add, { clipboardData: { getData: () => "酵母\r\n粉\r\n塩\r\n" } });
+    expect(screen.getAllByRole("textbox", { name: /^Choice/ }).map((x) => (x as HTMLInputElement).value)).toEqual([
+      "粉", "全粒粉", "乳製品", "酵母", "塩",
+    ]);
+    fireEvent.keyDown(add, { key: "Escape" });
+    expect(store.getSnapshot().t.choices).toEqual(META.choices);
+  });
+
+  it("変換を確定する Enter では足さない", () => {
+    const add = openEditor();
+    fireEvent.change(add, { target: { value: "こうぼ" } });
+    fireEvent.keyDown(add, { key: "Enter", keyCode: 229 });
+    expect((add as HTMLInputElement).value).toBe("こうぼ");
   });
 
   it("見出しを書き換えると、一覧も付いていく", () => {

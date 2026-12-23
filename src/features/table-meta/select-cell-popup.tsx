@@ -1,9 +1,10 @@
 // 選択肢の列のセルの下に出す一覧（見た目だけ。開閉と書き込みは select-cell-layer.tsx）
 
-import { useState } from "react";
-import { Check, Pencil, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowUp, Check, Pencil, Plus, X } from "lucide-react";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { t } from "../../i18n";
-import { normalizeChoices } from "./select-column";
+import { MAX_CHOICE_LENGTH, normalizeChoices } from "./select-column";
 
 const itemClass =
   "flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-xs text-foreground hover:bg-muted";
@@ -75,42 +76,122 @@ export function SelectCellPopup({
   );
 }
 
-/** 一覧の編集。1 行に 1 つ。欄の外を押すか「完了」で入り、Esc でやめる */
+const rowInputClass =
+  "min-w-0 flex-1 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs text-foreground hover:border-border focus:border-border focus:bg-background";
+const rowButtonClass =
+  "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30";
+
+/**
+ * 一覧の編集。1 件ずつの行（書き換え・上へ・削除）と、いちばん下の追加欄。
+ * 「完了」か欄の外を押すと入り、Esc でやめる
+ */
 export function SelectChoicesEditor({
   choices,
   onCommit,
   onCancel,
 }: {
   choices: string[];
-  onCommit: (choices: string[]) => void;
+  /** outside: 欄の外へフォーカスが移って確定した（呼び出し側はフォーカスを奪い返さない） */
+  onCommit: (choices: string[], outside: boolean) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState(choices.join("\n"));
-  const commit = () => onCommit(normalizeChoices(draft.split("\n")));
+  const [rows, setRows] = useState(() => choices.map((value, id) => ({ id, value })));
+  const [draft, setDraft] = useState("");
+  const nextId = useRef(choices.length);
+  const addRef = useRef<HTMLInputElement>(null);
+  const { compositionHandlers, isImeKey } = useImeEnterGuard();
+
+  const append = (text: string) => {
+    const known = new Set(rows.map((r) => r.value.trim()));
+    const added = normalizeChoices(text.split(/\r?\n/)).filter((v) => !known.has(v));
+    setRows([...rows, ...added.map((value) => ({ id: nextId.current++, value }))]);
+    setDraft("");
+  };
+  // 追加欄に打ちかけの文字も、確定のときに入れる
+  const commit = (outside: boolean) => onCommit(normalizeChoices([...rows.map((r) => r.value), draft]), outside);
+  const keep = (e: React.MouseEvent) => e.preventDefault();
+
   return (
-    <div className="p-2" data-test="select-choices-editor">
-      <label className="block text-xs text-muted-foreground">
-        {t("tableMeta.selectEditHint")}
-        <textarea
+    <div
+      className="p-1"
+      data-test="select-choices-editor"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit(true);
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape" && !isImeKey(e)) onCancel();
+      }}
+      {...compositionHandlers}
+    >
+      <ul className="max-h-52 overflow-y-auto">
+        {rows.map((row, i) => (
+          <li key={row.id} className="flex items-center">
+            <input
+              value={row.value}
+              maxLength={MAX_CHOICE_LENGTH}
+              aria-label={t("tableMeta.selectRow", { n: String(i + 1) })}
+              onChange={(e) => setRows(rows.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !isImeKey(e)) addRef.current?.focus();
+              }}
+              className={rowInputClass}
+            />
+            <button
+              type="button"
+              disabled={i === 0}
+              aria-label={t("tableMeta.selectMoveUp", { value: row.value })}
+              data-tooltip={t("tableMeta.selectMoveUp", { value: row.value })}
+              onMouseDown={keep}
+              onClick={() => setRows([...rows.slice(0, i - 1), row, rows[i - 1], ...rows.slice(i + 1)])}
+              className={rowButtonClass}
+            >
+              <ArrowUp size={12} />
+            </button>
+            <button
+              type="button"
+              aria-label={t("tableMeta.selectRemove", { value: row.value })}
+              data-tooltip={t("tableMeta.selectRemove", { value: row.value })}
+              onMouseDown={keep}
+              onClick={() => {
+                // 消える行の欄にフォーカスがあると、欄の外へ出た扱いになって閉じてしまう
+                addRef.current?.focus();
+                setRows(rows.filter((r) => r.id !== row.id));
+              }}
+              className={rowButtonClass}
+            >
+              <X size={12} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1 flex items-center gap-1 border-t border-border pt-1">
+        <Plus size={12} className="ml-1 shrink-0 text-muted-foreground" />
+        <input
+          ref={addRef}
           autoFocus
-          rows={Math.min(10, Math.max(4, choices.length + 1))}
           value={draft}
+          maxLength={MAX_CHOICE_LENGTH}
+          placeholder={t("tableMeta.selectAddPlaceholder")}
+          aria-label={t("tableMeta.selectAddPlaceholder")}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
           onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Escape" && !e.nativeEvent.isComposing) onCancel();
+            if (e.key === "Enter" && !isImeKey(e)) append(draft);
           }}
-          className="mt-1 block w-full resize-y rounded-sm border border-border bg-background px-2 py-1 text-xs text-foreground"
+          onPaste={(e) => {
+            // 改行のある貼り付け（Excel の列など）は、1 行を 1 件として足す
+            const text = e.clipboardData.getData("text/plain");
+            if (!/\n/.test(text.trim())) return;
+            e.preventDefault();
+            append(text);
+          }}
+          className="min-w-0 flex-1 bg-transparent px-1 py-1 text-xs text-foreground outline-none"
         />
-      </label>
-      <div className="mt-1.5 flex justify-end">
         <button
           type="button"
-          // 押した時点の blur で確定すると、離す前にボタンが消える。確定は click だけで行う
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={commit}
-          className="rounded-sm bg-primary px-2 py-1 text-xs text-primary-foreground"
+          onMouseDown={keep}
+          onClick={() => commit(false)}
+          className="shrink-0 rounded-sm bg-primary px-2 py-1 text-xs text-primary-foreground"
         >
           {t("tableMeta.selectEditDone")}
         </button>
