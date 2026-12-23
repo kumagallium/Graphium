@@ -59,6 +59,33 @@ export function buildWindowExtractorUserMessage(
   return `Document: ${sourceTitle}\n\nTopic pages:\n${list}\n\n${label} (source sentences):\n${shownSection}`;
 }
 
+/** どの行の根拠にもならない文がこれだけ続いたら、その続きをもう一度読ませる */
+const MIN_UNUSED_RUN = 6;
+/** これより文の少ない区間では読ませ直さない */
+const MIN_SENTENCES_FOR_FOLLOW_UP = 12;
+
+/** 読ませ直すときに節の先頭に置く 1 行 */
+export const FOLLOW_UP_NOTE =
+  "The sentences below were not used in a first pass. Extract their facts with the same rules. If a sentence has nothing worth keeping, skip it.";
+
+/** どの fact の根拠にもなっていない文が続く区間（文の番号の並び）を返す */
+export function findUnusedRuns(sentences: string[], facts: ExtractedFact[]): number[][] {
+  if (sentences.length < MIN_SENTENCES_FOR_FOLLOW_UP) return [];
+  const used = new Set(facts.flatMap((f) => f.quotes));
+  const runs: number[][] = [];
+  let run: number[] = [];
+  const close = () => {
+    if (run.length >= MIN_UNUSED_RUN) runs.push(run);
+    run = [];
+  };
+  sentences.forEach((sentence, i) => {
+    if (used.has(sentence)) close();
+    else run.push(i + 1);
+  });
+  close();
+  return runs;
+}
+
 /** 応答の 1 行の長さの上限（これを超える行は捨てる） */
 const MAX_LINE_LENGTH = 4000;
 /** 無害化した結果がこれより短い文は捨てる */

@@ -4161,7 +4161,10 @@ export async function reviseTopicFromSource(
 
 /** extract-window が返す 1 行分。topics は渡したトピックの番号（1 始まり。空なら合うページなし） */
 export type WindowFact = { topics: number[]; quotes: string[]; text: string };
-export type WindowFacts = { facts: WindowFact[]; badLines: number; repaired: number };
+export type WindowFacts = { facts: WindowFact[]; badLines: number; repaired: number;
+  /** 読み飛ばされた文をもう一度読ませたときの数（読ませていなければ null） */
+  followUp?: { runs: number; sentences: number; facts: number } | null;
+};
 
 /**
  * 資料の窓 1 枚から、トピックごとの文を 1 回の呼び出しで抜き出す（/api/wiki/extract-window）。
@@ -4203,13 +4206,13 @@ export async function extractWindowFacts(
       if (!res.ok) {
         throw await aiErrorFromResponse(res, `extract-window failed (${res.status})`);
       }
-      return await res.json() as { facts?: WindowFact[]; badLines?: number; repaired?: number; model?: string };
+      return await res.json() as { facts?: WindowFact[]; badLines?: number; repaired?: number; followUp?: WindowFacts["followUp"]; model?: string };
     });
     if (!Array.isArray(data.facts)) {
       throw new CodedError("extract-window returned no facts", "TOPIC_OUTPUT_UNPARSEABLE");
     }
     if (typeof data.model === "string" && data.model.trim()) onModel?.(data.model);
-    return { facts: data.facts, badLines: data.badLines ?? 0, repaired: data.repaired ?? 0 };
+    return { facts: data.facts, badLines: data.badLines ?? 0, repaired: data.repaired ?? 0, followUp: data.followUp ?? null };
   } catch (err) {
     console.warn("extractWindowFacts failed:", err);
     onError?.(err);

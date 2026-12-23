@@ -120,6 +120,38 @@ describe("POST /api/wiki/extract-window", () => {
     expect(runAgentLoop).not.toHaveBeenCalled();
   });
 
+  describe("読み飛ばした文の読ませ直し", () => {
+    const texts = Array.from({ length: 14 }, (_, i) => `これは資料の ${i + 1} 番目の文で、十分な長さがある。`);
+    const long = { ...valid, source: { ...valid.source, text: `== 前半 ==\n${texts.slice(0, 7).join("")}\n== 後半 ==\n${texts.slice(7).join("")}` } };
+    const first = "1 | 1 | 一つ目の事実の文。\n1 | 2 | 二つ目の事実の文。\n1 | 3 | 三つ目の事実の文。";
+
+    it("元の番号のまま見せて読み、重複を除いて足す", async () => {
+      runAgentLoop.mockResolvedValueOnce(reply(first));
+      runAgentLoop.mockResolvedValueOnce(reply("1 | 12 | 十二番目の事実の文。\n1 | 4 | 一つ目の事実の文。\nこわれた行"));
+      const json = (await (await post(long)).json()) as any;
+      const sent = runAgentLoop.mock.calls[1][0].messages[0].content as string;
+      expect(sent).toContain("were not used in a first pass");
+      expect(sent).toContain(`## 前半\n4: ${texts[3]}`);
+      expect(sent).toContain(`14: ${texts[13]}`);
+      expect(sent).not.toContain(`3: ${texts[2]}`);
+      expect(json.facts).toHaveLength(4);
+      expect(json.facts[3].quotes).toEqual([texts[11]]);
+      expect(json.badLines).toBe(1);
+      expect(json.followUp).toEqual({ runs: 1, sentences: 11, facts: 1 });
+      expect(json.tokenUsage.total_tokens).toBe(24);
+    });
+
+    it("追加の呼び出しが失敗しても 1 回目を返す", async () => {
+      runAgentLoop.mockResolvedValueOnce(reply(first));
+      runAgentLoop.mockRejectedValueOnce(new Error("boom"));
+      const res = await post(long);
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as any;
+      expect(json.facts).toHaveLength(3);
+      expect(json.followUp).toEqual({ runs: 1, sentences: 11, facts: 0 });
+    });
+  });
+
   it("区間の番号を user 部に入れる", async () => {
     runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。\n1 | 2 | 二つ目の事実の文。"));
     await post({ ...valid, section: { index: 2, total: 3 } });

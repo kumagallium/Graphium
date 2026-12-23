@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWindowExtractorSystemPrompt,
+  findUnusedRuns,
   parseWindowExtractorOutput,
   sanitizeFactText,
 } from "./wiki-window-extractor";
@@ -146,6 +147,26 @@ describe("崩れた行", () => {
     const start = performance.now();
     parseWindowExtractorOutput(line, 2, sentences);
     expect(performance.now() - start).toBeLessThan(50);
+  });
+});
+
+describe("findUnusedRuns", () => {
+  const all = Array.from({ length: 20 }, (_, i) => `文${i + 1}`);
+  const used = (...ids: number[]) => [{ topics: [1], quotes: ids.map((i) => all[i - 1]), text: "事実" }];
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+  it("5 文の続きは数えず、6 文からを返す", () => {
+    expect(findUnusedRuns(all, used(...range(1, 8), ...range(14, 20)))).toEqual([]);
+    expect(findUnusedRuns(all, used(...range(1, 7), ...range(14, 20)))).toEqual([range(8, 13)]);
+  });
+
+  it("複数の区間を全部返す", () => {
+    expect(findUnusedRuns(all, used(7, 14))).toEqual([range(1, 6), range(8, 13), range(15, 20)]);
+  });
+
+  it("12 文未満の区間では返さない", () => {
+    expect(findUnusedRuns(all.slice(0, 11), [])).toEqual([]);
+    expect(findUnusedRuns(all.slice(0, 12), [])).toEqual([range(1, 12)]);
   });
 });
 

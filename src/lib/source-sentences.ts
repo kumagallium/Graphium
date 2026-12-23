@@ -52,15 +52,31 @@ export function splitSourceSentences(text: string): SourceSentence[] {
   return out;
 }
 
-/** LLM に見せる形にする。見出しは `## …`（番号なし）、文は `1: …`。sentences は番号順の文 */
-export function renderNumberedSection(items: SourceSentence[]): { shown: string; sentences: string[] } {
+/**
+ * LLM に見せる形にする。見出しは `## …`（番号なし）、文は `1: …`。sentences は番号順の文。
+ * only を渡すと、その番号の文（と直前・途中の見出し）だけを元の番号のまま見せる
+ */
+export function renderNumberedSection(
+  items: SourceSentence[],
+  options: { only?: ReadonlySet<number> } = {},
+): { shown: string; sentences: string[] } {
+  const { only } = options;
   const sentences: string[] = [];
-  const shown = items
-    .map((item) => {
-      if (item.heading) return `## ${item.text}`;
-      sentences.push(item.text);
-      return `${sentences.length}: ${item.text}`;
-    })
-    .join("\n");
-  return { shown, sentences };
+  const lines: string[] = [];
+  let heading: string | null = null;
+  for (const item of items) {
+    if (item.heading) {
+      heading = `## ${item.text}`;
+      if (!only) lines.push(heading);
+      continue;
+    }
+    sentences.push(item.text);
+    if (only) {
+      if (!only.has(sentences.length)) continue;
+      if (heading) lines.push(heading);
+      heading = null;
+    }
+    lines.push(`${sentences.length}: ${item.text}`);
+  }
+  return { shown: lines.join("\n"), sentences };
 }

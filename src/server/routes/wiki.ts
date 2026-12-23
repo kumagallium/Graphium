@@ -143,6 +143,8 @@ import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.
 import {
   buildWindowExtractorSystemPrompt,
   buildWindowExtractorUserMessage,
+  findUnusedRuns,
+  FOLLOW_UP_NOTE,
   parseWindowExtractorOutput,
   type ExtractTopicRef,
 } from "../services/wiki-window-extractor.js";
@@ -902,25 +904,26 @@ app.post("/extract-window", async (c) => {
 
   let systemPrompt = buildWindowExtractorSystemPrompt(body.language || "en");
   systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
-  const { shown, sentences } = renderNumberedSection(splitSourceSentences(source.text));
-  const userMessage = buildWindowExtractorUserMessage(typeof source.title === "string" ? source.title : "", topics, shown, section);
+  const items = splitSourceSentences(source.text);
+  const { shown, sentences } = renderNumberedSection(items);
+  const title = typeof source.title === "string" ? source.title : "";
+  const userMessage = buildWindowExtractorUserMessage(title, topics, shown, section);
   const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
   // 見出しだけの区間は抜き出す文が無いので AI を呼ばない
   if (sentences.length === 0) {
-    return c.json({ facts: [], sentenceCount: 0, badLines: 0, repaired: 0, tokenUsage: usage, model: null });
+    return c.json({ facts: [], sentenceCount: 0, badLines: 0, repaired: 0, followUp: null, tokenUsage: usage, model: null });
   }
   // 短い区間は文の数だけ行が取れれば受け取る
   const minFacts = Math.min(EXTRACT_MIN_FACTS, sentences.length);
 
   try {
     const model = await createModel(modelConfig);
-    // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const ask = async (content: string) => {
       const result = await runAgentLoop({
         model,
         modelId: modelConfig.modelId,
         systemPrompt,
-        messages: [{ role: "user" as const, content: userMessage }],
+        messages: [{ role: "user" as const, content }],
         maxSteps: 1,
         feature: "wiki.extract-window",
         modelConfig,
@@ -929,13 +932,44 @@ app.post("/extract-window", async (c) => {
       usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
       usage.output_tokens += result.tokenUsage?.output_tokens ?? 0;
       usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
+      return result;
+    };
+    // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await ask(userMessage);
       const parsed = parseWindowExtractorOutput(result.message, topics.length, sentences);
       if (parsed.facts.length >= minFacts) {
+        const { facts } = parsed;
+        let { badLines, repaired } = parsed;
+        // 続けて読み飛ばされた文があれば、そこだけを 1 回読ませ直す（失敗しても 1 回目は返す）
+        let followUp: { runs: number; sentences: number; facts: number } | null = null;
+        const runs = findUnusedRuns(sentences, facts);
+        if (runs.length) {
+          const only = new Set(runs.flat());
+          followUp = { runs: runs.length, sentences: only.size, facts: 0 };
+          try {
+            const part = `${FOLLOW_UP_NOTE}\n${renderNumberedSection(items, { only }).shown}`;
+            const second = await ask(buildWindowExtractorUserMessage(title, topics, part, section));
+            const more = parseWindowExtractorOutput(second.message, topics.length, sentences);
+            const texts = new Set(facts.map((f) => f.text));
+            for (const fact of more.facts) {
+              if (texts.has(fact.text)) continue;
+              texts.add(fact.text);
+              facts.push(fact);
+              followUp.facts++;
+            }
+            badLines += more.badLines;
+            repaired += more.repaired;
+          } catch (err) {
+            console.warn("Wiki extract-window follow-up failed:", err);
+          }
+        }
         return c.json({
-          facts: parsed.facts,
+          facts,
           sentenceCount: sentences.length,
-          badLines: parsed.badLines,
-          repaired: parsed.repaired,
+          badLines,
+          repaired,
+          followUp,
           tokenUsage: usage,
           model: result.model,
         });

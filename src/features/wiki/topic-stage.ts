@@ -1656,6 +1656,8 @@ async function runExtractForSource(ctx: {
       continue;
     }
 
+    if (extracted.followUp) log("読み飛ばした文の読ませ直し:", source.id, "窓", win.index, extracted.followUp);
+
     // 行にする。資料の文字に無い一節の行は捨てる
     const added = new Map<string, string[]>();
     let dropped = 0;
