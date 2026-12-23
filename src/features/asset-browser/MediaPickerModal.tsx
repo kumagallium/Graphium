@@ -15,8 +15,7 @@ import {
   generateUrlBookmarkId,
   getFaviconUrl,
   extractDomain,
-  mimeToMediaType,
-} from "./media-index";
+  mimeToMediaType, isTrashedMedia } from "./media-index";
 import { ensureCachedPreviewImage } from "./preview-image";
 import { Favicon } from "./favicon";
 import { MediaPickerTile } from "./MediaPickerTile";
@@ -171,6 +170,8 @@ export function MediaPickerModal({
       (m) => m.type === "url" && m.url === targetUrl,
     );
     if (existing) {
+      // ゴミ箱の素材なら戻してから使う（追加側が同じ URL を見つけて戻す）
+      if (isTrashedMedia(existing)) onAddUrlBookmark(existing);
       handleSelect(existing);
       return;
     }

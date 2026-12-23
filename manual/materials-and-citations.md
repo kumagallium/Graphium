@@ -23,7 +23,7 @@ Inside the gallery you can:
 
 Checkboxes work in both views: in **Gallery** they sit in the top-left corner of each tile (hover a tile to reveal one; once anything is selected they stay visible on every tile; on touch devices they are always visible), and the checkbox next to the sort buttons selects or clears everything currently listed. Either way the same selection bar appears above the materials, carrying the bulk actions — folder, download, delete, the AI actions, and **Share with team** where a [shared folder](/storage-and-sync) is set up. The selected count appears once at the left of the bar; the most used actions sit on the bar, the rest are under **More**, and delete is the trash button at the right end. <Badge type="tip" text="Added in v0.59.0 (2026-09-07)" />
 
-The **Used in** count tracks which notes reference each material. When you try to delete a material that notes still use, Graphium recommends **Archive (recommended)** instead — archiving hides it from the library while keeping existing references working.
+The **Used in** count tracks which notes use each material, including notes you inserted a quote from it into; notes in the Trash are not counted. Deleting a material moves it to the [Trash](/storage-and-sync#archive-and-trash), where you can restore it; the file is removed only when you delete it permanently there. When notes still use the material, Graphium recommends **Archive (recommended)** instead — archiving only takes it off the list.
 
 ![The Documents screen in list view: 6 items with a search box, All / PDF / Word / Excel / PowerPoint filters and a Folders button, and a table of Name, Pages, Used in and Date for PDF, Word, Excel and PowerPoint files, some with folder labels](/screenshots/material-gallery.png)
 
@@ -233,7 +233,7 @@ This keeps what you decided, and why, in a conversation with an AI next to the r
 
 ![The report after bringing in: 21 brought in, 3 updated, 8 unchanged, 0 failed](/screenshots/intake-conversations-report.png)
 
-**Where to read them.** Brought-in conversations are listed under **Materials → AI conversations** in the left nav, in the folder `AI chats/<name of the working folder>`. The name is the title Claude Code gave the conversation, or your first line when it has none. The date is when the conversation happened, not when you brought it in. Bringing a conversation in again updates its name, unless you renamed it yourself. Open one to read it by day: your messages, and the AI's replies in lighter text. As materials, they can be renamed, put in or taken out of folders, archived or deleted. Deleting one also deletes the text that was saved.
+**Where to read them.** Brought-in conversations are listed under **Materials → AI conversations** in the left nav, in the folder `AI chats/<name of the working folder>`. The name is the title Claude Code gave the conversation, or your first line when it has none. The date is when the conversation happened, not when you brought it in. Bringing a conversation in again updates its name, unless you renamed it yourself. Open one to read it by day: your messages, and the AI's replies in lighter text. As materials, they can be renamed, put in or taken out of folders, archived or deleted. Deleting one moves it to the Trash; the saved text is removed only when you delete it permanently there.
 
 ![A brought-in conversation opened: a Brief, the AI's reply in lighter text, and two lines of your own](/screenshots/conversation-material.png)
 
@@ -262,7 +262,7 @@ This keeps what you decided, and why, in a conversation with an AI next to the r
 
 A file that is already in your library is reused rather than registered a second time. The check reads the contents, not the name: a renamed copy counts as the same material, and two different photos that both arrived as `IMG_0001.jpg` stay apart. A material is one artefact used from many notes, so a second copy would only split its extracted text, its memos and its list of notes in two. This holds for every route in the table above, images and video and audio and PDF and Word and data files alike.
 
-Two cases are left as they were. An archived material is never reused: if you retired it from the gallery, a fresh upload registers a new material instead of quietly bringing the old one back. Files above roughly 128 MB are registered without the check, because reading one end to end to compare it costs more than the duplicate does.
+Two cases are left as they were. An archived material is never reused: if you retired it from the gallery, a fresh upload registers a new material instead of quietly bringing the old one back. The same holds for a material in the Trash. (A URL, a linked file or an AI conversation that you add again is taken back out of the Trash.) Files above roughly 128 MB are registered without the check, because reading one end to end to compare it costs more than the duplicate does.
 
 Materials registered before v0.37.0 are read once in the background after you sign in, to give them the mark the check relies on. Until that pass reaches a given material, bringing it in again still adds a copy. A large library takes a while, and closing the app is safe — the next launch picks up where it left off.
 

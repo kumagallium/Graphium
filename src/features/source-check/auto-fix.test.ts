@@ -1,7 +1,7 @@
 // おまかせで照合する — 手当ての対象と中身を決める純関数のテスト
 import { describe, it, expect } from "vitest";
 import type { SourceCheckProfile } from "../../lib/document-types";
-import { collectSourceCheckFixTargets, hasUnbackedStatement, isFixed, planSourceCheckFixes, stillNeedsFix } from "./auto-fix";
+import { collectSourceCheckFixTargets, hasUnbackedStatement, holdRestorableStatements, sourceStillExists, isFixed, planSourceCheckFixes, stillNeedsFix } from "./auto-fix";
 import type { NeedsReviewEntry } from "./needs-review";
 
 function profile(verdict: SourceCheckProfile["verdict"], dismissed?: boolean): SourceCheckProfile {
@@ -122,5 +122,28 @@ describe("資料どうしで割れているものは併記し、裏づけの無�
     ]);
     const targets = collectSourceCheckFixTargets(before, new Map(), metaOf, (id) => saved.get(id));
     expect(targets.map((t) => [t.id, t.fix])).toEqual([["c1", "disagree"], ["t1", "unbacked"]]);
+  });
+});
+
+describe("戻せる出典が読めなかっただけの知見", () => {
+  const p = {
+    verdict: "not-in-source",
+    checkedAt: "",
+    checkedBy: "",
+    claimHash: "",
+    entries: [
+      { sourceId: "pdf:p1", sourceKind: "pdf", verdict: "source-missing", missingReason: "deleted", rationale: "" },
+      { sourceId: "n2", sourceKind: "note", verdict: "not-in-source", rationale: "" },
+    ],
+  } as any;
+  const claim = () => ({ kind: "claim", title: "知見" });
+  const plan = (profile: any) =>
+    planSourceCheckFixes(collectSourceCheckFixTargets([], new Map([["c1", profile]]), claim)).map((s) => s.kind);
+  const held = (media: any[]) => holdRestorableStatements(p, (id) => sourceStillExists(id, { media, notes: [{ noteId: "n2" }] }));
+
+  it("ゴミ箱の出典があればアーカイブしない。完全に削除した後は今までどおり", () => {
+    expect(plan(p)).toEqual(["archive"]);
+    expect(plan(held([{ fileId: "p1", type: "pdf" }]))).toEqual([]);
+    expect(plan(held([]))).toEqual(["archive"]);
   });
 });

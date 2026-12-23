@@ -13,7 +13,7 @@ import { isPlaceUrl } from "../features/linked-files/link-url";
 import { parseExternalSource } from "../features/network-graph/external-source";
 import { WINDOW_OVERLAP, splitIntoWindows } from "../features/wiki/source-windows";
 import { extractPdfTextNode } from "./pdf-text-node";
-import { describeLinkedFile, readMediaIndex } from "./sources";
+import { describeLinkedFile, isMediaTrashed, readMediaIndex } from "./sources";
 import { isMediaExcluded, isSourceIdExcluded } from "./trust";
 import { notesDir, readNote, readNoteIndex, readNoteRaw, resolveGraphiumRoot, wikiDir } from "./vault";
 import { extractDocxText } from "../lib/docx-text";
@@ -217,6 +217,11 @@ export async function resolveFullSourceText(
   // 種類ごとの事前確認と、キャッシュの鍵（ファイルの mtime）
   let stamp = 0;
   let kind: "note" | "pdf" | "document" | "url" | "conversation" = "note";
+  // ゴミ箱の素材は読ませない（利用者が消したもの）。URL は下で同じ URL の生きた素材を探す
+  const trashed = (m: { deletedAt?: string; archivedAt?: string } | undefined) => Boolean(m?.deletedAt && m.archivedAt);
+  if (parsed && parsed.kind !== "url" && isMediaTrashed(parsed.key, root)) {
+    return { ok: false, message: refuse("UNKNOWN_SOURCE", `資料が見つかりません: ${sourceId}`) };
+  }
   if (parsed?.kind === "pdf" || parsed?.kind === "document") {
     kind = parsed.kind;
     const media = readMediaIndex(root).get(parsed.key);
@@ -240,7 +245,7 @@ export async function resolveFullSourceText(
     stamp = mtimeOf(file);
   } else if (parsed?.kind === "url") {
     kind = "url";
-    const registeredEntry = [...readMediaIndex(root).values()].find((m) => m.type === "url" && m.url === parsed.key);
+    const registeredEntry = [...readMediaIndex(root).values()].find((m) => m.type === "url" && m.url === parsed.key && !trashed(m));
     const registered = !!registeredEntry;
     // リンクした素材（置き場のファイル）は Web へ取りに行かず、場所の説明を返す
     const linkedNote = registeredEntry ? describeLinkedFile(registeredEntry) : undefined;

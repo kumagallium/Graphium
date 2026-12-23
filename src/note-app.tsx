@@ -560,6 +560,7 @@ import { UNFILED_PATH, buildFolderTree, childFoldersOf, collectFolderSource, spl
 import { assetFolderValues, buildNoteFolderLookup, type NoteFolderLookup } from "./features/asset-browser/asset-folders";
 import { buildGeneratedNoteFolders, GENERATED_NOTE_FOLDER_KEYS, type GeneratedNoteKind } from "./features/note-context/generated-folders";
 import type { EditMediaContexts } from "./features/asset-browser/media-index";
+import { isTrashedMedia, isTrashedSource } from "./features/asset-browser/media-index";
 import { resolveAssetBackAction, stepsBackToNote } from "./features/asset-browser/asset-back";
 import { addFolderDefinition, ensureFolderDefinitions, removeFolderDefinition, renameFolderDefinition } from "./features/note-context/folder-store";
 import {
@@ -602,7 +603,7 @@ import {
   CONTRADICTION_NOTICE_ID, contradictionNoticeItem, dropReconciledContradictions,
 } from "./features/wiki/contradiction-notice";
 import {
-  collectSourceCheckFixTargets, planSourceCheckFixes, stillNeedsFix,
+  collectSourceCheckFixTargets, planSourceCheckFixes, stillNeedsFix, holdRestorableStatements, sourceStillExists,
   type AutoSourceCheckDone,
 } from "./features/source-check/auto-fix";
 import { buildDisagreements, buildUnbacked } from "./features/source-check/disagreements";
@@ -676,7 +677,7 @@ import { useUpkeepJobs } from "./features/wiki/use-upkeep-jobs";
 import type { ThingGroupProgressHooks, ThingGroupResult } from "./features/wiki/ThingGroupsSection";
 import { buildSourceCheckStatements } from "./features/source-check/build-statements";
 import { planSourceCheck } from "./features/source-check/plan";
-import { wrapMaterialFrame, setWikiIndexForRetriever, setWikiTitleMap, setWikiKindMap, setWikiTopicMembers, setNoteTitleMap, getSourceTitleToRefMap } from "./features/wiki/retriever";
+import { wrapMaterialFrame, setWikiIndexForRetriever, setWikiTitleMap, setWikiKindMap, setWikiTopicMembers, setNoteTitleMap, getSourceTitleToRefMap, getInjectedTitleRefs, getKnownTitleRefs } from "./features/wiki/retriever";
 import { setAgentProgress, clearAgentProgress } from "./features/ai-assistant/agent-progress";
 import { setProvGraphData } from "./features/ai-assistant/prov-graph-tools";
 import { useLexicalIndexSync } from "./features/lexical-search";
@@ -900,7 +901,7 @@ import { useListSearchHotkey } from "./hooks/use-list-search-hotkey";
 import { Composer, useComposer, type ComposerSubmission } from "./features/composer";
 import { setVoiceHintSource } from "./features/voice-input/hint-terms";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
-import { convertCitationsToSourceRefs } from "./features/ai-assistant/citation-normalize";
+import { convertCitationsToSourceRefs, titleRefsForSave } from "./features/ai-assistant/citation-normalize";
 import { EmptyNoteGuide } from "./features/onboarding";
 
 import type { GraphiumFile } from "./lib/document-types";
@@ -5872,6 +5873,7 @@ function NoteEditorInner({
         if (attachedNotes && attachedNotes.length > 0) {
           const noteContents = await resolveAttachedNoteContents(attachedNotes, {
             noteIndex: noteIndex ?? null,
+            mediaIndex,
             captureIndex: captureIndexProp ?? null,
             provider: getActiveProvider(),
             scope,
@@ -6561,7 +6563,7 @@ function NoteEditorInner({
   // トピック（新形式）と同じ出典つきページの組み立てを使い回す:
   //   1. cleanSuggestionText で PROV マーカー・引用フッターを除去
   //   2. normalizeWikiCitations 済みの [Source: "title"] 引用を、解決済みタイトル→id マップ
-  //      （getSourceTitleToRefMap）で [[source:<id>]] に置き換える。解決できない引用は
+  //      （getSourceTitleToRefMap。足りない分はノートの索引の題）で [[source:<id>]] に置き換える。解決できない引用は
   //      文字のまま残す（根拠不明の言い切りにしない）
   //   3. タイトルは問い（ユーザーの質問）そのもの。切り詰めは既存のタイトル規則
   //      （deriveSuggestionTitle）に合わせる
@@ -6579,7 +6581,11 @@ function NoteEditorInner({
       }
       // 質問の後ろの「📎 題」から、「参照しない」になった添付の題を落とす
       question = questionForModel(question, aiAssistant.messages, isExcludedFromAi);
-      const titleToRef = getSourceTitleToRefMap();
+      const titleToRef = titleRefsForSave(getSourceTitleToRefMap(), noteIndex?.notes ?? [], {
+        media: mediaIndex?.media,
+        injected: getInjectedTitleRefs(),
+        known: getKnownTitleRefs(),
+      });
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // それまでの会話を渡して、タイトル・本文とも単体で読める形に書き起こす
       // （指示語・省略の解決。タイトルは deriveSuggestionTitle と違い会話の文脈を補える）。
@@ -6612,7 +6618,7 @@ function NoteEditorInner({
       );
       return onCreateAnswerNote(doc);
     },
-    [onCreateAnswerNote, noteIndex, aiAssistant.messages, getExplicitSkills, fileId],
+    [onCreateAnswerNote, noteIndex, mediaIndex, aiAssistant.messages, getExplicitSkills, fileId],
   );
 
   // R2 / Loop M2: AI 回答を knowledge ノート（知見=claim / 洞察=atom）として手動取り込みする。
@@ -12125,6 +12131,7 @@ export function NoteApp() {
           });
           const noteContents = await resolveAttachedNoteContents(attachedNotes, {
             noteIndex: fm.noteIndex ?? null,
+            mediaIndex: fm.mediaIndex,
             captureIndex: capture.captureIndex ?? null,
             provider,
             // 横断検索と同じ読み替え後の範囲で展開する（「ノート内参照」が残った会話で
@@ -12472,7 +12479,11 @@ export function NoteApp() {
         return null;
       }
       question = questionForModel(question, activeStandaloneChat?.messages ?? [], isExcludedFromAi);
-      const titleToRef = getSourceTitleToRefMap();
+      const titleToRef = titleRefsForSave(getSourceTitleToRefMap(), fm.noteIndex?.notes ?? [], {
+        media: fm.mediaIndex?.media,
+        injected: getInjectedTitleRefs(),
+        known: getKnownTitleRefs(),
+      });
       const { markdown, sources } = convertCitationsToSourceRefs(cleaned, titleToRef);
       // ノート内チャットの handleSaveChatAsAnswer と同じ書き起こし（タイトルも含む）。
       // 失敗時は markdown（元の回答文字列）・deriveSuggestionTitle(question) をそのまま
@@ -12503,7 +12514,7 @@ export function NoteApp() {
       );
       return handleCreateAnswerNoteForStandaloneChat(doc);
     },
-    [aiUiEnabled, fm.noteIndex, handleCreateAnswerNoteForStandaloneChat, activeStandaloneChat?.messages],
+    [aiUiEnabled, fm.noteIndex, fm.mediaIndex, handleCreateAnswerNoteForStandaloneChat, activeStandaloneChat?.messages],
   );
 
   // 送信中断: いま開いている会話の送信だけを中断する（chatRunManager は使わない。
@@ -17359,7 +17370,7 @@ export function NoteApp() {
           resumed.push(item);
           continue;
         }
-        const media = fm.mediaIndex?.media.find((m) => mediaKnowledgeSourceId(m) === id);
+        const media = fm.mediaIndex?.media.find((m) => !isTrashedMedia(m) && mediaKnowledgeSourceId(m) === id);
         if (media) {
           ingestMediaEntry(media);
           resumed.push(item);
@@ -17780,7 +17791,8 @@ export function NoteApp() {
     // dedup 用チェックサム集合（run 間スナップショット + run 内成長）。
     const seen = new Set<string>();
     for (const m of fm.mediaIndex?.media ?? []) {
-      if (m.capture?.checksum) seen.add(m.capture.checksum);
+      // ゴミ箱の素材は数えない（同じものを送り直したら、また入る）
+      if (m.capture?.checksum && !isTrashedMedia(m)) seen.add(m.capture.checksum);
     }
     const isAlreadyImported = (checksum: string): boolean => {
       if (seen.has(checksum)) return true;
@@ -18217,7 +18229,7 @@ export function NoteApp() {
       // 新しい抽出が成功（files > 0）してから消すことで、失敗時に旧画像まで
       // 失う事故を避けている。
       const prevDerived = (fm.mediaIndex?.media ?? []).filter(
-        (m) => m.type === "image" && m.derivedFromAssets?.includes(entry.fileId),
+        (m) => m.type === "image" && !isTrashedMedia(m) && m.derivedFromAssets?.includes(entry.fileId),
       );
       let replaced = 0;
       let keptInUse = 0;
@@ -18926,8 +18938,9 @@ export function NoteApp() {
         for (const rawId of sourceNoteIds) {
           // 自己参照（過去の regenerate 不具合で wiki 自身の ID が混入することがある）はスキップ
           if (rawId === wikiId) continue;
-          // 「参照しない」の元は読み直さない（AI に渡さない）
-          if (isExcludedFromAi(rawId)) {
+          // 「参照しない」の元は読み直さない（AI に渡さない）。
+          // ゴミ箱の素材も、ゴミ箱のノートと同じく読まない
+          if (isExcludedFromAi(rawId) || isTrashedSource(fm.mediaIndex?.media, rawId)) {
             skipped.push(rawId);
             continue;
           }
@@ -19880,8 +19893,17 @@ export function NoteApp() {
           const profile = doc?.wikiMeta?.sourceCheck;
           if (profile) beforeProfiles.set(e.id, profile);
         }
-        const profileOf = (id: string) => checked.profiles.get(id) ?? beforeProfiles.get(id);
-        const targets = collectSourceCheckFixTargets(before, checked.profiles, (id) => fm.wikiMetas.get(id), (id) => beforeProfiles.get(id))
+        // ゴミ箱などの戻せる出典が読めなかっただけの文は、手当て（アーカイブ・文の削除）に回さない
+        const isRestorable = (sourceId: string) => sourceStillExists(sourceId, {
+          notes: fm.rawNoteIndex?.notes,
+          media: fm.mediaIndex?.media,
+          captures: capture.captureIndex?.captures,
+        });
+        const held = (profile: SourceCheckProfile) => holdRestorableStatements(profile, isRestorable);
+        const freshProfiles = new Map([...checked.profiles].map(([id, profile]) => [id, held(profile)] as const));
+        const savedProfiles = new Map([...beforeProfiles].map(([id, profile]) => [id, held(profile)] as const));
+        const profileOf = (id: string) => freshProfiles.get(id) ?? savedProfiles.get(id);
+        const targets = collectSourceCheckFixTargets(before, freshProfiles, (id) => fm.wikiMetas.get(id), (id) => savedProfiles.get(id))
           .filter((t) => !releasedIds.has(t.id));
         const steps = planSourceCheckFixes(targets);
         const { resolveSourceTitle } = buildTopicSourceResolvers();
@@ -20648,7 +20670,8 @@ export function NoteApp() {
       setSidebarOpen(false);
     },
     trashActive: showTrash,
-    trashCount: fm.trashedNotes.length + fm.archivedNotes.length,
+    trashCount:
+      fm.trashedNotes.length + fm.archivedNotes.length + (fm.mediaIndex?.media.filter(isTrashedMedia).length ?? 0),
     onShowSharedLibrary: getSharedRoot()
       ? (tab?: SharedLibraryNavTab, scope?: string | null, folder?: string | null) => {
           closeAllViews();
@@ -20951,7 +20974,7 @@ export function NoteApp() {
               // prefix の振り分けとビューの畳みは navigateToNote に任せる。
               navigateToNote(noteId);
             }}
-            onDeleteMedia={fm.handleDeleteMedia}
+            onDeleteMedia={fm.handleTrashMedia}
             onArchiveMedia={fm.handleArchiveMedia}
             countSnapshotRefs={fm.countSnapshotRefsForAsset}
             countTemplateRefs={fm.countTemplateRefsForAsset}
@@ -21305,6 +21328,7 @@ export function NoteApp() {
               }
             }}
             captureIndex={capture.captureIndex}
+            noteIndex={fm.rawNoteIndex ?? fm.noteIndex}
             onDeleteMemo={capture.handleDeleteCaptureWithUndo}
             onEditMemo={editMemoInPanel}
             onCreateMemoForAsset={(assetEntry, text) => {
@@ -21811,7 +21835,12 @@ export function NoteApp() {
               // 編集導線は WikiBanner 側で「Archived」表示にして抑制する。
               openListPeek(isWiki ? `wiki:${noteId}` : noteId);
             }}
-            archivedMedia={fm.mediaIndex?.media.filter((m) => m.archivedAt) ?? []}
+            archivedMedia={fm.mediaIndex?.media.filter((m) => m.archivedAt && !isTrashedMedia(m)) ?? []}
+            trashedMedia={fm.mediaIndex?.media.filter(isTrashedMedia) ?? []}
+            captureIndex={capture.captureIndex}
+            noteIndex={fm.rawNoteIndex ?? fm.noteIndex}
+            onRestoreTrashedMedia={fm.handleRestoreMediaFromTrash}
+            onSendArchivedMediaToTrash={fm.handleTrashMedia}
             onRestoreMedia={fm.handleRestoreMedia}
             onPermanentDeleteMedia={fm.handleDeleteMedia}
             trashedMemos={capture.captureIndex ? getTrashedCaptures(capture.captureIndex) : []}

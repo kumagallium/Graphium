@@ -233,15 +233,20 @@ export function isMediaExcluded(fileId: string, root = resolveGraphiumRoot()): b
 /**
  * 素材 ID の照合。`<fileId>.pdf` や `<fileId>.txt` のような、実体のファイル名の形でも当てる
  *（実体探しは拡張子付きの名前でもファイルを開くので、完全一致だけだと素通りする）。
+ * keys は idKey でそろえた形で渡す。
  */
-function mediaKeyExcluded(state: Cached, fileId: string): boolean {
-  if (state.mediaKeys.size === 0) return false;
+export function mediaKeyMatches(keys: ReadonlySet<string>, fileId: string): boolean {
+  if (keys.size === 0) return false;
   const k = idKey(fileId);
-  if (state.mediaKeys.has(k)) return true;
+  if (keys.has(k)) return true;
   for (let i = k.indexOf("."); i >= 0; i = k.indexOf(".", i + 1)) {
-    if (state.mediaKeys.has(k.slice(0, i))) return true;
+    if (keys.has(k.slice(0, i))) return true;
   }
   return false;
+}
+
+function mediaKeyExcluded(state: Cached, fileId: string): boolean {
+  return mediaKeyMatches(state.mediaKeys, fileId);
 }
 
 /**
