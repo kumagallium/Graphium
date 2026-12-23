@@ -368,7 +368,7 @@ Saving under a name that is already saved replaces the earlier entry; when the t
 
 ![A calculation block with Saved formulas open: saved entries listed at the top, and this calculation's formulas with Save buttons below](/screenshots/calc-shelf.png)
 
-#### Looking through saved formulas {#saved-formulas-list}
+#### Looking through saved formulas <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#saved-formulas-list}
 
 Click **Calculation formulas** in the **Materials** tab of the left sidebar to see everything you saved, set as mathematics. The **Name** on the left is the `# description` of a single line (or its variable name if it has none), or the name of a whole calculation. Search by name, formula or description, and click a whole calculation to open the formulas inside. Delete what you no longer need with × and **Delete**. To copy one into a note, use **Saved formulas** in a calculation block.
 
