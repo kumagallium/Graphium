@@ -35,16 +35,17 @@ Under each step title are three fields: **Used** (materials and tools), **Condit
 - **+ Amount, model no., etc.** on a row (**+ Amount, etc.** on an output) adds an item as a name and a value. Once a row has an item, a small **+** adds more. A material, tool or output takes up to five items.
 - **+ Condition** adds a name and a value. **+ Next stage** turns the conditions into a small table with numbered stages.
 - Click a name or a value to edit it. The **×** that appears on a row removes it.
+- If you add a name that is already there, the field says it is already there and nothing changes.
 
 ![A Bake step with staged conditions: under Conditions, a small table lists stages 1 to 3 with temperature and time, and the + Condition and + Next stage buttons below it](/screenshots/step-fields-stages.png)
 
 The fields are another view of the step's [labelled tables](#context-labels-on-tables-and-media) and [highlighted words](#inline-labels). Tables and highlights you already have show up in the fields, and what is saved in the note stays as before. The fields, the tables, and the **Steps** panel hold the same content, so an edit in one shows in the others.
 
-**Open as table** brings the tables back, and **Back to fields** returns. Text you wrote between the tables appears below the fields in its original order.
+**Open as table** brings the tables back, and **Back to fields** returns. Text you wrote between the tables appears below the fields in its original order. If you select across that text and delete it, the tables shown in the fields stay. Cutting with `⌘X` (`Ctrl+X`) removes them along with the text.
 
 Some tables can't be shown in fields without losing information. They stay as tables, and the field says **Table below**. This applies, for example, to a named table, merged cells, cells with images, links, math or text formatting, more than five item columns, and staged conditions with more than three columns or eight stages. When a step has two or more tables with the same label, the second one onward stays a table.
 
-PDF export and printing use the field layout. Word and Markdown export use tables. When provenance labels are turned off, steps show their tables without fields.
+PDF export and printing use the field layout; a condition with no value appears as its name only. Word and Markdown export use tables. When provenance labels are turned off, steps show their tables without fields.
 
 ## The provenance graph panel
 
