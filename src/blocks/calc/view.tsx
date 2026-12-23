@@ -565,8 +565,9 @@ export const CalcBlock = createReactBlockSpec(
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [draft, borrowedSignature, linked, formulaReady]);
       /** 式の欄がフォーカスを持っていれば、書いている間の道具を出す */
-      const resumeWriting = () => {
-        if (sourceWrapRef.current?.contains(document.activeElement)) setWritingNow(true);
+      const resumeWriting = (e: { target: EventTarget }) => {
+        const source = sourceWrapRef.current;
+        if (source?.contains(e.target as Node) && source.contains(document.activeElement)) setWritingNow(true);
       };
       /** 式の欄を開いて、押した行の終わりにカーソルを置く。null は末尾に新しい行を足す */
       const openAt = (line: number | null) => {
@@ -681,7 +682,8 @@ export const CalcBlock = createReactBlockSpec(
           }}
           // ノートの余白を押すと、フォーカスは式の欄に残ったまま書き終えた扱いになる。
           // 戻ってきてもフォーカスの知らせは出ないので、押したとき・打ったときにも見る
-          onClickCapture={resumeWriting}
+          // （押した数式は式の文字に描き直されるので、click は来ない。離したときを見る）
+          onMouseUpCapture={resumeWriting}
           onKeyDownCapture={resumeWriting}
           onBlurCapture={(e) => {
             if (!pressingInside.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) setWritingNow(false);
