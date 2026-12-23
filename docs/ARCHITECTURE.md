@@ -6123,7 +6123,7 @@ optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
 `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
-Storage → Send from your phone or browser → Receive from instruments and
+Connections → Send from your phone or browser → Receive from instruments and
 robots and gets its own token (§6.1).
 The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
@@ -7620,7 +7620,7 @@ unaffected.
 from outside the app — by the browser extension (§4.2). Writing to it needs
 `X-Graphium-Clip-Token`, a 256-bit random token the sidecar keeps in
 `<DATA_DIR>/clip/token` (mode 0600) and compares in constant time. The token
-is shown (masked by default) in Settings → Storage → Send from your phone or
+is shown (masked by default) in Settings → Connections → Send from your phone or
 browser → Web clip as a pairing code `<port>.<token>`, and can be regenerated there.
 Users normally do not paste it: the extension's **Connect to Graphium** sends
 `POST /api/clip/pair`, which the sidecar accepts only when `Origin` is a

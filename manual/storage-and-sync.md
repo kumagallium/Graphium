@@ -27,7 +27,7 @@ What each file holds, and which ones can be rebuilt, is explained in [How your d
 
 On the desktop app you can move the whole data folder: open **Settings** → **Storage** → **Graphium save folder** and press **Change…**. The current and default paths are shown, and **Reset to default** takes you back to the Documents folder.
 
-![Storage tab of the settings dialog. At the top is the Graphium save folder (the folder and a Change button), followed by Linked folders (none registered yet), export and backup, then the Send from your phone or browser and Advanced groups](/screenshots/settings-storage.png)
+![Storage tab of the settings dialog. At the top is the Graphium save folder (the folder and a Change button), followed by Linked folders (none registered yet), export and backup, then the Advanced group](/screenshots/settings-storage.png)
 
 Two things to know before you switch:
 

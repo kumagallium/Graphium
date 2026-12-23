@@ -8913,6 +8913,8 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let padded = format!("{} ", tmp.path().to_str().unwrap());
         let err = inbox_write_impl(&padded, "a.png", "YWJj").unwrap_err();
         assert!(err.starts_with("inbox-root-unreachable"));
+        // Windows は末尾の空白を無視して元のフォルダを指すので、別のフォルダの有無は unix だけで見る
+        #[cfg(unix)]
         assert!(!PathBuf::from(&padded).exists());
         // 上書きを断ったあと、一時ファイルが残らない
         let root = tmp.path().to_str().unwrap();
