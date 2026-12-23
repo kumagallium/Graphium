@@ -222,3 +222,13 @@ The queue is a convenience, not a requirement: your phone's share sheet can save
 ::: info Why cloud storage in the middle?
 Your phone and desktop never talk to a Graphium server — captures travel through storage *you* control (your Google Drive or OneDrive), and the desktop only reads a folder on its own disk. See [Storage & sync](/storage-and-sync).
 :::
+
+### Sending from the iPad or iPhone app {#sending-from-the-app}
+
+The iPad and iPhone app can send what you capture straight to the receiving folder.
+
+- In [Settings → Storage](/settings), expand **Send from your phone**, then under **Send to your computer** choose the same folder as the **Inbox folder** on your computer.
+- Memos you write from the round button at the bottom right, and photos, videos and recordings you capture with it on a screen other than a note, arrive beside your notes on your computer (the Mobile inbox). A photo you put straight into a note stays in that note and is not sent.
+- What you capture also stays on the iPad or iPhone.
+- It works with a folder in iCloud Drive or on a NAS. Google Drive and OneDrive folders cannot be chosen in the app's folder picker.
+- Files over 200 MB are not sent.

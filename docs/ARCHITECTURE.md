@@ -5929,6 +5929,11 @@ The same `src/` tree is built four different ways.
   it aside into `<inbox-root>/Inbox/_imported/` (`inbox_mark_imported`).
   All four reject an empty root and any name containing a path separator,
   NUL or `..`, so the reachable surface is exactly one flat directory.
+  A fifth command, `inbox_write`, is the sending side: the iPad and iPhone
+  app uses it to copy captured memos and files into the same `Inbox/`
+  (up to 200 MB each). It writes direct children only, from the main window of the iPad and iPhone app (no names starting
+  with `.`), never overwrites, never creates the root folder itself, and
+  writes through a hidden temporary file that `inbox_list` does not show.
   Symbolic links placed inside `Inbox/` are skipped (`inbox_list` uses the
   directory entry's own type; `inbox_read` and `inbox_mark_imported`
   refuse them), and `inbox_read` refuses a file over 1.4 GB without

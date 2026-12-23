@@ -2645,6 +2645,97 @@ fn inbox_discard(root: String, name: String) -> Result<(), String> {
     fs::remove_file(&path).map_err(|e| e.to_string())
 }
 
+/// inbox_write が受ける base64 の上限（元の 200MB ＋ 余裕）。画面側の上限は IPC を直接
+/// 呼べば迂回できるので、ここでも断る。
+const INBOX_MAX_WRITE_BASE64: usize = 280 * 1024 * 1024;
+
+/// 「同名が無いことの確認 → 名前の付け替え」を 1 件ずつにする。同じ秒に送った 2 件は
+/// 同じ名前になり、並行すると後の rename が先のファイルを黙って消す。
+static INBOX_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+/// iPad・iPhone のアプリで残したメモ・写真を <root>/Inbox/<name> に書く（送る側）。
+/// 上書きはしない。root 自体は作らない（NAS 未マウントや札の失効で、見当違いの場所に
+/// フォルダを作らないため）。
+/// 使うのは iPad・iPhone のアプリの本体の画面だけなので、ほかの OS・ほかのウィンドウからは
+/// 断る（好きな場所へ好きな名前で書ける口を、要らない所に開けない）。
+/// async: 動画を NAS や iCloud のフォルダへ書く間、画面のスレッドを止めない。
+#[tauri::command(async)]
+fn inbox_write(
+    window: tauri::WebviewWindow,
+    root: String,
+    name: String,
+    data_base64: String,
+) -> Result<(), String> {
+    require_main_window(&window)?;
+    if !cfg!(target_os = "ios") {
+        return Err("inbox_write is only available in the iPad and iPhone app".to_string());
+    }
+    inbox_write_impl(&root, &name, &data_base64)
+}
+
+/// inbox_write の本体（単体テスト用に分けている）。
+fn inbox_write_impl(root: &str, name: &str, data_base64: &str) -> Result<(), String> {
+    // 前後の空白は受け付けない（確かめる場所と書く場所がずれ、別のフォルダを作ってしまう）
+    if root.trim() != root {
+        return Err(format!("inbox-root-unreachable: {root}"));
+    }
+    let root_path = validate_root(root)?;
+    let path = inbox_file_path(root, name)?;
+    // 隠しファイル・一時ファイルの名前は外から指定させない
+    if name.starts_with('.') {
+        return Err(format!("Invalid inbox file name: {name}"));
+    }
+    if data_base64.len() > INBOX_MAX_WRITE_BASE64 {
+        return Err(format!("inbox-file-too-large: {name}"));
+    }
+    if !root_path.is_dir() {
+        return Err(format!("inbox-root-unreachable: {root}"));
+    }
+    let inbox = root_path.join(INBOX_SUBDIR);
+    // 読む側は Inbox がリンクでも許すが、書く側は断る（同期フォルダに書ける人が Inbox を
+    // 差し替えると、本人のメモや写真が別の場所に落ちる）
+    if let Ok(meta) = fs::symlink_metadata(&inbox) {
+        if !meta.file_type().is_dir() {
+            return Err(format!("inbox-root-unreachable: {root}"));
+        }
+    }
+    fs::create_dir_all(&inbox).map_err(|e| e.to_string())?;
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64)
+        .map_err(|e| format!("base64 デコード失敗: {e}"))?;
+    // 書きかけは . 始まりの一時ファイルに置く（inbox_list に並ばない）
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = inbox.join(format!(".{name}.{}-{nanos}.tmp", std::process::id()));
+    // sync_all: NAS の切断や容量超過が遅れて返ると、欠けたファイルが正式な名前になる
+    let written = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| {
+            std::io::Write::write_all(&mut f, &bytes)?;
+            f.sync_all()
+        });
+    if let Err(e) = written {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    // ここから先は 1 件ずつ。リンクは辿らずに見る（同名のリンクがあれば、その先には書かない）
+    let _guard = INBOX_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if fs::symlink_metadata(&path).is_ok() {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("inbox-file-exists: {name}"));
+    }
+    if let Err(e) = fs::rename(&tmp, &path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
 // --- ネイティブフォルダ走査（webkitdirectory の NAS 越し低速化を回避） ---
 //
 // `<input webkitdirectory>` は選択したフォルダ配下の全ファイルに対して
@@ -7079,6 +7170,7 @@ pub fn run() {
             inbox_read,
             inbox_mark_imported,
             inbox_discard,
+            inbox_write,
             scan_directory,
             cancel_scan,
             read_scanned_file,
@@ -8774,6 +8866,70 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // 取り込みの一覧にもそのファイルは並ぶ（その 1 件だけ読めずに飛ばされる）
         let names: Vec<String> = inbox_list(root.clone()).unwrap().into_iter().map(|i| i.name).collect();
         assert!(names.contains(&"big.mp4".to_string()));
+    }
+
+    #[test]
+    fn inbox_write_creates_file_without_leftovers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap().to_string();
+        inbox_write_impl(&root, "a.png", "YWJj").unwrap();
+        let inbox = tmp.path().join(INBOX_SUBDIR);
+        assert_eq!(fs::read(inbox.join("a.png")).unwrap(), b"abc");
+        assert_eq!(fs::read_dir(&inbox).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn inbox_write_refuses_overwrite() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap().to_string();
+        inbox_write_impl(&root, "a.png", "YWJj").unwrap();
+        let err = inbox_write_impl(&root, "a.png", "eHl6").unwrap_err();
+        assert!(err.starts_with("inbox-file-exists"));
+        assert_eq!(fs::read(tmp.path().join(INBOX_SUBDIR).join("a.png")).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn inbox_write_refuses_bad_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap().to_string();
+        for n in ["../x.png", "a/b.png", "a\\b.png", "", ".hidden", ".a.tmp"] {
+            assert!(inbox_write_impl(&root, n, "YWJj").is_err(), "{n:?} は断るはず");
+        }
+        assert!(!tmp.path().join("x.png").exists());
+    }
+
+    #[test]
+    fn inbox_write_does_not_create_missing_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let missing = tmp.path().join("gone");
+        let err = inbox_write_impl(missing.to_str().unwrap(), "a.png", "YWJj").unwrap_err();
+        assert!(err.starts_with("inbox-root-unreachable"));
+        assert!(!missing.exists());
+    }
+
+    #[test]
+    fn inbox_write_refuses_padded_root_and_keeps_tmp_clean() {
+        let tmp = tempfile::tempdir().unwrap();
+        let padded = format!("{} ", tmp.path().to_str().unwrap());
+        let err = inbox_write_impl(&padded, "a.png", "YWJj").unwrap_err();
+        assert!(err.starts_with("inbox-root-unreachable"));
+        assert!(!PathBuf::from(&padded).exists());
+        // 上書きを断ったあと、一時ファイルが残らない
+        let root = tmp.path().to_str().unwrap();
+        inbox_write_impl(root, "a.png", "YWJj").unwrap();
+        assert!(inbox_write_impl(root, "a.png", "eHl6").is_err());
+        assert_eq!(fs::read_dir(tmp.path().join(INBOX_SUBDIR)).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inbox_write_refuses_linked_inbox() {
+        let tmp = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), tmp.path().join(INBOX_SUBDIR)).unwrap();
+        let err = inbox_write_impl(tmp.path().to_str().unwrap(), "a.png", "YWJj").unwrap_err();
+        assert!(err.starts_with("inbox-root-unreachable"));
+        assert_eq!(fs::read_dir(elsewhere.path()).unwrap().count(), 0);
     }
 
     #[cfg(unix)]

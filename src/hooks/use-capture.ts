@@ -150,9 +150,15 @@ export function useCapture(authenticated: boolean) {
   // - 保存失敗は **throw する**（importer が failed に数え、Inbox のファイルを
   //   _imported/ へ動かさないので、次回の取り込みで再試行できる — データを落とさない）
   // 作成したメモの id を返す（取り込み結果レポート用）。
+  // 書いた時刻と本文が同じメモが既にあれば作らずその id を返す（iPhone とパソコンが
+  // 同じデータフォルダを共有していると、端末で残したメモが既にある）。
   const handleImportCapture = useCallback(
     async (text: string, createdAt?: string, folder?: string, sourceAsset?: MemoSourceAsset): Promise<string> => {
       const current = indexRef.current ?? createEmptyCaptureIndex();
+      if (createdAt) {
+        const existing = current.captures.find((c) => !c.deletedAt && c.createdAt === createdAt && c.text === text);
+        if (existing) return existing.id;
+      }
       // モバイルで選んだ「送り先」。届いた時点でそのフォルダに入っている状態にする
       const contexts = normalizeNoteContexts(folder ? [folder] : []);
       const entry: CaptureEntry = {
@@ -166,7 +172,18 @@ export function useCapture(authenticated: boolean) {
       const updated = addCapture(current, entry);
       indexRef.current = updated;
       setCaptureIndex(updated);
-      await saveCaptureIndex(updated);
+      try {
+        await saveCaptureIndex(updated);
+      } catch (err) {
+        // 保存できなかったメモは手元にも残さない。残すと次の取り込みで「もうある」と
+        // 判定され、保存されないまま Inbox のファイルが片付けられる
+        if (indexRef.current) {
+          const rolledBack = removeCapture(indexRef.current, entry.id);
+          indexRef.current = rolledBack;
+          setCaptureIndex(rolledBack);
+        }
+        throw err;
+      }
       return entry.id;
     },
     [],

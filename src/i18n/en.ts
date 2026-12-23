@@ -1310,6 +1310,13 @@ export const en: Record<string, string> = {
   "settings.mobilePush.save": "Save",
   "settings.mobilePush.saved": "Saved",
   "settings.mobilePush.clear": "Reset",
+  "settings.outbox.title": "Send to your computer",
+  "settings.outbox.summary": "Memos and photos you capture on this device show up beside your notes on your computer.",
+  "settings.outbox.help": "Choose the same folder you set as the receiving folder under “Send from your phone” on your computer. What you capture also stays on this device.",
+  "settings.outbox.choose": "Choose folder",
+  "settings.outbox.change": "Change",
+  "settings.outbox.clear": "Stop sending",
+  "settings.outbox.sameAsInbox": "This is this device's receiving folder. Choose a different one.",
   // ── Server storage (server-backed deployments) ──
   "settings.serverStorage.title": "Server storage",
   "settings.serverStorage.summary": "Notes live on this server and are shared by everyone who opens the same URL.",
@@ -6251,6 +6258,8 @@ export const en: Record<string, string> = {
   "captureDock.saving": "Adding to materials…",
   "captureDock.saved": "Added to materials",
   "captureDock.failed": "Couldn't add to materials",
+  "captureDock.sendFailed": "Couldn't send to your computer (it is saved on this device)",
+  "captureDock.sendTooLarge": "Too large to send to your computer (it is saved on this device)",
 
   // ── Python block ──
   "slash.python": "Python",

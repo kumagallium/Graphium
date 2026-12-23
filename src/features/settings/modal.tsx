@@ -1,6 +1,7 @@
 // 設定モーダル（タブ構成: General / AI Setup）
 
 import { FolderPathText } from "./FolderPathText";
+import { OutboxRootRow } from "./OutboxRootRow";
 import { safeExternalHref } from "../../lib/safe-href";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft,
@@ -2820,6 +2821,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 {/* 接続はスマホ側で — QR + URL（接続ボタンは意図的に置かない） */}
                 <MobileConnectQrCard url={mobileAppUrl} />
               </SettingSection>
+
+              {/* iPad・iPhone のアプリだけ: この端末で残したものをパソコンの受信フォルダへ送る */}
+              <OutboxRootRow />
 
               {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
                   iPad 版には外から届く口が無いので出さない */}
