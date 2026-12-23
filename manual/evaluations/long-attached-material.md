@@ -1,4 +1,4 @@
-# Does the answer reach the AI when a long file is attached to a chat? <Badge type="info" text="Measured 2026-12-23 · v0.231" />
+# Does the answer reach the AI when a long file is attached to a chat? <Badge type="info" text="Measured 2026-12-23 · development build of v0.231" />
 
 **Question.** Each material attached to a chat is passed to the AI up to about 20,000 characters. Until now that meant the first 20,000, so with a long document such as a thesis, anything written later never reached the AI. I changed it to pick the same 20,000 characters from the passages that look related to the question, and counted how often the passage with the answer was included.
 
