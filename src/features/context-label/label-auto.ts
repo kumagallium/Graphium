@@ -7,6 +7,7 @@
 // ──────────────────────────────────────────────
 
 import type { LabelStore } from "./store";
+import type { StepAttributes } from "./label-attributes";
 import type { LinkStore } from "../block-link/store";
 
 // 継承対象のラベル（箇条書きで Enter → 空の次行にもコピーするラベル）
@@ -29,6 +30,13 @@ const INDENT_TO_ATTRIBUTE_LABELS = new Set([
   "output",
 ]);
 
+type RemovedLabel = { label: string; attributes?: StepAttributes };
+
+// 消えたブロックのラベル。ラベルは取り消し履歴の外にあるので、⌘Z / ⌘⇧Z でブロックが
+// 同じ id で戻ったときに付け直せるように覚えておく。setupLabelAutoAssign はストアが
+// 変わるたびに呼び直されるため、エディタごとに外で持つ
+const removedLabels = new WeakMap<object, Map<string, RemovedLabel>>();
+
 /**
  * エディタの変更を監視してラベルの自動設定を行う。
  * editor.onChange のタイミングで呼び出す。
@@ -46,6 +54,8 @@ export function setupLabelAutoAssign(
   let prevIndents = new Map<string, number>();
   // 前回のブロック内容を記録（先頭 Enter 検出用）
   let prevContents = new Map<string, boolean>(); // blockId → hasContent
+  const removed = removedLabels.get(editor) ?? new Map<string, RemovedLabel>();
+  removedLabels.set(editor, removed);
 
   function getBlockIndent(block: any): number {
     // BlockNote の nestingLevel を取得（親ブロックの深さ）
@@ -136,11 +146,25 @@ export function setupLabelAutoAssign(
       }
     }
 
+    // 戻ってきたブロック（削除の取り消し・作成のやり直し）のラベルを付け直す
+    const restored = new Set<string>();
+    for (const { block } of allBlocks) {
+      if (prevBlockIds.has(block.id)) continue;
+      const memory = removed.get(block.id);
+      if (!memory) continue;
+      removed.delete(block.id);
+      if (labelStore.labels.has(block.id)) continue;
+      labelStore.setLabel(block.id, memory.label);
+      if (memory.attributes) labelStore.setAttributes(block.id, memory.attributes);
+      restored.add(block.id);
+    }
+
     // 1. 新規ブロックの検出 → ラベル継承
     for (let i = 0; i < allBlocks.length; i++) {
       const { block, depth } = allBlocks[i];
       if (prevBlockIds.has(block.id)) continue; // 既存ブロック
       if (labelStore.labels.has(block.id)) continue; // 既にラベルあり
+      if (restored.has(block.id)) continue; // 付け直した直後（labels への反映はまだ）
 
       // 箇条書き・段落・見出しブロックを対象
       if (
@@ -181,7 +205,9 @@ export function setupLabelAutoAssign(
     // 3. 削除されたブロックのラベル・リンクをクリーンアップ
     for (const blockId of prevBlockIds) {
       if (!currentBlockIds.has(blockId)) {
-        if (labelStore.labels.has(blockId)) {
+        const label = labelStore.labels.get(blockId);
+        if (label) {
+          removed.set(blockId, { label, attributes: labelStore.attributes.get(blockId) });
           labelStore.setLabel(blockId, null);
         }
         // 削除ブロックに関連するリンクも除去（孤立リンク防止）

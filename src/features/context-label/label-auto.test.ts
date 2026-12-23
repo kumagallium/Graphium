@@ -56,6 +56,22 @@ function makeEditor(doc: any[]) {
 }
 
 describe("setupLabelAutoAssign", () => {
+  it("消したブロックが同じ id で戻る（取り消し・やり直し）とラベルも戻る。呼び直しをまたいでも", () => {
+    const store = makeLabelStore();
+    const block = { id: "t", type: "table", children: [] as any[] };
+    const editor = makeEditor([block]);
+    store.setLabel("t", "tool");
+    const first = setupLabelAutoAssign(editor, store);
+    editor.document = [];
+    first();
+    expect(store.labels.has("t")).toBe(false);
+    // ストアが変わると呼び直される
+    const second = setupLabelAutoAssign(editor, store);
+    editor.document = [block];
+    second();
+    expect(store.labels.get("t")).toBe("tool");
+  });
+
   it("継承対象ラベル(material)が付いた箇条書きで Enter すると次の空行に継承される", () => {
     const store = makeLabelStore();
     const a = bullet("a", "銅板");

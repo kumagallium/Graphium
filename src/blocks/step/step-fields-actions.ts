@@ -93,48 +93,52 @@ export function addEntity(
   name: string,
   value: string,
 ): void {
-  const trimmed = name.trim();
-  if (!trimmed) return;
-  const result = appendEntityRowToTable(
-    ctx.editor,
-    ctx.stepId,
-    trimmed,
-    (id) => findLabeledTableInStep(ctx.editor.document ?? [], ctx.labels(), id, kind),
-    ctx.nameColumn,
-  );
-  if (!result) return;
-  if (result.created) ctx.setLabel(result.tableBlockId, kind);
-  if (value.trim()) {
-    const table = readTable(ctx.editor, result.tableBlockId);
-    const rowIndex = table?.rows.findIndex((r) => r[0] === trimmed) ?? -1;
-    if (table && rowIndex >= 0 && !table.rows[rowIndex][1]) {
-      if (table.headers.length < 2) addTableColumn(ctx.editor, result.tableBlockId, ctx.amountColumn);
-      setTableCellAt(ctx.editor, result.tableBlockId, rowIndex, 1, value.trim());
+  transact(ctx.editor, () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const result = appendEntityRowToTable(
+      ctx.editor,
+      ctx.stepId,
+      trimmed,
+      (id) => findLabeledTableInStep(ctx.editor.document ?? [], ctx.labels(), id, kind),
+      ctx.nameColumn,
+    );
+    if (!result) return;
+    if (result.created) ctx.setLabel(result.tableBlockId, kind);
+    if (value.trim()) {
+      const table = readTable(ctx.editor, result.tableBlockId);
+      const rowIndex = table?.rows.findIndex((r) => r[0] === trimmed) ?? -1;
+      if (table && rowIndex >= 0 && !table.rows[rowIndex][1]) {
+        if (table.headers.length < 2) addTableColumn(ctx.editor, result.tableBlockId, ctx.amountColumn);
+        setTableCellAt(ctx.editor, result.tableBlockId, rowIndex, 1, value.trim());
+      }
     }
-  }
-  if (result.created) keepWritingLine(ctx);
+    if (result.created) keepWritingLine(ctx);
+  });
 }
 
 export function addCondition(ctx: FieldsContext, name: string, value: string): void {
-  const key = name.trim();
-  if (!key) return;
-  const result = ensureParameterTable(ctx.editor, ctx.stepId, key, (id) =>
-    findLabeledTableInStep(ctx.editor.document ?? [], ctx.labels(), id, "attribute"),
-  );
-  if (!result) return;
-  if (result.created) ctx.setLabel(result.tableBlockId, "attribute");
-  let table = readTable(ctx.editor, result.tableBlockId);
-  let col = table?.headers.indexOf(key) ?? -1;
-  if (table && col < 0 && !result.created) {
-    col = table.headers.length;
-    addTableColumn(ctx.editor, result.tableBlockId, key);
-    table = readTable(ctx.editor, result.tableBlockId);
-  }
-  if (result.created) col = 0;
-  if (value.trim() && col >= 0 && !table?.rows[0]?.[col]) {
-    setTableCellAt(ctx.editor, result.tableBlockId, 0, col, value.trim());
-  }
-  if (result.created) keepWritingLine(ctx);
+  transact(ctx.editor, () => {
+    const key = name.trim();
+    if (!key) return;
+    const result = ensureParameterTable(ctx.editor, ctx.stepId, key, (id) =>
+      findLabeledTableInStep(ctx.editor.document ?? [], ctx.labels(), id, "attribute"),
+    );
+    if (!result) return;
+    if (result.created) ctx.setLabel(result.tableBlockId, "attribute");
+    let table = readTable(ctx.editor, result.tableBlockId);
+    let col = table?.headers.indexOf(key) ?? -1;
+    if (table && col < 0 && !result.created) {
+      col = table.headers.length;
+      addTableColumn(ctx.editor, result.tableBlockId, key);
+      table = readTable(ctx.editor, result.tableBlockId);
+    }
+    if (result.created) col = 0;
+    if (value.trim() && col >= 0 && !table?.rows[0]?.[col]) {
+      setTableCellAt(ctx.editor, result.tableBlockId, 0, col, value.trim());
+    }
+    if (result.created) keepWritingLine(ctx);
+  });
 }
 
 /** 文章を書く行を作り、カーソルを置く（案内を押したとき） */
