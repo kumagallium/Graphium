@@ -1651,6 +1651,14 @@ div.gph-step-chip {
   position: static;
   align-self: flex-end;
 }
+/* とても狭い欄では、左の「+ できたもの」と重なるので次の行に置く */
+@container (max-width: 240px) {
+  .gph-step-toggle {
+    position: static;
+    display: block;
+    margin-left: auto;
+  }
+}
 .gph-step-input {
   box-sizing: border-box;
   height: 1.8em;
