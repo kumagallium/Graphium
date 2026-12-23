@@ -66,7 +66,7 @@ A PDF, Word, Excel or PowerPoint file, or a table (CSV and the like), that is no
 The file first goes into your [materials](/materials-and-citations). While that happens, **Adding** shows above the input. When it is done, the file becomes the same chip you get from `@`. If a file with the same content is already in your materials, it is not added twice.
 
 - Only the text is passed to the AI, not the figures inside the file.
-- Up to about 20,000 characters are passed per document. When it does not fit, the opening and the passages that look related to your question are picked for the question you send. Words in the same language as the document are easier to match ([what I measured](/evaluations/long-attached-material)).
+- Up to about 20,000 characters are passed per document. <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> When it does not fit, the opening and the passages that look related to your question are picked for the question you send. Words in the same language as the document are easier to match ([what I measured](/evaluations/long-attached-material)).
 - If the text cannot be read, for example because the file has a password, the AI is told so and can say why.
 - Video, audio and folders dropped onto the input are not added to the chat. The [intake](/materials-and-citations) screen opens for them, as before.
 - While you are [asking how to use Graphium](#asking-how-to-use-graphium), files and `@` are off, so that your own records are not mixed into a question about the app.
