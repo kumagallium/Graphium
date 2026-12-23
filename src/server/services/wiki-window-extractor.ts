@@ -14,14 +14,7 @@ export type ExtractedFact = {
   text: string;
 };
 
-export type ExtractParseResult = {
-  facts: ExtractedFact[];
-  badLines: number;
-  /** 手がかりに合わせて文の番号を指し直した行 */
-  repaired: number;
-  /** 指し直した行に合わせて、隣の行の番号もずらした数 */
-  propagated: number;
-};
+export type ExtractParseResult = { facts: ExtractedFact[]; badLines: number; repaired: number };
 
 /** 1 行に付けるトピック・根拠の文の上限 */
 const MAX_TOPICS_PER_LINE = 3;
@@ -222,83 +215,6 @@ function parseIndexes(raw: string, min: number, max: number, allowRange = false)
   return [...new Set(values.filter((x) => x >= min && x <= max))];
 }
 
-/** 文の番号のずれを直すときの手がかり（数値・英数字の語・漢字やカタカナの 2 字） */
-type Anchors = { numbers: Set<string>; words: Set<string>; pairs: Set<string> };
-
-const MAX_PAIR_ANCHORS = 200;
-/** 番号のずれを探す幅（近い順） */
-const SHIFTS = [1, -1, 2, -2];
-/** 漢字・カタカナだけの手がかりで指し直すのに必要な数 */
-const MIN_PAIR_ONLY_SCORE = 4;
-/** 指し直した行から前後に、同じずれを広げる行数の上限 */
-const MAX_PROPAGATE = 3;
-
-function anchorsOf(text: string): Anchors {
-  const normalized = text.normalize("NFKC");
-  const pairs = new Set<string>();
-  for (const [run] of normalized.matchAll(/[\p{Script=Han}\p{Script=Katakana}ー]+/gu)) {
-    for (let i = 0; i + 1 < run.length && pairs.size < MAX_PAIR_ANCHORS; i++) pairs.add(run.slice(i, i + 2));
-  }
-  return {
-    numbers: new Set(numbersIn(normalized)),
-    words: new Set(normalized.match(/[A-Za-z][A-Za-z0-9]+/g) ?? []),
-    pairs,
-  };
-}
-
-/** 引用した文に含まれる手がかりの数。strong は数値か英数字の語があるか */
-function scoreOf(fact: Anchors, quotes: number[], sources: Anchors[]): { score: number; strong: boolean } {
-  const count = (key: keyof Anchors) =>
-    [...fact[key]].filter((a) => quotes.some((q) => sources[q - 1][key].has(a))).length;
-  const strong = count("numbers") + count("words");
-  return { score: strong + count("pairs"), strong: strong > 0 };
-}
-
-/** 全部の番号を d ずらす（範囲外は落とす） */
-const shiftQuotes = (quotes: number[], d: number, max: number) =>
-  quotes.map((q) => q + d).filter((q) => q >= 1 && q <= max);
-
-/** 1 行の番号を確かめる。shift は指し直すずれ（0 なら直さない）、blank は手がかりが近くに無い */
-function checkShift(fact: Anchors, quotes: number[], sources: Anchors[]): { shift: number; blank: boolean } {
-  const base = scoreOf(fact, quotes, sources).score;
-  const near = SHIFTS.map((d) => {
-    const moved = shiftQuotes(quotes, d, sources.length);
-    return { d, ...(moved.length ? scoreOf(fact, moved, sources) : { score: 0, strong: false }) };
-  });
-  const best = Math.max(...near.map((n) => n.score));
-  const top = near.filter((n) => n.score === best);
-  const better = base === 0 ? best >= 1 : best >= 2 * base + 2;
-  const shift = better && top.length === 1 && (top[0].strong || best >= MIN_PAIR_ONLY_SCORE) ? top[0].d : 0;
-  return { shift, blank: base === 0 && best === 0 };
-}
-
-type CheckedLine = { quotes: number[]; shift: number; blank: boolean };
-
-/**
- * 指し直した行の前後で、手がかりが無く番号が続いている行も同じだけずらす。
- * 戻りは行ごとのずれと、広げた数
- */
-function propagateShifts(lines: CheckedLine[], max: number): { shifts: number[]; propagated: number } {
-  const shifts = lines.map((l) => l.shift);
-  let propagated = 0;
-  lines.forEach((line, i) => {
-    if (!line.shift) return;
-    for (const step of [1, -1]) {
-      for (let k = 1; k <= MAX_PROPAGATE; k++) {
-        const at = i + step * k;
-        const next = lines[at];
-        if (!next?.blank || shifts[at]) break;
-        const [before, after] = step > 0 ? [lines[at - 1], next] : [next, lines[at + 1]];
-        if (after.quotes[0] - before.quotes[before.quotes.length - 1] !== 1) break;
-        if (!shiftQuotes(next.quotes, line.shift, max).length) break;
-        shifts[at] = line.shift;
-        propagated++;
-      }
-    }
-  });
-  return { shifts, propagated };
-}
-
 export function parseWindowExtractorOutput(
   output: string,
   topicCount: number,
@@ -307,26 +223,29 @@ export function parseWindowExtractorOutput(
   const facts: ExtractedFact[] = [];
   let badLines = 0;
   let repaired = 0;
-  const lines: CheckedLine[] = [];
-  const sources = sentences.map(anchorsOf);
   for (const raw of output.split("\n")) {
     const line = raw.trim();
     if (!line) continue;
     const m = splitFactLine(line);
     if (!m) { badLines++; continue; }
     const topics = parseIndexes(m[0], 0, topicCount).slice(0, MAX_TOPICS_PER_LINE);
-    const quotes = parseIndexes(m[1], 1, sentences.length, true).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
+    let quotes = parseIndexes(m[1], 1, sentences.length, true).slice(0, MAX_QUOTE_SENTENCES).sort((a, b) => a - b);
     const text = sanitizeFactText(m[2]);
     if (!topics.length || !quotes.length || !text) { badLines++; continue; }
-    const checked = checkShift(anchorsOf(text), quotes, sources);
-    if (checked.shift) repaired++;
-    lines.push({ quotes, ...checked });
-    facts.push({ topics: topics.filter((t) => t > 0), quotes: [], text });
+    // 番号のずれの修復: 文の数値が引用のどこにも無く、前後 2 文の中に全部そろう文があれば、そちらを指す
+    const numbers = numbersIn(text);
+    const quoted = numbersIn(quotes.map((q) => sentences[q - 1]).join(" "));
+    if (numbers.length && !numbers.some((n) => quoted.includes(n))) {
+      const near = [1, -1, 2, -2]
+        .map((d) => quotes[0] + d)
+        .find((q) => q >= 1 && q <= sentences.length && numbers.every((n) => numbersIn(sentences[q - 1]).includes(n)));
+      if (near) { quotes = [near]; repaired++; }
+    }
+    facts.push({
+      topics: topics.filter((t) => t > 0),
+      quotes: quotes.map((q) => sentences[q - 1]),
+      text,
+    });
   }
-  // 引用の文は、ずれを直し終えてから番号で取り出す
-  const { shifts, propagated } = propagateShifts(lines, sentences.length);
-  lines.forEach((line, i) => {
-    facts[i].quotes = shiftQuotes(line.quotes, shifts[i], sentences.length).map((q) => sentences[q - 1]);
-  });
-  return { facts, badLines, repaired, propagated };
+  return { facts, badLines, repaired };
 }
