@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.230.2](https://github.com/kumagallium/Graphium/compare/v0.230.1...v0.230.2) - 2026-12-23
+
+- [fix] Report pages that disagree as a notice that opens Upkeep, not as an error by @kumagallium in https://github.com/kumagallium/Graphium/pull/2567
+
 ## [v0.230.1](https://github.com/kumagallium/Graphium/compare/v0.230.0...v0.230.1) - 2026-12-23
 
 - [docs] Add figures, badges and a roadmap row for material versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2559
