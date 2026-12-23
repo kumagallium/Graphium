@@ -157,7 +157,7 @@ The same multi-select bar exists in the list view of the material gallery, so yo
 
 The button appears in the desktop app once a shared folder and an identity are set. What travels is the saved version of each item, so save the note you are editing before you share it.
 
-### Share a folder of notes {#share-a-folder}
+### Share a folder of notes <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#share-a-folder}
 
 When you keep a project in one folder, you can share its notes together. Open the folder and press the share button (**Share folder**) at the top right of the list, or choose **Share with team…** from the folder's menu in the sidebar.
 
