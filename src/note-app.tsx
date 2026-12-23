@@ -4480,6 +4480,11 @@ function NoteEditorInner({
         if (sharedCheckSeqRef.current === seq) setChangedSinceShared(changed);
       });
   }, []);
+  // 共有し終えた直後は必ず「変更なし」。途中の確認の結果は捨てる（点が一瞬残らないように、待たずに下ろす）
+  const markJustShared = useCallback(() => {
+    sharedCheckSeqRef.current++;
+    setChangedSinceShared(false);
+  }, []);
   useEffect(() => {
     checkChangedSinceShared(initialDoc);
     return () => {
@@ -5068,7 +5073,7 @@ function NoteEditorInner({
       notifySharedLibraryChanged();
       // バッジを即時更新（initialDoc は親側で書き替えるまで変わらないので、ローカル state で先に反映）
       setSharedRefState(result.doc.sharedRef);
-      checkChangedSinceShared(result.doc);
+      markJustShared();
       // 「この共有エントリは手元のこのノート」を控える（§25b B-6）。共有した
       // この場所だけが両方の id を知っている。控えがあると、あとで共有ライブラリの
       // 提案から「このノートに取り込む」を押したときに手元のノートを走査せず引ける
@@ -5088,7 +5093,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked, checkChangedSinceShared]);
+  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked, markJustShared]);
 
   // ── 別の共有フォルダへ移す（§26 PR4）──
   // 新しいフォルダへ同じ id で書いてから、元のフォルダで共有解除する（この順なら途中で失敗しても
@@ -5162,7 +5167,7 @@ function NoteEditorInner({
       }
       void saveDocTracked(result.doc);
       setSharedRefState(result.doc.sharedRef);
-      checkChangedSinceShared(result.doc);
+      markJustShared();
       const removed = await unshareEntry(sharedRefState.id, {
         root: moveFromRoot,
         author: sharedAuthor,
@@ -5181,7 +5186,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked, checkChangedSinceShared]);
+  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked, markJustShared]);
 
   // ── テンプレートとして共有（PR 3）──
   // ノート共有（記録のコピー）とは別に、いま開いているページを雛形として配る。
