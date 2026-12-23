@@ -25,9 +25,9 @@ describe("parseWindowExtractorOutput", () => {
     expect(r.facts[2].quotes).toEqual([sentences[0], sentences[1]]);
     expect(r.facts[3].quotes).toEqual([sentences[0], sentences[1], sentences[2]]);
   });
-  it("札の欄では範囲を埋めない・広すぎる範囲は両端だけ", () => {
-    const r = parseWindowExtractorOutput("1-3 | 1 | 札の欄の範囲は両端だけを読む行である。", 3, sentences);
-    expect(r.facts[0].topics).toEqual([1, 3]);
+  it("札の欄の範囲は不採用・文の欄の広すぎる範囲は両端だけ", () => {
+    const r = parseWindowExtractorOutput("1-3 | 1 | 札の欄に範囲を書いた行は採らない。", 3, sentences);
+    expect(r).toMatchObject({ facts: [], badLines: 1 });
     const many = Array.from({ length: 12 }, (_, i) => `これは describe("parseWindowExtractorOutput", () => {
  番目の文として置いた文である。`);
     const wide = parseWindowExtractorOutput("1 | 2-9 | 広い範囲は両端だけを根拠にする行である。", 3, many);
@@ -147,6 +147,24 @@ describe("崩れた行", () => {
     const start = performance.now();
     parseWindowExtractorOutput(line, 2, sentences);
     expect(performance.now() - start).toBeLessThan(50);
+  });
+});
+
+describe("番号の欄", () => {
+  it.each([
+    "-1 | 1 | これは採らない行である。",
+    "1-2 | 1 | これは採らない行である。",
+    "1〜2 | 1 | これは採らない行である。",
+    "1000000 | 1 | これは採らない行である。",
+    "1 | 0000000001 | これは採らない行である。",
+  ])("%s は不採用", (line) => {
+    const r = parseWindowExtractorOutput(line, 2, sentences);
+    expect(r).toMatchObject({ facts: [], badLines: 1 });
+  });
+
+  it("文の番号の欄は範囲を受ける", () => {
+    const r = parseWindowExtractorOutput("1 | 1-2 | これはよい形の行である。", 2, sentences);
+    expect(r.facts[0].quotes).toEqual([sentences[0], sentences[1]]);
   });
 });
 

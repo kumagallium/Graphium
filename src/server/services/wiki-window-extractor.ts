@@ -163,6 +163,9 @@ export function sanitizeFactText(raw: string): string | null {
 /** 番号の欄に入ってよい文字 */
 const INDEX_FIELD_RE = /^[\d,\s[\]、，・;；\-–—~〜～]*$/;
 
+/** 番号の欄にこれ以上続く数字は番号ではない */
+const TOO_MANY_DIGITS_RE = /\d{7}/;
+
 /**
  * 1 行を「トピックの番号 | 文の番号 | 書いた文」に分ける。最初の 2 つの `|` で切る
  * （正規表現 1 本で読むと、崩れた行で後戻りが膨らむ）
@@ -176,7 +179,10 @@ function splitFactLine(line: string): [string, string, string] | null {
   const quotes = line.slice(first + 1, second);
   const text = line.slice(second + 1).trim();
   if (!INDEX_FIELD_RE.test(topics) || !INDEX_FIELD_RE.test(quotes) || !text) return null;
-  return [topics.replace(/[[\]]/g, ""), quotes.replace(/[[\]]/g, ""), text];
+  const fields = [topics.replace(/[[\]]/g, ""), quotes.replace(/[[\]]/g, "")];
+  // トピックの番号に範囲は無い（`-1` を 1 と読まない）。桁の多すぎる数字は分けて読まずに行ごと捨てる
+  if ([...fields[0]].some((c) => RANGE_MARKS.has(c)) || fields.some((f) => TOO_MANY_DIGITS_RE.test(f))) return null;
+  return [fields[0], fields[1], text];
 }
 
 const numbersIn = (s: string): string[] => s.normalize("NFKC").match(/\d{2,}(?:\.\d+)?/g) ?? [];
@@ -197,7 +203,7 @@ function parseIndexes(raw: string, min: number, max: number, allowRange = false)
     const ch = raw[i];
     if (ch >= "0" && ch <= "9") {
       let j = i;
-      while (j < raw.length && raw[j] >= "0" && raw[j] <= "9" && j - i < 9) j++;
+      while (j < raw.length && raw[j] >= "0" && raw[j] <= "9" && j - i < 6) j++;
       const n = Number(raw.slice(i, j));
       const mark = gap.trim();
       if (allowRange && prev !== null && mark.length === 1 && RANGE_MARKS.has(mark) && n > prev && n - prev < RANGE_MAX) {
