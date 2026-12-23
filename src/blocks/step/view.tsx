@@ -883,16 +883,9 @@ export const StepBlock = createReactBlockSpec(
           ref={rootRef}
           data-test="step-block"
           className="gph-step-header"
-          style={{
-            display: "flex",
-            // 幅が足りないときはチップ群が下の行へ落ちる（タイトルを潰さない）
-            flexWrap: "wrap",
-            gap: 8,
-            alignItems: "flex-start",
-            fontWeight: 600,
-            width: "100%",
-          }}
         >
+          {/* 見出しの帯。幅が足りないときはチップ群が下の行へ落ちる（タイトルを潰さない） */}
+          <div className="gph-step-band">
           {/* アイコン + ステップ名を 1 ユニットで折り返す（アイコンだけ孤立させない）。
               minWidth を確保しないと、狭幅でチップに押されてタイトルが
               1 文字ずつ縦に折り返す（実測）。足りなければチップ側が下の行へ wrap する */}
@@ -1087,7 +1080,7 @@ export const StepBlock = createReactBlockSpec(
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 border: `1px solid ${linked ? "var(--color-label-activity)" : "var(--color-border)"}`,
-                background: linked ? "var(--color-label-activity-bg)" : "transparent",
+                background: "var(--color-background)",
                 color: linked ? "var(--gph-step-activity-ink)" : "var(--color-muted-foreground)",
               }}
             >
@@ -1509,8 +1502,7 @@ export const StepBlock = createReactBlockSpec(
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 border: `1px solid ${nextLinks.length > 0 ? "var(--color-label-activity)" : "var(--color-border)"}`,
-                background:
-                  nextLinks.length > 0 ? "var(--color-label-activity-bg)" : "transparent",
+                background: "var(--color-background)",
                 color:
                   nextLinks.length > 0
                     ? "var(--gph-step-activity-ink)"
@@ -1586,6 +1578,7 @@ export const StepBlock = createReactBlockSpec(
             )}
           </div>
           {/* 欄（使ったもの・条件・できたもの）。ヘッダーの下に 1 行まるごと使う */}
+          </div>
           <StepFieldsView editor={props.editor} stepId={props.block.id} />
         </div>
       );

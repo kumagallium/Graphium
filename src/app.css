@@ -1234,7 +1234,7 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    :has(> .react-renderer.node-step) を使う（直下に .bn-block-content は来ない）。
 
    体裁は「実験ノートの欄」（docs/internal/step-fields-design-2026-12.md）:
-   枠や地色を使わず、ステップの間を薄い横線で区切る。番号とステップ名の下に
+   枠を使わず、番号とステップ名の行だけに薄い色の帯を敷いて区切る。その下に
    「使ったもの・条件・できたもの」の欄が並ぶ（step-fields-view.tsx）。 */
 .bn-editor .bn-block:has(> .react-renderer.node-step) {
   border-top: 1px solid var(--color-border-subtle);
@@ -1243,7 +1243,7 @@ body[data-prov-labels-off="true"] [data-inline-label] {
      再プローブする（core/src/extensions/SideMenu/SideMenu.ts getBlockFromMousePos）。
      右 padding がそれ以上あるとプローブがカード自身に当たり、step 内の子ブロックの
      ドラッグハンドルが常に step 本体に化ける。 */
-  padding: 12px 8px 14px 0;
+  padding: 0 8px 14px 0;
   /* 表の右への張り出し（--gph-table-bleed）は「本文カラムの外の余白」を前提にした
      量で、ステップの中では区切りの線より外へ突き抜けてしまう（右パネルを開いた
      1280px 幅で 23〜45px、狭いほど大きい）。.gph-column と同じ流儀で、ステップの中では
@@ -1304,8 +1304,23 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 
 .gph-step-header {
   container-type: inline-size;
+  /* 帯を区切りの線と同じ右端まで届かせる（ブロックの右 padding の分） */
+  width: calc(100% + 8px);
+  flex: none;
+  font-weight: 600;
   /* 線の色のままでは文字が読みにくいので、本文の文字色を混ぜる */
   --gph-step-activity-ink: color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground));
+}
+/* ステップの始まりの目印。右のフロー図の「ステップ」と同じ青 */
+.gph-step-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  /* 左は 0（番号の箱の余白で足り、題と欄の左端がそろう） */
+  padding: 7px 8px 7px 0;
+  margin-bottom: 10px;
+  background: var(--color-label-activity-bg);
 }
 /* チップを包む箱は行の高さの影響を受けないようにする（中身が文字かアイコンかで
    基準線が変わり、前手順と次ステップが 1〜2px ずれる） */
@@ -1317,7 +1332,7 @@ div.gph-step-chip {
 }
 /* 狭い画面では前手順をアイコンだけにして、「次ステップ」が次の行へ落ちないようにする */
 @container (max-width: 320px) {
-  .gph-step-header > * {
+  .gph-step-band > * {
     --gph-step-title-min: 9ch;
   }
   .gph-step-chip > [data-test="step-prev-link"] > span {
@@ -1330,12 +1345,12 @@ div.gph-step-chip {
 
 .gph-step-fields {
   position: relative;
-  flex: 1 1 100%;
   min-width: 0;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   padding-left: 26px;
+  margin-right: 8px;
   /* 欄と文章の間を少し空ける */
   margin-bottom: 8px;
   font-weight: 400;
@@ -1508,10 +1523,11 @@ div.gph-step-chip {
   align-items: stretch;
   min-width: 0;
 }
-.gph-step-column-title {
+.bn-editor .gph-step-column-title {
   margin: 0 0 2px;
-  font-size: 12px;
-  color: var(--color-muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-foreground);
 }
 /* 行を消す ×。行の右の余白（列の間）に置くので、欄の幅を取らない */
 .gph-step-remove {
