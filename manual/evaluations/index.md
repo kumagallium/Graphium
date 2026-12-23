@@ -18,6 +18,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| Chat tells the AI about the **Trusted** mark, together with an instruction on how to use it (next release) | When sources disagreed, Gemma 4 31B rested its answer on the marked one in 3 of 8 cases with the mark alone, and 8 of 8 with the instruction. Questions answered only by an unmarked record were still answered correctly | [The Trusted mark](/evaluations/trusted-sources-in-chat) (2026-12-23) |
 | At most 200,000 characters of one table (CSV, TSV, Excel) go into the search, counted from the top after leaving out rows of numbers (v0.225.1) | Measured with CSV only. With a made-up file of about 40 MB where every row has a different sample name, memory grew by 79 MB with a limit of 2 million characters and by 8 MB with 200,000. Tables of numbers added almost nothing either way | [How much of a table to index](/evaluations/table-search-limit) (2026-12-21) |
 | In the desktop app, `bge-m3` on your computer is the default embedding model for finding by meaning (v0.99.0) | I compared how often each model finds the right passage | [Embedding models](/evaluations/embedding-models) (2026-10-27) |
 | **Research before answering** is off by default | The result split by model. With Claude Opus 5 the score rose by 8 points out of 30. With `gpt-oss-120b` the score did not rise and made-up facts increased | [Research before answering](/evaluations/research-before-answering) (2026-11-05) |
@@ -149,6 +150,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-23 | [Does telling the AI about the Trusted mark change its answers?](/evaluations/trusted-sources-in-chat) | Answers and search |
 | 2026-12-22 | [How well does text recognition read scanned older papers?](/evaluations/scanned-paper-ocr) | Importing images and data |
 | 2026-12-21 | [How much text from one table should go into the search?](/evaluations/table-search-limit) | Answers and search |
 | 2026-12-21 | [Can an AI point to where each transcribed line is on the photo?](/evaluations/handwriting-line-position) | Importing images and data |

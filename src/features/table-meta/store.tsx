@@ -15,6 +15,7 @@ import {
 } from "react";
 import { tableColumnsEqual, tableRowNamesEqual } from "./columns-equal";
 import type { CalcSource } from "../../blocks/calc/chain";
+import { normalizeChoices } from "./select-column";
 import {
   type CalcChartSource,
   hasColumnType as metaHasColumnType,
@@ -44,6 +45,8 @@ type TableMetaStoreValue = {
   removeColumnType: (blockId: string, type: ColumnType) => void;
   /** 1 つの列からだけふるまいを外す（保護のように、同じ型を複数の列に付けられるもの用） */
   removeColumnTypeFrom: (blockId: string, columnName: string, type: ColumnType) => void;
+  /** 列を選択肢の列にして一覧を置く。null なら選択肢の列をやめる（一覧も消える） */
+  setColumnChoices: (blockId: string, columnName: string, choices: string[] | null) => void;
   /** そのふるまいを持つテーブルの blockId 一覧 */
   blockIdsWithColumnType: (type: ColumnType) => string[];
   // ── キャプション（テーブルの名前） ──
@@ -216,7 +219,14 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
           if (name !== from) columns[name] = types;
         }
         columns[to] = Array.from(new Set([...(columns[to] ?? []), ...moving]));
-        return { ...current, columns };
+        const next: TableMeta = { ...current, columns };
+        // 選択肢の一覧も列名で持っているので、いっしょに移す
+        const list = current.choices?.[from];
+        if (list) {
+          const { [from]: _moved, ...rest } = current.choices!;
+          next.choices = { ...rest, [to]: list };
+        }
+        return next;
       });
     },
     [updateMeta]
@@ -248,6 +258,30 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
         else delete columns[columnName];
         const next: TableMeta = { ...current, columns };
         if (Object.keys(columns).length === 0) delete next.columns;
+        return next;
+      });
+    },
+    [updateMeta]
+  );
+
+  const setColumnChoices = useCallback(
+    (blockId: string, columnName: string, choices: string[] | null) => {
+      // 列名がそのままキーになる。空と "__proto__" は素のオブジェクトで引けない
+      if (columnName === "" || columnName === "__proto__") return;
+      updateMeta(blockId, (current) => {
+        const { [columnName]: _old, ...restChoices } = current.choices ?? {};
+        const next: TableMeta = { ...current };
+        if (choices) {
+          next.columns = withColumnType(current.columns, columnName, "select");
+          next.choices = { ...restChoices, [columnName]: normalizeChoices(choices) };
+          return next;
+        }
+        const { [columnName]: types, ...restColumns } = current.columns ?? {};
+        const kept = (types ?? []).filter((type) => type !== "select");
+        next.columns = kept.length > 0 ? { ...current.columns, [columnName]: kept } : restColumns;
+        next.choices = restChoices;
+        if (Object.keys(next.columns).length === 0) delete next.columns;
+        if (Object.keys(restChoices).length === 0) delete next.choices;
         return next;
       });
     },
@@ -379,6 +413,7 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
         renameColumn,
         removeColumnType,
         removeColumnTypeFrom,
+        setColumnChoices,
         blockIdsWithColumnType,
         getCaption,
         setCaption,

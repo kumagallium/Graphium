@@ -553,12 +553,21 @@ and the heading of that column are guarded the same way without any annotation;
 cells typed by hand, such as a reference row, stay editable. Automatic writers (date/time
 stamping, calc write-back, the note-link re-pinning) and undo/redo bypass the guard.
 
+`select` is an input aid, not value validation: the editor offers the column's
+`choices` under the cell, and the picked value is written as ordinary cell text.
+Values outside the list are allowed, and editing the list never changes a cell.
+Readers must treat `choices` as untrusted (it travels with shared notes): the editor
+keeps strings only, trimmed and de-duplicated, up to 200 entries of 100 characters.
+It is not combined with `datetime-auto` on one column. In the editor, renaming the
+heading moves both the behavior and its list, and deleting the column drops them.
+
 ```ts
 type ColumnType =
   | "datetime-auto"    // adding a row stamps this column's empty cell with the current time
   | "note-link"        // a row's value can create / open a note of its own
   | "protected"        // column protection: blocks editing the existing cells and renaming /
                         // deleting the heading (rows and other columns stay editable)
+  | "select"           // offers a list of choices when a cell is edited (TableMeta.choices)
   | "planned-input";   // plan note only: cell value lists this table's own row
                         // names (separated by "、" or commas), declaring planned (not
                         // yet executed) edges in the plan's Operations graph. Not part
@@ -573,6 +582,7 @@ type TableMeta = {
   caption?: string;                        // any table can be named; empty means no caption
   columns?: Record<string, ColumnType[]>;  // column name → behaviors on that column
   noteLinks?: Record<string, string>;      // row value → note file ID (note-link data)
+  choices?: Record<string, string[]>;      // select columns: column name → choices, in order
   source?: TableSource;                    // where an imported table came from
   edgeLabels?: Record<string, Record<string, string>>;
                                            // plan note only: names the user gave to lines in
@@ -1335,11 +1345,11 @@ detected and left no version.
 **Labels on media blocks and table annotations.** Since the release after
 v0.199.1, a change to `mediaInlineLabels` (a label added, changed to another
 label or entity, or removed) and a change to the `columns` (column types),
-`noteLinks` (row links), `edgeLabels` (edge names) or `source` (import
-origin) of a `tableMeta` entry also stand as a revision. They are recorded in
+`noteLinks` (row links), `edgeLabels` (edge names), `source` (import
+origin) or `choices` (the lists of `select` columns) of a `tableMeta` entry also stand as a revision. They are recorded in
 two optional `summary` fields, each omitted when empty:
 `mediaLabelsChanged?: string[]` (block IDs) and
-`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source")[] }[]`.
+`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source" | "choices")[] }[]`.
 A table's `caption`, `mediaOcr`, `blockAlignments` and `memoQuotes` are not
 counted: changing only those leaves no version. Only blocks present in both
 the previous and the current save are compared; a block that was added or
@@ -5221,8 +5231,37 @@ itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
 
-**What `trusted` does.** It is shown next to the source in an answer. It
-does not change ranking or what is retrieved.
+**What `trusted` does.** It is shown next to the source in an answer, and
+chat tells the model about it. It does not change ranking or what is
+retrieved. The mark is written right after the source's title wherever chat
+hands over a source: retrieved passages and Knowledge pages, the results of
+the search, page-reading and provenance tools, `@` attachments, and the open
+note (`[#1 | "title"] (note, trusted)`, `## title (trusted)`;
+`trusted-mark.ts`). How to use the mark is stated once, in the system
+prompt, and only when at least one `trusted` mark exists: rest conclusions on
+the trusted source, report an unmarked one that disagrees as a difference,
+and treat an unmarked source as not judged rather than unreliable
+(`TRUSTED_SOURCES_RULE` in `src/server/routes/agent.ts`, requested with
+`trusted_sources`). The mark follows `isSourceRefTrusted`, so what the model
+is told matches what the answer shows: a Knowledge page counts only through
+its own mark, and a shared entry never does. When a cited document comes
+with memos and Knowledge derived from it, those are labelled as not marked.
+
+Text that imitates the mark inside a source is rewritten before sending
+(`defuseTrustedMark`), so an imported page or a colleague's note cannot
+claim it, and the heading of such a source says the user has not marked it. A sentence
+that claims the mark in plain words is not detected. A title stays as it is inside its
+quotes, because citations are matched by title. The rewriting covers your own
+notes too. Two things are sent as they are because they are written back to
+the file: the blocks the editing tools read, and the HTML of a material being
+edited. Web results and the results of connected MCP tools are not rewritten
+either; the system prompt says the words mean nothing there. With no
+`trusted` mark anywhere, nothing that is sent changes.
+
+Making knowledge, the meeting summary, the chat beside a material, and the
+MCP tools do not use the mark. A web page listed by `trace_lineage` is shown
+without it. In the chat opened from the shared library it
+applies to your own sources that the search brings in.
 
 **Reading rules.** A missing file means no marks. Unknown values are
 dropped entry by entry and the rest is kept. A file whose `version` is

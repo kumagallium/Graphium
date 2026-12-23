@@ -1979,6 +1979,8 @@ div.gph-step-chip {
   max-width: 100%;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+  /* 項目名が長くて値の幅が残らないときは、値を次の行へ送る */
+  flex-wrap: wrap;
 }
 .gph-step-pair-name {
   flex: none;
@@ -1987,7 +1989,9 @@ div.gph-step-chip {
   color: var(--color-muted-foreground);
 }
 .gph-step-pair-value {
-  flex: 0 1 auto;
+  /* 7em 入れば項目名の右で折り返し、入らなければ下の行へ（短い値は値の幅で判定する） */
+  flex: 1 1 7em;
+  max-width: max-content;
   min-width: 0;
 }
 .gph-step-text,

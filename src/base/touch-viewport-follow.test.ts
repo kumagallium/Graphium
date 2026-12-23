@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BlockNoteEditor } from "@blocknote/core";
 import { SideMenuExtension } from "@blocknote/core/extensions";
-import { SETTLE_MS, touchViewportFollowExtension } from "./touch-viewport-follow";
+import { BAR_GAP, SETTLE_MS, touchViewportFollowExtension } from "./touch-viewport-follow";
 
 class FakeViewport extends EventTarget {
   height = 1024;
@@ -16,6 +16,8 @@ class FakeViewport extends EventTarget {
 
 let viewport: FakeViewport;
 let scrollBy: ReturnType<typeof vi.fn>;
+// document に付けた聞き手を次のテストへ持ち越さないよう、外す
+const mounted: any[] = [];
 
 function setup({ touch = true, caretTop = 700 } = {}) {
   vi.stubGlobal("matchMedia", () => ({ matches: touch }));
@@ -27,6 +29,7 @@ function setup({ touch = true, caretTop = 700 } = {}) {
   const el = document.createElement("div");
   document.body.append(el);
   editor.mount(el);
+  mounted.push(editor);
   const view = editor._tiptapEditor.view;
   view.hasFocus = () => true;
   view.coordsAtPos = () => ({ left: 10, right: 10, top: caretTop, bottom: caretTop + 20 });
@@ -53,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const editor of mounted.splice(0)) editor.unmount();
   document.body.innerHTML = "";
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -92,6 +96,75 @@ describe("キーボードが出たとき", () => {
     openKeyboard();
     settle();
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("書式バーに掛かる行", () => {
+  /** キーボードの上の書式バー（透明な帯と、その中の見えるバー）を置く */
+  function addBar(top = 431, bandBottom = 502) {
+    const band = document.body.appendChild(document.createElement("div"));
+    band.className = "bn-mobile-formatting-toolbar";
+    const bar = band.appendChild(document.createElement("div"));
+    const base = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this === bar) return new DOMRect(100, top, 600, 46);
+      if (this === band) return new DOMRect(0, top, 800, bandBottom - top);
+      return base.call(this);
+    });
+  }
+  const closeKeyboard = () => {
+    viewport.height = 1024;
+    viewport.dispatchEvent(new Event("resize"));
+  };
+  const nextFrame = () => vi.advanceTimersByTime(20);
+
+  it("キーボードが出たあと、バーの裏の行をバーの上まで送る", () => {
+    setup({ caretTop: 410 });
+    addBar();
+    openKeyboard();
+    settle();
+    // 行の下端 430 ＋ 間 8 − バーの上端 431
+    expect(scrollBy).toHaveBeenCalledWith(0, 410 + 20 + BAR_GAP - 431);
+  });
+
+  it("バーより上に見えている行は動かさない", () => {
+    setup({ caretTop: 300 });
+    addBar();
+    openKeyboard();
+    settle();
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("カーソルが動いて（改行など）バーに掛かったら送る", () => {
+    const { view } = setup({ caretTop: 300 });
+    addBar();
+    openKeyboard();
+    settle();
+    expect(scrollBy).not.toHaveBeenCalled();
+    view.coordsAtPos = () => ({ left: 10, right: 10, top: 420, bottom: 440 });
+    document.dispatchEvent(new Event("selectionchange"));
+    nextFrame();
+    expect(scrollBy).toHaveBeenCalledWith(0, 440 + BAR_GAP - 431);
+  });
+
+  it("キーボードの裏（見えていない）の行には触らない", () => {
+    setup({ caretTop: 600 });
+    addBar();
+    document.dispatchEvent(new Event("selectionchange"));
+    nextFrame();
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("最後の行で送る余地が無ければ、本文の下に余白を足し、キーボードを閉じたら外す", () => {
+    const { view } = setup({ caretTop: 420 });
+    addBar();
+    // これ以上送れない
+    Object.defineProperty(document.documentElement, "scrollHeight", { value: 526, configurable: true });
+    openKeyboard();
+    settle();
+    expect(view.dom.style.paddingBottom).toBe(`${420 + 20 + BAR_GAP - 431}px`);
+    closeKeyboard();
+    expect(view.dom.style.paddingBottom).toBe("");
   });
 });
 

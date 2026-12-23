@@ -138,3 +138,21 @@ describe("TableMetaStoreProvider / removeColumnTypeFrom（列の保護の付け�
     expect(result.current.getSnapshot().t1).toBeUndefined();
   });
 });
+
+describe("TableMetaStoreProvider / setColumnChoices", () => {
+  it("選択肢の列にし、改名で一覧も移り、やめると一覧だけ消える（ほかの属性は残る）", () => {
+    const { result } = setup();
+    act(() => {
+      result.current.addColumnType("t", "区分", "protected");
+      result.current.setColumnChoices("t", "区分", ["粉", " 粉", "酵母"]);
+    });
+    expect(result.current.getSnapshot().t).toEqual({
+      columns: { 区分: ["protected", "select"] },
+      choices: { 区分: ["粉", "酵母"] },
+    });
+    act(() => result.current.renameColumn("t", "区分", "種類"));
+    expect(result.current.getSnapshot().t.choices).toEqual({ 種類: ["粉", "酵母"] });
+    act(() => result.current.setColumnChoices("t", "種類", null));
+    expect(result.current.getSnapshot().t).toEqual({ columns: { 種類: ["protected"] } });
+  });
+});

@@ -294,6 +294,17 @@ export function isSourceRefTrusted(ref: string): boolean {
   return (entry ? noteTrustForDisplay(entry) : null)?.trust === "trusted" || getTrustFileSnapshot().notes[noteId] === "trusted";
 }
 
+/** 検索や道具の sourceId（接頭辞なしの noteId・ナレッジの id・素材の fileId）が「信頼できる」の資料か */
+export function isSourceIdTrusted(id: string): boolean {
+  return isSourceRefTrusted(id) || isSourceRefTrusted(`asset:${id}`);
+}
+
+/** 「信頼できる」の印が 1 つでもあるか（印の使い方を AI に伝えるかどうかを決める） */
+export function hasTrustedMarks(): boolean {
+  const file = getTrustFileSnapshot();
+  return [file.folders, file.notes, file.media].some((marks) => Object.values(marks).includes("trusted"));
+}
+
 /** 外れている ID の集合を購読する React フック */
 export function useAiExcluded(): ExcludedSets {
   return useSyncExternalStore(subscribe, getAiExcluded, getAiExcluded);

@@ -142,6 +142,8 @@ const SHOTS = [
       "starter = 80 g  # Sourdough starter",
     ].join("\n"),
     openShelf: true,
+    // 続けて、素材タブの「計算の式」（保存した式の一覧）も撮る。まるごと保存した計算を開いておく
+    list: { name: "saved-formulas", open: "Baking loss" },
   },
 ];
 
@@ -165,11 +167,13 @@ await ctx.addInitScript(() => {
 });
 
 const page = await ctx.newPage();
+// 初回は開発サーバーの変換を待つ。計算機が混んでいると 30 秒では足りない
+page.setDefaultNavigationTimeout(180_000);
 console.log(`dev server: ${BASE_URL}`);
 await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
 
 const welcome = page.getByRole("button", { name: "Open Graphium", exact: true });
-await welcome.waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
+await welcome.waitFor({ state: "visible", timeout: 60000 }).catch(() => {});
 if (await welcome.count()) {
   await welcome.click();
   await page.waitForTimeout(1200);
@@ -284,6 +288,20 @@ async function fillShelf(lines) {
   }
 }
 
+/** 素材タブ → 「Calculation formulas」を本物のマウスで開いて撮る */
+async function shootSavedFormulas({ name, open }) {
+  await page.setViewportSize({ width: 1180, height: 760 });
+  await page.getByRole("tab", { name: "Materials" }).click();
+  await page.getByRole("button", { name: /^Calculation formulas/ }).click();
+  await page.locator('[data-testid="saved-formulas"] .katex').first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: open, exact: true }).click();
+  await page.mouse.move(900, 700);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: resolve(OUTPUT_DIR, `${name}.png`) });
+  console.log(`  ✓ ${name}.png`);
+  await page.setViewportSize(VIEWPORT);
+}
+
 for (const shot of targets) {
   if (shot.shelf) await fillShelf(shot.shelf);
   await fillNote(shot);
@@ -326,6 +344,7 @@ for (const shot of targets) {
     await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
     await page.waitForTimeout(300);
   }
+  if (shot.list) await shootSavedFormulas(shot.list);
 }
 
 await ctx.close();
