@@ -394,15 +394,19 @@ Either way, **Discard edits** throws the edited copy away; the next time you ope
 
 Keeping the cited material untouched is what keeps citations honest: a note that quoted a sentence keeps pointing at a file that still contains it. After a new version is added, further saves in Word update that new version, so editing several times in a row does not pile up versions.
 
-#### Versions of a material {#material-versions}
+#### Versions of a material <Badge type="tip" text="Added in v0.228.0 (2026-12-22)" /> {#material-versions}
 
 A material and its new versions count as one material in the list.
+
+![The image list with a "3 versions" label on a chart card. The opened material on the right lists three versions under "Versions (3)", newest first, with "Latest" on the top row and "2 notes" on the oldest](/screenshots/material-versions.png)
 
 - **The list shows the newest version only.** A small label such as **3 versions** marks it. The counts in the sidebar and the picker for inserting a material follow the same rule. Searching for the name of an earlier version finds the newest one, and so does filtering by a folder an earlier version is in. When versions are of different kinds (an image, then a PDF), each kind's list keeps its newest one
 - **Earlier versions are kept as they are.** They are not archived and not deleted. Open the material and they are listed under **Versions**, newest first, each with the number of notes that use it. Click a row to open that version
 - **Notes do not change by themselves.** A note keeps showing the version that was put into it
-- **You can replace it from the note.** When an image, video or PDF in a note is an earlier version, a **Newer version** label appears at the top left of it. Click the label and choose **Replace with it** to switch that block to the newest version. Undo (`⌘Z`, `Ctrl+Z` on Windows/Linux) brings the earlier one back
+- **You can replace it from the note.** <Badge type="tip" text="Added in v0.229.0 (2026-12-23)" /> When an image, video or PDF in a note is an earlier version, a **Newer version** label appears at the top left of it. Click the label and choose **Replace with it** to switch that block to the newest version. Undo (`⌘Z`, `Ctrl+Z` on Windows/Linux) brings the earlier one back
 - **Archiving the newest version** brings the one before it back into the list
+
+![A chart in a note with a "Newer version" label at its top left. The open popover shows the date and name of the newest version and a "Replace with it" button](/screenshots/material-newer-version.png)
 
 Versions come from two places: **Add as new version** above, and an AI assistant that redraws a file it placed earlier through the [MCP server](/mcp-server#images-in-a-revision).
 

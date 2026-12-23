@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.228.0** | 2026-12-22 | [Versions of a material](/materials-and-citations#material-versions). A figure an assistant redraws keeps its earlier versions and shows as one material in the list. A note can switch to the newest. |
 | **v0.227.0** | 2026-12-22 | [Asking for Python](/ai-chat-and-ask#asking-for-python). Ask in the chat and it suggests a Python block that makes new tables from your tables. Adding it does not run it; it runs when you press Run. |
 | **v0.226.3** | 2026-12-22 | [Adding files to a chat](/ai-chat-and-ask#attaching-files-to-a-chat). Drop a Word or PDF file onto the chat input: it goes into materials and you can ask about it there. `@` picks materials too. |
 | **v0.226.0** | 2026-12-22 | [Adding from any screen](/materials-and-citations#add-from-any-screen). The round button at the bottom right keeps a memo, a photo or video, a recording or a URL on the spot. Same place on every screen, on a computer too. <!--chip: Capture now--> |
