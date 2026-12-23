@@ -118,6 +118,17 @@ describe("計算ブロックの見せ方", () => {
     expect(mathLines(el())[0].textContent).toContain("重さ");
   });
 
+  it("「式を書き足す」は、フォーカスを受けても消えず、押すと新しい行で書ける", async () => {
+    const { container } = mount([calc("a", "D = 2 g")]);
+    const el = () => block(container, 0);
+    const add = () => el().querySelector('[data-test="calc-add-line"]');
+    await waitFor(() => expect(add()).toBeTruthy());
+    fireEvent.focus(add()!);
+    expect(add()).toBeTruthy();
+    fireEvent.click(add()!);
+    await waitFor(() => expect(editor.getBlock("a").props.source).toBe("D = 2 g\n"));
+  });
+
   it("「?」を押している間にフォーカスがノートへ移っても、ボタンは消えない。離したあとは消える", async () => {
     const { container } = mount([calc("a", "D = 2 g\nE = D * 3")]);
     const el = () => block(container, 0);
