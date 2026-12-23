@@ -33,6 +33,26 @@ describe("snapLineBoxes", () => {
     snapLineBoxes(img, lines, drifted).forEach((b, i) => expect(Math.abs(middle(b) - centers[i])).toBeLessThan(PITCH / 2));
   });
 
+  it("写真の傾きを枠に付ける。右上がりなら負、右下がりなら正", () => {
+    for (const slope of [-0.087, 0, 0.05]) {
+      const { img, centers } = page(widths, slope);
+      snapLineBoxes(img, lines, centers.map((c, i) => boxAt(c, widths[i]))).forEach((b) => expect(Math.abs(b![4]! - slope)).toBeLessThan(0.015));
+    }
+  });
+
+  it("行がまばらな列（日付の欄など）の枠を、行の間隔まで縦に伸ばさない", () => {
+    // 左の欄に 3 行だけ、右に詰まった本文
+    const { img, centers } = page(widths, 0);
+    const dates = [320, 620, 920];
+    for (const y of dates) for (let x = 20; x < 110; x += 9) for (let dy = -5; dy <= 5; dy++) for (let dx = 0; dx < 2; dx++) img.data[(y + dy) * W + x + dx] = 60;
+    const dateBoxes = dates.map((y): LineBox => [0.02, (y - 9) / H, 0.09, 18 / H]);
+    const out = snapLineBoxes(img, ["a".repeat(10), "a".repeat(10), "a".repeat(10), ...lines], [...dateBoxes, ...centers.map((c, i) => boxAt(c, widths[i]))]);
+    out.slice(0, 3).forEach((b, i) => {
+      expect(b![3] * H).toBeLessThan(PITCH * 2);
+      expect(Math.abs(middle(b) - dates[i])).toBeLessThan(PITCH / 2);
+    });
+  });
+
   it("合っている答えは、隣の行へ動かさない", () => {
     const { img, centers } = page(widths, 0.03);
     const right = centers.map((c, i) => boxAt(c, widths[i]));

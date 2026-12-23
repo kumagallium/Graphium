@@ -353,6 +353,14 @@ describe("書き起こしを確かめる段（pageReview）", () => {
     expect(screen.getByTestId("paper-notes-box").style.top).toBe("20%");
   });
 
+  it("傾きの分かる行では枠を回し、分からない行では水平のまま出す", () => {
+    view({ ...located, lineBoxes: [null, [0, 0.2, 0.5, 0.05, 0.1], null, [0, 0.4, 0.5, 0.05]] });
+    next();
+    expect(screen.getByTestId("paper-notes-box").style.transform).toMatch(/^rotate\(0\.0996/);
+    next();
+    expect(screen.getByTestId("paper-notes-box").style.transform).toBe("");
+  });
+
   it("[?] の無い行でも、カーソルを置けば枠が出る。位置の分からない行では出さない", () => {
     view(located);
     const area = screen.getByRole("textbox") as HTMLTextAreaElement;
