@@ -48,7 +48,7 @@ It works only while Graphium is running, and is off until you turn it on.
 
 ## The phone view
 
-Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's browser — the QR code in the desktop's [Settings → Storage → Send from your phone or browser → Send from your phone](/settings) gets you there in one scan. On a phone, Graphium shows a home built for capture: your capture history under **Captures**, and a capture bar fixed at the bottom with six ways in — **Write**, **URL**, **Photo**, **Video**, **Voice**, and **Library**.
+Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's browser — the QR code in the desktop's [Settings → Connections → Send from your phone or browser → Send from your phone](/settings) gets you there in one scan. On a phone, Graphium shows a home built for capture: your capture history under **Captures**, and a capture bar fixed at the bottom with six ways in — **Write**, **URL**, **Photo**, **Video**, **Voice**, and **Library**.
 
 ![Mobile capture view with history and the capture bar](/screenshots/mobile-capture.png)
 
@@ -179,7 +179,7 @@ The pipeline, end to end:
    The settings sheet behind the gear also shows the connection status, lets you **Change** or **Disconnect**, and holds a folded **Advanced** client-ID override that most people never touch. The override is for Google, so it is not shown while OneDrive is your storage.
 2. **Capture and send.** Tap **Send** on the queue and it drains into your own cloud storage: the `Graphium/Inbox` folder of your Drive, or `Apps/Graphium/Inbox` in your OneDrive (OneDrive may show it as Apps → Graphium → Inbox). Transfers use TLS, and the files sit as ordinary files in storage *you* control.
 3. **Sync the folder to your desktop.** Run your cloud client (for example Google Drive for desktop, or the OneDrive sync app) so that folder exists on the desktop's disk.
-4. **Point Graphium at it.** In the desktop's [Settings → Storage](/settings), expand **Send from your phone or browser** and open **Send from your phone** — it has the **Inbox folder** picker: choose the folder your cloud storage syncs to, and Graphium reads the `Inbox` subfolder inside it. For Google Drive that is the `Graphium` folder; for OneDrive it is the `Apps/Graphium` folder inside your OneDrive. The same section shows the QR code under **Connect on your phone** (with **Copy URL**) that opens Graphium on the phone in the first place.
+4. **Point Graphium at it.** In the desktop's [Settings → Connections](/settings), expand **Send from your phone or browser** and open **Send from your phone** — it has the **Inbox folder** picker: choose the folder your cloud storage syncs to, and Graphium reads the `Inbox` subfolder inside it. For Google Drive that is the `Graphium` folder; for OneDrive it is the `Apps/Graphium` folder inside your OneDrive. The same section shows the QR code under **Connect on your phone** (with **Copy URL**) that opens Graphium on the phone in the first place.
 5. **Import.** When files arrive, the **Mobile** icon in the desktop sidebar (at the right end of the **Bring in** row) shows a pending count. Click it to open the mobile inbox, preview each item, then **Import all** or **Import selected**. <Badge type="tip" text="Added in v0.173.7 (2026-11-27)" /> To get rid of something you do not need, tick it and press the trash icon next to **Import selected**; after you confirm, it is removed from the `Inbox` folder without being imported. Photos, videos, and voice notes become [materials](/materials-and-citations); written captures become regular memos and URL bookmarks. Pick a folder under **Send into** <Badge type="tip" text="Added in v0.55.0 (2026-09-04)" /> at the top of the phone screen and what arrives is already in that folder — photos, videos, audio and URLs as materials, and anything you wrote as a memo. The list holds the folders you have used before on that phone, plus the ones in your library if the phone is connected to the same storage; **+ New folder…** creates one on the spot. Your choice is remembered until you change it, so there is nothing to pick each time you send. Duplicates are skipped automatically, a toast summarizes **Imported · skipped · failed**, and an empty inbox simply says **Nothing new**.
 
 Google's sign-in for browser apps lasts about an hour, so the connection lapses between captures. You do not have to reconnect by hand. When you save a memo or register a URL, Graphium renews the connection in that same tap: a small Google window opens, closes by itself, and the capture is sent. The photo, video and library buttons cannot renew in the same tap, because the tap opens the picker. After those, a bar appears at the top of the screen saying how many captures are waiting, with **Connect and send**. One tap on it renews the connection and sends. If you close the bar, **Send (n)** under the list does the same. If the phone is signed in to more than one Google account, Google may ask which one to use.
@@ -212,9 +212,9 @@ Photos, videos, audio and files go in as material blocks, written captures as [q
 
 New captures show up by themselves when you return to the window, and about every 20 seconds while it is open. The count in the sidebar and the full-screen inbox update the same way.
 
-By default, imported files are deleted from the inbox — their content is already in your library. Check **Keep processed files in _imported/** (in the inbox's folder settings, or in Settings → Storage → Send from your phone or browser → Send from your phone) if you prefer an archive.
+By default, imported files are deleted from the inbox — their content is already in your library. Check **Keep processed files in _imported/** (in the inbox's folder settings, or in Settings → Connections → Send from your phone or browser → Send from your phone) if you prefer an archive.
 
-![The Send from your phone section in Settings → Storage, with the QR code that opens Graphium on your phone](/screenshots/mobile-upload-settings.png)
+![The Send from your phone section in Settings → Connections, with the QR code that opens Graphium on your phone](/screenshots/mobile-upload-settings.png)
 
 ::: tip No cloud account? No problem
 The queue is a convenience, not a requirement: your phone's share sheet can save a photo straight into the synced `Graphium/Inbox` folder by hand (Photos → share → the Files/Drive app), and the desktop inbox imports it exactly the same way.
@@ -223,3 +223,13 @@ The queue is a convenience, not a requirement: your phone's share sheet can save
 ::: info Why cloud storage in the middle?
 Your phone and desktop never talk to a Graphium server — captures travel through storage *you* control (your Google Drive or OneDrive), and the desktop only reads a folder on its own disk. See [Storage & sync](/storage-and-sync).
 :::
+
+### Sending from the iPad or iPhone app {#sending-from-the-app}
+
+The iPad and iPhone app can send what you capture straight to the receiving folder.
+
+- In [Settings → Connections](/settings), under **Send to your computer** (on an iPad, inside **Send from your phone**), choose the same folder as the **Inbox folder** on your computer.
+- Memos you write from the round button at the bottom right, and photos, videos and recordings you capture with it on a screen other than a note, arrive beside your notes on your computer (the Mobile inbox). A photo you put straight into a note stays in that note and is not sent.
+- What you capture also stays on the iPad or iPhone.
+- It works with a folder in iCloud Drive or on a NAS. Google Drive and OneDrive folders cannot be chosen in the app's folder picker.
+- Files over 200 MB are not sent.

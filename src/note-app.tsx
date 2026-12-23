@@ -450,10 +450,12 @@ import {
   pickInboxRoot,
   type SharedEntry,
 } from "./lib/storage/shared";
+import { isIpadBuild } from "./lib/storage/shared/picker";
 // モバイル受信箱（<root>/Inbox/ の未取り込みファイル）。top バレル(./features/mobile-capture)は
 // inbox を再export しないため、inbox サブバレルから直接 import する。
 import {
   getInboxRoot, setInboxRoot, getInboxKeepArchive, setInboxKeepArchive, useInboxConfig, runInboxImport, FolderInbox, InboxView,
+  activeOutboxRoot, sendFileToInbox, sendMemoToInbox, OutboxTooLargeError,
   MobileInboxPanel, INBOX_DRAG_MIME, useInboxPending, cursorInsertTarget, dropInsertTarget, insertInboxItems, readInboxDragNames,
   type InboxInsertable, type InboxInsertTarget, type MobileInboxBinding, type InboxImportResult, type InboxCapturedPayload,
 } from "./features/mobile-capture/inbox";
@@ -11805,16 +11807,38 @@ export function NoteApp() {
           });
         setItem("saving", tStatic("captureDock.saving"));
         let ok = true;
+        let savedLocally = false;
         try {
           const { entry, duplicate } = await fm.handleUploadAsset(file);
           setItem("success", tStatic("captureDock.saved"));
           // 写真は取り込みと同じく裏で文字を読み取る（動画・読み済みの画像は対象外）
           const ocrTarget = ocrTargetOfUploaded(entry, duplicate);
           if (ocrTarget) intakeOcr.enqueue([ocrTarget]);
+          savedLocally = true;
         } catch (e) {
           ok = false;
           console.error("素材に入れられませんでした:", e);
           setItem("error", tStatic("captureDock.failed"));
+        }
+        // iPad・iPhone のアプリで送り先を選んでいれば、パソコンの受信フォルダへも書く。
+        // 失敗しても端末の保存は成功のまま
+        const outboxRoot = savedLocally && isIpadBuild() ? activeOutboxRoot(getInboxRoot()) : null;
+        if (outboxRoot) {
+          // 待たない: NAS や iCloud への書き込みが遅くても、次の 1 枚の保存を止めない
+          void sendFileToInbox(outboxRoot, file).catch((e) => {
+            console.error("パソコンへ送れませんでした:", e);
+            const sendId = `${id}:send`;
+            const result = tStatic(e instanceof OutboxTooLargeError ? "captureDock.sendTooLarge" : "captureDock.sendFailed");
+            setIngestToast((prev) => ({
+              items: [
+                ...(prev?.items ?? []).filter((i) => i.id !== sendId),
+                { id: sendId, status: "error" as const, noteTitle: file.name, result, excludeFromCount: true },
+              ],
+            }));
+            window.setTimeout(() => {
+              setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== sendId) } : prev));
+            }, 5000);
+          });
         }
         window.setTimeout(() => {
           setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
@@ -11822,6 +11846,32 @@ export function NoteApp() {
       }
     },
     [fm.handleUploadAsset, setIngestToast, intakeOcr.enqueue],
+  );
+  /** iPad・iPhone のアプリで残したメモを、パソコンの受信フォルダへも書く（送り先を選んでいるときだけ） */
+  const sendMemoToComputer = useCallback(
+    (entry: CaptureEntry) => {
+      const outboxRoot = isIpadBuild() ? activeOutboxRoot(getInboxRoot()) : null;
+      if (!outboxRoot) return;
+      // createdAt は端末のメモと同じ値（取り込み側の重複よけに使う）
+      void sendMemoToInbox(outboxRoot, {
+        text: entry.text,
+        createdAt: entry.createdAt,
+        folder: entry.noteContexts?.[0],
+      }).catch((e) => {
+        console.error("パソコンへ送れませんでした:", e);
+        const id = `capture-send:${entry.id}`;
+        setIngestToast((prev) => ({
+          items: [
+            ...(prev?.items ?? []),
+            { id, status: "error" as const, noteTitle: toMemoExcerpt(entry.text), result: tStatic("captureDock.sendFailed"), excludeFromCount: true },
+          ],
+        }));
+        window.setTimeout(() => {
+          setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+        }, 5000);
+      });
+    },
+    [setIngestToast],
   );
   const capturePhoto = useCallback(() => {
     void pickPhotosAndVideos().then((files) => {
@@ -23000,8 +23050,10 @@ export function NoteApp() {
           onSubmit={async (text, folder, target, reactions) => {
             const { sourceAsset, sourceNote, sourceEdge } = memoTargetToSources(target ?? MEMO_TARGET_NONE);
             // 失敗したらダイアログを開いたまま文を残す（右下のピルで知らせる）
-            const ok = await saveMemo(text, sourceAsset, sourceNote, folder, { toastOnSuccess: true, sourceEdge, reactions });
-            if (ok) setShowQuickMemoDialog(false);
+            const entry = await saveMemoEntry(text, sourceAsset, sourceNote, folder, { toastOnSuccess: true, sourceEdge, reactions });
+            if (!entry) return;
+            setShowQuickMemoDialog(false);
+            sendMemoToComputer(entry);
           }}
           onClose={() => setShowQuickMemoDialog(false)}
           submitting={capture.capturing}

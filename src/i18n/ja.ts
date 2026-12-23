@@ -1310,6 +1310,13 @@ export const ja: Record<string, string> = {
   "settings.mobilePush.save": "保存",
   "settings.mobilePush.saved": "保存しました",
   "settings.mobilePush.clear": "解除",
+  "settings.outbox.title": "パソコンへ送る",
+  "settings.outbox.summary": "この端末で残したメモや写真を、パソコンのノートの横に届けます。",
+  "settings.outbox.help": "パソコンの「スマホから送る」で選んだ受信フォルダと、同じフォルダを選んでください。残したものは、この端末にも残ります。",
+  "settings.outbox.choose": "フォルダを選ぶ",
+  "settings.outbox.change": "変更",
+  "settings.outbox.clear": "送るのをやめる",
+  "settings.outbox.sameAsInbox": "この端末の受信フォルダと同じ場所は選べません。",
   // ── サーバーストレージ（サーバー配置時） ──
   "settings.serverStorage.title": "サーバーストレージ",
   "settings.serverStorage.summary": "ノートはこのサーバーに保存され、同じ URL を開いた人全員で共有されます。",
@@ -6258,6 +6265,8 @@ export const ja: Record<string, string> = {
   "captureDock.saving": "素材に入れています…",
   "captureDock.saved": "素材に入れました",
   "captureDock.failed": "素材に入れられませんでした",
+  "captureDock.sendFailed": "パソコンへ送れませんでした（この端末には残っています）",
+  "captureDock.sendTooLarge": "大きすぎてパソコンへ送れません（この端末には残っています）",
 
   // ── Python ブロック ──
   "slash.python": "Python",
