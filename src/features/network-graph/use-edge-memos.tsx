@@ -46,7 +46,7 @@ export type UseEdgeMemosInput = {
 };
 
 const ICON_BUTTON =
-  "inline-flex h-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground transition-colors";
+  "inline-flex h-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 hover:text-foreground transition-colors";
 /** 削除の確認表示が元に戻るまで（ミリ秒） */
 export const EDGE_DELETE_CONFIRM_MS = 3000;
 
@@ -170,7 +170,7 @@ function EdgeMemoPopover({
               <option key={label} value={label} />
             ))}
           </datalist>
-          <button type="submit" className="text-xs rounded-md border border-border px-2 text-foreground hover:bg-black/5">
+          <button type="submit" className="text-xs rounded-md border border-border px-2 text-foreground hover:bg-black/5 dark:hover:bg-white/10">
             {t("planFlow.saveEdgeLabel")}
           </button>
         </form>

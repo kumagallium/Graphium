@@ -1,6 +1,7 @@
 // @ をトリガーの参照リンクオートコンプリート
 // 知識層リンク（reference）を作成する
 
+import { isTrashedMedia } from "../asset-browser/media-index";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import type { GraphiumFile } from "../../lib/document-types";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
@@ -576,7 +577,7 @@ export function getAssetSuggestions(
   if (!mediaIndex) return [];
   const matches = mentionQueryMatcher(query);
   const assets = mediaIndex.media
-    .filter((m) => MENTIONABLE_ASSET_TYPES.includes(m.type) && matches(m.name, m.noteContexts))
+    .filter((m) => !isTrashedMedia(m) && MENTIONABLE_ASSET_TYPES.includes(m.type) && matches(m.name, m.noteContexts))
     .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())
     .slice(0, 15);
   // 名前・フォルダで当たらなかった素材も、本文（PDF・Word の本文、画像の OCR 等）で当たれば

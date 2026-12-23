@@ -59,9 +59,9 @@ Diffraction data drawn as a chart. It reads a table brought in from the instrume
 
 ### Procedure and provenance {#procedure}
 
-![Steps in the sample note: step cards with materials, tools and results marked in color, and the process graph on the right](/screenshots/example-procedure.png)
+![Steps in the sample note: the marked materials, tools, conditions and results also appear in the fields under each step title, with the process graph on the right](/screenshots/example-procedure.png)
 
-An experiment written as steps. Marking the inputs, tools and outputs turns the note into a provenance graph.
+An experiment written as steps. The marked inputs, tools and outputs also appear in the fields under each step title, and turn the note into a provenance graph.
 
 - Uses: [Step blocks](/labels-and-provenance#step-blocks), [inline labels](/labels-and-provenance#inline-labels), [the provenance graph panel](/labels-and-provenance#the-provenance-graph-panel)
 - [Open the example](https://kumagallium.github.io/Graphium/app/?demo=examples-en#note/472087fa-46bc-4231-8826-c2c70c6a9fb2)

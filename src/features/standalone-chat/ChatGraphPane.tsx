@@ -6,6 +6,7 @@
 // グラフそのもの（GlobalGraphView の compact 表示）と、数・範囲は呼び出し側が渡す。
 // 光らせるのは答えが返ったときだけ（graph-firing の once）で、グラフ全体は動かさない。
 
+import { graphColor } from "../network-graph/graph-dark";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useT } from "../../i18n";
@@ -105,19 +106,19 @@ export function ChatGraphPane({
             <>
               {counts.read > 0 && (
                 <span className={item} aria-live="polite">
-                  <Dot color={READ_RING} ring fill={READ_FILL} />
+                  <Dot color={graphColor(READ_RING)} ring fill={graphColor(READ_FILL)} />
                   {t(counts.reading ? "standaloneChat.graphReading" : "standaloneChat.graphRead", { n: String(counts.read) })}
                 </span>
               )}
               {!counts.reading && (
                 <span className={item}>
-                  <Dot color={USED_DOT} />
+                  <Dot color={graphColor(USED_DOT)} />
                   {t("standaloneChat.graphUsed", { n: String(counts.latest) })}
                 </span>
               )}
               {counts.earlier > 0 && (
                 <span className={item}>
-                  <Dot color={EARLIER_DOT} />
+                  <Dot color={graphColor(EARLIER_DOT)} />
                   {t("standaloneChat.graphUsedEarlier", { n: String(counts.earlier) })}
                 </span>
               )}
@@ -128,7 +129,7 @@ export function ChatGraphPane({
           )}
           {(counts.walked ?? 0) > 0 && (
             <span className={item}>
-              <span aria-hidden="true" className="inline-block w-3 h-[3px] rounded-full shrink-0" style={{ background: USED_DOT }} />
+              <span aria-hidden="true" className="inline-block w-3 h-[3px] rounded-full shrink-0" style={{ background: graphColor(USED_DOT) }} />
               {t("standaloneChat.graphWalked", { n: String(counts.walked) })}
             </span>
           )}
@@ -144,13 +145,13 @@ export function ChatGraphPane({
           )}
           {counts.attached > 0 && (
             <span className={item}>
-              <Dot color={ATTACHED_RING} ring />
+              <Dot color={graphColor(ATTACHED_RING)} ring />
               {t("standaloneChat.graphAttached", { n: String(counts.attached) })}
             </span>
           )}
           {counts.outOfScope > 0 && (
             <span className={`${item} text-destructive`}>
-              <Dot color={BREACH_RING} ring dashed />
+              <Dot color={graphColor(BREACH_RING)} ring dashed />
               {t("standaloneChat.graphOutOfScope", { n: String(counts.outOfScope) })}
             </span>
           )}

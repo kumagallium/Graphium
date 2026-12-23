@@ -183,6 +183,9 @@ export {
   type BulkShareItemResult,
 } from "./bulk-share";
 export { BulkShareModal } from "./BulkShareModal";
+export { FolderShareButton } from "./FolderShareButton";
+export { FolderShareHost } from "./FolderShareHost";
+export { removeFolderShareLinksUnder, renameFolderShareLinks } from "./folder-share-link";
 export { resolveShareTarget, type ShareTarget } from "./share-target";
 export {
   getSharedLibrarySnapshot,

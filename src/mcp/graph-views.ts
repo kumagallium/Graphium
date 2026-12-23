@@ -21,6 +21,7 @@ import type { MediaIndex } from "../features/asset-browser/media-index";
 import type { LineageResult } from "./lineage";
 import { describeSource, isExternalSourceId } from "./sources";
 import { allEntries } from "./search";
+import { excludedSets, TrustFileUnreadableError } from "./trust";
 import { appDataDir, readNote, readNoteIndex, resolveGraphiumRoot } from "./vault";
 import type { GraphiumIndex } from "../features/navigation/index-file";
 import { existsSync, readFileSync } from "node:fs";
@@ -219,8 +220,13 @@ function readMediaIndexRaw(root: string): MediaIndex | null {
   if (!existsSync(path)) return null;
   try {
     const raw = JSON.parse(readFileSync(path, "utf8")) as MediaIndex;
-    return raw && Array.isArray(raw.media) ? raw : null;
-  } catch {
+    if (!raw || !Array.isArray(raw.media)) return null;
+    // 「参照しない」の素材は全体グラフの点にしない
+    const excluded = excludedSets(root).mediaIds;
+    return excluded.size === 0 ? raw : { ...raw, media: raw.media.filter((m) => !excluded.has(m.fileId)) };
+  } catch (e) {
+    // 印のファイルが壊れているときは、握りつぶさず道具のエラーにする
+    if (e instanceof TrustFileUnreadableError) throw e;
     return null;
   }
 }

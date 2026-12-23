@@ -11,7 +11,8 @@
 //     メタは writeFileAtomic。どちらもアプリの一覧（meta を全部読む）を壊さないため。
 //   - 索引（appdata/media-index.json）は書かない（v1）。アプリの ensureMediaIndex が
 //     media/ の件数差で拾い、contentHash は後追いで付く。そのため add_material が足した
-//     直後の素材は list_media にもアプリの被り判定にも出ない（アプリの再起動まで）。
+//     直後の素材は list_media にもアプリの被り判定にも出ない（アプリが索引を作り直すまで。
+//     作り直すのは起動時と、ノートの一覧が更新されたとき）。
 //     その穴を埋めるのが自前の台帳 appdata/mcp-added-media.json（sha256 → fileId）。
 //
 // 実体とメタの書式・拡張子の決め方は src-tauri/src/lib.rs（media_ext / find_media_data_file /
@@ -28,7 +29,8 @@ import type { MediaIndexEntry, MediaType } from "../features/asset-browser/media
 import { computeBlobHash } from "../lib/storage/shared/hash";
 import { MEDIA_TYPES } from "./media-search";
 import { READ_INJECTION_GUARD } from "./injection-guard";
-import { readMediaIndex } from "./sources";
+import { isMediaTrashed, readMediaIndex } from "./sources";
+import { isMediaExcluded } from "./trust";
 import { writeFileAtomic } from "./upkeep/atomic-write";
 import { acquireWriteLock } from "./upkeep/guard";
 import { appDataDir, resolveGraphiumRoot, vaultExists } from "./vault";
@@ -206,7 +208,9 @@ export function findLiveMaterialByHash(hash: string, root = resolveGraphiumRoot(
     if (findMediaDataFile(dir, m.fileId)) return m.fileId;
   }
   const hit = readAddedLedger(root).added[hash];
-  if (hit && findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId)) return hit.fileId;
+  if (hit && findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId) && !isMediaExcluded(hit.fileId, root)) {
+    return hit.fileId;
+  }
   return null;
 }
 
@@ -347,7 +351,11 @@ export async function getMediaFile(
   if (bad) throw new MediaToolError(bad);
   const dir = mediaDir(root);
   const p = findMediaDataFile(dir, options.id);
-  if (!p) throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  // 「参照しない」の素材とゴミ箱の素材（利用者が消したもの）は、id を知っていても返さない。
+  // 実体があっても、存在しない id と同じ応答にする
+  if (!p || isMediaTrashed(options.id, root) || isMediaExcluded(options.id, root)) {
+    throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  }
   const size = (await stat(p)).size;
   const meta = readMediaMeta(dir, options.id);
   const indexed = meta ? undefined : readMediaIndex(root).get(options.id);
@@ -362,7 +370,17 @@ export async function getMediaFile(
 
 // ── 台帳（appdata/mcp-added-media.json） ───────────────────────
 
-export type AddedLedgerEntry = { fileId: string; name: string; addedAt: string };
+export type AddedLedgerEntry = {
+  fileId: string;
+  name: string;
+  addedAt: string;
+  /**
+   * この素材が「どの素材の新しい版か」（前の版の fileId）。add_material の revisionOf で付く。
+   * アプリは索引の組み直しで新しく見つけた素材にだけこれを読み、索引の revisionOf に写す
+   * （features/asset-browser/media-index.ts の readMcpRevisionLinks）
+   */
+  revisionOf?: string;
+};
 export type AddedLedger = { version: 1; added: Record<string, AddedLedgerEntry> };
 
 export function addedLedgerPath(root = resolveGraphiumRoot()): string {
@@ -398,9 +416,20 @@ export type AddMaterialInput = {
   path?: unknown;
   /** v1 では受け付けない（渡されたら拒否） */
   folder?: unknown;
+  /** この素材が新しい版になる、前の版の素材 id（add_material で置いた素材だけを指せる） */
+  revisionOf?: unknown;
 };
 
-export type AddMaterialResult = { id: string; duplicate: boolean; indexed?: false };
+export type AddMaterialResult = {
+  id: string;
+  duplicate: boolean;
+  indexed?: false;
+  /** 新しい版として記録したときの、前の版の id（合流したときは付かない） */
+  revisionOf?: string;
+};
+
+/** 素材 id の形（add_material が返す uuid・アプリが付ける id の文字。material-image-blocks.ts と同じ） */
+const MATERIAL_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 // 同一プロセス内の呼び出しを直列にする（writeFileAtomic の一時ファイル名が pid 単位で衝突するため。asterism-sent.ts と同じ）
 let queue: Promise<unknown> = Promise.resolve();
@@ -421,6 +450,14 @@ async function addMaterialLocked(input: AddMaterialInput, root: string): Promise
   if (!vaultExists(root)) throw new MediaToolError(vaultMissingMessage(root));
   if (input.path !== undefined) throw new MediaToolError("path は受け付けません。bytes_base64 でファイルの中身を渡してください");
   if (input.folder !== undefined) throw new MediaToolError("folder は v1 では受け付けません");
+  let revisionOf: string | undefined;
+  if (input.revisionOf !== undefined) {
+    const bad = validateMediaId(input.revisionOf);
+    if (bad || typeof input.revisionOf !== "string" || !MATERIAL_ID.test(input.revisionOf)) {
+      throw new MediaToolError(`revisionOf が正しくありません（${bad ?? "add_material の返りの id をそのまま使ってください"}）`);
+    }
+    revisionOf = input.revisionOf;
+  }
   // 末尾のドット・空白は OS が落とすので（"evil.cmd." は evil.cmd になる）、検査の前に落とす
   const name = typeof input.name === "string" ? input.name.trim().replace(/[.\s]+$/, "") : "";
   if (!name || name.includes("\0")) throw new MediaToolError("name が空です");
@@ -450,10 +487,38 @@ async function addMaterialLocked(input: AddMaterialInput, root: string): Promise
   const lock = await acquireWriteLock(root);
   if (!lock.ok) throw new MediaToolError(lock.message);
   try {
-    return await addMaterialUnderLock({ bytes, name, mimeType }, root);
+    return await addMaterialUnderLock({ bytes, name, mimeType, revisionOf }, root);
   } finally {
     await lock.release().catch(() => undefined);
   }
+}
+
+/**
+ * 索引の中で、fileId と revisionOf でつながった素材の id（自分を含む。前の版・後の版の両方向）。
+ * アプリのまとめ方（features/asset-browser/material-versions.ts の連結成分）と同じ範囲を返す
+ */
+function versionGroupIds(index: Map<string, MediaIndexEntry>, fileId: string): string[] {
+  const next = new Map<string, string[]>();
+  const link = (a: string, b: string) => {
+    const list = next.get(a);
+    if (list) list.push(b);
+    else next.set(a, [b]);
+  };
+  for (const m of index.values()) {
+    if (typeof m.revisionOf !== "string" || m.revisionOf === m.fileId) continue;
+    link(m.fileId, m.revisionOf);
+    link(m.revisionOf, m.fileId);
+  }
+  const seen = new Set<string>([fileId]);
+  const queue = [fileId];
+  for (let i = 0; i < queue.length; i++) {
+    for (const id of next.get(queue[i]) ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      queue.push(id);
+    }
+  }
+  return queue;
 }
 
 /** 索引の中で、この id がアーカイブされているか（索引に無ければ false） */
@@ -462,13 +527,37 @@ function archivedInIndex(index: Map<string, MediaIndexEntry>, fileId: string): b
 }
 
 async function addMaterialUnderLock(
-  input: { bytes: Buffer; name: string; mimeType: string },
+  input: { bytes: Buffer; name: string; mimeType: string; revisionOf?: string },
   root: string,
 ): Promise<AddMaterialResult> {
   const dir = mediaDir(root);
   await mkdir(dir, { recursive: true });
   const hash = await computeBlobHash(new Uint8Array(input.bytes.buffer, input.bytes.byteOffset, input.bytes.byteLength));
   const index = readMediaIndex(root);
+
+  // 0) 前の版の指定を確かめる。指せるのは、この道具（add_material）が置いた素材だけ。
+  //    利用者が自分で入れた素材を指せると、一覧ではその素材が畳まれ、代わりに AI の置いたファイルが
+  //    最新として出る（ノートや取り込んだページの指示で、利用者の素材を目立たなくできてしまう）
+  if (input.revisionOf !== undefined) {
+    const prev = input.revisionOf;
+    const addedByMcp = Object.values(readAddedLedger(root).added).some((e) => e.fileId === prev);
+    if (!addedByMcp) {
+      throw new MediaToolError(
+        `revisionOf: 素材 ${prev} は add_material で置いた素材ではありません。新しい版にできるのは、add_material が返した id の素材だけです`,
+      );
+    }
+    if (findMediaDataFile(dir, prev) === null) throw new MediaToolError(`revisionOf: 素材 ${prev} が見つかりません`);
+    if (archivedInIndex(index, prev)) throw new MediaToolError(`revisionOf: 素材 ${prev} はアーカイブされています`);
+    // 前の版と版でつながった素材の中に、この道具が置いていないもの（利用者が「アプリで開く」で
+    // 取り込んだ版など）が 1 つでもあれば断る。通すと、利用者の作った版が一覧から畳まれる
+    const mcpIds = new Set(Object.values(readAddedLedger(root).added).map((e) => e.fileId));
+    const foreign = versionGroupIds(index, prev).find((id) => !mcpIds.has(id));
+    if (foreign !== undefined) {
+      throw new MediaToolError(
+        `revisionOf: 素材 ${prev} には、add_material 以外で作られたバージョン（${foreign}）がつながっています。利用者が作ったバージョンを畳まないよう、新しいバージョンは足せません（revisionOf を付けずに、別の素材として置いてください）`,
+      );
+    }
+  }
 
   // 1) 索引の contentHash（アプリが付けたもの）。アーカイブ済み・実体が無いものとは合流しない
   for (const m of index.values()) {
@@ -480,7 +569,9 @@ async function addMaterialUnderLock(
   const ledger = readAddedLedger(root);
   const hit = ledger.added[hash];
   if (hit) {
-    const alive = findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId);
+    // 「参照しない」の素材とは合流しない（同じ中身があると教えない）
+    const alive =
+      findMediaDataFile(dir, hit.fileId) !== null && !archivedInIndex(index, hit.fileId) && !isMediaExcluded(hit.fileId, root);
     if (alive) return { id: hit.fileId, duplicate: true };
     // 本体が消えた・アーカイブされた行は捨てて新規扱い
     delete ledger.added[hash];
@@ -499,18 +590,31 @@ async function addMaterialUnderLock(
     await rm(tmpPath, { force: true }).catch(() => undefined);
     throw e;
   }
+  // 台帳をメタより先に書く。アプリはメタのある実体だけを素材として拾い、拾った時に 1 度だけ
+  // 台帳の revisionOf を読む。メタが先だと、台帳を書く前に拾われた素材の版のつながりが落ちる
+  ledger.added[hash] = {
+    fileId: id,
+    name: input.name,
+    addedAt: new Date().toISOString(),
+    ...(input.revisionOf !== undefined ? { revisionOf: input.revisionOf } : {}),
+  };
   try {
+    await writeAddedLedger(ledger, root);
     const meta = { id, name: input.name, mimeType: input.mimeType, createdTime: new Date().toISOString() };
     await writeFileAtomic(join(dir, `${id}.meta.json`), JSON.stringify(meta));
   } catch (e) {
-    // メタが無い本体は一覧に出ない孤児になるので一緒に消す
+    // メタが無い本体は一覧に出ない孤児になるので一緒に消す。台帳の行も戻す（次の同じ中身が、消えた本体に合流しないよう）
     await rm(dataPath, { force: true }).catch(() => undefined);
+    delete ledger.added[hash];
+    await writeAddedLedger(ledger, root).catch(() => undefined);
     throw e;
   }
-
-  ledger.added[hash] = { fileId: id, name: input.name, addedAt: new Date().toISOString() };
-  await writeAddedLedger(ledger, root);
-  return { id, duplicate: false, indexed: false };
+  return {
+    id,
+    duplicate: false,
+    indexed: false,
+    ...(input.revisionOf !== undefined ? { revisionOf: input.revisionOf } : {}),
+  };
 }
 
 // ── 登録 ─────────────────────────────────────────────────────
@@ -571,16 +675,23 @@ export function registerMediaTools(server: McpServer): void {
       title: "素材を足す",
       description:
         "ファイルの中身（base64）を Graphium の素材として置く。同じ中身（SHA-256 が一致）の素材が既にあれば新しく作らず、その id を返す。" +
-        "返りは JSON 文字列 { id, duplicate, indexed? }（duplicate: true は合流。indexed: false は Graphium がまだ索引に載せていない）。" +
+        "返りは JSON 文字列 { id, duplicate, indexed?, revisionOf? }（duplicate: true は合流。indexed: false は Graphium がまだ索引に載せていない。revisionOf は新しいバージョンとして記録したときの前の素材の id）。" +
         `path は受け付けない（中身は bytes_base64 で渡す）。${MAX_MEDIA_BYTES / 1024 / 1024} MiB 超は拒否。folder は今は指定できない。` +
-        "足した素材は Graphium の次回起動時に一覧へ現れる。" +
-        "画像をノートの本文に入れるときは、返りの id で propose_note_revision の markdown に行だけの ![説明](material:<id>) を書く。",
+        "足した素材が Graphium の素材の一覧に現れるのは、アプリがノートの一覧を読み直したときか、次の起動時（ノートの本文に入れた画像は、一覧に現れる前でも表示される）。" +
+        "前に add_material で置いた素材を作り直したとき（図を描き直したなど）は、revisionOf にその素材の id を渡すと、新しいバージョンとしてつながる" +
+        "（一覧には最新のバージョンだけが出て、前のバージョンは素材の詳細の「バージョン」から開ける。前のバージョンは消えず、ノートが指しているバージョンも替わらない）。" +
+        "revisionOf に渡せるのは add_material が返した id だけで、その素材に利用者が作ったバージョンがつながっているときは断る。同じ中身の素材が既にあって合流したとき（duplicate: true）は、つながりは記録されない。" +
+        "画像をノートの本文に入れるときは、返りの id で、行だけの ![説明](material:<id>) を本文に書く（新しいノートは create_note の body、既にあるノートは propose_note_revision の markdown）。",
       inputSchema: {
         bytes_base64: z.string().describe("ファイルの中身（base64）"),
         name: z.string().describe("ファイル名（拡張子を含む。例 price.csv）"),
         mimeType: z.string().optional().describe("MIME タイプ（省くと名前から推定）"),
         path: z.string().optional().describe("受け付けない（指定すると失敗する）"),
         folder: z.string().optional().describe("受け付けない（v1 では指定すると失敗する）"),
+        revisionOf: z
+          .string()
+          .optional()
+          .describe("この素材が新しいバージョンになる、前の素材の id（add_material が返した id だけ。省くとつながりは付かない）"),
       },
       // 新しく足すだけ。同じ中身なら既存の id を返す
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

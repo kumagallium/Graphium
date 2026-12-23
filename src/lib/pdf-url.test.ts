@@ -1,4 +1,5 @@
 // PDF を指す URL（arXiv など）を、翻訳・手順の抽出・ナレッジ化が PDF として読み直すこと
+import { t } from "../i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const URL_PDF = "https://arxiv.org/pdf/1706.03762";
@@ -43,7 +44,8 @@ describe("PDF を指す URL", () => {
   it("PDF 以外の失敗はそのまま投げ、PDF を取りに行かない", async () => {
     pageError = { error: "This host is not allowed" };
     await expect(ingestUrlToProv(URL_PDF, "ja")).rejects.toThrow("not allowed");
-    await expect(ingestFromUrl(URL_PDF, [], "ja", "schema")).rejects.toThrow("not allowed");
+    // 知見の取り込みは、英語の生の文でなく短い説明にして投げる（url-fetch-error.ts）
+    await expect(ingestFromUrl(URL_PDF, [], "ja", "schema")).rejects.toThrow(t("ingest.urlBlocked"));
     expect(sent.some((s) => s.path.includes("pdf-proxy"))).toBe(false);
   });
 });

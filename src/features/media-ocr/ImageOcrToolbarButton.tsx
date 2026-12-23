@@ -108,8 +108,8 @@ export function ImageOcrToolbarButton({ blockId, imageUrl }: Props) {
         className={[
           "bn-button inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors",
           hasReading
-            ? "text-[#4B7A52] hover:bg-[rgba(75,122,82,0.12)]"
-            : "text-muted-foreground hover:bg-black/5",
+            ? "text-[var(--color-label-entity)] hover:bg-[rgba(75,122,82,0.12)]"
+            : "text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10",
         ].join(" ")}
         data-test="imageOcrButton"
       >
@@ -155,7 +155,7 @@ export function ImageOcrToolbarButton({ blockId, imageUrl }: Props) {
                     onClick={() => void copy()}
                     data-tooltip={t("ocr.copy")}
                     aria-label={t("ocr.copy")}
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-black/5"
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     {copied ? <Check size={12} /> : <Copy size={12} />}
                   </button>)}
@@ -163,7 +163,7 @@ export function ImageOcrToolbarButton({ blockId, imageUrl }: Props) {
                     onClick={() => void run()}
                     data-tooltip={t("ocr.readText")}
                     aria-label={t("ocr.readText")}
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-black/5"
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     <RefreshCw size={12} />
                   </button>

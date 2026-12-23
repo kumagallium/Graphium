@@ -6,6 +6,8 @@
 //  - 色・書体はホストが今のテーマの値を渡す（--gb-*）。枠の中は外部の読み込みを遮断しているので Web フォントは渡さない
 //  - 範囲は絞る: 文字を打つ入力欄・ボタン・.gb-result の表などにだけ当て、作者のレイアウトを崩さない
 
+import { isDarkTheme } from "../../lib/theme";
+
 /** 渡す変数（--gb- の後ろの名前） */
 export const GB_VAR_NAMES = [
   "fg",
@@ -222,7 +224,9 @@ export function gbVarsFromReader(read: CssVarReader): GbVars {
 export function readHostGbVars(): GbVars {
   if (typeof document === "undefined" || typeof getComputedStyle !== "function") return {};
   const style = getComputedStyle(document.documentElement);
-  return gbVarsFromReader((name) => style.getPropertyValue(name));
+  const vars = gbVarsFromReader((name) => style.getPropertyValue(name));
+  // 枠の中は暗い表示でも白い紙のまま（印刷・書き出しと同じ見え方）。暗い表示の色は渡さず、明るい既定の色を使う
+  return isDarkTheme() ? { font: vars.font, radius: vars.radius } : vars;
 }
 
 /** 描くときに差し込む CSS（今のテーマの値で） */

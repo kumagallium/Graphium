@@ -101,9 +101,9 @@ talks to LLM and embedding backends.
   `NoteEditor`). It is not rebuilt when a new note gets its ID on first save,
   so edits typed while that save is in flight are not lost; the editor itself
   is recreated only on a language change.
-- Custom blocks made from your own HTML (`source: "html"`) have a **shelf**
-  (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Notes
-  tab). Nothing new is stored: `shelf.ts` reads the media index, takes every
+- Custom blocks made from your own HTML (`source: "html"`) have a **list by name**
+  (`features/custom-blocks/CustomBlockShelfView.tsx`, opened from the sidebar's Materials
+  tab, next to the saved calculation formulas in `blocks/calc/SavedFormulasScreen.tsx`). Nothing new is stored: `shelf.ts` reads the media index, takes every
   non-archived HTML material (`isHtmlMaterial`; any HTML can be a block) and groups
   them by **name** (the material's file name without `.html`/`.htm`, NFC-normalized;
   `fileNameFor` names the file when the shelf or a block saves one). Materials with the same name are the **versions**, newest upload first. A block
@@ -261,6 +261,12 @@ talks to LLM and embedding backends.
   the material is missing from the index, the context says the HTML could not be passed
   (`unreadableHtmlContext`) instead of silently skipping it. The icon is shown only once the HTML
   has loaded.
+  **Long materials.** Every other attached material, and the source text of a cited document note, is passed
+  within a 20,000-character budget per item. When the text does not fit and the caller passes the question
+  (`passageQuery`, built by `passageQueryOf` from the question, the quoted passage and the user's last two questions), `selectPassages`
+  (`src/features/ai-assistant/select-passages.ts`) keeps the opening, the pieces that score highest for the
+  question's words (BM25, computed locally, no AI call) and a few pieces spread evenly over the document, in
+  document order with a mark where text was skipped and the sheet or slide heading a piece belongs to. The context states the full length and that it is an excerpt.
   **Drafts.** Both entry points ("Ask AI to make one" and "Ask AI to change it") make the host remember the
   block as the entry (`askAiTargetRef`, forgotten on switching notes, or when the block is gone or is no longer an
   empty setup state or a `source: "html"` block). When a run of the note's chat finishes and is applied live
@@ -541,7 +547,15 @@ talks to LLM and embedding backends.
   fractions of the photo, or `null`. It is a separate request because asking
   for positions together with the text made some models change the text. The
   unit asked of the model depends on the model ID (pixels for Claude, 0–1000
-  for the others), and an answer outside the photo is dropped. The dialog
+  for the others), and an answer outside the photo is dropped. The client then
+  corrects the answers against the photo (`paper-notes/snap-rows.ts`, no extra
+  request): it finds the rows of ink and the tilt of the page, estimates how
+  many rows the answers have drifted, and moves each box to its row. Each box
+  then carries a fifth value, the tilt of its line, and the dialog turns the
+  frame by it. A column whose rows are too sparse to count (such as a column
+  of dates) keeps the AI's positions. If no
+  rows are found or the photo cannot be read back, the answers are used as
+  they are, with level frames. The dialog
   frames and enlarges the line the cursor is on; `carryLineBoxes`
   (`paper-notes/page-lines.ts`) keeps the boxes on their lines while the text
   is edited. A failed request only means no frame is shown. Nothing about the
@@ -1294,6 +1308,14 @@ Labels come in two passes that operate on the same blocks:
    not apply inside table cells (cells are atomic values — use a
    structured-table block label instead). Implemented in
    `src/features/inline-label/`.
+
+Under each step title the editor shows the **step fields** (Used /
+Conditions / Made). They are a view over the step's labelled tables and
+highlights (`src/blocks/step/step-fields.ts` reads,
+`step-fields-actions.ts` writes); opening a note changes nothing in it. A
+table shown in the fields is hidden in the body until **Open as table**. A
+table the fields would lose information from stays in the body. With
+provenance labels turned off the fields are not shown.
 
 The two passes are independent: a note can have only block-level labels,
 only inline labels, both, or neither. The PROV generator merges both
@@ -2205,12 +2227,28 @@ small.
 | Fetch | `src/server/services/url-fetcher.ts` | Downloads a URL, extracts plain text (HTML / readable subset) |
 | Prompt | `src/server/services/prov-ingester.ts` | Single open-set prompt for any procedural domain (cooking / lab / manufacturing / ML / …) — builds the system + user prompt for the LLM |
 | Parse | same module | Validates the LLM JSON and strips invalid spans / roles |
-| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with labels / inline highlights / `provLinks` already attached |
+| Translate | `src/features/url-to-prov/prov-note-builder.ts` | Lifts the parsed output into a `GraphiumDocument` with `step` blocks and `provLinks` already attached |
+| Fill the step fields | `src/features/url-to-prov/marks-to-tables.ts` | Moves the role-bearing spans of each step into the labeled tables the step fields use, and leaves plain prose |
 
 The prompt asks the LLM to emit *prose with inline-highlighted spans*
 (Phase F format, 2026-05): paragraphs whose `content` is a list of spans,
 where role-bearing spans (`material` / `tool` / `attribute` / `output`)
-get inline highlights and plain narrative spans carry the connectors.
+name what the step used, its conditions and what it made, and plain
+narrative spans carry the connectors.
+The builder reads those spans as inline marks first, because their position
+decides which entity a value belongs to, and then writes them into the
+step's `material` / `tool` / `attribute` / `output` tables — the same
+tables a person fills through the step fields. The prose stays, without
+marks; a moved `<key>: <value>` span reads `<key> <value>` with the
+underscores of the key turned into spaces. Anything a table could not hold
+without loss stays an inline mark: an entity that carries a value without a
+key, the same key twice, or more parameters than the fields take; a name with
+values that the step mentions twice; a name that carries a different value
+for the same key in another step, which the graph would split in two if
+both were table rows (in each case the whole entity stays, so its values
+keep their owner); and a condition without a
+key or with a second, different value for the same key. Only notes being
+created go through this; marks in existing notes are never rewritten.
 The vocabulary is open — there is no fixed list of allowed parameter
 names. The prompt only enforces a few lightweight conventions
 (`<key>: <value>` attribute spans, `snake_case` keys, "same concept →
@@ -2736,8 +2774,10 @@ Notes:
   (`extractPlainTextFromDoc`) is empty or only whitespace, without posting
   it to `POST /api/wiki/ingest` (the server's 400 for an empty
   `noteContent` stays as a guard), and `processIngestQueue` ends a note
-  that yields no Claims and no text as "Not enough content"
-  (`ingest.insufficientContent`). "Empty" is decided by `isBlankText`
+  that yields no Claims and no text as "No body text found"
+  (`ingest.noReadableText`; text that was read but yielded no Claims and
+  no Topics ends as "Found nothing to keep in the text",
+  `ingest.insufficientContent`). "Empty" is decided by `isBlankText`
   (`src/lib/blank-text.ts`), shared by every entry point (note, URL, PDF,
   Word, chat) and the server route: text made only of whitespace and/or
   invisible formatting characters (zero-width space and similar) counts
@@ -2940,6 +2980,41 @@ Notes:
   for the window reader to work through; only the *single-call* ingest
   paths that never route through windows (`capForSingleCall`, see
   §10) still cap what they send to the model in one call.
+- **Scanned PDFs are read with on-device OCR at ingest.** A PDF scanned
+  from paper (older papers especially) has no text layer, so pdf.js
+  returns almost nothing. When `extractPdfText` is called with `ocr`
+  (only Add to Knowledge — `ingestFromPdf` — and Extract steps —
+  `ingestPdfToProv` — do), `planPdfOcrPages`
+  (`src/features/wiki/pdf-ocr-plan.ts`) picks the pages with fewer than
+  30 non-space characters, but only when they are at least half of the
+  document (a paper with a few figure-only pages is left alone), capped at
+  30 pages. Each picked page is rendered to a canvas (2×, long edge ≤ 2,400
+  px) and read by the same `recognizeImage` as image OCR (PP-OCR on
+  desktop, Tesseract otherwise); a page that fails is skipped, not fatal.
+  Both engines order a whole page top to bottom, which interleaves the
+  lines of a two-column paper, so `planPageRegions`
+  (`src/features/wiki/pdf-ocr-layout.ts`) first looks at the pixels for a
+  vertical white gutter (at least 2% of the page width, searched in the
+  middle 35–65%, avoided by at least 40% of the inked rows) and cuts the
+  page into full-width bands and left/right column bands, read in that
+  order. The first page that yields text also picks the Tesseract language
+  (`pickPdfOcrLangs`): when it has at least 200 Latin letters and fewer
+  than 5% of its letters are Japanese, the
+  rest is read with `eng` only (and that page is re-read), because
+  `jpn+eng` turns italics and formulas in English papers into stray kana and
+  kanji. PP-OCR takes no language, so it is not re-read.
+  Add to Knowledge then stores the recognized text on the material
+  (`MediaIndexEntry.ocrText`, `persistOcrTextPatch`), and the readers that
+  re-extract a PDF later without OCR fall back to it when the text layer
+  is under the 50-character floor: `resolveSourceText` (source check,
+  Topic rebuilds, MCP `get_source_text`; `findMediaOcrText`, origin
+  `stored`, no `pageStarts`), the search index (`desiredAssetSources`
+  indexes `ocrText` inline instead of re-reading the PDF) and multi-source
+  regenerate. pdf.js open failures are reworded by `pdfOpenErrorMessage`
+  (`PasswordException` → password-protected, `InvalidPDFException` /
+  `FormatError` → damaged), and `/api/wiki/fetch-url` failures by
+  `urlFetchErrorMessage` (by status: 401/403/451, 404/410, other, none)
+  instead of showing the English messages raw.
 - **Cross-references between pages are derived, not written (added
   2026-10-20).** Topic bodies cite sources only (`[[source:<id>]]`); there is
   no syntax for one Topic to link another, so the LLM-Wiki "missing
@@ -3276,7 +3351,7 @@ Notes:
   or contradicts the answer, not merely for topical overlap), is revised
   with `reviseTopicFromSource` (told to keep answering its question), is a
   Wiki Linter target (`WikiSnapshot.kind: "answer"`, same empty/
-  missing-source/sources-gone rules as a Topic), can be rebuilt from sources
+  missing-source rules as a Topic, but never auto-archived), can be rebuilt from sources
   via `rebuildTopicFromSources`/`planTopicRebuild` (kind preserved), and is
   covered by source check. See
   [DATA_MODEL.md §3.1c](./DATA_MODEL.md) for the field-level detail.
@@ -3312,7 +3387,7 @@ Notes:
     error in the toast even when the notes themselves were ingested,
     because such a refusal usually repeats until its cause (often the
     model setting) is fixed.
-  - **Instead of "Not enough content"** when a Claims-off URL, PDF, Word
+  - **Instead of "Found nothing to keep in the text"** when a Claims-off URL, PDF, Word
     or chat ingest wrote nothing because the Topic stage was refused
     (with Claims off these ingests call AI only in the Topic stage).
   - **In place** for a refused Regenerate, the Topic merge toast, and
@@ -3591,6 +3666,24 @@ Notes:
     again on apply; what apply does enforce is that a block writes only
     values computed by the formulas shown, into existing columns of plain
     tables in the same note.
+- **Python from the chat (`propose_python`).** For work the calc block
+  cannot express — building a new table from the note's tables (grouping,
+  filtering, a summary or report table), checking many rows, or a template
+  that turns input tables into output tables — the chat proposes a Python
+  block (`edit-proposal/python-proposal.ts`). Nothing runs when it is
+  proposed or applied: the proposal carries only the code, and the block
+  runs only when the user presses Run, with the usual confirmation before
+  it writes to a table. The tool checks the code (not empty, at most
+  20,000 characters and 400 lines, no control characters other than tab
+  and newline), places the block right after the first note table the code
+  names with `tables["…"]` (or after a block with text given as `after`),
+  and tells the model which names are not tables yet (assigning one creates
+  a table on run; reading one fails). A new block is an `op: "block"` of
+  kind `python`; on apply only `code` is kept, so a saved proposal cannot
+  bring in a past run's `output` (which would let a write look already
+  confirmed), and its claimed source tables are checked against the current
+  note like a calc block's. The card shows the code as text, the table
+  names it uses, and a note that adding it does not run it.
 - **Excel formulas into a note (`src/features/excel-calc/`).** The
   material menu's "Turn the calculations into a note" reads the `.xlsx`
   again with formulas (`workbook.ts`: cached values and formulas per cell,
@@ -4624,6 +4717,13 @@ record files ──► reader ──► ConversationMaterial ──► importCon
   marks Knowledge made from an in-app AI chat and carries no way back to the
   text.
 
+**Strict app data read.** `readAppData` returns `null` both for a
+missing key and for a failed read. `readAppDataStrict(key)` (optional,
+implemented by all three providers) returns `null` only for a missing
+key and throws otherwise. The AI handling marks (DATA_MODEL.md §5.5) are
+read with it, because treating an unreadable marks file as "no marks"
+would hand left-out sources to AI.
+
 **App data listing and deletion.** Besides `readAppData` / `writeAppData`,
 providers can implement `listAppDataKeys(prefix)` and `deleteAppData(key)`
 (both optional), used to expire records such as the `maint-*` undo copies.
@@ -5008,6 +5108,24 @@ The same `src/` tree is built four different ways.
   next to Rust's and disagree with it. Browser builds do nothing; the
   browser's own zoom applies
 - Storage: `filesystem` provider, default path `~/Documents/Graphium/`
+- Media is written with `save_media_file_raw`: the body is the file's raw
+  bytes and the id, name and MIME type travel as percent-encoded headers, so
+  nothing is turned into Base64. Where the raw body cannot get through (Tauri
+  fell back from its custom protocol to `postMessage`, which turns it into
+  JSON) the TypeScript side uses the Base64 command `save_media_file`. It
+  finds this out before the first save with a one-byte `probe_raw_body`
+  call, which writes nothing; a probe that fails for another reason is not
+  remembered. Other errors (a full
+  disk, say) are not retried. `copy_scanned_file_to_media` copies a scanned
+  file straight into `media/` through a `.tmp` name followed by `sync_all`
+  and a rename, and fails if the file got shorter while being copied. All
+  three write the same `<id>.meta.json` (also through a temporary name) and
+  body name. A `<uuid>.<ext>.tmp` left by a crash is removed at startup (and
+  when the data folder changes) once it is 24 hours old — younger ones may be
+  another device still copying into a synced folder
+- `read_media_file` returns Base64 in one JavaScript string, so it refuses a
+  file over 380 MB on Windows and 1.5 GB elsewhere, from its metadata and
+  without reading it
 - Tauri commands (`list_note_files`, etc.) are defined in `lib.rs` and
   matched by TypeScript wrappers. App-data commands: `list_app_data_keys`
   (key names under a prefix, extension stripped) and `delete_app_data`
@@ -5154,7 +5272,7 @@ The same `src/` tree is built four different ways.
   in the background for up to 30 minutes. The level event carries the
   storage state (free space below 2 GB, writes failing) and the stop result
   carries the unsaved and lost lengths. The `<fileId>.meta.json`
-  sidecar that `save_media_file` also writes is written only when the file
+  sidecar that `save_media_file_raw` also writes is written only when the file
   is finalized — the media list is built from those sidecars, so a
   recording in progress never shows up half-written, and a recording in
   which neither side produced samples is deleted instead of being listed
@@ -5449,7 +5567,12 @@ The same `src/` tree is built four different ways.
   disk also breaks note saves. `IntakeFile.getFile()` then reads one file
   at a time through
   `read_scanned_file` as the import loop reaches it, so nothing is read
-  ahead of where the progress bar sits. That command returns raw bytes
+  ahead of where the progress bar sits. A file known to be larger than
+  128 MiB (the limit above which nothing is hashed or parsed) is not read at
+  all: `copy_scanned_file_to_media` copies it inside Rust, under the same
+  allowlist and `O_NOFOLLOW` rules (a large `.pptx` / `.xlsx` is still read
+  afterwards to expand it). A file whose size is unknown is read as before.
+  `read_scanned_file` returns raw bytes
   (`tauri::ipc::Response`) rather than the Base64 `read_media_file` uses:
   a folder walk can turn up a few hundred MB of video, and Base64 puts the
   original plus a ~1.33× string on both sides at once. It refuses any path
@@ -5512,6 +5635,17 @@ The same `src/` tree is built four different ways.
   outside occlusion detection and is still throttled. The command is a
   no-op on other platforms. The Objective-C calls use `objc2` /
   `objc2-foundation` at the versions wry already pulls in
+- On macOS, `macos_long_selection.rs` caps how much styled text the system
+  can read from the webview in one request. To decide whether to show its
+  button, macOS Writing Tools reads the whole selection with its styling, and
+  repeats that check; on a selection of a few hundred thousand characters
+  this kept the WebContent main thread busy and froze the window. A method
+  added once to wry's webview class (so every window gets it) answers
+  requests longer than 20,000 UTF-16 units with no text and passes the rest
+  to WKWebView unchanged. The public `writingToolsBehavior = None` setting
+  does not stop these reads (measured on macOS 27.2). If a future macOS drops
+  the method, nothing is installed. The completion block is called through
+  `block2`, at the version wry already pulls in
 - Relaunching after an update goes through the `relaunch_via_launchd`
   command rather than the process plugin's `relaunch()`. `relaunch()`
   spawns the new binary from the current process, and on macOS a child
@@ -5864,6 +5998,11 @@ The same `src/` tree is built four different ways.
   it aside into `<inbox-root>/Inbox/_imported/` (`inbox_mark_imported`).
   All four reject an empty root and any name containing a path separator,
   NUL or `..`, so the reachable surface is exactly one flat directory.
+  A fifth command, `inbox_write`, is the sending side: the iPad and iPhone
+  app uses it to copy captured memos and files into the same `Inbox/`
+  (up to 200 MB each). It writes direct children only, from the main window of the iPad and iPhone app (no names starting
+  with `.`), never overwrites, never creates the root folder itself, and
+  writes through a hidden temporary file that `inbox_list` does not show.
   Symbolic links placed inside `Inbox/` are skipped (`inbox_list` uses the
   directory entry's own type; `inbox_read` and `inbox_mark_imported`
   refuse them), and `inbox_read` refuses a file over 1.4 GB without
@@ -6053,7 +6192,7 @@ optional `title`, `status` `queued` / `running` / `succeeded` / `failed` /
 `aborted`, `startedAt` /
 `endedAt`, flat `parameters`, `results.table` as CSV text, `results.note`, and
 an `idempotencyKey`). Each instrument is registered by name in Settings →
-Storage → Send from your phone or browser → Receive from instruments and
+Connections → Send from your phone or browser → Receive from instruments and
 robots and gets its own token (§6.1).
 The sidecar only drops the run into
 `<DATA_DIR>/instrument/inbox/<device id>/`: `<run id>.json` (a small summary:
@@ -6134,6 +6273,22 @@ can read your vault, add notes to it, maintain the knowledge layer
 (topics and answer pages), and act as the model for claim extraction — never
 editing the notes themselves.
 
+- Sources marked "Don't reference": `src/mcp/trust.ts` reads
+  `appdata/ai-trust.json` (DATA_MODEL.md §5.5) and applies the same rule
+  as the app (`src/features/source-trust/trust-resolve.ts`). To an MCP
+  client such a source does not exist: it is left out of lists and search,
+  a tool given its id answers as it does for an unknown id, and its title
+  and text are left out of the source lists and lineage of pages that
+  remain, and operations that touched it are neither listed nor named in
+  the operation log. A memo follows the note or material it is attached
+  to. Ids are compared after Unicode normalization and case folding
+  (`idKey` in `src/mcp/trust.ts`), and a material id also matches with a
+  trailing file extension: a tool's id becomes a file name, and macOS and
+  Windows open the same file for `ABC` and `abc`. The sets are cached on the modification times of
+  the marks file, the two indexes and the memo list, so a mark changed in the app applies
+  on the next tool call. A marks file that exists but cannot be parsed makes the tools
+  fail rather than continue without the marks.
+
 - Server instructions: `src/mcp/server-instructions.ts` is returned in the MCP `initialize` response (built in `src/mcp/create-server.ts`). It asks the assistant to offer, in one line, to save a conversation at a natural stopping point, and never to save unasked. It is a request to the model, so whether it asks is up to the client and model.
 - Entry: `src/mcp/index.ts`, bundled by `pnpm bundle:mcp` into
   `dist-mcp/graphium-mcp.mjs` (a single file, run with `node`)
@@ -6202,7 +6357,7 @@ Tools:
 | `list_topics` | index of topics (title + one-line summary + how many sources, or claims for a legacy topic, it draws on), with the total before `limit` — read this before `get_topic`. `folder` keeps only topics derived from notes in that folder |
 | `get_topic` | one topic's body plus what it cites: for a source-based topic the sources themselves (notes, PDFs, Word files, web pages, by name); for a legacy claim-based topic its member claims and each claim's sources (the 2-hop topic → claim → note) |
 | `trace_lineage` | what a note was derived from, and what was derived from it — walks both the PROV layer and the knowledge layer, tagging which one each edge is. Imported sources (`pdf:` / `document:` / `url:`) appear as named terminal nodes, and can also be the starting point ("what came from this PDF?"). Notes linked with an `@` mention are listed separately as connections: they have no direction (a later note often mentions an earlier one), so the assistant is told to judge order from the notes themselves. `get_note` splits the same way (upstream / notes derived from this one / notes linked with `@`) |
-| `create_note` | write a new note (never edits existing ones). `folder` puts it in a folder (`noteContexts`), so conversation records can be gathered in one place and searched with `folder` later. `sourceDate` sets the date of the source the note records (`GraphiumDocument.sourceDate`, parsed by `parseSourceDate`; an unreadable value fails the call instead of being dropped) and `sourceDateKind` its kind; `createdAt` stays the write time. `panels` places MCP Apps panels (`mcpApp` blocks) the assistant got from another server's tool: each `{ server, tool, resourceUri, input?, result? }` goes where the body has a line holding only `<!-- panel:N -->` (not inside a code fence), unplaced ones after the body; see the trust note on panels below (`src/mcp/app-panel-blocks.ts`) |
+| `create_note` | write a new note (never edits existing ones). `folder` puts it in a folder (`noteContexts`), so conversation records can be gathered in one place and searched with `folder` later. `sourceDate` sets the date of the source the note records (`GraphiumDocument.sourceDate`, parsed by `parseSourceDate`; an unreadable value fails the call instead of being dropped) and `sourceDateKind` its kind; `createdAt` stays the write time. `panels` places MCP Apps panels (`mcpApp` blocks) the assistant got from another server's tool: each `{ server, tool, resourceUri, input?, result? }` goes where the body has a line holding only `<!-- panel:N -->` (not inside a code fence), unplaced ones after the body; see the trust note on panels below (`src/mcp/app-panel-blocks.ts`). A body line holding only `![caption](material:<id>)` (not inside a code fence) becomes an image block pointing at that material, at most 20 per call; an unusable material fails the call before the note is written (`src/mcp/material-image-blocks.ts`) |
 | `list_folders` | the folder tree the sidebar shows (`collectFolderSource` + `buildFolderTree` over the index, merged with the empty-folder definitions in `appdata/folders.json`), with note counts and the number of unfiled notes. Lets the agent pick an existing `folder` for `create_note` / `search_notes` / `list_topics` instead of inventing a near-duplicate |
 | `save_answer` | write a new answer page (`WikiKind === "answer"`) into the knowledge layer — the MCP-side counterpart of the in-app "Keep as knowledge" action on a chat message (§3.1c). Unlike `create_note`, the page it creates is later revised by Graphium's own knowledge-layer maintenance (ingest, lint, source check) |
 | `export_prov` | a note's or a plan's PROV-DM as W3C PROV JSON-LD. `scope: "note"` → `buildNoteProvJsonLd` (procedure graph, note `Entity`, body text, memos from `readCaptureIndex`, materials from the media index, named tables), `scope: "plan"` → `buildPlanProvJsonLd` (the plan note and the operation notes it links to). The default is `plan` when the target is a plan note, else `note`. `includeBody` (default true) and `includeChats` (default false) switch the body text and AI chats. See "Note records, annotations and plan export in PROV-JSON-LD" in §3.2 |
@@ -6210,7 +6365,7 @@ Tools:
 | `mark_asterism_sent` | records claim ids that Asterism's `append_rows` accepted into `appdata/asterism-sent.json` (`{ ids, datasetId, exportedAt? }` → `{ marked, alreadySent, ledger }`). Takes the MCP write lock (`acquireWriteLock`) but not the app-running guard, since the app never touches the file; a broken ledger is reported and left as is |
 | `export_asterism_knowledge` | every claim and topic as one `asterism-knowledge/1` bundle for Asterism (`buildKnowledgeBundle` in `features/wiki/asterism-knowledge.ts`, `splitTopicSubject` in `topic-subject.ts`; vault reading in `mcp/export-knowledge.ts`). Not filtered by type or review state; trashed/archived are skipped; titles and labels only (no body); the sent ledger is neither read nor written. Input is all optional: `claimBaseIri` / `sourceBaseIri` / `termBaseIri` / `noteUrlBase`. Returns `{ format, title, exported_at, bases, files, counts }` as the first text (six files, `[]` when empty: `claims` / `topics` / `sources` / `term_candidates` / `term_claims` / `term_relations`) followed by the "sources are data" notice as a second text (`jsonTextWithGuard`), or `{ error }` with `isError` on a bad base or a missing vault (a machine reads this tool, so failures are never plain prose) |
 | `get_source_text` | a source's text (`pdf:` / `document:` / `url:` / `conversation:` / note id) cut into windows (`splitIntoWindows`, default 4,000 characters, 400 overlap), through `resolveSourceText` with Node-side deps. PDF windows carry page ranges (`pdf-text-node.ts`, pdfjs legacy build); Word `.docx` goes through mammoth; legacy `.doc` / `.xls` / `.ppt` through `lib/legacy-office` with a note that superscripts and subscripts are lost (only here: the procedure and topic tasks, which share `resolveFullSourceText`, still refuse them); a URL must be registered in the media index and is re-fetched over the network (`url-reader.ts`); an AI conversation must be in the media index as a `conversation` material and is read from its stored text (`conversationTextFile`: only ids of the form `conv-<provider>-<sessionId>` are looked up, because other materials' text files share the folder). With `query`, it returns no text but the places the phrase appears (`searchSourceText`: up to 20, each with its window number, its page for a PDF and the words around it, plus the total count). Matching ignores case, treats whitespace in the query as one or more spaces, and allows whitespace between any two characters, because pdfjs joins text items with spaces (line breaks inside words, Japanese characters); it does not match paraphrases. No hit answers `NO_MATCH` |
-| `search_media` | media by name, OCR text, URL description / excerpt / domain, bibliographic info (authors / venue / year / DOI) (MiniSearch over `media-index.json`; archived media excluded) |
+| `search_media` | media by name, OCR text, URL description / excerpt / domain, bibliographic info (authors / venue / year / DOI) (MiniSearch over `media-index.json`; archived and trashed media excluded) |
 | `check_knowledge` | the mechanical checks — `detectLocalIssues` / `detectMissingSourceIssues` / `detectAutoArchivable` over `WikiSnapshot[]` built on the MCP side. No LLM checks (stale, gap, semantic duplicate) |
 | `list_source_check` | pages whose source check verdict needs review (`isNeedsReviewVerdict` over `wikiMeta.sourceCheck`) |
 | `revise_topic` | rewrite a topic / answer page from Markdown (`rebuildSourceBackedWikiDocument`); recorded, no version snapshot |
@@ -6234,7 +6389,7 @@ Tools:
 | `submit_rewrite` | take the client's answer to the tidy-up task `submit_claims` returns for a merged claim (`buildRewritePrompt`, shared with `/rewrite`) and replace that page's body; recorded |
 | `list_media` | machine-facing (for another app using Graphium as its source of files, e.g. Asterism): materials from `media-index.json` that have a data file (no URL / memo, no archived), newest `uploadedAt` first, narrowed by `exts` (dotted, case-insensitive), `folder` (`noteContexts`) or `type`; `size` is `stat`ed from `media/`. Returns the JSON text `{ items: [{ id, name, type, mimeType, size?, uploadedAt, folder?, contentHash? }] }`; errors are `isError` + `{ error }` (all three media tools) |
 | `get_media_file` | one material by id, resolved in `media/` directly (not through the index, so an id returned by `add_material` or an archived material works): `{ id, name, mimeType, size, bytes_base64? }`, the bytes only with `inline: true` and at most 32 MiB. The id is validated first (no `/` `\\` `..` NUL or leading dot) |
-| `add_material` | put a file into `media/` from `bytes_base64` + `name` (+ `mimeType`); no `path` (never reads the caller's disk), no `folder` yet, 32 MiB cap. Duplicate check by SHA-256 (`computeBlobHash`, the app's key) against the index's `contentHash` (not archived, data file present) and the MCP's own ledger `appdata/mcp-added-media.json` (a ledger hit merges only while the file still exists and is not archived in the index). New files are written as `<uuid>.<ext>.tmp` then renamed (the app's listing skips `.tmp`), the `.meta.json` sidecar atomically after, under `mcp-write-lock.json`. The media index is not written (v1): the app's `ensureMediaIndex` picks the file up on its next rebuild, so the result is `{ id, duplicate: false, indexed: false }`, or `{ id, duplicate: true }` |
+| `add_material` | put a file into `media/` from `bytes_base64` + `name` (+ `mimeType`); no `path` (never reads the caller's disk), no `folder` yet, 32 MiB cap. Duplicate check by SHA-256 (`computeBlobHash`, the app's key) against the index's `contentHash` (not archived, data file present) and the MCP's own ledger `appdata/mcp-added-media.json` (a ledger hit merges only while the file still exists and is not archived in the index). New files are written as `<uuid>.<ext>.tmp` then renamed (the app's listing skips `.tmp`), the `.meta.json` sidecar atomically after, under `mcp-write-lock.json`. The media index is not written (v1): the app's `ensureMediaIndex` picks the file up on its next rebuild, so the result is `{ id, duplicate: false, indexed: false }`, or `{ id, duplicate: true }`. Optional `revisionOf: <id>` makes the new file a version of an earlier one: the id must be one `add_material` returned (present in the ledger), its file must exist and it must not be archived; and no material linked to it by `revisionOf` may come from outside `add_material`; otherwise the call fails before anything is written. The ledger row is written before the `.meta.json` sidecar, because the app reads the link once, when it first sees the file. The link is stored in the ledger row and returned as `revisionOf`; the app copies it into the media index when it discovers the file (DATA_MODEL "Material versions"). A merge (`duplicate: true`) records no link |
 | `offer_material` | ask for a local file to become a material, by absolute `path` (+ `name`, + `note_id`). The MCP does **not** add it: it copies the file into `appdata/` as a pending offer (`material-offer-<id>.json` description, `material-offer-bytes-<id>.json` base64 body, mode 0600; `src/features/material-offer/offer-file.ts`) and the desktop app shows it until the person brings it in (normal material upload with the duplicate check, optionally a block at the end of `note_id`) or declines it. **Allowlist, not denylist:** only the OS temp folder (`os.tmpdir()`, `/tmp`) and `~/{Desktop,Documents,Downloads,Pictures}` are accepted, minus hidden path segments and the vault itself; the check runs on the literal path before any fs call (so a UNC path never triggers an SMB connection) and again after `realpath`. The file is opened once with `O_NOFOLLOW | O_NONBLOCK` and `fstat`ed: it must be a regular file, the same `dev`/`ino` as the checked path, and `nlink === 1` (a hard link cannot dress a file from elsewhere as an allowed one). Also refused: symlinks, empty files, more than 32 MiB, blocked extensions (`src/lib/blocked-material-exts.ts`), names starting with a dot; control and format characters are stripped from the name. At most 50 pending offers, each kept 14 days. Returns `{ status: offered | already_offered | already_material, id?, materialId?, message }` |
 | `propose_note_revision` | propose edits to an existing human note (`notes/` only; not Knowledge pages, AI pages, skills, archived notes or notes in the Trash) without editing it (`src/mcp/note-revision-offer.ts`). `edits` are applied in order to page 1: `replace` a block by id with Markdown (only text-like blocks — paragraph, heading, list items, quote, code, table, math, diagram; the id, children and other props are kept, and `level` / `language` / `checked` / `latex` / `source` come from the new Markdown), `insert` Markdown `after` / `before` a block or at the end, `delete` a block. Blocks not named stay byte for byte. A block can be named once per call; ids must exist in the current note. Links in the new Markdown keep only `http` / `https` / `mailto` targets; any other link becomes its text. The result goes to `appdata/note-revision-offer-<id>.json` (mode 0600, at most 5 pending per note and 50 in all, 2 M characters, 14 days) and the desktop app shows it in the note's "AI revisions" panel as a three-way diff (as proposed / this note now / the offer), reusing the shared-proposal diff and apply (`proposal-diff`, `proposal-apply`). Only the changes the person checks are applied, after a version of the note is kept, and the revision is recorded as `ai_revision_adopt`. Block-level edits rather than a whole Markdown body because a Markdown round trip of `get_note` left 369 of 507 real notes with a non-empty diff (images, steps, transcripts, split paragraphs; measured 2026-12-08). `panels` adds MCP Apps panels the same way as `create_note` (a `<!-- panel:N -->` line inside an `insert` / `replace` Markdown, or the end of page 1; a call may carry only `panels`). A line holding only `![caption](material:<id>)` inside an `insert` / `replace` Markdown becomes an `image` block that points at that material (`url: file-media://<id>`, the caption under the image; `src/mcp/material-image-blocks.ts`). The material must already be in `media/` (put it there with `add_material`), be an image and not be archived, or the call fails; an image line pointing at any other URL is refused. At most 20 images per call. Returns `{ id, noteId, title, summary, message }` |
 | `show_note` | draw one note inside the conversation as a read-only preview (MCP Apps, see below). The text result is only a one-line summary; `structuredContent.graphiumNote` carries the note id the preview fetches with `note_preview`. Opening it is recorded as an AI use, like `get_note` |
@@ -6970,6 +7125,21 @@ Key pieces:
   not the working process — and a Settings → Sharing switch (mirrored as
   a checkbox in the bulk share dialog) puts them back for people who
   want the process shared too (DATA_MODEL.md §7.1)
+- **Sharing a folder of notes** — `FolderShareButton` (note list header)
+  and the folder menu open `FolderShareHost`, which reads the notes in the
+  folder and its subfolders and sorts them into not shared, changed and
+  unchanged (`folder-share-plan.ts`). A subfolder with a destination of
+  its own is left out. The user reviews the list and presses Share;
+  nothing is shared automatically. The write goes through `bulkShare`
+  with `safeSources`, which settles without asking what a single share
+  asks about: sources that are not in the destination folder are removed
+  from the copy, and a note that cites an entry in another shared folder
+  is not shared but reported, so the user can review it on its own. The
+  destination and the notes left out are remembered per device
+  (DATA_MODEL.md §7.4). Notes linked to each other in one run keep their
+  links: the referenced note goes first, and a link to a note that is not
+  shared yet is left out until that note has been written, so a failure
+  or a cancel never leaves the title of an unshared note behind
 - **Several shared folders** — Settings → Sharing keeps a list of shared
   folders (`getSharedFolders()` in `src/lib/storage/shared/config.ts`,
   stored as `graphium-shared-folders` in `localStorage`), each with its
@@ -7556,7 +7726,7 @@ unaffected.
 from outside the app — by the browser extension (§4.2). Writing to it needs
 `X-Graphium-Clip-Token`, a 256-bit random token the sidecar keeps in
 `<DATA_DIR>/clip/token` (mode 0600) and compares in constant time. The token
-is shown (masked by default) in Settings → Storage → Send from your phone or
+is shown (masked by default) in Settings → Connections → Send from your phone or
 browser → Web clip as a pairing code `<port>.<token>`, and can be regenerated there.
 Users normally do not paste it: the extension's **Connect to Graphium** sends
 `POST /api/clip/pair`, which the sidecar accepts only when `Origin` is a
@@ -8609,7 +8779,15 @@ text append `READ_INJECTION_GUARD` as a separate text part. The MCP side
 fetches registered web pages only from public addresses (redirects are
 re-checked one hop at a time; loopback, private, link-local and metadata
 addresses are refused) and `add_material` refuses executable, script and
-shortcut extensions.
+shortcut extensions. `add_material`'s `revisionOf` can name only a material
+that `add_material` itself placed, and only while every material linked to it
+by `revisionOf` was also placed by `add_material`: the list shows the newest
+version of a group and folds the earlier ones, so letting it name any
+material — or a material the person has since revised — would let an
+assistant steered by a note or a web page push a person's own file out of
+the list behind a file of its choosing. The app treats the ledger it reads
+the link from as outside input: it takes two string fields, and drops a link
+to the entry itself or to a file that is not in `media/`.
 
 `offer_material` is the one MCP tool that reads a path the caller names. The
 premise of its safety is **a person approves every file**: an assistant steered
@@ -8656,9 +8834,17 @@ not use `material:<id>` is refused instead of being kept as a link. The id is
 checked like any material id (no separators, no `..`) and must resolve to a
 data file whose type is `image/*` and that is not archived, so the adopted
 block never points at a missing or non-image file. The URL is written as
-`file-media://<id>` because revisions are adopted only in the desktop app,
-whose storage reads that form; the file is read straight from `media/`, so a
-material added by `add_material` shows before the app rebuilds its media index.
+`file-media://<id>`, the form the desktop app's storage reads and writes
+(revisions are adopted only there); the file is read straight from `media/`, so
+a material added by `add_material` shows before the app rebuilds its media
+index, which happens at startup and whenever the note list is refreshed.
+`create_note` uses the same helper and the same checks, and fails before the
+note file is written. Two things differ. A line-only image that does not use
+`material:<id>` is not refused: it goes through the normal conversion, which
+has no image syntax and leaves it as text or a text link, so nothing is fetched when the note
+is opened. And a note made this way can be opened in the self-hosted web
+version, whose storage reads only `media-server://`; the image does not show
+there, the same limit as an image pasted in the desktop app.
 The material id must be in the uuid alphabet (`[A-Za-z0-9_-]`): a file-name
 form such as `<id>.png` would reach the file through the legacy lookup but
 miss the media index, and so skip the archived check. The image's name comes

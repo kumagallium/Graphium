@@ -219,14 +219,14 @@ function assert(cond, msg) {
 async function createNoteViaUi(page, title, body) {
   // 「+ Note」で必ず空エディタから始める（初期表示のビューに依存しない）
   await page.getByRole("button", { name: "+ Note" }).click();
-  const titleBox = page.getByPlaceholder("Note title");
+  const titleBox = page.getByRole("textbox", { name: "Note title" });
   await titleBox.waitFor({ timeout: 15_000 });
-  // エディタのリセットを確認してから入力（新規ノートのタイトルは既定で "New note"。
+  // エディタのリセットを確認してから入力（新規ノートの題の欄は空で、既定名 "New note" は placeholder。
   // 前ノートのタイトルが残ったまま入力すると、別ノートへの上書き事故を検出できない）
   await page.waitForFunction(
     () => {
-      const el = document.querySelector('[placeholder="Note title"]');
-      return el && el.value === "New note";
+      const el = document.querySelector('textarea[aria-label="Note title"]');
+      return el && el.value === "" && el.placeholder === "New note";
     },
     { timeout: 15_000 }
   );
@@ -338,10 +338,10 @@ async function run() {
 
     // ── リロード → 最後に開いていたノート B が復元される ──
     await page.reload({ waitUntil: "load" });
-    const titleBox = page.getByPlaceholder("Note title");
+    const titleBox = page.getByRole("textbox", { name: "Note title" });
     await titleBox.waitFor({ timeout: 30_000 });
     await page.waitForFunction(
-      () => document.querySelector('[placeholder="Note title"]')?.value === "Note B",
+      () => document.querySelector('textarea[aria-label="Note title"]')?.value === "Note B",
       { timeout: 30_000 }
     );
     const bodyB = await page.locator(".bn-editor").first().innerText();
@@ -353,7 +353,7 @@ async function run() {
     await openNoteListFromSidebar(page);
     await noteListTitle(page, "Note A").dblclick();
     await page.waitForFunction(
-      () => document.querySelector('[placeholder="Note title"]')?.value === "Note A",
+      () => document.querySelector('textarea[aria-label="Note title"]')?.value === "Note A",
       { timeout: 30_000 }
     );
     const bodyA = await page.locator(".bn-editor").first().innerText();
@@ -395,13 +395,13 @@ async function run() {
     // 読み直す（開き直されるのは、最後に開いていた A）
     await page.reload({ waitUntil: "load" });
     await page.waitForFunction(
-      () => document.querySelector('[placeholder="Note title"]')?.value === "Note A",
+      () => document.querySelector('textarea[aria-label="Note title"]')?.value === "Note A",
       { timeout: 30_000 }
     );
     await openNoteListFromSidebar(page);
     await noteListTitle(page, "Note B").dblclick();
     await page.waitForFunction(
-      () => document.querySelector('[placeholder="Note title"]')?.value === "Note B",
+      () => document.querySelector('textarea[aria-label="Note title"]')?.value === "Note B",
       { timeout: 30_000 }
     );
     const paragraphB = page.locator(".bn-editor .bn-inline-content", { hasText: "Bravo content 222" }).first();
@@ -480,7 +480,7 @@ async function run() {
     // （行き先つきの URL で読み込むと、前回のノートの復元が後から勝つ）
     await page.reload({ waitUntil: "load" });
     await page.waitForFunction(
-      () => document.querySelector('[placeholder="Note title"]')?.value === "Note B",
+      () => document.querySelector('textarea[aria-label="Note title"]')?.value === "Note B",
       { timeout: 30_000 }
     );
     await page.evaluate((id) => {
@@ -613,7 +613,7 @@ async function run() {
       window.location.hash = `#note/${id}`;
     }, noteB.file.replace(/\.json$/, ""));
     await page.waitForFunction(
-      () => document.querySelector('[placeholder="Note title"]')?.value === "Note B",
+      () => document.querySelector('textarea[aria-label="Note title"]')?.value === "Note B",
       { timeout: 30_000 }
     );
     const paragraphB4 = page.locator(".bn-editor .bn-inline-content", { hasText: "Bravo content 222" }).first();
@@ -683,7 +683,7 @@ async function run() {
       window.location.hash = `#note/${id}`;
     }, noteA.file.replace(/\.json$/, ""));
     await page.waitForFunction(
-      () => document.querySelector('[placeholder="Note title"]')?.value === "Note A",
+      () => document.querySelector('textarea[aria-label="Note title"]')?.value === "Note A",
       { timeout: 30_000 }
     );
     assert(noteReleasedAt === 0, "the note save finished before the note was left (the stage did not run in order)");

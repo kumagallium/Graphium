@@ -32,8 +32,9 @@ export type TemplateBuildResult = {
    * 「インデックステーブル」挿入と同じく、先頭列の名前をキーに記録される。
    * columnName は付ける列の見出し。省略、または見出しに無ければ先頭列。
    * （日時の列を 2 列目以降に持つ表を、挿入・共有で落とさないための任意項目）
+   * choices は type が "select" の列の選択肢。
    */
-  columnTypes?: { path: number[]; type: ColumnType; columnName?: string }[];
+  columnTypes?: { path: number[]; type: ColumnType; columnName?: string; choices?: string[] }[];
   /**
    * 挿入後にラベル連動属性（手順の実行者・状態）を復元するブロック。
    * 公式テンプレートは使わない。共有テンプレート（PageTemplate 由来）だけが載せる。

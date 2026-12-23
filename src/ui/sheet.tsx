@@ -52,6 +52,8 @@ export function Sheet({ open, onClose, side = "left", children, className }: She
             ? "left-0 border-r animate-slide-in-left"
             : "right-0 border-l animate-slide-in-right",
           "w-[280px] max-w-[85vw]",
+          // 下端のホームバーに、いちばん下の行が重ならないようにする
+          "pb-[env(safe-area-inset-bottom,0px)]",
           className,
         )}
       >

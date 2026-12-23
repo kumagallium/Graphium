@@ -76,9 +76,20 @@ const SHOTS = [
       "dough = water + flour  # Dough weight",
       "loss = (dough - baked) / dough * 100  # Loss in the oven (%)",
     ].join("\n"),
-    // 表の見え方を撮るので、式は開かない
-    closed: true,
     chart: { x: "water", y: "loss" },
+  },
+  {
+    // 本文（notes-and-editor.md「Calculation」）の冒頭。書いていないときの、数式の見た目
+    name: "calc-formulas",
+    calcName: "Dough for two loaves",
+    source: [
+      "flour = 500 g  # Flour",
+      "water = 340 g  # Water",
+      "salt = 9 g  # Salt",
+      "hydration = water / flour * 100  # Hydration (%)",
+      "dough = flour + water + salt  # Dough weight",
+      "loaf = dough / 2  # One loaf",
+    ].join("\n"),
   },
   {
     // 本文（notes-and-editor.md「Calculation」）の BaTiO₃ 5 g の秤量の表と同じ 5 行
@@ -90,8 +101,8 @@ const SHOTS = [
       "mol = target / BaTiO3",
       "mol * BaCO3 to g",
     ].join("\n"),
-    // 答えは触れている行にだけ出る。最後の行にカーソルを置いて 1 つ見せる
-    focusLine: 4,
+    // 書いている行だけが式の文字になる。4 行目にカーソルを置いて見せる
+    focusLine: 3,
   },
   {
     name: "calc-cell",
@@ -115,6 +126,25 @@ const SHOTS = [
     ].join("\n"),
     openHelp: true,
   },
+  {
+    // 本文「Keeping definitions to reuse」。棚に 3 つ置いてから、別の計算で一覧を開く
+    name: "calc-shelf",
+    shelf: [
+      "hydration(water, flour) = water / flour * 100  # Hydration (%)",
+      "salt_ratio = 0.018  # Salt per flour",
+      // 名前を持つものは、計算ブロックまるごと
+      { name: "Baking loss", source: ["dough = 845 g  # Dough weight", "baked = 727 g  # Baked weight", "loss = (dough - baked) / dough * 100  # Loss in the oven (%)"].join("\n") },
+    ],
+    calcName: "Rye loaf",
+    source: [
+      "flour = 400 g  # Rye flour",
+      "water = 300 g  # Water",
+      "starter = 80 g  # Sourdough starter",
+    ].join("\n"),
+    openShelf: true,
+    // 続けて、素材タブの「計算の式」（保存した式の一覧）も撮る。まるごと保存した計算を開いておく
+    list: { name: "saved-formulas", open: "Baking loss" },
+  },
 ];
 
 const targets = only ? SHOTS.filter((s) => s.name === only) : SHOTS;
@@ -137,17 +167,19 @@ await ctx.addInitScript(() => {
 });
 
 const page = await ctx.newPage();
+// 初回は開発サーバーの変換を待つ。計算機が混んでいると 30 秒では足りない
+page.setDefaultNavigationTimeout(180_000);
 console.log(`dev server: ${BASE_URL}`);
 await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
 
 const welcome = page.getByRole("button", { name: "Open Graphium", exact: true });
-await welcome.waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
+await welcome.waitFor({ state: "visible", timeout: 60000 }).catch(() => {});
 if (await welcome.count()) {
   await welcome.click();
   await page.waitForTimeout(1200);
 }
 // 空の段落の案内（"Enter text or type '/'…"）は撮影の邪魔なので消す
-await page.addStyleTag({ content: ".bn-block-content::after { content: none !important; }" });
+await page.addStyleTag({ content: ".bn-block-content::after, .bn-block-content[data-content-type=\"paragraph\"]:has(.ProseMirror-trailingBreak:only-child)::after, .bn-inline-content:has(> .ProseMirror-trailingBreak)::before { content: none !important; }" });
 
 /** 本文を差し替える。表があればキャプションも付ける（cell() は表を名前で読むため） */
 async function fillNote(shot) {
@@ -200,20 +232,19 @@ async function fillNote(shot) {
   }, { table: shot.table ?? null, source: shot.source, calcName: shot.calcName ?? "", chart: shot.chart ?? null, calcId: `shot-${shot.name}` });
   // 評価（200ms の遅延 + mathjs の初回読み込み）と表の配布を待つ
   await page.waitForTimeout(2000);
-  if (!shot.closed) {
-    // 式の欄を開く（DOM の click。マウスで押すとブロックが選択状態になる）
-    await page.evaluate(() => document.querySelector('[data-test="calc-edit-btn"]')?.click());
-    await page.waitForTimeout(600);
-  }
 }
 
-/** 式の欄の n 行目（0 始まり）の末尾にカーソルを置く。マウスで押すとブロックが選択状態になるので DOM で */
+/**
+ * 式の欄の n 行目（0 始まり）で書き始める。書いていない行は数式で描かれているので、その行を押す
+ * （押すと行の終わりにカーソルが入り、その行だけ式の文字になる）。マウスで押すとブロックが
+ * 選択状態になるので、押下の知らせを DOM で出す
+ */
 async function focusCalcLine(n) {
   await page.evaluate((i) => {
-    const content = document.querySelector('[data-content-type="calc"] .cm-content');
-    const line = content.querySelectorAll(".cm-line")[i];
-    content.focus();
-    document.getSelection().collapse(line, line.childNodes.length);
+    const line = document.querySelectorAll('[data-content-type="calc"] .cm-content .cm-line')[i];
+    const target = line.querySelector("[data-calc-math-line], .cm-calc-note-line");
+    if (!target) throw new Error(`数式の行が見つかりません: ${i}`);
+    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   }, n);
   await page.waitForTimeout(400);
 }
@@ -233,7 +264,46 @@ async function unionBox(selectors) {
   return { x: Math.max(0, x0), y: Math.max(0, y0), width: x1 - Math.max(0, x0), height: y1 - Math.max(0, y0) };
 }
 
+/** 棚に置く: 置きたい式だけの計算ブロックを入れ、一覧の「Save」を押す（利用者と同じ入口）。文字なら 1 行、{ name, source } ならまるごと */
+async function fillShelf(lines) {
+  // 棚は新しいものが上に来るので、見せたい順の逆に置く
+  for (const [i, item] of [...lines].reverse().entries()) {
+    const whole = typeof item !== "string";
+    const place = whole ? '[data-test="calc-shelf-place-block"]' : '[data-test="calc-shelf-place"]';
+    // ブロックの id は撮るものの名前から作る。同じ id で入れ直すと、前のブロックが残る
+    await fillNote({ name: `shelf-seed-${i}`, source: whole ? item.source : item, calcName: whole ? item.name : "" });
+    // 棚のボタンは書いている間だけ出るので、先に式の欄へ入る
+    await focusCalcLine(0);
+    await page.waitForSelector('[data-test="calc-shelf-btn"]', { timeout: 5000 });
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
+    await page.waitForSelector('[data-test="calc-shelf"]', { timeout: 5000 });
+    await page.waitForTimeout(400);
+    // 既に同じものが置いてあれば、置くボタンは出ない（撮り直しのとき）
+    if ((await page.locator(place).count()) > 0) {
+      await page.evaluate((sel) => document.querySelector(sel).click(), place);
+      await page.waitForFunction((sel) => !document.querySelector(sel), place, { timeout: 5000 });
+    }
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
+    await page.waitForTimeout(200);
+  }
+}
+
+/** 素材タブ → 「Calculation formulas」を本物のマウスで開いて撮る */
+async function shootSavedFormulas({ name, open }) {
+  await page.setViewportSize({ width: 1180, height: 760 });
+  await page.getByRole("tab", { name: "Materials" }).click();
+  await page.getByRole("button", { name: /^Calculation formulas/ }).click();
+  await page.locator('[data-testid="saved-formulas"] .katex').first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: open, exact: true }).click();
+  await page.mouse.move(900, 700);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: resolve(OUTPUT_DIR, `${name}.png`) });
+  console.log(`  ✓ ${name}.png`);
+  await page.setViewportSize(VIEWPORT);
+}
+
 for (const shot of targets) {
+  if (shot.shelf) await fillShelf(shot.shelf);
   await fillNote(shot);
   const parts = ['[data-content-type="calc"]'];
   if (shot.table) {
@@ -245,10 +315,19 @@ for (const shot of targets) {
   await page.evaluate(() => (document.activeElement)?.blur?.());
   if (shot.focusLine != null) await focusCalcLine(shot.focusLine);
   if (shot.openHelp) {
+    // ? は書いている間だけ出るので、先に式の欄へ入る。
     // マウスで押すとブロックが選択状態（青枠）になり、左にハンドルも出る。DOM の click で開く
+    await focusCalcLine(0);
     await page.evaluate(() => document.querySelector('[data-test="calc-help-btn"]').click());
     await page.waitForTimeout(600);
     parts.push('[data-test="calc-help"]');
+  }
+  if (shot.openShelf) {
+    await focusCalcLine(0);
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
+    await page.waitForSelector('[data-test="calc-shelf"] .katex', { timeout: 5000 });
+    await page.waitForTimeout(400);
+    parts.push('[data-test="calc-shelf"]');
   }
   // 計算の行が全部評価済みか（? が残っていたら式か表の受け渡しがおかしい）
   const results = await page.locator('[data-content-type="calc"]').innerText();
@@ -261,6 +340,11 @@ for (const shot of targets) {
     await page.evaluate(() => document.querySelector('[data-test="calc-help-btn"]').click());
     await page.waitForTimeout(300);
   }
+  if (shot.openShelf) {
+    await page.evaluate(() => document.querySelector('[data-test="calc-shelf-btn"]').click());
+    await page.waitForTimeout(300);
+  }
+  if (shot.list) await shootSavedFormulas(shot.list);
 }
 
 await ctx.close();

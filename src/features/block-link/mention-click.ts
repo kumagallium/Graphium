@@ -6,6 +6,7 @@
 // 同じ表の別リンク（ノート）へ飛んでいた。解決と振り分けをここに集め、どちらの
 // エディタも同じ関数を通す。
 
+import { isTrashedMedia } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
 import {
   buildUrlPeekEntry,
@@ -29,7 +30,7 @@ type LinkLike = {
 };
 
 /** 素材一覧の要素のうち、解決に使う部分だけ */
-type AssetLike = Pick<MediaIndexEntry, "fileId" | "name" | "type">;
+type AssetLike = Pick<MediaIndexEntry, "fileId" | "name" | "type" | "deletedAt" | "archivedAt">;
 
 /** クリックされた @メンションの文脈 */
 export type MentionAt = {
@@ -82,6 +83,7 @@ function linksForRow<T extends LinkLike>(links: ReadonlyArray<T>, rowIdentity: s
  * 素材名に一致する素材の外部ソース ID（"data:<fileId>" 等）をすべて返す。
  * macOS のファイル名は NFD で来ることがあるため NFC にそろえて比べる。
  * 装置の出力（data.txt 等）は同名の別ファイルが普通にあるので、1 件に決め打ちしない。
+ * ゴミ箱でないものがあればそれだけを返し、無ければゴミ箱のものを返す。
  */
 export function assetIdsForName(
   media: ReadonlyArray<AssetLike> | null | undefined,
@@ -89,8 +91,9 @@ export function assetIdsForName(
 ): string[] {
   if (!media) return [];
   const nfc = name.normalize("NFC");
-  return media
-    .filter((m) => MENTIONABLE_ASSET_TYPES.includes(m.type) && m.name.normalize("NFC") === nfc)
+  const named = media.filter((m) => MENTIONABLE_ASSET_TYPES.includes(m.type) && m.name.normalize("NFC") === nfc);
+  const alive = named.filter((m) => !isTrashedMedia(m));
+  return (alive.length > 0 ? alive : named)
     .map((m) => `${m.type}:${m.fileId}`);
 }
 

@@ -22,7 +22,7 @@ function HereBadge({ label }: { label: string }) {
   return (
     <span
       className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium"
-      style={{ background: "#FAEEDA", color: "#633806" }}
+      style={{ background: "var(--plan-chip-bg)", color: "var(--plan-chip-text)" }}
     >
       {label}
     </span>

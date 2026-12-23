@@ -65,7 +65,7 @@ if (await welcome.count()) {
 }
 
 // 題名と本文（パン作りの世界観）
-await page.locator('textarea[placeholder="Note title"]').first().fill("Sourdough starter log");
+await page.locator('textarea[aria-label="Note title"]').first().fill("Sourdough starter log");
 const editor = page.locator(".bn-editor").first();
 await editor.click();
 await page.keyboard.type("Day 5: doubled in 6 hours after feeding. Smells mildly sour.");

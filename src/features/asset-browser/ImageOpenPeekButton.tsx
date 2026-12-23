@@ -20,7 +20,7 @@ export function ImageOpenPeekButton({ onOpen }: Props) {
       data-tooltip={t("imagePeek.openName")}
       data-tooltip-usage={t("imagePeek.openUsage")}
       aria-label={t("imagePeek.openName")}
-      className="bn-button inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 transition-colors"
+      className="bn-button inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
       data-test="imageOpenPeekButton"
     >
       <PanelRightOpen size={18} />

@@ -22,6 +22,8 @@ import type { ProvGraphReader } from "../prov-graph/reader";
 import { isExternalSourceId } from "../prov-graph/source-id";
 import { collectSteps } from "../../mcp/note-text";
 import { t } from "../../i18n";
+import { isSourceIdTrusted } from "../source-trust/ai-gate";
+import { defuseTrustedMark, sourceLabel } from "../source-trust/trusted-mark";
 
 /** 同名のナレッジと区別するためにノートの題名へ添える語（表示言語に合わせる） */
 export function noteTitleSuffix(): string {
@@ -58,6 +60,8 @@ export type AppGraphData = {
   loadDoc?: (noteId: string) => Promise<GraphiumDocument | null>;
   /** 素材の一覧（資料 ID の表示名に使う） */
   media: () => MediaIndexEntry[];
+  /** 「参照しない」か（ノートの ID・`pdf:<fileId>`・`url:<URL>` など）。来歴の結果から落とす */
+  isExcluded?: (id: string) => boolean;
 };
 
 let appData: AppGraphData | null = null;
@@ -223,7 +227,7 @@ export async function runProvTool(
     const minNotes = typeof input.minNotes === "number" && input.minNotes >= 1 ? Math.floor(input.minNotes) : 1;
     const groups = listEntities(entries, { label, minNotes, limit: DEFAULT_ENTITY_LIMIT });
     if (groups.length === 0) return "No labeled materials, tools, conditions, or outputs, and no computed values yet.";
-    const lines = groups.map((g) => `${g.label}: ${groupText(g)} — ${g.noteCount} note(s)`);
+    const lines = groups.map((g) => `${g.label}: ${defuseTrustedMark(groupText(g))} — ${g.noteCount} note(s)`);
     return cap(`Labels recorded in the user's notes (most shared first):\n${lines.join("\n")}`);
   }
 
@@ -241,7 +245,7 @@ export async function runProvTool(
         return `  ${header}`;
       });
       const more = g.notes.length > MAX_NOTES_PER_GROUP ? `\n  …and ${g.notes.length - MAX_NOTES_PER_GROUP} more` : "";
-      return `■ ${g.label}: ${groupText(g)} — ${g.noteCount} note(s)\n${notes.join("\n")}${more}`;
+      return `■ ${g.label}: ${defuseTrustedMark(groupText(g))} — ${g.noteCount} note(s)\n${notes.join("\n")}${more}`;
     });
     return cap(`Notes that use "${text}":\n\n${out.join("\n\n")}`);
   }
@@ -273,7 +277,7 @@ export async function runProvTool(
         .filter(Boolean)
         .join("\n");
     });
-    return cap(`${header}\nSteps (${steps.length}, in order):\n\n${blocks.join("\n\n")}`);
+    return cap(`${header}\nSteps (${steps.length}, in order):\n\n${defuseTrustedMark(blocks.join("\n\n"))}`);
   }
 
   // trace_lineage
@@ -287,8 +291,14 @@ export async function runProvTool(
     // 外部資料（pdf: / url: など）は、手前が範囲内のノート（または起点）から辿れたものだけ出す。
     // 範囲の外のノートを経由して着いた資料の名前・URL は、フォルダの柵の外なので出さない
     const reachable = new Set<string>([entry.noteId]);
+    // 「参照しない」の資料は出さず、その先も辿らない
+    const hidden = new Set<string>();
     const shown = nodes.filter((n) => {
       const parent = n.fromId ?? entry.noteId;
+      if (hidden.has(parent) || data.isExcluded?.(n.noteId)) {
+        hidden.add(n.noteId);
+        return false;
+      }
       const ok = isExternalSourceId(n.noteId) ? reachable.has(parent) : inScope(ctx, n.noteId);
       if (ok) reachable.add(n.noteId);
       return ok;
@@ -305,9 +315,9 @@ export async function runProvTool(
         const indent = "  ".repeat(n.depth);
         const via = n.via ? `[${n.via.layer}/${n.via.type}] ` : "";
         const label = isExternalSourceId(n.noteId)
-          ? `${reader.sourceTitle(n.noteId)} (source file)`
+          ? `${defuseTrustedMark(reader.sourceTitle(n.noteId))} ${sourceLabel("source file", isSourceIdTrusted(n.noteId.replace(/^[a-z]+:/, "")))}`
           : ctx.cite(n.noteId, n.title || reader.sourceTitle(n.noteId), isWiki(entryById.get(n.noteId)));
-        const step = n.via?.stepTitle ? ` ← step "${n.via.stepTitle}"` : "";
+        const step = n.via?.stepTitle ? ` ← step "${defuseTrustedMark(n.via.stepTitle)}"` : "";
         return `${indent}└ ${via}${label}${step}`;
       })
       .join("\n");

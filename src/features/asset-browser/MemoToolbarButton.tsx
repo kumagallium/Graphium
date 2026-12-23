@@ -27,7 +27,7 @@ export function MemoToolbarButton({ onOpen, name, usage, testId = "memoToolbarBu
       data-tooltip={name}
       {...(usage ? { "data-tooltip-usage": usage } : {})}
       aria-label={name}
-      className="bn-button inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 transition-colors"
+      className="bn-button inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
       data-test={testId}
     >
       <StickyNote size={18} />

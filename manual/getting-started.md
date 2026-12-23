@@ -69,11 +69,11 @@ The basics above are the whole obligation. Behind them are three optional doors 
 
 When a note describes something you *did*, steps turn prose into a traceable record:
 
-1. Type `/` and choose **Step** (under **Advanced**). A step block is a container for text, tables, and images; split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Name it `Mix` and move the ingredient line inside. An empty step shows a one-line hint on how to write.
-2. In the **Steps** panel that opens on the right, press **Add step** and add `Ferment`, then `Bake`. Select a step and write its ingredients, tools, conditions, and results in the table that appears below (the same entries go into the table in your note). You can also click **Next step** → **Create new** in a step's header. Graphium links the order for you (the **Prev step** chip rewires it; branches are fine, only cycles are blocked).
+1. Type `/` and choose **Step** (under **Advanced**). A step block is a container for text, tables, and images; split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Name it `Mix` and move the ingredient line inside. While a step has no text yet, a faint line prompts you to write.
+2. In the **Steps** panel that opens on the right, press **Add step** and add `Ferment`, then `Bake`. Under each step title, write its ingredients and tools with **+ Material or tool**, its conditions with **+ Condition**, and its results with **+ Output** (see [step fields](/labels-and-provenance#step-fields)). You can also click **Next step** → **Create new** in a step's header. Graphium links the order for you (the **Prev step** chip rewires it; branches are fine, only cycles are blocked).
 3. Optionally, you can also select a word inside a step and give it a label from the toolbar's second row: **Input** (`⌘⇧I`), **Tool** (`⌘⇧E`), **Parameter** (`⌘⇧P`), **Output** (`⌘⇧O`).
 
-![A step block with its title and prev/next step links](/screenshots/step-block.png)
+![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
 
 You can write anything inside a step, including the purpose or what you noticed. Only what you label (what you used, amounts, conditions, results) goes into the graph; plain sentences stay as reading. To keep an observation apart from the body, you can attach a memo to the step ([block-anchored memos](/materials-and-citations#block-anchored-memos)).
 
@@ -92,6 +92,28 @@ Register a model once — bring keys for Anthropic, OpenAI, Google Gemini, or an
 Choose **Add to Knowledge** in a note's `⋯` menu and Graphium distills it into short, editable pages — **Summaries**, **Claims**, and **Insights** — each citing the notes it came from. An **In Knowledge** chip then appears in the note's header (click it to open the pages), and the results live in the sidebar's **Knowledge** tab. As your notes evolve, regenerate the pages; knowledge follows your notes, not the other way around. See [Knowledge layer](/knowledge-layer), and [World grounding](/ai-grounding) for checking claims against outside knowledge.
 
 ![The In Knowledge chip in the note header, next to the link icon and the ⋯ button](/screenshots/add-to-knowledge-chip.png)
+
+## Where this project stands {#where-this-project-stands}
+
+Graphium is a personal open-source project, not a finished product. It is built to find out three things:
+
+- Can records that have gone to sleep be turned back into something you can search?
+- Can what you wrote yourself, and what an AI handed you, both be kept in a form you can trace back to its source?
+- Can your team, and AI, read and use that same record?
+
+**What you can count on**
+
+- In the desktop app, each note is one JSON file and each material stays in its original format, on your computer. The browser version keeps notes inside the browser, so export them to take them elsewhere. See [Storage & sync](/storage-and-sync).
+- A newer version of the app reads notes saved by an earlier one. The reverse is not promised: an older app may open a newer note as read-only.
+- Security fixes ship in the latest version. In the desktop app, the update notice says when an update includes one. See [Security](/security).
+
+**What is not promised**
+
+- That features will keep being added. Items marked "planned" or "on the roadmap" are intentions, not promises.
+- Individual support, or a reply by a set time.
+- How long development will continue.
+
+What was measured and decided is kept in [Evaluations](/evaluations/).
 
 ## Where to go next
 

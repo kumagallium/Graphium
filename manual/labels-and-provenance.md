@@ -7,25 +7,45 @@ The philosophy fits in two lines:
 - **Steps and labels are always optional.** A note without a single one is a perfectly good note — see [Notes & editor](/notes-and-editor) for everyday writing.
 - **The graph only shows what you chose to mark.** Nothing is inferred behind your back — every node traces back to something you marked.
 
-There are two ways to write it. Start with the flow diagram in the **Steps** panel on the right: add steps there, then fill in each step's table with what went in, the tools, the conditions, and what came out. The other way is to select part of the text you have already written and give it a label, which suits picking up a record you began as plain prose. Either way you get the same record (the same graph), and you can mix the two freely.
+Write what went in, the tools, the conditions, and what came out in the [step fields](#step-fields) under each step title. You can also add steps and edit them from the **Steps** panel on the right. Or you can select part of the text you have already written and give it a label, which suits picking up a record you began as plain prose. Any of these gives the same record (the same graph), and you can mix them freely.
 
 ## Step blocks <Badge type="tip" text="Added in v0.23.0 (2026-07-28)" />
 
-A step block is the editor's only container: it holds the text, tables, and images that belong to one action, and each step becomes an *Activity* in the graph. Split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Inside a step you can write anything, including the purpose or what you noticed. Only what you label (what you used, amounts, conditions, results) goes into the graph; plain sentences stay in the note as reading. To keep an observation apart from the body, you can also attach a [memo](/materials-and-citations#block-anchored-memos) to the step. An empty step shows a faint one-line hint on how to write; it disappears once you start typing.
+A step block is the editor's only container: it holds the text, tables, and images that belong to one action, and each step becomes an *Activity* in the graph. Split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Inside a step you can write anything, including the purpose or what you noticed. Only what you label (what you used, amounts, conditions, results) goes into the graph; plain sentences stay in the note as reading. To keep an observation apart from the body, you can also attach a [memo](/materials-and-citations#block-anchored-memos) to the step. While a step has no text yet, a faint line reads **Write what happened and what you noticed**; it disappears once you start typing.
 
 Insert one from the slash menu (**Step**, in the **Advanced** group). New steps are titled **Step 1**, **Step 2**, … automatically, and the title is the activity's name.
 
-![Two linked step blocks: the first has a Prev step chip and a chip naming the next step (Ferment →); the second shows ← Mix and Bake →](/screenshots/step-block.png)
+![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
 
-- The **Prev step** chip in the header links this step to the one it follows. It lists **Steps** first; selecting a step with outputs opens its **Outputs** in a column to the right. **Choose from another note** <Badge type="tip" text="Added in v0.42.0 (2026-08-24)" /> works the same way: search for a note, then each selection adds the next **Note → Step → Output** column on the right so the item's location stays visible. Picking an output **adds a row to the step's input table** (creating the table if the step has none). The row's name becomes a **blue link** — the same look as @-note links — and opens the source note alongside the current one (it turns red if the reference breaks). The source output's attributes (temperature, etc.) are **copied as columns at the moment of picking**; you can edit them freely in this note without touching the source. The source's **current** values stay visible read-only in the step flow's table panel, labelled "From source". The step flow also shows the source step as a one-level **Other note** node connected to the current input by a dashed edge. Choose **Without a specific output** when you only mean "this came after that". Loops are refused ("Blocked: this would create a cycle").
+- The **Prev step** chip in the header links this step to the one it follows. It lists **Steps** first; selecting a step with outputs opens its **Outputs** in a column to the right. **Choose from another note** <Badge type="tip" text="Added in v0.42.0 (2026-08-24)" /> works the same way: search for a note, then each selection adds the next **Note → Step → Output** column on the right so the item's location stays visible. Picking an output **adds a row to the step's input table** (creating the table if the step has none). The row's name becomes a **blue link** — the same look as @-note links — and opens the source note alongside the current one (it turns red if the reference breaks). The source output's attributes (temperature, etc.) are **copied as columns at the moment of picking**; you can edit them freely in this note without touching the source. The source's **current** values stay visible read-only in the step flow's table panel, labelled "From source". The step flow also shows the source step as a one-level **Other note** node connected to the current input by a dashed edge. Because the row holds a link, that input table stays a table below the [step fields](#step-fields), and the field says **Table below**. Choose **Without a specific output** when you only mean "this came after that". Loops are refused ("Blocked: this would create a cycle").
 
   ![Choosing an output from another note: the picker cascades Note → Step → Output](/screenshots/cross-note-output-picker.png)
 
-  ![The received input: a row whose name links back to the source, with its attributes copied](/screenshots/cross-note-input-row.png)
+  ![The received input: Used says Table below, and the table under the text has a row whose name links back to the source, with its attributes copied](/screenshots/cross-note-input-row.png)
 
 - The **Next step** chip, next to it in the header, jumps ahead: with no successor it creates one (**Create new**) pre-linked to the current step; with successors it opens a picker to link, unlink, or add.
 
 Chaining steps gives you the run order for free — that order becomes the arrows in the graph. Because a label needs a step to attach to, the [labeling UI](#inline-labels) only appears while your cursor is inside one. Outside of steps, Graphium stays a plain, quiet editor.
+
+### Step fields {#step-fields}
+
+Under each step title are three fields: **Used** (materials and tools), **Conditions**, and **Made** (outputs). You can fill them in without building a table.
+
+- **+ Material or tool** and **+ Output** add a name. For **+ Material or tool**, choose **Material** or **Tool** before you type.
+- **+ Amount, model…** on a row (**+ Amount, etc.** on an output) adds an item as a name and a value. Once a row has an item, a small **+** adds more. A material, tool or output takes up to five items.
+- **+ Condition** adds a name and a value. **+ Next stage** turns the conditions into a small table with numbered stages.
+- Click a name or a value to edit it. The **×** that appears on a row removes it.
+- If you add a name that is already there, the field says it is already there and nothing changes.
+
+![A Bake step with staged conditions: under Conditions, a small table lists stages 1 to 3 with temperature and time, and the + Condition and + Next stage buttons below it](/screenshots/step-fields-stages.png)
+
+The fields are another view of the step's [labelled tables](#context-labels-on-tables-and-media) and [highlighted words](#inline-labels). Tables and highlights you already have show up in the fields, and what is saved in the note stays as before. The fields, the tables, and the **Steps** panel hold the same content, so an edit in one shows in the others.
+
+**Open as table** brings the tables back, and **Back to fields** returns. Text you wrote between the tables appears below the fields in its original order. If you select across that text and delete it, the tables shown in the fields stay. Cutting with `⌘X` (`Ctrl+X`) removes them along with the text.
+
+Some tables can't be shown in fields without losing information. They stay as tables, and the field says **Table below**. This applies, for example, to a named table, merged cells, cells with images, links, math or text formatting, more than five item columns, and staged conditions with more than three columns or eight stages. When a step has two or more tables with the same label, the second one onward stays a table.
+
+PDF export and printing use the field layout. A step whose underlying tables have an empty cell prints as those tables instead, so that you can [write in the blank cells on paper](#paper-notes); the screen does not change. Word and Markdown export use tables. When provenance labels are turned off, steps show their tables without fields.
 
 ## The provenance graph panel
 
@@ -170,7 +190,7 @@ Picking one moves to the second stage, which offers what can be carried over.
 - Steps with **nothing to carry over stay in the list**. Seeing "放電プラズマ焼結" before you type "SPS" is what keeps one operation from splitting into two names — a name that differs by a character is a different step from then on.
 - The second stage separates **parameters written on the step itself** from **the materials, tools and outputs it used or produced**. The separation matters: if "pressure 100 MPa" was written on the powder going in, it comes back on the powder. Flattening it into the step's own conditions would leave two records of the same experiment no longer lining up.
 - What you pick **arrives empty**. Past values appear only as small greyed examples to jog memory; they are never written into the cells. A number left over from last time reads as this run's condition.
-- It is written into tables: parameters become **columns** of the step's parameter table, and a material or tool becomes a **row** in that kind's table, with its attributes as columns.
+- It is written into tables: parameters become **columns** of the step's parameter table, and a material or tool becomes a **row** in that kind's table, with its attributes as columns. In the [step fields](#step-fields), added conditions show with empty values. Empty items of a material or tool don't show there; fill them in with **Open as table**.
 
 The picker appears **only once you have written steps before**. While a step is still unnamed, an outlined **Past steps** chip sits next to the icon as well, and disappears once you start typing.
 
@@ -207,10 +227,10 @@ You can also use a photo of a page you wrote by hand in an ordinary notebook, no
 
 While you check the text, the photo shows where each line was written:
 
-- Put the cursor on any line. That line is framed on the photo and enlarged below it, together with the lines around it.
+- Put the cursor on any line. That line is framed on the photo and enlarged below it, together with the lines around it. If the photo is tilted, the frame tilts with the line.
 - When there are unreadable words, press **Next** above the text to go from one `[?]` to the next.
 
-The AI finds the places after the text appears, so this starts working a little later. You can edit the text while you wait. The position is approximate and can be about a line off with some models ([how often it was right](/evaluations/handwriting-line-position)). If the places cannot be found, the photo shows no frame, and you can still edit and add the text.
+The AI finds the places after the text appears, so this starts working a little later. You can edit the text while you wait. The position is approximate: Graphium corrects the AI's answer against the rows of writing it finds in the photo, but on real handwriting it can still be a line or more off, depending on the model ([how often it was right](/evaluations/handwriting-line-position)). If the places cannot be found, the photo shows no frame, and you can still edit and add the text.
 
 ![The Import handwriting dialog on a blank note. On the left, the photo of a notebook page with a bread trial written on it (a sample made with handwriting-style fonts, not real handwriting), with the line "added (scribble) after 5 min" framed and enlarged below the photo. On the right, the transcription as editable text with that line's [?] selected, "Unreadable: 1 of 2" and the Next button above it, and the Add to note button below](/screenshots/paper-notes-page-review.png)
 
@@ -390,7 +410,7 @@ When a new experiment builds on an old one, don't copy-paste — derive. The not
 
 If the procedure already exists — a synthesis section of a paper, a protocol on the web — AI can do the labeling pass for you. In the sidebar's **Materials** tab (your [materials](/materials-and-citations) gallery), open the action menu on a URL, PDF, or Word material and choose **Extract steps into a note**. Select several materials and the same action appears as a bulk button.
 
-Graphium reads the source, splits it into step blocks, applies **Input** / **Tool** / **Parameter** / **Output** highlights, links the steps in order, and records the source material in the note's lineage. A toast tracks progress, and the result is a normal note — review the labels and edit anything the AI got wrong. This requires a [configured AI model](/ai-setup). Skills whose **Where to use** includes **Procedure extraction** are added to the AI's instructions here, and the note keeps their titles. See [Skills](/ai-chat-and-ask#skills-saved-prompt-templates).
+Graphium reads the source, splits it into step blocks, fills in the [step fields](#step-fields) (**Used**, **Conditions**, **Made**), links the steps in order, and records the source material in the note's lineage. A toast tracks progress, and the result is a normal note — review the fields and edit anything the AI got wrong. A value that does not fit the fields stays as a highlight in the text. This requires a [configured AI model](/ai-setup). Skills whose **Where to use** includes **Procedure extraction** are added to the AI's instructions here, and the note keeps their titles. See [Skills](/ai-chat-and-ask#skills-saved-prompt-templates).
 
 Two habits keep the imported labels tidy. Step titles hold the **operation only**, and **one run is one step** — a source that mills for 0 h, 1 h and 3 h produces three steps all named "Ball milling", each with its own **Parameter** values and its own output. The graph fans out into one branch per sample and converges again at the measurement step, which is how a paper with several samples is recorded in a single note. The other habit: names already used elsewhere in your workspace are offered back to the AI, so the same mill comes back as the same tool instead of a near-duplicate.
 

@@ -16,6 +16,8 @@ import { isPlaceUrl } from "../linked-files/link-url";
 import { parseClaimSourceId } from "./claim-source-id";
 import { extractPlainTextBlocks, extractPlainTextFromDoc } from "../wiki/wiki-service";
 import { extractDocxText } from "../../lib/docx-text";
+import { visibleTextLength } from "../../lib/blank-text";
+import { MIN_VISIBLE_SOURCE_CHARS } from "../wiki/source-ingest-input";
 import { parseConversationFileId } from "../../lib/conversation/types";
 
 /** 1 ブロック分のプレーンテキスト（blockId 対応の quote 照合に使う） */
@@ -49,6 +51,12 @@ export type ResolveSourceTextResult = ResolvedSourceText | UnresolvedSourceText;
  * 実際の配線（note-app.tsx 側）は本タスクのスコープ外 — UI からの呼び出しは次の担当に委ねる。
  */
 export type ResolveSourceTextDeps = {
+  /**
+   * 「参照しない」の印で AI から外した資料か。true の資料は本文を返さない（読めない資料と同じ扱い）。
+   * 渡すのは noteId か、派生元の ID（`pdf:<fileId>`・`url:<URL>` など）。
+   * ここを通る本文は AI に送られる（トピックの書き直し・要約・出典の照合）ので、この 1 か所で止める
+   */
+  isExcluded?: (sourceId: string) => boolean;
   /** 通常ノートの存在・ゴミ箱判定。NoteIndexEntry から必要最小限だけ渡せばよい */
   findNote: (noteId: string) => { deletedAt?: string } | undefined;
   /**
@@ -67,6 +75,11 @@ export type ResolveSourceTextDeps = {
   loadMediaBytes: (fileId: string) => Promise<Uint8Array | undefined>;
   /** メディア名（pdf/document のタイトルフォールバック用）。未指定なら undefined のまま */
   findMediaName?: (fileId: string) => string | undefined;
+  /**
+   * 取り込みのときに OCR で読んだ PDF の文字（素材の索引の ocrText）。スキャン PDF は
+   * 文字の層が無く抽出が空になるので、そのときはこれを本文に使う。未指定なら使わない
+   */
+  findMediaOcrText?: (fileId: string) => string | undefined;
   /** PDF 抽出。未指定なら pdf-text-extractor を動的 import する（取り込みと同じ抽出器） */
   extractPdfText?: (blob: Blob) => Promise<{ title: string; text: string; pageStarts?: number[] }>;
   /** DOCX 抽出。未指定なら extractDocxText を使う（取り込みと同じ抽出器） */
@@ -75,6 +88,8 @@ export type ResolveSourceTextDeps = {
   loadStoredUrlText?: (url: string) => Promise<string | undefined>;
   /** URL の再取得（既存の /api/wiki/fetch-url 系）。未指定なら常に unreadable 扱い */
   fetchUrlText?: (url: string) => Promise<{ title?: string; description?: string; text: string } | null>;
+  /** 素材の出典（pdf: / url: など）がゴミ箱にあるか。あれば「削除された」で返す */
+  isTrashedSource?: (sourceId: string) => boolean;
   /** メモ（capture）本文の検索。無ければ undefined */
   findCaptureText: (captureId: string) => string | undefined;
   /**
@@ -120,6 +135,12 @@ async function extractMediaText(
       const extracted = await extract(blob);
       const rawText = extracted.text ?? "";
       const text = rawText.trim();
+      // 文字の層が無い（スキャン PDF）なら、取り込みで OCR して残した文字を使う。
+      // ページの位置は分からないので pageStarts は付けない
+      if (visibleTextLength(text) < MIN_VISIBLE_SOURCE_CHARS) {
+        const ocrText = deps.findMediaOcrText?.(fileId)?.trim();
+        if (ocrText) return { ok: true, kind, title: extracted.title || fallbackTitle, text: ocrText, origin: "stored" };
+      }
       if (!text) return { ok: false, kind, reason: "empty" };
       // ここでの .trim() が extracted.text の先頭を削った分だけ、pageStarts を補正する
       // （extractPdfText は自前で trim 済みのため通常は 0 ずれだが、二重に trim しても
@@ -161,6 +182,9 @@ export async function resolveSourceText(
 ): Promise<ResolveSourceTextResult> {
   // トピックが引く知見（出典照合の中だけで使う "claim:" ID）
   const claimId = parseClaimSourceId(sourceId);
+  if (deps.isExcluded?.(claimId ?? sourceId)) {
+    return { ok: false, kind: claimId !== null ? "claim" : "unknown", reason: "unreadable" };
+  }
   if (claimId !== null) {
     if (!deps.findClaim || !deps.loadClaimDoc) return { ok: false, kind: "claim", reason: "unreadable" };
     const meta = deps.findClaim(claimId);
@@ -192,6 +216,13 @@ export async function resolveSourceText(
     const text = blocks.map((b) => b.text).join("\n");
     if (!text.trim()) return { ok: false, kind: "note", reason: "empty" };
     return { ok: true, kind: "note", title: doc.title, text, origin: "stored", blocks };
+  }
+
+  if (
+    (parsed.kind === "pdf" || parsed.kind === "document" || parsed.kind === "url" || parsed.kind === "conversation") &&
+    deps.isTrashedSource?.(sourceId)
+  ) {
+    return { ok: false, kind: parsed.kind, reason: "deleted" };
   }
 
   switch (parsed.kind) {

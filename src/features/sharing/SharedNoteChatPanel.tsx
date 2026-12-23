@@ -36,6 +36,8 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { graphiumDocToMarkdown } from "../markdown-export/doc-to-markdown";
 // barrel（../ai-assistant）は循環するので実ファイルを指す
+import { hasTrustedMarks } from "../source-trust/ai-gate";
+import { defuseTrustedMark } from "../source-trust/trusted-mark";
 import { AiAssistantPanel } from "../ai-assistant/panel";
 import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
 import { runAgent, type AgentRunRequest, type AgentRunResponse } from "../ai-assistant/api";
@@ -174,13 +176,14 @@ export function SharedNoteChatPanel({
           return;
         }
 
-        const message = buildSharedChatMessage({
+        // 共有の本文は他の人が書いたもの。利用者の「信頼できる」の印を装う形を崩す
+        const message = defuseTrustedMark(buildSharedChatMessage({
           subject,
           question,
           isFirstMessage,
           quotedMarkdown,
           verified,
-        });
+        }));
 
         // 横断検索（内部参照・外部参照のとき）。このエントリ自身は除く
         // ——同じ文章を「背景」と「検索で見つけた断片」の二重で渡さない
@@ -211,6 +214,7 @@ export function SharedNoteChatPanel({
             messages: [...history, { role: "user", content: message }],
             ...(aiAssistant.sessionId ? { session_id: aiAssistant.sessionId } : {}),
             ...(wikiContext ? { wiki_context: wikiContext } : {}),
+            ...(wikiContext && hasTrustedMarks() ? { trusted_sources: true } : {}),
             grounding_scope: scope,
             language: getGenerationLanguage(),
             options: { max_turns: 5, ...(selectedModel ? { model: selectedModel } : {}) },

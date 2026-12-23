@@ -3,6 +3,7 @@
 // 「世代」は session オブジェクトの同一性で持つ（stop / 終了で current を差し替え、遅れて届いた結果を捨てる）。
 
 import { collectAllSteps } from "../../blocks/step/view";
+import { ensureAiGate, isAiGateReady, isNoteExcludedFromAi } from "../source-trust/ai-gate";
 import { findBlockById } from "../voice-routing/apply-records";
 import { loadSettings } from "../settings/store";
 import {
@@ -713,6 +714,9 @@ async function transcribeAndContinue(s: Session): Promise<void> {
   let raw: string;
   let longTake = false;
   const hint = buildWritingHint(titles, currentVoiceHintTerms(), settings.meetingVocabulary ?? "");
+  // 開いているノートが「参照しない」（まだ判定できないときも）なら、ノートの中身（手順の題など）は
+  // AI に送らない。聞き取り（端末内）のヒントと、話した内容の扱いは変えない
+  const hideNote = !isAiGateReady() || isNoteExcludedFromAi(s.noteId);
   try {
     const result = await stopVoiceInput({
       language: voiceLanguage(settings.meetingLanguage),
@@ -790,7 +794,9 @@ async function transcribeAndContinue(s: Session): Promise<void> {
             s.useAi && !s.aiDisabled && !staleReply && !longTake ? { write: w, text: action.text, cancelled: false } : null;
           s.undoStack.push({ kind: "write", write: w, turn });
           logLive(s, w.blockId);
-          if (turn) startTurn(s, ed, turn, titles, hint);
+          if (turn) {
+            startTurn(s, ed, turn, hideNote ? [] : titles, hideNote ? (settings.meetingVocabulary ?? "").trim() : hint);
+          }
           if (staleReply) notify("replyNoProposal");
         }
         break;
@@ -841,6 +847,8 @@ export async function startVoiceWriting({
     disposed: false,
   };
   current = s;
+  // 「AI の扱い」の印を読んでおく（読めないうちは、ノートの中身を AI に送らない側になる）
+  void ensureAiGate().catch(() => {});
   setVoiceWritingState({ phase: "listening", startedAt: Date.now(), noteId, error: null, level: 0, notice: null, noticeAt: null });
 
   const keep = (p: Promise<() => void>) => {

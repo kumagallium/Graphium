@@ -27,6 +27,7 @@ import { isHumanActivityType } from "../document-provenance/tracker";
 import { extractNoteRelations } from "../relations/extract-note-relations";
 import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelations } from "./index-links-from-relations";
 import { calcIndexValuesOf } from "../../blocks/calc/provenance";
+import { parseParameterTableRows, parseStructuredTable } from "../prov-generator/generator";
 
 // ── 型定義 ──
 
@@ -237,7 +238,13 @@ import { calcIndexValuesOf } from "../../blocks/calc/provenance";
 //      既存エントリは calcValues=undefined のまま読める（後方互換）。保存されたノートは書き換えない。
 //      bump を必ず実地確認する: Graphium 起動時に v41 インデックスが v42 として
 //      再構築される（ensureIndex 内の version mismatch full rebuild 経路）。
-export const INDEX_SCHEMA_VERSION = 42;
+// v43: ラベル付きの表（ステップの欄が使う表）を、行・項目ごとに inlineLabels へ載せる。
+//      今までは表全体を labels の 1 件（全セルをつないだ文字）としか持たず、欄に書いた材料・
+//      条件が、名前の一覧・手順抽出の名寄せ・AI の道具（find_notes_using など）から引けなかった。
+//      型は変えていない（既存の形の件数が増えるだけ）。保存されたノートは書き換えない。
+//      bump を必ず実地確認する: Graphium 起動時に v42 インデックスが v43 として
+//      再構築される（ensureIndex 内の version mismatch full rebuild 経路）。
+export const INDEX_SCHEMA_VERSION = 43;
 
 export type GraphiumIndex = {
   version: number;
@@ -813,6 +820,9 @@ export function buildIndexEntryWith(
     // ブロックツリー全体から拾い、(blockId, label, entityId) 単位で text を連結する。
     collectInlineLabels(page.blocks || [], inlineLabels);
 
+    // ラベル付きの表（ステップの欄）は行ごとに 1 件（v43）
+    collectTableRowLabels(page.blocks || [], page.labels, inlineLabels);
+
     // メディアブロックのインラインラベル（Phase D-3-β サイドストア）
     if (page.mediaInlineLabels) {
       const blockById = new Map<string, any>();
@@ -1000,6 +1010,56 @@ function collectInlineLabels(
     }
   };
   for (const b of blocks) visit(b);
+}
+
+/**
+ * ラベル付きの表を、来歴グラフと同じ読み方で 1 件ずつに分けて集める（v43）。
+ * - 材料・道具・できたものの表: 1 行 = 1 つの物。2 列目以降の値は "項目名: 値" の条件
+ * - 条件の表: 値の入ったセルごとに "項目名: 値"（段階のある表は行ごとに）
+ * 表を 1 つのラベルとして扱うと、見出しと全セルをつないだ長い名前になり、
+ * 欄に書いた材料が一覧・名寄せ・AI の道具から引けない。
+ * 行が多い表（測定データにラベルを付けたもの）は索引が膨らむので分けず、今までどおり labels の 1 件にする。
+ */
+const MAX_INDEXED_TABLE_ROWS = 200;
+
+function collectTableRowLabels(
+  blocks: any[],
+  labels: Record<string, string> | undefined,
+  out: NonNullable<NoteIndexEntry["inlineLabels"]>,
+): void {
+  if (!labels) return;
+  for (const b of blocks) {
+    if (!b || typeof b !== "object") continue;
+    const rows = b.type === "table" ? b.content?.rows : undefined;
+    // 行の形が崩れた表で、ノートごと索引から落とさない
+    const readable =
+      Array.isArray(rows) && rows.length <= MAX_INDEXED_TABLE_ROWS + 1 && rows.every((r: any) => Array.isArray(r?.cells));
+    const raw = readable ? labels[b.id] : undefined;
+    const label = raw ? normalizeLabel(raw) : undefined;
+    const attribute = (key: string, value: string, owner: string) =>
+      out.push({ blockId: b.id, label: "attribute", text: `${key}: ${value}`, entityId: `${owner}:${key}` });
+    if (label === "material" || label === "tool" || label === "output") {
+      for (const row of parseStructuredTable(b)?.rows ?? []) {
+        const entityId = row.rowIdentity ?? `${b.id}:${row.name}`;
+        out.push({ blockId: b.id, label, text: row.name, entityId });
+        for (const [key, value] of Object.entries(row.attrs)) if (key) attribute(key, value, entityId);
+      }
+    } else if (label === "attribute") {
+      (parseParameterTableRows(b) ?? []).forEach((row, i) => {
+        for (const [key, value] of Object.entries(row.params)) attribute(key, value, row.rowIdentity ?? `${b.id}:${i}`);
+      });
+    }
+    if (Array.isArray(b.children)) collectTableRowLabels(b.children, labels, out);
+  }
+}
+
+/**
+ * ブロック単位のラベルのうち、行ごとに数えた表（inlineLabels に同じ blockId・種類がある）を除いたもの。
+ * 名前で数える・並べる画面は、表の全セルをつないだ文字を 1 つの名前として出さないためにこれを使う。
+ */
+export function blockLabelsForNames(note: Pick<NoteIndexEntry, "labels" | "inlineLabels">): NoteIndexEntry["labels"] {
+  const counted = new Set((note.inlineLabels ?? []).map((il) => `${il.blockId}|${il.label}`));
+  return note.labels.filter((l) => !counted.has(`${l.blockId}|${l.label}`));
 }
 
 /**

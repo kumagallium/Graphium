@@ -17,6 +17,7 @@
 //   - OCR 結果。同じ画像なら複製先でも読み直せる（派生データを二重に持たない）。
 // ──────────────────────────────────────────────
 
+import { columnChoices, selectColumnNames } from "../table-meta/select-column";
 import { useCallback } from "react";
 import { useBlockNoteEditor } from "@blocknote/react";
 import { useBlockLifecycle } from "../block-lifecycle";
@@ -69,6 +70,9 @@ export function useDuplicateBlocks(): DuplicateBlocks {
           const datetimeColumn = findColumnNameByType(meta, "datetime-auto");
           if (datetimeColumn !== undefined) {
             tableMeta!.addColumnType(newId, datetimeColumn, "datetime-auto");
+          }
+          for (const name of selectColumnNames(meta)) {
+            tableMeta!.setColumnChoices(newId, name, columnChoices(meta, name) ?? []);
           }
           if (meta.caption) tableMeta!.setCaption(newId, meta.caption);
         }

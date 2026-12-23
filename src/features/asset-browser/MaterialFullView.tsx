@@ -26,6 +26,7 @@ import type { CitationSource } from "./SelectionPill";
 import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
 import { MaterialMetadataSection } from "./material-metadata-section";
+import { MaterialVersionsSection } from "./MaterialVersionsSection";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import {
   RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
@@ -40,9 +41,11 @@ import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
 import { useAppDataChatPersistence } from "../ai-assistant/use-app-data-chat-persistence";
 import { assetChatsKey } from "./asset-chat-store";
 import { assembleCitedAssetContext } from "../ai-assistant/cited-document-context";
+import { passageQueryOf } from "../ai-assistant/select-passages";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { runAgent } from "../ai-assistant/api";
+import { ensureAiGate, isExcludedFromAi } from "../source-trust/ai-gate";
 import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getGenerationLanguage } from "../../i18n";
@@ -190,6 +193,18 @@ export function MaterialFullView({
       const controller = new AbortController();
       chatAbortRef.current = controller;
       try {
+        // 「参照しない」の素材は AI に渡さない（印を読めないときも送らない）
+        let blocked: string | null = null;
+        try {
+          await ensureAiGate();
+          if (isExcludedFromAi(entry.fileId)) blocked = t("trust.materialBlocked");
+        } catch {
+          blocked = t("trust.loadFailed");
+        }
+        if (blocked) {
+          aiAssistant.setError(blocked);
+          return;
+        }
         const assetCtx = await assembleCitedAssetContext(
           {
             fileId: entry.fileId,
@@ -203,6 +218,10 @@ export function MaterialFullView({
             captureIndex: captureIndex ?? null,
             provider: getActiveProvider(),
             scope: DEFAULT_GROUNDING_SCOPE,
+            passageQuery: passageQueryOf(
+              question,
+              rewindIndex !== undefined ? aiAssistant.messages.slice(0, rewindIndex) : aiAssistant.messages,
+            ),
             // URL 素材の本文取得。これが無いと excerpt（取り込み時の抜粋）どまりになり、
             // PDF を指す URL（arXiv 等）では文脈が空になって AI が中身に答えられない。
             loadUrlText,
@@ -411,6 +430,9 @@ export function MaterialFullView({
                   onSwitchAsset={onSwitchAsset}
                   showLegend
                 />
+              )}
+              {rightTab === "metadata" && (
+                <MaterialVersionsSection entry={entry} mediaIndex={mediaIndex} onSwitchAsset={onSwitchAsset} variant="plain" />
               )}
               {rightTab === "metadata" && (
                 <MaterialMetadataSection

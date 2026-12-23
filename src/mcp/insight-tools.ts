@@ -234,7 +234,7 @@ export async function startInsightTask(input: StartInsightTaskInput, ctx: ToolCo
   if (running.running) return appRunningMessage(running);
 
   const language: Language = input.language ?? "ja";
-  const active = activeWikiEntries(idx.index.notes);
+  const active = activeWikiEntries(idx.index.notes, root);
 
   // 有効な知見の全体（束の候補）。アプリの buildClaimSnapshots と同じく title + 本文プレビューで見る
   const claims: { id: string; text: string; modifiedTime: string; snap: ClaimSnapshot }[] = [];
@@ -455,7 +455,7 @@ export async function submitInsights(input: SubmitInsightsInput, ctx: ToolContex
     // 配った知見が消えた・変わっていたら断る（段 1 の TASK_STALE と同じ考え方）
     const { concepts } = task.insights;
     const activeClaimIds = new Set(
-      activeWikiEntries(idx.index.notes)
+      activeWikiEntries(idx.index.notes, root)
         .filter((n) => n.wikiKind === "claim")
         .map((n) => n.noteId),
     );
@@ -482,7 +482,7 @@ export async function submitInsights(input: SubmitInsightsInput, ctx: ToolContex
     // 既存の洞察への補強の申し出。配った一覧の ref・配った知見の id だけが通る（parseAtomizeReinforcements）。
     // いま有効な洞察で、まだその洞察が依拠していない知見だけを審査に出す
     const activeAtomIds = new Set(
-      activeWikiEntries(idx.index.notes)
+      activeWikiEntries(idx.index.notes, root)
         .filter((n) => n.wikiKind === "atom")
         .map((n) => n.noteId),
     );
@@ -525,7 +525,7 @@ export async function submitInsights(input: SubmitInsightsInput, ctx: ToolContex
     }
 
     // 重複の候補: 既存の有効な洞察との類似度（embedding の代わり。候補を 1 件まで）
-    const existing = loadActiveAtoms(root, activeWikiEntries(idx.index.notes));
+    const existing = loadActiveAtoms(root, activeWikiEntries(idx.index.notes, root));
     const dups = findDuplicateCandidates(atoms, existing);
 
     const language = normalizeGenerationLanguage(task.language, "ja");
@@ -672,7 +672,7 @@ export async function submitInsightReview(
 
     const idx = readIndexStrict(root);
     if (!idx.ok) return IDX_UNREADABLE;
-    const activeEntries = activeWikiEntries(idx.index.notes);
+    const activeEntries = activeWikiEntries(idx.index.notes, root);
     // 依拠する知見が消えていたら断る（派生元の知見が無い洞察は作らない）
     const activeClaimIds = new Set(activeEntries.filter((n) => n.wikiKind === "claim").map((n) => n.noteId));
     for (const a of review.candidates) {

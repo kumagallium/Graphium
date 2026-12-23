@@ -29,6 +29,7 @@ import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { buildPrintFlowSvg, choosePrintFlow, type PrintFlowKind } from "./print-flow";
 import { sanitizeFilename } from "../markdown-export/filenames";
+import { STEP_HIDDEN_TABLE_CLASS } from "../../blocks/step/step-fields-hidden-plugin";
 import { overlayImageAnnotations } from "./overlay-annotations";
 import { alignNumericColumnsInDom } from "../table-meta/numeric-columns";
 
@@ -105,10 +106,20 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
   // チャートの設定ボタン
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
-  // 計算ブロックのボタン。式は画面では畳んでいるが、紙には式と結果の両方を残す（何を計算したかの記録）。
+  // 計算ブロックのボタン。紙には式と結果の両方を残す（何を計算したかの記録）。
   // 結果の表は、画面では中で送れるので、紙では全部の行が見えるように広げる
   clone.querySelectorAll("[data-calc-ui]").forEach((el) => el.remove());
-  clone.querySelectorAll<HTMLElement>("[data-calc-formulas]").forEach((el) => (el.style.display = "flex"));
+  // 紙に刷る式は、印刷用の式の一覧（[data-calc-print]。数式の見た目）。あるブロックは、式の欄と入れ替える。
+  // 無いブロック（評価しない閲覧など）は、式の欄の文字を刷る
+  clone.querySelectorAll<HTMLElement>("[data-calc-formulas]").forEach((el) => {
+    const print = el.closest('[data-test="calc-block"]')?.querySelector<HTMLElement>("[data-calc-print]");
+    if (print) {
+      print.style.display = "";
+      el.style.display = "none";
+    } else {
+      el.style.display = "flex";
+    }
+  });
   clone.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((el) => (el.style.maxHeight = "none"));
 
   // 数値の列の右寄せは、画面では table-meta の CSS（エディタの枠にだけ効く）なので、複製に付け直す。
@@ -146,10 +157,37 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
       area.replaceWith(box);
     });
 
+  showTablesWithBlanks(clone);
+
   clone.style.padding = "0";
   clone.style.margin = "0";
   clone.classList.add("graphium-print-content");
   return clone;
+}
+
+/**
+ * ステップの欄に出して隠した表のどれかに空のセルがあるステップは、紙では欄でなく元の表を出す。
+ * 印刷した紙の空のセルに手で書き、写真からそのセルへ値を入れる使い方（paper-notes）のため
+ */
+function showTablesWithBlanks(clone: HTMLElement): void {
+  const byStep = new Map<Element, Element[]>();
+  clone.querySelectorAll(`.${STEP_HIDDEN_TABLE_CLASS}`).forEach((table) => {
+    let step = table.parentElement?.closest('[data-node-type="blockOuter"]');
+    while (step && !step.querySelector(":scope > .bn-block > .react-renderer.node-step")) {
+      step = step.parentElement?.closest('[data-node-type="blockOuter"]');
+    }
+    if (step) byStep.set(step, [...(byStep.get(step) ?? []), table]);
+  });
+  const isBlank = (cell: Element) =>
+    !cell.textContent?.trim() && !cell.querySelector("img, a, .katex, [data-inline-content-type]");
+  for (const [step, tables] of byStep) {
+    const blank = tables.some((table) =>
+      [...table.querySelectorAll("tr")].slice(1).some((tr) => [...tr.querySelectorAll("td, th")].some(isBlank)),
+    );
+    if (!blank) continue;
+    tables.forEach((table) => table.classList.remove(STEP_HIDDEN_TABLE_CLASS));
+    step.querySelector(":scope > .bn-block > .react-renderer.node-step [data-test=step-fields]")?.remove();
+  }
 }
 
 /**
@@ -161,9 +199,10 @@ function addTableCaptions(original: HTMLElement, clone: HTMLElement): void {
   const scope = original.closest("[data-table-fold-scope]");
   if (!scope) return;
   const names = new Map<string, string>();
-  scope.querySelectorAll("[data-table-caption-name]").forEach((el) => {
-    const id = el.getAttribute("data-table-caption-row");
-    const name = el.getAttribute("data-table-caption-name")?.trim();
+  // 欄に出して隠した表は名前の行を描かないので、名前だけを別の目印から読む
+  scope.querySelectorAll("[data-table-caption-name], [data-hidden-table-name]").forEach((el) => {
+    const id = el.getAttribute("data-table-caption-row") ?? el.getAttribute("data-hidden-table-id");
+    const name = (el.getAttribute("data-table-caption-name") ?? el.getAttribute("data-hidden-table-name"))?.trim();
     if (id && name) names.set(id, name);
   });
   if (names.size === 0) return;

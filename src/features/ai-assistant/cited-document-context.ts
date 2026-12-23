@@ -17,6 +17,7 @@
 //   ユーザーが文書から切り出した・咀嚼した理解（メモ・洞察）をプロヴェナンス付きで束ねて
 //   渡せることに価値がある。
 
+import { isTrashedMedia } from "../asset-browser/media-index";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, type GroundingScope } from "../../lib/grounding-scope";
 import { HTML_BLOCK_MAX_BYTES, isHtmlMaterial } from "../custom-blocks/html-block";
@@ -28,6 +29,9 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { wrapMaterialFrame } from "../wiki/retriever";
+import { MIN_SELECT_BUDGET_CHARS, selectPassages } from "./select-passages";
+import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi, isSourceIdTrusted, isSourceRefTrusted, maskKnowledgeText } from "../source-trust/ai-gate";
+import { markTrustedSection } from "../source-trust/trusted-mark";
 
 // grounding スコープ（external/internal/notes）の型は lib/grounding-scope.ts に一元化（Composer と共有）。
 // 後方互換のためこのモジュールからも re-export する。
@@ -103,7 +107,8 @@ export function gatherDerivedMemos(
   return captureIndex.captures.filter((c) => {
     const byAsset = mediaFileId != null && c.sourceAsset?.fileId === mediaFileId;
     const byNote = c.sourceNote?.fileId === noteId;
-    return byAsset || byNote;
+    // 付け先が「参照しない」のメモは渡さない（素材側から集めても、付け先ノートで外れる）
+    return (byAsset || byNote) && !isMemoExcludedFromAi(c.id);
   });
 }
 
@@ -117,8 +122,21 @@ export function gatherDerivedKnowledge(
 ): NoteIndexEntry[] {
   if (!noteIndex) return [];
   return noteIndex.notes.filter(
-    (n) => n.source === "ai" && (n.derivedFromNotes?.includes(noteId) ?? false),
+    // 「参照しない」で外れたナレッジは、引用の文脈にも足さない
+    (n) => n.source === "ai" && (n.derivedFromNotes?.includes(noteId) ?? false) && !isNoteExcludedFromAi(n.noteId),
   );
+}
+
+/**
+ * 引用した文書に「信頼できる」の印を付ける。印は文書そのものに付いたもので、
+ * 同じ節に並ぶメモや、そこから作った知見には及ばないので、そのことを見出しに書く
+ */
+function markTrustedDocument(markdown: string, trusted: boolean): string {
+  const marked = markTrustedSection(markdown, trusted);
+  if (!trusted) return marked;
+  return marked
+    .replace(/^### あなたの派生メモ（\d+件）$/m, "$& — not marked")
+    .replace(/^### この文書から導いた知見・洞察（\d+件）$/m, "$& — not marked");
 }
 
 /** 組み立て用パーツ */
@@ -137,11 +155,13 @@ export type CitedDocParts = {
 /**
  * パーツを Markdown に組み立てる（純関数）。予算超過分はトリムする。
  * 派生知識が無い場合は原文を予算いっぱいまで載せ、ある場合は余剰予算ぶんだけ原文を抜粋する。
+ * passageQuery（質問）があれば、入りきらない原文は先頭から切らずに、質問に関係する箇所を選ぶ。
  */
 export function formatCitedDocument(
   parts: CitedDocParts,
   budgetChars = DEFAULT_BUDGET_CHARS,
   scope: GroundingScope = DEFAULT_GROUNDING_SCOPE,
+  passageQuery?: string,
 ): string {
   const out: string[] = [];
   out.push(`## 引用文書: ${parts.title}（${parts.mediumLabel}）`);
@@ -186,6 +206,18 @@ export function formatCitedDocument(
     const remaining = budgetChars - used;
     const hasDerived = hasMemos || showKnowledge;
     if (!hasDerived || remaining > FILLER_THRESHOLD_CHARS) {
+      if (passageQuery !== undefined && full.length > remaining && remaining >= MIN_SELECT_BUDGET_CHARS) {
+        const { text, usedChars } = selectPassages(full, passageQuery, remaining);
+        // 渡していない箇所があることを伝える。伝えないと、AI が「書かれていない」と言い切ってしまう
+        out.push(
+          [
+            "### 原文（抜粋）",
+            `（全文 ${full.length} 字のうち、冒頭と、質問に関係しそうな箇所を選んだ ${usedChars} 字です。「中略」「以下省略」の箇所は渡していません。ここに見当たらないことは「書かれていない」と言い切らず、渡された抜粋には見当たらないと答えてください）`,
+            text,
+          ].join("\n"),
+        );
+        return out.join("\n\n");
+      }
       const slice = full.slice(0, Math.max(0, remaining));
       if (slice) {
         const truncated = slice.length < full.length;
@@ -201,6 +233,10 @@ export function formatCitedDocument(
 
 /** assembleCitedDocumentContext の依存（テスト時に差し替え可能） */
 export type CitedDocDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
+  /** 素材の索引（ゴミ箱の素材の本文を読まないため） */
+  mediaIndex?: { media: MediaIndexEntry[] } | null;
   noteIndex: GraphiumIndex | null;
   captureIndex: CaptureIndex | null;
   provider: {
@@ -338,6 +374,13 @@ export function unreadableHtmlContext(name: string): string {
   return `## 引用文書: ${plainLabel(name)}（自作の HTML）\n${HTML_UNREADABLE}`;
 }
 
+/** 文書ノートの元の資料（PDF・Word・取り込んだ原文・URL）のどれかが「参照しない」か */
+function isDocumentSourceExcluded(doc: GraphiumDocument): boolean {
+  const fileIds = [doc.sourcePdfFileId, doc.sourceDocumentFileId, doc.sourceTextFileId];
+  if (fileIds.some((id) => !!id && isExcludedFromAi(id))) return true;
+  return !!doc.sourceUrl && isExcludedFromAi(`url:${doc.sourceUrl}`);
+}
+
 /**
  * 引用文書ノートを AI コンテキスト用の Markdown に組み立てる。
  * 文書ノートでなければ null（呼び出し側は従来の本文抽出にフォールバックする）。
@@ -358,14 +401,18 @@ export async function assembleCitedDocumentContext(
       ? "ドキュメント"
       : "URL";
 
+  // 元の資料が「参照しない」か。その資料に付けたメモも集めない
+  const sourceExcluded = isDocumentSourceExcluded(doc);
+
   // 1ホップ派生メモ
-  const memos = gatherDerivedMemos(deps.captureIndex, mediaFileId, noteId).map(memoContextText);
+  const memos = gatherDerivedMemos(deps.captureIndex, sourceExcluded ? undefined : mediaFileId, noteId).map(memoContextText);
 
   // 1ホップ派生知識（本文をロード）。ノート内参照では二次的なため収集自体をスキップ
   const knowledge: { title: string; text: string }[] = [];
   if (includesCrossSearch(scope)) {
     const knowledgeEntries = gatherDerivedKnowledge(deps.noteIndex, noteId);
     for (const entry of knowledgeEntries) {
+      if (isNoteExcludedFromAi(entry.noteId)) continue;
       try {
         const loader = deps.provider.loadWikiFile ?? deps.provider.loadFile;
         const wikiDoc = await loader.call(deps.provider, entry.noteId);
@@ -379,8 +426,14 @@ export async function assembleCitedDocumentContext(
 
   // 原文/本文: PDF は全文抽出、URL は Reader 経由の原語原文（LLM 加工前）を優先、docx はノート本文
   let fullText: string | undefined;
-  if (doc.sourcePdfFileId) {
-    fullText = await loadPdfFullText(doc.sourcePdfFileId, deps);
+  // 元の資料（PDF・取り込んだ原文・URL）が「参照しない」なら原文は読みに行かず、
+  // ノート自身の本文だけを添える（ノート自身に印が無ければ渡す。MCP の get_note と同じ扱い）
+  if (sourceExcluded) {
+    fullText = blocksToPlainText(doc) || undefined;
+  } else if (doc.sourcePdfFileId) {
+    // PDF がゴミ箱なら本体は読まず、ノートの本文だけにする
+    const trashed = deps.mediaIndex?.media.some((m) => m.fileId === doc.sourcePdfFileId && isTrashedMedia(m));
+    fullText = trashed ? blocksToPlainText(doc) || undefined : await loadPdfFullText(doc.sourcePdfFileId, deps);
   } else if (doc.sourceUrl) {
     // URL は原語原文（LLM 加工前）を優先。取得の順序:
     //   1. 永続保存された原文（B-persist: sourceTextFileId → loadMediaText）。オフライン可・鮮度固定。
@@ -404,6 +457,7 @@ export async function assembleCitedDocumentContext(
     { title, mediumLabel, memos, knowledge, fullText },
     deps.budgetChars ?? DEFAULT_BUDGET_CHARS,
     scope,
+    deps.passageQuery,
   );
 }
 
@@ -430,6 +484,8 @@ export type CitedAsset = {
 
 /** assembleCitedAssetContext の依存 */
 export type CitedAssetDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
   captureIndex: CaptureIndex | null;
   provider: { getMediaBlobUrl(id: string): Promise<string> };
   extractPdfText?: (blob: Blob) => Promise<{ text: string }>;
@@ -533,6 +589,7 @@ export async function assembleCitedAssetContext(
     { title: asset.name, mediumLabel, memos, knowledge: [], fullText },
     deps.budgetChars ?? DEFAULT_BUDGET_CHARS,
     deps.scope ?? DEFAULT_GROUNDING_SCOPE,
+    deps.passageQuery,
   );
   // メモの予算とは別枠で足す（メモが長くても、読めなかったことは必ず伝える）
   return unreadable ? `${formatted}\n\n### 原文\n${unreadableMaterialText(unreadable)}` : formatted;
@@ -549,6 +606,10 @@ export type AttachedNoteRef = {
 
 /** resolveAttachedNoteContents の依存（CitedDocDeps とほぼ同形。テスト時に差し替え可能） */
 export type ResolveAttachedNoteContentsDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
+  /** 素材の索引（ゴミ箱の素材の本文を読まないため） */
+  mediaIndex?: { media: MediaIndexEntry[] } | null;
   noteIndex: GraphiumIndex | null;
   captureIndex: CaptureIndex | null;
   provider: {
@@ -578,6 +639,8 @@ export async function resolveAttachedNoteContents(
   const noteContents: string[] = [];
   for (const attached of attachedNotes) {
     if (attached.kind === "asset") continue;
+    // 「参照しない」の資料は、@ で指されていても本文を渡さない（印を付ける前に指したものも同じ）
+    if (isNoteExcludedFromAi(attached.id)) continue;
     try {
       const doc = attached.isWiki && deps.provider.loadWikiFile
         ? await deps.provider.loadWikiFile(attached.id)
@@ -591,18 +654,21 @@ export async function resolveAttachedNoteContents(
           scope: deps.scope,
           loadUrlText: deps.loadUrlText,
           loadMediaText: deps.loadMediaText,
+          mediaIndex: deps.mediaIndex,
+          passageQuery: deps.passageQuery,
         });
         if (assembled) {
-          noteContents.push(assembled);
+          noteContents.push(markTrustedDocument(assembled, isSourceRefTrusted(attached.id)));
           continue;
         }
       }
       // プレーンテキスト抽出（ブロック構造から確実にテキストを取得）。children も再帰する
       // 共通ヘルパーに委ねる — トップレベルの content だけ見ると、本文が step・カラムの
       // 中にあるノートが空扱いになり context から丸ごと落ちる。
-      const content = blocksToPlainText(doc);
+      const plain = blocksToPlainText(doc);
+      const content = attached.isWiki ? maskKnowledgeText(plain) : plain;
       if (content.trim()) {
-        noteContents.push(`## ${attached.title}\n${content.trim()}`);
+        noteContents.push(markTrustedSection(`## ${attached.title}\n${content.trim()}`, isSourceRefTrusted(attached.id)));
       }
     } catch {
       // ロード失敗（削除済み等）は該当の 1 件だけ読み飛ばして続行する
@@ -623,6 +689,8 @@ export type AttachedAssetRef = {
 
 /** resolveAttachedAssetContents の依存 */
 export type ResolveAttachedAssetContentsDeps = {
+  /** 質問（passageQueryOf で作る）。長い原文から、関係する箇所を選ぶのに使う。無ければ先頭から渡す */
+  passageQuery?: string;
   /** 素材の索引。無ければ一時 URL 以外は解決できない */
   mediaIndex: { media: MediaIndexEntry[] } | null | undefined;
   captureIndex: CaptureIndex | null;
@@ -650,8 +718,13 @@ export async function resolveAttachedAssetContents(
 ): Promise<string[]> {
   const contents: string[] = [];
   for (const ref of assets) {
+    // 「参照しない」の素材は渡さない。ノートが覚えている過去の @（citedAssetFileIds）もここで外れる
+    if (isExcludedFromAi(ref.id)) continue;
     const entry = deps.mediaIndex?.media.find((m) => m.fileId === ref.id);
-    const citedAsset: CitedAsset | null = entry
+    // ゴミ箱の素材は、ゴミ箱のノートと同じく読まない（下の「索引に無い」と同じ扱い）
+    const citedAsset: CitedAsset | null = entry && isTrashedMedia(entry)
+      ? null
+      : entry
       ? {
           fileId: entry.fileId,
           name: entry.name,
@@ -677,8 +750,10 @@ export async function resolveAttachedAssetContents(
         loadUrlText: deps.loadUrlText,
         loadBlob: deps.loadBlob,
         extractPdfText: deps.extractPdfText,
+        passageQuery: deps.passageQuery,
       });
-      if (md) contents.push(md);
+      // HTML の元の文（AI に直してもらう用）は、書き戻すので印の形を崩さない
+      if (md) contents.push(ref.htmlSource ? md : markTrustedDocument(md, isSourceIdTrusted(ref.id)));
     } catch {
       // 抽出失敗は無視
     }

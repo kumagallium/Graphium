@@ -3,6 +3,8 @@
 
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { t } from "../../i18n";
+import { contradictionNoticeItem } from "./contradiction-notice";
 import { IngestToast, type IngestToastState } from "./IngestToast";
 
 const meta: Meta<typeof IngestToast> = {
@@ -381,4 +383,33 @@ export const WithRemainingEstimate: Story = {
       </div>
     );
   },
+};
+
+/** 自動の点検が食い違いを見つけたとき — 失敗ではないので赤くせず、件数と行き先だけを出す */
+export const ContradictionNotice: Story = {
+  name: "食い違いの案内",
+  render: () => (
+    <ToastPlayground
+      initial={{
+        items: [
+          contradictionNoticeItem(
+            {
+              issues: ["1", "2"].map((n) => ({
+                type: "contradiction" as const, severity: "error" as const,
+                title: n, description: "", suggestion: "", affectedWikiIds: [`a${n}`, `b${n}`],
+              })),
+              summary: { total: 2, contradictions: 2, orphans: 0, gaps: 0, stale: 0, redundant: 0, missingSource: 0 },
+              analyzedAt: "2026-12-23T00:00:00Z",
+            },
+            {
+              title: (count) => t("ingest.contradictionNotice", { count: String(count) }),
+              notice: t("ingest.contradictionNoticeHint"),
+              action: t("ingest.openUpkeep"),
+            },
+            () => console.info("[story] open upkeep"),
+          )!,
+        ],
+      }}
+    />
+  ),
 };

@@ -1,4 +1,5 @@
-// MCP から、ノートの本文に素材の画像を差し込むための部品。propose_note_revision が使う。
+// MCP から、ノートの本文に素材の画像を差し込むための部品。
+// propose_note_revision（既存のノートへの案）と create_note（新しいノート）が使う。
 //
 // 書き方: 本文の Markdown の中に、行だけの `![説明](material:<素材 id>)` を書く。
 // その位置に、素材を指す画像ブロック（type: "image"）が入る。説明は画像の下の説明文（caption）になる。
@@ -6,11 +7,13 @@
 //
 // 守りの前提（攻撃者目線。ARCHITECTURE §6.1）:
 //   - 外の URL の画像は受けない。ノートを開くたびに外へ読みに行く（開いたことが相手に伝わる）ため。
-//     手元の素材（media/）だけを指せる。行だけの `![..](https://..)` は断り、素材にしてから指すよう返す
+//     手元の素材（media/）だけを指せる。行だけの `![..](https://..)` は、改訂案では断り、素材にしてから指すよう返す。
+//     create_note では画像にせず、ほかの本文と同じ変換に渡す（リンクの文字になる。Web から写した本文の保存を失敗させない）
 //   - 素材 id はファイル名の一部なので、区切り文字・`..` を含むものは断る（validateMediaId）
-//   - 存在しない素材・画像でない素材・アーカイブした素材は、案を置く時点で断る（取り込んでから壊れた画像にしない）
-//   - URL は file-media://<id> にする。改訂案を取り込めるのはデスクトップ版（filesystem の保存先）だけで、
-//     その保存先が読む形がこれ（use-note-revision-offers.ts の getStore）
+//   - 存在しない素材・画像でない素材・アーカイブした素材は、案・ノートを書く前に断る（壊れた画像を残さない）
+//   - URL は file-media://<id> にする。デスクトップ版（filesystem の保存先）が読む形で、アプリで画像を貼ったときと同じ。
+//     改訂案を取り込めるのもデスクトップ版だけ（use-note-revision-offers.ts の getStore）。
+//     セルフホスト版（server-fs）は media-server:// しか読まないので、この画像は出ない（デスクトップ版で貼った画像と同じ制約）
 
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -20,6 +23,7 @@ import { sanitizeOfferText } from "../features/material-offer/offer-file";
 import type { Block } from "./markdown-to-blocks";
 import { findMediaDataFile, guessMimeType, mediaDir, validateMediaId } from "./media-tools";
 import { readMediaIndex } from "./sources";
+import { isMediaExcluded } from "./trust";
 
 export class MaterialImageError extends Error {}
 
@@ -31,11 +35,11 @@ export type MaterialImageResolver = (id: string, where: string) => MaterialImage
 
 /** 説明（caption）の長さの上限 */
 export const MAX_IMAGE_CAPTION = 500;
-/** 1 回の案で差し込める画像の数 */
+/** 1 回の呼び出しで差し込める画像の数 */
 export const MAX_IMAGES_PER_CALL = 20;
 
-/** 行だけの画像（頭の空白は 3 つまで。4 つ以上はコードの字下げになる） */
-const IMAGE_LINE = /^ {0,3}!\[([^\]\n]*)\]\(\s*([^)\s]*)\s*\)[ \t]*$/;
+/** 行だけの画像の書き出し（頭の空白は 3 つまで。4 つ以上はコードの字下げになる） */
+const IMAGE_LINE_START = /^ {0,3}!\[/;
 const MATERIAL_REF = /^material:(.+)$/i;
 /** 素材 id の形（add_material が返す uuid・アプリが付ける id の文字） */
 const MATERIAL_ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -43,6 +47,31 @@ const MATERIAL_ID = /^[A-Za-z0-9_-]{1,100}$/;
 const MAX_IMAGE_NAME = 200;
 /** コードの囲みの開き（app-panel-blocks.ts と同じ規則） */
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+
+/**
+ * 行だけの `![説明](指す先)` を読む。そうでない行は null。
+ * 1 本の正規表現にすると長い空白で 2 乗の時間が掛かるので、端から切り出す。
+ * 説明の中の角括弧は、対になっていれば通す（`![図[1]](…)`）。対でないものは、1 行に画像が 2 つある行など
+ */
+function parseImageLine(line: string): { caption: string; target: string } | null {
+  const start = IMAGE_LINE_START.exec(line);
+  if (!start) return null;
+  const rest = line.slice(start[0].length).trimEnd();
+  if (!rest.endsWith(")")) return null;
+  const sep = rest.lastIndexOf("](");
+  if (sep < 0) return null;
+  const caption = rest.slice(0, sep);
+  let depth = 0;
+  for (const ch of caption) {
+    if (ch === "[") depth += 1;
+    else if (ch === "]" && --depth < 0) return null;
+  }
+  if (depth !== 0) return null;
+  let target = rest.slice(sep + 2, -1).trim();
+  if (target.includes(")")) return null;
+  if (target.startsWith("<") && target.endsWith(">")) target = target.slice(1, -1).trim();
+  return { caption, target };
+}
 
 /** media/ の素材を、画像として使えるか確かめて読む */
 export function vaultMaterialImageResolver(root: string): MaterialImageResolver {
@@ -55,7 +84,8 @@ export function vaultMaterialImageResolver(root: string): MaterialImageResolver 
       throw new MaterialImageError(`${where}: 素材 id が正しくありません（add_material の返りの id をそのまま使ってください）`);
     }
     const dir = mediaDir(root);
-    if (!findMediaDataFile(dir, id)) {
+    // 「参照しない」の素材は、存在しない id と同じ応答にする（名前も種類も返さない）
+    if (!findMediaDataFile(dir, id) || isMediaExcluded(id, root)) {
       throw new MaterialImageError(`${where}: 素材 ${id} が見つかりません（add_material の返りの id を使ってください）`);
     }
     let meta: { name?: unknown; mimeType?: unknown } = {};
@@ -68,6 +98,10 @@ export function vaultMaterialImageResolver(root: string): MaterialImageResolver 
       }
     }
     const entry = readMediaIndex(root).get(id);
+    // ゴミ箱の素材は、無い id と同じ応答にする（get_media_file と揃える）
+    if (entry?.archivedAt && entry.deletedAt) {
+      throw new MaterialImageError(`${where}: 素材 ${id} が見つかりません（add_material の返りの id を使ってください）`);
+    }
     if (entry?.archivedAt) throw new MaterialImageError(`${where}: 素材 ${id} はアーカイブされています`);
     // 名前は add_material で外から来た値。差分に出るので、改行・書式文字を除いて短くする（表示の偽装を防ぐ）
     const rawName =
@@ -103,7 +137,8 @@ export function materialImageBlock(image: MaterialImage, caption: string): Block
 
 /**
  * Markdown を、行だけの `![説明](material:<id>)` で画像ブロックに差し替えながらブロックにする。
- * count は呼び出し全体で差し込んだ数（上限を数える）
+ * count は呼び出し全体で差し込んだ数（上限を数える）。
+ * others は、行だけの画像が素材以外（外の URL など）を指すときの扱い。refuse は断る、keep は画像にせず toBlocks に渡す
  */
 export function markdownWithImagesToBlocks(
   markdown: string,
@@ -111,6 +146,7 @@ export function markdownWithImagesToBlocks(
   where: string,
   toBlocks: (md: string) => Block[],
   count: { images: number },
+  others: "refuse" | "keep" = "refuse",
 ): Block[] {
   const out: Block[] = [];
   let chunk: string[] = [];
@@ -119,7 +155,7 @@ export function markdownWithImagesToBlocks(
     if (chunk.length === 0) return;
     const text = chunk.join("\n");
     chunk = [];
-    if (text.trim()) out.push(...toBlocks(text));
+    if (text.trim()) for (const block of toBlocks(text)) out.push(block);
   };
   for (const line of markdown.replace(/\r\n?/g, "\n").split("\n")) {
     // コードの囲みの中は、ただの文字として残す
@@ -134,13 +170,17 @@ export function markdownWithImagesToBlocks(
       chunk.push(line);
       continue;
     }
-    const m = IMAGE_LINE.exec(line);
+    const m = parseImageLine(line);
     if (!m) {
       chunk.push(line);
       continue;
     }
-    const ref = MATERIAL_REF.exec(m[2]);
+    const ref = MATERIAL_REF.exec(m.target);
     if (!ref) {
+      if (others === "keep") {
+        chunk.push(line);
+        continue;
+      }
       throw new MaterialImageError(
         `${where}: 画像は Graphium の素材だけを指せます（外の URL は不可）。add_material で素材にしてから ![説明](material:<id>) と書いてください`,
       );
@@ -149,7 +189,7 @@ export function markdownWithImagesToBlocks(
     if (count.images > MAX_IMAGES_PER_CALL) {
       throw new MaterialImageError(`${where}: 画像が多すぎます（1 回 ${MAX_IMAGES_PER_CALL} 枚まで）`);
     }
-    const caption = sanitizeOfferText(m[1]).trim();
+    const caption = sanitizeOfferText(m.caption).trim();
     if (caption.length > MAX_IMAGE_CAPTION) {
       throw new MaterialImageError(`${where}: 画像の説明が長すぎます（${MAX_IMAGE_CAPTION} 文字まで）`);
     }

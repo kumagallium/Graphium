@@ -60,6 +60,15 @@
   src: url('/fonts/jetbrains-mono.woff2') format('woff2');
 }
 
+/* dark: は OS の設定ではなく、アプリのテーマ（html.dark）に従わせる。印刷では効かせない */
+@custom-variant dark {
+  @media not print {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
+
 /* BlockNoteのshadcnテーマCSSをTailwindに認識させる */
 @source "../node_modules/@blocknote/shadcn";
 @source "../node_modules/@blocknote/core";
@@ -110,6 +119,10 @@
   --color-warning: #b45309;
   --color-warning-bg: #fffbeb;
   --color-warning-border: #fde68a;
+  /* 式の色分け（計算ブロック）。白地で 4.5:1 以上。PROV のラベル色とは別に持つ */
+  --color-syntax-string: #2f6fa3;
+  --color-syntax-number: #8a5a12;
+  --color-syntax-function: #6d5c99;
   /* PROV-DM ラベル色 */
   --color-label-activity: #5b8fb9;
   --color-label-activity-bg: #eaf1f6;
@@ -204,6 +217,28 @@
   --sky-soft: oklch(0.95 0.035 230);
   --sky-ink: oklch(0.38 0.09 230);
 
+  /* 上の帯（更新・接続・キー未設定の知らせ）と、フロー図の文字・予定の印 */
+  --notice-ok-text: #2d5a32;
+  --notice-ok-border: #c5ddc8;
+  --notice-ok-strong: #4b7a52;
+  --notice-ng-text: #aa3333;
+  --notice-warn-bg: #fff5e0;
+  --notice-warn-border: #e6c688;
+  --notice-warn-text: #7a5a1a;
+  --notice-warn-strong: #b08840;
+  --notice-down-bg: #fdf2ee;
+  --notice-down-border: #ecc5b8;
+  --notice-down-text: #7a3b26;
+  --notice-down-strong: #b0563a;
+  --notice-on-strong: #ffffff;
+  --flow-activity-text: #3f6c92;
+  --flow-material-text: #2d4a32;
+  --flow-tool-text: #7a5a22;
+  --flow-output-text: #a8513f;
+  --plan-chip-bg: #faeeda;
+  --plan-chip-text: #633806;
+  --table-key-bg: #f0f5ef;
+
   /* Radii */
   --r-1: 6px;
   --r-2: 8px;
@@ -275,6 +310,215 @@
   --paper-3: oklch(0.958 0 0);
   --rule: oklch(0.896 0 0);
   --rule-2: oklch(0.913 0 0);
+}
+
+/* ============================================================
+   ダークテーマ — 設定「明るさ」/ src/lib/theme.ts
+   ------------------------------------------------------------
+   data-color-mode（読みやすさ）とは別の軸にする。暗い紙でも高コントラストを選べるように。
+   明るいテーマは「紙がいちばん明るく、面は一段暗い」。暗いテーマでは逆に、
+   手前の面ほど明るくする（影は暗い紙の上でほとんど見えないため）。
+   scene に対応が無い色（@theme の実値）だけ --color-* を直接差し替える。
+   @media not print: 紙には常に明るい配色で刷る。画面が暗くても、印刷・PDF では
+   このかたまりが丸ごと外れて :root の値に戻る。
+   ============================================================ */
+@media not print {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --paper: oklch(0.21 0.01 150);
+    --paper-2: oklch(0.245 0.011 150);
+    --paper-3: oklch(0.29 0.014 150);
+    --ink: oklch(0.92 0.012 150);
+    --ink-2: oklch(0.84 0.014 150);
+    --ink-3: oklch(0.75 0.018 150);
+    --ink-4: oklch(0.67 0.02 150);
+    --rule: oklch(0.36 0.014 150);
+    --rule-2: oklch(0.32 0.012 150);
+
+    /* ブランド: 暗い紙の上で文字にも面にも使えるよう明るくし、上に載る文字は暗くする */
+    --forest: oklch(0.74 0.1 150);
+    --forest-soft: oklch(0.32 0.045 150);
+    --forest-ink: oklch(0.88 0.07 150);
+    --amber: oklch(0.78 0.13 65);
+    --amber-soft: oklch(0.33 0.05 65);
+    --amber-ink: oklch(0.88 0.08 70);
+    --rose: oklch(0.73 0.13 25);
+    --rose-soft: oklch(0.33 0.06 25);
+    --rose-ink: oklch(0.88 0.06 25);
+    --sky: oklch(0.75 0.09 230);
+    --sky-soft: oklch(0.32 0.045 230);
+    --sky-ink: oklch(0.88 0.05 230);
+
+    --label-ink-keep: 65%;
+    --chart-caption-ink: var(--ink-2);
+    --ember: var(--amber-ink);
+    --notice-ok-text: var(--forest-ink);
+    --notice-ok-border: oklch(0.45 0.06 150);
+    --notice-ok-strong: var(--forest);
+    --notice-ng-text: var(--rose-ink);
+    --notice-warn-bg: var(--amber-soft);
+    --notice-warn-border: oklch(0.47 0.07 65);
+    --notice-warn-text: var(--amber-ink);
+    --notice-warn-strong: var(--amber);
+    --notice-down-bg: var(--rose-soft);
+    --notice-down-border: oklch(0.47 0.09 25);
+    --notice-down-text: var(--rose-ink);
+    --notice-down-strong: var(--rose);
+    --notice-on-strong: oklch(0.2 0.02 150);
+    --flow-activity-text: oklch(0.86 0.05 240);
+    --flow-material-text: oklch(0.86 0.06 150);
+    --flow-tool-text: oklch(0.87 0.07 75);
+    --flow-output-text: oklch(0.86 0.06 28);
+    --plan-chip-bg: var(--amber-soft);
+    --plan-chip-text: var(--amber-ink);
+    --table-key-bg: var(--paper-3);
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.2);
+    --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.3);
+    --shadow-3: 0 4px 10px rgba(0, 0, 0, 0.4), 0 24px 60px rgba(0, 0, 0, 0.45);
+
+    /* 入力欄の枠は「どこに書けるか」の手がかりなので、罫線より明るくする */
+    --color-input: oklch(0.5 0.016 150);
+    --color-card: oklch(0.245 0.011 150);
+    --color-popover: oklch(0.27 0.012 150);
+    --color-primary-foreground: oklch(0.2 0.03 150);
+    --color-secondary-foreground: var(--forest-ink);
+    --color-accent-foreground: var(--forest-ink);
+    --color-sidebar-primary-foreground: oklch(0.2 0.03 150);
+    --color-sidebar-accent-foreground: var(--forest-ink);
+    --color-destructive: oklch(0.72 0.15 25);
+    --color-destructive-foreground: oklch(0.2 0.04 25);
+
+    --color-success: var(--forest-ink);
+    --color-success-bg: var(--forest-soft);
+    --color-success-border: oklch(0.45 0.06 150);
+    --color-error: var(--rose-ink);
+    --color-error-bg: var(--rose-soft);
+    --color-error-border: oklch(0.47 0.09 25);
+    --color-info: var(--sky-ink);
+    --color-info-bg: var(--sky-soft);
+    --color-info-border: oklch(0.45 0.06 230);
+    --color-warning: var(--amber-ink);
+    --color-warning-bg: var(--amber-soft);
+    --color-warning-border: oklch(0.47 0.07 65);
+
+    --color-syntax-string: oklch(0.77 0.09 240);
+    --color-syntax-number: oklch(0.79 0.1 75);
+    --color-syntax-function: oklch(0.78 0.08 300);
+
+    /* PROV ラベル: 色相は明るいテーマと同じ。明るさだけ上げる */
+    --color-label-activity: oklch(0.75 0.08 240);
+    --color-label-activity-bg: oklch(0.31 0.035 240);
+    --color-label-entity: oklch(0.75 0.09 150);
+    --color-label-entity-bg: oklch(0.31 0.035 150);
+    --color-label-parameter: oklch(0.78 0.1 75);
+    --color-label-parameter-bg: oklch(0.32 0.035 75);
+    --color-label-sample: oklch(0.76 0.08 300);
+    --color-label-sample-bg: oklch(0.31 0.035 300);
+    --color-label-result: oklch(0.75 0.11 28);
+    --color-label-result-bg: oklch(0.32 0.045 28);
+
+    /* Tailwind の色名クラス（text-amber-700 / bg-red-50 など）。薄い面は暗く、濃い文字は明るく
+       読み替える。300〜500 はどちらの紙でも読めるのでそのまま。800〜950 は既にある dark: の
+       指定（dark:bg-amber-950/30 など）が暗い色として使っているので変えない */
+    --color-red-50: oklch(0.29 0.035 25);
+    --color-red-100: oklch(0.33 0.045 25);
+    --color-red-200: oklch(0.43 0.060 25);
+    --color-red-600: oklch(0.76 0.130 25);
+    --color-red-700: oklch(0.8 0.110 25);
+    --color-rose-50: oklch(0.29 0.035 15);
+    --color-rose-100: oklch(0.33 0.045 15);
+    --color-rose-200: oklch(0.43 0.060 15);
+    --color-rose-600: oklch(0.76 0.130 15);
+    --color-rose-700: oklch(0.8 0.110 15);
+    --color-amber-50: oklch(0.29 0.030 75);
+    --color-amber-100: oklch(0.33 0.038 75);
+    --color-amber-200: oklch(0.43 0.051 75);
+    --color-amber-600: oklch(0.76 0.111 75);
+    --color-amber-700: oklch(0.8 0.093 75);
+    --color-orange-50: oklch(0.29 0.032 55);
+    --color-orange-100: oklch(0.33 0.041 55);
+    --color-orange-200: oklch(0.43 0.054 55);
+    --color-orange-600: oklch(0.76 0.117 55);
+    --color-orange-700: oklch(0.8 0.099 55);
+    --color-yellow-50: oklch(0.29 0.028 95);
+    --color-yellow-100: oklch(0.33 0.036 95);
+    --color-yellow-200: oklch(0.43 0.048 95);
+    --color-yellow-600: oklch(0.76 0.104 95);
+    --color-yellow-700: oklch(0.8 0.088 95);
+    --color-green-50: oklch(0.29 0.032 150);
+    --color-green-100: oklch(0.33 0.041 150);
+    --color-green-200: oklch(0.43 0.054 150);
+    --color-green-600: oklch(0.76 0.117 150);
+    --color-green-700: oklch(0.8 0.099 150);
+    --color-emerald-50: oklch(0.29 0.030 160);
+    --color-emerald-100: oklch(0.33 0.038 160);
+    --color-emerald-200: oklch(0.43 0.051 160);
+    --color-emerald-600: oklch(0.76 0.111 160);
+    --color-emerald-700: oklch(0.8 0.093 160);
+    --color-sky-50: oklch(0.29 0.026 235);
+    --color-sky-100: oklch(0.33 0.034 235);
+    --color-sky-200: oklch(0.43 0.045 235);
+    --color-sky-600: oklch(0.76 0.098 235);
+    --color-sky-700: oklch(0.8 0.083 235);
+    --color-blue-50: oklch(0.29 0.030 255);
+    --color-blue-100: oklch(0.33 0.038 255);
+    --color-blue-200: oklch(0.43 0.051 255);
+    --color-blue-600: oklch(0.76 0.111 255);
+    --color-blue-700: oklch(0.8 0.093 255);
+    --color-violet-50: oklch(0.29 0.030 295);
+    --color-violet-100: oklch(0.33 0.038 295);
+    --color-violet-200: oklch(0.43 0.051 295);
+    --color-violet-600: oklch(0.76 0.111 295);
+    --color-violet-700: oklch(0.8 0.093 295);
+
+    /* BlockNote の文字色・背景色（ブロックの「色」）。既定は明るい紙が前提の淡い背景と濃い文字 */
+  }
+  :root[data-theme="dark"],
+  :root[data-theme="dark"] .bn-root.bn-root {
+    --bn-colors-highlights-gray-text: oklch(0.8 0.012 150);
+    --bn-colors-highlights-gray-background: oklch(0.36 0.006 150);
+    --bn-colors-highlights-brown-text: oklch(0.8 0.05 55);
+    --bn-colors-highlights-brown-background: oklch(0.36 0.025 55);
+    --bn-colors-highlights-red-text: oklch(0.8 0.11 25);
+    --bn-colors-highlights-red-background: oklch(0.36 0.055 25);
+    --bn-colors-highlights-orange-text: oklch(0.8 0.11 55);
+    --bn-colors-highlights-orange-background: oklch(0.36 0.055 55);
+    --bn-colors-highlights-yellow-text: oklch(0.8 0.11 90);
+    --bn-colors-highlights-yellow-background: oklch(0.36 0.055 90);
+    --bn-colors-highlights-green-text: oklch(0.8 0.1 150);
+    --bn-colors-highlights-green-background: oklch(0.36 0.05 150);
+    --bn-colors-highlights-blue-text: oklch(0.8 0.09 240);
+    --bn-colors-highlights-blue-background: oklch(0.36 0.045 240);
+    --bn-colors-highlights-purple-text: oklch(0.8 0.09 300);
+    --bn-colors-highlights-purple-background: oklch(0.36 0.045 300);
+    --bn-colors-highlights-pink-text: oklch(0.8 0.1 350);
+    --bn-colors-highlights-pink-background: oklch(0.36 0.05 350);
+  }
+  /* 暗い紙での高コントラスト: 文字の階層だけを明るくする（紙は真っ黒にしない） */
+  :root[data-theme="dark"][data-color-mode="high-contrast"] {
+    --ink: oklch(0.98 0.005 150);
+    --ink-2: oklch(0.92 0.008 150);
+    --ink-3: oklch(0.85 0.012 150);
+    --ink-4: oklch(0.76 0.015 150);
+  }
+  :root[data-theme="dark"] .bn-root.bn-root {
+    --bn-colors-editor-background: var(--color-background);
+    --bn-colors-menu-text: var(--color-popover-foreground);
+    --bn-colors-menu-background: var(--color-popover);
+    --bn-colors-tooltip-text: var(--color-foreground);
+    --bn-colors-tooltip-background: var(--color-popover);
+    --bn-colors-hovered-text: var(--color-foreground);
+    --bn-colors-hovered-background: var(--color-accent);
+    --bn-colors-selected-text: var(--color-primary-foreground);
+    --bn-colors-selected-background: var(--color-primary);
+    --bn-colors-disabled-text: var(--color-text-tertiary);
+    --bn-colors-disabled-background: var(--color-muted);
+    --bn-colors-shadow: rgba(0, 0, 0, 0.4);
+    --bn-colors-border: var(--color-border);
+    --bn-colors-side-menu: var(--color-text-tertiary);
+  }
 }
 
 @layer base {
@@ -408,7 +652,7 @@
   font-weight: 500;
 }
 .wiki-banner-dropdown-item.is-current:hover {
-  background-color: oklch(0.90 0.06 150) !important;
+  background-color: color-mix(in oklab, var(--color-primary) 25%, var(--color-popover)) !important;
 }
 
 /* 表の列・行ハンドル（⋮⋮）のメニュー: 見出し（列 / 並べ替え / 計算 / 列の属性）の下の
@@ -566,6 +810,58 @@ body:has(> .bn-root .bn-formatting-toolbar):not(:has(> .bn-root .bn-mobile-forma
 }
 .bn-mobile-formatting-toolbar > * {
   pointer-events: auto;
+}
+
+/* キーボードの上の書式バーは、幅に入り切らないとき 1 列のまま横に送れる。続きがあることは、
+   バーの下に出る送りの線（スクロールバー）ではなく、続きがある側の端を薄くして伝える。
+   右に続きがあれば右端が薄れ、送ると左端も薄れ、端まで行くと消える。入り切るとき（全幅の iPad）は
+   送りの位置が無く、どちらの端も薄れない。
+   送りの位置に連動させる書き方（animation-timeline）が使えないブラウザでは、いまの線のままにする */
+@property --gph-bar-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gph-bar-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes gph-bar-fade-start {
+  from { --gph-bar-fade-start: 0px; }
+  to { --gph-bar-fade-start: 28px; }
+}
+@keyframes gph-bar-fade-end {
+  from { --gph-bar-fade-end: 28px; }
+  to { --gph-bar-fade-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .bn-mobile-formatting-toolbar .bn-toolbar {
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--gph-bar-fade-start),
+      #000 calc(100% - var(--gph-bar-fade-end)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--gph-bar-fade-start),
+      #000 calc(100% - var(--gph-bar-fade-end)),
+      transparent
+    );
+    /* バーの外の影まで切らない（入り切るときの見た目を変えない） */
+    -webkit-mask-clip: no-clip;
+    mask-clip: no-clip;
+    animation: gph-bar-fade-start linear both, gph-bar-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range: 0px 28px, calc(100% - 28px) 100%;
+  }
+  .bn-mobile-formatting-toolbar .bn-toolbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* ラベルドロップダウンが開いている間、SideMenu を強制表示 */
@@ -922,8 +1218,8 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    ブロック自身の背景なので中身の下に入る（字・表のセル・計算ブロックの白い欄はそのまま）。
    外側への広がりは box-shadow で付け、レイアウトは動かさない */
 .gph-underlay-hover > .bn-block > .bn-block-content {
-  background-color: rgba(75, 122, 82, 0.07);
-  box-shadow: 0 0 0 4px rgba(75, 122, 82, 0.07);
+  background-color: color-mix(in srgb, var(--color-label-entity) 7%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-label-entity) 7%, transparent);
   border-radius: 6px;
 }
 /* 見出しブロックの前後の余白。level=1 は data-level 属性が付かないので :not() で拾う。
@@ -981,7 +1277,8 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 }
 /* 印刷でページをまたいで分けた表の続き（data-print-continued。measure-print-layout.ts の
    splitTableAtRows）は、先頭の行が見出し行ではないので除く */
-.bn-editor table:not([data-calc-table]):not([data-print-continued]) tr:first-child :is(td, th) {
+.bn-editor table:not([data-calc-table]):not([data-print-continued]):not(.gph-step-stages)
+  tr:first-child :is(td, th) {
   font-weight: 600 !important;
   border-bottom: 1px solid var(--table-rule);
 }
@@ -1095,6 +1392,46 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   background-color: var(--color-card) !important;
 }
 
+/* 暗い表示のコードの色。shiki が明るいテーマの色を文字ごとに書き込むので、明暗だけ裏返す
+   （色相は元に戻す）。印刷では効かせない */
+@media not print {
+  :root[data-theme="dark"] .bn-editor [data-content-type="codeBlock"] pre code span[style*="color"],
+  :root[data-theme="dark"] .gph-code-token[style*="color"] {
+    filter: invert(1) hue-rotate(180deg);
+  }
+  /* Python のコメント（min-light の #c2c3c5）は薄い灰色なので、裏返すと背景に沈む */
+  :root[data-theme="dark"] .bn-editor [data-content-type="codeBlock"] pre code span[style*="#C2C3C5" i],
+  :root[data-theme="dark"] .bn-editor [data-content-type="codeBlock"] pre code span[style*="rgb(194, 195, 197)"],
+  :root[data-theme="dark"] .gph-code-token[style*="rgb(194, 195, 197)"] {
+    color: var(--color-text-tertiary) !important;
+    filter: none;
+  }
+}
+
+/* 図（チャート・Mermaid・自作の画面）は白い紙の上に描く前提の色なので、暗い表示でも白い紙を敷く。
+   論文に載せる図の見え方と、印刷・Word に出る見え方を画面で確かめられるようにするため */
+@media not print {
+  /* 検索で見つかった語は黄色の地のまま。上の文字だけ濃くする */
+  :root[data-theme="dark"] .bn-editor .gph-search-match {
+    color: #1a2e1d;
+  }
+  :root[data-theme="dark"] ::highlight(gph-search),
+  :root[data-theme="dark"] ::highlight(gph-content-match) {
+    color: #1a2e1d;
+  }
+  :root[data-theme="dark"] .react-flow__attribution {
+    background: transparent;
+  }
+  :root[data-theme="dark"] .react-flow__attribution a {
+    color: var(--color-text-tertiary);
+  }
+  :root[data-theme="dark"] .gph-paper {
+    background-color: #ffffff;
+    color-scheme: light;
+    border-radius: 6px;
+  }
+}
+
 /* インラインコード — 段落中の `code` も同様にライトテーマで馴染ませる */
 .bn-editor .bn-inline-content code {
   background-color: var(--color-surface);
@@ -1165,48 +1502,612 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    タイトルと子をまとめて括るには blockContainer 側を選ぶ必要があるため
    :has(> .react-renderer.node-step) を使う（直下に .bn-block-content は来ない）。
 
-   体裁は「静かな全周枠」: 枠線で "箱（コンテナ）" と分かるようにしつつ、
-   本体には地色（塗り）を使わない。中に入るテーブル・画像・コードは自前の面を
-   持つので、土台まで面にすると重なって読みにくくなる。塗りはヘッダー
-   （ステップ名）だけに使い、線＝構造・面＝ヘッダーの役割分担を保つ。 */
+   体裁は「実験ノートの欄」（docs/internal/step-fields-design-2026-12.md）:
+   枠を使わず、番号とステップ名の行だけに薄い色の帯を敷いて区切る。その下に
+   「使ったもの・条件・できたもの」の欄が並ぶ（step-fields-view.tsx）。 */
 .bn-editor .bn-block:has(> .react-renderer.node-step) {
-  border: 1px solid var(--color-border-subtle);
-  border-left: 3px solid var(--color-primary);
-  border-radius: 8px;
+  border-top: 1px solid var(--color-border-subtle);
   /* padding-right は 10px 未満に保つこと（8px）。
      BlockNote のサイドメニューはネスト解決のために「ブロック右端 − 10px」を
      再プローブする（core/src/extensions/SideMenu/SideMenu.ts getBlockFromMousePos）。
      右 padding がそれ以上あるとプローブがカード自身に当たり、step 内の子ブロックの
      ドラッグハンドルが常に step 本体に化ける。 */
-  padding: 4px 8px 10px 12px;
-  margin: 8px 0;
+  padding: 0 8px 14px 0;
   /* 表の右への張り出し（--gph-table-bleed）は「本文カラムの外の余白」を前提にした
-     量で、カードの枠を持つこの中では枠を突き抜けてしまう（右パネルを開いた
-     1280px 幅で 23〜45px、狭いほど大きい）。.gph-column と同じ流儀で、カードの中では
-     張り出しを止め、上の max-width:100% どおり「カード内で横スクロール」に倒す。 */
+     量で、ステップの中では区切りの線より外へ突き抜けてしまう（右パネルを開いた
+     1280px 幅で 23〜45px、狭いほど大きい）。.gph-column と同じ流儀で、ステップの中では
+     張り出しを止め、上の max-width:100% どおり「中で横スクロール」に倒す。 */
   --gph-table-bleed: 0px;
 }
-
-/* ステップ名は「カードのヘッダー」として読ませる。
-   太字だけだと下の子本文と地続きに見えて、どこまでが名前か分かりにくい。 */
+/* 下の線は、ステップが続かないところだけ（続くところは次の上の線が兼ねる） */
+.bn-editor
+  .bn-block-outer:not(:has(+ .bn-block-outer > .bn-block > .react-renderer.node-step))
+  > .bn-block:has(> .react-renderer.node-step) {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
 .bn-editor .bn-block-content[data-content-type="step"] {
-  background: var(--color-muted);
-  border-radius: 6px;
-  padding: 2px 8px;
-  margin-bottom: 4px;
+  padding: 0;
 }
 
-/* 空のステップの案内（表示だけ。文書・書き出し・索引・AI の本文には入らない）。
-   ステップの子が「空の段落 1 つだけ」のときだけ、その段落に薄い 1 行を出す。
+/* ステップの中身の左の縦線は出さない（欄と文章が同じ左端にそろう）。
+   BlockNote の線の規則と詳細度が並ぶと読み込み順で負けるので、.bn-block-group を足して上回る */
+.bn-editor
+  .bn-block-group
+  .bn-block:has(> .react-renderer.node-step)
+  > .bn-block-group
+  > .bn-block-outer::before {
+  border-left: none;
+}
+
+/* 欄に出した表（step-fields-hidden-plugin.ts の装飾が class を付ける） */
+.bn-editor .bn-block-outer.gph-step-field-hidden {
+  display: none;
+}
+
+.gph-step-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--gph-step-activity-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.gph-step-number > * {
+  grid-area: 1 / 1;
+}
+.gph-step-number[data-history] {
+  cursor: pointer;
+}
+.gph-step-number[data-history]:hover .gph-step-number-text,
+.gph-step-number[data-history]:focus-visible .gph-step-number-text,
+.gph-step-number .gph-step-number-icon {
+  visibility: hidden;
+}
+.gph-step-number[data-history]:hover .gph-step-number-icon,
+.gph-step-number[data-history]:focus-visible .gph-step-number-icon {
+  visibility: visible;
+}
+
+.gph-step-header {
+  container-type: inline-size;
+  /* 帯を区切りの線と同じ右端まで届かせる（ブロックの右 padding の分） */
+  width: calc(100% + 8px);
+  flex: none;
+  font-weight: 600;
+  /* 線の色のままでは文字が読みにくいので、本文の文字色を混ぜる */
+  --gph-step-activity-ink: color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground));
+}
+/* ステップの始まりの目印。右のフロー図の「ステップ」と同じ青 */
+.gph-step-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  /* 左は 0（番号の箱の余白で足り、題と欄の左端がそろう） */
+  padding: 7px 8px 7px 0;
+  margin-bottom: 10px;
+  background: var(--color-label-activity-bg);
+}
+/* チップを包む箱は行の高さの影響を受けないようにする（中身が文字かアイコンかで
+   基準線が変わり、前手順と次ステップが 1〜2px ずれる） */
+div.gph-step-chip {
+  display: flex;
+}
+.gph-step-number-text[data-dup] {
+  visibility: hidden;
+}
+/* 狭い画面では前手順をアイコンだけにして、「次ステップ」が次の行へ落ちないようにする */
+@container (max-width: 320px) {
+  .gph-step-band > * {
+    --gph-step-title-min: 9ch;
+  }
+  .gph-step-chip > [data-test="step-prev-link"] > span {
+    display: none;
+  }
+  .gph-step-chip > [data-test="step-next"] {
+    max-width: 92px !important;
+  }
+}
+
+.gph-step-fields {
+  position: relative;
+  min-width: 0;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  padding-left: 26px;
+  margin-right: 8px;
+  /* 欄と文章の間を少し空ける */
+  margin-bottom: 8px;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.8;
+  cursor: default;
+}
+.gph-step-fields:focus {
+  outline: none;
+}
+/* 欄に出せない表があるとき、欄が空に見えないようにする（押すとその表へ） */
+.gph-step-below {
+  align-self: flex-start;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* 段階のある条件の小さな表。本文の表の見た目（上下の線と見出しの下の線）に寄せる */
+.bn-editor .gph-step-fields table.gph-step-stages {
+  /* 左は、点のある行の文字の位置にそろえる */
+  width: calc(100% - 13px);
+  margin: 0 0 0 13px;
+  /* 本文の表は固定レイアウト。ここは番号の列を詰めて値に譲るので内容に合わせる */
+  table-layout: auto;
+  border-collapse: collapse;
+  border-top: 1px solid var(--color-text-tertiary);
+  border-bottom: 1px solid var(--color-text-tertiary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.bn-editor .gph-step-fields table.gph-step-stages tr > :is(th, td) {
+  /* 本文の表の規則（1 行目を見出しにする・格子）を打ち消す */
+  border: 0;
+  background: none;
+  font-weight: 400 !important;
+  padding: 0 10px 0 0;
+  text-align: left;
+  /* 折り返した値があっても 1 行目でそろえる（文字の大きさが違う番号も行の高さで合わせる） */
+  vertical-align: top;
+  line-height: 25px;
+  /* 単位や英単語の途中では折らない */
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+/* 段階の番号（表示だけの列）。値より目立たせない */
+.bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-no {
+  /* 見出しが入る最小の幅まで詰める */
+  width: 1%;
+  padding-right: 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+.gph-step-stages td .gph-step-text {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+/* 列より長い 1 語だけは途中で折る */
+.gph-step-stages td .gph-step-text.gph-step-breakable {
+  overflow-wrap: anywhere;
+}
+/* いちばん狭い欄では列の間を詰める */
+@container (max-width: 260px) {
+  .bn-editor .gph-step-fields table.gph-step-stages {
+    width: 100%;
+    margin-left: 0;
+  }
+  .bn-editor .gph-step-fields table.gph-step-stages tr > :is(th, td) {
+    padding-right: 5px;
+  }
+}
+.gph-step-stages .gph-step-nowrap,
+.gph-step-stages .gph-step-nowrap * {
+  white-space: nowrap;
+}
+/* 短い見出し（雰囲気など）は 1 行に収める */
+.gph-step-stage-head .gph-step-text {
+  min-width: 3em;
+}
+.gph-step-stages .gph-step-remove {
+  position: static;
+  height: 20px;
+}
+/* 見出しの × は幅を取らず、列に触れたときだけ右端に重ねる */
+.bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
+  position: relative;
+}
+.gph-step-stages th .gph-step-remove {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  background: var(--color-background);
+  pointer-events: none;
+}
+.gph-step-stages th:hover .gph-step-remove,
+.gph-step-stages th .gph-step-remove:focus-visible {
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .gph-step-stages th .gph-step-remove {
+    position: static;
+    pointer-events: auto;
+  }
+}
+.bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-x {
+  width: 0;
+  padding: 0;
+  position: relative;
+}
+.gph-step-stages .gph-step-stage-x .gph-step-remove {
+  position: absolute;
+  right: -17px;
+  top: 2px;
+}
+.gph-step-stages tr:hover .gph-step-remove,
+.gph-step-stages th:hover .gph-step-remove {
+  opacity: 1;
+}
+/* 足すボタン。足すものの場所に常に出す */
+.gph-step-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.gph-step-actions > .gph-step-addrow {
+  align-self: stretch;
+}
+.gph-step-actions > .gph-step-add,
+.gph-step-add.gph-step-add--param {
+  position: relative;
+  gap: 2px;
+  color: var(--forest);
+  cursor: pointer;
+}
+.gph-step-add.gph-step-add--param {
+  min-height: 1.6em;
+  /* 折れるときは、2 行目を文字の頭にそろえ、「+」は 1 行目に置く */
+  height: auto;
+  align-items: flex-start;
+}
+.gph-step-add--param > svg {
+  flex: none;
+  margin-top: calc(0.8em - 5.5px);
+}
+/* 見た目は変えずに、押せる範囲を 24px 以上にする */
+.gph-step-add.gph-step-add--param::after {
+  content: "";
+  position: absolute;
+  inset: -3px -7px;
+}
+.gph-step-kind {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.gph-step-kind > button {
+  border: 0;
+  padding: 0 6px;
+  background: none;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+.gph-step-kind > button[aria-checked="true"] {
+  background: var(--color-muted);
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+.gph-step-addrow--param {
+  flex: 1 1 100%;
+  font-size: 13px;
+}
+.gph-step-addrow > .gph-step-input {
+  width: 0;
+}
+/* 同じ名前があって足さなかった・直さなかったときの短い知らせ */
+.gph-step-notice {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+}
+/* 紙には、案内文と中身の無い欄の見出しを出さない。欄が全部空なら欄ごと出さない */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-hintline,
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-notice,
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-column:not(:has(.gph-step-row, .gph-step-stages, .gph-step-below)),
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields:not(:has(.gph-step-row, .gph-step-stages, .gph-step-below)) {
+  display: none;
+}
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-hint-line .bn-block-content::after {
+  content: none !important;
+}
+/* つながっていない「前手順」「次ステップ」は足すためのボタンなので紙に出さない */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-chip > :is([data-test="step-prev-link"], [data-test="step-next"]):not([data-linked]) {
+  display: none !important;
+}
+/* 足す操作は紙に出さない（改ページの目安の測る木にも同じく当てる） */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields :is(.gph-step-add, .gph-step-remove, .gph-step-toggle),
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-extras:not(:has(.gph-step-pair)) {
+  display: none;
+}
+.gph-step-body {
+  position: relative;
+}
+.gph-step-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 24px;
+}
+/* 画面の幅ではなく欄の幅で決める（サイドピークや右パネルを開いた本文は狭い）。
+   620px 以上は 3 列、380px 以上は 2 列（左 = 使ったもの・右 = 条件の下にできたもの）、
+   それより狭ければ 1 列 */
+@container (min-width: 380px) {
+  .gph-step-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+  .gph-step-columns > :nth-child(1) {
+    grid-area: 1 / 1 / span 2;
+  }
+  .gph-step-columns > :nth-child(2) {
+    grid-area: 1 / 2;
+  }
+  .gph-step-columns > :nth-child(3) {
+    grid-area: 2 / 2;
+  }
+}
+/* 段階の表が大きいときは、2 列の幅でも 1 列に積む（使ったもの → 条件 → できたもの） */
+@container (min-width: 380px) and (max-width: 619.98px) {
+  .gph-step-columns.gph-step-columns--wide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .gph-step-columns.gph-step-columns--wide > :nth-child(n) {
+    grid-area: auto;
+  }
+}
+@container (min-width: 620px) {
+  .gph-step-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .gph-step-columns.gph-step-columns--stages {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr);
+  }
+  .gph-step-columns > :nth-child(n) {
+    grid-area: auto;
+  }
+}
+.gph-step-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+}
+.bn-editor .gph-step-column-title {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+/* 行を消す ×。行の右の余白（列の間）に置くので、欄の幅を取らない */
+.gph-step-remove {
+  position: absolute;
+  top: 0;
+  right: -17px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 27px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-muted-foreground);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+}
+.gph-step-row:hover .gph-step-remove,
+.gph-step-remove:focus-visible {
+  opacity: 1;
+}
+.gph-step-remove:hover {
+  background: var(--color-muted);
+}
+@media (hover: none) {
+  .gph-step-remove {
+    opacity: 1;
+  }
+}
+/* 物の名前の行 */
+.gph-step-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  column-gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gph-step-row > :is(.gph-step-text, .gph-step-edit) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.gph-step-dot {
+  flex: none;
+  align-self: flex-start;
+  margin-top: calc(0.9em - 3.5px);
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+}
+.gph-step-dot--material {
+  background: var(--color-label-entity);
+}
+.gph-step-dot--tool {
+  background: var(--color-label-parameter);
+}
+.gph-step-dot--output {
+  background: var(--color-label-result);
+}
+/* 条件はステップそのものに付くので、ステップの色 */
+.gph-step-dot--condition {
+  background: var(--color-label-activity);
+}
+/* 「項目名 値」の組。物の項目は名前の下に並べ、条件は 1 行に 1 組。
+   組は途中で折り返さず、次の行へ送る。1 組が欄より長いときだけ値の中で折り返す */
+.gph-step-extras {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding-left: 13px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.gph-step-pair {
+  display: inline-flex;
+  align-items: flex-start;
+  column-gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  /* 項目名が長くて値の幅が残らないときは、値を次の行へ送る */
+  flex-wrap: wrap;
+}
+.gph-step-pair-name {
+  flex: none;
+  /* 上限は絶対値で持つ（% だと値が短い組で項目名が折れる） */
+  max-width: 12em;
+  color: var(--color-muted-foreground);
+}
+.gph-step-pair-value {
+  /* 7em 入れば項目名の右で折り返し、入らなければ下の行へ（短い値は値の幅で判定する） */
+  flex: 1 1 7em;
+  max-width: max-content;
+  min-width: 0;
+}
+.gph-step-text,
+.gph-step-add,
+.gph-step-toggle {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  border-radius: 4px;
+  cursor: text;
+}
+.gph-step-text {
+  min-width: 1em;
+  max-width: 100%;
+}
+.gph-step-text:hover,
+.gph-step-add:hover,
+.gph-step-toggle:hover {
+  background: var(--color-muted);
+}
+.gph-step-text--empty {
+  color: var(--color-muted-foreground);
+}
+.gph-step-add {
+  display: flex;
+  align-items: center;
+  height: 1.8em;
+  color: var(--color-muted-foreground);
+}
+.gph-step-toggle {
+  /* 右下の余白に置く（行を 1 つ増やさない） */
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+.gph-step-toggle--open {
+  position: static;
+  align-self: flex-end;
+}
+/* とても狭い欄では、左の「+ できたもの」と重なるので次の行に置く */
+@container (max-width: 240px) {
+  .gph-step-toggle {
+    position: static;
+    display: block;
+    margin-left: auto;
+  }
+}
+.gph-step-input {
+  box-sizing: border-box;
+  height: 1.8em;
+  min-width: 0;
+  border: 0;
+  /* 下線は影で引く（枠にすると行の高さが変わる） */
+  box-shadow: inset 0 -2px 0 var(--color-primary);
+  background: var(--color-muted);
+  outline: none;
+  padding: 0 2px;
+  font: inherit;
+  color: inherit;
+}
+/* 直している間も元の文字を残して場所と高さを保ち、その上に入力欄を重ねる */
+.gph-step-edit {
+  position: relative;
+  max-width: 100%;
+}
+.gph-step-ghost {
+  visibility: hidden;
+}
+.gph-step-edit > .gph-step-input {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  height: 100%;
+}
+/* 文章の行がまだ無いステップで、欄の下に出す案内（押すと行ができる） */
+.gph-step-hintline {
+  align-self: stretch;
+  margin-top: 8px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-style: italic;
+  text-align: left;
+  color: var(--color-muted-foreground);
+  cursor: text;
+}
+.gph-step-addrow {
+  display: flex;
+  gap: 8px;
+}
+.gph-step-addrow .gph-step-input--name {
+  flex: 3 1 0;
+}
+.gph-step-addrow .gph-step-input--value {
+  flex: 2 1 0;
+}
+
+/* ステップの自由記述の案内（表示だけ。文書・書き出し・索引・AI の本文には入らない）。
+   文章の行がまだ無いステップの空の段落に、薄い 1 行を出す。どの段落かは
+   step-fields-hidden-plugin.ts の装飾が gph-step-hint-line で示す。
    文言は editor.tsx が --gph-step-hint に i18n（step.emptyHint）を入れて渡す
    （言語の切り替えに追従する）。編集可能なエディタだけ（読み取り専用では出さない）。
    BlockNote 既定のプレースホルダーと同じ ::after を使うので、より詳しいセレクタで
    content を上書きし、フォーカス時も二重に出ない。 */
 .bn-editor[contenteditable="true"]
-  .bn-block:has(> .react-renderer.node-step)
-  > .bn-block-group
-  > .bn-block-outer:only-child
-  > .bn-block:not(:has(> .bn-block-group))
+  .bn-block-outer.gph-step-hint-line
+  > .bn-block
   > .bn-block-content[data-content-type="paragraph"]:has(.ProseMirror-trailingBreak:only-child)::after {
   content: var(--gph-step-hint, "");
   color: var(--color-muted-foreground);
@@ -1961,6 +2862,88 @@ body[data-note-tools-menu] .bn-suggestion-menu {
   }
 }
 
+/* 触る端末の狭い画面（iPhone・スマホ）: 押す所の高さを 44px にそろえる（Apple の目安は 44pt 四方）。
+   文字とアイコンの大きさは変えない。左ナビ・設定・ノートの「…」に付けた .gph-touch の中だけに効く。
+   PC と、幅の広い iPad には効かない */
+@media (pointer: coarse) and (max-width: 767px) {
+  .gph-touch button:not([role="switch"]),
+  .gph-touch select {
+    min-height: 44px;
+  }
+  /* アイコンだけのボタン。幅も 44px にして、アイコンは中央に置く */
+  .gph-touch .gph-touch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+  }
+  /* 44px のアイコンが並ぶ列は、すき間を足さない（引き出しの幅に収める） */
+  .gph-touch .gph-touch-icons {
+    gap: 0;
+  }
+  /* フォルダの開閉。字下げを変えないよう、見た目の幅はそのままで押せる範囲だけ左右へ広げる */
+  .gph-touch .gph-touch-toggle {
+    position: relative;
+  }
+  .gph-touch .gph-touch-toggle::after {
+    content: "";
+    position: absolute;
+    inset: 0 -8px 0 -14px;
+  }
+  /* この幅では行もボタンも 44px あるので、当たり判定（下の .gph-touch-target）は上下に広げない。
+     広げると隣の行の操作を奪う */
+  .gph-touch .gph-touch-target::after {
+    inset: 0 -6px;
+  }
+  /* 行の右端に重ねる ＋・鉛筆。2 つ並ぶ行で名前の幅を残すため、幅は 36px にする */
+  .gph-touch .gph-touch-action {
+    width: 36px;
+    right: 0;
+  }
+  .gph-touch .gph-touch-action-2nd {
+    right: 36px;
+  }
+  .gph-touch .gph-touch-room-1 {
+    margin-right: 30px;
+  }
+  .gph-touch .gph-touch-room-2 {
+    margin-right: 66px;
+  }
+  .gph-touch .gph-touch-room-row {
+    padding-right: 40px;
+  }
+  /* 見出しと同じ行にある小さな文字のボタン（くわしく）。行の高さを変えず、押せる範囲だけ広げる */
+  .gph-touch button.gph-touch-inline {
+    position: relative;
+    min-height: 0;
+  }
+  .gph-touch button.gph-touch-inline::after {
+    content: "";
+    position: absolute;
+    inset: -14px -8px;
+  }
+  /* 入り切りのスイッチ。見た目はそのままで、押せる範囲だけ上下に広げる */
+  .gph-touch button[role="switch"] {
+    position: relative;
+  }
+  .gph-touch button[role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -14px -6px;
+  }
+}
+/* 上の指定で行が高くなるぶん、高さの低い端末（iPhone SE など）では左ナビの下段を固定せず、
+   一覧と一緒にスクロールさせる（固定のままだと一覧が 3 行ほどしか見えない） */
+@media (pointer: coarse) and (max-width: 767px) and (max-height: 820px) {
+  .gph-touch .gph-touch-short-scroll {
+    overflow-y: auto;
+  }
+  .gph-touch .gph-touch-short-list {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 /* 右下の道具のまとまり（触る端末）が出ている間、右下の角に出るトースト（ナレッジ化・取り込み・
    印刷・録音・拡大率など）を、まとまりの高さの分だけ上へずらす。重なると、トーストが出ている間
    道具が押せなくなる（ナレッジ化のトーストは進行中ずっと出ている） */
@@ -1968,6 +2951,38 @@ body[data-note-tools-dock] .fixed.right-4:is(.bottom-4, .bottom-16, .bottom-28, 
 body[data-note-tools-dock] .fixed.right-6.bottom-6 {
   /* チャットの入力欄の上へ上げる量（下の .gph-toast）にも足す。こちらの指定が強いので、足さないと消える */
   margin-bottom: calc(64px + var(--gph-toast-shift-bottom, 0px));
+}
+
+/* 触る端末（hover が無い）の行・カードの操作ボタン。hover で出すボタンは PC だけの作りなので、
+   触る端末では最初から見せる。「透明なのに押せる」を作らない（余白に触れただけでメモが消える） */
+@media (hover: none) {
+  .gph-touch-show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* 見せる必要が無いボタンは、透明なあいだは押せなくする */
+  .gph-touch-inert {
+    pointer-events: none;
+  }
+  /* 隣り合うボタンは間を空け、当たり判定を見た目の外まで広げる（間の半分ずつ。重ならない） */
+  .gph-touch-actions {
+    column-gap: 12px;
+  }
+  .gph-touch-target::after {
+    content: "";
+    position: absolute;
+    /* 縦は低い行（約 28px）からはみ出さない量にする。上下の行の操作を奪わない */
+    inset: -4px -6px;
+  }
+}
+
+@layer base {
+  @media (hover: none) {
+    /* absolute で置くボタンは utilities の指定が勝つように、base に置く */
+    :where(.gph-touch-target) {
+      position: relative;
+    }
+  }
 }
 
 /* 右下のトースト: チャットの入力欄など、よける部品があるときは左か上へずれる。

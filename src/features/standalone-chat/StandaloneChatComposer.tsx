@@ -36,6 +36,7 @@ import type { GraphiumIndex } from "../navigation/index-file";
 import { VoiceInputButton } from "../voice-input/VoiceInputButton";
 import { appendVoiceText } from "../voice-input/clean-text";
 import type { ChatImageRef } from "../../lib/document-types";
+import { AiExcludedSourcesNote } from "../source-trust/ExcludedSourcesNote";
 
 /** 探すフォルダのチップに渡す値一式（未指定ならチップを出さない） */
 export type FolderScopeControl = {
@@ -216,6 +217,8 @@ export function StandaloneChatComposer({
   return (
     <div className="relative w-full min-w-0" {...imageInput.dropHandlers}>
       <ChatImageDropOverlay visible={imageInput.dragging} withFiles={!!documents} />
+      {/* 「参照しない」で AI に渡らない資料があることを、送る前から見えるようにする（0 件なら出ない） */}
+      <AiExcludedSourcesNote className="-mt-2 mb-1.5" />
       {failure ? (
         <div className="mb-2">{failure}</div>
       ) : error && (

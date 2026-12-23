@@ -28,6 +28,8 @@ export type CalcSuggestion = {
   replaceFrom: number;
   /** 入力途中の文字列でフィルタした候補 */
   items: string[];
+  /** items のうち、定義の棚の名前（関数名ではない。確定すると定義の行を上へ写す。view.tsx が足す） */
+  definitions?: string[];
 };
 
 /** mathjs の文字列リテラルに入れる名前のエスケープ（sort-handle 側と対で変える） */
