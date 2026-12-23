@@ -294,7 +294,7 @@ async function shootSavedFormulas({ name, open }) {
   await page.getByRole("tab", { name: "Materials" }).click();
   await page.getByRole("button", { name: /^Calculation formulas/ }).click();
   await page.locator('[data-testid="saved-formulas"] .katex').first().waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: new RegExp(`^${open} `) }).click();
+  await page.getByRole("button", { name: open, exact: true }).click();
   await page.mouse.move(900, 700);
   await page.waitForTimeout(500);
   await page.screenshot({ path: resolve(OUTPUT_DIR, `${name}.png`) });
