@@ -207,7 +207,7 @@ You can also use a photo of a page you wrote by hand in an ordinary notebook, no
 
 While you check the text, the photo shows where each line was written:
 
-- Put the cursor on any line. That line is framed on the photo and enlarged below it, together with the lines around it.
+- Put the cursor on any line. That line is framed on the photo and enlarged below it, together with the lines around it. If the photo is tilted, the frame tilts with the line.
 - When there are unreadable words, press **Next** above the text to go from one `[?]` to the next.
 
 The AI finds the places after the text appears, so this starts working a little later. You can edit the text while you wait. The position is approximate: Graphium corrects the AI's answer against the rows of writing it finds in the photo, but on real handwriting it can still be a line or more off, depending on the model ([how often it was right](/evaluations/handwriting-line-position)). If the places cannot be found, the photo shows no frame, and you can still edit and add the text.

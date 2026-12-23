@@ -596,6 +596,9 @@ import {
   type AutoTidyDone,
 } from "./features/wiki/auto-tidy";
 import {
+  CONTRADICTION_NOTICE_ID, contradictionNoticeItem, dropReconciledContradictions,
+} from "./features/wiki/contradiction-notice";
+import {
   collectSourceCheckFixTargets, planSourceCheckFixes, stillNeedsFix,
   type AutoSourceCheckDone,
 } from "./features/source-check/auto-fix";
@@ -11194,6 +11197,11 @@ export function NoteApp() {
   // useState の初期値を効かせる（トーストの「出典照合を開く」から開いたときに使う）。
   const [lintInitialTab, setLintInitialTab] = useState<WikiLintTab>("check");
   const [lintViewKey, setLintViewKey] = useState(0);
+  // 手入れ画面を、点検結果（食い違いなど）を開いた状態で出すか
+  const [lintOpenReport, setLintOpenReport] = useState(false);
+  // 自動の点検（取り込み直後・起動時）の最新の結果。知らせやサイドバーの件数から
+  // 手入れ画面を開いたときに中身を出すために持つ（件数だけ見せて中身が無い状態にしない）
+  const autoLintReportRef = useRef<LintReport | null>(null);
   // Skill 表示状態
   const [showSkillList, setShowSkillList] = useState(false);
   // テンプレート一覧の表示状態
@@ -13260,19 +13268,55 @@ export function NoteApp() {
     assetViewEntrySeqRef.current = assetViewOpen ? getRouterSeq() : null;
   }, [assetViewOpen, getRouterSeq]);
 
-  // 手入れ画面を出典照合タブで開く（トーストの「出典照合を開く」から使う）。
-  // onShowWikiLint と同じ手順を踏み、タブだけ sourceCheck に固定する。
-  const openSourceCheckUpkeep = useCallback(() => {
+  // 手入れ画面を開く唯一の入口（サイドバー・トーストの案内から使う）。
+  // autoReport を渡すと、その点検結果を開いた状態で出す。
+  const openUpkeep = useCallback((autoReport?: LintReport | null) => {
     closeAllViews();
+    if (autoReport) {
+      setLintReport(autoReport);
+      setLintReportIsLeftover(false);
+    }
+    setLintOpenReport(Boolean(autoReport));
     setLintInitialTab("check");
     setLintViewKey((k) => k + 1);
     setActiveWikiView("lint");
     setSidebarOpen(false);
     router.navigate({ view: "wiki-lint" });
+    // 点検画面を開いたので印を消す（次に新しい点検が見つければ、また立つ）
     const openedAt = new Date().toISOString();
     markLintOpened(openedAt);
     setLintBadgeState((prev) => ({ ...prev, lastOpenedAt: openedAt }));
   }, [closeAllViews, router]);
+
+  // トーストの「出典照合を開く」から使う
+  const openSourceCheckUpkeep = useCallback(() => openUpkeep(), [openUpkeep]);
+
+  // 自動の点検の結果を受け取る: 件数の印を更新し、食い違いがあれば案内を 1 行だけ出す。
+  // 食い違いは失敗ではないので、エラーとしては出さない。手当ては手入れ画面で人が選ぶ。
+  // 戻り値は、整え済みの食い違いを除いた点検結果。
+  const receiveAutoLintReport = useCallback(async (raw: LintReport): Promise<LintReport> => {
+    const report = await dropReconciledContradictions(raw, async (wikiId) => {
+      const doc = fm.getCachedDoc(`wiki:${wikiId}`) ?? (await fm.loadDoc(`wiki:${wikiId}`));
+      return doc?.wikiMeta?.reconciledWith ?? [];
+    });
+    autoLintReportRef.current = report.issues.length > 0 ? report : null;
+    applyLintBadgeFromReport(report);
+    const item = contradictionNoticeItem(
+      report,
+      {
+        title: (count) => tStatic("ingest.contradictionNotice", { count: String(count) }),
+        notice: tStatic("ingest.contradictionNoticeHint"),
+        action: tStatic("ingest.openUpkeep"),
+      },
+      () => openUpkeep(report),
+    );
+    setIngestToast((prev) => {
+      const rest = (prev?.items ?? []).filter((i) => i.id !== CONTRADICTION_NOTICE_ID);
+      if (!item) return prev && rest.length !== prev.items.length ? { items: rest } : prev;
+      return { items: [...rest, item] };
+    });
+    return report;
+  }, [fm, applyLintBadgeFromReport, openUpkeep]);
 
   // ─── ノートを全画面（本文）で開く唯一の入口 ───
   // ここを通さず fm.handleOpenFile / fm.handleOpenWikiFile を直接呼ぶと URL も履歴も
@@ -16583,28 +16627,13 @@ export function NoteApp() {
         const rawReport = await lintWikis(snapshots, getGenerationLanguage(), !autoFullCheck, signal);
         // 資料の一部欠落（missing-source）は /lint が noteIndex を持たないため client 側で
         // 検出し、ここで合流させる（他の機械判定と同じクイック点検の一部として扱う）。
-        const report = mergeMissingSourceIssues(rawReport, detectMissingSourceIssues(snapshots, validNoteIds));
+        const report = await receiveAutoLintReport(
+          mergeMissingSourceIssues(rawReport, detectMissingSourceIssues(snapshots, validNoteIds)),
+        );
         const issues = report.issues;
-
-        // contradiction はトーストで通知（人間が判断、自動修正不可）
-        const contradictions = issues.filter((i) => i.type === "contradiction");
-        if (contradictions.length > 0) {
-          setIngestToast((prev) => ({
-            items: [
-              ...(prev?.items ?? []),
-              ...contradictions.map((c) => ({
-                id: `lint:${crypto.randomUUID()}`,
-                status: "error" as const,
-                noteTitle: `⚠ ${c.title}`,
-                result: c.suggestion,
-              })),
-            ],
-          }));
-        }
 
         // orphan / redundant / stale はここでは自動手当てせず、印（バッジ）だけ立てて
         // 手入れ画面（フル点検）での人の判断に委ねる。
-        applyLintBadgeFromReport(report);
         updateStage(
           "lint",
           "done",
@@ -16623,7 +16652,7 @@ export function NoteApp() {
 
     ingestAbortRef.current.delete(abortController);
     ingestRunningRef.current = false;
-  }, [fm, visibleWikiFiles, capture.handleRecordKnowledged, currentExistingWikiRefs]);
+  }, [fm, visibleWikiFiles, capture.handleRecordKnowledged, currentExistingWikiRefs, receiveAutoLintReport]);
 
   // 「参照しない」の資料をナレッジ化から外したことを 1 行で知らせる（黙って落とさない）。
   // 続けて呼ばれたら 1 行にまとめる（一括で何十件も外れたとき、行を並べない）
@@ -17590,25 +17619,9 @@ export function NoteApp() {
         const autoFullCheck = isAutoFullCheckEnabled();
         const rawReport = await lintWikis(snapshots, getGenerationLanguage(), !autoFullCheck);
         // 資料の一部欠落（missing-source）は client 側で検出して合流させる（上と同じ理由）。
-        const report = mergeMissingSourceIssues(rawReport, detectMissingSourceIssues(snapshots, validNoteIds));
-        applyLintBadgeFromReport(report);
-
-        // contradiction のみトースト通知（人間が判断、自動修正不可）。gap は LLM 分析でしか
-        // 出ないので、クイック点検の経路ではそもそも来ない。
-        const contradictions = report.issues.filter((i) => i.type === "contradiction");
-        if (contradictions.length > 0) {
-          setIngestToast((prev) => ({
-            items: [
-              ...(prev?.items ?? []),
-              ...contradictions.slice(0, 3).map((issue) => ({
-                id: `auto-lint:${crypto.randomUUID()}`,
-                status: "error" as const,
-                noteTitle: `\u26a0 ${issue.title}`,
-                result: issue.suggestion,
-              })),
-            ],
-          }));
-        }
+        const report = await receiveAutoLintReport(
+          mergeMissingSourceIssues(rawReport, detectMissingSourceIssues(snapshots, validNoteIds)),
+        );
 
         wikiLog
           .append(
@@ -17621,7 +17634,7 @@ export function NoteApp() {
         // 起動時 Lint 失敗は静かに無視
       }
     })();
-  }, [visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc, fm.noteIndex, startupLintGateReady]);
+  }, [visibleWikiFiles, fm.wikiMetas, fm.getCachedDoc, fm.noteIndex, startupLintGateReady, receiveAutoLintReport]);
 
   const t = useT();
 
@@ -19708,6 +19721,7 @@ export function NoteApp() {
       }
       const left = leftoverReport(fullReport, plan.leftoverIssueIndices, plan.suggestedIssueIndices);
       setLintReport(left);
+      autoLintReportRef.current = null;
       setLintReportIsLeftover(true);
       applyLintBadgeFromReport(left);
 
@@ -20507,18 +20521,10 @@ export function NoteApp() {
     // agentConfigured が false のままなので出ない）。
     aiAvailable: isDemoMode() ? true : aiAvailable,
     onShowWikiLog: () => { closeAllViews(); setActiveWikiView("log"); setSidebarOpen(false); router.navigate({ view: "wiki-log" }); },
-    onShowWikiLint: () => {
-      closeAllViews();
-      setLintInitialTab("check");
-      setLintViewKey((k) => k + 1);
-      setActiveWikiView("lint");
-      setSidebarOpen(false);
-      router.navigate({ view: "wiki-lint" });
-      // 点検画面を開いたので印を消す（次に新しい点検が見つければ、また立つ）
-      const openedAt = new Date().toISOString();
-      markLintOpened(openedAt);
-      setLintBadgeState((prev) => ({ ...prev, lastOpenedAt: openedAt }));
-    },
+    // 件数の印が出ているあいだに開いたら、その中身（自動の点検の結果）を開いた状態で出す
+    onShowWikiLint: () => openUpkeep(
+      shouldShowLintBadge(lintBadgeState.summary, lintBadgeState.lastOpenedAt) ? autoLintReportRef.current : null,
+    ),
     activeWikiView,
     skillCount: fm.skillMetas.size,
     onShowSkillList: () => { closeAllViews(); setShowSkillList(true); setSidebarOpen(false); },
@@ -21474,6 +21480,7 @@ export function NoteApp() {
           <WikiLintView
             key={lintViewKey}
             initialTab={lintInitialTab}
+            initialReportOpen={lintOpenReport}
             maintenance={maintenanceListBinding}
             report={lintReport}
             loading={lintLoading}
@@ -21487,6 +21494,7 @@ export function NoteApp() {
                   throw err;
                 }
                 setLintReport(await computeLintReport(localOnly));
+                autoLintReportRef.current = null;
                 setLintReportIsLeftover(false);
               } catch (err) {
                 console.error("Lint failed:", err);

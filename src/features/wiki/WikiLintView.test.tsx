@@ -288,6 +288,7 @@ describe("WikiLintView — おまかせで整える", () => {
     onRunLint?: (localOnly: boolean) => void;
     reviewList?: SourceCheckReviewListProps;
     withSourceCheck?: boolean;
+    initialReportOpen?: boolean;
   }) {
     syncLocale("ja");
     return render(
@@ -298,6 +299,7 @@ describe("WikiLintView — おまかせで整える", () => {
           onRunLint={opts.onRunLint ?? (() => {})}
           onOpenWiki={() => {}}
           onBack={() => {}}
+          initialReportOpen={opts.initialReportOpen}
           legacyTopics={[{ id: "t1", title: "旧形式" }]}
           autoTidy={{
             progress: opts.progress ?? null,
@@ -326,6 +328,22 @@ describe("WikiLintView — おまかせで整える", () => {
       </LocaleProvider>,
     );
   }
+
+  it("自動の点検の知らせから開いたときは、食い違いの中身を開いて出す（前回のおまかせの結果が残っていても）", () => {
+    const report = baseReport({
+      issues: [{ ...tidyIssue, type: "orphan", title: "孤立したページ", description: "孤立の説明" }, { ...tidyIssue, description: "食い違いの説明" }],
+      summary: { total: 2, contradictions: 1, orphans: 1, gaps: 0, stale: 0, redundant: 0, missingSource: 0 },
+    });
+    renderTidy({
+      report,
+      initialReportOpen: true,
+      result: { tidy: [], sourceCheck: [], checkedCount: 0, finishedAt: "2026-11-04T07:30:00Z" },
+    });
+    expect(screen.getByText("塩と発酵が食い違う")).toBeTruthy();
+    expect(screen.getByText("食い違いの説明")).toBeTruthy();
+    expect(screen.queryByText("孤立の説明")).toBeNull();
+    expect(screen.getByText("もう一度整える")).toBeTruthy();
+  });
 
   it("押す場所は 1 つで、旧形式トピックの欄と従来の点検はたたむ", () => {
     const onRun = vi.fn();

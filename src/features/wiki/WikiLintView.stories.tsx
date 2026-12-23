@@ -475,11 +475,12 @@ const tidyLeftoverReport = {
   analyzedAt: "2026-11-04T07:29:00Z",
 };
 
-function TidyView(props: { progress?: AutoUpkeepProgress | null; result?: AutoUpkeepResult | null; leftover?: boolean; reviewList?: boolean }) {
+function TidyView(props: { progress?: AutoUpkeepProgress | null; result?: AutoUpkeepResult | null; leftover?: boolean; reviewList?: boolean; openReport?: boolean }) {
   return (
     <div style={{ height: "100%" }}>
       <WikiLintView
-        report={props.leftover ? tidyLeftoverReport : null}
+        report={props.leftover || props.openReport ? tidyLeftoverReport : null}
+        initialReportOpen={props.openReport}
         loading={false}
         onRunLint={() => console.info("[story] run lint")}
         onOpenWiki={(id) => console.info("[story] open wiki", id)}
@@ -513,6 +514,12 @@ function TidyView(props: { progress?: AutoUpkeepProgress | null; result?: AutoUp
 export const AutoTidyIdle: Story = {
   name: "おまかせ — 初期状態",
   render: () => <TidyView />,
+};
+
+// 自動の点検の知らせ（「手入れで見る」）やサイドバーの件数から開いた直後。食い違いの中身が開いている
+export const OpenedFromNotice: Story = {
+  name: "自動の点検の知らせから開いた直後",
+  render: () => <TidyView openReport />,
 };
 
 export const AutoTidyRunning: Story = {
