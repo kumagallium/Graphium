@@ -11657,8 +11657,8 @@ export function NoteApp() {
     },
     [capture.handleEditCapture],
   );
-  /** ギャラリー・モバイルの詳細での書き直し。欄は先に閉じるので、失敗は右下のピルで知らせる */
-  const editMemoInGallery = useCallback(
+  /** モバイルの詳細での書き直し。欄は先に閉じるので、失敗は右下のピルで知らせる */
+  const editMemoOnMobile = useCallback(
     async (memoId: string, text: string) => {
       if (!(await capture.handleEditCapture(memoId, text))) pushMemoToast("failed");
     },
@@ -21335,7 +21335,7 @@ export function NoteApp() {
             onArchiveMemo={capture.handleArchiveCapture}
             onEditMemoContexts={capture.handleEditCaptureContexts}
             noteFolders={noteFolderNames}
-            onEditMemo={editMemoInGallery}
+            onEditMemo={editMemoInPanel}
             onNavigateNote={(noteId) => {
               // knowledgedInto は直接 ingest 化後は wiki:<id> を記録する（ノートではなく
               // ナレッジが生成されるため）。旧フローで記録された生ノート ID とも共存。
@@ -21922,7 +21922,7 @@ export function NoteApp() {
             loading={capture.captureLoading}
             onCreateCapture={capture.handleCreateCapture}
             onDeleteCapture={capture.handleDeleteCapture}
-            onEditCapture={editMemoInGallery}
+            onEditCapture={editMemoOnMobile}
             onUploadMedia={fm.handleUploadMedia}
             onAddUrlBookmark={fm.handleAddUrlBookmark}
             onRefresh={async () => {
