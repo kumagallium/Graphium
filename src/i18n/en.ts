@@ -4015,6 +4015,8 @@ export const en: Record<string, string> = {
   "share.copyCitationHint": "Paste the copied link into a note to insert it as a citation card",
   "share.copied": "Copied",
   "share.badge": "Shared",
+  "share.changedHint": "Changed since it was shared. Click to update the shared copy",
+  "share.openShared": "View in the shared folder",
   "share.badgeTooltip": "This note has a copy in your team's shared folder.",
   "share.disabled.desktopOnly": "Sharing is desktop-only for now.",
   "share.disabled.noRoot": "Set a shared folder in Settings → Sharing first.",

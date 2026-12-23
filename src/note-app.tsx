@@ -682,6 +682,10 @@ import { useLexicalIndexSync } from "./features/lexical-search";
 import { KnowledgeStatusChip } from "./features/wiki/KnowledgeStatusChip";
 import { NoteHeaderMenu } from "./features/note-header/NoteHeaderMenu";
 import { CopyLinkButton } from "./features/note-header/CopyLinkButton";
+import { ShareButton } from "./features/note-header/ShareButton";
+import { isChangedSinceShared } from "./features/sharing/shared-content";
+import { buildSharedCitationLink } from "./features/sharing/citation-link";
+import { sharedFolderLabel } from "./lib/storage/shared";
 import { checkValidity } from "./features/world-grounding";
 import { saveWorldValidity } from "./features/world-grounding/save";
 import { ingestUrlToProv, ingestPdfToProv, ingestDocxToProv, buildProvNoteDocument, collectLabelVocabulary, collectLabelInventory, alignExtractedBlocks, alignAnswerMarkdown, type ProvIngesterBlock } from "./features/url-to-prov";
@@ -4469,6 +4473,30 @@ function NoteEditorInner({
   useEffect(() => {
     setSharedRefState(initialDoc?.sharedRef);
   }, [initialDoc]);
+  // 共有したあとに中身が変わったか（右上の共有ボタンの点）。開いた文書と、保存できた文書で確かめる。
+  // 指紋の計算は非同期なので、あとから始めた確認だけを採る
+  const [changedSinceShared, setChangedSinceShared] = useState(false);
+  const sharedCheckSeqRef = useRef(0);
+  const checkChangedSinceShared = useCallback((doc: GraphiumDocument | null | undefined) => {
+    const seq = ++sharedCheckSeqRef.current;
+    void isChangedSinceShared(doc)
+      .catch(() => false)
+      .then((changed) => {
+        if (sharedCheckSeqRef.current === seq) setChangedSinceShared(changed);
+      });
+  }, []);
+  // 共有し終えた直後は必ず「変更なし」。途中の確認の結果は捨てる（点が一瞬残らないように、待たずに下ろす）
+  const markJustShared = useCallback(() => {
+    sharedCheckSeqRef.current++;
+    setChangedSinceShared(false);
+  }, []);
+  useEffect(() => {
+    checkChangedSinceShared(initialDoc);
+    return () => {
+      // 閉じた・切り替えたあとに届く結果は捨てる
+      sharedCheckSeqRef.current++;
+    };
+  }, [initialDoc, checkChangedSinceShared]);
 
   // 最後に保存したタイトル。メインエディタのタイトル欄でのリネームを保存時に検知し、
   // @メンションのラベル伝播（onPropagateMentionRename）を発火するための基準。
@@ -4591,6 +4619,7 @@ function NoteEditorInner({
     }
     noteSavedProvenance(provenanceBase, doc.documentProvenance);
     lastWrittenDocRef.current = doc;
+    checkChangedSinceShared(doc);
     lastTakenVoiceRef.current = null;
     lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
@@ -4630,7 +4659,7 @@ function NoteEditorInner({
       }
     }
     return true;
-  }, [saveDoc, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite]);
+  }, [saveDoc, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, fileId, sharedRefState, sidePeekNoteId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite, checkChangedSinceShared]);
 
   // 未保存の編集の書き出し。2 つの入口から呼ぶ:
   // - アンマウント時（ノートを切り替えた・一覧や素材ギャラリーへ移った瞬間に残っていた、直前
@@ -4966,7 +4995,8 @@ function NoteEditorInner({
     },
     [isWikiDoc, fileId, rawNoteIndex, noteIndex],
   );
-  const handleShare = useCallback(async (chosenRoot?: string) => {
+  // quiet: 右上の共有ボタンから。成功はボタンの印で分かるので、添えたものや失敗が無ければ窓を開かない
+  const handleShare = useCallback(async (chosenRoot?: string, options?: { quiet?: boolean }) => {
     if (!sharedRoot || !sharedAuthor) return;
     // 新しい版のページは共有しない（共有の写しは知らない欄を外すので、写しが欠ける）
     if (newerVersion) {
@@ -5048,6 +5078,7 @@ function NoteEditorInner({
       notifySharedLibraryChanged();
       // バッジを即時更新（initialDoc は親側で書き替えるまで変わらないので、ローカル state で先に反映）
       setSharedRefState(result.doc.sharedRef);
+      markJustShared();
       // 「この共有エントリは手元のこのノート」を控える（§25b B-6）。共有した
       // この場所だけが両方の id を知っている。控えがあると、あとで共有ライブラリの
       // 提案から「このノートに取り込む」を押したときに手元のノートを走査せず引ける
@@ -5061,15 +5092,13 @@ function NoteEditorInner({
         ? baseMessage + "\n" + t("share.planRowAttached", { plan: planRow.planTitle || t("library.untitled"), row: planRow.ref.rowName })
         : baseMessage;
       // 読める写しだけ置けなかったときは、共有の成功に 1 行足して知らせる（共有は成功している）
-      window.alert(
-        "readableCopy" in result && result.readableCopy === "failed"
-          ? successMessage + "\n" + t("share.readableCopyFailed")
-          : successMessage,
-      );
+      const readableCopyFailed = "readableCopy" in result && result.readableCopy === "failed";
+      if (options?.quiet && !readableCopyFailed && (!planRow || result.isUpdate)) return;
+      window.alert(readableCopyFailed ? successMessage + "\n" + t("share.readableCopyFailed") : successMessage);
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked]);
+  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked, markJustShared]);
 
   // ── 別の共有フォルダへ移す（§26 PR4）──
   // 新しいフォルダへ同じ id で書いてから、元のフォルダで共有解除する（この順なら途中で失敗しても
@@ -5143,6 +5172,7 @@ function NoteEditorInner({
       }
       void saveDocTracked(result.doc);
       setSharedRefState(result.doc.sharedRef);
+      markJustShared();
       const removed = await unshareEntry(sharedRefState.id, {
         root: moveFromRoot,
         author: sharedAuthor,
@@ -5161,7 +5191,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked]);
+  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked, markJustShared]);
 
   // ── テンプレートとして共有（PR 3）──
   // ノート共有（記録のコピー）とは別に、いま開いているページを雛形として配る。
@@ -8554,6 +8584,9 @@ function NoteEditorInner({
   // 空ノートを開いた場合、最初の編集でトリガー済みにして以降隠す。
   const [hasBeenEdited, setHasBeenEdited] = useState(Boolean(initialContent));
   const isSkillDoc = initialDoc?.source === "skill";
+  // 右上の共有ボタン。共有フォルダを登録している人にだけ出す（出す条件はメニューの「チームと共有」と同じ）
+  const showShareButton =
+    isTauri() && !!sharedRoot && !templateEditing && !isSkillDoc && !isProposalShared;
   const showEmptyNoteGuide = !hasBeenEdited && !isWikiDoc && !isSkillDoc;
 
   // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
@@ -9103,7 +9136,8 @@ function NoteEditorInner({
         )}
         {/* 提案として共有しているノートは「共有」ではなく提案の状態を出す
             （このノート自身が共有されているわけではない） */}
-        {isShared && !isProposalShared && (
+        {/* 右上の共有ボタンが出るときは、状態はボタンが見せるのでバッジは出さない */}
+        {isShared && !isProposalShared && !showShareButton && (
           <span
             className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary shrink-0 inline-flex items-center gap-1"
             data-tooltip={t("share.badgeTooltip")}
@@ -9174,6 +9208,25 @@ function NoteEditorInner({
             onAsk={handleVoiceAsk}
             // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
             hideMic={toolsInDock}
+          />
+        )}
+        {showShareButton && (
+          <ShareButton
+            state={!isShared ? "private" : changedSinceShared ? "changed" : "shared"}
+            busy={shareBusy}
+            folders={getSharedFolders().map((f) => ({ root: f.root, name: sharedFolderLabel(f) }))}
+            folderRoot={sharedRefState ? (getSharedLibrarySnapshot().entryRoots[sharedRefState.id] ?? null) : sharedRoot}
+            hint={sharePrivateHistoryHint}
+            disabledReason={shareDisabledReason}
+            onShare={(root) => void handleShare(root, { quiet: true })}
+            onUpdate={() => void handleShare(undefined, { quiet: true })}
+            onCopyCitation={() => {
+              if (sharedRefState) void navigator.clipboard?.writeText(buildSharedCitationLink(sharedRefState.id));
+            }}
+            onOpenShared={() => {
+              if (sharedRefState) openSharedEntry(sharedRefState.id);
+            }}
+            t={t}
           />
         )}
         {copyNoteLink && <CopyLinkButton onCopy={copyNoteLink} t={t} />}
