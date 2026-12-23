@@ -504,15 +504,37 @@ export const CalcBlock = createReactBlockSpec(
       const [writingNow, setWritingNow] = useState(false);
       // フォーカスを持っていた部品が消えると（送り先を選び終えたときなど）、離れた知らせが来ない。
       // ブロックの外を押したら、書き終えたものとして扱う
+      // ブロックの中を押している最中か。中のボタンを押すと、離した直後（クリックが届く前）に
+      // ノートのエディタがフォーカスを取る。
+      // それを「書き終えた」と読むと、押したボタンが消えて押せない
+      const pressingInside = useRef(false);
       useEffect(() => {
         if (!writingNow) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // 印を下ろすのは、クリックが届いてから
+        const onUp = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            pressingInside.current = false;
+          }, 0);
+        };
         const onDown = (e: PointerEvent) => {
           const target = e.target as Element | null;
-          if (shellRef.current?.contains(target) || target?.closest?.('[data-test="calc-help"], [data-test="calc-suggest"], [data-test="calc-writeback-picker"]')) return;
+          clearTimeout(timer);
+          pressingInside.current = shellRef.current?.contains(target) ?? false;
+          if (pressingInside.current || target?.closest?.('[data-test="calc-help"], [data-test="calc-suggest"], [data-test="calc-writeback-picker"]')) return;
           setWritingNow(false);
         };
         document.addEventListener("pointerdown", onDown, true);
-        return () => document.removeEventListener("pointerdown", onDown, true);
+        document.addEventListener("pointerup", onUp, true);
+        document.addEventListener("pointercancel", onUp, true);
+        return () => {
+          clearTimeout(timer);
+          pressingInside.current = false;
+          document.removeEventListener("pointerdown", onDown, true);
+          document.removeEventListener("pointerup", onUp, true);
+          document.removeEventListener("pointercancel", onUp, true);
+        };
       }, [writingNow]);
       // この計算が読む表が 1 つだけなら、その名前。式からは外して、先頭に 1 回だけ出す
       const [singleTable, setSingleTable] = useState<string | undefined>(undefined);
@@ -668,7 +690,7 @@ export const CalcBlock = createReactBlockSpec(
           style={styles.shell}
           onFocusCapture={() => setWritingNow(true)}
           onBlurCapture={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setWritingNow(false);
+            if (!pressingInside.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) setWritingNow(false);
           }}
         >
           <div style={styles.header}>
