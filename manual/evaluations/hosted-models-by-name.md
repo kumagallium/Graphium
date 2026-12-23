@@ -5,7 +5,7 @@
 **In short.**
 
 - **Size alone was not enough to choose by.** The 31B `gemma-4-31B-it` reached the pass line on 28 of the 29 tasks without images. The 120B `gpt-oss-120b` did on 23.
-- **Long meetings separated the models in a different way from short inputs.** `Kimi-K2.7-Code`, `GLM-5.3-Flash` and `DeepSeek-V4.1-Flash` scored high on short inputs. On an 18,000-character meeting, they almost never finished.
+- **Long meetings separated the models in a different way from short inputs.** `Kimi-K2.7-Code`, `GLM-5.3-Flash` and `DeepSeek-V4.1-Flash` scored high on short inputs. On an 18,000-character meeting, they almost never finished. I [fixed this later](#fixed-after) for `GLM` and `DeepSeek`.
 - **Three of the 11 did not reach the pass line on any task.** Adapting the connection to them changed almost nothing.
 
 Because of this, I changed open large models from "not a good fit" to "with limits" for voice notes in the **Model guide**.
@@ -135,6 +135,40 @@ Making claims and automatic source checks, both off by default, are not included
 
 - The rest of the guide stays the same. I did not measure models running on a computer this time.
 - Voice notes were "not a good fit" because, in the [first measurement](/evaluations/model-tiers-by-feature), models replaced or added words. In the [next one](/evaluations/open-models-by-feature), few of the planted mishearings were corrected. This time, the five models in this class corrected .79-.99 of them, and changed .00-.02 of what should have stayed the same. The inputs are different, so the scores cannot be compared directly.
+
+## Fixed after this measurement {#fixed-after}
+
+**`GLM-5.3-Flash` and `DeepSeek-V4.1-Flash` now finish cleaning up and summarizing long meetings (2026-12-24).** They were using up the whole output limit (32,000 tokens on this API) just thinking before the answer.
+
+I changed three things.
+
+- **Less thinking.** Graphium asks these two models for it, only for Clean up and Summary. `DeepSeek` answers without thinking, and `GLM` thinks less.
+- **Split replies are read.** `DeepSeek` sometimes returns a clean copy in two pieces. Before, Graphium could not read it and threw it away.
+- **A part that is cut off is retried in two halves.** This is for Clean up, with any model (parts under 20 utterances are not split). Before, the same amount was sent again.
+
+| Long input | GLM before | GLM after | DS before | DS after |
+|---|---|---|---|---|
+| Clean up (4,500 characters, 3 inputs) | 0 / 3 | 9 / 9 | 0 / 3 | 9 / 9 |
+| Meeting summary (18,000 characters, 3 inputs) | 0 / 3 | 3 / 3 | 1 / 3 | 3 / 3 |
+
+For Clean up, "before" sent the text in one call. "After" sent it in two calls, as the app does, three times per input. Sent in one call, `GLM` was still cut off in 3 of 15 runs after the change.
+
+I also compared the quality on short inputs.
+
+| Short input | GLM before → after | DS before → after |
+|---|---|---|
+| Clean up score (36 items) | .99 → .94 | .98 → .98 |
+| Summary score (32 items) | .97 → .99 | .99 → .99 |
+| Clean up time (median) | 21 s → 3 s | 11 s → 2 s |
+| Summary time (median) | 85 s → 13 s | 46 s → 10 s |
+
+- `GLM` went down a little on Clean up. One of its 36 replies could not be read and scored 0. In three others it changed something that should stay the same, such as a number or a negation (the rate went from .00 to .02).
+- In one of 32 summaries, `GLM` listed a withdrawn idea as a decision or to-do. Before, there were none.
+- All scores stay above the pass line (.75).
+- In one of its nine long runs of Clean up, `GLM` left out 10 of the 120 utterances. I did not check whether they were filler or were missed.
+- **Combining the parts of a long summary still uses full thinking.** Without thinking, `DeepSeek` sometimes failed to merge items that overlap (.98 → .90).
+- **`Kimi-K2.7-Code` is not fixed.** Asking it to think less changed little for Clean up. The API stops a call after about 5 minutes, so this model does not suit long meetings.
+- The scores and token counts in the tables above are from before the fix.
 
 ## Limits
 

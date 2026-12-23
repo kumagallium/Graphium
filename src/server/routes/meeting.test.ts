@@ -414,3 +414,25 @@ describe("POST /voice-turn", () => {
     expect((await postTurn({ language: "ja", utterance: "あ" })).status).toBe(502);
   });
 });
+
+describe("考える量の指定", () => {
+  it("清書と要約では確かめたモデルに送り、まとめ直しには送らない", async () => {
+    const { resolveModelConfig } = await import("../services/header-model.js");
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(resolveModelConfig).mockReturnValue({
+      modelId: "glm-5.3-flash",
+      provider: "openai-compatible",
+      apiBase: "https://api.example.com/v1",
+    } as never);
+    vi.mocked(runAgentLoop).mockClear();
+    const send = (path: string, body: unknown) =>
+      meeting.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const utterances = [{ id: "s1", track: "mic", startMs: 0, text: "決めた" }];
+    const item = { text: "A", sources: ["s1"] };
+    await send("/cleanup", { language: "ja", utterances });
+    await send("/summarize", { language: "ja", utterances });
+    await send("/summarize-merge", { language: "ja", summary: { decisions: [item, item], todos: [], issues: [] } });
+    expect(vi.mocked(runAgentLoop).mock.calls.map((c) => c[0].reasoningEffort)).toEqual(["low", "low", undefined]);
+    vi.mocked(resolveModelConfig).mockReturnValue({ modelId: "m1" } as never);
+  });
+});

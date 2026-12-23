@@ -96,14 +96,30 @@ describe("上限で切れた塊（同じ文を繰り返し続けたときなど�
     expect(r.paragraphs.map((p) => p.text)).toEqual(["A"]);
   });
 
-  it("やり直しても切れたら、その塊だけ元の発言のまま（raw）。ほかの塊は清書のまま", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(cut()).mockResolvedValueOnce(cut()).mockResolvedValueOnce(ok("B"));
+  it("長い塊は半分ずつに分けてやり直し、切れた半分だけ元の発言のまま（raw）にする", async () => {
+    const f = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(cut())
+      .mockResolvedValueOnce(cut())
+      .mockResolvedValueOnce(ok("後半"))
+      .mockResolvedValueOnce(ok("B"));
     const r = await cleanupMeeting({ utterances: [...mk(120, "えー元の発言"), ...mk(1)], language: "ja" });
-    expect(r.paragraphs.slice(0, 2)).toEqual([
-      { text: "えー元の発言", sources: ["u0"], raw: true },
-      { text: "えー元の発言", sources: ["u1"], raw: true },
-    ]);
-    expect(r.paragraphs[r.paragraphs.length - 1]?.text).toBe("B");
+    expect(f).toHaveBeenCalledTimes(4);
+    expect([0, 1, 2, 3].map((i) => bodyOf(f, i).utterances.length)).toEqual([120, 60, 60, 1]);
+    expect([0, 1, 2, 3].map((i) => bodyOf(f, i).retry)).toEqual([undefined, true, true, undefined]);
+    expect(bodyOf(f, 2).utterances[0].id).toBe("u60");
+    expect(r.paragraphs).toHaveLength(62);
+    expect(r.paragraphs[0]).toEqual({ text: "えー元の発言", sources: ["u0"], raw: true });
+    expect(r.paragraphs[59]).toEqual({ text: "えー元の発言", sources: ["u59"], raw: true });
+    expect(r.paragraphs.slice(60).map((p) => p.text)).toEqual(["後半", "B"]);
+  });
+
+  it("やり直しが切れた以外の失敗なら、全体を失敗にする", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(cut())
+      .mockResolvedValueOnce(ok("前半"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "x" }), { status: 502 }));
+    await expect(cleanupMeeting({ utterances: mk(120), language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
   });
 
   it("伏せるときは、切れた塊の生の文を入れず「省いた」1 行にする", async () => {

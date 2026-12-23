@@ -149,6 +149,26 @@ describe("parseMeetingCleanupOutput", () => {
     // fixes の後ろに paragraphs があっても本文は従来どおり読める
     expect(parseMeetingCleanupOutput(raw, ids)).toEqual([{ text: "A", sources: ["id-a"] }]);
   });
+  it("topic・fixes と paragraphs を 2 つの JSON に分けて返しても、本文と直した語を読む", () => {
+    const raw = '{"topic":"t","fixes":[{"heard":"幕あつ","meant":"膜厚"}]}\n{"paragraphs":[{"sources":["u1"],"text":"A"}]}';
+    expect(parseMeetingCleanupOutput(raw, ids)).toEqual([{ text: "A", sources: ["id-a"] }]);
+    expect(parseMeetingCleanupFixes(raw)).toEqual([{ heard: "幕あつ", meant: "膜厚" }]);
+  });
+  it("途中で断りを入れて最初から出し直した返答は、出し直したほうを読む", () => {
+    const head = '{"topic":"t","fixes":[{"heard":"幕あつ","meant":"膜厚"},{"heard":"a}","meant":"b"}]}';
+    const raw = `${head}\n\nWait — I must output only JSON.\n\n{"topic":"t","fixes":[{"heard":"幕あつ","meant":"膜厚"}],"paragraphs":[{"sources":["u1"],"text":"A \\"{x\\""}]}`;
+    expect(parseMeetingCleanupOutput(raw, ids)).toEqual([{ text: 'A "{x"', sources: ["id-a"] }]);
+    expect(parseMeetingCleanupFixes(raw)).toEqual([{ heard: "幕あつ", meant: "膜厚" }]);
+  });
+  it("本文が 2 つに分かれた返答と、途中で切れた返答は読まない（黙って欠けさせない）", () => {
+    const p = (id: string) => `{"paragraphs":[{"sources":["${id}"],"text":"A"}]}`;
+    // 本文のあとに、続きの段落らしいものが別の形で付いている
+    for (const rest of ['{"sources":["u2"],"text":"B"}', '{"continued":[{"sources":["u2"],"text":"B"}]}', '{"topic":"t","segments":[]}']) {
+      expect(parseMeetingCleanupOutput(`${p("u1")}\n${rest}`, ids)).toBeNull();
+    }
+    expect(parseMeetingCleanupOutput(`${p("u1")}\n${p("u2")}`, ids)).toBeNull();
+    expect(parseMeetingCleanupOutput('{"topic":"t","fixes":[]}\n{"paragraphs":[{"sources":["u1"],"text":"A', ids)).toBeNull();
+  });
   it("読めない出力・paragraphs 無しは null", () => {
     expect(parseMeetingCleanupOutput("ごめんなさい", ids)).toBeNull();
     expect(parseMeetingCleanupOutput('{"foo":1}', ids)).toBeNull();
