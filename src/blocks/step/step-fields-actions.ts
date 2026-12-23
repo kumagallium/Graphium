@@ -40,16 +40,21 @@ function currentFields(ctx: FieldsContext) {
   return computeStepFields({ doc: ctx.editor.document ?? [], labels: ctx.labels(), stepId: ctx.stepId });
 }
 
-export function renameEntityRow(ctx: FieldsContext, row: EntityRow, name: string): void {
+export function renameEntityRow(ctx: FieldsContext, row: EntityRow, name: string): WriteResult {
   const next = name.trim();
   // 名前の無い行は作らない（行を消すのは「表で開く」から）
-  if (!next || next === row.name) return;
+  if (!next || next === row.name) return "done";
+  // 足すときと同じく、同じ種類の同じ名前は作らない
+  const fields = currentFields(ctx);
+  if ([...fields.used, ...fields.made].some((r) => r.kind === row.kind && r.key !== row.key && r.name.trim() === next))
+    return "exists";
   // 表の名前と本文の印を一緒に直し、⌘Z 1 回で戻す
   transact(ctx.editor, () => {
     if (row.table) setTableCellAt(ctx.editor, row.table.tableId, row.table.rowIndex, 0, next);
     // 1 行にまとめた本文の印も同じ名前にする（残すと 2 行に割れる）
     for (const id of row.markIds) renameInlineEntity(ctx.editor, id, next);
   });
+  return "done";
 }
 
 /** 本文の印の文字を直す */
@@ -291,8 +296,8 @@ export function renameStageColumn(ctx: FieldsContext, tableId: string, col: numb
 
 export function removeStage(ctx: FieldsContext, tableId: string, row: number): void {
   transact(ctx.editor, () => {
+    // 残る値が全部空でも、表と項目名は残す
     removeTableRowAt(ctx.editor, tableId, row);
-    removeIfEmpty(ctx.editor, tableId);
   });
 }
 

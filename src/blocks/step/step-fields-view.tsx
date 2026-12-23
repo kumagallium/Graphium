@@ -581,7 +581,7 @@ function EntityLine({
           value={row.name}
           label={row.name}
           editable={canEdit}
-          onCommit={(v) => renameEntityRow(ctx, row, v)}
+          onCommit={(v) => notify(v, renameEntityRow(ctx, row, v))}
         />
         {canEdit && <RemoveButton name={row.name} onRemove={() => removeEntityRow(ctx, row)} />}
       </div>
@@ -675,6 +675,11 @@ function CondLine({
   );
 }
 
+/** 途中で折り返さない短い値か（全角は 2 と数えて 7 まで。「600 ℃」「12 時間」など） */
+function isShortValue(value: string): boolean {
+  return [...value].reduce((n, c) => n + (c.charCodeAt(0) > 0xff ? 2 : 1), 0) <= 7;
+}
+
 /** 段階のある条件。項目 = 列、段階 = 行の小さな表 */
 function StageTable({
   ctx,
@@ -731,6 +736,7 @@ function StageTable({
               <td key={col}>
                 <FieldText
                   value={row[col] ?? ""}
+                  className={isShortValue(row[col] ?? "") ? "gph-step-nowrap" : undefined}
                   label={`${name} ${rowIndex + 1}`}
                   spoken={`${name} ${rowIndex + 1}`}
                   editable={editable}

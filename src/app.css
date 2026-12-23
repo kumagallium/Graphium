@@ -1368,6 +1368,8 @@ div.gph-step-chip {
   /* 左は、点のある行の文字の位置にそろえる */
   width: calc(100% - 13px);
   margin: 0 0 0 13px;
+  /* 本文の表は固定レイアウト。ここは番号の列を詰めて値に譲るので内容に合わせる */
+  table-layout: auto;
   border-collapse: collapse;
   border-top: 1px solid var(--color-text-tertiary);
   border-bottom: 1px solid var(--color-text-tertiary);
@@ -1379,9 +1381,11 @@ div.gph-step-chip {
   border: 0;
   background: none;
   font-weight: 400 !important;
-  padding: 0 6px 0 0;
+  padding: 0 10px 0 0;
   text-align: left;
-  vertical-align: baseline;
+  /* 折り返した値があっても 1 行目でそろえる（文字の大きさが違う番号も行の高さで合わせる） */
+  vertical-align: top;
+  line-height: 25px;
   overflow-wrap: anywhere;
 }
 .bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
@@ -1392,20 +1396,45 @@ div.gph-step-chip {
 }
 /* 段階の番号（表示だけの列）。値より目立たせない */
 .bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-no {
-  /* 表は固定レイアウトなので幅を持たせる（0 にすると隣の列に重なる） */
-  width: 3.6em;
+  /* 見出しが入る最小の幅まで詰める */
+  width: 1%;
   padding-right: 8px;
   white-space: nowrap;
   font-size: 12px;
   color: var(--color-muted-foreground);
 }
-.gph-step-stage-head {
-  display: inline-flex;
-  align-items: center;
+.gph-step-stages .gph-step-nowrap,
+.gph-step-stages .gph-step-nowrap * {
+  white-space: nowrap;
+}
+/* 短い見出し（雰囲気など）は 1 行に収める */
+.gph-step-stage-head .gph-step-text {
+  min-width: 3em;
 }
 .gph-step-stages .gph-step-remove {
   position: static;
   height: 20px;
+}
+/* 見出しの × は幅を取らず、列に触れたときだけ右端に重ねる */
+.bn-editor .gph-step-fields table.gph-step-stages thead tr > th {
+  position: relative;
+}
+.gph-step-stages th .gph-step-remove {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  background: var(--color-background);
+  pointer-events: none;
+}
+.gph-step-stages th:hover .gph-step-remove,
+.gph-step-stages th .gph-step-remove:focus-visible {
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .gph-step-stages th .gph-step-remove {
+    position: static;
+    pointer-events: auto;
+  }
 }
 .bn-editor .gph-step-fields table.gph-step-stages tr > .gph-step-stage-x {
   width: 0;
@@ -1492,6 +1521,16 @@ div.gph-step-chip {
 }
 :is(#graphium-print-root, .graphium-print-measure) .gph-step-hint-line .bn-block-content::after {
   content: none !important;
+}
+/* つながっていない「前手順」「次ステップ」は足すためのボタンなので紙に出さない */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-chip > :is([data-test="step-prev-link"], [data-test="step-next"]):not([data-linked]) {
+  display: none !important;
+}
+/* 値の無い所は紙では空白にする（「値」「—」を出さず、あとで手で書ける幅を残す） */
+:is(#graphium-print-root, .graphium-print-measure) .gph-step-fields .gph-step-text--empty {
+  display: inline-block;
+  min-width: 4em;
+  visibility: hidden;
 }
 /* 足す操作は紙に出さない（改ページの目安の測る木にも同じく当てる） */
 :is(#graphium-print-root, .graphium-print-measure) .gph-step-fields :is(.gph-step-add, .gph-step-remove, .gph-step-toggle),
@@ -1636,9 +1675,6 @@ div.gph-step-chip {
 .gph-step-pair-value {
   flex: 0 1 auto;
   min-width: 0;
-}
-.gph-step-extra-name {
-  color: var(--color-muted-foreground);
 }
 .gph-step-text,
 .gph-step-add,

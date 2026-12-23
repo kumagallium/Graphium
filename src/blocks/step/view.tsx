@@ -1061,6 +1061,7 @@ export const StepBlock = createReactBlockSpec(
               data-tooltip={linked ? undefined : t("labelUi.prevStepLink")}
               aria-expanded={pickerOpen}
               data-test="step-prev-link"
+              data-linked={linked || undefined}
               aria-label={chipText}
               ref={pickerTriggerRef}
               style={{
@@ -1485,6 +1486,7 @@ export const StepBlock = createReactBlockSpec(
               data-tooltip={nextLinks.length > 0 ? t("step.nextStep") : undefined}
               aria-expanded={nextOpen}
               data-test="step-next"
+              data-linked={nextLinks.length > 0 || undefined}
               style={{
                 display: "inline-flex",
                 alignItems: "center",

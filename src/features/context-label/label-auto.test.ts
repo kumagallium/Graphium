@@ -148,4 +148,17 @@ describe("setupLabelAutoAssign", () => {
     expect(store.labels.has("a")).toBe(false);
     expect(store.labels.get("b")).toBe("material");
   });
+
+  it("表の後ろに現れた行には、表のラベルを引き継がない", () => {
+    const store = makeLabelStore();
+    const table = { id: "t", type: "table", children: [] as any[] };
+    const editor = makeEditor([table]);
+    const onChange = setupLabelAutoAssign(editor, store);
+
+    store.setLabel("t", "output");
+    editor.document = [table, { id: "p", type: "paragraph", content: [{ type: "text", text: "気づき" }], children: [] }];
+    onChange();
+
+    expect(store.labels.has("p")).toBe(false);
+  });
 });

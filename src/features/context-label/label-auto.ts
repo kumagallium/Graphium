@@ -176,7 +176,9 @@ export function setupLabelAutoAssign(
 
       // 直前のブロック（同じ深さ）を探す
       const prev = findPrevSiblingAt(allBlocks, i, depth);
-      if (!prev) continue;
+      // 表のラベルは引き継がない。欄に出して隠した表の後ろで書いた行や、⌘Z で戻った行が、
+      // 材料や結果になってしまう（継承は箇条書きなどの行を続けて書くためのもの）
+      if (!prev || prev.block.type === "table") continue;
 
       const prevLabel = labelStore.labels.get(prev.block.id);
       if (!prevLabel) continue;

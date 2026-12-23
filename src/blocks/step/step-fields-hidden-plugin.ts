@@ -133,12 +133,97 @@ function blocksInOrder(doc: EditorState["doc"], ids: Set<string>): BlockAt[] {
   return out;
 }
 
+/** この位置を含むいちばん内側のステップ */
+function stepAround($pos: EditorState["selection"]["$head"]): number | null {
+  for (let d = $pos.depth; d > 0; d--) {
+    const node = $pos.node(d);
+    if (node.type.name === "blockContainer" && node.firstChild?.type.name === "step") return $pos.before(d);
+  }
+  return null;
+}
+
+/** 装飾とリンクを持てる文章か（コードブロックなどへつなげると、リンクや印が消える） */
+function keepsMarks(node: EditorState["doc"]): boolean {
+  const link = node.type.schema.marks.link;
+  return !link || node.type.allowsMarkType(link);
+}
+
+/**
+ * 同じステップの中身で、隠した表をまたいで選んだ範囲を消すトランザクション。見えている
+ * 文章だけを消して表は残す。それ以外の選択（ステップごと・ステップ名から・すべて選択・
+ * 「表で開く」の間）は null（標準の動き）
+ */
+export function deleteVisibleText(state: EditorState): Transaction | null {
+  const plugin = stepHiddenTablesKey.getState(state);
+  const { selection } = state;
+  if (!plugin || plugin.byStep.size === 0 || !(selection instanceof TextSelection) || selection.empty) return null;
+  const { $from, $to } = selection;
+  for (const $pos of [$from, $to]) {
+    if (!$pos.parent.isTextblock || $pos.parent.type.name === "step" || $pos.depth < 2) return null;
+    if ($pos.node($pos.depth - 1).type.name !== "blockContainer") return null;
+  }
+  const step = stepAround($from);
+  if (step === null || step !== stepAround($to)) return null;
+  const blocks = blocksInOrder(state.doc, hiddenIds(plugin.byStep));
+  const first = blocks.findIndex((b) => b.pos === $from.before($from.depth - 1));
+  const last = blocks.findIndex((b) => b.pos === $to.before($to.depth - 1));
+  if (first < 0 || last <= first) return null;
+  const between = blocks.slice(first + 1, last);
+  if (!between.some((b) => b.hidden)) return null;
+
+  const tr = state.tr;
+  const end = blocks[last];
+  const join = keepsMarks($from.parent) && keepsMarks($to.parent);
+  const rest = $to.parent.content.cut($to.parentOffset);
+  const children = end.node.childCount > 1 ? end.node.child(1) : null;
+  // 後ろから消す（前の位置はずれない）
+  if (join) tr.delete(end.pos, end.pos + end.node.nodeSize);
+  else tr.delete($to.start(), $to.pos);
+
+  // 間の行。表や後ろの端を中に持つ行は文章だけを消し、ほかは行ごと消す
+  const edits: { block: BlockAt; whole: boolean }[] = [];
+  let skip = 0;
+  for (const b of between) {
+    if (b.hidden || b.pos < skip) continue;
+    const stop = b.pos + b.node.nodeSize;
+    const holds = end.pos < stop || between.some((h) => h.hidden && h.pos > b.pos && h.pos < stop);
+    if (!holds) skip = stop;
+    edits.push({ block: b, whole: !holds });
+  }
+  for (const { block, whole } of edits.reverse()) {
+    const content = block.node.firstChild!;
+    if (whole) tr.delete(block.pos, block.pos + tr.doc.nodeAt(block.pos)!.nodeSize);
+    else if (content.isTextblock && content.type.name !== "step")
+      tr.delete(block.pos + 2, block.pos + 2 + content.content.size);
+  }
+
+  tr.delete($from.pos, $from.end());
+  if (join) {
+    if (children) {
+      const start = blocks[first].pos;
+      const owner = tr.doc.nodeAt(start)!;
+      if (owner.childCount > 1) tr.insert(start + owner.nodeSize - 2, children.content);
+      else tr.insert(start + owner.nodeSize - 1, children);
+    }
+    tr.insert($from.pos, rest);
+  }
+  return tr.setSelection(TextSelection.create(tr.doc, $from.pos));
+}
+
+/** 隠した表をまたぐ選択なら、見えている文章を先に消す */
+function clearVisibleSelection(view: EditorView): boolean {
+  const tr = deleteVisibleText(view.state);
+  if (tr) view.dispatch(tr.scrollIntoView());
+  return !!tr;
+}
+
 /**
  * 隠した表の隣で Backspace / Delete を押したときの動き。標準のままだと、行がステップの外へ
  * 出たり、見えていない表が消えたりする。隣が隠した表でないときは false（標準の動き）。
  *
  * Backspace（行の先頭）: 隠した表を飛ばし、その前の見えている文章へつなげる。無ければ何もしない。
  * Delete（行の末尾）: 何もしない。
+ * 隠した表をまたぐ選択: 見えている文章だけを消す。
  */
 export function handleDeleteBesideHidden(view: EditorView, key: "Backspace" | "Delete"): boolean {
   const state = view.state;
@@ -146,7 +231,8 @@ export function handleDeleteBesideHidden(view: EditorView, key: "Backspace" | "D
   if (!plugin || plugin.byStep.size === 0) return false;
   const { selection } = state;
   const { $head } = selection;
-  if (!selection.empty || !$head.parent.isTextblock || $head.depth < 2) return false;
+  if (!selection.empty) return clearVisibleSelection(view);
+  if (!$head.parent.isTextblock || $head.depth < 2) return false;
   const atEdge = key === "Backspace" ? $head.parentOffset === 0 : $head.parentOffset === $head.parent.content.size;
   if (!atEdge) return false;
   const blocks = blocksInOrder(state.doc, hiddenIds(plugin.byStep));
@@ -160,7 +246,7 @@ export function handleDeleteBesideHidden(view: EditorView, key: "Backspace" | "D
   while (i >= 0 && blocks[i].hidden) i--;
   const target = blocks[i]?.node.firstChild;
   // つなげ先が文章でない（ステップ名・画像・表など）ときは何もしない
-  if (!target?.isTextblock || target.type.name === "step" || !target.type.inlineContent) return true;
+  if (!target?.isTextblock || target.type.name === "step" || !keepsMarks(target)) return true;
   const current = blocks[index];
   const end = blocks[i].pos + 1 + target.nodeSize - 1;
   const inline = current.node.firstChild!.content;
@@ -199,7 +285,30 @@ export function createStepHiddenTablesPlugin(): Plugin<HiddenTablesState> {
       },
     },
     appendTransaction: keepOutOfHiddenTables,
-    props: { decorations: visibleDecorations },
+    props: {
+      decorations: visibleDecorations,
+      // 打ち込みで選択を上書きするときも、隠した表は残す
+      handleTextInput(view, from, to, text) {
+        const { selection } = view.state;
+        if (view.composing || from !== selection.from || to !== selection.to) return false;
+        const tr = deleteVisibleText(view.state);
+        if (!tr) return false;
+        view.dispatch(tr.insertText(text).scrollIntoView());
+        return true;
+      },
+      // 日本語変換は、始まる前（keyCode 229）に選択を消してから標準の流れに任せる
+      handleKeyDown(view, event) {
+        if (event.keyCode === 229 && !view.composing) clearVisibleSelection(view);
+        return false;
+      },
+      // 貼り付けの上書きも同じ。消してから、貼り付けはそのまま標準の処理へ
+      handleDOMEvents: {
+        paste(view) {
+          clearVisibleSelection(view);
+          return false;
+        },
+      },
+    },
   });
 }
 
@@ -275,6 +384,7 @@ export const stepHiddenTablesExtension = createExtension({
           Backspace: run("Backspace"),
           "Mod-Backspace": run("Backspace"),
           "Alt-Backspace": run("Backspace"),
+          "Shift-Backspace": run("Backspace"),
           Delete: run("Delete"),
           "Mod-Delete": run("Delete"),
           "Alt-Delete": run("Delete"),

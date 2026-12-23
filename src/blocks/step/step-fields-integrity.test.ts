@@ -7,7 +7,8 @@ import { inlineLabelStyleSpecs } from "../../features/inline-label/styles";
 import { StepBlock } from "./view";
 import { computeStepFields } from "./step-fields";
 import * as A from "./step-fields-actions";
-import { setStepHiddenTables, stepHiddenTablesExtension } from "./step-fields-hidden-plugin";
+import { TextSelection } from "prosemirror-state";
+import { deleteVisibleText, setStepHiddenTables, stepHiddenTablesExtension, stepHiddenTablesKey } from "./step-fields-hidden-plugin";
 
 const t = (text: string, styles: Record<string, string> = {}) => ({ type: "text", text, styles });
 const table = (id: string, rows: string[][]) => ({
@@ -113,6 +114,17 @@ describe("条件", () => {
   });
 });
 
+describe("段階を消す", () => {
+  it("残る値が全部空でも、表と項目名は残す", () => {
+    const { editor, ctx } = setup(
+      [step([table("c", [["温度", "時間"], ["600", "1"], ["", ""]])])],
+      [["c", "attribute"]],
+    );
+    A.removeStage(ctx, "c", 0);
+    expect(dump(editor.document)).toContain("  table 温度|時間 / |");
+  });
+});
+
 describe("印だけの物に項目を足す", () => {
   const marks = (values: string[]) => {
     const content: any[] = [t("NaCl", { inlineMaterial: "e1" })];
@@ -203,5 +215,89 @@ describe("隠した表の隣の Backspace / Delete", () => {
   it("「表で開く」の間は標準の動きのまま", () => {
     const { after, before } = press([step([m, p("p", "")])], "Backspace", "p", "start", []);
     expect(after).not.toEqual(before);
+  });
+});
+
+describe("同じ名前への直し", () => {
+  it("同じ欄の同じ種類の名前へは変えない", () => {
+    const { ctx, fields } = setup([step([table("m", [["名前"], ["NaCl"], ["KCl"]])])], [["m", "material"]]);
+    expect(A.renameEntityRow(ctx, fields().used[1], "NaCl")).toBe("exists");
+    expect(fields().used.map((r) => r.name)).toEqual(["NaCl", "KCl"]);
+  });
+});
+
+describe("隠した表をまたぐ選択", () => {
+  const m = table("m", [["名前"], ["A"]]);
+  const p = (id: string, text: string) => ({ id, type: "paragraph", content: text });
+  /** a の 1 文字目の後ろから c の 1 文字目の後ろまでを選ぶ */
+  function select(blocks: any[], from: string, to: string, hide = ["m"]) {
+    const made = setup(blocks, [["m", "material"]]);
+    const view = made.editor._tiptapEditor.view;
+    setStepHiddenTables(view, "s", hide);
+    const at = (id: string) => {
+      made.editor.setTextCursorPosition(id, "start");
+      return view.state.selection.from + 1;
+    };
+    const anchor = at(from);
+    const head = at(to);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor, head)));
+    return { ...made, view };
+  }
+  const blocks = () => [step([p("a", "前の行"), m, p("b", "間の行"), p("c", "後の行")])];
+
+  it.each(["Backspace", "Delete"])("%s は見えている文章だけを消し、1 回で戻る", (key) => {
+    const { editor } = select(blocks(), "a", "c");
+    const before = dump(editor.document);
+    editor._tiptapEditor.commands.keyboardShortcut(key);
+    expect(dump(editor.document).slice(0, 3)).toEqual(["step 焼く", "  paragraph 前の行", "  table 名前 / A"]);
+    expect(dump(editor.document).join()).not.toContain("間の行");
+    editor.undo();
+    expect(dump(editor.document)).toEqual(before);
+  });
+
+  it("文字の入力は、表を残して置き換える", () => {
+    const { editor, view } = select(blocks(), "a", "c");
+    const { from, to } = view.state.selection;
+    expect(view.someProp("handleTextInput", (f: any) => f(view, from, to, "X"))).toBe(true);
+    expect(dump(editor.document).slice(0, 3)).toEqual(["step 焼く", "  paragraph 前Xの行", "  table 名前 / A"]);
+  });
+
+  it("「表で開く」の間と、ステップ名や外の行を含む選択は標準のまま", () => {
+    expect(deleteVisibleText(select(blocks(), "a", "c", []).view.state)).toBeNull();
+    expect(deleteVisibleText(select([...blocks(), p("o", "外の行")], "a", "o").view.state)).toBeNull();
+    expect(deleteVisibleText(select(blocks(), "s", "c").view.state)).toBeNull();
+  });
+
+  it("コードブロックへは Backspace でつなげない", () => {
+    const code = { id: "k", type: "codeBlock", content: "x = 1" };
+    const link = { type: "link", href: "https://example.com", content: [t("資料")] };
+    const { editor } = setup([step([code, m, { id: "p", type: "paragraph", content: [link] }])], [["m", "material"]]);
+    setStepHiddenTables(editor._tiptapEditor.view, "s", ["m"]);
+    editor.setTextCursorPosition("p", "start");
+    const before = dump(editor.document);
+    editor._tiptapEditor.commands.keyboardShortcut("Backspace");
+    expect(dump(editor.document)).toEqual(before);
+  });
+});
+
+describe("貼り付けと日本語変換の始まり", () => {
+  it.each([
+    ["paste", (view: any, props: any) => props.handleDOMEvents.paste(view, new Event("paste"))],
+    ["keyCode 229", (view: any, props: any) => props.handleKeyDown(view, { keyCode: 229 })],
+  ])("%s は、表を残して選択を先に消し、標準の処理へ任せる", (_name, run) => {
+    const { editor } = setup(
+      [step([{ id: "a", type: "paragraph", content: "前" }, table("m", [["名前"], ["A"]]), { id: "c", type: "paragraph", content: "後" }])],
+      [["m", "material"]],
+    );
+    const view = editor._tiptapEditor.view;
+    setStepHiddenTables(view, "s", ["m"]);
+    editor.setTextCursorPosition("a", "start");
+    const from = view.state.selection.from;
+    editor.setTextCursorPosition("c", "end");
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, view.state.selection.from)));
+    const plugin = view.state.plugins.find((p: any) => p.key === (stepHiddenTablesKey as any).key);
+    expect(run(view, plugin.props)).toBeFalsy();
+    expect(view.state.selection.empty).toBe(true);
+    expect(dump(editor.document).slice(0, 3)).toEqual(["step 焼く", "  paragraph", "  table 名前 / A"]);
   });
 });
