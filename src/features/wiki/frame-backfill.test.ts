@@ -290,3 +290,15 @@ describe("runFrameBackfill の編集保護と中止", () => {
     expect(order).toEqual([]);
   });
 });
+
+describe("filterVisibleMetas（参照しない）", () => {
+  it("「参照しない」の知見は、対象にも兄弟の知見の題にも入れない", () => {
+    const m = new Map<string, WikiMetaSummary>([
+      ["a", meta({ claimRole: ["decision"], derivedFromNotes: ["n"] })],
+      ["ex", meta({ claimRole: ["decision"], derivedFromNotes: ["n"] })],
+    ]);
+    const v = filterVisibleMetas(m, new Set(["a", "ex"]), (id) => id === "ex");
+    expect(pickBackfillTargets(v).map((x) => x.id)).toEqual(["a"]);
+    expect(siblingTitlesFor("a", { derivedFromNotes: ["n"] }, v)).toEqual([]);
+  });
+});

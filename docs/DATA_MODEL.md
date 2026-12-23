@@ -1146,7 +1146,9 @@ on-device readings (for example the automatic read of the same image inside
 a note) do not overwrite it; reading again on the device from the detail
 panel restores the on-device text and clears `ocrTextBy`. The request is
 `POST /api/paper-notes/transcribe`, the same one the handwritten-page intake
-uses, and is abandoned after 120 seconds.
+uses, and is abandoned after 120 seconds. An image marked "Don't reference"
+(§5.5) is not sent by any of the three: the mark is checked right before the
+request, and the queue skips the image without counting a failure.
 
 **Calculation blocks.** A `calc` block adds nodes to the content graph
 without a label or a link: one Activity `calc_<blockId>`
@@ -5074,6 +5076,146 @@ this turned a 12-second freeze on every opening into one on the first
 opening only. Losing the entry (cleared storage, quota exceeded) only
 means laying out again. The reset button drops it together with the pins.
 
+### 5.5 How AI treats a source: `TrustFile`
+
+Another appdata file (`ai-trust.json`; `.graphium-ai-trust.json` on Google
+Drive) holds the marks a person puts on folders, notes and materials to say
+how AI should treat them. There are two marks; no mark is the default and
+changes nothing.
+
+```ts
+const TRUST_FILE_VERSION = 1;
+
+type SourceTrust = "trusted" | "excluded";   // "Trusted" / "Don't reference"
+
+type TrustFile = {
+  version: number;
+  updatedAt?: string;                         // ISO
+  folders: Record<string, SourceTrust>;       // key: folder path, NFC, each segment trimmed, lowercased
+  notes: Record<string, SourceTrust>;         // key: noteId (notes and Knowledge pages)
+  media: Record<string, SourceTrust>;         // key: material fileId
+};
+```
+
+Code: `src/features/source-trust/` (`trust-file-format.ts` for the shape,
+`trust-resolve.ts` for the rule, `trust-store.ts` for reading and writing,
+`ai-gate.ts` for the app's AI paths) and `src/mcp/trust.ts` for the MCP
+server.
+
+The marks are not fields of the note or media index. Those indexes are
+rebuilt from the files, and a rebuild must not be able to drop an
+`excluded` mark; keeping them in one file also lets every AI path apply
+one rule. Nothing is written into a note's JSON.
+
+**What a mark covers** (`trust-resolve.ts`, one pure function used by the
+app and the MCP server):
+
+1. A file's own mark wins over any folder mark.
+2. Without its own mark, a file takes the mark of the folders it is in. A
+   folder without its own mark takes its parent's.
+3. When a file's folders disagree, `excluded` wins.
+4. A material's folders are the ones set on it plus the folders of the
+   notes that use it — the same folders the materials list shows it under.
+5. A Knowledge page (claim, topic, insight, answer) ignores folder marks.
+   It is left out when it has its own `excluded` mark, or when **every**
+   source it derives from (`derivedFromNotes` / `derivedFromClaims`,
+   followed to a fixed point) is left out. A page built from a mix of
+   left-out and other sources stays, and may still carry sentences that
+   came from the left-out source. Mentions of the left-out source by title
+   (`@<title>`, in its References and inline citations) are removed from
+   the text when chat, lint, insight finding or an MCP tool reads the page
+   (`mention-mask.ts`); the saved page is not changed. The match is on the
+   source's current title, so a mention written before a rename stays. The
+   text of a page being edited through chat, embedded, or rewritten when
+   knowledge is made is sent with those mentions. Notes a person wrote are
+   never altered: a left-out note named in another note is still named there.
+6. A memo has no mark of its own. It is left out when the note it is
+   attached to, the material it quotes (`sourceAsset`), the photo it was
+   read from (`generatedBy.sourceFileId`), or a folder in its
+   `noteContexts` is left out. A memo whose anchor no longer exists is
+   not left out unless a mark for that anchor is still in the file.
+7. A note made from a left-out source (a translation, an extracted
+   procedure) is a note of its own and is not left out by that; only the
+   source's original text is withheld.
+
+**What `excluded` does.** The file is not handed to AI on these paths:
+chat context and the tools the chat model can call, explicit `@`
+attachments (including the source PDF, Word or text file a note was made
+from), the chat beside an open note or material, making knowledge (the
+left-out topics and claims are also kept out of routing, claim–topic
+linking, topic typing and frame backfill), extracting a procedure,
+translating a PDF or web page, topic rewriting, merging and reconciling,
+generating a title, reading a material's image with AI (including the
+automatic read after an image is added), reading paper notes into the note, routing a
+recording into steps (the left-out note and the left-out photo or
+recording alike), making a plan from an answer, finding insights,
+embeddings, source checks, lint, and every MCP
+tool (to an MCP client the file does not exist: it is not listed, not
+found by search, not named in the operation log, and cannot be read by
+id — ids are matched without regard to letter case, Unicode form or a
+file extension, since a tool's id becomes a file name). Voice writing in
+a left-out note still works: what the person says is sent, the note's
+existing content is not. One path is not covered: summarizing or
+cleaning up a meeting transcript block acts on the block the person is
+looking at and does not consult the marks. A left-out URL source keeps
+its URL in a visible page's source list (the URL is the source's id);
+its title and text are not shown. A copy of a page that was shared
+before the mark was set is not recalled from the shared folder, and the
+shared-library chat and embeddings do not consult the marks. An answer
+the model already gave stays in that conversation's history and is sent
+again with the next turn, even if a source it drew on is marked later.
+In a left-out note, actions that start from its chat (saving an answer
+page, making knowledge or a plan from the conversation) do not send
+either. A sentence backed only by a left-out source is treated as
+unbacked by the automatic fix-ups, which neither send that source nor
+delete the sentence. Regenerating a topic is different: the page is
+rebuilt from the sources that remain, so sentences only the left-out
+source supported are gone, and that source drops out of
+`derivedFromNotes`; clearing the mark later does not bring it back.
+A mark set while a source is queued for making knowledge is honoured
+when its turn comes; the topic stage and the summary also check again
+before each send. A mark set while a source is already being read
+(during OCR or a URL fetch), translated or source-checked does not stop
+that run: the claim stage, a translation and a bulk source check look at
+the marks when they start. What was already sent for that source stays
+sent, and a topic already saved from it stays. The file
+itself is untouched.
+It still appears in lists and in the person's own search. The chat input
+shows how many sources are being left out.
+
+**What `trusted` does.** It is shown next to the source in an answer. It
+does not change ranking or what is retrieved.
+
+**Reading rules.** A missing file means no marks. Unknown values are
+dropped entry by entry and the rest is kept. A file whose `version` is
+newer than the build knows counts as unreadable, so that an older build
+never treats marks it cannot understand as "no marks". If the file exists
+but cannot be read, the app does not send to AI, does not overwrite the
+file, and the MCP tools return an error instead of continuing without the
+marks. The app also waits for the note index, the media index and the
+memo list before it sends anything when marks exist, because a folder
+mark cannot be resolved without them; an index that failed to load keeps
+the app waiting rather than counting as empty. Until then every
+synchronous check answers "left out". Every write re-reads the file first and applies the change
+to what it just read, so a mark set on another device is not overwritten
+by a stale copy. The app reads the file with `readAppDataStrict` (§6.1),
+because `readAppData` returns `null` for a failed read as well as for a
+missing file and so cannot tell "no marks" from "could not read".
+Renaming a folder copies its marks (and its children's) to the new name
+first and drops the old ones only after everything has moved, so a
+rename that stops halfway leaves both names marked. A folder that
+`excluded` applies to — its own mark, one inherited from a parent, or one
+on a child folder — cannot be deleted until the mark is cleared: deleting
+a folder only removes the tag, and the notes, materials and memos in it
+(trashed and archived ones too) must not become readable by AI as a side
+effect. Deleting any other folder drops its marks. Moving a folder under another parent, or moving notes out of a marked
+folder, does not carry over a mark they only inherited: where a file
+sits is the person's choice, and the mark follows the folder. A mark set
+on another device takes effect on this one at the next start or the next
+time this device writes the file; deleting a folder re-reads the file
+first. A build that predates this file ignores it and hands every
+source to AI as before.
+
 ## 6. Storage providers
 
 ### 6.1 The `StorageProvider` interface
@@ -5104,7 +5246,10 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   media, keyed by a caller-issued fileId that
   `GraphiumDocument.sourceTextFileId` points to.
 - **Metadata** — `getUserEmail`, `getRevisionId?`.
-- **App data** (optional) — `readAppData`, `writeAppData`. Used by the
+- **App data** (optional) — `readAppData`, `writeAppData`, and
+  `readAppDataStrict`, which returns `null` only when the key is absent
+  and throws when the read fails or the content is broken (used for the
+  AI handling marks, §5.5). Used by the
   index file, manual version snapshots (`snapshot-index:<noteId>` /
   `snapshot:<snapshotId>`, see §2.4), material-scoped AI chats
   (`asset-chats:<fileId>`) and shared-entry AI chats
@@ -5347,6 +5492,7 @@ Graphium/
     ├── mcp-insight-coverage.json   # { version: 1, round, startedAt, covered: claimId[], seeds: claimId[], pending: [bundles handed out, not yet submitted] } — which claims the MCP insight tools have covered in the current round; a bundle counts as covered only once its candidates are accepted (MCP only)
     ├── feature-flags.json          # { claims, insights, newNotesOnA4, updatedAt } — the app's "Use claims" / insights / "Start new notes on A4 width" settings mirrored at start and on every settings save, read by the MCP tools and the save-to-graphium skill (the app does not read it back). A missing newNotesOnA4 (written by an older app) means off
     ├── graph-layouts.json          # saved manual graph arrangements (§5.4)
+    ├── ai-trust.json               # how AI treats folders, notes and materials: "trusted" / "excluded" marks (§5.5). Written by the app, read by the MCP server
     ├── ai-usage-<YYYYMMDD>-<app|mcp>-<session>.json  # pages AI cited (app chats) or opened (MCP get_note / get_topic): ids, times and groups only (§2.4 "AI usage records")
     ├── captures.json               # the memo list, CaptureIndex { version: 1, updatedAt, captures: CaptureEntry[] } (§2.7) — written by the app, read by the MCP export_prov
     ├── models/whisper/ggml-<size>.bin  # desktop only: whisper model, SHA-256 verified. Downloaded when transcription is first needed:

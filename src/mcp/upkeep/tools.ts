@@ -25,12 +25,13 @@ import {
   operationOrderTime,
   parseMaintenanceKey,
 } from "../../features/knowledge-maintenance/run-format";
-import { describeUndoImpact, undoMaintenanceOperation } from "../../features/knowledge-maintenance/undo";
+import { describeUndoImpact, undoMaintenanceOperation, type UndoRefusal } from "../../features/knowledge-maintenance/undo";
 import type { MaintenanceOperation } from "../../features/knowledge-maintenance/types";
 import { buildNoteIndex, rebuildSourceBackedWikiDocument, retargetClaimTopicId } from "../../features/wiki/wiki-service";
 import type { TopicSourceRef } from "../../features/wiki/wiki-service";
 import { resetSearchIndex } from "../search";
 import type { ToolContext } from "../tools";
+import { excludedSets, isDocExcluded, isNoteExcluded } from "../trust";
 import { readNoteIndex, resolveGraphiumRoot, vaultExists, wikiDir } from "../vault";
 import { agentLabelFor, buildActor, stampGeneratedBy } from "./actor";
 import { createFsMaintenanceStorage } from "./fs-storage";
@@ -76,11 +77,14 @@ export function readWikiDoc(root: string, id: string): GraphiumDocument | null {
   if (!id || /[\\/]/.test(id) || id.includes("..")) return null;
   const path = join(wikiDir(root), `${id}.json`);
   if (!existsSync(path)) return null;
+  let doc: GraphiumDocument;
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
+    doc = JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
   } catch {
     return null;
   }
+  // 「参照しない」のページは存在しないものとして返す（存在を教えない）
+  return isDocExcluded(id, doc, root) ? null : doc;
 }
 
 export function isNewFormat(doc: GraphiumDocument): boolean {
@@ -652,6 +656,38 @@ function formatTime(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** その操作が「参照しない」のページに関わるか（記録に題が残るので、一覧にも取り消しにも出さない） */
+function touchesExcludedPage(op: MaintenanceOperation, root: string): boolean {
+  if (excludedSets(root).noteIds.size === 0) return false;
+  const hit = (id: string) => isNoteExcluded(id, root);
+  return (
+    (op.subject?.wikiId !== undefined && hit(op.subject.wikiId)) ||
+    op.related.some((r) => hit(r.wikiId)) ||
+    op.pages.some((p) => hit(p.wikiId)) ||
+    op.flags.some((f) => hit(f.wikiId)) ||
+    // この操作で作ったページ（作ったあとで外れたものも、題を出さず・ゴミ箱へ移させない）
+    (op.created ?? []).some((c) => hit(c.wikiId))
+  );
+}
+
+/**
+ * 先に取り消す操作の並び。「参照しない」のページに関わる操作は並べず、あることにも触れない。
+ * 並べられるものが無ければ空文字
+ */
+function describeBlockers(blockers: { runId: string; operationId: string; op: MaintenanceOperation }[], root: string): string {
+  return blockers
+    .filter((b) => !touchesExcludedPage(b.op, root))
+    .map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(b.op)}`)
+    .join(" / ");
+}
+
+/** 取り消しを断る文。先に取り消す操作の説明に、出せないページの題が混ざらないようにする */
+function describeRefusal(refusal: UndoRefusal, root: string): string {
+  if (refusal.code !== "blocked") return describeRefusalJa(refusal);
+  const blockers = describeBlockers(refusal.blockers, root);
+  return blockers ? `BLOCKED: 先に取り消してください: ${blockers}` : "BLOCKED: この操作はいまは取り消せません。";
+}
+
 function touchesPage(op: MaintenanceOperation, pageId: string): boolean {
   return (
     op.subject?.wikiId === pageId ||
@@ -679,6 +715,7 @@ export async function listOperations(
   for (const run of runs) {
     for (const op of run.operations) {
       if (input.pageId && !touchesPage(op, input.pageId)) continue;
+      if (touchesExcludedPage(op, root)) continue;
       rows.push({ runId: run.id, op, at: operationOrderTime(op) });
     }
   }
@@ -695,11 +732,8 @@ export async function listOperations(
       `${describeOperationJa(op)} — ${describeStateJa(state)}`;
     if (state === "applied" || state === "undo_partial" || state === "interrupted") {
       const blockers = findBlockingOperations(runs, { runId, operationId: op.id }, active);
-      if (blockers.length > 0) {
-        line += `（先に取り消す操作: ${blockers
-          .map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(b.op)}`)
-          .join(" / ")}）`;
-      }
+      const listed = describeBlockers(blockers, root);
+      if (listed) line += `（先に取り消す操作: ${listed}）`;
     }
     return line;
   });
@@ -721,9 +755,14 @@ export async function undoOperation(input: UndoOperationInput, ctx: ToolContext,
       const client = ctx.getClientName?.();
       const storage = createFsMaintenanceStorage(root);
       const { runs } = await loadRunsFrom(storage, target.runId);
+      // 「参照しない」のページに関わる操作は、存在しない操作と同じ応答にする
+      const targetOp = runs.find((r) => r.id === target.runId)?.operations.find((o) => o.id === target.operationId);
+      if (targetOp && touchesExcludedPage(targetOp, root)) {
+        return "NOT_FOUND: 操作が見つかりません。list_operations の [runId / operationId] を渡してください。";
+      }
       const impact = await describeUndoImpact(host, runs, target);
       if (!impact.canUndo) {
-        return impact.refusal ? describeRefusalJa(impact.refusal) : "UNSUPPORTED: 取り消せません";
+        return impact.refusal ? describeRefusal(impact.refusal, root) : "UNSUPPORTED: 取り消せません";
       }
 
       // 影響の見積もり
@@ -783,7 +822,7 @@ export async function undoOperation(input: UndoOperationInput, ctx: ToolContext,
         },
         target,
       );
-      if (outcome.status === "refused") return describeRefusalJa(outcome.refusal);
+      if (outcome.status === "refused") return describeRefusal(outcome.refusal, root);
       resetSearchIndex();
       const titleOf = (p: { title: string }) => `「${p.title}」`;
       const hasFailure = outcome.failedPages.length > 0 || outcome.failedFlags.length > 0;

@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.229.0](https://github.com/kumagallium/Graphium/compare/v0.228.0...v0.229.0) - 2026-12-23
+
+- [feat] Read material images with AI: a button, a batch action, and an opt-in setting by @kumagallium in https://github.com/kumagallium/Graphium/pull/2543
+- [feat] Write calc formulas in place, without an edit mode by @kumagallium in https://github.com/kumagallium/Graphium/pull/2547
+- [feat] Replace a material in a note with its newest version by @kumagallium in https://github.com/kumagallium/Graphium/pull/2548
+
 ## [v0.228.0](https://github.com/kumagallium/Graphium/compare/v0.227.1...v0.228.0) - 2026-12-22
 
 - [feat] Keep versions of a material an assistant redraws by @kumagallium in https://github.com/kumagallium/Graphium/pull/2544

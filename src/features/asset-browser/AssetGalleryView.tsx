@@ -20,6 +20,9 @@ import {
 } from "./asset-folders";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import { useT } from "../../i18n";
+import { useTrustBulkAction } from "../source-trust/use-trust-bulk-action";
+import { MediaTrustMark } from "../source-trust/ItemTrustMark";
+import { ensureAiGate, withoutAiExcludedMedia } from "../source-trust/ai-gate";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { thumbnailUrlFor, useInView } from "./thumbnail-source";
 import { DataSummaryLine, DataThumbnail } from "./data-thumbnail";
@@ -655,6 +658,7 @@ function MediaCard({
             <p className="text-xs font-medium text-foreground truncate min-w-0 flex-1" title={entry.name}>
               {entry.name}
             </p>
+            <MediaTrustMark entry={entry} className="self-center" />
             {isLinkedEntry(entry) && <LinkedBadge />}
             {entry.pageCount !== undefined && (
               <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
@@ -1538,6 +1542,9 @@ export function AssetGalleryView({
   // 表示中エントリーの順序付き ID（範囲選択用）
   const orderedIds = useMemo(() => filtered.map((e) => e.fileId), [filtered]);
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
+  // 複数選択のバーの「AI の扱い…」（選んだ素材に「信頼できる／参照しない」をまとめて付ける）
+  const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
+  const trustBulk = useTrustBulkAction(selectedIdList, "media");
   const allSelected = filtered.length > 0 && filtered.every((e) => selectedIds.has(e.fileId));
   const someSelected = selectedIds.size > 0;
   // 一覧のメモの印。件数は 1 回の集計で全素材分を数える（素材ごとに全メモを走査しない）。
@@ -1755,11 +1762,21 @@ export function AssetGalleryView({
   // 積んだら選択を外す。進みは待ち行列の状態から出す（ほかの画面で積んだ分も同じ数に入る）
   const [aiRead, setAiRead] = useState<AiReadQueueState>(getAiReadQueueState);
   useEffect(() => subscribeAiReadQueue(setAiRead), []);
-  const handleBulkAiRead = useCallback(() => {
+  const handleBulkAiRead = useCallback(async () => {
     if (ocrableSelected.length === 0) return;
-    queueAiReadByUser(ocrableSelected.map((e) => ({ fileId: e.fileId, mimeType: e.mimeType })));
+    try {
+      await ensureAiGate();
+    } catch {
+      window.alert(t("trust.loadFailed"));
+      return;
+    }
+    // 「参照しない」の素材は送らないので、外した件数を伝えてから残りを積む（送る直前にも readMaterialWithAi が見る）
+    const sendable = withoutAiExcludedMedia(ocrableSelected);
+    const skipped = ocrableSelected.length - sendable.length;
+    if (sendable.length > 0) queueAiReadByUser(sendable.map((e) => ({ fileId: e.fileId, mimeType: e.mimeType })));
     setSelectedIds(new Set());
-  }, [ocrableSelected]);
+    if (skipped > 0) window.alert(t("trust.ingestSkipped", { count: String(skipped) }));
+  }, [ocrableSelected, t]);
 
   // 一括「DOI から補完」。押したときだけ、選んだ素材の DOI を 1 件ずつ Crossref に送る。
   // 既に Crossref で補完済みの素材と、中を読んでも DOI の無かった PDF は対象にしない
@@ -2313,7 +2330,7 @@ export function AssetGalleryView({
                 tooltip: t("asset.bulkAiReadTitle"),
                 subsetCount: ocrableSelected.length,
                 busyLabel: aiRead.running > 0 ? t("asset.bulkAiReadRunning", { count: String(aiRead.running) }) : undefined,
-                onClick: handleBulkAiRead,
+                onClick: () => void handleBulkAiRead(),
               } satisfies BulkAction] : []),
               ...(extractableSelectedCount > 0 && (onExtractPdfPages || onExtractDocxImages) ? [{
                 id: "extract-images",
@@ -2333,11 +2350,13 @@ export function AssetGalleryView({
                 busyLabel: bulkDownloading ? t("asset.downloading") : undefined,
                 onClick: () => void handleBulkDownload(),
               } satisfies BulkAction] : []),
+              trustBulk.action,
             ]}
             onDelete={() => setBulkDeleteOpen(true)}
             deleteLabel={t("asset.deleteSelected", { count: String(selectedIds.size) })}
           />
         )}
+        {trustBulk.menu}
 
         {/* メイン表示（ギャラリー or リスト） */}
         <div className="flex-1 overflow-auto px-6 py-4">
@@ -2483,6 +2502,7 @@ export function AssetGalleryView({
                           <span className="text-foreground truncate" title={entry.name}>
                             {entry.name}
                           </span>
+                          <MediaTrustMark entry={entry} />
                           {entry.type === "url" && !isLinkedEntry(entry) && (
                             (() => {
                               const href = safeExternalHref(entry.url);
