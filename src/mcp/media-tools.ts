@@ -11,7 +11,8 @@
 //     メタは writeFileAtomic。どちらもアプリの一覧（meta を全部読む）を壊さないため。
 //   - 索引（appdata/media-index.json）は書かない（v1）。アプリの ensureMediaIndex が
 //     media/ の件数差で拾い、contentHash は後追いで付く。そのため add_material が足した
-//     直後の素材は list_media にもアプリの被り判定にも出ない（アプリの再起動まで）。
+//     直後の素材は list_media にもアプリの被り判定にも出ない（アプリが索引を作り直すまで。
+//     作り直すのは起動時と、ノートの一覧が更新されたとき）。
 //     その穴を埋めるのが自前の台帳 appdata/mcp-added-media.json（sha256 → fileId）。
 //
 // 実体とメタの書式・拡張子の決め方は src-tauri/src/lib.rs（media_ext / find_media_data_file /
@@ -676,11 +677,11 @@ export function registerMediaTools(server: McpServer): void {
         "ファイルの中身（base64）を Graphium の素材として置く。同じ中身（SHA-256 が一致）の素材が既にあれば新しく作らず、その id を返す。" +
         "返りは JSON 文字列 { id, duplicate, indexed?, revisionOf? }（duplicate: true は合流。indexed: false は Graphium がまだ索引に載せていない。revisionOf は新しいバージョンとして記録したときの前の素材の id）。" +
         `path は受け付けない（中身は bytes_base64 で渡す）。${MAX_MEDIA_BYTES / 1024 / 1024} MiB 超は拒否。folder は今は指定できない。` +
-        "足した素材は Graphium の次回起動時に一覧へ現れる。" +
+        "足した素材が Graphium の素材の一覧に現れるのは、アプリがノートの一覧を読み直したときか、次の起動時（ノートの本文に入れた画像は、一覧に現れる前でも表示される）。" +
         "前に add_material で置いた素材を作り直したとき（図を描き直したなど）は、revisionOf にその素材の id を渡すと、新しいバージョンとしてつながる" +
         "（一覧には最新のバージョンだけが出て、前のバージョンは素材の詳細の「バージョン」から開ける。前のバージョンは消えず、ノートが指しているバージョンも替わらない）。" +
         "revisionOf に渡せるのは add_material が返した id だけで、その素材に利用者が作ったバージョンがつながっているときは断る。同じ中身の素材が既にあって合流したとき（duplicate: true）は、つながりは記録されない。" +
-        "画像をノートの本文に入れるときは、返りの id で propose_note_revision の markdown に行だけの ![説明](material:<id>) を書く。",
+        "画像をノートの本文に入れるときは、返りの id で、行だけの ![説明](material:<id>) を本文に書く（新しいノートは create_note の body、既にあるノートは propose_note_revision の markdown）。",
       inputSchema: {
         bytes_base64: z.string().describe("ファイルの中身（base64）"),
         name: z.string().describe("ファイル名（拡張子を含む。例 price.csv）"),
