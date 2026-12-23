@@ -297,7 +297,7 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 - A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
 - PDF and print include both the formulas and the results. Formulas are typeset as on screen. A wide table is scaled down so that every column fits
 
-#### Units in table headers {#header-units}
+#### Units in table headers <Badge type="tip" text="Added in v0.232.2 (2026-12-23)" /> {#header-units}
 
 Write the unit once in the header of a column, as in a paper: `Resistivity (mΩ cm)`, `T / K` or `Mass [g]`. A calculation reads the numbers below it with that unit.
 

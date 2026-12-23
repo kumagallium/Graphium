@@ -69,7 +69,7 @@ export const LEVEL_7_FEATURES = [
   { id: "block.python", since: "v0.213.0", level: 7, loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
   { id: "python.output", since: "v0.219.0", level: 8, loss: "Python ブロックに残した実行結果（出力・図の参照）が消える" },
   { id: "calc.scope", since: "v0.221.7 の次", level: 10, loss: "計算ブロックの間の変数の受け渡しが切れ、下の計算がエラーになる" },
-  { id: "calc.units", since: "v0.232.0 の次", level: 13, loss: "表の見出しの単位を付けずに計算し直され、値が変わる" },
+  { id: "calc.units", since: "v0.232.2", level: 13, loss: "表の見出しの単位を付けずに計算し直され、値が変わる" },
   { id: "block.pageBreak", since: "v0.214.2", level: 7, loss: "改ページが消える（古い版は種類を知らない）" },
   { id: "block.ink", since: "v0.224.1 の次", level: 12, loss: "書きかけの手書きの欄が丸ごと消える（古い版は種類を知らない）" },
   { id: "chart.chartType=box", since: "v0.197.0", level: 7, loss: "箱ひげ図が折れ線に読み替えられ、保存で種類が消える" },
