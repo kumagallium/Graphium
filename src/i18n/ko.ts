@@ -2130,6 +2130,7 @@ export const ko: Record<string, string> = {
   "customBlockShelf.latest": "최신",
   "customBlockShelf.versionNotUsed": "사용 안 함",
   "customBlockShelf.versionUsed": "노트 {n}개",
+  "customBlockShelf.versionUsed.one": "노트 {n}개",
   "customBlockShelf.usedNotes": "사용 중인 노트({n})",
   "customBlockShelf.archiveConfirm": "\"{name}\"의 모든 버전을 보관합니다. 사용 중인 노트의 블록은 그대로 동작합니다.",
   "customBlockShelf.empty": "아직 사용자 블록이 없습니다. 노트에서 /를 입력하고 \"사용자 블록\"을 두면 만들 수 있습니다.",
