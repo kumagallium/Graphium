@@ -83,7 +83,7 @@ if (await welcome.count()) {
   await page.waitForTimeout(1200);
 }
 
-await page.locator('textarea[placeholder="Note title"]').first().fill("Bread notes");
+await page.locator('textarea[aria-label="Note title"]').first().fill("Bread notes");
 const editor = page.locator(".bn-editor").first();
 await editor.click();
 await page.keyboard.press("Enter");

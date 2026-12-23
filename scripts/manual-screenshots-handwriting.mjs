@@ -55,7 +55,7 @@ await page.waitForTimeout(1500);
 // 1. 新規ノート
 await page.getByRole("button", { name: "+ Note", exact: true }).click();
 await page.waitForTimeout(800);
-await page.locator('textarea[placeholder="Note title"]').first().fill("Crumb check");
+await page.locator('textarea[aria-label="Note title"]').first().fill("Crumb check");
 await page.waitForTimeout(300);
 
 // 2. 本文 1 行 → 次の行でスラッシュメニュー → Handwriting

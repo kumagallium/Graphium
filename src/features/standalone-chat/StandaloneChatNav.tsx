@@ -130,7 +130,7 @@ export function StandaloneChatNav({
                         aria-current={active ? "page" : undefined}
                         title={label}
                         onDoubleClick={onRename ? () => startRename(chat) : undefined}
-                        className={`w-full text-left px-2 py-1.5 ${onRename && onDelete ? "pr-12" : "pr-7"} rounded text-xs truncate transition-colors ${
+                        className={`w-full text-left px-2 py-1.5 ${onRename && onDelete ? "pr-12 [@media(hover:none)]:pr-16" : "pr-7"} rounded text-xs truncate transition-colors ${
                           active
                             ? "bg-muted text-foreground font-medium"
                             : "text-foreground/80 hover:bg-muted/50 hover:text-foreground"
@@ -144,7 +144,7 @@ export function StandaloneChatNav({
                             e.stopPropagation();
                             startRename(chat);
                           }}
-                          className={`absolute ${onDelete ? "right-6" : "right-1"} top-1/2 -translate-y-1/2 p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground transition-all`}
+                          className={`gph-touch-show gph-touch-target absolute ${onDelete ? "right-6 [@media(hover:none)]:right-9" : "right-1"} top-1/2 -translate-y-1/2 p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-muted-foreground hover:text-foreground transition-all`}
                           aria-label={t("standaloneChat.rename")}
                           data-tooltip={t("standaloneChat.rename")}
                         >
@@ -158,7 +158,7 @@ export function StandaloneChatNav({
                             if (!(await confirmAction(t("standaloneChat.deleteConfirm"), { destructive: true }))) return;
                             onDelete(chat.id);
                           }}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-muted-foreground hover:text-destructive transition-all"
+                          className="gph-touch-show gph-touch-target absolute right-1 top-1/2 -translate-y-1/2 p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-muted-foreground hover:text-destructive transition-all"
                           aria-label={t("common.delete")}
                           data-tooltip={t("common.delete")}
                         >

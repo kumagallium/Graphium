@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.231.0](https://github.com/kumagallium/Graphium/compare/v0.230.3...v0.231.0) - 2026-12-23
+
+- [fix] Hide card actions after opening a material, and say "1 note" in versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2573
+- [fix] Show row actions on touch devices, and let deletions be undone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2549
+- [feat] Save calculation definitions to reuse in other notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2541
+- [feat] Copy calculation formulas as math blocks by @kumagallium in https://github.com/kumagallium/Graphium/pull/2542
+- [fix] Start new notes in the title, and add table rows with Tab and Enter by @kumagallium in https://github.com/kumagallium/Graphium/pull/2551
+- [fix] Move deleted materials to the Trash, and keep saved answers with their sources by @kumagallium in https://github.com/kumagallium/Graphium/pull/2553
+
 ## [v0.230.3](https://github.com/kumagallium/Graphium/compare/v0.230.2...v0.230.3) - 2026-12-23
 
 - [fix] Let the calc block's tools be pressed with a mouse by @kumagallium in https://github.com/kumagallium/Graphium/pull/2571

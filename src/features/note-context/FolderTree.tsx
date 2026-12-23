@@ -490,6 +490,7 @@ export function FolderTree({
             )}
           </button>
         )}
+        {/* 触る端末では、行を選ぶと下の 2 つが出る。全部の行に並べず、透明なあいだは押せなくする。 */}
         {/* このフォルダの中に子を作る。スラッシュを手で打たせないための入口。
             件数の「右」に絶対配置で重ねる — 行の流れに置くと件数が押し出されて、
             他セクション（素材・ラベル）の件数の右端と縦に揃わなくなる。
@@ -505,7 +506,7 @@ export function FolderTree({
             className={`gph-touch-action absolute right-1.5 w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
               isActive
                 ? "opacity-100"
-                : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                : "gph-touch-inert opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             }`}
           >
             <Plus size={12} />
@@ -524,7 +525,7 @@ export function FolderTree({
             } w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
               isActive
                 ? "opacity-100"
-                : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                : "gph-touch-inert opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             }`}
           >
             <Pencil size={12} />

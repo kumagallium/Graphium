@@ -26,6 +26,7 @@ import {
 } from "../network-graph/use-graph-layout";
 import { useT } from "../../i18n";
 import type { MediaIndex, MediaIndexEntry } from "./media-index";
+import { isTrashedMedia } from "./media-index";
 import type { WikiKind } from "../../lib/document-types";
 import {
   knowledgeKindColor,
@@ -84,7 +85,7 @@ function buildMediaGraph(
   });
 
   // 関連アセット
-  const allMedia = mediaIndex?.media ?? [];
+  const allMedia = (mediaIndex?.media ?? []).filter((m) => !isTrashedMedia(m));
   const byFileId = new Map(allMedia.map((m) => [m.fileId, m]));
   const parents: MediaIndexEntry[] = [];
   for (const parentId of entry.derivedFromAssets ?? []) {
@@ -271,7 +272,7 @@ export function AssetGraphPanel({
   // サムネイル URL を解決
   const [assetThumbUrls, setAssetThumbUrls] = useState<Map<string, string>>(new Map());
   useEffect(() => {
-    const allMedia = mediaIndex?.media ?? [];
+    const allMedia = (mediaIndex?.media ?? []).filter((m) => !isTrashedMedia(m));
     const targets: MediaIndexEntry[] = [];
     if (isThumbnailable(entry)) targets.push(entry);
     for (const m of allMedia) {

@@ -254,3 +254,13 @@ describe("topicConsolidationIssues", () => {
     expect(out.map((i) => i.affectedWikiIds)).toEqual([["t1", "t3"]]);
   });
 });
+
+describe("planAutoTidy の回答ページ", () => {
+  it("出典の無い回答はアーカイブせず、未対応にも数えない", () => {
+    const plan = planAutoTidy(report([issue({ type: "orphan", affectedWikiIds: ["ans"] })]), {
+      kindById: new Map([["ans", "answer"]]),
+    });
+    expect(plan.steps).toEqual([]);
+    expect(plan.leftoverIssueIndices).toEqual([]);
+  });
+});

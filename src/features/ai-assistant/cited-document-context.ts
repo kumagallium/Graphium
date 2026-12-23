@@ -17,6 +17,7 @@
 //   ユーザーが文書から切り出した・咀嚼した理解（メモ・洞察）をプロヴェナンス付きで束ねて
 //   渡せることに価値がある。
 
+import { isTrashedMedia } from "../asset-browser/media-index";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, type GroundingScope } from "../../lib/grounding-scope";
 import { HTML_BLOCK_MAX_BYTES, isHtmlMaterial } from "../custom-blocks/html-block";
@@ -204,6 +205,8 @@ export function formatCitedDocument(
 
 /** assembleCitedDocumentContext の依存（テスト時に差し替え可能） */
 export type CitedDocDeps = {
+  /** 素材の索引（ゴミ箱の素材の本文を読まないため） */
+  mediaIndex?: { media: MediaIndexEntry[] } | null;
   noteIndex: GraphiumIndex | null;
   captureIndex: CaptureIndex | null;
   provider: {
@@ -398,7 +401,9 @@ export async function assembleCitedDocumentContext(
   if (sourceExcluded) {
     fullText = blocksToPlainText(doc) || undefined;
   } else if (doc.sourcePdfFileId) {
-    fullText = await loadPdfFullText(doc.sourcePdfFileId, deps);
+    // PDF がゴミ箱なら本体は読まず、ノートの本文だけにする
+    const trashed = deps.mediaIndex?.media.some((m) => m.fileId === doc.sourcePdfFileId && isTrashedMedia(m));
+    fullText = trashed ? blocksToPlainText(doc) || undefined : await loadPdfFullText(doc.sourcePdfFileId, deps);
   } else if (doc.sourceUrl) {
     // URL は原語原文（LLM 加工前）を優先。取得の順序:
     //   1. 永続保存された原文（B-persist: sourceTextFileId → loadMediaText）。オフライン可・鮮度固定。
@@ -567,6 +572,8 @@ export type AttachedNoteRef = {
 
 /** resolveAttachedNoteContents の依存（CitedDocDeps とほぼ同形。テスト時に差し替え可能） */
 export type ResolveAttachedNoteContentsDeps = {
+  /** 素材の索引（ゴミ箱の素材の本文を読まないため） */
+  mediaIndex?: { media: MediaIndexEntry[] } | null;
   noteIndex: GraphiumIndex | null;
   captureIndex: CaptureIndex | null;
   provider: {
@@ -611,6 +618,7 @@ export async function resolveAttachedNoteContents(
           scope: deps.scope,
           loadUrlText: deps.loadUrlText,
           loadMediaText: deps.loadMediaText,
+          mediaIndex: deps.mediaIndex,
         });
         if (assembled) {
           noteContents.push(assembled);
@@ -674,7 +682,10 @@ export async function resolveAttachedAssetContents(
     // 「参照しない」の素材は渡さない。ノートが覚えている過去の @（citedAssetFileIds）もここで外れる
     if (isExcludedFromAi(ref.id)) continue;
     const entry = deps.mediaIndex?.media.find((m) => m.fileId === ref.id);
-    const citedAsset: CitedAsset | null = entry
+    // ゴミ箱の素材は、ゴミ箱のノートと同じく読まない（下の「索引に無い」と同じ扱い）
+    const citedAsset: CitedAsset | null = entry && isTrashedMedia(entry)
+      ? null
+      : entry
       ? {
           fileId: entry.fileId,
           name: entry.name,

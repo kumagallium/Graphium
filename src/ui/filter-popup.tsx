@@ -144,7 +144,12 @@ export function FilterPopup({
                           }
                         : undefined
                     }
-                    className="w-full text-left text-xs px-3 py-1.5 hover:bg-muted transition-colors flex items-center gap-2"
+                    className={cn(
+                      "w-full text-left text-xs px-3 py-1.5 hover:bg-muted transition-colors flex items-center gap-2",
+                      // 触る端末では右端の操作が常に出るので、件数をその左に逃がす
+                      optionAction && (!optionAction.appliesTo || optionAction.appliesTo(opt.value)) &&
+                        "[@media(hover:none)]:pr-9",
+                    )}
                   >
                     <span
                       className={cn(
@@ -183,7 +188,7 @@ export function FilterPopup({
                           anchorRect: rect,
                         });
                       }}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                      className="gph-touch-show gph-touch-target absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 inline-flex items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                     >
                       {optionAction.icon}
                     </button>

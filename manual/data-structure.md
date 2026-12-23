@@ -197,7 +197,7 @@ What to protect in a backup or a move is as follows.
 | **Mostly rebuildable** | The note list index | Rebuilt from your notes. The Trash and archive marks live only in this index, though, so if it is lost, those notes return to the list |
 | **Cannot be rebuilt, but harmless** | Node positions you arranged by hand in a graph | Only the arrangement returns to the default |
 
-Trash and archive do not move or delete files. They only set a mark in the note list index. A file is truly gone only when you delete it from the Trash.
+Trash and archive do not move or delete files. They only set a mark in the note list index (for materials, in the material index). A file is truly gone only when you delete it from the Trash.
 
 The registration of folders for linked files lives outside the data folder, on each device. On another device, register the same folder and the links connect again.
 

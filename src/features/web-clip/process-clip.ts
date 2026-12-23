@@ -78,6 +78,8 @@ export async function processClip(
     deps.addUrlEntry(entry);
     createdEntry = true;
   }
+  // ゴミ箱の素材に当たったら戻す（索引への追加側が同じ URL を見つけて戻す）
+  else if (entry.deletedAt && entry.archivedAt) deps.addUrlEntry(entry);
   for (const k of keys) run.set(k, entry);
 
   // 2. メモ（範囲を選ばずにクリップしたときは、ページを素材として残すだけ）

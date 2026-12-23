@@ -145,6 +145,8 @@ function pushUi(overrides: Partial<PushQueueUi> = {}): PushQueueUi {
     connectProvider: vi.fn(),
     renewOnGesture: vi.fn(),
     removeItem: vi.fn(),
+    removingIds: new Set<string>(),
+    undoRemove: vi.fn(),
     retryFailed: vi.fn(),
     getItemFile: vi.fn(async () => null),
     getItemThumbnail: vi.fn(async () => null),
