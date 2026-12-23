@@ -119,6 +119,29 @@ describe("計算ブロックの見せ方", () => {
     expect(mathLines(el())[0].textContent).toContain("重さ");
   });
 
+  it("「?」を押している間にフォーカスがノートへ移っても、ボタンは消えない。離したあとは消える", async () => {
+    const { container } = mount([calc("a", "D = 2 g\nE = D * 3")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(mathLines(el()).length).toBe(2));
+    const content = () => el().querySelector(".cm-content")!;
+    const help = () => el().querySelector('[data-test="calc-help-btn"]');
+    const note = container.querySelector(".ProseMirror")!;
+    fireEvent.focus(content());
+    await waitFor(() => expect(help()).toBeTruthy());
+    // 本物のマウスの順番: 押下 → 離す → ノートのエディタがフォーカスを取る → クリックが届く
+    fireEvent.pointerDown(help()!);
+    fireEvent.pointerUp(help()!);
+    fireEvent.blur(content(), { relatedTarget: note });
+    expect(help()).toBeTruthy();
+    fireEvent.click(help()!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-help"]')).toBeTruthy());
+    fireEvent.click(help()!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-help"]')).toBeNull());
+    // 押していないときにフォーカスが外へ出たら、書き終えたものとして消す
+    fireEvent.blur(content(), { relatedTarget: note });
+    await waitFor(() => expect(help()).toBeNull());
+  });
+
   it("読むだけの画面では、数式で見せるだけで、書き足す入口は出さない", async () => {
     const saved = { results: JSON.stringify([{ kind: "value", text: "2 g" }]) };
     const { container } = mount([calc("a", "D = 2 g # 重さ", saved)], { editable: false });
