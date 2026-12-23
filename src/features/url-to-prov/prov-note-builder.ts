@@ -12,6 +12,8 @@ import { convertProcedureHeadingsToSteps } from "../../lib/document-migration";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { normalizeLabel, CORE_LABELS, type CoreLabel } from "../context-label/labels";
 import { PARENT_ACTIVITY_MARKER } from "../inline-label/attribute-binding";
+import { t } from "../../i18n";
+import { moveMarksToStepTables } from "./marks-to-tables";
 
 // Phase E (2026-04-30): material/tool/attribute/output は block-level ラベルから
 // インラインハイライト（BlockNote inline style）に移行。
@@ -129,6 +131,8 @@ export function buildProvNoteDocument(params: BuildProvNoteParams): GraphiumDocu
   // 見出し id を step が引き継ぐので、上で組んだ provLinks（informed_by）は
   // そのまま step 間のリンクとして機能する。
   const steppedBlocks = convertProcedureHeadingsToSteps(noteBlocks, labels);
+  // 印は「どの値がどの物に付くか」を読むための中間形。ノートにはステップの欄（表）で残す
+  moveMarksToStepTables(steppedBlocks, labels, t("graphTable.nameColumn"));
 
   return stampDocumentVersion({
     version: BASE_DOCUMENT_VERSION,

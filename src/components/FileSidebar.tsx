@@ -35,7 +35,7 @@ import { BrandLockup } from "../ui/brand-lockup";
 import type { MediaIndex, MediaType } from "../features/asset-browser";
 import { countByType } from "../features/asset-browser";
 import { displayTypeOf } from "../features/linked-files/display-type";
-import type { GraphiumIndex } from "../features/navigation/index-file";
+import { blockLabelsForNames, type GraphiumIndex } from "../features/navigation/index-file";
 import { NavBackButton } from "./NavBackButton";
 import { PendingOfferCount } from "../features/material-offer/PendingOfferCount";
 import { useScrollMoreBelow } from "./use-scroll-more-below";
@@ -539,7 +539,7 @@ export function FileSidebar({
       return s;
     };
     for (const note of noteIndex.notes) {
-      for (const l of note.labels) {
+      for (const l of blockLabelsForNames(note)) {
         ensure(l.label).add(`block::${l.preview}`);
       }
       if (note.inlineLabels) {

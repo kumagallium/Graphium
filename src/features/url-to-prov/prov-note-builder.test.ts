@@ -12,6 +12,12 @@ const findByText = (blocks: any[], text: string): any => {
   return null;
 };
 
+/** ステップの表のうち、label の付いたものの行（見出しを除く名前） */
+const namesInTable = (page: any, step: any, label: string): string[] =>
+  step.children
+    .filter((c: any) => c.type === "table" && page.labels[c.id] === label)
+    .flatMap((c: any) => c.content.rows.slice(1).map((r: any) => r.cells[0].content[0].text));
+
 describe("buildProvNoteDocument", () => {
   const baseParams = {
     title: "Tomato Pasta",
@@ -58,7 +64,7 @@ describe("buildProvNoteDocument", () => {
     expect(hasLink).toBe(true);
   });
 
-  it("Phase E: procedure は step ブロックになり、material は inline highlight になる", () => {
+  it("procedure は step ブロックになり、material はステップの表に入る", () => {
     const doc = buildProvNoteDocument({
       ...baseParams,
       blocks: [
@@ -73,12 +79,13 @@ describe("buildProvNoteDocument", () => {
     const [, step] = page.blocks;
     expect(step.type).toBe("step");
     expect(step.content[0].text).toBe("Slice");
-    const [material, para] = step.children;
+    const [, material, para] = step.children;
     // procedure ラベルは step 化で消費される（labels には残らない）
     expect(page.labels[step.id]).toBeUndefined();
-    // material は inline highlight として content に書き戻される (block-level label には登録されない)
+    expect(namesInTable(page, step, "material")).toEqual(["spaghetti"]);
+    // 文章は残り、印もラベルも付かない
+    expect(material.content[0]).toEqual({ type: "text", text: "spaghetti", styles: {} });
     expect(page.labels[material.id]).toBeUndefined();
-    expect(material.content[0].styles.inlineMaterial).toMatch(/^ent_material_/);
     expect(page.labels[para.id]).toBeUndefined();
   });
 
@@ -113,7 +120,7 @@ describe("buildProvNoteDocument", () => {
     }
   });
 
-  it("role のエイリアス（'materials'）は正規化されて inline highlight になる", () => {
+  it("role のエイリアス（'materials'）は正規化されて材料の表に入る", () => {
     const doc = buildProvNoteDocument({
       ...baseParams,
       blocks: [
@@ -121,8 +128,8 @@ describe("buildProvNoteDocument", () => {
         { text: "egg", role: "materials", blockType: "bulletListItem" },
       ],
     });
-    const material = findByText(doc.pages[0].blocks, "egg");
-    expect(material.content[0].styles.inlineMaterial).toMatch(/^ent_material_/);
+    const page = doc.pages[0];
+    expect(namesInTable(page, page.blocks[1], "material")).toEqual(["egg"]);
   });
 
   it("role が core でなければ inline style もラベルも付かない", () => {
@@ -373,13 +380,13 @@ describe("buildProvNoteDocument", () => {
     expect(page.labels[oldPan.id]).toBeUndefined();
     expect(oldPan.content[0].styles).toEqual({});
 
-    // スコープ内の material は inline highlight 化され、step の children に入る
+    // スコープ内の material は、その step の表に入る（文章も step の children に残る）
     const scopedMaterial = findByText(page.blocks, "bamboo shoots");
-    expect(scopedMaterial.content[0].styles.inlineMaterial).toMatch(/^ent_material_/);
     const sliceStep = page.blocks.find(
       (b: any) => b.type === "step" && b.content[0].text === "Slice bamboo",
     );
     expect(sliceStep.children.some((c: any) => c.id === scopedMaterial.id)).toBe(true);
+    expect(namesInTable(page, sliceStep, "material")).toEqual(["bamboo shoots"]);
 
     // テキストはそのまま残る（ブロック自体は削除しない）
     expect(pantryBamboo).toBeDefined();
@@ -473,7 +480,7 @@ describe("buildProvNoteDocument", () => {
 });
 
 describe("attribute span の attachTo", () => {
-  it('attachTo: "activity" は inlineAttribute の値に @activity を付ける', () => {
+  it('attachTo: "activity" の値は、隣に物があっても条件の表に入る', () => {
     const doc = buildProvNoteDocument({
       title: "x",
       sourceFetchedAt: "2026-08-20T00:00:00.000Z",
@@ -483,31 +490,42 @@ describe("attribute span の attachTo", () => {
           blockType: "paragraph",
           content: [
             { text: "粉末", role: "material" },
-            { text: "を", },
+            { text: "を" },
             { text: "ボールミル", role: "tool" },
-            { text: "で ", },
+            { text: "で " },
             { text: "rpm: 300", role: "attribute", attachTo: "activity" },
-            { text: " ", },
+            { text: " " },
             { text: "purity: 99.999%", role: "attribute" },
           ],
         },
       ],
     });
-    const spans = JSON.stringify(doc.pages[0].blocks);
-    expect(spans).toContain("@activity");
-    const parsed = JSON.parse(spans);
-    const findSpan = (text: string): any => {
-      let hit: any = null;
-      const walk = (bs: any[]) => {
-        for (const b of bs) {
-          for (const c of b.content ?? []) if (c.text === text) hit = c;
-          if (b.children?.length) walk(b.children);
-        }
-      };
-      walk(parsed);
-      return hit;
+    const page = doc.pages[0];
+    const rowsOf = (label: string) => {
+      const table = page.blocks[0].children.find((c: any) => page.labels[c.id] === label);
+      return table.content.rows.map((row: any) => row.cells.map((c: any) => c.content[0]?.text ?? ""));
     };
-    expect(findSpan("rpm: 300").styles.inlineAttribute).toMatch(/@activity$/);
-    expect(findSpan("purity: 99.999%").styles.inlineAttribute).not.toMatch(/@activity$/);
+    expect(rowsOf("attribute")).toEqual([["rpm"], ["300"]]);
+    // 明示の無い値は最寄りの物に付く
+    expect(rowsOf("tool")).toEqual([["Name", "purity"], ["ボールミル", "99.999%"]]);
+  });
+
+  it('表に移せない値では、attachTo: "activity" を @activity として残す', () => {
+    const doc = buildProvNoteDocument({
+      title: "x",
+      sourceFetchedAt: "2026-08-20T00:00:00.000Z",
+      blocks: [
+        { text: "Ball milling", blockType: "heading", level: 2, role: "procedure", stepId: "bm" },
+        {
+          blockType: "paragraph",
+          content: [
+            { text: "粉末", role: "material" },
+            { text: "300 rpm", role: "attribute", attachTo: "activity" },
+          ],
+        },
+      ],
+    });
+    const para = doc.pages[0].blocks[0].children.find((c: any) => c.type === "paragraph");
+    expect(para.content[1].styles.inlineAttribute).toMatch(/@activity$/);
   });
 });

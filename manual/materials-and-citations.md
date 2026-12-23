@@ -482,7 +482,7 @@ If a memo cannot be saved, the text you wrote stays in the box and a message at 
 
 The menu on a PDF, Word, or URL material offers three AI-powered conversions. All of them need a configured model — see [AI setup](/ai-setup).
 
-- **Extract steps into a note** — reads the source and builds a structured note with steps, labels, and highlights already in place, ready for the [provenance graph](/labels-and-provenance).
+- **Extract steps into a note** — reads the source and builds a note split into steps. What each step used, its conditions, and what it made go into the [step fields](/labels-and-provenance#step-fields); a value that does not fit there stays as a highlight in the text. The note is ready for the [provenance graph](/labels-and-provenance).
 - **Translate into a note** <Badge type="tip" text="Added in v0.14.0 (2026-06-05)" /> — translates the full PDF or web page into your display language, page by page, keeping the original structure. A glossary is extracted first so terminology stays consistent, and embedded figures are placed back near their captions in the translated note.
 - **Add to Knowledge** — distills the source into your [Knowledge layer](/knowledge-layer).
 
