@@ -2268,6 +2268,7 @@ export const en: Record<string, string> = {
   "customBlockShelf.latest": "Latest",
   "customBlockShelf.versionNotUsed": "Not used",
   "customBlockShelf.versionUsed": "{n} notes",
+  "customBlockShelf.versionUsed.one": "{n} note",
   "customBlockShelf.usedNotes": "Used in ({n})",
   "customBlockShelf.archiveConfirm": "Archive all versions of “{name}”? Nothing is deleted: they are only hidden from Custom blocks and the media list, and blocks in notes keep working. You can bring them back anytime from Archived media in Trash & Archive.",
   "customBlockShelf.empty": "No custom blocks yet. Type / in a note and choose Custom block to make one.",

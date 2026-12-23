@@ -123,9 +123,9 @@ What Graphium puts in a shared folder is in its own format, so it cannot be read
 
 The shared copy is still the original; these files are extra copies for reading. Graphium does not read them back.
 
-### Publish and unpublish
+### Publish and unpublish {#publish-and-unpublish}
 
-Press the share button at the top right of the note (**Share with team**), check where it goes, and press **Share**. With two or more shared folders, pick one there. Teammates then see the note in the shared folder. The button appears once a shared folder is set up; **Share with team** in the **Share** row of the note's `⋯` menu does the same thing.
+Press the share button at the top right of the note (**Share with team**) <Badge type="tip" text="Added in v0.230.3 (2026-12-23)" />, check where it goes, and press **Share**. With two or more shared folders, pick one there. Teammates then see the note in the shared folder. The button appears once a shared folder is set up; **Share with team** in the **Share** row of the note's `⋯` menu does the same thing.
 
 ![The share button's panel, open at the top right of a note: Share to with two folders to choose from, a line saying AI chats and edit history are left out, and the Share button](/screenshots/note-share-button.png)
 
@@ -133,7 +133,7 @@ The button turns green once the note is shared. When you share a note containing
 
 You can see what you've shared without opening each note. <Badge type="tip" text="Added in v0.159.0 (2026-11-24)" /> In the note list and the knowledge list, a share mark appears next to the title of anything you've shared. In the sidebar, a folder that holds shared notes shows how many, with the same mark, to the left of its note count. A parent folder counts its subfolders too. Notes shared as a proposal are not counted.
 
-The shared copy is a snapshot. When you edit your local note after sharing it, an orange dot appears on the share button. Press the button once to update the shared copy. Until you do, the shared copy stays as it was. AI chats and display settings such as the page width do not count as changes.
+The shared copy is a snapshot. When you edit your local note after sharing it, an orange dot appears on the share button <Badge type="tip" text="Added in v0.230.3 (2026-12-23)" />. Press the button once to update the shared copy. Until you do, the shared copy stays as it was. AI chats and display settings such as the page width do not count as changes.
 
 ![The share button with an orange dot, and its tooltip: Update shared copy, Changed since it was shared](/screenshots/note-share-button-changed.png)
 

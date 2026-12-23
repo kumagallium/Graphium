@@ -29,6 +29,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 | Version | Date | Milestone |
 |---|---|---|
 | **v0.231.0** | 2026-12-23 | [Saved formulas for calculations](/notes-and-editor#reusing-definitions). Keep a constant, a formula or a whole calculation and copy it into other notes. Past notes never change. <!--chip: Saved formulas--> |
+| **v0.230.3** | 2026-12-23 | [Share button on a note](/storage-and-sync#publish-and-unpublish). Check where it goes and share from the top right. A dot shows edits made since; one press updates the copy. |
 | **v0.230.0** | 2026-12-23 | [Choose what AI may reference](/ai-chat-and-ask#choosing-what-ai-may-reference). Mark a folder or note Don't reference and it stays out of chat and Knowledge. Trusted shows beside a cited source. <!--chip: What AI may use--> |
 | **v0.229.0** | 2026-12-23 | [Formulas as typeset math](/notes-and-editor#calculations). A calc block lists formulas with fractions and symbols. Click a line to edit it in place; leave it and it is math again. |
 | **v0.229.0** | 2026-12-23 | [Read images with AI](/materials-and-citations#reading-text-from-images-ocr). AI reads handwriting in photos so the material is found by its words. One or many; automatic sending is off by default. |
