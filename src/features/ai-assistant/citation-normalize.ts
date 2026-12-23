@@ -101,6 +101,13 @@ export function normalizeWikiCitations(
   //    全角括弧【#N】【N】／［#N］［N］で引用する癖があるので、開き・閉じを対にして拾う
   //    （[#1】 のような混在は引用とみなさない）。＃ の全角ゆれも同時に吸収する。
   if (numberToTitle.size > 0) {
+    // 「信頼できる」の印ごと番号を写す書き方（[#8 (trusted)] / [#8, trusted]）は、印を外して読む（Gemma で実例）
+    // 後戻りで固まらないよう、短い範囲だけを切り出してから中身を見る
+    message = message.replace(
+      /([[【［][#＃]?\d{1,2})([^[\]【】［］\n]{1,80})(?=[\]】］])/g,
+      (full: string, head: string, rest: string) =>
+        /^(?:(?:note|asset|shared),)?(?:trusted|notmarked.*)$/i.test(rest.replace(/[\s()（）]/g, "").replace(/^[,、]/, "")) ? head : full,
+    );
     const numberCitation = /\[[#＃]?(\d{1,2})\]|【[#＃]?(\d{1,2})】|［[#＃]?(\d{1,2})］/g;
     message = message.replace(
       numberCitation,
