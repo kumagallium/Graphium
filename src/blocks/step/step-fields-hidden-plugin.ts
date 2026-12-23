@@ -6,7 +6,7 @@
 
 import { createExtension } from "@blocknote/core";
 import { Extension as TiptapExtension } from "@tiptap/core";
-import { Plugin, PluginKey, type EditorState } from "prosemirror-state";
+import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 
 export const STEP_HIDDEN_TABLE_CLASS = "gph-step-field-hidden";
@@ -64,6 +64,58 @@ export function visibleDecorations(state: EditorState): DecorationSet | undefine
   return plugin.decorations;
 }
 
+type TableRange = { id: string; from: number; to: number };
+
+/** この位置を含む、隠す指定の表 */
+function hiddenTableAt(state: EditorState, pos: number, ids: Set<string>): TableRange | null {
+  const $pos = state.doc.resolve(pos);
+  for (let d = $pos.depth; d > 0; d--) {
+    const node = $pos.node(d);
+    if (node.type.name === "blockContainer" && ids.has(node.attrs.id)) {
+      return { id: node.attrs.id, from: $pos.before(d), to: $pos.after(d) };
+    }
+  }
+  return null;
+}
+
+/** table を抜けて dir の向きにある、隠れていない文章の位置 */
+function skipHidden(state: EditorState, table: TableRange, dir: 1 | -1, ids: Set<string>): Selection | null {
+  let current = table;
+  for (;;) {
+    const found = Selection.findFrom(state.doc.resolve(dir > 0 ? current.to : current.from), dir, true);
+    if (!found) return null;
+    const next = hiddenTableAt(state, found.head, ids);
+    if (!next) return found;
+    current = next;
+  }
+}
+
+/**
+ * カーソルが外から隠れた表へ入ろうとしたら、進む向きの文章へ送る（矢印・Backspace・
+ * ほかの画面からの移動すべて）。もともと中にいる（打っている最中に隠す指定が付いた）
+ * ときは動かさない
+ */
+export function keepOutOfHiddenTables(
+  transactions: readonly Transaction[],
+  oldState: EditorState,
+  newState: EditorState,
+): Transaction | null {
+  const plugin = stepHiddenTablesKey.getState(newState);
+  if (!plugin || plugin.byStep.size === 0) return null;
+  if (transactions.some((tr) => tr.getMeta(stepHiddenTablesKey))) return null;
+  if (!transactions.some((tr) => tr.selectionSet || tr.docChanged)) return null;
+  const ids = hiddenIds(plugin.byStep);
+  const { selection } = newState;
+  const table = hiddenTableAt(newState, selection.head, ids);
+  if (!table) return null;
+  // 範囲選択は、両端が同じ表の中にあるときだけ扱う（表をまたぐ選択は残す）
+  if (!selection.empty && hiddenTableAt(newState, selection.anchor, ids)?.id !== table.id) return null;
+  if (hiddenTableAt(oldState, oldState.selection.head, ids)?.id === table.id) return null;
+  const dir = oldState.selection.head < selection.head ? 1 : -1;
+  const next = skipHidden(newState, table, dir, ids) ?? skipHidden(newState, table, dir > 0 ? -1 : 1, ids);
+  return next ? newState.tr.setSelection(next).scrollIntoView() : null;
+}
+
 export function createStepHiddenTablesPlugin(): Plugin<HiddenTablesState> {
   return new Plugin<HiddenTablesState>({
     key: stepHiddenTablesKey,
@@ -81,6 +133,7 @@ export function createStepHiddenTablesPlugin(): Plugin<HiddenTablesState> {
         return { byStep, decorations: buildHiddenDecorations(tr.doc, hiddenIds(byStep)) };
       },
     },
+    appendTransaction: keepOutOfHiddenTables,
     props: { decorations: visibleDecorations },
   });
 }

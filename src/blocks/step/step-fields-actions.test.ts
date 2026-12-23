@@ -153,11 +153,22 @@ describe("欄からの書き込み", () => {
     expect(changed).toBe(0);
     expect(stepHiddenTablesKey.getState(view.state)!.decorations.find()).toHaveLength(1);
 
+    // 外からは入れない（次の文章の行へ送る）
     let inTable = -1;
+    let title = -1;
     view.state.doc.descendants((node: any, pos: number) => {
       if (inTable < 0 && node.type.name === "tableParagraph") inTable = pos + 1;
+      if (title < 0 && node.type.name === "step") title = pos + 1;
     });
-    const state: EditorState = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, inTable)));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, title)));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, inTable)));
+    expect(view.state.selection.$head.parent.type.name).toBe("paragraph");
+    // もともと中にいる表は、隠す指定が付いても隠さない
+    setStepHiddenTables(view, "s", []);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, inTable)));
+    setStepHiddenTables(view, "s", fields().hiddenTableIds);
+    const state: EditorState = view.state;
+    expect(state.selection.head).toBe(inTable);
     expect(visibleDecorations(state)!.find()).toHaveLength(0);
 
     // ステップが消えたら、隠す指定も残らない
