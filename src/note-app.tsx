@@ -12480,7 +12480,7 @@ export function NoteApp() {
       );
       return handleCreateAnswerNoteForStandaloneChat(doc);
     },
-    [aiUiEnabled, fm.noteIndex, handleCreateAnswerNoteForStandaloneChat, activeStandaloneChat?.messages],
+    [aiUiEnabled, fm.noteIndex, fm.mediaIndex, handleCreateAnswerNoteForStandaloneChat, activeStandaloneChat?.messages],
   );
 
   // 送信中断: いま開いている会話の送信だけを中断する（chatRunManager は使わない。

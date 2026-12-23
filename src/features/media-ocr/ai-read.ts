@@ -10,7 +10,7 @@
 import { getActiveProvider } from "../../lib/storage/registry";
 import { sanitizeOcrText } from "../../lib/ocr-text";
 import type { GenerationLanguage } from "../../lib/language";
-import { persistOcrTextPatch } from "../asset-browser/media-index";
+import { isTrashedMedia, persistOcrTextPatch, readMediaIndex } from "../asset-browser/media-index";
 import { prepareImage, transcribePaperPage } from "../paper-notes/read-service";
 import { getImageReadModel } from "../settings/store";
 import { mediaAiBlockReason } from "../source-trust/ai-gate";
@@ -31,7 +31,7 @@ export type AiReadTarget = { fileId: string; mimeType?: string };
 /**
  * 画像 1 枚を AI に読ませ、読みを素材に残す。
  * 読めた文字が無ければ null（素材は書き換えない）。時間切れは AiReadTimeoutError、
- * 「参照しない」の素材は送らずに AiReadExcludedError、ほかの失敗は read-service のエラーをそのまま投げる（素材は書き換えない）
+ * 「参照しない」とゴミ箱の素材は送らずに AiReadExcludedError、ほかの失敗は read-service のエラーをそのまま投げる（素材は書き換えない）
  */
 export async function readMaterialWithAi(
   target: AiReadTarget,
@@ -48,6 +48,9 @@ export async function readMaterialWithAi(
     const blocked = await mediaAiBlockReason(target.fileId);
     if (blocked === "excluded") throw new AiReadExcludedError();
     if (blocked) throw new Error("AI handling marks could not be read");
+    // 待っている間にゴミ箱に入れた素材も、同じく送らない
+    const entry = (await readMediaIndex())?.media.find((m) => m.fileId === target.fileId);
+    if (entry && isTrashedMedia(entry)) throw new AiReadExcludedError();
     const page = await transcribePaperPage({ image, language, signal: ac.signal, modelName: getImageReadModel() });
     const text = sanitizeOcrText(page.markdown);
     if (!text) return null;
