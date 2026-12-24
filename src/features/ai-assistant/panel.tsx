@@ -12,6 +12,7 @@ import { isSourceRefTrusted } from "../source-trust/ai-gate";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { rehypeSupSub } from "./rehype-sup-sub";
+import { markCjkBold, remarkStripCjkBoldMarks } from "./cjk-bold";
 import { Button } from "@ui/button";
 import { Textarea } from "@ui/form-field";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -1159,11 +1160,11 @@ export function ChatBubble({
             displayContent
           ) : (
             <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
+              remarkPlugins={[remarkGfm, remarkStripCjkBoldMarks]}
               rehypePlugins={[rehypeSupSub]}
               components={markdownComponents}
             >
-              {displayContent}
+              {markCjkBold(displayContent)}
             </ReactMarkdown>
           )}
         </div>
