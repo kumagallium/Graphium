@@ -652,7 +652,8 @@ function readLocateRows(text: string): unknown[] | null {
     try {
       const parsed = JSON.parse(text.slice(from, to + 1)) as unknown;
       const rows = Array.isArray(parsed) ? parsed : (parsed as { lines?: unknown } | null)?.lines;
-      if (Array.isArray(rows)) return rows;
+      // 数だけの並び（文中の [1] など）は行の並びではない。下の拾い読みに回す
+      if (Array.isArray(rows) && rows.some((r) => r !== null && typeof r === "object")) return rows;
     } catch {
       // 次の形を試す
     }
@@ -683,7 +684,9 @@ function toLocateRow(raw: unknown): [number, number, number, number, number] | n
 
 /**
  * 行の位置の返事を読む。返すのは lines と同じ長さの並び。
- * 写真の外に出た答えは単位を取り違えた印なので捨てる（違う場所を示すより、示さないほうがよい）。JSON が無ければ null
+ * 写真の外に出た答えは単位を取り違えた印なので捨てる（違う場所を示すより、示さないほうがよい）。JSON が無ければ null。
+ * ただし 1000 分率で頼んだのに、ページごと写真の画素で答えるモデルがある。1000 を超える行が 2 つ以上あり、
+ * どの行も写真の画素の中に収まるなら、そのページは画素として読む（下半分や長い行を捨てない）
  */
 export function parsePaperLocateOutput(
   text: string,
@@ -695,12 +698,19 @@ export function parsePaperLocateOutput(
   const rows = readLocateRows(text ?? "");
   if (!rows) return null;
   const boxes: PaperPageLineBox[] = Array.from({ length: lineCount }, () => null);
-  const [w, h] = unit === "pixel" ? [size.width, size.height] : [1000, 1000];
   // 端の数画素のはみ出しは許す
   const inside = (x: number) => x >= -0.01 && x <= 1.01;
-  for (const raw of rows) {
-    const row = toLocateRow(raw);
-    if (!row) continue;
+  const read = rows.map(toLocateRow).filter((row) => row !== null);
+  const fits = (wide: number, tall: number) => (row: (typeof read)[number]) =>
+    [row[1] / wide, row[2] / tall, row[3] / wide, row[4] / tall].every(inside);
+  const answeredInPixels =
+    unit === "thousandth" &&
+    size.width > 0 &&
+    size.height > 0 &&
+    read.filter((row) => !fits(1000, 1000)(row)).length >= 2 &&
+    read.every(fits(size.width, size.height));
+  const [w, h] = unit === "pixel" || answeredInPixels ? [size.width, size.height] : [1000, 1000];
+  for (const row of read) {
     const [n, l, t, r, b] = row;
     const line = picked[n - 1];
     if (!line) continue;

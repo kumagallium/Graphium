@@ -101,4 +101,21 @@ describe("snapLineBoxes", () => {
     // 1000 画素に近い写真では区別できないので、そのまま
     expect(rereadPixelAnswer({ xs: new Int32Array(0), ys: new Int32Array(0) }, W, H, asPixels, { width: 1000, height: 1050 })).toBe(asPixels);
   });
+
+  it("画素の答えの枠が、たまたま別の行の字に乗っていても読み直す（半分までなら）", () => {
+    const photo = { width: 1500, height: 2000 };
+    // 正しい枠 7 つ（ページの上半分・幅は狭い）と、その中の字
+    const right: NonNullable<LineBox>[] = Array.from({ length: 7 }, (_, i) => [0.1, 0.05 + i * 0.05, 0.04, 0.03]);
+    const asPixels = right.map((b): LineBox => [b[0] * 1.5, b[1] * 2, b[2] * 1.5, b[3] * 2]);
+    const dots = (boxes: LineBox[]) =>
+      boxes.flatMap((b) => Array.from({ length: 20 }, (_, k) => [Math.round((b![0] + (b![2] * (k + 1)) / 22) * 1000), Math.round((b![1] + b![3] / 2) * 1000)]));
+    const ink = (extra: LineBox[]) => {
+      const p = [...dots(right), ...dots(extra)];
+      return { xs: Int32Array.from(p.map((q) => q[0])), ys: Int32Array.from(p.map((q) => q[1])) };
+    };
+    // 画素でない読み方の枠 7 つのうち 3 つに、別の字が入っている → 読み直す
+    expect(rereadPixelAnswer(ink(asPixels.slice(4)), 1000, 1000, asPixels, photo)[0]![1]).toBeCloseTo(right[0][1]);
+    // 5 つに入っているなら、頼んだ単位の答えと見て、そのまま
+    expect(rereadPixelAnswer(ink(asPixels.slice(2)), 1000, 1000, asPixels, photo)).toBe(asPixels);
+  });
 });

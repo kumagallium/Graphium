@@ -377,6 +377,40 @@ describe("POST /api/paper-notes/locate", () => {
     // 並びだけの返事（{"lines": …} の外側が無い）
     reply('[{"line":1,"bbox_2d":[100,200,500,250]}]');
     expect((await (await post({ image, lines })).json()).lineBoxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    // 上が先の box_2d と、番号を label の頭に書く形（実際に返った形）
+    reply('[{"box_2d":[200,100,250,500],"label":"1: Weigh flour"},{"box_2d":[500,100,550,300],"label":"3: Knead"}]');
+    boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[4]).toEqual([0.1, 0.5, expect.closeTo(0.2), expect.closeTo(0.05)]);
+  });
+
+  it("1000 分率で頼んだのに写真の画素で答えたページは、画素として読む（下半分の行を捨てない）", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/GLM-5.3-Flash" } as never);
+    // 写真は 1500×2000。2 行目と 3 行目は 1000 を超える
+    reply('{"lines":[[1,150,300,750,400],[2,150,1100,1200,1200],[3,150,1500,600,1600]]}');
+    let boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.15, expect.closeTo(0.4), expect.closeTo(0.05)]);
+    expect(boxes[2]).toEqual([0.1, 0.55, expect.closeTo(0.7), expect.closeTo(0.05)]);
+    expect(boxes[4]).toEqual([0.1, 0.75, expect.closeTo(0.3), expect.closeTo(0.05)]);
+    // 1000 を超える行が 1 つだけなら、その行を捨てるだけ（ほかの行の単位は変えない）
+    reply('{"lines":[[1,100,200,500,250],[2,100,300,1100,350]]}');
+    boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[2]).toBeNull();
+    // 写真の画素にも収まらない行があるなら、画素とは読まない
+    reply('{"lines":[[1,100,200,500,250],[2,100,300,1100,350],[3,100,2500,600,2600]]}');
+    boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[2]).toBeNull();
+    expect(boxes[4]).toBeNull();
+  });
+
+  it("外側の無い 1 行だけの返事も読み、数だけの並びは読めない返事として扱う", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/Qwen3-VL-30B-A3B-Instruct" } as never);
+    reply('{"line":1,"bbox_2d":[100,200,500,250]}');
+    expect((await (await post({ image, lines })).json()).lineBoxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    reply("see note [1]");
+    expect((await post({ image, lines })).status).toBe(502);
   });
 
   it("考えるだけで切れたら、確かめてあるモデルに限り、考えずにもう一度聞く", async () => {

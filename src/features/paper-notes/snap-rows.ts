@@ -297,7 +297,7 @@ function fitHeights(at: number[], rows: Row[], width: number[], gap: number): nu
 }
 
 /** 画素で答えたと見なす条件: 読み直すと枠のほとんどに字が入り、そのままでは入る枠が少ない */
-const [PIXEL_COVER_MIN, ASKED_COVER_MAX, COVER_INK] = [0.9, 0.3, 12];
+const [PIXEL_COVER_MIN, ASKED_COVER_MAX, COVER_INK] = [0.9, 0.5, 12];
 
 /** 枠の中に字のインクがある枠の割合 */
 function inkCover(ink: { xs: Int32Array; ys: Int32Array }, w: number, h: number, boxes: Box[]): number {
