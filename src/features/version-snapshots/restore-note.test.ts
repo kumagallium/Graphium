@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
 import { listSnapshots, loadSnapshot, takeSnapshot } from "./snapshot-store";
-import { buildRestoredNote, restoreNoteToSnapshot } from "./restore-note";
+import { buildRestoredNote, restoreNoteToSnapshot, runNoteRestore } from "./restore-note";
 
 function makeDoc(text: string, extra: Partial<GraphiumDocument> = {}): GraphiumDocument {
   return {
@@ -128,5 +128,88 @@ describe("buildRestoredNote", () => {
     );
     expect("noteContexts" in out).toBe(false);
     expect("chats" in out).toBe(false);
+  });
+});
+
+// エディタ側の順序。古いエディタは、打ちかけの本文を持ったまま、締められていなければいつでも保存できる
+describe("runNoteRestore", () => {
+  async function setup() {
+    const env = makeProvider(makeDoc("保存ずみの本文"));
+    const taken = await takeSnapshot(env.provider, "n1", makeDoc("初期案"));
+    const editor = { locked: false, blocked: false };
+    const oldEditorSave = async () => {
+      if (editor.blocked) return false;
+      await env.write(makeDoc("打ちかけの本文"));
+      return true;
+    };
+    const run = (over: Partial<Parameters<typeof runNoteRestore>[0]> = {}) =>
+      runNoteRestore({
+        lockInput: () => {
+          editor.locked = true;
+          return () => {
+            editor.locked = false;
+          };
+        },
+        flushUnsaved: async () => {
+          expect(editor.locked).toBe(true);
+          return oldEditorSave();
+        },
+        blockWrites: () => {
+          editor.blocked = true;
+          return () => {
+            editor.blocked = false;
+          };
+        },
+        restore: () =>
+          restoreNoteToSnapshot({
+            provider: env.provider,
+            noteId: "n1",
+            snapshotId: taken.meta.id,
+            beforeLabel: "戻す前",
+            write: env.write,
+          }),
+        ...over,
+      });
+    return { env, editor, oldEditorSave, run };
+  }
+
+  it("未保存を確定してから直前の版を残して差し替え、そのあと古いエディタには書かせない", async () => {
+    const { env, editor, oldEditorSave, run } = await setup();
+
+    expect((await run()).status).toBe("restored");
+
+    const metas = await listSnapshots(env.provider, "n1");
+    expect(metas[metas.length - 1].label).toBe("戻す前");
+    expect(textOf(await loadSnapshot(env.provider, metas[metas.length - 1].id))).toBe("打ちかけの本文");
+    // 作り直される前の古いエディタが保存しようとしても、戻した内容は残る
+    expect(await oldEditorSave()).toBe(false);
+    expect(textOf(env.current())).toBe("初期案");
+    expect(editor).toEqual({ locked: true, blocked: true });
+  });
+
+  it("未保存を確定できなければ、何も残さず差し替えず、締めを解く", async () => {
+    const { env, editor, run } = await setup();
+
+    await expect(run({ flushUnsaved: async () => false })).rejects.toThrow();
+
+    expect(env.write).not.toHaveBeenCalled();
+    expect(await listSnapshots(env.provider, "n1")).toHaveLength(1);
+    expect(editor).toEqual({ locked: false, blocked: false });
+  });
+
+  it("戻すのに失敗した・戻さなかったときは締めを解く", async () => {
+    const failed = await setup();
+    await expect(
+      failed.run({
+        restore: async () => {
+          throw new Error("disk full");
+        },
+      }),
+    ).rejects.toThrow("disk full");
+    expect(failed.editor).toEqual({ locked: false, blocked: false });
+
+    const newer = await setup();
+    expect((await newer.run({ restore: async () => ({ status: "newer" }) })).status).toBe("newer");
+    expect(newer.editor).toEqual({ locked: false, blocked: false });
   });
 });

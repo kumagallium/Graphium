@@ -2,7 +2,7 @@
 //
 // 順序に意味がある: 今のファイルを読む → 戻す直前の状態を版に残す → 戻した内容を書く。
 // 版に残せなかったときは例外のまま抜けるので、ノートは何も書き換わらない。
-// 未保存の編集の確定は、呼び出し側（エディタ）が先に済ませてから呼ぶ。
+// エディタ側の順序（入力を止める → 未保存を確定 → 書き込みを止める → 戻す）は runNoteRestore が持つ。
 
 import type { GraphiumDocument, NoteLink } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
@@ -94,4 +94,36 @@ export async function restoreNoteToSnapshot(args: {
   doc = await recordRevision(doc, current.pages[0] ?? null, "snapshot_restore", { ...record, force: true });
   await write(doc);
   return { status: "restored", before: current, doc };
+}
+
+/**
+ * 開いているエディタからノートを版に戻すときの順序。
+ * 入力を止める → 未保存の編集を書き切る → 古いエディタの書き込みを止める → 戻す（restore）。
+ * 戻せたときは締めを解かない（古いエディタは作り直されて消える。解くと古い内容で上書きする）。
+ * 戻せなかった（例外・新しい版・版が無い）ときは締めを解く。
+ */
+export async function runNoteRestore(io: {
+  /** 入力を止め、解く関数を返す */
+  lockInput: () => () => void;
+  /** 未保存の編集を書き切る。書けずに残れば false */
+  flushUnsaved: () => Promise<boolean>;
+  /** このエディタの書き込みを止め、解く関数を返す */
+  blockWrites: () => () => void;
+  restore: () => Promise<RestoreNoteResult>;
+}): Promise<RestoreNoteResult> {
+  const unlockInput = io.lockInput();
+  let unblockWrites: (() => void) | undefined;
+  let restored = false;
+  try {
+    if (!(await io.flushUnsaved())) throw new Error("未保存の編集を保存できませんでした");
+    unblockWrites = io.blockWrites();
+    const result = await io.restore();
+    restored = result.status === "restored";
+    return result;
+  } finally {
+    if (!restored) {
+      unblockWrites?.();
+      unlockInput();
+    }
+  }
 }

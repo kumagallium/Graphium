@@ -410,7 +410,7 @@ import { refsFromCitedTitles } from "./features/ai-usage/usage-log";
 import { contextTitles } from "./features/standalone-chat/used-pages";
 import { loadUsageActivity } from "./features/ai-usage/usage-activity";
 import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot, loadSnapshot, buildRestoredDocument } from "./features/version-snapshots/snapshot-store";
-import { restoreNoteToSnapshot } from "./features/version-snapshots/restore-note";
+import { restoreNoteToSnapshot, runNoteRestore } from "./features/version-snapshots/restore-note";
 import type { SnapshotMeta } from "./features/version-snapshots/types";
 import type { SnapshotRowSeal } from "./features/version-snapshots/SnapshotRow";
 import {
@@ -2050,6 +2050,9 @@ function NoteEditorInner({
   const readOnlyPage = archived || trashed || noWrite;
   // 版に戻している最中。このあいだはこのエディタの古い内容を書かない（戻した内容を上書きしないため）
   const restoringRef = useRef(false);
+  // 確かめてから戻し終えるまでは、本文のほかに題・フォルダ・資料の日付も編集できない
+  const [restoring, setRestoring] = useState(false);
+  const restoreLockRef = useRef(false);
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   // 「このまま編集する」: 確認のあと、このノートを開いているあいだだけ編集できるようにする
   const handleEditAnyway = useCallback(async () => {
@@ -8037,7 +8040,7 @@ function NoteEditorInner({
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）。ゴミ箱のノートも変えない
-      if (noWrite || trashed) return;
+      if (noWrite || trashed || restoreLockRef.current) return;
       // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）。全部消したら既定名に戻す
       // （ナレッジ・スキルのページは空のまま）
       const isPage = initialDoc?.source === "ai" || initialDoc?.source === "skill";
@@ -8247,34 +8250,54 @@ function NoteEditorInner({
   // 戻した内容を保存してエディタを作り直す。どこかで失敗したら何も置き換えない
   const handleRestoreNoteSnapshot = useCallback(async (snapshotId: string) => {
     const editor = editorRef.current;
-    if (!fileId || !onApplyRestoredNote || !editor || restoringRef.current || noWriteRef.current) return;
+    if (!fileId || !onApplyRestoredNote || !editor || restoreLockRef.current || noWriteRef.current) return;
     if (!(await confirmAction(t("version.restoreNoteConfirm"), { destructive: true }))) return;
-    const wasEditable = editor.isEditable;
-    // 確かめてから書き終えるまでのあいだに打った分が消えないように、入力を止める
-    editor.isEditable = false;
-    let restored = false;
+    if (restoreLockRef.current) return;
     try {
-      if (!(await saveAndWait())) throw new Error("未保存の編集を保存できませんでした");
-      // 同じノートを横でも開いているときは、そちらの未保存も先に書かせる
-      const peek = flushPeekSaves(fileId);
-      if (peek && !(await peek).saved) throw new Error("未保存の編集を保存できませんでした");
-      restoringRef.current = true;
-      const provider = getActiveProvider();
-      const email = (await provider.getUserEmail()) ?? undefined;
-      const result = await restoreNoteToSnapshot({
-        provider,
-        noteId: fileId,
-        snapshotId,
-        beforeLabel: t("version.beforeRestoreLabel"),
-        record: { email, author: loadAuthorIdentity() ?? undefined },
-        write: (doc) => onApplyRestoredNote(fileId, doc),
+      const result = await runNoteRestore({
+        // 確かめてから書き終えるまでのあいだに打った分が消えないように、入力を止める
+        lockInput: () => {
+          const wasEditable = editor.isEditable;
+          editor.isEditable = false;
+          restoreLockRef.current = true;
+          setRestoring(true);
+          setHeaderContextPickerPos(null);
+          return () => {
+            editor.isEditable = wasEditable;
+            restoreLockRef.current = false;
+            setRestoring(false);
+          };
+        },
+        flushUnsaved: async () => {
+          if (!(await saveAndWait())) return false;
+          // 同じノートを横でも開いているときは、そちらの未保存も先に書かせる
+          const peek = flushPeekSaves(fileId);
+          return !peek || (await peek).saved;
+        },
+        blockWrites: () => {
+          restoringRef.current = true;
+          return () => {
+            restoringRef.current = false;
+          };
+        },
+        restore: async () => {
+          const provider = getActiveProvider();
+          const email = (await provider.getUserEmail()) ?? undefined;
+          return restoreNoteToSnapshot({
+            provider,
+            noteId: fileId,
+            snapshotId,
+            beforeLabel: t("version.beforeRestoreLabel"),
+            record: { email, author: loadAuthorIdentity() ?? undefined },
+            write: (doc) => onApplyRestoredNote(fileId, doc),
+          });
+        },
       });
       if (result.status === "newer") {
         alert(tStatic("noteVersionGate.notChanged"));
         return;
       }
       if (result.status === "missing") throw new Error("版の本体がありません");
-      restored = true;
       // 同じノートを開いているサイドピーク・別ウィンドウも新しい内容にする
       applyLiveExternalDocDetailed(fileId, result.doc);
       const renamedFrom = resolveRenameSourceTitle(fileId, result.before.title, result.doc.title);
@@ -8284,12 +8307,6 @@ function NoteEditorInner({
       showVersionToast(t("version.restoreFailedToast"));
       // 戻す直前の版まで残ったことがある。一覧を読み直す
       listSnapshots(getActiveProvider(), fileId).then(setSnapshots).catch(() => {});
-    } finally {
-      // 戻せたときはこのエディタは作り直されて消えるので、解かない
-      if (!restored) {
-        restoringRef.current = false;
-        editor.isEditable = wasEditable;
-      }
     }
   }, [fileId, onApplyRestoredNote, saveAndWait, showVersionToast, onPropagateMentionRename, t]);
   const restoreSnapshotHandler =
@@ -9647,7 +9664,7 @@ function NoteEditorInner({
 
             <textarea
               value={titleField.value}
-              readOnly={trashed}
+              readOnly={trashed || restoring}
               onChange={handleTitleChange}
               onBlur={() => setTitleTyped(false)}
               onInput={(e) => {
@@ -9687,7 +9704,7 @@ function NoteEditorInner({
                   <ContextBadge
                     key={c}
                     value={c}
-                    onRemove={trashed ? undefined : () => {
+                    onRemove={trashed || restoring ? undefined : () => {
                       const next = removeNoteContext(noteContextsRef.current, c) ?? [];
                       noteContextsRef.current = next;
                       setNoteContexts(next);
@@ -9699,6 +9716,7 @@ function NoteEditorInner({
                 {!trashed && (
                   <button
                     type="button"
+                    disabled={restoring}
                     onClick={(e) => {
                       if (headerContextPickerPos) {
                         setHeaderContextPickerPos(null);
@@ -9753,9 +9771,9 @@ function NoteEditorInner({
                 <SourceDateLine
                     value={sourceDate}
                     createdAt={initialDoc?.createdAt}
-                    editable={!readOnlyPage}
+                    editable={!readOnlyPage && !restoring}
                     onChange={(next) => {
-                      if (readOnlyPage) return;
+                      if (readOnlyPage || restoreLockRef.current) return;
                       sourceDateRef.current = next;
                       if (!next) sourceDateKindRef.current = undefined;
                       setSourceDate(next);
@@ -9775,7 +9793,7 @@ function NoteEditorInner({
             <SandboxEditor
               // 鍵は付けない。fileId 由来の鍵だと、最初の保存で作り直されて保存の最中の編集が
               // 消える。ノートの切り替えは、外側の key={fm.editorKey} が NoteEditor ごと作り直す
-              editable={!readOnlyPage}
+              editable={!readOnlyPage && !restoring}
               // 外部メディアの読み込み同意の単位。fileId 由来にしない: 新規ノートは最初の
               // 保存で fileId が付くが、開いている本文は同じなので、同意の単位は変えない。
               remoteContentScope={remoteScope}
