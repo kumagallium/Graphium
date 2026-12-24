@@ -2727,7 +2727,12 @@ Notes:
   headings, and code rebuilds the body from the unchanged lines. Organizing
   may move or drop **only lines added in this run**; existing lines,
   headings and sections stay byte-for-byte, and an invariant check restores
-  the unorganized body when a response would break that. A re-read of a
+  the unorganized body when a response would break that. On a long new page
+  (over 60 sentences) near-identical sentences are first collected across the
+  whole page by character overlap and shown to the model together, which
+  decides whether they are duplicates; sentences the model leaves without a
+  heading (or whose reply cannot be read) are asked again in smaller batches
+  before they fall into "Other". A re-read of a
   source that Topics already cite, and answer pages, keep the path above.
   The mode is not the default because measured runs still showed citations
   attached to a neighbouring sentence in some runs.

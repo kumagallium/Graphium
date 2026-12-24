@@ -39,7 +39,13 @@ export type OrganizeStats = {
 
 const MIN_UNITS = 4; // これ未満のページは並べ替えない
 const BIG_UNITS = 60; // これを超えるページは見出しを決めてから分けて並べる
-const ASSIGN_CHUNK = 50;
+/** 見出しへ振るときの 1 回の文の数。振れなかった文（読めなかった応答・抜けた番号）は、減らして聞き直す */
+const ASSIGN_CHUNKS = [50, 25, 10];
+/** 見出しをまたぐ重複の候補にする、文字の並びの重なり（短い方の文に対する割合） */
+const SIMILAR_OVERLAP = 0.5;
+const SIMILAR_CHUNK = 40;
+/** 総当たりで比べるので、これより多いページでは候補を探さない */
+const SIMILAR_MAX_UNITS = 1500;
 const DEP_CHUNK = 80;
 const HUB_UNITS = 30; // これ以上の主題のページだけ、ほかのページと同じ行を外す
 const HUB_KEEP = 8; // 外しても、これより少なくはしない
@@ -222,23 +228,78 @@ const chunksOf = <T>(items: T[], size: number): T[][] =>
 
 /** 単位を見出しへ振る。戻りは単位ごとの見出しの番号（0 は置き場なし）。全部失敗なら null */
 async function assignUnits(title: string, units: Unit[], headings: string[], ctx: Ctx): Promise<number[] | null> {
-  const chunks = chunksOf(units, ASSIGN_CHUNK);
-  const answers = await Promise.all(
-    chunks.map((chunk) => ctx.ask("assign", { title, sentences: chunk.map(sentenceOf), headings })),
-  );
-  if (answers.every((a) => !a)) return null;
-  return chunks.flatMap((chunk, c) => {
-    const assign = answers[c]?.assign;
-    if (assign !== undefined
-      && (!Array.isArray(assign) || assign.length > chunk.length
-        || assign.some((h: unknown) => !Number.isInteger(h) || (h as number) < 0 || (h as number) > headings.length))) {
-      throw new InvalidAnswer("見出しの番号が範囲外");
-    }
-    return chunk.map((_, i) => (assign?.[i] as number | undefined) ?? 0);
-  });
+  const assigned = units.map(() => 0);
+  let answered = false;
+  for (const size of ASSIGN_CHUNKS) {
+    const pending = units.map((_, i) => i).filter((i) => assigned[i] === 0);
+    if (pending.length === 0) break;
+    await Promise.all(chunksOf(pending, size).map(async (chunk) => {
+      const answer = await ctx.ask("assign", { title, sentences: chunk.map((i) => sentenceOf(units[i])), headings });
+      const assign = answer?.assign;
+      if (assign === undefined) return;
+      if (!Array.isArray(assign) || assign.length > chunk.length
+        || assign.some((h: unknown) => !Number.isInteger(h) || (h as number) < 0 || (h as number) > headings.length)) {
+        throw new InvalidAnswer("見出しの番号が範囲外");
+      }
+      answered = true;
+      chunk.forEach((i, k) => { assigned[i] = (assign[k] as number | undefined) ?? 0; });
+    }));
+  }
+  return answered ? assigned : null;
 }
 
-async function arrangeBig(title: string, units: Unit[], ctx: Ctx): Promise<Arranged> {
+/** 文字の 3 つ組（空白・記号は除く）。文がどれだけ似ているかを AI を使わずに見る */
+function trigramsOf(claim: string): Set<string> {
+  const chars = [...claim.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")];
+  return new Set(chars.slice(2).map((_, i) => chars.slice(i, i + 3).join("")));
+}
+
+/** 文字の並びが似ている単位の組（位置の一覧）。どれとも似ていない単位は入らない */
+export function similarGroups(claims: string[]): number[][] {
+  if (claims.length > SIMILAR_MAX_UNITS) return [];
+  const grams = claims.map(trigramsOf);
+  const root = claims.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (let i = 0; i < grams.length; i++) {
+    for (let j = i + 1; j < grams.length; j++) {
+      const [small, large] = grams[i].size <= grams[j].size ? [grams[i], grams[j]] : [grams[j], grams[i]];
+      if (small.size < 5) continue;
+      let shared = 0;
+      for (const g of small) if (large.has(g)) shared++;
+      if (shared / small.size >= SIMILAR_OVERLAP) root[find(j)] = find(i);
+    }
+  }
+  const groups = new Map<number, number[]>();
+  claims.forEach((_, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), i]));
+  return [...groups.values()].filter((g) => g.length > 1);
+}
+
+/**
+ * 見出しへ振る前に、ページ全体から似た文を集めて重複を落とす。見出しごとの確認だけでは、
+ * 別の見出しに振られた同じ内容の文が両方残る。落とすかどうかは AI が決め、dropsFrom の守りも通す
+ */
+async function dropSimilar(title: string, units: Unit[], ctx: Ctx): Promise<Set<Unit>> {
+  const dropped = new Set<Unit>();
+  // 組を途中で切らずに詰める
+  const parts: number[][] = [];
+  for (const group of similarGroups(units.map(sentenceOf))) {
+    const last = parts[parts.length - 1];
+    if (last && last.length + group.length <= SIMILAR_CHUNK) last.push(...group);
+    else parts.push(...chunksOf(group, MAX_SENTENCES));
+  }
+  await Promise.all(parts.map(async (part) => {
+    if (part.length < 2) return;
+    const members = part.map((i) => units[i]);
+    const answer = await ctx.ask("order", { title, sentences: members.map(sentenceOf) });
+    if (!answer) return;
+    for (const x of dropsFrom(answer.duplicates, members, ctx.stats)) dropped.add(members[x - 1]);
+  }));
+  return dropped;
+}
+
+async function arrangeBig(title: string, all: Unit[], ctx: Ctx): Promise<Arranged> {
+  const similar = await dropSimilar(title, all, ctx);
+  const units = all.filter((u) => !similar.has(u));
   // 見出しを決めるだけなので、多すぎるときは全体から均等に抜いて見せる
   const sample = units.length <= MAX_SENTENCES
     ? units
@@ -248,9 +309,13 @@ async function arrangeBig(title: string, units: Unit[], ctx: Ctx): Promise<Arran
   const headings: string[] = outline.headings.map((h: unknown) => safeHeading(h, ctx.language));
   const assigned = await assignUnits(title, units, headings, ctx);
   if (!assigned || assigned.every((h) => h === 0)) return null;
-  const dropped: Unit[] = [];
-  const sections: Section[] = await Promise.all(headings.map(async (heading, h) => {
-    const bucket = units.filter((_, i) => assigned[i] === h + 1);
+  const dropped: Unit[] = [...similar];
+  // 振れなかった文も、最後の「その他」で同じように並べて重複を落とす
+  const buckets = [...headings, pick(REST_HEADING, ctx.language)].map((heading, h) => ({
+    heading,
+    bucket: units.filter((_, i) => assigned[i] === (h < headings.length ? h + 1 : 0)),
+  }));
+  const sections: Section[] = await Promise.all(buckets.map(async ({ heading, bucket }) => {
     const parts = await Promise.all(chunksOf(bucket, MAX_SENTENCES).map(async (part) => {
       if (part.length < 3) return part;
       const answer = await ctx.ask("order", { title, sentences: part.map(sentenceOf), headings: [heading] });
@@ -264,8 +329,6 @@ async function arrangeBig(title: string, units: Unit[], ctx: Ctx): Promise<Arran
     }));
     return { heading, units: parts.flat() };
   }));
-  const stray = units.filter((_, i) => assigned[i] === 0);
-  if (stray.length) sections.push({ heading: pick(REST_HEADING, ctx.language), units: stray });
   return { body: render(sections), dropped };
 }
 

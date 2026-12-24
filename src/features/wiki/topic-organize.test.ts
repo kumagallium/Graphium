@@ -3,6 +3,7 @@ import {
   appendTopicLines,
   normalizeTopicLabel,
   organizeExtractedPages,
+  similarGroups,
   type OrganizeAsk,
   type OrganizePage,
 } from "./topic-organize";
@@ -44,6 +45,48 @@ describe("organizeExtractedPages", () => {
     expect(bodies.get("p1")).not.toBe(lines.join("\n"));
     expect(bodies.get("p1")).toMatch(/^## /);
     expect(stats.reverted).toBe(0);
+  });
+
+  it("見出しへ振る応答が読めなくても、数を減らして聞き直し、「その他」に固めない", async () => {
+    const lines = many(70);
+    const sizes: number[] = [];
+    const { bodies, stats } = await run([page(lines)], async (step, p) => {
+      if (step !== "assign") return fake(step, p);
+      sizes.push(p.sentences.length);
+      // 50 文の回は読めない。25 文の回は 1 文だけ番号が抜ける
+      if (p.sentences.length === 50) return null;
+      return { assign: p.sentences.map((_, i) => (p.sentences.length === 25 && i === 0 ? 0 : 1 + (i % 2))) };
+    });
+    expect(sizes).toEqual([50, 20, 25, 25, 2]);
+    expect(unitsOf(bodies.get("p1")!)).toEqual([...lines].sort());
+    expect(bodies.get("p1")).not.toContain("## その他");
+    expect(stats).toMatchObject({ failed: 1, reverted: 0 });
+  });
+
+  it("別の見出しに振られる同じ内容の文も、ページ全体から探して落とす", async () => {
+    const same = "充電では数十mVの高い精度で電圧を制御する必要がある";
+    const words = [..."亜衣宇江尾加木久毛古左之寸世曽太知川天止奈仁奴祢乃波比不部保末美武女毛也由与良利留礼呂和乎"];
+    const other = Array.from({ length: 68 }, (_, i) => line(Array.from({ length: 9 }, (_, k) => words[(i * 7 + k * (i + 3)) % words.length]).join("")));
+    const lines = [line(same, "同じ根拠の一節である"), ...other, line(`そこで、${same}`.slice(4), "同じ根拠の一節である").replace("充電では", "充電においては")];
+    const { bodies, stats } = await run([page(lines)], async (step, p) => {
+      if (step === "order" && !p.headings) {
+        const hit = p.sentences.flatMap((x, i) => (x.includes("数十mV") ? [i + 1] : []));
+        return { ids: ids(p.sentences.length), duplicates: hit.length > 1 ? [hit] : [] };
+      }
+      return fake(step, p);
+    });
+    expect(unitsOf(bodies.get("p1")!).filter((l) => l.includes("数十mV"))).toEqual([lines[0]]);
+    expect(stats).toMatchObject({ dropped: 1, reverted: 0 });
+  });
+
+  it("似た文の組は、文字の並びの重なりで集める", () => {
+    expect(similarGroups([
+      "短絡は外力により電池内部で発生する場合もある",
+      "The cell was first sold in 1991 by Sony",
+      "短絡は外力の加わりによって電池内部で発生する場合もあり、衝撃に対する保護が必要である",
+      "In 1991, Sony first sold the cell",
+      "高い",
+    ])).toEqual([[0, 2], [1, 3]]);
   });
 
   it("重複は落とす。落とす行にしか無い数値・一節があれば落とさない", async () => {
@@ -94,7 +137,7 @@ describe("organizeExtractedPages", () => {
       ],
       // 壊れた答え: 番号をまとめて重複と言っても、前からある行には届かない
       async (step, p) => {
-        if (step === "assign") return { assign: [1, 0] };
+        if (step === "assign") return { assign: p.sentences.map((x) => (x.startsWith("構造") ? 1 : 0)) };
         if (step === "order") return { ids: [], duplicates: [[1, 2]] };
         return fake(step, p);
       },
