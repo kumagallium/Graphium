@@ -811,6 +811,7 @@ import { revealStepTable } from "./blocks/step/reveal";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { appendParagraphIfLast } from "./base/tail-paragraph";
 import { noteDateLine } from "./features/source-date/note-date-line";
+import { handleTsvPaste } from "./features/data-import/tsv-paste";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkHost } from "./features/ink/InkHost";
@@ -4043,6 +4044,8 @@ function NoteEditorInner({
         setDataImportFile({ fileName, text: pastedTable.tsv, file });
         return;
       }
+      // 文字だけのタブ区切り: 空の行では表に、表のセルではそこから広げる
+      if (handleTsvPaste(editor, e)) return;
       // 空のリスト系ブロック（checkListItem / bulletListItem / numberedListItem）に
       // テキストを paste すると BlockNote (prosemirror) がブロック自体を paragraph に
       // 置換してしまう。ユーザー視点では「リスト項目が消える」現象。

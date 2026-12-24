@@ -76,6 +76,7 @@ import {
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
 import { getCommonSlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "../../blocks/slash-items";
 import { noteDateLine } from "../source-date/note-date-line";
+import { handleTsvPaste } from "../data-import/tsv-paste";
 import { InkHost } from "../ink/InkHost";
 import {
   DEFAULT_MEDIA_SLASH_KEYS,
@@ -1185,6 +1186,8 @@ function SidePeekInner({
     };
 
     const onPaste = (e: ClipboardEvent) => {
+      // 0) 文字だけのタブ区切り: 空の行では表に、表のセルではそこから広げる（メインと共通）
+      if (handleTsvPaste(editor, e)) return;
       // 1) 空のリスト系ブロックへのテキスト paste は BlockNote がブロック自体を
       //    paragraph に置換してしまうため、ブロック型を保ったまま差し込む。
       //    Graphium ペイロード（複数ブロック）は構造が保たれるため下の payload 処理に流す。
