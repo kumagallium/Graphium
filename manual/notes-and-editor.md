@@ -105,6 +105,8 @@ Under the note's title, next to the folder chips, one quiet line shows the dates
 
 The editor is block-based: every paragraph, heading, or table is a block you can drag, style, and convert. Press `/` on an empty line to insert a block, or select text for the formatting toolbar. The standard building blocks are paragraphs, headings (three levels), bulleted, numbered, check and toggle lists, quotes, code blocks, and tables.
 
+Click the empty space below the body to start writing at the end of the note. When the note ends with a table, a figure or another block, a paragraph is added below it.
+
 ### Readable line width <Badge type="tip" text="Added in v0.32.0 (2026-08-13)" /> {#readable-line-width}
 
 On wide screens the note body is capped at a readable column width and centered, so long lines stay easy to follow. Narrow windows, side peeks, and mobile are unaffected — the cap only kicks in when the window is wider than the column.
@@ -120,7 +122,7 @@ When you are drafting something that will end up on paper — a report, a paper 
 - <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> To start every new blank note on A4 width, turn on **Start new notes on A4 width** in [Settings](/settings). It covers notes you start yourself: blank notes, notes from a template, imported notes, and notes made from a row of a plan table. It also covers notes an outside AI creates through MCP. A derived note follows its source note's width, and a note forked from a share follows the person who shared it.
 - <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> To switch the notes you already have, use the two buttons below that setting: **Also switch existing notes to A4** and **Switch all A4 notes back to standard**. Only the width is rewritten, so the modified date (and the order of the list) and the history recorded in the note do not change. Notes set to full width and notes in the trash are left as they are, and notes that are open switch on the spot. Opening a note in an older version of the app and saving it drops the A4 setting, which just returns that note to the standard width.
 - **Full width** and **Write on A4 width** are alternatives: choosing one turns the other off. Choose the checked one again to go back to the normal layout. The choice is saved per note.
-- <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> The note still flows as one continuous page; you do not edit page by page. Instead a dashed line appears on the desk — the grey area to the left and right of the sheet — at the height where print will start a new page, with a small "Page 2", "Page 3" … beside it on the right. Nothing is drawn over the text or the sheet. On a narrow window where the desk is too thin for the label, the number moves into the sheet's right margin. Figures and charts are not split across pages, so a line can fall above one that would not fit, and a heading moves to the next page with the text that follows it (<Badge type="tip" text="Improved in v0.214.2 (2026-12-09)" /> in the macOS desktop app too). <Badge type="tip" text="Changed in v0.222.4 (2026-12-18)" /> Tables, small ones included, split between rows; a table is never moved to the next page whole. A row is not split but moves to the next page as a whole (only a row taller than a page splits inside). To split a table at a place you choose, or to start a new page before a table, insert a page break block. This is the same in the macOS desktop app. <Badge type="tip" text="Improved in v0.212.2 (2026-12-09)" /> In the macOS desktop app, a code block that fits on one page is moved to the next page whole, however large. The lines follow the same rules. <Badge type="tip" text="Improved in v0.87.6 (2026-10-08)" /> A long imported table that is folded to its first rows ("Show N more rows") prints as you see it: only the visible rows, with a short note under the table saying how many were left out, and the lines count it that way. To print every row, expand the table first. Inside a collapsed heading, where several pages can begin at the same spot, the lines are merged into one labelled with the range ("Pages 2–5"). Treat the lines as a guide: they are worked out the way the printer does it, but may be a few lines off from the real print. In print, the first page also carries the title and the date, which the lines already count. The diagram or provenance graph that is added after the body when you print is not counted. Page numbers and headers or footers are not printed.
+- <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> The note still flows as one continuous page; you do not edit page by page. Instead a dashed line appears on the desk — the grey area to the left and right of the sheet — at the height where print will start a new page, with a small "Page 2", "Page 3" … beside it on the right. Nothing is drawn over the text or the sheet. On a narrow window where the desk is too thin for the label, the number moves into the sheet's right margin. Figures and charts are not split across pages, so a line can fall above one that would not fit, and a heading moves to the next page with the text that follows it (<Badge type="tip" text="Improved in v0.214.2 (2026-12-09)" /> in the macOS desktop app too). <Badge type="tip" text="Changed in v0.222.4 (2026-12-18)" /> Tables, small ones included, split between rows; a table is never moved to the next page whole. A row is not split but moves to the next page as a whole (only a row taller than a page splits inside). To split a table at a place you choose, or to start a new page before a table, insert a page break block. This is the same in the macOS desktop app. <Badge type="tip" text="Improved in v0.212.2 (2026-12-09)" /> In the macOS desktop app, a code block that fits on one page is moved to the next page whole, however large. The lines follow the same rules. <Badge type="tip" text="Improved in v0.87.6 (2026-10-08)" /> A long imported table that is folded to its first rows ("Show N more rows") prints as you see it: only the visible rows, with a short note under the table saying how many were left out, and the lines count it that way. To print every row, expand the table first. Inside a collapsed heading, where several pages can begin at the same spot, the lines are merged into one labelled with the range ("Pages 2–5"). Treat the lines as a guide: they are worked out the way the printer does it, but may be a few lines off from the real print. In print, the first page also carries the title and the note's date, which the lines already count. The date is the [source date](#source-date) when the note has one ("Source 2016"), and otherwise the day it was created ("Created 2026-12-16") — not the time you exported it. The Word export puts the same date under the title. The diagram or provenance graph that is added after the body when you print is not counted. Page numbers and headers or footers are not printed.
 - <Badge type="tip" text="Added in v0.214.2 (2026-12-09)" /> To start a new page at a place you choose, insert a **Page Break** block (`/page break`). It shows as a dotted line in the note, prints nothing, and the next block starts a new page; the lines follow it. Word export breaks the page at the same place; Markdown export leaves it out. Older versions of the app (from v0.195.0) open a note that has a page break read-only; versions before that remove the page break if you edit and save the note there.
 - When the note area is narrower than the sheet (for example with the right panel open on a small screen), the note goes back to the normal flowing layout and a small icon appears at the top right of the note; hover over it to see why. Zoom out or close the right panel to see the sheet again. The page is never shrunk to fit. For the same reason, a note showing the sheet does not open the right panel by itself when that would make the sheet disappear; you can still open it yourself at any time.
 - Side peeks and mobile always use the normal layout.
@@ -186,17 +188,28 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 
 ![The slash menu scrolled to the Advanced group: a small grey label heads each group and every item has an icon](/screenshots/slash-menu.png)
 
+### Basic blocks
+
+The items used most — table, image, bullet list, numbered list and formula — sit at the top of **Basic blocks**, right after the headings.
+
+| Item | Description |
+|---|---|
+| **Table** | "Table with editable cells" |
+| **Image** | "Upload new or insert existing image" |
+| **Bullet List** | "List with unordered items" |
+| **Numbered List** | "List with ordered items" |
+| **Formula** | "Show a formula on its own line (LaTeX)" |
+
 ### Advanced
 
 | Item | Description |
 |---|---|
 | **Calculation** <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> | "A few lines of live math with units, tied to tables" — see [Calculations](#calculations) |
-| **Chart** | "Visualize a table in this note" — see [Date/time columns and charts](#the-time-series-table-and-charts) |
+| **Chart** | "Visualize a table in this note"; typing `/scatter` and picking it starts a scatter plot — see [Date/time columns and charts](#the-time-series-table-and-charts) |
 | **Template** | "Insert an official, personal or team template" |
 | **Callout** | "Insert a note box with an icon" |
 | **Step** | "A step that holds text, tables and images inside" — the container behind the provenance graph; see [Labels & provenance](/labels-and-provenance#step-blocks) |
 | **Columns** | "Place blocks side by side in two columns" — see [Columns](#columns) |
-| **Formula** | "Show a formula on its own line (LaTeX)" |
 | **Inline formula** | "Put a formula inside a sentence (LaTeX)" |
 | **Custom block** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Place your own HTML, or a connected tool's panel, in the note" — see [Custom blocks](#tool-panels) |
 | **Diagram (Mermaid)** <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> | "Draw a flowchart or sequence diagram from text" — see [Diagrams](#diagrams) |
@@ -207,7 +220,6 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 
 | Item | Description |
 |---|---|
-| **Image** | "Upload new or insert existing image" |
 | **Video** | "Upload new or insert existing video" |
 | **Audio** | "Upload new or insert existing audio" |
 | **Document** | "Upload new or insert existing PDF / Word" |
@@ -237,6 +249,8 @@ These cite notes from your [Knowledge layer](/knowledge-layer).
 
 - **Write with symbols** — a visual math editor: type `x/y` to get a fraction, with a symbol palette for the rest.
 - **Write in LaTeX** — edit the LaTeX source directly ("Enter a formula (LaTeX)").
+
+In the symbol editor, Enter confirms the formula and moves the cursor on: to the next paragraph for a display formula, or right after the formula for an inline one, so you can keep typing. In the LaTeX editor of a display formula, Enter still starts a new line.
 
 Your last-used mode is remembered on this device. Formulas are stored as LaTeX and rendered with KaTeX, so they survive export as plain LaTeX math delimiters. The AI reads them the same way: when a note becomes knowledge, or an agent reads it over MCP, each formula arrives as its LaTeX, and a formula the AI writes into a knowledge page shows up as a formula rather than as raw `$…$` text.
 
@@ -352,7 +366,7 @@ When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks 
 - A value is named by the heading written after its expression (such as `# thermal conductivity`), and the saved result is attached
 - A table that a calculation writes back to appears twice: the table it read, and the table after the write-back, recorded as a new version of it. A chart that draws that table comes after the new version, so table → calculation → table → chart can be followed in one line
 
-The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot.
+The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot. A calculation that reads nothing and passes nothing on shows no such lines.
 
 Calculations are not counted as steps and do not appear in the step graph or in print, so the flow of the procedure stays easy to read.
 
@@ -650,7 +664,7 @@ A Diagram block turns text written in [Mermaid](https://mermaid.js.org/) into a 
 - A diagram in an AI answer can be kept as this block, too. See [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)
 - Settings written into the text (a `---` header or `%%{init}%%`) are left out, so a theme or title copied from another Mermaid editor does not carry over
 - Exporting the note as Markdown writes the text as a ```` ```mermaid ```` block, and importing such a block brings it back as a Diagram block. The text also goes to AI tools that read the note through [MCP](/mcp-server)
-- If the text has a mistake, "Could not draw this as a diagram" appears and the text stays as it is
+- If the text has a mistake, a line such as "Couldn't read line 3" appears and the text stays as it is. Open **Details** to read the message from the parser
 - Very large diagrams are not drawn ("This diagram is too large to draw."); the block keeps the text. The limit is about 8,000 characters or 300 lines, lower for heavy kinds such as mind maps
 - In a note from someone else in a shared folder, the diagram is drawn only when you press **Open the diagram**
 
@@ -1176,7 +1190,9 @@ Importing a type with the same name as one you have asks "A type named "..." alr
 
 The `.csv`, `.txt`, and `.dat` files instruments write can become tables in a note, preamble and trailing notes and all.
 
-Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen.
+Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen. When the imported table ends up last in the note, an empty line is added below it with the cursor on it, so you can keep writing.
+
+Short sets of values can also just be pasted. Tab-separated text copied from a text editor or the like (two or more rows and columns, with the same number of columns on every line) becomes a table on an empty line; pasted into a table cell, it spreads from that cell, adding rows and columns as needed. One undo takes it back. A paste that would reach into a [protected column](#protecting-columns) does not spread. Inside code blocks and calculation fields it is pasted as text.
 
 The header row, the range to read, and the delimiter are already guessed when it opens. The original file is on the left, the resulting table on the right, so the usual interaction is to glance at both and press **Import**. The settings above are there for when the guess is wrong.
 

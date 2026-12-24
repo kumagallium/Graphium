@@ -46,6 +46,9 @@ function createMediaSlashItem(
   };
 }
 
+/** 画像の別名。研究ノートの「図」は写真や図版を指すことが多いので、図（Mermaid）と並んで出す */
+const IMAGE_ALIASES = ["image", "画像", "がぞう", "photo", "picture", "写真", "しゃしん", "図", "ず"];
+
 /** デフォルトスラッシュメニューから除外するアイテムの辞書キー一覧 */
 export const DEFAULT_MEDIA_SLASH_KEYS = ["image", "video", "audio"];
 
@@ -60,7 +63,7 @@ export function getCellSlashMenuItems(): SlashMenuItem[] {
       "asset.slashCellImage",
       "asset.slashCellImageSub",
       "image",
-      ["image", "画像", "がぞう", "photo", "picture", "写真"],
+      IMAGE_ALIASES,
       Image,
     ),
   ];
@@ -68,14 +71,17 @@ export function getCellSlashMenuItems(): SlashMenuItem[] {
 
 /** スラッシュメニューに追加するメディア挿入アイテム（デフォルトの Image/Video/Audio を差し替え） */
 export function getMediaSlashMenuItems(): SlashMenuItem[] {
+  const image = createMediaSlashItem(
+    "asset.slashImage",
+    "asset.slashImageSub",
+    "image",
+    IMAGE_ALIASES,
+    Image,
+  );
+  // よく使う項目として前へ出すための名前（blocks/slash-items の getSlashMenuFront）
+  image.key = "image";
   return [
-    createMediaSlashItem(
-      "asset.slashImage",
-      "asset.slashImageSub",
-      "image",
-      ["image", "画像", "がぞう", "photo", "picture", "写真"],
-      Image,
-    ),
+    image,
     createMediaSlashItem(
       "asset.slashVideo",
       "asset.slashVideoSub",

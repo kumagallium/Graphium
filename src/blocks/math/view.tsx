@@ -17,6 +17,7 @@ import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Sigma } from "lucide-react";
 import { renderMath } from "../../features/math/render-katex";
 import { MathField } from "../../features/math/math-field";
+import { focusParagraphAfter } from "../../base/tail-paragraph";
 import { getMathEditorMode, setMathEditorMode, type MathEditorMode } from "../../features/math/editor-mode";
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
 import { t, useLocaleSubscription } from "../../i18n";
@@ -63,9 +64,12 @@ export const MathBlock = createReactBlockSpec(
         (props.editor as any).updateBlock(props.block, { props: { latex: value } });
       };
 
-      const stopEditing = () => {
+      // moveOn: Enter で確定したとき。次の段落へ移り、続けて文章を打てるようにする
+      //（外側のクリックや Escape ではカーソルを奪わない）
+      const stopEditing = (moveOn = false) => {
         commit(draft);
         setEditing(false);
+        if (moveOn) focusParagraphAfter(props.editor, props.block.id);
       };
 
       const switchMode = (next: MathEditorMode) => {
@@ -114,7 +118,7 @@ export const MathBlock = createReactBlockSpec(
                   value={draft}
                   autoFocus
                   onChange={(next) => { setDraft(next); commit(next); }}
-                  onCommit={stopEditing}
+                  onCommit={(reason) => stopEditing(reason === "enter")}
                 />
               </div>
             ) : (

@@ -745,6 +745,33 @@ describe("実験フラグ撤去後の昇格（唯一のモバイル体験）", (
     expect(onDeleteCapture).toHaveBeenCalledWith("m1");
   });
 
+  it("shows a short kind name, not the raw MIME type, in the asset detail", () => {
+    const mimeType = "video/quicktime";
+    usePushQueueMock.mockReturnValue(pushUi({ items: [] }));
+    renderView({
+      mediaIndex: {
+        version: 4,
+        updatedAt: "2026-07-27T00:00:00.000Z",
+        media: [
+          {
+            fileId: "f1",
+            name: "furnace",
+            type: "video",
+            mimeType,
+            url: "https://example.com/f1",
+            thumbnailUrl: "",
+            uploadedAt: "2026-07-19T12:00:00.000Z",
+            usedIn: [],
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByText("furnace"));
+    expect(screen.getByText("MOV")).toBeTruthy();
+    expect(screen.queryByText(mimeType)).toBeNull();
+  });
+
   it("works on the web build too: sending is not gated on Tauri", async () => {
     // モバイルからの送信は web/desktop どちらでも使える（受信箱だけが Tauri 専用）。
     // このビューは isTauri() を一切見ないので、__TAURI__ 不在でも捕獲経路は生きる

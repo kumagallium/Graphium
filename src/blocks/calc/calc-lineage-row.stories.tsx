@@ -55,7 +55,7 @@ export const Top: StoryObj = { name: "渡すだけ（材料の値）", render: (
 export const TableOnly: StoryObj = { name: "表を読んで下へ渡す（近似）", render: () => <Row blockId="c-fit" /> };
 export const ReadOnlyView: StoryObj = { name: "押せない表示（閲覧のみ）", render: () => <Row blockId="c-zt" jump={false} /> };
 export const Nothing: StoryObj = {
-  name: "外とのやり取りなし",
+  name: "外とのやり取りなし（行を出さない）",
   render: () => {
     const lineage = calcLineageOf([calc("c", "", "x = 1\ny = x * 2")], "c", new Map());
     return lineage ? <CalcLineageRow lineage={lineage} /> : <></>;
