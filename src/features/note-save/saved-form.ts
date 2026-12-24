@@ -24,6 +24,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { stampDocumentVersion } from "../../lib/document-version";
+import { resolveNoteKind } from "../note-context/reserved-folders";
 
 /**
  * キー順序・undefined キーの有無に依らない正規化を行う。
@@ -103,4 +104,38 @@ export function buildOpenedForm(doc: GraphiumDocument, editorBlocks: unknown[]):
     ...doc,
     pages: [{ ...first, blocks: editorBlocks as typeof first.blocks }, ...rest],
   });
+}
+
+/** 中身の無い配列・オブジェクトは、欄が無いのと同じに扱う（正規化済みの値に対して使う） */
+function withoutEmpty(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.length === 0 ? undefined : value.map(withoutEmpty);
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value)
+      .map(([key, v]) => [key, withoutEmpty(v)] as const)
+      .filter(([, v]) => v !== undefined);
+    return entries.length === 0 ? undefined : Object.fromEntries(entries);
+  }
+  return value;
+}
+
+/** フォルダを除いた中身。kind の無い旧ノートは、フォルダから読み替えた種類でそろえる */
+function formWithoutFolders(doc: GraphiumDocument): string {
+  const { noteContexts: _noteContexts, ...rest } = doc;
+  const kind = doc.wikiMeta || doc.skillMeta ? doc.kind : resolveNoteKind(doc);
+  // kind を足すとキーの並びが変わるので、並べ直してから比べる
+  return JSON.stringify(canonicalize(withoutEmpty({ ...rest, kind })));
+}
+
+/**
+ * これから書く doc が、最後に保存先にあった形とフォルダ（noteContexts）だけ違うか。
+ * フォルダは置き場なので、それだけの保存では更新日時を進めない。
+ */
+export function isFolderOnlyChange(doc: GraphiumDocument, lastSavedForm: string | null): boolean {
+  if (!lastSavedForm) return false;
+  const before = JSON.parse(lastSavedForm) as GraphiumDocument;
+  const after = JSON.parse(buildSavedForm(doc)) as GraphiumDocument;
+  if (JSON.stringify(before.noteContexts ?? []) === JSON.stringify(after.noteContexts ?? [])) return false;
+  return formWithoutFolders(before) === formWithoutFolders(after);
 }

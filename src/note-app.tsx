@@ -240,7 +240,7 @@ import {
   setChartAssetSourceCallback,
   type ChartAssetSourceResult,
 } from "./blocks/chart";
-import { buildSavedPageFields, buildSavedForm, buildOpenedForm } from "./features/note-save";
+import { buildSavedPageFields, buildSavedForm, buildOpenedForm, isFolderOnlyChange } from "./features/note-save";
 import { IntakeModal, IntakeDropOverlay, useIntake, useGlobalFileDrop, findExistingImportId } from "./features/intake";
 import { useConversationIntake } from "./features/conversation-import/use-conversation-intake";
 import { conversationIngestCandidates, conversationIngestLeftOutCount } from "./features/conversation-import/ingest-candidates";
@@ -2375,6 +2375,8 @@ function NoteEditorInner({
   const lastSavedFormRef = useRef<string | null>(
     initialDoc ? buildSavedForm(withNormalizedBodyWidth(initialDoc)) : null,
   );
+  // 上の形の更新日時（比べる形からは除いてあるので別に持つ）。フォルダだけの保存はこの値を保つ
+  const savedModifiedAtRef = useRef(initialDoc?.modifiedAt);
   // 保存前の新しいノートで、id の要る操作（声で書く・紙の写真）が保存を頼んだ印（ensureFileId）。
   // フォルダから作った新規ノートは開いたときの形を持つので、何も変えずに保存すると上の関所で止まり、
   // id が付かない。この印があるときだけ関所を通して書く（開いただけで空のノートを作らない守りは保つ）
@@ -2383,6 +2385,7 @@ function NoteEditorInner({
   // （sharedRefState・lastSavedTitleRef と同じ流儀）
   useEffect(() => {
     lastSavedFormRef.current = initialDoc ? buildSavedForm(withNormalizedBodyWidth(initialDoc)) : null;
+    savedModifiedAtRef.current = initialDoc?.modifiedAt;
     settleOpenedBaselineRef.current();
   }, [initialDoc]);
   // エディタは読み込んだ本文を自分の形に直す（アプリの外で作られたノートの表は短い形で
@@ -2451,6 +2454,7 @@ function NoteEditorInner({
     const saved = withNormalizedBodyWidth(savedDoc);
     const form = untouched && blocks ? buildOpenedForm(saved, blocks) : buildSavedForm(saved);
     lastSavedFormRef.current = form;
+    savedModifiedAtRef.current = savedDoc.modifiedAt;
     if (untouched && blocks) settledOpenedFormRef.current = form;
   };
   const applyExternalBodyWidthRef = useRef(applyExternalBodyWidth);
@@ -4589,7 +4593,10 @@ function NoteEditorInner({
         // 提案・取り下げはここを経由してディスクへ直接書くので、handleSave/
         // flushPending と同じく、書き込みが成功した直後に基準を進めておかないと
         // 次にストアの参照が変わったときに誤って「変わった」と判定されてしまう
-        if (ok) lastSavedFormRef.current = buildSavedForm(doc);
+        if (ok) {
+          lastSavedFormRef.current = buildSavedForm(doc);
+          savedModifiedAtRef.current = doc.modifiedAt;
+        }
         return ok;
       });
       return trackSaveRef.current ? trackSaveRef.current(save) : save;
@@ -4621,6 +4628,18 @@ function NoteEditorInner({
     return next;
   }, [fileId, isWikiDoc]);
 
+  // フォルダだけの変更なら、更新日時を最後に保存した値のままにする。captured は来歴を刻む前のもの
+  const keepModifiedAtForFolderChange = useCallback(
+    (captured: GraphiumDocument, sharedRef: GraphiumDocument["sharedRef"]) => {
+      const modifiedAt = savedModifiedAtRef.current;
+      const folderOnly =
+        !!modifiedAt &&
+        isFolderOnlyChange(sharedRef ? { ...captured, sharedRef } : captured, lastSavedFormRef.current);
+      return (doc: GraphiumDocument): GraphiumDocument => (folderOnly ? { ...doc, modifiedAt } : doc);
+    },
+    [],
+  );
+
   const handleSave = useCallback(async (): Promise<boolean> => {
     // 新しい版のページは書かない。成功扱いで返し、「未保存」も出さない・失敗を繰り返さない
     if (noWrite) return true;
@@ -4632,6 +4651,7 @@ function NoteEditorInner({
     const prevPageBefore = prevPageRef.current;
     const aiInsertBefore = lastAiInsertRef.current;
     const capturedDoc = captureDocument();
+    const keepModifiedAt = keepModifiedAtForFolderChange(capturedDoc, sharedRefState);
     const provenanceBase = capturedDoc.documentProvenance;
     const baseDoc = await finishDocument(withSavedProvenance(capturedDoc));
     const prevPageAfter = prevPageRef.current;
@@ -4655,7 +4675,7 @@ function NoteEditorInner({
     // 発火する経路が残っていても、ここが書き込みを止める最後の関所になる）
     if (!forceFirstWriteRef.current && buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return true;
     // 書くと決まったので、本文から参照が無くなったつながりの線を外す
-    const doc = pruneNoteLinksForWrite(unprunedDoc);
+    const doc = keepModifiedAt(pruneNoteLinksForWrite(unprunedDoc));
     const form = buildSavedForm(doc);
     // 前の題は書く前に控える。書き込みは activeDoc を差し替え、それを待つ間に
     // lastSavedTitleRef が新しい題で上書きされるため、後から読むと改名に気づけない
@@ -4680,6 +4700,7 @@ function NoteEditorInner({
     lastTakenVoiceRef.current = null;
     lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
+    savedModifiedAtRef.current = doc.modifiedAt;
     lastTakenAdoptsRef.current = [];
     // タイトルが変わった保存なら、@メンションのラベルを参照元ノートへ伝播する。
     // ピークで開いているノートはファイル直書きすると、ピークの次のオートセーブが
@@ -4764,7 +4785,8 @@ function NoteEditorInner({
       // （書き込み・一覧の更新・使用箇所の同期・タイトルの伝播のどれも行わない）
       if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return unprunedDoc;
       // 書くと決まったので、本文から参照が無くなったつながりの線を外す（handleSave と同じ）
-      const doc = pruneNoteLinksForWrite(unprunedDoc);
+      const keepModifiedAt = keepModifiedAtForFolderChange(captured, sharedRef);
+      const doc = keepModifiedAt(pruneNoteLinksForWrite(unprunedDoc));
       const form = buildSavedForm(doc);
       if (!(await onSave(target, doc, { unmounting: true }))) {
         // 開いたままの書き出しなら、編集は未保存に戻る。来歴の基準も戻す（handleSave と同じ）
@@ -4787,6 +4809,7 @@ function NoteEditorInner({
       lastTakenVoiceRef.current = null;
       lastTakenPaperRef.current = null;
       lastSavedFormRef.current = form;
+      savedModifiedAtRef.current = doc.modifiedAt;
       lastTakenAdoptsRef.current = [];
       // タイトルを変えてすぐ移った場合も、@メンションのラベルを参照元へ伝播する
       // （このエディタ自身に付随するピークはもう閉じているのでここでは直さないが、

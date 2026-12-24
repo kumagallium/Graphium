@@ -55,7 +55,7 @@ import { drainExternalChanges } from "../../lib/external-changes";
 import { copyBodyWidthFields } from "../paper-mode/bulk-body-width";
 import { isIncomingDocNewer } from "../../hooks/doc-recency";
 import { getActiveProvider } from "../../lib/storage/registry";
-import { buildSavedPageFields, buildSavedForm, buildOpenedForm, saveNoteDoc } from "@features/note-save";
+import { buildSavedPageFields, buildSavedForm, isFolderOnlyChange, buildOpenedForm, saveNoteDoc } from "@features/note-save";
 import { SandboxEditor } from "../../base/editor";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
@@ -712,6 +712,8 @@ function SidePeekInner({
   // doc が実際にディスクにある形なら設定する。直前のピークの書き出しが失敗した doc を
   // 引き継ぐとき（unsaved=true）は基準にしない（null=まだ分からない。次の保存は必ず書く）
   const lastSavedFormRef = useRef<string | null>(null);
+  // 上の形の更新日時。フォルダだけの保存はこの値を保つ
+  const savedModifiedAtRef = useRef<string | undefined>(undefined);
   // 開いた doc（基準をエディタの本文で取り直すまで持つ）と、エディタを作った元の本文。
   // エディタは読み込んだ本文を自分の形に直すので（アプリの外で作られたノートの表など）、
   // ファイルの形のままを基準にすると開いただけで書き込む。settleOpenedBaseline が、
@@ -907,6 +909,7 @@ function SidePeekInner({
       // 「最後に保存先にあった形」の基準（no-write-on-open）。unsaved で開くとき
       // （直前のピークの書き出し失敗を引き継ぐ）は d がまだディスクに無いので基準にしない
       lastSavedFormRef.current = unsaved ? null : buildSavedForm(d);
+      savedModifiedAtRef.current = d.modifiedAt;
       // 次の版の差分の相手は、保存先にいまあるページ。unsaved で開くとき（直前のピークの書き出しが
       // 失敗した）の d は書けなかった編集を含むので、相手にすると次の保存の差分が空になり、その編集が
       // 版なしで書かれる。そのときは親のキャッシュ（保存できた doc）のページを相手にする
@@ -1903,6 +1906,9 @@ function SidePeekInner({
       setSaveStatus(unsavedRef.current ? "dirty" : "saved");
       return capturedDoc;
     }
+    const folderOnlyModifiedAt = isFolderOnlyChange(capturedDoc, lastSavedFormRef.current)
+      ? savedModifiedAtRef.current
+      : undefined;
     // 書くと決まったので、本文から参照が無くなったつながりの線を外す（メインの handleSave と同じ）。
     // ID に接頭辞が付くページ（wiki: / skill:）は noteLinks を持たないので触らない
     const pruned = noteId.includes(":")
@@ -1913,7 +1919,8 @@ function SidePeekInner({
           labelOfTarget: (id) => mentionLabelOfRef.current(id),
           targetInfo: (id) => noteLinkTargetInfoRef.current(id),
         });
-    const updatedDoc = pruned.doc;
+    // フォルダだけの変更は更新日時を進めない
+    const updatedDoc = folderOnlyModifiedAt ? { ...pruned.doc, modifiedAt: folderOnlyModifiedAt } : pruned.doc;
 
     setSaveStatus("saving");
     try {
@@ -1935,6 +1942,7 @@ function SidePeekInner({
             // （この後の一覧の更新などが投げて保存が失敗扱いになっても、同じ差分の版を重ねて刻まない）
             prevPageRef.current = written.pages[0] ?? null;
             lastSavedFormRef.current = buildSavedForm(written);
+            savedModifiedAtRef.current = written.modifiedAt;
             // 保存した doc で置き換えず、この保存の持ち分（本文・更新時刻など）だけを重ねる。
             // 書き込みを待つ間に入ったタイトル・文脈ラベル・引用素材・noteLinks の書き換えを
             // 消さず、次の保存に乗せるため（peek-save-merge.ts）
@@ -2043,6 +2051,7 @@ function SidePeekInner({
             const untouched = lastSavedFormRef.current === settledOpenedFormRef.current;
             const form = untouched && blocks ? buildOpenedForm(savedDoc, blocks) : buildSavedForm(savedDoc);
             lastSavedFormRef.current = form;
+            savedModifiedAtRef.current = savedDoc.modifiedAt;
             if (untouched && blocks) settledOpenedFormRef.current = form;
           }
         },
