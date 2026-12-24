@@ -371,7 +371,7 @@ export function MaterialActionsMenu({
         <MoreHorizontal size={16} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 w-56 bg-popover border border-border rounded-lg shadow-md py-1 z-50">
+        <div className="gph-touch-menu absolute right-0 top-full mt-1 w-56 bg-popover border border-border rounded-lg shadow-md py-1 z-50">
           {canIngest && (
             knowledgeWikiNoteId ? (
               <>

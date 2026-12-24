@@ -115,7 +115,7 @@ export function PeekNoteMenu({ onExportMarkdown, onExportDocx, onAddToKnowledge,
         createPortal(
           <div
             ref={setPanelEl}
-            className="fixed w-48 overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
+            className="gph-touch-menu fixed w-48 overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
             style={
               placed
                 ? { top: placed.top, left: placed.left, maxHeight: placed.maxHeight }

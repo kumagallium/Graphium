@@ -238,7 +238,7 @@ export type FileSidebarProps = {
    * shared root が未設定なら呼び出し側で undefined を渡し、項目自体を非表示にする。
    */
   /** 共有フォルダの画面を開く。tab は種類、scope は共有先（null は全部）、folder は中のフォルダ（null で外す）。省いたものは変えない */
-  onShowSharedLibrary?: (tab?: SharedNavTab, scope?: string | null, folder?: string | null) => void;
+  onShowSharedLibrary?: (tab?: SharedNavTab, scope?: string | null, folder?: string | null, keepNavOpen?: boolean) => void;
   /** 共有フォルダの画面のいまの状態（「共有」の側の行の選択・件数・共有先に使う。開くまでは無い） */
   sharedLibraryNav?: SharedNavState;
   /** Shared Library がアクティブか */
@@ -1795,7 +1795,7 @@ export function FileSidebar({
                 // チャットのタブからは共有のノートへ（会話に共有分は無いので、タブもノートに移す）
                 if (id === "shared") {
                   if (activeTab === "chat") chooseTab("notes");
-                  onShowSharedLibrary?.(sharedTargetOf(activeTab === "chat" ? "notes" : activeTab));
+                  onShowSharedLibrary?.(sharedTargetOf(activeTab === "chat" ? "notes" : activeTab), undefined, undefined, true);
                 }
               }}
               className={`flex-1 inline-flex items-center justify-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
@@ -1829,7 +1829,7 @@ export function FileSidebar({
                 chooseTab(id);
                 // 共有の側では、タブがそのまま共有フォルダの種類の切り替えになる。
                 // チャットのタブだけは別: 会話一覧を出すだけで、右の画面は変えない
-                if (inShared && id !== "chat") onShowSharedLibrary?.(sharedTargetOf(id));
+                if (inShared && id !== "chat") onShowSharedLibrary?.(sharedTargetOf(id), undefined, undefined, true);
               }}
               onKeyDown={(e) => {
                 // ← → は端で折り返し、Home / End は先頭・末尾。選択とフォーカスを一緒に移す

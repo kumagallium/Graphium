@@ -728,7 +728,7 @@ export function TemplateListView({
 
       {/* 行の ⋯ メニュー */}
       {menu && (
-        <Dropdown position={menu.pos} onClose={() => setMenu(null)} minWidth={220}>
+        <Dropdown position={menu.pos} onClose={() => setMenu(null)} minWidth={220} className="py-1">
           <MenuItem
             onClick={() => {
               const row = menu.row;

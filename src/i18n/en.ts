@@ -5443,7 +5443,6 @@ export const en: Record<string, string> = {
   "dataImport.reimport": "Revisit import settings",
 
   // Shared Library
-  "library.title": "Shared folder",
   "library.tab.note": "Notes",
   "library.tab.knowledge": "Knowledge",
   "library.tab.asset": "Assets",
@@ -5497,7 +5496,6 @@ export const en: Record<string, string> = {
   "library.col.scope": "Scope",
   "library.col.scopeHint": "The shared folder this note is in",
   "library.scope.all": "All shared folders",
-  "library.scope.filter": "Filter by shared folder",
   "library.scope.unreachable": "Can't reach \"{name}\" ({path}). Showing what was last read from it.",
   "library.blobOrigins": "{count} notes",
   "library.openParentNote": "Open note",

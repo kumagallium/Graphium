@@ -2870,6 +2870,10 @@ body[data-note-tools-menu] .bn-suggestion-menu {
   .gph-touch select {
     min-height: 44px;
   }
+  /* 押すと出るメニュー（body 直下に描くので .gph-touch の外にある）。横いっぱいの行だけ 44px にする */
+  .gph-touch-menu button.w-full {
+    min-height: 44px;
+  }
   /* アイコンだけのボタン。幅も 44px にして、アイコンは中央に置く */
   .gph-touch .gph-touch-icon {
     display: inline-flex;
