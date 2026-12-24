@@ -242,3 +242,28 @@ describe("往復（実データの壊れ方の再現）", () => {
     expect(out[1].props.latex).toBe("\\text{Log }P = \\log A - b \\log T \\quad (4)");
   });
 });
+
+describe("本文に目印と同じ文字があるとき", () => {
+  it("別の数式に化けず、文字のまま残る", () => {
+    const { text, math } = stashMath("{{GWMATH_0}} と $x$");
+    const [block] = restoreMath([para(text)], math);
+    expect(block.content.map((c: any) => (c.type === "inlineMath" ? `$${c.props.latex}$` : c.text)).join("")).toBe(
+      "{{GWMATH_0}} と $x$",
+    );
+  });
+
+  it("パースの途中で目印と同じ形になった文字があっても、数式を複製しない", () => {
+    const { math } = stashMath("$$ x $$");
+    const out = restoreMath([para("{{GWMATH_0}}"), para("{{GWMATH_0}} {{GWMATH_0}}")], math);
+    expect(out[0].type).toBe("math");
+    expect(out[1].content.every((c: any) => c.type === "text")).toBe(true);
+    // 渡した配列は変えない
+    expect(math).toEqual([{ latex: "x", display: true }]);
+  });
+
+  it("数式の中に長い空白があっても、1 行にする処理が止まらない", () => {
+    const start = performance.now();
+    expect(mathBlockToMarkdown(`a${" ".repeat(200_000)}b\n c`)).toHaveLength(200_010);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});

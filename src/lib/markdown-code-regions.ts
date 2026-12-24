@@ -5,15 +5,17 @@
 // サンプルコードを載せたノートを壊さないため。拾う前にコード領域をセンチネルへ
 // 退避し、拾い終わったら元に戻す。
 
+import { pushToFreeSlot, takenSlots } from "./placeholder-slots";
+
 const CODE_PREFIX = "{{GWCODE_";
 const CODE_SUFFIX = "}}";
 
 /** コード領域をセンチネルに退避する */
 export function maskCodeRegions(markdown: string): { text: string; codes: string[] } {
   const codes: string[] = [];
+  const taken = takenSlots(markdown, "GWCODE");
   const stash = (m: string): string => {
-    codes.push(m);
-    return `${CODE_PREFIX}${codes.length - 1}${CODE_SUFFIX}`;
+    return `${CODE_PREFIX}${pushToFreeSlot(codes, m, taken)}${CODE_SUFFIX}`;
   };
   const text = markdown
     .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, stash)
