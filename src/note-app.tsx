@@ -183,6 +183,10 @@ import {
   toTableBlock,
   defaultCaption,
   isDelimitedDataFile,
+  isXlsxFileName,
+  readXlsxSheets,
+  xlsxSheetFileName,
+  type XlsxImportSheet,
   readDataFileText,
   detectPastedTable,
   DOC_TABLE_DEFAULT_MAX_ROWS,
@@ -2689,6 +2693,19 @@ function NoteEditorInner({
       linkedFrom?: { placeId: string; relPath: string };
       /** リンクした素材から読んだとき、「読んだファイル: 置き場 / 場所」（確定前に見せる） */
       readFromNote?: string;
+      /**
+       * 本文に落とした .xlsx。元のファイルは素材に登録済みで、text は選んでいるシートの CSV。
+       * anchorId は落としたときのカーソルのブロック（「添付のまま置く」の挿入先）
+       */
+      xlsx?: {
+        fileId: string;
+        url: string;
+        name: string;
+        sheets: XlsxImportSheet[];
+        index: number;
+        anchorId?: string;
+        noteId: string | null;
+      };
     } | null
   >(null);
   // 取り込みの読み込み中・ダイアログを開いている間は、別の取り込み要求を受けない（途中の設定を消さない）
@@ -3637,6 +3654,85 @@ function NoteEditorInner({
     }
   }, []);
 
+  // ── 本文に落とした .xlsx ──
+  const uploadAssetRef = useRef(uploadAsset);
+  uploadAssetRef.current = uploadAsset;
+
+  /** 素材に登録済みのファイルを、添付のブロックとして置く */
+  const insertAttachment = useCallback((url: string, name: string, anchorId: string | undefined) => {
+    const editor = liveEditor(pickerEditorRef.current) ?? editorRef.current;
+    if (!editor) return;
+    const anchor = (anchorId ? editor.getBlock(anchorId) : undefined) ?? editor.document[editor.document.length - 1];
+    if (!anchor) return;
+    editor.insertBlocks([{ type: "file", props: { url, name } }], anchor, "after");
+    markDirtyRef.current();
+  }, []);
+
+  const openXlsxImportRef = useRef<(editor: any, file: File) => Promise<void>>(async () => {});
+  openXlsxImportRef.current = async (editor, file) => {
+    const upload = uploadAssetRef.current;
+    if (!upload) return;
+    const anchorId: string | undefined = editor.getTextCursorPosition?.()?.block?.id;
+    const noteId = openFileIdRef.current ?? null;
+    let original: { url: string; fileId: string };
+    try {
+      original = await upload(file);
+    } catch (err) {
+      console.warn("Excel ファイルの素材登録に失敗:", err);
+      alert(tStatic("dataImport.readError"));
+      return;
+    }
+    // 登録を待つ間にノートを切り替えていたら、本文には何もしない（素材には残る）
+    if ((openFileIdRef.current ?? null) !== noteId) return;
+    let sheets: XlsxImportSheet[] | null = null;
+    try {
+      sheets = await readXlsxSheets(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      sheets = null;
+    }
+    if (!sheets) {
+      insertAttachment(original.url, file.name, anchorId);
+      return;
+    }
+    setDataImportFile({
+      fileName: xlsxSheetFileName(file.name, sheets[0].name),
+      text: sheets[0].csv,
+      xlsx: { fileId: original.fileId, url: original.url, name: file.name, sheets, index: 0, anchorId, noteId },
+    });
+  };
+
+  const selectXlsxSheet = useCallback((index: number) => {
+    setDataImportFile((prev) => {
+      const sheet = prev?.xlsx?.sheets[index];
+      if (!prev?.xlsx || !sheet) return prev;
+      return {
+        ...prev,
+        fileName: xlsxSheetFileName(prev.xlsx.name, sheet.name),
+        text: sheet.csv,
+        xlsx: { ...prev.xlsx, index },
+      };
+    });
+  }, []);
+
+  // 確定: 選んだシートを CSV の素材にして（元の .xlsx の派生）、区切りテキストと同じ確定に渡す
+  const handleXlsxImportConfirm = async (
+    file: { fileName: string; text: string; xlsx: { fileId: string; noteId: string | null } },
+    result: DataImportResult,
+  ) => {
+    setDataImportFile(null);
+    const upload = uploadAssetRef.current;
+    if (!upload) return;
+    try {
+      const csv = new File([file.text], file.fileName, { type: "text/csv" });
+      const { fileId } = await upload(csv, { derivedFromAssets: [file.xlsx.fileId] });
+      if ((openFileIdRef.current ?? null) !== file.xlsx.noteId) return;
+      handleDataImportConfirm({ fileName: file.fileName, fileId, text: file.text }, result);
+    } catch (err) {
+      console.warn("Excel のシートの素材登録に失敗:", err);
+      alert(tStatic("dataImport.readError"));
+    }
+  };
+
   // 引用ピッカーで選択された claim / Insight ノートをエディタに挿入
   // MVP: 各ノートのタイトルを青色テキストの paragraph として並べる
   // （PR3 の Citation block が乗ったら専用ブロックに差し替える前提）
@@ -4252,9 +4348,18 @@ function NoteEditorInner({
         void insertFromInboxRef.current(refs, target);
         return;
       }
-      const file = Array.from(e.dataTransfer?.files ?? []).find((f) =>
-        isDelimitedDataFile(f.name)
-      );
+      // .xlsx 1 つのドロップは、元のファイルを素材に残して取り込み画面を開く。
+      // 素材の登録ができない画面（テンプレート編集）と読むだけの本文では、今までどおり添付
+      const dropped = Array.from(e.dataTransfer?.files ?? []);
+      if (dropped.length === 1 && isXlsxFileName(dropped[0].name) && uploadAssetRef.current && editor.isEditable) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        editor.domElement?.dispatchEvent(new DragEvent("dragleave"));
+        pickerEditorRef.current = editor;
+        void openXlsxImportRef.current(editor, dropped[0]);
+        return;
+      }
+      const file = dropped.find((f) => isDelimitedDataFile(f.name));
       if (!file) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -9200,8 +9305,31 @@ function NoteEditorInner({
       {/* データ取り込みダイアログ（データ素材ピッカー・ドロップの共通の行き先） */}
       {dataImportFile && (
         <DataImportModal
+          // シートを切り替えたら、推定からやり直すので作り直す
+          key={dataImportFile.xlsx ? `xlsx:${dataImportFile.xlsx.index}` : "file"}
           fileName={dataImportFile.fileName}
           text={dataImportFile.text}
+          sheetTabs={
+            dataImportFile.xlsx && dataImportFile.xlsx.sheets.length > 1
+              ? {
+                  names: dataImportFile.xlsx.sheets.map((s) => s.name),
+                  index: dataImportFile.xlsx.index,
+                  onSelect: selectXlsxSheet,
+                }
+              : undefined
+          }
+          secondaryAction={
+            dataImportFile.xlsx
+              ? {
+                  label: t("dataImport.keepAsAttachment"),
+                  onClick: () => {
+                    const { url, name, anchorId } = dataImportFile.xlsx!;
+                    setDataImportFile(null);
+                    insertAttachment(url, name, anchorId);
+                  },
+                }
+              : undefined
+          }
           initialOptions={dataImportFile.initialOptions}
           initialTarget={dataImportFile.initialTarget}
           initialExtract={dataImportFile.initialExtract}
@@ -9209,7 +9337,11 @@ function NoteEditorInner({
           // リンクした素材は、元のファイルを素材にしないので、素材を読むデータ表にはしない（表に取り込む）
           showTargetChoice={!dataImportFile.linked}
           onCancel={() => setDataImportFile(null)}
-          onConfirm={(result) => handleDataImportConfirm(dataImportFile, result)}
+          onConfirm={(result) => {
+            const { xlsx } = dataImportFile;
+            if (xlsx) void handleXlsxImportConfirm({ ...dataImportFile, xlsx }, result);
+            else handleDataImportConfirm(dataImportFile, result);
+          }}
         />
       )}
       {/* メディアピッカーモーダル */}

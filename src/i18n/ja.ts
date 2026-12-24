@@ -5407,6 +5407,8 @@ export const ja: Record<string, string> = {
   "dataImport.customDelimiterPlaceholder": "1 文字",
   "dataImport.collapseConsecutive": "連続した区切り文字をまとめる",
   "dataImport.filePreview": "ファイルプレビュー",
+  "dataImport.sheet": "シート",
+  "dataImport.keepAsAttachment": "添付のまま置く",
   "dataImport.tablePreview": "変換プレビュー",
   "dataImport.truncated": "…ほか {count} 行",
   "dataImport.moreRows": "…ほか {count} 行を取り込みます",

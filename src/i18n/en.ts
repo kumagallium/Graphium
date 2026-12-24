@@ -5404,6 +5404,8 @@ export const en: Record<string, string> = {
   "dataImport.customDelimiterPlaceholder": "1 char",
   "dataImport.collapseConsecutive": "Treat consecutive delimiters as one",
   "dataImport.filePreview": "File preview",
+  "dataImport.sheet": "Sheet",
+  "dataImport.keepAsAttachment": "Keep as attachment",
   "dataImport.tablePreview": "Table preview",
   "dataImport.truncated": "…and {count} more lines",
   "dataImport.moreRows": "…and {count} more rows will be imported",

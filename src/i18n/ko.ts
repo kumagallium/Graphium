@@ -5153,6 +5153,8 @@ export const ko: Record<string, string> = {
   "dataImport.customDelimiterPlaceholder": "1글자",
   "dataImport.collapseConsecutive": "연속된 구분자를 하나로 처리",
   "dataImport.filePreview": "파일 미리 보기",
+  "dataImport.sheet": "시트",
+  "dataImport.keepAsAttachment": "첨부 파일로 두기",
   "dataImport.tablePreview": "표 미리 보기",
   "dataImport.truncated": "…외 {count}줄",
   "dataImport.moreRows": "…외 {count}행을 가져옵니다",
