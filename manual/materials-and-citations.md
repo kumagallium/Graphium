@@ -109,7 +109,7 @@ PowerPoint and Excel files brought in through the intake sheet (below) get their
 
 ### Adding from any screen <Badge type="tip" text="Added in v0.226.0 (2026-12-22)" /> {#add-from-any-screen}
 
-There is a round button at the bottom right of the screen. It sits in the same place on every screen with no note open: Home, materials, knowledge, the graph. Press it and four things to add line up.
+There is a round button at the bottom right of the screen. It sits in the same place on every screen with no note open: Home, materials, knowledge, the graph. Press it and four things to add line up, each with its name under the icon: **Memo**, **Photo**, **Recording** and **URL**.
 
 This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
 

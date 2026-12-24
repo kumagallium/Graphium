@@ -12,7 +12,7 @@ import { NoteApp } from "./note-app";
 import { LocaleProvider } from "./i18n";
 import { restartSidecar, startSidecar, stopSidecar } from "./lib/sidecar";
 import { initMenuListener, onMenuAction } from "./lib/menu-events";
-import { initUiZoomInput, initViewportZoom } from "./lib/ui-zoom";
+import { initUiZoomInput, initViewportZoom, lockPhoneAutoZoom } from "./lib/ui-zoom";
 import { UiZoomOverlays } from "./features/ui-zoom";
 import { initUpdater } from "./lib/updater";
 import { isTauri } from "./lib/platform";
@@ -61,6 +61,9 @@ if (isTauri()) {
   // Tauri WebView は target="_blank" を素通しすると何も起きないため横取りする。
   installExternalLinkHandler();
 }
+
+// iPhone: 小さい入力欄に触れたときに画面全体が拡大されて戻らなくなるのを止める
+lockPhoneAutoZoom();
 
 // ── Tauri 環境: sidecar サーバー起動 + メニュー + 自動更新 ──
 if (isTauri() && !viewerTarget) {

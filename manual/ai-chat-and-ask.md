@@ -275,7 +275,7 @@ It always cross-searches your notes and Knowledge, so the **Grounding** chip nex
 
 <Badge type="tip" text="Added in v0.110.0 (2026-11-02)" /> To the left of it, the **Folder to search** chip narrows *where* the search looks. It starts at **All folders**. Click it and pick one of your [folders](/notes-and-editor#folders); the AI then sees only the notes in that folder (and its child folders) and the claims, topics and insights that [Knowledge](/knowledge-layer) made from them — nothing outside the folder, not even its titles. A topic that also draws on a note outside the folder still counts. Materials (web pages, PDFs, Word files) have no folder, so they are left out while a folder is chosen, and so is the [shared folder](/storage-and-sync). A material you [added yourself](#attaching-files-to-a-chat) is still passed. Click **×** on the chip to go back to **All folders**. Like the scope, the folder stays with the conversation. This is handy when you keep the records of your AI conversations in one folder — saved there by an assistant through [MCP](/mcp-server#create-note-folder) — and want to talk only about those.
 
-Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: **Make Knowledge** (the claims/insights picker), and inserting or replacing into a note — there is nothing to insert into, since it is not attached to a document, but **Keep as knowledge** is available to save the answer as its own page.
+Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: **Make Knowledge** (the claims/insights picker), and replacing text in a note. Inserting works when exactly one note is attached to the conversation: press **Insert into note** under an answer, and that note opens with the answer added at its end (undo with `⌘Z`, `Ctrl+Z` on Windows). The button is not shown with no note or two or more, or for a knowledge page or a note in the trash or archive. To keep the answer as its own page, use **Keep as knowledge**.
 
 A conversation is saved the moment you send a message, not when the answer comes back — so if the AI request fails, the question stays in the list and you can reopen it later. While waiting for a reply the panel shows "Thinking..." with a **Stop** button that only cancels the conversation you are looking at; other conversations keep running if you switch away. Deleting the conversation you have open returns you to a new chat.
 
@@ -303,7 +303,7 @@ The graph also shows the scope you set. The header names it (for example *Record
 | | Note chat panel | Chat without a note |
 |---|---|---|
 | What it is about | The note (or block) you have open | Nothing in particular — its own topic |
-| Insert / replace into a note | Yes | No |
+| Insert / replace into a note | Yes | Insert only (with exactly one note attached) |
 | `@` attachments and added files | Yes (sent with the next message) | Yes (kept with the conversation, sent every time) |
 | **Grounding** chip | External / Records in Graphium / This note | External / Records in Graphium (always cross-searches, so no This note) |
 | **Folder to search** chip | No | Yes |

@@ -87,7 +87,7 @@ export const ko: Record<string, string> = {
   "startup.initFailedPermission": "노트 폴더를 열지 못했습니다. macOS가 접근을 허용하지 않고 있습니다.",
   "startup.initFailedTimeout": "노트 폴더를 읽는 데 평소보다 오래 걸리고 있습니다. 대부분 다시 불러오면 해결됩니다.",
   "startup.initFailedMissing": "노트 폴더를 찾지 못했습니다. 외장 드라이브나 동기화 폴더에 두었다면 사용할 수 있는 상태인지 확인해 주세요.",
-  "startup.initFailedToken": "이 서버는 접근 토큰(GRAPHIUM_AUTH_TOKEN)을 요구합니다. 서버를 시작할 때 설정한 값을 입력해 주세요.",
+  "startup.initFailedToken": "이 서버를 사용하려면 접근 토큰이 필요합니다. 서버를 시작할 때 설정한 값을 입력해 주세요. 모르면 서버를 준비한 사람에게 확인해 주세요.",
   "startup.initFailedTokenRejected": "저장된 접근 토큰이 서버에서 받아들여지지 않았습니다. 서버를 시작할 때 설정한 값을 다시 입력해 주세요.",
   "startup.folderAccessHint": "업데이트 직후라면 Graphium을 종료했다가 다시 열면 대부분 해결됩니다.",
   "startup.folderAccessHintSettings": "그래도 열리지 않으면 시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 Graphium의 '문서' 폴더 접근을 켜 주세요.",
@@ -4085,6 +4085,8 @@ export const ko: Record<string, string> = {
   // ── Onboarding / Empty note guide ──
   "onboarding.guide.aria": "빈 노트 도움말",
   "onboarding.guide.lead": "바로 써 보거나, 다음 중 하나로 시작해 보세요:",
+  "onboarding.chip.step.label": "실험 기록",
+  "onboarding.chip.step.desc": "단계를 하나 넣고 쓰기 시작합니다",
   "onboarding.chip.intake.label": "파일 가져오기",
   "onboarding.chip.intake.desc": "Markdown, PDF, Office, CSV가 든 폴더를 끌어다 놓아 주세요. Markdown은 노트로, 나머지는 자료가 됩니다",
   "onboarding.chip.ask.label": "AI에게 묻기",
@@ -5047,6 +5049,7 @@ export const ko: Record<string, string> = {
 
   // リリースノート
   "releaseNotes.empty": "릴리스 노트가 없습니다",
+  "releaseNotes.roadmapLink": "최근에 할 수 있게 된 것 (영어)",
   "releaseNotes.fetchFailed": "최신 릴리스 정보를 가져오지 못했습니다. 대신 최근 커밋 기록을 보여 줍니다.",
   "releaseNotes.noDescription": "(설명 없음)",
 
@@ -5208,7 +5211,6 @@ export const ko: Record<string, string> = {
   "dataImport.reimport": "가져오기 설정 다시 보기",
 
   // Shared Library
-  "library.title": "공유 폴더",
   "library.tab.note": "노트",
   "library.tab.knowledge": "지식 베이스",
   "library.tab.asset": "자료",
@@ -5262,7 +5264,6 @@ export const ko: Record<string, string> = {
   "library.col.scope": "범위",
   "library.col.scopeHint": "이 항목이 있는 공유 폴더",
   "library.scope.all": "모든 공유 폴더",
-  "library.scope.filter": "공유 폴더로 필터",
   "library.scope.unreachable": "'{name}'에 연결할 수 없습니다({path}). 이 공유 폴더는 마지막으로 읽은 목록을 표시합니다.",
   "library.blobOrigins": "노트 {count}개",
   "library.openParentNote": "노트 열기",

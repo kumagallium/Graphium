@@ -387,3 +387,19 @@ describe("titleRefsForSave", () => {
     expect([...map]).toEqual([]);
   });
 });
+
+describe("normalizeWikiCitations — 添えたノート", () => {
+  const ctx = '[#1 | "焼成温度の比較"]\n本文';
+
+  it("添えたノートの題がそのまま一致する引用は残す", () => {
+    const r = normalizeWikiCitations('増えます [Source: "試作 A"]。', ctx, ["試作 A"]);
+    expect(r.message).toBe('増えます [Source: "試作 A"]。');
+    expect(r.sources).toEqual(["試作 A"]);
+  });
+
+  it("添えていない・似ているだけの題は、これまでどおり除く", () => {
+    const r = normalizeWikiCitations('増えます [Source: "試作 A の続き"][Source: "無い題"]。', ctx, ["試作 A", ""]);
+    expect(r.message).toBe("増えます 。");
+    expect(r.sources).toEqual([]);
+  });
+});

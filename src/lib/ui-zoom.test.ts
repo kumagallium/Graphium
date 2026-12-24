@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_VIEWPORT,
+  PHONE_VIEWPORT,
   effectiveZoomLevel,
   viewportContent,
   INITIAL_WHEEL_ZOOM_STATE,
@@ -210,5 +211,11 @@ describe("iPad の viewport での拡大", () => {
 
   it("幅が測れないときは起動時の viewport のまま", () => {
     expect(viewportContent(1.5, 0)).toBe(DEFAULT_VIEWPORT);
+  });
+
+  it("iPhone では 100% のとき上限を 1 倍にする（入力欄に触れたときの自動の拡大を止める）", () => {
+    expect(viewportContent(1, 375, true)).toBe(PHONE_VIEWPORT);
+    expect(PHONE_VIEWPORT).toContain("maximum-scale=1.0");
+    expect(DEFAULT_VIEWPORT).not.toContain("maximum-scale");
   });
 });

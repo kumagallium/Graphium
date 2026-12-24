@@ -37,10 +37,10 @@ export function onNewMemoRequest(handler: () => void): () => void {
 /** 入口の並び（渡された口だけ。順は メモ → 写真 → 録音 → URL → ファイル） */
 export function buildCaptureTools(actions: CaptureActions, t: (key: string) => string): NoteTool[] {
   const tools: NoteTool[] = [];
-  if (actions.onMemo) tools.push({ id: "memo", icon: <StickyNote size={20} />, label: t("captureDock.memo"), onClick: actions.onMemo });
-  if (actions.onPhoto) tools.push({ id: "capturePhoto", icon: <Camera size={20} />, label: t("captureDock.photo"), onClick: actions.onPhoto });
-  if (actions.onRecord) tools.push({ id: "record", icon: <Mic size={20} />, label: t("captureDock.record"), onClick: actions.onRecord });
-  if (actions.onUrl) tools.push({ id: "url", icon: <LinkIcon size={20} />, label: t("captureDock.url"), onClick: actions.onUrl });
+  if (actions.onMemo) tools.push({ id: "memo", icon: <StickyNote size={20} />, label: t("captureDock.memo"), shortLabel: t("mobile.send.kindMemo"), onClick: actions.onMemo });
+  if (actions.onPhoto) tools.push({ id: "capturePhoto", icon: <Camera size={20} />, label: t("captureDock.photo"), shortLabel: t("mobile.send.addPhoto"), onClick: actions.onPhoto });
+  if (actions.onRecord) tools.push({ id: "record", icon: <Mic size={20} />, label: t("captureDock.record"), shortLabel: t("voiceRouting.recording"), onClick: actions.onRecord });
+  if (actions.onUrl) tools.push({ id: "url", icon: <LinkIcon size={20} />, label: t("captureDock.url"), shortLabel: t("mobile.send.addUrl"), onClick: actions.onUrl });
   return tools;
 }
 

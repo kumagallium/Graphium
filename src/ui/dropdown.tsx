@@ -159,7 +159,7 @@ function Dropdown({
       // 開いている間は、下のパネルの Esc より先に閉じる（hooks/use-escape-close）
       data-esc-layer
       className={cn(
-        "fixed z-[9999] rounded-lg border border-border bg-card shadow-lg overflow-y-auto",
+        "gph-touch-menu fixed z-[9999] rounded-lg border border-border bg-card shadow-lg overflow-y-auto",
         className,
       )}
       style={{
