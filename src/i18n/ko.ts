@@ -2125,6 +2125,7 @@ export const ko: Record<string, string> = {
   "customBlock.tile.tool.note": "외부 도구의 화면 사용",
   "customBlock.picker.search": "이름으로 찾기",
   "customBlock.picker.count": "{n}개",
+  "customBlock.picker.count.one": "{n}개",
   "customBlock.picker.noMatch": "찾을 수 없습니다",
   "customBlock.askAi.fix": "AI에게 고쳐 달라고 하기",
   "customBlock.askAi.fixHint": "채팅으로 부탁합니다. HTML과 노트 본문이 AI에 전송됩니다",

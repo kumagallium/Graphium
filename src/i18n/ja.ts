@@ -2273,6 +2273,7 @@ export const ja: Record<string, string> = {
   "customBlock.tile.tool.note": "外部ツールの画面を使う",
   "customBlock.picker.search": "名前で探す",
   "customBlock.picker.count": "{n} 件",
+  "customBlock.picker.count.one": "{n} 件",
   "customBlock.picker.noMatch": "見つかりません",
   "customBlock.askAi.fix": "AI に直してもらう",
   "customBlock.askAi.fixHint": "チャットで頼みます。HTML とノートの本文が AI に送られます",
