@@ -74,6 +74,7 @@ export function StandaloneChatWorkspace({
   onRemoveAttachedAsset,
   attach,
   onSaveAsAnswer,
+  onInsertToNote,
   onCreatePlanNote,
   onKeepAppPanel,
   onKeepDiagram,
@@ -123,6 +124,7 @@ export function StandaloneChatWorkspace({
   /** 入力欄の @ とファイルの受け取り。会話が無いうちの添付は呼び出し側が下書きとして持つ */
   attach?: ChatAttachControl;
   onSaveAsAnswer?: (question: string, answer: string) => Promise<string | null>;
+  onInsertToNote?: (answer: string) => void | Promise<void>;
   /** 回答の提案から計画ノート＋行ごとの工程ノートを作る */
   onCreatePlanNote?: (question: string, answer: string) => void;
   /** チャットに描いたパネルを新しいノートに残す（渡さなければボタンを出さない） */
@@ -272,6 +274,7 @@ export function StandaloneChatWorkspace({
               onBack={isDesktop ? undefined : () => setMobilePane("nav")}
               aiConfigured={aiConfigured}
               onSaveAsAnswer={onSaveAsAnswer}
+              onInsertToNote={onInsertToNote}
               onCreatePlanNote={onCreatePlanNote}
               onKeepAppPanel={onKeepAppPanel}
               onKeepDiagram={onKeepDiagram}
