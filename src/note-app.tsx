@@ -8251,7 +8251,7 @@ function NoteEditorInner({
   const handleRestoreNoteSnapshot = useCallback(async (snapshotId: string) => {
     const editor = editorRef.current;
     if (!fileId || !onApplyRestoredNote || !editor || restoreLockRef.current || noWriteRef.current) return;
-    if (!(await confirmAction(t("version.restoreNoteConfirm"), { destructive: true }))) return;
+    if (!(await confirmAction(t("version.restoreNoteConfirm"), { confirmLabel: t("version.restore") }))) return;
     if (restoreLockRef.current) return;
     try {
       const result = await runNoteRestore({
