@@ -183,6 +183,10 @@ import {
   toTableBlock,
   defaultCaption,
   isDelimitedDataFile,
+  isXlsxFileName,
+  readXlsxSheets,
+  xlsxSheetFileName,
+  type XlsxImportSheet,
   readDataFileText,
   detectPastedTable,
   DOC_TABLE_DEFAULT_MAX_ROWS,
@@ -943,6 +947,9 @@ import type { GraphiumFile } from "./lib/document-types";
 import type { NoteGraphData, LineageNode, LineageSources } from "./features/network-graph";
 import type { CitationSource } from "./features/asset-browser/SelectionPill";
 import { SelectionQuoteProvider } from "./features/asset-browser/selection-quote-context";
+import { resolveSelectionQuote } from "./features/asset-browser/selection-memo";
+import { appendMemoQuoteToDoc } from "./features/memo-quote/append-quote-to-doc";
+import { QuoteDestinationModal } from "./features/cite-picker/QuoteDestinationModal";
 import { buildSelectionSourceAsset } from "./features/asset-browser/selection-memo";
 import { jumpToSearchTerm } from "./features/search-jump/jump";
 import { searchFocusFor } from "./features/search-jump/focus";
@@ -2696,6 +2703,19 @@ function NoteEditorInner({
       linkedFrom?: { placeId: string; relPath: string };
       /** リンクした素材から読んだとき、「読んだファイル: 置き場 / 場所」（確定前に見せる） */
       readFromNote?: string;
+      /**
+       * 本文に落とした .xlsx。元のファイルは素材に登録済みで、text は選んでいるシートの CSV。
+       * target は落とした場所（「添付のまま置く」の挿入先）
+       */
+      xlsx?: {
+        fileId: string;
+        url: string;
+        name: string;
+        sheets: XlsxImportSheet[];
+        index: number;
+        target: InboxInsertTarget | null;
+        noteId: string | null;
+      };
     } | null
   >(null);
   // 取り込みの読み込み中・ダイアログを開いている間は、別の取り込み要求を受けない（途中の設定を消さない）
@@ -3644,6 +3664,88 @@ function NoteEditorInner({
     }
   }, []);
 
+  // ── 本文に落とした .xlsx ──
+  const uploadAssetRef = useRef(uploadAsset);
+  uploadAssetRef.current = uploadAsset;
+
+  /** 素材に登録済みのファイルを、添付のブロックとして落とした場所に置く */
+  const insertAttachment = useCallback((url: string, name: string, target: InboxInsertTarget | null) => {
+    const editor = liveEditor(pickerEditorRef.current) ?? editorRef.current;
+    if (!editor) return;
+    // 待つ間に落とした先のブロックが消えていたら、末尾に置く
+    const hit = target ? editor.getBlock(target.blockId) : undefined;
+    const anchor = hit ?? editor.document[editor.document.length - 1];
+    if (!anchor) return;
+    editor.insertBlocks([{ type: "file", props: { url, name } }], anchor, hit ? target!.placement : "after");
+    markDirtyRef.current();
+  }, []);
+
+  const openXlsxImportRef = useRef<(editor: any, file: File, target: InboxInsertTarget | null) => Promise<void>>(
+    async () => {},
+  );
+  openXlsxImportRef.current = async (editor, file, target) => {
+    const upload = uploadAssetRef.current;
+    if (!upload) return;
+    const noteId = openFileIdRef.current ?? null;
+    let original: { url: string; fileId: string };
+    try {
+      original = await upload(file);
+    } catch (err) {
+      console.warn("Excel ファイルの素材登録に失敗:", err);
+      alert(tStatic("dataImport.readError"));
+      return;
+    }
+    // 登録を待つ間にノートを切り替えていたら、本文には何もしない（素材には残る）
+    if (!editorAliveRef.current || !sameNoteStillOpen(noteId)) return;
+    let sheets: XlsxImportSheet[] | null = null;
+    try {
+      sheets = await readXlsxSheets(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      sheets = null;
+    }
+    if (!sheets) {
+      insertAttachment(original.url, file.name, target);
+      return;
+    }
+    setDataImportFile({
+      fileName: xlsxSheetFileName(file.name, sheets[0].name),
+      text: sheets[0].csv,
+      xlsx: { fileId: original.fileId, url: original.url, name: file.name, sheets, index: 0, target, noteId },
+    });
+  };
+
+  const selectXlsxSheet = useCallback((index: number) => {
+    setDataImportFile((prev) => {
+      const sheet = prev?.xlsx?.sheets[index];
+      if (!prev?.xlsx || !sheet) return prev;
+      return {
+        ...prev,
+        fileName: xlsxSheetFileName(prev.xlsx.name, sheet.name),
+        text: sheet.csv,
+        xlsx: { ...prev.xlsx, index },
+      };
+    });
+  }, []);
+
+  // 確定: 選んだシートを CSV の素材にして（元の .xlsx の派生）、区切りテキストと同じ確定に渡す
+  const handleXlsxImportConfirm = async (
+    file: { fileName: string; text: string; xlsx: { fileId: string; noteId: string | null } },
+    result: DataImportResult,
+  ) => {
+    setDataImportFile(null);
+    const upload = uploadAssetRef.current;
+    if (!upload) return;
+    try {
+      const csv = new File([file.text], file.fileName, { type: "text/csv" });
+      const { fileId } = await upload(csv, { derivedFromAssets: [file.xlsx.fileId] });
+      if (!editorAliveRef.current || !sameNoteStillOpen(file.xlsx.noteId)) return;
+      handleDataImportConfirm({ fileName: file.fileName, fileId, text: file.text }, result);
+    } catch (err) {
+      console.warn("Excel のシートの素材登録に失敗:", err);
+      alert(tStatic("dataImport.readError"));
+    }
+  };
+
   // 引用ピッカーで選択された claim / Insight ノートをエディタに挿入
   // MVP: 各ノートのタイトルを青色テキストの paragraph として並べる
   // （PR3 の Citation block が乗ったら専用ブロックに差し替える前提）
@@ -4259,9 +4361,19 @@ function NoteEditorInner({
         void insertFromInboxRef.current(refs, target);
         return;
       }
-      const file = Array.from(e.dataTransfer?.files ?? []).find((f) =>
-        isDelimitedDataFile(f.name)
-      );
+      // .xlsx 1 つのドロップは、元のファイルを素材に残して取り込み画面を開く。
+      // 素材の登録ができない画面（テンプレート編集）と読むだけの本文では、今までどおり添付
+      const dropped = Array.from(e.dataTransfer?.files ?? []);
+      if (dropped.length === 1 && isXlsxFileName(dropped[0].name) && uploadAssetRef.current && editor.isEditable) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        editor.domElement?.dispatchEvent(new DragEvent("dragleave"));
+        pickerEditorRef.current = editor;
+        const target = dropInsertTarget(editor.domElement, e.clientX, e.clientY);
+        void openXlsxImportRef.current(editor, dropped[0], target);
+        return;
+      }
+      const file = dropped.find((f) => isDelimitedDataFile(f.name));
       if (!file) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -9220,8 +9332,31 @@ function NoteEditorInner({
       {/* データ取り込みダイアログ（データ素材ピッカー・ドロップの共通の行き先） */}
       {dataImportFile && (
         <DataImportModal
+          // シートを切り替えたら、推定からやり直すので作り直す
+          key={dataImportFile.xlsx ? `xlsx:${dataImportFile.xlsx.index}` : "file"}
           fileName={dataImportFile.fileName}
           text={dataImportFile.text}
+          sheetTabs={
+            dataImportFile.xlsx && dataImportFile.xlsx.sheets.length > 1
+              ? {
+                  names: dataImportFile.xlsx.sheets.map((s) => s.name),
+                  index: dataImportFile.xlsx.index,
+                  onSelect: selectXlsxSheet,
+                }
+              : undefined
+          }
+          secondaryAction={
+            dataImportFile.xlsx
+              ? {
+                  label: t("dataImport.keepAsAttachment"),
+                  onClick: () => {
+                    const { url, name, target } = dataImportFile.xlsx!;
+                    setDataImportFile(null);
+                    insertAttachment(url, name, target);
+                  },
+                }
+              : undefined
+          }
           initialOptions={dataImportFile.initialOptions}
           initialTarget={dataImportFile.initialTarget}
           initialExtract={dataImportFile.initialExtract}
@@ -9229,7 +9364,11 @@ function NoteEditorInner({
           // リンクした素材は、元のファイルを素材にしないので、素材を読むデータ表にはしない（表に取り込む）
           showTargetChoice={!dataImportFile.linked}
           onCancel={() => setDataImportFile(null)}
-          onConfirm={(result) => handleDataImportConfirm(dataImportFile, result)}
+          onConfirm={(result) => {
+            const { xlsx } = dataImportFile;
+            if (xlsx) void handleXlsxImportConfirm({ ...dataImportFile, xlsx }, result);
+            else handleDataImportConfirm(dataImportFile, result);
+          }}
         />
       )}
       {/* メディアピッカーモーダル */}
@@ -12090,7 +12229,7 @@ export function NoteApp() {
    * 利用者は素材を読み続けられるようにする。quoted はノートへ引用したときの文言
    */
   const saveSelectionMemo = useCallback(
-    async (source: CitationSource, opts?: { quoted?: boolean }): Promise<CaptureEntry | null> => {
+    async (source: CitationSource, opts?: { quoted?: boolean; silent?: boolean }): Promise<CaptureEntry | null> => {
       const sourceLabel = buildCitationSourceLabel(source);
       // 出典素材を構造化して保持する。テキストの末尾ラベルに加えて
       // sourceAsset.fileId を埋めておくことで、ファイル名変更後もメモ↔素材を辿れる。
@@ -12103,16 +12242,15 @@ export function NoteApp() {
         pushMemoToast("failed");
         return null;
       }
+      if (opts?.silent) return entry;
       const id = `quote-toast:${entry.id}`;
       setIngestToast((prev) => ({
         items: [
           ...(prev?.items ?? []),
-          {
-            id,
-            status: "success" as const,
-            noteTitle: sourceLabel,
-            result: tStatic(opts?.quoted ? "asset.quoteToNoteDone" : "asset.quoteToMemoSaved"),
-          },
+          opts?.quoted
+            ? // 引用は「生成」ではないので、件数の見出しに数えない
+              { id, status: "success" as const, noteTitle: tStatic("asset.quoteToNoteDone"), result: sourceLabel, excludeFromCount: true }
+            : { id, status: "success" as const, noteTitle: sourceLabel, result: tStatic("asset.quoteToMemoSaved") },
         ],
       }));
       window.setTimeout(() => {
@@ -12121,6 +12259,82 @@ export function NoteApp() {
       return entry;
     },
     [capture.handleCreateCaptureEntry, pushMemoToast, setIngestToast],
+  );
+
+  // ── 素材の一覧（横のパネル・全画面）で選んだ文を、ノートに引用する ──
+  // 行き先は利用者が選ぶ。開いているノートはそのエディタへ、開いていないノートは
+  // 版の競合を確かめてから保存する
+  const [quotePick, setQuotePick] = useState<CitationSource | null>(null);
+  const gallerySelectionQuote = useMemo(
+    () => ({
+      picksNote: true,
+      onQuoteToNote: (source: CitationSource) => {
+        // 行き先を選んでいる間に選択は消えるので、文の前後はここで取り出しておく
+        const quote = resolveSelectionQuote(source);
+        setQuotePick({ ...source, resolveQuote: () => quote });
+      },
+    }),
+    [],
+  );
+
+  /** ノートの末尾へ引用を入れる。入れられなければ false */
+  const quoteIntoNote = useCallback(
+    async (noteId: string, entry: CaptureEntry): Promise<boolean> => {
+      const open = getOpenNoteEditor(noteId);
+      if (open) return !open.isReadOnly?.() && !!open.quoteMemo?.(entry);
+      // 別ウィンドウなどで書きかけがあれば先に書き出させる。残るなら書かない
+      await flushPeekSaves(noteId);
+      if (hasPendingPeekEdits(noteId)) return false;
+      // 土台は保存先から読み直す（手元の控えは、別のタブや端末の保存を知らない）。
+      // 控えは、このアプリ内で書き込みまでの間に保存が入ったかを見るのに使う
+      const cached = await fm.loadDoc(noteId);
+      const doc = await getActiveProvider().loadFile(noteId);
+      if (!cached || isNewerDocumentVersion(doc)) return false;
+      const next = appendMemoQuoteToDoc(doc, entry);
+      if (!next) return false;
+      const email = (await getActiveProvider().getUserEmail()) ?? undefined;
+      const author = loadAuthorIdentity() ?? undefined;
+      const revised = await recordRevision(next, doc.pages[0] ?? null, "human_edit", { email, author });
+      // 読んでから書くまでに別の保存が入っていたら、上書きしない
+      const ok = await fm.patchNoteDocument(noteId, (current) => {
+        if (current !== cached) throw new Error("note changed while quoting");
+        return revised;
+      });
+      if (ok) applyLiveExternalDocDetailed(noteId, revised);
+      return ok;
+    },
+    [fm.loadDoc, fm.patchNoteDocument],
+  );
+
+  const handleQuoteDestination = useCallback(
+    async (note: NoteIndexEntry) => {
+      const source = quotePick;
+      if (!source) return;
+      const entry = await saveSelectionMemo(source, { quoted: true, silent: true });
+      if (!entry) return;
+      let ok = false;
+      try {
+        ok = await quoteIntoNote(note.noteId, entry);
+      } catch (err) {
+        console.warn("ノートへの引用に失敗:", err);
+      }
+      if (ok) capture.handleRecordUsage(entry.id, note.noteId, note.title);
+      const id = `quote-toast:${entry.id}`;
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          ok
+            ? { id, status: "success" as const, noteTitle: tStatic("asset.quoteToNoteDone"), result: note.title, excludeFromCount: true }
+            : { id, status: "error" as const, noteTitle: tStatic("asset.quoteToNoteFailed"), excludeFromCount: true },
+        ],
+      }));
+      if (ok) {
+        window.setTimeout(() => {
+          setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+        }, 2500);
+      }
+    },
+    [quotePick, saveSelectionMemo, quoteIntoNote, capture.handleRecordUsage, setIngestToast],
   );
 
   // ── どのアプリからでもメモ（OS 全体のショートカット・デスクトップ版） ──
@@ -21421,6 +21635,7 @@ export function NoteApp() {
             onClose={() => setShowGlobalGraph(false)}
           />
         ) : fm.activeAssetType ? (
+          <SelectionQuoteProvider value={gallerySelectionQuote}>
           <AssetGalleryView
             mediaIndex={fm.mediaIndex}
             mediaType={fm.activeAssetType}
@@ -21902,6 +22117,16 @@ export function NoteApp() {
               </AiAssistantProvider>
             )}
           />
+          {quotePick && (
+            <QuoteDestinationModal
+              noteIndex={fm.noteIndex}
+              recentNoteIds={fm.recentNotes.map((n) => n.noteId)}
+              preferredNoteId={assetSidePeekNoteId}
+              onPick={(note) => void handleQuoteDestination(note)}
+              onClose={() => setQuotePick(null)}
+            />
+          )}
+          </SelectionQuoteProvider>
         ) : fm.showProcessGallery || fm.activeLabel ? (
           // ステップの画面: 流れ（ノートごとの手順）と、ラベルの種類（ステップ・インプット…）をタブで切り替える。
           // 左ナビのラベルの節はここへ畳んだ（2026-12-08）。#labels/<種類> の URL はこの画面のタブとして開く
