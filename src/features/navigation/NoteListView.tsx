@@ -735,6 +735,8 @@ export function NoteListView({
                 const ids = [...selectedIds];
                 await onArchiveNotes(ids);
                 setSelectedIds(new Set());
+                // 行のボタンを出さない幅では、ここが 1 件アーカイブの入口なので「元に戻す」を出す
+                if (!showRowActions && ids.length === 1) onNoteArchived?.(ids[0]);
               },
             } satisfies BulkAction] : []),
           ]}
