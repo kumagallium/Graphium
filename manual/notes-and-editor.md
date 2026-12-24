@@ -1304,6 +1304,7 @@ Saved versions are listed in the same panel. Each one offers:
 |---|---|
 | **Open** | View the version side-by-side, marked **Read-only** |
 | **Fork from here** | Create a new note from this version, with lineage back to the original |
+| **Restore this version** | Put this note back to that content. The content you had just before is kept in the panel as **Before restore**, so you can switch back |
 | **Rename** | Give the version a meaningful name |
 | **Delete** | Remove the version (the note itself is untouched) |
 

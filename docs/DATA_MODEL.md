@@ -1516,14 +1516,26 @@ small badge in the history panel so they're visually distinguishable
 from user-taken versions; they use the same one-click **Restore this
 version** path as Skill documents.
 
-Restoring differs by document kind. Notes offer **Fork from here** (a
-new note derived from the version). Skill documents instead offer
-**Restore this version**: the current content is overwritten with the
-snapshot, management metadata (`createdAt`, the provenance chain, and
-the built-in default sync fields of `SkillMeta`) is carried over from
-the current document, and the operation is appended to the provenance
-log as a `snapshot_restore` activity — so a restore is itself part of
-the history rather than a rewrite of it.
+Notes, Skill documents and Knowledge pages all offer **Restore this
+version**: the current content is overwritten with the snapshot,
+management metadata (`createdAt`, the provenance chain, and the built-in
+default sync fields of `SkillMeta`) is carried over from the current
+document, and the operation is appended to the provenance log as a
+`snapshot_restore` activity — so a restore is itself part of the history
+rather than a rewrite of it. Notes also offer **Fork from here** (a new
+note derived from the version).
+
+Restoring a note has extra rules. Unsaved edits are written first, and
+the state right before the restore is kept as a new snapshot (labelled
+"Before restore"); if that snapshot cannot be written, nothing is
+replaced. Only the content comes from the version (title, pages and what
+the pages hold, cited assets). Folders (`noteContexts`), the note kind,
+chats, lineage and origin fields (`derivedFrom*`, `forkedFrom`,
+`templateFrom`, `importSource`, `source*`, `generatedBy`,
+`partOfPlanNoteId`) and the body width keep their current values, and
+`noteLinks` is the union of both, so links to notes derived after the
+version was taken survive. A read-only note (trashed, archived, or saved
+by a newer version of the app) is not offered the restore.
 
 #### Maintenance run records (undo copies)
 

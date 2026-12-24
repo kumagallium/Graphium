@@ -410,6 +410,7 @@ import { refsFromCitedTitles } from "./features/ai-usage/usage-log";
 import { contextTitles } from "./features/standalone-chat/used-pages";
 import { loadUsageActivity } from "./features/ai-usage/usage-activity";
 import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot, loadSnapshot, buildRestoredDocument } from "./features/version-snapshots/snapshot-store";
+import { restoreNoteToSnapshot } from "./features/version-snapshots/restore-note";
 import type { SnapshotMeta } from "./features/version-snapshots/types";
 import type { SnapshotRowSeal } from "./features/version-snapshots/SnapshotRow";
 import {
@@ -1386,8 +1387,10 @@ type NoteEditorProps = {
   onDeriveWholeNote?: () => void;
   /** 手動で残した版を下敷きに新ノートを派生する（履歴パネルの版行から呼ばれる） */
   onDeriveSnapshot?: (snapshotId: string) => void;
-  /** 版の内容で現在のドキュメントを上書きする（スキルの履歴パネルから呼ばれる） */
+  /** 版の内容で現在のドキュメントを上書きする（スキル・ナレッジの履歴パネルから呼ばれる） */
   onRestoreSnapshot?: (snapshotId: string) => void;
+  /** 人のノートを版に戻した内容を保存して、エディタに反映する（履歴パネルの「この版に戻す」） */
+  onApplyRestoredNote?: (noteId: string, doc: GraphiumDocument) => Promise<void>;
   /** ナレッジのページを開いているときだけ渡す。履歴パネルに、そのページが関わった保守の操作の節を出す */
   maintenance?: { binding: MaintenanceListBinding; wikiId: string };
   /** 派生処理中（ボタンを無効化） */
@@ -1984,6 +1987,7 @@ function NoteEditorInner({
   onDeriveWholeNote,
   onDeriveSnapshot,
   onRestoreSnapshot,
+  onApplyRestoredNote,
   maintenance,
   derivingDisabled,
   onDeleteNote,
@@ -2045,6 +2049,8 @@ function NoteEditorInner({
   const newerVersionRef = useRef(newerVersion);
   newerVersionRef.current = newerVersion;
   const readOnlyPage = archived || trashed || noWrite;
+  // 版に戻している最中。このあいだはこのエディタの古い内容を書かない（戻した内容を上書きしないため）
+  const restoringRef = useRef(false);
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   // 「このまま編集する」: 確認のあと、このノートを開いているあいだだけ編集できるようにする
   const handleEditAnyway = useCallback(async () => {
@@ -4619,6 +4625,8 @@ function NoteEditorInner({
   const handleSave = useCallback(async (): Promise<boolean> => {
     // 新しい版のページは書かない。成功扱いで返し、「未保存」も出さない・失敗を繰り返さない
     if (noWrite) return true;
+    // 版に戻している最中は書かない（未保存のまま持つ）
+    if (restoringRef.current) return false;
     // 書けなかったときに戻すため、来歴の基準（前に保存した本文・AI が入れた直後の印）を控える。
     // buildDocument はこの 2 つを「書けた」前提で進めるので、書けなかった保存のあとにそのままだと、
     // やり直しの保存が「前の保存から変わっていない」と見て版の記録を刻まない
@@ -4722,8 +4730,8 @@ function NoteEditorInner({
   // onWritten: 書けたとき（開いたままなら「未保存」の表示を下ろす）
   // 戻り値は書き込みが終わったら解決する Promise（失敗でも reject しない）
   const flushPending = useCallback((ready: Promise<boolean>, onFailed?: () => void, onWritten?: (doc: GraphiumDocument) => void) => {
-    // 新しい版のページ・テンプレートの閲覧は書かない
-    if (noWrite) return;
+    // 新しい版のページ・テンプレートの閲覧は書かない。版に戻している最中も書かない
+    if (noWrite || restoringRef.current) return;
     const target = saveTargetRef.current!;
     // 削除した・保存先が切り替わった・同じノートを外の更新で作り直した、なら書かない（fm）
     if (!canFlushOnUnmount?.(target)) return;
@@ -4812,7 +4820,7 @@ function NoteEditorInner({
   );
 
   // ── オートセーブ ──
-  const { dirty, setDirty, markDirty, saveNow, hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
+  const { dirty, setDirty, markDirty, saveNow, saveAndWait, hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
     useAutoSave(handleSave, flushPending, retryWhenSaveFrees);
   // 共有・提案など自動保存の外の保存も、アンマウント時の書き出しが待つ「書き込み中」に数える
   trackSaveRef.current = trackSave;
@@ -8213,6 +8221,61 @@ function NoteEditorInner({
     }
   }, [fileId, snapshotBusy, isWikiDoc, initialDoc, handleSave, showVersionToast, t]);
 
+  // 人のノートの「この版に戻す」。未保存の編集を書き切る → 戻す直前の状態を版に残す →
+  // 戻した内容を保存してエディタを作り直す。どこかで失敗したら何も置き換えない
+  const handleRestoreNoteSnapshot = useCallback(async (snapshotId: string) => {
+    const editor = editorRef.current;
+    if (!fileId || !onApplyRestoredNote || !editor || restoringRef.current || noWriteRef.current) return;
+    if (!(await confirmAction(t("version.restoreNoteConfirm"), { destructive: true }))) return;
+    const wasEditable = editor.isEditable;
+    // 確かめてから書き終えるまでのあいだに打った分が消えないように、入力を止める
+    editor.isEditable = false;
+    let restored = false;
+    try {
+      if (!(await saveAndWait())) throw new Error("未保存の編集を保存できませんでした");
+      // 同じノートを横でも開いているときは、そちらの未保存も先に書かせる
+      const peek = flushPeekSaves(fileId);
+      if (peek && !(await peek).saved) throw new Error("未保存の編集を保存できませんでした");
+      restoringRef.current = true;
+      const provider = getActiveProvider();
+      const email = (await provider.getUserEmail()) ?? undefined;
+      const result = await restoreNoteToSnapshot({
+        provider,
+        noteId: fileId,
+        snapshotId,
+        beforeLabel: t("version.beforeRestoreLabel"),
+        record: { email, author: loadAuthorIdentity() ?? undefined },
+        write: (doc) => onApplyRestoredNote(fileId, doc),
+      });
+      if (result.status === "newer") {
+        alert(tStatic("noteVersionGate.notChanged"));
+        return;
+      }
+      if (result.status === "missing") throw new Error("版の本体がありません");
+      restored = true;
+      // 同じノートを開いているサイドピーク・別ウィンドウも新しい内容にする
+      applyLiveExternalDocDetailed(fileId, result.doc);
+      const renamedFrom = resolveRenameSourceTitle(fileId, result.before.title, result.doc.title);
+      if (renamedFrom) void onPropagateMentionRename?.(fileId, renamedFrom, result.doc.title);
+    } catch (e) {
+      console.error("版の復元に失敗:", e);
+      showVersionToast(t("version.restoreFailedToast"));
+      // 戻す直前の版まで残ったことがある。一覧を読み直す
+      listSnapshots(getActiveProvider(), fileId).then(setSnapshots).catch(() => {});
+    } finally {
+      // 戻せたときはこのエディタは作り直されて消えるので、解かない
+      if (!restored) {
+        restoringRef.current = false;
+        editor.isEditable = wasEditable;
+      }
+    }
+  }, [fileId, onApplyRestoredNote, saveAndWait, showVersionToast, onPropagateMentionRename, t]);
+  const restoreSnapshotHandler =
+    onRestoreSnapshot ??
+    (onApplyRestoredNote && fileId && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage
+      ? handleRestoreNoteSnapshot
+      : undefined);
+
   // ── 「変更の提案」を取り込む（§25b B-3）──
   // 提案パネルが選んだ項目を、いまのノートへ適用する唯一の入口。
   // 順序に意味がある: 版を残す → 適用 → エディタ反映 → 注釈の反映 → 来歴 → 保存。
@@ -10320,7 +10383,7 @@ function NoteEditorInner({
                       setSidePeekNoteId(`snapshot:${snapshotId}`);
                     }}
                     onDeriveSnapshot={onDeriveSnapshot}
-                    onRestoreSnapshot={onRestoreSnapshot}
+                    onRestoreSnapshot={restoreSnapshotHandler}
                     onRenameSnapshot={handleRenameSnapshot}
                     onDeleteSnapshot={handleDeleteSnapshot}
                     sealSummaries={sealSummaries}
@@ -22524,8 +22587,9 @@ export function NoteApp() {
             onCreateLinkedNote={fm.handleCreateLinkedNote}
             onDeriveWholeNote={fm.handleDeriveWholeNote}
             // スキルでは「版から派生」は不自然（新ノートができてしまう）ので出さず、
-            // 代わりに「この版に戻す」を出す。ノートは従来どおり派生のみ。
+            // 代わりに「この版に戻す」を出す。ノートは派生と「この版に戻す」の両方。
             onDeriveSnapshot={fm.activeDoc?.source === "skill" ? undefined : fm.handleDeriveFromSnapshot}
+            onApplyRestoredNote={fm.handleApplyRestoredNote}
             // ナレッジのページを開いているときだけ、履歴パネルに保守の操作の節を出す
             maintenance={
               fm.activeFileId?.startsWith("wiki:")

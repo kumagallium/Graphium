@@ -1611,6 +1611,16 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     [setActiveFileId, files, filesLoading, updateLoadedProcessIndexEntry]
   );
 
+  // 版に戻した内容を同じノートへ書き、開いていればエディタを作り直して反映する。
+  // 失敗は投げる（呼び出し側が知らせる）
+  const handleApplyRestoredNote = useCallback(
+    async (fileId: string, doc: GraphiumDocument) => {
+      await writeNoteDoc(fileId, doc, { activate: false, background: false });
+      if (activeFileIdRef.current === fileId) setEditorKey((k) => k + 1);
+    },
+    [writeNoteDoc],
+  );
+
   // 保存（ref 経由で常に最新の activeFileId を使用）
   const handleSave = useCallback(
     async (doc: GraphiumDocument) => {
@@ -4569,6 +4579,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleDeriveWholeNote,
     handleForkProcess,
     handleDeriveFromSnapshot,
+    handleApplyRestoredNote,
     handleAiDeriveNote,
     handleDelete,
     handleArchiveNote,
