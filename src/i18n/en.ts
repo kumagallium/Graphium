@@ -4307,6 +4307,7 @@ export const en: Record<string, string> = {
   "globalGraph.showTopicType": "Topics: {type}",
   "globalGraph.showIsolated": "Show isolated",
   "globalGraph.showIsolatedHint": "Show notes that have no links yet",
+  "globalGraph.showIsolatedForcedHint": "Everything is shown while nothing is linked yet",
   "globalGraph.kind.note": "Note",
   "globalGraph.kind.external": "Source",
   "globalGraph.relation.derived": "Derived",

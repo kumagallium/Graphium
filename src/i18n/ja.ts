@@ -4307,6 +4307,7 @@ export const ja: Record<string, string> = {
   "globalGraph.showTopicType": "トピック: {type}",
   "globalGraph.showIsolated": "孤立を表示",
   "globalGraph.showIsolatedHint": "まだリンクの無いノートも表示する",
+  "globalGraph.showIsolatedForcedHint": "つながりが 1 本も無い間は、すべて表示します",
   "globalGraph.kind.note": "ノート",
   "globalGraph.kind.external": "外部ソース",
   "globalGraph.relation.derived": "ノートから作成",

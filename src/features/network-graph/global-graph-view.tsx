@@ -116,6 +116,20 @@ const KIND_LAYER: Record<GraphKind, LayerId> = {
 const ALL_LAYERS: LayerId[] = ["source", "note", "crystal"];
 
 /**
+ * 孤立ノードを出すかを決める。つながりが 1 本も無い間（連結したノードが 0）は、設定がオフでも
+ * 全部出す（隠すと「まだノートがありません」になり、入れたものが消えたように見える）。
+ * 利用者の設定値そのものは変えないので、つながりができれば元の見せ方に戻る。
+ */
+export function resolveIsolatedVisibility(
+  showIsolated: boolean,
+  connectedCount: number,
+  withIsolatedCount: number,
+): { show: boolean; forced: boolean } {
+  const forced = connectedCount === 0 && withIsolatedCount > 0;
+  return { show: showIsolated || forced, forced };
+}
+
+/**
  * 層フィルタ・参照フィルタ・文脈タグ絞り込み・孤立ノード除外を適用したサブグラフを返す。
  * オーバーレイ（件数表示）とキャンバス（描画）で同じ結果を使うため切り出している。
  *
@@ -2803,6 +2817,7 @@ function DisplayMenu({
     checked: boolean;
     onChange: (v: boolean) => void;
     suffix?: string;
+    disabled?: boolean;
   }[];
   radio?: {
     label: string;
@@ -2854,10 +2869,10 @@ function DisplayMenu({
           {items.map((it) => (
             <label
               key={it.key}
-              className="inline-flex items-center gap-1.5 text-xs text-foreground cursor-pointer"
+              className={`inline-flex items-center gap-1.5 text-xs text-foreground ${it.disabled ? "opacity-40" : "cursor-pointer"}`}
               data-tooltip={it.hint}
             >
-              <input type="checkbox" checked={it.checked} onChange={(e) => it.onChange(e.target.checked)} />
+              <input type="checkbox" checked={it.checked} disabled={it.disabled} onChange={(e) => it.onChange(e.target.checked)} />
               {it.label}
               {it.suffix && <span className="opacity-70">{it.suffix}</span>}
             </label>
@@ -3086,7 +3101,7 @@ export function GlobalGraphView({
   // リアクションの付いたものだけを目立たせる（保存しない）。付いたものが 1 つも無ければ項目も出さない
   const reactionsAll = useReactions();
   const [reactionsOnly, setReactionsOnly] = useState(false);
-  const { shown, isolatedCount } = useMemo(() => {
+  const { shown, isolatedCount, isolatedShown, isolatedForced } = useMemo(() => {
     // フォルダ・未分類はその場で隠す（GlobalGraphCanvas の applyGraphFilter）ので
     // ここでは組み直さない — 1 操作ごとに物理配置が走り直すのを避ける
     const base = {
@@ -3098,9 +3113,16 @@ export function GlobalGraphView({
     };
     const withIsolated = filterGlobalGraph(data, { ...base, hideIsolated: false });
     const connectedOnly = filterGlobalGraph(data, { ...base, hideIsolated: true });
+    const { show, forced } = resolveIsolatedVisibility(
+      showIsolated,
+      connectedOnly.nodes.length,
+      withIsolated.nodes.length,
+    );
     return {
-      shown: showIsolated ? withIsolated : connectedOnly,
+      shown: show ? withIsolated : connectedOnly,
       isolatedCount: withIsolated.nodes.length - connectedOnly.nodes.length,
+      isolatedShown: show,
+      isolatedForced: forced,
     };
   }, [data, visible, hideRefs, showIsolated, insightsEnabled, hiddenTopicTypes, topicTypeById]);
 
@@ -3136,6 +3158,9 @@ export function GlobalGraphView({
     }
     return m;
   }, [data, insightsEnabled]);
+
+  // ヘッダーの「全体」は、隠しているものも含めた実際の総数
+  const totalNodeCount = layerCounts.source + layerCounts.note + layerCounts.crystal;
 
   // フォルダメニューの件数は、描かれ得るノード（孤立などで隠れたものを除く shown）で数える。
   // 全ノードで数えると「10 件」と出て 2 件しか残らない、という食い違いが起きる
@@ -3212,8 +3237,9 @@ export function GlobalGraphView({
                 {
                   key: "showIsolated",
                   label: t("globalGraph.showIsolated"),
-                  hint: t("globalGraph.showIsolatedHint"),
-                  checked: showIsolated,
+                  hint: t(isolatedForced ? "globalGraph.showIsolatedForcedHint" : "globalGraph.showIsolatedHint"),
+                  checked: isolatedShown,
+                  disabled: isolatedForced,
                   onChange: setShowIsolated,
                   suffix: isolatedCount > 0 ? `(${isolatedCount})` : undefined,
                 },
@@ -3381,7 +3407,7 @@ export function GlobalGraphView({
               <span className="text-[11px] text-muted-foreground" data-tooltip={t("globalGraph.visibleOfHint")}>
                 {t("globalGraph.visibleOf", {
                   n: String(visibleCount ?? displayedNodeCount),
-                  m: String(displayedNodeCount),
+                  m: String(totalNodeCount),
                 })}
               </span>
             </span>
@@ -3420,7 +3446,7 @@ export function GlobalGraphView({
                 data={data}
                 visibleLayers={visible}
                 hideReferences={hideRefs}
-                hideIsolated={!showIsolated}
+                hideIsolated={!isolatedShown}
                 colorMode={colorMode}
                 contextFilter={selectedContexts}
                 hideUncategorized={hideUncategorized}

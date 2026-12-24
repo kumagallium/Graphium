@@ -4125,6 +4125,7 @@ export const ko: Record<string, string> = {
   "globalGraph.showTopicType": "토픽: {type}",
   "globalGraph.showIsolated": "고립된 노트 보기",
   "globalGraph.showIsolatedHint": "아직 링크가 없는 노트도 보여 줍니다",
+  "globalGraph.showIsolatedForcedHint": "연결이 하나도 없는 동안에는 모두 표시합니다",
   "globalGraph.kind.note": "노트",
   "globalGraph.kind.external": "외부 자료",
   "globalGraph.relation.derived": "파생",
