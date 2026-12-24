@@ -81,7 +81,7 @@ import {
   setMcpAppTableCaptionCallback,
   setMcpAppUploadCallback,
 } from "./blocks/mcp-app";
-import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./blocks/slash-items";
+import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { parseMarkdownToBlocksWithMath } from "./features/math/markdown-math";
 import {
   hasStructuredHtml,
@@ -9731,6 +9731,7 @@ function NoteEditorInner({
               extraSlashMenuItems={[...(newNoteSlashItem ? [newNoteSlashItem] : []), ...mainOnlySlashItems, ...commonSlashItems]}
               excludeDefaultSlashKeys={DEFAULT_MEDIA_SLASH_KEYS}
               slashMenuGroupOrder={getSlashMenuGroupOrder}
+              slashMenuFront={getSlashMenuFront}
               formattingToolbar={NoteFormattingToolbar}
               onEditorReady={handleEditorReady}
               // 言語の切り替えによる作り直しの直後でも「いま画面にあるインスタンス」を指す ref。

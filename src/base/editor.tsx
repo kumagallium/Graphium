@@ -102,7 +102,7 @@ import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
 import { t, useLocaleSubscription } from "../i18n";
 import { getBlockNoteDictionary } from "./blocknote-dictionary";
-import { mergeSlashMenuItems } from "./slash-menu-merge";
+import { filterSlashMenuItems, mergeSlashMenuItems, type SlashMenuFront } from "./slash-menu-merge";
 import { attachBelowBodyClick } from "./below-body-click";
 import type { Dictionary } from "@blocknote/core";
 import { openLinkInSidePeekExtension } from "./open-link-in-side-peek";
@@ -148,6 +148,8 @@ type SandboxEditorProps = {
    * 指定が無ければ、既定の項目のグループ → 追加の項目のグループ の現れた順
    */
   slashMenuGroupOrder?: (dict: Dictionary["slash_menu"]) => string[];
+  /** よく使う項目を前へ出す指定（項目の数は変えない） */
+  slashMenuFront?: (dict: Dictionary["slash_menu"]) => SlashMenuFront;
   /**
    * エディタインスタンスを外部に公開するコールバック（useEffect で呼ぶ＝描画後）。
    * 受け手は setState や DOM リスナー登録まで行うので、描画前には走らせられない。
@@ -827,6 +829,7 @@ function SandboxEditorInner({
   extraSlashMenuItems,
   excludeDefaultSlashKeys,
   slashMenuGroupOrder,
+  slashMenuFront,
   onEditorReady,
   liveEditorRef,
   onChange,
@@ -1293,9 +1296,10 @@ function SandboxEditorInner({
       defaultSlashItems,
       extraSlashMenuItems,
       groupOrder,
+      slashMenuFront?.(editor.dictionary.slash_menu),
     );
     return merged as unknown as typeof defaultSlashItems;
-  }, [defaultSlashItems, hasExtraSlash, extraSlashMenuItems, slashMenuGroupOrder, editor]);
+  }, [defaultSlashItems, hasExtraSlash, extraSlashMenuItems, slashMenuGroupOrder, slashMenuFront, editor]);
   const getSlashItems = useMemo(() => {
     if (!hasExtraSlash) return undefined;
     return async (query: string) => {
@@ -1303,14 +1307,8 @@ function SandboxEditorInner({
       // インラインで完結する項目（画像 → inlineImage）だけの短いメニューにする
       const inCell = (editor as any).getTextCursorPosition?.()?.block?.type === "table";
       const items = inCell ? getCellSlashMenuItems() : allSlashItems;
-      if (!query) return items as any;
       // カスタムフィルタ: title と aliases のみでマッチ（group 名でのマッチを防ぐ）
-      const q = query.toLowerCase();
-      return items.filter((item: any) => {
-        if (item.title?.toLowerCase().includes(q)) return true;
-        if (item.aliases?.some((a: string) => a.toLowerCase().includes(q))) return true;
-        return false;
-      }) as any;
+      return filterSlashMenuItems<any>(items as any, query) as any;
     };
   }, [hasExtraSlash, allSlashItems, editor]);
 

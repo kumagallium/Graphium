@@ -74,7 +74,7 @@ import {
   useRemoteImageImport,
 } from "../../blocks/remote-content";
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
-import { getCommonSlashMenuItems, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { getCommonSlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "../../blocks/slash-items";
 import { noteDateLine } from "../source-date/note-date-line";
 import { InkHost } from "../ink/InkHost";
 import {
@@ -3067,6 +3067,7 @@ function SidePeekInner({
                 extraSlashMenuItems={[...(newNoteSlashItem ? [newNoteSlashItem] : []), ...getCommonSlashMenuItems({ includeCite: !!noteIndex, citeKinds: citeKindsToShow(noteIndex, aiUiEnabled) })]}
                 excludeDefaultSlashKeys={DEFAULT_MEDIA_SLASH_KEYS}
                 slashMenuGroupOrder={getSlashMenuGroupOrder}
+                slashMenuFront={getSlashMenuFront}
                 onEditorReady={handleEditorReady}
                 onChange={handleChange}
                 // `@` 参照: 他ノート・素材の参照 + 「新規ノートを作成」。メインエディタと同じく

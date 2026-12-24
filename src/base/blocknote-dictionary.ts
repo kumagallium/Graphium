@@ -35,7 +35,13 @@ const jaSlashMenuOverrides: Dictionary["slash_menu"] = {
     ...bnJa.slash_menu.check_list,
     subtext: "チェックボックス付きリストを表示するために使用",
   },
-  table: { ...bnJa.slash_menu.table, title: "テーブル", subtext: "テーブルに使用" },
+  table: {
+    ...bnJa.slash_menu.table,
+    title: "テーブル",
+    subtext: "テーブルに使用",
+    // 本文やマニュアルの呼び方（表）でも引けるようにする
+    aliases: [...(bnJa.slash_menu.table.aliases ?? []), "表", "ひょう"],
+  },
   emoji: { ...bnJa.slash_menu.emoji, subtext: "絵文字を挿入" },
   video: { ...bnJa.slash_menu.video, title: "動画", subtext: "動画を挿入" },
   audio: { ...bnJa.slash_menu.audio, title: "音声", subtext: "音声を挿入" },

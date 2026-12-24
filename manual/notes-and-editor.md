@@ -188,17 +188,28 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 
 ![The slash menu scrolled to the Advanced group: a small grey label heads each group and every item has an icon](/screenshots/slash-menu.png)
 
+### Basic blocks
+
+The items used most — table, image, bullet list, numbered list and formula — sit at the top of **Basic blocks**, right after the headings.
+
+| Item | Description |
+|---|---|
+| **Table** | "Table with editable cells" |
+| **Image** | "Upload new or insert existing image" |
+| **Bullet List** | "List with unordered items" |
+| **Numbered List** | "List with ordered items" |
+| **Formula** | "Show a formula on its own line (LaTeX)" |
+
 ### Advanced
 
 | Item | Description |
 |---|---|
 | **Calculation** <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> | "A few lines of live math with units, tied to tables" — see [Calculations](#calculations) |
-| **Chart** | "Visualize a table in this note" — see [Date/time columns and charts](#the-time-series-table-and-charts) |
+| **Chart** | "Visualize a table in this note"; typing `/scatter` and picking it starts a scatter plot — see [Date/time columns and charts](#the-time-series-table-and-charts) |
 | **Template** | "Insert an official, personal or team template" |
 | **Callout** | "Insert a note box with an icon" |
 | **Step** | "A step that holds text, tables and images inside" — the container behind the provenance graph; see [Labels & provenance](/labels-and-provenance#step-blocks) |
 | **Columns** | "Place blocks side by side in two columns" — see [Columns](#columns) |
-| **Formula** | "Show a formula on its own line (LaTeX)" |
 | **Inline formula** | "Put a formula inside a sentence (LaTeX)" |
 | **Custom block** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Place your own HTML, or a connected tool's panel, in the note" — see [Custom blocks](#tool-panels) |
 | **Diagram (Mermaid)** <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> | "Draw a flowchart or sequence diagram from text" — see [Diagrams](#diagrams) |
@@ -209,7 +220,6 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 
 | Item | Description |
 |---|---|
-| **Image** | "Upload new or insert existing image" |
 | **Video** | "Upload new or insert existing video" |
 | **Audio** | "Upload new or insert existing audio" |
 | **Document** | "Upload new or insert existing PDF / Word" |

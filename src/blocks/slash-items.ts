@@ -20,6 +20,7 @@
 // 作り、一覧の先頭に足している（変数名は newNoteSlashItem）。
 
 import type { SlashMenuItem } from "../base/slash-menu-types";
+import type { SlashMenuFront } from "../base/slash-menu-merge";
 import type { Dictionary } from "@blocknote/core";
 import { t } from "../i18n";
 import { isTauri } from "../lib/platform";
@@ -87,6 +88,17 @@ export function getCommonSlashMenuItems(options: {
 /** メインエディタに固定の受け口で動く項目（SidePeek には出さない。理由は冒頭）。いまは無い */
 export function getMainEditorOnlySlashMenuItems(): SlashMenuItem[] {
   return [];
+}
+
+/**
+ * メニューを開いてすぐ見える所に出す項目。見出しの次のまとまり（基本ブロック）の先頭へ、
+ * この順で並べる。ノートで多い表・画像が下のほうに埋もれないようにするためで、項目の数は変えない
+ */
+export function getSlashMenuFront(dict: Dictionary["slash_menu"]): SlashMenuFront {
+  return {
+    keys: ["table", "image", "bullet_list", "numbered_list", "math"],
+    group: dict.paragraph.group ?? "",
+  };
 }
 
 /**
