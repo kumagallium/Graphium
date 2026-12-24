@@ -50,7 +50,7 @@ import {
 import { MAX_VOICE_TURN_RECENT, MAX_VOICE_TURN_TEXT_CHARS } from "../../features/voice-writing/turn-types.js";
 import { maskText, parseMaskTerms } from "../../lib/meeting-mask.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
-import { shortThinkingEffort } from "../services/short-thinking.js";
+import { meetingCutOffRetryEffort, shortThinkingEffort, type ShortThinkingEffort } from "../services/short-thinking.js";
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
@@ -63,6 +63,22 @@ import { appendSkillSection } from "../services/skill-section.js";
  */
 export function cleanupOutputCap(inputTokens: number, budget: "tight" | "roomy"): number {
   return inputTokens * 3 + (budget === "tight" ? 1024 : 12288);
+}
+
+/**
+ * 考えるだけで出力の上限を使い切って切れたら、考える量を抑えて 1 回だけやり直す。
+ * retried は、やり直した結果を返したとき true（読めなかったら「切れた」と伝えるために使う）
+ */
+async function askWithCutOffRetry<R extends { finishReason?: string }>(
+  modelConfig: Parameters<typeof shortThinkingEffort>[0],
+  firstEffort: ShortThinkingEffort | undefined,
+  ask: (reasoningEffort: ShortThinkingEffort | undefined) => Promise<R>,
+): Promise<{ result: R; retried: boolean }> {
+  const first = await ask(firstEffort);
+  if (first.finishReason !== "length") return { result: first, retried: false };
+  const retryEffort = meetingCutOffRetryEffort(modelConfig, firstEffort);
+  if (!retryEffort) return { result: first, retried: false };
+  return { result: await ask(retryEffort), retried: true };
 }
 
 const app = new Hono();
@@ -131,7 +147,8 @@ app.post("/summarize", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const firstEffort = shortThinkingEffort(modelConfig);
+    const { result, retried } = await askWithCutOffRetry(modelConfig, firstEffort, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: appendSkillSection(
@@ -146,16 +163,18 @@ app.post("/summarize", async (c) => {
       maxSteps: 1,
       feature: "meeting.summarize",
       modelConfig,
-      reasoningEffort: shortThinkingEffort(modelConfig),
+      reasoningEffort,
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
 
     // 出力が上限で切れていたら、読めても途中まで（壊れた JSON は修復で空の要約に化ける）。
     // 理由を伝えて失敗にする（考える部分で枠を使い切ったときなど）
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const parsed = parseMeetingSummaryOutput(result.message ?? "", utterances.map((u) => u.id));
     if (!parsed) {
+      // やり直しても読めなかったら、もとの理由（上限で切れた）を伝える
+      if (retried) return c.json(outputTruncatedBody(), 502);
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }
     // 伏せるときは、AI の見逃しに備えて返ってきた文を機械でも伏せる
@@ -237,7 +256,7 @@ app.post("/summarize-merge", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result, retried } = await askWithCutOffRetry(modelConfig, undefined, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: appendSkillSection(buildMeetingMergeSystemPrompt(language, mask), mask ? undefined : body.skills, "summary"),
@@ -245,13 +264,16 @@ app.post("/summarize-merge", async (c) => {
       maxSteps: 1,
       feature: "meeting.summarize",
       modelConfig,
-      // 考える量は抑えない。考えずに答えると、重なった項目をまとめ損ねることがある（2026-12-24 の測定）
+      // 初めは考える量を抑えない。考えずに答えると、重なった項目をまとめ損ねることがある（2026-12-24 の測定）。
+      // 上限で切れたときだけ抑えてやり直す（切れたままだと、つなげただけのまとめになる）
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const parsed = parseMeetingMergeOutput(result.message ?? "", input);
     if (!parsed) {
+      if (retried) return c.json(outputTruncatedBody(), 502);
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }
     // 伏せるときは、AI の見逃しに備えて返ってきた文を機械でも伏せる（要約と同じ）
@@ -314,7 +336,7 @@ app.post("/cleanup", async (c) => {
     const model = await createModel(modelConfig);
     const userMessage = buildMeetingSummaryUserMessage(utterances, language);
     const local = isLocalApiBase(modelConfig.apiBase);
-    const result = await runAgentLoop({
+    const { result, retried } = await askWithCutOffRetry(modelConfig, shortThinkingEffort(modelConfig), (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       ...(local
@@ -330,15 +352,16 @@ app.post("/cleanup", async (c) => {
       maxSteps: 1,
       feature: "meeting.cleanup",
       modelConfig,
-      reasoningEffort: shortThinkingEffort(modelConfig),
+      reasoningEffort,
       abortSignal: c.req.raw.signal,
       temperature: body.retry === true ? 0.3 : 0,
-    });
+    }));
 
     // 出力が上限で切れていたら、後半の欠けた清書になるので失敗にして理由を伝える
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const paragraphs = parseMeetingCleanupOutput(result.message ?? "", utterances.map((u) => u.id));
     if (!paragraphs) {
+      if (retried) return c.json(outputTruncatedBody(), 502);
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }
     const fixes = parseMeetingCleanupFixes(result.message ?? "");

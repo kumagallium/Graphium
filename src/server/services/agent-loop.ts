@@ -47,7 +47,7 @@ export type AgentRunParams = {
   abortSignal?: AbortSignal;
   /**
    * 出力トークンの上限。同じ文を繰り返し続けるモデル（ローカルの LLM で温度 0 のとき）を
-   * 打ち切るために、音声ノートの清書が渡す。未指定は従来どおり（Anthropic は 16K、ほかはプロバイダ既定）
+   * 打ち切るために、音声ノートの清書が渡す。未指定は従来どおり（Anthropic は 32K、ほかはプロバイダ既定）
    */
   maxOutputTokens?: number;
   /**
@@ -145,9 +145,10 @@ export function describeAuthError(
  * Anthropic プロバイダに明示する出力トークン上限。
  * 現行 Claude（Opus/Sonnet/Haiku 4.5+）の出力上限は 64K〜128K なので全モデル安全圏。
  * thinking（Opus 5 系は常時オン）と本文がこの枠を分け合うため、小さすぎると
- * JSON 出力が途中切断される。
+ * JSON 出力が途中切断される。16K では、長い会議の要約が考える部分と本文の合計で切れた
+ * （2026-12-24 の測定。考える部分 9K ＋ 本文 7K）ので 32K にした。
  */
-const ANTHROPIC_MAX_OUTPUT_TOKENS = 16384;
+const ANTHROPIC_MAX_OUTPUT_TOKENS = 32000;
 
 /** 温度の指定を拒んだモデル（modelId）。プロセスの間だけ覚える */
 const temperatureRejectedModels = new Set<string>();
@@ -312,7 +313,7 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
       // 頭打ちされる。現行 Claude は thinking が同じ max_tokens を消費するため、既定値の
       // ままだと atomize / ingest のような長い JSON 出力が本文の途中で切れて壊れ JSON に
       // なる（「洞察 0 件」に見える silent failure の原因）。現行 Claude の出力上限は
-      // 64K〜128K なので 16K は全モデル安全圏。openai-compatible はプロバイダ既定
+      // 64K〜128K なので 32K は全モデル安全圏。openai-compatible はプロバイダ既定
       // （通常はモデル上限）が使われるので指定しない。
       ...(maxOutputTokens !== undefined
         ? { maxOutputTokens }
