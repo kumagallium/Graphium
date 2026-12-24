@@ -1610,6 +1610,60 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   /* 線の色のままでは文字が読みにくいので、本文の文字色を混ぜる */
   --gph-step-activity-ink: color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground));
 }
+/* ステップの境目の「ここでノートを分ける」（提案・試作）。見出しか境目にポインタを置くと出る */
+.gph-step-header:has(> .gph-step-split) {
+  position: relative;
+}
+.gph-step-split {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.gph-step-split::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed var(--color-label-activity);
+}
+.gph-step-header:hover > .gph-step-split,
+.gph-step-split:hover,
+.gph-step-split:focus-within {
+  opacity: 1;
+}
+.gph-step-split > button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 1px solid var(--color-label-activity);
+  border-radius: 999px;
+  background: var(--color-background);
+  color: var(--gph-step-activity-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+@media (hover: none) {
+  .gph-step-split {
+    opacity: 1;
+  }
+}
+@media print {
+  .gph-step-split {
+    display: none;
+  }
+}
 /* ステップの始まりの目印。右のフロー図の「ステップ」と同じ青 */
 .gph-step-band {
   display: flex;

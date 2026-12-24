@@ -35,6 +35,7 @@ import {
   Link2,
   ListChecks,
   Plus,
+  Scissors,
   Search,
 } from "lucide-react";
 import { useLinkStore } from "../../features/block-link/store";
@@ -77,7 +78,13 @@ import { t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { StepFieldsView, useStepNumber } from "./step-fields-view";
 import { takePreviousStep } from "./insert-step";
-import { receiveCrossNoteOutput } from "./step-handoff";
+import {
+  canSplitNoteAt,
+  collectStepContinuations,
+  getSplitNoteFn,
+  receiveCrossNoteOutput,
+  subscribeSplitNoteFn,
+} from "./step-handoff";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -404,6 +411,15 @@ export const StepBlock = createReactBlockSpec(
       const crossNoteGroups = useMemo(
         () => groupCrossNoteOutputs(crossNoteOutputs),
         [crossNoteOutputs],
+      );
+      // ステップの境目の「ここでノートを分ける」（提案・試作）。受け口のある画面でだけ出す
+      const splitNote = useSyncExternalStore(subscribeSplitNoteFn, getSplitNoteFn, getSplitNoteFn);
+      const canSplitHere =
+        !!splitNote && canSplitNoteAt(props.editor.document as any[], props.block.id);
+      // このステップの物を受け取っている、ほかのノート（続きのノート）。「次のステップ」の口に出す
+      const continuations = useMemo(
+        () => collectStepContinuations(processIndex, linkStore.noteId, props.block.id),
+        [processIndex, linkStore.noteId, props.block.id],
       );
       const selectedExternalNote =
         crossNoteGroups.find((note) => note.noteId === selectedExternalNoteId) ?? null;
@@ -836,6 +852,19 @@ export const StepBlock = createReactBlockSpec(
           data-test="step-block"
           className="gph-step-header"
         >
+          {/* ステップの境目の入口。見出しか境目にポインタを置くと、境目に出る */}
+          {canSplitHere && (
+            <div contentEditable={false} className="gph-step-split">
+              <button
+                type="button"
+                data-test="step-split-here"
+                onClick={() => splitNote?.(props.block.id)}
+              >
+                <Scissors size={12} strokeWidth={2.2} />
+                {t("step.splitHere")}
+              </button>
+            </div>
+          )}
           {/* 見出しの帯。幅が足りないときはチップ群が下の行へ落ちる（タイトルを潰さない） */}
           <div className="gph-step-band">
           {/* アイコン + ステップ名を 1 ユニットで折り返す（アイコンだけ孤立させない）。
@@ -1427,7 +1456,7 @@ export const StepBlock = createReactBlockSpec(
             <button
               type="button"
               onClick={() => {
-                if (nextLinks.length === 0) {
+                if (nextLinks.length === 0 && continuations.length === 0) {
                   createNextStep();
                   return;
                 }
@@ -1435,10 +1464,16 @@ export const StepBlock = createReactBlockSpec(
                 setPickerOpen(false);
                 setCycleWarn(false);
               }}
-              data-tooltip={nextLinks.length > 0 ? t("step.nextStep") : undefined}
+              data-tooltip={
+                nextLinks.length > 0
+                  ? t("step.nextStep")
+                  : continuations.length > 0
+                    ? t("step.continuedIn")
+                    : undefined
+              }
               aria-expanded={nextOpen}
               data-test="step-next"
-              data-linked={nextLinks.length > 0 || undefined}
+              data-linked={nextLinks.length > 0 || continuations.length > 0 || undefined}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -1455,21 +1490,26 @@ export const StepBlock = createReactBlockSpec(
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
-                border: `1px solid ${nextLinks.length > 0 ? "var(--color-label-activity)" : "var(--color-border)"}`,
+                border: `1px solid ${nextLinks.length > 0 || continuations.length > 0 ? "var(--color-label-activity)" : "var(--color-border)"}`,
                 background: "var(--color-background)",
                 color:
-                  nextLinks.length > 0
+                  nextLinks.length > 0 || continuations.length > 0
                     ? "var(--gph-step-activity-ink)"
                     : "var(--color-muted-foreground)",
               }}
             >
-              {nextLinks.length === 0 && (
+              {nextLinks.length === 0 && continuations.length === 0 && (
                 <Plus size={11} strokeWidth={2.4} style={{ flex: "0 0 auto" }} />
               )}
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {nextLinks.length > 0
-                  ? `${titleOf(nextLinks[0].sourceBlockId)}${nextLinks.length > 1 ? ` +${nextLinks.length - 1}` : ""} →`
-                  : t("step.nextStep")}
+                {(() => {
+                  // 同じノートの次のステップを先に、無ければ続きのノートの題を出す
+                  const more = nextLinks.length + continuations.length - 1;
+                  const rest = more > 0 ? ` +${more}` : "";
+                  if (nextLinks.length > 0) return `${titleOf(nextLinks[0].sourceBlockId)}${rest} →`;
+                  if (continuations.length > 0) return `${continuations[0].title}${rest} ↗`;
+                  return t("step.nextStep");
+                })()}
               </span>
             </button>
             {nextOpen && (
@@ -1528,6 +1568,26 @@ export const StepBlock = createReactBlockSpec(
                     </button>
                   );
                 })}
+                {/* 続きのノート（このステップの物を受け取っている、ほかのノート）。押すと開く。
+                    開く配線は、形が決まってから入れる（data-open-note-id を拾う） */}
+                {continuations.length > 0 && (
+                  <>
+                    <div style={pickerStyles.header}>{t("step.continuedIn")}</div>
+                    {continuations.map((c) => (
+                      <button
+                        key={c.noteId}
+                        type="button"
+                        role="menuitem"
+                        data-open-note-id={c.noteId}
+                        onClick={() => setNextOpen(false)}
+                        style={pickerStyles.item}
+                      >
+                        <span style={pickerStyles.itemLabel}>{c.title}</span>
+                        <ExternalLink size={13} strokeWidth={2.2} />
+                      </button>
+                    ))}
+                  </>
+                )}
               </AnchoredPortal>
             )}
           </div>

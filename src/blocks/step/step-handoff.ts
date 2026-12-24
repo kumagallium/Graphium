@@ -180,3 +180,61 @@ export function handoffCandidates(
       !isUnnamed(output),
   );
 }
+
+// ── 続きのノート ──
+
+/** このステップの物を受け取っているノート（このステップの「続き」） */
+export type StepContinuation = { noteId: string; title: string };
+
+/**
+ * このステップのできたものを受け取っている、ほかのノートを集める。
+ * 並びは索引の並びのまま。同じノートは 1 回だけ出す
+ */
+export function collectStepContinuations(
+  index: ProcessIndex | null,
+  noteId: string | null | undefined,
+  stepBlockId: string,
+): StepContinuation[] {
+  if (!index || !noteId) return [];
+  const out: StepContinuation[] = [];
+  for (const process of index.processes) {
+    if (process.noteId === noteId) continue;
+    const receives = (process.crossNoteLinks ?? []).some(
+      (link) =>
+        link.type === "informed_by" &&
+        link.targetNoteId === noteId &&
+        link.targetBlockId === stepBlockId,
+    );
+    if (receives) out.push({ noteId: process.noteId, title: process.title });
+  }
+  return out;
+}
+
+// ── ここから下を新しいノートへ移す（提案・試作） ──
+// 受け口が登録されている画面でだけ、入口を出す。アプリ本体は、まだ登録しない
+
+let splitNoteFn: ((sourceBlockId: string) => void) | null = null;
+const splitListeners = new Set<() => void>();
+
+export function setSplitNoteFn(fn: ((sourceBlockId: string) => void) | null): void {
+  splitNoteFn = fn;
+  for (const listener of splitListeners) listener();
+}
+
+export function getSplitNoteFn(): ((sourceBlockId: string) => void) | null {
+  return splitNoteFn;
+}
+
+export function subscribeSplitNoteFn(listener: () => void): () => void {
+  splitListeners.add(listener);
+  return () => {
+    splitListeners.delete(listener);
+  };
+}
+
+/** 切り口にできるか: いちばん外側のステップで、それより上にステップが 1 つ以上ある */
+export function canSplitNoteAt(document: readonly any[], blockId: string): boolean {
+  const index = document.findIndex((block) => block?.id === blockId);
+  if (index <= 0 || document[index]?.type !== "step") return false;
+  return document.slice(0, index).some((block) => block?.type === "step");
+}
