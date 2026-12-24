@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.232.10](https://github.com/kumagallium/Graphium/compare/v0.232.9...v0.232.10) - 2026-12-24
+
+- [fix] Recover cut-off meeting replies and pass attached-note tables to the AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2653
+- [fix] Keep long Topic rewrites and copied passages from self-hosted models by @kumagallium in https://github.com/kumagallium/Graphium/pull/2655
+- [fix] Keep plan flow outputs inside the producing row's table band by @kumagallium in https://github.com/kumagallium/Graphium/pull/2656
+
 ## [v0.232.9](https://github.com/kumagallium/Graphium/compare/v0.232.8...v0.232.9) - 2026-12-24
 
 - [feat] List steps in the note table of contents by @kumagallium in https://github.com/kumagallium/Graphium/pull/2651
