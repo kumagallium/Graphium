@@ -897,6 +897,8 @@ export const ja: Record<string, string> = {
   "step.nextStep": "次のステップ",
   "step.continuedIn": "続きのノート",
   "step.splitHere": "ここでノートを分ける",
+  "step.continuesTo": "続きは「{title}」へ",
+  "step.continuedFrom": "「{note}」の「{step}」の続き",
   "step.createNext": "新しく作る",
   "step.defaultTitle": "ステップ {n}",
   "stepFields.used": "使ったもの",

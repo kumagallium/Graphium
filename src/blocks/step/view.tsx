@@ -85,6 +85,7 @@ import {
   receiveCrossNoteOutput,
   subscribeSplitNoteFn,
 } from "./step-handoff";
+import { setStepContinuations } from "./step-continuation-plugin";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -412,15 +413,20 @@ export const StepBlock = createReactBlockSpec(
         () => groupCrossNoteOutputs(crossNoteOutputs),
         [crossNoteOutputs],
       );
-      // ステップの境目の「ここでノートを分ける」（提案・試作）。受け口のある画面でだけ出す
-      const splitNote = useSyncExternalStore(subscribeSplitNoteFn, getSplitNoteFn, getSplitNoteFn);
-      const canSplitHere =
-        !!splitNote && canSplitNoteAt(props.editor.document as any[], props.block.id);
       // このステップの物を受け取っている、ほかのノート（続きのノート）。「次のステップ」の口に出す
       const continuations = useMemo(
         () => collectStepContinuations(processIndex, linkStore.noteId, props.block.id),
         [processIndex, linkStore.noteId, props.block.id],
       );
+      // ステップの下に「続きは『…』へ」の行を出す（装飾。文書は変えない）
+      useEffect(() => {
+        const view = props.editor.prosemirrorView;
+        if (view) setStepContinuations(view, props.block.id, continuations);
+      }, [props.editor, props.block.id, continuations]);
+      // ステップの境目の「ここでノートを分ける」（提案・試作）。受け口のある画面でだけ出す
+      const splitNote = useSyncExternalStore(subscribeSplitNoteFn, getSplitNoteFn, getSplitNoteFn);
+      const canSplitHere =
+        !!splitNote && canSplitNoteAt(props.editor.document as any[], props.block.id);
       const selectedExternalNote =
         crossNoteGroups.find((note) => note.noteId === selectedExternalNoteId) ?? null;
       const selectedExternalStep =

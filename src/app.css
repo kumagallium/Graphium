@@ -1654,6 +1654,39 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   line-height: 1.5;
   cursor: pointer;
 }
+/* ステップの下の「続きは『…』へ」（提案・試作）。分ける入口と同じ点線 */
+.gph-step-continues {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 14px 0 6px;
+}
+.gph-step-continues::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 12px;
+  border-top: 1px dashed var(--color-label-activity);
+}
+.gph-step-continues > button,
+.gph-note-continued-from {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 12px;
+  border: 1px solid var(--color-label-activity);
+  border-radius: 999px;
+  background: var(--color-background);
+  color: color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+  cursor: pointer;
+}
 @media (hover: none) {
   .gph-step-split {
     opacity: 1;

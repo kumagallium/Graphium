@@ -897,6 +897,8 @@ export const en: Record<string, string> = {
   "step.nextStep": "Next step",
   "step.continuedIn": "Continues in",
   "step.splitHere": "Split the page here",
+  "step.continuesTo": "Continues in “{title}”",
+  "step.continuedFrom": "Continued from “{step}” in “{note}”",
   "step.createNext": "Create new",
   "step.defaultTitle": "Step {n}",
   "stepFields.used": "Used",

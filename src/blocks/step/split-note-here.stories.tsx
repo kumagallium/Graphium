@@ -244,6 +244,14 @@ function Page({
                   <Seed labels={part.labels} links={part.links} />
                   {receive && <ReceiveOnOpen name={receive} />}
                   <PageTitle>{title}</PageTitle>
+                  {receive && (
+                    <div style={{ padding: "0 54px 14px" }}>
+                      {/* 元のノートへ戻る行。アプリでは、ノートの派生元（derivedFromNoteId）から描く */}
+                      <button type="button" className="gph-note-continued-from" data-open-origin>
+                        ← {t("step.continuedFrom", { note: ORIGIN_TITLE, step: "混合" })}
+                      </button>
+                    </div>
+                  )}
                   <SandboxEditor
                     blocks={[stepBlock]}
                     initialContent={part.blocks}
@@ -341,7 +349,7 @@ function Flow({
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest(".gph-step-received")) setView("origin");
+      if (target?.closest(".gph-step-received, [data-open-origin]")) setView("origin");
       else if (target?.closest("[data-open-note-id]")) setView("moved");
     };
     document.addEventListener("click", onClick, true);

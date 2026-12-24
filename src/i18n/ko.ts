@@ -843,6 +843,8 @@ export const ko: Record<string, string> = {
   "step.nextStep": "다음 스텝",
   "step.continuedIn": "이어지는 페이지",
   "step.splitHere": "여기서 페이지 나누기",
+  "step.continuesTo": "“{title}”(으)로 이어짐",
+  "step.continuedFrom": "“{note}”의 “{step}”에서 이어짐",
   "step.createNext": "새로 만들기",
   "step.defaultTitle": "스텝 {n}",
   "callout.variant.note": "참고",
