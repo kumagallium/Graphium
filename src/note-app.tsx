@@ -10267,7 +10267,8 @@ function NoteEditorInner({
                   initialDoc.derivedFromBlockId &&
                   (() => {
                     const from = noteIndex?.notes.find((n) => n.noteId === initialDoc.derivedFromNoteId);
-                    if (!from || from.deletedAt) return null;
+                    // 計画の行から作ったノートは「続き」ではないので出さない
+                    if (!from || from.deletedAt || isPlanNote(from)) return null;
                     const stepName = getLatestProcessIndex()
                       ?.processes.find((p) => p.noteId === from.noteId)
                       ?.graph.steps.find((s) => s.id === initialDoc.derivedFromBlockId)?.name;

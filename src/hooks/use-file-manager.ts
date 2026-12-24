@@ -8,6 +8,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasAnyFrame } from "../features/wiki/merge-frame";
 import type { GraphiumFile, GraphiumDocument, GraphiumPage, NoteLink, WikiKind, WikiMetaSummary } from "../lib/document-types";
 import { collectBlockIds, planNoteSplit, type SplitPlan, type SplitRefusal } from "../features/derivation/split-note";
+import { addPlanRowBelow, removePlanRowsOf } from "../features/derivation/plan-row";
+import { findIncomingReferences } from "../features/navigation/index-file";
+import { isPlanNote } from "../features/note-context/reserved-folders";
 import type { SkillPurpose } from "../features/skill/skill-purpose";
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
@@ -3208,6 +3211,36 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
 
   // ── ステップの続きを別のノートへ（提案・試作） ──
 
+  // 元のノートを行に持つ計画ノートへ、新しいノートの行を足す（外すときは newTitle を渡さない）。
+  // 計画から系譜で辿れるようにするため。失敗しても、ノートを作る・分ける処理は止めない
+  const syncPlanRows = useCallback(
+    async (sourceNoteId: string, newNoteId: string, newTitle: string | null): Promise<void> => {
+      const index = noteIndexRef.current;
+      if (!index) return;
+      // 足すときは元のノートを指す計画、外すときは新しいノートを指す計画
+      const plans = findIncomingReferences(index, newTitle === null ? newNoteId : sourceNoteId).filter(
+        (entry) => isPlanNote(entry) && !entry.archivedAt,
+      );
+      for (const entry of plans) {
+        try {
+          const plan = await loadFile(entry.noteId);
+          if (isNewerDocumentVersion(plan)) continue;
+          const changed =
+            newTitle === null
+              ? removePlanRowsOf(plan, newNoteId)
+              : addPlanRowBelow(plan, sourceNoteId, newNoteId, newTitle);
+          if (!changed) continue;
+          let next: GraphiumDocument = { ...changed, modifiedAt: new Date().toISOString() };
+          next = await recordRevision(next, plan.pages[0], "derive_source", { force: true });
+          await writeNoteDoc(entry.noteId, next, { activate: false, background: true });
+        } catch (err) {
+          console.warn(`計画ノートの行を更新できませんでした (noteId=${entry.noteId}):`, err);
+        }
+      }
+    },
+    [writeNoteDoc],
+  );
+
   // ステップの続きを書く新しいノートを作って id を返す。開かない・元のノートは書き換えない
   // （元のノートの noteLinks は、呼び出し側が足す）。page を渡すと、その中身で始める
   const handleCreateContinuationNote = useCallback(
@@ -3252,13 +3285,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         }
         // 元のステップの「続きのノート」は工程の索引から読むので、すぐ載せる
         updateLoadedProcessIndexEntry(newFileId, newDoc, now);
+        await syncPlanRows(args.sourceNoteId, newFileId, args.title);
         return newFileId;
       } catch (err) {
         console.error("続きのノートの作成に失敗:", err);
         return null;
       }
     },
-    [updateLoadedProcessIndexEntry],
+    [updateLoadedProcessIndexEntry, syncPlanRows],
   );
 
   // ステップの境目でノートを分ける。切り口から下を新しいノートへ移し、元のノートを書き直す。
@@ -3330,21 +3364,24 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       } catch (err) {
         // 元のノートを書けなかった。同じ中身が 2 か所に残らないように、移した先をゴミ箱へ送る
         console.error("ノートを分けられませんでした:", err);
+        await syncPlanRows(fileId, newId, null);
         await handleDeleteMany([newId]);
         return { status: "failed" };
       }
       return { status: "done", newId, title, before };
     },
-    [handleCreateContinuationNote, handleApplyRestoredNote, handleDeleteMany],
+    [handleCreateContinuationNote, handleApplyRestoredNote, handleDeleteMany, syncPlanRows],
   );
 
   // 分けたノートを元に戻す。分ける前の文書を書き戻し、移した先をゴミ箱へ送る
   const handleUndoSplitNote = useCallback(
     async (fileId: string, before: GraphiumDocument, newId: string): Promise<void> => {
       await handleApplyRestoredNote(fileId, { ...before, modifiedAt: new Date().toISOString() });
+      // 計画ノートに足した行も外す（ゴミ箱へ送る前に。送ったあとは計画から辿れない）
+      await syncPlanRows(fileId, newId, null);
       await handleDeleteMany([newId]);
     },
-    [handleApplyRestoredNote, handleDeleteMany],
+    [handleApplyRestoredNote, handleDeleteMany, syncPlanRows],
   );
 
   // 素材の削除（ギャラリーから呼ぶ）= ゴミ箱に移す。実体は消さない。
