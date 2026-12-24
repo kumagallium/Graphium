@@ -2,7 +2,7 @@
 //
 // - 書き終えた欄の画像を素材に保存する口を、このエディタに結んで登録する
 // - 「カーソルを置いたことがあるか」を覚える（ペンのボタンで入れる場所を決めるため）
-// 画面には何も出さない（ペンのボタンは、ノートの上と、触る端末では右下の道具のまとまりにある）
+// 画面には何も出さない（ペンのボタンは、右下の道具のまとまりにある）
 
 import { useEffect } from "react";
 import { markInkEditorFocused, setInkUpload, type InkUpload } from "./insert-ink-image";

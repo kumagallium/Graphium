@@ -81,10 +81,18 @@ const ERROR_SHOW_MS = 5_000;
 /** ネイティブメニューとキー入力が同じ押下で二重に届いても、切り替えを 1 回にする間隔 */
 const TOGGLE_GUARD_MS = 400;
 
-/** ほかの場所（触る端末の右下の道具）から、このボタンを押したのと同じ切り替えを頼む合図 */
+/** ほかの場所（右下の道具）から、このボタンを押したのと同じ切り替えを頼む合図 */
 const TOGGLE_EVENT = "graphium:voice-writing-toggle";
 export function requestVoiceWritingToggle(): void {
   window.dispatchEvent(new Event(TOGGLE_EVENT));
+}
+
+/** 右下の道具が、名前と「いまは始められない」を決めるための状態。
+ *  active＝声で書いている（押すと止まる）／meetingBusy＝会議の録音中で始められない */
+export function useVoiceWritingToolState(): { active: boolean; meetingBusy: boolean } {
+  const active = isVoiceWritingActive(useVoiceWriting());
+  const meetingBusy = isMeetingBusy(useMeetingRecorder().phase);
+  return { active, meetingBusy: meetingBusy && !active };
 }
 
 /** 右下の道具に並べるマイクの絵。声で書いている間は止める印にする（ボタンと同じ見分け方） */
@@ -111,7 +119,7 @@ export function VoiceWritingButtonView({
   hideMic = false,
 }: {
   /**
-   * マイクを出さない（触る端末では、マイクは右下の道具にある。同じ入口を 2 か所に置かない）。
+   * マイクを出さない（マイクは右下の道具にある。同じ入口を 2 か所に置かない）。
    * 「録音から入れる…」は、ここに 1 つのボタンとして残す。終わった理由・案内もここに出す
    */
   hideMic?: boolean;
@@ -277,7 +285,7 @@ export function VoiceWritingButton({
   ensureNoteId,
   hideMic = false,
 }: {
-  /** マイクを出さない（触る端末。マイクは右下の道具にある） */
+  /** マイクを出さない（マイクは右下の道具にある） */
   hideMic?: boolean;
   /**
    * 保存前の新しいノート（noteId が無い）で始めるとき、先に保存して id を返す。null なら始めない。
