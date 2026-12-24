@@ -12179,7 +12179,9 @@ export function NoteApp() {
       // 無ければ従来どおりノートとナレッジ全体を探す
       const effectiveFolder = normalizeFolderScope(folder ?? chat.folder);
       const isStillActive = () => standaloneChatActiveIdRef.current === chatId;
-      if (!isAgentConfigured()) {
+      // AI が未設定でも質問は会話に残し、下に失敗の案内（設定を開くボタン）を出す。設定の窓は割り込ませない
+      const configured = isAgentConfigured();
+      const showNotConfigured = () => {
         const notConfigured = tStatic("settings.aiNotConfigured");
         setStandaloneChatError({
           id: chatId,
@@ -12188,6 +12190,10 @@ export function NoteApp() {
           raw: notConfigured,
           query: text,
         });
+      };
+      // 編集&再実行・再生成は、答えられないまま会話を巻き戻すと後ろの答えが消えるので、何も変えない
+      if (!configured && rewindIndex != null) {
+        showNotConfigured();
         return;
       }
       setStandaloneChatError(null);
@@ -12215,6 +12221,13 @@ export function NoteApp() {
       // 呼び出し時点でまだ画面に反映されていない会話（Ask 直後）でも、対象がいま
       // 表示中の会話であれば描画を進める。
       if (isStillActive()) setActiveStandaloneChat(chatAfterUser);
+      if (!configured) {
+        const provider = getActiveProvider();
+        await saveStandaloneChat(provider, chatAfterUser);
+        setStandaloneChatSummaries(await loadStandaloneChatIndex(provider));
+        showNotConfigured();
+        return;
+      }
       setStandaloneChatLoadingId(chatId);
       // 応答を待たずにここで保存する。鍵切れ・通信失敗で下の try が落ちても、
       // 打った質問だけは残す（応答が返ったらもう一度保存し直す）。
@@ -12877,7 +12890,7 @@ export function NoteApp() {
   // 一覧はノートを開いていない場所なので引用は添えない。渡す範囲は入力欄のチップの値。
   const handleStartStandaloneChat = useCallback(
     async (text: string, scope: GroundingScope, folder?: string, images?: ChatImageRef[]) => {
-      if (!ensureAgentConfigured()) return;
+      // AI が未設定でもここでは止めない（送信側が質問を会話に残して案内を出す）
       // 送る前に添えていたノート・素材を、最初の送信で会話に移す（落とさない）
       const draft = standaloneDraftAttachRef.current;
       const chat = handleNewStandaloneChat(

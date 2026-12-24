@@ -75,7 +75,7 @@ export function StandaloneChatView({
   onStop?: () => void;
   /** 戻るボタン。子ナビが隣にあるデスクトップでは渡さない（ボタンを出さない） */
   onBack?: () => void;
-  /** AI 未設定のときは送信が成立せず（onSend 側でエラー表示のみ）、入力を消さない */
+  /** AI が設定されているか（使い方の例を出すかどうか） */
   aiConfigured?: boolean;
   /** この回答をナレッジ層の「回答」ページとして保存する。成功したら新規ページ id を返す */
   onSaveAsAnswer?: (question: string, answer: string) => Promise<string | null>;
@@ -188,7 +188,6 @@ export function StandaloneChatView({
               onStop={onStop}
               error={error}
             failure={failure}
-              aiConfigured={aiConfigured}
               scope={scope}
               onScopeChange={onScopeChange}
               folderScope={folderScope}
@@ -274,7 +273,6 @@ export function StandaloneChatView({
             onStop={onStop}
             error={error}
             failure={failure}
-            aiConfigured={aiConfigured}
             scope={scope}
             onScopeChange={onScopeChange}
             folderScope={folderScope}
