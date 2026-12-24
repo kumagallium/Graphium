@@ -16,6 +16,7 @@ export function LineageFlowPanel({
   onOpenUrl,
   onOpenMemo,
   onShowNeighbors,
+  currentIsOpen,
 }: {
   tree: LineageNode | null;
   sources: LineageSources | null;
@@ -25,6 +26,8 @@ export function LineageFlowPanel({
   onOpenMemo?: (captureId: string) => void;
   /** 派生が 1 件も無いとき、近傍へ誘う。未指定なら誘いを出さない */
   onShowNeighbors?: () => void;
+  /** 起点のノートを開いていない画面（全体グラフ）は false。「ノートを開く」を出す */
+  currentIsOpen?: boolean;
 }) {
   const t = useT();
   const { model, processIndex, canOpen, handleOpen, onFocusPath } = useLineagePanelBase({
@@ -145,6 +148,7 @@ export function LineageFlowPanel({
         canOpen={canOpen}
         onFocusPath={onFocusPath}
         canFocus={canFocus}
+        currentIsOpen={currentIsOpen}
       />
     </div>
   );

@@ -75,6 +75,7 @@ import {
   rememberGlobalLayout,
 } from "./global-graph-layout-memory";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
+import { AnchoredPortal } from "../../ui/anchored-portal";
 
 // fcose レイアウト登録（重複防止）
 ensureCytoscapePlugins();
@@ -317,6 +318,50 @@ export type GraphUsageScope = {
   /** じっくり調べるときに AI が来歴の道具でたどった線（[手前, 先]）。濃い緑の太い線で描く */
   walked?: readonly (readonly [string, string])[];
 };
+
+type SearchMatch = { id: string; label: string };
+
+/** 一覧で選んだとき、題が画面上で読める大きさになる倍率（今がこれより寄っていればそのまま） */
+const SEARCH_PICK_ZOOM = 1.5;
+/** 検索の一覧に並べる上限 */
+const SEARCH_LIST_LIMIT = 50;
+
+/** 検索欄の下に出す該当の一覧 */
+export function SearchMatchList({
+  matches,
+  onPick,
+  moreLabel,
+}: {
+  matches: SearchMatch[];
+  onPick: (id: string) => void;
+  moreLabel: (count: number) => string;
+}) {
+  const rest = matches.length - SEARCH_LIST_LIMIT;
+  return (
+    <div
+      role="listbox"
+      data-testid="global-graph-search-list"
+      // 押下で検索欄のフォーカスが外れると一覧が先に閉じるので、既定動作を止める
+      onMouseDown={(e) => e.preventDefault()}
+      className="w-72 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover shadow-md"
+    >
+      {matches.slice(0, SEARCH_LIST_LIMIT).map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          role="option"
+          aria-selected={false}
+          onClick={() => onPick(m.id)}
+          title={m.label}
+          className="block w-full truncate px-3 py-1.5 text-left text-xs hover:bg-muted"
+        >
+          {m.label}
+        </button>
+      ))}
+      {rest > 0 && <div className="px-3 py-1.5 text-[11px] text-muted-foreground">{moreLabel(rest)}</div>}
+    </div>
+  );
+}
 
 function truncate(s: string, max = 16): string {
   return [...s].length > max ? `${[...s].slice(0, max).join("")}…` : s;
@@ -1129,7 +1174,9 @@ export function GlobalGraphCanvas({
   usageScope,
   searchQuery = "",
   searchJumpToken = 0,
+  searchPick = null,
   onSearchHits,
+  onSearchMatches,
   onVisibleCount,
   onNavigate,
   onOpenMedia,
@@ -1209,6 +1256,10 @@ export function GlobalGraphCanvas({
   searchQuery?: string;
   /** インクリメントされるたびに次の検索ヒットへパンする（Enter 連打で巡回）。 */
   searchJumpToken?: number;
+  /** 一覧で選んだ該当ノード。token が変わるたびに中央へ寄せて題の読める倍率まで拡大し、選ぶ */
+  searchPick?: { id: string; token: number } | null;
+  /** 検索の該当ノード（欄の下の一覧用） */
+  onSearchMatches?: (matches: SearchMatch[]) => void;
   /** 検索ヒット件数の通知（クエリ空なら 0）。 */
   onSearchHits?: (count: number) => void;
   /** 絞り込み後に描かれているノード数を親へ返す（ヘッダの「表示 n / 全体 m」用） */
@@ -1262,6 +1313,8 @@ export function GlobalGraphCanvas({
   const maxReachScoreRef = useRef(0);
   // Enter 巡回の現在位置（クエリが変わったら 0 に戻す）
   const jumpIndexRef = useRef(0);
+  // 一覧で選んだ直後は、パネルが開いてキャンバス幅が変わっても中央へ寄せ直す
+  const recenterRef = useRef<{ id: string; until: number } | null>(null);
 
   // ── 手動配置の保存（周辺グラフ・手順フローと同じ仕組み・同じ保存先）──
   const {
@@ -2399,6 +2452,14 @@ export function GlobalGraphCanvas({
       }
       prev = { w, h };
       cy.resize();
+      const recenter = recenterRef.current;
+      if (recenter && Date.now() < recenter.until) {
+        const picked = cy.getElementById(recenter.id);
+        if (picked.nonempty()) {
+          cy.stop();
+          cy.animate({ zoom: Math.max(cy.zoom(), SEARCH_PICK_ZOOM), center: { eles: picked }, duration: 200 } as any);
+        }
+      }
       if (revealTimer) clearTimeout(revealTimer);
       revealTimer = setTimeout(() => {
         revealTimer = null;
@@ -2470,13 +2531,17 @@ export function GlobalGraphCanvas({
     const cy = cyRef.current;
     if (!cy) {
       onSearchHits?.(0);
+      onSearchMatches?.([]);
       return;
     }
     const r = applyGraphFilter(cy, allNodesRef.current, filterRef.current);
     jumpIndexRef.current = 0;
     onSearchHits?.(r.hits);
+    onSearchMatches?.(
+      cy.nodes(".search-hit").map((n: any) => ({ id: n.id(), label: String(n.data("fullLabel") ?? "") })),
+    );
     onVisibleCount?.(r.visible);
-  }, [searchQuery, contextFilter, hideUncategorized, shownNodes, shownEdges, foldedOutNodes, onSearchHits, onVisibleCount]);
+  }, [searchQuery, contextFilter, hideUncategorized, shownNodes, shownEdges, foldedOutNodes, onSearchHits, onSearchMatches, onVisibleCount]);
 
   // Enter で次のヒットへパン（ズームは保持、巡回する）
   useEffect(() => {
@@ -2490,6 +2555,24 @@ export function GlobalGraphCanvas({
     cy.stop();
     cy.animate({ center: { eles: target }, duration: 300, easing: "ease-in-out-sine" } as any);
   }, [searchJumpToken]);
+
+  // 一覧で選んだ該当ノードへ寄せる（配置は動かさず、視点だけ）
+  useEffect(() => {
+    if (!searchPick) return;
+    const cy = cyRef.current;
+    if (!cy) return;
+    const node = cy.getElementById(searchPick.id);
+    if (node.empty()) return;
+    const zoom = Math.max(cy.zoom(), SEARCH_PICK_ZOOM);
+    cy.stop();
+    cy.animate({ zoom, center: { eles: node }, duration: 300, easing: "ease-in-out-sine" } as any);
+    const select = onSelectNodeRef.current;
+    if (select && classifyNodeTap(searchPick.id, { hasSelect: true }) === "select") {
+      // 来歴パネルが開いてキャンバスが狭くなった後も、中央に残るように覚えておく
+      recenterRef.current = { id: searchPick.id, until: Date.now() + 1200 };
+      select(searchPick.id, { isWiki: !!node.data("isWiki") });
+    }
+  }, [searchPick?.token]);
 
   return (
     <div style={{ position: "relative", width: "100%", height }}>
@@ -3102,6 +3185,10 @@ export function GlobalGraphView({
   const [searchInput, setSearchInput] = useState("");
   const [searchJumpToken, setSearchJumpToken] = useState(0);
   const [searchHits, setSearchHits] = useState(0);
+  const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
+  const [searchPick, setSearchPick] = useState<{ id: string; token: number } | null>(null);
+  const [searchListOpen, setSearchListOpen] = useState(false);
+  const [searchAnchor, setSearchAnchor] = useState<HTMLSpanElement | null>(null);
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
@@ -3384,7 +3471,7 @@ export function GlobalGraphView({
                 />
               )}
               {/* 検索: 一致しないノードをその場で隠す + Enter で一致へ順にパン（Esc でクリア） */}
-              <span className="relative">
+              <span className="relative" ref={setSearchAnchor}>
                 <Search
                   size={12}
                   className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground/60 pointer-events-none"
@@ -3392,7 +3479,12 @@ export function GlobalGraphView({
                 <input
                   type="text"
                   value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
+                  onChange={(e) => {
+                    setSearchInput(e.target.value);
+                    setSearchListOpen(true);
+                  }}
+                  onFocus={() => setSearchListOpen(true)}
+                  onBlur={() => setSearchListOpen(false)}
                   {...compositionHandlers}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !isImeKey(e)) {
@@ -3411,6 +3503,18 @@ export function GlobalGraphView({
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">
                     {searchHits}
                   </span>
+                )}
+                {searchListOpen && searchInput.trim() && searchMatches.length > 0 && (
+                  <AnchoredPortal anchor={searchAnchor} placement="bottom-end" gap={4}>
+                    <SearchMatchList
+                      matches={searchMatches}
+                      moreLabel={(count) => t("lineageLine.others", { count: String(count) })}
+                      onPick={(id) => {
+                        setSearchListOpen(false);
+                        setSearchPick((prev) => ({ id, token: (prev?.token ?? 0) + 1 }));
+                      }}
+                    />
+                  </AnchoredPortal>
                 )}
               </span>
               <span className="text-[11px] text-muted-foreground" data-tooltip={t("globalGraph.visibleOfHint")}>
@@ -3483,7 +3587,9 @@ export function GlobalGraphView({
                 onSimilarityStats={setSimilarityStats}
                 searchQuery={searchInput}
                 searchJumpToken={searchJumpToken}
+                searchPick={searchPick}
                 onSearchHits={setSearchHits}
+                onSearchMatches={setSearchMatches}
                 onVisibleCount={setVisibleCount}
                 onNavigate={onSelectNote}
                 onOpenMedia={onOpenMedia}
