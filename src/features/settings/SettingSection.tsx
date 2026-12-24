@@ -44,6 +44,8 @@ export type SettingSectionProps = {
    * summary の代わりに offSummary を出す。オン・オフで何を隠すかは呼び出し側が決める
    */
   toggle?: { checked: boolean; onChange: () => void; label: string; offSummary?: ReactNode };
+  /** オフでも中身を出す（直さないと解消できない指定が残っているとき） */
+  showChildrenWhenOff?: boolean;
 };
 
 export function SettingSection({
@@ -55,6 +57,7 @@ export function SettingSection({
   children,
   band = false,
   toggle,
+  showChildrenWhenOff = false,
 }: SettingSectionProps) {
   const { t } = useLocale();
   const [open, setOpen] = useState(defaultOpen);
@@ -85,7 +88,7 @@ export function SettingSection({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-controls={detailsId}
-            className={`shrink-0 ${band ? "" : "-mt-px"} flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors`}
+            className={`gph-touch-inline shrink-0 ${band ? "" : "-mt-px"} flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors`}
           >
             {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
             {open ? t("settings.detailsHide") : t("settings.detailsShow")}
@@ -107,7 +110,7 @@ export function SettingSection({
         </div>
       )}
 
-      {children && (!toggle || toggle.checked) && <div className={`mt-2 ${indent}`}>{children}</div>}
+      {children && (!toggle || toggle.checked || showChildrenWhenOff) && <div className={`mt-2 ${indent}`}>{children}</div>}
     </div>
   );
 }

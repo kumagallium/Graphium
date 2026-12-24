@@ -23,7 +23,7 @@ export function prettyUnit(unit: string): string {
     .replace(/\s*\/\s*/g, "/")
     .replace(/\^(-?\d+)/g, (_, d: string) => [...d].map((c) => SUPERSCRIPT[c]).join(""))
     .replace(/\bu(?=[A-Za-z])/g, "µ")
-    .replace(/\bohm\b/g, "Ω")
+    .replace(/(?<![A-Za-z])([mukMG]?)ohm\b/g, "$1Ω")
     .replace(/\bdegC\b/g, "℃");
 }
 
@@ -120,7 +120,7 @@ export function CalcTableView({ view, whole = view, autoSelect = true }: {
                         <span style={{ ...styles.role, ...(c.role === "result" ? styles.roleResult : {}) }}>{t(`calc.view.${c.role}`)}</span>
                         <span style={{ ...styles.heading, ...styles.columnHeading }}>
                           {c.warn && <AlertTriangle size={12} color="var(--color-warning)" aria-label={t("calc.warnMark")} style={{ display: "inline", verticalAlign: "-1px", marginRight: 4 }} />}
-                          {c.label ?? c.name}
+                          {c.heading ?? c.label ?? c.name}
                         </span>
                         <span style={styles.unit}>{prettyUnit(c.unit) || "\u00a0"}</span>
                       </button>

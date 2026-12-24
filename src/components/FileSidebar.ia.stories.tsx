@@ -415,6 +415,7 @@ function ProposedFileSidebar(props: typeof COMMON_PROPS) {
 
 const meta: Meta = {
   title: "Components/FileSidebar IA Proposal",
+  excludeStories: ["TABS_COMPARISON_PROPS"],
   parameters: {
     layout: "fullscreen",
     docs: {
@@ -1332,7 +1333,8 @@ const MANY_FOLDERS_INDEX: GraphiumIndex = {
   ],
 };
 
-const TABS_COMPARISON_PROPS = {
+/** 左ナビの見本の中身（ほかの画面の見本でも使う。ストーリーとしては出さない） */
+export const TABS_COMPARISON_PROPS = {
   ...COMMON_PROPS,
   noteIndex: MANY_FOLDERS_INDEX,
   onOpenSearch: () => {},
@@ -1341,6 +1343,12 @@ const TABS_COMPARISON_PROPS = {
   onShowMobile: () => {},
   mobileCount: 3,
   onShowTemplateList: () => {},
+  onShowSavedFormulas: () => {},
+  savedFormulaCount: 4,
+  onShowSavedPython: () => {},
+  savedPythonCount: 2,
+  onShowCustomBlockShelf: () => {},
+  customBlockCount: 3,
   onShowProcessGallery: () => {},
   processCount: 4,
   onShowSharedLibrary: () => {},

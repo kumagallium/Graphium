@@ -39,8 +39,9 @@ export function isOpenOnInsert(blockId: string): boolean {
   return pending.has(blockId);
 }
 
+// 計算の式の欄は textarea でなく CodeMirror の編集領域
 function focusBlockTextarea(blockId: string): void {
   const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(blockId) : blockId;
-  const el = document.querySelector<HTMLTextAreaElement>(`[data-id="${escaped}"] textarea`);
+  const el = document.querySelector<HTMLElement>(`[data-id="${escaped}"] :is(textarea, [data-calc-source])`);
   if (el && document.activeElement !== el) el.focus();
 }

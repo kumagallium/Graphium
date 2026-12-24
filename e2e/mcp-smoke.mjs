@@ -622,6 +622,28 @@ try {
   check("モデル ID が generatedBy に残る", newDoc.generatedBy?.model === "test-model");
   check("Markdown がブロックに変換される", newDoc.pages[0].blocks.some((b) => b.type === "heading"));
 
+  // 新しいノートにも、素材の画像をはじめから入れられる（上の add_material の返りの id を使う）
+  const withImage = await client.callTool({
+    name: "create_note",
+    arguments: { title: "図つきのノート", body: `## 結論\n\n![全体像](material:${pngAdded.id})\n\n図の後ろ。` },
+  });
+  const withImageId = withImage.structuredContent?.graphiumNote?.noteId;
+  const withImageBlock = withImageId
+    ? JSON.parse(readFileSync(join(root, "notes", `${withImageId}.json`), "utf8")).pages[0].blocks[1]
+    : undefined;
+  check(
+    "create_note が本文の位置に素材の画像ブロックを入れる",
+    withImageBlock?.type === "image" && withImageBlock.props.url === `file-media://${pngAdded.id}` && withImageBlock.props.caption === "全体像",
+    JSON.stringify(withImageBlock ?? withImage),
+  );
+  const notesBeforeBadImage = readdirSync(join(root, "notes")).length;
+  const badImage = await call("create_note", { title: "無い図", body: "![x](material:no-such-material)" });
+  check(
+    "create_note が無い素材の画像を断り、ノートを作らない",
+    badImage.includes("見つかりません") && readdirSync(join(root, "notes")).length === notesBeforeBadImage,
+    badImage,
+  );
+
   const withDate = await call("create_note", { title: "2012 年の論文の要点", body: "本文", sourceDate: "2012-03-15" });
   const withDateId = withDate.match(/noteId: ([0-9a-f-]{36})/)?.[1];
   const withDateDoc = JSON.parse(readFileSync(join(root, "notes", `${withDateId}.json`), "utf8"));

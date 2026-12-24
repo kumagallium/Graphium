@@ -8,7 +8,7 @@ import type { LineBox } from "./page-lines";
 /** 明るさだけの画像（0 = 黒） */
 export type GrayImage = { data: Uint8Array | Uint8ClampedArray; width: number; height: number };
 
-type Box = [number, number, number, number];
+type Box = NonNullable<LineBox>;
 /** 傾きを戻した座標でのインクの行。y は基準の x での高さ */
 type Row = { y: number; left: number; right: number };
 /** 傾き。写真の上端と下端で違ってよい（斜めから撮った紙） */
@@ -19,6 +19,13 @@ export const SNAP_EDGE = 1333;
 /** 左端がこれ以上離れた書き込みは、別の列として数える（余白のメモ・日付の欄） */
 const COLUMN_GAP = 0.1;
 const MIN_LINES = 3;
+/** 行の間隔が AI の枠の高さのこの倍を超える列（日付だけの欄など）は、行がまばらで数えられないので動かさない */
+const MAX_SPARSE = 2.5;
+/** 上端と下端の傾きの差をどこまで試すか。行を数えるときは狭く、枠に付ける傾きを決めるときは広く取る */
+const ROW_SPREAD = 0.06;
+const TILT_SPREAD = 0.22;
+/** 枠に付ける傾きでは、上端と下端の差が大きい候補ほど少し不利にする（まっすぐな紙で差が出すぎない） */
+const TILT_SPREAD_COST = 0.5;
 /** ずれを探す範囲（上下に何行ぶんまで）と、1 行を何段に刻むか */
 const MAX_DRIFT = 12;
 const DRIFT_STEPS = 5;
@@ -109,8 +116,8 @@ export function findInk(img: GrayImage): { xs: Int32Array; ys: Int32Array } {
 
 const slopeAt = (s: Slope, y: number, h: number) => s.top + ((s.bottom - s.top) * y) / h;
 
-/** 行の間がいちばんはっきり空く傾きを探す */
-export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h: number): Slope {
+/** 行の間がいちばんはっきり空く傾きを探す。spread は上端と下端の差の上限、cost は差の大きい候補の不利の強さ */
+export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h: number, spread = ROW_SPREAD, cost = 0): Slope {
   const n = ink.xs.length;
   const step = Math.max(1, Math.floor(n / 20000));
   const pad = w;
@@ -123,7 +130,7 @@ export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h:
     // 山の高さそのものでなく、隣との差で見る（濃い行 1 本に引っ張られない）
     let v = 0;
     for (let i = 2; i < bins.length; i++) v += Math.min(Math.abs(bins[i] - bins[i - 2]), 60 / step) ** 2;
-    return v;
+    return v * (1 - cost * Math.abs(s.bottom - s.top));
   };
   let best: Slope = { top: 0, bottom: 0 };
   let top = -1;
@@ -131,7 +138,7 @@ export function findSlope(ink: { xs: Int32Array; ys: Int32Array }, w: number, h:
     const v = score(s);
     if (v > top) [top, best] = [v, s];
   };
-  for (let a = -0.2; a <= 0.2001; a += 0.02) for (let d = -0.06; d <= 0.0601; d += 0.02) visit({ top: a - d / 2, bottom: a + d / 2 });
+  for (let a = -0.2; a <= 0.2001; a += 0.02) for (let d = -spread; d <= spread + 0.0001; d += 0.02) visit({ top: a - d / 2, bottom: a + d / 2 });
   for (const f of [0.01, 0.005]) {
     const c = best;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) visit({ top: c.top + a * f, bottom: c.bottom + b * f });
@@ -209,6 +216,27 @@ function groupColumns(boxes: LineBox[]): number[][] {
   return groups.map((g) => g.map((o) => o.i).sort((a, b) => a - b));
 }
 
+/** 表の行（Markdown の | で始まる行） */
+const isTableRow = (line: string) => /^\s*\|/.test(line);
+
+/**
+ * 各行が写真の中でどのくらいの長さに見えるはずか（画素）。字の数に、1 字ぶんの幅を掛ける。
+ * 表の行は、字の数ではなく表の幅で書かれる。字の数から見積もると、字の少ないセルの行が短い文の行に、
+ * 文の行が表の行に似て見え、全体が 1 行ずれた（傾いた手描きの表のページ）。表のある列では、
+ * 表の行は AI の枠の幅をそのまま使い、1 字ぶんの幅も文の行の枠から決める
+ */
+function lineWidths(text: string[], boxWidth: number[], rows: Row[]): number[] {
+  const chars = text.map(textWidth);
+  const table = text.map(isTableRow);
+  if (!table.some(Boolean)) {
+    const unit = median(rows.map((r) => r.right - r.left)) / median(chars);
+    return chars.map((n) => n * unit);
+  }
+  const plain = chars.flatMap((n, i) => (table[i] ? [] : [{ n, px: boxWidth[i] }]));
+  const unit = plain.length > 0 ? median(plain.map((p) => p.px)) / median(plain.map((p) => p.n)) : 0;
+  return chars.map((n, i) => (table[i] ? boxWidth[i] : n * unit));
+}
+
 /** 字の数のおおよその幅。全角は半角の 2 つぶん */
 function textWidth(line: string): number {
   const text = line.replace(/^\s*(#+|[-*]|\d+\.)\s+/, "").replace(/[*~`|\s]/g, "");
@@ -268,16 +296,54 @@ function fitHeights(at: number[], rows: Row[], width: number[], gap: number): nu
   return best.heights;
 }
 
+/** 画素で答えたと見なす条件: 読み直すと枠のほとんどに字が入り、そのままでは入る枠が少ない */
+const [PIXEL_COVER_MIN, ASKED_COVER_MAX, COVER_INK] = [0.9, 0.5, 12];
+
+/** 枠の中に字のインクがある枠の割合 */
+function inkCover(ink: { xs: Int32Array; ys: Int32Array }, w: number, h: number, boxes: Box[]): number {
+  let hit = 0;
+  for (const b of boxes) {
+    const [x0, y0, x1, y1] = [b[0] * w, b[1] * h, (b[0] + b[2]) * w, (b[1] + b[3]) * h];
+    let n = 0;
+    for (let i = 0; i < ink.xs.length && n < COVER_INK; i++) if (ink.xs[i] >= x0 && ink.xs[i] <= x1 && ink.ys[i] >= y0 && ink.ys[i] <= y1) n++;
+    if (n >= COVER_INK) hit++;
+  }
+  return boxes.length > 0 ? hit / boxes.length : 0;
+}
+
+/**
+ * 0〜1000 の値で聞いたのに、送った写真の画素で答えるモデルがある（同じモデルでも、ページによって）。
+ * そのままだと、縦が 2 倍の所を指すなど、ページ全体の枠が外れる。写真の字と照らして、画素として読み直したほうが
+ * はっきり合うときだけ読み直す。photo は送った写真の画素数
+ */
+export function rereadPixelAnswer(
+  ink: { xs: Int32Array; ys: Int32Array },
+  w: number,
+  h: number,
+  boxes: LineBox[],
+  photo: { width: number; height: number },
+): LineBox[] {
+  const [kx, ky] = [1000 / photo.width, 1000 / photo.height];
+  // 1000 画素より小さい写真・ほぼ同じ大きさの写真では、2 つの読み方が区別できない
+  if (!(kx <= 1 && ky <= 1 && Math.min(kx, ky) < 0.9)) return boxes;
+  const reread = boxes.map((b): LineBox => (b ? [b[0] * kx, b[1] * ky, b[2] * kx, b[3] * ky] : null));
+  const own = (v: LineBox[]) => v.filter((b): b is Box => b !== null);
+  if (own(boxes).length < MIN_LINES) return boxes;
+  return inkCover(ink, w, h, own(reread)) >= PIXEL_COVER_MIN && inkCover(ink, w, h, own(boxes)) <= ASKED_COVER_MAX ? reread : boxes;
+}
+
 const nearest = (rows: Row[], y: number) => rows.reduce((a, r) => (Math.abs(r.y - y) < Math.abs(a.y - y) ? r : a));
 
-/** 書き起こしの各行の位置を、写真のインクの行に合わせ直す */
-export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[]): LineBox[] {
+/** 書き起こしの各行の位置を、写真のインクの行に合わせ直す。photo（送った写真の画素数）があれば、画素で答えたページも読み直す */
+export function snapLineBoxes(img: GrayImage, lines: string[], answered: LineBox[], photo?: { width: number; height: number }): LineBox[] {
   const { width: w, height: h } = img;
   const ink = findInk(img);
-  if (ink.xs.length < 100) return boxes;
+  if (ink.xs.length < 100) return answered;
+  const boxes = photo ? rereadPixelAnswer(ink, w, h, answered, photo) : answered;
   const slope = findSlope(ink, w, h);
   const out = [...boxes];
   const groups = groupColumns(boxes);
+  let found = false;
   for (const g of groups) {
     if (g.length < MIN_LINES) continue;
     const own = g.map((i) => boxes[i] as Box);
@@ -287,13 +353,14 @@ export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[])
     const rows = findRows(ink, slope, w, h, from, to);
     if (rows.length < MIN_LINES) continue;
     const gap = median(rows.slice(1).map((r, i) => r.y - rows[i].y));
-    const want = g.map((i) => textWidth(lines[i]));
-    const unit = median(rows.map((r) => r.right - r.left)) / median(want);
+    if (gap > MAX_SPARSE * median(own.map((b) => b[3] * h))) continue;
+    found = true;
+    const want = lineWidths(g.map((i) => lines[i]), own.map((b) => b[2] * w), rows);
     const at = own.map((b) => {
       const cy = (b[1] + b[3] / 2) * h;
       return cy - ((b[0] + b[2] / 2) * w - w / 2) * slopeAt(slope, cy, h);
     });
-    const heights = fitHeights(at, rows, want.map((n) => Math.min(n * unit, to - from)), gap);
+    const heights = fitHeights(at, rows, want.map((n) => Math.min(n, to - from)), gap);
     g.forEach((i, a) => {
       const [x, , bw] = own[a];
       const moved = heights[a];
@@ -305,5 +372,8 @@ export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[])
       out[i] = [x, (y - gap / 2) / h, bw, gap / h];
     });
   }
-  return out;
+  if (!found) return boxes;
+  // 枠の傾きは別に決める。行を数える傾きを同じ広さで探すと、行の少ない写真で行の位置が悪くなった
+  const tilt = findSlope(ink, w, h, TILT_SPREAD, TILT_SPREAD_COST);
+  return out.map((b) => (b ? [b[0], b[1], b[2], b[3], slopeAt(tilt, (b[1] + b[3] / 2) * h, h)] : null));
 }

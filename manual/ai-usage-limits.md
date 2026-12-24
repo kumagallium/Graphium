@@ -33,6 +33,8 @@ AI usage depends on the **number of calls**, and on the **input tokens** sent an
 
 As your knowledge grows, the number of checks and revisions grows with it.
 
+The number of tokens also depends on the model. [Hosted open models by name](/evaluations/hosted-models-by-name#tokens-used-each-time) has a table of four models, measured per operation.
+
 A paper with 40,000–60,000 characters of body text is about 12 windows. The tables below count that as "one paper".
 
 ::: warning How much fits in one call (context length)
@@ -105,7 +107,7 @@ Chat and knowledge ingest share the same allowance. In a month when you chat a l
 - **If you mostly chat**, a service that counts tokens is often enough
 - **Copilot is hard to stretch to ingest.** Knowledge ingest of one paper comes to roughly 700–850 credits by the conversion above, beyond a Student month of 200. A realistic split is Copilot for chat, and a request-counted service or pay-as-you-go API for ingest
 - **A ChatGPT Plus / Pro plan can power Graphium's AI in the desktop app** ([Connect with your ChatGPT plan](/ai-setup#chatgpt-plan)). **A Claude subscription cannot** — that plan is for the Claude apps, and the API Graphium connects to is a separate door. The other direction works for both: MCP clients such as Claude Desktop and the ChatGPT desktop app can read and write your Graphium notes ([MCP server](/mcp-server))
-- **You can combine services.** Under [Model assignment](/ai-setup#model-assignment), you can give knowledge ingest (the standard work model) and chat different services. Chat also sends your notes, though, so the chat service's training terms apply to them too
+- **You can combine services.** Under [Model assignment](/ai-setup#model-assignment), you can give knowledge ingest (the knowledge model) and chat different services. Chat also sends your notes, though, so the chat service's training terms apply to them too
 
 > Note: Graphium's developer is an employee of Sakura Internet. This page is information from a personal development project, not something the company asked for or paid for. Every service is measured against the same yardstick.
 

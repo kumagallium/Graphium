@@ -6,6 +6,7 @@
 // 安全: 文字は SVG の <text> の子として React で入れる（innerHTML は使わない）。
 
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import { fitToolbar, visibleBounds } from "./fit-toolbar";
 import {
   useCallback,
   useEffect,
@@ -27,6 +28,9 @@ import {
   MAX_ANNOTATIONS,
   clamp01,
   dashArray,
+  CALIBRATION_MIN_DRAG_PX,
+  calibrationRatio,
+  fieldWidthFromCalibration,
   formatScalebarNumber,
   isTooSmall,
   isValidScalebarNumber,
@@ -105,7 +109,9 @@ type Drag =
   | { mode: "create"; tool: "arrow" | "rect" | "ellipse"; sx: number; sy: number; id: string }
   | { mode: "move"; orig: ImageAnnotation; sx: number; sy: number }
   | { mode: "arrowEnd"; end: 1 | 2; orig: ArrowAnnotation }
-  | { mode: "corner"; corner: Corner; orig: ShapeAnnotation };
+  | { mode: "corner"; corner: Corner; orig: ShapeAnnotation }
+  // スケールバー: 押しただけなら今の位置に置き、なぞったら写っている長さから幅を求める
+  | { mode: "calibrate"; sx: number; sy: number; dismissed: boolean };
 
 type TextEdit = {
   /** 既存の文字を直すときの id。新規は null */
@@ -131,6 +137,8 @@ type ScalebarEdit = {
   valueTouched: boolean;
   color: AnnotationColor;
   box?: TextBox;
+  /** 写っている長さをなぞったときの比率（幅に対する）と、打たれた長さ。なぞっていなければ undefined */
+  calib?: { ratio: number; length: string };
 };
 
 /** 入力中の文字を数に直す（カンマの小数点も受ける）。読めなければ null */
@@ -177,6 +185,8 @@ export function ImageAnnotationLayer({
   const textEditRef = useRef<TextEdit | null>(null);
   const [scalebarEdit, setScalebarEditState] = useState<ScalebarEdit | null>(null);
   const scalebarEditRef = useRef<ScalebarEdit | null>(null);
+  // なぞっている間だけ引く線（比率座標）
+  const [calibLine, setCalibLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
   // 編集中だけの履歴（部品の中。items は外から来るので、emit の直前の items を積む）
   const undoRef = useRef<ImageAnnotation[][]>([]);
@@ -194,6 +204,27 @@ export function ImageAnnotationLayer({
     scalebarEditRef.current = v;
     setScalebarEditState(v);
   }, []);
+
+  // 画像に重ねる道具（位置の指定が無いもの）は 1 段で出し、はみ出すぶんを左へ寄せる
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const floatingToolbar = overlay && !toolbarOffset;
+  const [toolbarFit, setToolbarFit] = useState<{ shift: number; maxWidth?: number }>({ shift: 0 });
+  useLayoutEffect(() => {
+    const el = toolbarRef.current;
+    if (!editing || !floatingToolbar || !el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0) return;
+      const applied = Number(el.dataset.shift ?? 0);
+      const next = fitToolbar({ left: rect.left - applied, width: rect.width, ...visibleBounds(el) });
+      setToolbarFit((prev) =>
+        Math.abs(prev.shift - next.shift) < 0.5 && prev.maxWidth === next.maxWidth ? prev : next,
+      );
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  });
 
   // 表示枠の大きさを測る（ResizeObserver）
   useLayoutEffect(() => {
@@ -217,6 +248,7 @@ export function ImageAnnotationLayer({
       setDraft(null);
       setTextEdit(null);
       setScalebarEdit(null);
+      setCalibLine(null);
       setTool("select");
       setStyleOpen(false);
       dragRef.current = null;
@@ -371,7 +403,7 @@ export function ImageAnnotationLayer({
   const settleScalebar = () => {
     if (!commitScalebar()) cancelScalebar();
   };
-  const openScalebar = (x: number, y: number, existing: ScalebarAnnotation | null) => {
+  const openScalebar = (x: number, y: number, existing: ScalebarAnnotation | null, calibratedRatio?: number) => {
     if (existing) {
       setScalebarEdit({
         id: existing.id,
@@ -388,16 +420,19 @@ export function ImageAnnotationLayer({
     }
     // 同じ画像に既にスケールバーがあれば、その画像の幅と単位から始める（2 本目以降は入れ直さない）
     const prev = [...items].reverse().find((a): a is ScalebarAnnotation => a.kind === "scalebar");
+    // なぞったときは、長さを打つまで幅は空（前の棒の幅は使わない）
+    const base = calibratedRatio === undefined ? prev : undefined;
     setScalebarEdit({
       id: null,
       x,
       y,
-      fieldWidth: prev ? formatScalebarNumber(prev.fieldWidth) : "",
+      fieldWidth: base ? formatScalebarNumber(base.fieldWidth) : "",
       unit: prev?.unit ?? "\u00b5m",
-      value: prev ? formatScalebarNumber(niceScaleLength(prev.fieldWidth)) : "",
+      value: base ? formatScalebarNumber(niceScaleLength(base.fieldWidth)) : "",
       valueTouched: false,
       color,
       box: textBox,
+      ...(calibratedRatio === undefined ? {} : { calib: { ratio: calibratedRatio, length: "" } }),
     });
   };
 
@@ -428,16 +463,25 @@ export function ImageAnnotationLayer({
       commitText();
       return;
     }
+    let dismissed = false;
     if (scalebarEditRef.current) {
       e.preventDefault();
-      settleScalebar();
-      return;
+      // 定規のまま、まだ何も打っていない欄の外を押したら、欄を閉じる。そのままなぞれば測り直せる
+      // （押しただけなら閉じて終わり）
+      if (tool === "scalebar" && !readScalebar(scalebarEditRef.current)) {
+        setScalebarEdit(null);
+        dismissed = true;
+      } else {
+        settleScalebar();
+        return;
+      }
     }
     const p = toRatio(e);
     if (tool === "scalebar") {
       e.preventDefault();
       setSelectedId(null);
-      openScalebar(p.x, p.y, null);
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      dragRef.current = { mode: "calibrate", sx: p.x, sy: p.y, dismissed };
       return;
     }
     if (tool === "text") {
@@ -503,7 +547,9 @@ export function ImageAnnotationLayer({
     const d = dragRef.current;
     if (!d) return;
     const p = toRatio(e);
-    if (d.mode === "create") {
+    if (d.mode === "calibrate") {
+      setCalibLine({ x1: d.sx, y1: d.sy, x2: p.x, y2: p.y });
+    } else if (d.mode === "create") {
       setDraft((cur) => {
         if (!cur) return cur;
         if (cur.kind === "arrow") return { ...cur, x2: p.x, y2: p.y };
@@ -527,6 +573,23 @@ export function ImageAnnotationLayer({
     dragPushedRef.current = false;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (d?.mode === "calibrate") {
+      setCalibLine(null);
+      // 中断（pointercancel）は何も開かない
+      if (e.type === "pointercancel") return;
+      const p = toRatio(e);
+      const moved = Math.hypot((p.x - d.sx) * size.w, (p.y - d.sy) * size.h);
+      if (moved < CALIBRATION_MIN_DRAG_PX && d.dismissed) {
+        cancelScalebar();
+      } else if (moved < CALIBRATION_MIN_DRAG_PX) {
+        openScalebar(d.sx, d.sy, null);
+      } else {
+        // 棒は、なぞった線の左の端から置く
+        const left = d.sx <= p.x ? { x: d.sx, y: d.sy } : p;
+        openScalebar(left.x, left.y, null, calibrationRatio({ x: d.sx, y: d.sy }, p, size.w, size.h));
+      }
+      return;
     }
     if (d?.mode === "create" && draft) {
       setDraft(null);
@@ -697,18 +760,23 @@ export function ImageAnnotationLayer({
     >
       {editing && (
         <div
+          ref={toolbarRef}
+          data-shift={floatingToolbar ? toolbarFit.shift : undefined}
           role="toolbar"
           aria-label={t("imageAnnotations.toolbar")}
-          className={`inline-flex ${toolbarOffset ? "flex-nowrap whitespace-nowrap" : "flex-wrap"} items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
+          className={`inline-flex ${toolbarOffset ? "flex-nowrap whitespace-nowrap" : floatingToolbar ? "w-max flex-wrap" : "flex-wrap"} items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
             overlay ? "absolute left-0 z-10" : "relative mb-1.5"
           }`}
           style={
             overlay && toolbarOffset
               ? { left: toolbarOffset.left, top: toolbarOffset.top }
               : overlay
-              ? toolbarPlacement === "inside"
-                ? { top: 6, left: 6 }
-                : { bottom: "100%", marginBottom: 6 }
+              ? {
+                  ...(toolbarPlacement === "inside"
+                    ? { top: 6, left: 6 + toolbarFit.shift }
+                    : { bottom: "100%", marginBottom: 6, left: toolbarFit.shift }),
+                  maxWidth: toolbarFit.maxWidth,
+                }
               : undefined
           }
         >
@@ -961,6 +1029,18 @@ export function ImageAnnotationLayer({
                 <AnnotationShape key={a.id} a={a} w={size.w} h={size.h} />
               ),
             )}
+            {editing && calibLine && (
+              <line
+                x1={calibLine.x1 * size.w}
+                y1={calibLine.y1 * size.h}
+                x2={calibLine.x2 * size.w}
+                y2={calibLine.y2 * size.h}
+                stroke={PALETTE[color].fill}
+                strokeWidth={2}
+                strokeDasharray="4 3"
+                data-testid="scalebar-calibration-line"
+              />
+            )}
             {editing && selected && <SelectionMarks a={selected} w={size.w} h={size.h} />}
           </svg>
         )}
@@ -980,8 +1060,16 @@ export function ImageAnnotationLayer({
             valid={readScalebar(scalebarEdit) !== null}
             onChange={(patch) => {
               const next = { ...scalebarEdit, ...patch };
+              // なぞった長さが打たれたら、画像の幅を割り出す
+              if ("calib" in patch && next.calib) {
+                const length = parseScalebarNumber(next.calib.length);
+                const fw = length === null ? null : fieldWidthFromCalibration(length, next.calib.ratio);
+                next.fieldWidth = fw === null ? "" : formatScalebarNumber(fw);
+              }
+              // 幅を直接打ち直したら、なぞった長さとは切り離す
+              if ("fieldWidth" in patch) delete next.calib;
               // 棒の長さをまだ打っていなければ、画像の幅に合わせて提案し直す
-              if ("fieldWidth" in patch && !next.valueTouched) {
+              if (("fieldWidth" in patch || "calib" in patch) && !next.valueTouched) {
                 const fw = parseScalebarNumber(next.fieldWidth);
                 next.value = fw === null ? "" : formatScalebarNumber(niceScaleLength(fw));
               }
@@ -1345,9 +1433,10 @@ function ScalebarInput({
   const t = useT();
   const widthRef = useRef<HTMLInputElement>(null);
   const lengthRef = useRef<HTMLInputElement>(null);
+  const measuredRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    // 画像の幅が空ならそこから、入っていれば棒の長さから打てるようにする
-    (edit.fieldWidth === "" ? widthRef : lengthRef).current?.focus();
+    // なぞったときはその長さから。画像の幅が空ならそこから、入っていれば棒の長さから打てるようにする
+    (edit.calib ? measuredRef : edit.fieldWidth === "" ? widthRef : lengthRef).current?.focus();
     // 開いたときだけ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1378,8 +1467,23 @@ function ScalebarInput({
         ...(edit.y > 0.6 ? { bottom: (1 - edit.y) * 100 + "%" } : { top: edit.y * 100 + "%" }),
       }}
     >
+      {edit.calib && (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="w-20 shrink-0">{t("imageAnnotations.scalebar.measured")}</span>
+          <input
+            ref={measuredRef}
+            type="text"
+            inputMode="decimal"
+            value={edit.calib.length}
+            maxLength={20}
+            onChange={(e) => onChange({ calib: { ratio: edit.calib!.ratio, length: e.target.value } })}
+            className={field}
+          />
+          <span className="w-8">{edit.unit}</span>
+        </label>
+      )}
       <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t("imageAnnotations.scalebar.fieldWidthHint")}>
-        <span className="w-16 shrink-0">{t("imageAnnotations.scalebar.fieldWidth")}</span>
+        <span className="w-20 shrink-0">{t("imageAnnotations.scalebar.fieldWidth")}</span>
         <input
           ref={widthRef}
           type="text"
@@ -1403,7 +1507,7 @@ function ScalebarInput({
         </select>
       </label>
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="w-16 shrink-0">{t("imageAnnotations.scalebar.length")}</span>
+        <span className="w-20 shrink-0">{t("imageAnnotations.scalebar.length")}</span>
         <input
           ref={lengthRef}
           type="text"
@@ -1425,6 +1529,11 @@ function ScalebarInput({
           <Check size={14} />
         </button>
       </label>
+      {edit.id === null && !edit.calib && edit.fieldWidth === "" && (
+        <p className="m-0 max-w-[16rem] text-[11px] leading-snug text-muted-foreground">
+          {t("imageAnnotations.scalebar.dragHint")}
+        </p>
+      )}
     </div>
   );
 }

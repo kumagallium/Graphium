@@ -3,6 +3,7 @@
 // 背景ページは操作可能（薄暗くならない）
 // ラベル機能（ProvIndicatorLayer）対応
 
+import { useEscapeClose } from "../../hooks/use-escape-close";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -55,7 +56,7 @@ import { drainExternalChanges } from "../../lib/external-changes";
 import { copyBodyWidthFields } from "../paper-mode/bulk-body-width";
 import { isIncomingDocNewer } from "../../hooks/doc-recency";
 import { getActiveProvider } from "../../lib/storage/registry";
-import { buildSavedPageFields, buildSavedForm, buildOpenedForm, saveNoteDoc } from "@features/note-save";
+import { buildSavedPageFields, buildSavedForm, isFolderOnlyChange, buildOpenedForm, saveNoteDoc } from "@features/note-save";
 import { SandboxEditor } from "../../base/editor";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
@@ -74,7 +75,9 @@ import {
   useRemoteImageImport,
 } from "../../blocks/remote-content";
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
-import { getCommonSlashMenuItems, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { getCommonSlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { noteDateLine } from "../source-date/note-date-line";
+import { handleTsvPaste } from "../data-import/tsv-paste";
 import { InkHost } from "../ink/InkHost";
 import {
   DEFAULT_MEDIA_SLASH_KEYS,
@@ -123,6 +126,7 @@ import { registerOpenNoteEditor } from "@/lib/open-note-editors";
 import {
   TableMetaStoreProvider,
   useTableMetaStore,
+  SelectCellLayer,
   TableCaptionLayer,
   TableExpandModal,
   migrateTableMeta,
@@ -141,6 +145,7 @@ import { findColumnNameByType } from "@features/table-meta/types";
 import { pinNoteLinkColumns } from "@features/table-meta/pin-note-link-column";
 import { setColumnProtectionResolver, refreshColumnProtection, resolveTableProtection } from "@features/table-meta/column-protection";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import { isDefaultNoteTitle, titleFieldView, titleFromFieldInput } from "../../lib/default-note-title";
 import {
   getNoteSuggestions,
   getAssetSuggestions,
@@ -159,6 +164,8 @@ import {
 } from "@features/block-link/mention-insert";
 import {
   applyPastedMentionLinks,
+  createCutListeners,
+  writeClipboardPayload,
   mentionCopyContext,
   mentionLabelResolver,
   knowledgeTargetResolver,
@@ -567,11 +574,20 @@ function SidePeekInner({
         getEditor: () => editorRef.current,
         isReadOnly: () => isGateLockedDoc(docRef.current),
         addLink: (link) => linkStoreForOpenRef.current.addLink(link),
+        quoteMemo: (entry) => {
+          const editor = editorRef.current;
+          const blockId = insertMemoQuote(editor, entry);
+          if (!blockId) return false;
+          registerMemoQuote(memoQuoteStoreRef.current, blockId, entry);
+          return true;
+        },
       }),
     [noteId],
   );
   // タイトル欄の IME 確定 Enter 判定（WebKit のイベント順対応。lib/ime-enter.ts 参照）
   const { compositionHandlers: titleCompositionHandlers, isImeKey: isTitleImeKey } = useImeEnterGuard();
+  // 題の欄は、既定名（「新しいノート」）のとき空に見せる（lib/default-note-title.ts）
+  const [titleTyped, setTitleTyped] = useState(false);
   // @ メニュー「新しいノートを作成」とスラッシュ「新しいノート」の名前入力ダイアログ（IME 安全）
   const { promptNoteName, dialog: newNoteNameDialog } = useNewNoteNamePrompt();
   // picker callbacks をエディタ単位で登録するため、editor 実体を state にも持つ
@@ -603,6 +619,8 @@ function SidePeekInner({
       addLink: (params) => linkStoreRef.current.addLink(params),
       addColumnType: (blockId, columnName, type) =>
         tableMetaStoreRef.current.addColumnType(blockId, columnName, type),
+      setColumnChoices: (blockId, columnName, choices) =>
+        tableMetaStoreRef.current.setColumnChoices(blockId, columnName, choices),
     },
     uploadFile,
     // 計画テンプレートを差し込んだら、このノートを計画にする。docRef に書けば、差し込みで走る
@@ -706,6 +724,8 @@ function SidePeekInner({
   // doc が実際にディスクにある形なら設定する。直前のピークの書き出しが失敗した doc を
   // 引き継ぐとき（unsaved=true）は基準にしない（null=まだ分からない。次の保存は必ず書く）
   const lastSavedFormRef = useRef<string | null>(null);
+  // 上の形の更新日時。フォルダだけの保存はこの値を保つ
+  const savedModifiedAtRef = useRef<string | undefined>(undefined);
   // 開いた doc（基準をエディタの本文で取り直すまで持つ）と、エディタを作った元の本文。
   // エディタは読み込んだ本文を自分の形に直すので（アプリの外で作られたノートの表など）、
   // ファイルの形のままを基準にすると開いただけで書き込む。settleOpenedBaseline が、
@@ -772,6 +792,10 @@ function SidePeekInner({
   // 古い内側のアンマウント時の書き出しで、前の内容を書かないための締め。作り直された内側は
   // 別のインスタンス（別の ref）なので、ここは下ろさない
   const replacingRef = useRef(false);
+  // ゴミ箱のノートは読むだけ。開いただけ・表示の都合の変更通知で書き戻さないための口
+  // （ゴミ箱に入る前の未保存がある分だけは書く）
+  const trashedRef = useRef(trashed);
+  trashedRef.current = trashed;
   const sidePeekRef = useRef<HTMLDivElement>(null);
   const labelAutoRef = useRef<(() => void) | null>(null);
   // onSaved は毎レンダリング新しい関数になり得るため ref 経由で参照する
@@ -897,6 +921,7 @@ function SidePeekInner({
       // 「最後に保存先にあった形」の基準（no-write-on-open）。unsaved で開くとき
       // （直前のピークの書き出し失敗を引き継ぐ）は d がまだディスクに無いので基準にしない
       lastSavedFormRef.current = unsaved ? null : buildSavedForm(d);
+      savedModifiedAtRef.current = d.modifiedAt;
       // 次の版の差分の相手は、保存先にいまあるページ。unsaved で開くとき（直前のピークの書き出しが
       // 失敗した）の d は書けなかった編集を含むので、相手にすると次の保存の差分が空になり、その編集が
       // 版なしで書かれる。そのときは親のキャッシュ（保存できた doc）のページを相手にする
@@ -1143,8 +1168,8 @@ function SidePeekInner({
     //   1. 同タブ内で完結する場合に備えて application/x-graphium-clipboard にも setData
     //   2. OS clipboard 経由でも生存させるため text/html の先頭に base64 ペイロードを埋め込む
     // capture phase だけだと ProseMirror が後から text/html を上書きするため、bubble phase でも埋め込む。
-    const copyListener = (e: ClipboardEvent) => {
-      try {
+    // cut: 切り取りでは、回答の反映の印が付いた @リンクだけを運ぶ（メインと共通）
+    const selectionPayload = (cut: boolean) => {
         let blockIds: string[] = [];
         const selection = editor.getSelection?.();
         const selectedBlocks = selection?.blocks;
@@ -1155,29 +1180,34 @@ function SidePeekInner({
           const cursorBlock = editor.getTextCursorPosition?.()?.block;
           if (cursorBlock?.id) blockIds = [cursorBlock.id];
         }
-        if (blockIds.length === 0) return;
-        const payload = buildClipboardPayload({
+        if (blockIds.length === 0) return null;
+        const allLinks = linkStoreRef.current.getAllLinks();
+        return buildClipboardPayload({
           blockIds,
-          getLabel: (id) => labelStoreRef.current.getLabel(id),
-          getAttributes: (id) => labelStoreRef.current.getAttributes(id),
-          allLinks: linkStoreRef.current.getAllLinks(),
+          getLabel: (id) => (cut ? undefined : labelStoreRef.current.getLabel(id)),
+          getAttributes: (id) => (cut ? undefined : labelStoreRef.current.getAttributes(id)),
+          allLinks: cut ? allLinks.filter((l) => l.fromAnswer) : allLinks,
           // @リンクは、コピーした中身に @ラベル があるものだけ（表の 1 行の中ならその行の分だけ）運ぶ（メインと共通）
           ...mentionCopyContext(editor, (target) => mentionLabelOfRef.current(target)),
           // 計算と書き戻し先の表を一緒にコピーしたら id を運ぶ（メインと共通）
-          carriesBlockIds: hasCalcTargetWithin(editor, blockIds),
+          carriesBlockIds: !cut && hasCalcTargetWithin(editor, blockIds),
           getType: (id) => editor.getBlock?.(id)?.type,
         });
-        if (!payload) return;
-        e.clipboardData?.setData(GRAPHIUM_CLIPBOARD_MIME, JSON.stringify(payload));
-        const existingHtml = e.clipboardData?.getData("text/html") ?? "";
-        e.clipboardData?.setData("text/html", embedPayloadInHtml(payload, existingHtml));
+    };
+    const copyListener = (e: ClipboardEvent) => {
+      try {
+        const payload = selectionPayload(false);
+        if (payload) writeClipboardPayload(e, payload);
       } catch (err) {
         // eslint-disable-next-line no-console
         console.warn("[Graphium copy] error", err);
       }
     };
+    const cutListeners = createCutListeners(() => selectionPayload(true));
 
     const onPaste = (e: ClipboardEvent) => {
+      // 0) 文字だけのタブ区切り: 空の行では表に、表のセルではそこから広げる（メインと共通）
+      if (handleTsvPaste(editor, e)) return;
       // 1) 空のリスト系ブロックへのテキスト paste は BlockNote がブロック自体を
       //    paragraph に置換してしまうため、ブロック型を保ったまま差し込む。
       //    Graphium ペイロード（複数ブロック）は構造が保たれるため下の payload 処理に流す。
@@ -1301,12 +1331,16 @@ function SidePeekInner({
       // ProseMirror が clearData している場合、bubble の最後でもう一度 setData する）
       dom.addEventListener("copy", copyListener, true);
       dom.addEventListener("copy", copyListener, false);
+      dom.addEventListener("cut", cutListeners.capture, true);
+      dom.addEventListener("cut", cutListeners.bubble, false);
     };
     attach();
     return () => {
       dom?.removeEventListener("paste", onPaste, true);
       dom?.removeEventListener("copy", copyListener, true);
       dom?.removeEventListener("copy", copyListener, false);
+      dom?.removeEventListener("cut", cutListeners.capture, true);
+      dom?.removeEventListener("cut", cutListeners.bubble, false);
     };
   }, [sidePeekEditor]);
 
@@ -1868,6 +1902,7 @@ function SidePeekInner({
     // 版スナップショット（snapshot:）は不変・読み取り専用。エディタも editable=false に
     // しているが、保存経路にも多重ガードを置く（誤って書き戻すと版が壊れるため）。
     if (isReadOnlyPeekId(noteId)) return null;
+    if (trashedRef.current && !unsavedRef.current) return null;
     // 新しい版のページは書かない（保存経路の多重ガード。未保存を残さず、繰り返さない）
     if (isGateLockedDoc(docRef.current)) {
       unsavedRef.current = false;
@@ -1892,6 +1927,9 @@ function SidePeekInner({
       setSaveStatus(unsavedRef.current ? "dirty" : "saved");
       return capturedDoc;
     }
+    const folderOnlyModifiedAt = isFolderOnlyChange(capturedDoc, lastSavedFormRef.current)
+      ? savedModifiedAtRef.current
+      : undefined;
     // 書くと決まったので、本文から参照が無くなったつながりの線を外す（メインの handleSave と同じ）。
     // ID に接頭辞が付くページ（wiki: / skill:）は noteLinks を持たないので触らない
     const pruned = noteId.includes(":")
@@ -1902,7 +1940,8 @@ function SidePeekInner({
           labelOfTarget: (id) => mentionLabelOfRef.current(id),
           targetInfo: (id) => noteLinkTargetInfoRef.current(id),
         });
-    const updatedDoc = pruned.doc;
+    // フォルダだけの変更は更新日時を進めない
+    const updatedDoc = folderOnlyModifiedAt ? { ...pruned.doc, modifiedAt: folderOnlyModifiedAt } : pruned.doc;
 
     setSaveStatus("saving");
     try {
@@ -1924,6 +1963,7 @@ function SidePeekInner({
             // （この後の一覧の更新などが投げて保存が失敗扱いになっても、同じ差分の版を重ねて刻まない）
             prevPageRef.current = written.pages[0] ?? null;
             lastSavedFormRef.current = buildSavedForm(written);
+            savedModifiedAtRef.current = written.modifiedAt;
             // 保存した doc で置き換えず、この保存の持ち分（本文・更新時刻など）だけを重ねる。
             // 書き込みを待つ間に入ったタイトル・文脈ラベル・引用素材・noteLinks の書き換えを
             // 消さず、次の保存に乗せるため（peek-save-merge.ts）
@@ -2015,8 +2055,11 @@ function SidePeekInner({
         },
         // mention-live: どこから開いたピーク（付随・一覧・素材ギャラリー）でも、
         // propagateMentionRename が汎用的に呼べるようにする
+        // ゴミ箱のノートはこのピークからは保存しないので、引き受けずにファイルへ書かせる
         applyMentionRename: (rawRenamedId, oldTitle, newTitle, includeWikiLabels) =>
-          applyMentionRenameFnRef.current(rawRenamedId, oldTitle, newTitle, includeWikiLabels),
+          trashedRef.current
+            ? false
+            : applyMentionRenameFnRef.current(rawRenamedId, oldTitle, newTitle, includeWikiLabels),
         // 本文の幅が外から変わった（設定のまとめて変える操作）。doSave は docRef を spread して
         // 書くので、docRef の幅を差し替えておかないと次の保存が古い幅で書き戻す。
         // 「最後に保存先にあった形」も書いた doc に合わせる（未保存にはしない・書き込まない）
@@ -2029,6 +2072,7 @@ function SidePeekInner({
             const untouched = lastSavedFormRef.current === settledOpenedFormRef.current;
             const form = untouched && blocks ? buildOpenedForm(savedDoc, blocks) : buildSavedForm(savedDoc);
             lastSavedFormRef.current = form;
+            savedModifiedAtRef.current = savedDoc.modifiedAt;
             if (untouched && blocks) settledOpenedFormRef.current = form;
           }
         },
@@ -2092,6 +2136,8 @@ function SidePeekInner({
       scanRemoteImages();
       return;
     }
+    // ゴミ箱のノートは、ここから先の書き換え（画像の取り込み・自動保存）を起こさない
+    if (trashedRef.current && !unsavedRef.current) return;
     for (const fn of changeListenersRef.current) fn();
     // 取り込みは保存状態の判定より前に呼ぶ。取り込めた分は本文がローカル参照になり、
     // 「外部画像を読み込む」の対象から外れる。
@@ -2346,6 +2392,8 @@ function SidePeekInner({
   const handleClose = useCallback(() => {
     leavePeek(onClose);
   }, [leavePeek, onClose]);
+  // Esc でも閉じる（保存し終えてから）。別ウィンドウはウィンドウの閉じ方に任せる
+  useEscapeClose(handleClose, !standalone);
 
   // ⋯ の「アーカイブ」「ゴミ箱へ」: 保存し終えて閉じてから実行する
   const handleArchiveNote = useMemo(
@@ -2380,6 +2428,10 @@ function SidePeekInner({
       const { exportNoteToDocx, captureChartImage } = await import("../docx-export");
       await exportNoteToDocx({
         title: docRef.current?.title ?? "",
+        dateLine: noteDateLine({
+          sourceDate: docRef.current?.sourceDate,
+          createdAt: docRef.current?.createdAt,
+        }),
         blocks: sidePeekEditor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す（ページに保存されている注釈）
@@ -2484,6 +2536,7 @@ function SidePeekInner({
     <div
       ref={sidePeekRef}
       data-side-peek
+      data-note-root={noteId}
       data-side-peek-floating={inline && floating ? "" : undefined}
       style={containerStyle}
     >
@@ -2656,7 +2709,7 @@ function SidePeekInner({
             {/* 右端の ⋯（素材のピークと同じ位置。項目は peek-note-menu.tsx） */}
             <PeekNoteMenu
               onAddToKnowledge={
-                onAddToKnowledge && !noteId.startsWith("wiki:") && (wikiEntries?.length ?? 0) === 0
+                !trashed && onAddToKnowledge && !noteId.startsWith("wiki:") && (wikiEntries?.length ?? 0) === 0
                   ? onAddToKnowledge
                   : undefined
               }
@@ -2724,6 +2777,11 @@ function SidePeekInner({
             />
             {/* 表の名前・取り込み元バッジ・長い表の折りたたみ。メインと同じ層を
                 ピークの外枠に閉じて使う（wrapperEl 無しだとメイン側の表を測る） */}
+            <SelectCellLayer
+              editor={sidePeekEditor}
+              wrapperEl={wrapperEl}
+              readOnly={archived || trashed || readOnlyGate || isReadOnlyPeekId(noteId)}
+            />
             <TableCaptionLayer
               editorRef={editorRef}
               wrapperEl={wrapperEl}
@@ -2898,12 +2956,20 @@ function SidePeekInner({
               {/* 本文の外部メディアをまだ読み込んでいないときの導線（メインエディタと同じ） */}
               <RemoteContentBar scope={remoteScope} variant="inline" />
               <textarea
-                value={effectiveDoc?.title ?? ""}
-                readOnly={readOnlyGate}
+                value={titleFieldView(effectiveDoc?.title ?? "", titleTyped, "").value}
+                onBlur={() => setTitleTyped(false)}
+                readOnly={readOnlyGate || trashed}
                 onChange={(e) => {
-                  // 新しい版のページは題も変えない（メインの handleTitleChange と同じ）
-                  if (readOnlyGate) return;
-                  const newTitle = e.target.value.replace(/\r?\n/g, "");
+                  // 新しい版のページ・ゴミ箱のノートは題も変えない
+                  if (readOnlyGate || trashed) return;
+                  // 全部消したら既定名に戻す（メインの題の欄と同じ。ナレッジ・スキルは空のまま）
+                  const isPage =
+                    noteId.startsWith("wiki:") ||
+                    noteId.startsWith("skill:") ||
+                    effectiveDoc?.source === "ai" ||
+                    effectiveDoc?.source === "skill";
+                  const newTitle = titleFromFieldInput(e.target.value, isPage ? "" : tStatic("editor.newNote"));
+                  setTitleTyped(e.target.value !== "" && isDefaultNoteTitle(newTitle));
                   if (docRef.current) {
                     docRef.current = { ...docRef.current, title: newTitle };
                   }
@@ -2933,7 +2999,10 @@ function SidePeekInner({
                   }
                 }}
                 rows={1}
-                placeholder={tStatic("editor.titlePlaceholder")}
+                placeholder={
+                  titleFieldView(effectiveDoc?.title ?? "", titleTyped, tStatic("editor.titlePlaceholder"))
+                    .placeholder
+                }
                 aria-label={tStatic("editor.titlePlaceholder")}
                 className="block w-full bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground/50 text-3xl font-bold leading-tight mt-1 mb-4 px-[54px] resize-none overflow-hidden break-words"
               />
@@ -2946,21 +3015,21 @@ function SidePeekInner({
                 !noteId.startsWith("skill:") &&
                 // テンプレートはノートではないので、フォルダを持たない
                 !noteId.startsWith(TEMPLATE_PEEK_PREFIX) &&
-                (peekContexts.length > 0 || !(archived || readOnlyGate)) && (
+                (peekContexts.length > 0 || !(archived || trashed || readOnlyGate)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (
                       <ContextBadge
                         key={c}
                         value={c}
                         onRemove={
-                          archived || readOnlyGate
+                          archived || trashed || readOnlyGate
                             ? undefined
                             : () => applyPeekContexts(removeNoteContext(peekContexts, c) ?? [])
                         }
                         removeLabel={t("nav.removeContext")}
                       />
                     ))}
-                    {!archived && !readOnlyGate && (
+                    {!archived && !trashed && !readOnlyGate && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -3040,6 +3109,7 @@ function SidePeekInner({
                 extraSlashMenuItems={[...(newNoteSlashItem ? [newNoteSlashItem] : []), ...getCommonSlashMenuItems({ includeCite: !!noteIndex, citeKinds: citeKindsToShow(noteIndex, aiUiEnabled) })]}
                 excludeDefaultSlashKeys={DEFAULT_MEDIA_SLASH_KEYS}
                 slashMenuGroupOrder={getSlashMenuGroupOrder}
+                slashMenuFront={getSlashMenuFront}
                 onEditorReady={handleEditorReady}
                 onChange={handleChange}
                 // `@` 参照: 他ノート・素材の参照 + 「新規ノートを作成」。メインエディタと同じく
@@ -3147,7 +3217,7 @@ function SidePeekInner({
               />
               {/* 知見・洞察・トピックの関連・文脈（派生元・世界照合・出典照合など）。
                   フル画面の本文下（contextDrawerSlot）と同じ部品を同じ余白で置く。 */}
-              {renderWikiContext && wikiContextDoc?.source === "ai" && wikiContextDoc.wikiMeta && (
+              {!trashed && renderWikiContext && wikiContextDoc?.source === "ai" && wikiContextDoc.wikiMeta && (
                 <div className="px-[54px]">
                   {renderWikiContext({
                     wikiId: noteId.replace(/^wiki:/, ""),

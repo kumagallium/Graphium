@@ -3,7 +3,7 @@
 // PR-B6 (v1): 検出だけでなく Fix アクション（Regenerate / Archive / Open）も提供。
 // AI ナレッジ層では AI が主導権を握ってよいが、実行はユーザーのボタン押下時のみ。
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, SetStateAction } from "react";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import {
@@ -82,6 +82,8 @@ type Props = {
   sourceCheckProps?: SourceCheckLintSectionProps;
   /** 開いたときに表示するタブ。未指定なら従来どおり "check"（呼び出し側で key を変えて再マウントする想定） */
   initialTab?: WikiLintTab;
+  /** 開いたときに点検結果（report）を開いておく。食い違いがあれば最初の 1 件も開く（自動の点検の知らせから来たとき） */
+  initialReportOpen?: boolean;
   /**
    * 「手入れの履歴」タブ（統合・再生成・アーカイブなどの取り消し一覧）。渡さなければタブ自体を出さない。
    * 一覧の読み込みは、このタブを最初に開いたときに始める。
@@ -240,6 +242,7 @@ export function WikiLintView({
   onBulkArchiveWikis,
   sourceCheckProps,
   initialTab,
+  initialReportOpen,
   maintenance,
   onRebuildTopicWiki,
   legacyTopics,
@@ -253,11 +256,14 @@ export function WikiLintView({
   const t = useT();
   // おまかせがあるときの 3 つのたたみ（未対応の項目 / 手動で点検する / 手動で照合する）。おまかせが終わるたびに閉じる
   const [leftoverOpen, setLeftoverOpen] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(Boolean(initialReportOpen));
   const [manualSourceOpen, setManualSourceOpen] = useState(false);
   const tidyFinishedAt = autoTidy?.result?.finishedAt;
+  // 開いた時点で済んでいたおまかせでは閉じない（initialReportOpen で開いた結果が隠れてしまう）
+  const seenTidyFinishedAt = useRef(tidyFinishedAt);
   useEffect(() => {
-    if (tidyFinishedAt) {
+    if (tidyFinishedAt && tidyFinishedAt !== seenTidyFinishedAt.current) {
+      seenTidyFinishedAt.current = tidyFinishedAt;
       setLeftoverOpen(false);
       setManualOpen(false);
       setManualSourceOpen(false);
@@ -271,7 +277,10 @@ export function WikiLintView({
   useEffect(() => {
     if (activeTab === "operations") ensureMaintenanceLoaded?.();
   }, [activeTab, ensureMaintenanceLoaded]);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(() => {
+    const idx = initialReportOpen ? (report?.issues.findIndex((i) => i.type === "contradiction") ?? -1) : -1;
+    return idx >= 0 ? idx : null;
+  });
   // 一括アーカイブの選択（stale/redundant のみ選択可）。issue の配列インデックスで管理する。
   const [selectedIssueIndices, setSelectedIssueIndices] = useState<Set<number>>(new Set());
   const [bulkArchiving, setBulkArchiving] = useState(false);

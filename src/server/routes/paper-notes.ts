@@ -16,6 +16,7 @@ import {
   buildPaperLocateSystemPrompt,
   buildPaperNotesSystemPrompt,
   buildPaperPageSystemPrompt,
+  paperLineFormatFor,
   paperLineUnitFor,
   parsePaperLocateOutput,
   parsePaperNotesOutput,
@@ -31,6 +32,7 @@ import { modelAcceptsImages } from "../../lib/model-vision.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
 import { appendSkillSection } from "../services/skill-section.js";
+import { cutOffRetryEffort } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -199,26 +201,33 @@ app.post("/locate", async (c) => {
   try {
     const size = { width, height };
     const unit = paperLineUnitFor(modelConfig.modelId);
+    const format = paperLineFormatFor(modelConfig.modelId);
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
-      model,
-      modelId: modelConfig.modelId,
-      systemPrompt: buildPaperLocateSystemPrompt(unit, size),
-      messages: [
-        {
-          role: "user" as const,
-          content: [
-            { type: "text", text: picked.map((l, i) => `${i + 1}: ${l.text}`).join("\n") },
-            { type: "image", image: image.data, mediaType: image.mediaType },
-          ],
-        },
-      ],
-      maxSteps: 1,
-      feature: "paperNotes.locate",
-      modelConfig,
-      abortSignal: c.req.raw.signal,
-      temperature: 0,
-    });
+    const ask = (reasoningEffort?: string) =>
+      runAgentLoop({
+        model,
+        modelId: modelConfig.modelId,
+        systemPrompt: buildPaperLocateSystemPrompt(unit, size, format),
+        messages: [
+          {
+            role: "user" as const,
+            content: [
+              { type: "text", text: picked.map((l, i) => `${i + 1}: ${l.text}`).join("\n") },
+              { type: "image", image: image.data, mediaType: image.mediaType },
+            ],
+          },
+        ],
+        maxSteps: 1,
+        feature: "paperNotes.locate",
+        modelConfig,
+        abortSignal: c.req.raw.signal,
+        temperature: 0,
+        ...(reasoningEffort ? { reasoningEffort } : {}),
+      });
+    let result = await ask();
+    // 考えるだけで上限を使い切ったら、確かめてあるモデルに限り、考えずにもう一度聞く（位置が 1 つも出ないよりよい）
+    const retryEffort = result.finishReason === "length" ? cutOffRetryEffort(modelConfig) : undefined;
+    if (retryEffort) result = await ask(retryEffort);
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const lineBoxes = parsePaperLocateOutput(result.message ?? "", picked, lines.length, unit, size);
     if (lineBoxes === null) return c.json({ error: "The AI's reply could not be read." }, 502);

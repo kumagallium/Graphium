@@ -35,22 +35,24 @@ describe("note-app.tsx の関所", () => {
   });
 
   it("SandboxEditor と SourceDateLine の editable は readOnlyPage を使う", () => {
-    // 層（メモの引用・画像の注釈・新しいバージョンの知らせ）と SandboxEditor・SourceDateLine の 5 か所
-    expect(source.match(/editable=\{!readOnlyPage\}/g)?.length).toBe(5);
+    // 層（メモの引用・画像の注釈・新しいバージョンの知らせ）と SandboxEditor・SourceDateLine の 5 か所。
+    // SandboxEditor と SourceDateLine は、版に戻している間も編集させない
+    expect(source.match(/editable=\{!readOnlyPage\}/g)?.length).toBe(3);
+    expect(source.match(/editable=\{!readOnlyPage && !restoring\}/g)?.length).toBe(2);
   });
 
   it("handleSave と flushPending は、新しい版なら書かずに返す", () => {
     expect(head("const handleSave = useCallback(async (): Promise<boolean> => {")).toContain("if (noWrite) return true;");
-    expect(head("const flushPending = useCallback((ready: Promise<boolean>")).toContain("if (noWrite) return;");
+    expect(head("const flushPending = useCallback((ready: Promise<boolean>")).toContain("if (noWrite || restoringRef.current) return;");
   });
 
   it("帯を出し、共有を止める", () => {
     expect(source).toMatch(/\{newerVersion && \(\s*<NewerVersionBanner/);
-    expect(head("const handleShare = useCallback(async (chosenRoot?: string) => {")).toContain("if (newerVersion)");
+    expect(head("const handleShare = useCallback(async (chosenRoot?: string, options?: { quiet?: boolean }) => {")).toContain("if (newerVersion)");
   });
 
   it("題の入力・メモ・音声・選択の保存は、読むだけの判定に入っている", () => {
-    expect(head("const handleTitleChange = useCallback(", 400)).toContain("if (noWrite) return;");
+    expect(head("const handleTitleChange = useCallback(", 400)).toContain("if (noWrite || trashed || restoreLockRef.current) return;");
     expect(source).toMatch(/const canWriteNoteMemo = [^;]*!readOnlyPage;/);
     expect(source).toMatch(/const canSaveSelection = [^;]*!readOnlyPage[^;]*;/);
     expect(source).toContain("archived: !!archived || newerVersion");

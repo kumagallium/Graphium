@@ -15,10 +15,11 @@
 // - 行の右に書いた注釈（`k = … # 熱伝導率`）を、その値の呼び名に使う
 
 import type { MathNode } from "mathjs";
-import { AGGREGATES, evaluateSource, isBlankValue, type CalcLineResult, type CalcObservation, type CalcReferenceCheck, type EvaluateOutcome } from "./engine";
+import { AGGREGATES, evaluateSource, isBlankValue, type CalcLineResult, type CalcObservation, type CalcReferenceCheck, type EvaluateOutcome, type HeaderUnitOptions } from "./engine";
 import { isPolyFit, type PolyFit } from "./fit";
 import { roundForDisplay } from "./result-display";
 import { trailingComment } from "./chain";
+import { mergedUnits, nameWithoutUnit } from "./header-unit";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
 
 type ItemBase = {
@@ -38,6 +39,8 @@ type ItemBase = {
 export type CalcViewColumn = ItemBase & {
   kind: "column";
   role: "input" | "intermediate" | "result";
+  /** 見出しに出す名前。単位を別に出すので、名前に書かれた同じ単位は外してある。無ければ label・name */
+  heading?: string;
   unit: string;
   /** 列の長さ（cells は VIEW_ROWS 行まで） */
   length: number;
@@ -169,14 +172,17 @@ export function alignCells(numbers: number[], fullCells: string[]): string[] {
 
 const asUnit = (v: any) => (v && typeof v === "object" && typeof v.toNumeric === "function" && typeof v.formatUnits === "function" ? v : null);
 
+/** 列の単位の見せ方。written は式のまま、merged は同じ単位をまとめる（見出しの単位を使う行）、simplified は mathjs の整理 */
+type UnitStyle = "simplified" | "written" | "merged";
+
 /** 列の値を「1 つの単位＋数」にする。値ごとに接頭辞が変わると、縦に見比べられない */
-function columnNumbers(values: unknown[]): { unit: string; numbers: number[] } {
+function columnNumbers(values: unknown[], units: UnitStyle = "simplified"): { unit: string; numbers: number[] } {
   const first = asUnit(values.find((v) => asUnit(v) && !isBlankValue(v)));
   let unit = "";
   if (first) {
     // 打ち消し合った単位（V^2 S / W など）は simplify で整理される
-    const simple = typeof first.simplify === "function" ? first.simplify() : first;
-    unit = simple.formatUnits();
+    const simple = units !== "written" && typeof first.simplify === "function" ? first.simplify() : first;
+    unit = units === "merged" ? mergedUnits(simple) : simple.formatUnits();
   }
   const numbers = values.map((v) => {
     if (isBlankValue(v)) return NaN;
@@ -194,14 +200,14 @@ function columnNumbers(values: unknown[]): { unit: string; numbers: number[] } {
 }
 
 /** 全部の行を文字にする。長い列でも待たせないよう、数は mathjs を通さない */
-const textsOf = (math: CalcObservation["math"], values: unknown[]) => (): string[] =>
-  columnNumbers(values).numbers.map((n, i) =>
+const textsOf = (math: CalcObservation["math"], values: unknown[], units: UnitStyle) => (): string[] =>
+  columnNumbers(values, units).numbers.map((n, i) =>
     Number.isFinite(n) ? String(Number(n.toPrecision(8))) : isBlankValue(values[i]) ? "" : math.format(values[i] as any, { precision: 8 }),
   );
 
-function formatColumn(math: CalcObservation["math"], all: unknown[]): { unit: string; cells: string[]; fullCells: string[] } {
+function formatColumn(math: CalcObservation["math"], all: unknown[], units: UnitStyle): { unit: string; cells: string[]; fullCells: string[] } {
   const values = all.slice(0, VIEW_ROWS);
-  const { unit, numbers } = columnNumbers(values);
+  const { unit, numbers } = columnNumbers(values, units);
   const fullCells = numbers.map((n, i) => {
     if (Number.isFinite(n)) return math.format(n, { notation: "auto", precision: 8 });
     // 数でない値（文字や複素数）は、そのままの形で見せる
@@ -298,7 +304,7 @@ export async function buildCalcView(
   source: string,
   tables?: TableColumnsIndex,
   rowNames?: TableRowNamesIndex,
-  { unitsFirst = false, exportNames, references }: {
+  { unitsFirst = false, exportNames, references, headerUnits, exportColumns }: HeaderUnitOptions & {
     /** 数の後ろの名前を単位として読む（evaluateSource を参照） */
     unitsFirst?: boolean;
     exportNames?: string[];
@@ -337,7 +343,7 @@ export async function buildCalcView(
       }
     });
     rows.push(row);
-  }, unitsFirst);
+  }, unitsFirst, { headerUnits, exportColumns });
 
   const base = { lines: outcome.lines, exports: outcome.exports, referenceMismatches: outcome.referenceMismatches };
   try {
@@ -347,6 +353,9 @@ export async function buildCalcView(
     return { ...base, groups: [], scalars: [], fits: [], errors: [], failed: true };
   }
 }
+
+/** 同じ列でも、見出しの単位を使う読み方と使わない読み方は別の値 */
+const readKey = (read: Read, headerUnits: boolean) => inputKey(read) + (headerUnits ? "#units" : "");
 
 function assemble(
   sourceLines: string[],
@@ -374,14 +383,15 @@ function assemble(
     const values = toPlainArray(row.obs.value);
     if (!raw || !values || values.length !== raw.values.length) continue;
     const same = (upTo: number) =>
-      columnNumbers(values.slice(0, upTo)).numbers.every((n, i) => {
+      columnNumbers(values.slice(0, upTo), row.obs.headerUnits ? "written" : "simplified").numbers.every((n, i) => {
         const r = raw.values[i];
         return r === null ? Number.isNaN(n) : Math.abs(n - r) <= 1e-9 * Math.max(1, Math.abs(r));
       });
     // 先頭だけで違いが分かることが多いので、全部の行を見るのは先頭が同じときだけ
     if (!same(VIEW_ROWS) || !same(values.length)) continue;
     originOf.set(row.id, found[0]);
-    if (!reads.has(inputKey(found[0]))) reads.set(inputKey(found[0]), row.id);
+    const key = readKey(found[0], row.obs.headerUnits);
+    if (!reads.has(key)) reads.set(key, row.id);
   }
 
   const items = new Map<string, CalcViewItem>();
@@ -398,8 +408,8 @@ function assemble(
   /** その時点で、変数名が指している値 */
   const current = new Map<string, string>();
 
-  const ensureRead = (read: Read, math: CalcObservation["math"], evaluate: () => unknown): string => {
-    const key = inputKey(read);
+  const ensureRead = (read: Read, { math, headerUnits }: CalcObservation, evaluate: () => unknown): string => {
+    const key = readKey(read, headerUnits);
     const known = reads.get(key);
     if (known && items.has(known)) return known;
     const id = `read:${key}`;
@@ -408,9 +418,10 @@ function assemble(
     const value = evaluate();
     const values = toPlainArray(value);
     if (values) {
-      const { unit, fullCells } = formatColumn(math, values);
+      const { unit, fullCells } = formatColumn(math, values, headerUnits ? "written" : "simplified");
+      const heading = headerUnits ? { heading: nameWithoutUnit(math, read.column, unit) } : {};
       // 入力は記録した値のまま見せる（丸めない）
-      items.set(id, { kind: "column", id, name: read.column, role: "input", unit, length: values.length, cells: fullCells, fullCells, texts: textsOf(math, values), origin, uses: [] });
+      items.set(id, { kind: "column", id, name: read.column, ...heading, role: "input", unit, length: values.length, cells: fullCells, fullCells, texts: textsOf(math, values, headerUnits ? "written" : "simplified"), origin, uses: [] });
       basisOf.set(id, `table:${read.table}`);
     } else {
       const text = roundForDisplay(math.format(value as any, { precision: 8 }));
@@ -427,7 +438,7 @@ function assemble(
     const visit = (n: any): string[] => {
       const read = readOf(n);
       if (read) {
-        const id = ensureRead(read, obs.math, () => obs.evaluate(n as MathNode));
+        const id = ensureRead(read, obs, () => obs.evaluate(n as MathNode));
         uses.add(id);
         const basis = basisOf.get(id);
         return basis ? [basis] : [];
@@ -486,11 +497,16 @@ function assemble(
         yUnit: fit.yUnit ?? "",
       });
     } else if (values) {
-      const { unit, cells, fullCells } = formatColumn(obs.math, values);
+      // mathjs の simplify は、最後に出てきた単位へ寄せる（`to kg/m^3` を書くと、g の列まで kg になる）。
+      // 単位が 1 つだけの値は、整理するものが無いので式のまま見せる
+      const first = asUnit(values.find((v) => asUnit(v) && !isBlankValue(v)));
+      const style: UnitStyle = !obs.headerUnits ? "simplified" : origin !== undefined || (first?.units?.length ?? 0) <= 1 ? "written" : "merged";
+      const { unit, cells, fullCells } = formatColumn(obs.math, values, style);
+      const heading = obs.headerUnits ? nameWithoutUnit(obs.math, base.label ?? base.name, unit) : undefined;
       const keys = bases.length > 0 ? [...new Set(bases)] : [row.id];
       merge(keys);
       basisOf.set(row.id, keys[0]);
-      items.set(row.id, { ...base, kind: "column", role: origin ? "input" : "intermediate", unit, length: values.length, cells: origin ? fullCells : cells, fullCells, texts: textsOf(obs.math, values), origin });
+      items.set(row.id, { ...base, ...(heading !== undefined ? { heading } : {}), kind: "column", role: origin ? "input" : "intermediate", unit, length: values.length, cells: origin ? fullCells : cells, fullCells, texts: textsOf(obs.math, values, style), origin });
     } else {
       items.set(row.id, { ...base, kind: "scalar", text: roundForDisplay(obs.result.text ?? "") });
     }

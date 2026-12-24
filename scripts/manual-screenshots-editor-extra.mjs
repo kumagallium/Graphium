@@ -3,6 +3,7 @@
  *
  * 対象（--only の名前）:
  *   collapsing-headings      見出しの折りたたみ（畳んだ見出しは矢印が出たまま）
+ *   note-toc                 ノートの目次（本文の右上の線に載せて開いた一覧）
  *   column-drop-guide        ブロックを別のブロックの右端へドラッグ中の「横に並べる」ガイド
  *   new-note-menu            + Note の ▾ メニュー（Blank note / Voice note / From a template…）
  *   template-edit            個人テンプレートの編集画面（Editing template の帯）
@@ -360,6 +361,68 @@ figures["collapsing-headings"] = async () => {
   await deleteNote(SOURDOUGH_NOTE_ID);
 };
 
+// ------------------------------------------------------------------ note-toc
+// 見出しが 3 つ以上のノートで、本文の右上の線にマウスを載せて目次の一覧を開いたところ。
+// マウスは線の上に置いたまま撮る（外すと一覧が閉じる）。今いる節は少し送ってから撮る
+const TOC_NOTE_ID = uuid(7151);
+figures["note-toc"] = async () => {
+  await deleteNote(TOC_NOTE_ID);
+  const filler = (n, text) => para(uuid(n), text);
+  await putNote(
+    TOC_NOTE_ID,
+    mkDoc("Country loaf — bake notes", [
+      heading(uuid(7152), "Ingredients"),
+      filler(7153, "Bread flour 400 g, whole wheat 100 g, water 375 g, starter 100 g, salt 10 g."),
+      heading(uuid(7154), "Flour blend", 3),
+      filler(7155, "20% whole wheat keeps the crumb open while adding a nutty note."),
+      heading(uuid(7156), "Water temperature", 3),
+      filler(7157, "28 °C water brought the dough to 25 °C after mixing."),
+      heading(uuid(7158), "Mixing"),
+      filler(7159, "Autolyse for 40 min, then fold in the starter and the salt."),
+      filler(7160, "Four sets of stretch and fold, 30 min apart."),
+      heading(uuid(7161), "Bulk ferment"),
+      filler(7162, "Dough rose by about 60% in 4 h at 26 °C."),
+      heading(uuid(7163), "How to judge it", 3),
+      filler(7164, "Poke test: the dent springs back slowly and leaves a shallow mark."),
+      filler(7165, "The edge of the dough domes where it meets the tub."),
+      heading(uuid(7166), "Shaping and final proof"),
+      filler(7167, "Pre-shape, rest 20 min, shape as a boule, proof overnight at 4 °C."),
+      heading(uuid(7168), "Bake"),
+      filler(7169, "250 °C covered for 20 min, 230 °C open for 25 min."),
+      filler(7170, "Crust set deep brown; the ear opened along the whole score."),
+      heading(uuid(7171), "Tasting"),
+      filler(7172, "Crumb is open and glossy, slightly tacky on day one."),
+      filler(7173, "Sourness is mild; the whole wheat comes through in the crust."),
+      filler(7174, "Day two: toasts well, crumb has set."),
+      heading(uuid(7175), "Next time"),
+      filler(7176, "Try 78% hydration and a shorter bulk."),
+      filler(7177, "Score a little deeper, at a lower angle."),
+      filler(7178, "Bake 5 min longer with the lid off."),
+      filler(7179, "Log the dough temperature every hour."),
+      filler(7180, "Compare against the loaf from last week."),
+      filler(7181, "Keep the starter feeding at 1:2:2."),
+    ]),
+  );
+  const { ctx, page } = await openApp(`#note/${TOC_NOTE_ID}`);
+  const rail = page.locator("[data-note-toc] button").first();
+  await rail.waitFor({ state: "visible", timeout: 20000 });
+  // 「Bulk ferment」を今いる節にする
+  await page.locator("[data-note-root]").first().evaluate((el) => {
+    const h = Array.from(el.querySelectorAll("[data-content-type=heading]")).find((x) => x.textContent?.includes("Bulk ferment"));
+    if (h) el.scrollTop += h.getBoundingClientRect().top - el.getBoundingClientRect().top - 16;
+  });
+  await page.waitForTimeout(500);
+  await rail.hover();
+  await page.locator("[data-note-toc] nav").waitFor({ state: "visible", timeout: 5000 });
+  // マウスは今いる節の行へ（線の上のままだと、別の行に hover の色が付く）
+  await page.locator("[data-note-toc] nav button[aria-current]").hover();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: shotPath("note-toc"), clip: { x: 280, y: 60, width: 990, height: 470 } });
+  console.log(`  ✓ ${shotPath("note-toc")}`);
+  await ctx.close();
+  await deleteNote(TOC_NOTE_ID);
+};
+
 // ------------------------------------------------------------------ column-drop-guide
 // 「Poke test」の行の ⠿ を、上の段落の右端へドラッグ中。落とせる場所が「Place side by side」の帯と縦の線で出る。
 // CDP の本物のドラッグ（Input.setInterceptDrags）で dragenter / dragover まで送り、drop は送らずに撮る
@@ -460,8 +523,8 @@ figures["sidebar-tabs"] = async () => {
   const ctx = await browser.newContext({ viewport: { width: 1560, height: 900 }, deviceScaleFactor: 2, locale: "en-US" });
   await ctx.addInitScript(() => localStorage.setItem("graphium_locale", "en"));
   const page = await ctx.newPage();
-  await page.goto(`${SB}?id=components-filesidebar-ia-proposal--tabs-each-tab&viewMode=story`);
-  await page.locator("[data-variant=chat]").waitFor({ state: "visible", timeout: 30000 });
+  await page.goto(`${SB}?id=components-filesidebar-ia-proposal--tabs-each-tab&viewMode=story`, { timeout: 180000 });
+  await page.locator("[data-variant=chat]").waitFor({ state: "visible", timeout: 120000 });
   await page.getByText("Proofing temperature for brioche", { exact: true }).first().waitFor({ state: "visible", timeout: 20000 });
   await page.waitForTimeout(1000);
   await page.evaluate(() => {

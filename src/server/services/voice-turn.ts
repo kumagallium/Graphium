@@ -3,6 +3,7 @@
 // AI に任せる範囲の線は features/voice-writing/turn-types.ts の冒頭に書いてある。
 
 import { jsonrepair } from "jsonrepair";
+import { joinLines } from "../../lib/linear-scan.js";
 import { generationLanguageName, type GenerationLanguage } from "../../lib/language.js";
 import {
   cleanHeadingText,
@@ -75,7 +76,7 @@ Output JSON only, with no prose and no code fence.`;
 }
 
 export function buildVoiceTurnUserMessage(utterance: string, recent: VoiceTurnRecent[]): string {
-  const lines = recent.map((r, i) => `[${recentShortId(i)}] ${r.text.replace(/\s*\n\s*/g, " ").trim()}`);
+  const lines = recent.map((r, i) => `[${recentShortId(i)}] ${joinLines(r.text).trim()}`);
   return `Recent:\n${lines.length > 0 ? lines.join("\n") : "(none)"}\n\nCurrent utterance:\n${utterance.trim()}`;
 }
 

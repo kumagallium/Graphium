@@ -454,7 +454,7 @@ export function ProvGraphPanel({
 
       {/* 拡大モーダル */}
       {expanded && createPortal(
-        <div style={modalOverlayStyle} onClick={() => setExpanded(false)}>
+        <div data-esc-layer style={modalOverlayStyle} onClick={() => setExpanded(false)}>
           <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
             {subTabRow}
             {legendBar}
@@ -496,9 +496,9 @@ function LegendDot({ color, shape, label }: { color: string; shape: "circle" | "
 // ── スタイル定数 ──
 
 const panelStyle: React.CSSProperties = {
-  border: `1px solid ${THEME.border}`,
+  border: "1px solid var(--color-border)",
   borderRadius: 8,
-  background: THEME.background,
+  background: "var(--color-background)",
   overflow: "hidden",
   // 右パネルの高さいっぱいに広がり、凡例の行数が変わってもグラフ領域が残りを使う。
   // min-content: 窓が低くてグラフ領域の下限（380px）を割るときは、パネル側を伸ばして
@@ -518,9 +518,9 @@ const legendBarStyle: React.CSSProperties = {
   flexWrap: "wrap",
   gap: "2px 12px",
   padding: "6px 12px",
-  borderBottom: `1px solid ${THEME.muted}`,
+  borderBottom: "1px solid var(--color-muted)",
   fontSize: 10,
-  color: THEME.mutedFg,
+  color: "var(--color-muted-foreground)",
   alignItems: "center",
 };
 
@@ -528,11 +528,11 @@ const expandBtnStyle: React.CSSProperties = {
   padding: "2px 6px",
   fontSize: 14,
   lineHeight: 1,
-  background: THEME.muted,
-  border: `1px solid ${THEME.border}`,
+  background: "var(--color-muted)",
+  border: "1px solid var(--color-border)",
   borderRadius: 4,
   cursor: "pointer",
-  color: THEME.mutedFg,
+  color: "var(--color-muted-foreground)",
 };
 
 
@@ -549,9 +549,9 @@ const modalOverlayStyle: React.CSSProperties = {
 const modalContentStyle: React.CSSProperties = {
   width: "calc(100vw - 64px)",
   height: "calc(100dvh - 64px)",
-  background: THEME.background,
+  background: "var(--color-background)",
   borderRadius: 12,
-  border: `1px solid ${THEME.border}`,
+  border: "1px solid var(--color-border)",
   overflow: "hidden",
   display: "flex",
   flexDirection: "column",

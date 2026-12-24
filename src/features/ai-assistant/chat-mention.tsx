@@ -34,7 +34,7 @@ export type MentionSuggestion = {
 };
 
 /** 素材を候補にしてよいか（本文を渡せる種類で、アーカイブされていない） */
-function isMentionableAsset(entry: MediaIndexEntry): boolean {
+export function isMentionableAsset(entry: MediaIndexEntry): boolean {
   return MENTION_ASSET_TYPES.includes(entry.type) && !entry.archivedAt;
 }
 

@@ -165,7 +165,7 @@ type GraphiumDocument = {
   wikiMeta?: WikiMeta;
 
   // ── shared storage refs (Phase 2) ───────────────────
-  sharedRef?: { id; type: "note" | "knowledge"; sharedAt; hash };
+  sharedRef?: { id; type: "note" | "knowledge" | "proposal"; sharedAt; hash; bodyHash?; contentHash? }; // §7.4
   forkedFrom?: { sharedId; hash; authorName; authorEmail; forkedAt };
   // Origin info for a note created from a shared template (§7.1, type
   // "template"). Same shape idea as `forkedFrom` (sharedId/hash) but a
@@ -274,7 +274,10 @@ type GraphiumDocument = {
                         // changes the note's content (see §2.4's sibling
                         // `buildSavedForm` note in ARCHITECTURE.md §3.4
                         // "Unsaved edits"); opening a note and saving it
-                        // unchanged does not touch this field
+                        // unchanged does not touch this field. Adding a
+                        // note to a folder, taking it out, or renaming or
+                        // deleting a folder rewrites `noteContexts` without
+                        // advancing it
 };
 ```
 
@@ -351,6 +354,7 @@ load time.
 | **10** | Same shape as 9; no migration. Written only for a note that has a `calc` block sharing its variables (`scope: "note"`). Builds up to v0.221.7 do not know this, so they open a version 10 note read-only. See §8, "Version 10". |
 | **11** | Same shape as 10; no migration. Written only for a note that has an `mcpApp` block recording where its input came from (`inputSources`) or which server version drew it (`serverReport`). Builds up to v0.222.0 do not know these, so they open a version 11 note read-only. See §8, "Version 11". |
 | **12** | Same shape as 11; no migration. Written only for a note that has a handwriting space still being written (an `ink` block). Builds up to v0.224.1 do not know the block, so they open a version 12 note read-only. See §8, "Version 12". |
+| **13** | Same shape as 12; no migration. Written only for a note that has a `calc` block using the units in table headers (`units: "header"`). Builds up to v0.232.1 do not know this, so they open a version 13 note read-only. See §8, "Version 13". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
@@ -553,12 +557,21 @@ and the heading of that column are guarded the same way without any annotation;
 cells typed by hand, such as a reference row, stay editable. Automatic writers (date/time
 stamping, calc write-back, the note-link re-pinning) and undo/redo bypass the guard.
 
+`select` is an input aid, not value validation: the editor offers the column's
+`choices` under the cell, and the picked value is written as ordinary cell text.
+Values outside the list are allowed, and editing the list never changes a cell.
+Readers must treat `choices` as untrusted (it travels with shared notes): the editor
+keeps strings only, trimmed and de-duplicated, up to 200 entries of 100 characters.
+It is not combined with `datetime-auto` on one column. In the editor, renaming the
+heading moves both the behavior and its list, and deleting the column drops them.
+
 ```ts
 type ColumnType =
   | "datetime-auto"    // adding a row stamps this column's empty cell with the current time
   | "note-link"        // a row's value can create / open a note of its own
   | "protected"        // column protection: blocks editing the existing cells and renaming /
                         // deleting the heading (rows and other columns stay editable)
+  | "select"           // offers a list of choices when a cell is edited (TableMeta.choices)
   | "planned-input";   // plan note only: cell value lists this table's own row
                         // names (separated by "、" or commas), declaring planned (not
                         // yet executed) edges in the plan's Operations graph. Not part
@@ -573,6 +586,7 @@ type TableMeta = {
   caption?: string;                        // any table can be named; empty means no caption
   columns?: Record<string, ColumnType[]>;  // column name → behaviors on that column
   noteLinks?: Record<string, string>;      // row value → note file ID (note-link data)
+  choices?: Record<string, string[]>;      // select columns: column name → choices, in order
   source?: TableSource;                    // where an imported table came from
   edgeLabels?: Record<string, Record<string, string>>;
                                            // plan note only: names the user gave to lines in
@@ -748,6 +762,10 @@ PROV-DM information attaches to blocks in four places:
 | **Inline highlight** | Spans of text inside a block as PROV *Entity* (with `material` / `tool` / `output` subtypes) or as a *Property* (`attribute`) on the parent. | Text styles `inlineMaterial` / `inlineTool` / `inlineAttribute` / `inlineOutput` on the block content; the style value is the `entityId`. (`page.highlights[]` is a legacy field, see below.) |
 | **Media inline label** | Same as above but for non-text blocks (image / video / audio / pdf / file) where BlockNote inline styles do not apply. | `page.mediaInlineLabels[blockId]` |
 
+The **step fields** (Used / Conditions / Made, under a step's title) are a
+view, not a fifth carrier: the labelled tables and the highlights stay the
+source of truth, editing a field writes to them, and nothing new is saved.
+
 **Structured tables.** A table is a block whose cells are atomic values,
 so inline highlights do not apply inside cells (the formatting toolbar
 hides the entity-label buttons there). Instead the **whole table** may
@@ -852,6 +870,20 @@ page's body (`[[source:<id>|<passage>]]`, see `topicMarkdown`) carries
 that passage as `targetQuote` (optional on `BlockLink`). Clicking the
 `@source` mention of a PDF opens the PDF at that passage and highlights
 it. Links without a passage open the source from the top, as before.
+Inserting a chat answer into a note turns each `[Source: "title"]` whose
+title matches exactly one page, note or material into an `@`-mention with a
+`reference` link, marked `fromAnswer` (optional on `BlockLink`):
+`"knowledge"` for a knowledge page, `"record"` for a note or material.
+`"record"` links are not counted as citations for the chat panel's preset
+questions. Copying or cutting an `@`-mention carries the mark to where it is
+pasted. While the editor that inserted the answer stays open, the marked
+links to the pages it added follow the body on save: a link stays as long as
+an `@`-mention of its target is anywhere in the note (moved to the block that
+holds it after a split, merge or move), and is dropped once no such mention is
+left, for example after undoing the insertion. A material that only the
+insertion added to `citedAssetFileIds` follows the same rule, both on save and
+when the chat sends cited materials to the AI. Links the note already had when
+it was opened are left as they are.
 Claims made up to v0.177.1 kept citations of materials, AI conversations and
 memos as plain text. On load, `repairRawTitleCitations`
 (`src/features/wiki/repair-raw-citations.ts`) turns a citation that matches a
@@ -1125,9 +1157,9 @@ the material's detail panel, **Read with AI** on images selected in the
 material list, and the setting **Also read added images with AI** (off by
 default, stored as `aiImageRead: true` in the app settings). All three read
 with the model named in the app setting `imageReadModel` (the picker under the
-same setting group; empty means the advanced work model, falling back to the
-standard and light work models, and a model that cannot read images is
-replaced by one of those that can). With the setting
+same setting group; empty means the translation, procedure and plan model, and
+a model that cannot read images is replaced by the first of that model, the
+knowledge model and the base model that can). With the setting
 on, every image the device finishes reading is queued for the model
 (`persistOcrTextPatch` raises `graphium:material-device-read`, which
 `useAutoAiRead` listens to), so images added after it was turned on are read
@@ -1331,11 +1363,11 @@ detected and left no version.
 **Labels on media blocks and table annotations.** Since the release after
 v0.199.1, a change to `mediaInlineLabels` (a label added, changed to another
 label or entity, or removed) and a change to the `columns` (column types),
-`noteLinks` (row links), `edgeLabels` (edge names) or `source` (import
-origin) of a `tableMeta` entry also stand as a revision. They are recorded in
+`noteLinks` (row links), `edgeLabels` (edge names), `source` (import
+origin) or `choices` (the lists of `select` columns) of a `tableMeta` entry also stand as a revision. They are recorded in
 two optional `summary` fields, each omitted when empty:
 `mediaLabelsChanged?: string[]` (block IDs) and
-`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source")[] }[]`.
+`tableMetaChanged?: { blockId, fields: ("columns" | "noteLinks" | "edgeLabels" | "source" | "choices")[] }[]`.
 A table's `caption`, `mediaOcr`, `blockAlignments` and `memoQuotes` are not
 counted: changing only those leaves no version. Only blocks present in both
 the previous and the current save are compared; a block that was added or
@@ -1501,14 +1533,26 @@ small badge in the history panel so they're visually distinguishable
 from user-taken versions; they use the same one-click **Restore this
 version** path as Skill documents.
 
-Restoring differs by document kind. Notes offer **Fork from here** (a
-new note derived from the version). Skill documents instead offer
-**Restore this version**: the current content is overwritten with the
-snapshot, management metadata (`createdAt`, the provenance chain, and
-the built-in default sync fields of `SkillMeta`) is carried over from
-the current document, and the operation is appended to the provenance
-log as a `snapshot_restore` activity — so a restore is itself part of
-the history rather than a rewrite of it.
+Notes, Skill documents and Knowledge pages all offer **Restore this
+version**: the current content is overwritten with the snapshot,
+management metadata (`createdAt`, the provenance chain, and the built-in
+default sync fields of `SkillMeta`) is carried over from the current
+document, and the operation is appended to the provenance log as a
+`snapshot_restore` activity — so a restore is itself part of the history
+rather than a rewrite of it. Notes also offer **Fork from here** (a new
+note derived from the version).
+
+Restoring a note has extra rules. Unsaved edits are written first, and
+the state right before the restore is kept as a new snapshot (labelled
+"Before restore"); if that snapshot cannot be written, nothing is
+replaced. Only the content comes from the version (title, pages and what
+the pages hold, cited assets). Folders (`noteContexts`), the note kind,
+chats, lineage and origin fields (`derivedFrom*`, `forkedFrom`,
+`templateFrom`, `importSource`, `source*`, `generatedBy`,
+`partOfPlanNoteId`) and the body width keep their current values, and
+`noteLinks` is the union of both, so links to notes derived after the
+version was taken survive. A read-only note (trashed, archived, or saved
+by a newer version of the app) is not offered the restore.
 
 #### Maintenance run records (undo copies)
 
@@ -3281,14 +3325,27 @@ same `derivedFromNotes` id space, same References block — built through
   `reviseTopicFromSource` (with an added instruction that the page
   keeps answering its question), appears in `buildWikiSnapshots` /
   `WikiSnapshot.kind` and is covered by the Wiki Linter's local checks
-  (empty-answer via `derivedFromClaims`+`derivedFromNotes`,
-  `missing-source`, `sources-gone` auto-archive) the same way a Topic
-  is, is a target for "Rebuild from sources"
+  (empty-answer via `derivedFromClaims`+`derivedFromNotes` and
+  `missing-source`) the same way a Topic is, is a target for "Rebuild from sources"
   (`rebuildTopicFromSources` / `planTopicRebuild`, kind preserved), and
   is included in source check (`buildSourceCheckStatements`,
   `sourceCheckLlmCallsFor`, `useAutoSourceCheck`). A source that already
   cites the Answer page (`derivedFromNotes`) is always revised on
   re-ingest regardless of the router's decision, same as a Topic.
+- **Never auto-archived (2026-12-23).** `detectAutoArchivable` skips
+  `answer` for both `empty-topic` and `sources-gone`, and `planAutoTidy`
+  does not archive an `answer` reported as `orphan`. The user asked for
+  the page to be kept, and an answer with no citations has no sources.
+- **Sources at save time.** `titleRefsForSave` turns each cited title
+  into the id stored in `derivedFromNotes`: a bare id for notes and
+  pages, `pdf:` / `document:` / `url:` / `conversation:` / `data:` /
+  `image:` for materials (other material types are not recorded and the
+  citation stays as text), `shared:` for shared entries. Titles the
+  session map lacks are looked up in the note index and the media index.
+  A title with several candidates is left unresolved unless the
+  fragments injected or searched in this session point to exactly one.
+  Older pages that stored `note:<id>` are read as the bare id
+  (`migrateToLatest`); files are not rewritten.
 - **Creation paths.** As of 2026-09-18 there are two ways to create an
   Answer page, both calling `buildSourceBackedWikiDocument("answer",
   ...)` so the resulting page is indistinguishable once saved:
@@ -4758,7 +4815,7 @@ type NoteIndexEntry = {
 
 ### 5.1 `INDEX_SCHEMA_VERSION`
 
-Defined in `src/features/navigation/index-file.ts`. Currently **42**.
+Defined in `src/features/navigation/index-file.ts`. Currently **43**.
 Bumping rules:
 
 | Version | Change |
@@ -4801,6 +4858,7 @@ Bumping rules:
 | **40** | Added `editedAt` on `NoteIndexEntry` — for each local calendar day a person changed the note, the last save time that day, oldest first. Collected in `buildIndexEntry` from `documentProvenance`: only revisions whose activity is a human one (`isHumanActivityType`) count, so AI additions, default syncs and source-date changes do not add a day. Day boundaries follow the time zone of the device that built the entry. Knowledge pages (`source: "ai"`) and notes with no human revision do not carry it. Home uses it to show an Updated row on each day a person changed the note's content, instead of only on `modifiedAt`'s day; when a note carries `editedAt`, Home does not add `modifiedAt`'s day (it also moves on saves that are not human revisions, such as a source-date change from MCP, and a row from it would vanish on the next edit), and falls back to `modifiedAt` only when `editedAt` is absent. A title-only rename or a folder move records no revision, so it adds no day. Days follow the time zone of the device that built the entry; a device in another time zone reads the same instants, so a day can split or merge there. Note JSON is not rewritten; a v39 index is rebuilt on launch and picks the field up. |
 | **41** | Added `annotationText` on `NoteIndexEntry` — the newline-joined text of the text annotations on the note's images (`page.imageAnnotations`) and charts (`config.annotations` of `chart` blocks), collected in `buildIndexEntry` (`collectAnnotationText`, through the same sanitizers the readers use) and included in the note list's search, the same way `ocrText` is. A row found only through an annotation shows a small "annotation" badge. Not shown as body text and not in copies, exports or AI input. Note JSON is not rewritten; a v40 index is rebuilt on launch and picks the field up. |
 | **42** | Added `calcValues` on `NoteIndexEntry` — the values computed in calc blocks that leave their block (results, values borrowed by a later calc block, values written back to a table, values a chart reads), each with its variable name, the line's trailing comment and the `calcvalue_…` Entity id the PROV export uses. Collected in `buildIndexEntry` (`calcIndexValuesOf`). `find_notes_using` and `list_entities` (MCP and chat) read them as the kind `calculated`, matching the variable name or the comment. Note JSON is not rewritten; a v41 index is rebuilt on launch and picks the field up. |
+| **43** | Labeled tables (the ones the step fields use) are now indexed row by row in `inlineLabels`. A row of a `material` / `tool` / `output` table adds one entry with the row's name (`entityId` = the row's `tableRowIdentity`), and each filled cell after the first adds an `attribute` entry `"<column>: <value>"`; each filled cell of an `attribute` table adds one `attribute` entry. Before, a table was only one `labels` entry holding all its cells joined, so names written in the step fields did not reach the name lists, the name alignment of step extraction, or `find_notes_using` / `list_entities`. The `labels` entry stays; views that list names skip it for a table already indexed by row (`blockLabelsForNames`). A table with more than 200 rows is not split and keeps only its `labels` entry. The entry shape is unchanged. Note JSON is not rewritten; a v42 index is rebuilt on launch. |
 
 `INDEX_SCHEMA_VERSION` does NOT bump for the retirement of `summary`
 generation (PR3, 2026-09). Unlike the meta-atom withdrawal at v19, this
@@ -4862,6 +4920,27 @@ and `deletedAt` on existing entries, so a save or a refresh will not
 silently strip the flag. A rebuild that was already running when a flag
 was set or cleared takes the in-memory index as the truth, so a note
 restored meanwhile does not go back to the Trash.
+
+**Materials.** `MediaIndexEntry` (the media index) uses the same two
+fields, `archivedAt` and `deletedAt`, both optional ISO 8601 strings.
+A material in the Trash **always carries both**: most list, picker and
+search code only looks at `archivedAt`, and an app version that does
+not know `deletedAt` shows the material as archived. Code that hands a
+material's content to AI (attachments and `@` citations, source check,
+rebuilding pages from sources, the MCP tools) treats a trashed material
+like a trashed note, i.e. as deleted; an archived one stays readable.
+The `@` menu does not offer trashed materials. An export includes a
+trashed material only when a note still uses it, not when it is merely
+a source of a Knowledge page. When trashing
+added `archivedAt`, it equals `deletedAt`; restoring then removes both.
+A different `archivedAt` means the material was already archived, and
+restoring returns it to the Archive. A `deletedAt` without `archivedAt`
+(restored by an older version) is not treated as trashed. The file, its
+extracted text, preview, name and memos stay until **Delete
+permanently** removes the file and the entry. Re-adding the same file
+creates a new material; re-adding the same URL, linked file or AI
+conversation restores the trashed entry. `get_media_file` and
+`get_source_text` refuse a trashed material.
 
 Undoing a recorded maintenance operation (§2.4, "Maintenance run
 records") also moves these flags: an absorbed Topic / Insight that was
@@ -5183,8 +5262,37 @@ itself is untouched.
 It still appears in lists and in the person's own search. The chat input
 shows how many sources are being left out.
 
-**What `trusted` does.** It is shown next to the source in an answer. It
-does not change ranking or what is retrieved.
+**What `trusted` does.** It is shown next to the source in an answer, and
+chat tells the model about it. It does not change ranking or what is
+retrieved. The mark is written right after the source's title wherever chat
+hands over a source: retrieved passages and Knowledge pages, the results of
+the search, page-reading and provenance tools, `@` attachments, and the open
+note (`[#1 | "title"] (note, trusted)`, `## title (trusted)`;
+`trusted-mark.ts`). How to use the mark is stated once, in the system
+prompt, and only when at least one `trusted` mark exists: rest conclusions on
+the trusted source, report an unmarked one that disagrees as a difference,
+and treat an unmarked source as not judged rather than unreliable
+(`TRUSTED_SOURCES_RULE` in `src/server/routes/agent.ts`, requested with
+`trusted_sources`). The mark follows `isSourceRefTrusted`, so what the model
+is told matches what the answer shows: a Knowledge page counts only through
+its own mark, and a shared entry never does. When a cited document comes
+with memos and Knowledge derived from it, those are labelled as not marked.
+
+Text that imitates the mark inside a source is rewritten before sending
+(`defuseTrustedMark`), so an imported page or a colleague's note cannot
+claim it, and the heading of such a source says the user has not marked it. A sentence
+that claims the mark in plain words is not detected. A title stays as it is inside its
+quotes, because citations are matched by title. The rewriting covers your own
+notes too. Two things are sent as they are because they are written back to
+the file: the blocks the editing tools read, and the HTML of a material being
+edited. Web results and the results of connected MCP tools are not rewritten
+either; the system prompt says the words mean nothing there. With no
+`trusted` mark anywhere, nothing that is sent changes.
+
+Making knowledge, the meeting summary, the chat beside a material, and the
+MCP tools do not use the mark. A web page listed by `trace_lineage` is shown
+without it. In the chat opened from the shared library it
+applies to your own sources that the search brings in.
 
 **Reading rules.** A missing file means no marks. Unknown values are
 dropped entry by entry and the rest is kept. A file whose `version` is
@@ -5229,7 +5337,10 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   `deleteFile`, plus optional `loadFileRaw` (the stored JSON as is, without
   load-time migration; used by the bulk width switch). Files are
   `GraphiumDocument` blobs.
-- **Media** — `uploadMedia`, `getMediaBlobUrl` (with an optional MIME hint so
+- **Media** — `uploadMedia`, optional `uploadMediaFromPath?(path, name,
+  mimeType)` (saves a file that is already on the local disk without reading
+  it into the WebView; only the `filesystem` provider implements it, and only
+  for paths returned by the desktop folder scan), `getMediaBlobUrl` (with an optional MIME hint so
   the provider need not list the library to label a blob), optional
   `getMediaThumbnailUrl` (a downscaled image for galleries and pickers —
   the Tauri provider has Rust render it and cache it under `media/.thumbs/`,
@@ -5274,7 +5385,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   none left is dropped from the map. `log` is the history of every set or
   removal as `{ target, reaction, on, at, via? }` (`on: false` = removed),
   oldest first, capped at 5000 entries; `via` records where the reaction was
-  made, e.g. `list`, `peek`, `panel` (the memo list in the right panel), `graph` (the card in the maximized neighborhood graph) or `create` (chosen while writing the memo).
+  made, e.g. `list`, `peek`, `panel` (the memo list in the right panel), `graph` (the card in the maximized neighborhood graph), `connections` (the Connected memos list) or `create` (chosen while writing the memo).
   Reactions are kept out of notes, Knowledge pages and the index on purpose:
   they are the reader's response, not part of the content, so regenerating
   a page or sharing a note never carries or drops them. A write re-reads
@@ -5306,7 +5417,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   "near"`) and 2 picked at even steps from the rest of the ranking (`origin:
   "spread"`), so not every suggestion is on the same topic; two memos attached
   to the same material or note are never paired. `ai` is written
-  automatically when an AI model is set up, the precise tier is on and the
+  automatically when an AI model is set up and the
   "Let AI also find related memos" setting is on (the
   default). It covers only memos marked with the `spark` reaction: each such
   memo is sent once, with 8 partners (4 closest, 4 spread), and `checked`
@@ -5340,7 +5451,29 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   appearance settings from an allow-list — never series, data sources or
   captions. Applying one writes those values into the chart's own
   `props.config` and records `figureType: { id, version, name }` there, so
-  the chart renders the same for someone who does not have the type), and
+  the chart renders the same for someone who does not have the type), the
+  user's saved calculation definitions
+  (`calc-definitions`; one file, `{ version: 1, definitions: [{ kind, name,
+  source, addedAt }] }`, newest first. A `kind: "line"` entry is one line of a
+  calculation block's source as the user wrote it — `name = expression  #
+  description` or `f(x) = expression` — at most 400 characters, and `name` is
+  the name that line defines (a line that assigns to an element, `x[2] = …`,
+  cannot be saved). A `kind: "block"` entry is a whole calculation block:
+  `source` is its two or more lines (at most 80 lines and 6,000 characters)
+  and `name` is the block's own name (at most 80 characters). Names are unique
+  across both kinds, and saving an existing name replaces the entry in place,
+  up to 300 definitions. Every entry is re-validated on read and invalid ones
+  are not shown, but a write changes only the entry it touches: entries this
+  version cannot read, and fields it does not know, are written back as they
+  were. Using a definition copies its `source` into the calculation
+  block's `props.source`; nothing in the note refers back to the saved entry, so
+  changing or removing one never changes a note), the user's saved Python code
+  (`python-snippets`; the same file shape and write rules, with entries
+  `{ name, note, code, addedAt }`: `name` at most 80 characters and unique,
+  `note` an optional one-line description of at most 200, `code` at most 50,000
+  characters, up to 200 entries. Run results are never stored in it. Using an
+  entry copies its `code` into a Python block's `props.code` without running it,
+  and nothing in the note refers back to the entry), and
   other internal metadata.
   On disk (Tauri commands and the server route) the file name is `<key>.json`
   with `%` written as `%25` and `:` as `%3A`, because a `:` in a Windows file
@@ -6324,8 +6457,41 @@ sharedRef?: {
   type: "note" | "knowledge" | "proposal";
   sharedAt: string; // ISO 8601
   hash: string;     // SharedEntry.hash at share time
+  bodyHash?: string;     // extra.bodyHash at share time (§7.1)
+  contentHash?: string;  // fingerprint of the note's own content at share time
 };
 ```
+
+`contentHash` tells whether the note changed after it was shared. It is
+computed from the saved form of the note without `modifiedAt`, `chats`,
+`documentProvenance`, `sharedRef`, `noteLinks`, `fullWidth` and
+`paperSize`, so an AI chat or a display change does not count
+(`src/features/sharing/shared-content.ts`). It is absent on notes last
+shared by an older build; those are shown as shared, not as changed.
+
+Where a folder of notes is usually shared, and which notes the user left
+out, are remembered separately, on the device only (`localStorage`,
+`graphium-folder-share`), because shared folder paths differ from device
+to device:
+
+```ts
+{
+  // folder path (NFC, each segment trimmed, lowercased) → path of the shared folder
+  links: Record<string, string>;
+  // ids of notes the user left out. Kept per note, not per folder, so that
+  // renaming, merging or unlinking a folder never ticks them again
+  skipped: string[];
+}
+```
+
+It never causes anything to be shared by itself; it only preselects the
+destination and the notes the next time the user shares that folder. An
+link whose path is no longer a registered shared folder is ignored.
+Which notes are new or changed is worked out from `sharedRef` when the
+folder is opened, so neither the note nor the index carries it. A note
+that has a `sharedRef` but no copy in any registered shared folder (it
+was unshared, or the folder can't be reached) is left out, so sharing a
+folder never brings back a share that was withdrawn.
 
 `type: "proposal"` means the note is shared as a *proposal against
 another note* (§7.1.2) rather than as a copy of itself. A note can
@@ -6467,7 +6633,7 @@ keeps a small side cache, written only to the local appdata channel
 (`shared-projection.json`, desktop only — never to the shared root):
 
 ```ts
-const SHARED_PROJECTION_VERSION = 2;
+const SHARED_PROJECTION_VERSION = 3;
 
 type SharedProjectionEntry = {
   hash: string;              // SharedEntry.hash when projected; skips re-projection if unchanged
@@ -6943,7 +7109,7 @@ nears the bottom) and `zoom` (the scale the paper is shown at, 0.4–1, default 
 smaller value fits a wider paper into the same space). Finishing the writing replaces the block with a standard `image`
 block; the PNG carries the strokes, `height` and `zoom` in an uncompressed `iTXt` chunk with the keyword `graphium-ink`
 (`{ v: 1, s: <strokes>, h, z }`), so the image can be turned back into an `ink` block later. Such a build would drop the whole block on load and the writing would be gone on save. A note that
-contains the following is therefore written as 12 (`level: 12`; `MAX_DOCUMENT_VERSION` is 12) and those builds open it
+contains the following is therefore written as 12 (`level: 12`; see `LATEST_DOCUMENT_LEVEL`) and those builds open it
 read-only:
 
 | Added in | What makes a note version 12 | What an older build would lose |
@@ -6952,6 +7118,20 @@ read-only:
 
 The block is a draft. **Done** saves the writing as a PNG in the note's media and replaces the block with a standard
 `image` block, so the note goes back to a lower version on the next save, and a finished note has no `ink` block.
+
+### Version 13
+
+Builds up to v0.232.1 do not know the `units` prop of a `calc` block. `"header"` means that a column is read with the
+unit written in its header, such as `Resistivity (mΩ cm)`; `""` (the default, and every block saved before) means that
+such a column is plain numbers. Such a build would drop the prop on save and evaluate the block without the units, so the
+saved results, and the values the block writes back to a table, would change. A note that contains the following is
+therefore written as 13 (`level: 13`; `MAX_DOCUMENT_VERSION` is 13) and those builds open it read-only:
+
+| Added in | What makes a note version 13 | What an older build would lose |
+|---|---|---|
+| v0.232.2 | a `calc` block with `units: "header"` | the units of the columns, and the results that depend on them |
+
+Turning the setting off in every block takes the note back to a lower version on the next save.
 
 ### Blocks a build does not know
 

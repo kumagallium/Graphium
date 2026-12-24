@@ -18,7 +18,7 @@ Graphium deliberately does not bind `⌘⇧N` (`Ctrl+Shift+N` on Windows/Linux) 
 
 ### Title with AI <Badge type="tip" text="Added in v0.92.3 (2026-10-21)" /> {#title-with-ai}
 
-A new note starts as "New note". If you would rather name it once it is written, open **⋯** at the top right and choose **Title with AI**. Your AI model reads the note and replaces the current title. While it works, the item reads "Writing a title…".
+The title field of a new note is empty and shows "New note" in grey; a note you leave untitled is saved under that name. Press **Enter** in the title to move to the body. If you would rather name it once it is written, open **⋯** at the top right and choose **Title with AI**. Your AI model reads the note and replaces the current title. While it works, the item reads "Writing a title…".
 
 - After the swap, "Title updated" appears at the bottom right. **Undo** there brings the previous title back (`⌘Z` in the title field does not).
 - If you change the title yourself while the AI is still working, your title stays.
@@ -35,7 +35,7 @@ A new note starts as "New note". If you would rather name it once it is written,
 
 ![The Folder menu open on Home: All folders is checked, then Baking class, Sandwich loaf trials, Curry study and Recipe copies, each with the day of its newest record and its number of records, and Not in a folder at the end](/screenshots/home-folder-filter.png)
 
-![The left nav shown five times: once per tab on the Mine side, and once on the Shared side. The top is the same throughout: Search with ⌘K, + Note, and Bring in with a phone icon and 3. Under it is the Mine / Shared switch, then the tabs. On Mine, Notes lists All Notes and Memos, then a thin line, Steps and Templates, then Labels (collapsed), then the Folders heading with its folders. Knowledge lists Topics, Q&A, Claims and Insights (both with a Prototype badge) and Summaries, then Log and Upkeep. Materials lists Images, Documents, Data, Videos, Audio, URLs and AI conversations. Chat lists + New chat, then conversations grouped by Today, Yesterday, Previous 7 days and Older. On Shared, the same four tabs stay (Notes, Knowledge, Materials and Chat), and Notes lists Notes (selected) and Proposals, then a thin line, Steps, Templates and Labels, all with counts, then a Shared folder section with All shared folders, Whole lab and Bread team, each with its own folders indented under it. Skill and Global Graph stay at the bottom, with a row of five icons under them: Settings (gear, with a green dot when AI is connected), Trash & Archive, Ask how to (question mark), Send feedback (speech bubble), and Release Notes.](/screenshots/sidebar-tabs.png)
+![The left nav shown five times: once per tab on the Mine side, and once on the Shared side. The top is the same throughout: Search with ⌘K, + Note, and Bring in with a phone icon and 3. Under it is the Mine / Shared switch, then the tabs. On Mine, Notes lists All Notes and Memos, then a thin line, Steps and Templates, then Labels (collapsed), then the Folders heading with its folders. Knowledge lists Topics, Q&A, Claims and Insights (both with a Prototype badge) and Summaries, then Log and Upkeep. Materials lists Images, Documents, Data, Videos, Audio, URLs, Calculation formulas, Custom blocks and AI conversations. Chat lists + New chat, then conversations grouped by Today, Yesterday, Previous 7 days and Older. On Shared, the same four tabs stay (Notes, Knowledge, Materials and Chat), and Notes lists Notes (selected) and Proposals, then a thin line, Steps, Templates and Labels, all with counts, then a Shared folder section with All shared folders, Whole lab and Bread team, each with its own folders indented under it. Skill and Global Graph stay at the bottom, with a row of five icons under them: Settings (gear, with a green dot when AI is connected), Trash & Archive, Ask how to (question mark), Send feedback (speech bubble), and Release Notes.](/screenshots/sidebar-tabs.png)
 
 <Badge type="tip" text="Added in v0.222.0 (2026-12-18)" /> You can change the sidebar's width by dragging its right edge (220–480px). Widen it to read long titles or deep folders. Double-click the right edge to go back to the default width. The width you choose is remembered. In a narrow window, the sidebar narrows on its own to leave room for the note and the right panel.
 
@@ -49,7 +49,7 @@ A new note starts as "New note". If you would rather name it once it is written,
 | **Filter by folder** | Filter by [folder](#folders). |
 | **Clear filter** | Back to everything. |
 
-<Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> Clicking a row opens that note in the side peek and marks the row with a green bar on its left edge. Press `↓` / `↑` to switch to the next or previous note, so you can read down the list one note at a time; `Enter` opens the note full screen. Switching with the keys doesn't add to the browser history, so going back returns you to where you were before you clicked. See also [Keyboard shortcuts](/shortcuts#notes-list).
+<Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> Clicking a row opens that note in the side peek and marks the row with a green bar on its left edge. Press `↓` / `↑` to switch to the next or previous note, so you can read down the list one note at a time; `Enter` opens the note full screen. With the keyboard, `Tab` into the list puts a focus frame on a row: `↑` / `↓` move between rows, `Enter` opens it, `Space` selects it, and `Esc` closes the side peek and returns to the row. When you open a note while the list search box has words in it, it scrolls to them. Switching with the keys doesn't add to the browser history, so going back returns you to where you were before you clicked. See also [Keyboard shortcuts](/shortcuts#notes-list).
 
 <Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view: **Markdown (.md)** and **Word (.docx)**, **Add to Knowledge** for a note that is not in Knowledge yet, and — for a regular note that is not archived or in the trash — **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note. A [Knowledge](/knowledge-layer) page in the side peek has **Markdown (.md)** and **Word (.docx)**.
 
@@ -78,9 +78,11 @@ With two displays, press **Open in a separate window** in the side peek's header
 
 Selecting rows lets you act in bulk: move notes to trash, archive them, or add all of them to a folder at once. To select several rows, drag down the list or click one row's checkbox and shift-click another — the range between them joins the selection. The drag can start anywhere on a row except the title text itself — grabbing the title text [carries the note to a folder](#folders) instead. Archived and trashed notes live in the **Trash & Archive** view — archiving shelves a note while links and citations to it keep resolving. <Badge type="tip" text="Added in v0.61.1 (2026-09-08)" />
 
+Archiving a single note with the button at the right end of its row shows **Undo** at the bottom right for about 6 seconds. With a mouse the button appears when you hover the row; on touch devices it is always visible. On a phone-width screen there is no such button: check one note and archive it from the row above the list, and the same **Undo** appears.
+
 ![The notes list with link counts, labels, and folder columns](/screenshots/notes-list.png)
 
-When the window is narrow, the list leaves out some columns so the title keeps a readable width: **Author** first, then **Created**, **Source date**, **Folder**, **Labels**, and the book icon that counts knowledge items. When even that is not enough, the title column is narrowed a little further so the **Modified** column is never cut off. **Created** and **Source date** order stay available in the sort menu at the top left even when those columns are hidden, and the date you are sorting by then shows in small type to the right of each title (for example **Source 2016**), so a narrow list next to an open note still shows the dates. A column you are filtering by stays visible.
+When the window is narrow, the list leaves out some columns so the title keeps a readable width: **Author** first, then **Created**, **Source date**, **Folder**, **Labels**, and the book icon that counts knowledge items. When even that is not enough, the title column is narrowed a little further so the **Modified** column is never cut off. On a phone-width screen, the Outgoing and Incoming columns and the archive and delete buttons at the end of each row are left out too; check a note and use the row that appears above the list to archive or delete it. **Created** and **Source date** order stay available in the sort menu at the top left even when those columns are hidden, and the date you are sorting by then shows in small type to the right of each title (for example **Source 2016**), so a narrow list next to an open note still shows the dates. A column you are filtering by stays visible.
 
 ### Source date <Badge type="tip" text="Added in v0.155.0 (2026-11-22)" /> {#source-date}
 
@@ -103,6 +105,8 @@ Under the note's title, next to the folder chips, one quiet line shows the dates
 
 The editor is block-based: every paragraph, heading, or table is a block you can drag, style, and convert. Press `/` on an empty line to insert a block, or select text for the formatting toolbar. The standard building blocks are paragraphs, headings (three levels), bulleted, numbered, check and toggle lists, quotes, code blocks, and tables.
 
+Click the empty space below the body to start writing at the end of the note. When the note ends with a table, a figure or another block, a paragraph is added below it.
+
 ### Readable line width <Badge type="tip" text="Added in v0.32.0 (2026-08-13)" /> {#readable-line-width}
 
 On wide screens the note body is capped at a readable column width and centered, so long lines stay easy to follow. Narrow windows, side peeks, and mobile are unaffected — the cap only kicks in when the window is wider than the column.
@@ -118,7 +122,7 @@ When you are drafting something that will end up on paper — a report, a paper 
 - <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> To start every new blank note on A4 width, turn on **Start new notes on A4 width** in [Settings](/settings). It covers notes you start yourself: blank notes, notes from a template, imported notes, and notes made from a row of a plan table. It also covers notes an outside AI creates through MCP. A derived note follows its source note's width, and a note forked from a share follows the person who shared it.
 - <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> To switch the notes you already have, use the two buttons below that setting: **Also switch existing notes to A4** and **Switch all A4 notes back to standard**. Only the width is rewritten, so the modified date (and the order of the list) and the history recorded in the note do not change. Notes set to full width and notes in the trash are left as they are, and notes that are open switch on the spot. Opening a note in an older version of the app and saving it drops the A4 setting, which just returns that note to the standard width.
 - **Full width** and **Write on A4 width** are alternatives: choosing one turns the other off. Choose the checked one again to go back to the normal layout. The choice is saved per note.
-- <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> The note still flows as one continuous page; you do not edit page by page. Instead a dashed line appears on the desk — the grey area to the left and right of the sheet — at the height where print will start a new page, with a small "Page 2", "Page 3" … beside it on the right. Nothing is drawn over the text or the sheet. On a narrow window where the desk is too thin for the label, the number moves into the sheet's right margin. Figures and charts are not split across pages, so a line can fall above one that would not fit, and a heading moves to the next page with the text that follows it (<Badge type="tip" text="Improved in v0.214.2 (2026-12-09)" /> in the macOS desktop app too). <Badge type="tip" text="Changed in v0.222.4 (2026-12-18)" /> Tables, small ones included, split between rows; a table is never moved to the next page whole. A row is not split but moves to the next page as a whole (only a row taller than a page splits inside). To split a table at a place you choose, or to start a new page before a table, insert a page break block. This is the same in the macOS desktop app. <Badge type="tip" text="Improved in v0.212.2 (2026-12-09)" /> In the macOS desktop app, a code block that fits on one page is moved to the next page whole, however large. The lines follow the same rules. <Badge type="tip" text="Improved in v0.87.6 (2026-10-08)" /> A long imported table that is folded to its first rows ("Show N more rows") prints as you see it: only the visible rows, with a short note under the table saying how many were left out, and the lines count it that way. To print every row, expand the table first. Inside a collapsed heading, where several pages can begin at the same spot, the lines are merged into one labelled with the range ("Pages 2–5"). Treat the lines as a guide: they are worked out the way the printer does it, but may be a few lines off from the real print. In print, the first page also carries the title and the date, which the lines already count. The diagram or provenance graph that is added after the body when you print is not counted. Page numbers and headers or footers are not printed.
+- <Badge type="tip" text="Added in v0.85.1 (2026-10-01)" /> The note still flows as one continuous page; you do not edit page by page. Instead a dashed line appears on the desk — the grey area to the left and right of the sheet — at the height where print will start a new page, with a small "Page 2", "Page 3" … beside it on the right. Nothing is drawn over the text or the sheet. On a narrow window where the desk is too thin for the label, the number moves into the sheet's right margin. Figures and charts are not split across pages, so a line can fall above one that would not fit, and a heading moves to the next page with the text that follows it (<Badge type="tip" text="Improved in v0.214.2 (2026-12-09)" /> in the macOS desktop app too). <Badge type="tip" text="Changed in v0.222.4 (2026-12-18)" /> Tables, small ones included, split between rows; a table is never moved to the next page whole. A row is not split but moves to the next page as a whole (only a row taller than a page splits inside). To split a table at a place you choose, or to start a new page before a table, insert a page break block. This is the same in the macOS desktop app. <Badge type="tip" text="Improved in v0.212.2 (2026-12-09)" /> In the macOS desktop app, a code block that fits on one page is moved to the next page whole, however large. The lines follow the same rules. <Badge type="tip" text="Improved in v0.87.6 (2026-10-08)" /> A long imported table that is folded to its first rows ("Show N more rows") prints as you see it: only the visible rows, with a short note under the table saying how many were left out, and the lines count it that way. To print every row, expand the table first. Inside a collapsed heading, where several pages can begin at the same spot, the lines are merged into one labelled with the range ("Pages 2–5"). Treat the lines as a guide: they are worked out the way the printer does it, but may be a few lines off from the real print. In print, the first page also carries the title and the note's date, which the lines already count. The date is the [source date](#source-date) when the note has one ("Source 2016"), and otherwise the day it was created ("Created 2026-12-16") — not the time you exported it. The Word export puts the same date under the title. The diagram or provenance graph that is added after the body when you print is not counted. Page numbers and headers or footers are not printed.
 - <Badge type="tip" text="Added in v0.214.2 (2026-12-09)" /> To start a new page at a place you choose, insert a **Page Break** block (`/page break`). It shows as a dotted line in the note, prints nothing, and the next block starts a new page; the lines follow it. Word export breaks the page at the same place; Markdown export leaves it out. Older versions of the app (from v0.195.0) open a note that has a page break read-only; versions before that remove the page break if you edit and save the note there.
 - When the note area is narrower than the sheet (for example with the right panel open on a small screen), the note goes back to the normal flowing layout and a small icon appears at the top right of the note; hover over it to see why. Zoom out or close the right panel to see the sheet again. The page is never shrunk to fit. For the same reason, a note showing the sheet does not open the right panel by itself when that would make the sheet disappear; you can still open it yourself at any time.
 - Side peeks and mobile always use the normal layout.
@@ -145,6 +149,27 @@ file, so exports, Markdown, and the provenance graph always contain the full tex
 The folded state is remembered on this device only. While the in-note search
 (`⌘F` / `Ctrl+F`) has a term in it, folded sections are shown so that matches are
 never hidden from you.
+
+### Table of contents <Badge type="tip" text="Added in v0.232.5 (2026-12-24)" /> {#table-of-contents}
+
+A note with three or more headings and [steps](/labels-and-provenance) in total shows
+a column of thin lines at the top right of the text. Each line is a heading or a step: a longer line is a higher level (`H1` to `H3`),
+and the darker line is the section you are reading.
+
+Move the mouse onto the lines and the list of headings opens. Click a heading to
+go there. If it sits inside a collapsed section, the section opens first. Move the
+mouse away, or press `Esc`, and the list closes.
+
+Steps are listed one level below the heading before them, with their number in a
+small round mark. The number is the same as the step number in the note. A note
+written only with steps, without headings, gets a table of contents too.
+
+![The list of headings opened from the lines at the top right of a note. "Bulk ferment", the section being read, is marked.](/screenshots/note-toc.png)
+
+There is nothing to turn on. The lines appear by themselves when you use a mouse or
+trackpad, the note has enough headings or steps and the text column is wide enough; they are
+not shown on touch-only devices or in a note opened in the side panel. The list is
+built from the note as it is now, and nothing is written to the note file.
 
 ### The turn-into menu <Badge type="tip" text="Added in v0.18.0 (2026-07-15)" />
 
@@ -184,17 +209,28 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 
 ![The slash menu scrolled to the Advanced group: a small grey label heads each group and every item has an icon](/screenshots/slash-menu.png)
 
+### Basic blocks
+
+The items used most — table, image, bullet list, numbered list and formula — sit at the top of **Basic blocks**, right after the headings.
+
+| Item | Description |
+|---|---|
+| **Table** | "Table with editable cells" |
+| **Image** | "Upload new or insert existing image" |
+| **Bullet List** | "List with unordered items" |
+| **Numbered List** | "List with ordered items" |
+| **Formula** | "Show a formula on its own line (LaTeX)" |
+
 ### Advanced
 
 | Item | Description |
 |---|---|
 | **Calculation** <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> | "A few lines of live math with units, tied to tables" — see [Calculations](#calculations) |
-| **Chart** | "Visualize a table in this note" — see [Date/time columns and charts](#the-time-series-table-and-charts) |
+| **Chart** | "Visualize a table in this note"; typing `/scatter` and picking it starts a scatter plot — see [Date/time columns and charts](#the-time-series-table-and-charts) |
 | **Template** | "Insert an official, personal or team template" |
 | **Callout** | "Insert a note box with an icon" |
 | **Step** | "A step that holds text, tables and images inside" — the container behind the provenance graph; see [Labels & provenance](/labels-and-provenance#step-blocks) |
 | **Columns** | "Place blocks side by side in two columns" — see [Columns](#columns) |
-| **Formula** | "Show a formula on its own line (LaTeX)" |
 | **Inline formula** | "Put a formula inside a sentence (LaTeX)" |
 | **Custom block** <Badge type="tip" text="Added in v0.183.0 (2026-12-02)" /> | "Place your own HTML, or a connected tool's panel, in the note" — see [Custom blocks](#tool-panels) |
 | **Diagram (Mermaid)** <Badge type="tip" text="Added in v0.186.0 (2026-12-03)" /> | "Draw a flowchart or sequence diagram from text" — see [Diagrams](#diagrams) |
@@ -205,7 +241,6 @@ Typing `/` shows the standard blocks and Graphium's own items in one list. Every
 
 | Item | Description |
 |---|---|
-| **Image** | "Upload new or insert existing image" |
 | **Video** | "Upload new or insert existing video" |
 | **Audio** | "Upload new or insert existing audio" |
 | **Document** | "Upload new or insert existing PDF / Word" |
@@ -236,6 +271,8 @@ These cite notes from your [Knowledge layer](/knowledge-layer).
 - **Write with symbols** — a visual math editor: type `x/y` to get a fraction, with a symbol palette for the rest.
 - **Write in LaTeX** — edit the LaTeX source directly ("Enter a formula (LaTeX)").
 
+In the symbol editor, Enter confirms the formula and moves the cursor on: to the next paragraph for a display formula, or right after the formula for an inline one, so you can keep typing. In the LaTeX editor of a display formula, Enter still starts a new line.
+
 Your last-used mode is remembered on this device. Formulas are stored as LaTeX and rendered with KaTeX, so they survive export as plain LaTeX math delimiters. The AI reads them the same way: when a note becomes knowledge, or an agent reads it over MCP, each formula arrives as its LaTeX, and a formula the AI writes into a knowledge page shows up as a formula rather than as raw `$…$` text.
 
 ![The formula editor in visual mode, with a toggle to LaTeX](/screenshots/math-editor.png)
@@ -252,6 +289,8 @@ When a block reads only one table, the name of the table is written once above t
 
 ![A calculation block: names on the left, typeset formulas in the middle and answers on the right, with the hydration formula drawn as a fraction](/screenshots/calc-formulas.png)
 
+To quote the formulas in a report, press **Copy as math** (the Σ button in the block's header) <Badge type="tip" text="Added in v0.231.0 (2026-12-23)" /> and paste into a note. Each formula line arrives as its own [math block](#math); delete the ones you do not need. They look as they do on screen, so a long list of values stays shortened. The pasted blocks are copies: they hold the formula only, not the answer, and do not change when you edit the calculation. Pasted into another app, the same formulas arrive as TeX between `$$`.
+
 Write one expression per line. While you write a long formula, it wraps at the width of the block, with the rest of it indented a little. The answer is at the right end of each line and updates as you type. A line that only sets a number, such as `target = 5 g`, shows no answer, because it would repeat the number. For a weighing for 5 g of BaTiO₃, the answers of the lines are:
 
 | Line | Result |
@@ -264,7 +303,8 @@ Write one expression per line. While you write a long formula, it wraps at the w
 
 What the block understands:
 
-- **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined.
+- **Variables.** `target = 5 g` names a value that later lines can use. The names are yours; nothing is predefined. Names in Japanese or Korean work too.
+- **Everyday notation.** `×`, `÷`, `√`, superscript powers such as `10⁻³`, full-width digits and thousands separators such as `1,000` are calculated as written. `1.5 × 10^-3` is read as one number, so `6 / 1.5 × 10^2` is 6 ÷ 150. Inside the parentheses of a function a `,` separates values, so `max(1,000)` cannot use a thousands separator. In a denominator joined with `·`, such as `J/mol·K`, everything joined is the denominator. `±` cannot be used in a calculation; write the error after `#`.
 - **Units.** Values carry their units through the arithmetic, so `5 g / 233.19 g/mol` gives you an amount of substance rather than a naked number — shown with whichever prefix reads best (`21.442 mmol`, not `0.021441743 mol`). Convert explicitly with `to`: `mol * BaCO3 to g`, `1 atm to kPa`.
 - **Comments.** Blank lines pass through, and a line starting with `#` or `//` is a note to yourself.
 - **Colors.** On the line you are writing, table and column names such as `"Reagents"` are blue, numbers are brown, and function names are purple. The name a line defines is bold, and comments are faint. This makes the places to change easy to find when you reuse a calculation with other data. Units are not colored.
@@ -273,7 +313,7 @@ What the block understands:
 - **Where the answer goes.** The answer sits at the right end of the line. When the formula is too long for it to fit, it goes at the right just below that line. The line you are writing and the line under the pointer are tinted
 - **Writing back.** The **⇥** that sends a result to a table is on the line you are writing. A line that already writes back to a table keeps its **⇥** when you are not on it
 
-A line that doesn't parse always shows **?** with the reason, and the lines around it keep evaluating.
+A line that doesn't parse shows **?** with the reason (a line you are still typing waits until it is finished), and the lines around it keep evaluating.
 
 #### The table of results <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#calculation-table}
 
@@ -291,6 +331,28 @@ Each line gives one thing to look at: a value, a column of a table, or a plot. W
 - The table shows up to 200 rows. Calculating, saving and writing back to a table always cover every row
 - A wide table scrolls sideways on its own. The leftmost column stays in place, so you can still tell which row is which
 - PDF and print include both the formulas and the results. Formulas are typeset as on screen. A wide table is scaled down so that every column fits
+
+#### Units in table headers <Badge type="tip" text="Added in v0.232.2 (2026-12-23)" /> {#header-units}
+
+Write the unit once in the header of a column, as in a paper: `Resistivity (mΩ cm)`, `T / K` or `Mass [g]`. A calculation reads the numbers below it with that unit.
+
+```
+rho   = col("Transport", "Resistivity (mΩ cm)")
+sigma = 1 / rho to S/cm
+```
+
+A resistivity of 1.16 mΩ cm gives 862.1 S/cm. You do not need to work out the factor of 1,000.
+
+![A Loaves table with the units g and L in its headers, and a calculation that divides the two columns and shows the density in kg/m³](/screenshots/calc-header-units.png)
+
+- A unit written in a cell wins over the header: `2 kg` under `Mass (g)` is 2 kg. A cell whose unit does not fit the header, such as `2 mL` under `Mass (g)`, is reported as an error
+- When you write a result back to a column whose header has a unit, the values are converted to that unit and only the numbers are written
+- Some headers stay plain numbers: `(℃)`, angles, `(%)`, `(a.u.)`, and anything that is not a unit, such as `Sample (A)` next to `Sample (B)` or the symbol in `Volume (V)`. For ℃, add 273.15 as before
+- A ⚠ appears next to a line when the unit in its comment differs from the unit of the result, or when you multiply a column by the unit it already has
+
+To treat every column as plain numbers, click into the block and turn off **Use the units in the table headers**, which is under the formulas while you write. It appears when the formulas read a column with a unit in its header. It is off in blocks made before this setting existed, so their results do not change, and in blocks added by an AI suggestion or an Excel import.
+
+A note with a block that uses header units opens as read-only in versions of Graphium that do not have this setting.
 
 #### Using the results in a chart or the source table <Badge type="tip" text="Added in v0.221.8 (2026-12-17)" /> {#chart-from-calculation}
 
@@ -325,7 +387,7 @@ When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks 
 - A value is named by the heading written after its expression (such as `# thermal conductivity`), and the saved result is attached
 - A table that a calculation writes back to appears twice: the table it read, and the table after the write-back, recorded as a new version of it. A chart that draws that table comes after the new version, so table → calculation → table → chart can be followed in one line
 
-The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot.
+The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot. A calculation that reads nothing and passes nothing on shows no such lines.
 
 Calculations are not counted as steps and do not appear in the step graph or in print, so the flow of the procedure stays easy to read.
 
@@ -346,6 +408,31 @@ Type the first two letters of a function name and the block suggests the functio
 For the whole list, click the **?** at the block's top right (**Functions and syntax**); it is there while you write in the block. It starts with how each kind of result appears, then groups a short set of functions — reading a table column or a single cell, sums and averages, rounding and roots, curve fitting — with the bits of syntax that are easy to forget (`to` for units, how columns combine). Clicking a function inserts it where the caret is. The list is a starting point, not a limit: any function of the underlying maths library works when you write it, and `column("table", "column")` is accepted as a longer spelling of `col`.
 
 ![The Functions and syntax list opened from the ? in a calculation block](/screenshots/calc-function-list.png)
+
+### Keeping formulas to reuse <Badge type="tip" text="Added in v0.231.0 (2026-12-23)" /> {#reusing-definitions}
+
+A constant such as the gas constant, or a formula you always write the same way, can be saved and copied into calculations in other notes. You can save one line of a calculation, or a whole calculation block.
+
+- **Save**: click a formula in a calculation block and open the **Saved formulas** button that appears at its top right. **Save from this calculation** lists the block's formulas; click **Save** on the one you want to keep.
+- **Save a whole calculation**: when constants and the formulas that use them only make sense together, save the block as one. Give the calculation block a name, and **This whole calculation** appears at the top of **Save from this calculation**. It is listed under that name.
+- **Copy**: in a calculation block in another note, open the same button and click an entry. Its formula is inserted above the line the caret is on; a whole calculation inserts all of its lines.
+- **Copy by typing its name**: while writing a formula, type the first letters of a saved name and it appears in the suggestions. Press **Tab** to insert the name; the saved line is copied to the line above. Only entries saved as one line are suggested.
+
+A line can be saved when it has the form `name = expression` or `f(x) = expression`. The `# description` at the end of the line is saved with it and shown as its name at the left of the list. A formula that reads a table (`col`, `cell`) can be saved too, but the note you copy it into needs a table with the same name.
+
+A copied formula is not connected to the saved one. Replacing or deleting a saved formula later changes neither the formula nor the result in the notes it was copied into, so a calculation in a past record never changes afterwards. To use a corrected formula in a note, copy it again.
+
+Saving under a name that is already saved replaces the earlier entry; when the two differ, the button reads **Replace**. To delete an entry, click the × at its right and then **Delete**.
+
+![A calculation block with Saved formulas open: saved entries listed at the top, and this calculation's formulas with Save buttons below](/screenshots/calc-shelf.png)
+
+#### Looking through saved formulas <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#saved-formulas-list}
+
+Click **Calculation formulas** in the **Materials** tab of the left sidebar to see everything you saved, set as mathematics. The **Name** on the left is the `# description` of a single line (or its variable name if it has none), or the name of a whole calculation. Search by name, formula or description, and click a whole calculation to open the formulas inside. Delete what you no longer need with × and **Delete**. To copy one into a note, use **Saved formulas** in a calculation block.
+
+![Calculation formulas in the Materials tab: names on the left, formulas set as mathematics on the right with their dates, and the whole calculation "Baking loss" opened to show its three formulas](/screenshots/saved-formulas.png)
+
+There is one set of saved formulas, kept in the same place as your notes. It is not shared with other people in a shared folder.
 
 ### Reading one cell <Badge type="tip" text="Added in v0.101.0 (2026-10-28)" /> {#reading-one-cell}
 
@@ -509,18 +596,18 @@ If you ask in the chat directly, without starting from a block <Badge type="tip"
 
 The block's name comes from `name` in `<script type="application/json" id="graphium-block">` inside the HTML (or else `<title>`, or else the file name). How the HTML reports its result is described in the mcpApp section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md).
 
-#### The shelf <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> {#custom-block-shelf}
+#### The list of custom blocks <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> {#custom-block-shelf}
 
-The HTML materials you have gather by name under **Custom blocks** in the left sidebar, on the **Notes** tab, below **Templates** (the row is there even when you have none yet; the count is the number of names; any HTML can become a block).
+The HTML materials you have gather by name under **Custom blocks** in the left sidebar, on the **Materials** tab (the row is there even when you have none yet; the count is the number of names; any HTML can become a block).
 
 - **It is a list by name.** HTML files with the same name are grouped as **versions**. The table shows the name (with its description underneath), the number of versions, the number of notes that use it, and when it was updated. Sort with the column headings and narrow the list with **Search by name**
 - **Press a row to open its details on the right.** The selected version of the HTML runs right there (anything you type there is not saved). Press a version in the list (its date, **Latest**, and how many notes use it) to run that one instead. Press a note title under **Used in** to open that note
 - **Put in a new note**: creates a new note with one block of that version and opens it. The HTML is used as it is, so no copy is added
 - **Export HTML**: saves that version's HTML as a file
-- **Archive**: archives every version of that name. Nothing is deleted: they are only hidden from the shelf and the media list, and blocks in notes keep working. To bring them back, press **Restore to library** under **Archived media** in **Trash & Archive** ([Archive and trash](/storage-and-sync#archive-and-trash))
-- **Import HTML**: adds an `.html` file to the shelf (up to 512 KB). A block manifest is not required: the name comes from the manifest, else `<title>`, else the file name. One with the same name becomes a new version. If a material with the same content already exists, no new version is made; you see "A version with the same content already exists" and that version opens
+- **Archive**: archives every version of that name. Nothing is deleted: they are only hidden from Custom blocks and the media list, and blocks in notes keep working. To bring them back, press **Restore** under **Archived media** in **Trash & Archive** ([Archive and trash](/storage-and-sync#archive-and-trash))
+- **Import HTML**: adds an `.html` file to the list (up to 512 KB). A block manifest is not required: the name comes from the manifest, else `<title>`, else the file name. One with the same name becomes a new version. If a material with the same content already exists, no new version is made; you see "A version with the same content already exists" and that version opens
 
-<Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> When the shelf has a newer version of the material the block uses (same name), the block's header shows **A newer version is available**. Press it to see that version as a draft labeled **Newer version (date)**. It runs with the input saved in the block, so you can compare it with the current version on the same values. **Use this** switches the block (no new material is added) and **Discard** leaves it as it was. The note never switches on its own.
+<Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> When there is a newer version of the material the block uses (same name), the block's header shows **A newer version is available**. Press it to see that version as a draft labeled **Newer version (date)**. It runs with the input saved in the block, so you can compare it with the current version on the same values. **Use this** switches the block (no new material is added) and **Discard** leaves it as it was. The note never switches on its own.
 
 Under **HTML used before** when you place a block, the latest version of each name is one row. For names with two or more versions, press **{n} versions** to open the older ones by date and pick any of them.
 
@@ -543,7 +630,7 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 
 ![Ask AI in a custom block: "Draw caffeine" filled the Name Or Smiles and Label fields, tagged AI, and the values to be sent are shown as JSON above Draw](/screenshots/note-tool-panel-ask.png)
 
-- **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Light work model** in Settings → **AI**
+- **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Base model** in Settings → **AI**
 - **The AI does not choose the tool or call it.** You choose the server and the tool; the AI only proposes values. If its values do not fit what the tool takes (a field the tool does not have, or a value of the wrong kind), none of them are used and a line says so
 - **Fields it could not fill stay empty.** A required field left empty is named, and **Draw** stays off until you fill it in
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line
@@ -598,7 +685,7 @@ A Diagram block turns text written in [Mermaid](https://mermaid.js.org/) into a 
 - A diagram in an AI answer can be kept as this block, too. See [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)
 - Settings written into the text (a `---` header or `%%{init}%%`) are left out, so a theme or title copied from another Mermaid editor does not carry over
 - Exporting the note as Markdown writes the text as a ```` ```mermaid ```` block, and importing such a block brings it back as a Diagram block. The text also goes to AI tools that read the note through [MCP](/mcp-server)
-- If the text has a mistake, "Could not draw this as a diagram" appears and the text stays as it is
+- If the text has a mistake, a line such as "Couldn't read line 3" appears and the text stays as it is. Open **Details** to read the message from the parser
 - Very large diagrams are not drawn ("This diagram is too large to draw."); the block keeps the text. The limit is about 8,000 characters or 300 lines, lower for heavy kinds such as mind maps
 - In a note from someone else in a shared folder, the diagram is drawn only when you press **Open the diagram**
 
@@ -728,6 +815,27 @@ tables["Rise by flour"] = summary    # ask to write the whole table
 - Whole tables can hold up to 200,000 cells in all, and about 200 KB of text together with column writes
 - Column writes to three or more columns of the same table are also shown as one "Writes to table (N columns)" under the block
 
+### Keeping code to reuse <Badge type="tip" text="Added in v0.232.1 (2026-12-23)" /> {#python-saved-code}
+
+Give code you use often a name, and copy it into other notes.
+
+- **Save**: click **Saved code** at the top right of a Python block. Under **Save this code**, type a name and click **Save**. A description is optional
+- **Copy**: open **Saved code** in another note and click the one you want. An empty block is filled in. If the block already has code, the copy goes into a new Python block below, so nothing you wrote is overwritten
+
+Copying does not run the code. Press **Run** when you are ready. Only the name, the description and the code are saved; results stay in the note where you ran them.
+
+A copy is not linked to what you saved. Replacing or deleting the saved code later does not change any note, so past records stay as they were.
+
+Saving under a name you already used replaces the earlier code. The button changes to **Replace** when that will happen. To delete one, click × on the right, then **Delete**.
+
+![Saved code opened in a Python block: one saved entry with its name, description and number of lines, and below it a note that this code is already saved](/screenshots/python-saved-code.png)
+
+To look through everything you saved, click **Python code** in the **Materials** tab of the left sidebar. Search by name, description or code, and click a name to read the whole code.
+
+![Python code in the Materials tab: the name and description on the left, and the opened code on the right with the date it was saved](/screenshots/saved-python-list.png)
+
+You can keep up to 200, each up to 50,000 characters. They are kept in the same place as your notes and are not shared with other people in a shared folder.
+
 ### How it is kept safe {#python-safety}
 
 The code runs in a frame that is kept apart from the rest of the app, inside Pyodide. It cannot reach your files, your other notes or the app's data, and it cannot reach anything on the network. Of the note it is in, it receives a copy of the tables when it uses them, and nothing else; it cannot send that copy anywhere. What it asks to write goes only into the columns and tables you allowed. It runs only when you press **Run**. Python and its libraries are downloaded by Graphium itself from the official Pyodide distribution, checked against known hashes, and only after you press **Enable Python** (a library, the first time code uses it). For the protections in detail, see the Python block section of [ARCHITECTURE.md](https://github.com/kumagallium/Graphium/blob/main/docs/ARCHITECTURE.md), and [Security](/security) for the overall picture.
@@ -768,6 +876,8 @@ Lines are thin and drawn without outlines, so the result can go straight into a 
 
 <Badge type="tip" text="Added in v0.218.0 (2026-12-11)" /> The **Scale bar** tool (the ruler icon) adds a bar with its length written above it, such as "500 nm". Click where the bar's left end should go, then enter the **Image width** (the real width of the whole image, with its unit) and the **Bar length**; the bar length is suggested for you, and a second bar on the same image reuses the width you already entered. Press Enter to place it, or Esc to cancel. The width is needed because the bar is drawn as a share of the image width, so it stays correct when the image is resized. Drag a scale bar to move it, double-click it to change the numbers, and use the Fill button to put a white or black box behind its text.
 
+If the image already has an instrument scale bar, keep the Scale bar tool selected and drag from one end of that bar to the other. Type its length (for example, 5 and µm) into **Traced length**, and the image width is calculated for you. If you already know the width, just click and enter **Image width** as before.
+
 **Style** opens a small panel. Each row is a choice of two or three steps, so sizes and weights stay consistent within one figure.
 
 | Row | Choices | Applies to |
@@ -802,7 +912,7 @@ Open a handwriting space inside the note and write with a pen, a finger or the m
 **Opening it**
 
 - **Handwriting** in the slash menu ("Open a space in the note to write with a pen or finger"). It goes right below the line with the cursor.
-- The pen button at the top of the note (**Handwriting (open a space to write in the note)**). It goes below the line with the cursor, or at the end if you have not put the cursor in the note.
+- The pen button in the circle at the bottom right (**Handwriting (open a space to write in the note)**). It goes below the line with the cursor, or at the end if you have not put the cursor in the note. This button is listed on touch devices, and on a computer where you have written with a pen at least once.
 
 **Tools in the space**
 
@@ -828,9 +938,9 @@ Select a handwriting image and **Write on it again** appears in the toolbar. Pre
 
 Select a finished handwriting image and the toolbar shows **Turn into text (AI reads it; you check before it goes below)**. Press it and the AI reads the image, then a screen opens for you to check the transcription. When you add it, the text goes right below the image, and the image stays, folded. The button appears when an [AI model](/ai-setup) is connected. To bring in a photo of notes written on paper, use **Import handwriting** in [Bringing handwritten notes on paper into steps](/labels-and-provenance#paper-notes).
 
-**On touch devices**
+**Tools in the circle at the bottom right**
 
-On touch devices, the writing tools gather in a circle at the bottom right of the screen. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. The pen button at the top of the note does not appear on these devices. While the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, and on a computer, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
+While a note is open, the writing tools gather in a circle at the bottom right of the screen, in the same place on a computer and on an iPad. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. **Insert a block** opens the same list as `/`. On a computer with only a mouse, **Handwriting** is not listed. Once you have written with a pen from the slash menu, it is listed from then on. On a touch device, while the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
 
 ## Templates
 
@@ -845,7 +955,7 @@ The modal is searchable and lists each template's **Source** (**Official** or **
 
 ![The Insert Template modal with the Plan and Operation templates](/screenshots/template-picker.png)
 
-<Badge type="tip" text="Added in v0.88.0 (2026-10-09)" /> To keep a page as your own template, open the note's **⋯** menu and choose **Save as template**, then give it a name and an optional description. It is stored in your current storage, so no shared folder is needed. Your templates appear in the same table, after the built-in ones and before the team's, marked **Mine** in the Source column; selecting one inserts it into the current note. Hover a row to show **Rename** and **Delete** at its right edge: rename in place (Enter to confirm, Esc to cancel), and delete asks for confirmation first.
+<Badge type="tip" text="Added in v0.88.0 (2026-10-09)" /> To keep a page as your own template, open the note's **⋯** menu and choose **Save as template**, then give it a name and an optional description. It is stored in your current storage, so no shared folder is needed. Your templates appear in the same table, after the built-in ones and before the team's, marked **Mine** in the Source column; selecting one inserts it into the current note. Hover a row to show **Rename** and **Delete** at its right edge: rename in place (Enter to confirm, Esc to cancel), and delete asks for confirmation first. On touch devices these buttons are always visible.
 
 <Badge type="tip" text="Added in v0.100.0 (2026-10-28)" /> To change what one of your templates contains, hover its row and choose **Edit contents**. The template opens in the main area in the same editor as a note, under a bar that reads **Editing template**, so steps, labels, tables and images are edited the way you edit a note. Changes are saved automatically, and no note is created. Choose **Done** to go back to where you were (the template list, if you opened it from there), or **Revert changes** to return the template to what it contained when you opened it. Notes you already made from the template stay as they are; the change applies the next time you use it.
 
@@ -967,6 +1077,19 @@ In a [Plan note](#folders) <Badge type="tip" text="Added in v0.74.0 (2026-09-15)
 
 ![A table with a note per row, with Batch and Condition columns](/screenshots/index-table.png)
 
+## Columns with choices <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#select-columns}
+
+A column that repeats the same few words, such as a category or a status, can offer them as a list. The wording stays the same, so sorting and totals do not split one thing into two. Open the handle of the column (the ⋮⋮ above it) and turn on **Choose from a list** under **Column attributes**. The values already written in the column become the first choices.
+
+- Click a cell and the choices appear under it. Typing narrows them down. Click one, or move to it with ↓ and press Enter. Esc closes the list.
+- You can still write a value that is not on the list. Press **Add "…" to the choices** to put it on the list.
+- **Edit choices** at the bottom opens the list, where you can add, rename, move and remove choices. Pasting several lines, such as a column from Excel, adds them all at once. Editing the list does not change what is already written in the cells.
+- The choices follow the column when you rename its heading, and they are kept when you save the table as a template.
+- Press the same item again to turn it off. The list is removed; what is written in the cells stays.
+- It cannot be combined with the automatic date/time on the same column.
+
+![An ingredients table with the choices Flour, Dairy, Leavening and Other, and Edit choices, under an empty Category cell](/screenshots/table-select-column.png)
+
 ## Protecting columns <Badge type="tip" text="Added in v0.106.0 (2026-10-30)" /> {#protecting-columns}
 
 To keep a column from being changed by accident, open the handle of any column (the ⋮⋮ above it) and turn on **Protect** under **Column attributes**. Any column can be protected — one with an empty heading is named first (**Column 2** and so on) — and a lock badge with the column name appears next to the table name. Pressing it again turns it off, after asking you to confirm. Protected cells carry faint diagonal lines (on screen only, not in print or PDF), so you can see which cells you cannot type into without hovering, and a protected column's heading shows a small lock.
@@ -1003,7 +1126,7 @@ One table can have both a note per row and a date/time column — for example, o
 Insert it, pick a table, and open **Settings** in the top-right corner. The panel has three tabs:
 
 - **Type & Series** — the chart type (**Line**, **Bar**, **Scatter**, **Histogram** — the distribution of a numeric column — or **Box plot**) and the **Data** that feeds it. Data is laid out source first <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" />: each **source** — a table in the note, picked by caption (e.g. *Table 1*), the [results of a calculation](#chart-from-calculation), or a data asset — is a card showing its name and size (*4 columns · 3 rows*), and the series drawn from it sit inside that card. **+ Add series** in a card lists that source's numeric columns (columns already plotted are ticked); **+ Add data source** at the bottom adds another table or data asset and proposes a series for each numeric column — up to eight; for a wider file the card says how many more columns **+ Add series** can still add. The ⇄ button on a card moves all of its series to another source (columns with the same name are kept), and × removes the source with its series. A series is the unit that knows how it is drawn: expand one to set its display label, its X/Y columns, its own chart type (mix a bar series into a line chart), which Y axis it belongs to, and its **Style**. Series can point at **different tables**, so two logs can be overlaid on one figure, and assigning a series to the **right** axis gives it its own scale: pain 0–10 on the left, pressure around 1000 hPa on the right.
-  - **Pick a data asset…** <Badge type="tip" text="Added in v0.38.0 (2026-08-17)" /> — a series can also draw from a **data asset**: a `.csv` / `.txt` / `.dat` file already in your assets, or one you pick from disk, without pasting its table into the note. Choose **Pick a data asset…** from **+ Add data source** (or from a card's ⇄ to switch an existing source to a file). The picker shows what is inside each file <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" /> — its columns, its number of rows and small overlaid lines of up to four numeric columns, each in the colour of its column name and plotted against the X column, with peaks kept — so files with similar names can be told apart; files in which no numeric column was found are folded away under a count and can be shown again (fixing the header row or delimiter on the next screen sometimes makes them usable). Pick the file, confirm how it is read on the import screen (**Use in chart**), and the series draws from the file. An empty chart block offers the same **Pick a data asset…** beside the table names. This is how a past measurement or a reference pattern is overlaid on a figure in another note: today's XRD scan stays a table in today's note, last week's sample and the literature pattern come straight from the asset library. The file itself stays the source of truth — the block remembers only which asset and how it was read — and if the asset is later removed, the series shows *(asset not found)*.
+  - **Pick a data asset…** <Badge type="tip" text="Added in v0.38.0 (2026-08-17)" /> — a series can also draw from a **data asset**: a `.csv` / `.txt` / `.dat` file already in your assets, or one you pick from disk, without pasting its table into the note. Choose **Pick a data asset…** from **+ Add data source** (or from a card's ⇄ to switch an existing source to a file). The picker shows what is inside each file <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" /> — its columns, its number of rows and small overlaid lines of up to four numeric columns, each in the colour of its column name and plotted against the X column, with peaks kept — so files with similar names can be told apart; files in which no numeric column was found are folded away under a count and can be shown again (fixing the header row or delimiter on the next screen sometimes makes them usable). Pick the file, confirm how it is read on the import screen (**Use in chart**), and the series draws from the file. An empty chart block offers the same **Pick a data asset…** beside the table names. This is how a past measurement or a reference pattern is overlaid on a figure in another note: today's XRD scan stays a table in today's note, last week's sample and the literature pattern come straight from the asset library. The file itself stays the source of truth — the block remembers only which asset and how it was read — a material that is only in the [Trash](/storage-and-sync#archive-and-trash) keeps its file, so the series still draws; once it is deleted permanently, the series shows *(asset not found)*.
   - **Style** <Badge type="tip" text="Added in v0.36.0 (2026-08-14)" /> — besides the color: line type (solid, dashed, dotted), line width, marker visibility, shape (circle, square, triangle, diamond, each also hollow) and size, and bar width. For a figure that will be printed in black and white, this is how series stay distinguishable without relying on color. Bar width also has **Line** <Badge type="tip" text="Added in v0.189.0 (2026-12-03)" />: a bar as thin as a line, for data that is only positions and heights (a peak list, for example). Put it in the same chart as a curve to compare positions.
   - **Line drawing** <Badge type="tip" text="Added in v0.184.0 (2026-12-02)" /> — for a line series, Style also has these.
     - **Connect by**: **X order** (the default) draws the line from the smallest X up. **Row order** draws it in the order the rows are written in the table, so a line that goes back and forth, or a loop, can be drawn.
@@ -1052,7 +1175,7 @@ Braces work as they do in LaTeX: a single character needs none (`H_2O` and `H_{2
 
 The markup only applies inside the figure: axis labels, the legend, and offset row names. Tooltips and the Markdown export show the plain text. For the usual typesetting, where a quantity is italic but its subscript is upright, close the italics before the subscript — `\it{C}_p` — while `\it{C_p}` italicizes the subscript too.
 
-The table stays the source of truth: edit a cell or add a record and the chart follows. If the referenced table is deleted, the block shows "The referenced table was not found in this note" and lets you pick another one. If a series draws from a data asset that no longer exists, the block says "The referenced data asset was not found" instead. When a series has many points (more than 4,000 in the visible range), the chart draws a thinned set of them and a line under the figure says so. <Badge type="tip" text="Added in v0.141.1 (2026-11-18)" /> A line keeps the peaks and dips of each stretch; scatter and bar series are sampled at even intervals. The data itself is not changed.
+The table stays the source of truth: edit a cell or add a record and the chart follows. If the referenced table is deleted, the block shows "The referenced table was not found in this note" and lets you pick another one. If a series draws from a data asset that no longer exists (for example after it was deleted permanently from the Trash), the block says "The referenced data asset was not found" instead. When a series has many points (more than 4,000 in the visible range), the chart draws a thinned set of them and a line under the figure says so. <Badge type="tip" text="Added in v0.141.1 (2026-11-18)" /> A line keeps the peaks and dips of each stretch; scatter and bar series are sampled at even intervals. The data itself is not changed.
 
 ### Figure types <Badge type="tip" text="Added in v0.184.0 (2026-12-02)" /> {#chart-figure-types}
 
@@ -1090,7 +1213,11 @@ Importing a type with the same name as one you have asks "A type named "..." alr
 
 The `.csv`, `.txt`, and `.dat` files instruments write can become tables in a note, preamble and trailing notes and all.
 
-Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen.
+Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen. When the imported table ends up last in the note, an empty line is added below it with the cursor on it, so you can keep writing.
+
+Drop a single Excel file (`.xlsx`) onto the note and the original goes into your materials, and the same import screen opens. If the workbook has several sheets, pick one under **Sheet**. The sheet you choose becomes a `<workbook> / <sheet>.csv` material and the table is built from it. To put the file in without making a table, press **Keep as attachment**. A file that cannot be read is attached as before. `.xls` is not covered.
+
+Short sets of values can also just be pasted. Tab-separated text copied from a text editor or the like (two or more rows and columns, with the same number of columns on every line) becomes a table on an empty line; pasted into a table cell, it spreads from that cell, adding rows and columns as needed. One undo takes it back. A paste that would reach into a [protected column](#protecting-columns) does not spread. Inside code blocks and calculation fields it is pasted as text.
 
 The header row, the range to read, and the delimiter are already guessed when it opens. The original file is on the left, the resulting table on the right, so the usual interaction is to glance at both and press **Import**. The settings above are there for when the guess is wrong.
 
@@ -1218,6 +1345,7 @@ Saved versions are listed in the same panel. Each one offers:
 |---|---|
 | **Open** | View the version side-by-side, marked **Read-only** |
 | **Fork from here** | Create a new note from this version, with lineage back to the original |
+| **Restore this version** | Put this note back to that content. The content you had just before is kept in the panel as **Before restore**, so you can switch back |
 | **Rename** | Give the version a meaningful name |
 | **Delete** | Remove the version (the note itself is untouched) |
 
@@ -1291,7 +1419,7 @@ Under the title of every note sits a **Folder** button. Folder names are free-fo
 
 **Plan notes** <Badge type="tip" text="Added in v0.74.0 (2026-09-15)" /> <Badge type="tip" text="Changed in v0.154.0 (2026-11-22)" />: choose **Treat as a plan** in a note's **⋯** menu (a check mark shows it is on) and the note becomes a **Plan note** — the rows of its [table with a note per row](#the-index-table) become **Operation notes**. Choose it again to turn the note back into an ordinary note. The **Plan Template** and **Make an experiment plan** in [AI chat](/ai-chat-and-ask) start a note that is already a plan, and inserting the Plan Template into a note you have open (`/` → **Template**) turns that note into a plan too. Folders have nothing to do with it: a plan stays a plan wherever you file it. You can tell a plan at a glance: <Badge type="tip" text="Added in v0.161.0 (2026-11-24)" /> an open Plan note shows a **Plan** tag to the left of its title at the top, and in the note list a plan icon appears next to its title. Earlier versions made a note a plan by filing it in a folder named **Plan** ("計画" in Japanese); notes you filed there stay plans, and that folder is now an ordinary folder you can rename or delete.
 
-<Badge type="tip" text="Added in v0.49.0 (2026-08-31)" /> The sidebar's **Notes** tab lists your **Folders** too (open or close the list by pressing the **Folders** heading). Folders holding the most notes come first (a folder counts the notes in its subfolders too; folders with the same count go by name). It shows up to eight top-level folders; with more, **Show N more** appears — press it to see them all, and it turns into **Show less**. If the selected folder is among the hidden ones, the full list is open from the start. Click one and the notes list shows only what is inside it. The notes inside a subfolder don't mix into the parent's list, just as in Finder or File Explorer; open a subfolder from the left nav, where it is listed under its parent. <Badge type="tip" text="Changed in v0.156.3 (2026-11-24)" /> Notes that are in no folder collect under **Unfiled**. **New folder** creates an empty folder to fill later, and the **+** that appears when you hover a folder creates one inside it (nesting goes one level deep).
+<Badge type="tip" text="Added in v0.49.0 (2026-08-31)" /> The sidebar's **Notes** tab lists your **Folders** too (open or close the list by pressing the **Folders** heading). Folders holding the most notes come first (a folder counts the notes in its subfolders too; folders with the same count go by name). It shows up to eight top-level folders; with more, **Show N more** appears — press it to see them all, and it turns into **Show less**. If the selected folder is among the hidden ones, the full list is open from the start. Click one and the notes list shows only what is inside it. The notes inside a subfolder don't mix into the parent's list, just as in Finder or File Explorer; open a subfolder from the left nav, where it is listed under its parent. <Badge type="tip" text="Changed in v0.156.3 (2026-11-24)" /> Notes that are in no folder collect under **Unfiled**. **New folder** creates an empty folder to fill later, and the **+** that appears when you hover a folder (on touch devices, when you select it) creates one inside it (nesting goes one level deep).
 
 <Badge type="tip" text="Added in v0.51.0 (2026-09-01)" /> While a folder is open, the breadcrumb above the list reads **All Notes › Sourdough › Day 7** — click any step to go back to it, or **All Notes** to drop the filter. **New in folder** starts a note already inside the folder you are looking at, and right-clicking a folder offers **Rename** and **Delete folder**.
 
@@ -1313,4 +1441,11 @@ Unlike folders on your computer, a note can sit in more than one folder at once 
 
 ## Empty-note hints
 
-A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — **Ask AI** ("Ask AI about your note, or insert its answer"), **Link a note** ("Type @ inline to reference another note"), and **Slash menu** ("Type / in an empty line for blocks and tools"). The **Ask AI** chip only appears once AI is [set up](/ai-setup). The hints disappear as soon as the note has content.
+A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — four ways to start.
+
+- **Bring in files** — bring existing files into Graphium ([Bringing in files](/materials-and-citations))
+- **Write a step** — inserts one step, with its title ready to be typed over ([Steps](/labels-and-provenance))
+- **Ask AI** ("Ask in the chat beside this note, then add the answer to the note") — opens the chat in the right panel with the cursor in the input, and the note stays open beside it
+- **Search** (`⌘K`, `Ctrl+K` on Windows) — opens the search box
+
+The **Ask AI** chip only appears once AI is [set up](/ai-setup). The hints disappear as soon as the note has content.

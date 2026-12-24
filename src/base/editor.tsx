@@ -9,8 +9,6 @@ import {
   FilePanelController,
   FormattingToolbarController,
   TableHandlesController,
-  getDefaultReactSlashMenuItems,
-  getPageBreakReactSlashMenuItems,
   useBlockNoteEditor,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
@@ -89,17 +87,22 @@ import { mergeColumnAtEdgeExtension } from "./merge-column-at-edge";
 import { mergeIntoTextContainerExtension, withMergeDropCursor } from "./merge-into-text-container";
 import { withReorderDropLabel } from "./reorder-drop-label";
 import { enterInTextContainerExtension } from "./enter-in-text-container";
+import { tableEndKeysExtension } from "./table-end-keys";
+import { selectCellKeysExtension } from "../features/table-meta/select-cell-keys";
 import { mediaBodyDragExtension } from "./media-body-drag";
 import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
 import { blockUnderlayExtension } from "@/features/context-label/block-underlay-plugin";
+import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
 import { t, useLocaleSubscription } from "../i18n";
 import { getBlockNoteDictionary } from "./blocknote-dictionary";
-import { mergeSlashMenuItems } from "./slash-menu-merge";
+import { filterSlashMenuItems, type SlashMenuFront } from "./slash-menu-merge";
+import { assembleSlashItems, getDefaultSlashItems } from "./slash-menu-assemble";
+import { attachBelowBodyClick } from "./below-body-click";
 import type { Dictionary } from "@blocknote/core";
 import { openLinkInSidePeekExtension } from "./open-link-in-side-peek";
 import { stepTitleAutoformatGuardExtension } from "../blocks/step/step-title-autoformat-guard";
@@ -144,6 +147,8 @@ type SandboxEditorProps = {
    * 指定が無ければ、既定の項目のグループ → 追加の項目のグループ の現れた順
    */
   slashMenuGroupOrder?: (dict: Dictionary["slash_menu"]) => string[];
+  /** よく使う項目を前へ出す指定（項目の数は変えない） */
+  slashMenuFront?: (dict: Dictionary["slash_menu"]) => SlashMenuFront;
   /**
    * エディタインスタンスを外部に公開するコールバック（useEffect で呼ぶ＝描画後）。
    * 受け手は setState や DOM リスナー登録まで行うので、描画前には走らせられない。
@@ -823,6 +828,7 @@ function SandboxEditorInner({
   extraSlashMenuItems,
   excludeDefaultSlashKeys,
   slashMenuGroupOrder,
+  slashMenuFront,
   onEditorReady,
   liveEditorRef,
   onChange,
@@ -1115,6 +1121,8 @@ function SandboxEditorInner({
       documentSearchExtension,
       // マウスが乗っているブロックの下の淡い塗り（装飾で付ける。<style> の差し替えは WebKit で重い）
       blockUnderlayExtension,
+      // ステップの欄に出した表を隠す（装飾で付ける。文書は変えない）
+      stepHiddenTablesExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
       // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）
@@ -1144,6 +1152,10 @@ function SandboxEditorInner({
       // 引用・Callout の中の Enter を改行にし、最後の空行の Enter で外へ出る
       // （enter-in-text-container.ts 参照）
       enterInTextContainerExtension(),
+      // 表の端の Tab / Enter で行を足す・表から出る（table-end-keys.ts 参照）
+      tableEndKeysExtension(),
+      // 選択肢の一覧が開いている間の ↑ ↓ Enter Esc（table-meta/select-cell-keys.ts 参照）
+      selectCellKeysExtension(),
       // 画像・動画・ファイルを本体で掴めるようにする（media-body-drag.ts 参照）
       mediaBodyDragExtension(),
     ],
@@ -1249,55 +1261,39 @@ function SandboxEditorInner({
   // 色メニューで選んだ色を「直前の色」として覚える（⌘⇧H が付ける色）
   useEffect(() => watchLastColor(editor), [editor]);
 
+  // 本文より下の余白を押したら末尾に書き始められる（読み取り専用では何もしない。中で見る）
+  useEffect(() => attachBelowBodyClick(editor), [editor]);
+
   // カスタムSideMenuを渡した場合: デフォルトを無効にして手動レンダリング
   const usesCustomSideMenu = sideMenu !== undefined && sideMenu !== false;
   const hasExtraSlash = extraSlashMenuItems && extraSlashMenuItems.length > 0;
 
   // スラッシュメニューのカスタム getItems
-  const excludeSet = useMemo(
-    () => new Set(excludeDefaultSlashKeys ?? []),
-    [excludeDefaultSlashKeys],
-  );
   // デフォルトアイテムを1回だけ取得（毎回呼ぶと蓄積する問題を防ぐ）
-  const defaultSlashItems = useMemo(() => {
-    // 改ページは既定の項目に含まれない（スキーマに足したときだけ使える別の関数）
-    let items = [...getDefaultReactSlashMenuItems(editor as any), ...getPageBreakReactSlashMenuItems(editor as any)];
-    if (excludeSet.size > 0) {
-      // 既定アイテムは辞書キー（"image" 等）を持つ。タイトルは言語で変わるので
-      // キーで除外する
-      items = items.filter((item: any) => !excludeSet.has(item.key));
-    }
-    return items;
-  }, [editor, excludeSet]);
+  const defaultSlashItems = useMemo(
+    () => getDefaultSlashItems(editor, excludeDefaultSlashKeys),
+    [editor, excludeDefaultSlashKeys],
+  );
   // extra + default を結合する（title + group で重複除去し、グループ単位にまとめる。
-  // 結合は base/slash-menu-merge の純関数）。グループの並びは slashMenuGroupOrder が決め、
-  // 挙げていないグループは現れた順で後ろに続く。同じグループの項目を隣接させるのは、
-  // BlockNote がグループの切り替わりごとに見出しを描き、離れていると見出しが重複するため
+  // 組み立ては base/slash-menu-assemble、結合は base/slash-menu-merge の純関数）。
+  // グループの並びは slashMenuGroupOrder が決め、挙げていないグループは現れた順で後ろに続く。
+  // 同じグループの項目を隣接させるのは、BlockNote がグループの切り替わりごとに見出しを描き、
+  // 離れていると見出しが重複するため
   const allSlashItems = useMemo(() => {
     if (!hasExtraSlash) return defaultSlashItems;
-    const groupOrder = slashMenuGroupOrder?.(editor.dictionary.slash_menu) ?? [];
-    const merged = mergeSlashMenuItems<{ title: string; group?: string }>(
-      defaultSlashItems,
-      extraSlashMenuItems,
-      groupOrder,
-    );
-    return merged as unknown as typeof defaultSlashItems;
-  }, [defaultSlashItems, hasExtraSlash, extraSlashMenuItems, slashMenuGroupOrder, editor]);
+    return assembleSlashItems(editor, defaultSlashItems, extraSlashMenuItems, slashMenuGroupOrder, slashMenuFront);
+  }, [defaultSlashItems, hasExtraSlash, extraSlashMenuItems, slashMenuGroupOrder, slashMenuFront, editor]);
   const getSlashItems = useMemo(() => {
     if (!hasExtraSlash) return undefined;
     return async (query: string) => {
       // テーブルのセル内: ブロックを挿入する項目は出せない（セルはインライン専用）。
       // インラインで完結する項目（画像 → inlineImage）だけの短いメニューにする
       const inCell = (editor as any).getTextCursorPosition?.()?.block?.type === "table";
-      const items = inCell ? getCellSlashMenuItems() : allSlashItems;
-      if (!query) return items as any;
+      const items = inCell
+        ? getCellSlashMenuItems()
+        : (allSlashItems as SlashMenuItem[]).filter((item) => item.isAvailable?.(editor) ?? true);
       // カスタムフィルタ: title と aliases のみでマッチ（group 名でのマッチを防ぐ）
-      const q = query.toLowerCase();
-      return items.filter((item: any) => {
-        if (item.title?.toLowerCase().includes(q)) return true;
-        if (item.aliases?.some((a: string) => a.toLowerCase().includes(q))) return true;
-        return false;
-      }) as any;
+      return filterSlashMenuItems<any>(items as any, query) as any;
     };
   }, [hasExtraSlash, allSlashItems, editor]);
 

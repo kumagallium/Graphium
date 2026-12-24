@@ -116,7 +116,7 @@ export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
         aria-modal="true"
         aria-label={t("paperNotes.title")}
         // 写真を選ぶ段（と紙の種類を選ぶ段）は、画像ブロックの素材ピッカーと同じ幅（600px）で同じ並びを見せる。確かめる段は写真と一覧を横に並べるので広く
-        className={`bg-background border border-border rounded-lg shadow-2xl w-full ${
+        className={`bg-background border border-border rounded-lg shadow-2xl w-[calc(100%-2rem)] ${
           stage === "pick" || stage === "kind" ? "max-w-[600px]" : "max-w-5xl"
         } max-h-[85vh] flex flex-col overflow-hidden`}
       >
@@ -300,6 +300,9 @@ function ErrorStage({ errorMessage, onRetry, onClose }: PaperNotesDialogViewProp
   );
 }
 
+/** 行の傾きに合わせて枠を回す（中心が軸）。傾きの分からない枠は水平のまま */
+const tiltOf = (box: NonNullable<LineBox>) => (box[4] ? `rotate(${Math.atan(box[4])}rad)` : undefined);
+
 /** 写真と、選んでいる書き込みの枠・拡大の小窓 */
 function PhotoPane({
   photoUrl,
@@ -310,7 +313,7 @@ function PhotoPane({
 }: {
   photoUrl?: string;
   name: string;
-  box: PaperRecord["box"];
+  box: LineBox;
   /** 枠が拡大の幅に入らないとき、枠の中のどこ（0〜1）を真ん中に出すか。無ければ枠の中央 */
   focusX?: number;
   /** 拡大に写す高さの下限（写真の高さに対する割合）。位置が少しずれても前後の行ごと見えるように広げる */
@@ -340,13 +343,17 @@ function PhotoPane({
       wide && focusX !== undefined
         ? Math.min(box[0] + box[2] - half, Math.max(box[0] + half, box[0] + box[2] * focusX))
         : box[0] + box[2] / 2;
-    const cy = box[1] + box[3] / 2;
+    const midX = box[0] + box[2] / 2;
+    const midY = box[1] + box[3] / 2;
+    // 傾いた行では、拡大の中心を横へ寄せたぶんだけ行に沿って上下させる（長い行の端が拡大の外へ出ない）
+    const cy = midY + ((cx - midX) * size.w * (box[4] ?? 0)) / size.h;
     if (zoomShare > 0) {
       zoomMark = {
         left: size.w / 2 + (box[0] - cx) * size.w * ZOOM,
-        top: ZOOM_H / 2 - (box[3] / 2) * size.h * ZOOM,
+        top: ZOOM_H / 2 + (box[1] - cy) * size.h * ZOOM,
         width: box[2] * size.w * ZOOM,
         height: box[3] * size.h * ZOOM,
+        transform: tiltOf(box),
       };
     }
     zoomStyle = {
@@ -378,6 +385,7 @@ function PhotoPane({
               top: `${box[1] * 100}%`,
               width: `${box[2] * 100}%`,
               height: `${box[3] * 100}%`,
+              transform: tiltOf(box),
             }}
           />
         )}

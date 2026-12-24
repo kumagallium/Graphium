@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
+import { AppWindow, Calculator, Terminal, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -35,7 +35,7 @@ import { BrandLockup } from "../ui/brand-lockup";
 import type { MediaIndex, MediaType } from "../features/asset-browser";
 import { countByType } from "../features/asset-browser";
 import { displayTypeOf } from "../features/linked-files/display-type";
-import type { GraphiumIndex } from "../features/navigation/index-file";
+import { blockLabelsForNames, type GraphiumIndex } from "../features/navigation/index-file";
 import { NavBackButton } from "./NavBackButton";
 import { PendingOfferCount } from "../features/material-offer/PendingOfferCount";
 import { useScrollMoreBelow } from "./use-scroll-more-below";
@@ -199,7 +199,17 @@ export type FileSidebarProps = {
   onShowTemplateList?: () => void;
   /** テンプレート一覧がアクティブか */
   templateActive?: boolean;
-  /** カスタムブロックの棚を開く（ノートのタブでテンプレートの下の行） */
+  /** 保存した Python コードの一覧を開く（素材のタブ） */
+  onShowSavedPython?: () => void;
+  savedPythonActive?: boolean;
+  /** 保存したコードの数（0 のときは件数を出さない） */
+  savedPythonCount?: number;
+  /** 保存した計算の式の一覧を開く（素材のタブ） */
+  onShowSavedFormulas?: () => void;
+  savedFormulasActive?: boolean;
+  /** 保存した式の数（0 のときは件数を出さない） */
+  savedFormulaCount?: number;
+  /** カスタムブロックの一覧を開く（素材のタブ） */
   onShowCustomBlockShelf?: () => void;
   /** 棚がアクティブか */
   customBlockShelfActive?: boolean;
@@ -228,7 +238,7 @@ export type FileSidebarProps = {
    * shared root が未設定なら呼び出し側で undefined を渡し、項目自体を非表示にする。
    */
   /** 共有フォルダの画面を開く。tab は種類、scope は共有先（null は全部）、folder は中のフォルダ（null で外す）。省いたものは変えない */
-  onShowSharedLibrary?: (tab?: SharedNavTab, scope?: string | null, folder?: string | null) => void;
+  onShowSharedLibrary?: (tab?: SharedNavTab, scope?: string | null, folder?: string | null, keepNavOpen?: boolean) => void;
   /** 共有フォルダの画面のいまの状態（「共有」の側の行の選択・件数・共有先に使う。開くまでは無い） */
   sharedLibraryNav?: SharedNavState;
   /** Shared Library がアクティブか */
@@ -348,8 +358,10 @@ const MEDIA_NAV_ITEMS: { type: MediaType; icon: ReactNode }[] = [
   { type: "video", icon: <Video size={14} /> },
   { type: "audio", icon: <Volume2 size={14} /> },
   { type: "url", icon: <Link size={14} /> },
-  { type: "conversation", icon: <MessagesSquare size={14} /> },
 ];
+
+/** AI との会話。使う人が限られるので、素材のタブのいちばん下に置く */
+const CONVERSATION_NAV_ITEM: (typeof MEDIA_NAV_ITEMS)[number] = { type: "conversation", icon: <MessagesSquare size={14} /> };
 
 /** クイックメモのショートカット（判定は note-app.tsx の ⌘⇧M ハンドラ） */
 const MEMO_SHORTCUT = ["mod", "shift", "M"];
@@ -363,7 +375,7 @@ function footerIconClass(active: boolean): string {
   }`;
 }
 // 設定のアイコンの右上に付ける AI の接続の点
-const footerDotClass = "absolute top-1 left-1/2 ml-1 w-1.5 h-1.5 rounded-full";
+const footerDotClass = "absolute top-[calc(50%-10px)] left-1/2 ml-1 w-1.5 h-1.5 rounded-full";
 
 export function FileSidebar({
   activeFileId,
@@ -439,6 +451,12 @@ export function FileSidebar({
   onShowCustomBlockShelf,
   customBlockShelfActive = false,
   customBlockCount = 0,
+  onShowSavedPython,
+  savedPythonActive = false,
+  savedPythonCount = 0,
+  onShowSavedFormulas,
+  savedFormulasActive = false,
+  savedFormulaCount = 0,
   onCollapse,
   widthStyle,
   resizeHandle,
@@ -539,7 +557,7 @@ export function FileSidebar({
       return s;
     };
     for (const note of noteIndex.notes) {
-      for (const l of note.labels) {
+      for (const l of blockLabelsForNames(note)) {
         ensure(l.label).add(`block::${l.preview}`);
       }
       if (note.inlineLabels) {
@@ -738,9 +756,9 @@ export function FileSidebar({
       ? "chat"
       : activeWikiKind != null || activeWikiView != null
       ? "knowledge"
-      : activeAssetType != null
+      : activeAssetType != null || savedFormulasActive || savedPythonActive || customBlockShelfActive
         ? "materials"
-        : noteListActive || templateActive || customBlockShelfActive || processGalleryActive || activeLabel != null || memosActive || memoConnectionsActive
+        : noteListActive || templateActive || processGalleryActive || activeLabel != null || memosActive || memoConnectionsActive
           ? "notes"
           : null;
   const screenSignature = [
@@ -753,6 +771,8 @@ export function FileSidebar({
     noteListActive,
     templateActive,
     customBlockShelfActive,
+    savedFormulasActive,
+    savedPythonActive,
     !!processGalleryActive,
     activeLabel ?? "",
   ].join("|");
@@ -796,9 +816,9 @@ export function FileSidebar({
     }
   }, [onRefresh, refreshing]);
   // 低い画面（下の 5 項目が中段と一緒にスクロールする）で、下にまだ項目があることを示すフェード用。
-  // 一致する条件は下の入れ物の [@media(max-height:620px)] と同じ値にそろえる
+  // 一致する条件は下の入れ物の [@media(max-height:620px)] と、app.css の .gph-touch-short-scroll の条件にそろえる
   const { ref: sidebarScrollRef, moreBelow: sidebarMoreBelow } =
-    useScrollMoreBelow("(max-height: 620px)");
+    useScrollMoreBelow("(max-height: 620px), (pointer: coarse) and (max-width: 767px) and (max-height: 820px)");
   // 取り込みの行。枠線を外した軽い 1 行（採用）/ 旧配置（比較用）。
   // タブ表示ではモバイルと同じ行に並ぶので flex-1 にする
   const intakeWidth = isTabs ? "flex-1 min-w-0" : "w-full";
@@ -836,7 +856,7 @@ export function FileSidebar({
       onClick={onShowMobile}
       aria-label={t("mobile.title")}
       data-tooltip={t("mobile.title")}
-      className={`ml-auto shrink-0 flex items-center gap-1 rounded-lg px-2 py-1 text-sm transition-colors hover:bg-sidebar-accent ${
+      className={`gph-touch-icon ml-auto shrink-0 flex items-center gap-1 rounded-lg px-2 py-1 text-sm transition-colors hover:bg-sidebar-accent ${
         mobileActive ? "text-primary" : "text-sidebar-foreground/70 hover:text-sidebar-foreground"
       }`}
     >
@@ -1217,7 +1237,9 @@ export function FileSidebar({
                 <button
                   onClick={onShowMemos}
                   className={`w-full flex items-center gap-2 pl-2 py-1 rounded text-sm transition-colors ${
-                    !onNewMemo ? "pr-2" : memosActive ? "pr-7" : "pr-7 md:pr-2"
+                    onNewMemo ? "gph-touch-room-row " : ""
+                  }${
+                    !onNewMemo ? "pr-2" : memosActive ? "pr-7" : "pr-7 md:pr-2 md:[@media(hover:none)]:pr-7"
                   } ${
                     memosActive
                       ? "bg-primary/10 text-primary font-semibold"
@@ -1240,10 +1262,10 @@ export function FileSidebar({
                     onClick={onNewMemo}
                     aria-label={t("sidebar.newMemoTooltip", { shortcut: formatShortcut(MEMO_SHORTCUT, { macSeparator: "+" }) })}
                     data-tooltip={t("sidebar.newMemoTooltip", { shortcut: formatShortcut(MEMO_SHORTCUT, { macSeparator: "+" }) })}
-                    className={`absolute right-1 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
+                    className={`gph-touch-action gph-touch-target absolute right-1 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-opacity ${
                       memosActive
                         ? "opacity-100"
-                        : "opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                        : "gph-touch-show opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
                     }`}
                   >
                     <Plus size={14} />
@@ -1269,6 +1291,65 @@ export function FileSidebar({
     </>
   );
 
+  // 使い回すために作ったもの（計算の式・Python コード・カスタムブロック）の行。素材の種類の並びの続きに、見出しを付けずに出す。
+  // 種類の行と同じく、0 件でも行は出し、件数だけ出さない
+  const materialRowClass = (active: boolean) =>
+    `w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
+      active
+        ? "bg-primary/10 text-primary font-semibold"
+        : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+    }`;
+  const madeRows = (
+    <>
+      {onShowSavedFormulas && (
+        <button onClick={onShowSavedFormulas} data-tooltip={t("sidebar.savedFormulasHint")} className={materialRowClass(savedFormulasActive)}>
+          <span className="text-muted-foreground shrink-0"><Calculator size={14} /></span>
+          <span className="flex-1 text-left">{t("savedFormulas.title")}</span>
+          {savedFormulaCount > 0 && <span className="text-xs text-muted-foreground">{savedFormulaCount}</span>}
+        </button>
+      )}
+      {onShowSavedPython && (
+        <button onClick={onShowSavedPython} data-tooltip={t("sidebar.savedPythonHint")} className={materialRowClass(savedPythonActive)}>
+          <span className="text-muted-foreground shrink-0"><Terminal size={14} /></span>
+          <span className="flex-1 text-left">{t("savedPython.title")}</span>
+          {savedPythonCount > 0 && <span className="text-xs text-muted-foreground">{savedPythonCount}</span>}
+        </button>
+      )}
+      {onShowCustomBlockShelf && (
+        <button onClick={onShowCustomBlockShelf} data-tooltip={t("sidebar.customBlocksHint")} className={materialRowClass(customBlockShelfActive)}>
+          <span className="text-muted-foreground shrink-0"><AppWindow size={14} /></span>
+          <span className="flex-1 text-left">{t("sidebar.customBlocks")}</span>
+          {customBlockCount > 0 && <span className="text-xs text-muted-foreground">{customBlockCount}</span>}
+        </button>
+      )}
+    </>
+  );
+
+  const mediaRow = ({ type, icon }: (typeof MEDIA_NAV_ITEMS)[number]) => {
+    // Documents タブには PDF も含まれる（mediaType の内部区別は維持しつつ UI 上で統合）
+    const count = type === "document"
+      ? (mediaCounts?.document ?? 0) + (mediaCounts?.pdf ?? 0)
+      : mediaCounts?.[type] ?? 0;
+    // カウント 0 でも表示（将来のアップロードに備える）
+    return (
+      <button
+        key={type}
+        onClick={() => onShowAssetGallery(type)}
+        className={`w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
+          activeAssetType === type
+            ? "bg-primary/10 text-primary font-semibold"
+            : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        }`}
+      >
+        <span className="text-muted-foreground shrink-0">{icon}</span>
+        <span className="flex-1 text-left">{t(`asset.type.${type}`)}</span>
+        {count > 0 && (
+          <span className="text-xs text-muted-foreground">{count}</span>
+        )}
+      </button>
+    );
+  };
+
   const materialsBlock = (
     <>
         {/* ③ 素材（旧: データ） */}
@@ -1282,30 +1363,9 @@ export function FileSidebar({
         >
             {/* メモとつながり: 1 列の並びでは素材の中。タブ表示ではノートのタブの先頭に置く */}
             {!isTabs && memoRows}
-          {MEDIA_NAV_ITEMS.map(({ type, icon }) => {
-            // Documents タブには PDF も含まれる（mediaType の内部区別は維持しつつ UI 上で統合）
-            const count = type === "document"
-              ? (mediaCounts?.document ?? 0) + (mediaCounts?.pdf ?? 0)
-              : mediaCounts?.[type] ?? 0;
-            // カウント 0 でも表示（将来のアップロードに備える）
-            return (
-              <button
-                key={type}
-                onClick={() => onShowAssetGallery(type)}
-                className={`w-full flex items-center gap-2 px-2 py-1 rounded text-sm transition-colors ${
-                  activeAssetType === type
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                }`}
-              >
-                <span className="text-muted-foreground shrink-0">{icon}</span>
-                <span className="flex-1 text-left">{t(`asset.type.${type}`)}</span>
-                {count > 0 && (
-                  <span className="text-xs text-muted-foreground">{count}</span>
-                )}
-              </button>
-            );
-          })}
+          {MEDIA_NAV_ITEMS.map(mediaRow)}
+          {madeRows}
+          {mediaRow(CONVERSATION_NAV_ITEM)}
         </CollapsibleSection>
     </>
   );
@@ -1404,20 +1464,8 @@ export function FileSidebar({
         <span className="flex-1 text-left">{t("sidebar.shared")}</span>
       </button>
     ) : null;
-  // カスタムブロックの棚の行（テンプレートの行の下。まとまりが 0 件でも行は出し、件数だけ出さない）
-  const customBlockRow = onShowCustomBlockShelf ? (
-    <button
-      onClick={onShowCustomBlockShelf}
-      data-tooltip={t("sidebar.customBlocksHint")}
-      className={noteRowClass(customBlockShelfActive)}
-    >
-      <span className="text-muted-foreground shrink-0"><AppWindow size={14} /></span>
-      <span className="flex-1 text-left">{t("sidebar.customBlocks")}</span>
-      {customBlockCount > 0 && <span className="text-xs text-muted-foreground">{customBlockCount}</span>}
-    </button>
-  ) : null;
   const noteLinksBlock =
-    onShowTemplateList || onShowCustomBlockShelf || showProcessRow || onShowSharedLibrary ? (
+    onShowTemplateList || showProcessRow || onShowSharedLibrary ? (
       <CollapsibleSection storageKey="note-links" title="" bare>
         {onShowTemplateList && (
           <button
@@ -1429,7 +1477,6 @@ export function FileSidebar({
             <span className="flex-1 text-left">{t("sidebar.templates")}</span>
           </button>
         )}
-        {customBlockRow}
         {showProcessRow && (
           <button onClick={onShowProcessGallery} className={noteRowClass(!!processGalleryActive)}>
             <span className="text-muted-foreground shrink-0"><ListOrdered size={14} /></span>
@@ -1459,7 +1506,7 @@ export function FileSidebar({
       {memoRows}
       {/* 線の上は書いたもの、下はノートの見方（プロセス）と型（テンプレート）。どれも押すと画面が開く行。
           下段へ移す案は、下段が混み合うので取り下げた（下段は全部のタブをまたぐものだけ） */}
-      {(showProcessRow || onShowTemplateList || onShowCustomBlockShelf || (!scopeAvailable && onShowSharedLibrary)) && (
+      {(showProcessRow || onShowTemplateList || (!scopeAvailable && onShowSharedLibrary)) && (
         <div className="!my-1.5 border-t border-sidebar-border/50" aria-hidden />
       )}
       {showProcessRow && (
@@ -1479,7 +1526,6 @@ export function FileSidebar({
           <span className="flex-1 text-left">{t("sidebar.templates")}</span>
         </button>
       )}
-      {customBlockRow}
       {!scopeAvailable && sharedButton("note")}
     </CollapsibleSection>
   );
@@ -1530,7 +1576,7 @@ export function FileSidebar({
 
   return (
     <aside
-      className="relative w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full"
+      className="gph-touch relative w-full md:w-64 shrink-0 border-r border-sidebar-border bg-sidebar-background flex flex-col h-full"
       style={widthStyle ? { width: widthStyle } : undefined}
     >
       {/* 右端の幅のドラッグハンドル（デスクトップだけ）。aside の直下に置く（フックが親の実寸を読む） */}
@@ -1548,17 +1594,17 @@ export function FileSidebar({
           ) : (
             <BrandLockup className="h-7" />
           )}
-          <div className="flex items-center gap-2">
+          <div className="gph-touch-icons flex items-center gap-2">
             {pairedHeader && !wideNote && mobileButton}
             {onBack && (
-              <NavBackButton onBack={onBack} canGoBack={canGoBack ?? false} />
+              <NavBackButton onBack={onBack} canGoBack={canGoBack ?? false} className="gph-touch-icon" />
             )}
             <button
               onClick={handleRefresh}
               aria-busy={refreshing}
               aria-label={t("sidebar.refresh")}
               data-tooltip={t("sidebar.refresh")}
-              className="text-muted-foreground hover:text-foreground transition-colors"
+              className="gph-touch-icon text-muted-foreground hover:text-foreground transition-colors"
             >
               <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
             </button>
@@ -1568,7 +1614,7 @@ export function FileSidebar({
                 aria-label={t("tooltip.sidebarCollapse")}
                 data-tooltip={t("tooltip.sidebarCollapse")}
                 data-tooltip-usage={t("tooltip.sidebarShortcut", sidebarToggleShortcutParams())}
-                className="text-muted-foreground hover:text-foreground transition-colors"
+                className="gph-touch-icon text-muted-foreground hover:text-foreground transition-colors"
               >
                 <PanelLeftClose size={14} />
               </button>
@@ -1602,7 +1648,7 @@ export function FileSidebar({
                 >
                   <Search size={14} className="shrink-0" />
                   <span className="flex-1 min-w-0 truncate text-left">{t("sidebar.search")}</span>
-                  <span className="shrink-0 text-xs text-sidebar-foreground/40">{formatShortcut(["mod", "K"])}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatShortcut(["mod", "K"])}</span>
                 </button>
               )}
             </div>
@@ -1667,7 +1713,7 @@ export function FileSidebar({
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 text-left">{t("sidebar.search")}</span>
-            <span className="text-[10px] text-sidebar-foreground/40">{formatShortcut(["mod", "K"])}</span>
+            <span className="text-[10px] text-muted-foreground">{formatShortcut(["mod", "K"])}</span>
           </button>
         )}
         {/* 入口の列（design.md 決定事項ログ 2026-09-05 → 2026-10-20 で更新）:
@@ -1749,7 +1795,7 @@ export function FileSidebar({
                 // チャットのタブからは共有のノートへ（会話に共有分は無いので、タブもノートに移す）
                 if (id === "shared") {
                   if (activeTab === "chat") chooseTab("notes");
-                  onShowSharedLibrary?.(sharedTargetOf(activeTab === "chat" ? "notes" : activeTab));
+                  onShowSharedLibrary?.(sharedTargetOf(activeTab === "chat" ? "notes" : activeTab), undefined, undefined, true);
                 }
               }}
               className={`flex-1 inline-flex items-center justify-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
@@ -1783,7 +1829,7 @@ export function FileSidebar({
                 chooseTab(id);
                 // 共有の側では、タブがそのまま共有フォルダの種類の切り替えになる。
                 // チャットのタブだけは別: 会話一覧を出すだけで、右の画面は変えない
-                if (inShared && id !== "chat") onShowSharedLibrary?.(sharedTargetOf(id));
+                if (inShared && id !== "chat") onShowSharedLibrary?.(sharedTargetOf(id), undefined, undefined, true);
               }}
               onKeyDown={(e) => {
                 // ← → は端で折り返し、Home / End は先頭・末尾。選択とフォーカスを一緒に移す
@@ -1831,9 +1877,9 @@ export function FileSidebar({
           気づけない。一番下までスクロールすると消える。高い画面（固定のとき）では出さない。 */}
       <div
         ref={sidebarScrollRef}
-        className="flex-1 min-h-0 flex flex-col [@media(max-height:620px)]:overflow-y-auto"
+        className="gph-touch-short-scroll flex-1 min-h-0 flex flex-col [@media(max-height:620px)]:overflow-y-auto"
       >
-      <div role={isTabs ? "tabpanel" : undefined} id={isTabs ? panelDomId : undefined} aria-labelledby={isTabs ? tabDomId(activeTab) : undefined} className="flex-1 overflow-y-auto pb-2 [@media(max-height:620px)]:flex-none [@media(max-height:620px)]:overflow-y-visible">
+      <div role={isTabs ? "tabpanel" : undefined} id={isTabs ? panelDomId : undefined} aria-labelledby={isTabs ? tabDomId(activeTab) : undefined} className="gph-touch-short-list flex-1 overflow-y-auto pb-2 [@media(max-height:620px)]:flex-none [@media(max-height:620px)]:overflow-y-visible">
         {isTabs && activeTab === "chat" ? (
           // チャットのタブ: 会話一覧（会話を押すとチャット画面で開く）。自分の側でも共有の側でも同じ
           chatNav
@@ -1996,7 +2042,7 @@ export function FileSidebar({
             >
               <Trash2 size={14} />
               {trashCount > 0 && (
-                <span aria-hidden className="absolute top-0 left-1/2 ml-1.5 min-w-3.5 px-0.5 rounded-full bg-sidebar-accent text-[10px] leading-3.5 text-center text-muted-foreground">
+                <span aria-hidden className="absolute top-[calc(50%-14px)] left-1/2 ml-1.5 min-w-3.5 px-0.5 rounded-full bg-sidebar-accent text-[10px] leading-3.5 text-center text-muted-foreground">
                   {trashCount > 99 ? "99+" : trashCount}
                 </span>
               )}

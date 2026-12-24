@@ -28,6 +28,17 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.232.2** | 2026-12-23 | [Units in table headers](/notes-and-editor#header-units). Write the unit once in a column header, such as `Mass [g]`, and calculations read the numbers with it |
+| **v0.232.1** | 2026-12-23 | [Saved Python code](/notes-and-editor#python-saved-code). Name code you use often and copy it into other notes. Copying does not run it, and past notes never change. |
+| **v0.232.0** | 2026-12-23 | [Share a folder of notes](/storage-and-sync#share-a-folder). See which notes are not shared yet or have changed since, then share them together |
+| **v0.232.0** | 2026-12-23 | [Ask about long files](/ai-chat-and-ask#attaching-files-to-a-chat). When a file does not fit, passages related to your question are passed. Works best in the language of the file. |
+| **v0.232.0** | 2026-12-23 | [Write a step in fields](/labels-and-provenance#step-fields). Used, Conditions and Made sit under each step title. Write without building a table; existing tables and highlights show there too. |
+| **v0.232.0** | 2026-12-23 | [Columns with choices](/notes-and-editor#select-columns). Fill in a category or a status from a list, so sorting and totals stay together. Other values are allowed. |
+| **v0.232.0** | 2026-12-23 | [List of saved formulas](/notes-and-editor#saved-formulas-list). See, search and delete saved formulas in the Materials tab, set as mathematics next to their names. <!--chip: Formula list--> |
+| **v0.232.0** | 2026-12-23 | [Dark theme](/settings#dark-theme). Read light text on a dark page, or match your device. Charts and handwriting stay on white, and printing is always light. |
+| **v0.231.0** | 2026-12-23 | [Saved formulas for calculations](/notes-and-editor#reusing-definitions). Keep a constant, a formula or a whole calculation and copy it into other notes. Past notes never change. <!--chip: Saved formulas--> |
+| **v0.230.3** | 2026-12-23 | [Share button on a note](/storage-and-sync#publish-and-unpublish). Check where it goes and share from the top right. A dot shows edits made since; one press updates the copy. |
+| **v0.230.0** | 2026-12-23 | [Choose what AI may reference](/ai-chat-and-ask#choosing-what-ai-may-reference). Mark a folder or note Don't reference and it stays out of chat and Knowledge. Trusted shows beside a cited source. <!--chip: What AI may use--> |
 | **v0.229.0** | 2026-12-23 | [Formulas as typeset math](/notes-and-editor#calculations). A calc block lists formulas with fractions and symbols. Click a line to edit it in place; leave it and it is math again. |
 | **v0.229.0** | 2026-12-23 | [Read images with AI](/materials-and-citations#reading-text-from-images-ocr). AI reads handwriting in photos so the material is found by its words. One or many; automatic sending is off by default. |
 | **v0.228.0** | 2026-12-22 | [Versions of a material](/materials-and-citations#material-versions). A figure an assistant redraws keeps its earlier versions and shows as one material in the list. A note can switch to the newest. |

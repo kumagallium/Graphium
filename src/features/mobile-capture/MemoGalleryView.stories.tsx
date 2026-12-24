@@ -6,6 +6,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoGalleryView } from "./MemoGalleryView";
 import { LocaleProvider } from "../../i18n";
 import type { CaptureEntry, CaptureIndex } from "./capture-store";
+import { installMemoryReactionProvider } from "../reactions/story-provider";
+import { installMemoryMemoConnectionProvider } from "../memo-connections/story-provider";
 import "../../app.css";
 
 const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
@@ -158,4 +160,30 @@ export const ListWithPeek: Story = {
     onArchiveMemo: () => {},
     onNavigateNote: () => {},
   },
+};
+
+// つなげたメモの一覧（左ナビの「つなげたメモ」から開いた画面）。
+// s2 から 3 本出ているので、s2 が軸として 1 回だけ出る。s4—s5 は 1 対 1
+export const ConnectedMemos: Story = {
+  name: "つなげたメモ（軸ごとにまとめる）",
+  args: { ...sourceArgs, connectionsOnly: true },
+  decorators: [
+    (StoryFn) => {
+      installMemoryReactionProvider({
+        "memo:s2": ["convinced", "spark"],
+        "memo:s1": ["spark"],
+        "memo:s3": ["convinced"],
+        "memo:s5": ["convinced", "spark"],
+      });
+      installMemoryMemoConnectionProvider({
+        connections: [
+          ["s2", "s1"],
+          ["s2", "s3"],
+          ["s2", "s4"],
+          ["s4", "s5"],
+        ],
+      });
+      return <StoryFn />;
+    },
+  ],
 };

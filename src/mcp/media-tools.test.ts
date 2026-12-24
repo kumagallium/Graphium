@@ -121,6 +121,14 @@ describe("media-tools", () => {
       expect(findMediaDataFile(media, "none")).toBeNull();
       expect(findMediaDataFile(media, "")).toBeNull();
     });
+
+    it("旧形式も、大文字小文字を変えた id では見つからない（索引を id で引く検査を素通りさせない）", () => {
+      writeBody("old-a1", "旧形式");
+      writeBody("new-a1.png", "新形式");
+      expect(findMediaDataFile(media, "old-a1")).toBe(join(media, "old-a1"));
+      expect(findMediaDataFile(media, "OLD-A1")).toBeNull();
+      expect(findMediaDataFile(media, "NEW-A1")).toBeNull();
+    });
   });
 
   // ── 取得 ───────────────────────────────────────────────

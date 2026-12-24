@@ -13,8 +13,9 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalendarClock, Calculator, FileText, Lock, Maximize2 } from "lucide-react";
+import { CalendarClock, Calculator, FileText, ListChecks, Lock, Maximize2 } from "lucide-react";
 import { t, useLocaleSubscription } from "../../i18n";
+import { STEP_HIDDEN_TABLE_CLASS } from "../../blocks/step/step-fields-hidden-plugin";
 import { LinkedSourceChangedNote } from "../linked-files/LinkedSourceChangedNote";
 import { computeTableDisplayNames } from "./auto-name";
 import { numericColumnsOfContent } from "./numeric-columns";
@@ -30,6 +31,7 @@ function setCaptionedBlockIds(ids: string[]): void {
   for (const id of ids) captionedBlockIds.add(id);
 }
 import { collectTableBlocks, readCellText } from "./table-cells";
+import { selectColumnNames } from "./select-column";
 import { calcWrittenCells, type CalcCellWrite } from "./calc-cells";
 import { useTableMetaStore } from "./store";
 import { findColumnNameByType, hasColumnType, type TableSource } from "./types";
@@ -145,6 +147,8 @@ export function TableCaptionLayer({
     return root;
   }, [wrapperEl, scopeId]);
   const [captions, setCaptions] = useState<CaptionPos[]>([]);
+  // 欄に出して隠した表の名前（描かない。印刷が元の表を出すときに読む）
+  const [hiddenNames, setHiddenNames] = useState<[string, string][]>([]);
   // キャプションのポータル先。エディタのラッパーそのもの
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   // 明示的に「全部見る」を選んだテーブル。既定に戻せば畳まれるので、
@@ -236,6 +240,7 @@ export function TableCaptionLayer({
       }
     }
 
+    const hidden: [string, string][] = [];
     targets.forEach((blockId) => {
       const block = editor.getBlock?.(blockId);
       if (!block || block.type !== "table") return;
@@ -245,6 +250,11 @@ export function TableCaptionLayer({
       );
       if (!blockEl) {
         domMissing = true;
+        return;
+      }
+      // ステップの欄に出して隠している表には、名前や ⤢ を重ねない
+      if (blockEl.classList.contains(STEP_HIDDEN_TABLE_CLASS)) {
+        hidden.push([blockId, displayNames.get(blockId) ?? ""]);
         return;
       }
       const tableEl = blockEl.querySelector("table");
@@ -284,6 +294,7 @@ export function TableCaptionLayer({
     // 外から付けた属性は再描画で剥がされ、その変更を拾ってまた付ける無限ループになる
     // （v0.62.0 の回帰。キャプション付きの表があるノートが固まった）
     setCaptionedBlockIds(next.map((pos) => pos.blockId));
+    setHiddenNames((prev) => (JSON.stringify(prev) === JSON.stringify(hidden) ? prev : hidden));
 
     // 表の無いノートでは毎回 [] になる。新しい空配列を入れると描き直しが起きるので、空のままなら前の値を保つ
     setCaptions((prev) => (prev.length === 0 && next.length === 0 ? prev : next));
@@ -377,7 +388,12 @@ export function TableCaptionLayer({
     };
     observeContent();
     if (editorEl) {
-      observer = new MutationObserver(() => {
+      observer = new MutationObserver((mutations) => {
+        // class の変化はマウスを動かすだけでも起きる。表を隠す class が変わったときだけ測り直す
+        const hiddenChanged = (m: MutationRecord) =>
+          (m.oldValue?.includes(STEP_HIDDEN_TABLE_CLASS) ?? false) !==
+          (m.target as Element).classList.contains(STEP_HIDDEN_TABLE_CLASS);
+        if (mutations.every((m) => m.type === "attributes" && !hiddenChanged(m))) return;
         observeContent();
         compute();
       });
@@ -385,6 +401,9 @@ export function TableCaptionLayer({
         subtree: true,
         childList: true,
         characterData: true,
+        attributes: true,
+        attributeFilter: ["class"],
+        attributeOldValue: true,
       });
     }
 
@@ -425,7 +444,12 @@ export function TableCaptionLayer({
     requestAnimationFrame(() => compute());
   };
 
-  if (captions.length === 0 || !portalHost) return null;
+  const hiddenMarks = hiddenNames.map(([id, name]) => (
+    <span key={`hidden-${id}`} hidden data-hidden-table-id={id} data-hidden-table-name={name} />
+  ));
+  if (!portalHost) return null;
+  // 表がすべて欄に出て隠れていても、印刷が名前を読む目印は置く
+  if (captions.length === 0) return hiddenMarks.length > 0 ? createPortal(<>{hiddenMarks}</>, portalHost) : null;
 
   // ラッパーの中に絶対配置するので、画面外の分は overflow が隠す。
   // 「見えているものだけ描く」間引きは入れない — 折りたたみ CSS と同じ一覧から
@@ -483,7 +507,7 @@ export function TableCaptionLayer({
     .filter((pos) => hasColumnType(store.metas.get(pos.blockId), "note-link"))
     .map(
       (pos) =>
-        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tr td:first-child{font-weight:600;background-color:#f0f5ef;color:#2d4a32;}`
+        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tr td:first-child{font-weight:600;background-color:var(--table-key-bg);color:var(--color-secondary-foreground);}`
     )
     .join("");
 
@@ -565,6 +589,7 @@ export function TableCaptionLayer({
           </button>
         </div>
       ))}
+      {hiddenMarks}
       {visibleCaptions.map((pos) => {
         const { blockId, top, left, width, displayName } = pos;
         const name = store.getCaption(blockId);
@@ -765,6 +790,15 @@ export function TableCaptionLayer({
                 icon: <CalendarClock size={10} strokeWidth={2} />,
                 column: findColumnNameByType(meta, "datetime-auto") ?? "",
                 hint: t("tableMeta.dateTimeBadgeHint"),
+              });
+            }
+            // 選択肢の列は列ごとに 1 つ
+            for (const name of selectColumnNames(meta)) {
+              badges.push({
+                key: `select-${name}`,
+                icon: <ListChecks size={10} strokeWidth={2} />,
+                column: name,
+                hint: t("tableMeta.selectBadgeHint"),
               });
             }
             // 保護は列ごとに 1 つ（計算が書くセルは電卓の印で分かるので、ここは明示の保護だけ）

@@ -145,6 +145,8 @@ function pushUi(overrides: Partial<PushQueueUi> = {}): PushQueueUi {
     connectProvider: vi.fn(),
     renewOnGesture: vi.fn(),
     removeItem: vi.fn(),
+    removingIds: new Set<string>(),
+    undoRemove: vi.fn(),
     retryFailed: vi.fn(),
     getItemFile: vi.fn(async () => null),
     getItemThumbnail: vi.fn(async () => null),
@@ -741,6 +743,33 @@ describe("実験フラグ撤去後の昇格（唯一のモバイル体験）", (
     expect(del).toBeTruthy();
     fireEvent.click(del!);
     expect(onDeleteCapture).toHaveBeenCalledWith("m1");
+  });
+
+  it("shows a short kind name, not the raw MIME type, in the asset detail", () => {
+    const mimeType = "video/quicktime";
+    usePushQueueMock.mockReturnValue(pushUi({ items: [] }));
+    renderView({
+      mediaIndex: {
+        version: 4,
+        updatedAt: "2026-07-27T00:00:00.000Z",
+        media: [
+          {
+            fileId: "f1",
+            name: "furnace",
+            type: "video",
+            mimeType,
+            url: "https://example.com/f1",
+            thumbnailUrl: "",
+            uploadedAt: "2026-07-19T12:00:00.000Z",
+            usedIn: [],
+          },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByText("furnace"));
+    expect(screen.getByText("MOV")).toBeTruthy();
+    expect(screen.queryByText(mimeType)).toBeNull();
   });
 
   it("works on the web build too: sending is not gated on Tauri", async () => {

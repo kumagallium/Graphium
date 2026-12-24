@@ -47,6 +47,12 @@ export interface StorageProvider {
   // --- メディア ---
   uploadMedia(file: File): Promise<MediaUploadResult>;
   /**
+   * 手元のディスクにあるファイルを、中身を WebView に読み込まずに素材として保存する。
+   * path はデスクトップのフォルダ走査（scan_directory）で得た絶対パスだけを受ける。
+   * filesystem プロバイダだけが実装する。未実装なら呼び出し側は uploadMedia を使う
+   */
+  uploadMediaFromPath?(path: string, name: string, mimeType: string): Promise<MediaUploadResult>;
+  /**
    * メディアファイルの表示用 URL を取得（動画・音声は Blob URL を返す場合あり）。
    * `mimeTypeHint` は MIME を引くための往復を省くための任意のヒント（索引の mimeType）
    */

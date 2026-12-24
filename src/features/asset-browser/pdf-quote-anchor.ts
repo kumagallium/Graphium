@@ -173,6 +173,8 @@ export type MaterialFocus = {
   key: string;
   pageNumber?: number;
   quote?: TextQuoteAnchor;
+  /** 検索から開いたときの語。quote が無いときに、最初の出現へ送る */
+  term?: string;
 };
 
 /** 出典照合の結果から PDF を開くときに渡す、抜粋とページ（SourceCheckEntry の quote / quoteLocation.page） */

@@ -2,7 +2,8 @@
 //   浮かせたサイドピーク 100 ＜ 全画面のダイアログ・その暗幕（DIALOG_LAYER）＜ メニュー・小窓（Dropdown 9999）
 // ダイアログがピークの下に潜らず、ダイアログの中から開くメニューがダイアログの上に出る。
 // Tailwind が拾えるよう、クラスは完全な文字列で持つ。
-export const DIALOG_LAYER = "z-[110]";
+// gph-dialog-layer は目印だけのクラス（開いている間は Esc で横パネルを閉じない: hooks/use-escape-close）
+export const DIALOG_LAYER = "gph-dialog-layer z-[110]";
 
 // 確認ダイアログ（confirm-dialog.tsx）。どのモーダル（Modal は z-[9999]）・メニューより上に出す。
 // 設定画面などモーダルの中から確認を求めるので、下に潜ると確認が見えないまま操作が止まる

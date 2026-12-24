@@ -22,7 +22,7 @@ function HereBadge({ label }: { label: string }) {
   return (
     <span
       className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium"
-      style={{ background: "#FAEEDA", color: "#633806" }}
+      style={{ background: "var(--plan-chip-bg)", color: "var(--plan-chip-text)" }}
     >
       {label}
     </span>
@@ -401,6 +401,7 @@ export function LineageFlowView({
   canOpen,
   onFocusPath,
   canFocus,
+  currentIsOpen = true,
 }: {
   stack: LineageStackModel;
   /** 段のノード id → その段の図。panel から注入する（memo 化は呼び出し側） */
@@ -412,6 +413,10 @@ export function LineageFlowView({
   onFocusPath?: (path: string[]) => void;
   /** まだ作っていないノード（上限で省いた子）を開いてよいか。無ければ許す */
   canFocus?: (nodeId: string) => boolean;
+  /**
+   * 「いま見ている」ノートが実際に開いているか。全体グラフの系譜は選んだだけで開いていないので false
+   */
+  currentIsOpen?: boolean;
 }) {
   const t = useT();
   const [path, setPath] = useState<string[]>(stack.initialPath);
@@ -586,7 +591,9 @@ export function LineageFlowView({
       );
     }
     // 注目（経路の最後）。現在のノートなら「いま見ている」
-    const canOpenHere = i > 0 && !!onOpen && !!node.open && (canOpen?.(node) ?? true);
+    // 先頭の項目でも、いま開いているノートでなければ開ける
+    const isOpenNote = !!node.isCurrent && currentIsOpen;
+    const canOpenHere = (i > 0 || !isOpenNote) && !!onOpen && !!node.open && (canOpen?.(node) ?? true);
     return (
       <LineRow key={`${id}-${i}`} dot={<Dot focus />} line>
         <div className="rounded-xl border-2 border-primary bg-background px-3 py-2">

@@ -1,6 +1,8 @@
 // ラベル付きブロックのギャラリービュー
 // 同じ内容（preview）を1行にグループ化し、クリックでネットワークモーダルを表示する
 
+import { labelInk } from "../../lib/label-ink";
+import { followGraphTheme, themedGraphStyle } from "../network-graph/graph-dark";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import cytoscape from "cytoscape";
 import { ensureCytoscapePlugins } from "../../lib/cytoscape-setup";
@@ -12,8 +14,11 @@ import {
 } from "../network-graph/graph-theme";
 import { useT, getDisplayLabelName } from "../../i18n";
 import { Modal, ModalHeader, ModalBody } from "../../ui/modal";
-import type { GraphiumIndex } from "../navigation/index-file";
+import { blockLabelsForNames, type GraphiumIndex } from "../navigation/index-file";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
+import { buildParameterContexts, parameterContextKey } from "./parameter-context";
+import { parseAttributeBinding } from "../inline-label/attribute-binding";
+import type { ProcessIndex } from "../network-graph/process-index";
 
 // fcose レイアウト登録（重複防止）
 ensureCytoscapePlugins();
@@ -43,6 +48,8 @@ type LabelEntry = {
   label: string;
   preview: string;
   modifiedAt: string;
+  /** 本文のハイライト由来の行だけが持つ */
+  entityId?: string;
 };
 
 /** 同じ preview でグループ化された行 */
@@ -69,11 +76,12 @@ export type LabelGalleryViewProps = {
    * 種類と件数はタブが示すので、同じ名前を 2 度出さないために使う。
    */
   hideHeader?: boolean;
+  /** ステップの索引。渡すと、値だけのパラメータの行に持ち主とステップ名を添える */
+  processIndex?: ProcessIndex | null;
 };
 
 // ── ネットワークモーダル ──
 
-const GRAPH_BG = "#fafdf7";
 const CENTER_COLOR = "#4B7A52";
 const NOTE_COLOR = "#5b8fb9";
 const EDGE_COLOR = "#b8d4bb";
@@ -185,13 +193,14 @@ function LabelNetworkModal({
       const cy = cytoscape({
         container: containerRef.current,
         elements,
-        style: networkStyle,
+        style: themedGraphStyle(networkStyle),
         layout: { name: "preset" },
         ...GRAPH_INIT_OPTIONS,
         // 小さなグラフなので引きすぎないよう下限を上げる
         minZoom: 0.3,
         maxZoom: 3,
       });
+      followGraphTheme(cy, networkStyle);
 
       const layout = cy.layout({
         name: "fcose",
@@ -253,7 +262,7 @@ function LabelNetworkModal({
 
   return (
     <Modal open={open} onClose={onClose}>
-      <div className="w-[600px]">
+      <div className="w-[600px] max-w-[calc(100vw-2rem)]">
         <ModalHeader onClose={onClose}>{title}</ModalHeader>
         <ModalBody className="p-0">
           {/* 凡例 */}
@@ -278,7 +287,7 @@ function LabelNetworkModal({
           <div
             ref={containerRef}
             className="w-full"
-            style={{ height: 360, background: GRAPH_BG }}
+            style={{ height: 360, background: "var(--color-background)" }}
           />
         </ModalBody>
       </div>
@@ -295,6 +304,7 @@ export function LabelGalleryView({
   onNavigateNote,
   hideBack = false,
   hideHeader = false,
+  processIndex,
 }: LabelGalleryViewProps) {
   const t = useT();
   const [searchQuery, setSearchQuery] = useState("");
@@ -311,7 +321,7 @@ export function LabelGalleryView({
     if (!noteIndex) return [];
     const result: LabelEntry[] = [];
     for (const note of noteIndex.notes) {
-      for (const l of note.labels) {
+      for (const l of blockLabelsForNames(note)) {
         if (l.label === label) {
           result.push({
             noteId: note.noteId,
@@ -333,6 +343,8 @@ export function LabelGalleryView({
             label: il.label,
             preview: il.text,
             modifiedAt: note.modifiedAt,
+            // パラメータのハイライトは値に持ち主の指定が付くことがある（"id@持ち主"）
+            entityId: parseAttributeBinding(il.entityId).entityId,
           });
         }
       }
@@ -411,6 +423,22 @@ export function LabelGalleryView({
     setSortAsc(key === "preview");
   };
 
+  const parameterContexts = useMemo(
+    () => (label === "attribute" ? buildParameterContexts(processIndex) : null),
+    [label, processIndex],
+  );
+  /** 値だけの行の副題（「NaCl · 焼成」）。"項目名: 値" の行と、分からない行は空 */
+  const subtitleOf = (group: GroupedRow): string => {
+    if (!parameterContexts || /[:：]\s/.test(group.preview)) return "";
+    const parts = new Set<string>();
+    for (const e of group.entries) {
+      const ctx = e.entityId ? parameterContexts.get(parameterContextKey(e.noteId, e.entityId)) : undefined;
+      const text = [ctx?.item, ctx?.step].filter(Boolean).join(" · ");
+      if (text) parts.add(text);
+    }
+    return [...parts].join(" / ");
+  };
+
   const displayName = getDisplayLabelName(label);
   const color = LABEL_HEX[label] ?? "#8fa394";
 
@@ -440,7 +468,7 @@ export function LabelGalleryView({
           className="inline-block text-sm font-semibold rounded-full px-2.5 py-0.5"
           style={{
             backgroundColor: color + "18",
-            color,
+            color: labelInk(color),
             border: `1px solid ${color}38`,
           }}
         >
@@ -519,6 +547,7 @@ export function LabelGalleryView({
               {filtered.map((group) => {
                 // 同一 noteId を重複カウントしない
                 const uniqueNotes = new Set(group.entries.map((e) => e.noteId)).size;
+                const subtitle = subtitleOf(group);
                 return (
                   <tr
                     key={group.preview}
@@ -529,6 +558,11 @@ export function LabelGalleryView({
                       <span className="text-foreground font-medium">
                         {group.preview || t("common.empty")}
                       </span>
+                      {subtitle && (
+                        <p className="text-[10px] text-muted-foreground truncate max-w-[40ch] mt-0.5" title={subtitle}>
+                          {subtitle}
+                        </p>
+                      )}
                     </td>
                     <td className="py-2 px-3 text-xs text-muted-foreground text-center">
                       {t("label.noteCountValue", { count: String(uniqueNotes) })}

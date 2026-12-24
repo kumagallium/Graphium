@@ -7,6 +7,8 @@
 // 道具が返した本文は collectedContext に貯めて引用の正規化に使えるようにする。
 // 呼んだ道具は steps に記録し、チャットの経過表示（考え中の行と、回答の「調べた手順」）に使う。
 
+import { isSourceRefTrusted } from "../source-trust/ai-gate";
+import { headingTitle, sourceLabel, trustedSuffix } from "../source-trust/trusted-mark";
 import { searchKnowledgeForTool, readSourceForTool, rememberCitedSource, getWikiTitleToIdMap } from "../wiki/retriever";
 import type { AgentToolStep } from "../../lib/document-types";
 import { PROV_TOOL_NAMES, runProvTool, noteTitleSuffix } from "./prov-graph-tools";
@@ -91,7 +93,7 @@ export function createAgenticSearchSession(opts: {
    */
   const cite = (noteId: string, title: string, isWiki: boolean): string => {
     for (const [n, id] of citedIds) {
-      if (id === noteId) return header(n, known.get(n) ?? title, isWiki);
+      if (id === noteId) return header(n, known.get(n) ?? title, isWiki, noteId);
     }
     let shown = title || noteId;
     if (!isWiki && getWikiTitleToIdMap().has(shown)) shown = `${shown}${noteTitleSuffix()}`;
@@ -100,10 +102,12 @@ export function createAgenticSearchSession(opts: {
     known.set(num, shown);
     citedIds.set(num, noteId);
     if (!isWiki) rememberCitedSource(shown, `note:${noteId}`);
-    return header(num, shown, isWiki);
+    return header(num, shown, isWiki, noteId);
   };
-  const header = (num: number, shown: string, isWiki: boolean) =>
-    isWiki ? `[#${num} | "${shown}"]` : `[#${num} | "${shown}"] (note)`;
+  const header = (num: number, shown: string, isWiki: boolean, noteId: string) => {
+    const trusted = isSourceRefTrusted(noteId);
+    return `[#${num} | "${headingTitle(shown)}"]${isWiki ? trustedSuffix(trusted, shown) : ` ${sourceLabel("note", trusted, shown)}`}`;
+  };
 
   const run = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === SEARCH_TOOL_NAME) {

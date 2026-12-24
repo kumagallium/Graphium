@@ -17,7 +17,7 @@ import { ArrowDown, ArrowUp, LayoutTemplate, MoreHorizontal, Upload } from "luci
 import { Dropdown, type DropdownPosition } from "@ui/dropdown";
 import { IconButton } from "@ui/icon-button";
 import { MenuItem } from "@ui/menu-item";
-import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { useT } from "../../i18n";
 import type { GraphiumDocument } from "../../lib/document-types";
 import {
@@ -502,9 +502,7 @@ export function TemplateListView({
     <div className="flex flex-col h-full" data-testid="template-list-view">
       {/* ヘッダー */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-        <Breadcrumb
-          items={[{ label: t("nav.home"), onClick: onBack }, { label: t("sidebar.templates") }]}
-        />
+        <ListBackTitle onBack={onBack} title={t("sidebar.templates")} />
         <div className="flex items-center gap-2">
           <LayoutTemplate size={16} className="text-primary" />
           <span className="text-xs text-muted-foreground">({filtered.length})</span>
@@ -730,7 +728,7 @@ export function TemplateListView({
 
       {/* 行の ⋯ メニュー */}
       {menu && (
-        <Dropdown position={menu.pos} onClose={() => setMenu(null)} minWidth={220}>
+        <Dropdown position={menu.pos} onClose={() => setMenu(null)} minWidth={220} className="py-1">
           <MenuItem
             onClick={() => {
               const row = menu.row;

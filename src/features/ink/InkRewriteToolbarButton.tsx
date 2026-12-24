@@ -84,7 +84,7 @@ export function InkRewriteToolbarButton({ editor, blockId, url }: Props) {
       data-tooltip={label}
       aria-label={label}
       // サイズ・角丸は同じツールバーに並ぶ BlockNote 標準ボタン（36px 角・rounded-md）に合わせる
-      className="bn-button inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5"
+      className="bn-button inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 dark:hover:bg-white/10"
       data-test="inkRewriteButton"
     >
       <Signature size={18} />

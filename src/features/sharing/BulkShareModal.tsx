@@ -9,7 +9,7 @@
 // 走り出す前に対象件数と一緒に見せる。
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, Share2 } from "lucide-react";
 import { useT } from "../../i18n";
 import {
@@ -32,7 +32,12 @@ export type BulkShareModalProps = {
    * includePrivateHistory はここでは受け取らない。確認画面のチェックボックスが
    * 唯一の入り口で、初期値は設定から読む（渡せると二重の真実になる）。
    */
-  deps: Omit<BulkShareDeps, "onProgress" | "isCancelled" | "includePrivateHistory">;
+  deps: Omit<BulkShareDeps, "onProgress" | "isCancelled" | "includePrivateHistory" | "safeSources">;
+  /**
+   * 確認を済ませてから開くとき（フォルダの共有）。確認画面を飛ばして、この共有先へすぐ始める。
+   * 共有先に無い資料の扱いは安全な側に倒す（bulk-share の safeSources）
+   */
+  confirmedRoot?: string;
   /** didShareAny: 1 件以上共有 / 更新できたか（呼び出し側の一覧リフレッシュ用） */
   onClose: (didShareAny: boolean) => void;
 };
@@ -42,9 +47,11 @@ type Phase =
   | { kind: "running"; done: number; total: number; current: string }
   | { kind: "done"; summary: BulkShareSummary };
 
-export function BulkShareModal({ targets, deps, onClose }: BulkShareModalProps) {
+export function BulkShareModal({ targets, deps, confirmedRoot, onClose }: BulkShareModalProps) {
   const t = useT();
-  const [phase, setPhase] = useState<Phase>({ kind: "confirm" });
+  const [phase, setPhase] = useState<Phase>(() =>
+    confirmedRoot ? { kind: "running", done: 0, total: targets.length, current: "" } : { kind: "confirm" },
+  );
   // 初期値は設定。ここで変えると設定にも書き戻す（次回の既定になる）
   const [includePrivateHistory, setIncludePrivateHistoryState] = useState<boolean>(() =>
     getShareIncludesPrivateHistory(),
@@ -52,7 +59,7 @@ export function BulkShareModal({ targets, deps, onClose }: BulkShareModalProps) 
   const cancelledRef = useRef(false);
   const startedRef = useRef(false);
   // 新しく共有するものの置き場（§26 PR3）。共有済みのものは今ある共有フォルダで更新する
-  const [folderRoot, setFolderRoot] = useState<string>(deps.root);
+  const [folderRoot, setFolderRoot] = useState<string>(confirmedRoot ?? deps.root);
 
   const handleTogglePrivateHistory = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const next = e.target.checked;
@@ -71,13 +78,19 @@ export function BulkShareModal({ targets, deps, onClose }: BulkShareModalProps) 
       // 置き場は選んだ共有フォルダのもの（既定の共有先のままなら呼び出し側の値と同じ）
       blobRoot: folderRoot === deps.root ? deps.blobRoot : (getBlobRoot(folderRoot) ?? undefined),
       includePrivateHistory,
+      ...(confirmedRoot ? { safeSources: true } : {}),
       onProgress: (done, total, current) =>
         setPhase({ kind: "running", done, total, current }),
       isCancelled: () => cancelledRef.current,
     }).then((summary) => {
       setPhase({ kind: "done", summary });
     });
-  }, [targets, deps, includePrivateHistory, folderRoot]);
+  }, [targets, deps, includePrivateHistory, folderRoot, confirmedRoot]);
+
+  // 確認済みで開いたら、すぐ始める（二度走らないのは startedRef が守る）
+  useEffect(() => {
+    if (confirmedRoot) handleStart();
+  }, [confirmedRoot, handleStart]);
 
   const summary = phase.kind === "done" ? phase.summary : null;
   const didShareAny = !!summary && summary.shared + summary.updated > 0;
@@ -86,7 +99,7 @@ export function BulkShareModal({ targets, deps, onClose }: BulkShareModalProps) 
 
   return (
     <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-background border border-border rounded-lg shadow-2xl w-[480px] max-h-[70vh] flex flex-col overflow-hidden">
+      <div className="bg-background border border-border rounded-lg shadow-2xl w-[480px] max-w-[calc(100vw-2rem)] max-h-[70vh] flex flex-col overflow-hidden">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
           <Share2 size={14} className="text-primary" />
           <h2 className="text-sm font-semibold text-foreground">

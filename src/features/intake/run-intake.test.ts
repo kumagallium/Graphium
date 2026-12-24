@@ -4,9 +4,11 @@
 // skipped の集計を確認する。
 
 import { describe, it, expect, vi } from "vitest";
-import { runIntake, mergeOutcome, type IntakeDeps, type IntakeOutcome, type IntakeProgress, type MarkdownImportResult } from "./run-intake";
+import { runIntake, mergeOutcome, SPACE_RESERVE_BYTES, type IntakeDeps, type IntakeOutcome, type IntakeProgress, type MarkdownImportResult } from "./run-intake";
 import type { IntakeFile } from "./types";
 import { intakeFileFrom } from "./test-helpers";
+import { MAX_HASH_BYTES } from "../asset-browser/dedupe";
+import { createPathSourceFile, pathSourceOf } from "../../lib/storage/path-source";
 
 function mdFile(name: string): IntakeFile {
   return intakeFileFrom(new File(["# " + name], name, { type: "text/markdown" }), name);
@@ -688,5 +690,54 @@ describe("runIntake: 空き・埋め込み画像の範囲・残り時間の材�
     const all: IntakeProgress[] = [];
     await runIntake([sized("a.pdf", 100), sized("b.pdf", 300)], makeDeps(), (p) => all.push(p));
     expect(all[all.length - 1]).toMatchObject({ doneBytes: 400, totalBytes: 400 });
+  });
+});
+
+describe("runIntake の大きいファイル（中身を読まずに登録する）", () => {
+  const big = (name: string, getFile = vi.fn(async () => new File(["x"], name))): IntakeFile => ({
+    path: name,
+    name,
+    type: "",
+    size: MAX_HASH_BYTES + 1,
+    getFile,
+  });
+  const unread = (m: IntakeFile) => createPathSourceFile(`/nas/${m.name}`, m.name, m.type, m.size!);
+
+  it("MAX_HASH_BYTES を超えるファイルは getFile を呼ばず、空き容量は大きさで見積もる", async () => {
+    const m = big("movie.mp4");
+    const deps = makeDeps({ openWithoutReading: unread });
+    await runIntake([m], deps, () => {});
+    expect(m.getFile).not.toHaveBeenCalled();
+    const passed = vi.mocked(deps.uploadAsset).mock.calls[0][0];
+    expect(pathSourceOf(passed)).toBe("/nas/movie.mp4");
+    expect(passed.size).toBe(MAX_HASH_BYTES + 1);
+
+    const full = makeDeps({ openWithoutReading: unread, freeBytes: async () => SPACE_RESERVE_BYTES + 10 });
+    const outcome = await runIntake([big("b.mp4")], full, () => {});
+    expect(outcome.stoppedForSpace).toBe(1);
+  });
+
+  it("上限ちょうど・大きさ不明・直接コピーできないときは読む", async () => {
+    const atLimit = { ...big("a.mp4"), size: MAX_HASH_BYTES };
+    const unknown = { ...big("b.mp4"), size: undefined };
+    const unsupported = big("c.mp4");
+    const open = vi.fn((m: IntakeFile) => (m.name === "c.mp4" ? null : unread(m)));
+    await runIntake([atLimit, unknown, unsupported], makeDeps({ openWithoutReading: open }), () => {});
+    expect(atLimit.getFile).toHaveBeenCalledTimes(1);
+    expect(unknown.getFile).toHaveBeenCalledTimes(1);
+    expect(unsupported.getFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("大きい Office ファイルは、展開のときに中身を読んで渡す", async () => {
+    const m = big("sheet.xlsx");
+    const expandOffice = vi.fn(async (_file: File, _fileId: string) => ({ derived: 0, skipped: 0 }));
+    const deps = makeDeps({
+      openWithoutReading: unread,
+      uploadAsset: vi.fn(async () => ({ fileId: "f1" })),
+      expandOffice,
+    });
+    await runIntake([m], deps, () => {});
+    expect(m.getFile).toHaveBeenCalledTimes(1);
+    expect(pathSourceOf(expandOffice.mock.calls[0][0])).toBeUndefined();
   });
 });

@@ -131,6 +131,26 @@ describe("IntakeModal の完了画面", () => {
   });
 });
 
+describe("完了画面の「AI に聞く」", () => {
+  const state = doneState({ notes: 1, materials: 1, createdNoteIds: ["n1"], mediaFileIds: ["f1"] });
+
+  it("押すと呼び出し側へ知らせる", () => {
+    const { getByRole, onAskAi } = renderDone(state);
+    fireEvent.click(getByRole("button", { name: "Ask AI" }));
+    expect(onAskAi).toHaveBeenCalledTimes(1);
+  });
+
+  it("添えるものが無いとき（渡されないとき）は出さない。AI の設定への案内も出さない", () => {
+    const { queryByRole } = render(
+      <LocaleProvider>
+        <IntakeModal open onClose={() => {}} onFilesSelected={() => {}} state={state} />
+      </LocaleProvider>,
+    );
+    expect(queryByRole("button", { name: "Ask AI" })).toBeNull();
+    expect(queryByRole("button", { name: "Set up AI" })).toBeNull();
+  });
+});
+
 describe("IntakeModal の AI との会話の区画", () => {
   type Conv = NonNullable<React.ComponentProps<typeof IntakeModal>["conversation"]>;
   function conv(state: Conv["state"], section: Conv["section"] = "conversations"): Conv {
@@ -305,5 +325,30 @@ describe("IntakeModal の実行中の残り時間", () => {
     cleanup();
     const b = show(running(null));
     expect(b.queryByText(/left$/)).toBeNull();
+  });
+});
+
+describe("完了画面の一覧", () => {
+  it("入ったものを先頭 8 件まで並べ、押すと開く。失敗が 0 なら失敗の行は出さない", () => {
+    const onOpen = vi.fn();
+    const ids = Array.from({ length: 10 }, (_, i) => `n${i}`);
+    render(
+      <LocaleProvider>
+        <IntakeModal
+          open
+          onClose={() => {}}
+          onFilesSelected={() => {}}
+          state={doneState({ notes: 10, createdNoteIds: ids })}
+          onOpen={onOpen}
+          describeItem={({ id }) => ({ name: `ノート ${id}`, type: "note" })}
+        />
+      </LocaleProvider>,
+    );
+    const rows = Array.from(document.querySelectorAll("ul button"));
+    expect(rows).toHaveLength(8);
+    expect(document.body.textContent).toMatch(/2 more|ほか 2 件|외 2건/);
+    expect(document.body.textContent).not.toMatch(/Failed|失敗|실패/);
+    fireEvent.click(rows[0]);
+    expect(onOpen).toHaveBeenCalledWith({ kind: "note", id: "n0" });
   });
 });

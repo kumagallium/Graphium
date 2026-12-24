@@ -35,7 +35,7 @@ export function calcChartTable(
       .filter((c) => lineOf(c) < 0 || last.get(c.name) === lineOf(c))
       .map((c): Column => ({
         name: c.name,
-        header: [c.label ?? c.name, c.unit && `(${prettyUnit(c.unit)})`].filter(Boolean).join(" "),
+        header: [c.heading ?? c.label ?? c.name, c.unit && `(${prettyUnit(c.unit)})`].filter(Boolean).join(" "),
         result: c.role === "result",
         texts: c.texts(),
       }));

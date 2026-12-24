@@ -9,7 +9,9 @@
 //   - レイアウト切替（有機的 force ⇄ 列）。列モードでは参照（破線）を既定で隠す。
 // 配色は knowledge-colors.ts と 2 ホップグラフ（view.tsx）に合わせている。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { followGraphTheme, graphColor, themedGraphStyle } from "./graph-dark";
+import { useIsDark } from "../../lib/use-is-dark";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TOPIC_TYPES, type TopicType } from "../../lib/document-types";
 import type { ReactNode } from "react";
 import { Loader2, RotateCcw, Search } from "lucide-react";
@@ -42,7 +44,7 @@ import { globalGraphScope } from "./graph-layout";
 import { useGraphDataKey, useGraphRenderKey, useGraphStructureKey } from "./graph-identity";
 import { GraphSelectionHint } from "./GraphSelectionHint";
 import { fitAvoidingHint, GLOBAL_GRAPH_MAX_ZOOM, GLOBAL_GRAPH_MIN_ZOOM, keptViewport } from "./fit-with-clearance";
-import { GRAPH_BG_COLOR, GRAPH_INIT_OPTIONS } from "./graph-theme";
+import { GRAPH_INIT_OPTIONS } from "./graph-theme";
 import { applyReactionMarks, graphHasReactions } from "./graph-reactions";
 import { ReactionLegendItems } from "./reaction-legend";
 import { useReactions } from "../reactions/reaction-store";
@@ -73,6 +75,7 @@ import {
   rememberGlobalLayout,
 } from "./global-graph-layout-memory";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
+import { AnchoredPortal } from "../../ui/anchored-portal";
 
 // fcose レイアウト登録（重複防止）
 ensureCytoscapePlugins();
@@ -112,6 +115,29 @@ const KIND_LAYER: Record<GraphKind, LayerId> = {
 // 統合(synth)層は撤退済み kind（summary/synthesis/meta-atom）専用だったが、
 // それらを buildGlobalGraph で除外したので層自体を廃止する。
 const ALL_LAYERS: LayerId[] = ["source", "note", "crystal"];
+
+/**
+ * 何かとつながっているノードの数。層・参照・フォルダなどの表示の絞り込みは掛けない
+ * （絞り込みで線が見えなくなっただけのときは「つながりが無い」にしない）。
+ * 「洞察を使う」がオフの知見・洞察は機能として存在しないので数えない。
+ */
+export function countLinkedNodes(data: NoteGraphData, hideAtoms: boolean): number {
+  return filterGlobalGraph(data, { visibleLayers: new Set(ALL_LAYERS), hideAtoms, hideIsolated: true }).nodes.length;
+}
+
+/**
+ * 孤立ノードを出すかを決める。つながりが 1 本も無い間（countLinkedNodes が 0）は、設定がオフでも
+ * 全部出す（隠すと「まだノートがありません」になり、入れたものが消えたように見える）。
+ * 利用者の設定値そのものは変えないので、つながりができれば元の見せ方に戻る。
+ */
+export function resolveIsolatedVisibility(
+  showIsolated: boolean,
+  linkedCount: number,
+  withIsolatedCount: number,
+): { show: boolean; forced: boolean } {
+  const forced = linkedCount === 0 && withIsolatedCount > 0;
+  return { show: showIsolated || forced, forced };
+}
 
 /**
  * 層フィルタ・参照フィルタ・文脈タグ絞り込み・孤立ノード除外を適用したサブグラフを返す。
@@ -292,6 +318,50 @@ export type GraphUsageScope = {
   /** じっくり調べるときに AI が来歴の道具でたどった線（[手前, 先]）。濃い緑の太い線で描く */
   walked?: readonly (readonly [string, string])[];
 };
+
+type SearchMatch = { id: string; label: string };
+
+/** 一覧で選んだとき、題が画面上で読める大きさになる倍率（今がこれより寄っていればそのまま） */
+const SEARCH_PICK_ZOOM = 1.5;
+/** 検索の一覧に並べる上限 */
+const SEARCH_LIST_LIMIT = 50;
+
+/** 検索欄の下に出す該当の一覧 */
+export function SearchMatchList({
+  matches,
+  onPick,
+  moreLabel,
+}: {
+  matches: SearchMatch[];
+  onPick: (id: string) => void;
+  moreLabel: (count: number) => string;
+}) {
+  const rest = matches.length - SEARCH_LIST_LIMIT;
+  return (
+    <div
+      role="listbox"
+      data-testid="global-graph-search-list"
+      // 押下で検索欄のフォーカスが外れると一覧が先に閉じるので、既定動作を止める
+      onMouseDown={(e) => e.preventDefault()}
+      className="w-72 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover shadow-md"
+    >
+      {matches.slice(0, SEARCH_LIST_LIMIT).map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          role="option"
+          aria-selected={false}
+          onClick={() => onPick(m.id)}
+          title={m.label}
+          className="block w-full truncate px-3 py-1.5 text-left text-xs hover:bg-muted"
+        >
+          {m.label}
+        </button>
+      ))}
+      {rest > 0 && <div className="px-3 py-1.5 text-[11px] text-muted-foreground">{moreLabel(rest)}</div>}
+    </div>
+  );
+}
 
 function truncate(s: string, max = 16): string {
   return [...s].length > max ? `${[...s].slice(0, max).join("")}…` : s;
@@ -1104,7 +1174,8 @@ export function GlobalGraphCanvas({
   usageScope,
   searchQuery = "",
   searchJumpToken = 0,
-  onSearchHits,
+  searchPick = null,
+  onSearchMatches,
   onVisibleCount,
   onNavigate,
   onOpenMedia,
@@ -1184,8 +1255,10 @@ export function GlobalGraphCanvas({
   searchQuery?: string;
   /** インクリメントされるたびに次の検索ヒットへパンする（Enter 連打で巡回）。 */
   searchJumpToken?: number;
-  /** 検索ヒット件数の通知（クエリ空なら 0）。 */
-  onSearchHits?: (count: number) => void;
+  /** 一覧で選んだ該当ノード。token が変わるたびに中央へ寄せて題の読める倍率まで拡大し、選ぶ */
+  searchPick?: { id: string; token: number } | null;
+  /** 検索の該当ノード（欄の下の一覧用） */
+  onSearchMatches?: (matches: SearchMatch[]) => void;
   /** 絞り込み後に描かれているノード数を親へ返す（ヘッダの「表示 n / 全体 m」用） */
   onVisibleCount?: (count: number) => void;
   onNavigate?: (noteId: string) => void;
@@ -1237,6 +1310,8 @@ export function GlobalGraphCanvas({
   const maxReachScoreRef = useRef(0);
   // Enter 巡回の現在位置（クエリが変わったら 0 に戻す）
   const jumpIndexRef = useRef(0);
+  // 一覧で選んだ直後は、パネルが開いてキャンバス幅が変わっても中央へ寄せ直す
+  const recenterRef = useRef<{ id: string; until: number } | null>(null);
 
   // ── 手動配置の保存（周辺グラフ・手順フローと同じ仕組み・同じ保存先）──
   const {
@@ -1981,7 +2056,7 @@ export function GlobalGraphCanvas({
     const cy = cytoscape({
       container: containerRef.current,
       elements: cyElements,
-      style: globalGraphStyle,
+      style: themedGraphStyle(globalGraphStyle),
       layout: initialView ? { name: "preset", fit: false } : { name: "preset" },
       ...(initialView ? { zoom: initialView.zoom, pan: initialView.pan } : {}),
       ...GRAPH_INIT_OPTIONS,
@@ -1993,6 +2068,7 @@ export function GlobalGraphCanvas({
       // 約 50ms になっていた（計測で約 9ms に）。動かしている間だけ少しぼやける
       textureOnViewport: true,
     } as cytoscape.CytoscapeOptions);
+    followGraphTheme(cy, globalGraphStyle);
     // ズームに合わせた見た目は、決めておいた倍率で最初から計算させる（あとで全部を計算し直さない）
     if (initialView) cy.scratch(ZOOM_SCRATCH_KEY, initialView.zoom);
     // 背景はドラッグでパンできる。ノードの上ではドラッグが「動かす」に変わる
@@ -2373,6 +2449,14 @@ export function GlobalGraphCanvas({
       }
       prev = { w, h };
       cy.resize();
+      const recenter = recenterRef.current;
+      if (recenter && Date.now() < recenter.until) {
+        const picked = cy.getElementById(recenter.id);
+        if (picked.nonempty()) {
+          cy.stop();
+          cy.animate({ zoom: Math.max(cy.zoom(), SEARCH_PICK_ZOOM), center: { eles: picked }, duration: 200 } as any);
+        }
+      }
       if (revealTimer) clearTimeout(revealTimer);
       revealTimer = setTimeout(() => {
         revealTimer = null;
@@ -2394,7 +2478,8 @@ export function GlobalGraphCanvas({
     };
   }, []);
 
-  // 色モード切替: cy を作り直さず data 書き換えのみ（レイアウト・ズームを保つ）
+  const isDark = useIsDark();
+  // 色モード・明暗の切替: cy を作り直さず data 書き換えのみ（レイアウト・ズームを保つ）
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) return;
@@ -2412,7 +2497,7 @@ export function GlobalGraphCanvas({
       if (colorMode === "simple") real.addClass("simple");
       else real.removeClass("simple");
     });
-  }, [colorMode, shownNodes]);
+  }, [colorMode, shownNodes, isDark]);
 
   // 大きさモード切替: cy を作り直さず data 書き換えのみ（レイアウト・ズームを保つ）。
   // フォーカス以外（islands で残る橋ノード）・衛星は sizeForNode 内で別枠で扱う。
@@ -2442,14 +2527,16 @@ export function GlobalGraphCanvas({
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) {
-      onSearchHits?.(0);
+      onSearchMatches?.([]);
       return;
     }
     const r = applyGraphFilter(cy, allNodesRef.current, filterRef.current);
     jumpIndexRef.current = 0;
-    onSearchHits?.(r.hits);
+    onSearchMatches?.(
+      cy.nodes(".search-hit").map((n: any) => ({ id: n.id(), label: String(n.data("fullLabel") ?? "") })),
+    );
     onVisibleCount?.(r.visible);
-  }, [searchQuery, contextFilter, hideUncategorized, shownNodes, shownEdges, foldedOutNodes, onSearchHits, onVisibleCount]);
+  }, [searchQuery, contextFilter, hideUncategorized, shownNodes, shownEdges, foldedOutNodes, onSearchMatches, onVisibleCount]);
 
   // Enter で次のヒットへパン（ズームは保持、巡回する）
   useEffect(() => {
@@ -2464,9 +2551,27 @@ export function GlobalGraphCanvas({
     cy.animate({ center: { eles: target }, duration: 300, easing: "ease-in-out-sine" } as any);
   }, [searchJumpToken]);
 
+  // 一覧で選んだ該当ノードへ寄せる（配置は動かさず、視点だけ）
+  useEffect(() => {
+    if (!searchPick) return;
+    const cy = cyRef.current;
+    if (!cy) return;
+    const node = cy.getElementById(searchPick.id);
+    if (node.empty()) return;
+    const zoom = Math.max(cy.zoom(), SEARCH_PICK_ZOOM);
+    cy.stop();
+    cy.animate({ zoom, center: { eles: node }, duration: 300, easing: "ease-in-out-sine" } as any);
+    const select = onSelectNodeRef.current;
+    if (select && classifyNodeTap(searchPick.id, { hasSelect: true }) === "select") {
+      // 来歴パネルが開いてキャンバスが狭くなった後も、中央に残るように覚えておく
+      recenterRef.current = { id: searchPick.id, until: Date.now() + 1200 };
+      select(searchPick.id, { isWiki: !!node.data("isWiki") });
+    }
+  }, [searchPick?.token]);
+
   return (
     <div style={{ position: "relative", width: "100%", height }}>
-      <div ref={containerRef} style={{ width: "100%", height: "100%", background: GRAPH_BG_COLOR }} />
+      <div ref={containerRef} style={{ width: "100%", height: "100%", background: "var(--color-background)" }} />
       {!built && shownNodes.length > 0 && (
         // 最初の構築が済むまで。構築中はメインスレッドが止まるが、回転は合成側で動き続ける
         <div
@@ -2474,7 +2579,7 @@ export function GlobalGraphCanvas({
           aria-live="polite"
           data-graph-arranging=""
           className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-center px-4"
-          style={{ zIndex: 4, background: GRAPH_BG_COLOR }}
+          style={{ zIndex: 4, background: "var(--color-background)" }}
         >
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 size={16} className="animate-spin shrink-0" aria-hidden="true" />
@@ -2593,7 +2698,7 @@ function RelationLegendItems({ data, simple = false }: { data: NoteGraphData; si
             style={{
               width: 16,
               height: 0,
-              borderTop: `2px ${dashed ? "dashed" : "solid"} ${simple ? "#b4b2ad" : REL_COLOR[rel]}`,
+              borderTop: `2px ${dashed ? "dashed" : "solid"} ${simple ? graphColor("#b4b2ad") : REL_COLOR[rel]}`,
               display: "inline-block",
             }}
           />
@@ -2609,15 +2714,16 @@ function RelationLegendItems({ data, simple = false }: { data: NoteGraphData; si
 // 画面と凡例が常に一致する。撤退済み kind の常設表示で混乱させないための作り。
 function Legend({ data, simple = false, reactions = false }: { data: NoteGraphData; simple?: boolean; reactions?: boolean }) {
   const t = useT();
+  const isDark = useIsDark();
   const presentKinds = useMemo(() => new Set(data.nodes.map(kindOf)), [data]);
   if (simple) {
     // シンプル色モード: 種類は「濃い＝ノート / 薄い＝ほか」の 2 段だけ。線は種類を問わず同じ灰
     const items = [
-      presentKinds.has("note") && { key: "note", label: t("globalGraph.kind.note"), fill: SIMPLE_NOTE_FILL },
+      presentKinds.has("note") && { key: "note", label: t("globalGraph.kind.note"), fill: graphColor(SIMPLE_NOTE_FILL, isDark) },
       [...presentKinds].some((k) => k !== "note") && {
         key: "other",
         label: t("globalGraph.legend.knowledgeAndSources"),
-        fill: SIMPLE_OTHER_FILL,
+        fill: graphColor(SIMPLE_OTHER_FILL, isDark),
       },
     ].filter(Boolean) as { key: string; label: string; fill: string }[];
     return (
@@ -2798,6 +2904,7 @@ function DisplayMenu({
     checked: boolean;
     onChange: (v: boolean) => void;
     suffix?: string;
+    disabled?: boolean;
   }[];
   radio?: {
     label: string;
@@ -2815,13 +2922,16 @@ function DisplayMenu({
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      // 開いているこの一覧だけを閉じる（外側の「Esc でグラフを閉じる」に渡さない）
+      e.stopPropagation();
+      setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
   const activeCount = items.filter((it) => it.checked).length;
@@ -2849,10 +2959,10 @@ function DisplayMenu({
           {items.map((it) => (
             <label
               key={it.key}
-              className="inline-flex items-center gap-1.5 text-xs text-foreground cursor-pointer"
+              className={`inline-flex items-center gap-1.5 text-xs text-foreground ${it.disabled ? "opacity-40" : "cursor-pointer"}`}
               data-tooltip={it.hint}
             >
-              <input type="checkbox" checked={it.checked} onChange={(e) => it.onChange(e.target.checked)} />
+              <input type="checkbox" checked={it.checked} disabled={it.disabled} onChange={(e) => it.onChange(e.target.checked)} />
               {it.label}
               {it.suffix && <span className="opacity-70">{it.suffix}</span>}
             </label>
@@ -3072,7 +3182,18 @@ export function GlobalGraphView({
   // 検索（ヒット強調 + Enter 巡回。レイアウトは動かさない）
   const [searchInput, setSearchInput] = useState("");
   const [searchJumpToken, setSearchJumpToken] = useState(0);
-  const [searchHits, setSearchHits] = useState(0);
+  const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
+  // 中身が同じなら前の配列を返し、再描画させない（絞り込みは毎回新しい配列を作る）
+  const updateSearchMatches = useCallback((next: SearchMatch[]) => {
+    setSearchMatches((prev) =>
+      prev.length === next.length && prev.every((m, i) => m.id === next[i].id && m.label === next[i].label)
+        ? prev
+        : next,
+    );
+  }, []);
+  const [searchPick, setSearchPick] = useState<{ id: string; token: number } | null>(null);
+  const [searchListOpen, setSearchListOpen] = useState(false);
+  const [searchAnchor, setSearchAnchor] = useState<HTMLSpanElement | null>(null);
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
@@ -3081,7 +3202,7 @@ export function GlobalGraphView({
   // リアクションの付いたものだけを目立たせる（保存しない）。付いたものが 1 つも無ければ項目も出さない
   const reactionsAll = useReactions();
   const [reactionsOnly, setReactionsOnly] = useState(false);
-  const { shown, isolatedCount } = useMemo(() => {
+  const { shown, isolatedCount, isolatedShown, isolatedForced } = useMemo(() => {
     // フォルダ・未分類はその場で隠す（GlobalGraphCanvas の applyGraphFilter）ので
     // ここでは組み直さない — 1 操作ごとに物理配置が走り直すのを避ける
     const base = {
@@ -3093,9 +3214,16 @@ export function GlobalGraphView({
     };
     const withIsolated = filterGlobalGraph(data, { ...base, hideIsolated: false });
     const connectedOnly = filterGlobalGraph(data, { ...base, hideIsolated: true });
+    const { show, forced } = resolveIsolatedVisibility(
+      showIsolated,
+      countLinkedNodes(data, !insightsEnabled),
+      withIsolated.nodes.length,
+    );
     return {
-      shown: showIsolated ? withIsolated : connectedOnly,
+      shown: show ? withIsolated : connectedOnly,
       isolatedCount: withIsolated.nodes.length - connectedOnly.nodes.length,
+      isolatedShown: show,
+      isolatedForced: forced,
     };
   }, [data, visible, hideRefs, showIsolated, insightsEnabled, hiddenTopicTypes, topicTypeById]);
 
@@ -3110,6 +3238,17 @@ export function GlobalGraphView({
   const foldedOutNodes = useMemo(
     () => shown.nodes.filter((n) => foldResult.foldedInto.has(n.id)),
     [shown, foldResult],
+  );
+  // Canvas へ渡す畳み結果。描画のたびに新しいオブジェクトを作ると、Canvas 側の
+  // 表示ノードも毎回作り直され、絞り込みの effect が再描画を回し続ける
+  const precomputedFold = useMemo(
+    () => ({
+      data: foldResult.data,
+      foldedCount: foldResult.foldedCount,
+      foldedInto: foldResult.foldedInto,
+      foldedOutNodes,
+    }),
+    [foldResult, foldedOutNodes],
   );
   // ヘッダー右の件数表示は「畳む」が ON なら畳んだ後の数（実際に描画される数）にする。
   // 各層チップ（原料/ノート/知見・洞察）は畳む前の総数のまま変えない。
@@ -3131,6 +3270,9 @@ export function GlobalGraphView({
     }
     return m;
   }, [data, insightsEnabled]);
+
+  // ヘッダーの「全体」は、隠しているものも含めた実際の総数
+  const totalNodeCount = layerCounts.source + layerCounts.note + layerCounts.crystal;
 
   // フォルダメニューの件数は、描かれ得るノード（孤立などで隠れたものを除く shown）で数える。
   // 全ノードで数えると「10 件」と出て 2 件しか残らない、という食い違いが起きる
@@ -3169,7 +3311,7 @@ export function GlobalGraphView({
   }, [onClose, compact]);
 
   return (
-    <div className="flex flex-col h-full w-full" style={{ background: GRAPH_BG_COLOR }}>
+    <div className="flex flex-col h-full w-full" style={{ background: "var(--color-background)" }}>
       {/* ヘッダー / ツールバー（横に並べる小さな表示では出さない） */}
       <div className={`flex items-center gap-3 px-4 py-2 border-b border-border flex-wrap${compact ? " hidden" : ""}`}>
         <span className="text-sm font-bold text-foreground">{t("globalGraph.title")}</span>
@@ -3207,8 +3349,9 @@ export function GlobalGraphView({
                 {
                   key: "showIsolated",
                   label: t("globalGraph.showIsolated"),
-                  hint: t("globalGraph.showIsolatedHint"),
-                  checked: showIsolated,
+                  hint: t(isolatedForced ? "globalGraph.showIsolatedForcedHint" : "globalGraph.showIsolatedHint"),
+                  checked: isolatedShown,
+                  disabled: isolatedForced,
                   onChange: setShowIsolated,
                   suffix: isolatedCount > 0 ? `(${isolatedCount})` : undefined,
                 },
@@ -3344,7 +3487,7 @@ export function GlobalGraphView({
                 />
               )}
               {/* 検索: 一致しないノードをその場で隠す + Enter で一致へ順にパン（Esc でクリア） */}
-              <span className="relative">
+              <span className="relative" ref={setSearchAnchor}>
                 <Search
                   size={12}
                   className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground/60 pointer-events-none"
@@ -3352,7 +3495,14 @@ export function GlobalGraphView({
                 <input
                   type="text"
                   value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
+                  onChange={(e) => {
+                    setSearchInput(e.target.value);
+                    setSearchListOpen(true);
+                  }}
+                  onFocus={() => setSearchListOpen(true)}
+                  // 一覧から選んだ後はフォーカスが残るので、押し直しでも開く
+                  onClick={() => setSearchListOpen(true)}
+                  onBlur={() => setSearchListOpen(false)}
                   {...compositionHandlers}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !isImeKey(e)) {
@@ -3369,14 +3519,26 @@ export function GlobalGraphView({
                 />
                 {searchInput.trim() && (
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">
-                    {searchHits}
+                    {searchMatches.length}
                   </span>
+                )}
+                {searchListOpen && searchInput.trim() && searchMatches.length > 0 && (
+                  <AnchoredPortal anchor={searchAnchor} placement="bottom-end" gap={4}>
+                    <SearchMatchList
+                      matches={searchMatches}
+                      moreLabel={(count) => t("lineageLine.others", { count: String(count) })}
+                      onPick={(id) => {
+                        setSearchListOpen(false);
+                        setSearchPick((prev) => ({ id, token: (prev?.token ?? 0) + 1 }));
+                      }}
+                    />
+                  </AnchoredPortal>
                 )}
               </span>
               <span className="text-[11px] text-muted-foreground" data-tooltip={t("globalGraph.visibleOfHint")}>
                 {t("globalGraph.visibleOf", {
                   n: String(visibleCount ?? displayedNodeCount),
-                  m: String(displayedNodeCount),
+                  m: String(totalNodeCount),
                 })}
               </span>
             </span>
@@ -3415,7 +3577,7 @@ export function GlobalGraphView({
                 data={data}
                 visibleLayers={visible}
                 hideReferences={hideRefs}
-                hideIsolated={!showIsolated}
+                hideIsolated={!isolatedShown}
                 colorMode={colorMode}
                 contextFilter={selectedContexts}
                 hideUncategorized={hideUncategorized}
@@ -3425,12 +3587,7 @@ export function GlobalGraphView({
                 sizeMode={sizeMode}
                 layoutMode={layoutMode}
                 focusLayer={focusLayer}
-                precomputedFold={{
-                  data: foldResult.data,
-                  foldedCount: foldResult.foldedCount,
-                  foldedInto: foldResult.foldedInto,
-                  foldedOutNodes,
-                }}
+                precomputedFold={precomputedFold}
                 similarityVectors={similarityPull ? similarityVectors : null}
                 topicVectors={contentIslands ? similarityVectors : null}
                 topicVectorsPending={contentIslands && similarityVectors === null}
@@ -3443,7 +3600,8 @@ export function GlobalGraphView({
                 onSimilarityStats={setSimilarityStats}
                 searchQuery={searchInput}
                 searchJumpToken={searchJumpToken}
-                onSearchHits={setSearchHits}
+                searchPick={searchPick}
+                onSearchMatches={updateSearchMatches}
                 onVisibleCount={setVisibleCount}
                 onNavigate={onSelectNote}
                 onOpenMedia={onOpenMedia}

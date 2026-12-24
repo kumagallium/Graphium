@@ -1,5 +1,137 @@
 # Changelog
 
+## [v0.232.9](https://github.com/kumagallium/Graphium/compare/v0.232.8...v0.232.9) - 2026-12-24
+
+- [feat] List steps in the note table of contents by @kumagallium in https://github.com/kumagallium/Graphium/pull/2651
+
+## [v0.232.8](https://github.com/kumagallium/Graphium/compare/v0.232.7...v0.232.8) - 2026-12-24
+
+- [fix] Line up calculation answers with their formulas on fraction rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2646
+- [fix] Keep placeholder-like text and long runs of spaces from breaking Markdown conversion by @kumagallium in https://github.com/kumagallium/Graphium/pull/2647
+- [fix] Keep calculation blocks inside their frame on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2649
+
+## [v0.232.7](https://github.com/kumagallium/Graphium/compare/v0.232.6...v0.232.7) - 2026-12-24
+
+- [fix] Keep long runs of unclosed marks from stalling text conversion by @kumagallium in https://github.com/kumagallium/Graphium/pull/2644
+- [fix] Handwriting import: line positions for open models (other reply forms, pixel answers, table rows) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2643
+
+## [v0.232.6](https://github.com/kumagallium/Graphium/compare/v0.232.5...v0.232.6) - 2026-12-24
+
+- [fix] Name the empty-note hint after the step it inserts by @kumagallium in https://github.com/kumagallium/Graphium/pull/2638
+- [docs] Manual: table of contents for notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2639
+- [fix] Long spaces in headings, and exact matching of material ids by @kumagallium in https://github.com/kumagallium/Graphium/pull/2641
+- [fix] Search at least once when "Research before answering" is on by @kumagallium in https://github.com/kumagallium/Graphium/pull/2642
+
+## [v0.232.5](https://github.com/kumagallium/Graphium/compare/v0.232.4...v0.232.5) - 2026-12-24
+
+- [fix] Remove the old tab row in the shared folder screen and fix cramped menus and dialogs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2630
+- [feat] iPad: show the library folder in the Files app and the Finder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2629
+- [feat] Insert chat answers into the attached note, and keep lists readable on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2633
+- [feat] Calibrate a scale bar by tracing it, quote PDFs from anywhere, and import dropped Excel files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2632
+- [feat] Table of contents rail for notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2635
+- [feat] Link a new step to the previous one automatically by @kumagallium in https://github.com/kumagallium/Graphium/pull/2636
+- [fix] Show the note table of contents only where a mouse can hover by @kumagallium in https://github.com/kumagallium/Graphium/pull/2637
+- [feat] Choose AI models per feature instead of three tiers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2634
+
+## [v0.232.4](https://github.com/kumagallium/Graphium/compare/v0.232.3...v0.232.4) - 2026-12-24
+
+- [feat] Show reactions on the Connected memos list by @kumagallium in https://github.com/kumagallium/Graphium/pull/2620
+- [fix] Keep sources and questions when working with chat answers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2623
+- [fix] Keep writing past formulas and tables, and export the note's date by @kumagallium in https://github.com/kumagallium/Graphium/pull/2624
+- [fix] Make the ways into notes, search, chat and the graph work as expected by @kumagallium in https://github.com/kumagallium/Graphium/pull/2621
+- [fix] Restore a note to a saved version, and undo moves to the trash by @kumagallium in https://github.com/kumagallium/Graphium/pull/2622
+- [feat] Open search results at the matching place and fit PDFs to the panel by @kumagallium in https://github.com/kumagallium/Graphium/pull/2626
+- [feat] Save settings as soon as they change by @kumagallium in https://github.com/kumagallium/Graphium/pull/2627
+- [feat] Consistent step names and a match list in the global graph search by @kumagallium in https://github.com/kumagallium/Graphium/pull/2628
+- [fix] Say "1 item" in the custom block HTML picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2619
+
+## [v0.232.3](https://github.com/kumagallium/Graphium/compare/v0.232.2...v0.232.3) - 2026-12-24
+
+- [fix] Finish long meetings with models that think at length by @kumagallium in https://github.com/kumagallium/Graphium/pull/2613
+- [docs] Manual: units in table headers in v0.232.2 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2615
+- [docs] Color the verdict cells in the evaluation tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2616
+- [feat] Put the note's writing tools in the bottom-right circle on desktop too by @kumagallium in https://github.com/kumagallium/Graphium/pull/2617
+- [fix] Turn citations listed in one bracket into source links by @kumagallium in https://github.com/kumagallium/Graphium/pull/2618
+
+## [v0.232.2](https://github.com/kumagallium/Graphium/compare/v0.232.1...v0.232.2) - 2026-12-23
+
+- [fix] Keep the caret after Japanese text confirmed in an empty table cell by @kumagallium in https://github.com/kumagallium/Graphium/pull/2607
+- [docs] Manual: v0.232.0 badge and roadmap row for sharing a folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2608
+- [docs] Manual: dark theme in v0.232.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2606
+- [docs] Manual: saved Python code in v0.232.1 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2612
+- [feat] Use the units written in table headers in calculations by @kumagallium in https://github.com/kumagallium/Graphium/pull/2611
+- [feat] Update the model guide from a per-model measurement by @kumagallium in https://github.com/kumagallium/Graphium/pull/2610
+
+## [v0.232.1](https://github.com/kumagallium/Graphium/compare/v0.232.0...v0.232.1) - 2026-12-23
+
+- [docs] Manual: v0.232.0 badge for telling chat about the Trusted mark by @kumagallium in https://github.com/kumagallium/Graphium/pull/2601
+- [docs] Manual: v0.232.0 badge and roadmap row for the list of saved formulas by @kumagallium in https://github.com/kumagallium/Graphium/pull/2600
+- [docs] Manual: columns with choices (v0.232.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2599
+- [docs] Manual: v0.232.0 badge and roadmap row for step fields by @kumagallium in https://github.com/kumagallium/Graphium/pull/2603
+- [fix] Index material text without the fixed wait between files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2533
+- [fix] Read calculations the way people write them by @kumagallium in https://github.com/kumagallium/Graphium/pull/2605
+- [fix] Write topic bodies in the output language for foreign-language sources by @kumagallium in https://github.com/kumagallium/Graphium/pull/2538
+- [fix] Fit topic routing to the model's context and slots, so small local servers stop failing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2522
+- [fix] Write the material index in batches during bulk intake by @kumagallium in https://github.com/kumagallium/Graphium/pull/2532
+- [fix] Keep knowledge generation running in the background and awake by @kumagallium in https://github.com/kumagallium/Graphium/pull/2523
+- [feat] Save Python code by name and reuse it in other notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2598
+- [docs] Manual: v0.232.0 badge and roadmap row for long attached materials by @kumagallium in https://github.com/kumagallium/Graphium/pull/2602
+
+## [v0.232.0](https://github.com/kumagallium/Graphium/compare/v0.231.1...v0.232.0) - 2026-12-23
+
+- [feat] Write a step in fields: used, conditions, made by @kumagallium in https://github.com/kumagallium/Graphium/pull/2582
+- [docs] Manual: v0.231.1 badge for images in a new note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2584
+- [feat] Group connected memos under a shared memo, with the note on the line by @kumagallium in https://github.com/kumagallium/Graphium/pull/2585
+- [feat] Share a folder of notes to a remembered shared folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2583
+- [fix] Keep the line being typed above the formatting bar on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2588
+- [feat] Tell chat which sources are marked as trusted by @kumagallium in https://github.com/kumagallium/Graphium/pull/2590
+- [fix] Keep step field values readable next to a long item name by @kumagallium in https://github.com/kumagallium/Graphium/pull/2591
+- [feat] List saved calculation formulas in the Materials tab by @kumagallium in https://github.com/kumagallium/Graphium/pull/2592
+- [feat] Let a table column offer a list of choices by @kumagallium in https://github.com/kumagallium/Graphium/pull/2589
+- [feat] Put extracted steps into the step fields by @kumagallium in https://github.com/kumagallium/Graphium/pull/2593
+- [fix] Keep text typed with an IME in a block's own fields out of the note text by @kumagallium in https://github.com/kumagallium/Graphium/pull/2595
+- [feat] Add a dark theme by @kumagallium in https://github.com/kumagallium/Graphium/pull/2597
+- [feat] Pick passages for the question when an attached material is long by @kumagallium in https://github.com/kumagallium/Graphium/pull/2586
+- [fix] Desktop: save materials without base64 and copy large files directly by @kumagallium in https://github.com/kumagallium/Graphium/pull/2594
+
+## [v0.231.1](https://github.com/kumagallium/Graphium/compare/v0.231.0...v0.231.1) - 2026-12-23
+
+- [docs] Manual: v0.231.0 badges and roadmap row for saved calculation definitions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2577
+- [fix] Stop macOS Writing Tools from tying up the window on very long selections by @kumagallium in https://github.com/kumagallium/Graphium/pull/2576
+- Bump hono from 4.13.18 to 4.13.26 in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/kumagallium/Graphium/pull/2546
+- [docs] Manual: version badges and roadmap row for the share button (v0.230.3) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2574
+- fix(deps): update postcss-selector-parser to 7.2.1 (GHSA-67xj-gfww-g738) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2566
+- [feat] Let create_note place material images in a new note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2579
+- [fix] Say "1 note" instead of "1 notes" on the custom block shelf by @kumagallium in https://github.com/kumagallium/Graphium/pull/2580
+
+## [v0.231.0](https://github.com/kumagallium/Graphium/compare/v0.230.3...v0.231.0) - 2026-12-23
+
+- [fix] Hide card actions after opening a material, and say "1 note" in versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2573
+- [fix] Show row actions on touch devices, and let deletions be undone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2549
+- [feat] Save calculation definitions to reuse in other notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2541
+- [feat] Copy calculation formulas as math blocks by @kumagallium in https://github.com/kumagallium/Graphium/pull/2542
+- [fix] Start new notes in the title, and add table rows with Tab and Enter by @kumagallium in https://github.com/kumagallium/Graphium/pull/2551
+- [fix] Move deleted materials to the Trash, and keep saved answers with their sources by @kumagallium in https://github.com/kumagallium/Graphium/pull/2553
+
+## [v0.230.3](https://github.com/kumagallium/Graphium/compare/v0.230.2...v0.230.3) - 2026-12-23
+
+- [fix] Let the calc block's tools be pressed with a mouse by @kumagallium in https://github.com/kumagallium/Graphium/pull/2571
+- [fix] Write memos on a phone in a bottom field with the send button beside it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2556
+- [feat] Send what you capture in the iPad and iPhone app to your computer's inbox folder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2563
+- [fix] Make the sidebar, settings and note menu easier to tap on a phone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2565
+- [feat] Share and update a note from a button at its top right by @kumagallium in https://github.com/kumagallium/Graphium/pull/2570
+
+## [v0.230.2](https://github.com/kumagallium/Graphium/compare/v0.230.1...v0.230.2) - 2026-12-23
+
+- [fix] Report pages that disagree as a notice that opens Upkeep, not as an error by @kumagallium in https://github.com/kumagallium/Graphium/pull/2567
+
+## [v0.230.1](https://github.com/kumagallium/Graphium/compare/v0.230.0...v0.230.1) - 2026-12-23
+
+- [docs] Add figures, badges and a roadmap row for material versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2559
+- [docs] Roadmap rows for v0.229.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2561
+- [docs] Manual: choosing what AI may reference (v0.230.0) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2562
+- [fix] Handwriting import: tilt the frame with the line, and stop page-tall frames on sparse columns by @kumagallium in https://github.com/kumagallium/Graphium/pull/2568
+
 ## [v0.230.0](https://github.com/kumagallium/Graphium/compare/v0.229.0...v0.230.0) - 2026-12-23
 
 - [feat] Mark sources as Trusted or Don't reference for AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2550

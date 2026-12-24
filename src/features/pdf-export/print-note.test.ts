@@ -198,11 +198,17 @@ describe("shrinkCalcBlocksToFit", () => {
 });
 
 describe("buildHeader", () => {
-  it("タイトルと日時を出す", () => {
+  it("タイトルと、渡されたノートの日付を出す（書き出した時刻は出さない）", () => {
+    const host = document.createElement("div");
+    host.appendChild(buildHeader("実験ノート", undefined, "作成 2026-12-16"));
+    expect(host.querySelector(".graphium-print-title")?.textContent).toBe("実験ノート");
+    expect(host.querySelector(".graphium-print-date")?.textContent).toBe("作成 2026-12-16");
+  });
+
+  it("日付が無ければ行を出さない", () => {
     const host = document.createElement("div");
     host.appendChild(buildHeader("実験ノート"));
-    expect(host.querySelector(".graphium-print-title")?.textContent).toBe("実験ノート");
-    expect(host.querySelector(".graphium-print-date")?.textContent).toBeTruthy();
+    expect(host.querySelector(".graphium-print-date")).toBeNull();
   });
 
   it("ラベルは重複を除いて並べる", () => {
@@ -370,5 +376,68 @@ describe("printJobName", () => {
   it("題が空なら null（既定の名前のまま）", () => {
     expect(printJobName("")).toBeNull();
     expect(printJobName("   ")).toBeNull();
+  });
+});
+
+describe("欄に出して隠した表に空のセルがあるステップは、紙では元の表で出す", () => {
+  const step = (id: string, cells: string) => `
+    <div data-node-type="blockOuter" data-id="${id}"><div class="bn-block">
+      <div class="react-renderer node-step"><div data-test="step-fields">欄</div></div>
+      <div class="bn-block-group">
+        <div data-node-type="blockOuter" data-id="${id}-t" class="gph-step-field-hidden"><div class="bn-block">
+          <div class="bn-block-content" data-content-type="table"><table><tbody>
+            <tr><td>名前</td><td></td></tr><tr>${cells}</tr>
+          </tbody></table></div>
+        </div></div>
+      </div>
+    </div></div>`;
+
+  it("空のセルがあるステップだけ、欄を外して表を見せる（見出しの行の空は数えない）", () => {
+    const editor = document.createElement("div");
+    editor.innerHTML = step("blank", "<td>A</td><td> </td>") + step("full", "<td>B</td><td>1 g</td>");
+    const clone = cloneEditorContent(editor);
+    const state = (id: string) => [
+      !!clone.querySelector(`[data-id="${id}"] [data-test="step-fields"]`),
+      clone.querySelector(`[data-id="${id}-t"]`)!.classList.contains("gph-step-field-hidden"),
+    ];
+    expect(state("blank")).toEqual([false, false]);
+    expect(state("full")).toEqual([true, true]);
+    expect(editor.querySelectorAll("[data-test=step-fields]")).toHaveLength(2);
+  });
+});
+
+describe("隠した表を元の表で出すときの表の名前", () => {
+  it("画面に名前の行が無くても、目印から読んで表の上に置く", () => {
+    const editor = makeEditor(
+      `<div data-node-type="blockOuter" data-id="t"><div class="bn-block-content" data-content-type="table"><table></table></div></div>`,
+    );
+    const root = document.createElement("div");
+    root.setAttribute("data-table-fold-scope", "x");
+    root.innerHTML = `<span hidden data-hidden-table-id="t" data-hidden-table-name="表 1"></span>`;
+    root.appendChild(editor);
+    document.body.appendChild(root);
+    expect(cloneEditorContent(editor).querySelector(".graphium-print-table-caption")?.textContent).toBe("表 1");
+    root.remove();
+  });
+});
+
+describe("cloneEditorContent（末尾の空の段落）", () => {
+  const block = (type: string, inner = "") =>
+    `<div data-node-type="blockOuter"><div data-node-type="blockContainer"><div class="bn-block-content" data-content-type="${type}">${inner}</div></div></div>`;
+  const paragraph = (text = "") => block("paragraph", `<p class="bn-inline-content">${text}</p>`);
+  const countBlocks = (html: string) => {
+    const editor = makeEditor(`<div data-node-type="blockGroup">${html}</div>`);
+    return cloneEditorContent(editor).querySelectorAll('[data-node-type="blockOuter"]').length;
+  };
+
+  it("最後の空の段落を 1 つだけ落とす（白紙のページを作らない）", () => {
+    expect(countBlocks(block("table") + paragraph())).toBe(1);
+    expect(countBlocks(block("table") + paragraph() + paragraph())).toBe(2);
+  });
+
+  it("中身のある段落・唯一の段落・改ページの直後の段落は残す", () => {
+    expect(countBlocks(block("table") + paragraph("本文"))).toBe(2);
+    expect(countBlocks(paragraph())).toBe(1);
+    expect(countBlocks(block("pageBreak") + paragraph())).toBe(2);
   });
 });

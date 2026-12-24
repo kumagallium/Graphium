@@ -125,3 +125,32 @@ export function memoQuoteStyleCss(blockIds: readonly string[]): string {
     )
     .join("\n");
 }
+
+/** 引用の出典行の目印。buildMemoInsertBlock が「— 出典」を灰色の斜体で足す */
+const SOURCE_LINE_SELECTOR = '[data-style-type="textColor"][data-value="gray"]';
+
+/** 出典を開けるブロックの出典行を、リンクらしく見せる CSS（下線は指したときだけ） */
+export function memoQuoteSourceCss(blockIds: readonly string[]): string {
+  const escape = (id: string) => id.replace(/["\\]/g, "\\$&");
+  return blockIds
+    .filter((id) => typeof id === "string" && id.length > 0)
+    .map((id) => {
+      const line = `[data-id="${escape(id)}"][data-node-type="blockOuter"] > [data-node-type="blockContainer"] > [data-content-type="quote"] ${SOURCE_LINE_SELECTOR}`;
+      return `${line} { cursor: pointer; } ${line}:hover { text-decoration: underline; }`;
+    })
+    .join("\n");
+}
+
+/**
+ * 押した場所が引用ブロックの出典行なら、そのブロックの id を返す。
+ * 出典行は「— 」で始まる灰色の斜体。本文の行や、紐づいていない普通の行は null になる
+ * （紐づきの有無は呼び出し側が確かめる）
+ */
+export function quoteSourceLineBlockId(target: Element | null): string | null {
+  const line = target?.closest?.(SOURCE_LINE_SELECTOR);
+  if (!line || !(line.closest("em") || line.querySelector("em"))) return null;
+  if (!(line.textContent ?? "").trim().startsWith("—")) return null;
+  const content = line.closest(".bn-block-content");
+  if (content?.getAttribute("data-content-type") !== "quote") return null;
+  return content.closest('[data-node-type="blockOuter"]')?.getAttribute("data-id") ?? null;
+}

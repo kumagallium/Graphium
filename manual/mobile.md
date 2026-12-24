@@ -48,17 +48,18 @@ It works only while Graphium is running, and is off until you turn it on.
 
 ## The phone view
 
-Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's browser — the QR code in the desktop's [Settings → Storage → Send from your phone or browser → Send from your phone](/settings) gets you there in one scan. On a phone, Graphium shows a home built for capture: your capture history under **Captures**, and a capture bar fixed at the bottom with six ways in — **Write**, **URL**, **Photo**, **Video**, **Voice**, and **Library**.
+Open [the app](https://kumagallium.github.io/Graphium/app/) in your phone's browser — the QR code in the desktop's [Settings → Connections → Send from your phone or browser → Send from your phone](/settings) gets you there in one scan. On a phone, Graphium shows a home built for capture: your capture history under **Captures**, and a capture bar fixed at the bottom with six ways in — **Write**, **URL**, **Photo**, **Video**, **Voice**, and **Library**.
 
 ![Mobile capture view with history and the capture bar](/screenshots/mobile-capture.png)
 
-- **Write** opens a text input for a memo; **URL** saves a link.
+- **Write** opens a memo field at the bottom of the screen. Write, then send with the arrow button to the right of the field. The field grows upward as you write more; the **×** on the left closes it.
+- **URL** saves a link.
 - **Photo** and **Video** open your phone's camera directly, so a lab bench or whiteboard is two taps away; **Library** picks from your photo roll.
 - **Voice** <Badge type="tip" text="Added in v0.26.0 (2026-07-30)" /> records inside Graphium: tap to start, tap again to stop, play it back, then **Capture** — or **Record again** if it did not come out. Recording stops on its own after ten minutes. While it records, Graphium keeps the screen on; keep the app in front until you stop, because a phone may cut the microphone once the screen is off or you switch apps. The first tap asks your browser for microphone access; if you turned that down before, allow it for the site and try again.
 
 ![Writing a memo on the phone](/screenshots/mobile-memo-input.png)
 
-Everything you capture here is meant to travel to your desktop. Each capture joins the **Send queue** the moment it is taken — persisted on the phone, so nothing is lost if you close the browser or go offline. Pending items stay pinned at the top of the home with an unsent count, each row shows its status (**Waiting**, **Sending...**, **Sent**, **Failed** with a retry), and **Send** uploads the queue to your cloud storage (next section). Sent captures stay in the list rather than vanishing, so you can see what already made it across; **Remove from history** clears a row you no longer need. A chip in the header shows whether storage is connected.
+Everything you capture here is meant to travel to your desktop. Each capture joins the **Send queue** the moment it is taken — persisted on the phone, so nothing is lost if you close the browser or go offline. Pending items stay pinned at the top of the home with an unsent count, each row shows its status (**Waiting**, **Sending...**, **Sent**, **Failed** with a retry), and **Send** uploads the queue to your cloud storage (next section). Sent captures stay in the list rather than vanishing, so you can see what already made it across; **Remove from history** clears a row you no longer need. Press the trash button on a row that has not been sent yet and the row turns into **Deleted / Undo** for about 6 seconds before it is removed; it is not sent during that time, and if you leave the screen or close the app meanwhile, the capture is kept. A chip in the header shows whether storage is connected.
 
 ::: tip Install it like an app
 Graphium is an installable web app (PWA). Use your phone browser's "Add to Home Screen" and it launches full-screen, no browser chrome.
@@ -84,7 +85,7 @@ Select several memos at once — drag across cards or shift-click — and act on
 |---|---|
 | **Add to folder** <Badge type="tip" text="Added in v0.56.0 (2026-09-06)" /> | Files the selected memos into a folder — the same folders your notes and materials use |
 | **Archive** | Moves memos out of the gallery without deleting them |
-| Delete (the trash button at the right end) | Removes them permanently (memos already inserted into notes leave the note text untouched) |
+| Delete (the trash button at the right end) | Moves them to the trash (memos already inserted into notes leave the note text untouched) |
 | **Add to Knowledge** | Extracts knowledge entries from the selected memos directly into the [Knowledge layer](/knowledge-layer) — no notes are created |
 
 ![The Memos gallery header with the select-all box ticked, a selection bar reading "3 selected" with Clear selection, Add to folder, Add to Knowledge and Archive buttons and a trash button at the right end, and three checked memo cards, one carrying a red "Bread" folder chip, with the date and reaction buttons at the bottom of each.](/screenshots/memo-gallery-selection.png)
@@ -94,6 +95,8 @@ Select several memos at once — drag across cards or shift-click — and act on
 Memos are listed newest first. Click **Created ↓** in the toolbar to sort by text, what the memo is attached to, uses, folder, or knowledge instead; pick the same item again to reverse the order. In **List** view you can also click a column heading. Memos with nothing in **Attached to** or no folder come last in either direction. <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" />
 
 Click a memo to open it in a panel beside the list. Leave the panel open and click the next memo to keep reading. You can add **Makes sense** and **Spark** here too. The pencil button edits the text, and earlier wording is kept in the **History** tab. The **Used in** tab shows a small graph of the notes this memo has been inserted into. When space is tight, some of the list's columns are hidden. <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" />
+
+Deleting a single memo moves it to the trash, and **Undo** appears at the bottom right for about 6 seconds. On touch devices such as tablets, the buttons on cards and rows are always visible.
 
 <Badge type="tip" text="Added in v0.176.1 (2026-11-30)" /> A memo attached to a material, a note, a paragraph, or a link between steps shows what it is attached to: at the bottom of the card in **Gallery** view, and in the **Attached to** column in **List** view. Memos taken from a PDF also show the page. In the panel you can click it to go there: a material opens at the side, and a note opens full screen. A memo that stands on its own shows nothing.
 
@@ -115,7 +118,9 @@ In the right-hand panel of a material or a note, a few **Related memos** can app
 
 ![Two memos in the right-hand panel, each with Related memos just below. The first memo is marked Spark, so its first suggestion was picked by AI and carries a line starting with AI:; the next one is close in meaning, and 1 more is folded. Each suggestion shows where it was written, its date and Connect.](/screenshots/memo-related.png)
 
-If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connections**, just below **Memos** in the left navigation.
+If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connected memos**, just below **Memos** in the left navigation. There, connections that share a memo are grouped under it: the other memos branch off below, and your short note sits on the line between the two. Each memo also shows the [reactions](#memo-reactions) you gave it, so you can start from the ones that moved you. Hover over a memo to add or remove them there.
+
+![The Connected memos list. Other memos branch off below a memo, short notes sit on the lines, and the date row of each memo shows its thumbs-up and light bulb](/screenshots/connected-memos.png)
 
 ### Connecting to an earlier memo or note while you write <Badge type="tip" text="Added in v0.225.3 (2026-12-21)" /> {#memo-mention}
 
@@ -123,7 +128,7 @@ When you are writing a memo and think "this is the same as that one", type <kbd>
 
 ![A memo being written in the right-hand panel: "Same as what I saw here @proof". Below the box is a list with two groups, Earlier memos and Notes, and the first item is highlighted.](/screenshots/memo-mention.png)
 
-Press <kbd>Enter</kbd> once more to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connections** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
+Press <kbd>Enter</kbd> once more to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connected memos** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
 
 This works where you write memos in the right-hand panels and in the small memo windows, and also when you rewrite a memo with the pencil button. It is not available in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>) or in a note opened in a separate window.
 
@@ -178,7 +183,7 @@ The pipeline, end to end:
    The settings sheet behind the gear also shows the connection status, lets you **Change** or **Disconnect**, and holds a folded **Advanced** client-ID override that most people never touch. The override is for Google, so it is not shown while OneDrive is your storage.
 2. **Capture and send.** Tap **Send** on the queue and it drains into your own cloud storage: the `Graphium/Inbox` folder of your Drive, or `Apps/Graphium/Inbox` in your OneDrive (OneDrive may show it as Apps → Graphium → Inbox). Transfers use TLS, and the files sit as ordinary files in storage *you* control.
 3. **Sync the folder to your desktop.** Run your cloud client (for example Google Drive for desktop, or the OneDrive sync app) so that folder exists on the desktop's disk.
-4. **Point Graphium at it.** In the desktop's [Settings → Storage](/settings), expand **Send from your phone or browser** and open **Send from your phone** — it has the **Inbox folder** picker: choose the folder your cloud storage syncs to, and Graphium reads the `Inbox` subfolder inside it. For Google Drive that is the `Graphium` folder; for OneDrive it is the `Apps/Graphium` folder inside your OneDrive. The same section shows the QR code under **Connect on your phone** (with **Copy URL**) that opens Graphium on the phone in the first place.
+4. **Point Graphium at it.** In the desktop's [Settings → Connections](/settings), expand **Send from your phone or browser** and open **Send from your phone** — it has the **Inbox folder** picker: choose the folder your cloud storage syncs to, and Graphium reads the `Inbox` subfolder inside it. For Google Drive that is the `Graphium` folder; for OneDrive it is the `Apps/Graphium` folder inside your OneDrive. The same section shows the QR code under **Connect on your phone** (with **Copy URL**) that opens Graphium on the phone in the first place.
 5. **Import.** When files arrive, the **Mobile** icon in the desktop sidebar (at the right end of the **Bring in** row) shows a pending count. Click it to open the mobile inbox, preview each item, then **Import all** or **Import selected**. <Badge type="tip" text="Added in v0.173.7 (2026-11-27)" /> To get rid of something you do not need, tick it and press the trash icon next to **Import selected**; after you confirm, it is removed from the `Inbox` folder without being imported. Photos, videos, and voice notes become [materials](/materials-and-citations); written captures become regular memos and URL bookmarks. Pick a folder under **Send into** <Badge type="tip" text="Added in v0.55.0 (2026-09-04)" /> at the top of the phone screen and what arrives is already in that folder — photos, videos, audio and URLs as materials, and anything you wrote as a memo. The list holds the folders you have used before on that phone, plus the ones in your library if the phone is connected to the same storage; **+ New folder…** creates one on the spot. Your choice is remembered until you change it, so there is nothing to pick each time you send. Duplicates are skipped automatically, a toast summarizes **Imported · skipped · failed**, and an empty inbox simply says **Nothing new**.
 
 Google's sign-in for browser apps lasts about an hour, so the connection lapses between captures. You do not have to reconnect by hand. When you save a memo or register a URL, Graphium renews the connection in that same tap: a small Google window opens, closes by itself, and the capture is sent. The photo, video and library buttons cannot renew in the same tap, because the tap opens the picker. After those, a bar appears at the top of the screen saying how many captures are waiting, with **Connect and send**. One tap on it renews the connection and sends. If you close the bar, **Send (n)** under the list does the same. If the phone is signed in to more than one Google account, Google may ask which one to use.
@@ -211,9 +216,9 @@ Photos, videos, audio and files go in as material blocks, written captures as [q
 
 New captures show up by themselves when you return to the window, and about every 20 seconds while it is open. The count in the sidebar and the full-screen inbox update the same way.
 
-By default, imported files are deleted from the inbox — their content is already in your library. Check **Keep processed files in _imported/** (in the inbox's folder settings, or in Settings → Storage → Send from your phone or browser → Send from your phone) if you prefer an archive.
+By default, imported files are deleted from the inbox — their content is already in your library. Check **Keep processed files in _imported/** (in the inbox's folder settings, or in Settings → Connections → Send from your phone or browser → Send from your phone) if you prefer an archive.
 
-![The Send from your phone section in Settings → Storage, with the QR code that opens Graphium on your phone](/screenshots/mobile-upload-settings.png)
+![The Send from your phone section in Settings → Connections, with the QR code that opens Graphium on your phone](/screenshots/mobile-upload-settings.png)
 
 ::: tip No cloud account? No problem
 The queue is a convenience, not a requirement: your phone's share sheet can save a photo straight into the synced `Graphium/Inbox` folder by hand (Photos → share → the Files/Drive app), and the desktop inbox imports it exactly the same way.
@@ -222,3 +227,13 @@ The queue is a convenience, not a requirement: your phone's share sheet can save
 ::: info Why cloud storage in the middle?
 Your phone and desktop never talk to a Graphium server — captures travel through storage *you* control (your Google Drive or OneDrive), and the desktop only reads a folder on its own disk. See [Storage & sync](/storage-and-sync).
 :::
+
+### Sending from the iPad or iPhone app {#sending-from-the-app}
+
+The iPad and iPhone app can send what you capture straight to the receiving folder.
+
+- In [Settings → Connections](/settings), under **Send to your computer** (on an iPad, inside **Send from your phone**), choose the same folder as the **Inbox folder** on your computer.
+- Memos you write from the round button at the bottom right, and photos, videos and recordings you capture with it on a screen other than a note, arrive beside your notes on your computer (the Mobile inbox). A photo you put straight into a note stays in that note and is not sent.
+- What you capture also stays on the iPad or iPhone.
+- It works with a folder in iCloud Drive or on a NAS. Google Drive and OneDrive folders cannot be chosen in the app's folder picker.
+- Files over 200 MB are not sent.

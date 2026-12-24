@@ -12,6 +12,7 @@ export const mathBlock: CustomBlockEntry = {
 
 // スラッシュメニュー用アイテム（カーソル位置に空の数式ブロックを挿入）
 export const mathSlashItem = {
+  key: "math",
   // ラベルは getter で遅延評価する。トップレベルで t() を呼ぶと最初の読み込み時の
   // 言語で固定され、言語を切り替えても古いラベルが残る（項目は作り直されないため）。
   get title() { return t("slash.math"); },
@@ -34,5 +35,5 @@ export const mathSlashItem = {
     }
     // 挿入直後の数式ブロックは latex が空なので、ブロック側が自動で編集状態になる
   },
-  aliases: ["math", "formula", "equation", "latex", "tex", "数式", "すうしき", "式", "計算式"],
+  aliases: ["math", "formula", "equation", "latex", "tex", "数式", "すうしき", "式"],
 };

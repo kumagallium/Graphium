@@ -2,9 +2,10 @@
 // 素材の全画面表示から削除するテスト。
 //
 // 対象の不変条件:
-// - 全画面表示の「…」メニューの「削除」を押すと、削除確認ダイアログが出る
+// - 使っているノートがある素材は、全画面表示の「…」メニューの「削除」で削除確認ダイアログが出る
 //   （全画面はギャラリーを早期 return で置き換えるため、以前はダイアログが描画されず何も起きなかった）
 // - 確認で削除すると onDeleteMedia が呼ばれ、消えた素材の全画面表示は閉じる
+// - どこからも使われていない素材は確かめずに移し、「元に戻す」を出す側へ知らせる
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, fireEvent, cleanup, screen, act } from "@testing-library/react";
@@ -15,6 +16,8 @@ vi.mock("react-pdf", () => ({
   Page: () => null,
 }));
 vi.mock("../../lib/pdfjs-config", () => ({}));
+// 使用中の素材の全画面は関係グラフを描く。jsdom には canvas が無いので外す
+vi.mock("./asset-graph-panel", () => ({ AssetGraphPanel: () => null, shouldShowAssetGraph: () => false }));
 vi.mock("../../base/editor", () => ({
   SandboxEditor: () => <div data-testid="fake-editor" />,
 }));
@@ -67,15 +70,52 @@ const PNG: MediaIndexEntry = {
   usedIn: [],
 };
 
+/** ノートで使っている素材（確認の窓が出る側） */
+const USED_PNG: MediaIndexEntry = {
+  ...PNG,
+  usedIn: [{ noteId: "n1", noteTitle: "Note", blockId: "b1" }],
+};
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
 });
 
 describe("素材の全画面表示から削除する", () => {
+  it("使われていない素材は確認なしで移し、移したことを知らせて全画面を閉じる", async () => {
+    const onDeleteMedia = vi.fn(async (_entry: MediaIndexEntry) => {});
+    const onMediaTrashed = vi.fn((_entries: MediaIndexEntry[]) => {});
+    const index: MediaIndex = { version: 7, updatedAt: "2026-01-04T00:00:00.000Z", media: [PNG] };
+    render(
+      <LocaleProvider>
+        <AssetGalleryView
+          mediaIndex={index}
+          mediaType="image"
+          onBack={() => {}}
+          onNavigateNote={() => {}}
+          onDeleteMedia={onDeleteMedia}
+          onMediaTrashed={onMediaTrashed}
+          onRenameMedia={async () => {}}
+          focusFileId="img-1"
+          focusFullMode
+        />
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(screen.getByLabelText("Menu"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    });
+
+    expect(screen.queryByText("Delete media")).toBeNull();
+    expect(onDeleteMedia).toHaveBeenCalledTimes(1);
+    expect(onMediaTrashed).toHaveBeenCalledWith([expect.objectContaining({ fileId: "img-1" })]);
+    expect(screen.queryByLabelText("Menu")).toBeNull();
+  });
+
   it("「…」メニューの削除で確認ダイアログが出て、確定すると削除して全画面を閉じる", async () => {
     const onDeleteMedia = vi.fn(async (_entry: MediaIndexEntry) => {});
-    const index: MediaIndex = { version: 7, updatedAt: "2026-01-04T00:00:00.000Z", media: [PNG] };
+    const index: MediaIndex = { version: 7, updatedAt: "2026-01-04T00:00:00.000Z", media: [USED_PNG] };
     render(
       <LocaleProvider>
         <AssetGalleryView
@@ -100,7 +140,7 @@ describe("素材の全画面表示から削除する", () => {
 
     // 確定すると削除が呼ばれる
     const dialog = screen.getByText("Delete media").closest("div.fixed") as HTMLElement;
-    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Delete");
+    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Move to trash");
     expect(confirm).toBeTruthy();
     await act(async () => {
       fireEvent.click(confirm!);
@@ -117,7 +157,7 @@ describe("素材の全画面表示から削除する", () => {
       throw new Error("disk busy");
     });
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const index: MediaIndex = { version: 7, updatedAt: "2026-01-04T00:00:00.000Z", media: [PNG] };
+    const index: MediaIndex = { version: 7, updatedAt: "2026-01-04T00:00:00.000Z", media: [USED_PNG] };
     render(
       <LocaleProvider>
         <AssetGalleryView
@@ -136,7 +176,7 @@ describe("素材の全画面表示から削除する", () => {
     fireEvent.click(screen.getByLabelText("Menu"));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     const dialog = screen.getByText("Delete media").closest("div.fixed") as HTMLElement;
-    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Delete");
+    const confirm = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Move to trash");
     await act(async () => {
       fireEvent.click(confirm!);
     });

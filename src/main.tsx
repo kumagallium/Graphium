@@ -1,16 +1,18 @@
 // 最初に置く: 枠の中で開かれたデスクトップ版は、ここで止まる
 import "./lib/frame-guard";
+import { releaseBackgroundWorkOnStartup } from "./lib/background-work";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { migrateFromProvnote } from "./lib/migration";
-import { applyFontMode, getSelectedLatinFont, getSelectedJpFont, applyColorMode, getSelectedColorMode } from "./features/settings";
+import { applyTheme } from "./lib/theme";
+import { applyFontMode, getSelectedLatinFont, getSelectedJpFont, applyColorMode, getSelectedColorMode, getSelectedTheme } from "./features/settings";
 import { isOcrNativeEnabled } from "./features/settings/store";
 import { setOcrNativeEnabledReader } from "./lib/ocr";
 import { NoteApp } from "./note-app";
 import { LocaleProvider } from "./i18n";
 import { restartSidecar, startSidecar, stopSidecar } from "./lib/sidecar";
 import { initMenuListener, onMenuAction } from "./lib/menu-events";
-import { initUiZoomInput, initViewportZoom } from "./lib/ui-zoom";
+import { initUiZoomInput, initViewportZoom, lockPhoneAutoZoom } from "./lib/ui-zoom";
 import { UiZoomOverlays } from "./features/ui-zoom";
 import { initUpdater } from "./lib/updater";
 import { isTauri } from "./lib/platform";
@@ -23,6 +25,7 @@ import { installBackspaceNavigationGuard } from "./lib/backspace-navigation-guar
 import "./app.css";
 import { installTooltips } from "./ui/tooltip";
 import { ConfirmHost } from "./ui/confirm-dialog";
+import { UndoToastHost } from "./ui/undo-toast";
 import { AppErrorBoundary } from "./ui/app-error-boundary";
 import { getDemoId } from "./lib/demo/demo-mode";
 import { DemoBanner } from "./features/demo/DemoBanner";
@@ -58,6 +61,9 @@ if (isTauri()) {
   // Tauri WebView は target="_blank" を素通しすると何も起きないため横取りする。
   installExternalLinkHandler();
 }
+
+// iPhone: 小さい入力欄に触れたときに画面全体が拡大されて戻らなくなるのを止める
+lockPhoneAutoZoom();
 
 // ── Tauri 環境: sidecar サーバー起動 + メニュー + 自動更新 ──
 if (isTauri() && !viewerTarget) {
@@ -113,6 +119,7 @@ if (!viewerTarget) migrateFromProvnote();
 // ── フォント・色モード適用（読みやすさ設定） ──
 applyFontMode(getSelectedLatinFont(), getSelectedJpFont());
 applyColorMode(getSelectedColorMode());
+applyTheme(getSelectedTheme());
 
 // ── 見本モード（?demo=<id>）: 帯の分だけアプリの高さを縮める印（app.css の html[data-demo]） ──
 // 別ウィンドウには帯を出さない（見本のデータを読むことだけ引き継ぐ）
@@ -143,6 +150,8 @@ createRoot(document.getElementById("root")!).render(
           <ConfirmHost />
         </>
       )}
+      {/* 「〜しました　元に戻す」。本体と別ウィンドウの両方で使う */}
+      <UndoToastHost />
       </AppErrorBoundary>
     </LocaleProvider>
   </StrictMode>
@@ -165,6 +174,8 @@ createRoot(document.getElementById("root")!).render(
 // sidecar の起動は待たない ── 待たせても AI を使わない利用者の起動が遅く
 // なるだけで、起動中であることはサイドバーのナレッジ節が示す。
 if (isTauri() && !viewerTarget) {
+  // 再読み込みで残った Rust 側の裏作業の保持（スリープ止め）を掃除する
+  releaseBackgroundWorkOnStartup();
   void import("@tauri-apps/api/core")
     .then(({ invoke }) => invoke("app_ready"))
     .catch((e) => console.error("[main] app_ready invoke failed", e));

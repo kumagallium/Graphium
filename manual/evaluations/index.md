@@ -18,8 +18,11 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| When a material attached to a chat does not fit in about 20,000 characters, the opening and the passages that look related to the question are picked | For 60 same-language questions, the answer passage reached the AI for 56 instead of 18. Asking in Japanese about English documents went from 12 to 17 of 40 | [A long attached file](/evaluations/long-attached-material) (2026-12-23) |
+| Chat tells the AI about the **Trusted** mark, together with an instruction on how to use it (v0.232.0) | When sources disagreed, Gemma 4 31B rested its answer on the marked one in 3 of 8 cases with the mark alone, and 8 of 8 with the instruction. Questions answered only by an unmarked record were still answered correctly | [The Trusted mark](/evaluations/trusted-sources-in-chat) (2026-12-23) |
 | At most 200,000 characters of one table (CSV, TSV, Excel) go into the search, counted from the top after leaving out rows of numbers (v0.225.1) | Measured with CSV only. With a made-up file of about 40 MB where every row has a different sample name, memory grew by 79 MB with a limit of 2 million characters and by 8 MB with 200,000. Tables of numbers added almost nothing either way | [How much of a table to index](/evaluations/table-search-limit) (2026-12-21) |
 | In the desktop app, `bge-m3` on your computer is the default embedding model for finding by meaning (v0.99.0) | I compared how often each model finds the right passage | [Embedding models](/evaluations/embedding-models) (2026-10-27) |
+| When **Research before answering** is on, the AI is asked to search at least once before it answers. If it answers without using a tool, it is asked once more | Measured with questions whose answer is not in the first search. For seven models, runs with no tool call went from 0-39 of 54 to 0, and the share of correct answers went from .39-.94 to .72-1.00. Made-up answers did not increase | [Hosted models by name](/evaluations/hosted-models-by-name#must-search) (2026-12-24) |
 | **Research before answering** is off by default | The result split by model. With Claude Opus 5 the score rose by 8 points out of 30. With `gpt-oss-120b` the score did not rise and made-up facts increased | [Research before answering](/evaluations/research-before-answering) (2026-11-05) |
 | The provenance tools stay inside "Research before answering". @ links are read as connections without direction (v0.120.2) | I checked whether they can answer questions about steps and lineage | [Provenance tools](/evaluations/provenance-tools) (2026-11-05) |
 | Only when the tool definitions add up to a large amount (more than about 23,000 tokens), they are replaced by a list plus search and call tools | A greeting went from about 92,000 to about 1,900-3,200 input tokens, and four models passed 10 to 11 of 11 questions | [Many connected tools](/evaluations/many-connected-tools) (2026-12-15) |
@@ -50,6 +53,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| For voice notes, open large models are "conditional". The link under the model guide opens a table by model name | On short inputs, all five open large models passed all five voice tasks. On an 18,000-character meeting, two finished and three almost never did. A 31B model passed more tasks than a 120B one | [Hosted open models by name](/evaluations/hosted-models-by-name) (2026-12-23) |
 | The model on the lab workstation (one GPU) stays the 4-bit `gemma-4-31B-it` | It beat `gpt-oss-120b` (API) on 21 of 45 metrics and fell behind on 11. It was about level with gemma through an API. World grounding dropped to .40, and long tasks take more than 4 minutes per call | [gemma on a lab workstation](/evaluations/workstation-gemma) (2026-11-20) |
 | For the light work tier, local ~30B is "conditional". The tier structure stays, and four features were moved (duplicate-insight judging and topic routing to Light, procedure extraction to Standard, translation to Advanced) | The two ~30B models measured on a computer were close to the reference point on only 3 and 4 of the 6 tasks. The differences between models showed up between checking work and writing work, not between tiers by difficulty | [Cloud and local models by feature](/evaluations/cloud-and-local-models-by-feature) (2026-11-14) |
 | For the advanced work tier, open large models are "conditional" | For the three models of 100B and up, the intervals overlapped with the reference point on cross-checking work (such as checking grounds and matching names), and they were far from it on plan drafting and generalizing findings. Overlapping intervals do not prove there is no difference | [Open models by feature](/evaluations/open-models-by-feature) (2026-11-12) |
@@ -149,6 +153,9 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-23 | [Hosted open models, measured one by one: which features work?](/evaluations/hosted-models-by-name) | Choosing a model |
+| 2026-12-23 | [Does the answer reach the AI when a long file is attached to a chat?](/evaluations/long-attached-material) | Answers and search |
+| 2026-12-23 | [Does telling the AI about the Trusted mark change its answers?](/evaluations/trusted-sources-in-chat) | Answers and search |
 | 2026-12-22 | [How well does text recognition read scanned older papers?](/evaluations/scanned-paper-ocr) | Importing images and data |
 | 2026-12-21 | [How much text from one table should go into the search?](/evaluations/table-search-limit) | Answers and search |
 | 2026-12-21 | [Can an AI point to where each transcribed line is on the photo?](/evaluations/handwriting-line-position) | Importing images and data |

@@ -15,6 +15,7 @@
 // 同じ区切りで、見出しにはノードと同じ種類色の帯 + ノートの表と同じラベル
 // チップを置く。表がまだ無いセクションは破線カード。
 
+import { labelInk } from "../../lib/label-ink";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link2, Plus, Trash2, X } from "lucide-react";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -208,7 +209,7 @@ function SectionChip({ kind }: { kind: SectionKind }) {
         lineHeight: 1.6,
         whiteSpace: "nowrap",
         borderRadius: 999,
-        color,
+        color: labelInk(color),
         backgroundColor: `${color}18`,
         border: `1px solid ${color}38`,
         flexShrink: 0,
@@ -490,24 +491,25 @@ export function FlowStepPanel({
     const blockId = table?.blockId ?? null;
     // 本文でその Entity に付いた属性のうち、表にまだ列が無いもの。
     // 列が無いと値の置き場所が無く、本文にラベルがあるのに表から消える
+    // キーの無い値（「900 ℃」など）は、値を見出しにせず「量」の列に入れる
+    const amountCol = t("stepFields.amount");
     const ghostAttrCols: string[] = [];
     for (const g of ghosts) {
       for (const a of g.attrs ?? []) {
-        const { key, value } = splitAttrLabel(a.label);
-        const col = key ?? value;
+        const { key } = splitAttrLabel(a.label);
+        const col = key ?? amountCol;
         if (!col || headers.includes(col) || ghostAttrCols.includes(col)) continue;
         if (ghostAttrCols.length >= GHOST_ATTR_COLUMN_LIMIT) break;
         ghostAttrCols.push(col);
       }
     }
-    /** ghost 行のその列の値。キー無し属性は値そのものが列名なので印だけ返す */
+    /** ghost 行のその列の値。キー無し属性は「量」の列にまとめて出す */
     const ghostAttrValue = (item: ProseItem, col: string): string | null => {
-      for (const a of item.attrs ?? []) {
-        const { key, value } = splitAttrLabel(a.label);
-        if (key === col) return value;
-        if (!key && value === col) return "✓";
-      }
-      return null;
+      const values = (item.attrs ?? [])
+        .map((a) => splitAttrLabel(a.label))
+        .filter(({ key }) => (key ?? amountCol) === col)
+        .map(({ value }) => value);
+      return values.length > 0 ? values.join(" / ") : null;
     };
     const highlightRow =
       table && highlightBlockId === table.blockId && highlightRowName != null
@@ -613,7 +615,7 @@ export function FlowStepPanel({
                 <td style={td}>{ghostNameCell(item)}</td>
                 {/* キーが列名と一致する属性は値をプレビュー（移行後の姿を先に見せる） */}
                 {headers.slice(1).map((h, i) => {
-                  const match = item.attrs?.find((a) => splitAttrLabel(a.label).key === h);
+                  const match = ghostAttrValue(item, h);
                   return (
                     <td
                       key={i}
@@ -621,7 +623,7 @@ export function FlowStepPanel({
                       data-tooltip={t("flowTable.ghostHint")}
                       onClick={migrate}
                     >
-                      {match ? splitAttrLabel(match.label).value : "–"}
+                      {match ?? "–"}
                     </td>
                   );
                 })}

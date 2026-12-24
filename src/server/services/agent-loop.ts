@@ -10,7 +10,7 @@ import { aliasToolNames, restoreToolNames } from "./tool-name-alias.js";
 import { deferTools, type DeferrableTools } from "./deferred-tools.js";
 import { toWellFormed, sanitizeMessages } from "./well-formed-text.js";
 import { CodedError, type AiErrorCode } from "../../lib/ai-error-codes.js";
-import { isLocalCapacityError, isLocalUnavailableError, isNearbyApiBase } from "./local-model.js";
+import { errorText, isLocalCapacityError, isLocalUnavailableError, isNearbyApiBase } from "./local-model.js";
 import { isSubscriptionProvider, runsToolsThroughLanguageModel } from "../../lib/subscription-providers.js";
 import {
   nativeToolsCacheKey,
@@ -47,9 +47,14 @@ export type AgentRunParams = {
   abortSignal?: AbortSignal;
   /**
    * 出力トークンの上限。同じ文を繰り返し続けるモデル（ローカルの LLM で温度 0 のとき）を
-   * 打ち切るために、音声ノートの清書が渡す。未指定は従来どおり（Anthropic は 16K、ほかはプロバイダ既定）
+   * 打ち切るために、音声ノートの清書が渡す。未指定は従来どおり（Anthropic は 32K、ほかはプロバイダ既定）
    */
   maxOutputTokens?: number;
+  /**
+   * 考える量の指定（reasoning_effort）。長い会議の清書・要約で、考えるだけで上限を使い切るモデルに渡す
+   * （決め方は short-thinking.ts）。OpenAI 互換にだけ効き、受け付けない接続先では指定なしでやり直す
+   */
+  reasoningEffort?: string;
 };
 
 export type AgentRunResult = {
@@ -140,9 +145,10 @@ export function describeAuthError(
  * Anthropic プロバイダに明示する出力トークン上限。
  * 現行 Claude（Opus/Sonnet/Haiku 4.5+）の出力上限は 64K〜128K なので全モデル安全圏。
  * thinking（Opus 5 系は常時オン）と本文がこの枠を分け合うため、小さすぎると
- * JSON 出力が途中切断される。
+ * JSON 出力が途中切断される。16K では、長い会議の要約が考える部分と本文の合計で切れた
+ * （2026-12-24 の測定。考える部分 9K ＋ 本文 7K）ので 32K にした。
  */
-const ANTHROPIC_MAX_OUTPUT_TOKENS = 16384;
+const ANTHROPIC_MAX_OUTPUT_TOKENS = 32000;
 
 /** 温度の指定を拒んだモデル（modelId）。プロセスの間だけ覚える */
 const temperatureRejectedModels = new Set<string>();
@@ -164,6 +170,20 @@ export function isTemperatureRejectedError(err: unknown): boolean {
 /** テスト用: 覚えたモデルを忘れる */
 export function resetTemperatureRejectedModelsForTest(): void {
   temperatureRejectedModels.clear();
+}
+
+/** 考える量の指定を拒んだモデル（接続先とモデル）。プロセスの間だけ覚える */
+const reasoningEffortRejectedModels = new Set<string>();
+
+/** 接続先が考える量の指定（reasoning_effort）を拒んだエラーか */
+export function isReasoningEffortRejectedError(err: unknown): boolean {
+  const status = (err as { statusCode?: number } | undefined)?.statusCode;
+  return (status === 400 || status === 422) && /reasoning[_ ]?effort/i.test(errorText(err));
+}
+
+/** テスト用: 覚えたモデルを忘れる */
+export function resetReasoningEffortRejectedForTest(): void {
+  reasoningEffortRejectedModels.clear();
 }
 
 /** 道具を探す歩のために足す歩数（道具ごとに「探す → 呼ぶ」で 1 歩ずつ増える。上限であって、使った分だけ進む） */
@@ -204,10 +224,14 @@ export async function runAgentLoop(params: AgentRunParams): Promise<AgentRunResu
     }
     // 手元（このパソコン・同じネットワーク）で動くモデルの文脈の枠が足りなかったらしい失敗は、設定の見直しを案内する
     if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalCapacityError(err)) {
-      throw new CodedError(
+      const coded = new CodedError(
         "The local model ran out of room for this request. In LM Studio (or your local server), raise the context length, set the number of requests it handles at once to 1, and load the model again.",
         "LOCAL_MODEL_CAPACITY",
       );
+      // 元の失敗を cause に残す。振り分け（/route-topics）が、サーバーの返した
+      // 「送った量・枠の大きさ」を読んで一覧を縮めるのに使う（応答の JSON には出ない）
+      (coded as { cause?: unknown }).cause = err;
+      throw coded;
     }
     // 手元で動くモデルが応答しない・読み込めない（入れ替えの競合・未読み込み・サーバー停止）
     if (isNearbyApiBase(params.modelConfig?.apiBase) && isLocalUnavailableError(err)) {
@@ -230,7 +254,7 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
     systemPrompt: toWellFormed(params.systemPrompt),
     messages: sanitizeMessages(params.messages),
   };
-  const { model, modelId, systemPrompt, messages, tools, builtinTools, maxSteps = 10, feature, modelConfig, temperature, abortSignal, maxOutputTokens } = safeParams;
+  const { model, modelId, systemPrompt, messages, tools, builtinTools, maxSteps = 10, feature, modelConfig, temperature, abortSignal, maxOutputTokens, reasoningEffort } = safeParams;
 
   const hasTools = !!tools && Object.keys(tools).length > 0;
   const hasBuiltinTools = !!builtinTools && builtinTools.length > 0;
@@ -273,19 +297,23 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
   // あるので、一度拒まれたモデルは覚えて以後送らない
   const supportsTemperature = !isSubscriptionProvider(modelConfig?.provider) && !temperatureRejectedModels.has(modelId);
 
+  const effortKey = `${modelConfig?.apiBase ?? ""}|${modelId}`;
+  const sendsEffort = reasoningEffort !== undefined && !reasoningEffortRejectedModels.has(effortKey);
+
   const startedAt = Date.now();
   let result: Awaited<ReturnType<typeof generateText>>;
-  const generate = (withTemperature: boolean) =>
+  const generate = (withTemperature: boolean, withEffort: boolean) =>
     generateText({
       model,
       system: systemPrompt,
       messages,
       ...(temperature !== undefined && withTemperature ? { temperature } : {}),
+      ...(withEffort && reasoningEffort !== undefined ? { providerOptions: { openaiCompatible: { reasoningEffort } } } : {}),
       // Anthropic は API 仕様上 max_tokens が必須で、未指定だと AI SDK の小さな既定値に
       // 頭打ちされる。現行 Claude は thinking が同じ max_tokens を消費するため、既定値の
       // ままだと atomize / ingest のような長い JSON 出力が本文の途中で切れて壊れ JSON に
       // なる（「洞察 0 件」に見える silent failure の原因）。現行 Claude の出力上限は
-      // 64K〜128K なので 16K は全モデル安全圏。openai-compatible はプロバイダ既定
+      // 64K〜128K なので 32K は全モデル安全圏。openai-compatible はプロバイダ既定
       // （通常はモデル上限）が使われるので指定しない。
       ...(maxOutputTokens !== undefined
         ? { maxOutputTokens }
@@ -298,14 +326,26 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
       ...(abortSignal ? { abortSignal } : {}),
     });
   try {
-    try {
-      result = await generate(supportsTemperature);
-    } catch (err) {
-      // 温度を拒まれたら、覚えたうえで温度なしで 1 回だけやり直す
-      if (temperature === undefined || !supportsTemperature || !isTemperatureRejectedError(err)) throw err;
-      temperatureRejectedModels.add(modelId);
-      console.warn(`[agent-loop] ${modelId}: temperature を受け付けないモデルなので、温度なしでやり直した`);
-      result = await generate(false);
+    let withTemperature = supportsTemperature;
+    let withEffort = sendsEffort;
+    for (;;) {
+      try {
+        result = await generate(withTemperature, withEffort);
+        break;
+      } catch (err) {
+        // 指定を拒まれたら、覚えたうえでその指定だけを外してやり直す（それぞれ 1 回まで）
+        if (withEffort && isReasoningEffortRejectedError(err)) {
+          reasoningEffortRejectedModels.add(effortKey);
+          withEffort = false;
+          console.warn(`[agent-loop] ${modelId}: reasoning_effort を受け付けない接続先なので、指定なしでやり直した`);
+        } else if (temperature !== undefined && withTemperature && isTemperatureRejectedError(err)) {
+          temperatureRejectedModels.add(modelId);
+          withTemperature = false;
+          console.warn(`[agent-loop] ${modelId}: temperature を受け付けないモデルなので、温度なしでやり直した`);
+        } else {
+          throw err;
+        }
+      }
     }
   } catch (err) {
     // tools を受け付けない endpoint だと分かったら、記憶したうえで text-tool-call 経路へ回す。

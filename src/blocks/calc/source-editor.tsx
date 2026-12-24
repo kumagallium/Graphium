@@ -353,7 +353,8 @@ function buildDecorations(state: EditorState, handlers: { current: Handlers }): 
     const r = input.results[i];
     const extra = input.extras[i];
     const spec: AnswerSpec = { line: i };
-    if (r?.kind === "error") spec.error = r.text ?? "";
+    // 打っている途中の行では、「途中で終わっている」と言わずに待つ
+    if (r?.kind === "error" && !(isActive && r.incomplete)) spec.error = r.text ?? "";
     if (r?.kind === "value") {
       // 答えは、触れたときだけでなくいつも出す（触れるたびに行が増えて、下の行が動くのを避ける）
       // 数だけの行は、同じ値が 2 つ並ぶので出さない。ただし触れた行には出す（単位に見える名前が
@@ -403,7 +404,9 @@ const theme = EditorView.theme({
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: mono, lineHeight: "1.7", overflow: "visible" },
-  ".cm-content": { padding: "6px 0", caretColor: "var(--color-foreground)" },
+  // 長い式の幅まで広がらせない（広がると、狭い画面で式も答えも枠の外へ出る）。長い式は行の中で横に送る
+  // 幅が狭いときの並べ方（呼び名を式の上へ）は app.css
+  ".cm-content": { minWidth: "0", padding: "6px 0", caretColor: "var(--color-foreground)" },
   // 折り返した続きの行は 2 字ぶん字下げ。答え（float）を行の中に収めるため flow-root にする
   // 左に呼び名の列（--calc-label-w）を空ける。式の文字の行も同じだけ下げて、数式の行と左端をそろえる
   ".cm-line": {
@@ -417,12 +420,19 @@ const theme = EditorView.theme({
     textIndent: "0",
     fontFamily: "var(--font-sans, inherit)",
     cursor: "text",
+    // 分数の行でも、答えと呼び名を式のイコールと同じ高さに並べる。並びきらない答えは式の下へ
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "baseline",
   },
+  ".cm-calc-preview .cm-calc-answer": { order: "1", marginLeft: "auto", paddingLeft: "24px", boxSizing: "border-box" },
+  ".cm-calc-math": { display: "flex", alignItems: "baseline", minWidth: "0", maxWidth: "100%" },
   ".cm-calc-math-label": {
-    position: "absolute",
-    left: "0",
-    top: "4px",
+    // 行の左の余白（呼び名の列）へ出す。式の幅は減らさない
+    flex: "none",
     width: "calc(var(--calc-label-w, 0px) - 10px)",
+    marginLeft: "calc(-10px - var(--calc-label-w, 0px))",
+    marginRight: "20px",
     textAlign: "right",
     fontSize: "12px",
     lineHeight: "1.5",
@@ -433,10 +443,11 @@ const theme = EditorView.theme({
   },
   // KaTeX は自分の字を 1.21 倍にする。本文とそろうように、土台を小さくする
   // 幅に収まらない式は、その行の中で横に送る（枠の外へはみ出して、式の終わりが隠れないように）
-  ".cm-calc-math-body": { display: "inline-block", maxWidth: "100%", overflowX: "auto", overflowY: "hidden", verticalAlign: "top", fontSize: "12.5px", padding: "2px 0", lineHeight: "1.4" },
-  ".cm-calc-math-raw": { fontFamily: mono, fontSize: "13px", overflowWrap: "anywhere" },
+  ".cm-calc-math-body": { display: "block", minWidth: "0", overflowX: "auto", overflowY: "hidden", fontSize: "12.5px", padding: "2px 0", lineHeight: "1.4" },
+  ".cm-calc-math-raw": { minWidth: "0", fontFamily: mono, fontSize: "13px", overflowWrap: "anywhere" },
   ".cm-calc-note-line": { display: "inline-block", padding: "6px 0 2px", fontSize: "13px", fontWeight: "600" },
-  ".cm-placeholder": { color: "var(--color-text-tertiary)" },
+  // 行の字下げ（-2ch）を引き継ぐと、例文の先頭が枠の外へ出て欠ける
+  ".cm-placeholder": { color: "var(--color-text-tertiary)", textIndent: "0" },
   ".cm-calc-active": { background: "color-mix(in oklab, var(--color-primary) 7%, transparent)" },
   ".cm-calc-hover": { background: "color-mix(in oklab, var(--color-primary) 4%, transparent)" },
   ".cm-calc-comment": { color: "var(--color-text-tertiary)" },

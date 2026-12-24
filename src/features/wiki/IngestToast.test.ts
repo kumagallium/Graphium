@@ -2,7 +2,7 @@
 // 「Knowledge pipeline の進捗行や案内行を『生成』に数えない」という不変条件を確かめる。
 
 import { describe, it, expect } from "vitest";
-import { summarizeIngestToastCounts, formatElapsed, stampIngestTimings, type IngestToastItem } from "./IngestToast";
+import { summarizeIngestToastCounts, formatElapsed, stampIngestTimings, isIngestBusy, ingestEta, type IngestToastItem } from "./IngestToast";
 
 describe("summarizeIngestToastCounts", () => {
   it("実ノートの取り込み結果だけを生成・エラーに数える", () => {
@@ -145,5 +145,109 @@ describe("stampIngestTimings", () => {
     const state = stampIngestTimings(null, { items: [{ id: "a", status: "queued", noteTitle: "A" }] }, 1);
     expect(stampIngestTimings(state, state, 2)).toBe(state);
     expect(stampIngestTimings(null, null, 2)).toBeNull();
+  });
+});
+
+describe("isIngestBusy", () => {
+  it("queued / generating / saving があれば true", () => {
+    expect(isIngestBusy({ items: [{ id: "1", status: "queued", noteTitle: "a" }] })).toBe(true);
+    expect(isIngestBusy({ items: [{ id: "1", status: "saving", noteTitle: "a" }] })).toBe(true);
+  });
+  it("null・空・終わった行だけ・keepOpen の案内だけなら false", () => {
+    expect(isIngestBusy(null)).toBe(false);
+    expect(isIngestBusy({ items: [] })).toBe(false);
+    expect(
+      isIngestBusy({
+        items: [
+          { id: "1", status: "success", noteTitle: "a" },
+          { id: "2", status: "error", noteTitle: "b" },
+          { id: "3", status: "success", noteTitle: "案内", keepOpen: true, excludeFromCount: true },
+        ],
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("ingestEta", () => {
+  const min = 60_000;
+  const now = 1_000_000_000;
+  const done = (id: string, s: number, e: number): IngestToastItem => ({ id, status: "success", noteTitle: id, startedAt: now - s * min, endedAt: now - e * min });
+  it("3 件終わるまでは出さない", () => {
+    const state = { items: [done("1", 4, 2), done("2", 2, 1), { id: "3", status: "queued" as const, noteTitle: "c" }] };
+    expect(ingestEta(state, now)).toBeNull();
+  });
+  it("3 件終わっていれば経過 ÷ 完了 × 残りで出す", () => {
+    const state = {
+      items: [
+        done("1", 6, 4), done("2", 4, 2), done("3", 2, 0),
+        { id: "4", status: "generating" as const, noteTitle: "d", startedAt: now },
+        { id: "5", status: "queued" as const, noteTitle: "e" },
+      ],
+    };
+    // 経過 6 分 / 完了 3 × 残り 2 = 4 分
+    expect(ingestEta(state, now)).toBe(4 * min);
+  });
+  it("stages 付き・excludeFromCount の行は数えず、残りが無ければ null", () => {
+    const state = {
+      items: [
+        done("1", 6, 4), done("2", 4, 2), done("3", 2, 0),
+        { id: "p", status: "generating" as const, noteTitle: "pipe", startedAt: now - 6 * min, stages: [{ key: "topics", label: "Topics", status: "running" as const }] },
+        { id: "g", status: "queued" as const, noteTitle: "案内", excludeFromCount: true },
+      ],
+    };
+    expect(ingestEta(state, now)).toBeNull();
+  });
+  it("error / aborted も done に数える", () => {
+    const state = {
+      items: [
+        done("1", 6, 4),
+        { id: "2", status: "error" as const, noteTitle: "b", startedAt: now - 4 * min, endedAt: now - 2 * min },
+        { id: "3", status: "aborted" as const, noteTitle: "c", startedAt: now - 2 * min, endedAt: now - 1 * min },
+        { id: "4", status: "generating" as const, noteTitle: "d", startedAt: now - 1 * min },
+      ],
+    };
+    // 経過 6 分 / 完了 3 × 残り 1 = 2 分
+    expect(ingestEta(state, now)).toBe(2 * min);
+  });
+  it("1 時間前の error 行が残っていても、新しい実行の目安は狂わない", () => {
+    const state = {
+      items: [
+        { id: "old", status: "error" as const, noteTitle: "old", startedAt: now - 70 * min, endedAt: now - 69 * min },
+        done("1", 6, 4), done("2", 4, 2), done("3", 2, 0),
+        { id: "4", status: "generating" as const, noteTitle: "d", startedAt: now },
+      ],
+    };
+    // 新しい実行は 4 件・完了 3・経過 6 分 → 残り 1 件で 2 分
+    expect(ingestEta(state, now)).toBe(2 * min);
+  });
+  it("startedAt の無い終了行（案内・失敗の知らせ）は数えない", () => {
+    const state = {
+      items: [
+        { id: "x", status: "error" as const, noteTitle: "知らせ" },
+        done("1", 6, 4), done("2", 4, 2), done("3", 2, 0),
+        { id: "4", status: "generating" as const, noteTitle: "d", startedAt: now },
+      ],
+    };
+    expect(ingestEta(state, now)).toBe(2 * min);
+  });
+  it("pipeline 行が走っている間は null", () => {
+    const state = {
+      items: [
+        done("1", 6, 4), done("2", 4, 2), done("3", 2, 0),
+        { id: "4", status: "queued" as const, noteTitle: "d" },
+        { id: "p", status: "success" as const, noteTitle: "pipe", stages: [{ key: "topics", label: "Topics", status: "running" as const }] },
+      ],
+    };
+    expect(ingestEta(state, now)).toBeNull();
+  });
+});
+
+describe("isIngestBusy（pipeline 行）", () => {
+  it("generating の pipeline 行だけでも true", () => {
+    expect(
+      isIngestBusy({
+        items: [{ id: "p", status: "generating", noteTitle: "pipe", stages: [{ key: "topics", label: "Topics", status: "running" }] }],
+      }),
+    ).toBe(true);
   });
 });

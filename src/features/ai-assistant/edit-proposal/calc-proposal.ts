@@ -15,9 +15,12 @@
 //   巨大な配列を作る式（ノートに書かれた指示で AI が書かされることもある）で画面を固めない。
 //   mathjs のインスタンスも別になり、画面の計算ブロックの状態に触れない
 
-import { evaluateSource, type CalcLineResult } from "../../../blocks/calc/engine";
+import { evaluateSource, headerUnitLines, type CalcLineResult, type HeaderUnitOptions } from "../../../blocks/calc/engine";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../table-meta/types";
 import { buildTableIndex, collectTableColumns, collectTableRowNames } from "../../../blocks/calc/table-scope";
+import { CALC_UNITS_HEADER } from "../../../blocks/calc/header-unit";
+import { isVariableName } from "../../../blocks/calc/familiar";
+import { assignedVariableOf } from "../../../blocks/calc/writeback";
 import { borrowedLines, collectCalcSources, sourcesAbove } from "../../../blocks/calc/chain";
 import { computeTableDisplayNames } from "../../table-meta/auto-name";
 import { parseNumeric } from "../../../blocks/chart/chart-data";
@@ -118,12 +121,14 @@ export type CalcTrialEvaluator = (
   timeoutMs: number,
   exportNames?: string[],
   unitsFirst?: boolean,
+  headerUnits?: boolean[],
+  exportColumns?: HeaderUnitOptions["exportColumns"],
 ) => Promise<{ lines: CalcLineResult[]; exports: Record<string, string[]> } | null>;
 
 /** 本番: Web Worker で評価し、時間切れなら terminate する。Worker の無い環境（テスト）はその場で評価する */
-export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs, exportNames = [], unitsFirst = false) => {
+export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames, timeoutMs, exportNames = [], unitsFirst = false, headerUnits, exportColumns) => {
   if (typeof Worker === "undefined") {
-    return evaluateSource(source, tables, exportNames, rowNames, undefined, undefined, unitsFirst).then((r) => ({ lines: r.lines, exports: r.exports }), () => null);
+    return evaluateSource(source, tables, exportNames, rowNames, undefined, undefined, unitsFirst, { ...headerUnitLines(headerUnits), exportColumns }).then((r) => ({ lines: r.lines, exports: r.exports }), () => null);
   }
   return new Promise((resolve) => {
     const worker = new Worker(new URL("./calc-trial.worker.ts", import.meta.url), { type: "module" });
@@ -136,9 +141,18 @@ export const workerCalcEvaluator: CalcTrialEvaluator = (source, tables, rowNames
     const timer = setTimeout(() => done(null), timeoutMs);
     worker.onmessage = (ev: MessageEvent<Res>) => done(ev.data && Array.isArray(ev.data.lines) ? ev.data : null);
     worker.onerror = () => done(null);
-    worker.postMessage({ source, tables, rowNames, exportNames, unitsFirst });
+    worker.postMessage({ source, tables, rowNames, exportNames, unitsFirst, headerUnits, exportColumns });
   });
 };
+
+function unitsPropOf(blocks: any[], id: string): unknown {
+  for (const b of blocks ?? []) {
+    if (b?.id === id) return b.props?.units;
+    const inside = Array.isArray(b?.children) ? unitsPropOf(b.children, id) : undefined;
+    if (inside !== undefined) return inside;
+  }
+  return undefined;
+}
 
 /** 今の文書の表で式を一度評価する */
 export async function trialEvaluateCalc(
@@ -150,13 +164,18 @@ export async function trialEvaluateCalc(
   exportNames: string[] = [],
   /** 書き直す計算ブロックの ID。変数を受け渡すブロックなら、上から借りる行も付けて評価する */
   blockId?: string,
+  /** 変数を照らす（書き戻す）列。見出しに単位があれば、本番の書き戻しと同じくその単位の数で比べる */
+  exportColumns?: HeaderUnitOptions["exportColumns"],
 ): Promise<CalcTrial> {
   const names = calcTableNames(blocks, captions);
   const tables = buildTableIndex(collectTableColumns(blocks, names));
   const rowNames = collectTableRowNames(blocks, names);
   const above = blockId ? sourcesAbove(collectCalcSources(blocks), blockId) : null;
-  const borrowed = above ? borrowedLines(above, source).map((b) => b.line) : [];
-  const result = await evaluate([...borrowed, source].join("\n"), tables, rowNames, timeoutMs, exportNames, above !== null);
+  const borrowed = above ? borrowedLines(above, source) : [];
+  // 書き直すブロックの、表の見出しの単位の使い方。新しく足す計算は使わない（AI には、単位を掛けて付けるよう頼んでいる）
+  const ownUnits = blockId ? unitsPropOf(blocks, blockId) === CALC_UNITS_HEADER : false;
+  const headerUnits = [...borrowed.map((b) => b.headerUnits === true), ...source.split("\n").map(() => ownUnits)];
+  const result = await evaluate([...borrowed.map((b) => b.line), source].join("\n"), tables, rowNames, timeoutMs, exportNames, above !== null, headerUnits, exportColumns);
   const lines = result?.lines.slice(borrowed.length);
   if (!lines) {
     return {
@@ -211,7 +230,7 @@ export function isUncomputableOnly(m: CalcColumnMismatch): boolean {
   return !m.reason && m.rows.length > 0 && m.rows.every((r) => r.calc === null && r.table !== null);
 }
 
-const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const VARIABLE_MAX = 64;
 
 /** 案の writeTo を読む（信頼しない入力。blocks を渡すと、今の文書のふつうの表だけに絞る） */
 export function readCalcWriteTo(props: Record<string, unknown>, blocks?: any[]): CalcWriteTo[] {
@@ -221,7 +240,7 @@ export function readCalcWriteTo(props: Record<string, unknown>, blocks?: any[]):
   const seen = new Set<string>();
   for (const raw of props.writeTo.slice(0, 60)) {
     const w = (raw ?? {}) as Record<string, unknown>;
-    if (typeof w.variable !== "string" || !VARIABLE.test(w.variable)) continue;
+    if (typeof w.variable !== "string" || w.variable.length > VARIABLE_MAX || !isVariableName(w.variable)) continue;
     if (typeof w.tableBlockId !== "string" || typeof w.column !== "string" || w.column.length > 200) continue;
     if (tableIds && !tableIds.has(w.tableBlockId)) continue;
     // 1 つの変数は 1 つの列にだけ書く（計算ブロックの targets が変数ごとに 1 つのため）
@@ -267,7 +286,7 @@ export function buildCalcProps(
   if (checkCalcSource(source) !== null) return null;
   const name = cleanCalcName(props.name);
   // 書き戻し先は、式で代入している変数だけ
-  const assigned = new Set(source.split("\n").map((l) => l.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)/)?.[1]).filter(Boolean) as string[]);
+  const assigned = new Set(source.split("\n").map(assignedVariableOf).filter(Boolean) as string[]);
   const writeTo = readCalcWriteTo(props, blocks).filter((w) => assigned.has(w.variable));
   const targets = Object.fromEntries(writeTo.map((w) => [w.variable, { tableBlockId: w.tableBlockId, column: w.column }]));
   return { source, results: "", ...(name ? { name } : {}), ...(writeTo.length > 0 ? { targets: JSON.stringify(targets) } : {}) };

@@ -69,11 +69,11 @@ The basics above are the whole obligation. Behind them are three optional doors 
 
 When a note describes something you *did*, steps turn prose into a traceable record:
 
-1. Type `/` and choose **Step** (under **Advanced**). A step block is a container for text, tables, and images; split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Name it `Mix` and move the ingredient line inside. An empty step shows a one-line hint on how to write.
-2. In the **Steps** panel that opens on the right, press **Add step** and add `Ferment`, then `Bake`. Select a step and write its ingredients, tools, conditions, and results in the table that appears below (the same entries go into the table in your note). You can also click **Next step** → **Create new** in a step's header. Graphium links the order for you (the **Prev step** chip rewires it; branches are fine, only cycles are blocked).
+1. Type `/` and choose **Step** (under **Advanced**). A step block is a container for text, tables, and images; split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Name it `Mix` and move the ingredient line inside. While a step has no text yet, a faint line prompts you to write.
+2. In the **Steps** panel that opens on the right, press **Add step** and add `Ferment`, then `Bake`. Under each step title, write its ingredients and tools with **+ Material or tool**, its conditions with **+ Condition**, and its results with **+ Output** (see [step fields](/labels-and-provenance#step-fields)). You can also click **Next step** → **Create new** in a step's header. Graphium links the order for you (the **Prev step** chip rewires it; branches are fine, only cycles are blocked).
 3. Optionally, you can also select a word inside a step and give it a label from the toolbar's second row: **Input** (`⌘⇧I`), **Tool** (`⌘⇧E`), **Parameter** (`⌘⇧P`), **Output** (`⌘⇧O`).
 
-![A step block with its title and prev/next step links](/screenshots/step-block.png)
+![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
 
 You can write anything inside a step, including the purpose or what you noticed. Only what you label (what you used, amounts, conditions, results) goes into the graph; plain sentences stay as reading. To keep an observation apart from the body, you can attach a memo to the step ([block-anchored memos](/materials-and-citations#block-anchored-memos)).
 

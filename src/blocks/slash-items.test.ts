@@ -17,7 +17,17 @@ vi.mock("../lib/platform", async (importOriginal) => ({
   isTauri: () => platform.tauri,
 }));
 
-import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuGroupOrder } from "./slash-items";
+import {
+  getCommonSlashMenuItems,
+  getMainEditorOnlySlashMenuItems,
+  getSlashMenuFront,
+  getSlashMenuGroupOrder,
+} from "./slash-items";
+import { BlockNoteEditor } from "@blocknote/core";
+import { filterSlashMenuItems } from "../base/slash-menu-merge";
+import { assembleSlashItems, getDefaultSlashItems } from "../base/slash-menu-assemble";
+import { DEFAULT_MEDIA_SLASH_KEYS } from "../features/asset-browser/slash-menu-items";
+import { parseChartBlockConfig } from "./chart/chart-config";
 import { chartSlashItem } from "./chart";
 import { diagramSlashItem } from "./diagram";
 import { htmlPreviewSlashItem } from "./html-preview";
@@ -195,6 +205,14 @@ describe("構造ガード", () => {
     ).toEqual([]);
   });
 
+  it("メインエディタも SidePeek も、同じ並びの指定を渡す", () => {
+    for (const file of [MAIN_EDITOR_FILE, SIDE_PEEK_FILE]) {
+      const source = readFileSync(join(SRC_DIR, file), "utf8");
+      expect(source, file).toContain("slashMenuGroupOrder={getSlashMenuGroupOrder}");
+      expect(source, file).toContain("slashMenuFront={getSlashMenuFront}");
+    }
+  });
+
   it("「新しいノート」はメインにも SidePeek にも出る", () => {
     // 以前はメインにだけ並べていて、ピークでは作れなかった
     for (const file of [MAIN_EDITOR_FILE, SIDE_PEEK_FILE]) {
@@ -256,5 +274,71 @@ describe("スラッシュメニュー項目のアイコン", () => {
     for (const item of getCommonSlashMenuItems({ includeCite: true })) {
       expect(item.icon, item.title).toBeTruthy();
     }
+  });
+});
+
+describe("メニューの並びと打って引ける言葉（日本語）", () => {
+  const initialLocale = getLocale();
+  afterEach(() => syncLocale(initialLocale));
+
+  // エディタ（base/editor）が使うのと同じ組み立て関数に、ノートと同じ指定を渡す
+  function menu() {
+    syncLocale("ja");
+    const editor = BlockNoteEditor.create({ dictionary: getBlockNoteDictionary("ja") });
+    const defaults = getDefaultSlashItems(editor, DEFAULT_MEDIA_SLASH_KEYS);
+    const extras = getCommonSlashMenuItems({ includeCite: false });
+    const all: any[] = assembleSlashItems(editor, defaults, extras, getSlashMenuGroupOrder, getSlashMenuFront);
+    return { all, count: defaults.length + extras.length };
+  }
+  const find = (query: string) => filterSlashMenuItems<any>(menu().all, query);
+  const table = () => getBlockNoteDictionary("ja").slash_menu.table.title;
+
+  it("見出し・表・画像・箇条書き・番号付き・数式の順で先頭に並ぶ。項目は減らない", () => {
+    const { all, count } = menu();
+    expect(all).toHaveLength(count);
+    expect(all.slice(0, 8).map((item) => item.key)).toEqual([
+      "heading",
+      "heading_2",
+      "heading_3",
+      "table",
+      "image",
+      "bullet_list",
+      "numbered_list",
+      "math",
+    ]);
+  });
+
+  it("「図」「ず」「しゃしん」で画像が、「表」「ひょう」で表が先頭に出る", () => {
+    for (const query of ["図", "ず", "しゃしん"]) {
+      expect(find(query)[0]?.key, query).toBe("image");
+    }
+    expect(find("図").map((item) => item.title)).toContain(diagramSlashItem.title);
+    for (const query of ["表", "ひょう"]) {
+      expect(find(query)[0]?.title, query).toBe(table());
+    }
+  });
+
+  it("「/計算」の先頭は計算ブロック（数式ではない）", () => {
+    expect(find("計算")[0]?.title).toBe(t("slash.calc"));
+  });
+
+  it("「散布」で選ぶと散布図で始まる。「グラフ」は今までどおり", () => {
+    const inserted: any[] = [];
+    const editor = {
+      getTextCursorPosition: () => ({ block: { content: [] } }),
+      insertBlocks: (blocks: any[]) => inserted.push(blocks[0]),
+      removeBlocks: () => {},
+    };
+    for (const query of ["散布", "散布図", "scatter"]) {
+      const item = find(query).find((i) => i.title === chartSlashItem.title)!;
+      item.onItemClick(editor);
+    }
+    find("グラフ")[0].onItemClick(editor);
+    expect(inserted.slice(0, 3).map((b) => parseChartBlockConfig(b.props.config).chartType)).toEqual([
+      "scatter",
+      "scatter",
+      "scatter",
+    ]);
+    expect(inserted[3].props).toEqual({});
   });
 });

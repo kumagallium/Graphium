@@ -32,7 +32,7 @@ vi.mock("../services/tool-approval.js", async (orig) => {
   };
 });
 
-import app, { HELP_GROUNDING_INSTRUCTION, MATERIAL_AS_DATA_GUARD, NO_FALSE_PROMISE_GUARD } from "./agent.js";
+import app, { HELP_GROUNDING_INSTRUCTION, MATERIAL_AS_DATA_GUARD, NO_FALSE_PROMISE_GUARD, TRUSTED_SOURCES_RULE } from "./agent.js";
 
 function post(headers: Record<string, string> = {}, extra: Record<string, unknown> = {}) {
   return app.request("/run", {
@@ -61,6 +61,17 @@ describe("POST /run", () => {
     expect(runAgentLoop.mock.calls[0][0].systemPrompt).toContain(NO_FALSE_PROMISE_GUARD);
     await post({}, { grounding_scope: "help" });
     expect(runAgentLoop.mock.calls[1][0].systemPrompt).toContain(NO_FALSE_PROMISE_GUARD);
+  });
+
+  it("「信頼できる」の使い方は、印があるときだけ、資料の枠より前に入る（使い方の問いには入れない）", async () => {
+    await post({}, { trusted_sources: true, wiki_context: "<notes>X</notes>" });
+    const prompt = runAgentLoop.mock.calls[0][0].systemPrompt as string;
+    expect(prompt).toContain(TRUSTED_SOURCES_RULE);
+    expect(prompt.indexOf(TRUSTED_SOURCES_RULE)).toBeLessThan(prompt.indexOf("<notes>X</notes>"));
+    await post({}, { wiki_context: "<notes>X</notes>" });
+    await post({}, { trusted_sources: "yes" });
+    await post({}, { trusted_sources: true, grounding_scope: "help" });
+    for (const i of [1, 2, 3]) expect(runAgentLoop.mock.calls[i][0].systemPrompt).not.toContain(TRUSTED_SOURCES_RULE);
   });
 
   it("X-MCP-Servers の approvalFreeTools が実行前の確認の guard に渡る", async () => {
@@ -122,6 +133,44 @@ describe("POST /run", () => {
       expect(prompt).toContain("SKILL-VOICE");
       // 上の「schema が入らない」が空振りでないことの裏づけ（通常はナレッジの案内に入る）
       expect(prompt).toContain("schema");
+    });
+  });
+
+  describe("じっくり調べてから答える（client_tools に調べる道具）", () => {
+    const search = { tool_name: "search_my_knowledge", input: { query: "q" }, output: {}, duration_ms: 0 };
+    const lines = async (res: Response) => (await res.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+
+    it("指示文で、まず 1 回は調べさせる", async () => {
+      await (await post({}, { client_tools: ["search_my_knowledge", "read_my_page"] })).text();
+      const prompt = runAgentLoop.mock.calls[0][0].systemPrompt as string;
+      expect(prompt).toContain("search with the tools at least once");
+      expect(prompt).not.toContain("First consider whether the context already provided is enough");
+    });
+
+    it("道具を呼ばずに答えたら 1 回だけ調べ直させ、調べ直した答えと使用量の合計を返す", async () => {
+      runAgentLoop
+        .mockResolvedValueOnce({ message: "記録なし", toolCalls: [], tokenUsage: { input_tokens: 10, output_tokens: 1, total_tokens: 11 }, model: "m" })
+        .mockResolvedValueOnce({ message: "1300 ℃", toolCalls: [search], tokenUsage: { input_tokens: 30, output_tokens: 2, total_tokens: 32 }, model: "m" });
+      const out = await lines(await post({}, { client_tools: ["search_my_knowledge", "read_my_page"] }));
+      expect(runAgentLoop).toHaveBeenCalledTimes(2);
+      const again = runAgentLoop.mock.calls[1][0].messages as { role: string; content: string }[];
+      expect(again.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+      expect(again[1].content).toBe("記録なし");
+      const result = out.find((l) => l.type === "result");
+      expect(result.message).toBe("1300 ℃");
+      expect(result.tool_calls).toHaveLength(1);
+      expect(result.token_usage.total_tokens).toBe(43);
+    });
+
+    it("道具を呼んで答えたら 1 回で終わる", async () => {
+      runAgentLoop.mockResolvedValue({ message: "1300 ℃", toolCalls: [search], tokenUsage: {}, model: "m" });
+      await (await post({}, { client_tools: ["search_my_knowledge", "read_my_page"] })).text();
+      expect(runAgentLoop).toHaveBeenCalledTimes(1);
+    });
+
+    it("書き換えの道具だけのチャットでは調べ直させない", async () => {
+      await (await post({}, { client_tools: ["read_for_edit", "propose_edit"] })).text();
+      expect(runAgentLoop).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -1,12 +1,13 @@
 // 右下に置く道具のまとまり
 //
 // 2 つの出し方がある（scope）。
-// - "note": ノートを開いているときの、書くための道具（触る端末だけ）
-// - "app": どの画面からでもメモ・素材に入れる入口（PC でも出す。CaptureDock が使う）
+// - "note": ノートを開いているときの、書くための道具（PC でも出す。note-app が force で出す）
+// - "app": ノートを開いていない画面から、メモ・素材に入れる入口（PC でも出す。CaptureDock が使う）
 //   ノートの道具が出ている間は、同じ場所を譲って出さない
 //
 // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンが見えなくなる。
 // 書くための道具（手書き・紙の写真・声で書く・「/」の一覧）を、いつも同じ右下に置く。
+// PC も同じ場所にそろえる（上のバーには同じボタンを置かない）。
 // - ふだんは丸 1 つ（本文に重なる面積を最小にする）。押すと道具が並ぶ
 // - キーボードが出ている間は、キーボードのすぐ上へ動き、道具を並べた姿で出す
 //   （「入れたい行を選ぶ → 道具を押す」を続けられるように）
@@ -22,6 +23,8 @@ export type NoteTool = {
   icon: ReactNode;
   /** 読み上げ・長押し用の名前 */
   label: string;
+  /** 絵の下に文字で添える短い名前（無ければ絵だけ） */
+  shortLabel?: string;
   onClick: () => void;
   /** この道具のあとに区切りを入れる（行き先の違う道具を分ける） */
   dividerAfter?: boolean;
@@ -243,6 +246,8 @@ export function NoteToolsDockView({ tools, open, keyboardUp, compact = false, on
     <div
       className="flex items-center gap-1 rounded-full border border-border bg-background p-1 shadow-md"
       data-test="noteToolsDock"
+      // 開いている間の Esc は、まずここを畳む（後ろの横パネルは閉じない: hooks/use-escape-close）
+      data-esc-layer={open ? "" : undefined}
       data-open={expanded ? "true" : "false"}
     >
       {expanded &&
@@ -255,11 +260,13 @@ export function NoteToolsDockView({ tools, open, keyboardUp, compact = false, on
             // 押してもエディタの選択を動かさない（カーソルの行に入れるため）
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(tool)}
-            className={`${round} text-foreground hover:bg-muted`}
-            style={{ width: BUTTON, height: BUTTON }}
+            className={`${round} text-foreground hover:bg-muted${tool.shortLabel ? " flex-col px-1" : ""}`}
+            // 短い名前を添えるボタンは、名前に合わせて横にだけ広がる（高さは変えない）
+            style={tool.shortLabel ? { minWidth: BUTTON, height: BUTTON } : { width: BUTTON, height: BUTTON }}
             data-test={`noteTool-${tool.id}`}
           >
             {tool.icon}
+            {tool.shortLabel && <span className="whitespace-nowrap text-[10px] leading-3">{tool.shortLabel}</span>}
           </button>
           {tool.dividerAfter && <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />}
           </Fragment>

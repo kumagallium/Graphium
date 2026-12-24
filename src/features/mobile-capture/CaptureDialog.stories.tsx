@@ -110,17 +110,28 @@ export const LongLabel: Story = {
   ),
 };
 
-/** モバイルの全画面でも同じチップ */
-export const FullscreenOnNote: Story = {
+/** モバイルは下からの入力欄。送信は書く欄の右（親指の届く所）。付け先のチップは欄の上 */
+export const SheetOnNote: Story = {
   render: () => (
-    <div style={{ width: 390, height: 640, position: "relative", overflow: "hidden", transform: "translateZ(0)", border: "1px solid var(--color-border)" }}>
+    <div style={{ width: 390, height: "100vh", position: "relative", overflow: "hidden", transform: "translateZ(0)", border: "1px solid var(--color-border)" }}>
+      <div style={{ padding: 16, color: "var(--color-muted-foreground)", fontSize: 14 }}>見ていた画面がうしろに残る</div>
       <CaptureDialog
-        variant="fullscreen"
+        variant="sheet"
         target={{ kind: "note", fileId: "n1", title: "SEM 観察 2026-10" }}
+        overNote
         submitting={false}
         onSubmit={async () => {}}
         onClose={() => {}}
       />
+    </div>
+  ),
+};
+
+/** 付け先の無いメモ（右下の丸から）。欄と送信だけ */
+export const SheetPlain: Story = {
+  render: () => (
+    <div style={{ width: 390, height: "100vh", position: "relative", overflow: "hidden", transform: "translateZ(0)", border: "1px solid var(--color-border)" }}>
+      <CaptureDialog variant="sheet" submitting={false} onSubmit={async () => {}} onClose={() => {}} />
     </div>
   ),
 };

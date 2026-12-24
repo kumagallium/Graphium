@@ -22,6 +22,8 @@ export class CleanupTruncatedError extends CleanupMessageError {}
 /** 1 回に送る発言数と、整形後のおおよその字数の上限（サーバー上限 300 発言 / 12,000 字より小さく） */
 export const CLEANUP_CHUNK_MAX_UTTERANCES = 120;
 export const CLEANUP_CHUNK_MAX_CHARS = 5_000;
+/** 上限で切れた塊を、半分ずつに分けてやり直す最小の発言数（これより短い塊は同じ範囲でやり直す） */
+export const CLEANUP_SPLIT_MIN_UTTERANCES = 20;
 /** `[u123] [mm:ss] 相手: ` と改行の見積もり字数 */
 const LINE_OVERHEAD = 24;
 
@@ -190,36 +192,44 @@ export async function cleanupMeeting(params: {
   let thinks: boolean | null = null;
   params.onProgress?.(0, chunks.length);
   for (let i = 0; i < chunks.length; i++) {
-    const once = (retry: boolean) =>
-      cleanupOnce(chunks[i], params.language, params.vocabulary, params.notes, params.mask, params.signal, {
+    const chunk = chunks[i];
+    const once = (utterances: SummaryUtterance[], retry: boolean) =>
+      cleanupOnce(utterances, params.language, params.vocabulary, params.notes, params.mask, params.signal, {
         outputBudget: thinks === false ? "tight" : "roomy",
         retry,
       });
-    // 上限で切れた塊は、温度を少し上げて 1 回だけやり直す。それでも切れたら、その塊だけ元の発言のまま。
+    // 上限で切れた塊は、半分ずつに分け、温度を少し上げて 1 回だけやり直す（長く考えるモデルは、量が
+    // 減ると上限に収まりやすい）。それでも切れたら、その半分だけ元の発言のまま。
     // ほかの失敗（接続・読めない出力）は握りつぶさず投げる（部分的な結果は返さない）
-    let r: CleanupOnceResult;
+    const results: CleanupOnceResult[] = [];
     try {
-      r = await once(false);
+      results.push(await once(chunk, false));
     } catch (e) {
       if (!(e instanceof CleanupTruncatedError)) throw e;
-      try {
-        r = await once(true);
-      } catch (e2) {
-        if (!(e2 instanceof CleanupTruncatedError)) throw e2;
-        r = { paragraphs: rawFallbackParagraphs(chunks[i], !!params.mask), fixes: [], model: "", masked: !!params.mask, reasoningTokens: null };
+      const half = Math.ceil(chunk.length / 2);
+      const parts = chunk.length >= CLEANUP_SPLIT_MIN_UTTERANCES ? [chunk.slice(0, half), chunk.slice(half)] : [chunk];
+      for (const part of parts) {
+        try {
+          results.push(await once(part, true));
+        } catch (e2) {
+          if (!(e2 instanceof CleanupTruncatedError)) throw e2;
+          results.push({ paragraphs: rawFallbackParagraphs(part, !!params.mask), fixes: [], model: "", masked: !!params.mask, reasoningTokens: null });
+        }
       }
     }
-    if (r.reasoningTokens !== null) thinks = r.reasoningTokens > 0;
-    if (!r.masked) masked = false;
-    paragraphs.push(...r.paragraphs);
-    // 直した語は回をまたいで同じ組を 1 つに
-    for (const f of r.fixes) {
-      const k = `${f.heard}\u0000${f.meant}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      fixes.push(f);
+    for (const r of results) {
+      if (r.reasoningTokens !== null) thinks = r.reasoningTokens > 0;
+      if (!r.masked) masked = false;
+      paragraphs.push(...r.paragraphs);
+      // 直した語は回をまたいで同じ組を 1 つに
+      for (const f of r.fixes) {
+        const k = `${f.heard}\u0000${f.meant}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        fixes.push(f);
+      }
+      if (r.model) model = r.model;
     }
-    if (r.model) model = r.model;
     params.onProgress?.(i + 1, chunks.length);
   }
   return { paragraphs, fixes, model, masked };

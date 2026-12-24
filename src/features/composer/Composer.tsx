@@ -42,6 +42,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { createPortal } from "react-dom";
 import { History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
 import { useT } from "@/i18n";
+import { MediaTypeIcon } from "../asset-browser/media-type-icon";
 import type { ComposerMode, ComposerSubmission } from "./types";
 import { DEFAULT_GROUNDING_SCOPE, type GroundingScope } from "../../lib/grounding-scope";
 import { GroundingScopeChip } from "./GroundingScopeChip";
@@ -370,10 +371,11 @@ export function Composer(props: ComposerProps) {
     setExpanded((prev) => (prev.size === 0 ? prev : new Set()));
   }, [prompt, open]);
 
-  // 開いた瞬間にフォーカス
+  // 開いた瞬間にフォーカスし、残っている前の言葉は全部選ぶ（打てば置き換わり、Enter や矢印で前の結果も使える）
   useEffect(() => {
     if (!open) return;
     inputRef.current?.focus();
+    inputRef.current?.select();
   }, [open]);
 
   // Esc で閉じる
@@ -516,7 +518,7 @@ export function Composer(props: ComposerProps) {
         key={`more-${section}`}
         label={t("composer.search.showMore", { count: String(row.count) })}
         active={i === activeIndex}
-        onMouseEnter={() => setActiveIndex(i)}
+        onMouseMove={() => setActiveIndex(i)}
         onClick={() => activateRow(row)}
       />
     );
@@ -657,7 +659,7 @@ export function Composer(props: ComposerProps) {
                     key={row.hit.entry.noteId}
                     hit={row.hit}
                     active={i === activeIndex}
-                    onMouseEnter={() => setActiveIndex(i)}
+                    onMouseMove={() => setActiveIndex(i)}
                     onClick={() => activateRow(row)}
                     onOpenFull={fullActionFor(row)}
                   />
@@ -678,7 +680,7 @@ export function Composer(props: ComposerProps) {
                   key={row.hit.entry.noteId}
                   hit={row.hit}
                   active={i === activeIndex}
-                  onMouseEnter={() => setActiveIndex(i)}
+                  onMouseMove={() => setActiveIndex(i)}
                   onClick={() => activateRow(row)}
                   onOpenFull={fullActionFor(row)}
                 />
@@ -698,7 +700,7 @@ export function Composer(props: ComposerProps) {
                   key={row.hit.entry.id}
                   hit={row.hit}
                   active={i === activeIndex}
-                  onMouseEnter={() => setActiveIndex(i)}
+                  onMouseMove={() => setActiveIndex(i)}
                   onClick={() => activateRow(row)}
                 />
               );
@@ -717,7 +719,7 @@ export function Composer(props: ComposerProps) {
                   key={row.hit.entry.id}
                   hit={row.hit}
                   active={i === activeIndex}
-                  onMouseEnter={() => setActiveIndex(i)}
+                  onMouseMove={() => setActiveIndex(i)}
                   onClick={() => activateRow(row)}
                   onInsertCitation={
                     canInsertCitation && onSharedInsertCitation
@@ -741,7 +743,7 @@ export function Composer(props: ComposerProps) {
                   key={row.hit.entry.fileId}
                   hit={row.hit}
                   active={i === activeIndex}
-                  onMouseEnter={() => setActiveIndex(i)}
+                  onMouseMove={() => setActiveIndex(i)}
                   onClick={() => activateRow(row)}
                   onOpenInGallery={fullActionFor(row)}
                 />
@@ -763,52 +765,54 @@ export function Composer(props: ComposerProps) {
               </div>
             )}
 
-            {/* 「アクション」セクション（記録で探す → AI に質問） */}
-            {!isEmptyQuery && (canAskAi || onSeeInRecords) && (
+            {/* 「アクション」セクション（記録で探す）。AI の行は下端に固定して別に置く */}
+            {!isEmptyQuery && onSeeInRecords && (
               <>
                 <SectionHeading>{t("composer.search.actionsHeading")}</SectionHeading>
                 {(() => {
                   const recordsIndex = rows.findIndex((r) => r.kind === "records");
-                  if (recordsIndex < 0 || !onSeeInRecords) return null;
+                  if (recordsIndex < 0) return null;
                   return (
                     <RecordsRow
                       label={t("records.seeInRecords", { query: trimmed })}
                       active={recordsIndex === activeIndex}
-                      onMouseEnter={() => setActiveIndex(recordsIndex)}
+                      onMouseMove={() => setActiveIndex(recordsIndex)}
                       onClick={() => onSeeInRecords(trimmed)}
                     />
-                  );
-                })()}
-                {(() => {
-                  const askIndex = rows.findIndex((r) => r.kind === "ask-ai");
-                  if (askIndex < 0) return null;
-                  return (
-                    <>
-                      <AskAiRow
-                        query={trimmed}
-                        label={t("composer.search.askAi", { query: trimmed })}
-                        active={askIndex === activeIndex}
-                        onMouseEnter={() => setActiveIndex(askIndex)}
-                        onClick={submitAi}
-                      />
-                      {/* 送る前に決める範囲（Web かナレッジか）。AI の行のすぐ下・右寄せ（行の外の別要素） */}
-                      <div
-                        data-testid="composer-ask-ai-scope"
-                        style={{
-                          display: "flex",
-                          justifyContent: "flex-end",
-                          padding: "0 16px 6px",
-                        }}
-                      >
-                        <GroundingScopeChip value={scope} onChange={setScope} />
-                      </div>
-                    </>
                   );
                 })()}
               </>
             )}
           </div>
         )}
+
+        {/* AI に質問: 結果が多くても流れないよう、箱の下端に固定する（↑↓ の順は rows の末尾のまま） */}
+        {onNoteSelect && !isEmptyQuery && (() => {
+          const askIndex = rows.findIndex((r) => r.kind === "ask-ai");
+          if (askIndex < 0) return null;
+          return (
+            <div data-testid="composer-ask-ai-footer" style={{ flexShrink: 0, borderTop: "1px solid var(--rule-2)" }}>
+              <AskAiRow
+                query={trimmed}
+                label={t("composer.search.askAi", { query: trimmed })}
+                active={askIndex === activeIndex}
+                onMouseMove={() => setActiveIndex(askIndex)}
+                onClick={submitAi}
+              />
+              {/* 送る前に決める範囲（Web かナレッジか）。AI の行のすぐ下・右寄せ（行の外の別要素） */}
+              <div
+                data-testid="composer-ask-ai-scope"
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  padding: "0 16px 6px",
+                }}
+              >
+                <GroundingScopeChip value={scope} onChange={setScope} />
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>,
     document.body,
@@ -848,18 +852,18 @@ function MoreHiddenNote() {
 function MoreRow({
   label,
   active,
-  onMouseEnter,
+  onMouseMove,
   onClick,
 }: {
   label: string;
   active: boolean;
-  onMouseEnter: () => void;
+  onMouseMove: () => void;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onMouseMove}
       data-composer-active={active ? "true" : undefined}
       // ボタンにフォーカスを奪わせない（入力欄のキー操作を保つ。Windows WebView2 対策）
       onMouseDown={(e) => e.preventDefault()}
@@ -889,7 +893,7 @@ function MoreRow({
 type NoteRowProps = {
   hit: SearchHit;
   active: boolean;
-  onMouseEnter: () => void;
+  onMouseMove: () => void;
   onClick: () => void;
   /** 全画面へジャンプする。行の既定がサイドピークのときだけ渡す（undefined＝ボタンを出さない） */
   onOpenFull?: () => void;
@@ -922,7 +926,7 @@ function FolderReasonBadge() {
  * 既定がサイドピークのときは右端に全画面ボタンを並べる（共有行と同じく、ボタンの入れ子を
  * 避けるため外枠は div にする）
  */
-function NoteRow({ hit, active, onMouseEnter, onClick, onOpenFull }: NoteRowProps) {
+function NoteRow({ hit, active, onMouseMove, onClick, onOpenFull }: NoteRowProps) {
   const t = useT();
   const { entry, titleMatches, bodySnippet } = hit;
   const isWiki = entry.source === "ai";
@@ -930,7 +934,7 @@ function NoteRow({ hit, active, onMouseEnter, onClick, onOpenFull }: NoteRowProp
 
   return (
     <div
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onMouseMove}
       data-composer-active={active ? "true" : undefined}
       style={{
         display: "flex",
@@ -1067,7 +1071,7 @@ function RowSideButton({ label, onClick, children }: { label: string; onClick: (
 type SharedRowProps = {
   hit: SharedHit;
   active: boolean;
-  onMouseEnter: () => void;
+  onMouseMove: () => void;
   onClick: () => void;
   /** 引用カードを挿入する（エディタが出ていないときは undefined＝ボタンを出さない） */
   onInsertCitation?: () => void;
@@ -1098,7 +1102,7 @@ function sharedTypeLabelKey(entry: SharedEntry): string {
  * ノート・素材の行と違い、行そのもののボタンと引用挿入ボタンを横に並べるため、
  * 外枠は div にしてボタンの入れ子を避けている。
  */
-function SharedRow({ hit, active, onMouseEnter, onClick, onInsertCitation }: SharedRowProps) {
+function SharedRow({ hit, active, onMouseMove, onClick, onInsertCitation }: SharedRowProps) {
   const t = useT();
   const { entry, titleMatches, bodySnippet } = hit;
   const title = sharedEntryTitle(entry);
@@ -1106,7 +1110,7 @@ function SharedRow({ hit, active, onMouseEnter, onClick, onInsertCitation }: Sha
 
   return (
     <div
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onMouseMove}
       data-composer-active={active ? "true" : undefined}
       style={{
         display: "flex",
@@ -1218,7 +1222,7 @@ function SharedRow({ hit, active, onMouseEnter, onClick, onInsertCitation }: Sha
 type MemoRowProps = {
   hit: MemoHit;
   active: boolean;
-  onMouseEnter: () => void;
+  onMouseMove: () => void;
   onClick: () => void;
 };
 
@@ -1226,12 +1230,12 @@ type MemoRowProps = {
  * メモ 1 件の行。メモは題名を持たないので、当たった箇所の抜粋をそのまま 1 行で出す。
  * 選ぶとメモのピークが開く（エディタが出ていればノートの横、そうでなければ一覧側のピーク）
  */
-function MemoRow({ hit, active, onMouseEnter, onClick }: MemoRowProps) {
+function MemoRow({ hit, active, onMouseMove, onClick }: MemoRowProps) {
   const { snippet, reasons } = hit;
   return (
     <button
       type="button"
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onMouseMove}
       onClick={onClick}
       data-composer-active={active ? "true" : undefined}
       style={{
@@ -1271,7 +1275,7 @@ function MemoRow({ hit, active, onMouseEnter, onClick }: MemoRowProps) {
 type MediaRowProps = {
   hit: MediaHit;
   active: boolean;
-  onMouseEnter: () => void;
+  onMouseMove: () => void;
   onClick: () => void;
   /** 素材ギャラリーで開く。行の既定がサイドピークのときだけ渡す（undefined＝ボタンを出さない） */
   onOpenInGallery?: () => void;
@@ -1282,7 +1286,7 @@ type MediaRowProps = {
  * 選ぶと素材サイドピークが開く（エディタが出ていればノートの横、そうでなければ素材ギャラリーの中）。
  * ノートの横に開くときは右端にギャラリーへ移るボタンを並べる（外枠は div にしてボタンの入れ子を避ける）
  */
-function MediaRow({ hit, active, onMouseEnter, onClick, onOpenInGallery }: MediaRowProps) {
+function MediaRow({ hit, active, onMouseMove, onClick, onOpenInGallery }: MediaRowProps) {
   const t = useT();
   const { entry, nameMatches, ocrSnippet, textSnippet } = hit;
   // 表示する抜粋: 画像は OCR の部分一致を優先、無ければ語彙インデックスの抜粋
@@ -1292,7 +1296,7 @@ function MediaRow({ hit, active, onMouseEnter, onClick, onOpenInGallery }: Media
 
   return (
     <div
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onMouseMove}
       data-composer-active={active ? "true" : undefined}
       style={{
         display: "flex",
@@ -1362,29 +1366,6 @@ function MediaRow({ hit, active, onMouseEnter, onClick, onOpenInGallery }: Media
         </RowSideButton>
       )}
     </div>
-  );
-}
-
-/** 画像以外の素材の行頭アイコン（サムネイルの代わり・同じ枠サイズ） */
-function MediaTypeIcon({ type }: { type: MediaIndexEntry["type"] }) {
-  const glyph = type === "pdf" ? "📕" : type === "url" ? "🔗" : type === "document" ? "📝" : type === "data" ? "🧾" : "📎";
-  return (
-    <span
-      aria-hidden
-      style={{
-        width: 32,
-        height: 32,
-        flexShrink: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: 16,
-        borderRadius: "var(--r-1)",
-        background: "var(--paper-2)",
-      }}
-    >
-      {glyph}
-    </span>
   );
 }
 
@@ -1488,7 +1469,7 @@ type AskAiRowProps = {
   query: string;
   label: string;
   active: boolean;
-  onMouseEnter: () => void;
+  onMouseMove: () => void;
   onClick: () => void;
 };
 
@@ -1496,18 +1477,18 @@ type AskAiRowProps = {
 function RecordsRow({
   label,
   active,
-  onMouseEnter,
+  onMouseMove,
   onClick,
 }: {
   label: string;
   active: boolean;
-  onMouseEnter: () => void;
+  onMouseMove: () => void;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onMouseMove}
       data-composer-active={active ? "true" : undefined}
       onClick={onClick}
       style={{
@@ -1544,11 +1525,11 @@ function RecordsRow({
   );
 }
 
-function AskAiRow({ label, active, onMouseEnter, onClick }: AskAiRowProps) {
+function AskAiRow({ label, active, onMouseMove, onClick }: AskAiRowProps) {
   return (
     <button
       type="button"
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onMouseMove}
       data-composer-active={active ? "true" : undefined}
       onClick={onClick}
       style={{

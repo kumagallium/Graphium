@@ -69,6 +69,7 @@ function recordingStores() {
     setAttributes: () => void calls.push("attributes"),
     addLink: () => void calls.push("link"),
     addColumnType: (_blockId, _columnName, type) => void calls.push(`column:${type}`),
+    setColumnChoices: () => {},
   };
   return { stores, calls };
 }

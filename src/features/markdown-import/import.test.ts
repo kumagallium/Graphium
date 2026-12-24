@@ -13,6 +13,7 @@ import {
   rewriteImageReferences,
   buildWikiLinkResolver,
   applyWikiLinkResolution,
+  resolveWikiLinks,
   type WikiLinkRef,
 } from "./import";
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -105,6 +106,25 @@ describe("buildWikiLinkResolver", () => {
 });
 
 describe("importMarkdownToGraphiumDoc のタイトル正規化", () => {
+  it("本文にリンクの目印と同じ文字があっても、リンクに化けない", async () => {
+    const file = new File(["{{GWLINK_0}} と [[別ノート]]"], "a.md", { type: "text/markdown" });
+    const { doc, wikilinks } = await importMarkdownToGraphiumDoc(file);
+    const resolved = JSON.stringify(resolveWikiLinks(doc, wikilinks, () => null));
+    expect(resolved).toContain("{{GWLINK_0}}");
+    expect(resolved.split("[[別ノート]]")).toHaveLength(2);
+  });
+
+  it("パースの途中で目印と同じ形になった文字があっても、リンクを複製しない", async () => {
+    const file = new File([`[[別ノート]]\n\n${"{{GWLINK&#95;0}}".repeat(50)}`], "a.md", { type: "text/markdown" });
+    const { doc, wikilinks } = await importMarkdownToGraphiumDoc(file);
+    const resolved = resolveWikiLinks(doc, wikilinks, () => "n1");
+    expect(resolved.pages[0].knowledgeLinks).toHaveLength(1);
+    expect(JSON.stringify(resolved).split("@別ノート")).toHaveLength(2);
+    // 渡した配列は変えない
+    expect(wikilinks).toHaveLength(1);
+    expect(wikilinks[0].target).toBe("別ノート");
+  });
+
   it("NFD のファイル名から作るタイトルは NFC に正規化される", async () => {
     const nfdName = "時間の向きがない".normalize("NFD");
     const file = new File(["# heading\n\nbody"], `${nfdName}.md`, { type: "text/markdown" });

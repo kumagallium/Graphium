@@ -8,6 +8,7 @@ Graphium keeps your notes in storage that you own — a browser database or plai
 |---|---|---|
 | Browser version | That browser's local database (IndexedDB) | Only that browser on that device |
 | Desktop app | Plain files in a `Graphium` folder inside your Documents folder (`~/Documents/Graphium/` on macOS) | Only that machine — or any machine, if you point it at a synced folder |
+| iPad app | A `Graphium` folder inside the app (inside On My iPad → Graphium in the Files app) | Only that iPad — or your other devices too, if you choose a folder in iCloud Drive |
 
 ### Browser version
 
@@ -23,11 +24,20 @@ The desktop app writes ordinary files you can see in your file manager. Inside t
 
 What each file holds, and which ones can be rebuilt, is explained in [How your data is shaped](/data-structure).
 
+### iPad app {#ipad-app}
+
+The iPad app writes the same plain files as the desktop app.
+
+- The default folder is the **Graphium** folder inside **On My iPad** → **Graphium** in the Files app. Connect the iPad to a Mac by cable or on the same Wi-Fi, and you can also see it in the Finder under the iPad's **Files** tab.
+- To move to another device, copy that whole **Graphium** folder to a Mac, an external drive or a NAS. In the desktop app, choose the copied folder as the [save folder](#changing-the-storage-folder) to open it. This does not use any iCloud storage.
+- To open the same notes in Graphium on your other devices, choose a folder in iCloud Drive or on a NAS under Settings → Storage → **Graphium save folder**. Google Drive and OneDrive folders cannot be chosen.
+- Deleting the app deletes the default folder with it. Copy any notes you want to keep before you delete the app.
+
 ## Changing the storage folder <Badge type="tip" text="Added in v0.3.10 (2026-04-25)" />
 
 On the desktop app you can move the whole data folder: open **Settings** → **Storage** → **Graphium save folder** and press **Change…**. The current and default paths are shown, and **Reset to default** takes you back to the Documents folder.
 
-![Storage tab of the settings dialog. At the top is the Graphium save folder (the folder and a Change button), followed by Linked folders (none registered yet), export and backup, then the Send from your phone or browser and Advanced groups](/screenshots/settings-storage.png)
+![Storage tab of the settings dialog. At the top is the Graphium save folder (the folder and a Change button), followed by Linked folders (none registered yet), export and backup, then the Advanced group](/screenshots/settings-storage.png)
 
 Two things to know before you switch:
 
@@ -59,13 +69,19 @@ Deleting a note outright would break every link and citation pointing at it. Gra
 
 Both live in the note's `⋯` menu: **Archive** and **Move to trash**. If other notes link to the one you're trashing, Graphium warns you how many links will break before it proceeds.
 
+Moving something to the Trash (a note, a Knowledge page, a material or a memo, one or many) happens right away, and **Undo** appears at the bottom right for about 6 seconds. You are asked first only when other notes link to the note, or when a material is in use. A material used only in a saved version or a personal template counts as in use, and you are also asked when Graphium could not check.
+
 To bring something back, open the trash-can icon (**Trash & Archive**) in the icon row at the bottom of the sidebar. The view has a **Trash** tab (with **Restore** and **Delete permanently**) and an **Archive** tab (with **Restore from archive** and **Send to trash**). In either tab you can select several notes at once: drag down the list, or click one row's checkbox and shift-click another. A trashed or archived note opened directly also offers **Restore from trash** / **Restore from archive** in its `⋯` menu.
+
+On the **Trash** tab, each row also has its own **Restore** button. Press a title (on either tab) to read the note in the panel on the side; a trashed note opens read-only there.
 
 ![The Trash tab of Trash & Archive listing three notes (Starter feeding draft, Proofing box scratch notes, Bagel dough trial) with Deleted and References columns; the second row is checked and both Restore and Delete permanently are enabled.](/screenshots/trash-archive.png)
 
 **Delete permanently** is the only destructive step: on the desktop app the file is moved to your operating system's trash; in the browser version it is deleted immediately and cannot be undone.
 
-Media has the same protection: deleting a file from the [material library](/materials-and-citations) that notes, saved versions or [your own templates](/notes-and-editor#templates) still reference offers **Archive (recommended)** instead, which hides it while keeping those references working.
+Materials use the same Trash. Deleting a material from the [material library](/materials-and-citations) moves it to the Trash and keeps the file; it is listed under **Media** on the **Trash** tab, where you can restore it or delete it permanently. A material that was archived before you deleted it goes back to the Archive when restored.
+
+If notes (including quotes taken from it), saved versions or [your own templates](/notes-and-editor#templates) still use a material, deleting it offers **Archive (recommended)**, which only takes it off the list.
 
 ## Sharing notes with your team <Badge type="tip" text="Added in v0.6.0 (2026-05-05)" />
 
@@ -96,7 +112,7 @@ Organizations rarely have one folder everybody can read. More often there is a f
 
   ![The dialog "Choose where to share" for the note "Sourdough starter log — day 3": under Share to, "Whole bakery" (/Volumes/Bakery/Shared, Default) is selected and "Sourdough team" (/Volumes/Bakery/Sourdough) is the other choice, with a note that who can read it is decided by the folder's permissions, and Cancel and Share buttons.](/screenshots/share-to-folder-dialog.png)
 - **Everything else follows the entry.** Updating a shared copy, unsharing, comments, proposals (they sit next to the original note), citations, forks and new notes from a shared template all use the folder the entry is in, and that folder's large files folder.
-- **The shared folder view lists all of them.** With two or more folders, a **Shared folders** section appears in the left nav on the **Shared** side, listing **All shared folders** and each folder by name; choosing one narrows every type to that folder. When the left nav is collapsed, and on mobile, the switch is inside the screen instead. A **Scope** column shows which folder each row comes from. If a folder can't be reached, a notice names it and the view keeps what was last read from it.
+- **The shared folder view lists all of them.** With two or more folders, a **Shared folders** section appears in the left nav on the **Shared** side, listing **All shared folders** and each folder by name; choosing one narrows every type to that folder. The name of the folder you chose shows at the top of the screen. A **Scope** column shows which folder each row comes from. If a folder can't be reached, a notice names it and the view keeps what was last read from it.
 - **A warning when citations cross folders.** If a note, knowledge page or template cites shared entries that live in a different shared folder from the one you are sharing to, Graphium names those folders and asks before sharing. People who can read the destination but not those folders would see the citation cards as "not found", with only their titles. Graphium can't tell which folder is "wider" — that is up to the folders' permissions — so it asks whenever the folders differ.
 - **A warning when a page carries sources you haven't shared.** <Badge type="tip" text="Added in v0.157.0 (2026-11-24)" /> A topic or answer page is made from several notes, and it keeps the passages it quotes and the titles of those notes. A note's @ links put the linked notes' titles in the readable copy. Before sharing, Graphium counts the sources that aren't in the destination folder: not shared, shared to a different folder, or PDF and web materials. If there are any, it asks. **Share without them** (the default) removes those passages and links, and replaces their titles with **@Unshared source**. The summary text stays. **Share as is** keeps everything. Your own page or note doesn't change either way.
 - **Move to another shared folder.** On a note or knowledge page you have shared, the **Share** row in the `⋯` menu offers **Move to another shared folder** when two or more folders are registered. Graphium shares it again in the new folder under the same id and then unshares it from the old one, so other people's citations and forks keep working. Comments and proposals stay in the old folder, and the update count starts over in the new one.
@@ -121,19 +137,29 @@ What Graphium puts in a shared folder is in its own format, so it cannot be read
 
 The shared copy is still the original; these files are extra copies for reading. Graphium does not read them back.
 
-### Publish and unpublish
+### Publish and unpublish {#publish-and-unpublish}
 
-Open a note's `⋯` menu, open the **Share** row and choose **Share with team**. A **Shared** badge appears on the note, and teammates see it in the shared folder. When you share a note containing media, the files are copied into the large files folder automatically — you never attach them by hand. The HTML and the still image of a custom block go along the same way <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" />, so the people you share with can see the block.
+Press the share button at the top right of the note (**Share with team**) <Badge type="tip" text="Added in v0.230.3 (2026-12-23)" />, check where it goes, and press **Share**. With two or more shared folders, pick one there. Teammates then see the note in the shared folder. The button appears once a shared folder is set up; **Share with team** in the **Share** row of the note's `⋯` menu does the same thing.
+
+![The share button's panel, open at the top right of a note: Share to with two folders to choose from, a line saying AI chats and edit history are left out, and the Share button](/screenshots/note-share-button.png)
+
+The button turns green once the note is shared. When you share a note containing media, the files are copied into the large files folder automatically — you never attach them by hand. The HTML and the still image of a custom block go along the same way <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" />, so the people you share with can see the block.
 
 You can see what you've shared without opening each note. <Badge type="tip" text="Added in v0.159.0 (2026-11-24)" /> In the note list and the knowledge list, a share mark appears next to the title of anything you've shared. In the sidebar, a folder that holds shared notes shows how many, with the same mark, to the left of its note count. A parent folder counts its subfolders too. Notes shared as a proposal are not counted.
 
-The shared copy is a snapshot. To update it, edit your local note and choose **Update shared copy** from the same menu. To withdraw it, use **Unshare** in the shared folder; Graphium warns that other members may have already viewed, cached, or forked it, so it cannot be fully erased.
+The shared copy is a snapshot. When you edit your local note after sharing it, an orange dot appears on the share button <Badge type="tip" text="Added in v0.230.3 (2026-12-23)" />. Press the button once to update the shared copy. Until you do, the shared copy stays as it was. AI chats and display settings such as the page width do not count as changes.
+
+![The share button with an orange dot, and its tooltip: Update shared copy, Changed since it was shared](/screenshots/note-share-button-changed.png)
+
+The dot starts to work the first time you share or update a note with this version; a note you shared with an older version shows as **Shared** until then. When there is nothing new to update, the button opens a small panel with where the note is shared, **Copy citation link** and **View in the shared folder**. **Update shared copy** is also there and in the `⋯` menu.
+
+To withdraw it, use **Unshare** in the shared folder; Graphium warns that other members may have already viewed, cached, or forked it, so it cannot be fully erased.
 
 What travels with the note: the text, its labels and procedures, the folder it sits in, and any embedded images or files. What does not: the AI chats you had inside the note, its edit history, saved versions, and memos. Sharing hands over the record, not the working process behind it. Text you quoted into the note from a memo is part of the note, so it travels; the memo itself and the link from the quote back to it do not, and the shared copy shows it as an ordinary quote. A Knowledge page made from a memo is shared the same way: its text travels, but the link back to the memo, the passages it recorded from the memo, and any source check that read the memo do not, and a citation of the memo shows only as **@Memo**. If you want the chats and the edit history to travel too, turn on **Include AI chats and edit history when sharing** in **Settings** → **Sharing**, or tick the same box in the bulk share dialog. Either way it applies from the next share onward — notes you shared before are updated the next time you choose **Update shared copy**. <Badge type="tip" text="Added in v0.61.0 (2026-09-08)" />
 
 ### Share knowledge pages too <Badge type="tip" text="Added in v0.44.0 (2026-08-25)" />
 
-Knowledge pages — topics, claims, and insights, plus any older summaries still on disk — share the same way. Open a page's `⋯` menu, open the **Share** row, choose **Share with team**, and it appears under **Knowledge** in the shared folder, next to the shared notes. **Update shared copy** and **Unshare** work as they do for notes.
+Knowledge pages — topics, claims, and insights, plus any older summaries still on disk — share the same way. Use the share button at the top right of the page, or **Share with team** in the **Share** row of its `⋯` menu, and it appears under **Knowledge** in the shared folder, next to the shared notes. **Update shared copy** and **Unshare** work as they do for notes.
 
 Forking one brings it into your knowledge rather than your notes, so it sits with your own claims and insights and joins your searches and graphs. Its lineage does not come along: a shared page's "derived from" links point at notes, chats, and claims in the author's library, and those ids mean nothing in yours. The fork starts with that lineage cleared and records where it came from instead, so nothing is left dangling or pointing at the wrong page. The text, the semantic type, and any sections edited by hand arrive intact. World-check results and search embeddings are rebuilt on your side rather than carried over.
 
@@ -144,6 +170,24 @@ Select notes with the checkboxes in the notes list, or knowledge pages in a Know
 The same multi-select bar exists in the list view of the material gallery, so you can share several images or files at once instead of one at a time from each item's menu.
 
 The button appears in the desktop app once a shared folder and an identity are set. What travels is the saved version of each item, so save the note you are editing before you share it.
+
+### Share a folder of notes <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#share-a-folder}
+
+When you keep a project in one folder, you can share its notes together. Open the folder and press the share button (**Share folder**) at the top right of the list, or choose **Share with team…** from the folder's menu in the sidebar.
+
+![The window for sharing a folder: where to share, a list of notes not shared yet with one unticked, a note changed since it was shared, and a Share button with the count](/screenshots/folder-share-dialog.png)
+
+The window lists two kinds of notes, subfolders included: those not shared yet, and those changed since you shared them. Untick the ones you want to leave out, then press **Share**. Notes already shared and unchanged are only counted.
+
+- **It remembers your choice.** Next time, the same destination is selected and the notes you left out are still unticked. This is kept on the device you are using, not synced. **Forget destination** clears the destination only: notes already shared stay shared, and the ones you left out stay unticked. If you untick everything, press **Close without sharing** to remember it.
+- **The button shows what is waiting.** Once a folder has a destination, the button turns green, and a number shows how many notes are not shared yet or have changed. Notes you left out are not counted.
+- **Nothing is shared automatically.** A new note you put in the folder is shared only when you press **Share**.
+- **Subfolders can have their own destination.** If you shared a subfolder on its own, its notes are left out when you share the parent.
+- **Notes you unshared are not shared again.** A note that was shared before but has no copy in a shared folder now is left out, and only counted. To share it again, open the note.
+- **Sources that aren't in the destination are removed.** Titles and quotes from notes and materials that are not shared there are taken out of the copies, the same as **Share without them** for a single note. To keep them, share that note on its own and choose **Share as is**.
+- **Notes that cite another shared folder are not shared here.** They are listed with the reason at the end. Open the note and use its own share button to review it.
+
+A note you last shared with a version before v0.230.3 is not shown as changed until you update it once.
 
 ### Share a page as a template <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
@@ -157,10 +201,10 @@ Each share of a page as a template creates a brand-new entry rather than updatin
 
 - **Choose Shared** and the shared folder screen opens on the right, while the **Notes**, **Knowledge** and **Materials** tabs on the left switch to the shared ones. The **Chat** tab stays and lists the same conversations as on **Mine**; pressing it does not change the screen on the right. Chat looks through your own records and the shared folder alike (see [Shared entries in search and AI chat](#shared-entries-in-search-and-ai-chat)), so it is in the same place on both sides.
 - The **Notes** tab lists **Notes** and **Proposals**, then **Steps** and **Templates**, each with a count, in the same order as your own side <Badge type="tip" text="Changed in v0.197.1 (2026-12-06)" /> <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" />; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
-- The type tabs on the right screen (Notes, Knowledge, Materials, Steps, Templates, Proposals) are hidden while the left nav is open. When the sidebar is closed, and on mobile, they are shown inside the screen.
+- The heading of the shared folder screen names the type you are looking at. To switch types, use the left nav; if it is closed, open it first.
 - A new note is always created on your own side, even while **Shared** is selected.
 
-It lists what everyone on the team has shared — notes, knowledge pages, references, and data files — on a tab each. Entries from others are read-only — press **Fork to my notes** to copy one into your own storage, where you can edit it freely. Any media it carries is materialized into your local library automatically, and the fork records where it came from.
+It lists what everyone on the team has shared — notes, knowledge pages, references, and data files — by type. Entries from others are read-only — press **Fork to my notes** to copy one into your own storage, where you can edit it freely. Any media it carries is materialized into your local library automatically, and the fork records where it came from.
 
 Clicking a row opens it in the detail panel beside the table, the same as a click in your own note list. Double-click a row — or press **Open in full view** at the top of the detail panel — to read it full-page instead, in the same place and at the same width as your own notes. A right-hand rail lets you switch between **Comments**, **Version**, **Steps**, **Backlinks**, and **Graph** without leaving the page; **Comments** is open by default. The breadcrumb at the top (**Shared › Shared folder › title**) takes you back to the table. <Badge type="tip" text="Added in v0.58.0 (2026-09-07)" />
 
@@ -190,7 +234,7 @@ The **Templates** tab lists pages shared as templates (see above), with a **Desc
 
 ### Shared entries in search and AI chat <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" /> {#shared-entries-in-search-and-ai-chat}
 
-Shared notes, knowledge pages, references, and data files also show up without forking them: the `⌘K` (`Ctrl+K` on Windows/Linux) search palette gets a **Shared** section, and AI chat can cross-search them the same way it cross-searches your own notes (Internal grounding scope). Graphium builds a search index and, for shared knowledge pages, an embedding — both on your own device only. Nothing is written back to the shared folder, and the AI never records a shared entry as a source in provenance unless you insert a citation card yourself.
+Shared notes, knowledge pages, references, and data files also show up without forking them: the `⌘K` (`Ctrl+K` on Windows/Linux) search palette gets a **Shared** section, and AI chat can cross-search them the same way it cross-searches your own notes (the **Records in Graphium** grounding scope). Graphium builds a search index and, for shared knowledge pages, an embedding — both on your own device only. Nothing is written back to the shared folder, and the AI never records a shared entry as a source in provenance unless you insert a citation card yourself.
 
 This is on by default whenever a shared folder is configured, since setting up the shared folder is itself the opt-in step. Turn off **Include the shared folder in ⌘K and AI chat** in **Settings** → **Sharing** if you would rather keep search and AI chat scoped to your own notes. Note that the shared folder has no access control inside Graphium: anyone who can read it can index and search it the same way.
 

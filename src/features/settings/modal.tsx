@@ -1,6 +1,8 @@
 // 設定モーダル（タブ構成: General / AI Setup）
 
 import { FolderPathText } from "./FolderPathText";
+import { OutboxRootRow } from "./OutboxRootRow";
+import { isIphoneApp } from "../../lib/storage/shared/picker";
 import { safeExternalHref } from "../../lib/safe-href";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft,
@@ -26,12 +28,13 @@ import { ChevronLeft,
   Cpu,
   Share2,
 } from "lucide-react";
-import { Modal, ModalHeader, ModalBody, ModalFooter } from "@ui/modal";
+import { Modal, ModalHeader, ModalBody } from "@ui/modal";
 import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
+import { applyTheme, THEME_SETTINGS, type ThemeSetting } from "../../lib/theme";
 import { ApiKeyInput } from "./ApiKeyInput";
 import { secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
-import { loadSettings, saveSettings, saveMcpServers, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, getMeetingSettings, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -81,6 +84,7 @@ import {
   type GraphiumRootInfo,
 } from "../../lib/graphium-root";
 import { getEnabledLocales, getLocale, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { privacyPolicyUrl } from "../../lib/privacy-policy-url";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { clearPanelStorage, cleanupRemovedPanelStorage } from "../mcp-apps/panel-origin-client";
@@ -98,12 +102,11 @@ import { LexicalIndexCard } from "../lexical-search/LexicalIndexCard";
 import { SettingSection } from "./SettingSection";
 import { useFolderBackup } from "../backup-folder/use-folder-backup";
 import { backupOutcomeText, backupProgressText } from "../backup-folder/backup-result";
-import { ModelFitHint, ModelFitSource } from "./ModelFitHint";
-import { AssignmentOneModelView } from "./AssignmentOneModelView";
-import { singleModelForAssignment } from "./assignment-collapse";
+import { FeatureModelPicker } from "./FeatureModelPicker";
+import { ModelFitSource } from "./ModelFitHint";
 import { SharedFoldersSection } from "./SharedFoldersSection";
 import { DataPlacesSection } from "./DataPlacesSection";
-import { MeetingSettingsSection } from "../meeting-recorder/MeetingSettingsSection";
+import { MeetingAiSettingsSection, MeetingSettingsSection } from "../meeting-recorder/MeetingSettingsSection";
 import { ImageReadSettingsSection } from "../media-ocr/AiImageReadSettingSection";
 import { LocalEmbeddingModelSection } from "../embedding/LocalEmbeddingModelSection";
 import { DEFAULT_LOCAL_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODELS, isLocalEmbeddingValue, localEmbeddingInfo, localEmbeddingValue, parseLocalEmbeddingValue } from "../embedding/engine";
@@ -215,6 +218,8 @@ const API_BASE_HINTS: Record<string, string> = {
 type HealthStatus = {
   status: string;
   components: Record<string, string>;
+  /** 保存した API キーを読み出せないモデル（デスクトップ版の /health が返す） */
+  missingKeyModels?: { name: string }[];
 } | null;
 
 // ── ツール型 ──
@@ -268,6 +273,79 @@ type SettingsModalProps = {
 export function SettingsModal({ isOpen, onClose, initialTab, initialSection, knowledgePageCount = 0, onReembedAllWikis, bulkBodyWidth }: SettingsModalProps) {
   const { locale, setLocale, t } = useLocale();
   const [tab, setTab] = useState<Tab>("display");
+  // 設定は変えた時点で保存・適用する（下の「保存」は持たない）。触った項目だけを書き、
+  // ほかの項目は保存済みの値のまま残す（見つからないモデル名を黙って空に戻したりしない）
+  const [saveError, setSaveError] = useState("");
+  const reportSaveError = useCallback((e: unknown) => setSaveError(e instanceof Error ? e.message : String(e)), []);
+  // 失敗したときは理由を返す（打つ欄の確定で、閉じる前に知らせるかどうかに使う）
+  const persist = useCallback((patch: Partial<Settings>): string | null => {
+    try {
+      saveSettings({ ...loadSettings(), ...patch });
+      setSaveError("");
+      return null;
+    } catch (e) {
+      reportSaveError(e);
+      return e instanceof Error ? e.message : String(e);
+    }
+  }, [reportSaveError]);
+  // 打つ欄は打っている途中の値を保存せず、欄を離れる・Enter・閉じるときに保存する
+  // （Esc で閉じると欄の blur が起きないので、閉じる側でも流す）
+  const pendingRef = useRef(new Map<string, () => string | null>());
+  // 確定して保存できなかった欄（理由と、閉じるときに知らせたか）
+  const failedRef = useRef(new Map<string, { reason: string; warned: boolean }>());
+  const dropPending = useCallback((key: string) => {
+    pendingRef.current.delete(key);
+    failedRef.current.delete(key);
+  }, []);
+  const stagePending = useCallback((key: string, commit: () => string | null) => {
+    failedRef.current.delete(key);
+    pendingRef.current.set(key, commit);
+  }, []);
+  const commitPending = useCallback((key: string) => {
+    const commit = pendingRef.current.get(key);
+    if (!commit) return;
+    pendingRef.current.delete(key);
+    const reason = commit();
+    if (reason) failedRef.current.set(key, { reason, warned: false });
+    else failedRef.current.delete(key);
+  }, []);
+  const flushPending = useCallback(() => {
+    for (const key of [...pendingRef.current.keys()]) commitPending(key);
+  }, [commitPending]);
+  // 音声ノートの節の保存（打つ欄は確定まで持ち、選ぶ欄はその場で書く）
+  const stageMeeting = (key: string, patch: Partial<Settings>) => stagePending(key, () => persist(patch));
+  const { compositionHandlers, isImeKey } = useImeEnterGuard();
+  const commitProps = (key: string) => ({
+    ...compositionHandlers,
+    onBlur: () => commitPending(key),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" && !isImeKey(e)) commitPending(key);
+    },
+  });
+  // どの経路で閉じても（× / Esc / 外側 / 呼び出し元）、打ちかけの欄を保存する
+  useEffect(() => {
+    if (!isOpen) return;
+    pendingRef.current.clear();
+    failedRef.current.clear();
+    setSaveError("");
+    return () => flushPending();
+  }, [isOpen, flushPending]);
+  // 打った値を保存できなかったときは、一度だけ閉じずに理由を出す（もう一度閉じれば、保存せずに閉じる）。
+  // 閉じる操作で欄の blur が先に起きても、黙って値が消えないようにする
+  const handleClose = useCallback(() => {
+    flushPending();
+    const unseen = [...failedRef.current.values()].filter((f) => !f.warned);
+    if (unseen.length > 0) {
+      for (const f of unseen) f.warned = true;
+      setSaveError(t("settings.saveFailedCloseAgain", { reason: unseen[0].reason }));
+      return;
+    }
+    onClose();
+  }, [flushPending, onClose, t]);
+  // タブを替えると欄が消えるので、先に保存する
+  useEffect(() => {
+    flushPending();
+  }, [tab, flushPending]);
   // initialTab 指定で開かれたら、そのタブに切り替える（AI 未設定バナーの「Set up AI」等）。
   useEffect(() => {
     // 消えたタブ（2026-11-25 に手入れ画面へ移した "maintenance"）を指定されたら表示タブで開く
@@ -328,8 +406,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     ...ASTERISM_RECOMMENDED,
     typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs },
   });
-  const [disabledTools, setDisabledTools] = useState<string[]>([]);
-  const [registryUrl, setRegistryUrl] = useState("");
   // 手動登録の MCP サーバー（Crucible 非依存の接続経路）
   const [mcpServers, setMcpServers] = useState<McpServerEntry[]>([]);
   // MCP の登録はその場で保存する（下の useEffect）。開いた直後の読み込みが済むまでは保存しない
@@ -372,6 +448,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const [latinFont, setLatinFont] = useState<LatinFont>("");
   const [jpFont, setJpFont] = useState<JpFont>("");
   const [colorMode, setColorMode] = useState<ColorMode>("");
+  const [theme, setTheme] = useState<ThemeSetting>("");
   // 新しいノートを A4 の幅で始める（個人の設定・既定 OFF）。A4 はモバイルの幅では表示しないので、
   // 設定の行もデスクトップの幅のときだけ出す
   const [newNotesOnA4, setNewNotesOnA4] = useState(false);
@@ -545,7 +622,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const [editError, setEditError] = useState("");
 
   // 保存
-  const [saved, setSaved] = useState(false);
 
   // Web モード判定（非 Tauri = Web）
   const isWebMode = !isTauri();
@@ -598,23 +674,22 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, [isWebMode]);
 
   // モデルの改名・削除を、設定のモデル名（5 項目）に追従させる。保存済みの設定と画面の選択の
-  // 両方に当てる — 画面だけだと閉じたときに古い名前が残り、保存済みだけだと、この画面で
-  // 「保存」したときに画面に残った古い名前を書き戻す。
+  // 両方に当てる。
   const followModelNameChange = useCallback((fn: (value: string) => string) => {
     const stored = loadSettings();
     const next = mapModelNameSettings(stored, fn);
-    if (next !== stored) saveSettings(next);
+    if (next !== stored) persist(next);
     setModel(fn);
     setEmbeddingModel(fn);
     setStandardModel(fn);
     setPreciseModel(fn);
     setChatModel(fn);
-  }, []);
+  }, [persist]);
 
   // ── 見つからないモデル名（改名・削除のあとで残った古い名前）──
   // 選択欄は一致する選択肢が無いと先頭（「サーバーデフォルト (X)」など）を選んで見せるので、
-  // 古い名前が隠れたまま、保存で書き戻されていた。見つからない名前は選択欄に
-  // 「（見つかりません）」として出し、保存では空（その項目の既定）に戻す。
+  // 古い名前が隠れたままになる。見つからない名前は選択欄に
+  // 「（見つかりません）」として出し、選び直してもらう。
   // 埋め込みの選択欄は OpenAI 互換だけを並べるが、判定は全モデルで行う（一覧にあるモデルを
   // 「見つからない」と扱って保存で消さないため）。
   const availableModelNames = modelsLoaded ? models.map((m) => m.name) : null;
@@ -636,10 +711,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const embeddingModelMissing = !isLocalEmbeddingValue(embeddingModel) && isMissingModelName(embeddingModel, availableModelNames);
   const standardModelMissing = isMissingModelName(standardModel, availableModelNames);
   const preciseModelMissing = isMissingModelName(preciseModel, availableModelNames);
-  // モデルが 1 つで段ごとに選ぶものが無ければ、割り当てを「3 段とも ○○ を使います」の 1 行で出す
-  const singleAssignModel = singleModelForAssignment({ modelsLoaded, modelNames: models.map((m) => m.name), model, standardModel, preciseModel });
-  // 1 行の表示から「段ごとのくわしい設定」を開いたか（開いたら、その間は今の 3 段を出す）
-  const [assignTiersOpen, setAssignTiersOpen] = useState(false);
   const chatModelMissing = isMissingModelName(chatModel, availableModelNames);
   // 埋め込みの選択欄だけの追加状態: 一覧には実在するが、埋め込みに使えるプロバイダー
   // （OpenAI / OpenAI 互換）ではないモデル名（手で編集した設定など）。一覧が読めていない
@@ -694,28 +765,51 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 音声ノート（録音と文字起こし・清書と要約のモデル）。ローカル処理なので AI バックエンドに繋がらないときも出す（デスクトップのみ）
   // 畳んだ束の 1 行（いまの状態）。モデルの割り当ては、空欄のとき実際に使われるモデルの名前を出す
   const offLabel = t("settings.group.stateOff");
-  const lightName = model || defaultModel || "—";
-  const standardName = standardTierEnabled ? (standardModel || lightName) : offLabel;
-  // 空欄の段は 1 つ下の段のモデルを使う（段のスイッチは回り道に関係しない）
-  const advancedName = preciseTierEnabled ? (preciseModel || standardModel || lightName) : offLabel;
-  const assignGroupSummary = t("settings.group.assign.summary", { light: lightName, standard: standardName, advanced: advancedName });
+  const sep = locale === "ja" ? "／" : " / ";
+  // 音声ノートのモデルは、その束がその場で保存する。描き直しのたびに保存済みの値を読む
+  const voiceModel = getMeetingSettings().aiModel;
+  // 基本のモデル。機能ごとの欄が空なら、いつもこれで動く
+  const baseName = model || defaultModel || "—";
+  const sameAsBase = models.length === 0 ? t("settings.modelNone") : t("settings.sameAsBase", { name: baseName });
+  // 見出しごとに「実際に使うモデル」を 1 行で出す。基本と違うものだけ、モデルの束の 1 行にも並べる
+  const overrides = [
+    ...(chatModel ? [t("settings.group.stateLine", { name: t("settings.ai.sectionChat"), state: chatModel })] : []),
+    ...(voiceModel ? [t("settings.group.stateLine", { name: t("meeting.settingsTitle"), state: voiceModel })] : []),
+    ...(standardTierEnabled && standardModel ? [t("settings.group.stateLine", { name: t("settings.ai.sectionKnowledge"), state: standardModel })] : []),
+    ...(preciseTierEnabled && preciseModel ? [t("settings.group.stateLine", { name: t("settings.ai.sectionDocuments"), state: preciseModel })] : []),
+  ];
+  const assignGroupSummary = overrides.length === 0
+    ? t("settings.group.assign.summaryAll", { name: baseName })
+    : [t("settings.group.assign.summaryBase", { name: baseName }), ...overrides].join(sep);
   const stateWord = (on: boolean) => t(on ? "settings.group.stateOn" : "settings.group.stateOff");
-  // チャットの束の 1 行: 回答に使うモデル（空欄なら軽い処理のモデルの名前）と、じっくり調べるの状態
+  // チャットの束の 1 行: 回答に使うモデル（空欄なら基本のモデルの名前）と、じっくり調べるの状態
   const chatGroupSummary = [
-    t("settings.group.stateLine", { name: t("settings.chatModel"), state: chatModel || lightName }),
-    ...(preciseTierEnabled ? [t("settings.group.stateLine", { name: t("settings.agenticSearch.title"), state: stateWord(experimental.agenticSearch) })] : []),
-  ].join(locale === "ja" ? "／" : " / ");
+    t("settings.group.stateLine", { name: t("settings.chatModel"), state: chatModel || baseName }),
+    t("settings.group.stateLine", { name: t("settings.agenticSearch.title"), state: stateWord(experimental.agenticSearch) }),
+  ].join(sep);
   const knowledgeGroupSummary = [
+    t("settings.group.stateLine", { name: t("settings.standardModel"), state: standardTierEnabled ? (standardModel || baseName) : offLabel }),
     ...(standardTierEnabled ? [t("settings.group.stateLine", { name: t("settings.features.sourceSummaries.title"), state: stateWord(!!features.sourceSummaries) })] : []),
     t("settings.group.stateLine", { name: t("settings.features.autoFullCheck.title"), state: stateWord(!!features.autoFullCheck) }),
-  ].join(locale === "ja" ? "／" : " / ");
+  ].join(sep);
+  const documentsGroupSummary = t("settings.group.stateLine", { name: t("settings.preciseModel"), state: preciseModel || baseName });
+  // ブラウザ版は録音できないが、清書とまとめの AI のスイッチとモデルは変えられるようにする
+  const meetingAiWebSection = !isTauri() && models.length > 0 ? (
+    <MeetingAiSettingsSection
+      modelNames={models.map((m) => m.name)}
+      fallbackName={model || defaultModel || models[0]?.name || ""}
+      save={persist}
+    />
+  ) : null;
   const meetingSection = isTauri() ? (
     <div>
       <MeetingSettingsSection
-        // 清書と要約は精密な処理の段。段がオフならモデルの欄を出さない
-        aiModelNames={models.length > 0 && preciseTierEnabled ? models.map((m) => m.name) : null}
-        aiFallbackName={preciseModel || standardModel || model || models[0]?.name || ""}
+        aiModelNames={models.length > 0 ? models.map((m) => m.name) : null}
+        aiFallbackName={model || defaultModel || models[0]?.name || ""}
         aiConnected={models.length > 0}
+        save={persist}
+        stage={stageMeeting}
+        commit={commitPending}
       />
     </div>
   ) : null;
@@ -726,10 +820,31 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       <ImageReadSettingsSection
         native={isTauri()}
         modelNames={models.map((m) => m.name)}
-        fallbackName={preciseModel || standardModel || model || models[0]?.name || ""}
+        fallbackName={preciseModel || model || defaultModel || models[0]?.name || ""}
       />
     </div>
   ) : null;
+  const toggleStandardTier = () => {
+    setStandardTierEnabled(!standardTierEnabled);
+    persist({ standardTierEnabled: !standardTierEnabled });
+  };
+  const togglePreciseTier = () => {
+    setPreciseTierEnabled(!preciseTierEnabled);
+    persist({ preciseTierEnabled: !preciseTierEnabled });
+  };
+  const changeExperimental = (next: ExperimentalSettings) => {
+    setExperimental(next);
+    persist({ experimental: next });
+  };
+  const changeFeatures = (next: FeatureFlags) => {
+    setFeatures(next);
+    persist({ features: next });
+  };
+  // Asterism の欄は打ち終えてから保存する
+  const stageAsterism = (next: AsterismSettings) => {
+    setAsterism(next);
+    stagePending("asterism", () => persist({ asterism: next }));
+  };
   // このモデルを選んでいる項目の名前（削除の確認で、どれが既定に戻るかを見せる）。
   // 同じ名前のモデルがほかにも残るなら、項目はそちらを指し続けるので出さない
   const modelSlotLabelsUsing = (target: ModelInfo): string[] => {
@@ -806,8 +921,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setStandardTierEnabled(settings.standardTierEnabled !== false);
     setPreciseTierEnabled(settings.preciseTierEnabled !== false);
     setAsterism(settings.asterism);
-    setDisabledTools(settings.disabledTools ?? []);
-    setRegistryUrl(settings.registryUrl ?? "");
     // 読み込んだ値が画面に入るまで、MCP のその場保存を止める（前回開いたときの古い一覧で上書きしない）
     mcpHydratedRef.current = false;
     setMcpServers(settings.mcpServers ?? []);
@@ -835,12 +948,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setLatinFont(settings.latinFont ?? "");
     setJpFont(settings.jpFont ?? "");
     setColorMode(settings.colorMode ?? "");
+    setTheme(settings.theme ?? "");
     setNewNotesOnA4(settings.newNotesOnA4 === true);
     setPanelOriginEnabled(settings.panelOriginEnabled !== false);
     setExperimental(settings.experimental ?? { atomLayer: false, synthesis: false, autoGrounding: false, autoSourceCheck: false, agenticSearch: false });
     setFeatures(settings.features ?? { claims: true, insights: true, worldGrounding: true, autoFullCheck: false, asterism: false });
     setAtomizeIngestBudget(settings.atomizeIngestBudget ?? 3);
-    setSaved(false);
     setShowAddForm(false);
     setDeleteConfirm(null);
     setAddError("");
@@ -884,21 +997,37 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     }
   }, [isOpen, refreshModels]);
 
-  const handleSaveIdentity = useCallback(() => {
+  const saveIdentity = useCallback((name: string, email: string): string | null => {
     setIdentityError(null);
     setIdentitySaved(false);
-    const validation = validateAuthorIdentity({ name: authorName, email: authorEmail });
+    const validation = validateAuthorIdentity({ name, email });
     if (!validation.ok) {
-      setIdentityError(t(`settings.identity.error.${validation.field}`));
-      return;
+      const reason = t(`settings.identity.error.${validation.field}`);
+      setIdentityError(reason);
+      return reason;
     }
     try {
-      saveAuthorIdentity({ name: authorName, email: authorEmail });
+      saveAuthorIdentity({ name, email });
       setIdentitySaved(true);
+      return null;
     } catch (e) {
-      setIdentityError(e instanceof Error ? e.message : String(e));
+      const reason = e instanceof Error ? e.message : String(e);
+      setIdentityError(reason);
+      return reason;
     }
-  }, [authorName, authorEmail, t]);
+  }, [t]);
+  const handleSaveIdentity = useCallback(() => {
+    stagePending("identity", () => saveIdentity(authorName, authorEmail));
+    commitPending("identity");
+  }, [authorName, authorEmail, saveIdentity, stagePending, commitPending]);
+  // 両方そろうまでは保存しない（片方だけの途中の状態でエラーを出さない）
+  const stageIdentity = (name: string, email: string) => {
+    if (!name.trim() || !email.trim()) {
+      dropPending("identity");
+      return;
+    }
+    stagePending("identity", () => saveIdentity(name, email));
+  };
 
   const handleToggleSharedAi = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const next = e.target.checked;
@@ -1608,54 +1737,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     }
   }, [isWebMode, models, editingId, editName, editApiKey, editApiBase, editRateInput, editRateOutput, editRateCurrency, editVision, refreshModels, followModelNameChange, t]);
 
-  // ── 保存 ──
-  const handleSave = useCallback(() => {
-    // displayCurrency / usdJpyRate は UsageTab 側で先行保存されているので、
-    // ここで全フィールドを上書きしないよう、既存値とマージする。
-    const existing = loadSettings();
-    saveSettings({
-      ...existing,
-      // 見つからないモデル名（改名・削除のあとで残った古い名前）は書き戻さず、空（その項目の
-      // 既定）にする。選択欄の下で「このまま保存すると〜に戻ります」と伝えている
-      model: modelMissing ? "" : model,
-      // 埋め込みに使えない種類のモデル名（手で編集した設定など）も同じ扱いで空に戻す
-      embeddingModel: (embeddingModelMissing || embeddingModelUnsupported) ? "" : embeddingModel,
-      // チャットのモデル（設定 → AI → チャット）。空 = 軽い処理のモデル
-      chatModel: chatModelMissing ? "" : chatModel,
-      // 旧チャットモデル（v0.125.1 で外した欄）。古い値は消す。今の欄は chatModel
-      chatSynthesisModel: "",
-      standardModel: standardModelMissing ? "" : standardModel,
-      preciseModel: preciseModelMissing ? "" : preciseModel,
-      standardTierEnabled,
-      preciseTierEnabled,
-      insightModel: "",
-      modelTiersV1: true,
-      // 世界照合は v0.125 からいつもデフォルトモデル（選択欄なし）。古い値は消す
-      groundingModel: "",
-      asterism,
-      disabledTools,
-      registryUrl: registryUrl.trim().replace(/\/+$/, ""),
-      mcpServers,
-      savedRegistries,
-      customLabels,
-      latinFont,
-      jpFont,
-      colorMode,
-      newNotesOnA4,
-      // false のときだけ書く（既定 ON は項目なし）。既存値とマージしているので、ON に戻すときは undefined で上書きして消す
-      panelOriginEnabled: panelOriginEnabled ? undefined : false,
-      experimental,
-      features,
-      atomizeIngestBudget,
-    });
-    applyFontMode(latinFont, jpFont);
-    applyColorMode(colorMode);
-    setSaved(true);
-    setTimeout(() => onClose(), 600);
-  }, [model, embeddingModel, standardModel, preciseModel, chatModel, standardTierEnabled, preciseTierEnabled, modelMissing, embeddingModelMissing, embeddingModelUnsupported, standardModelMissing, preciseModelMissing, chatModelMissing, asterism, disabledTools, registryUrl, mcpServers, savedRegistries, customLabels, latinFont, jpFont, colorMode, newNotesOnA4, panelOriginEnabled, experimental, features, atomizeIngestBudget, onClose]);
-
   // MCP の登録（追加・編集・削除・有効の切り替え・確認の切り替え）は、変わったらその場で保存する。
-  // 「つながった」と出たのに、下の「保存」を押さずに閉じると消える、という罠をなくすため。
   // 開いた直後は読み込んだ値が入るまで待つ（前回の古い一覧で上書きしない）。保存済みと同じなら書かない
   useEffect(() => {
     if (!isOpen) return;
@@ -1665,13 +1747,19 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     }
     const stored = loadSettings().mcpServers ?? [];
     if (JSON.stringify(stored) === JSON.stringify(mcpServers)) return;
-    saveMcpServers(mcpServers);
+    try {
+      saveMcpServers(mcpServers);
+      setSaveError("");
+    } catch (e) {
+      reportSaveError(e);
+      return;
+    }
     // 設定から削除したサーバーの画面の保存領域: 開いている画面を畳み、掃除ページで消してから、登録簿の行を消す
     // （残りが 0 件なら all: true）。専用オリジンを使わない環境は掃除を飛ばして prune だけ
     const liveIds = new Set(mcpServers.map((s) => s.id));
     const removedIds = stored.filter((s) => !liveIds.has(s.id)).map((s) => s.id);
     if (removedIds.length > 0) void cleanupRemovedPanelStorage(removedIds, [...liveIds]);
-  }, [isOpen, mcpServers]);
+  }, [isOpen, mcpServers, reportSaveError]);
 
   // ── MCP 供給源（stdio / remote / registry）の操作 ──
   const resetMcpForm = useCallback(() => {
@@ -1703,7 +1791,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       }
       return next;
     });
-    setSaved(false);
   }, []);
 
   // README からコピペした mcpServers JSON を取り込む。
@@ -1762,7 +1849,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         return next;
       });
       if (rest.length > 0) upsertMcpServers(rest);
-      setSaved(false);
     } else {
       upsertMcpServers(servers);
     }
@@ -2015,7 +2101,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       setMcpServers((prev) => [...prev, entry]);
     }
     resetMcpForm();
-    setSaved(false);
   }, [mcpEditingId, mcpServers, buildMcpEntryFromForm, resetMcpForm, t]);
 
   // 既存エントリを編集フォームに読み込む。
@@ -2070,12 +2155,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
   const handleRemoveMcpServer = useCallback((id: string) => {
     setMcpServers((prev) => prev.filter((s) => s.id !== id));
-    setSaved(false);
   }, []);
 
   const handleToggleMcpServer = useCallback((id: string) => {
     setMcpServers((prev) => prev.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s)));
-    setSaved(false);
   }, []);
 
   // 「書き換える道具は実行前に確認する」の切り替え（オフ = skipApproval）
@@ -2101,7 +2184,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         const { [id]: _drop, ...rest } = prev;
         return rest;
       });
-      setSaved(false);
     },
     [mcpServers, mcpPackageUpdates],
   );
@@ -2114,7 +2196,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         return (skipApproval ? rest : { ...rest, skipApproval: true }) as McpServerEntry;
       }),
     );
-    setSaved(false);
   }, []);
 
   // ── 「レジストリから追加」: URL を入れて候補を取得 → 選んで remote 登録 ──
@@ -2130,14 +2211,15 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         const candidates = (data.tools ?? []).filter((t) => t.tool_type === "mcp_server" && t.mcp_url);
         setMcpCandidates(candidates);
         // 取得成功 → そのレジストリを記憶（同 URL が無ければ追加）
-        setSavedRegistries((prev) => {
-          if (prev.some((r) => r.url === url)) return prev;
-          setSaved(false);
-          return [...prev, { id: crypto.randomUUID(), url, apiKey: mcpBrowseKey.trim() || undefined }];
-        });
+        const stored = loadSettings().savedRegistries ?? [];
+        if (!stored.some((r) => r.url === url)) {
+          const next = [...stored, { id: crypto.randomUUID(), url, apiKey: mcpBrowseKey.trim() || undefined }];
+          setSavedRegistries(next);
+          persist({ savedRegistries: next });
+        }
       })
       .catch(() => setMcpCandidates("error"));
-  }, [mcpBrowseUrl, mcpBrowseKey]);
+  }, [mcpBrowseUrl, mcpBrowseKey, persist]);
 
   // 候補（レジストリのサーバー）を remote エントリとしてリストに追加する
   const handleAddCandidate = useCallback(async (tool: ToolInfo) => {
@@ -2155,7 +2237,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setMcpServers((prev) =>
       prev.some((s) => s.type === "remote" && s.url === entry.url) ? prev : [...prev, entry],
     );
-    setSaved(false);
   }, []);
 
   // 記憶したレジストリを選んでブラウズ欄に流し込む
@@ -2166,9 +2247,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, []);
 
   const handleRemoveSavedRegistry = useCallback((id: string) => {
-    setSavedRegistries((prev) => prev.filter((r) => r.id !== id));
-    setSaved(false);
-  }, []);
+    const next = savedRegistries.filter((r) => r.id !== id);
+    setSavedRegistries(next);
+    persist({ savedRegistries: next });
+  }, [savedRegistries, persist]);
 
   // URL 入力に追従して transport を自動推定（remote のみ。ユーザーが手動で触ったら追従しない）
   const handleMcpUrlChange = useCallback((value: string) => {
@@ -2178,16 +2260,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
   // 送信ボタンの有効条件
   const mcpAddDisabled = mcpType === "stdio" ? !mcpCommand.trim() : !mcpUrl.trim();
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        handleSave();
-      }
-    },
-    [handleSave],
-  );
 
   // ── ステータスアイコン ──
   function StatusIcon({ status }: { status: string }) {
@@ -2206,10 +2278,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     // Modal 既定の max-h-[85dvh] が先に効いてしまうので、max-h も同じ式で上書きする。
     <Modal
       open={isOpen}
-      onClose={onClose}
-      className={SETTINGS_MODAL_CLASS}
+      onClose={handleClose}
+      className={`gph-touch ${SETTINGS_MODAL_CLASS}`}
     >
-      <ModalHeader onClose={onClose} className="shrink-0">
+      <ModalHeader onClose={handleClose} className="shrink-0">
         <span className="flex items-center gap-2">
           <SettingsIcon size={16} className="text-muted-foreground" />
           {t("settings.title")}
@@ -2248,13 +2320,18 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         })}
       </div>
 
+      {saveError && (
+        <p role="alert" className="shrink-0 px-6 pt-2 text-xs text-red-500 flex items-center gap-1">
+          <AlertCircle size={12} /> {t("settings.saveFailed", { reason: saveError })}
+        </p>
+      )}
+
       {/* 幅はモーダル側で固定しているので、本文は残りの高さを埋めてスクロールするだけ。
           スマホ幅（<640px）でも画面幅 - 2rem に収まる — 固定の最小幅を持たせると 390px 端末で
           横にはみ出し、ストレージタブのモバイル連携トグルなどが操作できなくなる。 */}
       <ModalBody
         ref={bodyRef}
         className="flex-1 min-h-0 overflow-y-auto"
-        onKeyDown={handleKeyDown}
       >
         {/* ── Display タブ ── */}
         {tab === "display" && (
@@ -2284,16 +2361,15 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             </SettingSection>
 
             {/* 画面の大きさ（拡大縮小）— デスクトップは選んだ時点で反映・記憶する。
-                ここの「保存」「キャンセル」とは無関係（Settings に入れない） */}
+                Settings には入れず、端末に直接覚える */}
             <ZoomSettingSection />
 
             {/* ステップのあるノートを開いたら右パネルにステップを出すか — 選んだ時点で保存する
                 （自動で開いたパネルを閉じたときにも、この設定がオフになる） */}
             <StepPanelAutoOpenSetting />
 
-            {/* 新しいノートを A4 の幅で始める — 自分で始めるノート全般に効く（保存で確定）。
-                すぐ下に、これまでのノートの幅をまとめて変える 2 つのボタン（押すと確認 → 1 件ずつ実行。
-                保存の確定とは無関係） */}
+            {/* 新しいノートを A4 の幅で始める — 自分で始めるノート全般に効く。
+                すぐ下に、これまでのノートの幅をまとめて変える 2 つのボタン（押すと確認 → 1 件ずつ実行） */}
             {isDesktopViewport && (
               <SettingSection
                 band
@@ -2312,7 +2388,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       checked={newNotesOnA4}
                       onChange={(e) => {
                         setNewNotesOnA4(e.target.checked);
-                        setSaved(false);
+                        persist({ newNotesOnA4: e.target.checked });
                       }}
                       className="accent-primary"
                     />
@@ -2340,7 +2416,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         const next = e.target.value as LatinFont;
                         setLatinFont(next);
                         applyFontMode(next, jpFont);
-                        setSaved(false);
+                        persist({ latinFont: next });
                       }}
                       className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
                       style={{
@@ -2381,7 +2457,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         const next = e.target.value as JpFont;
                         setJpFont(next);
                         applyFontMode(latinFont, next);
-                        setSaved(false);
+                        persist({ jpFont: next });
                       }}
                       className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
                       style={{
@@ -2411,6 +2487,34 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               </div>
             </SettingSection>
 
+            {/* 明るさ（明暗） — 選んだ時点で画面に反映する（色・フォントと同じ） */}
+            <SettingSection band
+              title={t("settings.theme")}
+              summary={t("settings.theme.summary")}
+              details={<p>{t("settings.themeHelp")}</p>}
+            >
+              <div className="relative">
+                <select
+                  aria-label={t("settings.theme")}
+                  value={theme}
+                  onChange={(e) => {
+                    const next = e.target.value as ThemeSetting;
+                    setTheme(next);
+                    applyTheme(next);
+                    persist({ theme: next });
+                  }}
+                  className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+                >
+                  {THEME_SETTINGS.map((v) => (
+                    <option key={v || "light"} value={v}>
+                      {t(v === "" ? "settings.themeLight" : v === "dark" ? "settings.themeDark" : "settings.themeSystem")}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              </div>
+            </SettingSection>
+
             {/* 読みやすさ（色） — 文字と紙色のプリセット。onChange で即時プレビュー（フォントと同じ） */}
             <SettingSection band
               title={t("settings.colorMode")}
@@ -2424,7 +2528,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     const next = e.target.value as ColorMode;
                     setColorMode(next);
                     applyColorMode(next);
-                    setSaved(false);
+                    persist({ colorMode: next });
                   }}
                   className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
                 >
@@ -2472,17 +2576,16 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       type="text"
                       value={customLabels[label] ?? ""}
                       onChange={(e) => {
-                        setCustomLabels((prev) => {
-                          const next = { ...prev };
-                          if (e.target.value.trim()) {
-                            next[label] = e.target.value.trim();
-                          } else {
-                            delete next[label];
-                          }
-                          return next;
-                        });
-                        setSaved(false);
+                        const next = { ...customLabels };
+                        if (e.target.value.trim()) {
+                          next[label] = e.target.value.trim();
+                        } else {
+                          delete next[label];
+                        }
+                        setCustomLabels(next);
+                        stagePending("customLabels", () => persist({ customLabels: next }));
                       }}
+                      {...commitProps("customLabels")}
                       placeholder={t(LABEL_I18N_KEYS[label])}
                       className="flex-1"
                     />
@@ -2492,7 +2595,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
               {Object.keys(customLabels).length > 0 && (
                 <button
-                  onClick={() => { setCustomLabels({}); setSaved(false); }}
+                  onClick={() => {
+                    dropPending("customLabels");
+                    setCustomLabels({});
+                    persist({ customLabels: {} });
+                  }}
                   className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mt-3 transition-colors"
                 >
                   <RotateCcw size={12} /> {t("settings.labels.reset")}
@@ -2592,7 +2699,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 icon={FolderOpen}
                 title={t("settings.serverStorage.title")}
                 summary={t("settings.serverStorage.summary")}
-                details={<p>{t("settings.serverStorage.help")}</p>}
+                details={
+                  <div className="space-y-1.5">
+                    <p>{t("settings.serverStorage.help")}</p>
+                    <p>{t("settings.serverStorage.envNote")}</p>
+                  </div>
+                }
               >
                 {serverCaps.requiresAuth ? (
                   <div className="space-y-2">
@@ -2736,118 +2848,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               )}
             </SettingSection>
 
-            {/* ── スマホやブラウザから送る ──
-             *  自分のスマホ・自分の Chrome から、この Graphium へ取り込む口。
-             *  人との共有ではないので「人と共有する」とは分ける。一人で使う人も
-             *  触るので、共有より上に置く。 */}
-            <SettingsGroup
-              storageKey="storage-send-in"
-              title={t("settings.group.sendIn.title")}
-              summary={t("settings.group.sendIn.summary")}
-            >
-              {/* モバイル送信 — デスクトップの役割は**受け取り**（同期フォルダを
-                  読む）だけ。だからここにあるのは受信フォルダの指定と、スマホで開く
-                  ための QR。OAuth 接続はここに置かない: トークンは端末ごとの
-                  localStorage なのでデスクトップで接続してもスマホには効かず、しかも
-                  GIS の認可は window.open を使うため Tauri の WebView では必ず失敗する。 */}
-              <SettingSection
-                icon={Smartphone}
-                title={t("settings.mobilePush.title")}
-                summary={t("settings.mobilePush.summary")}
-                details={<p>{t("settings.mobilePush.help")}</p>}
-              >
-                {/* 受信フォルダ（<root>/Inbox/ の親）— 共有フォルダのピッカーと同じ様式。
-                    受信箱ビューのフォルダ設定メニューと同じ localStorage を読み書きする。
-                    Tauri 専用（web にはフォルダを列挙する手段が無い）。 */}
-                {isTauri() ? (
-                  <div className={`${SETTINGS_CARD_CLASS} px-3 py-2 space-y-2 mb-2`}>
-                    <div className="text-xs text-muted-foreground">
-                      {t("settings.mobilePush.inboxRootLabel")}
-                    </div>
-                    {inboxRoot ? (
-                      <div className="text-xs text-foreground"><FolderPathText path={inboxRoot} /></div>
-                    ) : (
-                      <div className="text-xs text-muted-foreground italic">
-                        {t("settings.shared.notSet")}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Button size="sm" variant="ghost" onClick={handlePickInboxRoot}>
-                        {inboxRoot ? t("settings.shared.change") : t("settings.shared.pick")}
-                      </Button>
-                      {inboxRoot && (
-                        <button
-                          onClick={handleClearInboxRoot}
-                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
-                        >
-                          <RotateCcw size={12} />
-                          {t("settings.shared.clear")}
-                        </button>
-                      )}
-                    </div>
-                    {inboxRootError && (
-                      <p className="text-xs text-red-500 flex items-start gap-1">
-                        <AlertCircle size={12} className="mt-0.5 shrink-0" />
-                        <span className="break-all">{inboxRootError}</span>
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {t("settings.mobilePush.inboxRootHelp")}
-                    </p>
-
-                    {/* 取り込み後の後処理（受信箱ビューのフォルダ設定と同じ設定・同じ文言） */}
-                    <label className="pt-1 flex items-start gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={inboxKeepArchive}
-                        onChange={handleToggleInboxKeepArchive}
-                        className="mt-0.5 accent-primary"
-                      />
-                      <span className="text-xs text-foreground">
-                        <span>{t("mobile.keepArchive")}</span>
-                        <span className="block text-[11px] text-muted-foreground mt-0.5">
-                          {t("mobile.keepArchiveHint")}
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground mb-2">
-                    {t("settings.mobilePush.inboxRootDesktopOnly")}
-                  </p>
-                )}
-
-                {/* 接続はスマホ側で — QR + URL（接続ボタンは意図的に置かない） */}
-                <MobileConnectQrCard url={mobileAppUrl} />
-              </SettingSection>
-
-              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
-                  iPad 版には外から届く口が無いので出さない */}
-              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
-              <>
-              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
-              <SettingSection
-                icon={Scissors}
-                title={t("webClip.settings.title")}
-                summary={t("webClip.settings.summary")}
-                details={<p>{t("webClip.settings.help")}</p>}
-              >
-                <WebClipSettings />
-              </SettingSection>
-
-              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
-              <SettingSection
-                icon={Cpu}
-                title={t("instrument.settings.title")}
-                summary={t("instrument.settings.summary")}
-                details={<p>{t("instrument.settings.help")}</p>}
-              >
-                <InstrumentSettings />
-              </SettingSection>
-              </>
-              )}
-            </SettingsGroup>
-
             {/* ── 詳しい設定 ──
              *  索引は端末ローカルの再構築可能なキャッシュで、普段は触らない。 */}
             <SettingsGroup
@@ -2886,7 +2886,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       setAuthorName(e.target.value);
                       setIdentitySaved(false);
                       setIdentityError(null);
+                      stageIdentity(e.target.value, authorEmail);
                     }}
+                    {...commitProps("identity")}
                     placeholder={t("settings.identity.namePlaceholder")}
                     autoComplete="name"
                   />
@@ -2902,7 +2904,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       setAuthorEmail(e.target.value);
                       setIdentitySaved(false);
                       setIdentityError(null);
+                      stageIdentity(authorName, e.target.value);
                     }}
+                    {...commitProps("identity")}
                     placeholder={t("settings.identity.emailPlaceholder")}
                     autoComplete="email"
                   />
@@ -3609,28 +3613,16 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               title={t("settings.ai.sectionAssign")}
               summary={assignGroupSummary}
             >
-                {singleAssignModel && !assignTiersOpen ? (
-                  <AssignmentOneModelView
-                    modelName={singleAssignModel}
-                    standardOn={standardTierEnabled}
-                    preciseOn={preciseTierEnabled}
-                    onToggleStandard={() => { setStandardTierEnabled((v) => !v); setSaved(false); }}
-                    onTogglePrecise={() => { setPreciseTierEnabled((v) => !v); setSaved(false); }}
-                    onShowTiers={() => setAssignTiersOpen(true)}
-                  />
-                ) : (
-                <>
-                {/* 説明は用途だけ（空欄のときに何を使うかは選択欄の先頭に出ている）。目安の注記は「くわしく」の中へ、
-                    「測った結果」のリンクは 3 段の最後に 1 つ */}
+                {/* 基本のモデル 1 つ。機能ごとに変えたいときは、それぞれの見出し（チャット・音声ノート・ナレッジ・資料から作る）の中で選ぶ */}
                 <SettingSection
                   title={t("settings.model")}
-                  summary={t("settings.assignTrim.uses.default")}
-                  details={<><p>{t("settings.modelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.default")}</p></>}
+                  summary={t("settings.model.summary")}
+                  details={<><p>{t("settings.modelHelp")}</p><div className="mt-1"><ModelFitSource /></div></>}
                 >
                   <div className="relative">
                     <select
                       value={model}
-                      onChange={(e) => { setModel(e.target.value); setSaved(false); }}
+                      onChange={(e) => { setModel(e.target.value); persist({ model: e.target.value }); }}
                       disabled={modelsLoading || models.length === 0}
                       aria-label={t("settings.model")}
                       className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
@@ -3650,85 +3642,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   </div>
                   {modelMissing && renderMissingModelHint(t("settings.modelDefault", { name: defaultModel }))}
-                  <ModelFitHint slot="default" showNote={false} />
                 </SettingSection>
-
-                <SettingSection
-                  title={t("settings.standardModel")}
-                  summary={t("settings.assignTrim.uses.standard")}
-                  details={<><p>{t("settings.standardModelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.standard")}</p></>}
-                  toggle={{
-                    checked: standardTierEnabled,
-                    onChange: () => { setStandardTierEnabled((v) => !v); setSaved(false); },
-                    label: t("settings.tier.useStandard"),
-                    offSummary: t("settings.tier.standardOff"),
-                  }}
-                >
-                  <div className="relative">
-                    <select
-                      value={standardModel}
-                      onChange={(e) => { setStandardModel(e.target.value); setSaved(false); }}
-                      disabled={modelsLoading || models.length === 0}
-                      aria-label={t("settings.standardModel")}
-                      className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
-                    >
-                      <option value="">
-                        {models.length === 0 ? t("settings.modelNone") : t("settings.standardModelSameAsDefault")}
-                      </option>
-                      {standardModelMissing && (
-                        <option value={standardModel}>{t("settings.modelMissingOption", { name: standardModel })}</option>
-                      )}
-                      {models.map((m) => (
-                        <option key={m.name} value={m.name}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  </div>
-                  {standardModelMissing && renderMissingModelHint(t("settings.standardModelSameAsDefault"))}
-                  <ModelFitHint slot="standard" showNote={false} />
-                </SettingSection>
-
-                <SettingSection
-                  title={t("settings.preciseModel")}
-                  summary={t("settings.assignTrim.uses.precise")}
-                  details={<><p>{t("settings.preciseModelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.precise")}</p></>}
-                  toggle={{
-                    checked: preciseTierEnabled,
-                    onChange: () => { setPreciseTierEnabled((v) => !v); setSaved(false); },
-                    label: t("settings.tier.usePrecise"),
-                    offSummary: t("settings.tier.preciseOff"),
-                  }}
-                >
-                  <div className="relative">
-                    <select
-                      value={preciseModel}
-                      onChange={(e) => { setPreciseModel(e.target.value); setSaved(false); }}
-                      disabled={modelsLoading || models.length === 0}
-                      aria-label={t("settings.preciseModel")}
-                      className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
-                    >
-                      <option value="">
-                        {models.length === 0 ? t("settings.modelNone") : t("settings.preciseModelSameAsStandard")}
-                      </option>
-                      {preciseModelMissing && (
-                        <option value={preciseModel}>{t("settings.modelMissingOption", { name: preciseModel })}</option>
-                      )}
-                      {models.map((m) => (
-                        <option key={m.name} value={m.name}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  </div>
-                  {preciseModelMissing && renderMissingModelHint(t("settings.preciseModelSameAsStandard"))}
-                  <ModelFitHint slot="precise" showNote={false} />
-                </SettingSection>
-                <ModelFitSource />
-                </>
-                )}
 
 
                 <SettingSection
@@ -3744,7 +3658,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   <div className="relative">
                     <select
                       value={embeddingModel}
-                      onChange={(e) => { setEmbeddingModel(e.target.value); setSaved(false); }}
+                      onChange={(e) => { setEmbeddingModel(e.target.value); persist({ embeddingModel: e.target.value }); }}
                       disabled={modelsLoading || models.length === 0}
                       aria-label={t("settings.embeddingModel.label")}
                       className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
@@ -3787,7 +3701,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   {/* 埋め込みの作り直し。案内は索引を作ったモデルと違うときだけ横に出す（自動では作り直さない —
                       費用がユーザーの API キーに乗るため）。ボタンは常に出す: API が使えず text-only に落ちたページは
                       起動時の後追い（embedding-backfill）の対象外で、直す手段はこのボタンだけ。
-                      選んだモデルを保存する前は、作り直しても古いモデルで作られるので押せなくする */}
+                      選んだモデルを保存できなかったときは、作り直しても古いモデルで作られるので押せなくする */}
                   {onReembedAllWikis && knowledgePageCount > 0 && (
                     <div className="mt-2 space-y-1.5">
                       <div className="flex items-start gap-2 flex-wrap">
@@ -3825,9 +3739,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           )}
                         </button>
                       </div>
-                      {embeddingModel !== getEmbeddingModel() && !reembedRunning && (
-                        <p className="text-xs text-muted-foreground">{t("settings.embeddingModel.saveBeforeReembed")}</p>
-                      )}
                       {reembedProgress && reembedRunning && (
                         <p className="text-xs text-muted-foreground">
                           {t("settings.maintenance.reembedProgress", { done: String(reembedProgress.done), total: String(reembedProgress.total) })}
@@ -3875,10 +3786,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 試作の束から出した普通の設定（時間と利用量が増える選択肢なので既定はオフのまま）。
                 内部参照・外部参照のチャットで、AI が自分でノート・トピックを検索し直す道具を渡す。
                 保存先は互換のため experimental.agenticSearch のまま。
-                チャットのモデル — 回答に使うモデルをここで選ぶ（空欄 = 軽い処理のモデル）。難しさ別の 3 段とは
-                選び方の向きが違う（大量に回す仕事は安く、人が読む会話は賢く）ので、段には足さずこの束に置く。
-                じっくり調べる切り替えは高度な処理の段がオンのときだけ出す（モデルの欄は段に関係なく出す）。
-                モデルを探す人は割り当てを見るので、束はモデルの割り当てのすぐ下に置く */}
+                チャットのモデル — 回答に使うモデルをここで選ぶ（空欄 = 基本のモデル）。
+                モデルを探す人は基本のモデルを見るので、束はそのすぐ下に置く */}
             {models.length > 0 && (
             <SettingsGroup
               storageKey="ai-chat"
@@ -3893,12 +3802,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   <div className="relative">
                     <select
                       value={chatModel}
-                      onChange={(e) => { setChatModel(e.target.value); setSaved(false); }}
+                      onChange={(e) => { setChatModel(e.target.value); persist({ chatModel: e.target.value }); }}
                       disabled={modelsLoading || models.length === 0}
                       aria-label={t("settings.chatModel")}
                       className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
                     >
-                      <option value="">{t("settings.standardModelSameAsDefault")}</option>
+                      <option value="">{sameAsBase}</option>
                       {chatModelMissing && (
                         <option value={chatModel}>{t("settings.modelMissingOption", { name: chatModel })}</option>
                       )}
@@ -3910,26 +3819,24 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     </select>
                     <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   </div>
-                  {chatModelMissing && renderMissingModelHint(t("settings.standardModelSameAsDefault"))}
+                  {chatModelMissing && renderMissingModelHint(sameAsBase)}
                 </SettingSection>
-                {preciseTierEnabled && (
                 <SettingToggle
                   checked={experimental.agenticSearch}
                   onChange={() => {
-                    setExperimental({ ...experimental, agenticSearch: !experimental.agenticSearch });
-                    setSaved(false);
+                    changeExperimental({ ...experimental, agenticSearch: !experimental.agenticSearch });
                   }}
                   label={t("settings.agenticSearch.title")}
                   summary={t("settings.agenticSearch.summary")}
                   details={<p>{t("settings.agenticSearch.help")}</p>}
                 />
-                )}
             </SettingsGroup>
             )}
 
             {/* 音声ノート（録音と文字起こし・清書と要約のモデル）。ローカル処理なのでモデル登録の有無に依らず出す（デスクトップのみ）。
                 試作ではない機能なので、モデルの割り当てとチャットのすぐ下に置く */}
             {meetingSection}
+            {meetingAiWebSection}
 
             {/* 画像の文字を読む端末内モデル（AI を使わないので、音声ノートと同じくモデル登録の有無に依らず出す。デスクトップのみ） */}
             {ocrSection}
@@ -3941,6 +3848,30 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               title={t("settings.ai.sectionKnowledge")}
               summary={knowledgeGroupSummary}
             >
+                {/* ナレッジ化を使うか（オフなら、ナレッジ化・トピックの整理を画面に出さない）と、そのモデル */}
+                <SettingToggle
+                  checked={standardTierEnabled}
+                  onChange={toggleStandardTier}
+                  label={t("settings.tier.useStandard")}
+                  summary={t(standardTierEnabled ? "settings.tier.standardOn" : "settings.tier.standardOff")}
+                />
+                {/* オフでも、使えないモデル名が残っているときは選び直せるように欄を出す */}
+                {(standardTierEnabled || standardModelMissing) && (
+                  <>
+                    <FeatureModelPicker
+                      title={t("settings.standardModel")}
+                      summary={t("settings.standardModel.summary")}
+                      details={<p>{t("settings.standardModelHelp")}</p>}
+                      value={standardModel}
+                      sameAsBaseLabel={sameAsBase}
+                      missingLabel={standardModelMissing ? t("settings.modelMissingOption", { name: standardModel }) : undefined}
+                      modelNames={models.map((m) => m.name)}
+                      onChange={(name) => { setStandardModel(name); persist({ standardModel: name }); }}
+                      disabled={modelsLoading || models.length === 0}
+                    />
+                    {standardModelMissing && renderMissingModelHint(sameAsBase)}
+                  </>
+                )}
                 {/* 資料の要約ページ — カーパシー LLM Wiki の summary page。外部資料（PDF / URL / Word）
                     の取り込みで資料 1 本につき 1 ページ書く。取り込みの AI 呼び出しが 1 回増えるので
                     オプトイン（既定オフ。autoFullCheck と同じ作法）。ノートには作らない。 */}
@@ -3948,8 +3879,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <SettingToggle
                   checked={!!features.sourceSummaries}
                   onChange={() => {
-                    setFeatures({ ...features, sourceSummaries: !features.sourceSummaries });
-                    setSaved(false);
+                    changeFeatures({ ...features, sourceSummaries: !features.sourceSummaries });
                   }}
                   label={t("settings.features.sourceSummaries.title")}
                   summary={t("settings.features.sourceSummaries.summary")}
@@ -3963,16 +3893,46 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <SettingToggle
                   checked={!!features.autoFullCheck}
                   onChange={() => {
-                    setFeatures({ ...features, autoFullCheck: !features.autoFullCheck });
-                    setSaved(false);
+                    changeFeatures({ ...features, autoFullCheck: !features.autoFullCheck });
                   }}
                   label={t("settings.features.autoFullCheck.title")}
                   summary={t("settings.features.autoFullCheck.summary")}
                   details={<p>{t("settings.features.autoFullCheck.help")}</p>}
                 />
                 {/* 関連メモを、ワクワクの付いたメモについて AI にも探してもらう（既定オン・押した時点で保存）。
-                    精密な処理の段のモデルを使うので、段がオフなら出さない（オフのときは動かない） */}
-                {preciseTierEnabled && <MemoConnectionsAiSetting />}
+                    声の記録のモデルに送る。音声ノートの AI をオフにしていれば動かない */}
+                <MemoConnectionsAiSetting />
+            </SettingsGroup>
+            )}
+
+            {/* 資料から作る — 翻訳・手順の抽出・計画。使うかどうかと、そのモデル */}
+            {models.length > 0 && (
+            <SettingsGroup
+              storageKey="ai-documents"
+              title={t("settings.ai.sectionDocuments")}
+              summary={documentsGroupSummary}
+            >
+                <SettingToggle
+                  checked={preciseTierEnabled}
+                  onChange={togglePreciseTier}
+                  label={t("settings.tier.usePrecise")}
+                  summary={t(preciseTierEnabled ? "settings.tier.preciseOn" : "settings.tier.preciseOff")}
+                />
+                {/* 欄はスイッチがオフでも出す（紙の書き込みの読み取りと洞察が、オフでもこのモデルを使うため） */}
+                  <>
+                    <FeatureModelPicker
+                      title={t("settings.preciseModel")}
+                      summary={t("settings.preciseModel.summary")}
+                      details={<p>{t("settings.preciseModelHelp")}</p>}
+                      value={preciseModel}
+                      sameAsBaseLabel={sameAsBase}
+                      missingLabel={preciseModelMissing ? t("settings.modelMissingOption", { name: preciseModel }) : undefined}
+                      modelNames={models.map((m) => m.name)}
+                      onChange={(name) => { setPreciseModel(name); persist({ preciseModel: name }); }}
+                      disabled={modelsLoading || models.length === 0}
+                    />
+                    {preciseModelMissing && renderMissingModelHint(sameAsBase)}
+                  </>
             </SettingsGroup>
             )}
 
@@ -3994,8 +3954,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <SettingToggle
                   checked={!!features.worldGrounding}
                   onChange={() => {
-                    setFeatures({ ...features, worldGrounding: !features.worldGrounding });
-                    setSaved(false);
+                    changeFeatures({ ...features, worldGrounding: !features.worldGrounding });
                   }}
                   label={t("settings.features.worldGrounding.title")}
                   experimental
@@ -4010,8 +3969,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <SettingToggle
                       checked={experimental.autoGrounding}
                       onChange={() => {
-                        setExperimental({ ...experimental, autoGrounding: !experimental.autoGrounding });
-                        setSaved(false);
+                        changeExperimental({ ...experimental, autoGrounding: !experimental.autoGrounding });
                       }}
                       label={t("settings.autoGrounding.title")}
                       summary={t("settings.autoGrounding.summary")}
@@ -4033,8 +3991,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 <SettingToggle
                   checked={experimental.autoSourceCheck}
                   onChange={() => {
-                    setExperimental({ ...experimental, autoSourceCheck: !experimental.autoSourceCheck });
-                    setSaved(false);
+                    changeExperimental({ ...experimental, autoSourceCheck: !experimental.autoSourceCheck });
                   }}
                   label={t("settings.autoSourceCheck.title")}
                   experimental
@@ -4060,12 +4017,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   onChange={() => {
                     // 知見を OFF にする瞬間、洞察は知見に依存するため一緒に OFF へ倒す
                     // （store.ts の loadSettings と同じ規則を UI 側でも保つ）。
-                    setFeatures({
+                    changeFeatures({
                       ...features,
                       claims: !features.claims,
                       insights: !features.claims ? features.insights : false,
                     });
-                    setSaved(false);
                   }}
                   label={t("settings.features.claims.title")}
                   experimental
@@ -4090,8 +4046,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   disabled={!features.claims}
                   disabledReason={!features.claims ? t("settings.features.insights.disabledByClaimsOff") : undefined}
                   onChange={() => {
-                    setFeatures({ ...features, insights: !features.insights });
-                    setSaved(false);
+                    changeFeatures({ ...features, insights: !features.insights });
                   }}
                   label={t("settings.features.insights.title")}
                   experimental
@@ -4099,13 +4054,13 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   details={<p>{t("settings.features.insights.help")}</p>}
                 />
 
-                {features.insights && models.length > 0 && standardTierEnabled && preciseTierEnabled && (
+                {features.insights && models.length > 0 && standardTierEnabled && (
                   <>
-                    {/* 洞察は精密な処理の段のモデルで動く（v0.125 で洞察モデルを吸収）。
+                    {/* 洞察は「資料から作る」のモデル（preciseModel → 基本）で動く（v0.125 で洞察モデルを吸収）。
                         ここではそのモデルの力量を試すテストだけを置く。 */}
                     <SettingSection
                       title={t("settings.insightTest.sectionTitle")}
-                      summary={t("settings.insightTest.sectionSummary", { name: preciseModel || standardModel || model || models[0]?.name || "—" })}
+                      summary={t("settings.insightTest.sectionSummary", { name: preciseModel || baseName })}
                       details={<p>{t("settings.insightTest.sectionHelp")}</p>}
                     >
 
@@ -4279,11 +4234,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         aria-label={t("settings.atomizeIngestBudget")}
                         onChange={(e) => {
                           const v = Number(e.target.value);
-                          setAtomizeIngestBudget(
-                            Number.isFinite(v) ? Math.min(ATOMIZE_INGEST_BUDGET_MAX, Math.max(0, Math.round(v))) : 3,
-                          );
-                          setSaved(false);
+                          const next = Number.isFinite(v) ? Math.min(ATOMIZE_INGEST_BUDGET_MAX, Math.max(0, Math.round(v))) : 3;
+                          setAtomizeIngestBudget(next);
+                          stagePending("atomizeIngestBudget", () => persist({ atomizeIngestBudget: next }));
                         }}
+                        {...commitProps("atomizeIngestBudget")}
                         className="w-24 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
                       />
                     </SettingSection>
@@ -4301,10 +4256,14 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   checked={!!features.asterism}
                   onChange={() => {
                     const turningOn = !features.asterism;
-                    setFeatures({ ...features, asterism: turningOn });
+                    changeFeatures({ ...features, asterism: turningOn });
                     // オンにした時点で語が空なら推奨値で埋める（以前の版で空のまま保存された設定の救済）
-                    if (turningOn) setAsterism((a) => fillAsterismRecommendedIfEmpty(a));
-                    setSaved(false);
+                    if (turningOn) {
+                      const filled = fillAsterismRecommendedIfEmpty(asterism);
+                      dropPending("asterism");
+                      setAsterism(filled);
+                      persist({ asterism: filled });
+                    }
                   }}
                   label={t("settings.features.asterism.title")}
                   experimental
@@ -4336,7 +4295,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       <input
                         type="text"
                         value={asterism.vocabBaseIri}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, vocabBaseIri: e.target.value })); setSaved(false); }}
+                        onChange={(e) => stageAsterism({ ...asterism, vocabBaseIri: e.target.value })}
+                        {...commitProps("asterism")}
                         placeholder={t("settings.asterism.placeholder.vocab")}
                         spellCheck={false}
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
@@ -4347,7 +4307,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       <input
                         type="text"
                         value={asterism.claimBaseIri ?? ""}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, claimBaseIri: e.target.value })); setSaved(false); }}
+                        onChange={(e) => stageAsterism({ ...asterism, claimBaseIri: e.target.value })}
+                        {...commitProps("asterism")}
                         placeholder={t("settings.asterism.placeholder.claim")}
                         spellCheck={false}
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
@@ -4358,7 +4319,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       <input
                         type="text"
                         value={asterism.typeSlugs.observation}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, observation: e.target.value } })); setSaved(false); }}
+                        onChange={(e) => stageAsterism({ ...asterism, typeSlugs: { ...asterism.typeSlugs, observation: e.target.value } })}
+                        {...commitProps("asterism")}
                         placeholder={t("settings.asterism.placeholder")}
                         spellCheck={false}
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
@@ -4369,7 +4331,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       <input
                         type="text"
                         value={asterism.typeSlugs.interpretation}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, interpretation: e.target.value } })); setSaved(false); }}
+                        onChange={(e) => stageAsterism({ ...asterism, typeSlugs: { ...asterism.typeSlugs, interpretation: e.target.value } })}
+                        {...commitProps("asterism")}
                         placeholder={t("settings.asterism.placeholder")}
                         spellCheck={false}
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
@@ -4380,7 +4343,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       <input
                         type="text"
                         value={asterism.typeSlugs.rule}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, rule: e.target.value } })); setSaved(false); }}
+                        onChange={(e) => stageAsterism({ ...asterism, typeSlugs: { ...asterism.typeSlugs, rule: e.target.value } })}
+                        {...commitProps("asterism")}
                         placeholder={t("settings.asterism.placeholder")}
                         spellCheck={false}
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
@@ -4391,7 +4355,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       <input
                         type="text"
                         value={asterism.typeSlugs.judgment}
-                        onChange={(e) => { setAsterism((a) => ({ ...a, typeSlugs: { ...a.typeSlugs, judgment: e.target.value } })); setSaved(false); }}
+                        onChange={(e) => stageAsterism({ ...asterism, typeSlugs: { ...asterism.typeSlugs, judgment: e.target.value } })}
+                        {...commitProps("asterism")}
                         placeholder={t("settings.asterism.placeholder")}
                         spellCheck={false}
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
@@ -4402,8 +4367,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   <button
                     type="button"
                     onClick={() => {
-                      setAsterism({ ...ASTERISM_RECOMMENDED, typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs } });
-                      setSaved(false);
+                      const next = { ...ASTERISM_RECOMMENDED, typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs } };
+                      dropPending("asterism");
+                      setAsterism(next);
+                      persist({ asterism: next });
                     }}
                     className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted"
                   >
@@ -4428,6 +4395,125 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
          *  バックエンドが無いと、どちらも動かないので案内だけにする */}
         {tab === "connections" && (
           <div className="space-y-6">
+            {/* ── スマホやブラウザから送る ──
+             *  自分のスマホ・自分の Chrome から、この Graphium へ取り込む口。
+             *  人との共有ではないので「人と共有する」とは分ける。一人で使う人も
+             *  触る。バックエンドが無くても使えるので、下の health の分岐の外に置く。
+             *  iPhone は自分が「スマホ」なので、受け取りの設定と QR は出さず、
+             *  パソコンへ送る行だけを畳まずに出す。 */}
+            {isIphoneApp() ? <OutboxRootRow /> : (
+            <SettingsGroup
+              storageKey="storage-send-in"
+              title={t("settings.group.sendIn.title")}
+              summary={t("settings.group.sendIn.summary")}
+            >
+              {/* モバイル送信 — デスクトップの役割は**受け取り**（同期フォルダを
+                  読む）だけ。だからここにあるのは受信フォルダの指定と、スマホで開く
+                  ための QR。OAuth 接続はここに置かない: トークンは端末ごとの
+                  localStorage なのでデスクトップで接続してもスマホには効かず、しかも
+                  GIS の認可は window.open を使うため Tauri の WebView では必ず失敗する。 */}
+              <SettingSection
+                icon={Smartphone}
+                title={t("settings.mobilePush.title")}
+                summary={t("settings.mobilePush.summary")}
+                details={<p>{t("settings.mobilePush.help")}</p>}
+              >
+                {/* 受信フォルダ（<root>/Inbox/ の親）— 共有フォルダのピッカーと同じ様式。
+                    受信箱ビューのフォルダ設定メニューと同じ localStorage を読み書きする。
+                    Tauri 専用（web にはフォルダを列挙する手段が無い）。 */}
+                {isTauri() ? (
+                  <div className={`${SETTINGS_CARD_CLASS} px-3 py-2 space-y-2 mb-2`}>
+                    <div className="text-xs text-muted-foreground">
+                      {t("settings.mobilePush.inboxRootLabel")}
+                    </div>
+                    {inboxRoot ? (
+                      <div className="text-xs text-foreground"><FolderPathText path={inboxRoot} /></div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground italic">
+                        {t("settings.shared.notSet")}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Button size="sm" variant="ghost" onClick={handlePickInboxRoot}>
+                        {inboxRoot ? t("settings.shared.change") : t("settings.shared.pick")}
+                      </Button>
+                      {inboxRoot && (
+                        <button
+                          onClick={handleClearInboxRoot}
+                          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
+                        >
+                          <RotateCcw size={12} />
+                          {t("settings.shared.clear")}
+                        </button>
+                      )}
+                    </div>
+                    {inboxRootError && (
+                      <p className="text-xs text-red-500 flex items-start gap-1">
+                        <AlertCircle size={12} className="mt-0.5 shrink-0" />
+                        <span className="break-all">{inboxRootError}</span>
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {t("settings.mobilePush.inboxRootHelp")}
+                    </p>
+
+                    {/* 取り込み後の後処理（受信箱ビューのフォルダ設定と同じ設定・同じ文言） */}
+                    <label className="pt-1 flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={inboxKeepArchive}
+                        onChange={handleToggleInboxKeepArchive}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span className="text-xs text-foreground">
+                        <span>{t("mobile.keepArchive")}</span>
+                        <span className="block text-[11px] text-muted-foreground mt-0.5">
+                          {t("mobile.keepArchiveHint")}
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground mb-2">
+                    {t("settings.mobilePush.inboxRootDesktopOnly")}
+                  </p>
+                )}
+
+                {/* 接続はスマホ側で — QR + URL（接続ボタンは意図的に置かない） */}
+                <MobileConnectQrCard url={mobileAppUrl} />
+              </SettingSection>
+
+              {/* iPad・iPhone のアプリだけ: この端末で残したものをパソコンの受信フォルダへ送る */}
+              <OutboxRootRow />
+
+              {/* Web クリップと装置からの受け取りは、どちらも外から sidecar に送ってもらう。
+                  iPad 版には外から届く口が無いので出さない */}
+              {!__GRAPHIUM_IN_PROCESS_CORE__ && (
+              <>
+              {/* Web クリップ — ブラウザ拡張機能に貼るペアリングコード（sidecar の /api/clip） */}
+              <SettingSection
+                icon={Scissors}
+                title={t("webClip.settings.title")}
+                summary={t("webClip.settings.summary")}
+                details={<p>{t("webClip.settings.help")}</p>}
+              >
+                <WebClipSettings />
+              </SettingSection>
+
+              {/* 装置・ロボットから受け取る — 装置ごとの合言葉と送る先の URL（sidecar の /api/instrument） */}
+              <SettingSection
+                icon={Cpu}
+                title={t("instrument.settings.title")}
+                summary={t("instrument.settings.summary")}
+                details={<p>{t("instrument.settings.help")}</p>}
+              >
+                <InstrumentSettings />
+              </SettingSection>
+              </>
+              )}
+            </SettingsGroup>
+            )}
+
             {!healthLoading && !health ? (
               <div className={`${SETTINGS_CARD_CLASS} p-4`}>
                 <p className="text-xs text-muted-foreground text-center">
@@ -4585,7 +4671,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     checked={panelOriginEnabled}
                     onChange={(e) => {
                       setPanelOriginEnabled(e.target.checked);
-                      setSaved(false);
+                      // false のときだけ書く（既定 ON は項目なし）
+                      persist({ panelOriginEnabled: e.target.checked ? undefined : false });
                     }}
                   />
                   <span>
@@ -4949,14 +5036,33 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   <Loader2 size={14} className="animate-spin" /> {t("settings.health.checking")}
                 </div>
               ) : health ? (
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {Object.entries(health.components).map(([name, status]) => (
-                    <div key={name} className="flex items-center gap-1.5 text-xs text-foreground">
-                      <StatusIcon status={status} />
-                      <span className="capitalize">{name}</span>
+                Object.values(health.components).every((v) => v === "ok") ? (
+                  <div className="flex items-center gap-1.5 text-xs text-foreground">
+                    <StatusIcon status="ok" />
+                    {t("settings.health.ok")}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex items-start gap-1.5 text-foreground">
+                      <span className="mt-0.5 shrink-0"><StatusIcon status="degraded" /></span>
+                      <span>
+                        {health.components.auth === "keys-missing"
+                          ? t("settings.health.keysMissing", {
+                              names: (health.missingKeyModels ?? []).map((m) => quoteModelName(m.name)).join(locale === "ja" ? "、" : ", "),
+                            })
+                          : t("settings.health.degraded")}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                    <details className="text-muted-foreground">
+                      <summary className="cursor-pointer select-none">{t("settings.detailsShow")}</summary>
+                      <div className="mt-1 ml-4 space-y-0.5 font-mono">
+                        {Object.entries(health.components).map(([name, status]) => (
+                          <div key={name}>{name}: {status}</div>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+                )
               ) : (
                 <div className="flex items-center gap-2 text-xs text-red-500">
                   <XCircle size={14} />
@@ -5006,19 +5112,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               </div>
             )}
 
-            <AboutTab />
+            <AboutTab persist={persist} />
           </div>
         )}
       </ModalBody>
 
-      <ModalFooter className="shrink-0">
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button size="sm" onClick={handleSave}>
-          {saved ? t("common.saved") : t("common.save")}
-        </Button>
-      </ModalFooter>
     </Modal>
   );
 }
@@ -5392,7 +5490,7 @@ function UpdaterErrorNotice({ error }: { error: UpdaterErrorInfo }) {
   );
 }
 
-function AboutTab() {
+function AboutTab({ persist }: { persist: (patch: Partial<Settings>) => void }) {
   const { t, locale } = useLocale();
   const [version, setVersion] = useState<string>("");
   const [checkState, setCheckState] = useState<
@@ -5403,8 +5501,7 @@ function AboutTab() {
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [installError, setInstallError] = useState<UpdaterErrorInfo | null>(null);
-  // 自動更新チェックの ON/OFF（既定 ON）。About タブは保存ボタンを持たないので、
-  // UsageTab と同じく localStorage へ即時保存する。
+  // 自動更新チェックの ON/OFF（既定 ON）。変えた時点で保存する
   const [autoUpdateCheck, setAutoUpdateCheck] = useState<boolean>(() => loadSettings().autoUpdateCheck);
   // 見つけた更新を裏で取得し、次の起動で入れ替えるか（既定 ON）
   const [autoUpdateInstall, setAutoUpdateInstall] = useState<boolean>(
@@ -5456,25 +5553,25 @@ function AboutTab() {
   const handleToggleAutoUpdate = useCallback(() => {
     const next = !autoUpdateCheck;
     setAutoUpdateCheck(next);
-    saveSettings({ ...loadSettings(), autoUpdateCheck: next });
+    persist({ autoUpdateCheck: next });
     refreshAutoUpdateSchedule();
-  }, [autoUpdateCheck]);
+  }, [autoUpdateCheck, persist]);
 
   // オフにしたら、取得済みの更新も捨てる（refreshAutoUpdateSchedule が行う）
   const handleToggleAutoInstall = useCallback(() => {
     const next = !autoUpdateInstall;
     setAutoUpdateInstall(next);
-    saveSettings({ ...loadSettings(), autoUpdateInstall: next });
+    persist({ autoUpdateInstall: next });
     refreshAutoUpdateSchedule();
-  }, [autoUpdateInstall]);
+  }, [autoUpdateInstall, persist]);
 
   // 保存したうえで、開いているノートのゲートに即反映する（再読み込みを待たせない）
   const handleToggleRemoteContent = useCallback(() => {
     const next = !allowRemoteContent;
     setAllowRemoteContent(next);
-    saveSettings({ ...loadSettings(), allowRemoteContent: next });
+    persist({ allowRemoteContent: next });
     refreshRemoteContentGate();
-  }, [allowRemoteContent]);
+  }, [allowRemoteContent, persist]);
 
   // iPad 版は App Store が更新を配るので、デスクトップ版の更新の確認は出さない
   const tauri = hasDesktopUpdater();

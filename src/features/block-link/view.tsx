@@ -171,7 +171,7 @@ export function PrevStepLinkDropdown({
               textAlign: "left",
               padding: "5px 12px",
               fontSize: 13,
-              background: isLinked ? "#f3f4f6" : "none",
+              background: isLinked ? "var(--color-surface)" : "none",
               border: "none",
               cursor: isLinked ? "default" : "pointer",
               color: isLinked ? "var(--color-text-tertiary)" : "var(--color-foreground)",

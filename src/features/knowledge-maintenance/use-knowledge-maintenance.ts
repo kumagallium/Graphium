@@ -130,7 +130,7 @@ export type TopicMergeGroupScope = (
   sourceIds: string[],
 ) => Promise<{
   handleSaveWikiFile: (wikiId: string, doc: GraphiumDocument, options?: WikiSaveOptions) => Promise<boolean>;
-  handleDeleteWikiFile: (wikiId: string) => Promise<void>;
+  handleDeleteWikiFile: (wikiId: string) => Promise<unknown>;
   end: () => Promise<void>;
 }>;
 

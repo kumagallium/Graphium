@@ -19,7 +19,8 @@ const rowStyle: CSSProperties = {
   gridColumn: "1 / -1",
   display: "grid",
   gridTemplateColumns: "subgrid",
-  alignItems: "start",
+  // 分数の行でも、呼び名と答えを式のイコールと同じ高さに並べる
+  alignItems: "baseline",
   borderRadius: 4,
 };
 
@@ -29,7 +30,6 @@ const labelStyle: CSSProperties = {
   fontSize: 12,
   lineHeight: 1.5,
   color: "var(--color-muted-foreground)",
-  paddingTop: 5,
 };
 
 /**
@@ -110,7 +110,6 @@ export function CalcFormulaView({ lines, results, columnAnswers = true, tableNam
                 style={{
                   gridColumn: 3,
                   textAlign: "right",
-                  paddingTop: 3,
                   fontSize: isNumber ? 13 : 12,
                   fontWeight: isNumber ? 600 : 400,
                   color: isNumber ? "var(--color-foreground)" : "var(--color-muted-foreground)",

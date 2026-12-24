@@ -51,9 +51,8 @@ export function CalcLineageRow({ lineage, onJump }: {
   onJump?: (blockId: string) => void;
 }) {
   const { reads, passes } = lineage;
-  if (reads.length === 0 && passes.length === 0) {
-    return <div style={styles.none} data-calc-lineage>{t("calc.lineage.none")}</div>;
-  }
+  // 読んだ物も渡した先も無いときは、行ごと出さない
+  if (reads.length === 0 && passes.length === 0) return null;
   const line = (label: string, items: CalcLineageItem[]) =>
     items.length > 0 && (
       <div style={styles.line}>
@@ -73,10 +72,9 @@ export function CalcLineageRow({ lineage, onJump }: {
 
 const styles: Record<string, CSSProperties> = {
   root: { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--color-muted-foreground)" },
-  none: { fontSize: 12, color: "var(--color-text-tertiary)" },
   line: { display: "flex", alignItems: "baseline", gap: 8 },
   label: { flex: "0 0 auto", minWidth: 64, fontSize: 11 },
-  chips: { display: "flex", flexWrap: "wrap", gap: 6 },
+  chips: { display: "flex", flexWrap: "wrap", gap: 6, minWidth: 0 },
   chip: {
     display: "inline-flex",
     alignItems: "center",
@@ -89,11 +87,13 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 12,
     lineHeight: 1.5,
     maxWidth: "100%",
+    boxSizing: "border-box",
   },
   button: { cursor: "pointer", font: "inherit", fontSize: 12 },
   icon: { flex: "0 0 auto", color: "var(--color-muted-foreground)" },
-  kind: { fontSize: 11, color: "var(--color-muted-foreground)" },
-  name: { fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 220 },
-  values: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, color: "var(--color-muted-foreground)" },
+  kind: { flex: "0 0 auto", fontSize: 11, color: "var(--color-muted-foreground)" },
+  // 幅が足りないときは、変数より先に名前を縮める
+  name: { flexShrink: 100, minWidth: "4em", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 220 },
+  values: { minWidth: 0, overflowWrap: "anywhere", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, color: "var(--color-muted-foreground)" },
   missing: { fontSize: 11, color: "var(--color-error)" },
 };

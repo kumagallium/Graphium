@@ -1217,7 +1217,7 @@ export type ScopeChat = {
 //  12: 形は 11 と同じ。書きかけの手書きの欄（ink ブロック）を含むノートにだけ付ける。知らない版は欄ごと落とす。
 //      書き終えると標準の画像ブロックに替わるので、欄が無くなれば下の番号に戻る。
 export type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   title: string;
   pages: GraphiumPage[];
   /** ノート間リンク（派生させたノート、または本文の @ などでつないだノートへの線） */
@@ -1273,6 +1273,11 @@ export type GraphiumDocument = {
     hash: string;
     /** 共有時の本文 bytes の SHA-256（entry.extra.bodyHash と同じ値。本文が変わっていないかの確認用。古いノートには無い） */
     bodyHash?: string;
+    /**
+     * 共有した時点の、手元のノートの中身の指紋（features/sharing/shared-content.ts）。
+     * 「共有したあとに変更がある」を見分けるために使う。古い版で共有したノートには無い
+     */
+    contentHash?: string;
   };
   /**
    * team-shared エントリを fork して作られたローカルノートの起源情報（Phase 2c）。
@@ -1597,12 +1602,14 @@ export type InlineHighlight = {
  *   （複数は「、」区切り）。予定の線（計画）の実体。実績の線は工程ノート側の cross-note 参照
  * - protected: 列の保護（2026-10 追加）。既存の行のセルの中身・見出しの書き換え・列の削除を
  *   編集で止める。編集の印であって値の検証ではなく、外せば編集できる（強制ではない）
+ * - select: 決まった選択肢から選んで入れる列（2026-12 追加）。一覧は TableMeta.choices。
+ *   入力の手助けで、値は縛らない（一覧に無い値も書ける。セルはただの文字のまま）
  *
  * テーブルの種類を減らすために統合したのに列の種類が乱立すると同じ問題が列レベルで
  * 再演されるため、最小セットから始める。number / text のような「値の型」は必要が
  * 立証されてから足す（追加は additive なので後から安全にできる）。
  */
-export type ColumnType = "datetime-auto" | "note-link" | "planned-input" | "protected";
+export type ColumnType = "datetime-auto" | "note-link" | "planned-input" | "protected" | "select";
 
 /**
  * テーブル注釈（2026-08 で導入）。
@@ -1630,6 +1637,8 @@ export type TableMeta = {
   noteLinks?: Record<string, string>;
   source?: TableSource;
   edgeLabels?: Record<string, Record<string, string>>;
+  /** select 列の選択肢（列名 → 並び順どおりの一覧。2026-12 追加、任意） */
+  choices?: Record<string, string[]>;
 };
 
 /**

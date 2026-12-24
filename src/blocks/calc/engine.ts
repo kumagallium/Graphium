@@ -9,6 +9,9 @@
 // - `*` `/` `^` は列（1 次元の配列）に対して行ごとの演算にする（行列演算にはしない）
 
 import { loadMathJs } from "./mathjs-loader";
+import { CJK_LETTER, hasPlusMinus, readFamiliar } from "./familiar";
+import { headerUnitsOf, mergedUnits, sameUnit, unitExpression, writtenUnit } from "./header-unit";
+import { trailingComment } from "./chain";
 import { CalcSizeError } from "./size-guard";
 import { createFitFunctions, formatBound, formatFit, isPolyFit } from "./fit";
 import type { UnitAdapter } from "./fit";
@@ -48,6 +51,8 @@ export type CalcLineResult = {
   text?: string;
   /** 値は返せたが注意が要るとき（フィット範囲外の外挿など）の一言 */
   warn?: string;
+  /** 式が途中で終わっている（打っている途中の行では、エラーを出さずに待つ） */
+  incomplete?: true;
   /** 行に収まらない補足（フィットの適用範囲など）。hover で読ませる */
   detail?: string;
 };
@@ -85,8 +90,12 @@ function formatValue(math: Awaited<ReturnType<typeof loadMathJs>>, value: unknow
  * 読めないセル（null）は NaN にして行の位置を保つ。列どうしの計算ではその行だけ
  * NaN になり、集計（AGGREGATES）は NaN を飛ばす
  */
-function toMathColumn(math: Awaited<ReturnType<typeof loadMathJs>>, data: TableColumnData): unknown {
+function toMathColumn(math: Awaited<ReturnType<typeof loadMathJs>>, data: TableColumnData, headerUnit?: string, column = ""): unknown {
   const values = data.values.map((v) => (v === null ? NaN : v));
+  if (headerUnit) {
+    const read = headerUnitReader(math, headerUnit, column);
+    return values.map((v, i) => read(v, data.unit ?? data.cellUnits?.[i]));
+  }
   if (data.unit) {
     try {
       // mathjs が知らない単位表記（"個" など）は throw する。その列は素の数値で返す
@@ -99,6 +108,81 @@ function toMathColumn(math: Awaited<ReturnType<typeof loadMathJs>>, data: TableC
   return values;
 }
 
+/** 同じ単位の値をたくさん作る。1 つずつ math.unit に読ませると、大きな表で待たせる */
+function unitMaker(math: Awaited<ReturnType<typeof loadMathJs>>, unit: string): (v: number) => unknown {
+  const one = math.unit(1, unit) as unknown as { value: number };
+  const proto = Object.getPrototypeOf(one);
+  return (v) => Object.assign(Object.create(proto), one, { value: v * one.value });
+}
+
+/**
+ * セルの数の後ろに書いてあるものから、単位を読む。単位の無いものは ""、読めないものは null。
+ * 外すのは、数の大きさを変えないとわかる書き足し（誤差・印・括弧の注記）だけ。
+ * `1.2×10^-3` の `×10^-3` や `1 000` の `000` を外すと、桁の違う値になる
+ */
+function ownUnitOf(math: Awaited<ReturnType<typeof loadMathJs>>, written: string): string | null {
+  const ERROR = "(?:±|\\+\\/?-)\\s*\\d[\\d.]*";
+  let text = written
+    .trim()
+    .replace(new RegExp(`^(?:\\(\\d+\\))?\\s*(?:${ERROR})?`), "")
+    .replace(new RegExp(`${ERROR}$`), "")
+    .replace(/[\s*※†‡§?？!！]+$/, "")
+    .trim();
+  // `J/(mol K)` の括弧は単位の一部で、注記ではない
+  const note = /^(.*?)\s*[(（]([^()（）]*)[)）]$/.exec(text);
+  if (note && !/[/*·⋅^]$/.test(note[1])) {
+    // `1.5 (kg)` は単位、`300 (RT)`・`1.5 (a)` は注記
+    const inside = note[1] === "" && note[2].trim() !== "RT" ? readUnit(math, note[2].trim()) : null;
+    if (inside) return inside;
+    // 数が入っていれば、値の一部かもしれない（`1.5 (×10^3)`）
+    if (/\d/.test(note[2]) && !/^\d{1,2}$/.test(note[2].trim())) return null;
+    // 桁を表す書き足し（`1.2 (千)`・`1.2 (k)`）を外すと、桁の違う値になる
+    if (/^[×x*]?\s*(百|千|万|億|k|M|G|m|µ|μ|n|thousand|million)$/.test(note[2].trim())) return null;
+    text = note[1];
+  }
+  return text === "" ? "" : readUnit(math, text);
+}
+
+/** 書かれた単位を mathjs の書き方にする。見出しと同じ読み方（`W/mK` は W/(m K)）を先に試す */
+function readUnit(math: Awaited<ReturnType<typeof loadMathJs>>, text: string): string | null {
+  // mathjs は単位の前や間の数を黙って無視する（`1 000 mm` の `000 mm`、`5+3 mm` の `+3 mm`）
+  if (/^[^\p{L}°%(]*\d/u.test(text) && !/^1\s*\/\s*[\p{L}(]/u.test(text)) return null;
+  if (/\p{L}[^\p{L}]*\s\d/u.test(text)) return null;
+  if (/^(℃|°\s*C|degC)$/.test(text)) return "degC";
+  if (/^(℉|°\s*F|degF)$/.test(text)) return "degF";
+  for (const candidate of [unitExpression(text), text]) {
+    if (!candidate) continue;
+    try {
+      math.unit(1, candidate);
+      return candidate;
+    } catch {
+      // 次の書き方で読む
+    }
+  }
+  return null;
+}
+
+/**
+ * 見出しの単位を付けた値を作る。セルに単位が書いてあれば、そのセルの単位で読んで見出しの単位にそろえる
+ * （見出しが (g) でも `2 kg` は 2000 g、(K) の `27 ℃` は 300.15 K）。
+ * 見出しと合わない単位があれば、数のまま進めず（注意も無く桁の違う値になる）、どのセルかを言う
+ */
+function headerUnitReader(math: Awaited<ReturnType<typeof loadMathJs>>, headerUnit: string, column: string): (v: number, written?: string) => unknown {
+  const make = unitMaker(math, headerUnit);
+  const target = math.unit(headerUnit);
+  const one = math.unit(1, headerUnit);
+  const owns = new Map<string, string | null>();
+  return (v, written) => {
+    if (!written) return make(v);
+    let own = owns.get(written);
+    if (own === undefined) owns.set(written, (own = ownUnitOf(math, written)));
+    if (own === "" || Number.isNaN(v)) return make(v);
+    const value = own === null ? null : math.unit(v, own);
+    if (!value || !value.equalBase(one)) throw new Error(t("calc.errorCellUnit", { column, unit: written.trim().slice(0, 40) }));
+    return value.to(target as never);
+  };
+}
+
 /**
  * 1 セルを mathjs へ渡す値にする。列の単位が揃っていればそれを、揃っていなければ
  * そのセル自身の単位を付ける（mathjs の知らない単位なら素の数値）
@@ -107,10 +191,13 @@ function toMathCell(
   math: Awaited<ReturnType<typeof loadMathJs>>,
   data: TableColumnData,
   rowIndex: number,
+  headerUnit?: string,
+  column = "",
 ): unknown {
   const value = data.values[rowIndex];
   if (value === null || value === undefined) return NaN;
   const unit = data.unit ?? data.cellUnits?.[rowIndex];
+  if (headerUnit) return headerUnitReader(math, headerUnit, column)(value, unit);
   if (unit) {
     try {
       return math.unit(value, unit);
@@ -119,6 +206,15 @@ function toMathCell(
     }
   }
   return value;
+}
+
+/** 読まれたときに 1 度だけ作る値。代入されたら、その値に置き換わる */
+function lazyProperty(target: Record<string, unknown>, key: string, make: () => unknown): void {
+  const settle = (value: unknown) => {
+    Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+    return value;
+  };
+  Object.defineProperty(target, key, { get: () => settle(make()), set: settle, enumerable: true, configurable: true });
 }
 
 /** 空欄の行（NaN、または値が NaN の単位付き数量）か */
@@ -285,6 +381,58 @@ function explainColumnAssignment(line: string): string | null {
   return t("calc.errorAssignToColumn", { table, column, rhs });
 }
 
+/** 「表/列が見つかりません」に添える候補の上限 */
+const NEAR_NAMES_MAX = 3;
+
+/** 打ち間違いとして近いか。表記ゆれ（大文字小文字・全角半角・空白）は無視し、含み合いか 1〜2 字違いを拾う */
+function isNearName(wanted: string, actual: string): boolean {
+  const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+  const a = [...norm(wanted)];
+  const b = [...norm(actual)];
+  if (a.length === 0 || b.length === 0) return false;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (shorter.length >= 2 && longer.join("").includes(shorter.join(""))) return true;
+  const allowed = Math.min(2, Math.floor(longer.length / 3));
+  if (allowed === 0 || longer.length - shorter.length > allowed) return false;
+  // 編集距離（1 行ぶんだけ持つ）
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[b.length] <= allowed;
+}
+
+/** 見つからない名前のエラー文。そのノートにある近い名前があれば添える */
+function notFoundMessage(message: string, wanted: string, existing: string[]): string {
+  const near = existing.filter((name) => isNearName(wanted, name)).slice(0, NEAR_NAMES_MAX);
+  return near.length === 0 ? message : t("calc.errorNearNames", { message, names: near.join(", ") });
+}
+
+/**
+ * 計算ライブラリの英語のエラーのうち、言い換えられるもの。元の文も残す。
+ * 分からないものは null（呼び出し側がそのまま出す）
+ */
+function explainLibraryError(message: string): string | null {
+  const unreadable = message.match(/^Cannot convert "(.*)" to a number$/)?.[1];
+  const argCount = message.match(/^Too (?:few|many) arguments in function (\w+) /)?.[1];
+  const angle = message.match(/^Unit in function (\w+) is no angle$/)?.[1];
+  let text: string | null = null;
+  if (/^(shape mismatch|Dimension mismatch)/.test(message)) text = t("calc.errorShapeMismatch");
+  else if (/^Index out of range/.test(message)) text = t("calc.errorIndexRange");
+  else if (/^Cannot compare units with different base/.test(message)) text = t("calc.errorUnitsCompare");
+  else if (/^Cannot calculate (the )?\w+ of an empty array$/.test(message)) text = t("calc.errorEmptyArray");
+  else if (/^Value must be non-negative$/.test(message)) text = t("calc.errorNegative");
+  else if (/^Matrix must be square/.test(message)) text = t("calc.errorSquareMatrix");
+  else if (unreadable !== undefined) text = t("calc.errorNotANumber", { value: unreadable });
+  else if (angle) text = t("calc.errorNotAnAngle", { name: angle });
+  else if (argCount) text = t("calc.errorArguments", { name: argCount });
+  return text === null ? null : t("calc.errorWithOriginal", { text, original: message });
+}
+
 /**
  * mathjs の素のエラーのうち、計算ブロックの使い方に直結するものだけ言い換える。
  * `3 = x` のような左辺は "Invalid left hand side of assignment" で落ちる。
@@ -299,8 +447,31 @@ function explainError(e: unknown, math?: Awaited<ReturnType<typeof loadMathJs>>)
   const undefinedName = message.match(/^Undefined symbol (\S+)$/)?.[1];
   const unit = undefinedName && math ? unitNameFor(math, undefinedName) : null;
   if (unit) return t("calc.errorUnitName", { name: undefinedName!, unit });
-  return message;
+  if (undefinedName) return t("calc.errorUndefinedName", { name: undefinedName });
+  const undefinedFunction = message.match(/^Undefined function (\S+)$/)?.[1];
+  if (undefinedFunction) return t("calc.errorUndefinedFunction", { name: undefinedFunction });
+  if (/^Units do not match/.test(message)) return t("calc.errorUnitsMismatch");
+  // 単位の付いた値と数を混ぜた式（`rho + 1`・`log10(rho)`）
+  const wrongType = message.match(/^Unexpected type of argument in function (\w+) \(expected: ([^,]*), actual: (\w+)/);
+  if (wrongType?.[1] === "to") return t("calc.errorConvertNumber");
+  const rounding = message.match(/^Too few arguments in function (round|floor|ceil|fix) \(expected: Unit\b/)?.[1];
+  if (rounding) return t("calc.errorNeedsNumber", { name: rounding });
+  if (wrongType && (wrongType[3] === "Unit" || /^Unit\b/.test(wrongType[2]))) {
+    return /^(add|subtract|larger|smaller|equal|unequal|compare)/.test(wrongType[1])
+      ? t("calc.errorUnitAndNumber")
+      : t("calc.errorNeedsNumber", { name: wrongType[1] });
+  }
+  return explainLibraryError(message) ?? message;
 }
+
+/** 構文のエラーが起きた位置（0 始まり）。構文のエラーでなければ null */
+function syntaxErrorAt(e: unknown): number | null {
+  const at = e instanceof Error ? (e as Error & { char?: unknown }).char : undefined;
+  return typeof at === "number" ? at - 1 : null;
+}
+
+/** エラーに載せる、読めなかった場所の文字数 */
+const NEAR_MAX = 12;
 
 /**
  * 単位の記号を mathjs の単位名に置き換える（Ω → ohm、℃・°C → degC、µs・μs → us）。
@@ -377,6 +548,98 @@ function unitAdapterFor(math: Awaited<ReturnType<typeof loadMathJs>>): UnitAdapt
   };
 }
 
+/** 見出しの単位を使う行で、col・cell・table の代わりに引く名前の後ろに付ける印 */
+const HEADER_UNITS_SUFFIX = "__units";
+const COLUMN_READERS = ["col", "column", "cell"];
+
+/**
+ * 見出しの単位を使う行の、表の読み方を差し替える。評価の途中の状態で切り替えず式の木に書くのは、
+ * 関数の定義（`f(x) = x * mean(col(…))`）を、読み方の違うブロックから呼んでも同じ値にするため
+ */
+function toHeaderUnitReads(math: Awaited<ReturnType<typeof loadMathJs>>, node: MathNode, swaps: (name: string) => boolean): MathNode {
+  const params = new Set<string>();
+  node.traverse((n) => {
+    if (math.isFunctionAssignmentNode(n)) for (const p of n.params) params.add(p);
+  });
+  const rename = (name: string) => !params.has(name) && swaps(name);
+  const rewrite = (root: MathNode): MathNode =>
+    root.transform((n, path, parent) => {
+      // `table = 5` の左辺は、新しく作る名前なので替えない
+      if (path === "object" && math.isAssignmentNode(parent) && !parent.index) return n;
+      if (math.isFunctionNode(n) && math.isSymbolNode(n.fn) && COLUMN_READERS.includes(n.fn.name) && rename(n.fn.name)) {
+        return new math.FunctionNode(new math.SymbolNode(n.fn.name + HEADER_UNITS_SUFFIX), n.args.map(rewrite));
+      }
+      return math.isSymbolNode(n) && n.name === "table" && rename("table") ? new math.SymbolNode("table" + HEADER_UNITS_SUFFIX) : n;
+    });
+  return rewrite(node);
+}
+
+/**
+ * 行の注釈に書いた単位（`sigma = 1 / rho  # 導電率 (S/cm)`）と、結果の単位が違えば、その注意。
+ * 注釈はそのまま表の見出しになるので、違うまま並ぶと数を読み違える
+ */
+function labelUnitWarning(math: Awaited<ReturnType<typeof loadMathJs>>, line: string, value: unknown): string | null {
+  const written = writtenUnit(math, trailingComment(line) ?? "");
+  if (!written) return null;
+  const plain = math.isMatrix(value) ? (value as unknown as { toArray: () => unknown[] }).toArray() : value;
+  const first = (Array.isArray(plain) ? plain.find((v) => !isBlankValue(v)) : plain) as { formatUnits?: () => string } | undefined;
+  if (!first || typeof first !== "object" || typeof first.formatUnits !== "function") return null;
+  const actual = first.formatUnits();
+  if (actual === "" || sameUnit(math, written, actual)) return null;
+  const convertible = math.unit(1, written).equalBase(math.unit(1, actual));
+  // `質量 (m)` のような 1 文字は、量の記号のことが多い
+  if (!convertible && written.length === 1) return null;
+  return t(convertible ? "calc.labelUnitDiffers" : "calc.labelUnitMismatch", { label: written, unit: actual, target: written });
+}
+
+/**
+ * `col("Laser","温度 (K)") * 1 K` のように、単位の付いた列へ同じ単位をもう一度掛けた行への注意。
+ * 見出しの単位を使わないブロックでの書き方なので、そこから写した式で起きる（結果は K^2 になる）
+ */
+function repeatedUnitWarning(
+  math: Awaited<ReturnType<typeof loadMathJs>>,
+  root: MathNode,
+  scope: ReadonlyMap<string, unknown>,
+  evaluate: (node: MathNode) => unknown,
+): string | null {
+  const node = math.isAssignmentNode(root) ? root.value : root;
+  const reads: MathNode[] = [];
+  const isRead = (n: MathNode) =>
+    (math.isFunctionNode(n) && math.isSymbolNode(n.fn) && COLUMN_READERS.includes(n.fn.name)) ||
+    (math.isAccessorNode(n) && math.isAccessorNode(n.object) && math.isSymbolNode(n.object.object) && n.object.object.name === "table");
+  /** 数と単位だけの式か。列は reads に集め、1 を掛けたことにする */
+  const strip = (n: MathNode): MathNode | null => {
+    if (isRead(n)) {
+      reads.push(n);
+      return new math.ConstantNode(1);
+    }
+    if (math.isConstantNode(n)) return n;
+    if (math.isSymbolNode(n)) return scope.has(n.name) ? null : n;
+    if (math.isParenthesisNode(n)) {
+      const content = strip(n.content);
+      return content && new math.ParenthesisNode(content);
+    }
+    if (!math.isOperatorNode(n)) return null;
+    const args = n.args.map(strip);
+    return args.every((a) => a !== null) ? new math.OperatorNode(n.op as never, n.fn as never, args as MathNode[]) : null;
+  };
+  try {
+    const rest = strip(node);
+    if (!rest || reads.length !== 1) return null;
+    const plain = evaluate(reads[0]);
+    const first = Array.isArray(plain) ? plain.find((v) => !isBlankValue(v)) : plain;
+    const unit = evaluate(rest);
+    if (!math.isUnit(first) || !math.isUnit(unit)) return null;
+    // ちょうど「1 × 見出しの単位」のときだけ。`長さ * 5 mm` は面積の計算
+    const header = math.unit(1, first.formatUnits());
+    const sizeOf = (u: unknown) => (u as { value: number }).value;
+    if (!unit.equalBase(header) || Math.abs(sizeOf(unit) / sizeOf(header) - 1) > 1e-9) return null;
+    return t("calc.unitAlreadyInHeader", { unit: first.formatUnits() });
+  } catch {
+    return null;
+  }
+}
+
 /** 評価の途中で見える、1 行分の式と値。文字にする前の値が要る見せ方のため */
 export type CalcObservation = {
   /** source の行番号（0 始まり） */
@@ -385,6 +648,8 @@ export type CalcObservation = {
   value: unknown;
   result: CalcLineResult;
   math: Awaited<ReturnType<typeof loadMathJs>>;
+  /** 表の見出しの単位を使った行か */
+  headerUnits: boolean;
   /** この行を評価した時点の変数で、式の一部を評価する（近似の元の点を取り出すのに使う） */
   evaluate: (node: MathNode) => unknown;
 };
@@ -410,7 +675,7 @@ export function protectUnits(math: Awaited<ReturnType<typeof loadMathJs>>, line:
       }
     });
   const name = String.raw`[A-Za-z]\w*(?:\^-?\d+)?`;
-  const run = new RegExp(String.raw`(?<![\w.])(\d+\.?\d*(?:[eE][-+]?\d+)?\s*)(${name}(?![\w(])(?:[*/](?:${name}(?![\w(])|\([^()"]*\)))*)`, "g");
+  const run = new RegExp(String.raw`(?<![\w.${CJK_LETTER}])(\d+\.?\d*(?:[eE][-+]?\d+)?\s*)(${name}(?![\w(])(?:[*/](?:${name}(?![\w(])|\([^()"]*\)))*)`, "gu");
   // 文字列（表名・列名）と注釈の中は変えない
   return line
     .split(/("(?:[^"\\]|\\.)*"|#.*$)/)
@@ -482,10 +747,21 @@ function sameQuantity(math: Awaited<ReturnType<typeof loadMathJs>>, a: unknown, 
 function toCellTexts(
   math: Awaited<ReturnType<typeof loadMathJs>>,
   value: unknown,
+  /** 書く先の列の見出しにある単位。換算できる値は、この単位の数だけを書く */
+  columnUnit?: string,
+  /** 列の値を 1 つの単位でそろえて書く。行ごとに 500 mV・2 V と変わると、読み直したときに単位が混ざった列になる */
+  oneUnit = false,
 ): string[] | null {
+  let shared: string | undefined;
   const one = (v: unknown): string | null => {
     // 空欄の行から出た値は空のセルにする（"NaN" と書き込まない）
     if (isBlankValue(v)) return "";
+    if (columnUnit && math.isUnit(v) && v.equalBase(math.unit(1, columnUnit))) {
+      return math.format(v.toNumber(columnUnit), { notation: "auto", precision: 8 });
+    }
+    if (shared && math.isUnit(v) && v.equalBase(math.unit(1, shared))) {
+      return `${math.format(v.toNumber(shared), { notation: "auto", precision: 8 })} ${shared}`;
+    }
     if (typeof v === "number" || typeof v === "bigint") return math.format(v, { notation: "auto", precision: 8 });
     // mathjs の Unit / Fraction / BigNumber は formatter に任せる
     if (v && typeof v === "object" && typeof (v as { toString?: unknown }).toString === "function") {
@@ -503,6 +779,8 @@ function toCellTexts(
       ? (value as { toArray: () => unknown[] }).toArray()
       : value;
   if (Array.isArray(plain)) {
+    const first = oneUnit ? plain.find((v) => math.isUnit(v) && !isBlankValue(v)) : undefined;
+    if (math.isUnit(first)) shared = mergedUnits(first);
     const texts: string[] = [];
     for (const v of plain) {
       const text = one(v);
@@ -514,6 +792,17 @@ function toCellTexts(
   const text = one(plain);
   return text === null ? null : [text];
 }
+
+export type HeaderUnitOptions = {
+  /** その行（0 始まり）が、表の見出しの単位を使うか。上から借りた行は、元のブロックの読み方で計算する */
+  headerUnits?: (lineIndex: number) => boolean;
+  /** 変数を書き戻す表と列。列の見出しに単位があれば、その単位の数で書く */
+  exportColumns?: Record<string, { table: string; column: string }>;
+};
+
+/** 行ごとの指定（別スレッドへ渡せる形）を evaluateSource の設定にする。使う行が無ければ空 */
+export const headerUnitLines = (lines: readonly boolean[] | undefined): HeaderUnitOptions =>
+  lines?.some(Boolean) ? { headerUnits: (i) => lines[i] === true } : {};
 
 /**
  * ソース全体を評価して行ごとの結果を返す。
@@ -537,48 +826,71 @@ export async function evaluateSource(
   observe?: (observation: CalcObservation) => void,
   /** 数の後ろの名前は、同じ名前の変数があっても単位として読む（protectUnits）。既存のブロックの値を変えないよう既定は false */
   unitsFirst = false,
+  /** 表の見出しに書いた単位の使い方。既存のブロックの値を変えないよう、既定は使わない */
+  { headerUnits, exportColumns }: HeaderUnitOptions = {},
 ): Promise<EvaluateOutcome> {
   const math = await loadMathJs();
   const scope = new Map<string, unknown>();
+  /** はじめに置いた表の読み方。式の中で同じ名前に代入されていたら、差し替えない */
+  const readers = new Map<string, unknown>();
+  const unitsByTable = new Map<string, Map<string, string>>();
+  const unitOfHeader = (table: string, column: string): string | undefined => {
+    let units = unitsByTable.get(table);
+    if (!units) {
+      units = headerUnitsOf(math, Object.keys(tables?.[table] ?? {}));
+      unitsByTable.set(table, units);
+    }
+    return units.get(column);
+  };
   if (tables) {
-    // 表由来の変数を先に置く。以降の行で同じ名前に代入されたら、そちらが勝つ
+    // 表由来の変数を先に置く。以降の行で同じ名前に代入されたら、そちらが勝つ。
+    // 見出しの単位を使う読み方は、別の名前で並べて置く（toHeaderUnitReads が式のほうを差し替える）
+    for (const useHeader of headerUnits ? [false, true] : [false]) {
+    const suffix = useHeader ? HEADER_UNITS_SUFFIX : "";
     const index: Record<string, Record<string, unknown>> = {};
     for (const [tableName, columns] of Object.entries(tables)) {
       const cols: Record<string, unknown> = {};
       for (const [columnName, data] of Object.entries(columns)) {
-        cols[columnName] = toMathColumn(math, data);
+        // 使う列だけを、使うときに作る（大きな表の全部の列に単位を付けると待たせる）
+        lazyProperty(cols, columnName, () => toMathColumn(math, data, useHeader ? unitOfHeader(tableName, columnName) : undefined, columnName));
       }
       index[tableName] = cols;
     }
     // col("表", "列"): 無い表・無い列は理由の分かるエラーにする
+    const tableNotFound = (name: string) =>
+      new Error(notFoundMessage(t("calc.errorTableNotFound", { name }), name, Object.keys(tables)));
+    const columnNotFound = (table: string, name: string) =>
+      new Error(notFoundMessage(t("calc.errorColumnNotFound", { name }), name, Object.keys(tables[table] ?? {})));
     const lookup = (tableName: unknown, columnName: unknown): unknown => {
       const cols = index[String(tableName)];
-      if (!cols) throw new Error(`table not found: ${String(tableName)}`);
+      if (!cols) throw tableNotFound(String(tableName));
       const values = cols[String(columnName)];
-      if (values === undefined) throw new Error(`column not found: ${String(columnName)}`);
+      if (values === undefined) throw columnNotFound(String(tableName), String(columnName));
       return values;
     };
-    scope.set("table", index);
-    scope.set("col", lookup);
-    scope.set("column", lookup);
+    scope.set("table" + suffix, index);
+    scope.set("col" + suffix, lookup);
+    scope.set("column" + suffix, lookup);
     // cell("表", "行", "列"): 1 列目のテキストで行を引き、その行の 1 セルを返す。
     // 行の番号（col(...)[2]）と違って、行を足したり並べ替えたりしても同じセルを指す
-    scope.set("cell", (tableName: unknown, rowName: unknown, columnName: unknown): unknown => {
+    scope.set("cell" + suffix, (tableName: unknown, rowName: unknown, columnName: unknown): unknown => {
       const table = String(tableName);
       const columns = tables[table];
-      if (!columns) throw new Error(`table not found: ${table}`);
+      if (!columns) throw tableNotFound(table);
       const data = columns[String(columnName)];
-      if (data === undefined) throw new Error(`column not found: ${String(columnName)}`);
+      if (data === undefined) throw columnNotFound(table, String(columnName));
       // 同じ名前の行は先にある方を採る（表・列の同名と同じ規則）
       const rowIndex = (rowNames?.[table] ?? []).indexOf(String(rowName).trim());
-      if (rowIndex < 0) throw new Error(`row not found: ${String(rowName)}`);
-      const value = toMathCell(math, data, rowIndex);
+      if (rowIndex < 0) throw new Error(t("calc.errorRowNotFound", { name: String(rowName) }));
+      const value = toMathCell(math, data, rowIndex, useHeader ? unitOfHeader(table, String(columnName)) : undefined, String(columnName));
       // 空欄は NaN で黙って先へ流さず、どのセルかを言う（1 セルを名指しした以上、ほぼ記入漏れ）
       if (isBlankValue(value)) {
-        throw new Error(`cell is empty: ${table} / ${String(rowName)} / ${String(columnName)}`);
+        throw new Error(t("calc.errorCellEmpty", { name: `${table} / ${String(rowName)} / ${String(columnName)}` }));
       }
       return value;
     });
+    for (const name of ["table", ...COLUMN_READERS]) readers.set(name, scope.get(name));
+    }
   }
   // スコープに置いた名前は mathjs の同名関数より先に引かれる
   for (const name of AGGREGATES) scope.set(name, skipBlanksIn(math, name));
@@ -600,15 +912,33 @@ export async function evaluateSource(
     if (isCommentLine(line)) return { kind: "comment" };
     const columnAssignment = explainColumnAssignment(trimmed);
     if (columnAssignment) return { kind: "error", text: columnAssignment };
+    if (hasPlusMinus(trimmed)) return { kind: "error", text: t("calc.errorPlusMinus") };
     fit.resetExtrapolation();
+    const useHeader = headerUnits?.(lineIndex) === true;
+    const compile = (node: MathNode) =>
+      toElementwise(math, useHeader ? toHeaderUnitReads(math, node, (name) => scope.get(name) === readers.get(name)) : node).compile();
     try {
-      const normalized = normalizeUnitSymbols(trimmed);
-      const written = math.parse(unitsFirst ? protectUnits(math, normalized, scope) : normalized);
+      const familiar = readFamiliar(trimmed, (name) => scope.has(name));
+      if (familiar.ambiguousComma) return { kind: "error", text: t("calc.errorThousands") };
+      const normalized = normalizeUnitSymbols(familiar.text);
+      const text = unitsFirst ? protectUnits(math, normalized, scope) : normalized;
+      let written: MathNode;
+      try {
+        written = math.parse(text);
+      } catch (e) {
+        const at = syntaxErrorAt(e);
+        // 左辺の書き間違いは、位置より直し方を言う（explainError）
+        if (at === null || /left hand side/.test((e as Error).message)) throw e;
+        const near = text.slice(at).split(UNIT_PREFIX).join("").trim();
+        return near === "" || near.startsWith("#")
+          ? { kind: "error", text: t("calc.errorIncomplete"), incomplete: true }
+          : { kind: "error", text: t("calc.errorSyntax", { near: near.length > NEAR_MAX ? `${near.slice(0, NEAR_MAX)}…` : near }) };
+      }
       const denied = deniedSymbolIn(math, written);
       if (denied) return { kind: "error", text: t("calc.deniedFunction", { name: denied }) };
       // これより後（評価・表の見せ方・来歴）は、polyval の形だけを見ればよい
       const parsed = toFitCalls(math, written, scope);
-      const value = toElementwise(math, parsed).compile().evaluate(scope);
+      const value = compile(parsed).evaluate(scope);
       const result: CalcLineResult = { kind: "value", text: formatValue(math, value) };
       // 行に収まらない適用範囲は hover に逃がす（結果カラムは左が切れるため）
       if (isPolyFit(value)) result.detail = formatFit(value, t).detail;
@@ -623,13 +953,18 @@ export async function evaluateSource(
                 hi: formatBound(extrapolated.hi),
               });
       }
+      if (useHeader && !result.warn) {
+        const warn = repeatedUnitWarning(math, parsed, scope, (n) => compile(n).evaluate(scope)) ?? labelUnitWarning(math, line, value);
+        if (warn) result.warn = warn;
+      }
       observe?.({
         lineIndex,
         node: parsed,
         value,
         result,
         math,
-        evaluate: (n) => toElementwise(math, n).compile().evaluate(scope),
+        headerUnits: useHeader,
+        evaluate: (n) => compile(n).evaluate(scope),
       });
       return result;
     } catch (e) {
@@ -637,10 +972,15 @@ export async function evaluateSource(
     }
   });
 
+  // 書き戻しと基準行の照合は、このブロック自身（借りた行の後ろ）の読み方に従う
+  const ownHeaderUnits = headerUnits?.(lines.length - 1) === true;
   const exports: Record<string, string[]> = {};
   for (const name of exportNames ?? []) {
     if (!scope.has(name)) continue;
-    const texts = toCellTexts(math, scope.get(name));
+    const target = ownHeaderUnits && exportColumns?.[name];
+    // まだ無い列へ書くときも、ほかの見出しと並べて単位を決める
+    const columnUnit = target ? headerUnitsOf(math, [...new Set([...Object.keys(tables?.[target.table] ?? {}), target.column])]).get(target.column) : undefined;
+    const texts = toCellTexts(math, scope.get(name), columnUnit, ownHeaderUnits);
     if (texts) exports[name] = texts;
   }
 
@@ -650,7 +990,12 @@ export async function evaluateSource(
     const data = tables?.[ref.table]?.[ref.column];
     const rowIndex = (rowNames?.[ref.table] ?? []).indexOf(ref.row);
     if (!data || rowIndex < 0) continue;
-    const expected = toMathCell(math, data, rowIndex);
+    let expected: unknown;
+    try {
+      expected = toMathCell(math, data, rowIndex, ownHeaderUnits ? unitOfHeader(ref.table, ref.column) : undefined, ref.column);
+    } catch {
+      expected = toMathCell(math, data, rowIndex); // 単位の合わないセルは、書いてある単位のまま比べて違いを知らせる
+    }
     if (isBlankValue(expected)) continue;
     const value = scope.get(ref.name);
     const plain =

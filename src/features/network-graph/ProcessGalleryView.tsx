@@ -19,7 +19,7 @@
 import { useMemo, useState } from "react";
 import { GitBranch, GitFork, ArrowRight, CornerDownRight, ExternalLink } from "lucide-react";
 import { useT } from "../../i18n";
-import type { ProcessIndex, ProcessIndexEntry } from "./process-index";
+import { areStepsConnected, type ProcessIndex, type ProcessIndexEntry } from "./process-index";
 import { StepFlowView } from "./step-flow-view";
 import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
@@ -174,16 +174,16 @@ export function ProcessGalleryView({
           </div>
           )}
 
-          <div className="px-6 py-2 border-b border-border flex items-center gap-3">
+          <div className="px-6 py-2 border-b border-border flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               {...listSearchInputProps}
               placeholder={t("process.search")}
-              className="w-full max-w-xs text-xs px-3 py-1.5 rounded border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
+              className="flex-1 min-w-[9rem] max-w-xs text-xs px-3 py-1.5 rounded border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
             />
-            <div className="flex items-center gap-1 ml-auto">
+            <div className="flex shrink-0 items-center gap-1 ml-auto whitespace-nowrap">
               {sortButton("stepCount", t("process.sortSteps"))}
               {sortButton("modifiedAt", t("asset.sortDate"))}
               {sortButton("title", t("process.sortTitle"))}
@@ -211,8 +211,8 @@ export function ProcessGalleryView({
         <div className="flex-1 flex flex-col min-w-0 border-l border-border">
           {selected ? (
             <>
-              <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border">
-                <span className="text-xs font-medium text-foreground truncate">{selected.title}</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 border-b border-border">
+                <span className="max-w-full text-xs font-medium text-foreground truncate">{selected.title}</span>
                 <span className="text-[10px] text-text-tertiary shrink-0">
                   {t("process.previewReadOnly")}
                 </span>
@@ -308,7 +308,13 @@ function ProcessRow({
       <div className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground min-w-0">
         {head.map((step, i) => (
           <span key={step.id} className="flex items-center gap-1 min-w-0">
-            {i > 0 && <ArrowRight size={10} strokeWidth={2} className="shrink-0 text-text-tertiary" />}
+            {/* 矢印は実際につながっている所だけ。つながっていない並びは「・」で区切る */}
+            {i > 0 &&
+              (areStepsConnected(graph, head[i - 1].id, step.id) ? (
+                <ArrowRight size={10} strokeWidth={2} className="shrink-0 text-text-tertiary" />
+              ) : (
+                <span aria-hidden className="shrink-0 text-text-tertiary">・</span>
+              ))}
             <span className="truncate">{step.name}</span>
           </span>
         ))}

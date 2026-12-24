@@ -8,13 +8,16 @@
 //   実行の順番というものが無く、上を直せば下も必ず変わる
 // - 要る行だけにするのは、関係のない大きな計算や、関係のない行のエラーを持ち込まないため
 
+import { CALC_UNITS_HEADER } from "./header-unit";
+import { NAME_PATTERN, toHalfWidth } from "./familiar";
+
 export const CALC_SCOPE_NOTE = "note";
 
 /** 受け渡しに参加している計算ブロック（文書の順） */
-export type CalcSource = { id: string; name: string; source: string };
+export type CalcSource = { id: string; name: string; source: string; /** 表の見出しの単位を使うブロック */ headerUnits?: true };
 
 /** 上から借りる 1 行。どのブロックの行かを、元へ移動するために持つ */
-export type BorrowedLine = { blockId: string; line: string };
+export type BorrowedLine = { blockId: string; line: string; /** 元のブロックが見出しの単位を使う（借りた先でも同じ読み方で計算する） */ headerUnits?: true };
 
 /** 文書の中の、受け渡しに参加している計算ブロックを文書の順に集める（カラムや子の中も見る） */
 export function collectCalcSources(blocks: any[]): CalcSource[] {
@@ -22,7 +25,7 @@ export function collectCalcSources(blocks: any[]): CalcSource[] {
   const walk = (list: any[]) => {
     for (const b of list ?? []) {
       if (b?.type === "calc" && b.props?.scope === CALC_SCOPE_NOTE && typeof b.id === "string") {
-        out.push({ id: b.id, name: String(b.props.name ?? ""), source: String(b.props.source ?? "") });
+        out.push({ id: b.id, name: String(b.props.name ?? ""), source: String(b.props.source ?? ""), ...(b.props.units === CALC_UNITS_HEADER ? { headerUnits: true as const } : {}) });
       }
       if (Array.isArray(b?.children)) walk(b.children);
     }
@@ -31,14 +34,13 @@ export function collectCalcSources(blocks: any[]): CalcSource[] {
   return out;
 }
 
-const LETTER = "A-Za-z_\\u00C0-\\u02AF\\u0370-\\u03FF";
-const NAME = new RegExp(`[${LETTER}][${LETTER}0-9]*`, "g");
+const NAME = new RegExp(NAME_PATTERN, "gu");
 /** 行が作る名前（`x = …`・`f(a) = …`・`x[2] = …`） */
-const DEFINES = new RegExp(`^\\s*([${LETTER}][${LETTER}0-9]*)\\s*(?:\\([^()]*\\)|\\[[^\\]]*\\])?\\s*=(?!=)`);
+const DEFINES = new RegExp(`^\\s*(${NAME_PATTERN})\\s*(?:\\([^()]*\\)|\\[[^\\]]*\\])?\\s*=(?!=)`, "u");
 
 /** 文字列（表名・列名）と注釈を除いた、行に出てくる名前 */
 function namesIn(line: string): string[] {
-  const code = line.trimStart().startsWith("//") ? "" : line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#.*$/g, " ");
+  const code = line.trimStart().startsWith("//") ? "" : toHalfWidth(line).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#.*$/g, " ");
   return code.match(NAME) ?? [];
 }
 
@@ -52,10 +54,10 @@ export function borrowedLines(above: readonly CalcSource[], source: string): Bor
   const out: BorrowedLine[] = [];
   for (const block of [...above].reverse()) {
     for (const line of block.source.split("\n").reverse()) {
-      const name = DEFINES.exec(line)?.[1];
+      const name = DEFINES.exec(toHalfWidth(line))?.[1];
       if (!name || !needed.has(name)) continue;
       for (const n of namesIn(line)) needed.add(n);
-      out.push({ blockId: block.id, line });
+      out.push({ blockId: block.id, line, ...(block.headerUnits ? { headerUnits: true as const } : {}) });
     }
   }
   return out.reverse();
@@ -83,9 +85,10 @@ export function trailingComment(line: string): string | undefined {
 
 /** 行が作る名前と、それが関数の定義か（`f(a) = …`）。名前を作らない行は null */
 export function definedBy(line: string): { name: string; isFunction: boolean } | null {
-  const m = DEFINES.exec(line);
+  const text = toHalfWidth(line);
+  const m = DEFINES.exec(text);
   if (!m) return null;
-  return { name: m[1], isFunction: /^\s*[^\s(=]+\s*\(/.test(line) };
+  return { name: m[1], isFunction: /^\s*[^\s(=]+\s*\(/.test(text) };
 }
 
 /** 文字列（表名・列名）と注釈を除いた、行に出てくる名前（出てきた順・重複あり） */

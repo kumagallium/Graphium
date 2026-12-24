@@ -20,7 +20,7 @@ import {
   type TableHandleProps,
 } from "@blocknote/react";
 import { TableHandlesExtension } from "@blocknote/core/extensions";
-import { ArrowDown, ArrowUp, Calculator, CalendarClock, FileText, Lock } from "lucide-react";
+import { ArrowDown, ArrowUp, Calculator, CalendarClock, FileText, ListChecks, Lock } from "lucide-react";
 import { t } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { applyLogTableTimestamps, forgetLogTableTracking } from "../log-table/auto-timestamp";
@@ -30,6 +30,8 @@ import { columnBehaviorMenuState, freeColumnName } from "./column-behavior";
 import { computeTableDisplayNames } from "./auto-name";
 import { useTableMetaStoreOptional } from "./store";
 import { withProtectionBypass } from "./column-protection";
+import { columnChoices } from "./select-column";
+import { CALC_UNITS_HEADER } from "../../blocks/calc/header-unit";
 
 function SortColumnItems({ orientation }: { orientation: "row" | "column" }) {
   const Components = useComponentsContext()!;
@@ -52,7 +54,7 @@ function SortColumnItems({ orientation }: { orientation: "row" | "column" }) {
   const headers: string[] = (block?.content?.rows?.[0]?.cells ?? []).map((c: any) => readCellText(c));
   const showCalc = Boolean(store) && (headers[colIndex] ?? "").trim() !== "";
   const behaviors = store ? columnBehaviorMenuState(headers, store.getSnapshot()[blockId], colIndex) : null;
-  const showAttributes = Boolean(behaviors && (behaviors.dateTime || behaviors.noteLink || behaviors.protect));
+  const showAttributes = Boolean(behaviors && (behaviors.dateTime || behaviors.noteLink || behaviors.protect || behaviors.select));
 
   return (
     <>
@@ -76,10 +78,53 @@ function SortColumnItems({ orientation }: { orientation: "row" | "column" }) {
       {showAttributes && (
         <Components.Generic.Menu.Label>{t("tableMeta.menuSection.attributes")}</Components.Generic.Menu.Label>
       )}
+      <SelectColumnItem blockId={blockId} colIndex={colIndex} />
       <DateTimeColumnItem blockId={blockId} colIndex={colIndex} />
       <NoteLinkColumnItem blockId={blockId} colIndex={colIndex} />
       <ProtectColumnItem blockId={blockId} colIndex={colIndex} />
     </>
+  );
+}
+
+/**
+ * 「選択肢から選ぶ」（オン/オフのトグル）— 付けたときに、列にもう書いてある値を最初の一覧にする。
+ * やめると一覧は消えるので、一覧があれば確認を挟む（セルの値は残る）
+ */
+function SelectColumnItem({ blockId, colIndex }: { blockId: string; colIndex: number }) {
+  const Components = useComponentsContext()!;
+  const editor = useBlockNoteEditor();
+  const store = useTableMetaStoreOptional();
+  if (!store) return null;
+
+  const block: any = editor.getBlock(blockId);
+  const rows: any[] = block?.content?.rows ?? [];
+  const headers: string[] = (rows[0]?.cells ?? []).map((c: any) => readCellText(c));
+  const meta = store.getSnapshot()[blockId];
+  const mode = columnBehaviorMenuState(headers, meta, colIndex).select;
+  if (!mode) return null;
+  const active = mode === "disable";
+  const blocked = mode === "blocked";
+
+  const toggle = async () => {
+    let name = headers[colIndex] ?? "";
+    if (active) {
+      const list = columnChoices(meta, name) ?? [];
+      if (list.length > 0 && !(await confirmAction(t("tableMeta.selectOffConfirm"), { destructive: true }))) return;
+      store.setColumnChoices(blockId, name, null);
+      return;
+    }
+    // 列のふるまいは見出しの名前で持つので、見出しが空の列には先に名前を入れる
+    if (!name) {
+      name = freeColumnName(headers, t("tableMeta.columnDefaultName", { n: String(colIndex + 1) }));
+      withProtectionBypass(() => writeCellText(editor, blockId, 0, colIndex, name));
+    }
+    store.setColumnChoices(blockId, name, rows.slice(1).map((r) => readCellText(r?.cells?.[colIndex])));
+  };
+
+  return (
+    <Components.Generic.Menu.Item icon={<ListChecks size={14} />} checked={active} disabled={blocked} onClick={blocked ? undefined : toggle}>
+      {t("tableMeta.columnSelect")}
+    </Components.Generic.Menu.Item>
   );
 }
 
@@ -244,7 +289,7 @@ function UseColumnInCalcItem({ blockId, colIndex }: { blockId: string; colIndex:
       [
         {
           type: "calc",
-          props: { source: `sum(table[${quoteName(tableName)}][${quoteName(columnName)}])` },
+          props: { source: `sum(table[${quoteName(tableName)}][${quoteName(columnName)}])`, units: CALC_UNITS_HEADER },
         },
       ],
       blockId,

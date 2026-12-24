@@ -41,6 +41,7 @@ import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
 import { useAppDataChatPersistence } from "../ai-assistant/use-app-data-chat-persistence";
 import { assetChatsKey } from "./asset-chat-store";
 import { assembleCitedAssetContext } from "../ai-assistant/cited-document-context";
+import { passageQueryOf } from "../ai-assistant/select-passages";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { runAgent } from "../ai-assistant/api";
@@ -217,6 +218,10 @@ export function MaterialFullView({
             captureIndex: captureIndex ?? null,
             provider: getActiveProvider(),
             scope: DEFAULT_GROUNDING_SCOPE,
+            passageQuery: passageQueryOf(
+              question,
+              rewindIndex !== undefined ? aiAssistant.messages.slice(0, rewindIndex) : aiAssistant.messages,
+            ),
             // URL 素材の本文取得。これが無いと excerpt（取り込み時の抜粋）どまりになり、
             // PDF を指す URL（arXiv 等）では文脈が空になって AI が中身に答えられない。
             loadUrlText,

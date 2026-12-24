@@ -73,7 +73,7 @@ if (await welcome.count()) {
   await page.waitForTimeout(1200);
 }
 
-await page.locator(`textarea[placeholder="${L.title}"]`).first().fill(L.note);
+await page.locator(`textarea[aria-label="${L.title}"]`).first().fill(L.note);
 const editor = page.locator(".bn-editor").first();
 await editor.click();
 await page.keyboard.type(locale === "ja" ? "/カスタム" : "/Custom");

@@ -20,6 +20,7 @@ import type {
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { remapCalcTargetsInBlocks } from "../../blocks/calc/remap-targets";
 import { readCellText, readFirstColumnName } from "../table-meta/table-cells";
+import { columnChoices } from "../table-meta/select-column";
 import { t as tStatic } from "../../i18n";
 import { convertExtractedProcedureBlocksToSteps } from "../ai-assistant/label-markers";
 import type { BlockLink } from "../../lib/block-link-types";
@@ -120,7 +121,8 @@ export function pageTemplateToBuildResult(template: PageTemplate): TemplateBuild
       // 見出しに実在しない名前は付け先が決まらないので落とす
       if (!name || !headers.includes(name)) continue;
       for (const type of types) {
-        columnTypes.push(name === firstColumn ? { path, type } : { path, type, columnName: name });
+        const choices = type === "select" ? { choices: columnChoices(meta, name) ?? [] } : {};
+        columnTypes.push({ path, type, ...(name === firstColumn ? {} : { columnName: name }), ...choices });
       }
     }
   }
@@ -267,6 +269,7 @@ export function buildDocumentFromTemplateDef(
     const entry = (tableMeta[block.id] ??= {});
     const columns = (entry.columns ??= {});
     columns[columnName] = [...(columns[columnName] ?? []), c.type];
+    if (c.choices) (entry.choices ??= {})[columnName] = c.choices;
   }
 
   const { blocks, labels: convertedLabels } = convertExtractedProcedureBlocksToSteps(rawBlocks, rawLabels);

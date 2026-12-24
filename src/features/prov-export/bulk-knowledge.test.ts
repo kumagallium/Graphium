@@ -169,6 +169,16 @@ describe("buildProvZipFiles with knowledge", () => {
     expect((row["graphium:usedInNote"] as Node[]).map((r) => r["@id"])).toEqual(["graphium:note/w1"]);
   });
 
+  it("(g2) ゴミ箱の素材は、ナレッジの派生元としてだけでは入れない", async () => {
+    const mediaIndex = [media("p1", { deletedAt: "2026-12-02", archivedAt: "2026-12-02" }), media("p2", { archivedAt: "2026-12-02" })];
+    const reader: MaterialReader = { readBytes: async (e) => new TextEncoder().encode(`bytes ${e.fileId}`) };
+    const out = await buildProvZipFiles(["n1"], loadNote, { noteIndex: null, mediaIndex }, new Date(), {
+      materials: reader,
+      knowledge: knowledgeOf({ w1: wiki("知見", { derivedFromNotes: ["pdf:p1", "pdf:p2"] }) }),
+    });
+    expect([...out.binaries.keys()]).toEqual(["materials/p2.pdf"]);
+  });
+
   it("(i) 派生元の prefix と素材の種類が違っても、素材の行と同じ @id で指す", async () => {
     // 取り込み経路の名前（document:）と、素材の索引の種類（pdf）が一致しない実データの形
     const out = await buildProvZipFiles(["n1"], loadNote, { noteIndex: null, mediaIndex: [media("f1")] }, new Date(), {

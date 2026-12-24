@@ -3,16 +3,37 @@
 
 import { useMemo, useState } from "react";
 import { Wrench, Search, Trash2, Plus, Lock, RotateCcw, Pencil, Sparkles } from "lucide-react";
+import { getSystemSkillById, type SystemSkillId } from "./system-skills";
 import type { GraphiumFile, SkillMeta } from "../../lib/document-types";
 import type { SkillMetaSummary } from "./skill-service";
 import { effectiveSkillPurposes, type SkillPurpose } from "./skill-purpose";
-import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 import type { GenerationLanguage } from "../../lib/language";
 
 /** スキルの適用言語の表示名（i18n キー） */
+// 同梱の文体スキルは、保存してある値は変えずに表示だけ訳す。
+// 利用者が題や説明を書き換えていたら、書き換えた方を出す
+const VOICE_SKILL_KEYS: Record<string, { title: string; description: string }> = {
+  "default-voice-ja": { title: "skill.voiceJa", description: "skill.voiceJaDescription" },
+  "default-voice-en": { title: "skill.voiceEn", description: "skill.voiceEnDescription" },
+};
+
+function systemSkillDisplay(
+  meta: { systemSkillId?: string; title: string; description: string },
+  t: (key: string) => string,
+): { title: string; description: string } {
+  const keys = meta.systemSkillId ? VOICE_SKILL_KEYS[meta.systemSkillId] : undefined;
+  const def = keys ? getSystemSkillById(meta.systemSkillId as SystemSkillId) : undefined;
+  if (!keys || !def) return { title: meta.title, description: meta.description };
+  return {
+    title: meta.title === def.title ? t(keys.title) : meta.title,
+    description: meta.description === def.description ? t(keys.description) : meta.description,
+  };
+}
+
 const SKILL_LANGUAGE_LABEL_KEYS: Record<GenerationLanguage, string> = {
   ja: "skill.langJa",
   en: "skill.langEn",
@@ -75,10 +96,11 @@ export function SkillListView({
       .map((f) => {
         const meta = skillMetas.get(f.id)!;
         const isKnowledgeSchema = meta.systemSkillId === "knowledge-schema";
+        const shown = systemSkillDisplay(meta, t);
         return {
           id: f.id,
-          title: isKnowledgeSchema ? t("skill.knowledgeSchema") : meta.title,
-          description: isKnowledgeSchema ? t("skill.knowledgeSchemaDescription") : meta.description,
+          title: isKnowledgeSchema ? t("skill.knowledgeSchema") : shown.title,
+          description: isKnowledgeSchema ? t("skill.knowledgeSchemaDescription") : shown.description,
           purposes: isKnowledgeSchema ? [] : effectiveSkillPurposes(meta),
           modifiedAt: f.modifiedTime,
           systemSkillId: meta.systemSkillId,
@@ -127,10 +149,7 @@ export function SkillListView({
     <div className="flex flex-col h-full">
       {/* ヘッダー */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-        <Breadcrumb items={[
-          { label: t("nav.home"), onClick: onBack },
-          { label: t("sidebar.skill") },
-        ]} />
+        <ListBackTitle onBack={onBack} title={t("sidebar.skill")} />
         <div className="flex items-center gap-2">
           <Wrench size={16} className="text-primary" />
           <span className="text-xs text-muted-foreground">({filtered.length})</span>
@@ -226,10 +245,10 @@ export function SkillListView({
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="gph-touch-actions flex items-center gap-1 shrink-0">
                     <button
                       onClick={(e) => { e.stopPropagation(); onEditSkill(entry.id); }}
-                      className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground transition-all p-1"
+                      className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground transition-all p-1"
                       data-tooltip={t("skill.editTooltip")}
                       aria-label={t("skill.editTooltip")}
                     >
@@ -250,7 +269,7 @@ export function SkillListView({
                       <button
                         onClick={(e) => handleDelete(e, entry.id, entry.title)}
                         disabled={deletingId === entry.id}
-                        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
+                        className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                         data-tooltip={t("common.delete")}
                         aria-label={t("common.delete")}
                       >

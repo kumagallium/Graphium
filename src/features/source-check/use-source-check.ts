@@ -5,6 +5,7 @@
 // ビジネスロジック（resolveSourceText の依存の組み立て・plan/run/save）はここに集約し、
 // 各画面コンポーネントは UI 状態だけを持つ。
 
+import { isTrashedSource } from "../asset-browser/media-index";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GraphiumDocument, SourceCheckProfile, WikiMetaSummary } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
@@ -26,6 +27,7 @@ import {
   type SourceCheckTarget,
 } from ".";
 import type { SourceCheckEntry } from "../../lib/document-types";
+import { holdBackgroundWork } from "../../lib/background-work";
 import { parseClaimSourceId } from "./claim-source-id";
 import { parseExternalSource } from "../network-graph/external-source";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
@@ -108,6 +110,7 @@ export function buildResolveDeps(deps: UseSourceCheckDeps): ResolveSourceTextDep
         return undefined;
       }
     },
+    isTrashedSource: (sourceId) => isTrashedSource(deps.mediaIndex?.media, sourceId),
     findMediaName: (fileId) => deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.name,
     findMediaOcrText: (fileId) => sanitizeOcrText(deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.ocrText),
     // loadStoredUrlText: URL から「その URL を原文として保存しているノート」を引く既存の
@@ -294,6 +297,8 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
     ): Promise<BatchRunResult> => {
       if (runningRef.current) return { profiles: new Map(), interrupted: false };
       runningRef.current = BATCH_RUN_MARKER;
+      // 一括の照合は長くかかり、トーストに走っている行が無いので、ここで裏作業を保持する
+      const releaseBackgroundWork = holdBackgroundWork();
       const controller = new AbortController();
       abortRef.current = controller;
       setBatchRunning(true);
@@ -326,6 +331,7 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
         setBatchRunning(false);
         setBatchProgress(null);
         abortRef.current = null;
+        releaseBackgroundWork();
       }
     },
     [resolveDeps, saveDeps],

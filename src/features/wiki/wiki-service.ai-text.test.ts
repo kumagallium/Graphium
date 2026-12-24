@@ -663,4 +663,13 @@ describe("convertSectionsToBlocks（buildSourceTopicDocument 経由）- 数式�
     expect(blocks[0].content).toEqual([t("定義")]);
     expect(blocks[1].content).toEqual([t("ただの段落。")]);
   });
+
+  it("見出しや数式の中に長い空白があっても止まらない", () => {
+    const gap = " ".repeat(100_000);
+    const start = performance.now();
+    const blocks = bodyBlocks(`## 定${gap}義 ##\n$$ a${gap}b $$`);
+    expect(blocks.map((b: any) => b.type)).toEqual(["heading", "math"]);
+    // 直す前は数分から数時間掛かる長さ。遅い端末でも余る上限にする
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
 });

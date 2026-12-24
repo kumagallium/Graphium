@@ -15,8 +15,7 @@ import {
   generateUrlBookmarkId,
   getFaviconUrl,
   extractDomain,
-  mimeToMediaType,
-} from "./media-index";
+  mimeToMediaType, isTrashedMedia } from "./media-index";
 import { ensureCachedPreviewImage } from "./preview-image";
 import { Favicon } from "./favicon";
 import { MediaPickerTile } from "./MediaPickerTile";
@@ -171,6 +170,8 @@ export function MediaPickerModal({
       (m) => m.type === "url" && m.url === targetUrl,
     );
     if (existing) {
+      // ゴミ箱の素材なら戻してから使う（追加側が同じ URL を見つけて戻す）
+      if (isTrashedMedia(existing)) onAddUrlBookmark(existing);
       handleSelect(existing);
       return;
     }
@@ -223,7 +224,7 @@ export function MediaPickerModal({
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-background border border-border rounded-lg shadow-2xl w-[600px] max-h-[70vh] flex flex-col overflow-hidden">
+      <div className="bg-background border border-border rounded-lg shadow-2xl w-[600px] max-w-[calc(100vw-2rem)] max-h-[70vh] flex flex-col overflow-hidden">
         {/* ヘッダー */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground">

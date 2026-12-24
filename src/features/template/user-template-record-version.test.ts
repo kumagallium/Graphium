@@ -83,6 +83,7 @@ describe("個人テンプレートの記録の版", () => {
       "block.python": { type: "python", props: {} },
       "python.output": { type: "python", props: { output: "{}" } },
       "calc.scope": { type: "calc", props: { scope: "note" } },
+      "calc.units": { type: "calc", props: { units: "header" } },
       "mcpApp.inputSources": { type: "mcpApp", props: { inputSources: '{"v":1,"sources":[]}' } },
       "mcpApp.serverReport": { type: "mcpApp", props: { serverReport: '{"name":"x","version":"1"}' } },
       "block.pageBreak": { type: "pageBreak", props: {} },

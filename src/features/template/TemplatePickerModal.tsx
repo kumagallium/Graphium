@@ -211,7 +211,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-background border border-border rounded-lg shadow-2xl w-[640px] max-h-[70vh] flex flex-col overflow-hidden">
+      <div className="bg-background border border-border rounded-lg shadow-2xl w-[640px] max-w-[calc(100vw-2rem)] max-h-[70vh] flex flex-col overflow-hidden">
         {/* ヘッダー */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground">
@@ -346,7 +346,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                             )}
                           </div>
                           {!renaming && (
-                            <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                            <div className="gph-touch-show gph-touch-actions flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                               {onEditUser && (
                                 <button
                                   type="button"
@@ -357,7 +357,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                                     e.stopPropagation();
                                     onEditUser(rec.id);
                                   }}
-                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                                 >
                                   <FilePenLine size={12} />
                                 </button>
@@ -371,7 +371,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                                   setRenameValue(rec.title);
                                   setRenamingId(rec.id);
                                 }}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                               >
                                 <Pencil size={12} />
                               </button>
@@ -383,7 +383,7 @@ export function TemplatePickerModal({ purpose = "insert", onSelect, onSelectUser
                                   e.stopPropagation();
                                   void handleDelete(rec);
                                 }}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                className="gph-touch-target p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                               >
                                 <Trash2 size={12} />
                               </button>

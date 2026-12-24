@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getInProcessBackend } from "../../in-process-backend";
 import { isTauri } from "../../platform";
+import { detectAppleDevice } from "../../../i18n/ipad";
 import { rethrowLocalized } from "../ipad-folder-error";
 
 /**
@@ -18,6 +19,11 @@ export async function pickFolderOnIpad(remember: boolean): Promise<string | null
 /** iPad 向けのビルドか（中核を画面の中で動かす形） */
 export function isIpadBuild(): boolean {
   return getInProcessBackend() !== null;
+}
+
+/** iPhone で動いているアプリか（iPad と同じビルドを、端末の名前で見分ける） */
+export function isIphoneApp(): boolean {
+  return isIpadBuild() && detectAppleDevice() === "iPhone";
 }
 
 async function pickFolder(title: string, defaultPath?: string): Promise<string | null> {

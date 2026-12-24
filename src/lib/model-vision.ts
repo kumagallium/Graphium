@@ -23,9 +23,13 @@ export type VisionModelInfo = {
 /** OpenAI 公式で画像を読めない系列 */
 const OPENAI_TEXT_ONLY_RE = /^(gpt-3\.5|gpt-4(-0314|-0613|-32k.*)?$|o1-mini|o1-preview|o3-mini|gpt-oss)/i;
 
-/** OpenAI 互換のモデル名で、画像を読めると分かっている系列 */
+/**
+ * OpenAI 互換のモデル名で、画像を読めると分かっている系列。
+ * 末尾の 4 つは名前に画像対応の印が無いが、2026-12-23 に手書き風の画像を読めることを確かめたモデル
+ * （manual/evaluations/hosted-models-by-name.md）。確かめていない同系列へは広げない
+ */
 const COMPATIBLE_VISION_RE =
-  /(vision|[-_.]vl([-_.:]|$)|llava|pixtral|gemma-?[34]|qwen[\d.]*-?vl|internvl|minicpm-v|moondream|llama-?4|gpt-4o|gpt-4\.1|gpt-5|claude|gemini)/i;
+  /(vision|[-_.]vl([-_.:]|$)|llava|pixtral|gemma-?[34]|qwen[\d.]*-?vl|internvl|minicpm-v|moondream|llama-?4|gpt-4o|gpt-4\.1|gpt-5|claude|gemini|kimi-k2\.7-code|qwen3\.6[-:]35b|glm-5\.3-flash|deepseek-v4\.1-flash)/i;
 
 /** 名前（プロバイダーとモデル ID）だけから推し量った値。設定画面の初期値にも使う */
 export function inferModelAcceptsImages(model: VisionModelInfo | null | undefined): boolean {

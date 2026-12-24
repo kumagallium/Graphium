@@ -166,7 +166,7 @@ These tools are available. You do not call them by name — you ask in plain lan
 | `list_topics` <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" /> | "What topics has Graphium worked out from my notes?" |
 | `get_topic` <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" /> | "Tell me what you know about sintering conditions" (returns the body and the names of the sources it cites) |
 | `trace_lineage` | "Where did this conclusion come from?" / "Which notes came from this PDF?" |
-| `create_note` | "Save this as a note". A tool screen the assistant showed can go in too ([below](#panels-from-your-assistant)) |
+| `create_note` | "Save this as a note". Images ([below](#images-in-a-revision)) and a tool screen the assistant showed ([below](#panels-from-your-assistant)) can go in too |
 | `list_folders` <Badge type="tip" text="Added in v0.112.0 (2026-11-04)" /> | "Which folders do I have?" (also used by the assistant to pick where to save; see [below](#create-note-folder)) |
 | `save_answer` <Badge type="tip" text="Added in v0.79.0 (2026-09-18)" /> | "Keep this answer for later" |
 | `export_prov` <Badge type="tip" text="Added in v0.87.0 (2026-10-07)" /> | "Give me this note's provenance as PROV-DM (W3C PROV JSON-LD)" — for a plan note, the whole plan; AI chats only if you ask for them |
@@ -220,7 +220,7 @@ A few things to know:
 - When a source or a task needs a web page, Graphium fetches only public addresses. Addresses on this PC, on your local network and cloud metadata addresses are not fetched (also through redirects); such a page fails with a message saying so. Save the page as a file instead.
 - The same content is never stored twice. The check is the file's SHA-256, the same key the app uses, so a renamed copy still merges with the material you already have.
 - Files over 32 MiB are not fetched or added through these tools.
-- A material added this way shows up in Graphium, and in `list_media`, after Graphium next rebuilds its media index (restarting Graphium is the sure way). Until then, dropping the same file in the app may create a second copy.
+- A material added this way shows up in Graphium, and in `list_media`, after Graphium next rebuilds its media index: when the note list is refreshed, or at the next start (restarting Graphium is the sure way). An image placed in a note shows there even before that. Until then, dropping the same file in the app may create a second copy.
 - Folders cannot be set yet; added files land in the top level of your materials.
 
 ### Files you attach in a chat <Badge type="tip" text="Added in v0.163.0 (2026-11-24)" /> {#files-you-attach-in-a-chat}
@@ -272,8 +272,9 @@ Open the note in Graphium and **AI revisions 1** appears at the top. Click it an
 
 Ask "put this diagram (structure.png) under the overview heading", and the assistant first saves the file as a material (`add_material`), then proposes a revision that places it (`propose_note_revision`). Like any revision, the note doesn't change until you adopt it.
 
-- The diff shows an added **image** block with the file name and the caption. Adopting it puts the image at that spot, with the caption under it.
-- The assistant points at the material with a line holding only `![caption](material:<id>)`. Only materials already in Graphium can go in: an image from a web address is refused, and so are a missing material, a non-image file and an archived material. Up to 20 images per revision.
+- For a new note, there is nothing to adopt: ask "save this as a note, with the diagram at the top", and the assistant puts the image in the body of `create_note`. <Badge type="tip" text="Added in v0.231.1 (2026-12-23)" />
+- For a revision, the diff shows an added **image** block with the file name and the caption. Adopting it puts the image at that spot, with the caption under it.
+- The assistant points at the material with a line holding only `![caption](material:<id>)`. Only materials already in Graphium can go in: an image from a web address is refused, and so are a missing material, a non-image file and an archived material. Up to 20 images per revision, or per new note. In a new note, an image from a web address isn't refused; it stays as text.
 - To swap an image for a new version, the assistant removes the old image block and inserts the new one. When it saves the new file, it can record that it is a new version of the image it placed before; the two then appear as one material with [versions](/materials-and-citations#material-versions). This only works for files the assistant itself added with `add_material`. It is refused for materials you added, and for a file of the assistant's once you have made your own version of it.
 
 #### When a revision is older than the note {#stale-revisions}
@@ -623,7 +624,7 @@ A maintenance session looks different. Quit Graphium first, then:
 
 ### Labels make it much better
 
-`find_notes_using` and `list_entities` read the **material / tool / condition / output** highlights you put in your notes. If you have not labelled anything yet, those two tools have nothing to work with — search, topics and the other tools still work fine.
+`find_notes_using` and `list_entities` read what you wrote in the [step fields](/labels-and-provenance#step-fields) and the **material / tool / condition / output** highlights you put in your notes. If you have not labelled anything yet, those two tools have nothing to work with — search, topics and the other tools still work fine.
 
 This is the payoff of labelling: once a handful of notes name the same instrument, "which of my experiments used this?" becomes a question you can just ask. See [Labels & provenance](/labels-and-provenance).
 

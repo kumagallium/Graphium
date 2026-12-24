@@ -14,6 +14,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §21 A / §22 B
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type React from "react";
 import type { SharedEntryType } from "../../lib/storage/shared";
@@ -144,6 +145,7 @@ export function useSharedPreviewAnchor(entryType: SharedEntryType): SharedPrevie
     (blockId: string) => {
       const el = findBlockEl(blockId);
       if (!el) return;
+      revealStepTable(el);
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       // ノート編集画面の highlightBlockIds と違い、ここは一時的な目印だけで足りる
       // （常時の印はエディタに出さない ＝ #587 の決定）

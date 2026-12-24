@@ -3,13 +3,15 @@
 // 表示だけを受け持つ純粋な部品。AI 呼び出し・保存は呼び出し側（props 経由）で行う。
 // メッセージの見た目は src/features/ai-assistant/panel.tsx の ChatBubble を再利用する。
 // ナレッジに残す・編集&再実行・回答の再生成・分岐は文書に依存しないので配線する。
-// 挿入・置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
+// 「ノートに反映」は、ノートを 1 件だけ添えているときに呼び出し側が渡す（開いてから入れる）。
+// 置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
 
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { MentionAssetIcon } from "../ai-assistant/chat-mention";
 import { NavBackButton } from "../../components/NavBackButton";
+import { ManualLinks } from "../app-help/ManualLinks";
 import { ChatBubble, type SourceLinkHandlers } from "../ai-assistant/panel";
 import { ThinkingIndicator } from "../ai-assistant/agent-progress";
 import { useT } from "../../i18n";
@@ -42,6 +44,7 @@ export function StandaloneChatView({
   onBack,
   aiConfigured = true,
   onSaveAsAnswer,
+  onInsertToNote,
   onCreatePlanNote,
   onKeepAppPanel,
   onKeepDiagram,
@@ -75,10 +78,12 @@ export function StandaloneChatView({
   onStop?: () => void;
   /** 戻るボタン。子ナビが隣にあるデスクトップでは渡さない（ボタンを出さない） */
   onBack?: () => void;
-  /** AI 未設定のときは送信が成立せず（onSend 側でエラー表示のみ）、入力を消さない */
+  /** AI が設定されているか（使い方の例を出すかどうか） */
   aiConfigured?: boolean;
   /** この回答をナレッジ層の「回答」ページとして保存する。成功したら新規ページ id を返す */
   onSaveAsAnswer?: (question: string, answer: string) => Promise<string | null>;
+  /** 答えを添えたノートへ入れる（ノートを 1 件だけ添えているときに渡す） */
+  onInsertToNote?: (answer: string) => void | Promise<void>;
   /** 回答の提案から計画ノート＋行ごとの工程ノートを作る */
   onCreatePlanNote?: (question: string, answer: string) => void;
   /** チャットに描いたパネルを、題「{tool} — {server}」の新しいノートに残す（渡さなければボタンを出さない） */
@@ -188,7 +193,6 @@ export function StandaloneChatView({
               onStop={onStop}
               error={error}
             failure={failure}
-              aiConfigured={aiConfigured}
               scope={scope}
               onScopeChange={onScopeChange}
               folderScope={folderScope}
@@ -211,6 +215,7 @@ export function StandaloneChatView({
                 ))}
               </div>
             )}
+            {scope === "help" && <ManualLinks />}
           </div>
         </div>
       ) : (
@@ -225,6 +230,7 @@ export function StandaloneChatView({
             key={i}
             message={msg}
             busy={loading}
+            onInsert={msg.role === "assistant" ? onInsertToNote : undefined}
             onMakePlan={
               onCreatePlanNote && i > 0 && msg.role === "assistant" && messages[i - 1]?.role === "user"
                 ? () => onCreatePlanNote(messages[i - 1].content, msg.content)
@@ -274,7 +280,6 @@ export function StandaloneChatView({
             onStop={onStop}
             error={error}
             failure={failure}
-            aiConfigured={aiConfigured}
             scope={scope}
             onScopeChange={onScopeChange}
             folderScope={folderScope}

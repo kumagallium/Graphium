@@ -1,5 +1,7 @@
 # Can an AI point to where each transcribed line is on the photo? <Badge type="info" text="Measured 2026-12-21 · v0.224" />
 
+A later measurement: I measured six open models again after fixing the app. See "Where each transcribed line is" in [Hosted open models by name](/evaluations/hosted-models-by-name#fixed-line-position) (2026-12-24).
+
 **Question.** Graphium transcribes a photo of a handwritten page and shows the text next to the photo. A reader of the blog asked whether clicking a `[?]` (a word the AI could not read) jumps to that spot on the photo. It did not: you had to look for it. Can the AI that transcribed the page also say where each line is, and does asking for it make the transcription worse?
 
 **Short answer.** It can, if it is asked separately. When positions were asked for in the same request, the transcription itself got worse: one model broke up tables and margin notes, and the other two each lost something small. Asked in a second request, Claude Opus 5.5 pointed at the right line for all 168 lines. Claude Opus 4.7 and gemma-4-31B were often one line off, but the right line was still inside an enlarged strip 15% of the photo's height for about 90% of the lines or more. **The writing is in handwriting-style fonts, not real handwriting; on real pages the results are worse (see the correction added on 2026-12-23).** **Decision:** the text is shown first, the positions are asked for in the background, and the enlarged strip under the photo is tall enough to show the neighboring lines.
@@ -47,11 +49,24 @@ Graphium now looks for the rows of ink in the photo, estimates how many rows the
 | Model | Font samples (168): right line | Real pages (122): right line | Real pages (122): in the strip |
 |---|---|---|---|
 | Claude Opus 5.5 | 168 → 168 | 110 → 111 | 120 → 121 |
-| Claude Opus 4.7 | 97 → 168 | 38 → 65 | 103 → 104 |
+| Claude Opus 4.7 | 97 → 168 | 38 → 64 | 103 → 104 |
 | gemma-4-31B | 79 → 168 | 11 → 29 | 46 → 62 |
 
 - **Samples in fonts were not enough to judge this.** An earlier version that matched lines to rows one by one also got 168 of 168 on the font samples, but on the real pages it moved correct answers of Claude Opus 5.5 to wrong lines (110 → 89). It was not adopted.
 - **On real handwriting the model still matters most.** With gemma-4-31B, about half of the lines are still outside the strip.
+- **Columns with sparse rows are left alone.** In v0.230.0, a column with only about three widely spaced rows, such as a column of dates, could get frames about half a page tall (1 of the 7 pages). Such columns now keep the AI's answer. The table shows the values after this fix.
+
+### Tilting the frame with the line (added 2026-12-23)
+
+The frame was a level rectangle, so on a tilted photo the ends of a long line fell outside it. Graphium now finds the tilt of the lines in the photo and turns the frame by it. For the font samples the true tilt is known from how the photos were made. For the real pages, the two ends of 48 lines were read by eye from the photos (by Claude) and used as the truth.
+
+| | Level frame: tilt error (median) | Tilted frame: tilt error (median, largest) |
+|---|---|---|
+| Font samples (168 lines) | 3.0° | 0.2°, 1.1° |
+| Real pages (48 lines) | 1.6° | 0.4°, 3.1° |
+
+- On the real pages, the tilt was within 1° for 21 of the 48 lines with the level frame, and for 38 with the tilted one.
+- In a photo of an open notebook, the lines at the top and at the bottom can tilt in opposite directions, so the tilt is allowed to change from the top of the page to the bottom.
 
 ## Decisions
 
@@ -63,6 +78,6 @@ Graphium now looks for the rows of ink in the photo, estimates how many rows the
 
 ## Limits
 
-- Most of this page was measured on handwriting-style fonts. The real handwriting is 7 pages by one person, only the lines the text recognizer could read were scored, and the weights of the correction were chosen on the same pages, so other handwriting may do worse.
+- Most of this page was measured on handwriting-style fonts. The real handwriting is 7 pages by one person, only the lines the text recognizer could read were scored, and the weights of the correction and the way the tilt is found were chosen on the same pages, so other handwriting may do worse.
 - Ten images, and each condition was run only once. Claude Opus 4.7 differs by 44 lines between the script and the feature, and I did not check whether that comes from the wording or from chance.
 - Only these three models were measured.

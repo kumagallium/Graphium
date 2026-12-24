@@ -9,6 +9,8 @@
 // 完結させ、実際の取り込み処理（Markdown パース・素材登録等）は onFilesSelected
 // を受けた呼び出し側の責務にする。
 
+import { MediaTypeIcon } from "../asset-browser/media-type-icon";
+import type { MediaIndexEntry } from "../asset-browser/media-index";
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/ui/modal";
@@ -38,6 +40,7 @@ function formatSkippedByExt(skippedByExt: Record<string, number>): string {
 
 /** 完了画面で「開く」の行き先になる 1 件 */
 export type IntakeOpenTarget = { kind: "note"; id: string } | { kind: "media"; id: string };
+export type IntakeItemLabel = { name: string; type: MediaIndexEntry["type"] | "note" };
 
 /**
  * 取り込んだものがちょうど 1 件なら、その 1 件を返す（完了画面の主ボタンを「開く」にする）。
@@ -150,13 +153,16 @@ type IntakeModalProps = {
   /** 復元レポートの次の動作 */
   onSearch?: () => void;
   onShowGraph?: () => void;
+  /** 「AI に聞く」。今回取り込んだものを参照に付けた新しいチャットを開く。添えるものが無ければ渡さない（ボタンを出さない） */
   onAskAi?: () => void;
   /** AI 未設定のとき「AI を設定する」を押した */
   onSetupAi?: () => void;
   /** 「まとめてナレッジ化」。今回取り込んだノート ID・素材 fileId を渡す */
   onIngestAll?: (noteIds: string[], mediaFileIds: string[]) => void;
-  /** 取り込んだものが 1 件のときの「開く」 */
+  /** 入ったものを開く（完了画面の一覧の行と、1 件のときの「開く」） */
   onOpen?: (target: IntakeOpenTarget) => void;
+  /** 完了画面の一覧に出す名前と種類。索引にまだ無ければ undefined */
+  describeItem?: (target: IntakeOpenTarget) => IntakeItemLabel | undefined;
   /** 「AI との会話」の区画 */
   conversation?: IntakeConversationProps;
   /** 外の AI から届いた素材の区画（届いたものがあるときだけ渡す。タブの上に出す） */
@@ -178,6 +184,7 @@ export function IntakeModal({
   onSetupAi,
   onIngestAll,
   onOpen,
+  describeItem,
   conversation,
   offers,
 }: IntakeModalProps) {
@@ -300,16 +307,12 @@ export function IntakeModal({
                       <dd className="font-medium tabular-nums text-foreground">{count}</dd>
                     </div>
                   ))}
-                  <div className="flex items-baseline justify-between px-4 py-2">
-                    <dt className="text-muted-foreground">{t("intake.statFailed")}</dt>
-                    <dd
-                      className={`font-medium tabular-nums ${
-                        conversation.state.failed > 0 ? "text-destructive" : "text-foreground"
-                      }`}
-                    >
-                      {conversation.state.failed}
-                    </dd>
-                  </div>
+                  {conversation.state.failed > 0 && (
+                    <div className="flex items-baseline justify-between px-4 py-2">
+                      <dt className="text-muted-foreground">{t("intake.statFailed")}</dt>
+                      <dd className="font-medium tabular-nums text-destructive">{conversation.state.failed}</dd>
+                    </div>
+                  )}
                 </dl>
                 {conversation.offer && (
                   <ConversationIngestOffer total={conversation.offer.total} candidates={conversation.offer.candidates} leftOut={conversation.offer.leftOut} />
@@ -428,17 +431,15 @@ export function IntakeModal({
                       <dd className="font-medium tabular-nums text-foreground">{state.folders}</dd>
                     </div>
                   )}
-                  <div className="flex items-baseline justify-between px-4 py-2">
-                    <dt className="text-muted-foreground">{t("intake.statFailed")}</dt>
-                    <dd
-                      className={`font-medium tabular-nums ${
-                        state.failed.length > 0 ? "text-destructive" : "text-foreground"
-                      }`}
-                    >
-                      {state.failed.length}
-                    </dd>
-                  </div>
+                  {state.failed.length > 0 && (
+                    <div className="flex items-baseline justify-between px-4 py-2">
+                      <dt className="text-muted-foreground">{t("intake.statFailed")}</dt>
+                      <dd className="font-medium tabular-nums text-destructive">{state.failed.length}</dd>
+                    </div>
+                  )}
                 </dl>
+
+                <IntakeItemList state={state} onOpen={onOpen} describeItem={describeItem} />
 
                 {state.linksUnresolved > 0 && (
                   <p className="text-xs text-muted-foreground">{t("import.unresolvedLinksNote")}</p>
@@ -507,6 +508,52 @@ export function IntakeModal({
   );
 }
 
+/** 完了画面に並べる件数の上限。残りは「ほか N 件」 */
+const ITEM_LIST_LIMIT = 8;
+
+/** 入ったノートと素材の一覧。押すと開く */
+function IntakeItemList({
+  state,
+  onOpen,
+  describeItem,
+}: Pick<IntakeModalProps, "onOpen" | "describeItem"> & { state: Extract<IntakeState, { kind: "done" }> }) {
+  const t = useT();
+  if (!onOpen || !describeItem) return null;
+  const targets: IntakeOpenTarget[] = [
+    ...state.createdNoteIds.map((id) => ({ kind: "note" as const, id })),
+    ...[...new Set(state.mediaFileIds)].map((id) => ({ kind: "media" as const, id })),
+  ];
+  const shown: Array<{ target: IntakeOpenTarget; label: IntakeItemLabel }> = [];
+  for (const target of targets) {
+    if (shown.length >= ITEM_LIST_LIMIT) break;
+    const label = describeItem(target);
+    if (label) shown.push({ target, label });
+  }
+  if (shown.length === 0) return null;
+  const rest = targets.length - shown.length;
+  return (
+    <div>
+      <ul className="rounded-lg border border-border divide-y divide-border text-sm">
+        {shown.map(({ target, label }) => (
+          <li key={`${target.kind}:${target.id}`}>
+            <button
+              type="button"
+              onClick={() => onOpen(target)}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted/50"
+            >
+              <MediaTypeIcon type={label.type} size={24} />
+              <span className="min-w-0 truncate text-foreground">{label.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rest > 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">{t("intake.moreItems", { count: String(rest) })}</p>
+      )}
+    </div>
+  );
+}
+
 type IntakeNextActionsProps = Pick<
   IntakeModalProps,
   "onSearch" | "onShowGraph" | "onAskAi" | "onSetupAi" | "onIngestAll" | "onOpen"
@@ -534,15 +581,15 @@ function IntakeNextActions({
   const ingest = () => onIngestAll?.(state.createdNoteIds, state.mediaFileIds);
 
   // AI 未設定のときは「AI を設定する」1 つに任せる（ナレッジ化・AI に聞くの分岐を増やさない）
-  const aiButtons = state.aiAvailable ? (
-    <Button variant="outline" size="sm" onClick={onAskAi}>
-      {t("intake.askAi")}
-    </Button>
-  ) : (
+  const aiButtons = !state.aiAvailable ? (
     <Button variant="ghost" size="sm" onClick={onSetupAi} data-tooltip={t("intake.setupAiHint")}>
       {t("intake.setupAi")}
     </Button>
-  );
+  ) : onAskAi ? (
+    <Button variant="outline" size="sm" onClick={onAskAi}>
+      {t("intake.askAi")}
+    </Button>
+  ) : null;
 
   if (single) {
     return (

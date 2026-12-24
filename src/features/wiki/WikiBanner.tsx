@@ -108,6 +108,8 @@ type Props = {
   archived?: boolean;
   /** アーカイブから復元するハンドラ（archived === true のときのみ有効） */
   onRestoreFromArchive?: () => void;
+  /** ゴミ箱に入っている。ページを書き換える操作を出さない（戻す操作はエディタ側の帯が持つ） */
+  trashed?: boolean;
   /**
    * 世界モデル照合トリガ（world-model-grounding Phase 2 / PR 2A）。
    * 押されると蒸留 KB と照合し、verdict バッジを更新する想定。
@@ -182,6 +184,7 @@ export function WikiBanner({
   loading = false,
   archived = false,
   onRestoreFromArchive,
+  trashed = false,
   onCheckWorldValidity,
   worldCheckLoading = false,
   worldGroundingEnabled = true,
@@ -258,7 +261,7 @@ export function WikiBanner({
         </span>
 
         {/* トピックの種類（概念 / 物質・材料 / 手法・装置 / 人・組織 / 場所）。振り分け役が付け、人が直せる */}
-        {wikiMeta.kind === "topic" && onChangeTopicType && !archived && (
+        {wikiMeta.kind === "topic" && onChangeTopicType && !archived && !trashed && (
           <select
             value={wikiMeta.topicType ?? ""}
             onChange={(e) => onChangeTopicType(e.target.value ? (e.target.value as TopicType) : null)}
@@ -413,7 +416,7 @@ export function WikiBanner({
 
         {/* アクションボタン */}
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          {archived && onRestoreFromArchive && (
+          {archived && !trashed && onRestoreFromArchive && (
             <button
               onClick={onRestoreFromArchive}
               disabled={loading}
@@ -436,7 +439,7 @@ export function WikiBanner({
               {t("archive.restore")}
             </button>
           )}
-          {!archived && (
+          {!archived && !trashed && (
           <>
           {/* 世界照合（Phase 2 / PR 2A）— 蒸留KB 突き合わせ。LLM 呼び出しなし。 */}
           {onCheckWorldValidity && (
@@ -559,7 +562,7 @@ export function WikiBanner({
 
       {/* 似たテーマの候補（ローカル判定のみ・LLM は呼ばない）。候補が無ければ何も出さない
           （常設にしない）。統合を押すと現在のページを残す側として統合する。 */}
-      {wikiMeta.kind === "topic" && !archived && similarTopics && similarTopics.length > 0 && (
+      {wikiMeta.kind === "topic" && !archived && !trashed && similarTopics && similarTopics.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
           <span style={{ fontSize: 11, color: "var(--ink-3)" }}>
             {t("wikiBanner.similarTopics")}:

@@ -20,7 +20,7 @@ function renderList(asterismEnabled: boolean | undefined) {
         wikiMetas={metas}
         onOpenWiki={() => {}}
         onBack={() => {}}
-        onDeleteWiki={async () => {}}
+        onDeleteWikis={async () => {}}
         onAsterismExport={() => {}}
         asterismEnabled={asterismEnabled}
       />

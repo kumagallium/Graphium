@@ -2,7 +2,7 @@
 // 計算ブロックの見せ方と、ブロックの間の変数の受け渡し（実際のエディタで）
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, configure, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { LocaleProvider } from "../../i18n";
 import { SandboxEditor } from "../../base/editor";
@@ -13,6 +13,7 @@ import { TableMetaStoreProvider, useTableMetaStore } from "../../features/table-
 import { DiagramAutoLoadContext } from "../diagram/auto-load";
 import { calcBlock } from "./index";
 import { publishTableColumns } from "./table-scope";
+import { __setCalcShelfProviderForTest } from "./shelf-store";
 
 // エディタと mathjs の読み込みに時間がかかる。負荷の高いときに落ちないよう長めに待つ
 vi.setConfig({ testTimeout: 30_000 });
@@ -118,6 +119,81 @@ describe("計算ブロックの見せ方", () => {
     expect(mathLines(el())[0].textContent).toContain("重さ");
   });
 
+  it("数式としてコピーを押すと、式が数式ブロックの形でクリップボードに入る。書いている間も押せる", async () => {
+    const { container } = mount([calc("a", "# 材料\nD = 2 g # 重さ\nE = D / 4")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(el().querySelector('[data-test="calc-copy-math-btn"]')).toBeTruthy());
+    const set = vi.fn();
+    (document as any).execCommand = vi.fn(() => {
+      const e = new Event("copy", { bubbles: true, cancelable: true }) as any;
+      e.clipboardData = { setData: set };
+      document.body.dispatchEvent(e);
+      return true;
+    });
+    fireEvent.click(el().querySelector('[data-test="calc-copy-math-btn"]')!);
+    await waitFor(() => expect(set).toHaveBeenCalled());
+    const sent = Object.fromEntries(set.mock.calls) as Record<string, string>;
+    expect(sent["text/plain"].split("\n\n")).toHaveLength(2);
+    expect(sent["text/plain"]).toContain("\\frac");
+    // このテストのエディタは数式ブロックを持たないので、ブロックの形（blocknote/html）は置かれない
+    expect(sent["text/html"].match(/data-content-type="math"/g)).toHaveLength(2);
+    // 計算ブロックそのものは変わらない（写すだけ）
+    expect(mathLines(el())).toHaveLength(2);
+    // 書いている間も出ている
+    fireEvent.mouseDown(mathLines(el())[1]);
+    await waitFor(() => expect(textLines(el())).toHaveLength(1));
+    expect(el().querySelector('[data-test="calc-copy-math-btn"]')).toBeTruthy();
+  });
+
+  it("「式を書き足す」は、フォーカスを受けても消えず、押すと新しい行で書ける", async () => {
+    const { container } = mount([calc("a", "D = 2 g")]);
+    const el = () => block(container, 0);
+    const add = () => el().querySelector('[data-test="calc-add-line"]');
+    await waitFor(() => expect(add()).toBeTruthy());
+    fireEvent.focus(add()!);
+    expect(add()).toBeTruthy();
+    fireEvent.click(add()!);
+    await waitFor(() => expect(editor.getBlock("a").props.source).toBe("D = 2 g\n"));
+  });
+
+  it("余白を押して道具が消えたあと、フォーカスが残ったままの式の欄へ戻ると、また出る", async () => {
+    const { container } = mount([calc("a", "D = 2 g\nE = D * 3")]);
+    const el = () => block(container, 0);
+    const help = () => el().querySelector('[data-test="calc-help-btn"]');
+    await waitFor(() => expect(mathLines(el()).length).toBe(2));
+    const content = el().querySelector<HTMLElement>(".cm-content")!;
+    act(() => content.focus());
+    await waitFor(() => expect(help()).toBeTruthy());
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(help()).toBeNull());
+    expect(document.activeElement).toBe(content);
+    fireEvent.mouseUp(content);
+    await waitFor(() => expect(help()).toBeTruthy());
+  });
+
+  it("「?」を押している間にフォーカスがノートへ移っても、ボタンは消えない。離したあとは消える", async () => {
+    const { container } = mount([calc("a", "D = 2 g\nE = D * 3")]);
+    const el = () => block(container, 0);
+    await waitFor(() => expect(mathLines(el()).length).toBe(2));
+    const content = () => el().querySelector(".cm-content")!;
+    const help = () => el().querySelector('[data-test="calc-help-btn"]');
+    const note = container.querySelector(".ProseMirror")!;
+    fireEvent.focus(content());
+    await waitFor(() => expect(help()).toBeTruthy());
+    // 本物のマウスの順番: 押下 → 離す → ノートのエディタがフォーカスを取る → クリックが届く
+    fireEvent.pointerDown(help()!);
+    fireEvent.pointerUp(help()!);
+    fireEvent.blur(content(), { relatedTarget: note });
+    expect(help()).toBeTruthy();
+    fireEvent.click(help()!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-help"]')).toBeTruthy());
+    fireEvent.click(help()!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-help"]')).toBeNull());
+    // 押していないときにフォーカスが外へ出たら、書き終えたものとして消す
+    fireEvent.blur(content(), { relatedTarget: note });
+    await waitFor(() => expect(help()).toBeNull());
+  });
+
   it("読むだけの画面では、数式で見せるだけで、書き足す入口は出さない", async () => {
     const saved = { results: JSON.stringify([{ kind: "value", text: "2 g" }]) };
     const { container } = mount([calc("a", "D = 2 g # 重さ", saved)], { editable: false });
@@ -165,5 +241,144 @@ describe("計算ブロックの見せ方", () => {
     // 数式の見た目も作らない（式を読み解くのは、評価してよいノートだけ）
     expect(mathLines(block(container, 0))).toEqual([]);
     expect(block(container, 0).querySelector("[data-calc-print]")).toBeNull();
+  });
+});
+
+describe("定義の棚", () => {
+  /** メモリの上の保存先。data は保存されたファイルの中身 */
+  const memory = (definitions: { kind: string; name: string; source: string; addedAt: string }[]) => {
+    const state = { data: { version: 1, definitions } as unknown };
+    __setCalcShelfProviderForTest({
+      readAppData: async () => state.data,
+      writeAppData: async (_key, data) => {
+        state.data = data;
+      },
+      listAppDataKeys: async () => ["calc-definitions"],
+    });
+    return state;
+  };
+  afterEach(() => __setCalcShelfProviderForTest(null));
+  const openShelf = async (el: () => HTMLElement) => {
+    // 棚のボタンは、書いている間に出る（空のブロックでは、はじめから出ている）
+    fireEvent.focus(el().querySelector(".cm-content")!);
+    await waitFor(() => expect(el().querySelector('[data-test="calc-shelf-btn"]')).toBeTruthy());
+    fireEvent.click(el().querySelector('[data-test="calc-shelf-btn"]')!);
+    await waitFor(() => expect(document.querySelector('[data-test="calc-shelf"]')).toBeTruthy());
+  };
+
+  it("この計算の式を、1 行ずつ棚に置ける", async () => {
+    const state = memory([]);
+    const { container } = mount([calc("a", "R = 8.314 J/(mol K) # 気体定数\n3 * R")]);
+    await openShelf(() => block(container, 0));
+    const place = () => document.querySelectorAll('[data-test="calc-shelf-place"]');
+    await waitFor(() => expect(place().length).toBe(1));
+    fireEvent.click(place()[0]);
+    await waitFor(() => expect((state.data as any).definitions).toHaveLength(1));
+    expect((state.data as any).definitions[0]).toMatchObject({ name: "R", kind: "line", source: "R = 8.314 J/(mol K) # 気体定数" });
+    // 置いたあとは、置くボタンが消えて一覧に並ぶ
+    await waitFor(() => expect(place().length).toBe(0));
+    expect(document.querySelectorAll('[data-test="calc-shelf-copy"]').length).toBe(1);
+  });
+
+  it("棚の定義を押すと、式の欄に写る。棚とのつながりは残さない", async () => {
+    memory([{ name: "R", kind: "line", source: "R = 8.314 J/(mol K) # 気体定数", addedAt: "2026-12-22T00:00:00.000Z" }]);
+    const { container } = mount([calc("a", "n = 2 mol")]);
+    await openShelf(() => block(container, 0));
+    await waitFor(() => expect(document.querySelector('[data-test="calc-shelf-copy"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-test="calc-shelf-copy"]')!);
+    await waitFor(() => expect(editor.getBlock("a").props.source.split("\n").sort()).toEqual(["R = 8.314 J/(mol K) # 気体定数", "n = 2 mol"]));
+    expect(document.querySelector('[data-test="calc-shelf"]')).toBeNull();
+    // ブロックに足すのは式の文字だけ
+    expect(Object.keys(editor.getBlock("a").props).sort()).toEqual(["name", "results", "scope", "source", "targets", "units"]);
+  });
+
+  it("名前のある計算は、まるごと置ける。写すと全部の行が入る", async () => {
+    const state = memory([]);
+    const { container } = mount([calc("a", "flour = 500 g\nwater = flour * 0.68", { name: "配合" }), calc("b", "")]);
+    await openShelf(() => block(container, 0));
+    await waitFor(() => expect(document.querySelector('[data-test="calc-shelf-place-block"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-test="calc-shelf-place-block"]')!);
+    await waitFor(() => expect((state.data as any).definitions[0]).toMatchObject({ kind: "block", name: "配合", source: "flour = 500 g\nwater = flour * 0.68" }));
+    fireEvent.click(block(container, 0).querySelector('[data-test="calc-shelf-btn"]')!);
+    // 別の（空の）計算へ写す
+    await openShelf(() => block(container, 1));
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-test="calc-shelf-copy"]')];
+    await waitFor(() => expect(rows().some((r) => r.textContent?.includes("配合"))).toBe(true));
+    fireEvent.click(rows().find((r) => r.textContent?.includes("配合"))!);
+    await waitFor(() => expect(editor.getBlock("b").props.source).toBe("flour = 500 g\nwater = flour * 0.68"));
+  });
+
+  it("名前の無い計算は、名前を付ければまるごと置けると案内する", async () => {
+    memory([]);
+    const { container } = mount([calc("a", "flour = 500 g\nwater = flour * 0.68")]);
+    await openShelf(() => block(container, 0));
+    await waitFor(() => expect(document.querySelectorAll('[data-test="calc-shelf-place"]').length).toBe(2));
+    expect(document.querySelector('[data-test="calc-shelf-place-block"]')).toBeNull();
+    expect(document.querySelector('[data-test="calc-shelf"]')!.textContent).toContain("Give the calculation a name");
+  });
+
+  it("保存先が棚を持てないときは、入口を出さない", async () => {
+    __setCalcShelfProviderForTest({});
+    const { container } = mount([calc("a", "")]);
+    await waitFor(() => expect(block(container, 0)).toBeTruthy());
+    // 空のブロックでは「?」がはじめから出ている（棚のボタンも、使えるなら同じ条件で出る）
+    await waitFor(() => expect(block(container, 0).querySelector('[data-test="calc-help-btn"]')).toBeTruthy());
+    expect(block(container, 0).querySelector('[data-test="calc-shelf-btn"]')).toBeNull();
+  });
+});
+
+describe("表の見出しの単位", () => {
+  const table = {
+    id: "t",
+    type: "table",
+    content: { type: "tableContent", rows: [{ cells: ["試料", "rho (mΩ cm)"] }, { cells: ["a", "2"] }] },
+  };
+
+  it("設定の無いブロックは値が変わらず、入れると単位付きになる。外せば戻る", async () => {
+    const { container } = mount([table, calc("a", 'col("Table 1","rho (mΩ cm)")[1] * 3')]);
+    await waitFor(() => expect(resultsOf("a")).toEqual(["6"]));
+    const content = await waitFor(() => {
+      const found = block(container, 0).querySelector(".cm-content");
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    fireEvent.focus(content);
+    const box = await waitFor(() => {
+      const found = container.querySelector<HTMLInputElement>('[data-test="calc-header-units"]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(resultsOf("a")).toEqual(["6 mohm cm"]));
+    expect(editor.getBlock("a").props.units).toBe("header");
+    fireEvent.click(container.querySelector('[data-test="calc-header-units"]')!);
+    await waitFor(() => expect(resultsOf("a")).toEqual(["6"]));
+  });
+
+  it("上のブロックから借りた行は、上のブロックの読み方のまま", async () => {
+    mount([table, calc("a", 'r = col("Table 1","rho (mΩ cm)")[1]'), calc("b", "r * 2", { units: "header" })]);
+    await waitFor(() => expect(resultsOf("b")).toEqual(["4"]));
+  });
+});
+
+describe("この計算の流れから移る", () => {
+  it("相手が欄に出して隠した所なら、先に見せる合図を出す（jumpTo は表も計算も同じ道）", async () => {
+    const { container } = mount([calc("a", "D = 2 g"), calc("b", "y = D * 3")]);
+    const chip = await waitFor(() => {
+      const found = block(container, 1).querySelector<HTMLElement>("[data-calc-lineage] button");
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    vi.stubGlobal("CSS", { escape: (s: string) => s }); // jsdom には CSS.escape が無い
+    HTMLElement.prototype.scrollIntoView = () => {};
+    container.querySelector<HTMLElement>('[data-id="a"]')!.classList.add("gph-step-field-hidden");
+    const seen: unknown[] = [];
+    const listen = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener("graphium:reveal-step-table", listen);
+    fireEvent.click(chip);
+    window.removeEventListener("graphium:reveal-step-table", listen);
+    vi.unstubAllGlobals();
+    expect(seen).toHaveLength(1);
   });
 });

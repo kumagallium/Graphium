@@ -95,7 +95,7 @@ function Interactive({ initialId, full = false }: { initialId: string | null; fu
       onDeleteChat={(id) => console.info("[story] onDeleteChat", id)}
       onSend={(text, scope) => console.info("[story] onSend", text, scope)}
       onScopeChange={(scope) => console.info("[story] onScopeChange", scope)}
-      onHome={() => console.info("[story] onHome")}
+      onBack={() => console.info("[story] onHome")}
       now={NOW}
       // full: 本体と同じく、全体グラフとフォルダの選択をつないだ姿
       {...(full ? { renderGraph: renderGraphPlaceholder, folders: sampleFolders, onFolderChange: () => {} } : {})}
@@ -225,7 +225,7 @@ export const ManualEnglishNewChat: Story = {
       onDeleteChat={() => {}}
       onSend={() => {}}
       onScopeChange={() => {}}
-      onHome={() => {}}
+      onBack={() => {}}
       now={NOW}
     />
   ),
@@ -246,7 +246,7 @@ export const ManualEnglishConversation: Story = {
       onDeleteChat={() => {}}
       onSend={() => {}}
       onScopeChange={() => {}}
-      onHome={() => {}}
+      onBack={() => {}}
       now={NOW}
     />
   ),
@@ -270,7 +270,7 @@ export const ManualEnglishHowToChat: Story = {
       onDeleteChat={() => {}}
       onSend={() => {}}
       onScopeChange={() => {}}
-      onHome={() => {}}
+      onBack={() => {}}
       now={NOW}
       draftScopeRequest={HELP_DRAFT_SCOPE}
     />
@@ -337,7 +337,7 @@ export const ManualEnglishEditSuggestions: Story = {
       onDeleteChat={() => {}}
       onSend={() => {}}
       onScopeChange={() => {}}
-      onHome={() => {}}
+      onBack={() => {}}
       now={NOW}
     />
   ),

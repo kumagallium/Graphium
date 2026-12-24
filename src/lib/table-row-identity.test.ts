@@ -201,3 +201,30 @@ describe("remintPastedRowIdentities", () => {
     expect(remap.size).toBe(0);
   });
 });
+
+describe("syncTableRowIdentitiesToEditor の書き戻し", () => {
+  it("表がいくつあっても 1 回のトランザクションにまとめる", () => {
+    const cell = (text: string) => ({ type: "tableCell", content: [{ type: "text", text, styles: {} }], props: {} });
+    const table = (id: string) => ({
+      id,
+      type: "table",
+      content: { type: "tableContent", rows: [{ cells: [cell("名前")] }, { cells: [cell("A")] }] },
+      children: [],
+    });
+    let inside = false;
+    const calls: boolean[] = [];
+    let transactions = 0;
+    syncTableRowIdentitiesToEditor({
+      document: [table("a"), table("b")],
+      updateBlock: () => calls.push(inside),
+      transact: (run) => {
+        transactions++;
+        inside = true;
+        run();
+        inside = false;
+      },
+    });
+    expect(transactions).toBe(1);
+    expect(calls).toEqual([true, true]);
+  });
+});

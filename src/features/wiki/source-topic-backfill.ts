@@ -146,6 +146,8 @@ export type SourceTopicBackfillResult = SourceTopicBackfillProgress & {
   stoppedByFailures: boolean;
   /** 失敗の理由（最初の 1 件） */
   failureError?: unknown;
+  /** 1 回の振り分けで、モデルの入力に収まらず一覧に載せなかった既存トピックの数の最大値（無ければ全部載せた） */
+  omittedExistingTopics?: number;
 };
 
 export type SourceTopicBackfillDeps = {
@@ -260,6 +262,9 @@ export async function runSourceTopicBackfill(
       const touched = stage.created + stage.updated;
       result.topicsTouched += touched;
       result.created += stage.created;
+      if (stage.omittedExistingTopics && stage.omittedExistingTopics > (result.omittedExistingTopics ?? 0)) {
+        result.omittedExistingTopics = stage.omittedExistingTopics;
+      }
       if (deps.signal?.aborted) {
         // 段の途中で止めた。できた分は残るが、この資料は終わっていないので控えに残さない
         result.aborted = true;

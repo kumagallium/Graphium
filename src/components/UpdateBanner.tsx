@@ -137,7 +137,7 @@ export function UpdateBanner() {
     fontSize: 12,
     border: "none",
     background: "transparent",
-    color: "#2d5a32",
+    color: "var(--notice-ok-text)",
     textDecoration: "underline",
     cursor: "pointer",
     display: "inline-flex",
@@ -150,7 +150,7 @@ export function UpdateBanner() {
     fontSize: 12,
     border: "none",
     background: "transparent",
-    color: "#a33",
+    color: "var(--notice-ng-text)",
     textDecoration: "underline",
     cursor: "pointer",
   } as const;
@@ -165,10 +165,10 @@ export function UpdateBanner() {
           justifyContent: "center",
           gap: 12,
           padding: "6px 16px",
-          background: "#edf5ee",
-          borderBottom: "1px solid #c5ddc8",
+          background: "var(--color-success-bg)",
+          borderBottom: "1px solid var(--notice-ok-border)",
           fontSize: 13,
-          color: "#2d5a32",
+          color: "var(--notice-ok-text)",
         }}
       >
         <span>
@@ -193,9 +193,9 @@ export function UpdateBanner() {
             fontSize: 12,
             fontWeight: 600,
             borderRadius: 4,
-            border: "1px solid #4B7A52",
+            border: "1px solid var(--notice-ok-strong)",
             background: "transparent",
-            color: "#2d5a32",
+            color: "var(--notice-ok-text)",
             cursor: restarting ? "default" : "pointer",
             opacity: restarting ? 0.6 : 1,
           }}
@@ -211,7 +211,7 @@ export function UpdateBanner() {
             padding: 2,
             border: "none",
             background: "transparent",
-            color: "#2d5a32",
+            color: "var(--notice-ok-text)",
             cursor: "pointer",
           }}
         >
@@ -232,10 +232,10 @@ export function UpdateBanner() {
           justifyContent: "center",
           gap: 12,
           padding: "6px 16px",
-          background: "#edf5ee",
-          borderBottom: "1px solid #c5ddc8",
+          background: "var(--color-success-bg)",
+          borderBottom: "1px solid var(--notice-ok-border)",
           fontSize: 13,
-          color: "#2d5a32",
+          color: "var(--notice-ok-text)",
         }}
       >
         <span>
@@ -264,9 +264,9 @@ export function UpdateBanner() {
             fontSize: 12,
             fontWeight: 600,
             borderRadius: 4,
-            border: "1px solid #4B7A52",
+            border: "1px solid var(--notice-ok-strong)",
             background: "transparent",
-            color: "#2d5a32",
+            color: "var(--notice-ok-text)",
             cursor: rechecking || installing ? "default" : "pointer",
             opacity: rechecking ? 0.6 : 1,
           }}
@@ -284,9 +284,9 @@ export function UpdateBanner() {
               fontSize: 12,
               fontWeight: 600,
               borderRadius: 4,
-              border: "1px solid #4B7A52",
-              background: installing ? "#c5ddc8" : "#4B7A52",
-              color: "#fff",
+              border: "1px solid var(--notice-ok-strong)",
+              background: installing ? "var(--notice-ok-border)" : "var(--notice-ok-strong)",
+              color: "var(--notice-on-strong)",
               cursor: installing ? "default" : "pointer",
             }}
           >
@@ -295,7 +295,7 @@ export function UpdateBanner() {
         )}
         {shownError && (
           <>
-            <span style={{ color: "#a33", fontSize: 12 }}>
+            <span style={{ color: "var(--notice-ng-text)", fontSize: 12 }}>
               {t(shownError.key)}
             </span>
             {shownError.offerManualDownload && (
@@ -322,10 +322,10 @@ export function UpdateBanner() {
           style={{
             padding: "6px 16px",
             background: "rgba(170, 51, 51, 0.06)",
-            borderBottom: "1px solid #c5ddc8",
+            borderBottom: "1px solid var(--notice-ok-border)",
             fontFamily: "monospace",
             fontSize: 11,
-            color: "#a33",
+            color: "var(--notice-ng-text)",
             userSelect: "text",
             wordBreak: "break-all",
             overflowWrap: "break-word",

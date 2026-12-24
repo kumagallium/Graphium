@@ -3,7 +3,7 @@
 Once [AI is set up](/ai-setup), Graphium gives you two ways to talk to a model without leaving your work: a chat panel that knows what note (or block) you are looking at, and the Composer — a `⌘K` (`Ctrl+K` on Windows/Linux) palette that combines note search with one-shot AI questions. This page covers both, plus how answers cite sources, how to reuse an answer, and how to steer the AI with skills.
 
 ::: info Which model answers
-Chat and the Composer answer with the **Chat model** if you picked one in the **Chat** group under Settings → **AI**. Left empty, they use the **Light work model** under **Model assignment**, and only when **Research before answering** is on (see below) do they use the **Advanced work model** instead. See [AI setup](/ai-setup).
+Chat and the Composer answer with the **Chat model** if you picked one in the **Chat** group under Settings → **AI**. Left empty, they use the **Base model** under **Model assignment**. See [AI setup](/ai-setup).
 :::
 
 ## The AI chat panel
@@ -48,7 +48,7 @@ In a note's chat panel, attached items appear as chips above the input and are s
 
 If the attached note was created from a PDF, web page, or Word document, Graphium prioritizes what you distilled from it — your memos and derived knowledge — and falls back to the original text, so the AI answers from your reading rather than a cold document.
 
-Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters. If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
+Materials have their own chats too: open a material in full view and use **Ask AI** in its right panel to chat about that PDF, Word, Excel or PowerPoint file, or web page directly. Only the text is passed to the AI, not the figures inside the file, and for a long document [up to about 20,000 characters are picked to fit your question](#adding-files-to-a-chat). If the text cannot be read, for example because the file has a password, the AI is told so and can say why. These conversations are saved per material and are there when you come back.
 
 When a reply takes a while, the elapsed time appears next to **Thinking...**. You can stop it with the stop button.
 
@@ -65,7 +65,8 @@ A PDF, Word, Excel or PowerPoint file, or a table (CSV and the like), that is no
 
 The file first goes into your [materials](/materials-and-citations). While that happens, **Adding** shows above the input. When it is done, the file becomes the same chip you get from `@`. If a file with the same content is already in your materials, it is not added twice.
 
-- Only the text is passed to the AI, not the figures inside the file, and long documents are passed up to about the first 20,000 characters.
+- Only the text is passed to the AI, not the figures inside the file.
+- Up to about 20,000 characters are passed per document. <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> When it does not fit, the opening and the passages that look related to your question are picked for the question you send. Words in the same language as the document are easier to match ([what I measured](/evaluations/long-attached-material)).
 - If the text cannot be read, for example because the file has a password, the AI is told so and can say why.
 - Video, audio and folders dropped onto the input are not added to the chat. The [intake](/materials-and-citations) screen opens for them, as before.
 - While you are [asking how to use Graphium](#asking-how-to-use-graphium), files and `@` are off, so that your own records are not mixed into a question about the app.
@@ -101,16 +102,52 @@ The **Grounding** chip next to the input controls what evidence the AI draws on.
 | Scope | Behavior |
 |---|---|
 | **External** | "Search the web and ground the answer in external sources — for investigating something new" |
-| **Internal** | "Everything you cited, plus a cross-search of your accumulated knowledge — for ideation" |
+| **Records in Graphium** | "Everything you cited, plus a cross-search of your notes, materials and knowledge — for ideation" |
 | **This note** | "Only what this note cites, without a cross-search — for accurate writing and citations" |
 
 **This note** is the default: answers stay pinned to what you explicitly cited, which is what you want while writing.
 
-What the cross-search in **Internal** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text, [older Office files](/materials-and-citations#older-office-files), [CSV and Excel tables](/materials-and-citations#searching-tables) — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
+What the cross-search in **Records in Graphium** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text, [older Office files](/materials-and-citations#older-office-files), [CSV and Excel tables](/materials-and-citations#searching-tables) — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
+
+### Choosing what AI may reference <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" /> {#choosing-what-ai-may-reference}
+
+When you bring in a large set of past files, AI is handed a published paper and a half-finished record in the same way. A mark on a folder, note or material changes how AI treats it.
+
+| Mark | What it does |
+|---|---|
+| **Trusted** | Tells chat to rest its answer on this source when sources disagree, and shows a mark next to it. It does not change what is searched or how it is ranked |
+| No mark (default) | Handed to AI as usual. Once you mark something as trusted, an answer that rests only on unmarked sources may say so |
+| **Don't reference** | The source is not handed to AI. It stays in your lists and your own search |
+
+You can set a mark in two places:
+
+- **Folders**: right-click a folder in the sidebar and choose under **For AI**. It also applies to the folders, notes and materials inside, unless a folder inside has its own mark. Choose the same mark again to clear it.
+- **Notes and materials**: select one or more in a list and choose **More → For AI…**.
+
+![The folder right-click menu, with Trusted and Don't reference under For AI](/screenshots/source-trust-folder-menu.png)
+
+**Trusted** applies to chat <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> (except the chat beside a material, which looks only at that material). When a trusted source and an unmarked one give different values, chat is told to lead with the trusted one and report the other as a difference. No mark means "not judged yet", so unmarked sources are still used, and a record that only exists in an unmarked note is still found. The mark does not check whether a source is right, and how closely the AI follows it depends on the model ([what I measured](/evaluations/trusted-sources-in-chat)).
+
+The mark stays on the source itself. Knowledge made from a trusted source is not treated as trusted, and the mark is not used when making knowledge or by [assistants connected over MCP](/mcp-server).
+
+**Don't reference** applies to chat, making knowledge, reading materials with AI, and [assistants connected over MCP](/mcp-server). While anything is left out, the chat input shows the count.
+
+![The chat input, showing how many items marked Don't reference were left out](/screenshots/source-trust-chat-count.png)
+
+When marks overlap:
+
+- A mark on a note or material wins over a folder's mark.
+- When a file is in several folders whose marks disagree, **Don't reference** wins.
+- A material also follows the marks on the folders of the notes that use it.
+- A folder that **Don't reference** applies to can't be deleted until you clear the mark.
+
+::: warning Knowledge you already made
+Knowledge made only from sources marked **Don't reference** is left out with them. A page made together with other sources stays, and may still carry sentences from the marked one. Text you wrote in another note is still handed over as it is.
+:::
 
 ### Letting the AI research before answering <Badge type="tip" text="Added in v0.93.0 (2026-10-21)" /> {#letting-the-ai-search-again}
 
-The cross-search above runs once, with your question, before the AI starts. If you turn on **Research before answering** in [Settings](/settings) → AI → **Chat** (off by default), chat replies use the **Chat model** if you picked one, otherwise the **Advanced work model** from Model assignment (stronger models gain more from it), and the AI also gets read-only tools in **Internal** and **External** chats, and in chats without a note open. Two of them look things up by words and meaning:
+The cross-search above runs once, with your question, before the AI starts. If you turn on **Research before answering** in [Settings](/settings) → AI → **Chat** (off by default), chat replies use the **Chat model** if you picked one, otherwise the **Base model** from Model assignment (stronger models gain more from it), and the AI also gets read-only tools in **Records in Graphium** and **External** chats, and in chats without a note open. Two of them look things up by words and meaning:
 
 - **Search again** — the same search as the first one (same index, same ranking), but with words the AI picks. It helps when your wording and the note's wording differ.
 - **Read a whole page** — opens a note or knowledge page that came up in a search, up to 6,000 characters, when a short passage leaves out the conditions or numbers.
@@ -122,14 +159,14 @@ The cross-search above runs once, with your question, before the AI starts. If y
 - **Trace the lineage** — what a note was built from (earlier notes, samples, the PDF or web page it came from) and what was built from it. Notes linked only with an `@` mention come back as connections with no direction, so the AI judges which came first from the notes themselves instead of reading the link as "built from".
 - **List the labels** — which materials, tools, conditions and outputs are labeled across your notes, for when the AI doesn't know which name to look for.
 
-These answer questions a word search handles poorly, such as "which runs used this furnace, and at what temperature?" — the AI finds the runs by the label, then reads their steps. What the AI finds this way is numbered and cited the same way as the first search, so the links in the answer open the same pages; when a note shares its title with a knowledge page (a summary is titled like the note it summarizes), the link reads "… (note)" and opens the note. The AI is asked to use the tools only when the first search isn't enough, and to stop at about five calls per question; even so, replies take longer and use more of your AI quota. **This note** chats never get the tools — they stay limited to what you cited.
+These answer questions a word search handles poorly, such as "which runs used this furnace, and at what temperature?" — the AI finds the runs by the label, then reads their steps. What the AI finds this way is numbered and cited the same way as the first search, so the links in the answer open the same pages; when a note shares its title with a knowledge page (a summary is titled like the note it summarizes), the link reads "… (note)" and opens the note. The AI is asked to search with the tools at least once before it answers, and to stop at about five calls per question. If it answers without using a tool at all, Graphium asks it once more to search first and then answer, even after a message that needs no lookup such as a greeting ([what I measured](/evaluations/hosted-models-by-name#must-search)). So replies take longer and use more of your AI quota. **This note** chats never get the tools — they stay limited to what you cited.
 
 <Badge type="tip" text="Added in v0.116.0 (2026-11-04)" /> While the AI works, the "Thinking…" line lists each lookup as it finishes ("Looked for a material, tool, or condition: Ar — 2 found"). Under the answer, **How the AI looked it up** keeps the same list, collapsed, so you can check later which notes the answer rests on.
 
 Things to know before turning it on:
 
 - **It is slower and costs more.** Every tool call is one more round trip to the model, with the whole conversation sent again, so a question that uses two tools can take two to three times as long.
-- **How well it works depends on the model.** Capable models use the tools well; smaller models, or models that call tools through plain text (such as gpt-oss on some endpoints), may skip them, repeat the same search, or stop searching too early.
+- **How well it works depends on the model.** Capable models use the tools well; smaller models, or models that call tools through plain text (such as gpt-oss on some endpoints), may repeat the same search or stop searching too early.
 - **The same question can take a different path.** Which words the AI searches with can change from one try to the next, so answers vary a little more than with the single search.
 - **It doesn't make a search exhaustive.** With about five calls per question, "list every note that…" questions still won't reach everything. The structural tools only see what you labeled and linked — an unlabeled mention of a material is left to the word search.
 - **Keep Graphium open while it answers.** The tools run in the app itself, so if you close it mid-answer, the remaining searches are skipped after 30 seconds and the AI answers from what it already has.
@@ -226,19 +263,19 @@ Conversations are editable, not append-only:
 
 ## Chat without a note open <Badge type="tip" text="Added in v0.81.0 (2026-09-18)" />
 
-The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The breadcrumb reads Home → Chat, and opening the chat screen switches the left nav to the **Chat** tab. The [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation; in a narrow window it shrinks to fit. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
+The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The header reads **← Back** and **Chat**, and **← Back** returns you to the note screen. While a conversation is open in a narrow window, only the button back to the chat list is shown. Opening the chat screen switches the left nav to the **Chat** tab. The [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation; in a narrow window it shrinks to fit. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
 
 ![The Chat screen: the Chat tab of the left nav lists conversations grouped by date, the conversation is in the middle with its answer and sources, and the graph on the right lights the pages the answer read and used, with pages outside the chosen folder faded](/screenshots/chat-beside-graph.png)
 
-The chat list starts with **+ New chat**, then your past conversations grouped by when they were last updated — **Today**, **Yesterday**, **Previous 7 days**, **Older**. Each row shows the title the AI writes once the first exchange is done; until then it shows the first question. Hovering a row reveals a rename button (pencil) and a delete button. Click the pencil, or double-click the row, to rename the chat in place (Enter to confirm, Esc to cancel); a name you give is never replaced by the AI's title. <Badge type="tip" text="Added in v0.167.0 (2026-11-25)" /> Delete asks for confirmation. When the left nav is collapsed, or on a narrow window, the list moves into the chat screen itself; on a narrow window the list and the conversation take turns, with a back button to return.
+The chat list starts with **+ New chat**, then your past conversations grouped by when they were last updated — **Today**, **Yesterday**, **Previous 7 days**, **Older**. Each row shows the title the AI writes once the first exchange is done; until then it shows the first question. Hovering a row reveals a rename button (pencil) and a delete button (on touch devices they are always visible). Click the pencil, or double-click the row, to rename the chat in place (Enter to confirm, Esc to cancel); a name you give is never replaced by the AI's title. <Badge type="tip" text="Added in v0.167.0 (2026-11-25)" /> Delete asks for confirmation. When the left nav is collapsed, or on a narrow window, the list moves into the chat screen itself; on a narrow window the list and the conversation take turns, with a back button to return.
 
 With nothing selected the right side is a **new chat**: a prompt reading "Ask something to get started" with the input and the **Grounding** chip in the middle of the screen. Your first message creates the conversation, adds it to the list, and moves the input to the bottom, where it stays for the rest of the exchange. `⌘K` and **Ask in chat** on a "Worth investigating" row in [Upkeep's Upkeep tab](/knowledge-layer#log-and-upkeep) start a new conversation on this screen the same way, with the question already sent.
 
-It always cross-searches your notes and Knowledge, so the **Grounding** chip next to the input offers different settings from the note chat: **Internal** (the default — your notes and Knowledge), **External** (the same, plus a forced web search; see [Web search in chat](#web-search-in-chat) for what External needs and the banner you see without it), and **How to** (answers from Graphium's manual instead of your records; see [Asking how to use Graphium](#asking-how-to-use-graphium)). There is no **This note** here, since no note is attached. The scope you pick stays with that conversation — later messages use it, it is selected again when you reopen the chat, and a fork inherits it. A question sent from `⌘K` keeps the scope chosen on the Composer; **This note** chosen there behaves as **Internal**.
+It always cross-searches your notes and Knowledge, so the **Grounding** chip next to the input offers different settings from the note chat: **Records in Graphium** (the default — your notes and Knowledge), **External** (the same, plus a forced web search; see [Web search in chat](#web-search-in-chat) for what External needs and the banner you see without it), and **How to** (answers from Graphium's manual instead of your records; see [Asking how to use Graphium](#asking-how-to-use-graphium)). There is no **This note** here, since no note is attached. The scope you pick stays with that conversation — later messages use it, it is selected again when you reopen the chat, and a fork inherits it. A question sent from `⌘K` keeps the scope chosen on the Composer; **This note** chosen there behaves as **Records in Graphium**.
 
 <Badge type="tip" text="Added in v0.110.0 (2026-11-02)" /> To the left of it, the **Folder to search** chip narrows *where* the search looks. It starts at **All folders**. Click it and pick one of your [folders](/notes-and-editor#folders); the AI then sees only the notes in that folder (and its child folders) and the claims, topics and insights that [Knowledge](/knowledge-layer) made from them — nothing outside the folder, not even its titles. A topic that also draws on a note outside the folder still counts. Materials (web pages, PDFs, Word files) have no folder, so they are left out while a folder is chosen, and so is the [shared folder](/storage-and-sync). A material you [added yourself](#attaching-files-to-a-chat) is still passed. Click **×** on the chip to go back to **All folders**. Like the scope, the folder stays with the conversation. This is handy when you keep the records of your AI conversations in one folder — saved there by an assistant through [MCP](/mcp-server#create-note-folder) — and want to talk only about those.
 
-Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: **Make Knowledge** (the claims/insights picker), and inserting or replacing into a note — there is nothing to insert into, since it is not attached to a document, but **Keep as knowledge** is available to save the answer as its own page.
+Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: **Make Knowledge** (the claims/insights picker), and replacing text in a note. Inserting works when exactly one note is attached to the conversation: press **Insert into note** under an answer, and that note opens with the answer added at its end (undo with `⌘Z`, `Ctrl+Z` on Windows). The button is not shown with no note or two or more, or for a knowledge page or a note in the trash or archive. To keep the answer as its own page, use **Keep as knowledge**.
 
 A conversation is saved the moment you send a message, not when the answer comes back — so if the AI request fails, the question stays in the list and you can reopen it later. While waiting for a reply the panel shows "Thinking..." with a **Stop** button that only cancels the conversation you are looking at; other conversations keep running if you switch away. Deleting the conversation you have open returns you to a new chat.
 
@@ -261,14 +298,14 @@ While you wait for an answer, each page lights up once as the AI reads it, and t
 
 Summaries and materials such as audio have no point of their own on the graph. When the AI reads or cites one, the graph shows it on the note or source it came from, and the header counts these as **Shown via source**. Anything with no such page is counted as **Not on graph**.
 
-The graph also shows the scope you set. The header names it (for example *Internal · Folder "Spring batch"*), and when a **Folder to search** is chosen, pages outside it fade. Pages you attached with `@` get a purple ring. If the latest answer ever read or cited a page outside the folder it was asked in, that page gets a red dashed ring and the header counts it — this should not happen, so it tells you the scope was not kept. The colours stay when you reopen the conversation, because each answer keeps the list of pages it read. Clicking a page opens it in the side peek without leaving the chat.
+The graph also shows the scope you set. The header names it (for example *Records in Graphium · Folder "Spring batch"*), and when a **Folder to search** is chosen, pages outside it fade. Pages you attached with `@` get a purple ring. If the latest answer ever read or cited a page outside the folder it was asked in, that page gets a red dashed ring and the header counts it — this should not happen, so it tells you the scope was not kept. The colours stay when you reopen the conversation, because each answer keeps the list of pages it read. Clicking a page opens it in the side peek without leaving the chat.
 
 | | Note chat panel | Chat without a note |
 |---|---|---|
 | What it is about | The note (or block) you have open | Nothing in particular — its own topic |
-| Insert / replace into a note | Yes | No |
+| Insert / replace into a note | Yes | Insert only (with exactly one note attached) |
 | `@` attachments and added files | Yes (sent with the next message) | Yes (kept with the conversation, sent every time) |
-| **Grounding** chip | External / Internal / This note | External / Internal (always cross-searches, so no This note) |
+| **Grounding** chip | External / Records in Graphium / This note | External / Records in Graphium (always cross-searches, so no This note) |
 | **Folder to search** chip | No | Yes |
 | Edit / regenerate / fork | Yes | Yes (forking adds a new conversation to the list) |
 | **Make Knowledge** (claims/insights picker) | Yes | No (**Keep as knowledge** is available) |
@@ -281,6 +318,8 @@ Use the note chat panel while you are writing and want the AI to see (or write i
 ## When the AI can't answer <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" /> {#when-the-ai-cant-answer}
 
 If a chat fails, Graphium does not stop at the error. A short line above the input says why: **Couldn't reach the AI**, **The AI usage limit was reached**, **The AI rejected the credentials**, or **No AI is set up yet**.
+
+When no AI is set up, a question sent from the chat without a note stays in the conversation, and this notice appears below it. The settings window does not open by itself. After you set up AI and come back, the notice offers **Send again** for that question.
 
 Records that match the same words appear below, up to three. Select one to read it in the side peek without leaving the chat. Finding records never uses the AI.
 
@@ -302,7 +341,7 @@ There are two ways in:
 - Click the question-mark icon (**Ask how to**) in the icon row at the bottom of the left nav
 - In the desktop app, choose **Help → Ask How to Use Graphium** from the menu
 
-Both open a new chat with **Grounding** set to **How to**. Three example questions sit under the input, and clicking one sends it as is. You can also switch an ongoing chat to **How to** with the **Grounding** chip.
+Both open a new chat with **Grounding** set to **How to**. Three example questions sit under the input, and clicking one sends it as is. Below them, **Open the manual** and a few links by what you want to do (write notes, bring in materials, record steps, set up AI, capture from your phone) open this manual in your browser, without using AI. You can also switch an ongoing chat to **How to** with the **Grounding** chip.
 
 ![A new chat opened from Ask how to: How to is selected on the Grounding chip under the input, and three example questions sit below it, each sent as is when clicked](/screenshots/chat-how-to.png)
 
@@ -331,7 +370,7 @@ Three things are worth knowing about it:
 
 - **Click a paragraph to ask about that paragraph.** While **Ask AI** is the open tab, clicking a paragraph in the body starts a new conversation quoting it, instead of marking it as the place for a comment. Close the tab, or switch back to **Comments**, and paragraph clicks go back to picking a comment target.
 - **The conversation stays on your side.** Questions and answers are saved on your own device, never in the shared folder — the person who shared the entry does not see that you asked, or what you asked. Nothing is written into provenance either, so the buttons under an answer — **Insert into note**, **Derive as note**, **Make Knowledge**, **Keep as knowledge** — are not offered here; it is someone else's material you are reading, not your own note you are writing. To keep something from the conversation, use **Add to Knowledge** in the panel header (the book icon, which appears once the conversation has a message): it hands the whole conversation to your own [Knowledge layer](/knowledge-layer) and reports what it wrote in a toast.
-- **The shared text is what grounds the answer.** The entry's content travels with every question (long entries are cut off, with a line saying so), so the model answers from what is actually shared rather than from the title. Whether the answer may also draw on *other* shared entries follows the search setting described in [Storage & sync](/storage-and-sync#shared-entries-in-search-and-ai-chat); your own notes and Knowledge are reached the usual way, by choosing Internal or External as the grounding scope.
+- **The shared text is what grounds the answer.** The entry's content travels with every question (long entries are cut off, with a line saying so), so the model answers from what is actually shared rather than from the title. Whether the answer may also draw on *other* shared entries follows the search setting described in [Storage & sync](/storage-and-sync#shared-entries-in-search-and-ai-chat); your own notes and Knowledge are reached the usual way, by choosing **Records in Graphium** or **External** as the grounding scope.
 
 One limitation to keep in mind: leaving the page cancels an answer still being written. Unlike a note's chat, this conversation does not keep running in the background — wait for the reply before you navigate away.
 
@@ -350,6 +389,8 @@ Every AI reply has action buttons underneath:
 
 **Insert into note**, **Replace in note** and **Derive as note** first align the names the answer labels (steps, materials, tools, outputs, parameters) with the names already in your notes, so they meet the same nodes in the provenance graph. See [Aligning extracted names with your library](/materials-and-citations#aligning-extracted-names).
 
+In **Insert into note** and **Replace in note**, the sources quoted in the answer become `@` links that open the note, material or knowledge page. When two or more records share a title and Graphium cannot tell which one is meant, the quote stays as text. After **Insert into note**, the screen moves to the start of the inserted text and colors it briefly.
+
 ![The note's right-hand Chat panel showing one green user question with its edit pencil and one AI answer about 70% versus 75% hydration, followed by a "From your notes" list of three linked sources and the buttons Insert into note, Derive as note, Keep as knowledge and Make Knowledge, then the regenerate, fork and make-an-experiment-plan icons, beside the note body.](/screenshots/chat-answer.png)
 
 ### Extracting knowledge from a chat <Badge type="tip" text="Added in v0.16.8 (2026-07-02)" />
@@ -365,7 +406,7 @@ If the answer already reads well as a self-contained explanation — not somethi
 Once you have asked the AI what to try next after reading the procedures of the papers you brought in, the answer can become the plan. Press the clipboard icon (**Make an experiment plan**) at the end of the buttons under the answer and Graphium makes two kinds of notes and opens the plan note.
 
 - **A plan note** (filed in **Procedures** with its operation notes) with background, a **Items & Conditions** table, the common procedure and the expected outcome. Each row of the table is one sample, and the columns after the first are the parameters you vary (for example the substitution x and the calcination temperature). Notes the answer cited are linked with @ under the background.
-- **One operation note per row** holding the common procedure with that row's values. Steps, materials, tools and conditions are highlighted from the start, and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
+- **One operation note per row** holding the common procedure with that row's values. Its materials, tools and conditions are already in the [step fields](/labels-and-provenance#step-fields), and the first column of the table links to it. They also appear in the plan note's **Operations** tab.
 
 ![The buttons under a chat answer: Make an experiment plan, Keep as knowledge, regenerate and fork.](/screenshots/chat-make-plan.png)
 
@@ -508,6 +549,8 @@ As you type, matching notes appear instantly, searched by title, headings, label
 
 Your own notes and the AI's Knowledge pages (Topics, Claims, Summaries, and so on) are listed separately, under **Notes** and **Knowledge**, so a busy Knowledge layer never pushes your own notes off the list. <Badge type="tip" text="Added in v0.98.1 (2026-10-27)" /> Each section shows its top matches — 8 notes, 5 Knowledge pages, 4 memos, 4 shared entries, 4 assets — and ends with **Show N more** when there are more; choose it (with the mouse, or `↑`/`↓` and `Enter`) to expand that section in place, up to 50; if there are still more, a line under it suggests adding words to narrow the search. With an empty input you get **Recent notes** and **Recent Knowledge**. Press `Enter` to open the highlighted note. A small hint at the right end of the highlighted row says what the keys do: **↵ open alongside · ⇧↵ go there** while you are editing a note, **↵ open** otherwise.
 
+When you open a note from a result, it scrolls to the first block that contains your words and outlines it for a moment. If the words aren't in the body, the note opens at the top.
+
 <Badge type="tip" text="Added in v0.102.0 (2026-10-29)" /> While you are editing a note, choosing a note or Knowledge row — a click or `Enter` — opens it in the side peek next to the note you are writing, so you can look at two notes side by side without linking them. If a peek is already open, its note is replaced. Nothing is recorded as a link, so the provenance graph is unchanged. To move to the note instead, use **Open full screen**, the button at the right end of the row, or press `⇧Enter` (`Shift+Enter`). The row of the note you are editing, and every row when no note is being edited (the notes list, for example), still open full screen.
 
 ![The Composer opened from a note: the highlighted row opens alongside on Enter, and the button at the right end of each row opens it full screen](/screenshots/composer-open-alongside.png)
@@ -532,7 +575,7 @@ Assets stay out of the empty-input view and out of `#label` / `@author` queries;
 
 ### Asking the AI
 
-The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel. Once you have typed something, the chip sits just under the **Ask AI** row, right-aligned and without a label, with **External**, **Internal** and **This note** to choose from. Pick what the AI should draw on before you send.
+The last row of results is always **Ask AI: "your text"** — select it, or press `⌘Enter` to send your input straight to the AI regardless of what is highlighted. The answer opens full-screen, as a new conversation of its own — not the open note's chat panel, even if you had a note open when you asked. If a note was open, it is attached above the conversation as a citation chip, which you can remove with its ×; while attached, its content is handed to the AI as context. The Composer has the same **Grounding** chip and web-search warning as the chat panel. Once you have typed something, the chip sits just under the **Ask AI** row, right-aligned and without a label, with **External**, **Records in Graphium** and **This note** to choose from. Pick what the AI should draw on before you send.
 
 ## Skills: saved prompt templates
 

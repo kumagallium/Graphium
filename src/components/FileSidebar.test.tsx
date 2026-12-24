@@ -384,15 +384,15 @@ describe("FileSidebar のタブ", () => {
     const pickShared = () => fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
     const pickOwn = () => fireEvent.click(screen.getByRole("radio", { name: /自分|Mine/ }));
     pickShared();
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note", undefined, undefined, true);
     pickOwn();
     fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
     pickShared();
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge", undefined, undefined, true);
     pickOwn();
     fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
     pickShared();
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset", undefined, undefined, true);
   });
 
   it("共有の側でもチャットのタブが出て、上段のチャットの行は出ない", () => {
@@ -425,7 +425,7 @@ describe("FileSidebar のタブ", () => {
     renderSidebar({ onShowSharedLibrary, chatNav: <div>chat-list</div>, defaultTab: "chat" } as Partial<FileSidebarProps>);
     expect(screen.getByText("chat-list")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note", undefined, undefined, true);
     expect(screen.getByRole("tab", { name: /ノート|Notes/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByText("chat-list")).toBeNull();
   });
@@ -474,9 +474,9 @@ describe("FileSidebar のタブ", () => {
     fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: /提案|Proposals/ }));
     expect(onShowSharedLibrary).toHaveBeenLastCalledWith("proposal");
     fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge", undefined, undefined, true);
     fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset", undefined, undefined, true);
   });
 
   const NAV_BASE = {
@@ -684,26 +684,40 @@ describe("FileSidebar のタブ", () => {
     for (let i = 0; i < order.length - 1; i++) expect(follows(order[i], order[i + 1])).toBe(true);
   });
 
-  it("ノートのタブのテンプレートの行の下に「カスタムブロック」の行。件数はまとまりの数で、0 件でも行は出す（件数は出さない）", () => {
+  it("素材のタブの種類の並びの続きに「計算の式」「Python コード」「カスタムブロック」の行。0 件でも行は出す（件数は出さない）。ノートのタブには出さない", () => {
     const onShowCustomBlockShelf = vi.fn();
-    renderSidebar({
-      noteIndex: LABELED_INDEX,
-      onSelectFolder: () => {},
-      onShowTemplateList: () => {},
-      onShowCustomBlockShelf,
-      customBlockCount: 5,
-    });
+    const onShowSavedFormulas = vi.fn();
+    const onShowSavedPython = vi.fn();
+    const base = { noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowTemplateList: () => {}, onShowCustomBlockShelf, onShowSavedFormulas, onShowSavedPython };
+    renderSidebar({ ...base, defaultTab: "materials", customBlockCount: 5, savedFormulaCount: 4, savedPythonCount: 3 });
     const panel = within(screen.getByRole("tabpanel"));
-    const template = panel.getByRole("button", { name: /テンプレート|Templates/ });
-    const shelf = panel.getByRole("button", { name: /カスタムブロック|Custom blocks/ });
-    expect(follows(template, shelf)).toBe(true);
-    expect(shelf.textContent).toContain("5");
-    fireEvent.click(shelf);
+    const image = panel.getByRole("button", { name: /^(画像|Images?)/ });
+    const formulas = panel.getByRole("button", { name: /計算の式|Calculation formulas/ });
+    const blocks = panel.getByRole("button", { name: /カスタムブロック|Custom blocks/ });
+    expect(follows(image, formulas)).toBe(true);
+    const python = panel.getByRole("button", { name: /Python コード|Python code/ });
+    expect(follows(formulas, python)).toBe(true);
+    expect(follows(python, blocks)).toBe(true);
+    expect(python.textContent).toContain("3");
+    fireEvent.click(python);
+    expect(onShowSavedPython).toHaveBeenCalledTimes(1);
+    expect(follows(blocks, panel.getByRole("button", { name: /AI との会話|AI conversations?|AI chats?/ }))).toBe(true);
+    expect(formulas.textContent).toContain("4");
+    expect(blocks.textContent).toContain("5");
+    fireEvent.click(formulas);
+    fireEvent.click(blocks);
+    expect(onShowSavedFormulas).toHaveBeenCalledTimes(1);
     expect(onShowCustomBlockShelf).toHaveBeenCalledTimes(1);
     cleanup();
-    renderSidebar({ noteIndex: LABELED_INDEX, onSelectFolder: () => {}, onShowTemplateList: () => {}, onShowCustomBlockShelf, customBlockCount: 0 });
-    const zero = within(screen.getByRole("tabpanel")).getByRole("button", { name: /カスタムブロック|Custom blocks/ });
-    expect(zero.textContent).not.toMatch(/\d/);
+    renderSidebar({ ...base, defaultTab: "materials", customBlockCount: 0, savedFormulaCount: 0 });
+    const zero = within(screen.getByRole("tabpanel"));
+    expect(zero.getByRole("button", { name: /計算の式|Calculation formulas/ }).textContent).not.toMatch(/\d/);
+    expect(zero.getByRole("button", { name: /カスタムブロック|Custom blocks/ }).textContent).not.toMatch(/\d/);
+    cleanup();
+    renderSidebar({ ...base, defaultTab: "notes" });
+    const notes = within(screen.getByRole("tabpanel"));
+    expect(notes.queryByRole("button", { name: /計算の式|Calculation formulas/ })).toBeNull();
+    expect(notes.queryByRole("button", { name: /カスタムブロック|Custom blocks/ })).toBeNull();
   });
 
   it("「すべてのノート」の行は押すと一覧を開くだけで、フォルダの開閉は「フォルダ」の見出しが持つ", () => {
@@ -737,9 +751,9 @@ describe("FileSidebar のタブ", () => {
 });
 
 describe("FileSidebar のメモのつながり入口", () => {
-  const NAV = /^(つながり|Connections)$/;
+  const NAV = /^(つなげたメモ|Connected memos)$/;
 
-  it("memoConnectionCount が 0 のときは「つながり」の行を出さない", () => {
+  it("memoConnectionCount が 0 のときは「つなげたメモ」の行を出さない", () => {
     renderSidebar({ defaultTab: "notes", memoConnectionCount: 0, onShowMemoConnections: () => {} });
     expect(screen.queryByText(NAV)).toBeNull();
   });

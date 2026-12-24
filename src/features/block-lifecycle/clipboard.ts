@@ -75,6 +75,8 @@ export type MentionLinkRecord = {
    * すると貼った表の行の並びが元とずれ、同名の素材が並ぶ表で別の行に付くため
    */
   sourceRowIdentity?: string;
+  /** 回答の反映で入った参照の印（貼った先のリンクにも付ける） */
+  fromAnswer?: BlockLink["fromAnswer"];
 };
 
 export type GraphiumClipboardPayload = {
@@ -234,6 +236,7 @@ export function buildClipboardPayload(input: SerializeInput): GraphiumClipboardP
       sourceBlockId: l.sourceBlockId,
       targetNoteId: l.targetNoteId,
       ...(l.sourceRowIdentity ? { sourceRowIdentity: l.sourceRowIdentity } : {}),
+      ...(l.fromAnswer ? { fromAnswer: l.fromAnswer } : {}),
     });
   }
 
@@ -285,7 +288,8 @@ export function parseClipboardPayload(raw: string | null | undefined): GraphiumC
           !!m &&
           typeof m.sourceBlockId === "string" &&
           typeof m.targetNoteId === "string" &&
-          (m.sourceRowIdentity === undefined || typeof m.sourceRowIdentity === "string"),
+          (m.sourceRowIdentity === undefined || typeof m.sourceRowIdentity === "string") &&
+          (m.fromAnswer === undefined || m.fromAnswer === "knowledge" || m.fromAnswer === "record"),
       )
     : undefined;
   return {

@@ -4,9 +4,9 @@ Research rarely starts from a blank page — it starts from a paper, a web page,
 
 ## The material gallery
 
-The sidebar's **Materials** tab has one entry per type: **Images**, **Documents** (PDFs, Word, PowerPoint, and Excel files), **Data** (the `.csv` / `.txt` / `.dat` files instruments write, [imported as tables](/notes-and-editor#importing-measurement-data)), **Videos**, **Audio**, and **URLs**. Click any of them to open the gallery. **Memos** is not in the Materials tab; it sits at the top of the **Notes** tab.
+The sidebar's **Materials** tab has one entry per type: **Images**, **Documents** (PDFs, Word, PowerPoint, and Excel files), **Data** (the `.csv` / `.txt` / `.dat` files instruments write, [imported as tables](/notes-and-editor#importing-measurement-data)), **Videos**, **Audio**, **URLs**, **Calculation formulas** ([the formulas you saved](/notes-and-editor#saved-formulas-list)), **Python code** ([the code you saved](/notes-and-editor#python-saved-code)), **Custom blocks** ([listed by name](/notes-and-editor#custom-block-shelf)), and **AI conversations** ([the ones you brought in](#bring-in-ai-conversations)). Click any of them to open its list. **Memos** is not in the Materials tab; it sits at the top of the **Notes** tab.
 
-<Badge type="tip" text="Added in v0.52.0 (2026-09-03)" /> Materials can go in folders too — the same folders your notes use. Open a material and use the **Folder** button under its name: type to create a folder or pick one you have used before, and click **×** on a folder to take the material out again. In the list view you can do the same from a row — click its folders, or hover a row that has none and click **Folder**. To file several at once, select them and choose **Add N to a folder**; folders that every selected material is already in show as checked, so unchecking one takes them all out of it. Use the **Folders** button above the list to show only what is in one. A material keeps its folder whether or not any note uses it yet, so you can file a PDF the day you download it. It also picks up the folders of the notes it is used in — put a photo in a note that lives in **Material X** and the photo shows up under **Material X** as well, shown in a lighter chip. Those follow the note: move the note out and the photo stops appearing there, while folders you set by hand always stay. A lighter chip has no **×** — to take the photo out of that folder, change the note's folders.
+<Badge type="tip" text="Added in v0.52.0 (2026-09-03)" /> Materials can go in folders too — the same folders your notes use. Open a material and use the **Folder** button under its name: type to create a folder or pick one you have used before, and click **×** on a folder to take the material out again. In the list view you can do the same from a row — click its folders, or hover a row that has none and click **Folder** (on touch devices it is always visible). To file several at once, select them and choose **Add N to a folder**; folders that every selected material is already in show as checked, so unchecking one takes them all out of it. Use the **Folders** button above the list to show only what is in one. A material keeps its folder whether or not any note uses it yet, so you can file a PDF the day you download it. It also picks up the folders of the notes it is used in — put a photo in a note that lives in **Material X** and the photo shows up under **Material X** as well, shown in a lighter chip. Those follow the note: move the note out and the photo stops appearing there, while folders you set by hand always stay. A lighter chip has no **×** — to take the photo out of that folder, change the note's folders.
 
 Inside the gallery you can:
 
@@ -21,9 +21,9 @@ Inside the gallery you can:
 | **Add PDF** / **Add Word** | In **Documents**, under the **⋯** menu at the top right: add PDF or Word files as materials — no note is created. They go through the same intake sheet as [Bring in what you already have](#bring-in-what-you-already-have), so you see progress and a report, and the work keeps going if you move to another screen |
 | Checkboxes | Multi-select for bulk download, delete, or bulk AI actions — in either view. Drag across items, or shift-click, to select a range |
 
-Checkboxes work in both views: in **Gallery** they sit in the top-left corner of each tile (hover a tile to reveal one; once anything is selected they stay visible on every tile), and the checkbox next to the sort buttons selects or clears everything currently listed. Either way the same selection bar appears above the materials, carrying the bulk actions — folder, download, delete, the AI actions, and **Share with team** where a [shared folder](/storage-and-sync) is set up. The selected count appears once at the left of the bar; the most used actions sit on the bar, the rest are under **More**, and delete is the trash button at the right end. <Badge type="tip" text="Added in v0.59.0 (2026-09-07)" />
+Checkboxes work in both views: in **Gallery** they sit in the top-left corner of each tile (hover a tile to reveal one; once anything is selected they stay visible on every tile; on touch devices they are always visible), and the checkbox next to the sort buttons selects or clears everything currently listed. Either way the same selection bar appears above the materials, carrying the bulk actions — folder, download, delete, the AI actions, and **Share with team** where a [shared folder](/storage-and-sync) is set up. The selected count appears once at the left of the bar; the most used actions sit on the bar, the rest are under **More**, and delete is the trash button at the right end. <Badge type="tip" text="Added in v0.59.0 (2026-09-07)" />
 
-The **Used in** count tracks which notes reference each material. When you try to delete a material that notes still use, Graphium recommends **Archive (recommended)** instead — archiving hides it from the library while keeping existing references working.
+The **Used in** count tracks which notes use each material, including notes you inserted a quote from it into; notes in the Trash are not counted. Deleting a material moves it to the [Trash](/storage-and-sync#archive-and-trash), where you can restore it; the file is removed only when you delete it permanently there. When notes still use the material, Graphium recommends **Archive (recommended)** instead — archiving only takes it off the list.
 
 ![The Documents screen in list view: 6 items with a search box, All / PDF / Word / Excel / PowerPoint filters and a Folders button, and a table of Name, Pages, Used in and Date for PDF, Word, Excel and PowerPoint files, some with folder labels](/screenshots/material-gallery.png)
 
@@ -96,7 +96,7 @@ There are several routes, all ending in the same library:
 | Links already in a note | Clicking a link that is not registered yet — for example one written into the note by an AI chat answer — opens the side peek with an **Add to materials** button in the header. Review the page first, then register it: the URL joins the **URLs** gallery and appears in graphs. Nothing is registered automatically |
 | Slash menu **Bookmark** / **PDF** | Insert a URL card or an embedded PDF viewer directly as a block |
 | Gallery buttons | **Upload** (Images, Data, Videos, Audio), **Add URL** (URLs), and **Add PDF** / **Add Word** under the **⋯** menu in Documents — add materials without touching any note |
-| The circle at the bottom right | From any screen, add photos and videos, a recording or a URL to your materials, without touching any note — see [Adding from any screen](#add-from-any-screen) below |
+| The circle at the bottom right | From any screen with no note open, add photos and videos, a recording or a URL to your materials, without touching any note — see [Adding from any screen](#add-from-any-screen) below |
 | Bring in what you already have | One intake sheet takes in files and folders you already have on disk — see [Bring in what you already have](#bring-in-what-you-already-have) below |
 | Bring in AI conversations | In the desktop app, your Claude Code conversations can be kept as materials — see [Bring in AI conversations](#bring-in-ai-conversations) below |
 | Files an assistant offers | In the desktop app, an assistant such as ChatGPT can offer a file you attached in a chat. It waits in the corner and at the top of **Bring in** until you choose **Bring in** or **Decline** — see [Files you attach in a chat](/mcp-server#files-you-attach-in-a-chat) |
@@ -109,7 +109,7 @@ PowerPoint and Excel files brought in through the intake sheet (below) get their
 
 ### Adding from any screen <Badge type="tip" text="Added in v0.226.0 (2026-12-22)" /> {#add-from-any-screen}
 
-There is a round button at the bottom right of the screen. It sits in the same place on every screen: Home, materials, knowledge, the graph. Press it and four things to add line up.
+There is a round button at the bottom right of the screen. It sits in the same place on every screen with no note open: Home, materials, knowledge, the graph. Press it and four things to add line up, each with its name under the icon: **Memo**, **Photo**, **Recording** and **URL**.
 
 This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
 
@@ -124,7 +124,7 @@ This is the way in for what is in front of you right now. To bring in files you 
 
 - What you add does not go into a note. To use it in a note later, pick it from `@` or `/`.
 - While a chat is open, the circle moves above the chat's input area. It does not cover the send button.
-- On a touch device with a note open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead. **Write a memo** stays, at the left end of the tools.
+- While a note is open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead, on a computer and on an iPad alike. What you add goes into that note. Only **Write a memo** stays, at the left end of the tools. To add to your materials only, use the circle on a screen with no note open, or the materials screen.
 - While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
 - On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
 
@@ -187,12 +187,15 @@ When you choose a folder in the desktop app, the counts appear first and the siz
 
 Once the intake starts, a line such as **About N min left** appears under the progress bar. It is an estimate from the actual speed so far, and it doesn't appear in the first moments.
 
-When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures, and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
+When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures (only when there are any), and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
+
+Under the counts, the notes and materials that came in are listed by name with an icon for their kind; click one to open it. A long list shows the first 8, then **N more**.
 
 The buttons under the report depend on how much came in. <Badge type="tip" text="Added in v0.125.5 (2026-11-09)" />
 
 - **A single file** — one PDF you just downloaded, say: the first button is **Open**, which shows it straight away (beside the note you have open, or in the materials gallery). **Add to knowledge** and **Ask AI** follow.
 - **Several files**: the first button is **Add all to knowledge**, which sends everything you just brought in through the same pipeline as selecting notes or materials one by one and building knowledge from them. **Search your notes**, **See connections**, and **Ask AI** sit beside it.
+- **Ask AI** opens a new chat with what you just brought in attached to it: the notes first, then the materials whose text can be read (PDF, Word, Excel, PowerPoint, data files and web pages) in the order they came in, up to 10 in all. Images, audio, video and materials marked **Don't reference** are not attached. When there is nothing to attach — only images, say — **Ask AI** is not shown. Remove any you do not need with the × on its chip before you send. The new chat is listed with your chats even before you send anything, so going back or reloading does not lose it
 - **No model configured yet**: **Set up AI** takes the place of the AI buttons.
 
 Bringing in a file that was already in your library shows the same buttons as the first time. Knowledge building covers it too, and anything already turned into knowledge and unchanged since is skipped with a notice.
@@ -229,11 +232,11 @@ This keeps what you decided, and why, in a conversation with an AI next to the r
 - A conversation with no message from you at all (one that only handed over work, say) is not brought in. The list says **Not brought in: N with no message from you**.
 - A long first text is kept as a **Brief** because the record cannot tell whether another conversation wrote it or you typed it.
 
-**Bringing in again.** The same conversation never lands twice. If it has grown, its contents are replaced. A conversation brought in before the model names were kept is also replaced once, so that its replies get their model names. The final screen counts **Conversations brought in**, **Conversations updated**, **Unchanged since last time** and **Failed**.
+**Bringing in again.** The same conversation never lands twice. If it has grown, its contents are replaced. A conversation brought in before the model names were kept is also replaced once, so that its replies get their model names. The final screen counts **Conversations brought in**, **Conversations updated** and **Unchanged since last time**. **Failed** appears only when something failed.
 
-![The report after bringing in: 21 brought in, 3 updated, 8 unchanged, 0 failed](/screenshots/intake-conversations-report.png)
+![The report after bringing in: 21 brought in, 3 updated, 8 unchanged](/screenshots/intake-conversations-report.png)
 
-**Where to read them.** Brought-in conversations are listed under **Materials → AI conversations** in the left nav, in the folder `AI chats/<name of the working folder>`. The name is the title Claude Code gave the conversation, or your first line when it has none. The date is when the conversation happened, not when you brought it in. Bringing a conversation in again updates its name, unless you renamed it yourself. Open one to read it by day: your messages, and the AI's replies in lighter text. As materials, they can be renamed, put in or taken out of folders, archived or deleted. Deleting one also deletes the text that was saved.
+**Where to read them.** Brought-in conversations are listed under **Materials → AI conversations** in the left nav, in the folder `AI chats/<name of the working folder>`. The name is the title Claude Code gave the conversation, or your first line when it has none. The date is when the conversation happened, not when you brought it in. Bringing a conversation in again updates its name, unless you renamed it yourself. Open one to read it by day: your messages, and the AI's replies in lighter text. As materials, they can be renamed, put in or taken out of folders, archived or deleted. Deleting one moves it to the Trash; the saved text is removed only when you delete it permanently there.
 
 ![A brought-in conversation opened: a Brief, the AI's reply in lighter text, and two lines of your own](/screenshots/conversation-material.png)
 
@@ -262,7 +265,7 @@ This keeps what you decided, and why, in a conversation with an AI next to the r
 
 A file that is already in your library is reused rather than registered a second time. The check reads the contents, not the name: a renamed copy counts as the same material, and two different photos that both arrived as `IMG_0001.jpg` stay apart. A material is one artefact used from many notes, so a second copy would only split its extracted text, its memos and its list of notes in two. This holds for every route in the table above, images and video and audio and PDF and Word and data files alike.
 
-Two cases are left as they were. An archived material is never reused: if you retired it from the gallery, a fresh upload registers a new material instead of quietly bringing the old one back. Files above roughly 128 MB are registered without the check, because reading one end to end to compare it costs more than the duplicate does.
+Two cases are left as they were. An archived material is never reused: if you retired it from the gallery, a fresh upload registers a new material instead of quietly bringing the old one back. The same holds for a material in the Trash. (A URL, a linked file or an AI conversation that you add again is taken back out of the Trash.) Files above roughly 128 MB are registered without the check, because reading one end to end to compare it costs more than the duplicate does.
 
 Materials registered before v0.37.0 are read once in the background after you sign in, to give them the mark the check relies on. Until that pass reaches a given material, bringing it in again still adds a copy. A large library takes a while, and closing the app is safe — the next launch picks up where it left off.
 
@@ -365,13 +368,15 @@ Select text in a PDF, Word preview, or URL reader and a small pill appears: **Sa
 
 When a material is open in the side peek next to a note (for example after clicking an `@` mention of a PDF), the pill also offers **Quote in note**. It saves the selection as a quote memo and puts that memo into the note at the cursor, as the same quote block that **Insert from saved memos** makes. If the cursor sits on an empty line, the quote takes that line. The memo stays in your memos with its source and page, so you can quote it again elsewhere. **Quote in note** does not appear for archived or trashed notes, or for a URL that is not in your materials yet (add it first).
 
+The side panel of the material gallery and a full-screen material offer **Quote in note** too. It opens a window to choose the note to quote into. The note you opened most recently (or the one open beside it) is already selected, and you can pick another. The quote goes to the end of that note.
+
 ![A PDF in the side peek next to a note: the pill offers Quote in note and Save as memo](/screenshots/pdf-peek-quote-in-note.png)
 
 #### Going back to the quoted sentence <Badge type="tip" text="Added in v0.121.0 (2026-11-06)" /> {#open-source}
 
 A quote memo remembers the sentence you selected, apart from its text, so you can rewrite or comment on the memo and still know where it came from. In a PDF it also keeps a few words before and after, which tells the same sentence apart when it appears more than once.
 
-To go back, click the memo mark at the right of a quote block in your note and choose **Open source**. The material opens in the side peek next to the note. For a PDF, it scrolls to the quoted sentence and marks it. If the sentence cannot be found (for example, the PDF was replaced by another version), it opens at the page the quote came from. Other materials open at the top. Quote memos made before this version have no stored sentence, so they open at their page too.
+To go back, click the source line of the quote block (— file name · p.3). Choosing **Open source** from the memo mark at the right of the block does the same. The material opens in the side peek next to the note. For a PDF, it scrolls to the quoted sentence and marks it. If the sentence cannot be found (for example, the PDF was replaced by another version), it opens at the page the quote came from. Other materials open at the top. Quote memos made before this version have no stored sentence, so they open at their page too.
 
 ![Open source from a quote: the PDF opens next to the note with the quoted sentence marked](/screenshots/pdf-quote-open-source.png)
 
@@ -411,6 +416,8 @@ A material and its new versions count as one material in the list.
 Versions come from two places: **Add as new version** above, and an AI assistant that redraws a file it placed earlier through the [MCP server](/mcp-server#images-in-a-revision).
 
 ### Finding text in a PDF <Badge type="tip" text="Added in v0.68.0 (2026-09-08)" /> {#finding-text-in-a-pdf}
+
+Pages fit the width of the pane (they don't grow past a comfortable size in a wide one), and you can still zoom in and out; the zoom percentage button goes back to fit width. Opening a PDF from a `⌘K` result takes you to the first place the words appear.
 
 `⌘F` (`Ctrl+F` on Windows/Linux) searches inside the PDF while your pointer is over the viewer — or click the magnifier in the viewer's toolbar. Every match in the document is highlighted, with the current one in orange and a counter beside the box ("2/37"); `Enter` jumps to the next match, `Shift+Enter` to the previous, **Match case** toggles case sensitivity, and `Esc` closes the bar. Matches that run across a line break are found as written, so searching for `thin film` still finds it where the line broke after `thin`. When your pointer is somewhere else, `⌘F` goes to whatever else is on screen — [Find in note](/notes-and-editor#finding-text-in-a-note) while you are writing, or the search box of the material list you came from. The two find bars never open at the same time.
 
@@ -482,7 +489,7 @@ If a memo cannot be saved, the text you wrote stays in the box and a message at 
 
 The menu on a PDF, Word, or URL material offers three AI-powered conversions. All of them need a configured model — see [AI setup](/ai-setup).
 
-- **Extract steps into a note** — reads the source and builds a structured note with steps, labels, and highlights already in place, ready for the [provenance graph](/labels-and-provenance).
+- **Extract steps into a note** — reads the source and builds a note split into steps. What each step used, its conditions, and what it made go into the [step fields](/labels-and-provenance#step-fields); a value that does not fit there stays as a highlight in the text. The note is ready for the [provenance graph](/labels-and-provenance).
 - **Translate into a note** <Badge type="tip" text="Added in v0.14.0 (2026-06-05)" /> — translates the full PDF or web page into your display language, page by page, keeping the original structure. A glossary is extracted first so terminology stays consistent, and embedded figures are placed back near their captions in the translated note.
 - **Add to Knowledge** — distills the source into your [Knowledge layer](/knowledge-layer).
 
@@ -555,7 +562,7 @@ To re-read images that were read the old way in one go, open **Images** under **
 
 <Badge type="tip" text="Added in v0.229.0 (2026-12-23)" /> **Read with AI.** When an AI model is connected, the **Text in image** row of a material's details also shows **Read with AI**. It sends that one photo to the model you set up and keeps the model's reading with the material, marked **Read by AI** with the model's name. Use it for handwriting, which the on-device reader mostly cannot read: once it is read this way, the page can be found by its words and used by the AI without turning it into a note. The on-device reading is kept for search. Nothing is sent unless you press it, and it gives up after two minutes if the model does not answer. A small model can write down plausible text that is not on the page, so check a reading you will rely on against the photo. To go back to the on-device reading, press **Back to the on-device reading** in the same row; the AI reading is removed.
 
-To read several at once, select the images in the material list and choose **Read with AI** in the selection bar. To have it happen by itself, turn on **Also read added images with AI** under **Settings → AI → Model for reading text in images**. It is off by default. The model that reads is the one picked in **Model for reading with AI** in the same group; left empty, it is the advanced work model. While it is on, each image you add from then on is read on the device first and then sent to the model, one at a time in the background; images that were already there are not sent. Images added from outside the app — by a connected AI through MCP, or by someone else in a shared folder — are sent the same way when they are first found. If the model fails three times in a row, the rest are left with their on-device reading and nothing more is sent automatically for ten minutes. Turning the setting off also stops the images that were still waiting.
+To read several at once, select the images in the material list and choose **Read with AI** in the selection bar. To have it happen by itself, turn on **Also read added images with AI** under **Settings → AI → Model for reading text in images**. It is off by default. The model that reads is the one picked in **Model for reading with AI** in the same group; left empty, it is the translation, procedure and plan model (the base model if that is empty too). While it is on, each image you add from then on is read on the device first and then sent to the model, one at a time in the background; images that were already there are not sent. Images added from outside the app — by a connected AI through MCP, or by someone else in a shared folder — are sent the same way when they are first found. If the model fails three times in a row, the rest are left with their on-device reading and nothing more is sent automatically for ten minutes. Turning the setting off also stops the images that were still waiting.
 
 Once extracted, the text works for you in several places: note search matches it (results show an **image text** badge), the [Composer finds the image itself](/ai-chat-and-ask#finding-images) by the words inside it <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" />, and you can view and **Copy** the raw text from the image toolbar.
 

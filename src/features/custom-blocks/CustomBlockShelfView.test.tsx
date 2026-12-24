@@ -18,7 +18,7 @@ vi.mock("../mcp-apps/McpAppPanel", () => ({
 const downloadSpy = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("../../lib/download-file", () => ({ downloadBlob: downloadSpy }));
 
-import { LocaleProvider, t } from "../../i18n";
+import { LocaleProvider, syncLocale, t } from "../../i18n";
 import { __setConfirmResponderForTest } from "../../ui/confirm-dialog";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { CustomBlockShelfView, type CustomBlockShelfViewProps } from "./CustomBlockShelfView";
@@ -217,9 +217,23 @@ describe("詳細のパネル", () => {
     expect(versions[0].textContent).toContain(t("customBlockShelf.versionUsed", { n: "2" }));
     fireEvent.click(versions[1]);
     await waitFor(() => expect(panelSpy.html).toBe(HTMLS.p1));
-    expect(versions[1].textContent).toContain(t("customBlockShelf.versionUsed", { n: "1" }));
+    expect(versions[1].textContent).toContain(t("customBlockShelf.versionUsed.one", { n: "1" }));
     // 画面の中の入力は捨てる（何も起きない）
     expect(() => panelSpy.onOutput?.({ input: {}, result: [] })).not.toThrow();
+  });
+
+  it("英語では、使っているノートが 1 件なら単数で出す", () => {
+    syncLocale("en");
+    try {
+      setup();
+      open("リン酸");
+      const used = within(screen.getByTestId("shelf-detail"))
+        .getAllByTestId("shelf-version")
+        .map((v) => v.lastElementChild?.textContent);
+      expect(used).toEqual(["2 notes", "1 note"]);
+    } finally {
+      syncLocale("ja");
+    }
   });
 
   it("使われていない版は「使われていません」。使っているノートは題のリンクで、ゴミ箱のノートは出さない", async () => {

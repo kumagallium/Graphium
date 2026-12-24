@@ -29,6 +29,7 @@ import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { buildPrintFlowSvg, choosePrintFlow, type PrintFlowKind } from "./print-flow";
 import { sanitizeFilename } from "../markdown-export/filenames";
+import { STEP_HIDDEN_TABLE_CLASS } from "../../blocks/step/step-fields-hidden-plugin";
 import { overlayImageAnnotations } from "./overlay-annotations";
 import { alignNumericColumnsInDom } from "../table-meta/numeric-columns";
 
@@ -101,6 +102,7 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   // ページの末尾まで本文が詰まっているとこの空きだけが次のページに溢れ、白紙のページが 1 枚できる。
   // 改ページの目安もブロックだけを数えるので、ここで外して揃える
   clone.querySelectorAll(".bn-trailing-block").forEach((el) => el.remove());
+  dropTailParagraph(clone);
   // 声で書く: チャットへ移した文の目印は画面だけのもの
   clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
   // チャートの設定ボタン
@@ -156,10 +158,55 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
       area.replaceWith(box);
     });
 
+  showTablesWithBlanks(clone);
+
   clone.style.padding = "0";
   clone.style.margin = "0";
   clone.classList.add("graphium-print-content");
   return clone;
+}
+
+/**
+ * 本文の最後の空の段落を 1 つ落とす。表などのあとに続きを書く場所として足した段落が、
+ * ページの末尾まで詰まっているノートで白紙のページにならないようにする。
+ * 改ページのブロックの直後は、書き手が用意した白いページなので残す
+ */
+function dropTailParagraph(clone: HTMLElement): void {
+  const group = clone.querySelector('[data-node-type="blockGroup"]');
+  const last = group?.lastElementChild;
+  if (!last || !last.previousElementSibling) return;
+  // 子のブロックを持つ段落は、下に中身がある
+  if (last.querySelector('[data-node-type="blockGroup"]')) return;
+  const content = last.querySelector(".bn-block-content");
+  if (content?.getAttribute("data-content-type") !== "paragraph") return;
+  if (content.textContent?.trim() || content.querySelector("img:not(.ProseMirror-separator), .katex, [data-inline-content-type]")) return;
+  if (last.previousElementSibling.querySelector('[data-content-type="pageBreak"]')) return;
+  last.remove();
+}
+
+/**
+ * ステップの欄に出して隠した表のどれかに空のセルがあるステップは、紙では欄でなく元の表を出す。
+ * 印刷した紙の空のセルに手で書き、写真からそのセルへ値を入れる使い方（paper-notes）のため
+ */
+function showTablesWithBlanks(clone: HTMLElement): void {
+  const byStep = new Map<Element, Element[]>();
+  clone.querySelectorAll(`.${STEP_HIDDEN_TABLE_CLASS}`).forEach((table) => {
+    let step = table.parentElement?.closest('[data-node-type="blockOuter"]');
+    while (step && !step.querySelector(":scope > .bn-block > .react-renderer.node-step")) {
+      step = step.parentElement?.closest('[data-node-type="blockOuter"]');
+    }
+    if (step) byStep.set(step, [...(byStep.get(step) ?? []), table]);
+  });
+  const isBlank = (cell: Element) =>
+    !cell.textContent?.trim() && !cell.querySelector("img, a, .katex, [data-inline-content-type]");
+  for (const [step, tables] of byStep) {
+    const blank = tables.some((table) =>
+      [...table.querySelectorAll("tr")].slice(1).some((tr) => [...tr.querySelectorAll("td, th")].some(isBlank)),
+    );
+    if (!blank) continue;
+    tables.forEach((table) => table.classList.remove(STEP_HIDDEN_TABLE_CLASS));
+    step.querySelector(":scope > .bn-block > .react-renderer.node-step [data-test=step-fields]")?.remove();
+  }
 }
 
 /**
@@ -171,9 +218,10 @@ function addTableCaptions(original: HTMLElement, clone: HTMLElement): void {
   const scope = original.closest("[data-table-fold-scope]");
   if (!scope) return;
   const names = new Map<string, string>();
-  scope.querySelectorAll("[data-table-caption-name]").forEach((el) => {
-    const id = el.getAttribute("data-table-caption-row");
-    const name = el.getAttribute("data-table-caption-name")?.trim();
+  // 欄に出して隠した表は名前の行を描かないので、名前だけを別の目印から読む
+  scope.querySelectorAll("[data-table-caption-name], [data-hidden-table-name]").forEach((el) => {
+    const id = el.getAttribute("data-table-caption-row") ?? el.getAttribute("data-hidden-table-id");
+    const name = (el.getAttribute("data-table-caption-name") ?? el.getAttribute("data-hidden-table-name"))?.trim();
     if (id && name) names.set(id, name);
   });
   if (names.size === 0) return;
@@ -211,8 +259,11 @@ function dropFoldedTableRows(original: HTMLElement, clone: HTMLElement): void {
   });
 }
 
-/** ヘッダー（タイトル・日時・ラベル一覧）を組み立てる（テストから直接叩く） */
-export function buildHeader(title: string, labels?: Map<string, string>): DocumentFragment {
+/**
+ * ヘッダー（タイトル・ノートの日付・ラベル一覧）を組み立てる（テストから直接叩く）。
+ * dateLine はノートの日付の 1 行（source-date/note-date-line）。空なら行を出さない
+ */
+export function buildHeader(title: string, labels?: Map<string, string>, dateLine?: string): DocumentFragment {
   const frag = document.createDocumentFragment();
 
   const titleEl = document.createElement("h1");
@@ -220,10 +271,12 @@ export function buildHeader(title: string, labels?: Map<string, string>): Docume
   titleEl.textContent = title;
   frag.appendChild(titleEl);
 
-  const dateEl = document.createElement("p");
-  dateEl.className = "graphium-print-date";
-  dateEl.textContent = new Date().toLocaleString();
-  frag.appendChild(dateEl);
+  if (dateLine) {
+    const dateEl = document.createElement("p");
+    dateEl.className = "graphium-print-date";
+    dateEl.textContent = dateLine;
+    frag.appendChild(dateEl);
+  }
 
   if (labels && labels.size > 0) {
     const container = document.createElement("div");
@@ -315,6 +368,8 @@ function fitContentToPage(root: HTMLElement): void {
  */
 export async function printNote(options: {
   title: string;
+  /** 題の下に出すノートの日付の 1 行（書き出した時刻ではない） */
+  dateLine?: string;
   editorElement: HTMLElement;
   provDoc: ProvJsonLd | null;
   /** 計画ノートの工程グラフ（右パネルの「工程」と同じもの）。描けるときはステップの図より優先して出す */
@@ -332,7 +387,7 @@ export async function printNote(options: {
    */
   beforePrint?: (root: HTMLElement, editorClone: HTMLElement) => void;
 }): Promise<void> {
-  const { title, editorElement, provDoc, planFlowGraph, labels, paperSize, imageAnnotations, onReady, beforePrint } = options;
+  const { title, dateLine, editorElement, provDoc, planFlowGraph, labels, paperSize, imageAnnotations, onReady, beforePrint } = options;
 
   // 前回の残骸が居たら消す（印刷が中断された場合など）
   document.getElementById(PRINT_ROOT_ID)?.remove();
@@ -340,7 +395,7 @@ export async function printNote(options: {
   const root = document.createElement("div");
   root.id = PRINT_ROOT_ID;
   if (paperSize === "a4") root.dataset.paper = "a4";
-  root.appendChild(buildHeader(title, labels));
+  root.appendChild(buildHeader(title, labels, dateLine));
   const editorClone = cloneEditorContent(editorElement);
   // 画面では本文の外の層が描いている画像の注釈を、複製の画像に重ねる
   overlayImageAnnotations(editorElement, editorClone, imageAnnotations);

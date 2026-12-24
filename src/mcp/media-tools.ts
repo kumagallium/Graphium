@@ -11,7 +11,8 @@
 //     メタは writeFileAtomic。どちらもアプリの一覧（meta を全部読む）を壊さないため。
 //   - 索引（appdata/media-index.json）は書かない（v1）。アプリの ensureMediaIndex が
 //     media/ の件数差で拾い、contentHash は後追いで付く。そのため add_material が足した
-//     直後の素材は list_media にもアプリの被り判定にも出ない（アプリの再起動まで）。
+//     直後の素材は list_media にもアプリの被り判定にも出ない（アプリが索引を作り直すまで。
+//     作り直すのは起動時と、ノートの一覧が更新されたとき）。
 //     その穴を埋めるのが自前の台帳 appdata/mcp-added-media.json（sha256 → fileId）。
 //
 // 実体とメタの書式・拡張子の決め方は src-tauri/src/lib.rs（media_ext / find_media_data_file /
@@ -25,10 +26,11 @@ import { readFile, rename, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { MediaIndexEntry, MediaType } from "../features/asset-browser/media-index";
+import { trimTrailingDotsAndSpaces } from "../lib/linear-scan";
 import { computeBlobHash } from "../lib/storage/shared/hash";
 import { MEDIA_TYPES } from "./media-search";
 import { READ_INJECTION_GUARD } from "./injection-guard";
-import { readMediaIndex } from "./sources";
+import { isMediaTrashed, readMediaIndex } from "./sources";
 import { isMediaExcluded } from "./trust";
 import { writeFileAtomic } from "./upkeep/atomic-write";
 import { acquireWriteLock } from "./upkeep/guard";
@@ -73,6 +75,10 @@ const NOT_DATA_SUFFIXES = [".meta.json", ".txt", ".transcript.json", ".cleanup.j
 /**
  * media/ 直下から id の実体ファイルを探す。`<id>.` 始まりを優先し、無ければ旧形式 `<id>`
  * （拡張子なし。`.txt` の原本もこの形で保存されている）。見つからなければ null。
+ *
+ * 旧形式も、フォルダの一覧にある名前と照らしてから開く。macOS・Windows は大文字小文字を区別せずに
+ * ファイルを開くので、id をそのまま開くと、表記を変えた id で実体だけが見つかり、索引を id で引く検査
+ *（アーカイブなど）を素通りする。合成の違い（NFC / NFD）は、同じ名前とみなす。
  */
 export function findMediaDataFile(dir: string, fileId: string): string | null {
   if (!fileId) return null;
@@ -94,7 +100,10 @@ export function findMediaDataFile(dir: string, fileId: string): string | null {
       }
     }
   }
-  const bare = join(dir, fileId);
+  const bareKey = fileId.normalize("NFC");
+  const bareName = names.includes(fileId) ? fileId : names.find((n) => n.normalize("NFC") === bareKey);
+  if (bareName === undefined) return null;
+  const bare = join(dir, bareName);
   try {
     if (statSync(bare).isFile()) return bare;
   } catch {
@@ -350,8 +359,11 @@ export async function getMediaFile(
   if (bad) throw new MediaToolError(bad);
   const dir = mediaDir(root);
   const p = findMediaDataFile(dir, options.id);
-  // 「参照しない」の素材は、実体があっても存在しない id と同じ応答にする
-  if (!p || isMediaExcluded(options.id, root)) throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  // 「参照しない」の素材とゴミ箱の素材（利用者が消したもの）は、id を知っていても返さない。
+  // 実体があっても、存在しない id と同じ応答にする
+  if (!p || isMediaTrashed(options.id, root) || isMediaExcluded(options.id, root)) {
+    throw new MediaToolError(`素材が見つかりません: ${options.id}`);
+  }
   const size = (await stat(p)).size;
   const meta = readMediaMeta(dir, options.id);
   const indexed = meta ? undefined : readMediaIndex(root).get(options.id);
@@ -455,7 +467,7 @@ async function addMaterialLocked(input: AddMaterialInput, root: string): Promise
     revisionOf = input.revisionOf;
   }
   // 末尾のドット・空白は OS が落とすので（"evil.cmd." は evil.cmd になる）、検査の前に落とす
-  const name = typeof input.name === "string" ? input.name.trim().replace(/[.\s]+$/, "") : "";
+  const name = typeof input.name === "string" ? trimTrailingDotsAndSpaces(input.name.trim()) : "";
   if (!name || name.includes("\0")) throw new MediaToolError("name が空です");
   if (typeof input.bytes_base64 !== "string" || input.bytes_base64.length === 0) {
     throw new MediaToolError("bytes_base64 が空です");
@@ -673,11 +685,11 @@ export function registerMediaTools(server: McpServer): void {
         "ファイルの中身（base64）を Graphium の素材として置く。同じ中身（SHA-256 が一致）の素材が既にあれば新しく作らず、その id を返す。" +
         "返りは JSON 文字列 { id, duplicate, indexed?, revisionOf? }（duplicate: true は合流。indexed: false は Graphium がまだ索引に載せていない。revisionOf は新しいバージョンとして記録したときの前の素材の id）。" +
         `path は受け付けない（中身は bytes_base64 で渡す）。${MAX_MEDIA_BYTES / 1024 / 1024} MiB 超は拒否。folder は今は指定できない。` +
-        "足した素材は Graphium の次回起動時に一覧へ現れる。" +
+        "足した素材が Graphium の素材の一覧に現れるのは、アプリがノートの一覧を読み直したときか、次の起動時（ノートの本文に入れた画像は、一覧に現れる前でも表示される）。" +
         "前に add_material で置いた素材を作り直したとき（図を描き直したなど）は、revisionOf にその素材の id を渡すと、新しいバージョンとしてつながる" +
         "（一覧には最新のバージョンだけが出て、前のバージョンは素材の詳細の「バージョン」から開ける。前のバージョンは消えず、ノートが指しているバージョンも替わらない）。" +
         "revisionOf に渡せるのは add_material が返した id だけで、その素材に利用者が作ったバージョンがつながっているときは断る。同じ中身の素材が既にあって合流したとき（duplicate: true）は、つながりは記録されない。" +
-        "画像をノートの本文に入れるときは、返りの id で propose_note_revision の markdown に行だけの ![説明](material:<id>) を書く。",
+        "画像をノートの本文に入れるときは、返りの id で、行だけの ![説明](material:<id>) を本文に書く（新しいノートは create_note の body、既にあるノートは propose_note_revision の markdown）。",
       inputSchema: {
         bytes_base64: z.string().describe("ファイルの中身（base64）"),
         name: z.string().describe("ファイル名（拡張子を含む。例 price.csv）"),

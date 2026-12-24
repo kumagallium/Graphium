@@ -18,7 +18,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { getDisplayLabelName, useT } from "../../i18n";
-import type { GraphiumIndex } from "../navigation/index-file";
+import { blockLabelsForNames, type GraphiumIndex } from "../navigation/index-file";
 import { LabelGalleryView } from "../asset-browser/LabelGalleryView";
 import { ProcessGalleryView } from "./ProcessGalleryView";
 import type { ProcessIndex } from "./process-index";
@@ -62,7 +62,7 @@ export function countLabelKinds(noteIndex: GraphiumIndex | null): Map<string, nu
     return set;
   };
   for (const note of noteIndex.notes) {
-    for (const l of note.labels) ensure(l.label).add(`block::${l.preview}`);
+    for (const l of blockLabelsForNames(note)) ensure(l.label).add(`block::${l.preview}`);
     for (const il of note.inlineLabels ?? []) ensure(il.label).add(`inline::${il.text}`);
     for (const s of note.steps ?? []) ensure("procedure").add(`step::${s.text}`);
   }
@@ -206,6 +206,7 @@ export function StepsHubView({
         <LabelGalleryView
           key={active}
           noteIndex={noteIndex}
+          processIndex={processIndex}
           label={active}
           hideHeader
           hideBack

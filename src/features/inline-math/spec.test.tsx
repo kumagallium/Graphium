@@ -8,6 +8,7 @@
 import { describe, it, expect } from "vitest";
 import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs, defaultInlineContentSpecs } from "@blocknote/core";
 import { inlineMathSpecs } from "./spec";
+import { findInlinePosAfter, placeCursorAt } from "./cursor-after";
 
 function createEditorWithInlineMath(initialContent: any[]) {
   const schema = BlockNoteSchema.create({
@@ -35,5 +36,35 @@ describe("inlineMath のスキーマ登録", () => {
     const inline = content.find((c: any) => c.type === "inlineMath");
     expect(inline).toBeDefined();
     expect(inline.props.latex).toBe("b = -0.126");
+  });
+});
+
+describe("文中の数式を Enter で確定したあとのカーソル", () => {
+  it("数式の直後の位置を見つけてカーソルを置ける", () => {
+    const editor = createEditorWithInlineMath([
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "係数 ", styles: {} },
+          { type: "inlineMath", props: { latex: "b" } },
+          { type: "text", text: " である", styles: {} },
+        ],
+      },
+    ]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    editor.mount(host);
+    const view = editor._tiptapEditor.view;
+    let mathPos = -1;
+    view.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === "inlineMath") mathPos = pos;
+    });
+
+    const after = findInlinePosAfter(editor, view.nodeDOM(mathPos), "inlineMath");
+    expect(after).toBe(mathPos + 1);
+    placeCursorAt(editor, after!);
+    expect(view.state.selection.from).toBe(mathPos + 1);
+    editor.unmount?.();
+    host.remove();
   });
 });

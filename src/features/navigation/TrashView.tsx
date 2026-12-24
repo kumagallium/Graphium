@@ -12,10 +12,11 @@ import { Trash2, RotateCcw, AlertTriangle, Archive, Send } from "lucide-react";
 import type { GraphiumIndex, NoteIndexEntry } from "./index-file";
 import { findIncomingReferencesMap } from "./index-file";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
-import type { CaptureEntry } from "../mobile-capture/capture-store";
+import { noteRefsByAsset } from "../asset-browser/asset-memo-counts";
+import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
-import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { useRangeSelect } from "../../hooks/use-range-select";
 
 type TabKey = "trash" | "archive";
@@ -113,10 +114,15 @@ export function TrashView({
   onPermanentDelete,
   onRestoreArchive,
   onSendArchiveToTrash,
-  onOpenArchived,
+  onOpenNote,
   archivedMedia = [],
   onRestoreMedia,
   onPermanentDeleteMedia,
+  trashedMedia = [],
+  captureIndex,
+  noteIndex,
+  onRestoreTrashedMedia,
+  onSendArchivedMediaToTrash,
   trashedMemos = [],
   archivedMemos = [],
   onRestoreMemo,
@@ -132,14 +138,24 @@ export function TrashView({
   onPermanentDelete: (noteIds: string[]) => Promise<void>;
   onRestoreArchive: (noteIds: string[]) => Promise<void>;
   onSendArchiveToTrash: (noteIds: string[]) => Promise<void>;
-  /** アーカイブ行クリック時のサイドピーク呼び出し（archive タブのみ有効） */
-  onOpenArchived?: (noteId: string, isWiki: boolean) => void;
+  /** 題を押したときのサイドピーク呼び出し（ゴミ箱のノートは読むだけで開く） */
+  onOpenNote?: (noteId: string, isWiki: boolean) => void;
   /** アーカイブ済み素材（archive タブの下部に表示） */
   archivedMedia?: MediaIndexEntry[];
   /** 素材をギャラリー一覧へ復元 */
   onRestoreMedia?: (entry: MediaIndexEntry) => void;
   /** 素材を完全に削除（バイナリごと。確認はこのビュー内で行う） */
   onPermanentDeleteMedia?: (entry: MediaIndexEntry) => Promise<void>;
+  /** ゴミ箱の素材（trash タブに表示） */
+  trashedMedia?: MediaIndexEntry[];
+  /** 素材の使用先に引用のつながりを数えるためのメモ索引 */
+  captureIndex?: CaptureIndex | null;
+  /** 素材を使っているノートの数を、今あるノートだけにするため */
+  noteIndex?: { notes: ReadonlyArray<{ noteId: string; deletedAt?: string }> } | null;
+  /** 素材をゴミ箱から復元 */
+  onRestoreTrashedMedia?: (entry: MediaIndexEntry) => void;
+  /** アーカイブ済み素材をゴミ箱に送る */
+  onSendArchivedMediaToTrash?: (entry: MediaIndexEntry) => Promise<void>;
   /** ゴミ箱のメモ（trash タブに表示） */
   trashedMemos?: CaptureEntry[];
   /** アーカイブ済みメモ（archive タブに表示） */
@@ -147,7 +163,7 @@ export function TrashView({
   /** メモをゴミ箱から復元 */
   onRestoreMemo?: (captureId: string) => void;
   /** メモを完全削除（テキストごと） */
-  onPermanentDeleteMemo?: (captureId: string) => Promise<void>;
+  onPermanentDeleteMemo?: (captureId: string) => Promise<unknown>;
   /** メモをアーカイブから復元 */
   onRestoreMemoFromArchive?: (captureId: string) => void;
   /** アーカイブ済みメモをゴミ箱に送る */
@@ -167,12 +183,24 @@ export function TrashView({
   }, [deleteFailed]);
 
   const entries = tab === "trash" ? trashedNotes : archivedNotes;
-  // 素材のアーカイブは archive タブのみに出す（素材にゴミ箱概念は無い）
-  const archivedMediaList = tab === "archive" ? archivedMedia : [];
+  // タブごとの素材一覧（新しく入れたものが上）
+  const mediaDateKey = tab === "trash" ? "deletedAt" : "archivedAt";
+  const mediaList = [...(tab === "trash" ? trashedMedia : archivedMedia)].sort((a, b) =>
+    (b[mediaDateKey] ?? "").localeCompare(a[mediaDateKey] ?? ""),
+  );
+  const mediaRefs = useMemo(
+    () => noteRefsByAsset(captureIndex, [...trashedMedia, ...archivedMedia], noteIndex),
+    [captureIndex, trashedMedia, archivedMedia, noteIndex],
+  );
 
   const handleMediaPermanentDelete = async (entry: MediaIndexEntry) => {
     if (!onPermanentDeleteMedia) return;
-    if (!(await confirmAction(t("asset.deleteConfirmMessage", { name: entry.name }), { destructive: true }))) return;
+    const noteCount = mediaRefs.get(entry.fileId)?.length ?? 0;
+    const message =
+      noteCount > 0
+        ? t("asset.permanentDeleteUsedConfirm", { name: entry.name, noteCount: String(noteCount) })
+        : t("asset.permanentDeleteConfirm", { name: entry.name });
+    if (!(await confirmAction(message, { destructive: true }))) return;
     setBusy(true);
     try {
       await onPermanentDeleteMedia(entry);
@@ -256,6 +284,21 @@ export function TrashView({
     }
   };
 
+  // 行の「復元」（ゴミ箱タブ）。1 件だけ戻し、ほかの選択は残す
+  const handleRestoreOne = async (noteId: string) => {
+    setBusy(true);
+    try {
+      await onRestore([noteId]);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(noteId);
+        return next;
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSendToTrashClick = async () => {
     if (selectedIds.size === 0) return;
     setBusy(true);
@@ -316,12 +359,7 @@ export function TrashView({
         </div>
       )}
       <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
-        <Breadcrumb
-          items={[
-            { label: t("nav.home"), onClick: onBack },
-            { label: t("nav.trashAndArchive") },
-          ]}
-        />
+        <ListBackTitle onBack={onBack} title={t("nav.trashAndArchive")} />
       </div>
       <div className="px-6 py-3 border-b border-border flex items-center gap-2">
         <div className="flex items-center gap-1">
@@ -331,8 +369,10 @@ export function TrashView({
           >
             <Trash2 size={12} />
             {t("nav.trash")}
-            {trashedNotes.length > 0 && (
-              <span className="ml-1 text-[10px] text-muted-foreground">{trashedNotes.length}</span>
+            {trashedNotes.length + trashedMedia.length > 0 && (
+              <span className="ml-1 text-[10px] text-muted-foreground">
+                {trashedNotes.length + trashedMedia.length}
+              </span>
             )}
           </button>
           <button
@@ -381,7 +421,7 @@ export function TrashView({
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {sorted.length === 0 && archivedMediaList.length === 0 && memoList.length === 0 ? (
+        {sorted.length === 0 && mediaList.length === 0 && memoList.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-2">
             {tab === "trash" ? (
               <Trash2 size={32} className="opacity-30" />
@@ -417,7 +457,7 @@ export function TrashView({
                   {tab === "trash" ? t("trash.colDeletedAt") : t("archive.colArchivedAt")}
                 </th>
                 <th className="px-3 py-2 text-left font-medium w-24">{t("trash.colRefs")}</th>
-                <th className="px-3 py-2 w-20"></th>
+                <th className="px-3 py-2 w-32"></th>
               </tr>
             </thead>
             <tbody>
@@ -450,7 +490,7 @@ export function TrashView({
                       />
                     </td>
                     <td className="px-3 py-2 text-foreground truncate max-w-md">
-                      {tab === "archive" && onOpenArchived ? (
+                      {onOpenNote ? (
                         // button 要素だと範囲選択が始まらない（フックが対話要素を除外する）ので、
                         // 題の上からもドラッグできるよう span にしてキーボード操作を足している
                         <span
@@ -458,12 +498,12 @@ export function TrashView({
                           tabIndex={0}
                           onClick={() => {
                             if (range.shouldSuppressClick()) return;
-                            onOpenArchived(note.noteId, note.source === "ai");
+                            onOpenNote(note.noteId, note.source === "ai");
                           }}
                           onKeyDown={(e) => {
                             if (e.key !== "Enter" && e.key !== " ") return;
                             e.preventDefault();
-                            onOpenArchived(note.noteId, note.source === "ai");
+                            onOpenNote(note.noteId, note.source === "ai");
                           }}
                           className="text-left text-foreground hover:underline cursor-pointer"
                           data-tooltip={t("archive.openPeek")}
@@ -496,15 +536,25 @@ export function TrashView({
                     </td>
                     <td className="px-3 py-2 text-right">
                       {tab === "trash" ? (
-                        <button
-                          onClick={() => requestPermanentDelete([note.noteId])}
-                          disabled={busy}
-                          className="text-xs text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40"
-                          data-tooltip={t("trash.permanentDelete")}
-                          aria-label={t("trash.permanentDelete")}
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        <div className="flex items-center justify-end gap-3">
+                          <button
+                            onClick={() => void handleRestoreOne(note.noteId)}
+                            disabled={busy}
+                            className="shrink-0 px-2 py-1 rounded border border-border text-xs text-foreground hover:bg-muted transition-colors disabled:opacity-40 flex items-center gap-1"
+                          >
+                            <RotateCcw size={11} />
+                            {t("trash.restore")}
+                          </button>
+                          <button
+                            onClick={() => requestPermanentDelete([note.noteId])}
+                            disabled={busy}
+                            className="text-xs text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40"
+                            data-tooltip={t("trash.permanentDelete")}
+                            aria-label={t("trash.permanentDelete")}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       ) : null}
                     </td>
                   </tr>
@@ -513,15 +563,15 @@ export function TrashView({
             </tbody>
           </table>
           )}
-          {/* アーカイブ済み素材（ノートと違いゴミ箱を経由せず、復元か完全削除の 2 択） */}
-          {archivedMediaList.length > 0 && (
+          {/* ゴミ箱 / アーカイブの素材。完全に削除できるのはゴミ箱だけ（ノート・メモと同じ） */}
+          {mediaList.length > 0 && (
             <div className="px-6 py-4">
               <h3 className="text-xs font-semibold text-muted-foreground mb-2">
-                {t("asset.archivedSection")}
-                <span className="ml-1.5 font-normal">{archivedMediaList.length}</span>
+                {tab === "trash" ? t("asset.trashedSection") : t("asset.archivedSection")}
+                <span className="ml-1.5 font-normal">{mediaList.length}</span>
               </h3>
               <div className="space-y-1">
-                {archivedMediaList.map((m) => (
+                {mediaList.map((m) => (
                   <div
                     key={m.fileId}
                     className="flex items-center gap-3 rounded border border-border/60 px-3 py-1.5 text-xs hover:bg-muted/20"
@@ -530,30 +580,45 @@ export function TrashView({
                       {m.name}
                     </span>
                     <span className="shrink-0 text-[10px] uppercase text-muted-foreground">{m.type}</span>
-                    <span className="shrink-0 text-muted-foreground">{formatDate(m.archivedAt)}</span>
+                    <span className="shrink-0 text-muted-foreground">{formatDate(m[mediaDateKey])}</span>
                     <span
                       className="shrink-0 w-8 text-right text-muted-foreground"
-                      data-tooltip={m.usedIn.map((u) => u.noteTitle).join("\n")}
+                      data-tooltip={(mediaRefs.get(m.fileId) ?? []).map((u) => u.noteTitle).join("\n")}
                     >
-                      {m.usedIn.length}
+                      {mediaRefs.get(m.fileId)?.length ?? 0}
                     </span>
-                    {onRestoreMedia && (
+                    {(tab === "trash" ? onRestoreTrashedMedia : onRestoreMedia) && (
                       <button
-                        onClick={() => onRestoreMedia(m)}
+                        onClick={() => (tab === "trash" ? onRestoreTrashedMedia : onRestoreMedia)?.(m)}
                         disabled={busy}
                         className="shrink-0 px-2 py-1 rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-40 flex items-center gap-1"
                       >
                         <RotateCcw size={11} />
-                        {t("asset.restore")}
+                        {t("trash.restore")}
                       </button>
                     )}
-                    {onPermanentDeleteMedia && (
+                    {tab === "archive" && onSendArchivedMediaToTrash && (
+                      <button
+                        onClick={() => {
+                          void onSendArchivedMediaToTrash(m).catch((err) =>
+                            console.error("素材をゴミ箱に移せません:", err),
+                          );
+                        }}
+                        disabled={busy}
+                        className="shrink-0 p-1 rounded text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
+                        data-tooltip={t("archive.sendToTrash")}
+                        aria-label={t("archive.sendToTrash")}
+                      >
+                        <Send size={12} />
+                      </button>
+                    )}
+                    {tab === "trash" && onPermanentDeleteMedia && (
                       <button
                         onClick={() => void handleMediaPermanentDelete(m)}
                         disabled={busy}
                         className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40"
-                        data-tooltip={t("asset.deletePermanently")}
-                        aria-label={t("asset.deletePermanently")}
+                        data-tooltip={t("trash.permanentDelete")}
+                        aria-label={t("trash.permanentDelete")}
                       >
                         <Trash2 size={12} />
                       </button>
@@ -589,7 +654,7 @@ export function TrashView({
                         className="shrink-0 px-2 py-1 rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-40 flex items-center gap-1"
                       >
                         <RotateCcw size={11} />
-                        {t("asset.restore")}
+                        {t("trash.restore")}
                       </button>
                     )}
                     {tab === "archive" && onSendMemoArchiveToTrash && (

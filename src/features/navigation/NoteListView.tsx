@@ -1,9 +1,9 @@
 // ノート一覧ビュー（メインエディタ領域に表示）
 // 全ノートをテーブル形式で表示し、ソート・フィルタ・検索・削除に対応
 
-import { DIALOG_LAYER } from "@/ui/z-layers";
+import { labelInk } from "../../lib/label-ink";
 import type { DropdownPosition } from "@/ui/dropdown";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
@@ -19,10 +19,12 @@ import { useTrustBulkAction } from "../source-trust/use-trust-bulk-action";
 import { NoteTrustMark } from "../source-trust/ItemTrustMark";
 import { listCollationLocale } from "../../lib/locale-format";
 import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { bestHitsBySource, useLexicalStatus } from "../lexical-search";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { useListPeekKeys } from "../../hooks/use-list-peek-keys";
 import { useResponsiveColumns } from "../../hooks/use-responsive-columns";
+import { useIsDesktop } from "../../hooks/use-media-query";
 import { LinkCountBadge } from "./LinkCountBadge";
 import { tableMinWidth } from "../../lib/responsive-columns";
 import {
@@ -71,49 +73,6 @@ function LabelDot({ color }: { color: string }) {
 }
 
 
-// 削除確認ダイアログ
-function DeleteConfirmDialog({
-  count,
-  onConfirm,
-  onCancel,
-  deleting,
-}: {
-  count: number;
-  onConfirm: () => void;
-  onCancel: () => void;
-  deleting: boolean;
-}) {
-  const t = useT();
-  return (
-    <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-6 max-w-sm w-full mx-4">
-        <h3 className="text-sm font-semibold text-foreground mb-2">
-          {t("nav.deleteConfirmTitle")}
-        </h3>
-        <p className="text-xs text-muted-foreground mb-4">
-          {t("nav.deleteConfirmMessage", { count: String(count) })}
-        </p>
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            {t("nav.deleteConfirmCancel")}
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
-          >
-            {deleting ? t("nav.deleting") : t("nav.deleteConfirmOk")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function NoteListView({
   noteIndex,
   onOpenNote,
@@ -123,11 +82,13 @@ export function NoteListView({
   onBack,
   onDeleteNotes,
   onArchiveNotes,
+  onNoteArchived,
   onExportNotes,
   onOpenWikiPeek,
   onIngestNotes,
   onSetNoteContexts,
   onShareSelected,
+  renderFolderShare,
   contextFilter: controlledContextFilter,
   onContextFilterChange,
   selectedFolder,
@@ -143,20 +104,24 @@ export function NoteListView({
 }: {
   noteIndex: GraphiumIndex | null;
   /** クリック時のコールバック（サイドピーク表示用） */
-  onOpenNote: (noteId: string) => void;
+  /** query は一覧の検索欄の語（開いた先でその場所へ移るのに使う） */
+  onOpenNote: (noteId: string, query?: string) => void;
   /** ダブルクリック or フルで開くコールバック（Enter でも呼ぶ） */
-  onOpenNoteFull?: (noteId: string) => void;
+  onOpenNoteFull?: (noteId: string, query?: string) => void;
   /** 今サイドピークで開いているノート。その行に印を付け、↑↓ の起点にする */
   activeNoteId?: string | null;
   /**
    * ↑↓ で送った先をピークで開く。行クリック（onOpenNote）と分けてあるのは、
    * 送った分まで履歴に積むと「戻る」を件数ぶん押すことになるため。無ければ onOpenNote
    */
-  onStepNote?: (noteId: string) => void;
+  onStepNote?: (noteId: string, query?: string) => void;
   onBack: () => void;
-  onDeleteNotes?: (noteIds: string[]) => Promise<void>;
+  /** ゴミ箱に移す。参照の警告でやめたときは false を返す（選択を残す） */
+  onDeleteNotes?: (noteIds: string[]) => Promise<unknown>;
   /** 選択ノートをアーカイブ（削除ではなく退避。参照・引用は保持） */
   onArchiveNotes?: (noteIds: string[]) => Promise<void>;
+  /** 行のボタンで 1 件だけアーカイブした。「元に戻す」を出すのに使う */
+  onNoteArchived?: (noteId: string) => void;
   /**
    * 選んだノートの書き出しを始める（中身を選ぶ画面を開く。Markdown・来歴・素材を 1 つの ZIP に）。
    * 書き出してもノートは変わらないので、選択は残す（書き出してからアーカイブする、のように続けられる）
@@ -211,6 +176,8 @@ export function NoteListView({
    * デスクトップ + shared root + identity が揃っている場合にのみ渡される。
    */
   onShareSelected?: (noteIds: string[]) => void;
+  /** 開いているフォルダの「共有」ボタン（共有先を設定しているときだけ渡される）。見出しの右側に置く */
+  renderFolderShare?: (folderPath: string) => ReactNode;
   /** 投入口（既存資料の一括持ち込み）を開く。ヘッダのアイコンボタンは渡されたときだけ表示。 */
   onOpenIntake?: () => void;
   /**
@@ -267,8 +234,7 @@ export function NoteListView({
   const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
   const trustBulk = useTrustBulkAction(selectedIdList, "notes");
   // 削除確認ダイアログ
-  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   // 検索欄への外部フォーカス（復元レポートの「ノートを検索する」から使う）
   const searchInputRef = useRef<HTMLInputElement>(null);
   const t = useT();
@@ -497,13 +463,22 @@ export function NoteListView({
   const hasSourceDateColumn = entries.some((e) => !!e.sourceDate);
   // 参照先・被参照も、どのノートにも値が無いときは列ごと出さない（ナレッジ一覧と同じ規則）。
   // 絞り込む前の全件で決め、読み込み前（0 件）は出しておく（読み込み後に表が動くのを避ける）
-  const showOutgoing = entries.length === 0 || entries.some((e) => e.outgoingLinkCount > 0);
-  const showIncoming = entries.length === 0 || entries.some((e) => e.incomingLinkCount > 0);
+  // スマホ幅では、題と更新日が切れないように参照の列と行の操作ボタンを出さない
+  // （操作はチェックして上の一括の行から。その列で並べ替えている間は残す）
+  const isDesktop = useIsDesktop();
+  const showOutgoing =
+    (entries.length === 0 || entries.some((e) => e.outgoingLinkCount > 0)) &&
+    (isDesktop || sortKey === "outgoingLinkCount");
+  const showIncoming =
+    (entries.length === 0 || entries.some((e) => e.incomingLinkCount > 0)) &&
+    (isDesktop || sortKey === "incomingLinkCount");
+  // チェック列が無いときは一括の操作も使えないので、行のボタンは残す
+  const showRowActions = !!(onDeleteNotes || onArchiveNotes) && (isDesktop || !onDeleteNotes);
   const columnPlan = buildNoteListColumnPlan({
     hasOutgoing: showOutgoing,
     hasIncoming: showIncoming,
     hasCheckbox: !!onDeleteNotes,
-    hasActions: !!(onDeleteNotes || onArchiveNotes),
+    hasActions: showRowActions,
     hasLabels: hasLabelColumn,
     hasSourceDate: hasSourceDateColumn,
     pinned: pinnedColumns,
@@ -594,10 +569,19 @@ export function NoteListView({
   const peekKeys = useListPeekKeys({
     orderedIds,
     activeId: activeNoteId,
-    onStep: onStepNote ?? onOpenNote,
-    onOpenFull: onOpenNoteFull,
+    onStep: (id) => (onStepNote ?? onOpenNote)(id, searchQuery),
+    onOpen: (id) => onOpenNote(id, searchQuery),
+    onOpenFull: onOpenNoteFull ? (id) => onOpenNoteFull(id, searchQuery) : undefined,
+    onToggleSelect: onDeleteNotes
+      ? (id) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+          })
+      : undefined,
     enabled:
-      deleteTarget === null &&
       contextPicker === null &&
       !labelFilterOpen &&
       !authorFilterOpen &&
@@ -622,39 +606,41 @@ export function NoteListView({
   const showNewNoteInFolder =
     !!onNewNoteInFolder && !!selectedFolder && selectedFolder !== UNFILED_PATH && !someSelected;
 
-  // 削除実行
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!deleteTarget || !onDeleteNotes) return;
-    setDeleting(true);
+  // ゴミ箱に移す。戻せる操作なのでここでは確かめない（参照されているノートの警告は呼び出し側が出す）
+  const handleDelete = useCallback(async (ids: string[]) => {
+    if (!onDeleteNotes || deletingRef.current) return;
+    deletingRef.current = true;
     try {
-      await onDeleteNotes(deleteTarget);
-      // 選択状態をクリア
+      // false は「警告でやめた」。選択はそのまま残す
+      if ((await onDeleteNotes(ids)) === false) return;
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        for (const id of deleteTarget) next.delete(id);
+        for (const id of ids) next.delete(id);
         return next;
       });
     } finally {
-      setDeleting(false);
-      setDeleteTarget(null);
+      deletingRef.current = false;
     }
-  }, [deleteTarget, onDeleteNotes]);
+  }, [onDeleteNotes]);
 
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
       {/* ヘッダー */}
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+      {/* 狭い幅（スマホ）では、入りきらないボタンを次の行へ送る。1 行に詰めるとパンくずが 1 文字ずつ折れる */}
+      <div className="flex items-center gap-3 px-6 py-4 border-b border-border max-sm:flex-wrap max-sm:px-4">
         {/* フォルダを開いているときは、パンくずに「すべてのノート > 親 > 子」と出す。
             エクスプローラーで「今どこにいるか」を示すのと同じ役割で、途中をクリックすれば
             そこへ戻れる（すべてのノート = 絞り込み解除）。 */}
-        <Breadcrumb items={[
-          { label: t("nav.home"), onClick: onBack },
-          ...(folderTrail.length > 0
-            ? [{ label: t("nav.noteList"), onClick: onClearFolder }, ...folderTrail]
-            : [{ label: t("nav.noteList") }]),
-        ]} />
-        <span className="text-xs text-muted-foreground">
+        {folderTrail.length > 0 ? (
+          <>
+            <ListBackTitle onBack={onBack} />
+            <Breadcrumb items={[{ label: t("nav.noteList"), onClick: onClearFolder }, ...folderTrail]} />
+          </>
+        ) : (
+          <ListBackTitle onBack={onBack} title={t("nav.noteList")} />
+        )}
+        <span className="text-xs text-muted-foreground max-sm:whitespace-nowrap">
           {loading ? t("nav.loadingNotes") : t("nav.noteCount", { filtered: String(filtered.length), total: String(entries.length) })}
         </span>
         {/* このフォルダに新規ノート — エクスプローラーの「フォルダの中で新規作成」に当たる操作。
@@ -663,20 +649,21 @@ export function NoteListView({
         {showNewNoteInFolder && (
           <button
             onClick={() => onNewNoteInFolder(selectedFolder)}
-            className="ml-auto inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="ml-auto inline-flex shrink-0 items-center gap-1.5 px-2.5 h-8 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             data-tooltip={t("nav.newNoteInFolderTooltip", { value: folderTrail[folderTrail.length - 1]?.label ?? selectedFolder })}
           >
             <Plus size={14} />
             <span>{t("nav.newNoteInFolder")}</span>
           </button>
         )}
+        {showNewNoteInFolder && renderFolderShare?.(selectedFolder)}
         {/* 投入口ボタン（選択中でなければ表示） */}
         {!someSelected && onOpenIntake && (
           <button
             onClick={onOpenIntake}
             // 右端寄せは「この行で最初に現れる右側ボタン」が担う。フォルダを開いていると
             // その役は新規ノートボタンなので、ここでは付けない（2 つ付くと間が空く）
-            className={`${showNewNoteInFolder ? "" : "ml-auto "}inline-flex items-center justify-center w-8 h-8 rounded-md border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50`}
+            className={`${showNewNoteInFolder ? "" : "ml-auto "}inline-flex shrink-0 items-center justify-center w-8 h-8 rounded-md border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50`}
             data-tooltip={t("sidebar.intake")}
             aria-label={t("sidebar.intake")}
           >
@@ -748,10 +735,12 @@ export function NoteListView({
                 const ids = [...selectedIds];
                 await onArchiveNotes(ids);
                 setSelectedIds(new Set());
+                // 行のボタンを出さない幅では、ここが 1 件アーカイブの入口なので「元に戻す」を出す
+                if (!showRowActions && ids.length === 1) onNoteArchived?.(ids[0]);
               },
             } satisfies BulkAction] : []),
           ]}
-          onDelete={onDeleteNotes ? () => setDeleteTarget([...selectedIds]) : undefined}
+          onDelete={onDeleteNotes ? () => void handleDelete([...selectedIds]) : undefined}
           deleteLabel={t("nav.deleteSelected", { count: String(selectedIds.size) })}
         />
       )}
@@ -1000,7 +989,7 @@ export function NoteListView({
                   {t("nav.modifiedDate")}{sortKey === "modifiedAt" && (sortDir === "desc" ? " ↓" : " ↑")}
                 </th>
                 {/* アクション列（アーカイブ / 削除） */}
-                {(onDeleteNotes || onArchiveNotes) && <th className="py-2 px-2 w-[72px]" />}
+                {showRowActions && <th className="py-2 px-2 w-[72px]" />}
               </tr>
             </thead>
             <tbody>
@@ -1009,8 +998,13 @@ export function NoteListView({
                   key={entry.noteId}
                   data-list-row-id={entry.noteId}
                   aria-current={peekKeys.cursorId === entry.noteId ? "true" : undefined}
+                  aria-selected={selectedIds.has(entry.noteId)}
+                  // Tab で入るのは 1 行だけ。行の中の移動は ↑↓
+                  tabIndex={peekKeys.tabStopId === entry.noteId ? 0 : -1}
+                  onFocus={(e) => { if (e.target === e.currentTarget) peekKeys.onRowFocus(entry.noteId); }}
                   className={cn(
                     "border-b border-border/50 transition-colors cursor-pointer group",
+                    "focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
                     // ピークで開いている行は、チェックの選択（bg-primary/5）より濃い面と
                     // 左端の帯で示す。tr の box-shadow は描かないブラウザがあるので先頭セルに付ける
                     peekKeys.cursorId === entry.noteId
@@ -1024,9 +1018,10 @@ export function NoteListView({
                     // 行の mousedown は use-range-select が preventDefault するのでフォーカスが
                     // 動かない。器へ移して、続く ↑↓ を一覧が受け取れるようにする
                     peekKeys.focusList();
-                    onOpenNote(entry.noteId);
+                    peekKeys.onRowFocus(entry.noteId);
+                    onOpenNote(entry.noteId, searchQuery);
                   }}
-                  onDoubleClick={() => onOpenNoteFull?.(entry.noteId)}
+                  onDoubleClick={() => onOpenNoteFull?.(entry.noteId, searchQuery)}
                 >
                   {/* チェックボックス（クリックでトグル / 行ドラッグで範囲選択） */}
                   {onDeleteNotes && (
@@ -1145,7 +1140,7 @@ export function NoteListView({
                               style={{
                                 padding: "0px 6px",
                                 backgroundColor: color + "18",
-                                color,
+                                color: labelInk(color),
                                 border: `1px solid ${color}38`,
                                 lineHeight: 1.6,
                               }}
@@ -1198,7 +1193,7 @@ export function NoteListView({
                             pos: { top: rect.bottom + 4, left: rect.left, anchorRect: rect },
                           });
                         }}
-                        className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
+                        className="gph-touch-show opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-all"
                         data-tooltip={t("nav.addContext")}
                       >
                         ＋ {t("nav.noteContexts")}
@@ -1286,13 +1281,13 @@ export function NoteListView({
                     {formatDateTime(entry.modifiedAt)}
                   </td>
                   {/* 個別アクション（ホバーで表示: アーカイブ / 削除） */}
-                  {(onDeleteNotes || onArchiveNotes) && (
+                  {showRowActions && (
                     <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="gph-touch-actions flex items-center justify-end gap-1">
                         {onArchiveNotes && (
                           <button
-                            onClick={() => { void onArchiveNotes([entry.noteId]); }}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
+                            onClick={() => { void onArchiveNotes([entry.noteId]).then(() => onNoteArchived?.(entry.noteId)); }}
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
                             data-tooltip={t("nav.archive")}
                             aria-label={t("nav.archive")}
                           >
@@ -1301,8 +1296,8 @@ export function NoteListView({
                         )}
                         {onDeleteNotes && (
                           <button
-                            onClick={() => setDeleteTarget([entry.noteId])}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                            onClick={() => void handleDelete([entry.noteId])}
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                             data-tooltip={t("nav.delete")}
                             aria-label={t("nav.delete")}
                           >
@@ -1424,14 +1419,6 @@ export function NoteListView({
       })()}
 
       {/* 削除確認ダイアログ */}
-      {deleteTarget && (
-        <DeleteConfirmDialog
-          count={deleteTarget.length}
-          onConfirm={handleDeleteConfirm}
-          onCancel={() => setDeleteTarget(null)}
-          deleting={deleting}
-        />
-      )}
     </div>
   );
 }

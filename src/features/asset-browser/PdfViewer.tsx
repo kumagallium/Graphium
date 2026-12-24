@@ -9,7 +9,7 @@
 // 現在ページ（引用 caption の p.N 用）は IntersectionObserver で
 // もっとも viewport に出ているページから決定する。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ZoomIn, ZoomOut, RotateCcw, Search } from "lucide-react";
 import { Document, Page } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -25,6 +25,7 @@ import { SelectionPill, type CitationSource } from "./SelectionPill";
 import { normalizePdfSelectionText } from "./pdf-selection-text";
 import { locateQuoteInPages, quoteAnchorForRange, type MaterialFocus } from "./pdf-quote-anchor";
 import { applyHighlights, clearHighlights } from "./pdf-search";
+import { findFirstTermMatch } from "./pdf-term-focus";
 import { usePdfSearch } from "./use-pdf-search";
 import { FIND_OWN_ATTR } from "./content-search";
 import { SearchBar } from "../document-search/SearchBar";
@@ -54,8 +55,12 @@ type PillState = {
   placement: "above" | "below";
 };
 
-/** 基準幅。zoom と掛け合わせて Page の width を決める */
+/** ページ幅の上限。欄がこれより狭ければ欄の幅に合わせ、zoom を掛けて Page の width にする */
 const BASE_PAGE_WIDTH = 720;
+/** スクロール領域の左右の余白（下の padding と揃える） */
+const SCROLL_PADDING = 16;
+/** 欄の幅が変わったあと、描き直すまで待つ時間（つまみのドラッグ中に描き直し続けない） */
+const RESIZE_SETTLE_MS = 150;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2.5;
 const ZOOM_STEP = 0.2;
@@ -87,11 +92,17 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
   // 検索インデックスの作り直し契機になる。
   const [renderRevision, setRenderRevision] = useState(0);
 
+  // 欄の幅に合わせたページ幅（zoom 100% のときの幅）
+  const [fitWidth, setFitWidth] = useState(BASE_PAGE_WIDTH);
+  const fitWidthRef = useRef(fitWidth);
+  // 幅が変わる直前に見ていた場所（ページと、その中の割合）
+  const keepPlaceRef = useRef<{ pageNumber: number; fraction: number } | null>(null);
+
   const search = usePdfSearch({
     containerRef,
     scrollAreaRef,
     pageRefs,
-    revision: `${blobUrl ?? ""}:${zoom}:${renderRevision}`,
+    revision: `${blobUrl ?? ""}:${fitWidth * zoom}:${renderRevision}`,
   });
 
   // 1 回しか変わらないストレージプロバイダ依存の解決を memo
@@ -179,6 +190,63 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
       cancelled = true;
     };
   }, [entry.url, fileIdResolved]);
+
+  // ── 欄の幅に合わせる ──
+  // 広い欄では 720px のまま、狭い欄では欄の幅まで縮める。
+  useLayoutEffect(() => {
+    const area = scrollAreaRef.current;
+    if (!area) return;
+    const measure = (): number | null => {
+      // clientWidth はスクロールバーを含まない。0 は非表示・未配置なので無視する
+      const width = area.clientWidth - SCROLL_PADDING * 2;
+      return width > 0 ? Math.min(BASE_PAGE_WIDTH, Math.floor(width)) : null;
+    };
+    const apply = () => {
+      const next = measure();
+      if (next === null || next === fitWidthRef.current) return;
+      const top = area.getBoundingClientRect().top;
+      keepPlaceRef.current = null;
+      for (const [pageNumber, el] of [...pageRefs.current].sort((a, b) => a[0] - b[0])) {
+        const rect = el.getBoundingClientRect();
+        if (rect.height > 0 && rect.bottom > top) {
+          keepPlaceRef.current = { pageNumber, fraction: (top - rect.top) / rect.height };
+          break;
+        }
+      }
+      fitWidthRef.current = next;
+      setFitWidth(next);
+    };
+    apply();
+    if (typeof ResizeObserver === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const observer = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(apply, RESIZE_SETTLE_MS);
+    });
+    observer.observe(area);
+    return () => {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+    };
+  }, [blobUrl, error]);
+
+  // 幅が変わったら、見ていた場所に戻す（ページの高さは幅に比例して変わる）
+  useLayoutEffect(() => {
+    const place = keepPlaceRef.current;
+    const area = scrollAreaRef.current;
+    if (!place || !area) return;
+    keepPlaceRef.current = null;
+    const restore = () => {
+      const el = pageRefs.current.get(place.pageNumber);
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      area.scrollTop += rect.top - area.getBoundingClientRect().top + rect.height * place.fraction;
+    };
+    restore();
+    // ページの描き直しは非同期なので、少し待ってもう一度
+    const timer = setTimeout(restore, 120);
+    return () => clearTimeout(timer);
+  }, [fitWidth]);
 
   // ── 選択検出 ──
   // selectionchange はドラッグ中に大量に発火し、commonAncestorContainer が
@@ -357,7 +425,12 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
         if (el) pages.push([pageNumber, el]);
       });
       const firstTime = focusScrolledRef.current !== focus.key;
-      const match = focus.quote ? locateQuoteInPages(pages, focus.quote, preferred) : null;
+      // 検索の語で開いたときは、文書の最初の出現へ（前のページが描けるまで待つ）
+      const match = focus.quote
+        ? locateQuoteInPages(pages, focus.quote, preferred)
+        : focus.term
+          ? findFirstTermMatch(pages, focus.term, numPages)
+          : null;
       if (match) {
         applyHighlights([match], 0);
         if (firstTime) {
@@ -558,7 +631,7 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
     );
   }
 
-  const pageWidth = BASE_PAGE_WIDTH * zoom;
+  const pageWidth = fitWidth * zoom;
   const toolBtnStyle: React.CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
@@ -683,7 +756,9 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
           flex: 1,
           overflow: "auto",
           overscrollBehaviorX: "contain",
-          padding: 16,
+          padding: SCROLL_PADDING,
+          // スクロールバーの出入りで欄の幅が揺れないようにする
+          scrollbarGutter: "stable",
           minHeight: 0,
           background: "var(--color-surface)",
         }}
@@ -719,6 +794,7 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
                     width={pageWidth}
                     renderTextLayer
                     onRenderSuccess={handlePageRendered}
+                    onRenderTextLayerSuccess={handlePageRendered}
                     renderAnnotationLayer={false}
                   />
                 </div>

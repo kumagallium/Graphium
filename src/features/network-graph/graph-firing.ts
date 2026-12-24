@@ -9,6 +9,7 @@
 //
 // OS の「視差効果を減らす」が有効なときは何も動かさない（呼び出し側で判定する）。
 
+import { isDarkTheme } from "../../lib/theme";
 import type cytoscape from "cytoscape";
 
 type Pt = { x: number; y: number };
@@ -27,7 +28,10 @@ type Trail = { e: cytoscape.EdgeSingular; from: cytoscape.NodeSingular; t0: numb
 type Flash = { n: cytoscape.NodeSingular; t0: number; s: number };
 
 /** 火花の色（Graphium の「派生」の緑より少し明るい緑） */
-const SPARK_RGB = "62, 140, 78";
+const SPARK_RGB_LIGHT = "62, 140, 78";
+/** 暗い背景では明るい緑でないと光って見えない */
+const SPARK_RGB_DARK = "143, 211, 156";
+const sparkRgb = () => (isDarkTheme() ? SPARK_RGB_DARK : SPARK_RGB_LIGHT);
 const TRAIL_MS = 1800;
 const FLASH_MS = 900;
 /** 発火の間隔の平均。重みの強いページほど選ばれやすい */
@@ -311,7 +315,7 @@ export function startGraphFiring(
       const path = renderedPath(cy, tr.e, tr.from);
       const acc = cumulativeLengths(path);
       const bundled = tr.e.hasClass("bundled");
-      ctx.strokeStyle = `rgba(${SPARK_RGB}, ${(bundled ? 0.55 : 0.75) * tr.s * k})`;
+      ctx.strokeStyle = `rgba(${sparkRgb()}, ${(bundled ? 0.55 : 0.75) * tr.s * k})`;
       ctx.lineWidth = (bundled ? 2.6 : 2) * z;
       ctx.beginPath();
       tracePart(ctx, path, acc, 0, 1);
@@ -328,8 +332,8 @@ export function startGraphFiring(
       const head = pointAlong(path, acc, e);
       const tail = pointAlong(path, acc, te);
       const g = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
-      g.addColorStop(0, `rgba(${SPARK_RGB}, 0)`);
-      g.addColorStop(1, `rgba(${SPARK_RGB}, ${0.9 * sp.s})`);
+      g.addColorStop(0, `rgba(${sparkRgb()}, 0)`);
+      g.addColorStop(1, `rgba(${sparkRgb()}, ${0.9 * sp.s})`);
       ctx.strokeStyle = g;
       ctx.lineWidth = 3.4 * z * (0.6 + 0.4 * sp.s);
       ctx.beginPath();
@@ -339,8 +343,8 @@ export function startGraphFiring(
       const r = (5 + 6 * sp.s) * z;
       const rg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, r);
       rg.addColorStop(0, `rgba(255, 255, 255, ${0.95 * sp.s})`);
-      rg.addColorStop(0.35, `rgba(${SPARK_RGB}, ${0.8 * sp.s})`);
-      rg.addColorStop(1, `rgba(${SPARK_RGB}, 0)`);
+      rg.addColorStop(0.35, `rgba(${sparkRgb()}, ${0.8 * sp.s})`);
+      rg.addColorStop(1, `rgba(${sparkRgb()}, 0)`);
       ctx.fillStyle = rg;
       ctx.beginPath();
       ctx.arc(head.x, head.y, r, 0, Math.PI * 2);
@@ -357,14 +361,14 @@ export function startGraphFiring(
         const r = nr + 18 * z * f.s;
         const rg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
         rg.addColorStop(0, `rgba(255, 255, 255, ${0.9 * glow * f.s})`);
-        rg.addColorStop(0.45, `rgba(${SPARK_RGB}, ${0.7 * glow * f.s})`);
-        rg.addColorStop(1, `rgba(${SPARK_RGB}, 0)`);
+        rg.addColorStop(0.45, `rgba(${sparkRgb()}, ${0.7 * glow * f.s})`);
+        rg.addColorStop(1, `rgba(${sparkRgb()}, 0)`);
         ctx.fillStyle = rg;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = `rgba(${SPARK_RGB}, ${0.5 * f.s * (1 - k) * (1 - k)})`;
+      ctx.strokeStyle = `rgba(${sparkRgb()}, ${0.5 * f.s * (1 - k) * (1 - k)})`;
       ctx.lineWidth = 1.6 * z;
       ctx.beginPath();
       ctx.arc(p.x, p.y, nr + 40 * z * f.s * Math.sqrt(k), 0, Math.PI * 2);

@@ -1,8 +1,10 @@
 import { CalcBlock } from "./view";
 import { CALC_SCOPE_NOTE } from "./chain";
+import { CALC_UNITS_HEADER } from "./header-unit";
 import type { CustomBlockEntry } from "../../base/schema";
 import { t } from "../../i18n";
 import { Calculator } from "lucide-react";
+import { markOpenOnInsert, newBlockId } from "../open-editor-on-insert";
 import { slashIcon } from "../../base/slash-menu-icon";
 
 // ブロック登録エントリー
@@ -21,8 +23,10 @@ export const calcSlashItem = {
   icon: slashIcon(Calculator),
   onItemClick: (editor: any) => {
     const currentBlock = editor.getTextCursorPosition().block;
+    const id = newBlockId();
+    markOpenOnInsert(id);
     editor.insertBlocks(
-      [{ type: "calc", props: { source: "", results: "", scope: CALC_SCOPE_NOTE } }],
+      [{ id, type: "calc", props: { source: "", results: "", scope: CALC_SCOPE_NOTE, units: CALC_UNITS_HEADER } }],
       currentBlock,
       "after",
     );
@@ -44,6 +48,7 @@ export const calcSlashItem = {
     "calculation",
     "numi",
     "計算",
+    "計算式",
     "けいさん",
     "電卓",
     "秤量",

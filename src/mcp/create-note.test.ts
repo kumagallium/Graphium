@@ -3,11 +3,13 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createNote, buildNoteDocument } from "./create-note";
+import { markdownToBlocks } from "./markdown-to-blocks";
+import { MAX_IMAGES_PER_CALL, markdownWithImagesToBlocks } from "./material-image-blocks";
 
 describe("create-note", () => {
   let dir: string;
@@ -93,6 +95,107 @@ describe("create-note", () => {
         createNote({ title: "x", body: "本文", panels: [{ ...panel, resourceUri: "https://evil.example/" }] }, dir),
       ).toThrow(/ui:\/\//);
       expect(() => createNote({ title: "x", body: "<!-- panel:3 -->", panels: [panel] }, dir)).toThrow(/panel:3/);
+    });
+  });
+
+  describe("素材の画像（行だけの ![説明](material:<id>)）", () => {
+    const noteFiles = () => readdirSync(join(dir, "notes"));
+    const blocksOf = (body: string, extra: Partial<Parameters<typeof createNote>[0]> = {}): any[] =>
+      JSON.parse(readFileSync(createNote({ title: "図", body, ...extra }, dir).filePath, "utf8")).pages[0].blocks;
+    /** id とは無関係に、種類と中身だけを比べる */
+    const shape = (blocks: any[]) => blocks.map((b) => [b.type, b.props, b.content]);
+
+    beforeEach(() => {
+      for (const d of ["notes", "media", "appdata"]) mkdirSync(join(dir, d), { recursive: true });
+      writeFileSync(join(dir, "media", "fig1.png"), "x");
+      writeFileSync(join(dir, "media", "fig1.meta.json"), JSON.stringify({ id: "fig1", name: "構成図.png", mimeType: "image/png" }));
+      writeFileSync(join(dir, "media", "doc1.pdf"), "%PDF-1.4");
+      writeFileSync(join(dir, "media", "doc1.meta.json"), JSON.stringify({ id: "doc1", name: "資料.pdf", mimeType: "application/pdf" }));
+    });
+
+    it("書いた位置に画像ブロックが入り、説明は caption になる", () => {
+      const blocks = blocksOf("## 結論\n\n![全体像](material:fig1)\n\n図の後ろ。");
+      expect(blocks.map((b) => b.type)).toEqual(["heading", "image", "paragraph"]);
+      expect(blocks[1].props).toMatchObject({ url: "file-media://fig1", name: "構成図.png", caption: "全体像", showPreview: true });
+    });
+
+    it("パネルと一緒に使え、枚数の上限はパネルの前後を合わせて数える", () => {
+      const panel = { server: "s", tool: "t", resourceUri: "ui://s/v.html" };
+      const img = "![a](material:fig1)";
+      expect(blocksOf(`${img}\n\n<!-- panel:0 -->\n\n${img}`, { panels: [panel] }).map((b) => b.type)).toEqual(["image", "mcpApp", "image"]);
+      const half = Array(MAX_IMAGES_PER_CALL / 2).fill(img).join("\n");
+      const before = noteFiles().length;
+      expect(() => blocksOf(`${half}\n<!-- panel:0 -->\n${half}\n${img}`, { panels: [panel] })).toThrow("画像が多すぎます");
+      expect(noteFiles()).toHaveLength(before);
+    });
+
+    it.each([
+      ["無い素材", "![a](material:nope)", "見つかりません"],
+      ["画像でない素材", "![a](material:doc1)", "画像ではありません"],
+      ["区切り文字を含む id", "![a](material:../notes/n1)", "素材 id が正しくありません"],
+      ["題を付けた書き方", '![a](material:fig1 "題")', "素材 id が正しくありません"],
+      ["ファイル名の形の id", "![a](material:fig1.png)", "素材 id が正しくありません"],
+    ])("%s は、ノートを作らずに断る", (_label, body, message) => {
+      expect(() => createNote({ title: "x", body }, dir)).toThrow(message);
+      expect(noteFiles()).toHaveLength(0);
+    });
+
+    it("アーカイブした旧形式（拡張子なし）の素材は、id の大文字小文字を変えても使えない", () => {
+      writeFileSync(join(dir, "media", "old1"), "x");
+      writeFileSync(join(dir, "media", "old1.meta.json"), JSON.stringify({ id: "old1", name: "旧.png", mimeType: "image/png" }));
+      writeFileSync(
+        join(dir, "appdata", "media-index.json"),
+        JSON.stringify({ media: [{ fileId: "old1", name: "旧.png", mimeType: "image/png", archivedAt: "2026-12-01T00:00:00Z" }] }),
+      );
+      expect(() => createNote({ title: "x", body: "![a](material:old1)" }, dir)).toThrow("アーカイブされています");
+      expect(() => createNote({ title: "x", body: "![a](material:OLD1)" }, dir)).toThrow("見つかりません");
+    });
+
+    it("アーカイブした素材は、ノートを作らずに断る", () => {
+      writeFileSync(
+        join(dir, "appdata", "media-index.json"),
+        JSON.stringify({ media: [{ fileId: "fig1", name: "構成図.png", mimeType: "image/png", archivedAt: "2026-12-01T00:00:00Z" }] }),
+      );
+      expect(() => createNote({ title: "x", body: "![a](material:fig1)" }, dir)).toThrow("アーカイブされています");
+      expect(noteFiles()).toHaveLength(0);
+    });
+
+    it("ゴミ箱の素材は、無い素材と同じ文面で断る", () => {
+      const at = "2026-12-01T00:00:00Z";
+      writeFileSync(
+        join(dir, "appdata", "media-index.json"),
+        JSON.stringify({ media: [{ fileId: "fig1", name: "構成図.png", mimeType: "image/png", archivedAt: at, deletedAt: at }] }),
+      );
+      expect(() => createNote({ title: "x", body: "![a](material:fig1)" }, dir)).toThrow("見つかりません");
+    });
+
+    it("説明の角括弧と <> で囲んだ書き方も画像になり、1 行に 2 つある行は文字のまま残す", () => {
+      expect(blocksOf("![図[1]](material:fig1)")[0].props).toMatchObject({ url: "file-media://fig1", caption: "図[1]" });
+      expect(blocksOf("![a](<material:fig1>)")[0].type).toBe("image");
+      expect(blocksOf("![a](material:fig1) と ![b](material:fig1)").map((b) => b.type)).toEqual(["paragraph"]);
+    });
+
+    it("長い空白があっても、画像の行の読み取りで止まらない", () => {
+      const started = performance.now();
+      const out = markdownWithImagesToBlocks(
+        `![a](${" ".repeat(200_000)}x\n![](${" ".repeat(200_000)}x`, () => { throw new Error("呼ばれない"); }, "body", () => [], { images: 0 },
+      );
+      expect(out).toEqual([]);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
+    it("コードの囲みの中の記法は、文字のまま残す", () => {
+      const blocks = blocksOf("```md\n![a](material:fig1)\n```");
+      expect(blocks.map((b) => b.type)).toEqual(["codeBlock"]);
+    });
+
+    it("外の URL の画像は、断らず画像にもせず、これまでと同じ変換になる", () => {
+      const body = "前。\n\n![x](https://example.com/x.png)\n\n後。";
+      expect(shape(blocksOf(body))).toEqual(shape(markdownToBlocks(body)));
+      // 素材の画像と混ざっていても同じ
+      const mixed = blocksOf("![x](https://example.com/x.png)\n\n![a](material:fig1)");
+      expect(mixed.filter((b) => b.type === "image").map((b) => b.props.url)).toEqual(["file-media://fig1"]);
+      expect(shape(mixed.slice(0, 1))).toEqual(shape(markdownToBlocks("![x](https://example.com/x.png)")));
     });
   });
 

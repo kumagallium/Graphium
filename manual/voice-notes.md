@@ -92,11 +92,11 @@ Press **Summarize again** to redo it. To put it in your note, choose **Write out
 
 A summary made before this layout has only the three lists. Press **Summarize again** to get the overview and the topics. How long the summary is depends on what the model is asked for much more than on the model: asked only for decisions, to-dos and open questions, a stronger model returned no more than a smaller one for the same 56-minute recording. A stronger model does cover the later parts of a long recording more evenly and puts more of the reasons into each point. The measurement is in [Is a short voice-note summary the model's fault, or the request's?](/evaluations/voice-note-summary-shape).
 
-If a part cannot be cleaned up even after one retry — a local model can get stuck repeating itself — the clean copy keeps that part's original utterances in grey and says which times they cover; with names hidden, that part is left out instead. **Clean up again** retries it.
+If the reply for a part is cut off, Graphium retries that part once in two halves. If a half still cannot be cleaned up — a local model can get stuck repeating itself — the clean copy keeps the original utterances of that half in grey and says which times they cover; with names hidden, that half is left out instead. **Clean up again** retries it.
 
 **Copy** in the **Clean copy** and **Summary** tabs copies the whole text in the same form as **Write out** — the hidden text when names are hidden.
 
-The clean copy and the summary need an AI model; set one up in [Setting up AI](/ai-setup). They use the advanced work model unless you pick another in [Models and settings](#settings). They send the text, never the audio, to that model. The summary is written in the language Graphium is displayed in, even if the meeting was mixed; the clean copy keeps each line in the language it was spoken. Transcription itself needs no AI model and no account. Like the transcript, the clean copy and the summary are saved with the recording, not in the note.
+The clean copy and the summary need an AI model; set one up in [Setting up AI](/ai-setup). They use the base model unless you pick another in [Models and settings](#settings). They send the text, never the audio, to that model. The summary is written in the language Graphium is displayed in, even if the meeting was mixed; the clean copy keeps each line in the language it was spoken. Transcription itself needs no AI model and no account. Like the transcript, the clean copy and the summary are saved with the recording, not in the note.
 
 What you add to the note is recorded as [provenance](/labels-and-provenance): **added paragraph or summary item → voice note block → transcription → recording**. In the [PROV-JSON-LD export](/labels-and-provenance#exporting-prov-json-ld) you can follow it end to end. The transcription step is a system step, so it does not appear in the Step panel as if you had written it.
 
@@ -122,7 +122,7 @@ Tick **Hide names and contact details** above the tabs of a voice note block whe
 ::: warning What hiding cannot do
 - **The model that cleans up and summarizes still reads everything.** Hiding happens in that step, so pick a model you can trust with the raw text in **AI model for voice records** — for example, one run by your organization.
 - **A model can miss a name.** Read the clean copy before you add it, and put the names that matter in **Always hide these words**. When a word just before an honorific (さん, 様, 先生 and the like, or Mr. / Dr. in English) is left in the hidden text, the tab lists it under **Names that may not be hidden**; **Add to always-hide words** adds them and hides them in the clean copy and the summary without asking the AI again. Common words such as 皆さん or お客様 are not listed.
-- **It hides who, not what.** Unpublished results, compositions, amounts and ideas you have not filed yet stay in the text — hiding them would leave nothing for the topics. For such a meeting, protect the content by the model instead: use a model you trust for **Add to Knowledge** too (the standard work model, or the light work model when that is empty; [Settings](/settings)).
+- **It hides who, not what.** Unpublished results, compositions, amounts and ideas you have not filed yet stay in the text — hiding them would leave nothing for the topics. For such a meeting, protect the content by the model instead: use a model you trust for **Add to Knowledge** too (the knowledge model, or the base model when that is empty; [Settings](/settings)).
 - **What you already added to the note stays as it is.** Ticking the box does not change paragraphs added earlier.
 - A misheard name cannot be corrected, because it is hidden instead.
 :::
@@ -146,9 +146,9 @@ It works in the [desktop app](/desktop-app). It works without an AI model: your 
 
 ### Starting and stopping
 
-- **Start.** Press the microphone at the top right of the note, or press `⌘⇧D` (`Ctrl+Shift+D` on Windows).
+- **Start.** Open the circle at the bottom right of the note and press the microphone (**Write by voice**), or press `⌘⇧D` (`Ctrl+Shift+D` on Windows).
 - **While it is on.** The top of the left sidebar shows the same display as while a voice note records: a red dot, the elapsed time, the level and **Done**. Right after you start, it adds **Say "next", "undo" or "done" to control it**.
-- **Stop.** Any one of these: press the microphone (now a red square), press **Done**, press `⌘⇧D`, or say "done".
+- **Stop.** Any one of these: open the circle at the bottom right and press the microphone (now a red square), press **Done**, press `⌘⇧D`, or say "done".
 
 ### Where it is written
 
@@ -247,13 +247,13 @@ With an AI model connected, a question or request to the AI is not written into 
 When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
 
 ::: info Desktop app only
-This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the ▾ next to the microphone, to the left of the "…" at the top right of the note: choose **Add from a recording…**. The ▾ appears only when an AI model is connected. It also works in a note with no steps (a step block); see [Notes without steps](#route-no-steps). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
+This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the **Add from a recording…** button, to the left of the "…" at the top right of the note. The button appears only when an AI model is connected. It also works in a note with no steps (a step block); see [Notes without steps](#route-no-steps). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
 :::
 
 ### How it goes
 
 1. While you work, record by voice. Audio imported from your phone and a voice-note recording both work. The recording has to be a **transcribed audio material**
-2. Open the ▾ next to the microphone at the top right of the note and choose **Add from a recording…**. A screen titled **Sort a voice recording** opens
+2. Press the **Add from a recording…** button at the top right of the note. A screen titled **Sort a voice recording** opens
 3. Choose the recording
 4. The AI decides the step for each utterance
 5. Check the result in the list
@@ -305,7 +305,7 @@ I read a script of 24 utterances for an 8-step bread plan in synthesized speech,
 
 ## Models and settings {#settings}
 
-![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, AI model for voice records, always-hide words](/screenshots/voice-note-settings.png)
+![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, the AI switches, AI model for voice records, always-hide words](/screenshots/voice-note-settings.png)
 
 Open [Settings](/settings) → **AI** → **Voice notes** (desktop app only); click the heading to open it.
 
@@ -316,7 +316,8 @@ Open [Settings](/settings) → **AI** → **Voice notes** (desktop app only); cl
 | **Frequent terms (hints for transcription)** | Comma-separated terms, up to 200 characters — product names, people, jargon. The model hears them more reliably. The note's title is used as a hint too, so name your voice note after the topic. |
 | **Transcribe while recording** | On by default. Off means no lines appear during the meeting; after you stop, run **Transcribe** from the recording's material preview. |
 | **When writing by voice, let AI fix mishearings and shape the text as asked** | On by default. Needs an AI model; until one is connected it shows **Available once you connect an AI model**. See [Fixing mishearings and reshaping with AI](#write-by-voice-ai). |
-| **AI model for voice records** | Shown once an AI model is registered. **Same as the advanced work model** by default. Used for Clean up, Summarize, Write by voice (when it uses AI), sorting a voice recording, and Let AI also find related memos (when on). Pick a stronger model here if the clean copy leaves mishearings in — transcription itself never uses it. Reading [handwritten notes](/labels-and-provenance#paper-notes) uses the advanced work model, not this one. |
+| **AI model for voice records** | Shown once an AI model is registered. **Same as the base model** by default. Used for Clean up, Summarize, Write by voice (when it uses AI), sorting a voice recording, and Let AI also find related memos (when on). Pick a stronger model here if the clean copy leaves mishearings in — transcription itself never uses it. Reading [handwritten notes](/labels-and-provenance#paper-notes) uses the translation, procedure and plan model, not this one. |
+| **Use AI for Clean up and Summarize** | Shown once an AI model is registered. On by default. Turn it off and the Clean up and Summarize entry points are hidden, and AI for related memos does not run. Clean-ups and summaries you made stay. |
 | **Always hide these words** | Shown with the AI model. Comma-separated words, up to 300 characters — names of people, clients or projects. In a voice note that [hides names and contact details](#hiding), they always become **[redacted]**, even if the model misses them. |
 
 The model is downloaded once and kept on your computer. Graphium starts the download by itself (about 574 MB for the default model) at three moments:

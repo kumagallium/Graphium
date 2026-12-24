@@ -13,6 +13,7 @@
 // 毎レンダーでグラフ全体が再構築されてしまう。
 // ──────────────────────────────────────────────
 
+import { revealStepTable } from "../../blocks/step/reveal";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import {
   useCallback,
@@ -60,14 +61,15 @@ import {
   openEditorSidePeek,
 } from "../index-table/context";
 
-/** 文書順で最後の step ブロック id（ネスト含む）。新しい手順の挿入位置に使う */
-function findLastStepId(blocks: any[]): string | null {
+/** 文書順で最後の step ブロック id。新しい手順の挿入位置に使う。
+ *  中のステップは数えない（大きな作業の内訳の中に、次のステップが入ってしまうため） */
+export function findLastStepId(blocks: any[]): string | null {
   let last: string | null = null;
   const walk = (list: any[]) => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
       if (b.type === "step" && b.id) last = b.id;
-      if (Array.isArray(b.children)) walk(b.children);
+      else if (Array.isArray(b.children)) walk(b.children);
     }
   };
   walk(blocks);
@@ -256,7 +258,8 @@ export function ActivityGraphEditor({
     if (!editor) return;
     const blocks: any[] = editor.document ?? [];
     // 最後の手順の直後（兄弟）に足す。手順がまだ無ければ文書末尾に足す。
-    const reference = findLastStepId(blocks) ?? blocks[blocks.length - 1]?.id;
+    const lastStepId = findLastStepId(blocks);
+    const reference = lastStepId ?? blocks[blocks.length - 1]?.id;
     if (!reference) return;
     // stepSlashItem と同じ形: タイトルは実テキスト（空だとグラフにノードが立たない）
     const inserted = editor.insertBlocks(
@@ -271,7 +274,17 @@ export function ActivityGraphEditor({
       "after",
     );
     const newId = inserted?.[0]?.id;
-    if (newId) selectStepTitle(editor, newId);
+    if (!newId) return;
+    // 書いた順に続くものとして、最後のステップとつないで渡す（「/」のステップと同じ）
+    if (lastStepId) {
+      linkStoreRef.current.addLink({
+        sourceBlockId: newId,
+        targetBlockId: lastStepId,
+        type: "informed_by",
+        createdBy: "human",
+      });
+    }
+    selectStepTitle(editor, newId);
   }, [getEditor]);
 
   const onRenameActivity = useCallback(
@@ -320,6 +333,7 @@ export function ActivityGraphEditor({
       `[data-id="${blockId}"][data-node-type="blockOuter"]`,
     );
     if (!el) return;
+    revealStepTable(el);
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     // ハイライトは要素の style ではなく <style> の data-id セレクタで当てる。
     // フォーカス移動で step ブロックの DOM が再マウントされ、要素に直接
@@ -396,14 +410,19 @@ export function ActivityGraphEditor({
         if (table && rowIdx >= 0) {
           for (const a of attrs) {
             const { key, value } = splitAttrLabel(a.label);
-            const colKey = key ?? a.label;
+            // キーの無い値（「100 g」など）は、表示と同じく「量」の列の値にする（値を見出しにしない）
+            const colKey = key ?? t("stepFields.amount");
             let colIdx = table.headers.indexOf(colKey);
             if (colIdx < 0) {
               addTableColumn(editor, result.tableBlockId, colKey);
               colIdx = table.headers.length; // 追加後の index（旧ヘッダ数）
               table = readTable(editor, result.tableBlockId) ?? table;
             }
-            setTableCellAt(editor, result.tableBlockId, rowIdx, colIdx, value);
+            // 同じ列に先の値があれば消さずに並べる（キーの無い値が 2 つあるとき）
+            const existing = key === null || key === undefined ? (table.rows[rowIdx]?.[colIdx] ?? "").trim() : "";
+            const next = existing && existing !== value ? `${existing} / ${value}` : value;
+            setTableCellAt(editor, result.tableBlockId, rowIdx, colIdx, next);
+            table = readTable(editor, result.tableBlockId) ?? table;
             removeInlineEntity(editor, a.entityId!);
           }
         }
@@ -450,10 +469,18 @@ export function ActivityGraphEditor({
       // 同名統合や共有で 1 つの Entity を複数 step が使うので、「所属」ではなく
       // 「つながっているか」で拾う — でないと片方の step からしか見えなくなる
       const connectedIds = new Set<string>();
+      const generatedIds = new Set<string>();
       for (const e of g.edges) {
         if (e.kind === "used" && e.target === stepId) connectedIds.add(e.source);
-        if (e.kind === "generates" && e.source === stepId) connectedIds.add(e.target);
+        if (e.kind === "generates" && e.source === stepId) {
+          connectedIds.add(e.target);
+          generatedIds.add(e.target);
+        }
       }
+      // 前のステップで作られ、このステップでは使うだけの物は、ここでは材料（インプット）。
+      // 表示の振り分けだけで、Entity の種類やノートの書き込み先は変えない
+      const sectionKindOf = (id: string, kind: ActivityIoKind): ActivityIoKind =>
+        kind === "output" && !generatedIds.has(id) ? "material" : kind;
       const ownTableIds = new Set(
         Object.values(tables)
           .filter((t): t is NonNullable<typeof t> => !!t)
@@ -494,7 +521,7 @@ export function ActivityGraphEditor({
               e.kind !== "block" &&
               connectedIds.has(e.id) &&
               !ownTableIds.has(e.tableRef?.blockId ?? "") &&
-              !ownRowNames[e.kind]?.has(e.label.trim()),
+              !ownRowNames[sectionKindOf(e.id, e.kind)]?.has(e.label.trim()),
           )
           .map((e) => {
             const home = e.tableRef ? homeStepOf(e.tableRef.blockId) : null;
@@ -505,7 +532,7 @@ export function ActivityGraphEditor({
               external: !!e.tableRef,
               homeBlockId: e.tableRef?.blockId,
               homeStepName: home?.name,
-              kind: e.kind,
+              kind: sectionKindOf(e.id, e.kind),
               label: e.label,
               attrs: e.attrs,
             };

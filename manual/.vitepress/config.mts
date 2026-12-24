@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { verdictCells } from './verdict-cells'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 // @ts-ignore 型宣言の無い .mjs
@@ -85,6 +86,8 @@ const enSidebar = [
         text: 'Answers and search',
         collapsed: true,
         items: [
+          { text: 'A long attached file', link: '/evaluations/long-attached-material' },
+          { text: 'The Trusted mark', link: '/evaluations/trusted-sources-in-chat' },
           { text: 'How much of a table to index', link: '/evaluations/table-search-limit' },
           { text: 'Asking another AI about past conversations', link: '/evaluations/ai-conversation-recall' },
           { text: 'What reaches the AI', link: '/evaluations/what-reaches-the-ai' },
@@ -117,6 +120,7 @@ const enSidebar = [
         text: 'Choosing a model',
         collapsed: true,
         items: [
+          { text: 'Hosted open models by name', link: '/evaluations/hosted-models-by-name' },
           { text: 'gemma on a lab workstation', link: '/evaluations/workstation-gemma' },
           { text: 'Cloud and local models by feature', link: '/evaluations/cloud-and-local-models-by-feature' },
           { text: 'Open models by feature', link: '/evaluations/open-models-by-feature' },
@@ -240,6 +244,8 @@ const jaSidebar = [
         text: '答えと検索',
         collapsed: true,
         items: [
+          { text: '長い資料を添えたとき', link: '/ja/evaluations/long-attached-material' },
+          { text: '「信頼できる」の印', link: '/ja/evaluations/trusted-sources-in-chat' },
           { text: '表を検索に載せる量', link: '/ja/evaluations/table-search-limit' },
           { text: '過去の会話のことを別の AI に聞く', link: '/ja/evaluations/ai-conversation-recall' },
           { text: 'AI に届くもの', link: '/ja/evaluations/what-reaches-the-ai' },
@@ -272,6 +278,7 @@ const jaSidebar = [
         text: 'モデルの選び方',
         collapsed: true,
         items: [
+          { text: '公開モデルをモデル名ごとに', link: '/ja/evaluations/hosted-models-by-name' },
           { text: '研究室のワークステーションの gemma', link: '/ja/evaluations/workstation-gemma' },
           { text: 'クラウド・手元のモデルと AI 機能', link: '/ja/evaluations/cloud-and-local-models-by-feature' },
           { text: '公開モデルと AI 機能', link: '/ja/evaluations/open-models-by-feature' },
@@ -330,6 +337,11 @@ const jaSidebar = [
 
 export default defineConfig({
   base: '/Graphium/manual/',
+  markdown: {
+    config: (md) => {
+      md.use(verdictCells)
+    },
+  },
   // CHANGELOG は PR タイトル由来なので、取り込む前にコードの外の生 HTML をエスケープする（XSS 対策）
   vite: {
     plugins: [

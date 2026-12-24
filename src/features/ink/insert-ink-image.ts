@@ -84,7 +84,7 @@ const INK_MAX_OPEN_HEIGHT = 1200;
  * 手書きの欄を入れる。入れたブロックの id を返す（入れられなければ null）。
  *
  * - place "cursor"（スラッシュメニュー）: カーソルのあるブロックのすぐ下
- * - place "auto"（ノートの上のペンのボタン）: カーソルを置いたことがあればその下、無ければ末尾
+ * - place "auto"（右下の道具のペンのボタン）: カーソルを置いたことがあればその下、無ければ末尾
  * - 入れる場所のブロックが空（スラッシュだけ）の段落なら、置き換える
  */
 export function insertInkBlock(editor: any, place: "cursor" | "auto"): string | null {

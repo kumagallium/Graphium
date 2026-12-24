@@ -152,20 +152,18 @@ describe("設定 › MCP サーバー: その場で保存", () => {
     expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/panel-origin/prune"))).toBe(false);
   });
 
-  it("「画面を専用の場所で開く」: オフにして保存すると false が残り、オンに戻して保存すると項目が消える（既存値とのマージで残らない）", async () => {
+  it("「画面を専用の場所で開く」: オフにすると false が残り、オンに戻すと項目が消える（既存値とのマージで残らない）", async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ mcpServers: [REMOTE] }));
     await openSettings();
     const cb = (await screen.findByRole("button", { name: /Add MCP server/ }), document.querySelector("[data-test=panelOriginToggle]") as HTMLInputElement);
     expect(cb.checked).toBe(true);
     fireEvent.click(cb);
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect((stored() as { panelOriginEnabled?: boolean }).panelOriginEnabled).toBe(false));
     cleanup();
     await openSettings();
     const cb2 = (await screen.findByRole("button", { name: /Add MCP server/ }), document.querySelector("[data-test=panelOriginToggle]") as HTMLInputElement);
     expect(cb2.checked).toBe(false);
     fireEvent.click(cb2);
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect("panelOriginEnabled" in stored()).toBe(false));
   });
 });

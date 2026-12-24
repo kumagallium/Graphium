@@ -49,6 +49,8 @@ export {
   getPushQueueFiles,
   getPushQueueSnapshot,
   getPushQueueThumbnail,
+  holdPushQueueItem,
+  releasePushQueueItem,
   prunePushQueueHistory,
   removePushQueueItem,
   retryFailedPushItems,

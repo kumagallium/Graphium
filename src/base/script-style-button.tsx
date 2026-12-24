@@ -19,6 +19,7 @@ import type { ReactElement } from "react";
 import { useT } from "../i18n";
 import { SCRIPT_STYLES, type ScriptStyle } from "../lib/script-styles";
 import { scriptStyleShortcutLabel, toggleScriptStyle } from "./script-styles";
+import { withLocalizedPreviewButton } from "./file-preview-button";
 
 const ICONS = { superscript: Superscript, subscript: Subscript } as const;
 
@@ -89,7 +90,7 @@ export function withScriptStyleButtons(items: ReactElement[]): ReactElement[] {
 export function DefaultFormattingToolbar(props: FormattingToolbarProps) {
   return (
     <FormattingToolbar {...props}>
-      {withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems))}
+      {withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))}
     </FormattingToolbar>
   );
 }

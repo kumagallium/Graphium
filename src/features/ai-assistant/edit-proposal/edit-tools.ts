@@ -12,6 +12,7 @@ import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-typ
 import { getEditFileHost, readTargetBlocks, readTargetCaptions, type EditTarget } from "./controller";
 import { CHART_BLOCK_TYPE, buildChartStyleChange, buildNewChart, chartRawConfig, findBlockById, sameChartConfig } from "./chart-style";
 import { parseNewBlock, serializeNewBlock } from "./new-block";
+import { isVariableName } from "../../../blocks/calc/familiar";
 import { buildTableIndex, collectTableColumns } from "../../../blocks/calc/table-scope";
 import {
   CALC_BLOCK_TYPE,
@@ -301,7 +302,7 @@ export function createEditToolSession(opts: {
     for (const [i, item] of rawColumns.entries()) {
       const c = (item ?? {}) as Record<string, unknown>;
       const variable = typeof c.variable === "string" ? c.variable.trim() : "";
-      if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(variable)) return `Error: columns #${i + 1}: variable must be a variable name assigned in the formulas.`;
+      if (!isVariableName(variable) || variable.length > 64) return `Error: columns #${i + 1}: variable must be a variable name assigned in the formulas.`;
       const handle = clean(c.table);
       const info = state.blocks.get(handle);
       if (!info || info.table === undefined) return `Error: columns #${i + 1}: "${safeHandle(handle)}" is not a table from ${READ_FOR_EDIT_TOOL}.`;
@@ -332,7 +333,7 @@ export function createEditToolSession(opts: {
     }
 
     // 今の表で一度評価する。エラーの行があれば案は出さず、直させる
-    const trial = await trialEvaluateCalc(source, blocks, captions, undefined, undefined, checks.map((c) => c.variable), existing?.id);
+    const trial = await trialEvaluateCalc(source, blocks, captions, undefined, undefined, checks.map((c) => c.variable), existing?.id, Object.fromEntries(checks.map((c) => [c.variable, { table: c.table, column: c.column }])));
     const results = describeCalcTrial(source, trial);
     if (trial.errors.length > 0) {
       const names = [...new Set(calcTableNames(blocks, captions).values())].slice(0, 20).map((n) => JSON.stringify(textForAi(n, 80))).join(", ");

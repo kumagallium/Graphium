@@ -59,9 +59,9 @@ Graphium で作れるノートを 8 本、見本にしました。うち 7 本�
 
 ### 実験手順と来歴 {#procedure}
 
-![見本ノートの手順。材料・道具・結果に色の印が付いた手順のカードと、右に工程グラフ](/screenshots/example-procedure.png)
+![見本ノートの手順。文章で印を付けた材料・道具・条件・結果が、ステップの題の下の欄にも出ている。右に工程グラフ](/screenshots/example-procedure.png)
 
-実験をステップで書いた記録です。入力・道具・出力に印を付けると、ノートが来歴の図になります。
+実験をステップで書いた記録です。印を付けた入力・道具・出力は、ステップの題の下の欄にも出て、ノートが来歴の図になります。
 
 - 使っている機能: [ステップブロック](/ja/labels-and-provenance#step-blocks)、[インラインラベル](/ja/labels-and-provenance#インラインラベル)、[来歴グラフパネル](/ja/labels-and-provenance#来歴グラフパネル)
 - [見本で開く](https://kumagallium.github.io/Graphium/app/?demo=examples-ja#note/472087fa-46bc-4231-8826-c2c70c6a9fb2)

@@ -8,6 +8,9 @@ import {
   type MediaIndex,
   type MediaIndexEntry,
   type MediaLink,
+  isTrashedMedia,
+  restoreTrashedMediaEntry,
+  untrashedEntry,
 } from "../asset-browser/media-index";
 import { buildPlaceUrl, parsePlaceUrl } from "./link-url";
 import type { LinkStat, PickedFile, PlaceInfo } from "./places";
@@ -76,6 +79,11 @@ export function addLinkedEntry(
   entry: MediaIndexEntry,
 ): { index: MediaIndex; entry: MediaIndexEntry; added: boolean } {
   const existing = index.media.find((m) => m.type === "url" && m.url === entry.url);
+  if (existing && isTrashedMedia(existing)) {
+    // ゴミ箱の中の同じ素材に吸われると、リンクしたのに一覧に出ない。戻して「足した」と数える
+    const restored = restoreTrashedMediaEntry(index, existing.fileId);
+    return { index: restored, entry: untrashedEntry(existing), added: true };
+  }
   if (existing) return { index, entry: existing, added: false };
   return { index: addMediaEntry(index, entry), entry, added: true };
 }

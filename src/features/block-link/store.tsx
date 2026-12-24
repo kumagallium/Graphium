@@ -63,6 +63,7 @@ export type LinkStore = {
     targetNoteTitle?: string;
     targetStepTitle?: string;
     layer?: LinkLayer;
+    fromAnswer?: BlockLink["fromAnswer"];
   }) => AddLinkResult;
   /** リンクを削除 */
   removeLink: (linkId: string) => void;
@@ -112,6 +113,7 @@ export function LinkStoreProvider({
       targetNoteTitle?: string;
       targetStepTitle?: string;
       layer?: LinkLayer;
+      fromAnswer?: BlockLink["fromAnswer"];
     }): AddLinkResult => {
       const layer = params.layer ?? (isProvLink(params.type) ? "prov" : "knowledge");
 
@@ -142,6 +144,7 @@ export function LinkStoreProvider({
         targetEntityLabel: params.targetEntityLabel,
         targetNoteTitle: params.targetNoteTitle,
         targetStepTitle: params.targetStepTitle,
+        ...(params.fromAnswer ? { fromAnswer: params.fromAnswer } : {}),
       };
       setLinks((prev) => [...prev, link]);
       return { error: null, link };

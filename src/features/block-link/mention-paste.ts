@@ -11,7 +11,13 @@
 
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
-import type { GraphiumClipboardPayload, MentionLinkRecord, SerializeInput } from "../block-lifecycle/clipboard";
+import {
+  embedPayloadInHtml,
+  GRAPHIUM_CLIPBOARD_MIME,
+  type GraphiumClipboardPayload,
+  type MentionLinkRecord,
+  type SerializeInput,
+} from "../block-lifecycle/clipboard";
 import { parseExternalSource } from "../network-graph/external-source";
 import { tableRowIdentityOfCell } from "../../lib/table-row-identity";
 import { formatWikiMentionLabel, MENTIONABLE_ASSET_TYPES } from "./mention-menu";
@@ -65,6 +71,36 @@ export function mentionCopyContext(
   return {
     copiedRow: { blockId: first.tableBlockId, rowIdentity: tableRowIdentityOfCell(row?.cells?.[0]) ?? null },
     carriesMention,
+  };
+}
+
+/** コピー・切り取りのイベントに、ペイロードを載せる（メイン・サイドピーク共通） */
+export function writeClipboardPayload(e: ClipboardEvent, payload: GraphiumClipboardPayload): void {
+  e.clipboardData?.setData(GRAPHIUM_CLIPBOARD_MIME, JSON.stringify(payload));
+  const existingHtml = e.clipboardData?.getData("text/html") ?? "";
+  e.clipboardData?.setData("text/html", embedPayloadInHtml(payload, existingHtml));
+}
+
+/**
+ * 切り取りのリスナー。capture は本文が消える前にペイロードを組み立て、bubble は
+ * ProseMirror がクリップボードを書いた後で載せる（先に書くと消される）
+ */
+export function createCutListeners(build: () => GraphiumClipboardPayload | null) {
+  let pending: GraphiumClipboardPayload | null = null;
+  return {
+    capture: () => {
+      try {
+        pending = build();
+      } catch (err) {
+        pending = null;
+        // eslint-disable-next-line no-console
+        console.warn("[Graphium cut] error", err);
+      }
+    },
+    bubble: (e: ClipboardEvent) => {
+      if (pending) writeClipboardPayload(e, pending);
+      pending = null;
+    },
   };
 }
 
@@ -195,7 +231,7 @@ export function applyPastedMentionLinks(
     if (l.targetNoteId) known.add(keyOf(l.sourceBlockId, l.targetNoteId, l.sourceRowIdentity));
   }
   let count = 0;
-  const record = (source: string, target: string, row?: string) => {
+  const record = (source: string, target: string, row?: string, fromAnswer?: MentionLinkRecord["fromAnswer"]) => {
     const key = keyOf(source, target, row);
     if (known.has(key)) return;
     known.add(key);
@@ -206,6 +242,7 @@ export function applyPastedMentionLinks(
       type: "reference",
       createdBy: "human",
       ...(row ? { sourceRowIdentity: row } : {}),
+      ...(fromAnswer ? { fromAnswer } : {}),
     });
     const ext = parseExternalSource(target);
     if (ext) {
@@ -229,11 +266,11 @@ export function applyPastedMentionLinks(
       const identity = rowRemap.get(dest)?.get(rec.sourceRowIdentity) ?? rec.sourceRowIdentity;
       const rowIndex = rowIndexOfIdentity(block, identity);
       if (rowIndex < 0 || !labelIn(mentionLabelsInRow(block, rowIndex), rec.targetNoteId)) return false;
-      record(dest, rec.targetNoteId, identity);
+      record(dest, rec.targetNoteId, identity, rec.fromAnswer);
       return true;
     }
     if (!labelIn(mentionLabelsInBlock(block), rec.targetNoteId)) return false;
-    record(dest, rec.targetNoteId);
+    record(dest, rec.targetNoteId, undefined, rec.fromAnswer);
     return true;
   };
 
@@ -259,7 +296,12 @@ export function applyPastedMentionLinks(
   for (const rec of records) {
     if (placeInPastedBlock(rec)) continue;
     if (!inline || rec.sourceBlockId !== inline.source || !labelIn(inline.labels, rec.targetNoteId)) continue;
-    record(inline.blockId, rec.targetNoteId, inline.row ? ensureTableRowIdentity(editor, inline.row) : undefined);
+    record(
+      inline.blockId,
+      rec.targetNoteId,
+      inline.row ? ensureTableRowIdentity(editor, inline.row) : undefined,
+      rec.fromAnswer,
+    );
   }
   return count;
 }

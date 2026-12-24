@@ -220,6 +220,67 @@ describe("出力が上限で切れた", () => {
   });
 });
 
+describe("上限で切れたら、考える量を抑えてやり直す", () => {
+  const body = { language: "ja", utterances: [{ id: "a", track: null, startMs: 0, text: "x" }] };
+  const req = (path: string) =>
+    meeting.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const useCloud = async () => {
+    const { resolveModelConfig } = await import("../services/header-model.js");
+    vi.mocked(resolveModelConfig).mockReturnValue({
+      provider: "openai-compatible",
+      modelId: "gpt-oss-120b",
+      apiBase: "https://api.example.com/v1",
+    } as never);
+    return () => vi.mocked(resolveModelConfig).mockReturnValue({ modelId: "m1" } as never);
+  };
+
+  it("要約: 1 回目が切れたら reasoningEffort を付けてもう一度聞き、返った要約を使う", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    const restore = await useCloud();
+    try {
+      vi.mocked(runAgentLoop).mockClear();
+      vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "", model: "m1", finishReason: "length" } as never);
+      vi.mocked(runAgentLoop).mockResolvedValueOnce({
+        message: JSON.stringify({ topics: [], decisions: [{ text: "決めた", sources: ["a"] }], todos: [], issues: [] }),
+        model: "m1",
+        finishReason: "stop",
+      } as never);
+      const res = await req("/summarize");
+      expect(res.status).toBe(200);
+      const calls = vi.mocked(runAgentLoop).mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[0][0].reasoningEffort).toBeUndefined();
+      expect(calls[1][0].reasoningEffort).toBe("low");
+    } finally {
+      restore();
+    }
+  });
+
+  it("やり直しても切れた・読めなかったら AI_OUTPUT_TRUNCATED（清書）", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    const restore = await useCloud();
+    try {
+      vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "", model: "m1", finishReason: "length" } as never);
+      vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "", model: "m1", finishReason: "length" } as never);
+      expect((await (await req("/cleanup")).json()).code).toBe("AI_OUTPUT_TRUNCATED");
+
+      vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "", model: "m1", finishReason: "length" } as never);
+      vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "考えた過程が混ざった文", model: "m1", finishReason: "stop" } as never);
+      expect((await (await req("/cleanup")).json()).code).toBe("AI_OUTPUT_TRUNCATED");
+    } finally {
+      restore();
+    }
+  });
+
+  it("やり直しの指定が無いモデル（手元・Anthropic など）は 1 回で返す", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockClear();
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "", model: "m1", finishReason: "length" } as never);
+    expect((await (await req("/summarize")).json()).code).toBe("AI_OUTPUT_TRUNCATED");
+    expect(vi.mocked(runAgentLoop).mock.calls).toHaveLength(1);
+  });
+});
+
 describe("清書の出力上限とやり直し", () => {
   it("cleanupOutputCap: 入力の 3 倍に、考えるモデル向け（roomy）か詰めた（tight）余白を足す", async () => {
     const { cleanupOutputCap } = await import("./meeting.js");
@@ -412,5 +473,27 @@ describe("POST /voice-turn", () => {
     expect(big.status).toBe(413);
     vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "no json", model: "m1" } as never);
     expect((await postTurn({ language: "ja", utterance: "あ" })).status).toBe(502);
+  });
+});
+
+describe("考える量の指定", () => {
+  it("清書と要約では確かめたモデルに送り、まとめ直しには送らない", async () => {
+    const { resolveModelConfig } = await import("../services/header-model.js");
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(resolveModelConfig).mockReturnValue({
+      modelId: "glm-5.3-flash",
+      provider: "openai-compatible",
+      apiBase: "https://api.example.com/v1",
+    } as never);
+    vi.mocked(runAgentLoop).mockClear();
+    const send = (path: string, body: unknown) =>
+      meeting.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const utterances = [{ id: "s1", track: "mic", startMs: 0, text: "決めた" }];
+    const item = { text: "A", sources: ["s1"] };
+    await send("/cleanup", { language: "ja", utterances });
+    await send("/summarize", { language: "ja", utterances });
+    await send("/summarize-merge", { language: "ja", summary: { decisions: [item, item], todos: [], issues: [] } });
+    expect(vi.mocked(runAgentLoop).mock.calls.map((c) => c[0].reasoningEffort)).toEqual(["low", "low", undefined]);
+    vi.mocked(resolveModelConfig).mockReturnValue({ modelId: "m1" } as never);
   });
 });

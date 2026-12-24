@@ -6,6 +6,8 @@
 // 貼付時には File 実体が手元にあるので、アップロード成功時にここへ預けておき、
 // 自動 OCR が URL の代わりに使う。読み戻しの転送そのものを無くすのが目的。
 
+import { pathSourceOf } from "../../lib/storage/path-source";
+
 /** 自動 OCR に拾われなかった分を溜め込まないための上限（古い順に破棄） */
 const MAX_ENTRIES = 8;
 
@@ -14,7 +16,8 @@ const files = new Map<string, File>();
 
 /** アップロード直後の画像 File を URL に紐付けて預ける（画像以外は無視） */
 export function registerPendingOcrFile(url: string, file: File): void {
-  if (!url || !file.type.startsWith("image/")) return;
+  // 中身を持たない File は預からない（読み取りはプロバイダから読み戻す）
+  if (!url || !file.type.startsWith("image/") || pathSourceOf(file) !== undefined) return;
   // 同一 URL の再登録は最新を残す（挿入順も新しい側へ更新）
   files.delete(url);
   files.set(url, file);

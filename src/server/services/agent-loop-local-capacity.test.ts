@@ -35,6 +35,12 @@ describe("ローカルのモデルの枠不足", () => {
     const err = await run("Error: Channel Error", "http://localhost:1234/v1").catch((e) => e);
     expect(aiErrorCodeOf(err)).toBe("LOCAL_MODEL_CAPACITY");
   });
+  it("文脈超過の失敗は、元の失敗を cause に残す（振り分けが送った量と枠を読むため）", async () => {
+    const msg = "request (41234 tokens) exceeds the available context size (32768 tokens), try increasing it";
+    const err = await run(msg, "http://localhost:8080/v1").catch((e) => e);
+    expect(aiErrorCodeOf(err)).toBe("LOCAL_MODEL_CAPACITY");
+    expect((err as { cause?: { message?: string } }).cause?.message).toContain(msg);
+  });
   it("クラウドのモデル・関係のない失敗はそのまま", async () => {
     expect(aiErrorCodeOf(await run("Error: Channel Error", "https://example.com/v1").catch((e) => e))).toBeUndefined();
     const other = await run("Unexpected token in JSON at position 3 of the tool arguments", "http://localhost:1234/v1").catch((e) => e);

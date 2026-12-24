@@ -95,3 +95,9 @@ describe("formatZoomPercent", () => {
     expect(formatZoomPercent(1.25)).toBe("125%");
   });
 });
+
+describe("触る端末の案内", () => {
+  it("指で触る端末では出さない", () => {
+    expect(shouldShowZoomHint({ ...base, coarsePointer: true })).toBe(false);
+  });
+});

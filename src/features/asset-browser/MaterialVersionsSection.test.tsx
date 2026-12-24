@@ -3,7 +3,7 @@
 
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { LocaleProvider } from "../../i18n";
+import { LocaleProvider, syncLocale } from "../../i18n";
 import { MaterialVersionsSection } from "./MaterialVersionsSection";
 import type { MediaIndex, MediaIndexEntry } from "./media-index";
 
@@ -58,5 +58,19 @@ describe("MaterialVersionsSection", () => {
     renderIt(<MaterialVersionsSection entry={v3} mediaIndex={indexOf([v1, v2, v3])} />);
     expect(screen.getAllByTestId("material-version")).toHaveLength(3);
     expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("英語では、使っているノートが 1 件なら単数で出す", () => {
+    syncLocale("en");
+    try {
+      const use = (noteId: string, blockId: string) => ({ noteId, noteTitle: noteId, blockId });
+      const one = { ...v1, usedIn: [use("n1", "b1"), use("n1", "b2")] };
+      const two = { ...v2, usedIn: [use("n1", "b3"), use("n2", "b4")] };
+      renderIt(<MaterialVersionsSection entry={v3} mediaIndex={indexOf([one, two, v3])} />);
+      const rows = screen.getAllByTestId("material-version").map((r) => r.lastElementChild?.textContent);
+      expect(rows).toEqual(["Not used", "2 notes", "1 note"]);
+    } finally {
+      syncLocale("ja");
+    }
   });
 });
