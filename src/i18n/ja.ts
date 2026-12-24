@@ -4691,6 +4691,7 @@ export const ja: Record<string, string> = {
   "intake.statUnresolved": "{count} 件は未解決",
   "intake.statFailed": "失敗",
   "intake.next": "次にできること",
+  "intake.moreItems": "ほか {count} 件",
   "intake.search": "ノートを検索する",
   "intake.graph": "つながりを見る",
   "intake.askAi": "AI に聞く",

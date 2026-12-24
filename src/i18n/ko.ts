@@ -4510,6 +4510,7 @@ export const ko: Record<string, string> = {
   "intake.statUnresolved": "{count}개 해결 안 됨",
   "intake.statFailed": "실패",
   "intake.next": "다음으로 이 중 하나를 해 보세요:",
+  "intake.moreItems": "외 {count}건",
   "intake.search": "노트 검색",
   "intake.graph": "연결 보기",
   "intake.askAi": "AI에게 묻기",

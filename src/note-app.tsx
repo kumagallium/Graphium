@@ -23457,6 +23457,14 @@ export function NoteApp() {
         onCancelConfirm={intake.cancelConfirm}
         offers={
           materialOffers.offers.length > 0 || chartOffers.offers.length > 0 || instrumentRuns.groups.length > 0 ? (
+        describeItem={(target) => {
+          if (target.kind === "note") {
+            const note = fm.noteIndex?.notes.find((n) => n.noteId === target.id);
+            return note ? { name: note.title, type: "note" } : undefined;
+          }
+          const entry = (getLatestMediaIndex() ?? fm.mediaIndex)?.media.find((m) => m.fileId === target.id);
+          return entry ? { name: entry.name, type: entry.type } : undefined;
+        }}
             <>
               <InstrumentRunSection
                 groups={instrumentRuns.groups}

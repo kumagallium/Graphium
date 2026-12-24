@@ -187,7 +187,9 @@ When you choose a folder in the desktop app, the counts appear first and the siz
 
 Once the intake starts, a line such as **About N min left** appears under the progress bar. It is an estimate from the actual speed so far, and it doesn't appear in the first moments.
 
-When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures, and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
+When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures (only when there are any), and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
+
+Under the counts, the notes and materials that came in are listed by name with an icon for their kind; click one to open it. A long list shows the first 8, then **N more**.
 
 The buttons under the report depend on how much came in. <Badge type="tip" text="Added in v0.125.5 (2026-11-09)" />
 

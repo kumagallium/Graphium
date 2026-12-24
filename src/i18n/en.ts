@@ -4691,6 +4691,7 @@ export const en: Record<string, string> = {
   "intake.statUnresolved": "{count} unresolved",
   "intake.statFailed": "Failed",
   "intake.next": "What you can do next",
+  "intake.moreItems": "{count} more",
   "intake.search": "Search your notes",
   "intake.graph": "See connections",
   "intake.askAi": "Ask AI",
