@@ -140,6 +140,17 @@ describe("create-note", () => {
       expect(noteFiles()).toHaveLength(0);
     });
 
+    it("アーカイブした旧形式（拡張子なし）の素材は、id の大文字小文字を変えても使えない", () => {
+      writeFileSync(join(dir, "media", "old1"), "x");
+      writeFileSync(join(dir, "media", "old1.meta.json"), JSON.stringify({ id: "old1", name: "旧.png", mimeType: "image/png" }));
+      writeFileSync(
+        join(dir, "appdata", "media-index.json"),
+        JSON.stringify({ media: [{ fileId: "old1", name: "旧.png", mimeType: "image/png", archivedAt: "2026-12-01T00:00:00Z" }] }),
+      );
+      expect(() => createNote({ title: "x", body: "![a](material:old1)" }, dir)).toThrow("アーカイブされています");
+      expect(() => createNote({ title: "x", body: "![a](material:OLD1)" }, dir)).toThrow("見つかりません");
+    });
+
     it("アーカイブした素材は、ノートを作らずに断る", () => {
       writeFileSync(
         join(dir, "appdata", "media-index.json"),

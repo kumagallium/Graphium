@@ -438,6 +438,23 @@ function quoteBlock(text, stash) {
 }
 
 /**
+ * 見出しの行（`# 題`）なら段と題を返す。そうでなければ null。
+ * 1 本の正規表現にすると、題の中の長い空白で 2 乗の時間が掛かるので、端から切り出す
+ * （src/lib/markdown-heading-line.ts の写し）
+ */
+function parseHeadingLine(line, maxLevel = 3) {
+  let level = 0;
+  while (line[level] === "#") level += 1;
+  if (level < 1 || level > maxLevel) return null;
+  if (!/\s/.test(line.charAt(level))) return null;
+  const rest = line.slice(level + 1);
+  // 題が空白だけのときは、空白 1 文字の題にする
+  const text = rest.trim() || rest.replace(/[\n\r\u2028\u2029]/g, "").slice(-1);
+  if (!text || /[\n\r\u2028\u2029]/.test(text)) return null;
+  return { level, text };
+}
+
+/**
  * 引用の行（> …）なら、印を外した中身を返す。入れ子（> > …）の印もすべて外す。
  * 空白なしで数字・等号・小数点が続くもの（>100 K、>=5、>.5）は不等号とみなし、引用にしない。
  */
@@ -571,9 +588,9 @@ function markdownToBlocks(md) {
     }
 
     // 見出し
-    const heading = line.match(/^(#{1,3})\s+(.+?)\s*$/);
+    const heading = parseHeadingLine(line);
     if (heading) {
-      blocks.push(headingBlock(heading[1].length, heading[2], stash));
+      blocks.push(headingBlock(heading.level, heading.text, stash));
       i++;
       continue;
     }
