@@ -12254,8 +12254,11 @@ export function NoteApp() {
       // 別ウィンドウなどで書きかけがあれば先に書き出させる。残るなら書かない
       await flushPeekSaves(noteId);
       if (hasPendingPeekEdits(noteId)) return false;
-      const doc = await fm.loadDoc(noteId);
-      if (!doc || isNewerDocumentVersion(doc)) return false;
+      // 土台は保存先から読み直す（手元の控えは、別のタブや端末の保存を知らない）。
+      // 控えは、このアプリ内で書き込みまでの間に保存が入ったかを見るのに使う
+      const cached = await fm.loadDoc(noteId);
+      const doc = await getActiveProvider().loadFile(noteId);
+      if (!cached || isNewerDocumentVersion(doc)) return false;
       const next = appendMemoQuoteToDoc(doc, entry);
       if (!next) return false;
       const email = (await getActiveProvider().getUserEmail()) ?? undefined;
@@ -12263,7 +12266,7 @@ export function NoteApp() {
       const revised = await recordRevision(next, doc.pages[0] ?? null, "human_edit", { email, author });
       // 読んでから書くまでに別の保存が入っていたら、上書きしない
       const ok = await fm.patchNoteDocument(noteId, (current) => {
-        if (current.modifiedAt !== doc.modifiedAt) throw new Error("note changed while quoting");
+        if (current !== cached) throw new Error("note changed while quoting");
         return revised;
       });
       if (ok) applyLiveExternalDocDetailed(noteId, revised);
