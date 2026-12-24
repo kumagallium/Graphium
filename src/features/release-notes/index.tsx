@@ -6,7 +6,10 @@
 import { safeExternalHref } from "../../lib/safe-href";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useState, useEffect } from "react";
-import { useT } from "../../i18n";
+import { ExternalLink } from "lucide-react";
+import { useLocale, useT } from "../../i18n";
+import { openExternalUrl } from "../../lib/external-link";
+import { manualPageUrl } from "../app-help/manual-url";
 
 const REPO = "kumagallium/Graphium";
 const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=30`;
@@ -264,7 +267,18 @@ function FallbackCommitList({ commits }: { commits: ParsedCommit[] }) {
 // --- メインパネル ---
 
 export function ReleaseNotesPanel({ onClose }: { onClose: () => void }) {
+  // Esc で閉じる（下の画面の Esc には渡さない）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
   const t = useT();
+  const { locale } = useLocale();
   const [mode, setMode] = useState<Mode>("loading");
   const [releases, setReleases] = useState<GitHubRelease[]>([]);
   const [commits, setCommits] = useState<ParsedCommit[]>([]);
@@ -327,6 +341,15 @@ export function ReleaseNotesPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
+          {/* 下の一覧は開発者向けの変更記録なので、先に使う人向けのまとめ（マニュアル）への道を置く */}
+          <button
+            type="button"
+            onClick={() => void openExternalUrl(manualPageUrl(locale, "roadmap"))}
+            className="mb-4 inline-flex items-center gap-0.5 text-xs font-semibold text-foreground underline underline-offset-2"
+          >
+            {t("releaseNotes.roadmapLink")}
+            <ExternalLink size={11} aria-hidden="true" />
+          </button>
           {mode === "loading" && (
             <p className="text-xs text-muted-foreground text-center py-8">
               {t("common.loading")}

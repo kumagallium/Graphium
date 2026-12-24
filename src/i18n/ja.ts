@@ -82,7 +82,7 @@ export const ja: Record<string, string> = {
   "startup.initFailedPermission": "ノートフォルダを開けませんでした。macOS がアクセスを保留しているようです。",
   "startup.initFailedTimeout": "ノートフォルダの読み込みに時間がかかっています。再読み込みで直ることがほとんどです。",
   "startup.initFailedMissing": "ノートフォルダが見つかりませんでした。外付けドライブや同期フォルダに置いている場合は、使える状態か確認してください。",
-  "startup.initFailedToken": "このサーバーはトークン（GRAPHIUM_AUTH_TOKEN）を求めています。サーバーを起動したときに設定した値を入力してください。",
+  "startup.initFailedToken": "このサーバーを使うにはトークンが必要です。サーバーを起動するときに設定した値を入力してください。分からないときは、サーバーを用意した人に聞いてください。",
   "startup.initFailedTokenRejected": "保存してあるトークンがサーバーに通りませんでした。サーバーを起動したときに設定した値を入力し直してください。",
   "startup.folderAccessHint": "アップデートした直後は、一度アプリを終了して開き直すと通ることがあります。",
   "startup.folderAccessHintSettings": "それでも開けないときは、システム設定 → プライバシーとセキュリティ → ファイルとフォルダ で Graphium の「書類」フォルダをオンにしてください。",
@@ -4266,6 +4266,8 @@ export const ja: Record<string, string> = {
   // ── オンボーディング / 空ノート予示 ──
   "onboarding.guide.aria": "空のノートのヒント",
   "onboarding.guide.lead": "そのまま書き始められます。次から始めることもできます:",
+  "onboarding.chip.step.label": "実験を記録",
+  "onboarding.chip.step.desc": "ステップを 1 つ挿して書き始める",
   "onboarding.chip.intake.label": "手元のファイルを取り込む",
   "onboarding.chip.intake.desc": "Markdown・PDF・Office・CSV のフォルダをまとめて。Markdown はノートに、他は素材になります",
   "onboarding.chip.ask.label": "AI に頼む",
@@ -5280,6 +5282,7 @@ export const ja: Record<string, string> = {
 
   // リリースノート
   "releaseNotes.empty": "リリースノートがありません",
+  "releaseNotes.roadmapLink": "最近できるようになったこと",
   "releaseNotes.fetchFailed": "最新のリリース情報を取得できませんでした。直近のコミットログを表示しています。",
   "releaseNotes.noDescription": "（説明なし）",
 

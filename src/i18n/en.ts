@@ -82,7 +82,7 @@ export const en: Record<string, string> = {
   "startup.initFailedPermission": "Graphium could not open your notes folder — macOS is withholding access.",
   "startup.initFailedTimeout": "Reading your notes folder is taking longer than usual. Reloading usually clears it.",
   "startup.initFailedMissing": "Graphium could not find your notes folder. If you keep it on an external drive or a synced folder, check that it is available.",
-  "startup.initFailedToken": "This server asks for its access token (GRAPHIUM_AUTH_TOKEN). Enter the value the server was started with.",
+  "startup.initFailedToken": "This server needs an access token. Enter the value that was set when the server was started. If you don't know it, ask whoever set up the server.",
   "startup.initFailedTokenRejected": "The server did not accept the saved access token. Enter the value the server was started with.",
   "startup.folderAccessHint": "Right after an update, quitting Graphium and opening it again usually clears this.",
   "startup.folderAccessHintSettings": "If it still will not open, turn on the Documents folder for Graphium in System Settings → Privacy & Security → Files and Folders.",
@@ -4266,6 +4266,8 @@ export const en: Record<string, string> = {
   // ── Onboarding / Empty note guide ──
   "onboarding.guide.aria": "Empty note tips",
   "onboarding.guide.lead": "Start writing, or try one of these:",
+  "onboarding.chip.step.label": "Record an experiment",
+  "onboarding.chip.step.desc": "Insert one step and start writing",
   "onboarding.chip.intake.label": "Bring in files",
   "onboarding.chip.intake.desc": "Drop a folder of Markdown, PDF, Office files or CSV. Markdown becomes notes, the rest become materials",
   "onboarding.chip.ask.label": "Ask AI",
@@ -5277,6 +5279,7 @@ export const en: Record<string, string> = {
 
   // リリースノート
   "releaseNotes.empty": "No release notes",
+  "releaseNotes.roadmapLink": "What you can do now",
   "releaseNotes.fetchFailed": "Couldn't fetch the latest release info. Showing the recent commit log instead.",
   "releaseNotes.noDescription": "(no description)",
 

@@ -23,6 +23,8 @@ export type NoteTool = {
   icon: ReactNode;
   /** 読み上げ・長押し用の名前 */
   label: string;
+  /** 絵の下に文字で添える短い名前（無ければ絵だけ） */
+  shortLabel?: string;
   onClick: () => void;
   /** この道具のあとに区切りを入れる（行き先の違う道具を分ける） */
   dividerAfter?: boolean;
@@ -258,11 +260,13 @@ export function NoteToolsDockView({ tools, open, keyboardUp, compact = false, on
             // 押してもエディタの選択を動かさない（カーソルの行に入れるため）
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(tool)}
-            className={`${round} text-foreground hover:bg-muted`}
-            style={{ width: BUTTON, height: BUTTON }}
+            className={`${round} text-foreground hover:bg-muted${tool.shortLabel ? " flex-col px-1" : ""}`}
+            // 短い名前を添えるボタンは、名前に合わせて横にだけ広がる（高さは変えない）
+            style={tool.shortLabel ? { minWidth: BUTTON, height: BUTTON } : { width: BUTTON, height: BUTTON }}
             data-test={`noteTool-${tool.id}`}
           >
             {tool.icon}
+            {tool.shortLabel && <span className="whitespace-nowrap text-[10px] leading-3">{tool.shortLabel}</span>}
           </button>
           {tool.dividerAfter && <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />}
           </Fragment>

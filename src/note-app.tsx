@@ -388,6 +388,7 @@ import {
   type SourceMentionRef,
 } from "./features/ai-assistant/source-mentions";
 import { focusInsertedAnswer } from "./features/ai-assistant/focus-inserted-answer";
+import { answerInsertTarget, usePendingAnswerInsert, type PendingAnswerInsert } from "./features/ai-assistant/answer-insert";
 import { rememberAnswerCitations } from "./features/ai-assistant/answer-citations";
 import { setParamLinkResolver, setParamLinkSuggestions } from "./features/network-graph/param-link";
 import { rememberBlobUrl } from "./features/inline-image/spec";
@@ -936,6 +937,7 @@ import { setVoiceHintSource } from "./features/voice-input/hint-terms";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
 import { convertCitationsToSourceRefs, titleRefsForSave, uniqueTitleRefs } from "./features/ai-assistant/citation-normalize";
 import { EmptyNoteGuide } from "./features/onboarding";
+import { stepSlashItem } from "./blocks/step";
 
 import type { GraphiumFile } from "./lib/document-types";
 import type { NoteGraphData, LineageNode, LineageSources } from "./features/network-graph";
@@ -1341,6 +1343,9 @@ type NoteEditorProps = {
   onAddUrlBookmark?: (entry: MediaIndexEntry) => void;
   /** メモ挿入リクエスト（メモギャラリーから） */
   pendingMemoInsert?: { captureId: string; text: string } | null;
+  /** ノートに紐づかないチャットから、このノートを開いて入れる答え */
+  pendingAnswerInsert?: PendingAnswerInsert | null;
+  onAnswerInsertConsumed?: () => void;
   /** 右パネルの受信箱（デスクトップで同期フォルダを接続しているときだけ渡る） */
   mobileInbox?: MobileInboxBinding | null;
   /** メモ挿入完了コールバック（メモ一覧の挿入。usedIn の記録は呼び出し側） */
@@ -1990,6 +1995,8 @@ function NoteEditorInner({
   mediaIndex,
   onAddUrlBookmark,
   pendingMemoInsert,
+  pendingAnswerInsert,
+  onAnswerInsertConsumed,
   mobileInbox,
   onMemoInserted,
   onRecordMemoUsage,
@@ -6192,6 +6199,7 @@ function NoteEditorInner({
                 const { message, sources } = normalizeWikiCitations(
                   assistantMessage,
                   citationContext,
+                  (attachedNotes ?? []).map((n) => n.title),
                 );
                 // モデルが実際に引用できた内部ノートだけを「ノート内の知識」として付ける。
                 // 引用ゼロなら何も付けない（候補の機械的な流し込み＝誤った参照表示を廃止）。
@@ -7363,11 +7371,11 @@ function NoteEditorInner({
 
   // AI 回答をスコープに反映。blockSwap は、回答の中の ```html をブロックにする変換（handleInsertToScopeAligned が用意する）
   const handleInsertToScope = useCallback(
-    (markdown: string, blockSwap?: (blocks: any[]) => any[]) => {
+    (markdown: string, blockSwap?: (blocks: any[]) => any[], atEnd?: boolean) => {
       if (!editorRef.current) return;
       const editor = editorRef.current;
 
-      const targetBlockId = aiAssistant.sourceBlockIds[0];
+      const targetBlockId = atEnd ? undefined : aiAssistant.sourceBlockIds[0];
       if (!targetBlockId) {
         // ページ全体チャット: ドキュメント末尾に挿入
         // 回答の ```html をブロックにする変換は、出典のリンク化より前（本文が書き換わって一致しなくなるのを避ける）。1 対 1 の置き換えなので位置はずれない
@@ -7517,17 +7525,17 @@ function NoteEditorInner({
   // チャットの「ノートに挿入」「置き換え」は、名前を書庫の名前へ寄せてから入れる。
   // 寄せている間に別のノートへ移ったら入れない（押したノートと違うノートを書き換えない）
   const handleInsertToScopeAligned = useCallback(
-    async (markdown: string) => {
+    async (markdown: string, atEnd?: boolean) => {
       const startFileId = openFileIdRef.current;
       const aligned = await alignChatAnswer(markdown);
       // 入れ方が「ブロックとして入れる」経路に決まったときだけ、回答の ```html を素材に保存してブロックにする
       // （文字を追記する経路・入れずに終わる経路では保存しない。保存できなかったものはコードのまま入れる）
       const editor = editorRef.current;
-      const targetId = aiAssistant.sourceBlockIds[0];
+      const targetId = atEnd ? undefined : aiAssistant.sourceBlockIds[0];
       const route = answerInsertRoute(targetId, targetId ? (editor?.getBlock(targetId)?.type ?? null) : null);
       const prepared = route === "blocks" ? await prepareAnswerHtmlBlocks(aligned, uploadAsset ? (file) => uploadAsset(file) : undefined) : null;
       if (!editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
-      handleInsertToScope(aligned, prepared ? (blocks) => swapHtmlCodeBlocks(blocks, prepared) : undefined);
+      handleInsertToScope(aligned, prepared ? (blocks) => swapHtmlCodeBlocks(blocks, prepared) : undefined, atEnd);
     },
     [alignChatAnswer, handleInsertToScope, sameNoteStillOpen, uploadAsset, aiAssistant.sourceBlockIds],
   );
@@ -7705,6 +7713,18 @@ function NoteEditorInner({
     restored: memoInsertRestored,
     store: memoQuoteStore,
     onInserted: handleMemoQuoteInserted,
+  });
+  // ノートに紐づかないチャットからの「ノートに反映」。ノートのチャットと同じ道で末尾に入れる。
+  // 読むだけで開いたノートには入れない（依頼は捨てる）
+  usePendingAnswerInsert({
+    pending: pendingAnswerInsert,
+    noteId: fileId,
+    ready: !!mainEditor,
+    restored: memoInsertRestored,
+    insert: (markdown) => {
+      if (!readOnlyPage) void handleInsertToScopeAligned(markdown, true);
+    },
+    onConsumed: onAnswerInsertConsumed,
   });
 
   // ── 実行中チャット run のライブ反映ハンドル登録と復元 ──
@@ -10037,6 +10057,14 @@ function NoteEditorInner({
                 // テンプレートの編集画面はノートではなくチャットを出さないので、「AI に頼む」も出さない
                 aiEnabled={!!aiAvailable && agentConfigured && !templateEditing}
                 onOpenIntake={onOpenIntake}
+                onRecordStep={readOnlyPage ? undefined : () => {
+                  const editor = editorRef.current;
+                  const first = editor?.document?.[0];
+                  if (!first) return;
+                  // 「/」のステップと同じ入れ方。空の先頭行は置き換わり、題が選ばれた状態になる
+                  editor.setTextCursorPosition(first.id, "start");
+                  stepSlashItem.onItemClick(editor);
+                }}
               />
             </div>
             {/* D2 配置: WikiContextDrawer（関連・文脈）を本文の下に展開する。
@@ -11752,6 +11780,9 @@ export function NoteApp() {
   // 同じ依頼を見張りのループからも読む（state は次のレンダーまで変わらないので、続けて届いたクリップが上書きしないよう ref で塞ぐ）
   const pendingMemoInsertRef = useRef(pendingMemoInsert);
   pendingMemoInsertRef.current = pendingMemoInsert;
+  // ノートに紐づかないチャットの「ノートに反映」（ノートを開いてから入れる）
+  const [pendingAnswerInsert, setPendingAnswerInsert] = useState<PendingAnswerInsert | null>(null);
+  const clearPendingAnswerInsert = useCallback(() => setPendingAnswerInsert(null), []);
   // 引用は capture.handleCreateCapture でメモ化する単純フローに変更したため、
   // 旧 pendingCitationInsert / pendingChatQuote state は撤去（git 履歴参照）。
   // Quick Memo ダイアログ（サイドバー / ⌘+⇧+M で開く、画面非依存の入口）
@@ -12562,7 +12593,11 @@ export function NoteApp() {
           const { normalizeWikiCitations, appendKnowledgeReferenced } = await import(
             "./features/ai-assistant/citation-normalize"
           );
-          const { message, sources } = normalizeWikiCitations(assistantMessage, citationContext);
+          const { message, sources } = normalizeWikiCitations(
+            assistantMessage,
+            citationContext,
+            attachedNoteIds.map((id) => fm.noteIndex?.notes.find((n) => n.noteId === id)?.title ?? ""),
+          );
           assistantMessage = appendKnowledgeReferenced(message, sources, tStatic("chat.sources.fromNotes"));
           // AI に使われたページとして記録する（ノート内チャットと同じ。1 回の回答が 1 まとまり）
           void aiUsageRecorder.recordCitations(refsFromCitedTitles(sources, getSourceTitleToRefMap()));
@@ -12967,6 +13002,8 @@ export function NoteApp() {
   // 再マウントもされないため、closeAllViews からこのカウンタを上げて畳むよう伝える。
   const [assetViewResetSeq, setAssetViewResetSeq] = useState(0);
   const closeAllViews = useCallback(() => {
+    // 入れる前に別の画面へ移ったら入れない（後でそのノートを開いたときに勝手に入らないように）
+    setPendingAnswerInsert(null);
     fm.setShowNoteList(false);
     fm.setActiveAssetType(null);
     fm.setActiveLabel(null);
@@ -13235,6 +13272,10 @@ export function NoteApp() {
   // ノートを開いたら（activeFileId が変わったら）全体グラフは畳む。
   // SidePeek の「開く」/サイドバーの最近ノード/新規作成など、ノートを開くあらゆる経路を
   // 1 箇所でカバーする（各ハンドラに個別の setShowGlobalGraph(false) を撒かずに済む）。
+  // 入れる前に別のノートが開いたら、依頼を捨てる
+  useEffect(() => {
+    setPendingAnswerInsert((prev) => (prev && prev.noteId !== fm.activeFileId ? null : prev));
+  }, [fm.activeFileId]);
   const prevActiveFileIdRef = useRef(fm.activeFileId);
   useEffect(() => {
     if (fm.activeFileId !== prevActiveFileIdRef.current) {
@@ -14343,6 +14384,17 @@ export function NoteApp() {
   const handleStandaloneChatOpenWiki = useCallback((wikiId: string) => {
     handleStandaloneChatOpenNote(`wiki:${wikiId}`);
   }, [handleStandaloneChatOpenNote]);
+  // ノートに紐づかないチャットの「ノートに反映」。添えているのが自分のノート 1 件のときだけ出す
+  const standaloneInsertTarget = answerInsertTarget(activeStandaloneChat?.attachedNoteIds, fm.noteIndex?.notes);
+  const handleStandaloneInsertToNote = useCallback(
+    (markdown: string) => {
+      if (!standaloneInsertTarget) return;
+      navigateToNote(standaloneInsertTarget);
+      // navigateToNote が前の依頼を捨てたあとに置く。続けて押しても依頼は 1 件のまま
+      setPendingAnswerInsert({ noteId: standaloneInsertTarget, markdown });
+    },
+    [standaloneInsertTarget, navigateToNote],
+  );
   // チャットの回答（次の実験の提案）から、計画ノート（kind: plan・振る条件の表）と
   // 行ごとの工程ノートを作る。ノート内チャット・ノートなしチャットの両方から呼ぶ。
   // 共通手順は論文と同じ手順抽出と名寄せを通すので、名前が論文のノートと揃う。
@@ -22453,6 +22505,7 @@ export function NoteApp() {
             onRemoveAttachedAsset={handleRemoveStandaloneChatAttachedAsset}
             attach={standaloneChatAttach}
             onSaveAsAnswer={standardUiEnabled ? handleSaveStandaloneChatAsAnswer : undefined}
+            onInsertToNote={standaloneInsertTarget ? handleStandaloneInsertToNote : undefined}
             onCreatePlanNote={preciseUiEnabled ? (q, a) => handleCreatePlanFromChat(q, a, activeStandaloneChat?.messages) : undefined}
             onKeepAppPanel={handleKeepAppPanelAsNote}
             onKeepDiagram={handleKeepDiagramAsNote}
@@ -23040,6 +23093,8 @@ export function NoteApp() {
             mediaIndex={fm.mediaIndex}
             onAddUrlBookmark={fm.handleAddUrlBookmark}
             pendingMemoInsert={pendingMemoInsert}
+            pendingAnswerInsert={pendingAnswerInsert}
+            onAnswerInsertConsumed={clearPendingAnswerInsert}
             mobileInbox={mobileInboxBinding}
             onRecordMemoUsage={capture.handleRecordUsage}
             onMemoInserted={() => {
