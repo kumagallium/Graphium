@@ -78,7 +78,7 @@ With two displays, press **Open in a separate window** in the side peek's header
 
 Selecting rows lets you act in bulk: move notes to trash, archive them, or add all of them to a folder at once. To select several rows, drag down the list or click one row's checkbox and shift-click another — the range between them joins the selection. The drag can start anywhere on a row except the title text itself — grabbing the title text [carries the note to a folder](#folders) instead. Archived and trashed notes live in the **Trash & Archive** view — archiving shelves a note while links and citations to it keep resolving. <Badge type="tip" text="Added in v0.61.1 (2026-09-08)" />
 
-Archiving a single note with the button at the right end of its row shows **Undo** at the bottom right for about 6 seconds. With a mouse the button appears when you hover the row; on touch devices it is always visible.
+Archiving a single note with the button at the right end of its row shows **Undo** at the bottom right for about 6 seconds. With a mouse the button appears when you hover the row; on touch devices it is always visible. On a phone-width screen there is no such button: check one note and archive it from the row above the list, and the same **Undo** appears.
 
 ![The notes list with link counts, labels, and folder columns](/screenshots/notes-list.png)
 
@@ -1418,8 +1418,8 @@ Unlike folders on your computer, a note can sit in more than one folder at once 
 
 A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — four ways to start.
 
-- **Record an experiment** — inserts one step, with its title ready to be typed over ([Steps](/labels-and-provenance))
 - **Bring in files** — bring existing files into Graphium ([Bringing in files](/materials-and-citations))
+- **Record an experiment** — inserts one step, with its title ready to be typed over ([Steps](/labels-and-provenance))
 - **Ask AI** ("Ask in the chat beside this note, then add the answer to the note") — opens the chat in the right panel with the cursor in the input, and the note stays open beside it
 - **Search** (`⌘K`, `Ctrl+K` on Windows) — opens the search box
 
