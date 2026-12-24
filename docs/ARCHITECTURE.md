@@ -3804,6 +3804,15 @@ Notes:
   page found by the model resolves to the same link as one found up front.
   Without `client_tools` the endpoint returns the plain JSON response as
   before.
+  The search-tools prompt tells the model to search at least once before
+  it answers a question about the user's records. As a safety net
+  (`src/server/services/must-search.ts`), when `client_tools` contains
+  `search_my_knowledge` and the run ends with zero tool calls, the route
+  runs the loop once more with the first answer and a nudge to search
+  first (`runWithMustSearch`; at most one extra run, usage summed, the
+  first answer kept when the second is empty, no extra run after an
+  abort). It does not use `tool_choice`, so it works on all three loop
+  paths and on endpoints that reject a forced tool choice.
   A second set of browser tools walks the structure the user recorded
   instead of matching words (`src/features/ai-assistant/prov-graph-tools.ts`):
   `find_notes_using` (notes whose inline labels name a material, tool,
