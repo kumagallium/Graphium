@@ -246,13 +246,15 @@ export async function measurePageBreaks(options: {
   editorElement: HTMLElement;
   labels?: Map<string, string>;
   paperSize?: PaperSize;
+  /** 印刷の題の下に出すのと同じ日付の 1 行（高さを合わせる） */
+  dateLine?: string;
 }): Promise<PageBreak[]> {
-  const { title, editorElement, labels, paperSize } = options;
+  const { title, editorElement, labels, paperSize, dateLine } = options;
   const root = document.createElement("div");
   root.className = MEASURE_ROOT_CLASS;
   root.setAttribute("aria-hidden", "true");
   if (paperSize === "a4") root.dataset.paper = "a4";
-  root.appendChild(buildHeader(title, labels));
+  root.appendChild(buildHeader(title, labels, dateLine));
   const clone = cloneEditorContent(editorElement);
   detachMedia(editorElement, clone);
   root.appendChild(clone);

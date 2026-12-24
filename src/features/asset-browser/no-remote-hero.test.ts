@@ -378,7 +378,7 @@ describe("og:image を描画に使う経路が復活していない", () => {
       (m) => m[1].trim(),
     );
     expect(appended).toEqual([
-      "buildHeader(title, labels)",
+      "buildHeader(title, labels, dateLine)",
       "editorClone",
       "section",
       "section",

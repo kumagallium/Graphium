@@ -11,7 +11,13 @@
 import { createReactBlockSpec } from "@blocknote/react";
 import { useContext, useEffect, useState } from "react";
 import { Workflow } from "lucide-react";
-import { MermaidFigure, MermaidImage, mermaidErrorText, useMermaidFigure } from "../../features/diagram/MermaidFigure";
+import {
+  MermaidErrorDetail,
+  MermaidFigure,
+  MermaidImage,
+  mermaidErrorText,
+  useMermaidFigure,
+} from "../../features/diagram/MermaidFigure";
 import { t, useLocaleSubscription } from "../../i18n";
 import { DiagramAutoLoadContext } from "./auto-load";
 import { isOpenOnInsert } from "../open-editor-on-insert";
@@ -187,7 +193,8 @@ function DiagramView({ source }: { source: string }) {
   if (!state.result.ok) {
     return (
       <div style={styles.errorBox}>
-        <span style={styles.errorLabel} role="alert">{mermaidErrorText(state.result)}</span>
+        <span style={styles.errorLabel} role="alert">{mermaidErrorText(state.result, source)}</span>
+        <MermaidErrorDetail result={state.result} />
         <pre style={styles.errorSource}>{source}</pre>
       </div>
     );

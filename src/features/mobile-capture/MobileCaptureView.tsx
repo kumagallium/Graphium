@@ -36,6 +36,7 @@ import {
 import type { CaptureIndex, CaptureEntry } from "./capture-store";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
 import { MediaPreview } from "../asset-browser/media-preview";
+import { materialKindLabel } from "../asset-browser/material-kind-label";
 import { UrlBookmarkModal } from "../asset-browser/UrlBookmarkModal";
 import { formatRelativeTime } from "../navigation/recent-notes-store";
 import { useT } from "../../i18n";
@@ -223,7 +224,7 @@ function MobileMediaPreviewModal({
         {/* フッター情報 */}
         <div className="px-4 py-2 border-t border-border flex items-center justify-between">
           <span className="text-[10px] text-muted-foreground">
-            {entry.type === "url" ? entry.urlMeta?.domain ?? "" : entry.mimeType}
+            {entry.type === "url" ? entry.urlMeta?.domain ?? "" : materialKindLabel(entry)}
           </span>
           <span className="text-[10px] text-muted-foreground">
             {formatRelativeTime(entry.uploadedAt)}

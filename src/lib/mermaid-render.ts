@@ -71,6 +71,20 @@ export type MermaidRenderResult =
       blockedExternal?: boolean;
     };
 
+/** 先頭の BOM */
+const BOM = /^\uFEFF/g;
+
+/**
+ * 図の文から削る「設定を変える書き方」。この順で、変わらなくなるまで当てる。
+ * 行番号の引き直し（mermaidSourceLine）も同じ並びを使う
+ */
+const CONFIG_PATTERNS = [
+  /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/g,
+  /%%\{[\s\S]*?\}%%/g,
+  // 閉じ }%% が無い指示は mermaid では文末まで続く（directiveRegex は閉じが省略可能）。文末まで消す
+  /%%\{[\s\S]*$/g,
+];
+
 /**
  * 図の文から設定を変える書き方を取り除く。
  *   - 先頭の frontmatter（--- で囲んだ config: など）
@@ -79,17 +93,65 @@ export type MermaidRenderResult =
  */
 export function stripMermaidConfig(source: string): string {
   // 改行は \r\n・\r・U+2028・U+2029 も \n にそろえる（mermaid は \r だけの改行も改行として読む）
-  let text = normalizeNewlines(source).replace(/^\uFEFF/, "");
+  let text = normalizeNewlines(source).replace(BOM, "");
   // 変わらなくなるまで繰り返す（除去は文を縮めるだけなので必ず止まる）
   for (;;) {
     const before = text;
-    text = text.replace(/^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
-    text = text.replace(/%%\{[\s\S]*?\}%%/g, "");
-    // 閉じ }%% が無い指示は mermaid では文末まで続く（directiveRegex は閉じが省略可能）。文末まで消す
-    text = text.replace(/%%\{[\s\S]*$/, "");
+    for (const pattern of CONFIG_PATTERNS) text = text.replace(pattern, "");
     if (text.length >= before.length) break;
   }
   return text;
+}
+
+/**
+ * 解析器の言う行番号（1 始まり）を、書いた文の行番号に直す。
+ *
+ * 解析器が数えるのは、削ったあとの文の行。どの文字が書いた文の何行目かを控えながら、
+ * 描画の前（stripMermaidConfig）と解析器の中（mermaid の注釈の除去など）と同じ順で削って引き直す。
+ */
+export function mermaidSourceLine(source: string, parsedLine: number): number {
+  let text = normalizeNewlines(source);
+  let lines: number[] = [];
+  for (let i = 0, line = 1; i < text.length; i++) {
+    lines.push(line);
+    if (text[i] === "\n") line++;
+  }
+  const cut = (pattern: RegExp) => {
+    let kept = "";
+    let keptLines: number[] = [];
+    let from = 0;
+    const keep = (to: number) => {
+      kept += text.slice(from, to);
+      keptLines = keptLines.concat(lines.slice(from, to));
+    };
+    for (const match of text.matchAll(pattern)) {
+      keep(match.index);
+      from = match.index + match[0].length;
+    }
+    keep(text.length);
+    text = kept;
+    lines = keptLines;
+  };
+
+  cut(BOM);
+  for (;;) {
+    const before = text.length;
+    for (const pattern of CONFIG_PATTERNS) cut(pattern);
+    if (text.length >= before) break;
+  }
+  // mermaid の cleanupComments と同じ: %% の注釈の行は前の空行ごと落ち、文の先頭の空白も落ちる
+  cut(/^\s*%%(?!\{)[^\n]+\n?/gm);
+  cut(/^\s+/g);
+  // flowchart の解析器は、} の後ろの空行も詰めてから数える
+  if (/^(flowchart|graph|swimlane)/.test(diagramKind(text))) cut(/(?<=\})\s*(?=\n)/g);
+
+  let start = 0;
+  for (let n = 1; n < parsedLine && start < text.length; n++) {
+    const next = text.indexOf("\n", start);
+    start = next < 0 ? text.length : next + 1;
+  }
+  // 文の終わりより後ろを指されたら、書いた最後の行にする
+  return lines[start] ?? lines[lines.length - 1] ?? parsedLine;
 }
 
 /** 改行（\r\n・\r・\n・U+2028・U+2029）を \n にそろえる */

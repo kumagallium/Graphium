@@ -74,7 +74,9 @@ import {
   useRemoteImageImport,
 } from "../../blocks/remote-content";
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
-import { getCommonSlashMenuItems, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { getCommonSlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { noteDateLine } from "../source-date/note-date-line";
+import { handleTsvPaste } from "../data-import/tsv-paste";
 import { InkHost } from "../ink/InkHost";
 import {
   DEFAULT_MEDIA_SLASH_KEYS,
@@ -1189,6 +1191,8 @@ function SidePeekInner({
     const cutListeners = createCutListeners(() => selectionPayload(true));
 
     const onPaste = (e: ClipboardEvent) => {
+      // 0) 文字だけのタブ区切り: 空の行では表に、表のセルではそこから広げる（メインと共通）
+      if (handleTsvPaste(editor, e)) return;
       // 1) 空のリスト系ブロックへのテキスト paste は BlockNote がブロック自体を
       //    paragraph に置換してしまうため、ブロック型を保ったまま差し込む。
       //    Graphium ペイロード（複数ブロック）は構造が保たれるため下の payload 処理に流す。
@@ -2395,6 +2399,10 @@ function SidePeekInner({
       const { exportNoteToDocx, captureChartImage } = await import("../docx-export");
       await exportNoteToDocx({
         title: docRef.current?.title ?? "",
+        dateLine: noteDateLine({
+          sourceDate: docRef.current?.sourceDate,
+          createdAt: docRef.current?.createdAt,
+        }),
         blocks: sidePeekEditor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す（ページに保存されている注釈）
@@ -3071,6 +3079,7 @@ function SidePeekInner({
                 extraSlashMenuItems={[...(newNoteSlashItem ? [newNoteSlashItem] : []), ...getCommonSlashMenuItems({ includeCite: !!noteIndex, citeKinds: citeKindsToShow(noteIndex, aiUiEnabled) })]}
                 excludeDefaultSlashKeys={DEFAULT_MEDIA_SLASH_KEYS}
                 slashMenuGroupOrder={getSlashMenuGroupOrder}
+                slashMenuFront={getSlashMenuFront}
                 onEditorReady={handleEditorReady}
                 onChange={handleChange}
                 // `@` 参照: 他ノート・素材の参照 + 「新規ノートを作成」。メインエディタと同じく

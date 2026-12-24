@@ -39,6 +39,7 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { OpenInAppButton } from "./OpenInAppButton";
+import { materialKindLabel } from "./material-kind-label";
 import { useT } from "../../i18n";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { ContextTagPicker, type ContextSuggestion } from "../note-context/ContextTagPicker";
@@ -280,7 +281,7 @@ export function MaterialDetailHeader({
         </span>
       )}
       <span className="text-[10px] text-muted-foreground shrink-0">
-        {entry.type === "url" ? entry.urlMeta?.domain ?? "" : entry.mimeType}
+        {entry.type === "url" ? entry.urlMeta?.domain ?? "" : materialKindLabel(entry)}
       </span>
       {usageNoteCount > 0 && (
         <span className="text-[10px] text-muted-foreground shrink-0">
