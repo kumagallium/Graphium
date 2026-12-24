@@ -10,6 +10,7 @@ import { useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { MentionAssetIcon } from "../ai-assistant/chat-mention";
 import { NavBackButton } from "../../components/NavBackButton";
+import { ManualLinks } from "../app-help/ManualLinks";
 import { ChatBubble, type SourceLinkHandlers } from "../ai-assistant/panel";
 import { ThinkingIndicator } from "../ai-assistant/agent-progress";
 import { useT } from "../../i18n";
@@ -211,6 +212,7 @@ export function StandaloneChatView({
                 ))}
               </div>
             )}
+            {scope === "help" && <ManualLinks />}
           </div>
         </div>
       ) : (

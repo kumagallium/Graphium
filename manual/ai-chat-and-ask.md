@@ -339,7 +339,7 @@ There are two ways in:
 - Click the question-mark icon (**Ask how to**) in the icon row at the bottom of the left nav
 - In the desktop app, choose **Help → Ask How to Use Graphium** from the menu
 
-Both open a new chat with **Grounding** set to **How to**. Three example questions sit under the input, and clicking one sends it as is. You can also switch an ongoing chat to **How to** with the **Grounding** chip.
+Both open a new chat with **Grounding** set to **How to**. Three example questions sit under the input, and clicking one sends it as is. Below them, **Open the manual** and a few links by what you want to do (write notes, bring in materials, record steps, set up AI, capture from your phone) open this manual in your browser, without using AI. You can also switch an ongoing chat to **How to** with the **Grounding** chip.
 
 ![A new chat opened from Ask how to: How to is selected on the Grounding chip under the input, and three example questions sit below it, each sent as is when clicked](/screenshots/chat-how-to.png)
 
