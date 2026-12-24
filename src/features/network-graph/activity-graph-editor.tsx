@@ -13,6 +13,7 @@
 // 毎レンダーでグラフ全体が再構築されてしまう。
 // ──────────────────────────────────────────────
 
+import { requestPreviousStep } from "../../blocks/step/insert-step";
 import { revealStepTable } from "../../blocks/step/reveal";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import {
@@ -257,7 +258,8 @@ export function ActivityGraphEditor({
     if (!editor) return;
     const blocks: any[] = editor.document ?? [];
     // 最後の手順の直後（兄弟）に足す。手順がまだ無ければ文書末尾に足す。
-    const reference = findLastStepId(blocks) ?? blocks[blocks.length - 1]?.id;
+    const lastStepId = findLastStepId(blocks);
+    const reference = lastStepId ?? blocks[blocks.length - 1]?.id;
     if (!reference) return;
     // stepSlashItem と同じ形: タイトルは実テキスト（空だとグラフにノードが立たない）
     const inserted = editor.insertBlocks(
@@ -272,7 +274,10 @@ export function ActivityGraphEditor({
       "after",
     );
     const newId = inserted?.[0]?.id;
-    if (newId) selectStepTitle(editor, newId);
+    if (!newId) return;
+    // 書いた順に続くものとして、最後のステップとつないで渡す（「/」のステップと同じ）
+    if (lastStepId) requestPreviousStep(newId, lastStepId);
+    selectStepTitle(editor, newId);
   }, [getEditor]);
 
   const onRenameActivity = useCallback(

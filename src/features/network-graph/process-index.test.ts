@@ -20,6 +20,7 @@ vi.mock("../prov-generator/generator", async (importOriginal) => {
 
 import {
   addForkedProcess,
+  areStepsConnected,
   buildProcessEntry,
   ensureProcessIndex,
   collectStepInheritance,
@@ -1118,5 +1119,31 @@ describe("diffExternalLinkSync: 日時だけのずれでは書き換えない", 
     ).toEqual({ content: false, dateOnly: true, shouldWrite: true });
     // 日時が一致していれば書かない
     expect(diffExternalLinkSync(link({ targetEntityStable: false }), r).shouldWrite).toBe(false);
+  });
+});
+
+describe("areStepsConnected", () => {
+  const graph = (edges: any[]) => ({ steps: [], entities: [], edges }) as any;
+
+  it("順番の線があれば、その向きだけつながっている", () => {
+    const g = graph([{ id: "e", kind: "orderOnly", source: "a", target: "b" }]);
+    expect(areStepsConnected(g, "a", "b")).toBe(true);
+    expect(areStepsConnected(g, "b", "a")).toBe(false);
+  });
+
+  it("できたものを次が使っていれば、つながっている", () => {
+    const g = graph([
+      { id: "u", kind: "used", source: "x", target: "b" },
+      { id: "g", kind: "generates", source: "a", target: "x" },
+    ]);
+    expect(areStepsConnected(g, "a", "b")).toBe(true);
+  });
+
+  it("同じ材料を使っているだけでは、つながっていない", () => {
+    const g = graph([
+      { id: "1", kind: "used", source: "x", target: "a" },
+      { id: "2", kind: "used", source: "x", target: "b" },
+    ]);
+    expect(areStepsConnected(g, "a", "b")).toBe(false);
   });
 });

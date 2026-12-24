@@ -631,6 +631,8 @@ export const ko: Record<string, string> = {
   "slash.calloutSub": "아이콘이 있는 안내 상자 삽입",
   "slash.step": "스텝",
   "slash.stepSub": "하나의 작업 단위 (계량, 혼합, 굽기 등)",
+  "slash.innerStep": "안쪽 스텝",
+  "slash.innerStepSub": "현재 스텝의 세부 작업으로 안에 추가합니다",
   "slash.math": "수식",
   "slash.mathSub": "수식을 별도 줄에 표시(LaTeX)",
   "slash.diagram": "다이어그램(Mermaid)",
