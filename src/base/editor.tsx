@@ -103,6 +103,7 @@ import { collapsibleHeadingExtension } from "@/features/collapsible-heading/coll
 import { t, useLocaleSubscription } from "../i18n";
 import { getBlockNoteDictionary } from "./blocknote-dictionary";
 import { mergeSlashMenuItems } from "./slash-menu-merge";
+import { attachBelowBodyClick } from "./below-body-click";
 import type { Dictionary } from "@blocknote/core";
 import { openLinkInSidePeekExtension } from "./open-link-in-side-peek";
 import { stepTitleAutoformatGuardExtension } from "../blocks/step/step-title-autoformat-guard";
@@ -1257,6 +1258,9 @@ function SandboxEditorInner({
 
   // 色メニューで選んだ色を「直前の色」として覚える（⌘⇧H が付ける色）
   useEffect(() => watchLastColor(editor), [editor]);
+
+  // 本文より下の余白を押したら末尾に書き始められる（読み取り専用では何もしない。中で見る）
+  useEffect(() => attachBelowBodyClick(editor), [editor]);
 
   // カスタムSideMenuを渡した場合: デフォルトを無効にして手動レンダリング
   const usesCustomSideMenu = sideMenu !== undefined && sideMenu !== false;

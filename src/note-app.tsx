@@ -809,6 +809,7 @@ import { isAbortError } from "./lib/abort-error";
 import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { revealStepTable } from "./blocks/step/reveal";
 import { printNote, PrintToast } from "./features/pdf-export";
+import { appendParagraphIfLast } from "./base/tail-paragraph";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkHost } from "./features/ink/InkHost";
@@ -3068,11 +3069,13 @@ function NoteEditorInner({
           (anchorId ? editor.getBlock(anchorId) : undefined) ?? editor.getTextCursorPosition()?.block;
         const anchor = currentBlock ?? editor.document[editor.document.length - 1];
         if (!anchor) return;
-        editor.insertBlocks([{ type: "dataTable", props }], anchor, "after");
+        const inserted = editor.insertBlocks([{ type: "dataTable", props }], anchor, "after");
         if (currentBlock && isSlashOnlyBlock(currentBlock)) {
           removeBlockMetadata([currentBlock.id]);
           editor.removeBlocks([currentBlock]);
         }
+        // 表が末尾になると続きを書く場所が無いので、空の段落を足してカーソルを置く
+        if (inserted?.[0]?.id) appendParagraphIfLast(editor, inserted[0].id);
       }
       // 取り込みは失うと痛い量が一度に入るので、自動保存の待ち時間を挟まず保存する
       markDirtyRef.current();
@@ -3171,6 +3174,9 @@ function NoteEditorInner({
         removeBlockMetadata([currentBlock.id]);
         editor.removeBlocks([currentBlock]);
       }
+      // 表が末尾になると続きを書く場所が無いので、空の段落を足してカーソルを置く。
+      // 差し替えの取り込み（replaceBlockId）ではカーソルを動かさない
+      if (!file.replaceBlockId && blockId) appendParagraphIfLast(editor, blockId);
       // ブロック挿入の onChange とは別に、tableMeta（キャプション・出所）の変更も
       // 保存させる必要がある。取り込みは失うと痛い量が一度に入るので、
       // 自動保存の待ち時間を挟まずここで保存する。

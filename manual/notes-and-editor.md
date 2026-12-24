@@ -105,6 +105,8 @@ Under the note's title, next to the folder chips, one quiet line shows the dates
 
 The editor is block-based: every paragraph, heading, or table is a block you can drag, style, and convert. Press `/` on an empty line to insert a block, or select text for the formatting toolbar. The standard building blocks are paragraphs, headings (three levels), bulleted, numbered, check and toggle lists, quotes, code blocks, and tables.
 
+Click the empty space below the body to start writing at the end of the note. When the note ends with a table, a figure or another block, a paragraph is added below it.
+
 ### Readable line width <Badge type="tip" text="Added in v0.32.0 (2026-08-13)" /> {#readable-line-width}
 
 On wide screens the note body is capped at a readable column width and centered, so long lines stay easy to follow. Narrow windows, side peeks, and mobile are unaffected — the cap only kicks in when the window is wider than the column.
@@ -1178,7 +1180,7 @@ Importing a type with the same name as one you have asks "A type named "..." alr
 
 The `.csv`, `.txt`, and `.dat` files instruments write can become tables in a note, preamble and trailing notes and all.
 
-Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen.
+Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen. When the imported table ends up last in the note, an empty line is added below it with the cursor on it, so you can keep writing.
 
 The header row, the range to read, and the delimiter are already guessed when it opens. The original file is on the left, the resulting table on the right, so the usual interaction is to glance at both and press **Import**. The settings above are there for when the guess is wrong.
 

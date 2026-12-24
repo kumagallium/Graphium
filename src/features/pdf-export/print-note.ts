@@ -102,6 +102,7 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   // ページの末尾まで本文が詰まっているとこの空きだけが次のページに溢れ、白紙のページが 1 枚できる。
   // 改ページの目安もブロックだけを数えるので、ここで外して揃える
   clone.querySelectorAll(".bn-trailing-block").forEach((el) => el.remove());
+  dropTailParagraph(clone);
   // 声で書く: チャットへ移した文の目印は画面だけのもの
   clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
   // チャートの設定ボタン
@@ -163,6 +164,24 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   clone.style.margin = "0";
   clone.classList.add("graphium-print-content");
   return clone;
+}
+
+/**
+ * 本文の最後の空の段落を 1 つ落とす。表などのあとに続きを書く場所として足した段落が、
+ * ページの末尾まで詰まっているノートで白紙のページにならないようにする。
+ * 改ページのブロックの直後は、書き手が用意した白いページなので残す
+ */
+function dropTailParagraph(clone: HTMLElement): void {
+  const group = clone.querySelector('[data-node-type="blockGroup"]');
+  const last = group?.lastElementChild;
+  if (!last || !last.previousElementSibling) return;
+  // 子のブロックを持つ段落は、下に中身がある
+  if (last.querySelector('[data-node-type="blockGroup"]')) return;
+  const content = last.querySelector(".bn-block-content");
+  if (content?.getAttribute("data-content-type") !== "paragraph") return;
+  if (content.textContent?.trim() || content.querySelector("img:not(.ProseMirror-separator), .katex, [data-inline-content-type]")) return;
+  if (last.previousElementSibling.querySelector('[data-content-type="pageBreak"]')) return;
+  last.remove();
 }
 
 /**

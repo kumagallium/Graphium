@@ -414,3 +414,24 @@ describe("隠した表を元の表で出すときの表の名前", () => {
     root.remove();
   });
 });
+
+describe("cloneEditorContent（末尾の空の段落）", () => {
+  const block = (type: string, inner = "") =>
+    `<div data-node-type="blockOuter"><div data-node-type="blockContainer"><div class="bn-block-content" data-content-type="${type}">${inner}</div></div></div>`;
+  const paragraph = (text = "") => block("paragraph", `<p class="bn-inline-content">${text}</p>`);
+  const countBlocks = (html: string) => {
+    const editor = makeEditor(`<div data-node-type="blockGroup">${html}</div>`);
+    return cloneEditorContent(editor).querySelectorAll('[data-node-type="blockOuter"]').length;
+  };
+
+  it("最後の空の段落を 1 つだけ落とす（白紙のページを作らない）", () => {
+    expect(countBlocks(block("table") + paragraph())).toBe(1);
+    expect(countBlocks(block("table") + paragraph() + paragraph())).toBe(2);
+  });
+
+  it("中身のある段落・唯一の段落・改ページの直後の段落は残す", () => {
+    expect(countBlocks(block("table") + paragraph("本文"))).toBe(2);
+    expect(countBlocks(paragraph())).toBe(1);
+    expect(countBlocks(block("pageBreak") + paragraph())).toBe(2);
+  });
+});
