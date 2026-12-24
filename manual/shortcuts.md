@@ -69,7 +69,7 @@ In [All Notes](/notes-and-editor#the-notes-list), once you click a row to open i
 | `Space` | `Space` | Selects the focused row (press again to clear). |
 | `Esc` | `Esc` | Closes the side peek and returns to the row. An open menu or dialog closes first. |
 
-The keys only apply while you're working in the list. While you type in the peek or the search box, they move the cursor as usual; click a row in the list again to hand them back to the list.
+`↓`, `↑`, `Enter` and `Space` only apply while you're working in the list. While you type in the peek or the search box, they move the cursor as usual; click a row in the list again to hand them back to the list. `Esc` closes the side peek even while you're writing in it or in the note beside it (in input fields such as the search box, it doesn't).
 
 ## Typing triggers
 

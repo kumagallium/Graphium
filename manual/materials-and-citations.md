@@ -232,9 +232,9 @@ This keeps what you decided, and why, in a conversation with an AI next to the r
 - A conversation with no message from you at all (one that only handed over work, say) is not brought in. The list says **Not brought in: N with no message from you**.
 - A long first text is kept as a **Brief** because the record cannot tell whether another conversation wrote it or you typed it.
 
-**Bringing in again.** The same conversation never lands twice. If it has grown, its contents are replaced. A conversation brought in before the model names were kept is also replaced once, so that its replies get their model names. The final screen counts **Conversations brought in**, **Conversations updated**, **Unchanged since last time** and **Failed**.
+**Bringing in again.** The same conversation never lands twice. If it has grown, its contents are replaced. A conversation brought in before the model names were kept is also replaced once, so that its replies get their model names. The final screen counts **Conversations brought in**, **Conversations updated** and **Unchanged since last time**. **Failed** appears only when something failed.
 
-![The report after bringing in: 21 brought in, 3 updated, 8 unchanged, 0 failed](/screenshots/intake-conversations-report.png)
+![The report after bringing in: 21 brought in, 3 updated, 8 unchanged](/screenshots/intake-conversations-report.png)
 
 **Where to read them.** Brought-in conversations are listed under **Materials → AI conversations** in the left nav, in the folder `AI chats/<name of the working folder>`. The name is the title Claude Code gave the conversation, or your first line when it has none. The date is when the conversation happened, not when you brought it in. Bringing a conversation in again updates its name, unless you renamed it yourself. Open one to read it by day: your messages, and the AI's replies in lighter text. As materials, they can be renamed, put in or taken out of folders, archived or deleted. Deleting one moves it to the Trash; the saved text is removed only when you delete it permanently there.
 
