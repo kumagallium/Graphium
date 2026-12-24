@@ -3432,6 +3432,8 @@ export const en: Record<string, string> = {
   "asset.bulkDeleteConfirmTitle": "Delete selected media",
   "asset.bulkDeleteConfirmMessage": "Move {count} items to trash? They are used in {refCount} notes.",
   "asset.bulkDeleteConfirmMessageNoRef": "Move {count} items to trash? They are not used in any note.",
+  "asset.bulkDeleteExtraRefs": "Items not in any note but used in saved versions or templates: {extraCount}.",
+  "asset.bulkDeleteRefsUnknown": "Couldn't check whether these are used in saved versions or templates.",
   "asset.bulkIngest": "Add {count} to Knowledge",
   "asset.bulkIngestTitle": "Add selected URLs/PDFs to Knowledge (regenerates existing entries)",
   "asset.bulkCreateProvNote": "Extract steps into notes from {count}",

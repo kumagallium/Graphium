@@ -158,3 +158,69 @@ describe("素材の削除前の参照の集計", () => {
     expect(onDeleteMedia).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("素材の一括削除の前の参照の集計", () => {
+  async function selectAllAndDelete() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete 2 items" }));
+    });
+  }
+
+  it("版・テンプレートだけで使う素材が混ざれば確かめる。版の走査は 1 回だけ", async () => {
+    const onDeleteMedia = vi.fn(async (_entry: MediaIndexEntry) => {});
+    const countExtraReferencedAssets = vi.fn(async (_entries: MediaIndexEntry[]) => 1);
+    renderGallery({ onDeleteMedia, countExtraReferencedAssets });
+    await selectAllAndDelete();
+
+    expect(countExtraReferencedAssets).toHaveBeenCalledTimes(1);
+    expect(countExtraReferencedAssets.mock.calls[0][0]).toHaveLength(2);
+    expect(screen.getByText(/used in saved versions or templates: 1/)).toBeTruthy();
+    expect(onDeleteMedia).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Move to trash" }));
+    });
+    expect(onDeleteMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("調べられなければ確かめる", async () => {
+    const onDeleteMedia = vi.fn(async (_entry: MediaIndexEntry) => {});
+    renderGallery({
+      onDeleteMedia,
+      countExtraReferencedAssets: async () => {
+        throw new Error("read failed");
+      },
+    });
+    await selectAllAndDelete();
+    expect(screen.getByText(/Couldn't check whether these/)).toBeTruthy();
+    expect(onDeleteMedia).not.toHaveBeenCalled();
+  });
+
+  it("どこでも使っていなければ、窓を出さずに移す", async () => {
+    const onDeleteMedia = vi.fn(async (_entry: MediaIndexEntry) => {});
+    renderGallery({ onDeleteMedia, countExtraReferencedAssets: async () => 0 });
+    await selectAllAndDelete();
+    expect(screen.queryByText("Delete selected media")).toBeNull();
+    expect(onDeleteMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("集計中にやめると、あとで結果が届いても消さない", async () => {
+    const onDeleteMedia = vi.fn(async (_entry: MediaIndexEntry) => {});
+    let finish: (n: number) => void = () => {};
+    renderGallery({
+      onDeleteMedia,
+      countExtraReferencedAssets: () => new Promise<number>((resolve) => { finish = resolve; }),
+    });
+    await selectAllAndDelete();
+    await wait(400);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    });
+    await act(async () => {
+      finish(0);
+    });
+    expect(onDeleteMedia).not.toHaveBeenCalled();
+  });
+});

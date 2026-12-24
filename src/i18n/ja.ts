@@ -3432,6 +3432,8 @@ export const ja: Record<string, string> = {
   "asset.bulkDeleteConfirmTitle": "選択メディアを削除",
   "asset.bulkDeleteConfirmMessage": "{count} 件をゴミ箱に移動しますか？{refCount} 件のノートで使われています。",
   "asset.bulkDeleteConfirmMessageNoRef": "{count} 件をゴミ箱に移動しますか？どのノートでも使われていません。",
+  "asset.bulkDeleteExtraRefs": "ほかに {extraCount} 件が、ノートには無いものの、履歴に残した内容やテンプレートで使われています。",
+  "asset.bulkDeleteRefsUnknown": "履歴に残した内容やテンプレートで使われているか、確認できませんでした。",
   "asset.bulkIngest": "{count} 件をナレッジ化",
   "asset.bulkIngestTitle": "選択した URL/PDF をナレッジ化（既存は再生成）",
   "asset.bulkCreateProvNote": "{count} 件から手順を抽出してノート化",

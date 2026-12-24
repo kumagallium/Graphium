@@ -21245,6 +21245,7 @@ export function NoteApp() {
             onArchiveMedia={fm.handleArchiveMedia}
             countSnapshotRefs={fm.countSnapshotRefsForAsset}
             countTemplateRefs={fm.countTemplateRefsForAsset}
+            countExtraReferencedAssets={fm.countExtraReferencedAssets}
             onRenameMedia={handleRenameMediaWithBlockSync}
             onEditMediaContexts={fm.editMediaContexts}
             noteFolders={noteFolderNames}

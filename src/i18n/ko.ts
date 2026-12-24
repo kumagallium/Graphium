@@ -3253,6 +3253,8 @@ export const ko: Record<string, string> = {
   "asset.bulkDeleteConfirmTitle": "선택한 미디어 삭제",
   "asset.bulkDeleteConfirmMessage": "{count}개를 휴지통으로 옮기시겠습니까? 노트 {refCount}개에서 쓰고 있습니다.",
   "asset.bulkDeleteConfirmMessageNoRef": "{count}개를 휴지통으로 옮기시겠습니까? 어느 노트에서도 쓰지 않습니다.",
+  "asset.bulkDeleteExtraRefs": "노트에는 없지만 저장한 버전이나 템플릿에서 쓰이는 자료가 {extraCount}개 있습니다.",
+  "asset.bulkDeleteRefsUnknown": "저장한 버전이나 템플릿에서 쓰이는지 확인하지 못했습니다.",
   "asset.bulkIngest": "{count}개를 지식 베이스에 추가",
   "asset.bulkIngestTitle": "선택한 URL/PDF를 지식 베이스에 추가(이미 있는 항목은 재생성)",
   "asset.bulkCreateProvNote": "{count}개에서 스텝을 뽑아 노트로 만들기",
