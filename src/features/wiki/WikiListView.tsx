@@ -28,6 +28,7 @@ import type { GraphiumIndex } from "../navigation/index-file";
 import { buildLinkCounts, linkCountsOf } from "../navigation/link-counts";
 import { LinkCountBadge } from "../navigation/LinkCountBadge";
 import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { useLocale, useT } from "../../i18n";
 import { listCollationLocale } from "../../lib/locale-format";
 import { ExperimentalMark } from "../../ui/experimental-mark";
@@ -785,8 +786,8 @@ export function WikiListView({
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
       {/* ヘッダー */}
       <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+        <ListBackTitle onBack={onBack} />
         <Breadcrumb items={[
-          { label: t("nav.home"), onClick: onBack },
           { label: t("wikiList.crumbWiki") },
           { label: kindLabel },
         ]} />

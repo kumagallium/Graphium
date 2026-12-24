@@ -22139,7 +22139,7 @@ export function NoteApp() {
             onScopeChange={handleStandaloneChatScopeChange}
             folders={folderTreeForNav}
             onFolderChange={handleStandaloneChatFolderChange}
-            onHome={() => { setShowChatList(false); router.navigate({ view: "home" }); }}
+            onBack={() => { setShowChatList(false); router.navigate({ view: "home" }); }}
             aiConfigured={agentConfigured}
             attachedNotes={standaloneChatAttachedNotesView}
             onRemoveAttachedNote={handleRemoveStandaloneChatAttachedNote}

@@ -6,7 +6,7 @@ import { Wrench, Search, Trash2, Plus, Lock, RotateCcw, Pencil, Sparkles } from 
 import type { GraphiumFile, SkillMeta } from "../../lib/document-types";
 import type { SkillMetaSummary } from "./skill-service";
 import { effectiveSkillPurposes, type SkillPurpose } from "./skill-purpose";
-import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
@@ -127,10 +127,7 @@ export function SkillListView({
     <div className="flex flex-col h-full">
       {/* ヘッダー */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-        <Breadcrumb items={[
-          { label: t("nav.home"), onClick: onBack },
-          { label: t("sidebar.skill") },
-        ]} />
+        <ListBackTitle onBack={onBack} title={t("sidebar.skill")} />
         <div className="flex items-center gap-2">
           <Wrench size={16} className="text-primary" />
           <span className="text-xs text-muted-foreground">({filtered.length})</span>
