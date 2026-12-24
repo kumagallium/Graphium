@@ -218,6 +218,8 @@ const API_BASE_HINTS: Record<string, string> = {
 type HealthStatus = {
   status: string;
   components: Record<string, string>;
+  /** 保存した API キーを読み出せないモデル（デスクトップ版の /health が返す） */
+  missingKeyModels?: { name: string }[];
 } | null;
 
 // ── ツール型 ──
@@ -775,8 +777,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       />
     </div>
   ) : null;
-  // このモデルを選んでいる項目の名前（削除の確認で、どれが既定に戻るかを見せる）。
-  // 同じ名前のモデルがほかにも残るなら、項目はそちらを指し続けるので出さない
   const toggleStandardTier = () => {
     setStandardTierEnabled(!standardTierEnabled);
     persist({ standardTierEnabled: !standardTierEnabled });
@@ -798,6 +798,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setAsterism(next);
     pendingRef.current.set("asterism", () => persist({ asterism: next }));
   };
+  // このモデルを選んでいる項目の名前（削除の確認で、どれが既定に戻るかを見せる）。
+  // 同じ名前のモデルがほかにも残るなら、項目はそちらを指し続けるので出さない
   const modelSlotLabelsUsing = (target: ModelInfo): string[] => {
     if (models.some((m) => m.id !== target.id && m.name === target.name)) return [];
     const slots: Array<[string, string]> = [
@@ -2267,14 +2269,14 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         })}
       </div>
 
-      {/* 幅はモーダル側で固定しているので、本文は残りの高さを埋めてスクロールするだけ。
-          スマホ幅（<640px）でも画面幅 - 2rem に収まる — 固定の最小幅を持たせると 390px 端末で
       {saveError && (
         <p role="alert" className="shrink-0 px-6 pt-2 text-xs text-red-500 flex items-center gap-1">
           <AlertCircle size={12} /> {t("settings.saveFailed", { reason: saveError })}
         </p>
       )}
 
+      {/* 幅はモーダル側で固定しているので、本文は残りの高さを埋めてスクロールするだけ。
+          スマホ幅（<640px）でも画面幅 - 2rem に収まる — 固定の最小幅を持たせると 390px 端末で
           横にはみ出し、ストレージタブのモバイル連携トグルなどが操作できなくなる。 */}
       <ModalBody
         ref={bodyRef}
@@ -2532,9 +2534,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                         setCustomLabels(next);
                         pendingRef.current.set("customLabels", () => persist({ customLabels: next }));
                       }}
+                      {...commitProps("customLabels")}
                       placeholder={t(LABEL_I18N_KEYS[label])}
                       className="flex-1"
-                      {...commitProps("customLabels")}
                     />
                   </div>
                 ))}
@@ -2646,7 +2648,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 icon={FolderOpen}
                 title={t("settings.serverStorage.title")}
                 summary={t("settings.serverStorage.summary")}
-                details={<p>{t("settings.serverStorage.help")}</p>}
+                details={
+                  <div className="space-y-1.5">
+                    <p>{t("settings.serverStorage.help")}</p>
+                    <p>{t("settings.serverStorage.envNote")}</p>
+                  </div>
+                }
               >
                 {serverCaps.requiresAuth ? (
                   <div className="space-y-2">
@@ -2828,16 +2835,16 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       setAuthorName(e.target.value);
                       setIdentitySaved(false);
                       setIdentityError(null);
+                      stageIdentity(e.target.value, authorEmail);
                     }}
+                    {...commitProps("identity")}
                     placeholder={t("settings.identity.namePlaceholder")}
                     autoComplete="name"
                   />
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground mb-1">
-                      stageIdentity(e.target.value, authorEmail);
                     {t("settings.identity.email")}
-                    {...commitProps("identity")}
                   </div>
                   <Input
                     type="email"
@@ -2846,16 +2853,16 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       setAuthorEmail(e.target.value);
                       setIdentitySaved(false);
                       setIdentityError(null);
+                      stageIdentity(authorName, e.target.value);
                     }}
+                    {...commitProps("identity")}
                     placeholder={t("settings.identity.emailPlaceholder")}
                     autoComplete="email"
                   />
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
-                      stageIdentity(authorName, e.target.value);
                     size="sm"
-                    {...commitProps("identity")}
                     onClick={handleSaveIdentity}
                     disabled={!authorName.trim() || !authorEmail.trim()}
                   >
@@ -4218,6 +4225,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           setAtomizeIngestBudget(next);
                           pendingRef.current.set("atomizeIngestBudget", () => persist({ atomizeIngestBudget: next }));
                         }}
+                        {...commitProps("atomizeIngestBudget")}
                         className="w-24 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
                       />
                     </SettingSection>
@@ -4225,7 +4233,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 )}
               </div>
             </div>
-                        {...commitProps("atomizeIngestBudget")}
 
             {/* Asterism 連携（受け口・書き出し）。Graphium 単体で使う人には見せない — 既定オフ。
                 オフでも書き込み済みの型・根拠は残る（UI から隠すだけ） */}
@@ -5016,14 +5023,33 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   <Loader2 size={14} className="animate-spin" /> {t("settings.health.checking")}
                 </div>
               ) : health ? (
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {Object.entries(health.components).map(([name, status]) => (
-                    <div key={name} className="flex items-center gap-1.5 text-xs text-foreground">
-                      <StatusIcon status={status} />
-                      <span className="capitalize">{name}</span>
+                Object.values(health.components).every((v) => v === "ok") ? (
+                  <div className="flex items-center gap-1.5 text-xs text-foreground">
+                    <StatusIcon status="ok" />
+                    {t("settings.health.ok")}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex items-start gap-1.5 text-foreground">
+                      <span className="mt-0.5 shrink-0"><StatusIcon status="degraded" /></span>
+                      <span>
+                        {health.components.auth === "keys-missing"
+                          ? t("settings.health.keysMissing", {
+                              names: (health.missingKeyModels ?? []).map((m) => quoteModelName(m.name)).join(locale === "ja" ? "、" : ", "),
+                            })
+                          : t("settings.health.degraded")}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                    <details className="text-muted-foreground">
+                      <summary className="cursor-pointer select-none">{t("settings.detailsShow")}</summary>
+                      <div className="mt-1 ml-4 space-y-0.5 font-mono">
+                        {Object.entries(health.components).map(([name, status]) => (
+                          <div key={name}>{name}: {status}</div>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+                )
               ) : (
                 <div className="flex items-center gap-2 text-xs text-red-500">
                   <XCircle size={14} />

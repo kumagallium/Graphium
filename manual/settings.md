@@ -182,7 +182,7 @@ The app's identity card.
 
 | Group | What it does |
 |---|---|
-| **Connection Status** | At the top of the tab. Shows the health of each backend component, with a **Restart backend** button on the desktop app for when it cannot connect. |
+| **Connection Status** | At the top of the tab. Shows one line, "Connected", when all is well; otherwise says what is wrong (open **Details** for the breakdown). There is also a **Restart backend** button on the desktop app for when it cannot connect. |
 | **About this app** | Shows the app name and **Version**. |
 | **Updates** | Desktop only — Graphium checks automatically on launch and every 24 hours, and installs what it finds the next time you open the app (turn off **Update the next time Graphium opens** to update with a button instead). **Check for updates** runs a check on demand — when a new version is found you can install it right there; see [Updating](/desktop-app#updating). |
 | **Send feedback** | **Open the form** opens a Google Form in your browser, with only your Graphium version and OS filled in. A single line is fine: what gets in your way, what you'd like to have, what you enjoy. The app sends nothing by itself, and the contents of your notes are never included; you decide on the form whether to submit. Please don't write personal information there. If you need a reply, open a [GitHub issue](https://github.com/kumagallium/Graphium/issues) instead (it is public). The speech-bubble icon at the bottom of the left sidebar (next to **?**) and, on the desktop app, **Help → Send Feedback…** do the same. |
