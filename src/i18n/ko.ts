@@ -473,6 +473,7 @@ export const ko: Record<string, string> = {
 
   // ── 設定モーダル ──
   "settings.title": "설정",
+  "settings.saveFailed": "설정을 저장하지 못했습니다: {reason}",
   "settings.detailsShow": "자세히",
   "settings.detailsHide": "접기",
   "settings.language": "언어",
@@ -1043,7 +1044,7 @@ export const ko: Record<string, string> = {
   "settings.modelDefault": "서버 기본값({name})",
   // A model name left over after a rename or delete (shown as is so it can be chosen again)
   "settings.modelMissingOption": "{name}(찾을 수 없음)",
-  "settings.modelMissingHint": "이 모델은 여기서 쓸 수 없습니다(찾을 수 없거나 이 항목에 맞는 종류가 아닙니다). 다시 골라 주세요. 이대로 저장하면 다음 모델로 돌아갑니다: '{fallback}'",
+  "settings.modelMissingHint": "이 모델은 선택할 수 없습니다(찾을 수 없거나 이 항목에서 쓸 수 없는 종류입니다). 다시 선택하세요. \"{fallback}\"도 선택할 수 있습니다.",
   "settings.modelDefaultLabel": "기본값",
   "settings.modelLoading": "모델을 불러오는 중…",
   "settings.modelNone": "등록된 모델이 없습니다",
@@ -1096,7 +1097,7 @@ export const ko: Record<string, string> = {
   "settings.aiStatus.setupTitle": "AI가 아직 설정되지 않았습니다",
   "settings.aiStatus.setupDesc": "AI 서비스를 하나 등록하면 채팅과 요약을 쓸 수 있습니다.",
   "settings.aiStatus.missingTitle": "고른 모델 중 쓸 수 없는 모델이 있습니다",
-  "settings.aiStatus.missingDesc": "고른 모델({names})을 지금 설정에서는 쓸 수 없습니다. 이름이 바뀌었거나 삭제되었거나, 그 항목에 맞는 종류의 모델이 아닐 수 있습니다. 다시 고르거나, 이대로 저장하면 기본값으로 돌아갑니다.",
+  "settings.aiStatus.missingDesc": "선택했던 {names}을(를) 사용할 수 없습니다(이름 변경, 삭제, 또는 해당 항목에서 쓸 수 없는 종류). 다시 선택하세요.",
   "settings.aiStatus.setupAction": "AI 등록",
   "settings.aiStatus.copilotExpiredTitle": "GitHub Copilot에서 로그아웃되었습니다",
   "settings.aiStatus.copilotExpiredDesc": "등록한 모델은 그대로입니다. 브라우저에서 다시 승인하면 전처럼 쓸 수 있습니다.",
@@ -1200,7 +1201,6 @@ export const ko: Record<string, string> = {
   "settings.embeddingModel.testSuccess": "지원됨({dimensions}차원)",
   "settings.embeddingModel.testSuccessNoDim": "지원됨",
   "settings.embeddingModel.staleHint": "지금 임베딩 색인은 이 모델로 만들어지지 않았습니다. 저장한 뒤 옆의 버튼으로 색인을 새로 만들면 중복 판정과 교차 검색이 정상으로 돌아옵니다.",
-  "settings.embeddingModel.saveBeforeReembed": "고른 모델을 저장하면 새로 만들 수 있습니다.",
   "settings.embeddingModel.localGroup": "이 컴퓨터에서",
   "settings.embeddingModel.localBgeM3": "bge-m3(추천, 587 MB)",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small(가벼움, 136 MB)",

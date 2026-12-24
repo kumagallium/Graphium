@@ -468,6 +468,7 @@ export const en: Record<string, string> = {
 
   // ── 設定モーダル ──
   "settings.title": "Settings",
+  "settings.saveFailed": "Couldn't save the setting: {reason}",
   "settings.detailsShow": "Details",
   "settings.detailsHide": "Hide",
   "settings.language": "Language",
@@ -1119,7 +1120,7 @@ export const en: Record<string, string> = {
   "settings.modelDefault": "Server default ({name})",
   // A model name left over after a rename or delete (shown as is so it can be chosen again)
   "settings.modelMissingOption": "{name} (not found)",
-  "settings.modelMissingHint": "This model can't be used here (it can't be found, or isn't the right kind for this slot). Choose one again — saving as is sets this back to \"{fallback}\".",
+  "settings.modelMissingHint": "This model can't be used (it wasn't found, or it isn't a type this setting accepts). Choose another one; \"{fallback}\" is also available.",
   "settings.modelDefaultLabel": "default",
   "settings.modelLoading": "Loading models...",
   "settings.modelNone": "No models registered",
@@ -1172,7 +1173,7 @@ export const en: Record<string, string> = {
   "settings.aiStatus.setupTitle": "AI is not set up yet",
   "settings.aiStatus.setupDesc": "Register one AI service and chat and summaries become available.",
   "settings.aiStatus.missingTitle": "A chosen model can't be used",
-  "settings.aiStatus.missingDesc": "{names} can't be used as chosen — it may have been renamed or deleted, or isn't the right kind of model for its slot. Choose again, or save as is to go back to the defaults.",
+  "settings.aiStatus.missingDesc": "The selected {names} can't be used (renamed, removed, or not a type that setting accepts). Choose another one.",
   "settings.aiStatus.setupAction": "Register an AI",
   "settings.aiStatus.copilotExpiredTitle": "You have been signed out of GitHub Copilot",
   "settings.aiStatus.copilotExpiredDesc": "Your registered model is untouched. Approve in the browser again and it will work as before.",
@@ -1276,7 +1277,6 @@ export const en: Record<string, string> = {
   "settings.embeddingModel.testSuccess": "Supported ({dimensions} dim)",
   "settings.embeddingModel.testSuccessNoDim": "Supported",
   "settings.embeddingModel.staleHint": "The embedding index was not built with this model. Save, then rebuild it with the button beside this so duplicate detection and cross-search work again.",
-  "settings.embeddingModel.saveBeforeReembed": "Save the model you picked, then you can rebuild.",
   "settings.embeddingModel.localGroup": "On this computer",
   "settings.embeddingModel.localBgeM3": "bge-m3 (recommended, 587 MB)",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small (lighter, 136 MB)",

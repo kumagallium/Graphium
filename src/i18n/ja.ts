@@ -468,6 +468,7 @@ export const ja: Record<string, string> = {
 
   // ── 設定モーダル ──
   "settings.title": "設定",
+  "settings.saveFailed": "設定を保存できませんでした: {reason}",
   "settings.detailsShow": "くわしく",
   "settings.detailsHide": "とじる",
   "settings.language": "言語",
@@ -1119,7 +1120,7 @@ export const ja: Record<string, string> = {
   "settings.modelDefault": "サーバーデフォルト ({name})",
   // 改名・削除のあとで残った、一覧に無いモデル名（選択欄にそのまま出して選び直してもらう）
   "settings.modelMissingOption": "{name}（見つかりません）",
-  "settings.modelMissingHint": "このモデルは選べません（見つからないか、この項目には使えない種類です）。選び直してください。このまま保存すると「{fallback}」に戻ります。",
+  "settings.modelMissingHint": "このモデルは選べません（見つからないか、この項目には使えない種類です）。選び直してください。「{fallback}」も選べます。",
   "settings.modelDefaultLabel": "デフォルト",
   "settings.modelLoading": "モデルを読み込み中...",
   "settings.modelNone": "モデルが未登録です",
@@ -1172,7 +1173,7 @@ export const ja: Record<string, string> = {
   "settings.aiStatus.setupTitle": "AI はまだ使えません",
   "settings.aiStatus.setupDesc": "使いたい AI サービスを 1 つ登録すると、チャットや要約が使えるようになります。",
   "settings.aiStatus.missingTitle": "選べないモデルがあります",
-  "settings.aiStatus.missingDesc": "選んでいた{names}が使えません（名前の変更や削除、その項目に使えない種類のモデルなどが原因です）。選び直すか、このまま保存すると既定に戻ります。",
+  "settings.aiStatus.missingDesc": "選んでいた{names}が使えません（名前の変更や削除、その項目に使えない種類のモデルなどが原因です）。選び直してください。",
   "settings.aiStatus.setupAction": "AI を登録する",
   "settings.aiStatus.copilotExpiredTitle": "GitHub Copilot のログインが切れています",
   "settings.aiStatus.copilotExpiredDesc": "モデルの登録はそのままです。ブラウザで承認し直すと、また使えるようになります。",
@@ -1276,7 +1277,6 @@ export const ja: Record<string, string> = {
   "settings.embeddingModel.testSuccess": "対応しています（{dimensions} 次元）",
   "settings.embeddingModel.testSuccessNoDim": "対応しています",
   "settings.embeddingModel.staleHint": "今の埋め込みの索引は、このモデルで作られていません。保存したあと、横のボタンで作り直すと、重複の判定と横断検索が元どおり効きます",
-  "settings.embeddingModel.saveBeforeReembed": "選んだモデルを保存すると作り直せます",
   "settings.embeddingModel.localGroup": "このパソコンで",
   "settings.embeddingModel.localBgeM3": "bge-m3（おすすめ・587 MB）",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small（軽め・136 MB）",
