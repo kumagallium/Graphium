@@ -889,7 +889,7 @@ Open a handwriting space inside the note and write with a pen, a finger or the m
 **Opening it**
 
 - **Handwriting** in the slash menu ("Open a space in the note to write with a pen or finger"). It goes right below the line with the cursor.
-- The pen button at the top of the note (**Handwriting (open a space to write in the note)**). It goes below the line with the cursor, or at the end if you have not put the cursor in the note.
+- The pen button in the circle at the bottom right (**Handwriting (open a space to write in the note)**). It goes below the line with the cursor, or at the end if you have not put the cursor in the note. This button is listed on touch devices, and on a computer where you have written with a pen at least once.
 
 **Tools in the space**
 
@@ -915,9 +915,9 @@ Select a handwriting image and **Write on it again** appears in the toolbar. Pre
 
 Select a finished handwriting image and the toolbar shows **Turn into text (AI reads it; you check before it goes below)**. Press it and the AI reads the image, then a screen opens for you to check the transcription. When you add it, the text goes right below the image, and the image stays, folded. The button appears when an [AI model](/ai-setup) is connected. To bring in a photo of notes written on paper, use **Import handwriting** in [Bringing handwritten notes on paper into steps](/labels-and-provenance#paper-notes).
 
-**On touch devices**
+**Tools in the circle at the bottom right**
 
-On touch devices, the writing tools gather in a circle at the bottom right of the screen. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. The pen button at the top of the note does not appear on these devices. While the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, and on a computer, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
+While a note is open, the writing tools gather in a circle at the bottom right of the screen, in the same place on a computer and on an iPad. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. **Insert a block** opens the same list as `/`. On a computer with only a mouse, **Handwriting** is not listed. Once you have written with a pen from the slash menu, it is listed from then on. On a touch device, while the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
 
 ## Templates
 
