@@ -1634,7 +1634,11 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   top: 50%;
   border-top: 1px dashed var(--color-label-activity);
 }
-.gph-step-header:hover > .gph-step-split,
+/* 上のステップの終わり（自由に書く所）にポインタを置いても、下の境目に出す */
+.bn-block-outer:has(.gph-step-hintline:hover, > .bn-block > .bn-block-group:hover)
+  + .bn-block-outer
+  .gph-step-split,
+.gph-step-split:has(+ .gph-step-band:hover),
 .gph-step-split:hover,
 .gph-step-split:focus-within {
   opacity: 1;
@@ -1671,6 +1675,39 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   top: 12px;
   border-top: 1px dashed var(--color-label-activity);
 }
+/* 最後のステップの下の「続きを新しいノートで書く」。ステップにポインタを置くと出る */
+.gph-step-new-note {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 4px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.gph-step-new-note::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed var(--color-label-activity);
+}
+.bn-block-outer:has(.gph-step-hintline:hover, > .bn-block > .bn-block-group:hover) > .bn-block > .gph-step-new-note,
+.gph-step-new-note:hover,
+.gph-step-new-note:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .gph-step-new-note {
+    opacity: 1;
+  }
+}
+@media print {
+  .gph-step-new-note {
+    display: none;
+  }
+}
+.gph-step-new-note > button,
 .gph-step-continues > button,
 .gph-note-continued-from {
   position: relative;

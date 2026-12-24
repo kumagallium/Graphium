@@ -238,3 +238,26 @@ export function canSplitNoteAt(document: readonly any[], blockId: string): boole
   if (index <= 0 || document[index]?.type !== "step") return false;
   return document.slice(0, index).some((block) => block?.type === "step");
 }
+
+// ── 続きを新しいノートで書く（提案・試作） ──
+// 中身は「ここから新しいノートを作る」と同じ（下のステップは動かさない）。
+// 受け口が登録されている画面でだけ、入口を出す
+
+let continueInNewNoteFn: ((sourceBlockId: string) => void) | null = null;
+const continueListeners = new Set<() => void>();
+
+export function setContinueInNewNoteFn(fn: ((sourceBlockId: string) => void) | null): void {
+  continueInNewNoteFn = fn;
+  for (const listener of continueListeners) listener();
+}
+
+export function getContinueInNewNoteFn(): ((sourceBlockId: string) => void) | null {
+  return continueInNewNoteFn;
+}
+
+export function subscribeContinueInNewNoteFn(listener: () => void): () => void {
+  continueListeners.add(listener);
+  return () => {
+    continueListeners.delete(listener);
+  };
+}

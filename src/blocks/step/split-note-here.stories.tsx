@@ -45,14 +45,16 @@ import { NoteSideMenu } from "../../components/side-menu";
 import { UndoToastHost, dismissUndoNotice, showUndoNotice } from "../../ui/undo-toast";
 import { ConfirmHost, confirmAction } from "../../ui/confirm-dialog";
 import { t } from "../../i18n";
-import { setPageOrigin, setSplitNoteFn } from "./step-handoff";
+import { setContinueInNewNoteFn, setPageOrigin, setSplitNoteFn } from "./step-handoff";
 
 const ORIGIN_ID = "story-split-origin";
 const MOVED_ID = "story-split-moved";
+const BRANCH_ID = "story-split-branch";
+const STEP_TITLES: Record<string, string> = { weigh: "秤量", mix: "混合", fire: "焼成", grind: "粉砕", xrd: "XRD" };
 const ORIGIN_TITLE = "LiCoO₂ の合成（12/24）";
 const STAMP = "2026-12-24T09:00:00.000Z";
 
-type View = "before" | "moved" | "origin";
+type View = "before" | "moved" | "origin" | "branch";
 type Labels = Record<string, string>;
 type StepLink = { from: string; to: string };
 
@@ -227,11 +229,14 @@ function Page({
   title,
   part,
   receive,
+  fromStep,
 }: {
   noteId: string;
   title: string;
   part: { blocks: any[]; labels: Labels; links: StepLink[] };
   receive?: string;
+  /** 元のノートのどのステップの続きか（題の下の行に出す） */
+  fromStep?: string;
 }) {
   return (
     <ProvLabelsEnabledProvider enabled>
@@ -244,11 +249,11 @@ function Page({
                   <Seed labels={part.labels} links={part.links} />
                   {receive && <ReceiveOnOpen name={receive} />}
                   <PageTitle>{title}</PageTitle>
-                  {receive && (
+                  {fromStep && (
                     <div style={{ padding: "0 54px 14px" }}>
                       {/* 元のノートへ戻る行。アプリでは、ノートの派生元（derivedFromNoteId）から描く */}
                       <button type="button" className="gph-note-continued-from" data-open-origin>
-                        ← {t("step.continuedFrom", { note: ORIGIN_TITLE, step: "混合" })}
+                        ← {t("step.continuedFrom", { note: ORIGIN_TITLE, step: fromStep })}
                       </button>
                     </div>
                   )}
@@ -272,6 +277,8 @@ const NOTES: Record<View, string> = {
     "移す前。「焼成」の見出しにポインタを置くと、上の境目に「ここでノートを分ける」が出る（左の ⠿ のメニューにも同じ項目がある）。押しても、聞かれることは無い。",
   moved:
     "押した直後。移した先のノートが開き、押した「焼成」がそのまま先頭にある。使ったものの青い「混合粉」は元のノートの物で、押すと元のノートが開く。右下の「元に戻す」で、移す前に戻る。",
+  branch:
+    "「新しいノートで続ける」を押した直後。空のノートが開く。元のノートのステップは動かない。元のステップのできたものは、最初のステップの候補に出る。",
   origin:
     "元のノート。「混合」の右の口に、続きのノートの題が出る。押すと、続きのノートの一覧が開く。",
 };
@@ -291,6 +298,8 @@ function Flow({
   askOnOpen?: boolean;
 }) {
   const [view, setView] = useState<View>(start);
+  // 枝を出したステップと、そのときの元のノートの姿
+  const [branch, setBranch] = useState<{ stepId: string; from: View } | null>(null);
   const movedTitle = movedTitles[0];
 
   const moveNow = useMemo(
@@ -306,19 +315,34 @@ function Flow({
 
   // 選ぶ窓・候補・続きの口は「最新の工程の索引」を読む。描く前にそろえておく
   useMemo(() => {
-    if (view === "before") {
+    if (view === "branch" && branch) {
+      const part = branch.from === "before" ? BEFORE : ORIGIN_AFTER;
+      const entry = buildProcessEntry(ORIGIN_ID, docOf(ORIGIN_TITLE, part), { modifiedTime: STAMP });
+      setLatestProcessIndex({ version: PROCESS_INDEX_VERSION, updatedAt: STAMP, processes: entry ? [entry] : [] });
+      setPageOrigin(BRANCH_ID, { noteId: ORIGIN_ID, stepId: branch.stepId });
+    } else if (view === "before") {
       clearLatestProcessIndex();
       setPageOrigin(MOVED_ID, null);
     } else {
       setLatestProcessIndex(indexAfter(movedTitles));
       setPageOrigin(MOVED_ID, { noteId: ORIGIN_ID, stepId: "mix" });
     }
-  }, [view, movedTitles]);
+  }, [view, movedTitles, branch]);
 
   useEffect(() => {
     // ⠿ メニューの項目の受け口。アプリでは、ここで移す処理を呼ぶ
     setSplitNoteFn(() => moveNow());
-    return () => setSplitNoteFn(null);
+    // 「新しいノートで続ける」の受け口。アプリでは「ここから新しいノートを作る」と同じ処理を呼ぶ
+    setContinueInNewNoteFn((stepId) => {
+      setView((current) => {
+        setBranch({ stepId, from: current === "before" ? "before" : "origin" });
+        return "branch";
+      });
+    });
+    return () => {
+      setSplitNoteFn(null);
+      setContinueInNewNoteFn(null);
+    };
   }, [moveNow]);
 
   useEffect(() => {
@@ -349,12 +373,12 @@ function Flow({
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest(".gph-step-received, [data-open-origin]")) setView("origin");
+      if (target?.closest(".gph-step-received, [data-open-origin]")) setView((c) => (c === "branch" && branch?.from === "before" ? "before" : "origin"));
       else if (target?.closest("[data-open-note-id]")) setView("moved");
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, []);
+  }, [branch]);
 
   return (
     <div style={{ width: 720, maxWidth: "100%", margin: "0 auto", paddingTop: 16 }}>
@@ -370,7 +394,16 @@ function Flow({
       </p>
       {view === "before" && <Page key="before" noteId={ORIGIN_ID} title={ORIGIN_TITLE} part={BEFORE} />}
       {view === "moved" && (
-        <Page key="moved" noteId={MOVED_ID} title={movedTitle} part={MOVED} receive="混合粉" />
+        <Page key="moved" noteId={MOVED_ID} title={movedTitle} part={MOVED} receive="混合粉" fromStep="混合" />
+      )}
+      {view === "branch" && branch && (
+        <Page
+          key="branch"
+          noteId={BRANCH_ID}
+          title={`↳ ${STEP_TITLES[branch.stepId] ?? ""}`}
+          part={{ blocks: [{ id: "b1", type: "step", content: [], children: [blank("b1-body")] }], labels: {}, links: [] }}
+          fromStep={STEP_TITLES[branch.stepId]}
+        />
       )}
       {view === "origin" && (
         <Page key="origin" noteId={ORIGIN_ID} title={ORIGIN_TITLE} part={ORIGIN_AFTER} />

@@ -81,8 +81,10 @@ import { takePreviousStep } from "./insert-step";
 import {
   canSplitNoteAt,
   collectStepContinuations,
+  getContinueInNewNoteFn,
   getSplitNoteFn,
   receiveCrossNoteOutput,
+  subscribeContinueInNewNoteFn,
   subscribeSplitNoteFn,
 } from "./step-handoff";
 import { setStepContinuations } from "./step-continuation-plugin";
@@ -425,6 +427,12 @@ export const StepBlock = createReactBlockSpec(
       }, [props.editor, props.block.id, continuations]);
       // ステップの境目の「ここでノートを分ける」（提案・試作）。受け口のある画面でだけ出す
       const splitNote = useSyncExternalStore(subscribeSplitNoteFn, getSplitNoteFn, getSplitNoteFn);
+      // 口の中の「新しいノートで続ける」（提案・試作）
+      const continueInNewNote = useSyncExternalStore(
+        subscribeContinueInNewNoteFn,
+        getContinueInNewNoteFn,
+        getContinueInNewNoteFn,
+      );
       const canSplitHere =
         !!splitNote && canSplitNoteAt(props.editor.document as any[], props.block.id);
       const selectedExternalNote =
@@ -1550,6 +1558,24 @@ export const StepBlock = createReactBlockSpec(
                     {t("step.createNext")}
                   </span>
                 </button>
+                {/* 続きを別のノートで書く（下のステップは動かさない） */}
+                {continueInNewNote && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-test="step-continue-in-new-note"
+                    onClick={() => {
+                      setNextOpen(false);
+                      continueInNewNote(props.block.id);
+                    }}
+                    style={{ ...pickerStyles.item, color: "var(--color-primary)" }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <ExternalLink size={12} strokeWidth={2.4} />
+                      {t("step.continueInNewNote")}
+                    </span>
+                  </button>
+                )}
                 {nextRows.map((c) => {
                   const active = nextLinks.some((l) => l.sourceBlockId === c.blockId);
                   return (
