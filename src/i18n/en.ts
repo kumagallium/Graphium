@@ -4265,6 +4265,8 @@ export const en: Record<string, string> = {
   // ── Onboarding / Empty note guide ──
   "onboarding.guide.aria": "Empty note tips",
   "onboarding.guide.lead": "Start writing, or try one of these:",
+  "onboarding.chip.step.label": "Record an experiment",
+  "onboarding.chip.step.desc": "Insert one step and start writing",
   "onboarding.chip.intake.label": "Bring in files",
   "onboarding.chip.intake.desc": "Drop a folder of Markdown, PDF, Office files or CSV. Markdown becomes notes, the rest become materials",
   "onboarding.chip.ask.label": "Ask AI",

@@ -936,6 +936,7 @@ import { setVoiceHintSource } from "./features/voice-input/hint-terms";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
 import { convertCitationsToSourceRefs, titleRefsForSave, uniqueTitleRefs } from "./features/ai-assistant/citation-normalize";
 import { EmptyNoteGuide } from "./features/onboarding";
+import { stepSlashItem } from "./blocks/step";
 
 import type { GraphiumFile } from "./lib/document-types";
 import type { NoteGraphData, LineageNode, LineageSources } from "./features/network-graph";
@@ -10037,6 +10038,14 @@ function NoteEditorInner({
                 // テンプレートの編集画面はノートではなくチャットを出さないので、「AI に頼む」も出さない
                 aiEnabled={!!aiAvailable && agentConfigured && !templateEditing}
                 onOpenIntake={onOpenIntake}
+                onRecordStep={readOnlyPage ? undefined : () => {
+                  const editor = editorRef.current;
+                  const first = editor?.document?.[0];
+                  if (!first) return;
+                  // 「/」のステップと同じ入れ方。空の先頭行は置き換わり、題が選ばれた状態になる
+                  editor.setTextCursorPosition(first.id, "start");
+                  stepSlashItem.onItemClick(editor);
+                }}
               />
             </div>
             {/* D2 配置: WikiContextDrawer（関連・文脈）を本文の下に展開する。
