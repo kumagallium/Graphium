@@ -68,12 +68,22 @@ describe("WikiListView 出典列", () => {
     expect(screen.getByText("Not in source")).toBeTruthy();
   });
 
-  it("未照合（sourceCheckVerdict 無し）は — を出す", () => {
+  it("照合済みの行が 1 件も無ければ列を出さない", () => {
     const files = [file("c1", "知見1")];
     const metas = new Map<string, WikiMetaSummary>([["c1", { title: "知見1", kind: "claim" }]]);
     renderList("claim", metas, files);
+    expect(screen.queryByText("Source check")).toBeNull();
+  });
+
+  it("1 件でも照合済みなら列が出て、未照合の行は — になる", () => {
+    const files = [file("c1", "知見1"), file("c2", "知見2")];
+    const metas = new Map<string, WikiMetaSummary>([
+      ["c1", { title: "知見1", kind: "claim", sourceCheckVerdict: { verdict: "supported", claimHash: "h" } }],
+      ["c2", { title: "知見2", kind: "claim" }],
+    ]);
+    renderList("claim", metas, files);
     expect(screen.getByText("Source check")).toBeTruthy();
-    expect(screen.queryByText("Stated in source")).toBeNull();
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 
   it("synthesis 一覧には「出典」列が出ない（claim/topic 以外は対象外）", () => {
