@@ -74,6 +74,10 @@ const NOT_DATA_SUFFIXES = [".meta.json", ".txt", ".transcript.json", ".cleanup.j
 /**
  * media/ 直下から id の実体ファイルを探す。`<id>.` 始まりを優先し、無ければ旧形式 `<id>`
  * （拡張子なし。`.txt` の原本もこの形で保存されている）。見つからなければ null。
+ *
+ * 旧形式も、フォルダの一覧にある名前と照らしてから開く。macOS・Windows は大文字小文字を区別せずに
+ * ファイルを開くので、id をそのまま開くと、表記を変えた id で実体だけが見つかり、索引を id で引く検査
+ *（アーカイブなど）を素通りする。合成の違い（NFC / NFD）は、同じ名前とみなす。
  */
 export function findMediaDataFile(dir: string, fileId: string): string | null {
   if (!fileId) return null;
@@ -95,7 +99,10 @@ export function findMediaDataFile(dir: string, fileId: string): string | null {
       }
     }
   }
-  const bare = join(dir, fileId);
+  const bareKey = fileId.normalize("NFC");
+  const bareName = names.includes(fileId) ? fileId : names.find((n) => n.normalize("NFC") === bareKey);
+  if (bareName === undefined) return null;
+  const bare = join(dir, bareName);
   try {
     if (statSync(bare).isFile()) return bare;
   } catch {
