@@ -267,6 +267,16 @@ function FallbackCommitList({ commits }: { commits: ParsedCommit[] }) {
 // --- メインパネル ---
 
 export function ReleaseNotesPanel({ onClose }: { onClose: () => void }) {
+  // Esc で閉じる（下の画面の Esc には渡さない）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
   const t = useT();
   const { locale } = useLocale();
   const [mode, setMode] = useState<Mode>("loading");
