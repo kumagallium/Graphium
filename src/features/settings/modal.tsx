@@ -101,9 +101,8 @@ import { LexicalIndexCard } from "../lexical-search/LexicalIndexCard";
 import { SettingSection } from "./SettingSection";
 import { useFolderBackup } from "../backup-folder/use-folder-backup";
 import { backupOutcomeText, backupProgressText } from "../backup-folder/backup-result";
-import { ModelFitHint, ModelFitSource } from "./ModelFitHint";
-import { AssignmentOneModelView } from "./AssignmentOneModelView";
-import { singleModelForAssignment } from "./assignment-collapse";
+import { FeatureModelPicker } from "./FeatureModelPicker";
+import { ModelFitSource } from "./ModelFitHint";
 import { SharedFoldersSection } from "./SharedFoldersSection";
 import { DataPlacesSection } from "./DataPlacesSection";
 import { MeetingSettingsSection } from "../meeting-recorder/MeetingSettingsSection";
@@ -645,10 +644,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const embeddingModelMissing = !isLocalEmbeddingValue(embeddingModel) && isMissingModelName(embeddingModel, availableModelNames);
   const standardModelMissing = isMissingModelName(standardModel, availableModelNames);
   const preciseModelMissing = isMissingModelName(preciseModel, availableModelNames);
-  // モデルが 1 つで段ごとに選ぶものが無ければ、割り当てを「3 段とも ○○ を使います」の 1 行で出す
-  const singleAssignModel = singleModelForAssignment({ modelsLoaded, modelNames: models.map((m) => m.name), model, standardModel, preciseModel });
-  // 1 行の表示から「段ごとのくわしい設定」を開いたか（開いたら、その間は今の 3 段を出す）
-  const [assignTiersOpen, setAssignTiersOpen] = useState(false);
   const chatModelMissing = isMissingModelName(chatModel, availableModelNames);
   // 埋め込みの選択欄だけの追加状態: 一覧には実在するが、埋め込みに使えるプロバイダー
   // （OpenAI / OpenAI 互換）ではないモデル名（手で編集した設定など）。一覧が読めていない
@@ -703,27 +698,36 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 音声ノート（録音と文字起こし・清書と要約のモデル）。ローカル処理なので AI バックエンドに繋がらないときも出す（デスクトップのみ）
   // 畳んだ束の 1 行（いまの状態）。モデルの割り当ては、空欄のとき実際に使われるモデルの名前を出す
   const offLabel = t("settings.group.stateOff");
-  const lightName = model || defaultModel || "—";
-  const standardName = standardTierEnabled ? (standardModel || lightName) : offLabel;
-  // 空欄の段は 1 つ下の段のモデルを使う（段のスイッチは回り道に関係しない）
-  const advancedName = preciseTierEnabled ? (preciseModel || standardModel || lightName) : offLabel;
-  const assignGroupSummary = t("settings.group.assign.summary", { light: lightName, standard: standardName, advanced: advancedName });
+  const sep = locale === "ja" ? "／" : " / ";
+  // 基本のモデル。機能ごとの欄が空なら、いつもこれで動く
+  const baseName = model || defaultModel || "—";
+  const sameAsBase = models.length === 0 ? t("settings.modelNone") : t("settings.sameAsBase", { name: baseName });
+  // 見出しごとに「実際に使うモデル」を 1 行で出す。基本と違うものだけ、モデルの束の 1 行にも並べる
+  const overrides = [
+    ...(chatModel ? [t("settings.group.stateLine", { name: t("settings.ai.sectionChat"), state: chatModel })] : []),
+    ...(standardTierEnabled && standardModel ? [t("settings.group.stateLine", { name: t("settings.ai.sectionKnowledge"), state: standardModel })] : []),
+    ...(preciseTierEnabled && preciseModel ? [t("settings.group.stateLine", { name: t("settings.ai.sectionDocuments"), state: preciseModel })] : []),
+  ];
+  const assignGroupSummary = overrides.length === 0
+    ? t("settings.group.assign.summaryAll", { name: baseName })
+    : [t("settings.group.assign.summaryBase", { name: baseName }), ...overrides].join(sep);
   const stateWord = (on: boolean) => t(on ? "settings.group.stateOn" : "settings.group.stateOff");
-  // チャットの束の 1 行: 回答に使うモデル（空欄なら軽い処理のモデルの名前）と、じっくり調べるの状態
+  // チャットの束の 1 行: 回答に使うモデル（空欄なら基本のモデルの名前）と、じっくり調べるの状態
   const chatGroupSummary = [
-    t("settings.group.stateLine", { name: t("settings.chatModel"), state: chatModel || lightName }),
-    ...(preciseTierEnabled ? [t("settings.group.stateLine", { name: t("settings.agenticSearch.title"), state: stateWord(experimental.agenticSearch) })] : []),
-  ].join(locale === "ja" ? "／" : " / ");
+    t("settings.group.stateLine", { name: t("settings.chatModel"), state: chatModel || baseName }),
+    t("settings.group.stateLine", { name: t("settings.agenticSearch.title"), state: stateWord(experimental.agenticSearch) }),
+  ].join(sep);
   const knowledgeGroupSummary = [
+    t("settings.group.stateLine", { name: t("settings.standardModel"), state: standardTierEnabled ? (standardModel || baseName) : offLabel }),
     ...(standardTierEnabled ? [t("settings.group.stateLine", { name: t("settings.features.sourceSummaries.title"), state: stateWord(!!features.sourceSummaries) })] : []),
     t("settings.group.stateLine", { name: t("settings.features.autoFullCheck.title"), state: stateWord(!!features.autoFullCheck) }),
-  ].join(locale === "ja" ? "／" : " / ");
+  ].join(sep);
+  const documentsGroupSummary = t("settings.group.stateLine", { name: t("settings.preciseModel"), state: preciseTierEnabled ? (preciseModel || baseName) : offLabel });
   const meetingSection = isTauri() ? (
     <div>
       <MeetingSettingsSection
-        // 清書と要約は精密な処理の段。段がオフならモデルの欄を出さない
-        aiModelNames={models.length > 0 && preciseTierEnabled ? models.map((m) => m.name) : null}
-        aiFallbackName={preciseModel || standardModel || model || models[0]?.name || ""}
+        aiModelNames={models.length > 0 ? models.map((m) => m.name) : null}
+        aiFallbackName={model || defaultModel || models[0]?.name || ""}
         aiConnected={models.length > 0}
       />
     </div>
@@ -1630,7 +1634,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       model: modelMissing ? "" : model,
       // 埋め込みに使えない種類のモデル名（手で編集した設定など）も同じ扱いで空に戻す
       embeddingModel: (embeddingModelMissing || embeddingModelUnsupported) ? "" : embeddingModel,
-      // チャットのモデル（設定 → AI → チャット）。空 = 軽い処理のモデル
+      // チャットのモデル（設定 → AI → チャット）。空 = 基本のモデル
       chatModel: chatModelMissing ? "" : chatModel,
       // 旧チャットモデル（v0.125.1 で外した欄）。古い値は消す。今の欄は chatModel
       chatSynthesisModel: "",
@@ -3537,23 +3541,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               title={t("settings.ai.sectionAssign")}
               summary={assignGroupSummary}
             >
-                {singleAssignModel && !assignTiersOpen ? (
-                  <AssignmentOneModelView
-                    modelName={singleAssignModel}
-                    standardOn={standardTierEnabled}
-                    preciseOn={preciseTierEnabled}
-                    onToggleStandard={() => { setStandardTierEnabled((v) => !v); setSaved(false); }}
-                    onTogglePrecise={() => { setPreciseTierEnabled((v) => !v); setSaved(false); }}
-                    onShowTiers={() => setAssignTiersOpen(true)}
-                  />
-                ) : (
-                <>
-                {/* 説明は用途だけ（空欄のときに何を使うかは選択欄の先頭に出ている）。目安の注記は「くわしく」の中へ、
-                    「測った結果」のリンクは 3 段の最後に 1 つ */}
+                {/* 基本のモデル 1 つ。機能ごとに変えたいときは、それぞれの見出し（チャット・音声ノート・ナレッジ・資料から作る）の中で選ぶ */}
                 <SettingSection
                   title={t("settings.model")}
-                  summary={t("settings.assignTrim.uses.default")}
-                  details={<><p>{t("settings.modelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.default")}</p></>}
+                  summary={t("settings.model.summary")}
+                  details={<><p>{t("settings.modelHelp")}</p><div className="mt-1"><ModelFitSource /></div></>}
                 >
                   <div className="relative">
                     <select
@@ -3578,85 +3570,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   </div>
                   {modelMissing && renderMissingModelHint(t("settings.modelDefault", { name: defaultModel }))}
-                  <ModelFitHint slot="default" showNote={false} />
                 </SettingSection>
-
-                <SettingSection
-                  title={t("settings.standardModel")}
-                  summary={t("settings.assignTrim.uses.standard")}
-                  details={<><p>{t("settings.standardModelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.standard")}</p></>}
-                  toggle={{
-                    checked: standardTierEnabled,
-                    onChange: () => { setStandardTierEnabled((v) => !v); setSaved(false); },
-                    label: t("settings.tier.useStandard"),
-                    offSummary: t("settings.tier.standardOff"),
-                  }}
-                >
-                  <div className="relative">
-                    <select
-                      value={standardModel}
-                      onChange={(e) => { setStandardModel(e.target.value); setSaved(false); }}
-                      disabled={modelsLoading || models.length === 0}
-                      aria-label={t("settings.standardModel")}
-                      className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
-                    >
-                      <option value="">
-                        {models.length === 0 ? t("settings.modelNone") : t("settings.standardModelSameAsDefault")}
-                      </option>
-                      {standardModelMissing && (
-                        <option value={standardModel}>{t("settings.modelMissingOption", { name: standardModel })}</option>
-                      )}
-                      {models.map((m) => (
-                        <option key={m.name} value={m.name}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  </div>
-                  {standardModelMissing && renderMissingModelHint(t("settings.standardModelSameAsDefault"))}
-                  <ModelFitHint slot="standard" showNote={false} />
-                </SettingSection>
-
-                <SettingSection
-                  title={t("settings.preciseModel")}
-                  summary={t("settings.assignTrim.uses.precise")}
-                  details={<><p>{t("settings.preciseModelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.precise")}</p></>}
-                  toggle={{
-                    checked: preciseTierEnabled,
-                    onChange: () => { setPreciseTierEnabled((v) => !v); setSaved(false); },
-                    label: t("settings.tier.usePrecise"),
-                    offSummary: t("settings.tier.preciseOff"),
-                  }}
-                >
-                  <div className="relative">
-                    <select
-                      value={preciseModel}
-                      onChange={(e) => { setPreciseModel(e.target.value); setSaved(false); }}
-                      disabled={modelsLoading || models.length === 0}
-                      aria-label={t("settings.preciseModel")}
-                      className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
-                    >
-                      <option value="">
-                        {models.length === 0 ? t("settings.modelNone") : t("settings.preciseModelSameAsStandard")}
-                      </option>
-                      {preciseModelMissing && (
-                        <option value={preciseModel}>{t("settings.modelMissingOption", { name: preciseModel })}</option>
-                      )}
-                      {models.map((m) => (
-                        <option key={m.name} value={m.name}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  </div>
-                  {preciseModelMissing && renderMissingModelHint(t("settings.preciseModelSameAsStandard"))}
-                  <ModelFitHint slot="precise" showNote={false} />
-                </SettingSection>
-                <ModelFitSource />
-                </>
-                )}
 
 
                 <SettingSection
@@ -3803,10 +3717,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                 試作の束から出した普通の設定（時間と利用量が増える選択肢なので既定はオフのまま）。
                 内部参照・外部参照のチャットで、AI が自分でノート・トピックを検索し直す道具を渡す。
                 保存先は互換のため experimental.agenticSearch のまま。
-                チャットのモデル — 回答に使うモデルをここで選ぶ（空欄 = 軽い処理のモデル）。難しさ別の 3 段とは
-                選び方の向きが違う（大量に回す仕事は安く、人が読む会話は賢く）ので、段には足さずこの束に置く。
-                じっくり調べる切り替えは高度な処理の段がオンのときだけ出す（モデルの欄は段に関係なく出す）。
-                モデルを探す人は割り当てを見るので、束はモデルの割り当てのすぐ下に置く */}
+                チャットのモデル — 回答に使うモデルをここで選ぶ（空欄 = 基本のモデル）。
+                モデルを探す人は基本のモデルを見るので、束はそのすぐ下に置く */}
             {models.length > 0 && (
             <SettingsGroup
               storageKey="ai-chat"
@@ -3826,7 +3738,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       aria-label={t("settings.chatModel")}
                       className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none disabled:opacity-50"
                     >
-                      <option value="">{t("settings.standardModelSameAsDefault")}</option>
+                      <option value="">{sameAsBase}</option>
                       {chatModelMissing && (
                         <option value={chatModel}>{t("settings.modelMissingOption", { name: chatModel })}</option>
                       )}
@@ -3838,9 +3750,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     </select>
                     <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   </div>
-                  {chatModelMissing && renderMissingModelHint(t("settings.standardModelSameAsDefault"))}
+                  {chatModelMissing && renderMissingModelHint(sameAsBase)}
                 </SettingSection>
-                {preciseTierEnabled && (
                 <SettingToggle
                   checked={experimental.agenticSearch}
                   onChange={() => {
@@ -3851,7 +3762,6 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   summary={t("settings.agenticSearch.summary")}
                   details={<p>{t("settings.agenticSearch.help")}</p>}
                 />
-                )}
             </SettingsGroup>
             )}
 
@@ -3869,6 +3779,29 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               title={t("settings.ai.sectionKnowledge")}
               summary={knowledgeGroupSummary}
             >
+                {/* ナレッジ化を使うか（オフなら、ナレッジ化・トピックの整理を画面に出さない）と、そのモデル */}
+                <SettingToggle
+                  checked={standardTierEnabled}
+                  onChange={() => { setStandardTierEnabled((v) => !v); setSaved(false); }}
+                  label={t("settings.tier.useStandard")}
+                  summary={t(standardTierEnabled ? "settings.tier.standardOn" : "settings.tier.standardOff")}
+                />
+                {standardTierEnabled && (
+                  <>
+                    <FeatureModelPicker
+                      title={t("settings.standardModel")}
+                      summary={t("settings.standardModel.summary")}
+                      details={<p>{t("settings.standardModelHelp")}</p>}
+                      value={standardModel}
+                      sameAsBaseLabel={sameAsBase}
+                      missingLabel={standardModelMissing ? t("settings.modelMissingOption", { name: standardModel }) : undefined}
+                      modelNames={models.map((m) => m.name)}
+                      onChange={(name) => { setStandardModel(name); setSaved(false); }}
+                      disabled={modelsLoading || models.length === 0}
+                    />
+                    {standardModelMissing && renderMissingModelHint(sameAsBase)}
+                  </>
+                )}
                 {/* 資料の要約ページ — カーパシー LLM Wiki の summary page。外部資料（PDF / URL / Word）
                     の取り込みで資料 1 本につき 1 ページ書く。取り込みの AI 呼び出しが 1 回増えるので
                     オプトイン（既定オフ。autoFullCheck と同じ作法）。ノートには作らない。 */}
@@ -3899,8 +3832,40 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   details={<p>{t("settings.features.autoFullCheck.help")}</p>}
                 />
                 {/* 関連メモを、ワクワクの付いたメモについて AI にも探してもらう（既定オン・押した時点で保存）。
-                    精密な処理の段のモデルを使うので、段がオフなら出さない（オフのときは動かない） */}
-                {preciseTierEnabled && <MemoConnectionsAiSetting />}
+                    声の記録のモデルに送る。音声ノートの AI をオフにしていれば動かない */}
+                <MemoConnectionsAiSetting />
+            </SettingsGroup>
+            )}
+
+            {/* 資料から作る — 翻訳・手順の抽出・計画。使うかどうかと、そのモデル */}
+            {models.length > 0 && (
+            <SettingsGroup
+              storageKey="ai-documents"
+              title={t("settings.ai.sectionDocuments")}
+              summary={documentsGroupSummary}
+            >
+                <SettingToggle
+                  checked={preciseTierEnabled}
+                  onChange={() => { setPreciseTierEnabled((v) => !v); setSaved(false); }}
+                  label={t("settings.tier.usePrecise")}
+                  summary={t(preciseTierEnabled ? "settings.tier.preciseOn" : "settings.tier.preciseOff")}
+                />
+                {preciseTierEnabled && (
+                  <>
+                    <FeatureModelPicker
+                      title={t("settings.preciseModel")}
+                      summary={t("settings.preciseModel.summary")}
+                      details={<p>{t("settings.preciseModelHelp")}</p>}
+                      value={preciseModel}
+                      sameAsBaseLabel={sameAsBase}
+                      missingLabel={preciseModelMissing ? t("settings.modelMissingOption", { name: preciseModel }) : undefined}
+                      modelNames={models.map((m) => m.name)}
+                      onChange={(name) => { setPreciseModel(name); setSaved(false); }}
+                      disabled={modelsLoading || models.length === 0}
+                    />
+                    {preciseModelMissing && renderMissingModelHint(sameAsBase)}
+                  </>
+                )}
             </SettingsGroup>
             )}
 
@@ -4027,13 +3992,13 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   details={<p>{t("settings.features.insights.help")}</p>}
                 />
 
-                {features.insights && models.length > 0 && standardTierEnabled && preciseTierEnabled && (
+                {features.insights && models.length > 0 && standardTierEnabled && (
                   <>
-                    {/* 洞察は精密な処理の段のモデルで動く（v0.125 で洞察モデルを吸収）。
+                    {/* 洞察は「資料から作る」のモデル（preciseModel → 基本）で動く（v0.125 で洞察モデルを吸収）。
                         ここではそのモデルの力量を試すテストだけを置く。 */}
                     <SettingSection
                       title={t("settings.insightTest.sectionTitle")}
-                      summary={t("settings.insightTest.sectionSummary", { name: preciseModel || standardModel || model || models[0]?.name || "—" })}
+                      summary={t("settings.insightTest.sectionSummary", { name: preciseModel || baseName })}
                       details={<p>{t("settings.insightTest.sectionHelp")}</p>}
                     >
 

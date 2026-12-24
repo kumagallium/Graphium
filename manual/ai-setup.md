@@ -212,47 +212,52 @@ It starts from a guess based on the model's name. Claude, Gemini, GPT-4o and lat
 
 ## Model assignment <Badge type="tip" text="Changed in v0.125.0 (2026-11-08)" /> {#model-assignment}
 
-**Model assignment** sits right below **Registered Models** and starts open (press the heading to close it; it then shows the current model of each tier on one line). It decides which registered model handles which job. Only the light work model matters at first — leave the others empty and every AI feature uses the light work model; the rest are optional refinements. The slots are arranged by the nature of the work, not by feature (light = checking and judging, standard = summarizing your notes, advanced = writing at length without adding what the source does not say).
+**Model assignment** sits right below **Registered Models** and starts open. Pick a **Base model** here and every AI feature runs on it. To change it for one feature, pick a model under the **Chat**, **Voice notes**, **Knowledge** or **From your documents** heading. Any field left empty runs on the base model. Press the heading to close it; it then shows one line: **All: (model name)** when everything is the same, or **Base: (model name) / Knowledge: (model name)** for the ones that differ.
 
-<Badge type="tip" text="Added in v0.168.0 (2026-11-25)" /> With **only one model registered** and no per-tier model chosen yet, the three tiers are replaced by one line, **All three processing steps use "(model name)"**, because there is nothing to choose per tier. Below it are the **Use standard work** and **Use advanced work** switches and a caution that heavy work may not go well, depending on the model. **Settings per processing step and model guide** opens the three tiers below. With two or more models, or once a tier has its own model, the three tiers show from the start.
+<Badge type="tip" text="Added in v0.168.0 (2026-11-25)" /> With **only one model registered**, the base model is all there is to choose. The field under each feature reads **Same as the base model (model name)**.
 
 Once you have registered a model, **Registered Models** collapses to a one-line list of names so the assignments stay near the top. Click the heading to open the list again to edit or delete a model.
 
 Assignments remember a model by its display name. Rename a model and the assignments that chose it follow the new name (unless another model already has that name — then the field shows "(not found)" so you can choose again). When you delete a model, the delete confirmation lists the assignments that use it, and deleting it sets them back to empty (the default). If a name that no longer matches any model is left over, its field shows "(not found)"; choose again, or save as is to set it back to empty (the default). If you don't reopen Settings before that name goes stale, AI actions don't quietly switch to a different model — they're refused with a message telling you to pick a model again.
 
-| Assignment | Used for |
+| Field (heading) | Used for |
 |---|---|
-| **Light work model** | Light work: [AI Chat](/ai-chat-and-ask), lint (AI analysis), source checks, topic merging and routing, judging duplicate insights, titles and world grounding. Every other tier falls back to it when left empty (AI Chat can be set separately with **Chat model**). A fast model, or a local one (LM Studio or similar), is enough |
-| **Standard work model** | Adding to Knowledge, topic revision and organizing, extracting procedures from URLs, PDFs and Word files, and topic-type tagging. Left empty, it uses the light work model |
-| **Advanced work model** | Translating PDFs and web pages, aligning names in procedure notes, drafting experiment plans from answers and checking what they rest on, insight discovery, reading [handwritten notes](/labels-and-provenance#paper-notes) from a photo (if this model [can't read images](#reads-images), the standard or light work model that can), voice record work (Clean up, Summarize, Write by voice, sorting; unless set separately under Voice notes), and chat replies while [Research before answering](/ai-chat-and-ask#letting-the-ai-search-again) is on (unless you picked a chat model). Left empty, it uses the standard work model, then the light work model. A strong model is a good fit |
+| **Base model** (Model assignment) | The default for every AI feature. Lint (AI analysis), source checks, topic merging and routing, judging duplicate insights, titles and world grounding always use it. A fast model, or a local one (LM Studio or similar), is enough |
+| **Chat model** (Chat) | [AI Chat](/ai-chat-and-ask) answers, the rewrite when you keep an answer as a page, and answers with [Research before answering](/ai-chat-and-ask#letting-the-ai-search-again) |
+| **AI model for voice records** (Voice notes) | Clean up, Summarize, shaping in Write by voice, sorting into steps, and AI for related memos |
+| **Knowledge model** (Knowledge) | Knowledge building, topic revision and organizing, and topic-type tagging |
+| **Translation, procedure and plan model** (From your documents) | Translating PDFs and web pages, extracting and name-aligning procedures from URLs, PDFs and Word files, drafting experiment plans from answers and checking what they rest on, insight discovery, and reading [handwritten notes](/labels-and-provenance#paper-notes) from a photo (if this model [can't read images](#reads-images), the knowledge model or base model that can). A strong model is a good fit |
 | **Embedding model** | Semantic search over notes and Knowledge. Requires an OpenAI or OpenAI-compatible provider; leave empty for a text-match fallback. Use **Test embedding** to verify the model actually supports embeddings before saving. If this field ever shows a name followed by "(cannot be used for embeddings)" — typically after hand-editing settings — that model exists but isn't from an OpenAI-compatible provider; choose another one, or save as is to set it back to empty |
 
-**Chat model** <Badge type="tip" text="Added in v0.129.8 (2026-11-10)" /> sits apart from the tiers, in the **Chat** group under Settings → AI. Left empty, ordinary answers use the light work model, and answers while **Research before answering** is on use the advanced work model. When you pick a model, chat answers come from it, including while Research before answering is on. Chat and note titles still use the light work model whichever you pick. It is not one of the difficulty tiers because the choice runs the other way: bulk jobs suit a cheap model, while a conversation you read and think through suits a smart one.
+**Chat model** <Badge type="tip" text="Added in v0.129.8 (2026-11-10)" /> is in the **Chat** group under Settings → AI.
 
-### Turning a tier on or off <Badge type="tip" text="Added in v0.125.6 (2026-11-09)" /> {#turning-a-tier-on-or-off}
+- Left empty, the base model answers.
+- When you pick a model, chat answers come from it, including while **Research before answering** is on.
+- Chat and note titles still use the base model whichever you pick.
 
-**Standard work model** and **Advanced work model** each have a switch left of the heading (**Use standard work**, **Use advanced work**). If you only want the work your model can handle, turn a tier off. Both start on, for new and existing users alike.
+### Turning features on or off <Badge type="tip" text="Added in v0.125.6 (2026-11-09)" /> {#turning-a-tier-on-or-off}
 
-| Tier turned off | What no longer appears |
+The headings hold switches for whether to use a feature. If you only want the work your model can handle, turn one off.
+
+| Switch turned off | What no longer appears |
 |---|---|
-| **Standard work** | Add to Knowledge (notes, memos, materials, chats, and "add all" after intake), regenerate, merging and rebuilding topics, Auto-tidy, and topic-type tagging. Claims, and the insights built on them, are not used either |
-| **Advanced work** | Experiment plans from answers, insights (including discovery during ingest), voice-note clean-up and summaries, and **Research before answering** |
+| **Use knowledge building** (Knowledge) | Add to Knowledge (notes, memos, materials, chats, and "add all" after intake), regenerate, merging and rebuilding topics, Auto-tidy, and topic-type tagging. Claims, and the insights built on them, are not used either |
+| **Use translation, procedure extraction and planning** (From your documents) | Translation, procedure extraction, and experiment plans from answers |
+| **Use AI for Clean up and Summarize** (Voice notes) | Voice-note clean-up and summaries. AI for related memos doesn't run either |
 
-- Translation and procedure extraction work while either tier is on. With standard off, procedure extraction runs on the advanced work model; with advanced off, translation runs on the standard work model. With both off, neither appears.
-- Turning a tier off does not delete anything. The pages, notes and clean copies you made stay readable, and the entry points come back when you turn the tier on again.
-- The model you chose for that tier is kept.
-- **Light work model** has no switch. If you use AI at all, this tier always runs.
-- The **Chat model** field shows even when advanced work is off (only the **Research before answering** switch disappears then).
+- Turning a switch off does not delete anything. The pages, notes and clean copies you made stay readable, and the entry points come back when you turn it on again.
+- The model you chose is kept.
+- **Base model** and **Chat model** have no switch.
 - The [Graphium MCP](/mcp-server) tools that create claims and insights are not affected: the connected assistant makes them with its own model.
 
-Under each tier, a **Model guide** shows which kinds of model fit that job (good fit ✓, conditional −, or poor fit ×). <Badge type="tip" text="Changed in v0.168.0 (2026-11-25)" /> The finer differences between tasks are under each tier's **Details**, and a single link at the end of the three tiers leads to [what we measured](/evaluations/hosted-models-by-name), a table by model name. How the sizes were first sorted is in [an earlier measurement](/evaluations/model-tiers-by-feature).
+The **Model guide** appears under **AI model for voice records** in Voice notes. It shows which kinds of model fit that job (good fit ✓, conditional −, or poor fit ×). <Badge type="tip" text="Changed in v0.168.0 (2026-11-25)" /> The base model's **Details** has a link to [what we measured](/evaluations/hosted-models-by-name), a table by model name. How the sizes were first sorted is in [an earlier measurement](/evaluations/model-tiers-by-feature).
 
-![The light, standard and advanced tiers, each with its model guide](/screenshots/settings-model-guide.png)
+![The model fields by feature, with the model guide](/screenshots/settings-model-guide.png)
 
 Below **Model assignment**, two more sections each have their own on/off switch — **Use world grounding** and **Use insights** — both off the first time you use Graphium. World grounding stays on if you've used it before; insights are off by default for everyone (turning either off just hides its buttons and results; nothing already saved is lost):
 
 - **World grounding**: an **Auto-ground new knowledge** toggle (off by default), which world-checks newly created insights and claims in the background. See [World grounding](/ai-grounding) for how checks and the local knowledge base work.
-- **Insight discovery**: insights run on the **Advanced work model**; this section holds the **Insight test**, covered below. (World grounding has no model selector of its own: it always runs on the **Light work model**.)
+- **Insight discovery**: insights run on the **Translation, procedure and plan model** (the base model when empty); this section holds the **Insight test**, covered below. (World grounding has no model selector of its own: it always runs on the **Base model**.)
 
 ### How capable a model does each job need?
 
@@ -261,15 +266,15 @@ Graphium is model-agnostic, but the jobs are not equally demanding. A rough guid
 | Job | What it demands | Works well with |
 |---|---|---|
 | Claim extraction, topic grouping, chat | Careful reading and faithful extraction | Most mid-size and larger models, including good local ones |
-| **Insight generation** (abstraction across Claims) | The hardest step in the pipeline: lifting domain findings into transferable rules without diluting them into platitudes | **A frontier-tier model** — for example Claude Opus or Claude Sonnet, or another vendor's flagship. Assign it as the **Advanced work model** under **Model assignment**. "Reasoning-capable" or merely large is not enough by itself: in our testing, a 120B-class open reasoning model produced only restatements of the Claims where a frontier model found real cross-Claim patterns |
+| **Insight generation** (abstraction across Claims) | The hardest step in the pipeline: lifting domain findings into transferable rules without diluting them into platitudes | **A frontier-tier model** — for example Claude Opus or Claude Sonnet, or another vendor's flagship. Assign it as the **Translation, procedure and plan model** under **From your documents**. "Reasoning-capable" or merely large is not enough by itself: in our testing, a 120B-class open reasoning model produced only restatements of the Claims where a frontier model found real cross-Claim patterns |
 | Procedure structuring (PROV extraction) | Strict structured output over long documents | Frontier-tier models are the most reliable here too |
 | Embeddings | An embeddings endpoint (not chat) | An embedding-capable model — use **Test embedding** to verify before saving |
 
-If Insights seem rare or read like restatements of your Claims, switch only the **Advanced work model** to a stronger one and run discovery again — the [FAQ](/faq) walks through this one-variable experiment.
+If Insights seem rare or read like restatements of your Claims, switch only the **Translation, procedure and plan model** to a stronger one and run discovery again — the [FAQ](/faq) walks through this one-variable experiment.
 
 ### Insight test <Badge type="tip" text="Added in v0.45.0 (2026-08-25)" />
 
-Rather than trusting a recommendation, you can measure the model you picked. In the **Insight discovery** section (turn on **Use insights** to reveal it), **Test insight model** in the **Insight test** block runs the advanced work model once over three bundled test Claims about bread-making and shows the Insights it produced right there.
+Rather than trusting a recommendation, you can measure the model you picked. In the **Insight discovery** section (turn on **Use insights** to reveal it), **Test insight model** in the **Insight test** block runs the translation, procedure and plan model once over three bundled test Claims about bread-making and shows the Insights it produced right there.
 
 ![Insight test, with the bundled Claims and the expected answer expanded](/screenshots/settings-insight-test.png)
 

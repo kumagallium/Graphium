@@ -1154,9 +1154,9 @@ the material's detail panel, **Read with AI** on images selected in the
 material list, and the setting **Also read added images with AI** (off by
 default, stored as `aiImageRead: true` in the app settings). All three read
 with the model named in the app setting `imageReadModel` (the picker under the
-same setting group; empty means the advanced work model, falling back to the
-standard and light work models, and a model that cannot read images is
-replaced by one of those that can). With the setting
+same setting group; empty means the translation, procedure and plan model, and
+a model that cannot read images is replaced by the first of that model, the
+knowledge model and the base model that can). With the setting
 on, every image the device finishes reading is queued for the model
 (`persistOcrTextPatch` raises `graphium:material-device-read`, which
 `useAutoAiRead` listens to), so images added after it was turned on are read
@@ -5402,7 +5402,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   "near"`) and 2 picked at even steps from the rest of the ranking (`origin:
   "spread"`), so not every suggestion is on the same topic; two memos attached
   to the same material or note are never paired. `ai` is written
-  automatically when an AI model is set up, the precise tier is on and the
+  automatically when an AI model is set up, AI for voice notes is on and the
   "Let AI also find related memos" setting is on (the
   default). It covers only memos marked with the `spark` reaction: each such
   memo is sent once, with 8 partners (4 closest, 4 spread), and `checked`

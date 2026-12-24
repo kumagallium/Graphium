@@ -55,10 +55,16 @@ export function MeetingSettingsView({
   aiModel = "",
   aiFallbackName = "",
   onAiModel,
+  aiEnabled = true,
+  onAiEnabled,
   maskTerms = "",
   onMaskTerms,
   defaultOpen = false,
 }: {
+  /** 清書と要約・関連メモに AI を使うか（設定の値） */
+  aiEnabled?: boolean;
+  /** 渡さなければスイッチを出さない */
+  onAiEnabled?: (on: boolean) => void;
   /** 束を最初から開いておくか（Storybook とマニュアルの図用。開閉はブラウザが覚える） */
   defaultOpen?: boolean;
   /** 声で書くとき AI で整えるか（設定の値。AI が無くても値は保つ） */
@@ -69,9 +75,9 @@ export function MeetingSettingsView({
   voiceWritingAiAvailable?: boolean;
   /** 清書と要約に選べる AI モデルの名前。null（AI を使わない・未登録）なら欄を出さない */
   aiModelNames?: readonly string[] | null;
-  /** 選んでいる AI モデル（空 = チャットモデル → デフォルトモデル） */
+  /** 選んでいる AI モデル（空 = 基本のモデル） */
   aiModel?: string;
-  /** 空のときに実際に使うモデルの名前（「チャットモデルと同じ（○○）」と見せる） */
+  /** 空のときに実際に使うモデルの名前（「基本のモデルと同じ（○○）」と見せる） */
   aiFallbackName?: string;
   onAiModel?: (name: string) => void;
   /** 「名前や連絡先を伏せる」にした音声ノートで必ず伏せる語（カンマ区切り）。AI モデルの欄と一緒に出す */
@@ -240,6 +246,15 @@ export function MeetingSettingsView({
             />
           );
         })()}
+
+        {aiModelNames && aiModelNames.length > 0 && onAiEnabled && (
+          <SettingToggle
+            checked={aiEnabled}
+            onChange={() => onAiEnabled(!aiEnabled)}
+            label={t("meeting.aiEnabledLabel")}
+            summary={t(aiEnabled ? "meeting.aiEnabledSummary" : "meeting.aiEnabledOff")}
+          />
+        )}
 
         {aiModelNames && aiModelNames.length > 0 && onAiModel && (
           <SettingSection
@@ -422,6 +437,8 @@ export function MeetingSettingsSection({
       aiModel={settings.aiModel}
       aiFallbackName={aiFallbackName}
       onAiModel={(name) => update({ meetingAiModel: name })}
+      aiEnabled={settings.aiEnabled}
+      onAiEnabled={(on) => update({ meetingAiEnabled: on })}
       maskTerms={settings.maskTerms}
       onMaskTerms={(v) => update({ meetingMaskTerms: v })}
       onDownload={download}

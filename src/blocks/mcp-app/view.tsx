@@ -194,7 +194,7 @@ export function McpAppDeclinedView({
 /**
  * 設定の状態が使う、実アプリの一覧・呼び出し・表の取り出し（有効なサーバーだけ選べる）。
  * 「AI に頼む」は AI のモデルが登録されているときだけ（無ければ欄を出さず、今までどおり画面で入れる）。
- * 送り先は軽い処理の段（設定 → AI のデフォルトモデル）
+ * 送り先は基本のモデル（設定 → AI）
  */
 function liveSetupDeps(editor: any, aiAvailable: boolean): McpAppSetupDeps {
   return {
