@@ -61,6 +61,7 @@ function GraphSection({
   onOpenNoteSidePeek?: (noteId: string) => void;
   onSwitchAsset?: (entry: MediaIndexEntry) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(true);
   if (!shouldShowAssetGraph(entry, mediaIndex)) return null;
 
@@ -95,7 +96,7 @@ function GraphSection({
         }}
       >
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        Asset graph
+        {t("asset.rightPanel.graph")}
       </button>
       {open && (
         <div style={{ flex: 1, minHeight: 0 }}>

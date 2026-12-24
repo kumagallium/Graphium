@@ -327,7 +327,7 @@ export const ko: Record<string, string> = {
   "lineageLine.selected": "선택한 항목",
   "lineageLine.derived": "여기서 만든 것",
   "lineageLine.derivedNone": "아직 없습니다",
-  "lineageLine.derivedInDiagram": "위 그림에 있습니다",
+  "lineageLine.derivedInDiagram": "공정 등은 그림에서 볼 수 있습니다",
   "lineageLine.others": "외 {count}개",
   "lineageLine.showDiagram": "그림 보기",
   "lineageLine.hideDiagram": "그림 닫기",
@@ -453,9 +453,9 @@ export const ko: Record<string, string> = {
   "version.seal.exportDoneToast": "증거를 내보냈습니다",
 
   // ── ラベル UI ──
-  "labelUi.coreLabels": "핵심 라벨(PROV-DM)",
+  "labelUi.coreLabels": "핵심 라벨",
   "labelUi.removeLabel": "라벨 제거",
-  "labelUi.prevStepLink": "이전 스텝 링크(wasInformedBy)",
+  "labelUi.prevStepLink": "이전 스텝과의 연결",
   "labelUi.selectPrevStep": "연결할 이전 스텝 선택",
   "labelUi.noLabel": "라벨 없음",
 
@@ -2361,7 +2361,7 @@ export const ko: Record<string, string> = {
   "activityGraph.jumpToText": "본문으로 이동",
   "activityGraph.stepName": "스텝 이름",
   "activityGraph.emptyTitle": "아직 스텝이 없습니다",
-  "activityGraph.emptyHint": "'+ 스텝 추가'를 눌러 여기서 절차를 만들어 보세요",
+  "activityGraph.emptyHint": "'+ 스텝 추가'를 눌러 여기서 스텝을 만들어 보세요",
   "activityGraph.editChip": "편집",
   "activityGraph.removeChip": "본문에서 라벨 빼기",
   "activityGraph.orderOnly": "순서만",

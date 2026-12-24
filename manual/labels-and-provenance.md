@@ -188,7 +188,7 @@ Picking one moves to the second stage, which offers what can be carried over.
 ![The second stage: choosing what to inherit](/screenshots/step-history-picker.png)
 
 - Steps with **nothing to carry over stay in the list**. Seeing "放電プラズマ焼結" before you type "SPS" is what keeps one operation from splitting into two names — a name that differs by a character is a different step from then on.
-- The second stage separates **parameters written on the step itself** from **the materials, tools and outputs it used or produced**. The separation matters: if "pressure 100 MPa" was written on the powder going in, it comes back on the powder. Flattening it into the step's own conditions would leave two records of the same experiment no longer lining up.
+- The second stage separates **parameters written on the step itself** from **the inputs, tools and outputs it used or produced**. The separation matters: if "pressure 100 MPa" was written on the powder going in, it comes back on the powder. Flattening it into the step's own conditions would leave two records of the same experiment no longer lining up.
 - What you pick **arrives empty**. Past values appear only as small greyed examples to jog memory; they are never written into the cells. A number left over from last time reads as this run's condition.
 - It is written into tables: parameters become **columns** of the step's parameter table, and a material or tool becomes a **row** in that kind's table, with its attributes as columns. In the [step fields](#step-fields), added conditions show with empty values. Empty items of a material or tool don't show there; fill them in with **Open as table**.
 

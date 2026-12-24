@@ -261,7 +261,7 @@ export const en: Record<string, string> = {
   // 候補なしメッセージ
   "linking.noMergeCandidates": "No other highlights of the same label in this note.",
   "linking.noBindingCandidates": "No item highlights in this block.",
-  "linking.noPrevStepCandidates": "No procedure-labeled blocks available.",
+  "linking.noPrevStepCandidates": "No previous step to choose from.",
 
   // アクション
   "linking.bindToActivity": "→ Link directly to the parent step",
@@ -322,7 +322,7 @@ export const en: Record<string, string> = {
   "lineageLine.selected": "Selected",
   "lineageLine.derived": "Made from this",
   "lineageLine.derivedNone": "Nothing yet",
-  "lineageLine.derivedInDiagram": "See the diagram above",
+  "lineageLine.derivedInDiagram": "Operations and more are in the diagram",
   "lineageLine.others": "{count} more",
   "lineageLine.showDiagram": "Show diagram",
   "lineageLine.hideDiagram": "Hide diagram",
@@ -448,9 +448,9 @@ export const en: Record<string, string> = {
   "version.seal.exportDoneToast": "Evidence exported",
 
   // ── ラベル UI ──
-  "labelUi.coreLabels": "Core labels (PROV-DM)",
+  "labelUi.coreLabels": "Core labels",
   "labelUi.removeLabel": "Remove label",
-  "labelUi.prevStepLink": "Prior step link (wasInformedBy)",
+  "labelUi.prevStepLink": "Link to prior step",
   "labelUi.selectPrevStep": "Select prior step to link",
   "labelUi.noLabel": "No label",
 
@@ -1371,7 +1371,7 @@ export const en: Record<string, string> = {
   "settings.shared.aiEnabled.title": "Include the shared folder in {shortcut} and AI chat",
   "settings.shared.aiEnabled.help": "Indexes notes and knowledge pages from the shared folder, plus asset titles and descriptions, in your local search index, and makes them available to AI chat. The index is built on this device only — nothing is written to the shared folder. Anyone who can read the shared folder can do the same (there is no in-app permission control). The Labels and Steps tabs of the shared folder view are filled in from shared notes regardless of this setting.",
   "settings.shared.includePrivateHistory.title": "Include AI chats and edit history when sharing",
-  "settings.shared.includePrivateHistory.help": "When off (the default), the shared copy leaves out the note's AI chats and edit history. Body, labels, procedures, folder, and images are still included.",
+  "settings.shared.includePrivateHistory.help": "When off (the default), the shared copy leaves out the note's AI chats and edit history. Body, labels, steps, folder, and images are still included.",
   // ── Mobile upload (desktop = receiving side: sync folder + QR to open on the phone) ──
   "settings.mobilePush.title": "Send from your phone",
   "settings.mobilePush.summary": "Bring photos taken on your phone over to this computer.",
@@ -2015,7 +2015,7 @@ export const en: Record<string, string> = {
   "aiChat.toolStep.noteSuffix": " (note)",
   "aiChat.toolStep.search_my_knowledge": "Searched",
   "aiChat.toolStep.read_my_page": "Read a page",
-  "aiChat.toolStep.find_notes_using": "Looked for a material, tool, or condition",
+  "aiChat.toolStep.find_notes_using": "Looked for an input, tool, or parameter",
   "aiChat.toolStep.get_note_steps": "Read the steps",
   "aiChat.toolStep.trace_lineage": "Traced the lineage",
   "aiChat.toolStep.list_entities": "Listed the recorded labels",
@@ -2511,7 +2511,7 @@ export const en: Record<string, string> = {
   "activityGraph.jumpToText": "Go to text",
   "activityGraph.stepName": "Step name",
   "activityGraph.emptyTitle": "No steps yet",
-  "activityGraph.emptyHint": "Click \"+ Add step\" to start building the procedure here",
+  "activityGraph.emptyHint": "Click \"+ Add step\" to start building steps here",
   "activityGraph.editChip": "Edit",
   "activityGraph.removeChip": "Remove label from text",
   "activityGraph.orderOnly": "order only",
@@ -2571,10 +2571,10 @@ export const en: Record<string, string> = {
   "stepHistory.paramCount": "{n} fields",
   "stepHistory.button": "Past steps",
   "stepHistory.sectionParams": "Step parameters",
-  "stepHistory.sectionEntities": "Materials, tools, outputs",
+  "stepHistory.sectionEntities": "Inputs, tools, outputs",
   "stepHistory.titlePlaceholder": "Step name",
   "stepParams.origin.step": "step",
-  "stepParams.origin.material": "material",
+  "stepParams.origin.material": "input",
   "stepParams.origin.tool": "tool",
   "stepParams.origin.output": "output",
   "process.title": "Steps",
@@ -2585,7 +2585,7 @@ export const en: Record<string, string> = {
   "process.stepCount": "{n} steps",
   "process.branching": "Branching",
   "process.linear": "Linear",
-  "process.materials": "{n} materials",
+  "process.materials": "{n} inputs",
   "process.tools": "{n} tools",
   "process.outputs": "{n} outputs",
   "process.forkedFrom": "Copied from {title}",
