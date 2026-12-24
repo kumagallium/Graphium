@@ -890,6 +890,8 @@ import {
   type NoteDerivation,
 } from "./blocks/step/step-handoff";
 import { isPlanNote, resolveNoteKind, type NoteKind } from "./features/note-context/reserved-folders";
+import { setNoteBranchHost, setPlanRowApplier } from "./lib/note-branch-host";
+import { addPlanRowBelow, removePlanRowsOf } from "./features/derivation/plan-row";
 import { PlanNoteChip } from "./components/plan-note-mark";
 
 // hooks
@@ -8234,6 +8236,43 @@ function NoteEditorInner({
     };
   }, [publishDerivations, fileId]);
 
+  // このノートが計画で、行のノートが分かれた・続きができたとき: 開いている表へ行を足す
+  // （ファイルへ書くと、このエディタの次の保存で消える）。外すときは newTitle が null
+  useEffect(() => {
+    if (!fileId || readOnlyPage || isWikiDoc || templateEditing) return;
+    setPlanRowApplier(fileId, (sourceNoteId, newNoteId, newTitle) => {
+      const editor = editorRef.current;
+      if (!editor || restoreLockRef.current || noWriteRef.current) return false;
+      const current = captureDocument();
+      const next =
+        newTitle === null
+          ? removePlanRowsOf(current, newNoteId)
+          : addPlanRowBelow(current, sourceNoteId, newNoteId, newTitle);
+      // 足す・外すものが無い（このエディタが正なので、ファイルへも書かせない）
+      if (!next) return true;
+      const before = new Map<string, string>();
+      const walk = (blocks: readonly any[], visit: (block: any) => void) => {
+        for (const block of blocks) {
+          visit(block);
+          if (Array.isArray(block?.children)) walk(block.children, visit);
+        }
+      };
+      walk(current.pages[0]?.blocks ?? [], (block) => {
+        if (block?.type === "table") before.set(block.id, JSON.stringify(block.content));
+      });
+      walk(next.pages[0]?.blocks ?? [], (block) => {
+        if (block?.type !== "table" || before.get(block.id) === JSON.stringify(block.content)) return;
+        editor.updateBlock(block.id, { content: block.content });
+      });
+      tableMetaStoreRef.current.restore(next.pages[0]?.tableMeta ?? {});
+      noteLinksRef.current = next.noteLinks ?? [];
+      markDirty();
+      setTimeout(() => saveNowRef.current?.(), 0);
+      return true;
+    });
+    return () => setPlanRowApplier(fileId, null);
+  }, [fileId, readOnlyPage, isWikiDoc, templateEditing, captureDocument, markDirty]);
+
   // 「続きを新しいノートで書く」: 空のノートを作って横に開く。このノートはそのまま
   useEffect(() => {
     if (!canBranchNote || !fileId || !onCreateContinuationNote) return;
@@ -12192,6 +12231,15 @@ export function NoteApp() {
   const fm = useFileManager(authenticated, {
     onMediaDiscovered: (entries) => intakeOcr.enqueue(selectDiscoveredOcrTargets(entries)),
   });
+  // 横に開いたノートからも、続きのノートを作る・分けるを呼べるようにする（lib/note-branch-host.ts）
+  useEffect(() => {
+    setNoteBranchHost({
+      createContinuation: fm.handleCreateContinuationNote,
+      splitNote: fm.handleSplitNote,
+      undoSplit: fm.handleUndoSplitNote,
+    });
+    return () => setNoteBranchHost(null);
+  }, [fm.handleCreateContinuationNote, fm.handleSplitNote, fm.handleUndoSplitNote]);
   // 使わない設定の種別を除いたナレッジの一覧。点検・手入れ・関連ページなど「並べて見せる・
   // まとめて処理する」ところで使う。チャットの検索・索引の手入れ・書き出しは fm.wikiFiles の
   // まま（データは残しているため）

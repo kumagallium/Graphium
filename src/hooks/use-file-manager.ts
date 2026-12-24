@@ -167,7 +167,8 @@ import { definedBodyWidthFields, type BodyWidth } from "../features/paper-mode/b
 import { isNewNotesOnA4 } from "../features/settings/store";
 import { applyMentionRenameToDoc } from "../features/block-link/mention-rename";
 import { normalizeTableRowIdentities } from "../lib/table-row-identity";
-import { applyLiveBodyWidth, applyLiveMentionRename, flushPeekSaves, hasPendingPeekEdits } from "../lib/peek-save-queue";
+import { applyLiveBodyWidth, applyLiveExternalDocDetailed, applyLiveMentionRename, flushPeekSaves, hasPendingPeekEdits } from "../lib/peek-save-queue";
+import { getPlanRowApplier } from "../lib/note-branch-host";
 import {
   bodyWidthOfDoc,
   bulkWidthCandidates,
@@ -3223,6 +3224,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       );
       for (const entry of plans) {
         try {
+          // 主の画面で開いている計画は、そのエディタの表へ直接足す（ファイルへ書くと、次の保存で消える）
+          if (getPlanRowApplier(entry.noteId)?.(sourceNoteId, newNoteId, newTitle)) continue;
+          // 横で開いている計画は、未保存を書き出させてから書き、表示を差し替える
+          await flushPeekSaves(entry.noteId);
           const plan = await loadFile(entry.noteId);
           if (isNewerDocumentVersion(plan)) continue;
           const changed =
@@ -3233,6 +3238,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           let next: GraphiumDocument = { ...changed, modifiedAt: new Date().toISOString() };
           next = await recordRevision(next, plan.pages[0], "derive_source", { force: true });
           await writeNoteDoc(entry.noteId, next, { activate: false, background: true });
+          applyLiveExternalDocDetailed(entry.noteId, next);
         } catch (err) {
           console.warn(`計画ノートの行を更新できませんでした (noteId=${entry.noteId}):`, err);
         }
@@ -3251,6 +3257,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       bodyWidth?: BodyWidth;
       page?: Partial<GraphiumPage>;
       noteLinks?: NoteLink[];
+      /** 計画ノートの行を、呼び出し側があとで足す（分けるとき。元のノートを書き直してから足す） */
+      skipPlanSync?: boolean;
     }): Promise<string | null> => {
       try {
         const now = new Date().toISOString();
@@ -3285,7 +3293,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         }
         // 元のステップの「続きのノート」は工程の索引から読むので、すぐ載せる
         updateLoadedProcessIndexEntry(newFileId, newDoc, now);
-        await syncPlanRows(args.sourceNoteId, newFileId, args.title);
+        if (!args.skipPlanSync) await syncPlanRows(args.sourceNoteId, newFileId, args.title);
         return newFileId;
       } catch (err) {
         console.error("続きのノートの作成に失敗:", err);
@@ -3313,7 +3321,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         onCreated?: (newId: string) => void;
       },
     ): Promise<
-      | { status: "done"; newId: string; title: string; before: GraphiumDocument }
+      | { status: "done"; newId: string; title: string; before: GraphiumDocument; kept: GraphiumDocument }
       | { status: "refused"; reason: SplitRefusal | "newer" | "others-receive" }
       | { status: "cancelled" }
       | { status: "failed" }
@@ -3347,11 +3355,13 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         bodyWidth: opts.bodyWidth,
         page: plan.movedPage,
         noteLinks: plan.movedNoteLinks,
+        skipPlanSync: true,
       });
       if (!newId) return { status: "failed" };
       opts.onCreated?.(newId);
+      let kept: GraphiumDocument;
       try {
-        let kept: GraphiumDocument = {
+        kept = {
           ...plan.kept,
           noteLinks: [
             ...(plan.kept.noteLinks ?? []),
@@ -3364,11 +3374,13 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       } catch (err) {
         // 元のノートを書けなかった。同じ中身が 2 か所に残らないように、移した先をゴミ箱へ送る
         console.error("ノートを分けられませんでした:", err);
-        await syncPlanRows(fileId, newId, null);
         await handleDeleteMany([newId]);
         return { status: "failed" };
       }
-      return { status: "done", newId, title, before };
+      // 計画ノートの行は、元のノートを書き直してから足す（計画が主の画面で開いていても、
+      // 横のノートは書き直したあとの中身で読み直せる）
+      await syncPlanRows(fileId, newId, title);
+      return { status: "done", newId, title, before, kept };
     },
     [handleCreateContinuationNote, handleApplyRestoredNote, handleDeleteMany, syncPlanRows],
   );

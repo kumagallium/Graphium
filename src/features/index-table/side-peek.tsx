@@ -123,6 +123,17 @@ import type { CaptureIndex, CaptureEntry } from "@features/mobile-capture";
 import { LabelStoreProvider, ProvLabelsEnabledProvider, useProvLabelsEnabled, useLabelStore } from "@features/context-label/store";
 import { LinkStoreProvider, useLinkStore } from "@features/block-link/store";
 import { registerOpenNoteEditor } from "@/lib/open-note-editors";
+import { getNoteBranchHost } from "@/lib/note-branch-host";
+import {
+  setContinueInNewNoteFn,
+  setNoteDerivations,
+  setPageOrigin,
+  setSplitNoteFn,
+  type NoteDerivation,
+} from "../../blocks/step/step-handoff";
+import { requestLatestProcessIndexRefresh } from "../network-graph/process-index";
+import { showUndoNotice } from "../../ui/undo-toast";
+import { extractBlockTitle } from "../../components/SourceDocPanel";
 import {
   TableMetaStoreProvider,
   useTableMetaStore,
@@ -2224,6 +2235,158 @@ function SidePeekInner({
     [handleChange],
   );
   updateNoteLinksRef.current = updateNoteLinks;
+
+  // ── ステップの続きを別のノートへ（提案・試作）。主の画面と同じ入口を、横のノートにも出す ──
+  // 入口を出すのは、書ける自分のノートだけ（一覧にあるノート。読むだけ・ゴミ箱・アーカイブ・
+  // ナレッジ・テンプレート・AI が作ったページ・複製したノートでは出さない）
+  const branchEntry = noteIndex?.notes.find((n) => n.noteId === noteId);
+  const canBranchPeek =
+    !!doc &&
+    !!branchEntry &&
+    !branchEntry.deletedAt &&
+    !branchEntry.archivedAt &&
+    !readOnlyGate &&
+    !isReadOnlyPeekId(noteId) &&
+    !doc.forkedFrom &&
+    doc.source !== "ai" &&
+    doc.source !== "skill";
+  // このノートのステップから作ったノートを、ステップの表示へ知らせる
+  const peekDerivations = useCallback((): NoteDerivation[] => {
+    const rows: NoteDerivation[] = [];
+    for (const link of docRef.current?.noteLinks ?? []) {
+      const entry = noteIndex?.notes.find((n) => n.noteId === link.targetNoteId);
+      if (!entry || entry.derivedFromNoteId !== noteId || entry.deletedAt) continue;
+      rows.push({ stepId: link.sourceBlockId, noteId: entry.noteId, title: entry.title });
+    }
+    return rows;
+  }, [noteId, noteIndex]);
+  useEffect(() => {
+    if (!doc) return;
+    setNoteDerivations(noteId, peekDerivations());
+    return () => setNoteDerivations(noteId, null);
+  }, [noteId, doc, peekDerivations]);
+
+  // 「続きを新しいノートで書く」: 空のノートを作り、この横の面で開く
+  useEffect(() => {
+    if (!canBranchPeek) return;
+    setContinueInNewNoteFn(noteId, (stepId) => {
+      void (async () => {
+        const host = getNoteBranchHost();
+        const block = editorRef.current?.getBlock(stepId);
+        if (!host || !block) return;
+        const title = `↳ ${extractBlockTitle(block) || tStatic("editor.derivedNote")}`;
+        const cur = docRef.current;
+        const newId = await host.createContinuation({
+          sourceNoteId: noteId,
+          sourceBlockId: stepId,
+          title,
+          bodyWidth: cur ? { fullWidth: cur.fullWidth, paperSize: cur.paperSize } : undefined,
+        });
+        if (!newId) return;
+        updateNoteLinksRef.current((links) => [
+          ...links,
+          { targetNoteId: newId, sourceBlockId: stepId, type: "derived_from" },
+        ]);
+        setNoteDerivations(noteId, [...peekDerivations(), { stepId, noteId: newId, title }]);
+        // 元のステップのできたものを、新しいノートの最初のステップの候補に出す
+        setPageOrigin(newId, { noteId, stepId });
+        setTimeout(() => requestLatestProcessIndexRefresh(), 400);
+        const open = onOpenNoteInPeekRef.current;
+        // 開ける面が無ければ、このノートに「続きは…へ」の行を残すだけにする
+        if (open) leavePeek(() => open(newId));
+        else void doSaveRef.current();
+      })();
+    });
+    return () => setContinueInNewNoteFn(noteId, null);
+  }, [canBranchPeek, noteId, peekDerivations, leavePeek]);
+
+  // 「ここでノートを分ける」: 切り口から下を新しいノートへ移し、この横の面で開く
+  const splittingRef = useRef(false);
+  useEffect(() => {
+    if (!canBranchPeek) return;
+    setSplitNoteFn(noteId, (stepId) => {
+      void (async () => {
+        const host = getNoteBranchHost();
+        const editor = editorRef.current;
+        if (!host || !editor || splittingRef.current || replacingRef.current) return;
+        splittingRef.current = true;
+        const wasEditable = editor.isEditable;
+        editor.isEditable = false;
+        let done = false;
+        try {
+          // 未保存を書き切ってから分ける（分ける処理は保存先の中身を読む）
+          if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+          autoSaveTimerRef.current = null;
+          if (unsavedRef.current) await doSaveRef.current();
+          await pendingPeekSave(noteId);
+          if (unsavedRef.current) throw new Error("未保存の編集を保存できませんでした");
+          const cur = docRef.current;
+          const result = await host.splitNote(noteId, stepId, {
+            fallbackTitle: tStatic("editor.derivedNote"),
+            nameHeader: tStatic("graphTable.nameColumn"),
+            bodyWidth: cur ? { fullWidth: cur.fullWidth, paperSize: cur.paperSize } : undefined,
+            // 元のノートは書き直される。このエディタの古い中身を書き戻さない
+            onCreated: () => {
+              replacingRef.current = true;
+            },
+            confirm: async (plan) => {
+              if (plan.droppedLinks === 0 && plan.calcAtRisk === 0) return true;
+              const lines = [tStatic("step.splitConfirm")];
+              if (plan.droppedLinks > 0) lines.push(tStatic("step.splitConfirmLinks", { count: String(plan.droppedLinks) }));
+              if (plan.calcAtRisk > 0) lines.push(tStatic("step.splitConfirmCalcs", { count: String(plan.calcAtRisk) }));
+              return confirmAction(lines.join("\n"), { confirmLabel: tStatic("step.splitConfirmGo") });
+            },
+          });
+          if (result.status === "refused") {
+            alert(
+              tStatic(
+                result.reason === "receives-from-below"
+                  ? "step.splitRefusedBelow"
+                  : result.reason === "others-receive"
+                    ? "step.splitRefusedOthers"
+                    : result.reason === "newer"
+                      ? "noteVersionGate.notChanged"
+                      : "step.splitFailed",
+              ),
+            );
+            return;
+          }
+          if (result.status === "failed") {
+            // 移した先は片付けてある。元のノートは保存先のまま
+            alert(tStatic("step.splitFailed"));
+            return;
+          }
+          if (result.status !== "done") return;
+          done = true;
+          setTimeout(() => requestLatestProcessIndexRefresh(), 400);
+          const open = onOpenNoteInPeekRef.current;
+          // 移した先をこの面で開く。開ける面が無ければ、このノートを書き直した中身で開き直す
+          if (open) open(result.newId);
+          else reopenWithDocRef.current(result.kept);
+          showUndoNotice({
+            message: tStatic("editor.splitNoteDone", { title: result.title }),
+            onUndo: () => {
+              void host
+                .undoSplit(noteId, result.before, result.newId)
+                .then(() => open?.(noteId))
+                .catch((err) => console.error("分けたノートを元に戻せませんでした:", err));
+            },
+          });
+        } catch (err) {
+          console.error("ノートを分けられませんでした:", err);
+          alert(tStatic("step.splitFailed"));
+        } finally {
+          splittingRef.current = false;
+          // 分けられたときは締めを解かない（このエディタは作り直されて消える）
+          if (!done) {
+            replacingRef.current = false;
+            editor.isEditable = wasEditable;
+          }
+        }
+      })();
+    });
+    return () => setSplitNoteFn(noteId, null);
+  }, [canBranchPeek, noteId]);
 
   // スラッシュメニューの「新しいノート」。組み立てはメインと共通
   // （block-link/new-note-slash-item.ts）で、記録先だけこのピークのものを渡す:
