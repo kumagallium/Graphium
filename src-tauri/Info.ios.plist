@@ -5,7 +5,10 @@
      UIBackgroundModes=audio: 録音中に画面が消えても、ほかのアプリに移っても、録音を続ける。
      NSCameraUsageDescription: ファイルを選ぶ画面の「写真を撮る」で要る。説明文が無いと、iPadOS はカメラを使うアプリを終わらせる。
      NSPhotoLibraryAddUsageDescription: 画像を「写真」に保存するとき。読む側は OS の選択画面を通るので許可は要らない。
-     NSLocalNetworkUsageDescription: 利用者が足した LAN の AI・MCP のサーバーに繋ぐとき、iPadOS が許可を求める文。 -->
+     NSLocalNetworkUsageDescription: 利用者が足した LAN の AI・MCP のサーバーに繋ぐとき、iPadOS が許可を求める文。
+     UIFileSharingEnabled・LSSupportsOpeningDocumentsInPlace: 既定の置き場（Documents/Graphium）を「ファイル」アプリの「このiPad内」と Mac の Finder に見せる。
+       iCloud の容量に関係なく、フォルダを丸ごと Mac・外付けの装置・NAS へ写して移せる。アプリを消す前に取り出す道にもなる。
+       鍵（core-credentials）は Library の下に置くので見えない。 -->
 <plist version="1.0">
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
@@ -22,6 +25,10 @@
 	<string>Graphium adds an image to your photo library only when you choose to save it there.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Graphium connects to devices on your local network only when you add an AI or MCP server that runs there.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>

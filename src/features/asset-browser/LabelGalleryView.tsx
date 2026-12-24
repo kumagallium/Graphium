@@ -262,7 +262,7 @@ function LabelNetworkModal({
 
   return (
     <Modal open={open} onClose={onClose}>
-      <div className="w-[600px]">
+      <div className="w-[600px] max-w-[calc(100vw-2rem)]">
         <ModalHeader onClose={onClose}>{title}</ModalHeader>
         <ModalBody className="p-0">
           {/* 凡例 */}

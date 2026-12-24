@@ -2309,6 +2309,7 @@ export const ja: Record<string, string> = {
   "customBlock.tile.tool.note": "外部ツールの画面を使う",
   "customBlock.picker.search": "名前で探す",
   "customBlock.picker.count": "{n} 件",
+  "customBlock.picker.count.one": "{n} 件",
   "customBlock.picker.noMatch": "見つかりません",
   "customBlock.askAi.fix": "AI に直してもらう",
   "customBlock.askAi.fixHint": "チャットで頼みます。HTML とノートの本文が AI に送られます",
@@ -5464,7 +5465,6 @@ export const ja: Record<string, string> = {
   "dataImport.reimport": "取り込み設定を見直す",
 
   // 共有ライブラリ（Shared Library）
-  "library.title": "共有フォルダ",
   "library.tab.note": "ノート",
   "library.tab.knowledge": "ナレッジ",
   "library.tab.asset": "素材",
@@ -5518,7 +5518,6 @@ export const ja: Record<string, string> = {
   "library.col.scope": "範囲",
   "library.col.scopeHint": "このノートがある共有フォルダ",
   "library.scope.all": "すべての共有フォルダ",
-  "library.scope.filter": "共有フォルダで絞り込む",
   "library.scope.unreachable": "「{name}」に接続できません（{path}）。この共有フォルダの分は前回読めた一覧を出しています。",
   "library.blobOrigins": "{count} 件のノート",
   "library.openParentNote": "ノートを開く",

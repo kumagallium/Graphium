@@ -218,7 +218,7 @@ export function VoiceWritingButtonView({
           <div
             ref={panelRef}
             role="menu"
-            className="fixed z-[9999] w-56 rounded-lg border border-border bg-popover py-1 shadow-md"
+            className="gph-touch-menu fixed z-[9999] w-56 rounded-lg border border-border bg-popover py-1 shadow-md"
             style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
           >
             <button

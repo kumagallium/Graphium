@@ -8,6 +8,7 @@ Graphium keeps your notes in storage that you own — a browser database or plai
 |---|---|---|
 | Browser version | That browser's local database (IndexedDB) | Only that browser on that device |
 | Desktop app | Plain files in a `Graphium` folder inside your Documents folder (`~/Documents/Graphium/` on macOS) | Only that machine — or any machine, if you point it at a synced folder |
+| iPad app | A `Graphium` folder inside the app (inside On My iPad → Graphium in the Files app) | Only that iPad — or your other devices too, if you choose a folder in iCloud Drive |
 
 ### Browser version
 
@@ -22,6 +23,15 @@ If you clear this site's data in your browser (or use a private window), the not
 The desktop app writes ordinary files you can see in your file manager. Inside the Graphium folder you'll find subfolders for `notes` (one JSON file per note), `media`, `wiki` (Knowledge pages), `skills`, and `appdata`. Because they are plain files, any backup or sync tool can handle them.
 
 What each file holds, and which ones can be rebuilt, is explained in [How your data is shaped](/data-structure).
+
+### iPad app {#ipad-app}
+
+The iPad app writes the same plain files as the desktop app.
+
+- The default folder is the **Graphium** folder inside **On My iPad** → **Graphium** in the Files app. Connect the iPad to a Mac by cable or on the same Wi-Fi, and you can also see it in the Finder under the iPad's **Files** tab.
+- To move to another device, copy that whole **Graphium** folder to a Mac, an external drive or a NAS. In the desktop app, choose the copied folder as the [save folder](#changing-the-storage-folder) to open it. This does not use any iCloud storage.
+- To open the same notes in Graphium on your other devices, choose a folder in iCloud Drive or on a NAS under Settings → Storage → **Graphium save folder**. Google Drive and OneDrive folders cannot be chosen.
+- Deleting the app deletes the default folder with it. Copy any notes you want to keep before you delete the app.
 
 ## Changing the storage folder <Badge type="tip" text="Added in v0.3.10 (2026-04-25)" />
 
@@ -102,7 +112,7 @@ Organizations rarely have one folder everybody can read. More often there is a f
 
   ![The dialog "Choose where to share" for the note "Sourdough starter log — day 3": under Share to, "Whole bakery" (/Volumes/Bakery/Shared, Default) is selected and "Sourdough team" (/Volumes/Bakery/Sourdough) is the other choice, with a note that who can read it is decided by the folder's permissions, and Cancel and Share buttons.](/screenshots/share-to-folder-dialog.png)
 - **Everything else follows the entry.** Updating a shared copy, unsharing, comments, proposals (they sit next to the original note), citations, forks and new notes from a shared template all use the folder the entry is in, and that folder's large files folder.
-- **The shared folder view lists all of them.** With two or more folders, a **Shared folders** section appears in the left nav on the **Shared** side, listing **All shared folders** and each folder by name; choosing one narrows every type to that folder. When the left nav is collapsed, and on mobile, the switch is inside the screen instead. A **Scope** column shows which folder each row comes from. If a folder can't be reached, a notice names it and the view keeps what was last read from it.
+- **The shared folder view lists all of them.** With two or more folders, a **Shared folders** section appears in the left nav on the **Shared** side, listing **All shared folders** and each folder by name; choosing one narrows every type to that folder. The name of the folder you chose shows at the top of the screen. A **Scope** column shows which folder each row comes from. If a folder can't be reached, a notice names it and the view keeps what was last read from it.
 - **A warning when citations cross folders.** If a note, knowledge page or template cites shared entries that live in a different shared folder from the one you are sharing to, Graphium names those folders and asks before sharing. People who can read the destination but not those folders would see the citation cards as "not found", with only their titles. Graphium can't tell which folder is "wider" — that is up to the folders' permissions — so it asks whenever the folders differ.
 - **A warning when a page carries sources you haven't shared.** <Badge type="tip" text="Added in v0.157.0 (2026-11-24)" /> A topic or answer page is made from several notes, and it keeps the passages it quotes and the titles of those notes. A note's @ links put the linked notes' titles in the readable copy. Before sharing, Graphium counts the sources that aren't in the destination folder: not shared, shared to a different folder, or PDF and web materials. If there are any, it asks. **Share without them** (the default) removes those passages and links, and replaces their titles with **@Unshared source**. The summary text stays. **Share as is** keeps everything. Your own page or note doesn't change either way.
 - **Move to another shared folder.** On a note or knowledge page you have shared, the **Share** row in the `⋯` menu offers **Move to another shared folder** when two or more folders are registered. Graphium shares it again in the new folder under the same id and then unshares it from the old one, so other people's citations and forks keep working. Comments and proposals stay in the old folder, and the update count starts over in the new one.
@@ -191,10 +201,10 @@ Each share of a page as a template creates a brand-new entry rather than updatin
 
 - **Choose Shared** and the shared folder screen opens on the right, while the **Notes**, **Knowledge** and **Materials** tabs on the left switch to the shared ones. The **Chat** tab stays and lists the same conversations as on **Mine**; pressing it does not change the screen on the right. Chat looks through your own records and the shared folder alike (see [Shared entries in search and AI chat](#shared-entries-in-search-and-ai-chat)), so it is in the same place on both sides.
 - The **Notes** tab lists **Notes** and **Proposals**, then **Steps** and **Templates**, each with a count, in the same order as your own side <Badge type="tip" text="Changed in v0.197.1 (2026-12-06)" /> <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" />; pressing one switches the screen on the right to that type. **Knowledge** and **Materials** are one row each.
-- The type tabs on the right screen (Notes, Knowledge, Materials, Steps, Templates, Proposals) are hidden while the left nav is open. When the sidebar is closed, and on mobile, they are shown inside the screen.
+- The heading of the shared folder screen names the type you are looking at. To switch types, use the left nav; if it is closed, open it first.
 - A new note is always created on your own side, even while **Shared** is selected.
 
-It lists what everyone on the team has shared — notes, knowledge pages, references, and data files — on a tab each. Entries from others are read-only — press **Fork to my notes** to copy one into your own storage, where you can edit it freely. Any media it carries is materialized into your local library automatically, and the fork records where it came from.
+It lists what everyone on the team has shared — notes, knowledge pages, references, and data files — by type. Entries from others are read-only — press **Fork to my notes** to copy one into your own storage, where you can edit it freely. Any media it carries is materialized into your local library automatically, and the fork records where it came from.
 
 Clicking a row opens it in the detail panel beside the table, the same as a click in your own note list. Double-click a row — or press **Open in full view** at the top of the detail panel — to read it full-page instead, in the same place and at the same width as your own notes. A right-hand rail lets you switch between **Comments**, **Version**, **Steps**, **Backlinks**, and **Graph** without leaving the page; **Comments** is open by default. The breadcrumb at the top (**Shared › Shared folder › title**) takes you back to the table. <Badge type="tip" text="Added in v0.58.0 (2026-09-07)" />
 

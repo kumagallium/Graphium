@@ -99,7 +99,7 @@ export function BulkShareModal({ targets, deps, confirmedRoot, onClose }: BulkSh
 
   return (
     <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-background border border-border rounded-lg shadow-2xl w-[480px] max-h-[70vh] flex flex-col overflow-hidden">
+      <div className="bg-background border border-border rounded-lg shadow-2xl w-[480px] max-w-[calc(100vw-2rem)] max-h-[70vh] flex flex-col overflow-hidden">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
           <Share2 size={14} className="text-primary" />
           <h2 className="text-sm font-semibold text-foreground">

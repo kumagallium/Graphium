@@ -116,7 +116,7 @@ export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
         aria-modal="true"
         aria-label={t("paperNotes.title")}
         // 写真を選ぶ段（と紙の種類を選ぶ段）は、画像ブロックの素材ピッカーと同じ幅（600px）で同じ並びを見せる。確かめる段は写真と一覧を横に並べるので広く
-        className={`bg-background border border-border rounded-lg shadow-2xl w-full ${
+        className={`bg-background border border-border rounded-lg shadow-2xl w-[calc(100%-2rem)] ${
           stage === "pick" || stage === "kind" ? "max-w-[600px]" : "max-w-5xl"
         } max-h-[85vh] flex flex-col overflow-hidden`}
       >
