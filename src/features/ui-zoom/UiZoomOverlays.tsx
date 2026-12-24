@@ -75,6 +75,7 @@ export function UiZoomOverlays() {
       if (cancelled || hintClosed.current) return;
       const show = shouldShowZoomHint({
         innerWidth: window.innerWidth,
+        coarsePointer: !!window.matchMedia?.("(pointer: coarse)").matches,
         screenWidth: window.screen.width,
         screenHeight: window.screen.height,
         dismissed: readStorageFlag(ZOOM_HINT_DISMISSED_KEY),

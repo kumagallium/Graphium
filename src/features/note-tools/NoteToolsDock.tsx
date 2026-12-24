@@ -244,6 +244,8 @@ export function NoteToolsDockView({ tools, open, keyboardUp, compact = false, on
     <div
       className="flex items-center gap-1 rounded-full border border-border bg-background p-1 shadow-md"
       data-test="noteToolsDock"
+      // 開いている間の Esc は、まずここを畳む（後ろの横パネルは閉じない: hooks/use-escape-close）
+      data-esc-layer={open ? "" : undefined}
       data-open={expanded ? "true" : "false"}
     >
       {expanded &&

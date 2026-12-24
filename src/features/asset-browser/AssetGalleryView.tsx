@@ -1,6 +1,7 @@
 // アセットギャラリービュー（メインエリアに表示）
 // メディアタイプ別にサムネイル一覧を表示、ノート紐付き・削除に対応
 
+import type { MaterialFocus } from "./pdf-quote-anchor";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { safeExternalHref } from "../../lib/safe-href";
 import { DIALOG_LAYER } from "@/ui/z-layers";
@@ -841,6 +842,8 @@ export type AssetGalleryViewProps = {
    */
   focusFileId?: string | null;
   focusFullMode?: boolean;
+  /** 検索から来たとき、サイドピークの PDF で見せる場所（focusFileId と一緒に渡す） */
+  focusAt?: MaterialFocus;
   /** 全画面で開くときに右パネルで出す面（素材ピークの印から来たとき） */
   focusFullTab?: MaterialFullTab;
   /**
@@ -989,6 +992,7 @@ export function AssetGalleryView({
   getKnowledgeKind,
   focusFileId,
   focusFullMode,
+  focusAt,
   focusFullTab,
   focusFromNote,
   onExitFullToNote,
@@ -1074,6 +1078,8 @@ export function AssetGalleryView({
   // 全画面を開いたときに右パネルで出す面。全画面の初回描画でだけ読まれる
   // （MaterialFullView は素材ごとに作り直されるので、開くたびに入れ直す）
   const [fullTab, setFullTab] = useState<MaterialFullTab | undefined>(undefined);
+  // 検索から開いた素材で見せる場所（その素材のときだけ使う）
+  const [peekFocus, setPeekFocus] = useState<{ fileId: string; focus: MaterialFocus } | null>(null);
   // サイドバーで別の素材タイプ（Images / PDFs / URLs ...）に切り替えたら
   // 開きっぱなしの SidePeek / Full view を必ず畳む。
   // これを忘れると、Full view 中はその素材が固定描画され続けてサイドバーが効かなく見える。
@@ -1118,11 +1124,12 @@ export function AssetGalleryView({
       return;
     }
     setDetailEntry(target);
+    setPeekFocus(focusAt ? { fileId: target.fileId, focus: focusAt } : null);
     setDetailFullMode(focusFullMode ?? false);
     setFullTab(focusFullMode ? focusFullTab : undefined);
     setFullFromNote(Boolean(focusFullMode && focusFromNote));
     onFocusConsumed?.();
-  }, [focusFileId, focusFullMode, focusFullTab, focusFromNote, mediaIndex, onFocusConsumed]);
+  }, [focusFileId, focusFullMode, focusFullTab, focusFromNote, focusAt, mediaIndex, onFocusConsumed]);
 
   // ノートサイドピークを開くときは PDF を Full view にする（右パネルの左に並べるため）。
   // MaterialSidePeek にはノートピークを並べる場所が無いため。
@@ -2893,8 +2900,10 @@ export function AssetGalleryView({
           folderSuggestions={assignSuggestions}
           inline={isDesktop}
           entry={detailEntry}
+          focus={peekFocus?.fileId === detailEntry.fileId ? peekFocus.focus : undefined}
           onClose={() => {
             setDetailEntry(null);
+            setPeekFocus(null);
             setDetailFullMode(false);
           }}
           onToggleFull={(tab) => {

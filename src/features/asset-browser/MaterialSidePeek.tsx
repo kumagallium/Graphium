@@ -282,7 +282,11 @@ export function MaterialSidePeek({
   // ESC で閉じる
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // 先に閉じるもの（開いているメニューなど）が使った Esc では閉じない
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // 後ろのノートの横パネルまで同じ Esc で閉じないよう、使った印を付ける
+      e.preventDefault();
+      onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

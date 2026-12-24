@@ -103,16 +103,17 @@ export function NoteListView({
 }: {
   noteIndex: GraphiumIndex | null;
   /** クリック時のコールバック（サイドピーク表示用） */
-  onOpenNote: (noteId: string) => void;
+  /** query は一覧の検索欄の語（開いた先でその場所へ移るのに使う） */
+  onOpenNote: (noteId: string, query?: string) => void;
   /** ダブルクリック or フルで開くコールバック（Enter でも呼ぶ） */
-  onOpenNoteFull?: (noteId: string) => void;
+  onOpenNoteFull?: (noteId: string, query?: string) => void;
   /** 今サイドピークで開いているノート。その行に印を付け、↑↓ の起点にする */
   activeNoteId?: string | null;
   /**
    * ↑↓ で送った先をピークで開く。行クリック（onOpenNote）と分けてあるのは、
    * 送った分まで履歴に積むと「戻る」を件数ぶん押すことになるため。無ければ onOpenNote
    */
-  onStepNote?: (noteId: string) => void;
+  onStepNote?: (noteId: string, query?: string) => void;
   onBack: () => void;
   /** ゴミ箱に移す。参照の警告でやめたときは false を返す（選択を残す） */
   onDeleteNotes?: (noteIds: string[]) => Promise<unknown>;
@@ -558,8 +559,18 @@ export function NoteListView({
   const peekKeys = useListPeekKeys({
     orderedIds,
     activeId: activeNoteId,
-    onStep: onStepNote ?? onOpenNote,
-    onOpenFull: onOpenNoteFull,
+    onStep: (id) => (onStepNote ?? onOpenNote)(id, searchQuery),
+    onOpen: (id) => onOpenNote(id, searchQuery),
+    onOpenFull: onOpenNoteFull ? (id) => onOpenNoteFull(id, searchQuery) : undefined,
+    onToggleSelect: onDeleteNotes
+      ? (id) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+          })
+      : undefined,
     enabled:
       contextPicker === null &&
       !labelFilterOpen &&
@@ -975,8 +986,13 @@ export function NoteListView({
                   key={entry.noteId}
                   data-list-row-id={entry.noteId}
                   aria-current={peekKeys.cursorId === entry.noteId ? "true" : undefined}
+                  aria-selected={selectedIds.has(entry.noteId)}
+                  // Tab で入るのは 1 行だけ。行の中の移動は ↑↓
+                  tabIndex={peekKeys.tabStopId === entry.noteId ? 0 : -1}
+                  onFocus={(e) => { if (e.target === e.currentTarget) peekKeys.onRowFocus(entry.noteId); }}
                   className={cn(
                     "border-b border-border/50 transition-colors cursor-pointer group",
+                    "focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
                     // ピークで開いている行は、チェックの選択（bg-primary/5）より濃い面と
                     // 左端の帯で示す。tr の box-shadow は描かないブラウザがあるので先頭セルに付ける
                     peekKeys.cursorId === entry.noteId
@@ -990,9 +1006,10 @@ export function NoteListView({
                     // 行の mousedown は use-range-select が preventDefault するのでフォーカスが
                     // 動かない。器へ移して、続く ↑↓ を一覧が受け取れるようにする
                     peekKeys.focusList();
-                    onOpenNote(entry.noteId);
+                    peekKeys.onRowFocus(entry.noteId);
+                    onOpenNote(entry.noteId, searchQuery);
                   }}
-                  onDoubleClick={() => onOpenNoteFull?.(entry.noteId)}
+                  onDoubleClick={() => onOpenNoteFull?.(entry.noteId, searchQuery)}
                 >
                   {/* チェックボックス（クリックでトグル / 行ドラッグで範囲選択） */}
                   {onDeleteNotes && (

@@ -42,6 +42,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { createPortal } from "react-dom";
 import { History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
 import { useT } from "@/i18n";
+import { MediaTypeIcon } from "../asset-browser/media-type-icon";
 import type { ComposerMode, ComposerSubmission } from "./types";
 import { DEFAULT_GROUNDING_SCOPE, type GroundingScope } from "../../lib/grounding-scope";
 import { GroundingScopeChip } from "./GroundingScopeChip";
@@ -1363,29 +1364,6 @@ function MediaRow({ hit, active, onMouseMove, onClick, onOpenInGallery }: MediaR
         </RowSideButton>
       )}
     </div>
-  );
-}
-
-/** 画像以外の素材の行頭アイコン（サムネイルの代わり・同じ枠サイズ） */
-function MediaTypeIcon({ type }: { type: MediaIndexEntry["type"] }) {
-  const glyph = type === "pdf" ? "📕" : type === "url" ? "🔗" : type === "document" ? "📝" : type === "data" ? "🧾" : "📎";
-  return (
-    <span
-      aria-hidden
-      style={{
-        width: 32,
-        height: 32,
-        flexShrink: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: 16,
-        borderRadius: "var(--r-1)",
-        background: "var(--paper-2)",
-      }}
-    >
-      {glyph}
-    </span>
   );
 }
 

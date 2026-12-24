@@ -60,14 +60,16 @@ You pick colors with the **Colors** button in the toolbar that appears when you 
 
 ## The notes list <Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> {#notes-list}
 
-In [All Notes](/notes-and-editor#the-notes-list), once you click a row to open it in the side peek, these keys take over:
+In [All Notes](/notes-and-editor#the-notes-list), once you click a row to open it in the side peek, or `Tab` to a row, these keys work:
 
 | mac | Windows / Linux | What it does |
 |---|---|---|
 | `↓` / `↑` | `↓` / `↑` | Switches the peek to the note in the next or previous row. Hold the key and the peek opens the note you stop on. |
-| `Enter` | `Enter` | Opens the peeked row's note full screen — the same as double-clicking the row. |
+| `Enter` | `Enter` | Opens the focused row in the side peek; on a row that is already open there, opens the note full screen (same as double-clicking the row). |
+| `Space` | `Space` | Selects the focused row (press again to clear). |
+| `Esc` | `Esc` | Closes the side peek and returns to the row. An open menu or dialog closes first. |
 
-The keys only apply while you're working in the list. While you type in the peek or the search box, they move the cursor as usual; click a row in the list again to hand them back to the list.
+`↓`, `↑`, `Enter` and `Space` only apply while you're working in the list. While you type in the peek or the search box, they move the cursor as usual; click a row in the list again to hand them back to the list. `Esc` closes the side peek even while you're writing in it or in the note beside it (in input fields such as the search box, it doesn't).
 
 ## Typing triggers
 

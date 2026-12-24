@@ -942,6 +942,8 @@ import type { NoteGraphData, LineageNode, LineageSources } from "./features/netw
 import type { CitationSource } from "./features/asset-browser/SelectionPill";
 import { SelectionQuoteProvider } from "./features/asset-browser/selection-quote-context";
 import { buildSelectionSourceAsset } from "./features/asset-browser/selection-memo";
+import { jumpToSearchTerm } from "./features/search-jump/jump";
+import { searchFocusFor } from "./features/search-jump/focus";
 import { focusFromSourceCheck, type MaterialFocus, type SourceCheckOpenAt } from "./features/asset-browser/pdf-quote-anchor";
 
 // URL 原文の Reader 取得（ノート内参照 grounding 用, B-runtime）は共有チョークポイント
@@ -9733,6 +9735,8 @@ function NoteEditorInner({
         <div
           ref={setEditorPaneEl}
           data-label-wrapper
+          // 検索から開いたときに、このノートの本文を見つける目印（features/search-jump）
+          data-note-root={fileId ?? ""}
           className="flex-1 overflow-auto relative"
           // 溝の幅は CSS 変数で本文（.bn-editor。app.css）とタイトル・文脈タグに配る。
           // .bn-editor は ProseMirror の DOM なので属性は書かず、外側のこの要素から渡す。
@@ -9830,7 +9834,7 @@ function NoteEditorInner({
                       const r = e.currentTarget.getBoundingClientRect();
                       setHeaderContextPickerPos({ top: r.bottom + 4, left: r.left, anchorRect: r });
                     }}
-                    className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
+                    className="gph-hit [--gph-hit-inset:-8px_-3px_-14px] inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
                     data-tooltip={noteContexts.length > 0 ? t("nav.addContext") : t("nav.noteContextsTooltip")}
                   >
                     ＋ {t("nav.noteContexts")}
@@ -10731,7 +10735,7 @@ function NoteEditorInner({
               data-tooltip={item.label}
               className={cn(
                 "relative flex items-center justify-center rounded-md transition-colors",
-                isDesktop ? "w-8 h-8" : "w-11 h-11",
+                isDesktop ? "gph-hit w-8 h-8" : "w-11 h-11",
                 rightTab === item.tab
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground hover:bg-background/50"
@@ -11238,7 +11242,7 @@ export function NoteApp() {
   // AssetGalleryView 側が consume したら onFocusConsumed で null に戻す。
   // fromNote: ノートから開いた全画面か（本文の画像のダブルクリック・ノート側のサイドピークの ⤢）。
   // true のときだけ、全画面を閉じる操作でノートへ戻る。素材一覧・Composer・グラフ由来では付けない
-  const [focusedMaterial, setFocusedMaterial] = useState<{ fileId: string; fullMode: boolean; fromNote?: boolean; fullTab?: MaterialFullTab } | null>(null);
+  const [focusedMaterial, setFocusedMaterial] = useState<{ fileId: string; fullMode: boolean; fromNote?: boolean; fullTab?: MaterialFullTab; at?: MaterialFocus } | null>(null);
 
   // アセット閲覧画面の右に並べて開くノート（翻訳ノート等）。PDF を読みながら横で照合する用途。
   // PDF を Full view にしたうえで、その右に既存のノート SidePeek を inline で差し込む。
@@ -14734,8 +14738,11 @@ export function NoteApp() {
       composer.closeComposer();
       const entry = fm.noteIndex?.notes.find((n) => n.noteId === noteId);
       navigateToNote(source === "ai" || entry?.wikiKind ? `wiki:${noteId}` : noteId);
+      // 検索の語があれば、その場所へ移る（無ければ何もしない）。
+      // Esc で閉じた ⌘K には語が残るので、ほかの入口（取り込みの完了画面）からは使わない
+      if (composer.open) jumpToSearchTerm(noteId, composerPrompt);
     },
-    [composer, fm, navigateToNote],
+    [composer, fm, navigateToNote, composerPrompt],
   );
 
   // 検索結果のノート行を、今のノートを開いたまま横のサイドピークで開く（エディタが出ているときの
@@ -14751,8 +14758,9 @@ export function NoteApp() {
       const openSidePeek = openSidePeekRef.current;
       if (openSidePeek) openSidePeek(target);
       else navigateToNote(target);
+      jumpToSearchTerm(noteId, composerPrompt);
     },
-    [composer, fm, navigateToNote],
+    [composer, fm, navigateToNote, composerPrompt],
   );
   // 今開いているノート自身は横に開かない（同じノートを 2 つのエディタで書くと保存が競合する）
   const activeNoteIdForPeek = fm.activeFileId?.replace(/^wiki:/, "") ?? null;
@@ -15493,11 +15501,13 @@ export function NoteApp() {
       composer.closeComposer();
       closeAllViews();
       fm.setActiveAssetType(displayTypeOf(entry));
-      setFocusedMaterial({ fileId: entry.fileId, fullMode: false });
+      // 語で移るのは ⌘K から開いたときだけ（下の素材ピークと同じ）
+      const at = composer.open ? searchFocusFor(composerPrompt) : undefined;
+      setFocusedMaterial({ fileId: entry.fileId, fullMode: false, at });
       setSidebarOpen(false);
       router.navigate({ view: "assets", mediaType: displayTypeOf(entry) });
     },
-    [composer, fm, closeAllViews, router],
+    [composer, fm, closeAllViews, router, composerPrompt],
   );
 
   // 検索結果の素材行を、今のノートを開いたまま横の素材サイドピークで開く（エディタが出ているときの
@@ -15512,9 +15522,10 @@ export function NoteApp() {
       }
       setComposerPrompt("");
       composer.closeComposer();
-      openMaterialPeek(entry);
+      // PDF は語を渡して、最初の出現を見せる（⌘K から開いたときだけ）
+      openMaterialPeek(entry, composer.open ? searchFocusFor(composerPrompt) : undefined);
     },
-    [composer, handleComposerMediaSelect],
+    [composer, handleComposerMediaSelect, composerPrompt],
   );
 
   // Cmd+K の共有欄から共有エントリを選んだとき。
@@ -21376,6 +21387,7 @@ export function NoteApp() {
               router.backBy(steps);
               return true;
             }}
+            focusAt={focusedMaterial?.at}
             onFocusConsumed={() => setFocusedMaterial(null)}
             backToListSeq={assetViewResetSeq}
             onBack={() => {
@@ -21896,10 +21908,10 @@ export function NoteApp() {
               setFolderContextFilter(next);
               setSelectedFolder(null);
             }}
-            onOpenNote={(noteId) => openListPeek(noteId)}
-            onOpenNoteFull={(noteId) => navigateToNote(noteId)}
+            onOpenNote={(noteId, query) => { openListPeek(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
+            onOpenNoteFull={(noteId, query) => { navigateToNote(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
             activeNoteId={listSidePeekNoteId}
-            onStepNote={stepListPeek}
+            onStepNote={(noteId, query) => { stepListPeek(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
             onBack={() => { setListSidePeekNoteId(null); fm.setShowNoteList(false); router.navigate({ view: "home" }); }}
             onDeleteNotes={async (ids) => {
               // 参照警告: 1件以上から参照されている場合は info 確認を出してから移動
@@ -23450,6 +23462,14 @@ export function NoteApp() {
       {/* 投入口: 既存資料の一括持ち込み。4 面（サイドバー・空ノートのチップ・一覧と素材の空状態・どこでもドロップ）がすべてここを開く */}
       <IntakeDropOverlay visible={intakeDragActive} />
       <IntakeModal
+        describeItem={(target) => {
+          if (target.kind === "note") {
+            const note = fm.noteIndex?.notes.find((n) => n.noteId === target.id);
+            return note ? { name: note.title, type: "note" } : undefined;
+          }
+          const entry = (getLatestMediaIndex() ?? fm.mediaIndex)?.media.find((m) => m.fileId === target.id);
+          return entry ? { name: entry.name, type: entry.type } : undefined;
+        }}
         open={intake.open}
         state={intake.state}
         dragActive={intakeDragActive}
