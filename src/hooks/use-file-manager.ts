@@ -2230,30 +2230,41 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // - インデックスに deletedAt をセットするだけ。ファイル本体・他ノートの参照は保持する
   // - 復元時に元の状態を取り戻せるよう、関連ノートのリンクには触らない
   // - Recent からは除去し、開いていれば閉じる
-  const handleDelete = useCallback(
-    async (fileId: string) => {
+  // まとめて送るときは索引の更新・保存を 1 回にする。移せたら true
+  const handleDeleteMany = useCallback(
+    async (fileIds: string[]): Promise<boolean> => {
+      if (fileIds.length === 0) return false;
       try {
         // 最近のノートからは除く
-        setRecentNotes(removeFromRecent(fileId));
+        for (const fileId of fileIds) setRecentNotes(removeFromRecent(fileId));
         // インデックスに deletedAt をセット
-        if (noteIndexRef.current) {
-          const updated = softDeleteIndexEntry(noteIndexRef.current, fileId);
+        const index = noteIndexRef.current;
+        if (index) {
+          const updated = fileIds.reduce(softDeleteIndexEntry, index);
           noteIndexRef.current = updated;
           setNoteIndex(updated);
           queueSaveIndex(updated);
         }
-        removeLoadedProcessIndexEntry(fileId);
+        for (const fileId of fileIds) removeLoadedProcessIndexEntry(fileId);
         // 開いていれば閉じる
-        if (activeFileId === fileId) {
+        if (activeFileId && fileIds.includes(activeFileId)) {
           setActiveFileId(null);
           setActiveDoc(null);
           setEditorKey((k) => k + 1);
         }
+        return Boolean(index);
       } catch (err) {
         console.error("ゴミ箱への移動に失敗:", err);
+        return false;
       }
     },
     [activeFileId, setActiveFileId, removeLoadedProcessIndexEntry]
+  );
+  const handleDelete = useCallback(
+    async (fileId: string) => {
+      await handleDeleteMany([fileId]);
+    },
+    [handleDeleteMany],
   );
 
   // 通常ノートをアーカイブする（ファイル本体は残し、archivedAt をセットするだけ）。
@@ -3213,6 +3224,15 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
   }, []);
 
+  // ゴミ箱の素材をまとめて戻す（索引の保存は 1 回）
+  const handleRestoreManyMediaFromTrash = useCallback((entries: MediaIndexEntry[]) => {
+    const current = mediaIndexRef.current ?? createEmptyIndex();
+    const updated = entries.reduce((index, entry) => restoreTrashedMediaEntry(index, entry.fileId), current);
+    mediaIndexRef.current = updated;
+    setMediaIndex(updated);
+    saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+  }, []);
+
   // 素材の完全削除（ゴミ箱の「完全に削除」と、再抽出の後始末だけが呼ぶ）
   const handleDeleteMedia = useCallback(async (entry: MediaIndexEntry) => {
     // URL ブックマークは Drive 上にファイルがないので削除 API を呼ばない
@@ -3823,8 +3843,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // - wikiFiles state は触らない。触ると index 再構築 effect が発火し、
   //   trash エントリを「ai 系の旧エントリ」として除去してしまう。一覧表示の除外は
   //   フック return 側の `wikiFiles: wikiFiles.filter(...)` が担当する。
+  // 返すのは、この知見を外した話題の id（「元に戻す」でつなぎ直すため）
   const handleDeleteWikiFile = useCallback(
-    async (wikiId: string) => {
+    async (wikiId: string): Promise<string[]> => {
+      const unlinkedTopicIds: string[] = [];
       try {
         // knowledge(claim) がゴミ箱送りになる場合、所属していた話題(topic)の
         // derivedFromClaims から外す（unlinkClaimFromTopic）。本文は書き直さない
@@ -3838,7 +3860,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
               if (!topicDoc?.wikiMeta || topicDoc.wikiMeta.kind !== "topic") continue;
               const nextMeta = unlinkClaimFromTopic(topicDoc.wikiMeta, wikiId);
               if (nextMeta === topicDoc.wikiMeta) continue;
-              await handleSaveWikiFile(topicId, { ...topicDoc, wikiMeta: nextMeta });
+              if (await handleSaveWikiFile(topicId, { ...topicDoc, wikiMeta: nextMeta })) {
+                unlinkedTopicIds.push(topicId);
+              }
             } catch (err) {
               console.warn(`話題 ${topicId} からのリンク解除に失敗:`, err);
             }
@@ -3858,8 +3882,29 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       } catch (err) {
         console.error("Wiki のゴミ箱への移動に失敗:", err);
       }
+      return unlinkedTopicIds;
     },
     [activeFileId, setActiveFileId, handleSaveWikiFile, loadDoc, wikiMetas]
+  );
+
+  // ゴミ箱に送るときに話題から外した知見を、同じ話題へつなぎ直す
+  const handleRelinkClaimToTopics = useCallback(
+    async (claimId: string, topicIds: string[]) => {
+      for (const topicId of topicIds) {
+        try {
+          const topicDoc = docCacheRef.current.get(`wiki:${topicId}`) ?? (await loadDoc(`wiki:${topicId}`));
+          if (!topicDoc?.wikiMeta || topicDoc.wikiMeta.kind !== "topic") continue;
+          const members = topicDoc.wikiMeta.derivedFromClaims ?? [];
+          if (members.includes(claimId)) continue;
+          const wikiMeta = { ...topicDoc.wikiMeta, derivedFromClaims: [...members, claimId] };
+          // 別の保存中でも落とさない（落とすと、戻したのに話題から外れたままになる）
+          await handleSaveWikiFile(topicId, { ...topicDoc, wikiMeta }, { force: true });
+        } catch (err) {
+          console.warn(`話題 ${topicId} へのつなぎ直しに失敗:`, err);
+        }
+      }
+    },
+    [handleSaveWikiFile, loadDoc],
   );
 
   // Wiki をアーカイブする（ファイル本体は残し、archivedAt をセットするだけ）
@@ -3967,6 +4012,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       applyIndexFlags(fileIds, (index, id) =>
         softDeleteIndexEntry(restoreFromArchive(index, id), id),
       );
+    },
+    [applyIndexFlags]
+  );
+
+  // アーカイブからゴミ箱に送ったのを取り消して、アーカイブに置き直す
+  const handleReturnToArchive = useCallback(
+    async (fileIds: string[]) => {
+      applyIndexFlags(fileIds, (index, id) => archiveIndexEntry(restoreIndexEntry(index, id), id));
     },
     [applyIndexFlags]
   );
@@ -4582,6 +4635,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleApplyRestoredNote,
     handleAiDeriveNote,
     handleDelete,
+    handleDeleteMany,
     handleArchiveNote,
     handleRestore,
     handleRestoreMany,
@@ -4639,6 +4693,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleSaveWikiFile,
     reloadWikiPagesFromStorage,
     handleDeleteWikiFile,
+    handleRelinkClaimToTopics,
+    handleReturnToArchive,
+    handleRestoreManyMediaFromTrash,
     handleCreateWikiFile,
     // Skill
     skillFiles,

@@ -2310,3 +2310,44 @@ describe("useFileManager: 新しい版のノートからは派生しない（関
     expect(mock.calls.createFile.length).toBe(1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// ゴミ箱へ送る操作の「元に戻す」が使う往復
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: まとめてゴミ箱へ送って戻す", () => {
+  it("handleDeleteMany で送り、handleRestoreMany で元に戻る", async () => {
+    setupProvider({ a: mockDoc("a"), b: mockDoc("b"), c: mockDoc("c") });
+    const { result } = await renderFileManager();
+
+    let moved = false;
+    await act(async () => {
+      moved = await result.current.handleDeleteMany(["a", "b"]);
+    });
+    expect(moved).toBe(true);
+    expect([...result.current.trashedIdSet].sort()).toEqual(["a", "b"]);
+
+    await act(async () => {
+      await result.current.handleRestoreMany(["a", "b"]);
+    });
+    expect(result.current.trashedIdSet.size).toBe(0);
+  });
+
+  it("アーカイブからゴミ箱へ送ったものは、アーカイブへ戻せる", async () => {
+    setupProvider({ a: mockDoc("a") });
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleArchiveNote("a");
+    });
+    await act(async () => {
+      await result.current.handleSendArchiveToTrash(["a"]);
+    });
+    expect(result.current.trashedIdSet.has("a")).toBe(true);
+
+    await act(async () => {
+      await result.current.handleReturnToArchive(["a"]);
+    });
+    expect(result.current.trashedIdSet.has("a")).toBe(false);
+    expect(result.current.archivedIdSet.has("a")).toBe(true);
+  });
+});

@@ -733,7 +733,7 @@ import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-con
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
 import { lowestEpistemicStatus } from "./lib/document-types";
-import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, toMemoExcerpt, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
+import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, getActiveCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, toMemoExcerpt, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
 import type { MemoTarget, NoteViewMemoContext } from "./features/mobile-capture";
 import { TemplateListView } from "./features/template/TemplateListView";
 import { TemplateViewBanner } from "./features/template/TemplateViewBanner";
@@ -13553,6 +13553,36 @@ export function NoteApp() {
   // 全画面遷移は必ずこの関数を経由させること。
   // 例外は use-hash-router の applyRoute（popstate からの復元）だけ — あそこで
   // navigate すると戻った先をもう一度積んでしまうので、直接 fm を呼ぶのが正しい。
+  // ゴミ箱へ送る操作は、確かめる窓の代わりに「元に戻す」を出す
+  const trashNotesWithUndo = useCallback(
+    async (noteIds: string[]) => {
+      if (!(await fm.handleDeleteMany(noteIds))) return;
+      showUndoNotice({
+        message: tStatic("common.movedToTrash"),
+        onUndo: () => void fm.handleRestoreMany(noteIds),
+      });
+    },
+    [fm],
+  );
+  const trashWikisWithUndo = useCallback(
+    async (wikiIds: string[]) => {
+      const unlinked: { wikiId: string; topicIds: string[] }[] = [];
+      for (const wikiId of wikiIds) {
+        unlinked.push({ wikiId, topicIds: await fm.handleDeleteWikiFile(wikiId) });
+      }
+      showUndoNotice({
+        message: tStatic("common.movedToTrash"),
+        onUndo: () => void (async () => {
+          await fm.handleRestoreMany(wikiIds);
+          for (const { wikiId, topicIds } of unlinked) {
+            await fm.handleRelinkClaimToTopics(wikiId, topicIds);
+          }
+        })(),
+      });
+    },
+    [fm],
+  );
+
   // サイドピークの ⋯ の「アーカイブ」「ゴミ箱へ」。全画面の ⋯ と同じ処理（ゴミ箱は参照の警告つき）。
   // 通常のノートで、まだアーカイブ・ゴミ箱に入っていないときだけ（canArchiveFromPeek）
   const peekNoteActions = useCallback(
@@ -13562,14 +13592,14 @@ export function NoteApp() {
       if (!canArchiveFromPeek(peekId, { archived, trashed })) return {};
       return {
         onArchiveNote: () => void fm.handleArchiveNote(peekId),
-        onTrashNote: () => void fm.handleDelete(peekId),
+        onTrashNote: () => void trashNotesWithUndo([peekId]),
         confirmTrashNote: async () => {
           const refs = fm.rawNoteIndex ? findIncomingReferences(fm.rawNoteIndex, peekId) : [];
           return refs.length === 0 || (await confirmAction(tStatic("nav.refsTrashWarn", { count: String(refs.length) }), { destructive: true }));
         },
       };
     },
-    [fm],
+    [fm, trashNotesWithUndo],
   );
 
   const navigateToNote = useCallback(
@@ -20787,7 +20817,7 @@ export function NoteApp() {
     activeAssetType: fm.activeAssetType,
     activeLabel: fm.activeLabel,
     filesLoading: fm.filesLoading,
-    memoCount: capture.captureIndex?.captures.length ?? 0,
+    memoCount: capture.captureIndex ? getActiveCaptures(capture.captureIndex).length : 0,
     onShowMemos: () => { closeAllViews(); setMemoConnectionsView(false); setShowMemos(true); setSidebarOpen(false); router.navigate({ view: "memos" }); },
     memosActive: showMemos && !memoConnectionsView,
     memoConnectionCount,
@@ -21195,6 +21225,12 @@ export function NoteApp() {
               navigateToNote(noteId);
             }}
             onDeleteMedia={fm.handleTrashMedia}
+            onMediaTrashed={(entries) =>
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                onUndo: () => fm.handleRestoreManyMediaFromTrash(entries),
+              })
+            }
             onArchiveMedia={fm.handleArchiveMedia}
             countSnapshotRefs={fm.countSnapshotRefsForAsset}
             countTemplateRefs={fm.countTemplateRefsForAsset}
@@ -21693,10 +21729,10 @@ export function NoteApp() {
                     t("nav.refsTrashWarn", { count: String(refIds.size) }),
                     { destructive: true },
                   );
-                  if (!ok) return;
+                  if (!ok) return false;
                 }
               }
-              for (const id of ids) await fm.handleDelete(id);
+              await trashNotesWithUndo(ids);
             }}
             onArchiveNotes={async (ids) => {
               for (const id of ids) await fm.handleArchiveNote(id);
@@ -21745,6 +21781,7 @@ export function NoteApp() {
               setShowMemos(false);
             }}
             onDeleteMemo={capture.handleDeleteCapture}
+            onDeleteMemos={capture.handleDeleteCapturesWithUndo}
             onDeleteSingleMemo={capture.handleDeleteCaptureWithUndo}
             onArchiveMemo={capture.handleArchiveCapture}
             onEditMemoContexts={capture.handleEditCaptureContexts}
@@ -21970,7 +22007,7 @@ export function NoteApp() {
             // URL を #knowledge/<kind>/<id> にして、リロード時に一覧の文脈まで復元する。
             onOpenWikiFull={(wikiId) => { const kind = fm.activeWikiKind!; setListSidePeekNoteId(null); closeAllViews(); fm.handleOpenWikiFile(wikiId); router.navigate({ view: "wiki-editor", kind, wikiId }); }}
             onBack={() => { setListSidePeekNoteId(null); fm.setActiveWikiKind(null); router.navigate({ view: "home" }); }}
-            onDeleteWiki={fm.handleDeleteWikiFile}
+            onDeleteWikis={trashWikisWithUndo}
             onRegenerateWiki={standardUiEnabled ? (wikiId) => regenerateWikiById(wikiId, { openAfter: false }) : undefined}
             onWorldCheckWiki={aiUiEnabled && featureFlags.worldGrounding ? (wikiId) => handleWorldCheckWiki(wikiId, "bulk") : undefined}
             onClearWorldValidity={featureFlags.worldGrounding ? (wikiId) => handleClearWorldValidity(wikiId) : undefined}
@@ -22062,7 +22099,13 @@ export function NoteApp() {
             onRestore={fm.handleRestoreMany}
             onPermanentDelete={fm.handlePermanentDeleteMany}
             onRestoreArchive={fm.handleRestoreManyFromArchive}
-            onSendArchiveToTrash={fm.handleSendArchiveToTrash}
+            onSendArchiveToTrash={async (ids) => {
+              await fm.handleSendArchiveToTrash(ids);
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                onUndo: () => void fm.handleReturnToArchive(ids),
+              });
+            }}
             onOpenArchived={(noteId, isWiki) => {
               // アーカイブされた wiki / ノートをサイドピークで閲覧する。
               // 編集導線は WikiBanner 側で「Archived」表示にして抑制する。
@@ -22073,7 +22116,14 @@ export function NoteApp() {
             captureIndex={capture.captureIndex}
             noteIndex={fm.rawNoteIndex ?? fm.noteIndex}
             onRestoreTrashedMedia={fm.handleRestoreMediaFromTrash}
-            onSendArchivedMediaToTrash={fm.handleTrashMedia}
+            onSendArchivedMediaToTrash={async (entry) => {
+              await fm.handleTrashMedia(entry);
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                // ゴミ箱から戻すと、入れる前のアーカイブに戻る
+                onUndo: () => fm.handleRestoreMediaFromTrash(entry),
+              });
+            }}
             onRestoreMedia={fm.handleRestoreMedia}
             onPermanentDeleteMedia={fm.handleDeleteMedia}
             trashedMemos={capture.captureIndex ? getTrashedCaptures(capture.captureIndex) : []}
@@ -22081,7 +22131,14 @@ export function NoteApp() {
             onRestoreMemo={capture.handleRestoreCaptureFromTrash}
             onPermanentDeleteMemo={capture.handlePermanentDeleteCapture}
             onRestoreMemoFromArchive={capture.handleRestoreCaptureFromArchive}
-            onSendMemoArchiveToTrash={capture.handleSendCaptureArchiveToTrash}
+            onSendMemoArchiveToTrash={async (captureId) => {
+              if (!(await capture.handleSendCaptureArchiveToTrash(captureId))) return false;
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                onUndo: () => void capture.handleReturnCaptureToArchive(captureId),
+              });
+              return true;
+            }}
           />
         ) : showTemplateList ? (
           <TemplateListView
@@ -22417,7 +22474,7 @@ export function NoteApp() {
                   if (!fm.activeFileId) return;
                   const wikiId = fm.activeFileId.replace("wiki:", "");
                   const title = fm.activeDoc?.title ?? wikiId;
-                  fm.handleDeleteWikiFile(wikiId);
+                  void trashWikisWithUndo([wikiId]);
                   wikiLog.append("delete", [wikiId], `Deleted "${title}"`).catch(() => {});
                 }}
                 onCheckWorldValidity={
@@ -22703,7 +22760,7 @@ export function NoteApp() {
                   if (!ok) return;
                 }
               }
-              fm.handleDelete(id);
+              void trashNotesWithUndo([id]);
               router.navigate({ view: "home" });
             } : undefined}
             onArchiveNote={fm.activeFileId && !fm.activeFileId.startsWith("skill:") && fm.activeDoc?.source !== "ai" ? () => {
@@ -22795,7 +22852,7 @@ export function NoteApp() {
               }
               // 削除オプション
               if (deleteAfter) {
-                capture.handleDeleteCapture(captureId);
+                void capture.handleDeleteCaptureWithUndo(captureId);
               }
               setPendingMemoInsert(null);
             }}

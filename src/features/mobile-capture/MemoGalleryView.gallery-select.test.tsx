@@ -3,14 +3,14 @@
 //
 // 対象の不変条件:
 // - gallery のタイルにチェックボックスがあり、押すと選択バー（n / total）が出る
-// - 選択バーの一括削除は gallery でも出て、確認後に選んだ id で onDeleteMemo が呼ばれる
+// - 選択バーの一括削除は gallery でも出て、確認なしで選んだ id で onDeleteMemo が呼ばれる
 // - ヘッダーの「すべて選択」で全件選択 → もう一度押すと解除
 // - 表示モード（list ⇄ gallery）を切り替えても選択は残る
 //
 // 文言は LocaleProvider の既定（jsdom の navigator.language → en）で照合する。
 
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 
 import { LocaleProvider } from "../../i18n";
 import { MemoGalleryView } from "./MemoGalleryView";
@@ -118,9 +118,8 @@ describe("メモのギャラリー表示の複数選択", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Delete 2" }));
 
-    // 確認ダイアログの「削除」を押して初めて実行される
-    const dialog = screen.getByText("Delete selected memos").closest("div") as HTMLElement;
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    // ゴミ箱に移すだけなので確認は出ない
+    expect(screen.queryByText("Delete selected memos")).toBeNull();
 
     await waitFor(() => expect(deleted).toEqual(["memo-1", "memo-2"]));
     // 削除後は選択が解けてバーごと消える

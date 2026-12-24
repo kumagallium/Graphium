@@ -61,7 +61,7 @@ describe("WikiListView 参照先・被参照の列", () => {
           wikiMetas={metas}
           onOpenWiki={() => {}}
           onBack={() => {}}
-          onDeleteWiki={async () => {}}
+          onDeleteWikis={async () => {}}
         />
       </LocaleProvider>,
     );
@@ -87,7 +87,7 @@ describe("WikiListView 参照先・被参照の列", () => {
           wikiMetas={metas}
           onOpenWiki={() => {}}
           onBack={() => {}}
-          onDeleteWiki={async () => {}}
+          onDeleteWikis={async () => {}}
         />
       </LocaleProvider>,
     );
@@ -116,7 +116,7 @@ describe("WikiListView 参照先・被参照の列", () => {
           wikiMetas={metas}
           onOpenWiki={() => {}}
           onBack={() => {}}
-          onDeleteWiki={async () => {}}
+          onDeleteWikis={async () => {}}
         />
       </LocaleProvider>,
     );
@@ -156,7 +156,7 @@ describe("WikiListView 生成元列（洞察）", () => {
           wikiMetas={metas}
           onOpenWiki={() => {}}
           onBack={() => {}}
-          onDeleteWiki={async () => {}}
+          onDeleteWikis={async () => {}}
         />
       </LocaleProvider>,
     );
@@ -198,7 +198,7 @@ describe("WikiListView 派生列（知見）", () => {
           wikiMetas={metas}
           onOpenWiki={() => {}}
           onBack={() => {}}
-          onDeleteWiki={async () => {}}
+          onDeleteWikis={async () => {}}
         />
       </LocaleProvider>,
     );

@@ -2,7 +2,6 @@
 // 全ノートをテーブル形式で表示し、ソート・フィルタ・検索・削除に対応
 
 import { labelInk } from "../../lib/label-ink";
-import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot } from "lucide-react";
@@ -72,49 +71,6 @@ function LabelDot({ color }: { color: string }) {
 }
 
 
-// 削除確認ダイアログ
-function DeleteConfirmDialog({
-  count,
-  onConfirm,
-  onCancel,
-  deleting,
-}: {
-  count: number;
-  onConfirm: () => void;
-  onCancel: () => void;
-  deleting: boolean;
-}) {
-  const t = useT();
-  return (
-    <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-6 max-w-sm w-full mx-4">
-        <h3 className="text-sm font-semibold text-foreground mb-2">
-          {t("nav.deleteConfirmTitle")}
-        </h3>
-        <p className="text-xs text-muted-foreground mb-4">
-          {t("nav.deleteConfirmMessage", { count: String(count) })}
-        </p>
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            {t("nav.deleteConfirmCancel")}
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
-          >
-            {deleting ? t("nav.deleting") : t("nav.deleteConfirmOk")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function NoteListView({
   noteIndex,
   onOpenNote,
@@ -157,7 +113,8 @@ export function NoteListView({
    */
   onStepNote?: (noteId: string) => void;
   onBack: () => void;
-  onDeleteNotes?: (noteIds: string[]) => Promise<void>;
+  /** ゴミ箱に移す。参照の警告でやめたときは false を返す（選択を残す） */
+  onDeleteNotes?: (noteIds: string[]) => Promise<unknown>;
   /** 選択ノートをアーカイブ（削除ではなく退避。参照・引用は保持） */
   onArchiveNotes?: (noteIds: string[]) => Promise<void>;
   /** 行のボタンで 1 件だけアーカイブした。「元に戻す」を出すのに使う */
@@ -274,8 +231,7 @@ export function NoteListView({
   const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
   const trustBulk = useTrustBulkAction(selectedIdList, "notes");
   // 削除確認ダイアログ
-  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   // 検索欄への外部フォーカス（復元レポートの「ノートを検索する」から使う）
   const searchInputRef = useRef<HTMLInputElement>(null);
   const t = useT();
@@ -604,7 +560,6 @@ export function NoteListView({
     onStep: onStepNote ?? onOpenNote,
     onOpenFull: onOpenNoteFull,
     enabled:
-      deleteTarget === null &&
       contextPicker === null &&
       !labelFilterOpen &&
       !authorFilterOpen &&
@@ -629,23 +584,22 @@ export function NoteListView({
   const showNewNoteInFolder =
     !!onNewNoteInFolder && !!selectedFolder && selectedFolder !== UNFILED_PATH && !someSelected;
 
-  // 削除実行
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!deleteTarget || !onDeleteNotes) return;
-    setDeleting(true);
+  // ゴミ箱に移す。戻せる操作なのでここでは確かめない（参照されているノートの警告は呼び出し側が出す）
+  const handleDelete = useCallback(async (ids: string[]) => {
+    if (!onDeleteNotes || deletingRef.current) return;
+    deletingRef.current = true;
     try {
-      await onDeleteNotes(deleteTarget);
-      // 選択状態をクリア
+      // false は「警告でやめた」。選択はそのまま残す
+      if ((await onDeleteNotes(ids)) === false) return;
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        for (const id of deleteTarget) next.delete(id);
+        for (const id of ids) next.delete(id);
         return next;
       });
     } finally {
-      setDeleting(false);
-      setDeleteTarget(null);
+      deletingRef.current = false;
     }
-  }, [deleteTarget, onDeleteNotes]);
+  }, [onDeleteNotes]);
 
 
   return (
@@ -760,7 +714,7 @@ export function NoteListView({
               },
             } satisfies BulkAction] : []),
           ]}
-          onDelete={onDeleteNotes ? () => setDeleteTarget([...selectedIds]) : undefined}
+          onDelete={onDeleteNotes ? () => void handleDelete([...selectedIds]) : undefined}
           deleteLabel={t("nav.deleteSelected", { count: String(selectedIds.size) })}
         />
       )}
@@ -1310,7 +1264,7 @@ export function NoteListView({
                         )}
                         {onDeleteNotes && (
                           <button
-                            onClick={() => setDeleteTarget([entry.noteId])}
+                            onClick={() => void handleDelete([entry.noteId])}
                             className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                             data-tooltip={t("nav.delete")}
                             aria-label={t("nav.delete")}
@@ -1433,14 +1387,6 @@ export function NoteListView({
       })()}
 
       {/* 削除確認ダイアログ */}
-      {deleteTarget && (
-        <DeleteConfirmDialog
-          count={deleteTarget.length}
-          onConfirm={handleDeleteConfirm}
-          onCancel={() => setDeleteTarget(null)}
-          deleting={deleting}
-        />
-      )}
     </div>
   );
 }

@@ -691,6 +691,8 @@ export type AssetGalleryViewProps = {
   onBack: () => void;
   onNavigateNote: (noteId: string) => void;
   onDeleteMedia: (entry: MediaIndexEntry) => Promise<void>;
+  /** ゴミ箱に移したあと 1 回呼ぶ（まとめて移したぶんは 1 回にまとめる。「元に戻す」を出す側が使う） */
+  onMediaTrashed?: (entries: MediaIndexEntry[]) => void;
   /** 素材をアーカイブ（削除ダイアログの推奨アクション）。未指定なら従来の削除2択 */
   onArchiveMedia?: (entry: MediaIndexEntry) => void;
   /** 素材を参照している版スナップショット数のオンデマンド集計（削除ダイアログ用） */
@@ -911,6 +913,7 @@ export function AssetGalleryView({
   onBack,
   onNavigateNote,
   onDeleteMedia,
+  onMediaTrashed,
   onArchiveMedia,
   countSnapshotRefs,
   countTemplateRefs,
@@ -1477,6 +1480,7 @@ export function AssetGalleryView({
     setDeleting(true);
     try {
       await onDeleteMedia(target);
+      onMediaTrashed?.([target]);
       return target;
     } catch (err) {
       console.error("素材の削除に失敗:", err);
@@ -1486,51 +1490,66 @@ export function AssetGalleryView({
       setDeleting(false);
       setDeleteTarget(null);
     }
-  }, [deleteTarget, onDeleteMedia, t]);
+  }, [deleteTarget, onDeleteMedia, onMediaTrashed, t]);
 
   // 削除対象が決まったら、版スナップショット内の参照をオンデマンドで数える。
   // usedIn（ノート参照）は entry に同期値で載っているが、版は listFiles 外で
   // usedIn スキャンに含まれないため、ダイアログを開いた瞬間に走査する。
-  const [snapshotRefCount, setSnapshotRefCount] = useState<number | null>(null);
+  // 件数は素材の id と組で持つ（前の素材の数を次の素材に当てないため）。-1 は数えられなかった
+  const [snapshotCount, setSnapshotCount] = useState<{ fileId: string; count: number } | null>(null);
   useEffect(() => {
-    if (!deleteTarget || !countSnapshotRefs) {
-      setSnapshotRefCount(deleteTarget ? 0 : null);
+    if (!deleteTarget) {
+      setSnapshotCount(null);
+      return;
+    }
+    const { fileId } = deleteTarget;
+    if (!countSnapshotRefs) {
+      setSnapshotCount({ fileId, count: 0 });
       return;
     }
     let cancelled = false;
-    setSnapshotRefCount(null);
+    setSnapshotCount(null);
     countSnapshotRefs(deleteTarget)
-      .then((n) => {
-        if (!cancelled) setSnapshotRefCount(n);
+      .then((count) => {
+        if (!cancelled) setSnapshotCount({ fileId, count });
       })
       .catch(() => {
-        if (!cancelled) setSnapshotRefCount(0);
+        if (!cancelled) setSnapshotCount({ fileId, count: -1 });
       });
     return () => {
       cancelled = true;
     };
   }, [deleteTarget, countSnapshotRefs]);
+  const snapshotRefCount =
+    deleteTarget && snapshotCount?.fileId === deleteTarget.fileId ? snapshotCount.count : null;
 
   // 個人テンプレートからの参照も同じくオンデマンドで数える（テンプレートも usedIn の走査外）
-  const [templateRefCount, setTemplateRefCount] = useState<number | null>(null);
+  const [templateCount, setTemplateCount] = useState<{ fileId: string; count: number } | null>(null);
   useEffect(() => {
-    if (!deleteTarget || !countTemplateRefs) {
-      setTemplateRefCount(deleteTarget ? 0 : null);
+    if (!deleteTarget) {
+      setTemplateCount(null);
+      return;
+    }
+    const { fileId } = deleteTarget;
+    if (!countTemplateRefs) {
+      setTemplateCount({ fileId, count: 0 });
       return;
     }
     let cancelled = false;
-    setTemplateRefCount(null);
+    setTemplateCount(null);
     countTemplateRefs(deleteTarget)
-      .then((n) => {
-        if (!cancelled) setTemplateRefCount(n);
+      .then((count) => {
+        if (!cancelled) setTemplateCount({ fileId, count });
       })
       .catch(() => {
-        if (!cancelled) setTemplateRefCount(0);
+        if (!cancelled) setTemplateCount({ fileId, count: -1 });
       });
     return () => {
       cancelled = true;
     };
   }, [deleteTarget, countTemplateRefs]);
+  const templateRefCount =
+    deleteTarget && templateCount?.fileId === deleteTarget.fileId ? templateCount.count : null;
 
   const handleArchiveConfirm = useCallback((): MediaIndexEntry | null => {
     if (!deleteTarget || !onArchiveMedia) return null;
@@ -1608,9 +1627,11 @@ export function AssetGalleryView({
       // 順次削除（並列だと mediaIndex の race が起きうる）。1 件失敗しても残りは続け、
       // 消せなかったものは選んだままにして件数を知らせる（以前は途中で黙って止まった）
       const failedIds = new Set<string>();
+      const removed: MediaIndexEntry[] = [];
       for (const entry of targets) {
         try {
           await onDeleteMedia(entry);
+          removed.push(entry);
         } catch (err) {
           console.error("素材の削除に失敗:", entry.fileId, err);
           failedIds.add(entry.fileId);
@@ -1620,6 +1641,7 @@ export function AssetGalleryView({
         setDetailEntry((prev) => (prev?.fileId === entry.fileId ? null : prev));
       }
       setSelectedIds(failedIds);
+      if (removed.length > 0) onMediaTrashed?.(removed);
       if (failedIds.size > 0) {
         setDeleteFailure(t("asset.bulkDeleteFailed", { count: String(failedIds.size) }));
       }
@@ -1627,7 +1649,7 @@ export function AssetGalleryView({
       setBulkDeleting(false);
       setBulkDeleteOpen(false);
     }
-  }, [filtered, selectedIds, onDeleteMedia, t]);
+  }, [filtered, selectedIds, onDeleteMedia, onMediaTrashed, t]);
 
   // 一括 Knowledge 化（URL / PDF / Word）
   // onIngestMediaBulk（無ければ onIngestMedia）は内部でトーストキューに積む fire-and-forget。
@@ -1836,12 +1858,30 @@ export function AssetGalleryView({
     }
   };
 
+  // どこからも使われていない素材は、確かめずにゴミ箱へ移す（「元に戻す」で戻せる）。
+  // 使われている素材と、数えられなかった素材は確認の窓を出す
+  const usedInCount = deleteTarget ? (noteRefs.get(deleteTarget.fileId)?.length ?? 0) : 0;
+  const deleteUnused =
+    Boolean(deleteTarget) && usedInCount === 0 && snapshotRefCount === 0 && templateRefCount === 0;
+  const counting = snapshotRefCount === null || templateRefCount === null;
+  const autoDeletedRef = useRef<MediaIndexEntry | null>(null);
+  useEffect(() => {
+    if (!deleteTarget) {
+      autoDeletedRef.current = null;
+      return;
+    }
+    if (!deleteUnused || autoDeletedRef.current === deleteTarget) return;
+    autoDeletedRef.current = deleteTarget;
+    void handleDeleteConfirm().then(closeDetailIfRemoved);
+    // 対象と「使われていない」の判定が変わったときだけ動かす
+  }, [deleteTarget, deleteUnused]);
+
   // 削除確認ダイアログ。全画面ビューは下の早期 return でギャラリーを置き換えるので、
   // 両方の描画経路で同じものを出す（以前は一覧側にしか無く、全画面で削除を押しても何も起きなかった）
-  const deleteConfirmDialog = deleteTarget ? (
+  const deleteConfirmDialog = deleteTarget && !deleteUnused && (!counting || usedInCount > 0) ? (
     <DeleteConfirmDialog
       fileName={deleteTarget.name}
-      usedInCount={noteRefs.get(deleteTarget.fileId)?.length ?? 0}
+      usedInCount={usedInCount}
       snapshotRefCount={snapshotRefCount}
       templateRefCount={templateRefCount}
       onConfirm={async () => closeDetailIfRemoved(await handleDeleteConfirm())}
@@ -2360,7 +2400,11 @@ export function AssetGalleryView({
               } satisfies BulkAction] : []),
               trustBulk.action,
             ]}
-            onDelete={() => setBulkDeleteOpen(true)}
+            onDelete={() => {
+              // 使われている素材が混ざるときだけ確かめる
+              if (selectedRefNoteCount > 0) setBulkDeleteOpen(true);
+              else if (!bulkDeleting) void handleBulkDeleteConfirm();
+            }}
             deleteLabel={t("asset.deleteSelected", { count: String(selectedIds.size) })}
           />
         )}
