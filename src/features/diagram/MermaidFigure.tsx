@@ -5,7 +5,12 @@
 // エラーは文字として出す（HTML としては解釈しない）。
 
 import { useEffect, useState } from "react";
-import { MERMAID_MAX_SOURCE_CHARS, renderMermaid, type MermaidRenderResult } from "../../lib/mermaid-render";
+import {
+  MERMAID_MAX_SOURCE_CHARS,
+  mermaidSourceLine,
+  renderMermaid,
+  type MermaidRenderResult,
+} from "../../lib/mermaid-render";
 import { t, useLocaleSubscription } from "../../i18n";
 
 export type MermaidFigureState =
@@ -34,39 +39,10 @@ export function useMermaidFigure(source: string, delayMs = 0): MermaidFigureStat
   return state;
 }
 
-/**
- * 解析器の言う行番号を、書いた文の行番号に直す。
- * Mermaid は先頭の設定（---）と %% の注釈の行・その前の空行を除いてから数える
- */
-function sourceLine(source: string, parsedLine: number): number {
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
-  let start = 0;
-  if (lines[0]?.trim() === "---") {
-    const end = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
-    if (end > 0) start = end + 1;
-  }
-  const kept: number[] = [];
-  let blanks: number[] = [];
-  for (let i = start; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) {
-      blanks.push(i);
-    } else if (line.startsWith("%%")) {
-      blanks = [];
-    } else {
-      if (kept.length > 0) kept.push(...blanks);
-      blanks = [];
-      kept.push(i);
-    }
-  }
-  const index = kept[parsedLine - 1];
-  return index === undefined ? parsedLine : index + 1;
-}
-
 /** 解析器のエラー文から、書いた文の何行目かを読む。読めなければ null */
 export function mermaidErrorLine(message: string, source: string): number | null {
   const found = /\bline (\d+)/i.exec(message);
-  return found ? sourceLine(source, Number(found[1])) : null;
+  return found ? mermaidSourceLine(source, Number(found[1])) : null;
 }
 
 /** 描けなかった理由を、画面に出す短い文にする（解析器の原文は MermaidErrorDetail で出す） */
