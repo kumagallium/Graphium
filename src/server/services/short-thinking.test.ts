@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutOffRetryEffort, shortThinkingEffort } from "./short-thinking.js";
+import { cutOffRetryEffort, meetingCutOffRetryEffort, shortThinkingEffort } from "./short-thinking.js";
 
 const m = (modelId: string, apiBase: string | null = "https://api.example.com/v1", provider = "openai-compatible") =>
   ({ provider, modelId, apiBase }) as never;
@@ -36,5 +36,25 @@ describe("cutOffRetryEffort", () => {
     expect(cutOffRetryEffort(m("qwen3.6-35b-a3b", null))).toBeUndefined();
     expect(cutOffRetryEffort(m("qwen3.6-35b-a3b", "https://api.example.com/v1", "anthropic"))).toBeUndefined();
     expect(cutOffRetryEffort(undefined)).toBeUndefined();
+  });
+});
+
+describe("meetingCutOffRetryEffort（長い会議が上限で切れたときのやり直し）", () => {
+  const cloud = (modelId: string) => ({ provider: "openai-compatible" as const, modelId, apiBase: "https://api.example.com/v1" });
+
+  it("確かめてあるモデルは考えない指定、ほかのクラウドのモデルは少なめに考える指定", () => {
+    expect(meetingCutOffRetryEffort(cloud("preview/Qwen3.6-35B-A3B"), undefined)).toBe("none");
+    expect(meetingCutOffRetryEffort(cloud("gpt-oss-120b"), undefined)).toBe("low");
+  });
+
+  it("1 回目と同じ指定になるなら、やり直さない", () => {
+    expect(meetingCutOffRetryEffort(cloud("preview/GLM-5.3-Flash"), "low")).toBeUndefined();
+    expect(meetingCutOffRetryEffort(cloud("preview/DeepSeek-V4.1-Flash-1017"), "none")).toBe("low");
+  });
+
+  it("手元のモデルと Anthropic には送らない", () => {
+    expect(meetingCutOffRetryEffort({ provider: "openai-compatible", modelId: "qwen3.6", apiBase: "http://localhost:11434/v1" }, undefined)).toBeUndefined();
+    expect(meetingCutOffRetryEffort({ provider: "anthropic", modelId: "claude-opus-5-6", apiBase: "https://api.anthropic.com" }, undefined)).toBeUndefined();
+    expect(meetingCutOffRetryEffort(null, undefined)).toBeUndefined();
   });
 });
