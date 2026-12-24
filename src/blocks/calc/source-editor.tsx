@@ -404,7 +404,9 @@ const theme = EditorView.theme({
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: mono, lineHeight: "1.7", overflow: "visible" },
-  ".cm-content": { padding: "6px 0", caretColor: "var(--color-foreground)" },
+  // 長い式の幅まで広がらせない（広がると、狭い画面で式も答えも枠の外へ出る）。長い式は行の中で横に送る
+  // 幅が狭いときの並べ方（呼び名を式の上へ）は app.css
+  ".cm-content": { minWidth: "0", padding: "6px 0", caretColor: "var(--color-foreground)" },
   // 折り返した続きの行は 2 字ぶん字下げ。答え（float）を行の中に収めるため flow-root にする
   // 左に呼び名の列（--calc-label-w）を空ける。式の文字の行も同じだけ下げて、数式の行と左端をそろえる
   ".cm-line": {
