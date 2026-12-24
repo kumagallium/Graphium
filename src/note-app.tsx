@@ -2698,7 +2698,7 @@ function NoteEditorInner({
       readFromNote?: string;
       /**
        * 本文に落とした .xlsx。元のファイルは素材に登録済みで、text は選んでいるシートの CSV。
-       * anchorId は落としたときのカーソルのブロック（「添付のまま置く」の挿入先）
+       * target は落とした場所（「添付のまま置く」の挿入先）
        */
       xlsx?: {
         fileId: string;
@@ -2706,7 +2706,7 @@ function NoteEditorInner({
         name: string;
         sheets: XlsxImportSheet[];
         index: number;
-        anchorId?: string;
+        target: InboxInsertTarget | null;
         noteId: string | null;
       };
     } | null
@@ -3661,21 +3661,24 @@ function NoteEditorInner({
   const uploadAssetRef = useRef(uploadAsset);
   uploadAssetRef.current = uploadAsset;
 
-  /** 素材に登録済みのファイルを、添付のブロックとして置く */
-  const insertAttachment = useCallback((url: string, name: string, anchorId: string | undefined) => {
+  /** 素材に登録済みのファイルを、添付のブロックとして落とした場所に置く */
+  const insertAttachment = useCallback((url: string, name: string, target: InboxInsertTarget | null) => {
     const editor = liveEditor(pickerEditorRef.current) ?? editorRef.current;
     if (!editor) return;
-    const anchor = (anchorId ? editor.getBlock(anchorId) : undefined) ?? editor.document[editor.document.length - 1];
+    // 待つ間に落とした先のブロックが消えていたら、末尾に置く
+    const hit = target ? editor.getBlock(target.blockId) : undefined;
+    const anchor = hit ?? editor.document[editor.document.length - 1];
     if (!anchor) return;
-    editor.insertBlocks([{ type: "file", props: { url, name } }], anchor, "after");
+    editor.insertBlocks([{ type: "file", props: { url, name } }], anchor, hit ? target!.placement : "after");
     markDirtyRef.current();
   }, []);
 
-  const openXlsxImportRef = useRef<(editor: any, file: File) => Promise<void>>(async () => {});
-  openXlsxImportRef.current = async (editor, file) => {
+  const openXlsxImportRef = useRef<(editor: any, file: File, target: InboxInsertTarget | null) => Promise<void>>(
+    async () => {},
+  );
+  openXlsxImportRef.current = async (editor, file, target) => {
     const upload = uploadAssetRef.current;
     if (!upload) return;
-    const anchorId: string | undefined = editor.getTextCursorPosition?.()?.block?.id;
     const noteId = openFileIdRef.current ?? null;
     let original: { url: string; fileId: string };
     try {
@@ -3686,7 +3689,7 @@ function NoteEditorInner({
       return;
     }
     // 登録を待つ間にノートを切り替えていたら、本文には何もしない（素材には残る）
-    if ((openFileIdRef.current ?? null) !== noteId) return;
+    if (!editorAliveRef.current || !sameNoteStillOpen(noteId)) return;
     let sheets: XlsxImportSheet[] | null = null;
     try {
       sheets = await readXlsxSheets(new Uint8Array(await file.arrayBuffer()));
@@ -3694,13 +3697,13 @@ function NoteEditorInner({
       sheets = null;
     }
     if (!sheets) {
-      insertAttachment(original.url, file.name, anchorId);
+      insertAttachment(original.url, file.name, target);
       return;
     }
     setDataImportFile({
       fileName: xlsxSheetFileName(file.name, sheets[0].name),
       text: sheets[0].csv,
-      xlsx: { fileId: original.fileId, url: original.url, name: file.name, sheets, index: 0, anchorId, noteId },
+      xlsx: { fileId: original.fileId, url: original.url, name: file.name, sheets, index: 0, target, noteId },
     });
   };
 
@@ -3728,7 +3731,7 @@ function NoteEditorInner({
     try {
       const csv = new File([file.text], file.fileName, { type: "text/csv" });
       const { fileId } = await upload(csv, { derivedFromAssets: [file.xlsx.fileId] });
-      if ((openFileIdRef.current ?? null) !== file.xlsx.noteId) return;
+      if (!editorAliveRef.current || !sameNoteStillOpen(file.xlsx.noteId)) return;
       handleDataImportConfirm({ fileName: file.fileName, fileId, text: file.text }, result);
     } catch (err) {
       console.warn("Excel のシートの素材登録に失敗:", err);
@@ -4359,7 +4362,8 @@ function NoteEditorInner({
         e.stopImmediatePropagation();
         editor.domElement?.dispatchEvent(new DragEvent("dragleave"));
         pickerEditorRef.current = editor;
-        void openXlsxImportRef.current(editor, dropped[0]);
+        const target = dropInsertTarget(editor.domElement, e.clientX, e.clientY);
+        void openXlsxImportRef.current(editor, dropped[0], target);
         return;
       }
       const file = dropped.find((f) => isDelimitedDataFile(f.name));
@@ -9326,9 +9330,9 @@ function NoteEditorInner({
               ? {
                   label: t("dataImport.keepAsAttachment"),
                   onClick: () => {
-                    const { url, name, anchorId } = dataImportFile.xlsx!;
+                    const { url, name, target } = dataImportFile.xlsx!;
                     setDataImportFile(null);
-                    insertAttachment(url, name, anchorId);
+                    insertAttachment(url, name, target);
                   },
                 }
               : undefined
