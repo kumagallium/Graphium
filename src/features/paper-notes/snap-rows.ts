@@ -216,6 +216,27 @@ function groupColumns(boxes: LineBox[]): number[][] {
   return groups.map((g) => g.map((o) => o.i).sort((a, b) => a - b));
 }
 
+/** 表の行（Markdown の | で始まる行） */
+const isTableRow = (line: string) => /^\s*\|/.test(line);
+
+/**
+ * 各行が写真の中でどのくらいの長さに見えるはずか（画素）。字の数に、1 字ぶんの幅を掛ける。
+ * 表の行は、字の数ではなく表の幅で書かれる。字の数から見積もると、字の少ないセルの行が短い文の行に、
+ * 文の行が表の行に似て見え、全体が 1 行ずれた（傾いた手描きの表のページ）。表のある列では、
+ * 表の行は AI の枠の幅をそのまま使い、1 字ぶんの幅も文の行の枠から決める
+ */
+function lineWidths(text: string[], boxWidth: number[], rows: Row[]): number[] {
+  const chars = text.map(textWidth);
+  const table = text.map(isTableRow);
+  if (!table.some(Boolean)) {
+    const unit = median(rows.map((r) => r.right - r.left)) / median(chars);
+    return chars.map((n) => n * unit);
+  }
+  const plain = chars.flatMap((n, i) => (table[i] ? [] : [{ n, px: boxWidth[i] }]));
+  const unit = plain.length > 0 ? median(plain.map((p) => p.px)) / median(plain.map((p) => p.n)) : 0;
+  return chars.map((n, i) => (table[i] ? boxWidth[i] : n * unit));
+}
+
 /** 字の数のおおよその幅。全角は半角の 2 つぶん */
 function textWidth(line: string): number {
   const text = line.replace(/^\s*(#+|[-*]|\d+\.)\s+/, "").replace(/[*~`|\s]/g, "");
@@ -275,13 +296,50 @@ function fitHeights(at: number[], rows: Row[], width: number[], gap: number): nu
   return best.heights;
 }
 
+/** 画素で答えたと見なす条件: 読み直すと枠のほとんどに字が入り、そのままでは入る枠が少ない */
+const [PIXEL_COVER_MIN, ASKED_COVER_MAX, COVER_INK] = [0.9, 0.3, 12];
+
+/** 枠の中に字のインクがある枠の割合 */
+function inkCover(ink: { xs: Int32Array; ys: Int32Array }, w: number, h: number, boxes: Box[]): number {
+  let hit = 0;
+  for (const b of boxes) {
+    const [x0, y0, x1, y1] = [b[0] * w, b[1] * h, (b[0] + b[2]) * w, (b[1] + b[3]) * h];
+    let n = 0;
+    for (let i = 0; i < ink.xs.length && n < COVER_INK; i++) if (ink.xs[i] >= x0 && ink.xs[i] <= x1 && ink.ys[i] >= y0 && ink.ys[i] <= y1) n++;
+    if (n >= COVER_INK) hit++;
+  }
+  return boxes.length > 0 ? hit / boxes.length : 0;
+}
+
+/**
+ * 0〜1000 の値で聞いたのに、送った写真の画素で答えるモデルがある（同じモデルでも、ページによって）。
+ * そのままだと、縦が 2 倍の所を指すなど、ページ全体の枠が外れる。写真の字と照らして、画素として読み直したほうが
+ * はっきり合うときだけ読み直す。photo は送った写真の画素数
+ */
+export function rereadPixelAnswer(
+  ink: { xs: Int32Array; ys: Int32Array },
+  w: number,
+  h: number,
+  boxes: LineBox[],
+  photo: { width: number; height: number },
+): LineBox[] {
+  const [kx, ky] = [1000 / photo.width, 1000 / photo.height];
+  // 1000 画素より小さい写真・ほぼ同じ大きさの写真では、2 つの読み方が区別できない
+  if (!(kx <= 1 && ky <= 1 && Math.min(kx, ky) < 0.9)) return boxes;
+  const reread = boxes.map((b): LineBox => (b ? [b[0] * kx, b[1] * ky, b[2] * kx, b[3] * ky] : null));
+  const own = (v: LineBox[]) => v.filter((b): b is Box => b !== null);
+  if (own(boxes).length < MIN_LINES) return boxes;
+  return inkCover(ink, w, h, own(reread)) >= PIXEL_COVER_MIN && inkCover(ink, w, h, own(boxes)) <= ASKED_COVER_MAX ? reread : boxes;
+}
+
 const nearest = (rows: Row[], y: number) => rows.reduce((a, r) => (Math.abs(r.y - y) < Math.abs(a.y - y) ? r : a));
 
-/** 書き起こしの各行の位置を、写真のインクの行に合わせ直す */
-export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[]): LineBox[] {
+/** 書き起こしの各行の位置を、写真のインクの行に合わせ直す。photo（送った写真の画素数）があれば、画素で答えたページも読み直す */
+export function snapLineBoxes(img: GrayImage, lines: string[], answered: LineBox[], photo?: { width: number; height: number }): LineBox[] {
   const { width: w, height: h } = img;
   const ink = findInk(img);
-  if (ink.xs.length < 100) return boxes;
+  if (ink.xs.length < 100) return answered;
+  const boxes = photo ? rereadPixelAnswer(ink, w, h, answered, photo) : answered;
   const slope = findSlope(ink, w, h);
   const out = [...boxes];
   const groups = groupColumns(boxes);
@@ -297,13 +355,12 @@ export function snapLineBoxes(img: GrayImage, lines: string[], boxes: LineBox[])
     const gap = median(rows.slice(1).map((r, i) => r.y - rows[i].y));
     if (gap > MAX_SPARSE * median(own.map((b) => b[3] * h))) continue;
     found = true;
-    const want = g.map((i) => textWidth(lines[i]));
-    const unit = median(rows.map((r) => r.right - r.left)) / median(want);
+    const want = lineWidths(g.map((i) => lines[i]), own.map((b) => b[2] * w), rows);
     const at = own.map((b) => {
       const cy = (b[1] + b[3] / 2) * h;
       return cy - ((b[0] + b[2] / 2) * w - w / 2) * slopeAt(slope, cy, h);
     });
-    const heights = fitHeights(at, rows, want.map((n) => Math.min(n * unit, to - from)), gap);
+    const heights = fitHeights(at, rows, want.map((n) => Math.min(n, to - from)), gap);
     g.forEach((i, a) => {
       const [x, , bw] = own[a];
       const moved = heights[a];

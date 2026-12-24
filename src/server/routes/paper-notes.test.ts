@@ -338,6 +338,75 @@ describe("POST /api/paper-notes/locate", () => {
     expect(runAgentLoop).not.toHaveBeenCalled();
   });
 
+  it("既存のモデルへの聞き方は変えない（番号と 4 つの数の並びで聞く）", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/gemma-4-31B-it" } as never);
+    reply('{"lines":[]}');
+    await post({ image, lines });
+    const prompt = vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt;
+    expect(prompt).toContain("give the box around the handwriting of that line only: [number, left, top, right, bottom]. The last four values are integers from 0 to 1000");
+    expect(prompt).toContain('- Output JSON only: {"lines":[[1,120,340,560,372]]}');
+    expect(prompt).not.toContain("bbox_2d");
+  });
+
+  it("Qwen の VL 系には bbox_2d の形で聞き、その形の答えを読む", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/Qwen3-VL-30B-A3B-Instruct" } as never);
+    reply('```json\n{"lines": [{"line": 1, "bbox_2d": [100, 200, 500, 250]}, {"line": 3, "bbox_2d": [100, 500, 300, 550]}]}\n```');
+    const boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[4]).toEqual([0.1, 0.5, expect.closeTo(0.2), expect.closeTo(0.05)]);
+    const prompt = vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt;
+    expect(prompt).toContain('{"line": number, "bbox_2d": [left, top, right, bottom]}');
+    expect(prompt).toContain("integers from 0 to 1000");
+  });
+
+  it("JSON として崩れた返事からは、形の合う行だけを拾う（1 行の崩れでほかの行を捨てない）", async () => {
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/Qwen3-VL-30B-A3B-Instruct" } as never);
+    // 括弧が 1 つ多い行と、引用符の紛れた行（実際に返った形）
+    reply('{"lines":[{"line":1,"bbox_2d":[100,200,500,250]},{"line":2,"bbox_2d":[[100,300,500,350]},{"line":3,"bbox_2d":":100,500,300,550]}]}');
+    let boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[2]).toEqual([0.1, 0.3, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[4]).toEqual([0.1, 0.5, expect.closeTo(0.2), expect.closeTo(0.05)]);
+    // 並びの形でも、途中で終わった返事でも同じ
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/gemma-4-31B-it" } as never);
+    reply('{"lines":[[1,100,200,500,250],[2,100,300,500,350],[3,100,5');
+    boxes = (await (await post({ image, lines })).json()).lineBoxes;
+    expect(boxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[2]).toEqual([0.1, 0.3, 0.4, expect.closeTo(0.05)]);
+    expect(boxes[4]).toBeNull();
+    // 並びだけの返事（{"lines": …} の外側が無い）
+    reply('[{"line":1,"bbox_2d":[100,200,500,250]}]');
+    expect((await (await post({ image, lines })).json()).lineBoxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+  });
+
+  it("考えるだけで切れたら、確かめてあるモデルに限り、考えずにもう一度聞く", async () => {
+    const cut = { message: "", model: "m1", finishReason: "length" } as never;
+    const ok = { message: '{"lines":[[1,100,200,500,250]]}', model: "m1", finishReason: "stop" } as never;
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/Qwen3.6-35B-A3B", apiBase: "https://api.example.com/v1" } as never);
+    vi.mocked(runAgentLoop).mockResolvedValueOnce(cut).mockResolvedValueOnce(ok);
+    const res = await post({ image, lines });
+    expect(res.status).toBe(200);
+    expect((await res.json()).lineBoxes[0]).toEqual([0.1, 0.2, 0.4, expect.closeTo(0.05)]);
+    const calls = vi.mocked(runAgentLoop).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0][0].reasoningEffort).toBeUndefined();
+    expect(calls[1][0].reasoningEffort).toBe("none");
+    // 2 回目も切れたら 502。確かめていないモデルと手元のサーバーは、やり直さずに 502
+    vi.mocked(runAgentLoop).mockReset();
+    vi.mocked(runAgentLoop).mockResolvedValue(cut);
+    expect((await post({ image, lines })).status).toBe(502);
+    expect(runAgentLoop).toHaveBeenCalledTimes(2);
+    for (const model of [
+      { provider: "openai-compatible", modelId: "preview/Kimi-K2.7-Code", apiBase: "https://api.example.com/v1" },
+      { provider: "openai-compatible", modelId: "qwen/qwen3.6-35b-a3b", apiBase: "http://localhost:1234/v1" },
+    ]) {
+      vi.mocked(runAgentLoop).mockClear();
+      vi.mocked(resolveModelConfig).mockReturnValue(model as never);
+      expect((await post({ image, lines })).status).toBe(502);
+      expect(runAgentLoop).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("読めない返事・切れた返事は 502、他のサイトからは 403", async () => {
     reply("見つかりません");
     expect((await post({ image, lines })).status).toBe(502);
