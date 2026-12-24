@@ -12,8 +12,8 @@ import {
   MEETING_LANGUAGES,
   getMeetingSettings,
   isVoiceWritingAiEnabled,
-  setMeetingSettings,
   setVoiceWritingAiEnabled,
+  type setMeetingSettings,
   type MeetingLanguage,
   type MeetingModelSize,
 } from "../settings/store";
@@ -25,6 +25,8 @@ import { ModelFitHint } from "../settings/ModelFitHint";
 const SIZES: MeetingModelSize[] = ["large-v3-turbo", "small", "base"];
 /** 状態が読めるまでの目安（FAQ の数値表と同じ） */
 const FALLBACK_BYTES: Record<MeetingModelSize, number> = { "large-v3-turbo": 574_000_000, small: 488_000_000, base: 148_000_000 };
+
+type MeetingPatch = Parameters<typeof setMeetingSettings>[0];
 
 export type MeetingDownloadState = { received: number; total: number } | null;
 
@@ -42,6 +44,7 @@ export function MeetingSettingsView({
   liveTranscribe,
   vocabulary = "",
   onVocabulary,
+  onVocabularyCommit,
   onModelSize,
   onLanguage,
   onLiveTranscribe,
@@ -57,6 +60,7 @@ export function MeetingSettingsView({
   onAiModel,
   maskTerms = "",
   onMaskTerms,
+  onMaskTermsCommit,
   defaultOpen = false,
 }: {
   /** 束を最初から開いておくか（Storybook とマニュアルの図用。開閉はブラウザが覚える） */
@@ -77,6 +81,9 @@ export function MeetingSettingsView({
   /** 「名前や連絡先を伏せる」にした音声ノートで必ず伏せる語（カンマ区切り）。AI モデルの欄と一緒に出す */
   maskTerms?: string;
   onMaskTerms?: (v: string) => void;
+  /** 打ち終えた（欄を離れた・Enter）とき */
+  onVocabularyCommit?: () => void;
+  onMaskTermsCommit?: () => void;
   statuses: MeetingModelStatus[];
   /** 取得中のモデル（キーが無い = 取得していない） */
   downloading: Partial<Record<MeetingModelSize, MeetingDownloadState>>;
@@ -212,6 +219,10 @@ export function MeetingSettingsView({
                 value={vocabulary}
                 maxLength={200}
                 onChange={(e) => onVocabulary(e.target.value)}
+                onBlur={onVocabularyCommit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) onVocabularyCommit?.();
+                }}
                 placeholder={t("meeting.vocabularyPlaceholder")}
                 aria-label={t("meeting.vocabularyLabel")}
                 className="w-full rounded-lg border border-border bg-background px-2 py-1 text-sm text-foreground"
@@ -287,6 +298,10 @@ export function MeetingSettingsView({
                 value={maskTerms}
                 maxLength={300}
                 onChange={(e) => onMaskTerms(e.target.value)}
+                onBlur={onMaskTermsCommit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) onMaskTermsCommit?.();
+                }}
                 placeholder={t("meeting.maskTermsPlaceholder")}
                 aria-label={t("meeting.maskTermsLabel")}
                 className="w-full rounded-lg border border-border bg-background px-2 py-1 text-sm text-foreground"
@@ -302,14 +317,23 @@ export function MeetingSettingsSection({
   aiModelNames = null,
   aiFallbackName = "",
   aiConnected,
+  save,
+  stage,
+  commit,
 }: {
+  /** 選んだ時点で保存する（失敗の表示は設定画面が持つ） */
+  save: (patch: MeetingPatch) => void;
+  /** 打つ欄の値を、確定まで持っておく */
+  stage: (key: string, patch: MeetingPatch) => void;
+  /** 打ち終えた欄を保存する */
+  commit: (key: string) => void;
   /** AI のモデルがつながっているか（声で書くの AI スイッチを有効にする条件） */
   aiConnected?: boolean;
   /** 清書と要約に選べる AI モデルの名前（設定画面が読んだ一覧）。null なら欄を出さない */
   aiModelNames?: readonly string[] | null;
   /** 空のときに実際に使うモデルの名前 */
   aiFallbackName?: string;
-} = {}) {
+}) {
   const [statuses, setStatuses] = useState<MeetingModelStatus[]>([]);
   const [downloading, setDownloading] = useState<Partial<Record<MeetingModelSize, MeetingDownloadState>>>({});
   const [errors, setErrors] = useState<Partial<Record<MeetingModelSize, string>>>({});
@@ -359,8 +383,8 @@ export function MeetingSettingsSection({
     };
   }, [refresh]);
 
-  const update = (patch: Parameters<typeof setMeetingSettings>[0]) => {
-    setMeetingSettings(patch);
+  const update = (patch: MeetingPatch) => {
+    save(patch);
     setSettings(getMeetingSettings());
   };
 
@@ -408,7 +432,11 @@ export function MeetingSettingsSection({
       language={settings.language}
       liveTranscribe={settings.liveTranscribe}
       vocabulary={settings.vocabulary}
-      onVocabulary={(v) => update({ meetingVocabulary: v })}
+      onVocabulary={(v) => {
+        setSettings((s) => ({ ...s, vocabulary: v }));
+        stage("meetingVocabulary", { meetingVocabulary: v });
+      }}
+      onVocabularyCommit={() => commit("meetingVocabulary")}
       onModelSize={(s) => update({ meetingModelSize: s })}
       onLanguage={(l) => update({ meetingLanguage: l })}
       onLiveTranscribe={(on) => update({ meetingLiveTranscribe: on })}
@@ -423,7 +451,11 @@ export function MeetingSettingsSection({
       aiFallbackName={aiFallbackName}
       onAiModel={(name) => update({ meetingAiModel: name })}
       maskTerms={settings.maskTerms}
-      onMaskTerms={(v) => update({ meetingMaskTerms: v })}
+      onMaskTerms={(v) => {
+        setSettings((s) => ({ ...s, maskTerms: v }));
+        stage("meetingMaskTerms", { meetingMaskTerms: v });
+      }}
+      onMaskTermsCommit={() => commit("meetingMaskTerms")}
       onDownload={download}
       onCancel={(s) => {
         // 利用者が取得を取り消した: 受信箱や録音の開始から、自動では取り直さない

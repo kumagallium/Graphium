@@ -468,6 +468,8 @@ export const en: Record<string, string> = {
 
   // ── 設定モーダル ──
   "settings.title": "Settings",
+  "settings.saveFailed": "Couldn't save the setting: {reason}",
+  "settings.saveFailedCloseAgain": "{reason} (close again to leave without saving)",
   "settings.detailsShow": "Details",
   "settings.detailsHide": "Hide",
   "settings.language": "Language",
@@ -1119,7 +1121,7 @@ export const en: Record<string, string> = {
   "settings.modelDefault": "Server default ({name})",
   // A model name left over after a rename or delete (shown as is so it can be chosen again)
   "settings.modelMissingOption": "{name} (not found)",
-  "settings.modelMissingHint": "This model can't be used here (it can't be found, or isn't the right kind for this slot). Choose one again — saving as is sets this back to \"{fallback}\".",
+  "settings.modelMissingHint": "This model can't be used (it wasn't found, or it isn't a type this setting accepts). Choose another one; \"{fallback}\" is also available.",
   "settings.modelDefaultLabel": "default",
   "settings.modelLoading": "Loading models...",
   "settings.modelNone": "No models registered",
@@ -1172,7 +1174,7 @@ export const en: Record<string, string> = {
   "settings.aiStatus.setupTitle": "AI is not set up yet",
   "settings.aiStatus.setupDesc": "Register one AI service and chat and summaries become available.",
   "settings.aiStatus.missingTitle": "A chosen model can't be used",
-  "settings.aiStatus.missingDesc": "{names} can't be used as chosen — it may have been renamed or deleted, or isn't the right kind of model for its slot. Choose again, or save as is to go back to the defaults.",
+  "settings.aiStatus.missingDesc": "The selected {names} can't be used (renamed, removed, or not a type that setting accepts). Choose another one.",
   "settings.aiStatus.setupAction": "Register an AI",
   "settings.aiStatus.copilotExpiredTitle": "You have been signed out of GitHub Copilot",
   "settings.aiStatus.copilotExpiredDesc": "Your registered model is untouched. Approve in the browser again and it will work as before.",
@@ -1275,8 +1277,7 @@ export const en: Record<string, string> = {
   "settings.embeddingModel.testing": "Testing embedding…",
   "settings.embeddingModel.testSuccess": "Supported ({dimensions} dim)",
   "settings.embeddingModel.testSuccessNoDim": "Supported",
-  "settings.embeddingModel.staleHint": "The embedding index was not built with this model. Save, then rebuild it with the button beside this so duplicate detection and cross-search work again.",
-  "settings.embeddingModel.saveBeforeReembed": "Save the model you picked, then you can rebuild.",
+  "settings.embeddingModel.staleHint": "The embedding index was not built with this model. Rebuild it with the button beside this so duplicate detection and cross-search work again.",
   "settings.embeddingModel.localGroup": "On this computer",
   "settings.embeddingModel.localBgeM3": "bge-m3 (recommended, 587 MB)",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small (lighter, 136 MB)",
@@ -1408,11 +1409,12 @@ export const en: Record<string, string> = {
   "settings.serverStorage.title": "Server storage",
   "settings.serverStorage.summary": "Notes live on this server and are shared by everyone who opens the same URL.",
   "settings.serverStorage.help": "Notes are saved on this server's filesystem and shared across every browser that visits the same URL.",
-  "settings.serverStorage.tokenPlaceholder": "X-Graphium-Token value",
+  "settings.serverStorage.tokenPlaceholder": "Access token",
   "settings.serverStorage.save": "Save and reload",
   "settings.serverStorage.savedReloading": "Saved. Reloading…",
-  "settings.serverStorage.tokenHelp": "The server requires GRAPHIUM_AUTH_TOKEN. Enter the same value the server was started with.",
-  "settings.serverStorage.noAuth": "This server is open without authentication (GRAPHIUM_AUTH_TOKEN is not set). Setting a token is recommended for any non-localhost deployment.",
+  "settings.serverStorage.tokenHelp": "This server asks for an access token. Enter the value chosen when the server was started.",
+  "settings.serverStorage.noAuth": "This server works without an access token. If others can reach it, set a token.",
+  "settings.serverStorage.envNote": "The token is set with the server environment variable GRAPHIUM_AUTH_TOKEN.",
   // ── エクスポート / バックアップ ──
   "settings.export.title": "Export and backup",
   "settings.export.summary": "Export is for handing notes to people or another AI. Backup is a copy for yourself.",
@@ -1468,6 +1470,9 @@ export const en: Record<string, string> = {
   "settings.searchIndex.moreTerms": "…and {count} more terms",
   // ── 接続状態 ──
   "settings.health.title": "Connection Status",
+  "settings.health.degraded": "Some features aren't working properly. See \"Details\" below.",
+  "settings.health.keysMissing": "Graphium can't read the saved API key for some models ({names}). Enter the key again in the AI tab.",
+  "settings.health.ok": "Connected",
   "settings.health.checking": "Checking...",
   "settings.health.unavailable": "Backend is not available. AI features require the desktop app.",
   "settings.health.unavailableDesktop": "The app's built-in backend (which runs AI and search) is not responding. Press Restart backend.",
@@ -4441,6 +4446,10 @@ export const en: Record<string, string> = {
   "skill.empty": "No skills yet. Create one and it is added to the AI's instructions where you choose.",
   "skill.knowledgeSchema": "Knowledge Schema",
   "skill.knowledgeSchemaDescription": "Rules for generated Topics, Answers, Claims, citations, revisions, and upkeep",
+  "skill.voiceJa": "Writing style (Japanese)",
+  "skill.voiceJaDescription": "How Japanese notes and chat answers are written (polite form, no long dashes, rhythm)",
+  "skill.voiceEn": "Writing style (English)",
+  "skill.voiceEnDescription": "How English notes and chat answers are written (specific verbs, hedged interpretation, rhythm)",
 
   // エディタ・共有メニュー
   "sideMenuHint.addTitle": "Add a block",
