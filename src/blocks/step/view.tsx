@@ -42,7 +42,6 @@ import { useLabelStore } from "../../features/context-label/store";
 import { deriveActivityName } from "../../features/context-label/activity-name";
 import {
   appendEntitySpanToStep,
-  appendExternalInputRowToStep,
   collectStepOutputs,
   findLabeledTableInStep,
   removeExternalInputRow,
@@ -51,12 +50,10 @@ import {
   updateExternalInputRowText,
 } from "./step-io";
 import {
-  addTableColumn,
   addTableColumns,
   appendEntityRowToTable,
   ensureParameterTable,
   readTable,
-  setTableCellAt,
 } from "../../features/network-graph/table-row-edit";
 import { StepHistoryPicker } from "../../features/network-graph/StepHistoryPicker";
 import {
@@ -72,7 +69,6 @@ import {
   requestLatestProcessIndexRefresh,
   resolveCrossNoteOutput,
   subscribeLatestProcessIndex,
-  wouldCreateCrossNoteCycle,
   type CrossNoteOutputOccurrence,
   type InheritableEntity,
 } from "../../features/network-graph/process-index";
@@ -81,6 +77,7 @@ import { t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { StepFieldsView, useStepNumber } from "./step-fields-view";
 import { takePreviousStep } from "./insert-step";
+import { receiveCrossNoteOutput } from "./step-handoff";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -730,79 +727,19 @@ export const StepBlock = createReactBlockSpec(
           removeExternalLink(existing);
           return;
         }
-        if (
-          wouldCreateCrossNoteCycle(
-            processIndex,
-            linkStore.noteId,
-            output.noteId,
-            linkStore.links,
-          )
-        ) {
-          setCycleWarn(true);
-          return;
-        }
-        setCycleWarn(false);
-        // 受け取りは [インプット] 表の行にする（D-1 / 2026-08-23 合意）。
-        // 行は tableRowIdentity で追跡し、それをリンクの sourceEntityId に持つ
-        const appended = appendExternalInputRowToStep(
-          props.editor,
-          props.block.id,
-          output.label,
-          (stepId) =>
-            findLabeledTableInStep(
-              (props.editor as any).document ?? [],
-              labelStore.labels,
-              stepId,
-              "material",
-            ),
-          t("graphTable.nameColumn"),
-        );
-        if (!appended) return;
-        if (appended.created) labelStore.setLabel(appended.tableBlockId, "material");
-        // 参照元 output の属性を、選択時点のスナップショットとして列にコピーする
-        // （2026-08-24 合意）。以後このノートで自由に編集でき、参照元は変わらない。
-        // 参照元の「現在値」はフローパネル側に読み取り専用で並記される。
-        const keyedAttrs = output.attrs.filter((attr) => attr.key);
-        if (keyedAttrs.length > 0) {
-          let table = readTable(props.editor, appended.tableBlockId);
-          const rowIdx = table ? table.rows.findIndex((r) => r[0] === output.label) : -1;
-          if (table && rowIdx >= 0) {
-            for (const attr of keyedAttrs) {
-              let colIdx = table!.headers.indexOf(attr.key!);
-              if (colIdx < 0) {
-                addTableColumn(props.editor, appended.tableBlockId, attr.key!);
-                colIdx = table!.headers.length;
-                table = readTable(props.editor, appended.tableBlockId) ?? table;
-              }
-              setTableCellAt(props.editor, appended.tableBlockId, rowIdx, colIdx, attr.value);
-            }
-          }
-        }
-        // @ノートリンクと同じ「青 = リンク」の表現。クリック解決は
-        // note-app / side-peek の @ハンドラが data-row-identity で行う
-        setExternalInputRowLinkColor(props.editor, appended.rowIdentity, "blue");
-        const sourceEntityId = appended.rowIdentity;
-        const result = linkStore.addLink({
-          sourceBlockId: props.block.id,
-          targetBlockId: output.stepId,
-          targetNoteId: output.noteId,
-          targetEntityId: output.entityIdentity,
-          targetEntityIndex: output.outputIndex,
-          targetEntityCount: output.outputCount,
-          targetEntityStable: output.identityStable,
-          targetSourceModifiedAt: output.sourceModifiedAt,
-          sourceEntityId,
-          targetEntityLabel: output.label,
-          targetNoteTitle: output.noteTitle,
-          targetStepTitle: output.stepName,
-          type: "informed_by",
-          createdBy: "human",
+        // 受け取りの中身は step-handoff.ts（続きのページの候補と同じ処理）
+        const result = receiveCrossNoteOutput({
+          editor: props.editor,
+          stepBlockId: props.block.id,
+          output,
+          processIndex,
+          labels: () => labelStore.labels,
+          setLabel: labelStore.setLabel,
+          linkStore,
+          nameColumn: t("graphTable.nameColumn"),
         });
-        if (result.error) {
-          removeExternalInputRow(props.editor, sourceEntityId);
-          return;
-        }
-        closeExternalPicker();
+        setCycleWarn(result === "cycle");
+        if (result === "done") closeExternalPicker();
       };
 
       // 参照元 output の改名は、保存後に届く process index 更新へ追随する。

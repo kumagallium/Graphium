@@ -1812,6 +1812,13 @@ div.gph-step-chip {
   position: absolute;
   inset: -3px -7px;
 }
+/* 続きのページの候補（元のステップのできたもの）。足すボタンと同じ並びに置き、
+   どのステップから来るかを薄い字で添える */
+.gph-step-candidate-origin {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
 .gph-step-kind {
   display: inline-flex;
   flex: none;

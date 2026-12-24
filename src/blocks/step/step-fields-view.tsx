@@ -16,11 +16,17 @@ import {
 } from "react";
 import { Plus, X } from "lucide-react";
 import { TextSelection } from "prosemirror-state";
+import { useLinkStore } from "../../features/block-link/store";
 import { useLabelStore, useProvLabelsEnabled } from "../../features/context-label/store";
 import { useMediaInlineLabelStoreOptional } from "../../features/inline-label/media-store";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
+import {
+  getLatestProcessIndex,
+  subscribeLatestProcessIndex,
+  type CrossNoteOutputOccurrence,
+} from "../../features/network-graph/process-index";
 import { t } from "../../i18n";
 import {
   computeStepFields,
@@ -41,6 +47,7 @@ import {
   addEntityParam,
   addStage,
   addStageColumn,
+  keepWritingLine,
   removeStage,
   renameStageColumn,
   setStageCell,
@@ -57,6 +64,13 @@ import {
   type WriteResult,
 } from "./step-fields-actions";
 import { REVEAL_TABLE_EVENT } from "./reveal";
+import {
+  getPageOrigin,
+  handoffCandidates,
+  receiveCrossNoteOutput,
+  receivedRowIdentities,
+  subscribePageOrigin,
+} from "./step-handoff";
 import { columnsClass, stageCellClass } from "./stage-layout";
 import { queueStepHiddenTables, setStepHiddenTables } from "./step-fields-hidden-plugin";
 
@@ -95,8 +109,10 @@ function readDocument(editor: any): any[] {
   return blocks!;
 }
 
-function useStepFields(editor: any, stepId: string): StepFields {
+function useStepFields(editor: any, stepId: string, received: ReadonlySet<string>): StepFields {
   const { labels } = useLabelStore();
+  // 中身が同じなら同じ文字列にして、関係ないリンクの変化では読み直さない
+  const receivedKey = useMemo(() => [...received].sort().join("\n"), [received]);
   const tableMeta = useTableMetaStoreOptional();
   const mediaLabels = useMediaInlineLabelStoreOptional()?.labels;
   const metas = tableMeta?.metas;
@@ -115,12 +131,20 @@ function useStepFields(editor: any, stepId: string): StepFields {
       if (current !== lastDoc || !last) {
         lastDoc = current;
         last = JSON.stringify(
-          computeStepFields({ doc: readDocument(editor), labels, mediaLabels, stepId, metas, calcTableIds }),
+          computeStepFields({
+            doc: readDocument(editor),
+            labels,
+            mediaLabels,
+            stepId,
+            metas,
+            calcTableIds,
+            receivedRows: new Set(receivedKey ? receivedKey.split("\n") : []),
+          }),
         );
       }
       return last;
     };
-  }, [editor, stepId, labels, mediaLabels, metas, calcWritebacks]);
+  }, [editor, stepId, labels, mediaLabels, metas, calcWritebacks, receivedKey]);
   const json = useEditorSnapshot(editor, read);
   return useMemo(() => JSON.parse(json) as StepFields, [json]);
 }
@@ -560,6 +584,8 @@ function EntityLine({
   editable,
   options,
   notify,
+  origin,
+  onRemove,
 }: {
   notify: (name: string, result: WriteResult) => void;
   ctx: FieldsContext;
@@ -567,6 +593,9 @@ function EntityLine({
   editable: boolean;
   /** 項目名の候補（この行にまだ無いもの） */
   options: string[];
+  /** 受け取った物の出どころ（「← ノート › ステップ」）。ツールチップに出す */
+  origin?: string;
+  onRemove: (row: EntityRow) => void;
 }) {
   const canEdit = editable && !row.readonly;
   // 列が上限でも、この行がまだ使っていない列には足せる
@@ -578,13 +607,28 @@ function EntityLine({
     <div className="gph-step-item">
       <div className="gph-step-row" data-step-row={row.name}>
         <span className={`gph-step-dot gph-step-dot--${row.kind}`} aria-hidden />
-        <FieldText
-          value={row.name}
-          label={row.name}
-          editable={canEdit}
-          onCommit={(v) => notify(v, renameEntityRow(ctx, row, v))}
-        />
-        {canEdit && <RemoveButton name={row.name} onRemove={() => removeEntityRow(ctx, row)} />}
+        {row.received ? (
+          // 他のノートから受け取った物。表の行と同じリンクの見た目・同じ行 ID にして、
+          // 押すと元のノートが開く（note-app / side-peek の data-row-identity の扱い）。
+          // 名前は元に従うので、ここでは直さない
+          <span
+            className="gph-step-text gph-step-received"
+            data-row-identity={row.received.rowIdentity}
+            data-style-type="textColor"
+            data-value={row.received.broken ? "red" : "blue"}
+            data-tooltip={origin}
+          >
+            {row.name}
+          </span>
+        ) : (
+          <FieldText
+            value={row.name}
+            label={row.name}
+            editable={canEdit}
+            onCommit={(v) => notify(v, renameEntityRow(ctx, row, v))}
+          />
+        )}
+        {canEdit && <RemoveButton name={row.name} onRemove={() => onRemove(row)} />}
       </div>
       {(canAdd || row.extras.length + row.attrs.length > 0) && (
         <div className="gph-step-extras">
@@ -810,7 +854,20 @@ function StageActions({
 }
 
 export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string }) {
-  const fields = useStepFields(editor, stepId);
+  const linkStore = useLinkStore();
+  // 他のノートから受け取った行は、名前がリンクの色でも欄に出す
+  const received = useMemo(() => receivedRowIdentities(linkStore.links), [linkStore.links]);
+  const receivedRef = useRef(received);
+  receivedRef.current = received;
+  const fields = useStepFields(editor, stepId, received);
+  // ステップから作ったページの最初のステップには、元のステップのできたものを候補に出す
+  const origin = useSyncExternalStore(
+    subscribePageOrigin,
+    () => getPageOrigin(linkStore.noteId),
+    () => null,
+  );
+  const processIndex = useSyncExternalStore(subscribeLatestProcessIndex, getLatestProcessIndex, getLatestProcessIndex);
+  const isFirstStep = useStepNumber(editor, stepId) === 1;
   // 来歴ラベルをオフにしている間は欄を出さず、表をそのまま見せる
   const enabled = useProvLabelsEnabled();
   const { labels, setLabel } = useLabelStore();
@@ -864,6 +921,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     labels: () => labelsRef.current,
     setLabel,
     nameColumn: t("graphTable.nameColumn"),
+    receivedRows: () => receivedRef.current,
   };
 
   /** 表を作った直後などにカーソルが表の中へ移ると隠れないので、ステップ名の末尾へ戻す */
@@ -901,7 +959,46 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
   const notifyIn = (column: string) => (name: string, result: WriteResult) =>
     setNotice(result === "exists" ? { column, text: t("stepFields.exists", { name: name.trim() }) } : null);
 
+  const candidates = useMemo(
+    () => (origin && isFirstStep && editable ? handoffCandidates(processIndex, origin, linkStore.links, stepId) : []),
+    [origin, isFirstStep, editable, processIndex, linkStore.links, stepId],
+  );
+
   if (!enabled) return null;
+
+  /** 受け取った物の出どころ（リンクに控えた、選んだ時点の名前） */
+  const originOf = (row: EntityRow): string | undefined => {
+    const link = row.received && linkStore.links.find((l) => l.sourceEntityId === row.received!.rowIdentity);
+    const names = [link?.targetNoteTitle, link?.targetStepTitle].filter(Boolean);
+    return names.length > 0 ? `← ${names.join(" › ")}` : undefined;
+  };
+
+  /** 行を消す。受け取った物は、ノートをまたぐ線も一緒に外す */
+  const removeRow = (row: EntityRow) => {
+    if (row.received) {
+      for (const link of linkStore.links) {
+        if (link.sourceEntityId === row.received.rowIdentity && link.targetNoteId) linkStore.removeLink(link.id);
+      }
+    }
+    removeEntityRow(ctx, row);
+  };
+
+  /** 候補を受け取る（選ぶ窓で選んだときと同じ結果になる） */
+  const receive = (output: CrossNoteOutputOccurrence) => {
+    const result = receiveCrossNoteOutput({
+      editor,
+      stepBlockId: stepId,
+      output,
+      processIndex,
+      labels: () => labelsRef.current,
+      setLabel,
+      linkStore,
+      nameColumn: ctx.nameColumn,
+    });
+    if (result === "done") keepWritingLine(ctx);
+    setNotice(result === "cycle" ? { column: t("stepFields.used"), text: t("step.cycleBlocked") } : null);
+    leaveTables();
+  };
 
   const hintLine = editable && fields.noLine && (
     <button type="button" className="gph-step-hintline" onClick={() => startWritingLine(ctx)}>
@@ -961,6 +1058,22 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
     const chosen = (kind === "tool" && tool) || !material ? "tool" : "material";
     return (
       <div className="gph-step-actions">
+        {material &&
+          candidates.map((output) => (
+            <button
+              key={output.entityIdentity}
+              type="button"
+              className="gph-step-add gph-step-add--text gph-step-candidate"
+              data-step-candidate={output.label}
+              aria-label={`${output.label} ← ${output.noteTitle} › ${output.stepName}`}
+              data-tooltip={`← ${output.noteTitle} › ${output.stepName}`}
+              onClick={() => receive(output)}
+            >
+              <Plus size={13} strokeWidth={2} />
+              <span>{output.label}</span>
+              <span className="gph-step-candidate-origin">← {output.stepName}</span>
+            </button>
+          ))}
         <AddRow
           label={t("stepFields.used")}
           text={t("stepFields.addUsed")}
@@ -1012,6 +1125,8 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
           row={row}
           editable={editable}
           options={[...new Set(used)].filter((name) => name && !own.has(name))}
+          origin={originOf(row)}
+          onRemove={removeRow}
         />
       );
     });

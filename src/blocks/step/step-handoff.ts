@@ -1,0 +1,182 @@
+// 他のノートのステップから、物を受け取る。
+//
+// - receiveCrossNoteOutput: 相手のステップの「できたもの」を、このステップの「使ったもの」の
+//   行として受け取り、ノートをまたぐ線を張る。「前のステップ」の選ぶ窓と、続きのページの
+//   候補（下）の両方がここを通る
+// - 続きのページの候補: ステップから「ここから新しいノートを作る」で作ったページでは、
+//   元のステップのできたものを、最初のステップの欄に候補として出す。覚えるのはページを
+//   作った直後だけで、保存しない（線の根拠は、足した瞬間の操作だけ）
+
+import type { BlockLink } from "../../features/block-link/link-types";
+import type { LinkStore } from "../../features/block-link/store";
+import {
+  collectCrossNoteOutputs,
+  resolveCrossNoteOutput,
+  wouldCreateCrossNoteCycle,
+  type CrossNoteOutputOccurrence,
+  type ProcessIndex,
+} from "../../features/network-graph/process-index";
+import { addTableColumn, readTable, setTableCellAt } from "../../features/network-graph/table-row-edit";
+import {
+  appendExternalInputRowToStep,
+  findLabeledTableInStep,
+  removeExternalInputRow,
+  setExternalInputRowLinkColor,
+} from "./step-io";
+
+export type ReceiveResult = "done" | "cycle" | "failed";
+
+/**
+ * 相手のできたもの 1 つを、このステップの「使ったもの」として受け取る。
+ * "cycle" は、受け取るとノートどうしが輪になるので何もしなかった
+ */
+export function receiveCrossNoteOutput(args: {
+  editor: any;
+  stepBlockId: string;
+  output: CrossNoteOutputOccurrence;
+  processIndex: ProcessIndex | null;
+  labels: () => Map<string, string>;
+  setLabel: (blockId: string, label: string) => void;
+  linkStore: Pick<LinkStore, "noteId" | "links" | "addLink">;
+  /** 表の 1 列目の名前（i18n 済み） */
+  nameColumn: string;
+}): ReceiveResult {
+  const { editor, stepBlockId, output, linkStore } = args;
+  if (wouldCreateCrossNoteCycle(args.processIndex, linkStore.noteId, output.noteId, linkStore.links)) {
+    return "cycle";
+  }
+  // 受け取りは [インプット] 表の行にする（D-1 / 2026-08-23 合意）。
+  // 行は tableRowIdentity で追跡し、それをリンクの sourceEntityId に持つ
+  const appended = appendExternalInputRowToStep(
+    editor,
+    stepBlockId,
+    output.label,
+    (stepId) => findLabeledTableInStep(editor.document ?? [], args.labels(), stepId, "material"),
+    args.nameColumn,
+  );
+  if (!appended) return "failed";
+  if (appended.created) args.setLabel(appended.tableBlockId, "material");
+  // 参照元 output の属性を、選択時点のスナップショットとして列にコピーする
+  // （2026-08-24 合意）。以後このノートで自由に編集でき、参照元は変わらない。
+  // 参照元の「現在値」はフローパネル側に読み取り専用で並記される。
+  const keyedAttrs = output.attrs.filter((attr) => attr.key);
+  if (keyedAttrs.length > 0) {
+    let table = readTable(editor, appended.tableBlockId);
+    const rowIdx = table ? table.rows.findIndex((r) => r[0] === output.label) : -1;
+    if (table && rowIdx >= 0) {
+      for (const attr of keyedAttrs) {
+        let colIdx = table!.headers.indexOf(attr.key!);
+        if (colIdx < 0) {
+          addTableColumn(editor, appended.tableBlockId, attr.key!);
+          colIdx = table!.headers.length;
+          table = readTable(editor, appended.tableBlockId) ?? table;
+        }
+        setTableCellAt(editor, appended.tableBlockId, rowIdx, colIdx, attr.value);
+      }
+    }
+  }
+  // @ノートリンクと同じ「青 = リンク」の表現。クリック解決は
+  // note-app / side-peek の @ハンドラが data-row-identity で行う
+  setExternalInputRowLinkColor(editor, appended.rowIdentity, "blue");
+  const sourceEntityId = appended.rowIdentity;
+  const result = linkStore.addLink({
+    sourceBlockId: stepBlockId,
+    targetBlockId: output.stepId,
+    targetNoteId: output.noteId,
+    targetEntityId: output.entityIdentity,
+    targetEntityIndex: output.outputIndex,
+    targetEntityCount: output.outputCount,
+    targetEntityStable: output.identityStable,
+    targetSourceModifiedAt: output.sourceModifiedAt,
+    sourceEntityId,
+    targetEntityLabel: output.label,
+    targetNoteTitle: output.noteTitle,
+    targetStepTitle: output.stepName,
+    type: "informed_by",
+    createdBy: "human",
+  });
+  if (result.error) {
+    removeExternalInputRow(editor, sourceEntityId);
+    return "failed";
+  }
+  return "done";
+}
+
+/** このノートのリンクのうち、他のノートから受け取った行（表の行 ID）の一覧 */
+export function receivedRowIdentities(links: readonly BlockLink[]): Set<string> {
+  const rows = new Set<string>();
+  for (const link of links) {
+    if (link.type === "informed_by" && link.targetNoteId && link.sourceEntityId) rows.add(link.sourceEntityId);
+  }
+  return rows;
+}
+
+// ── 続きのページの候補 ──
+
+/** このページは、どのノートのどのステップから作られたか */
+export type PageOrigin = { noteId: string; stepId: string };
+
+const origins = new Map<string, PageOrigin>();
+const listeners = new Set<() => void>();
+
+/** ステップから作ったページを覚える（origin が null なら忘れる）。保存はしない */
+export function setPageOrigin(noteId: string, origin: PageOrigin | null): void {
+  if (origin) origins.set(noteId, origin);
+  else if (!origins.delete(noteId)) return;
+  for (const listener of listeners) listener();
+}
+
+export function getPageOrigin(noteId: string | null | undefined): PageOrigin | null {
+  return (noteId && origins.get(noteId)) || null;
+}
+
+export function subscribePageOrigin(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * 名前の無い「できたもの」か。行の無い表や空の段落に印が付いていると、来歴の生成は
+ * ブロックの ID を名前の代わりにする（generator の getBlockText）。渡す物にはしない
+ */
+function isUnnamed(output: CrossNoteOutputOccurrence): boolean {
+  const label = output.label.trim();
+  return !label || output.entityIdentity === label || output.entityIdentity.startsWith(`result_${label}`);
+}
+
+/**
+ * 元のステップのできたもののうち、このステップがまだ受け取っていないもの。
+ * 元のステップが索引に無い・できたものが無いときは空
+ */
+export function handoffCandidates(
+  index: ProcessIndex | null,
+  origin: PageOrigin | null,
+  links: readonly BlockLink[],
+  stepBlockId: string,
+): CrossNoteOutputOccurrence[] {
+  if (!index || !origin) return [];
+  const taken = new Set<string>();
+  for (const link of links) {
+    if (link.sourceBlockId !== stepBlockId || link.targetNoteId !== origin.noteId) continue;
+    if (link.targetBlockId !== origin.stepId || !link.targetEntityId) continue;
+    const resolved = resolveCrossNoteOutput(index, {
+      noteId: link.targetNoteId,
+      sourceModifiedAt: link.targetSourceModifiedAt,
+      stepId: link.targetBlockId,
+      entityIdentity: link.targetEntityId,
+      identityStable: link.targetEntityStable,
+      outputIndex: link.targetEntityIndex,
+      outputCount: link.targetEntityCount,
+    });
+    taken.add(resolved?.entityIdentity ?? link.targetEntityId);
+  }
+  return collectCrossNoteOutputs(index).filter(
+    (output) =>
+      output.noteId === origin.noteId &&
+      output.stepId === origin.stepId &&
+      !taken.has(output.entityIdentity) &&
+      !isUnnamed(output),
+  );
+}
