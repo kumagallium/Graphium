@@ -2775,6 +2775,46 @@ sequenceDiagram
 
 Notes:
 
+- **Extract mode on self-hosted servers.** The stage runs with
+  `writeMode: "auto"`: when `POST /api/wiki/model-capacity` reports the
+  writing model as `selfHosted` (loopback, private network, or a llama.cpp
+  server that reports its slots), a first read of a source skips
+  `revise-topic`, because such servers write slowly and this mode asks for
+  much less text. Other models keep the diagram above, and so does a run
+  with user-selected Skills, which the extract calls do not receive.
+  `experimental.topicExtractOnce` (no UI) forces the mode on (`true`) or off
+  (`false`) for every model. Each window is sent once to `POST /api/wiki/extract-window`
+  (`wiki-window-extractor.ts`): the server numbers the window's sentences
+  (`src/lib/source-sentences.ts`), the model returns lines of
+  `topic numbers | sentence numbers | fact`, and the citation passage is
+  assembled from the numbered source sentences by code, never from model
+  text. A line whose text could break the page structure or forge a citation
+  is rejected, not rewritten. Lines are appended to their Topics; then
+  `POST /api/wiki/organize-topic` (`wiki-topic-organizer.ts`,
+  `features/wiki/topic-organize.ts`) asks the model only for numbers and
+  headings, and code rebuilds the body from the unchanged lines. Organizing
+  may move or drop **only lines added in this run**; existing lines,
+  headings and sections stay byte-for-byte, and an invariant check restores
+  the unorganized body when a response would break that. On a long new page
+  (over 60 sentences) near-identical sentences are first collected across the
+  whole page by character overlap and shown to the model together, which
+  decides whether they are duplicates; sentences the model leaves without a
+  heading (or whose reply cannot be read) are asked again in smaller batches
+  before they fall into "Other". A re-read of a
+  source that Topics already cite keeps the path above, and an answer page
+  routed for a window is rewritten with `revise-topic` as before.
+  A gateway on the local network counts as self-hosted even if it forwards
+  to a cloud model. When most of the model's reply for a window is not in the
+  expected form (or it holds no line) even after the server's retry, that window alone falls back to `revise-topic`, one
+  call per routed Topic with an empty current body; only the lines that cite
+  the source are appended. After two such windows in a row, the rest of the
+  source goes straight to that fallback. Known limit: in some measured runs
+  a citation was attached to a neighbouring sentence.
+- **Thinking off while extracting.** For models confirmed by measurement
+  (`topicExtractEffort` in `short-thinking.ts`, currently gemma-4-31B) on a
+  self-hosted server, survey, route, extract and organize calls send
+  `reasoning_effort: "none"` (survey and route also on a re-read). A server that rejects the parameter is asked
+  again without it. `revise-topic` and cloud models are unchanged.
 - **Trigger:** a note is ingested only when the user asks —
   **Add to Knowledge** on one note, the note list's multi-select or the
   intake's completion screen for many, or turning memos into Knowledge.

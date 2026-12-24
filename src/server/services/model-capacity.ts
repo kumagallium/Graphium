@@ -12,7 +12,7 @@
 // 結果は apiBase + modelId ごとに 10 分覚える。例外は投げない。
 
 import type { ModelConfig } from "../config/models.js";
-import { errorText, fetchLoadedContext } from "./local-model.js";
+import { errorText, fetchLoadedContext, isNearbyApiBase } from "./local-model.js";
 
 /** 出力（JSON の返答・推論）のために空けておく余白（トークン） */
 export const ROUTER_OUTPUT_MARGIN_TOKENS = 4096;
@@ -180,4 +180,12 @@ export function learnContextFromError(
   const prev = cache.get(key)?.capacity ?? {};
   cache.set(key, { at: Date.now(), capacity: { ...prev, contextTokens } });
   return { promptTokens, contextTokens };
+}
+
+/**
+ * 自分で動かしているサーバーのモデルか（この端末・同じネットワーク・枠数を知らせる llama.cpp）。
+ * クラウドより遅いことがあるので、待ち時間とトピックの書き方をこれで分ける
+ */
+export async function isSelfHostedModel(config: ModelConfig, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  return isNearbyApiBase(config.apiBase) || (await getModelCapacity(config, fetchImpl)).parallel !== undefined;
 }
