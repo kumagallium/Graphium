@@ -206,6 +206,7 @@ export function StepsHubView({
         <LabelGalleryView
           key={active}
           noteIndex={noteIndex}
+          processIndex={processIndex}
           label={active}
           hideHeader
           hideBack
