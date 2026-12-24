@@ -6561,6 +6561,8 @@ export const ja: Record<string, string> = {
   "imageAnnotations.scalebar.length": "棒の長さ",
   "imageAnnotations.scalebar.unit": "単位",
   "imageAnnotations.scalebar.confirm": "決定",
+  "imageAnnotations.scalebar.measured": "なぞった長さ",
+  "imageAnnotations.scalebar.dragHint": "写っているスケールバーの端から端をドラッグすると、長さを打つだけで測れます",
   "imageAnnotations.canvas": "画像の注釈を描く場所",
   "imageAnnotations.draw": "注釈を描く",
   "imageAnnotations.edit": "注釈を直す",

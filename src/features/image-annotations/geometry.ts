@@ -637,3 +637,30 @@ export function pickTopmost(
   }
   return null;
 }
+
+// ── 写っているスケールバーをなぞって校正する ──
+
+/** これより短い動き（表示 px）はドラッグ扱いにしない（押しただけ） */
+export const CALIBRATION_MIN_DRAG_PX = 6;
+
+/**
+ * なぞった 2 点（比率座標）の長さを、表示枠の幅に対する比率にする。
+ * 縦横の比率はそれぞれ幅・高さが基準なので、表示 px に直してから距離を取る（斜めでも正しい）。
+ * 画面に出ている枠（画像の縦横比そのまま）の大きさを渡す。枠が測れなければ 0
+ */
+export function calibrationRatio(
+  p1: { x: number; y: number },
+  p2: { x: number; y: number },
+  width: number,
+  height: number,
+): number {
+  if (!(width > 0) || !(height > 0)) return 0;
+  return Math.hypot((p2.x - p1.x) * width, (p2.y - p1.y) * height) / width;
+}
+
+/** なぞった長さ（物理量）と比率から、画像の幅（同じ単位）を求める。使える値にならなければ null */
+export function fieldWidthFromCalibration(length: number, ratio: number): number | null {
+  if (!isValidScalebarNumber(length) || !(ratio > 0)) return null;
+  const width = Number((length / ratio).toPrecision(6));
+  return isValidScalebarNumber(width) ? width : null;
+}

@@ -855,6 +855,8 @@ Lines are thin and drawn without outlines, so the result can go straight into a 
 
 <Badge type="tip" text="Added in v0.218.0 (2026-12-11)" /> The **Scale bar** tool (the ruler icon) adds a bar with its length written above it, such as "500 nm". Click where the bar's left end should go, then enter the **Image width** (the real width of the whole image, with its unit) and the **Bar length**; the bar length is suggested for you, and a second bar on the same image reuses the width you already entered. Press Enter to place it, or Esc to cancel. The width is needed because the bar is drawn as a share of the image width, so it stays correct when the image is resized. Drag a scale bar to move it, double-click it to change the numbers, and use the Fill button to put a white or black box behind its text.
 
+If the image already has an instrument scale bar, keep the Scale bar tool selected and drag from one end of that bar to the other. Type its length (for example, 5 and µm) into **Traced length**, and the image width is calculated for you. If you already know the width, just click and enter **Image width** as before.
+
 **Style** opens a small panel. Each row is a choice of two or three steps, so sizes and weights stay consistent within one figure.
 
 | Row | Choices | Applies to |

@@ -6226,6 +6226,8 @@ export const ko: Record<string, string> = {
   "imageAnnotations.scalebar.length": "막대 길이",
   "imageAnnotations.scalebar.unit": "단위",
   "imageAnnotations.scalebar.confirm": "적용",
+  "imageAnnotations.scalebar.measured": "그은 길이",
+  "imageAnnotations.scalebar.dragHint": "이미지 속 축척 막대를 끝에서 끝까지 드래그하면 길이만 입력해 잴 수 있습니다",
   "imageAnnotations.canvas": "이미지 주석 영역",
   "imageAnnotations.draw": "주석 그리기",
   "imageAnnotations.edit": "주석 고치기",

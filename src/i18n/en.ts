@@ -6558,6 +6558,8 @@ export const en: Record<string, string> = {
   "imageAnnotations.scalebar.length": "Bar length",
   "imageAnnotations.scalebar.unit": "Unit",
   "imageAnnotations.scalebar.confirm": "Apply",
+  "imageAnnotations.scalebar.measured": "Traced length",
+  "imageAnnotations.scalebar.dragHint": "Drag along a scale bar in the image, then type its length",
   "imageAnnotations.canvas": "Image annotation area",
   "imageAnnotations.draw": "Annotate",
   "imageAnnotations.edit": "Edit annotations",

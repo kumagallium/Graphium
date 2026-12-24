@@ -10,6 +10,8 @@ import {
   scalebarLabel,
   scalebarLayout,
   scalebarRatio,
+  calibrationRatio,
+  fieldWidthFromCalibration,
 } from "./geometry";
 import { buildAnnotationSvg } from "./annotation-svg";
 import { collectAnnotationText } from "./collect-text";
@@ -189,5 +191,35 @@ describe("点検で直したところ（極小の値）", () => {
     expect(niceScaleLength(5e-324)).toBe(1);
     expect(niceScaleLength(1e-323)).toBe(1);
     expect(niceScaleLength(2.5)).toBeCloseTo(0.5);
+  });
+});
+
+describe("なぞって校正", () => {
+  it("横のドラッグは、横幅の比をそのまま返す", () => {
+    expect(calibrationRatio({ x: 0.1, y: 0.9 }, { x: 0.35, y: 0.9 }, 800, 600)).toBeCloseTo(0.25);
+  });
+
+  it("縦・斜めのドラッグは、縦横比を考えて表示の長さで測る", () => {
+    // 縦長の枠（幅 400 × 高さ 800）で縦に 0.25 = 200px = 幅の半分
+    expect(calibrationRatio({ x: 0.5, y: 0.1 }, { x: 0.5, y: 0.35 }, 400, 800)).toBeCloseTo(0.5);
+    // 3-4-5 の斜め: 800×600 の枠で横 240px・縦 320px → 400px
+    expect(calibrationRatio({ x: 0, y: 0 }, { x: 0.3, y: 320 / 600 }, 800, 600)).toBeCloseTo(0.5);
+  });
+
+  it("枠の大きさを変えても（同じ縦横比なら）同じ値", () => {
+    const a = calibrationRatio({ x: 0.1, y: 0.2 }, { x: 0.4, y: 0.6 }, 800, 600);
+    expect(calibrationRatio({ x: 0.1, y: 0.2 }, { x: 0.4, y: 0.6 }, 400, 300)).toBeCloseTo(a);
+  });
+
+  it("画像の幅は 長さ ÷ 比", () => {
+    expect(fieldWidthFromCalibration(5, 0.25)).toBe(20);
+    expect(fieldWidthFromCalibration(10, 0.3)).toBe(33.3333);
+  });
+
+  it("使えない値は null", () => {
+    expect(fieldWidthFromCalibration(0, 0.5)).toBeNull();
+    expect(fieldWidthFromCalibration(5, 0)).toBeNull();
+    expect(fieldWidthFromCalibration(1e9, 0.01)).toBeNull();
+    expect(calibrationRatio({ x: 0, y: 0 }, { x: 1, y: 1 }, 0, 100)).toBe(0);
   });
 });
