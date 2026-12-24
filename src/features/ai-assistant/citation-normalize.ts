@@ -44,6 +44,39 @@ export function parseNumberedSources(wikiContext: string): {
   return { candidateTitles, numberToTitle };
 }
 
+/** 番号のあとに続く文字が、見出しの「信頼できる」の印を写したものか（" (trusted)"・", trusted" など） */
+function isCopiedMark(rest: string): boolean {
+  return /^(?:(?:note|asset|shared),)?(?:trusted|notmarked.*)$/i.test(
+    rest.replace(/[\s()（）]/g, "").replace(/^[,、]/, ""),
+  );
+}
+
+const CLOSING_BRACKET: Record<string, string> = { "[": "]", "【": "】", "［": "］" };
+
+/**
+ * [#1, #2] を [#1][#2] に分ける。
+ * [0, 10] のような範囲や座標を引用と取り違えないよう、# で始まるものだけを見る。
+ * 番号以外が混じるとき・知っている番号が 1 つも無いときは、元のまま返す。
+ */
+function splitNumberLists(message: string, numberToTitle: ReadonlyMap<number, string>): string {
+  return message.replace(
+    /([[【［])([#＃]\d[^[\]【】［］\n]{1,200})([\]】］])/g,
+    (full: string, open: string, inner: string, close: string) => {
+      if (CLOSING_BRACKET[open] !== close) return full;
+      // 印の中の読点（"(note, trusted)"）で切らないよう、次が番号のところだけで分ける
+      const items = inner.split(/[,，、;；・]\s*(?=[#＃]?\d)/).map((item) => /^[#＃]?(\d{1,2})(?!\d)(.*)$/.exec(item.trim()));
+      if (items.length < 2) return full;
+      const numbers: number[] = [];
+      for (const item of items) {
+        if (!item || (item[2].trim() && !isCopiedMark(item[2]))) return full;
+        numbers.push(parseInt(item[1], 10));
+      }
+      if (!numbers.some((n) => numberToTitle.has(n))) return full;
+      return numbers.map((n) => `[#${n}]`).join("");
+    },
+  );
+}
+
 /**
  * <wiki-index> ブロック内に列挙された全 Wiki ページタイトルを取り出す。
  * 枠は 2 つあることがある（一覧が大きいとき: 見取り図と、質問に近い題。retriever.ts）。全部の枠を読む
@@ -101,12 +134,13 @@ export function normalizeWikiCitations(
   //    全角括弧【#N】【N】／［#N］［N］で引用する癖があるので、開き・閉じを対にして拾う
   //    （[#1】 のような混在は引用とみなさない）。＃ の全角ゆれも同時に吸収する。
   if (numberToTitle.size > 0) {
+    // 1 つの括弧に番号を並べる書き方（[#1, #2]）は、1 つずつの引用に分けてから読む（Gemma で実例）
+    message = splitNumberLists(message, numberToTitle);
     // 「信頼できる」の印ごと番号を写す書き方（[#8 (trusted)] / [#8, trusted]）は、印を外して読む（Gemma で実例）
     // 後戻りで固まらないよう、短い範囲だけを切り出してから中身を見る
     message = message.replace(
       /([[【［][#＃]?\d{1,2})([^[\]【】［］\n]{1,80})(?=[\]】］])/g,
-      (full: string, head: string, rest: string) =>
-        /^(?:(?:note|asset|shared),)?(?:trusted|notmarked.*)$/i.test(rest.replace(/[\s()（）]/g, "").replace(/^[,、]/, "")) ? head : full,
+      (full: string, head: string, rest: string) => (isCopiedMark(rest) ? head : full),
     );
     const numberCitation = /\[[#＃]?(\d{1,2})\]|【[#＃]?(\d{1,2})】|［[#＃]?(\d{1,2})］/g;
     message = message.replace(

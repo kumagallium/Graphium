@@ -121,6 +121,8 @@ async function openNote(id, title) {
 /** 写真を 1 枚読ませ、一覧が出るまで待つ。戻り値は「ノートに入れる」のボタン */
 async function readPhoto(photo) {
   currentPhoto = basename(photo, ".jpg");
+  // 入口は右下の丸の中（上のバーには無い）。丸を開いてから押す
+  await page.locator('[data-test="noteToolsToggle"]').click();
   await page.getByRole("button", { name: "手書きを取り込む" }).click();
   await page.locator('input[type=file][accept="image/*"]').setInputFiles(join(assets, photo));
   const apply = page.getByRole("button", { name: "ノートに入れる", exact: true });
@@ -226,6 +228,7 @@ async function handwrittenPage() {
   await p.goto(url, { waitUntil: "domcontentloaded" });
   await p.locator(".bn-editor").first().waitFor({ timeout: 20000 });
   await p.waitForTimeout(1500);
+  await p.locator('[data-test="noteToolsToggle"]').click();
   await p.getByRole("button", { name: "Import handwriting" }).click();
   await p.locator('input[type=file][accept="image/*"]').setInputFiles(join(assets, "notebook-page.jpg"));
   await p.getByRole("button", { name: "Add to note", exact: true }).waitFor({ timeout: 60000 });
