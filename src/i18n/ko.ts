@@ -473,6 +473,8 @@ export const ko: Record<string, string> = {
 
   // ── 設定モーダル ──
   "settings.title": "설정",
+  "settings.saveFailed": "설정을 저장하지 못했습니다: {reason}",
+  "settings.saveFailedCloseAgain": "{reason} (한 번 더 닫으면 저장하지 않고 닫습니다)",
   "settings.detailsShow": "자세히",
   "settings.detailsHide": "접기",
   "settings.language": "언어",
@@ -1043,7 +1045,7 @@ export const ko: Record<string, string> = {
   "settings.modelDefault": "서버 기본값({name})",
   // A model name left over after a rename or delete (shown as is so it can be chosen again)
   "settings.modelMissingOption": "{name}(찾을 수 없음)",
-  "settings.modelMissingHint": "이 모델은 여기서 쓸 수 없습니다(찾을 수 없거나 이 항목에 맞는 종류가 아닙니다). 다시 골라 주세요. 이대로 저장하면 다음 모델로 돌아갑니다: '{fallback}'",
+  "settings.modelMissingHint": "이 모델은 선택할 수 없습니다(찾을 수 없거나 이 항목에서 쓸 수 없는 종류입니다). 다시 선택하세요. \"{fallback}\"도 선택할 수 있습니다.",
   "settings.modelDefaultLabel": "기본값",
   "settings.modelLoading": "모델을 불러오는 중…",
   "settings.modelNone": "등록된 모델이 없습니다",
@@ -1096,7 +1098,7 @@ export const ko: Record<string, string> = {
   "settings.aiStatus.setupTitle": "AI가 아직 설정되지 않았습니다",
   "settings.aiStatus.setupDesc": "AI 서비스를 하나 등록하면 채팅과 요약을 쓸 수 있습니다.",
   "settings.aiStatus.missingTitle": "고른 모델 중 쓸 수 없는 모델이 있습니다",
-  "settings.aiStatus.missingDesc": "고른 모델({names})을 지금 설정에서는 쓸 수 없습니다. 이름이 바뀌었거나 삭제되었거나, 그 항목에 맞는 종류의 모델이 아닐 수 있습니다. 다시 고르거나, 이대로 저장하면 기본값으로 돌아갑니다.",
+  "settings.aiStatus.missingDesc": "선택했던 {names}을(를) 사용할 수 없습니다(이름 변경, 삭제, 또는 해당 항목에서 쓸 수 없는 종류). 다시 선택하세요.",
   "settings.aiStatus.setupAction": "AI 등록",
   "settings.aiStatus.copilotExpiredTitle": "GitHub Copilot에서 로그아웃되었습니다",
   "settings.aiStatus.copilotExpiredDesc": "등록한 모델은 그대로입니다. 브라우저에서 다시 승인하면 전처럼 쓸 수 있습니다.",
@@ -1199,8 +1201,7 @@ export const ko: Record<string, string> = {
   "settings.embeddingModel.testing": "임베딩 테스트 중…",
   "settings.embeddingModel.testSuccess": "지원됨({dimensions}차원)",
   "settings.embeddingModel.testSuccessNoDim": "지원됨",
-  "settings.embeddingModel.staleHint": "지금 임베딩 색인은 이 모델로 만들어지지 않았습니다. 저장한 뒤 옆의 버튼으로 색인을 새로 만들면 중복 판정과 교차 검색이 정상으로 돌아옵니다.",
-  "settings.embeddingModel.saveBeforeReembed": "고른 모델을 저장하면 새로 만들 수 있습니다.",
+  "settings.embeddingModel.staleHint": "지금 임베딩 색인은 이 모델로 만들어지지 않았습니다. 옆의 버튼으로 색인을 새로 만들면 중복 판정과 교차 검색이 정상으로 돌아옵니다.",
   "settings.embeddingModel.localGroup": "이 컴퓨터에서",
   "settings.embeddingModel.localBgeM3": "bge-m3(추천, 587 MB)",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small(가벼움, 136 MB)",
@@ -1334,11 +1335,12 @@ export const ko: Record<string, string> = {
   "settings.serverStorage.title": "서버 스토리지",
   "settings.serverStorage.summary": "노트는 이 서버에 저장되며, 같은 URL을 여는 모든 사람이 함께 씁니다.",
   "settings.serverStorage.help": "노트는 이 서버의 파일 시스템에 저장되며, 같은 URL에 접속하는 모든 브라우저에서 함께 씁니다.",
-  "settings.serverStorage.tokenPlaceholder": "X-Graphium-Token 값",
+  "settings.serverStorage.tokenPlaceholder": "액세스 토큰",
   "settings.serverStorage.save": "저장하고 다시 불러오기",
   "settings.serverStorage.savedReloading": "저장했습니다. 다시 불러오는 중…",
-  "settings.serverStorage.tokenHelp": "서버가 GRAPHIUM_AUTH_TOKEN을 요구합니다. 서버를 시작할 때 설정한 것과 같은 값을 입력해 주세요.",
-  "settings.serverStorage.noAuth": "이 서버는 인증 없이 열려 있습니다(GRAPHIUM_AUTH_TOKEN이 설정되지 않음). localhost가 아닌 곳에 배포한다면 토큰을 설정하는 것을 권장합니다.",
+  "settings.serverStorage.tokenHelp": "이 서버는 액세스 토큰을 요구합니다. 서버를 시작할 때 정한 값을 입력하세요.",
+  "settings.serverStorage.noAuth": "이 서버는 토큰 없이 사용할 수 있습니다. 다른 사람도 접속할 수 있는 곳에서는 토큰을 설정하세요.",
+  "settings.serverStorage.envNote": "토큰은 서버의 환경 변수 GRAPHIUM_AUTH_TOKEN으로 설정합니다.",
   // ── エクスポート / バックアップ ──
   "settings.export.title": "내보내기와 백업",
   "settings.export.summary": "모든 노트를 내 디스크의 파일로 꺼낼 수 있습니다.",
@@ -1382,6 +1384,9 @@ export const ko: Record<string, string> = {
   "settings.searchIndex.moreTerms": "…외 용어 {count}개",
   // ── 接続状態 ──
   "settings.health.title": "연결 상태",
+  "settings.health.degraded": "일부 기능이 제대로 동작하지 않습니다. 아래의 자세히에서 확인하세요.",
+  "settings.health.keysMissing": "저장한 API 키를 읽을 수 없는 모델이 있습니다({names}). AI 탭에서 키를 다시 입력하세요.",
+  "settings.health.ok": "연결되어 있습니다",
   "settings.health.checking": "확인하는 중…",
   "settings.health.unavailable": "백엔드에 연결할 수 없습니다. AI 기능에는 데스크톱 앱이 필요합니다.",
   "settings.health.unavailableDesktop": "앱에 포함된 백엔드(AI와 검색을 맡는 부분)가 응답하지 않습니다. '백엔드 다시 시작'을 눌러 주세요.",
@@ -4260,6 +4265,10 @@ export const ko: Record<string, string> = {
   "skill.empty": "아직 스킬이 없습니다. 만들어 두면 선택한 상황에서 AI에 대한 지시에 추가됩니다.",
   "skill.knowledgeSchema": "지식 스키마",
   "skill.knowledgeSchemaDescription": "토픽·답변·지견 생성과 인용, 수정, 유지관리 규칙",
+  "skill.voiceJa": "글쓰기 방식 (일본어)",
+  "skill.voiceJaDescription": "일본어로 쓸 때의 규칙(정중체, 긴 줄표를 쓰지 않음, 문장의 리듬)",
+  "skill.voiceEn": "글쓰기 방식 (영어)",
+  "skill.voiceEnDescription": "영어로 쓸 때의 규칙(구체적인 동사, 해석은 절제, 문장의 리듬)",
 
   // エディタ・共有メニュー
   "sideMenuHint.addTitle": "블록 추가",
