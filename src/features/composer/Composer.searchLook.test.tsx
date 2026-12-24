@@ -64,7 +64,7 @@ describe("Composer の検索の箱", () => {
     expect(s.input().placeholder).not.toContain("AI");
     expect(s.text()).toContain("全粒粉 30% の吸水率メモ");
     expect(document.body.querySelector("[data-testid='composer-ask-ai-scope']")).toBeNull();
-    expect(s.text()).not.toContain("手元の記録");
+    expect(s.text()).not.toContain("Graphium の記録");
     expect(s.text()).not.toContain("✨");
   });
 
@@ -74,7 +74,7 @@ describe("Composer の検索の箱", () => {
     const chip = document.body.querySelector("[data-testid='composer-ask-ai-scope']");
     expect(chip).not.toBeNull();
     expect(chip?.textContent).toContain("Web");
-    expect(chip?.textContent).toContain("手元の記録");
+    expect(chip?.textContent).toContain("Graphium の記録");
     expect(chip?.textContent).toContain("このノート");
     expect(s.text()).not.toContain("AI が見る範囲");
   });
