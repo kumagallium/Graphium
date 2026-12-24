@@ -9927,7 +9927,7 @@ function NoteEditorInner({
             </div>
             {/* D2 配置: WikiContextDrawer（関連・文脈）を本文の下に展開する。
                 identity（WikiBanner）は本文上、relational はここ（本文下）。 */}
-            {contextDrawerSlot && (
+            {contextDrawerSlot && !trashed && (
               <div className="pl-[var(--gph-gutter-left,54px)] pr-[var(--gph-gutter-right,54px)]">{contextDrawerSlot}</div>
             )}
           </PaperFrame>
