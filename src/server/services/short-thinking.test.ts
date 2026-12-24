@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutOffRetryEffort, meetingCutOffRetryEffort, shortThinkingEffort } from "./short-thinking.js";
+import { cutOffRetryEffort, meetingCutOffRetryEffort, shortThinkingEffort, topicExtractEffort } from "./short-thinking.js";
 
 const m = (modelId: string, apiBase: string | null = "https://api.example.com/v1", provider = "openai-compatible") =>
   ({ provider, modelId, apiBase }) as never;
@@ -56,5 +56,20 @@ describe("meetingCutOffRetryEffort（長い会議が上限で切れたときの�
     expect(meetingCutOffRetryEffort({ provider: "openai-compatible", modelId: "qwen3.6", apiBase: "http://localhost:11434/v1" }, undefined)).toBeUndefined();
     expect(meetingCutOffRetryEffort({ provider: "anthropic", modelId: "claude-opus-5-6", apiBase: "https://api.anthropic.com" }, undefined)).toBeUndefined();
     expect(meetingCutOffRetryEffort(null, undefined)).toBeUndefined();
+  });
+});
+
+describe("topicExtractEffort（トピックの抜き出し）", () => {
+  const yes = async () => true;
+  it("自分で動かすサーバーの、確かめたモデルにだけ「考えない」を返す", async () => {
+    expect(await topicExtractEffort(m("gemma-4-31B-it"), yes)).toBe("none");
+    expect(await topicExtractEffort(m("lmstudio/gemma-4-31b-it-qat", "http://localhost:1234/v1"))).toBe("none");
+    expect(await topicExtractEffort(m("gemma-4-31B-it"), async () => false)).toBeUndefined();
+  });
+  it("確かめていないモデルとほかのプロバイダーには送らず、サーバーへ問い合わせもしない", async () => {
+    const never = async () => { throw new Error("問い合わせない"); };
+    for (const id of ["gemma-4-12b", "gpt-oss-20b", "qwen3.6-35b-a3b"]) expect(await topicExtractEffort(m(id), never)).toBeUndefined();
+    expect(await topicExtractEffort(m("gemma-4-31B-it", null), never)).toBeUndefined();
+    expect(await topicExtractEffort(m("gemma-4-31B-it", "https://api.example.com/v1", "anthropic"), never)).toBeUndefined();
   });
 });

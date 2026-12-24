@@ -2775,9 +2775,14 @@ sequenceDiagram
 
 Notes:
 
-- **Experimental write mode (off by default, no UI).** With
-  `experimental.topicExtractOnce` set, a first read of a source skips
-  `revise-topic`. Each window is sent once to `POST /api/wiki/extract-window`
+- **Extract mode on self-hosted servers.** The stage runs with
+  `writeMode: "auto"`: when `POST /api/wiki/model-capacity` reports the
+  writing model as `selfHosted` (loopback, private network, or a llama.cpp
+  server that reports its slots), a first read of a source skips
+  `revise-topic`, because such servers write slowly and this mode asks for
+  much less text. Other models keep the diagram above.
+  `experimental.topicExtractOnce` (no UI) forces the mode on (`true`) or off
+  (`false`) for every model. Each window is sent once to `POST /api/wiki/extract-window`
   (`wiki-window-extractor.ts`): the server numbers the window's sentences
   (`src/lib/source-sentences.ts`), the model returns lines of
   `topic numbers | sentence numbers | fact`, and the citation passage is
@@ -2796,8 +2801,17 @@ Notes:
   heading (or whose reply cannot be read) are asked again in smaller batches
   before they fall into "Other". A re-read of a
   source that Topics already cite, and answer pages, keep the path above.
-  The mode is not the default because measured runs still showed citations
-  attached to a neighbouring sentence in some runs.
+  When the model's reply for a window is not in the expected form even after
+  the server's retry, that window alone falls back to `revise-topic`, one
+  call per routed Topic with an empty current body; only the lines that cite
+  the source are appended. After two such windows in a row, the rest of the
+  source goes straight to that fallback. Known limit: in some measured runs
+  a citation was attached to a neighbouring sentence.
+- **Thinking off while extracting.** For models confirmed by measurement
+  (`topicExtractEffort` in `short-thinking.ts`, currently gemma-4-31B) on a
+  self-hosted server, survey, route, extract and organize calls send
+  `reasoning_effort: "none"`. A server that rejects the parameter is asked
+  again without it. `revise-topic` and cloud models are unchanged.
 - **Trigger:** a note is ingested only when the user asks —
   **Add to Knowledge** on one note, the note list's multi-select or the
   intake's completion screen for many, or turning memos into Knowledge.

@@ -241,6 +241,71 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
     expect(calls).toContain("revise-topic");
   });
 
+  it("auto は、自分で動かすサーバーのモデルなら抜き出し、ほかは書き直し", async () => {
+    for (const [capacity, extracts] of [[{ selfHosted: true, parallel: 2 }, true], [{}, false]] as const) {
+      const calls = mockServer();
+      const serve = global.fetch as any;
+      global.fetch = vi.fn(async (url: string, init: any) =>
+        String(url).includes("/model-capacity") ? { ok: true, json: async () => capacity } : serve(url, init)) as any;
+      const { deps } = setup({ writeMode: "auto", resolveReviseParallel: undefined });
+      await runSourceTopicStage([ORIGINAL], deps);
+      expect(calls.includes("extract-window")).toBe(extracts);
+      expect(calls.includes("revise-topic")).toBe(!extracts);
+    }
+  });
+
+  describe("抜き出しの返答が読めないとき", () => {
+    /** unreadable が真の窓は「形が崩れて読めない」を返す。書き直しは見出し・箇条書き・出典の無い行を含む本文を返す */
+    const serveUnreadable = (unreadable: (text: string) => boolean, reviseOk = true) => {
+      const calls = mockServer();
+      const serve = global.fetch as any;
+      const revised: any[] = [];
+      global.fetch = vi.fn(async (url: string, init: any) => {
+        const body = JSON.parse(init.body);
+        if (String(url).includes("/extract-window") && unreadable(body.source.text)) {
+          calls.push("unreadable");
+          const error = { error: "x", code: "TOPIC_OUTPUT_UNPARSEABLE" };
+          return { ok: false, status: 500, text: async () => JSON.stringify(error), json: async () => error };
+        }
+        if (String(url).includes("/revise-topic")) {
+          revised.push(body);
+          if (!reviseOk) return { ok: false, status: 500, text: async () => "{}", json: async () => ({}) };
+          return { ok: true, json: async () => ({ body: `## 定義\n出典の無い文。\n- 書いた行。[[source:note-1|${SECOND}]]` }) };
+        }
+        return serve(url, init);
+      }) as any;
+      return { calls, revised };
+    };
+
+    it("その区間だけトピックごとに書かせ、出典のある行を足す。前の本文は送らず、変えない", async () => {
+      const { calls, revised } = serveUnreadable((t) => t.includes(SECOND));
+      const { deps, docs } = setup();
+      const result = await runSourceTopicStage([ORIGINAL], deps);
+      expect(calls.filter((c) => c === "unreadable")).toHaveLength(1);
+      expect(result).toMatchObject({ created: 2, updated: 1, failed: 0 });
+      expect(revised.map((b) => b.currentBody)).toEqual(["", "", ""]);
+      expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(
+        `${OLD_BODY}\n既存への行一。[[source:note-1|${FIRST}]]\n書いた行。[[source:note-1|${SECOND}]]`,
+      );
+    });
+
+    it("書かせるのも失敗したら failed に数え、読めた区間は保存する", async () => {
+      serveUnreadable((t) => t.includes(SECOND), false);
+      const { deps, docs } = setup();
+      const result = await runSourceTopicStage([ORIGINAL], deps);
+      expect(result.failed).toBe(3);
+      expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(`${OLD_BODY}\n既存への行一。[[source:note-1|${FIRST}]]`);
+    });
+
+    it("続けて 2 区間読めなければ、残りの区間では抜き出しを頼まない", async () => {
+      const { calls } = serveUnreadable(() => true);
+      const { deps } = setup();
+      await runSourceTopicStage([{ ...ORIGINAL, text: `${TEXT}\n${"い".repeat(9000)}。` }], deps);
+      expect(calls.filter((c) => c === "route-topics").length).toBeGreaterThan(2);
+      expect(calls.filter((c) => c === "unreadable")).toHaveLength(2);
+    });
+  });
+
   it("この資料を既に引いているトピックがあれば、書き直しの経路で処理する", async () => {
     const calls = mockServer();
     const { deps } = setup({}, ["note-1"]);

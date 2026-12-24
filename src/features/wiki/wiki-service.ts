@@ -3748,6 +3748,11 @@ function topicCallTimeoutMs(mode: WikiModelMode, model: string | undefined, defa
   return selfHostedModels.has(modelKey(mode, model)) ? SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS : defaultMs;
 }
 
+/** トピックを書くモデルが、自分で動かしているサーバーのものか。fetchReviseParallel で調べたあとに聞く */
+export function isSelfHostedTopicModel(model?: string): boolean {
+  return selfHostedModels.has(modelKey("standard", model));
+}
+
 /**
  * 1 回の呼び出しを待ち時間の上限つきで実行し、自分のタイマーで切れたときだけやり直す。
  * 外の signal の中断はそのまま中断として投げる。最後まで時間切れなら AI_CALL_TIMEOUT を投げる。

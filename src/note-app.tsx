@@ -16239,6 +16239,8 @@ export function NoteApp() {
         });
         const sourceTitleById = new Map(stageSources.map((s) => [s.id, s.title]));
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
+        // state は古い値になるので、走る時点の保存値を読む
+        const extractOnce = loadSettings().experimental.topicExtractOnce;
         const result = await runSourceTopicStage(stageSources, {
           loadDoc: fm.loadDoc,
           getCachedDoc: fm.getCachedDoc,
@@ -16279,38 +16281,34 @@ export function NoteApp() {
           signal: options?.signal,
           onWindowProgress: options?.onWindowProgress,
           onStageProgress: options?.onStageProgress,
-          // 試験中の書き方。state は古い値になるので、走る時点の保存値を読む
-          ...(loadSettings().experimental.topicExtractOnce
-            ? {
-                writeMode: "extract" as const,
-                // 読み直しの判定。全ページ分が揃う索引と控えから引く（本文は読み込まない）
-                findTopicsCitingSource: (sourceId) => {
-                  const cur = fmRef.current;
-                  const ids = new Set<string>();
-                  for (const n of cur.noteIndex?.notes ?? []) {
-                    if (n.deletedAt || (n.wikiKind !== "topic" && n.wikiKind !== "answer")) continue;
-                    if (n.derivedFromNotes?.includes(sourceId)) ids.add(n.noteId);
-                  }
-                  for (const [id, meta] of cur.wikiMetas) {
-                    if (meta.kind !== "topic" && meta.kind !== "answer") continue;
-                    if (meta.derivedFromNotes?.includes(sourceId) && !cur.rawNoteIndex?.notes.some((n) => n.noteId === id && n.deletedAt)) {
-                      ids.add(id);
-                    }
-                  }
-                  return [...ids];
-                },
-                // 抜き出しで行を足したページは、保存の前に番号だけで整理する
-                organizeTopics: async (pages, ctx) =>
-                  (await organizeExtractedPages(pages, {
-                    language: ctx.language,
-                    signal: ctx.signal,
-                    shouldStop: ctx.shouldStop,
-                    ask: (step, payload) =>
-                      organizeTopicStep(step, payload, ctx.language, knowledgeSchema, undefined, ctx.signal),
-                    log: (...args: unknown[]) => console.warn(...args),
-                  })).bodies,
-              } satisfies Partial<SourceTopicStageDeps>
-            : {}),
+          // 書き方は、自分で動かすサーバーのモデルなら抜き出し、ほかは書き直し。設定に値があればそれに従う
+          writeMode: extractOnce === undefined ? "auto" : extractOnce ? "extract" : "revise",
+          // 読み直しの判定。全ページ分が揃う索引と控えから引く（本文は読み込まない）
+          findTopicsCitingSource: (sourceId) => {
+            const cur = fmRef.current;
+            const ids = new Set<string>();
+            for (const n of cur.noteIndex?.notes ?? []) {
+              if (n.deletedAt || (n.wikiKind !== "topic" && n.wikiKind !== "answer")) continue;
+              if (n.derivedFromNotes?.includes(sourceId)) ids.add(n.noteId);
+            }
+            for (const [id, meta] of cur.wikiMetas) {
+              if (meta.kind !== "topic" && meta.kind !== "answer") continue;
+              if (meta.derivedFromNotes?.includes(sourceId) && !cur.rawNoteIndex?.notes.some((n) => n.noteId === id && n.deletedAt)) {
+                ids.add(id);
+              }
+            }
+            return [...ids];
+          },
+          // 抜き出しで行を足したページは、保存の前に番号だけで整理する
+          organizeTopics: async (pages, ctx) =>
+            (await organizeExtractedPages(pages, {
+              language: ctx.language,
+              signal: ctx.signal,
+              shouldStop: ctx.shouldStop,
+              ask: (step, payload) =>
+                organizeTopicStep(step, payload, ctx.language, knowledgeSchema, undefined, ctx.signal),
+              log: (...args: unknown[]) => console.warn(...args),
+            })).bodies,
           // 順番待ちや処理の途中で印が付くので、送る直前ごとに確かめる
           isSourceExcluded: async (sourceId) => {
             await ensureAiGate();

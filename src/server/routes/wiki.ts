@@ -34,7 +34,7 @@ import {
   type LintIssue,
   type LintQuestion,
 } from "../services/wiki-linter.js";
-import { isContextOverflowError, isNearbyApiBase } from "../services/local-model.js";
+import { isContextOverflowError } from "../services/local-model.js";
 import type { AgentRunResult } from "../services/agent-loop.js";
 import { getLintProgress, isLintProgressId, setLintProgress } from "../services/lint-progress.js";
 
@@ -139,7 +139,8 @@ import {
 import { buildKnowledgeSchemaPromptSection } from "../../features/skill/skill-service.js";
 import { appendSkillSection } from "../services/skill-section.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
-import { capInputBudget, getModelCapacity, learnContextFromError } from "../services/model-capacity.js";
+import { capInputBudget, getModelCapacity, isSelfHostedModel, learnContextFromError } from "../services/model-capacity.js";
+import { topicExtractEffort } from "../services/short-thinking.js";
 import {
   ROUTER_BUDGET_SAFETY,
   ROUTER_OUTPUT_MARGIN_TOKENS,
@@ -740,7 +741,7 @@ app.post("/model-capacity", async (c) => {
   const capacity = await getModelCapacity(modelConfig);
   // 自分で動かしているサーバー（この端末・同じネットワーク・枠数を知らせる llama.cpp）は遅いことがあるので、
   // クライアントが待ち時間の上限を延ばすのに使う
-  const selfHosted = isNearbyApiBase(modelConfig.apiBase) || capacity.parallel !== undefined;
+  const selfHosted = await isSelfHostedModel(modelConfig);
   return c.json({ ...capacity, ...(selfHosted ? { selfHosted } : {}) });
 });
 
@@ -776,6 +777,7 @@ app.post("/route-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
+    const effort = await topicExtractEffort(modelConfig);
     // 既存トピックの一覧は、モデルの入力（1 回の枠）に収まるうちは全部送る。枠が分かって収まらない
     // ときだけ、資料と言葉の重なりが多い順に絞る。枠が分からない（クラウドなど）ときは今までどおり全部
     const capacity = await getModelCapacity(modelConfig);
@@ -800,6 +802,7 @@ app.post("/route-topics", async (c) => {
           maxSteps: 1,
           feature: "wiki.route-topics",
           modelConfig,
+          ...(effort ? { reasoningEffort: effort } : {}),
           abortSignal: c.req.raw.signal,
         });
         break;
@@ -994,6 +997,7 @@ app.post("/extract-window", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
+    const effort = await topicExtractEffort(modelConfig);
     const ask = async (content: string, signal: AbortSignal = c.req.raw.signal) => {
       const result = await runAgentLoop({
         model,
@@ -1003,6 +1007,7 @@ app.post("/extract-window", async (c) => {
         maxSteps: 1,
         feature: "wiki.extract-window",
         modelConfig,
+        ...(effort ? { reasoningEffort: effort } : {}),
         abortSignal: signal,
       });
       usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
@@ -1119,6 +1124,7 @@ app.post("/organize-topic", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
+    const effort = await topicExtractEffort(modelConfig);
     const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await runAgentLoop({
@@ -1129,6 +1135,7 @@ app.post("/organize-topic", async (c) => {
         maxSteps: 1,
         feature: "wiki.organize-topic",
         modelConfig,
+        ...(effort ? { reasoningEffort: effort } : {}),
         abortSignal: c.req.raw.signal,
       });
       usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
@@ -1234,6 +1241,7 @@ app.post("/survey-source", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
+    const effort = await topicExtractEffort(modelConfig);
     const result = await runAgentLoop({
       model,
       modelId: modelConfig.modelId,
@@ -1242,6 +1250,7 @@ app.post("/survey-source", async (c) => {
       maxSteps: 1,
       feature: "wiki.survey-source",
       modelConfig,
+      ...(effort ? { reasoningEffort: effort } : {}),
       abortSignal: c.req.raw.signal,
     });
 

@@ -25,6 +25,7 @@ import {
   rebuildSourceBackedWikiDocument,
   routeTopicsForSource,
   fetchReviseParallel,
+  isSelfHostedTopicModel,
   reviseTopicFromSource,
   mergeTopicBodies,
   extractWindowFacts,
@@ -672,9 +673,10 @@ export type SourceTopicStageDeps = {
   /**
    * トピックの書き方。"revise"（省略時）は窓ごと・トピックごとに本文を書き直す。
    * "extract" は窓ごとに 1 回だけ抜き出し、本文の末尾に行を足す。
-   * ただし、その資料を既に引いているトピックがあるとき（読み直し）は "revise" で処理する
+   * ただし、その資料を既に引いているトピックがあるとき（読み直し）は "revise" で処理する。
+   * "auto" は、自分で動かしているサーバーのモデルなら "extract"、ほかは "revise"
    */
-  writeMode?: "revise" | "extract";
+  writeMode?: "revise" | "extract" | "auto";
   /**
    * この資料を出典にしているトピック・回答ページの id（writeMode "extract" の前に聞く）。
    * existingTopicRefs の sourceIds は読み込み済みのページの分しか無いので、索引から引く
@@ -846,6 +848,9 @@ export async function runSourceTopicStage(
   } catch {
     // 調べられなくても今までどおり
   }
+  // 自分で動かすサーバーは書く速さが遅いので、書く量の少ない抜き出しを使う（上の問い合わせで分かる）
+  const extracts =
+    deps.writeMode === "extract" || (deps.writeMode === "auto" && isSelfHostedTopicModel(deps.model));
 
   for (const source of sources) {
     // 停止は資料の境目でも見る（資料を何本も渡されたとき、残りに入らない）
@@ -870,13 +875,13 @@ export async function runSourceTopicStage(
 
     // 抜き出しの書き方。この資料を既に引いているトピックがあるとき（読み直し）は下の経路のまま。
     // id に引用の記法を壊す文字があるときも使わない
-    const citing = deps.writeMode === "extract" ? await deps.findTopicsCitingSource?.(source.id) : undefined;
+    const citing = extracts ? await deps.findTopicsCitingSource?.(source.id) : undefined;
     if (citing?.length) {
       // 読み直し: 書き直しの経路で、引いているページを必ず改訂対象にする
       markAsCiting(existingTopicRefs, new Set(citing), source.id);
     }
     if (
-      deps.writeMode === "extract"
+      extracts
       && !citing?.length
       && !/[\]|\r\n]/.test(source.id)
       && !existingTopicRefs.some((t) => t.sourceIds?.includes(source.id))
@@ -887,6 +892,7 @@ export async function runSourceTopicStage(
         deps,
         result,
         existingTopicRefs,
+        concurrency: reviseConcurrency,
         blocked,
         noteFailure,
         noteModel,
@@ -1446,6 +1452,23 @@ function normalizeCreates(route: TopicRouteResult, log: (...args: unknown[]) => 
   return { ...route, create, createTypes };
 }
 
+/** 抜き出しの返答が続けてこの数だけ読めなかったら、その資料の残りは初めからトピックごとに書かせる */
+const EXTRACT_UNREADABLE_LIMIT = 2;
+
+/** 返答は届いたが、決めた形になっていなくて読めなかった失敗か（通信・時間切れは含めない） */
+function isUnreadableOutput(err: unknown): boolean {
+  return (err as { code?: unknown } | null | undefined)?.code === "TOPIC_OUTPUT_UNPARSEABLE";
+}
+
+/** 書かれた本文から、この資料の出典が付いた行だけを、見出しや箇条書きの印を外して取り出す */
+function citedLines(markdown: string, sourceId: string): string[] {
+  return markdown
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => !/^#{1,6}\s/.test(l) && parseSourceCitations(l).some((c) => c.sourceId === sourceId))
+    .map((l) => l.replace(/^(?:[-*+]|\d+[.)])\s+/, "").replace(/^\|\s*|\s*\|$/g, ""));
+}
+
 /** 主題のページを題で見つけるための正規化 */
 const mainTitleKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 
@@ -1455,6 +1478,7 @@ async function runExtractForSource(ctx: {
   deps: SourceTopicStageDeps;
   result: SourceTopicStageResult;
   existingTopicRefs: ExistingTopicRef[];
+  concurrency: number;
   blocked: () => Promise<boolean>;
   noteFailure: (err: unknown) => void;
   noteModel: (model: string) => void;
@@ -1479,6 +1503,8 @@ async function runExtractForSource(ctx: {
   const typeById = new Map<string, TopicType>();
   const migratedIds = new Set<string>();
   let main: ExtractEntry | undefined;
+  // 返答の形が崩れて読めなかった区間の続いた数。続くモデルには抜き出しを頼み直さない
+  let unreadableRun = 0;
 
   const loadTopic = async (topicId: string) =>
     touched.get(topicId)?.priorDoc ?? deps.getCachedDoc(`wiki:${topicId}`) ?? (await deps.loadDoc(`wiki:${topicId}`));
@@ -1656,7 +1682,8 @@ async function runExtractForSource(ctx: {
     progress(win.index);
     let extracted: WindowFacts | null = null;
     let extractError: unknown;
-    for (let attempt = 0; attempt < 2 && !extracted; attempt++) {
+    let unreadable = unreadableRun >= EXTRACT_UNREADABLE_LIMIT;
+    for (let attempt = 0; attempt < 2 && !extracted && !unreadable; attempt++) {
       if (deps.signal?.aborted || (await blocked())) break;
       extracted = await extractWindowFacts(
         {
@@ -1675,9 +1702,62 @@ async function runExtractForSource(ctx: {
         undefined,
         { index: win.index + 1, total },
       );
+      // 形の崩れはサーバーが 1 回やり直した後なので、ここでは繰り返さない
+      if (!extracted) unreadable = isUnreadableOutput(extractError);
     }
     if (deps.signal?.aborted || (await blocked())) break;
-    if (!extracted) {
+    if (extracted) unreadableRun = 0;
+    else if (unreadable) unreadableRun++;
+
+    // 行にする。資料の文字に無い一節の行は捨てる
+    const added = new Map<string, string[]>();
+    const addLine = async (entry: ExtractEntry, line: string) => {
+      let seen = seenLines.get(entry.key);
+      if (!seen) {
+        const doc = entry.id ? await loadTopic(entry.id) : null;
+        const body = touched.get(entry.key)?.body ?? doc?.wikiMeta?.topicMarkdown ?? "";
+        seen = seenLines.get(entry.key) ?? new Set(body.split("\n"));
+        seenLines.set(entry.key, seen);
+      }
+      if (seen.has(line)) return;
+      seen.add(line);
+      added.set(entry.key, [...(added.get(entry.key) ?? []), line]);
+    };
+
+    if (!extracted && unreadable) {
+      // 読めなかった区間は、トピックごとに本文を書く今までの頼み方に戻し、出典のある行だけを足す
+      log("抜き出しの返答が読めないので、トピックごとに書かせる:", source.id, "窓", win.index);
+      const targets = list.filter((e) => updates.some((u) => u.key === e.key) || creates.some((n) => n.createName === e.createName && !!e.createName));
+      await mapWithConcurrency(targets, ctx.concurrency, async (entry: ExtractEntry) => {
+        if (deps.signal?.aborted || (await blocked())) return;
+        const written = await reviseTopicFromSource(
+          entry.title,
+          "",
+          {
+            id: source.id,
+            title: source.title,
+            text: survey ? buildWindowTextWithSurvey(survey, win.index, total, win.text, deps.locale) : win.text,
+            fullText: source.text,
+          },
+          deps.locale,
+          deps.model,
+          false,
+          false,
+          deps.signal,
+          deps.knowledgeSchema,
+          noteFailure,
+          undefined,
+          ctx.noteModel,
+          deps.skills,
+        );
+        if (!written) {
+          if (!deps.signal?.aborted) result.failed++;
+          return;
+        }
+        for (const line of citedLines(written, source.id)) await addLine(entry, line);
+      });
+      if (deps.signal?.aborted || (await blocked())) break;
+    } else if (!extracted) {
       result.failed++;
       noteFailure(extractError);
       log("資料の抜き出し(extract-window)に失敗:", source.id, "窓", win.index);
@@ -1685,13 +1765,11 @@ async function runExtractForSource(ctx: {
       continue;
     }
 
-    if (extracted.followUp) log("読み飛ばした文の読ませ直し:", source.id, "窓", win.index, extracted.followUp);
+    if (extracted?.followUp) log("読み飛ばした文の読ませ直し:", source.id, "窓", win.index, extracted.followUp);
 
-    // 行にする。資料の文字に無い一節の行は捨てる
-    const added = new Map<string, string[]>();
     let dropped = 0;
     let droppedQuotes = 0;
-    for (const fact of extracted.facts) {
+    for (const fact of extracted?.facts ?? []) {
       // 出典は文ごとに並べる。照合は一節ごとに行い、通らないものだけ落とす
       const citations = fact.quotes.flatMap((quote) => {
         const formatted = formatSourceCitation(source.id, quote);
@@ -1708,22 +1786,9 @@ async function runExtractForSource(ctx: {
       }
       const line = `${fact.text}${citations.join("")}`;
       const targets = fact.topics.map((n) => list[n - 1]).filter((e): e is ExtractEntry => !!e);
-      for (const entry of targets.length ? targets : [list[0]]) {
-        let seen = seenLines.get(entry.key);
-        if (!seen) {
-          const doc = entry.id ? await loadTopic(entry.id) : null;
-          const body = touched.get(entry.key)?.body ?? doc?.wikiMeta?.topicMarkdown ?? "";
-          seen = new Set(body.split("\n"));
-          seenLines.set(entry.key, seen);
-        }
-        if (seen.has(line)) continue;
-        seen.add(line);
-        const lines = added.get(entry.key) ?? [];
-        lines.push(line);
-        added.set(entry.key, lines);
-      }
+      for (const entry of targets.length ? targets : [list[0]]) await addLine(entry, line);
     }
-    if (droppedQuotes > 0 || extracted.badLines > 0) {
+    if (extracted && (droppedQuotes > 0 || extracted.badLines > 0)) {
       log("抜き出しで捨てた行:", source.id, "窓", win.index, { quoteNotFound: droppedQuotes, lines: dropped, badLines: extracted.badLines });
     }
 

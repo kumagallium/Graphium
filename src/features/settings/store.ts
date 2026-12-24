@@ -393,8 +393,9 @@ export type ExperimentalSettings = {
    */
   agenticSearch: boolean;
   /**
-   * トピックの新しい書き方「区間ごとに 1 回だけ抜き出す」（試験中 / 既定 OFF）。
-   * 設定画面には出さない。
+   * トピックの書き方「区間ごとに 1 回だけ抜き出す」。設定画面には出さない。
+   * 無いとき（既定）は、自分で動かしているサーバーのモデルでだけ使う。
+   * true = どのモデルでも使う / false = 使わない
    */
   topicExtractOnce?: boolean;
 };
@@ -1123,8 +1124,8 @@ function loadStoredSettings(): Settings {
         autoGrounding: typeof exp?.autoGrounding === "boolean" ? exp.autoGrounding : false,
         autoSourceCheck: typeof exp?.autoSourceCheck === "boolean" ? exp.autoSourceCheck : false,
         agenticSearch: byFeature.agenticSearch,
-        // 無いときは OFF。画面に出さないので、本人が入れたときだけ持ち越す
-        ...(exp?.topicExtractOnce === true ? { topicExtractOnce: true } : {}),
+        // 無いときはモデルで決める。画面に出さないので、本人が入れたときだけ持ち越す
+        ...(typeof exp?.topicExtractOnce === "boolean" ? { topicExtractOnce: exp.topicExtractOnce } : {}),
       },
       // ここに来るのは保存済み設定が存在するケース（raw が無ければ関数の先頭で
       // DEFAULT_SETTINGS を返しており、その features は false/false/false）。
