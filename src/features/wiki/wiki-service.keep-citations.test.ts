@@ -132,6 +132,15 @@ describe("一節の照合（verifyCitationPassages）", () => {
     const html = { id: "s", text: "手順は <焼成は 230 度で行う> と書く。" };
     expect(verifyCitationPassages("", "- a [[source:s|<焼成は 230 度で行う>]]", html).body).toBe("- a [[source:s|<焼成は 230 度で行う>]]");
   });
+  it("引用の終わりに ] を 1 つ多く書いた一節は、外せば資料にあるときだけ外す", () => {
+    const run = (b: string, text = source.text) => verifyCitationPassages("", b, { id: "s", text }).body;
+    expect(run("- a [[source:s|焼成は 230 度で 35 分とした]]]。")).toBe("- a [[source:s|焼成は 230 度で 35 分とした]]。");
+    expect(run("- a [[source:s|<焼成は 230 度で 35 分とした>]]]")).toBe("- a [[source:s|焼成は 230 度で 35 分とした]]");
+    // 資料に無い一節は印を付けて残す
+    expect(run("- a [[source:s|湿度は 70% だった]]]")).toContain("[[source:s|?|湿度は 70% だった");
+    // 原文が ] で終わるなら、そのまま
+    expect(run("- a [[source:s|焼成の条件 [230 度]]]", "表の題は、焼成の条件 [230 度] とした。")).toBe("- a [[source:s|焼成の条件 [230 度]]]");
+  });
   it("囲みのあとを ] 1 つで閉じた引用が、次の引用までを飲み込まない", () => {
     const body = "- a [[source:s|<焼成は 230 度で 35 分とした>]。\n- b [[source:s|湿度は 65% だった]]";
     expect(verifyCitationPassages("", body, source).body).toBe("- a [[source:s|焼成は 230 度で 35 分とした]]。\n- b [[source:s|湿度は 65% だった]]");

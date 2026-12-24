@@ -71,14 +71,15 @@ export function formatSourceCitation(sourceId: string, passage?: string, unverif
 }
 
 /**
- * 一節を山かっこで囲んだもの（`<一節>`）から、囲みを外す。囲みが無ければ undefined。
- * 書き方の例 `[[source:<id>|<passage>]]` の山かっこまで写すモデルがある（2026-12-24 の測定）。
- * 閉じる側だけ落ちた形も外す。原文が `<` で始まることもあるので、外すかどうかは
- * 呼び出し側が資料の文字と照らして決める。
+ * AI が一節のまわりに付けた余分な印を外す。無ければ undefined。
+ * - 山かっこの囲み（`<一節>`）: 書き方の例 `[[source:<id>|<passage>]]` の山かっこまで写すモデルがある
+ * - 末尾の余分な `]`（`[[source:id|一節]]]`）: 引用の終わりを 1 つ多く書くモデルがある
+ * どちらも 2026-12-24 の測定で見つけた。閉じる側だけ落ちた形も外す。原文が `<` で始まることや
+ * `]` で終わることもあるので、外すかどうかは呼び出し側が資料の文字と照らして決める。
  */
 export function unwrapPassage(passage: string): string | undefined {
-  const m = passage.match(/^<+\s*([\s\S]*?)\s*>*$/);
-  return m && m[1] ? m[1] : undefined;
+  const m = passage.match(/^<*\s*([\s\S]*?)[\s>\]]*$/);
+  return m && m[1] && m[1] !== passage ? m[1] : undefined;
 }
 
 /**

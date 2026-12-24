@@ -3361,7 +3361,7 @@ export function verifyCitationPassages(
     let { passage } = splitPassage(rawPassage);
     if (!passage) return formatSourceCitation(id);
     let ok = isVerified(id, passage);
-    // 山かっこで囲んで写した一節は、外せば資料にあるときだけ外す
+    // 山かっこの囲みや末尾の余分な ] が付いた一節は、外せば資料にあるときだけ外す
     const bare = ok ? undefined : unwrapPassage(passage);
     if (bare && isVerified(id, bare)) {
       passage = bare;
