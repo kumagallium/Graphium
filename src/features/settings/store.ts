@@ -475,7 +475,7 @@ export type Settings = {
   aiImageRead?: boolean;
   /**
    * 素材の画像を AI で読むときのモデルの表示名（「AI で読む」と、aiImageRead がオンのときの自動の読み）。
-   * 空・未保存なら高度な処理の段（→ 標準 → 軽い）。ノートの手書きの取り込みには使わない
+   * 空・未保存なら翻訳・手順・計画のモデル（→ 基本）。ノートの手書きの取り込みには使わない
    */
   imageReadModel?: string;
   /**
@@ -485,7 +485,7 @@ export type Settings = {
   voiceWritingAi?: boolean;
   /**
    * 「関連メモ」を、ワクワクの付いたメモについて AI にも選んでもらうか。未設定 = オン。
-   * 実際に使うのは、AI のモデルが使えて、精密な処理の段がオンのときだけ（呼び出し側で判定）
+   * 実際に使うのは、AI のモデルが使えて、音声ノートの AI がオンのときだけ（呼び出し側で判定）
    */
   memoConnectionsAi?: boolean;
   /**
@@ -498,7 +498,7 @@ export type Settings = {
   /** 録音中に文字起こしを進めるか（既定 ON） */
   meetingLiveTranscribe: boolean;
   /**
-   * 音声ノートの清書と要約に使う AI モデルの表示名。空なら精密な処理の段（→ 標準 → デフォルト）。
+   * 音声ノートの清書と要約に使う AI モデルの表示名。空なら基本のモデル（旧: 精密 → 標準 → デフォルト）。
    * 文字起こし自体は手元の音声モデルで動き、AI モデルは使わない
    */
   meetingAiModel?: string;
@@ -507,27 +507,39 @@ export type Settings = {
    * AI の見逃しに備え、清書・要約の文から機械で置き換える
    */
   meetingMaskTerms?: string;
-  /** デフォルトモデル（軽い処理: チャット・点検・出典照合・題付け・世界照合・トピックの統合と振り分け・洞察の重複判定）。
-   *  空文字 = サーバーデフォルト（登録の先頭）。標準・精密の段が空欄なら、最後はこれを使う */
+  /*
+   * モデルは「基本のモデル 1 つ ＋ 機能ごとの上書き」で決まる（2026-12-24。それまでは難しさ別の 3 段）。
+   * 上書きが空欄なら、いつも基本のモデル。空欄の行き先は 1 本だけにする。
+   * キーの名前は 3 段のころのまま（保存済みの設定をそのまま読むため）:
+   *   model = 基本／standardModel = ナレッジ化／preciseModel = 資料から作る（翻訳・手順の抽出・計画）
+   *   chatModel = チャット／meetingAiModel = 音声ノート
+   */
+  /** 基本のモデル。上書きの無い機能（点検・出典照合・題付け・世界照合・トピックの統合と振り分け・洞察の重複判定）と、
+   *  上書きが空欄の機能は、すべてこれで動く。空文字 = サーバーデフォルト（登録の先頭） */
   model: string;
-  /** 標準の処理（ナレッジ化・トピックの改訂・手順の抽出）のモデル名。空文字 = `model` と同じ */
+  /** ナレッジ化（取り込みからトピックのページを書く・改訂・種類の付与）のモデル名。空文字 = `model` と同じ */
   standardModel?: string;
-  /** 精密な処理（翻訳・名寄せ・計画とその根拠の確認・洞察・清書と要約）のモデル名。
-   *  空文字 = `standardModel`、それも空なら `model` */
+  /** 資料から作る機能（翻訳・手順の抽出と名寄せ・計画とその根拠の確認・紙の書き込みの読み取り）のモデル名。
+   *  洞察の発見（試作）もこのモデルで動く。空文字 = `model` と同じ（3 段のころは `standardModel` を挟んでいた） */
   preciseModel?: string;
   /** 難しさ別の 3 段（v0.125）へ設定を移し替え済みか。無ければ読み込み時に 1 回だけ移し替える */
   modelTiersV1?: boolean;
-  /** 標準の処理の段を使うか。false にすると、その段の機能（ナレッジ化・トピックの整理）を
-   *  UI から隠し、自動の取り込みも走らせない。手順の抽出は高度の段のモデルで動く。未保存（undefined）はオン。作ったページは消さない */
+  /** 3 段から「機能ごと」へ設定を移し替え済みか。無ければ読み込み時に 1 回だけ移し替える（migrateModelByFeature） */
+  modelByFeatureV1?: boolean;
+  /** ナレッジ化を使うか。false にすると、ナレッジ化・トピックの整理を UI から隠し、自動の取り込みも走らせない。
+   *  未保存（undefined）はオン。作ったページは消さない */
   standardTierEnabled?: boolean;
-  /** 精密な処理の段を使うか。false にすると、その段の機能（計画・洞察・清書と要約・
-   *  じっくり調べてから答える）を UI から隠し、自動では走らせない。翻訳は標準の段のモデルで動く。未保存（undefined）はオン */
+  /** 資料から作る機能（翻訳・手順の抽出・計画）を使うか。false にすると UI から隠す。未保存（undefined）はオン。
+   *  3 段のころは清書と要約・じっくり調べてから答える・洞察もこれで止めていたが、それぞれの見出しのスイッチに分けた */
   preciseTierEnabled?: boolean;
+  /** 音声ノートで AI を使うか（清書と要約・関連メモ）。false にすると UI から隠し、自動では走らせない。
+   *  未保存（undefined）はオン */
+  meetingAiEnabled?: boolean;
   /** Embedding 用モデル名（空文字 = チャットモデルと同じ） */
   embeddingModel: string;
   /** AI チャットの回答に使うモデル名（空文字 = デフォルトモデル。設定 → AI → チャット）。
    *  選ぶと、ふつうの回答も「じっくり調べてから答える」の回答もこのモデルになる。
-   *  題付けは軽い処理のまま（デフォルトモデル）。未保存（undefined）は空と同じ */
+   *  題付けは基本のモデルのまま。未保存（undefined）は空と同じ */
   chatModel?: string;
   /** 旧: AI チャットだけを別のモデルにする上書き。v0.125.1 で選択欄を外し、読まない。
    *  今の上書きは `chatModel`（古い値が黙って生き返らないよう、キーを分けた）。キー名は旧 Chat & Synthesis */
@@ -662,6 +674,7 @@ const DEFAULT_SETTINGS: Settings = {
   standardModel: "",
   preciseModel: "",
   modelTiersV1: true,
+  modelByFeatureV1: true,
   disabledTools: [],
   registryUrl: "",
   mcpServers: [],
@@ -936,6 +949,69 @@ export function migrateModelTiers(f: ModelTierFields): ModelTierFields {
   };
 }
 
+export type ModelByFeatureFields = {
+  model: string;
+  standardModel: string;
+  preciseModel: string;
+  meetingAiModel: string;
+  chatModel: string;
+  standardTierEnabled: boolean;
+  preciseTierEnabled: boolean;
+  meetingAiEnabled: boolean;
+  /** 関連メモを AI にも探してもらうか（自動で送るので、高度をオフにしていた人はオフで引き継ぐ） */
+  memoConnectionsAi: boolean;
+  agenticSearch: boolean;
+  insights: boolean;
+  modelByFeatureV1: boolean;
+};
+
+/**
+ * モデルの割り当てを「難しさ別の 3 段」から「基本のモデル ＋ 機能ごとの上書き」に移し替える（1 回だけ）。
+ *
+ * 3 段のころは、空欄が 高度 → 標準 → 軽い と順に落ちていた。今は、空欄はいつも基本のモデル。
+ * 落ち方が変わっても各機能の使うモデルが変わらないよう、落ちた先のモデルを欄に書き込む
+ * （利用者の知らないうちに使うモデルを入れ替えない。migrateModelTiers と同じ考え方）:
+ * - 資料から作る（翻訳・計画・名寄せ）: 高度の段（→ 標準 → 軽い）で動いていた → 基本と違えばその名前を書く。
+ *   高度の段をオフにしていた人の翻訳は標準の段で動いていたので、標準のモデルを書く
+ * - 音声ノートの清書と要約: 専用 → 高度（→ 標準 → 軽い）だった → 専用が空で、落ちた先が基本と違えば書く
+ * - 高度の段のスイッチは、清書と要約・じっくり調べる・洞察も止めていた。オフにしていた人は、
+ *   それぞれのスイッチをオフにして、止めたものが黙って動き出さないようにする
+ * - じっくり調べる: チャットのモデルが空なら高度の段で答えていた。今はチャットのモデル（→ 基本）。
+ *   オンにしていて、チャットのモデルが空で、高度の段が基本と違う人は、チャットのモデルにその名前を書く
+ *   （じっくり調べる回答のモデルを保つ。ふつうの回答も同じモデルに変わる）
+ *
+ * 保てないもの（1 つの欄に 2 つのモデルは入らない）:
+ * - 手順の抽出は標準の段で動いていた。今は翻訳・計画と同じ欄なので、標準と高度に別々のモデルを選んでいた人は、
+ *   手順の抽出が高度の段のモデルに変わる
+ * - 高度の段だけオフにしていた人は、翻訳・手順の抽出が見えていた。それを残すので、計画も見えるようになる
+ */
+export function migrateModelByFeature(f: ModelByFeatureFields): ModelByFeatureFields {
+  if (f.modelByFeatureV1) return f;
+  const base = f.model;
+  const standard = f.standardModel || base;
+  const precise = f.preciseModel || standard;
+  const diff = (name: string) => (name !== base ? name : "");
+  // 高度だけオフの人は、翻訳と手順の抽出が標準のモデルで動いていたので、そのモデルを引き継ぐ。
+  // 両方オフの人は何も動いていなかったので、選んであった高度のモデル名を残す（オンに戻したときのため）
+  const documents = f.preciseTierEnabled || !f.standardTierEnabled ? diff(precise) : diff(standard);
+  const keepAgenticModel = f.preciseTierEnabled && f.agenticSearch && !f.chatModel && precise !== base;
+  return {
+    model: base,
+    standardModel: f.standardModel,
+    preciseModel: documents,
+    meetingAiModel: f.meetingAiModel || diff(precise),
+    chatModel: keepAgenticModel ? precise : f.chatModel,
+    standardTierEnabled: f.standardTierEnabled,
+    // 翻訳・手順の抽出は、どちらかの段がオンなら見えていた
+    preciseTierEnabled: f.preciseTierEnabled || f.standardTierEnabled,
+    meetingAiEnabled: f.meetingAiEnabled && f.preciseTierEnabled,
+    memoConnectionsAi: f.memoConnectionsAi && f.preciseTierEnabled,
+    agenticSearch: f.agenticSearch && f.preciseTierEnabled,
+    insights: f.insights && f.preciseTierEnabled,
+    modelByFeatureV1: true,
+  };
+}
+
 export function loadSettings(): Settings {
   const s = loadStoredSettings();
   if (!isDemoMode()) return s;
@@ -996,10 +1072,35 @@ function loadStoredSettings(): Settings {
       preciseModel: typeof parsed.preciseModel === "string" ? parsed.preciseModel : "",
       modelTiersV1: parsed.modelTiersV1 === true,
     });
+    // 知見・洞察の読み方（下の features と同じ規則）。洞察は、高度の段をオフにしていた人ではオフにして引き継ぐ
+    const claimsOptIn = (parsed as { claimsOptInV1?: unknown }).claimsOptInV1 === true;
+    const claimsValue = claimsOptIn && feat?.claims === true;
+    const byFeature = migrateModelByFeature({
+      model: tiers.model,
+      standardModel: tiers.standardModel,
+      preciseModel: tiers.preciseModel,
+      meetingAiModel: tiers.meetingAiModel,
+      chatModel: typeof parsed.chatModel === "string" ? parsed.chatModel : "",
+      standardTierEnabled: parsed.standardTierEnabled !== false,
+      preciseTierEnabled: parsed.preciseTierEnabled !== false,
+      meetingAiEnabled: parsed.meetingAiEnabled !== false,
+      memoConnectionsAi: parsed.memoConnectionsAi !== false,
+      agenticSearch: exp?.agenticSearch === true,
+      insights: claimsValue && feat?.insights === true,
+      modelByFeatureV1: parsed.modelByFeatureV1 === true,
+    });
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
       ...tiers,
+      model: byFeature.model,
+      standardModel: byFeature.standardModel,
+      preciseModel: byFeature.preciseModel,
+      chatModel: byFeature.chatModel,
+      modelByFeatureV1: true,
+      standardTierEnabled: byFeature.standardTierEnabled,
+      preciseTierEnabled: byFeature.preciseTierEnabled,
+      meetingAiEnabled: byFeature.meetingAiEnabled,
       registryUrl: "", // savedRegistries へ移行済み。専用フィールドは使わない
       customLabels: migrateCustomLabels(parsed.customLabels),
       mcpServers: normalizeMcpServers(parsed.mcpServers),
@@ -1016,7 +1117,7 @@ function loadStoredSettings(): Settings {
         synthesis: typeof exp?.synthesis === "boolean" && exp?.atomLayer === true ? exp.synthesis : false,
         autoGrounding: typeof exp?.autoGrounding === "boolean" ? exp.autoGrounding : false,
         autoSourceCheck: typeof exp?.autoSourceCheck === "boolean" ? exp.autoSourceCheck : false,
-        agenticSearch: typeof exp?.agenticSearch === "boolean" ? exp.agenticSearch : false,
+        agenticSearch: byFeature.agenticSearch,
       },
       // ここに来るのは保存済み設定が存在するケース（raw が無ければ関数の先頭で
       // DEFAULT_SETTINGS を返しており、その features は false/false/false）。
@@ -1028,9 +1129,7 @@ function loadStoredSettings(): Settings {
       // 無い設定では、true が残っていても OFF として読む。以前の版は既定の true を
       // そのまま保存していて、本人が選んだ ON と見分けられないため（2026-12-17 決定）。
       features: (() => {
-        const claimsOptIn = (parsed as { claimsOptInV1?: unknown }).claimsOptInV1 === true;
-        const claimsValue = claimsOptIn && feat?.claims === true;
-        const insightsValue = claimsOptIn && feat?.insights === true;
+        const insightsValue = byFeature.insights;
         return {
           claims: claimsValue,
           insights: claimsValue ? insightsValue : false,
@@ -1068,7 +1167,7 @@ function loadStoredSettings(): Settings {
         ? (parsed.meetingModelSize as MeetingModelSize)
         : "small",
       meetingVocabulary: typeof parsed.meetingVocabulary === "string" ? parsed.meetingVocabulary : "",
-      meetingAiModel: tiers.meetingAiModel,
+      meetingAiModel: byFeature.meetingAiModel,
       meetingMaskTerms: typeof parsed.meetingMaskTerms === "string" ? parsed.meetingMaskTerms : "",
       meetingLanguage: MEETING_LANGUAGES.includes(parsed.meetingLanguage as MeetingLanguage)
         ? (parsed.meetingLanguage as MeetingLanguage)
@@ -1089,7 +1188,7 @@ function loadStoredSettings(): Settings {
       ...(parsed.aiImageRead === true ? { aiImageRead: true } : {}),
       ...(typeof parsed.imageReadModel === "string" && parsed.imageReadModel ? { imageReadModel: parsed.imageReadModel } : {}),
       ...(parsed.voiceWritingAi === false ? { voiceWritingAi: false } : {}),
-      ...(parsed.memoConnectionsAi === false ? { memoConnectionsAi: false } : {}),
+      ...(byFeature.memoConnectionsAi ? {} : { memoConnectionsAi: false }),
       ...(parsed.autoOpenStepPanel === false ? { autoOpenStepPanel: false } : {}),
     };
   } catch {
@@ -1310,19 +1409,24 @@ export function getChatSynthesisModelName(): string {
   return getChatModel() || getSelectedModel() || "";
 }
 
-/** 「じっくり調べてから答える」で答えるモデル名。チャットのモデルを選んでいればそれ
- *  （「チャットはこのモデルで答える」を 1 つの決まりにする）。空なら精密な処理の段（→ 標準 → デフォルト）。
- *  測定で、強いモデルほど伸び（Opus 5 は 20→28/30）、gpt-oss-120b ではかえって下がったため */
+/** 「じっくり調べてから答える」で答えるモデル名。ふつうの回答と同じで、チャットのモデル（→ 基本のモデル）。
+ *  「チャットはチャットのモデルで答える」を 1 つの決まりにする（3 段のころは、空なら高度の段で答えていた） */
 export function getAgenticSearchModelName(): string {
-  return getChatModel() || getPreciseModelName();
+  return getChatSynthesisModelName();
 }
 
 /** 「じっくり調べてから答える」の LLMModelConfig（Web 版のヘッダー用） */
 export function getAgenticSearchLLMModel(): LLMModelConfig | undefined {
-  return getChatModel() ? getChatSynthesisLLMModel() : getPreciseLLMModel();
+  return getChatSynthesisLLMModel();
 }
 
-/** 標準の処理（ナレッジ化・トピックの改訂・手順の抽出）のモデル名（空文字 = デフォルトと同じ） */
+/*
+ * 以下の「標準」「精密」は 3 段のころの名前。今は機能のまとまりを指す:
+ *   標準（standard）= ナレッジ化／精密（precise）= 資料から作る（翻訳・手順の抽出と名寄せ・計画・紙の書き込み）と洞察
+ * どちらも、空欄なら基本のモデルで動く。
+ */
+
+/** ナレッジ化（取り込みからトピックのページを書く・改訂・種類の付与）のモデル名（空文字 = 基本と同じ） */
 export function getStandardModel(): string {
   return loadSettings().standardModel ?? "";
 }
@@ -1340,60 +1444,57 @@ export function getStandardLLMModel(): LLMModelConfig | undefined {
   return getLLMModels().find((m) => m.name === name);
 }
 
-/** 精密な処理（翻訳・名寄せ・計画とその根拠の確認・洞察・清書と要約）のモデル名（空文字 = 標準と同じ） */
+/** 資料から作る機能（翻訳・手順の抽出と名寄せ・計画とその根拠の確認）と洞察のモデル名（空文字 = 基本と同じ） */
 export function getPreciseModel(): string {
   return loadSettings().preciseModel ?? "";
 }
 
-/** 精密な処理に使うモデル名（body.model 用）。空なら標準の段（→ デフォルト） */
+/** 資料から作る機能に使うモデル名（body.model 用）。空なら基本のモデル名（標準の欄は挟まない） */
 export function getPreciseModelName(): string {
-  return getPreciseModel() || getStandardModelName();
+  return getPreciseModel() || getSelectedModel() || "";
 }
 
-/** 精密な処理の LLMModelConfig。空なら標準の段（→ default）。名前があって一覧に無ければ undefined */
+/** 資料から作る機能の LLMModelConfig。空なら default。名前があって一覧に無ければ undefined */
 export function getPreciseLLMModel(): LLMModelConfig | undefined {
   const name = getPreciseModel();
-  if (!name) return getStandardLLMModel();
+  if (!name) return getDefaultLLMModel();
   return getLLMModels().find((m) => m.name === name);
 }
 
 /*
- * 段をまたいで移した機能（2026-11-14 の測定、manual/evaluations/cloud-and-local-models-by-feature.md）。
- * - 手順の抽出（URL・PDF・Word から手順ノートを作る）: 高度 → 標準。30B 級でも工程の F1 が基準点に近かった
- * - 翻訳: 標準 → 高度。訳の完全さで差が出て、オープンなモデルで基準点に近いのは 1 つだけだった
- * 段のオンオフで、これまで見えていた機能が消えないよう、移した機能は「移った先の段がオフなら元の段」で動き、
- * どちらかの段がオンなら画面に出す（isProcedureExtractionEnabled / isTranslateEnabled）。
- * 重複の判定（高度 → 軽い）とトピックの振り分け（標準 → 軽い）は裏の処理なので、wiki-service の mode だけ変えた。
+ * 手順の抽出と翻訳は、どちらも「資料から作る」のまとまり。同じスイッチ（isPreciseTierEnabled）と同じモデルで動く。
+ * 3 段のころは、手順の抽出が標準の段・翻訳が高度の段で、片方の段がオフなら他方の段で動いていた
+ * （2026-11-14 の測定で段をまたいで移したため）。呼び出し側を変えないよう、関数は残してある。
  */
 
-/** 手順の抽出（URL・PDF・Word → 手順ノート）を画面に出すか。標準か高度のどちらかの段がオンなら出す */
+/** 手順の抽出（URL・PDF・Word → 手順ノート）を画面に出すか */
 export function isProcedureExtractionEnabled(): boolean {
-  return isStandardTierEnabled() || isPreciseTierEnabled();
+  return isPreciseTierEnabled();
 }
 
-/** 手順の抽出のモデル名（body.model 用）。標準の段がオンなら標準（→ デフォルト）、オフなら高度の段 */
+/** 手順の抽出のモデル名（body.model 用）。資料から作る機能のモデル（→ 基本） */
 export function getProcedureModelName(): string {
-  return isStandardTierEnabled() ? getStandardModelName() : getPreciseModelName();
+  return getPreciseModelName();
 }
 
 /** 手順の抽出の LLMModelConfig（Web 版のヘッダー用）。名前があって一覧に無ければ undefined */
 export function getProcedureLLMModel(): LLMModelConfig | undefined {
-  return isStandardTierEnabled() ? getStandardLLMModel() : getPreciseLLMModel();
+  return getPreciseLLMModel();
 }
 
-/** 翻訳（PDF・URL）を画面に出すか。標準か高度のどちらかの段がオンなら出す */
+/** 翻訳（PDF・URL）を画面に出すか */
 export function isTranslateEnabled(): boolean {
-  return isStandardTierEnabled() || isPreciseTierEnabled();
+  return isPreciseTierEnabled();
 }
 
-/** 翻訳のモデル名（body.model 用）。高度の段がオンなら高度（→ 標準 → デフォルト）、オフなら標準の段 */
+/** 翻訳のモデル名（body.model 用）。資料から作る機能のモデル（→ 基本） */
 export function getTranslateModelName(): string {
-  return isPreciseTierEnabled() ? getPreciseModelName() : getStandardModelName();
+  return getPreciseModelName();
 }
 
 /** 翻訳の LLMModelConfig（Web 版のヘッダー用）。名前があって一覧に無ければ undefined */
 export function getTranslateLLMModel(): LLMModelConfig | undefined {
-  return isPreciseTierEnabled() ? getPreciseLLMModel() : getStandardLLMModel();
+  return getPreciseLLMModel();
 }
 
 /** 世界照合（一般知識での照合）のモデル。v0.125 からは軽い処理として、いつもデフォルトモデルを使う
@@ -1481,15 +1582,19 @@ export function claimsTurnedOffByDefaultChange(): boolean {
   }
 }
 
-/** 標準の処理の段がオンか（未保存はオン）。オフのとき、ナレッジ化・トピックの整理を隠す（手順の抽出は isProcedureExtractionEnabled） */
+/** ナレッジ化を使うか（未保存はオン）。オフのとき、ナレッジ化・トピックの整理を隠す */
 export function isStandardTierEnabled(): boolean {
   return loadSettings().standardTierEnabled !== false;
 }
 
-/** 精密な処理の段がオンか（未保存はオン）。オフのとき、計画・洞察・清書と要約・
- *  じっくり調べてから答えるを隠す（翻訳は isTranslateEnabled） */
+/** 資料から作る機能（翻訳・手順の抽出・計画）を使うか（未保存はオン）。オフのとき、それらを隠す */
 export function isPreciseTierEnabled(): boolean {
   return loadSettings().preciseTierEnabled !== false;
+}
+
+/** 音声ノートで AI を使うか（清書と要約・関連メモ。未保存はオン）。オフのとき、それらを隠し、自動では走らせない */
+export function isMeetingAiEnabled(): boolean {
+  return loadSettings().meetingAiEnabled !== false;
 }
 
 /**
@@ -1505,7 +1610,6 @@ export function isAtomLayerEnabled(): boolean {
   const settings = loadSettings();
   return (
     settings.standardTierEnabled !== false &&
-    settings.preciseTierEnabled !== false &&
     settings.features?.claims === true &&
     settings.features?.insights === true
   );
@@ -1534,9 +1638,7 @@ export function isAutoFullCheckEnabled(): boolean {
 
 /** チャットの agentic search が ON か（送信のたびに即時判定する） */
 export function isAgenticSearchEnabled(): boolean {
-  const s = loadSettings();
-  // 精密な処理の段がオフなら、オンにしてあっても使わない（設定の欄も隠れている）
-  return s.preciseTierEnabled !== false && s.experimental?.agenticSearch === true;
+  return loadSettings().experimental?.agenticSearch === true;
 }
 
 /** 会議の文字起こし設定を読む（録音開始と設定画面が使う） */
@@ -1545,8 +1647,10 @@ export function getMeetingSettings(): {
   language: MeetingLanguage;
   liveTranscribe: boolean;
   vocabulary: string;
-  /** 清書と要約に使う AI モデル（空 = チャットモデル → デフォルトモデル） */
+  /** 清書と要約に使う AI モデル（空 = 基本のモデル） */
   aiModel: string;
+  /** 清書と要約・関連メモに AI を使うか */
+  aiEnabled: boolean;
   /** 「名前などを伏せる」にしたとき必ず伏せる語（カンマ区切り） */
   maskTerms: string;
 } {
@@ -1557,6 +1661,7 @@ export function getMeetingSettings(): {
     liveTranscribe: s.meetingLiveTranscribe,
     vocabulary: s.meetingVocabulary,
     aiModel: s.meetingAiModel ?? "",
+    aiEnabled: s.meetingAiEnabled !== false,
     maskTerms: s.meetingMaskTerms ?? "",
   };
 }
@@ -1645,7 +1750,7 @@ export function setMeetingModelAutoDownloadDeclined(size: MeetingModelSize, decl
 /** 会議の文字起こし設定を 1 項目ずつ即時保存する（他の設定は触らない） */
 export function setMeetingSettings(
   patch: Partial<
-    Pick<Settings, "meetingModelSize" | "meetingLanguage" | "meetingLiveTranscribe" | "meetingVocabulary" | "meetingAiModel" | "meetingMaskTerms">
+    Pick<Settings, "meetingModelSize" | "meetingLanguage" | "meetingLiveTranscribe" | "meetingVocabulary" | "meetingAiModel" | "meetingMaskTerms" | "meetingAiEnabled">
   >,
 ): void {
   saveSettings({ ...loadSettings(), ...patch });
@@ -1653,17 +1758,16 @@ export function setMeetingSettings(
 
 /**
  * 音声ノートの清書と要約に使うモデルの表示名（body.model 用）。
- * 専用の設定 → 精密な処理の段（→ 標準 → デフォルト）の順。清書は発言を書き換えない忠実さが要る
- * （2026-11-07 の測定で、オープンな大型と端末内のモデルは清書 0/3）
+ * 専用の設定 → 基本のモデルの順（3 段のころは高度の段を挟んでいた）
  */
 export function getMeetingAiModelName(): string {
-  return loadSettings().meetingAiModel || getPreciseModelName();
+  return loadSettings().meetingAiModel || getSelectedModel() || "";
 }
 
 /** 同じ順で LLMModelConfig を引く（Web 版のヘッダー用）。名前があって一覧に無ければ undefined */
 export function getMeetingAiLLMModel(): LLMModelConfig | undefined {
   const name = loadSettings().meetingAiModel;
-  if (!name) return getPreciseLLMModel();
+  if (!name) return getDefaultLLMModel();
   return getLLMModels().find((m) => m.name === name);
 }
 

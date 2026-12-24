@@ -1289,7 +1289,9 @@ function SandboxEditorInner({
       // テーブルのセル内: ブロックを挿入する項目は出せない（セルはインライン専用）。
       // インラインで完結する項目（画像 → inlineImage）だけの短いメニューにする
       const inCell = (editor as any).getTextCursorPosition?.()?.block?.type === "table";
-      const items = inCell ? getCellSlashMenuItems() : allSlashItems;
+      const items = inCell
+        ? getCellSlashMenuItems()
+        : (allSlashItems as SlashMenuItem[]).filter((item) => item.isAvailable?.(editor) ?? true);
       // カスタムフィルタ: title と aliases のみでマッチ（group 名でのマッチを防ぐ）
       return filterSlashMenuItems<any>(items as any, query) as any;
     };

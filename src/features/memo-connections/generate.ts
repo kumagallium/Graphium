@@ -12,7 +12,7 @@ import { apiBase } from "../../lib/platform";
 import { ensureAiGate, isMemoExcludedFromAi } from "../source-trust/ai-gate";
 import type { GenerationLanguage } from "../../lib/language";
 import { embedTexts } from "../embedding/client";
-import { getMeetingAiModelName, isAgentConfigured, isMemoConnectionsAiEnabled, isPreciseTierEnabled } from "../settings/store";
+import { getMeetingAiModelName, isAgentConfigured, isMemoConnectionsAiEnabled } from "../settings/store";
 import { cleanupHeaders } from "../meeting-recorder/cleanup-service";
 import { splitMemoBody } from "../asset-browser/MemoList";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
@@ -243,9 +243,10 @@ export async function ensureMemoConnectionCandidates(captureIndex: CaptureIndex 
 
 // ── B: AI の組（ワクワクの付いたメモだけ・自動・まだ見てもらっていない分だけ） ──
 
-/** AI に選んでもらえる状態か（設定がオン・モデルがある・精密な処理の段がオン） */
+/** AI に選んでもらえる状態か（設定がオン・モデルがある）。3 段のころは高度の段のスイッチも見ていた。
+ *  高度をオフにしていた人は、引き継ぎでこの設定がオフになる（migrateModelByFeature） */
 export function memoConnectionsAiAllowed(): boolean {
-  return isMemoConnectionsAiEnabled() && isAgentConfigured() && isPreciseTierEnabled();
+  return isMemoConnectionsAiEnabled() && isAgentConfigured();
 }
 
 let aiRunning = false;

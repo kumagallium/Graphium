@@ -80,6 +80,7 @@ import { splitAttrLabel } from "../../features/network-graph/activity-graph-adap
 import { t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { StepFieldsView, useStepNumber } from "./step-fields-view";
+import { takePreviousStep } from "./insert-step";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -551,6 +552,20 @@ export const StepBlock = createReactBlockSpec(
         insertParamKeys(picked.paramKeys);
         for (const entity of picked.entities) insertEntity(entity);
       };
+
+      // 「/」で足されたステップは、つなぐ相手を預かって描かれる（insert-step.ts）
+      useEffect(() => {
+        const previousId = takePreviousStep(props.block.id);
+        if (!previousId) return;
+        linkStore.addLink({
+          sourceBlockId: props.block.id,
+          targetBlockId: previousId,
+          type: "informed_by",
+          createdBy: "human",
+        });
+        // 描かれた最初の 1 回だけ
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
 
       // この step の前手順（outgoing informed_by）と後続（incoming informed_by）。
       // どちらも複数可（合流・分岐する工程）。

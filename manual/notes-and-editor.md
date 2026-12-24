@@ -626,7 +626,7 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 
 ![Ask AI in a custom block: "Draw caffeine" filled the Name Or Smiles and Label fields, tagged AI, and the values to be sent are shown as JSON above Draw](/screenshots/note-tool-panel-ask.png)
 
-- **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Light work model** in Settings → **AI**
+- **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Base model** in Settings → **AI**
 - **The AI does not choose the tool or call it.** You choose the server and the tool; the AI only proposes values. If its values do not fit what the tool takes (a field the tool does not have, or a value of the wrong kind), none of them are used and a line says so
 - **Fields it could not fill stay empty.** A required field left empty is named, and **Draw** stays off until you fill it in
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line

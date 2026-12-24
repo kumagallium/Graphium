@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.232.5](https://github.com/kumagallium/Graphium/compare/v0.232.4...v0.232.5) - 2026-12-24
+
+- [fix] Remove the old tab row in the shared folder screen and fix cramped menus and dialogs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2630
+- [feat] iPad: show the library folder in the Files app and the Finder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2629
+- [feat] Insert chat answers into the attached note, and keep lists readable on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2633
+- [feat] Calibrate a scale bar by tracing it, quote PDFs from anywhere, and import dropped Excel files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2632
+- [feat] Table of contents rail for notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2635
+- [feat] Link a new step to the previous one automatically by @kumagallium in https://github.com/kumagallium/Graphium/pull/2636
+- [fix] Show the note table of contents only where a mouse can hover by @kumagallium in https://github.com/kumagallium/Graphium/pull/2637
+- [feat] Choose AI models per feature instead of three tiers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2634
+
 ## [v0.232.4](https://github.com/kumagallium/Graphium/compare/v0.232.3...v0.232.4) - 2026-12-24
 
 - [feat] Show reactions on the Connected memos list by @kumagallium in https://github.com/kumagallium/Graphium/pull/2620

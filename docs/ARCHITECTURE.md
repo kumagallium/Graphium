@@ -477,11 +477,11 @@ talks to LLM and embedding backends.
   that moment; a correction of a printed cell value, or a cell that is no
   longer empty, becomes a paragraph just below the table that names the row
   and column. Existing text and cell values are never rewritten. The client
-  sends the advanced work model (`getPreciseModelName`, then standard, then
-  light); if that model cannot read images, it picks the first connected model
-  that can among the models assigned to a work level, in the order
-  advanced → standard → light (`src/features/paper-notes/vision-model.ts`);
-  models not assigned to a level are never used, so a photo does not go to a
+  sends the translation, procedure and plan model (`getPreciseModelName`; the
+  base model when empty); if that model cannot read images, it picks the first
+  connected model that can among the models chosen in Settings → AI, in the order
+  translation-procedure-plan → knowledge → base (`src/features/paper-notes/vision-model.ts`);
+  models not chosen there are never used, so a photo does not go to a
   provider the user did not pick. The review list names both models. If none
   of the three reads images, the error message names them. On the web build only the chosen model's settings go in the
   `X-LLM-API-Key` header. Whether a model reads images is
@@ -3119,74 +3119,88 @@ Notes:
   consolidates existing Topic pages — Claims are never assigned or
   reassigned to Topics by this step (2026-09-17 change). It runs as the
   first step of Tidy up for me (the standalone Organize topics action is retired). In short:
-  **deciding whether two Topics are the same concept** is a light-tier
-  judgment on the default model (Tidy up for me's first step, and the Lint /
+  **deciding whether two Topics are the same concept** is a
+  judgment on the base model (Tidy up for me's first step, and the Lint /
   full-analysis redundant check);
   **moving members once the pair is known** is mechanical and model-free
   (banner, list, and the per-issue Merge button); **producing the merged
   body** is either one Topic Merger call (new-format-only) or a
-  resource-from-scratch rebuild (any old-format side). The default model
-  (the light tier) is used for both the full Lint analysis
+  resource-from-scratch rebuild (any old-format side). The base model
+  is used for both the full Lint analysis
   (`POST /api/wiki/lint`) and Topic consolidation
   (`POST /api/wiki/consolidate-topics`), and ingest-time Topic routing
-  (`POST /api/wiki/route-topics`, moved to the light tier 2026-11-14);
+  (`POST /api/wiki/route-topics`, moved to the base model 2026-11-14);
   revision (`POST /api/wiki/revise-topic`) and the Topic Merger
-  (`POST /api/wiki/merge-topics`) use the standard
-  tier (see "Models are chosen by tier, not by feature" below).
-- **Models are chosen by tier, not by feature (v0.125; tiers regrouped by the nature of the work in 2026-11).** Settings →
-  AI assigns models in three tiers, each falling back to the one below
-  when left empty: the **default** model (light work: chat, Lint, source
-  checks, Topic consolidation and routing, Insight duplicate judgment,
-  titles, world grounding), the **standard** model (`standardModel`:
-  ingest, cross-updates, Topic revision / survey / merge / typing,
-  procedure extraction from URL / PDF / Word) and the **precise** model
-  (`preciseModel`: translation, label alignment, plan drafting and the plan
-  grounding check, Insight discovery, voice note clean-up and summaries).
-  The tiers follow the nature of the work: light = checking and judging,
-  standard = summarizing what the notes say, precise = writing at length
-  without adding what the source does not say. Only voice (`meetingAiModel`) keeps a
-  per-feature override. Chat always answers on the default model, except
-  that a chat with Research before answering (agentic search) on answers on
-  the precise tier — `runAgent` (`src/features/ai-assistant/api.ts`) swaps
-  the model whenever it hands the server client tools, since the
-  measurement showed agentic search gaining on strong models and losing on
-  gpt-oss-120b. World grounding likewise has no model choice of its own and
-  runs on the default model (`chatSynthesisModel` and `groundingModel` are
-  no longer read; v0.125.1). In `wiki-service.ts` the modes of `wikiHeaders` /
-  `wikiBodyModel` / `wikiModelRequest` are `light` / `standard` / `precise`;
-  Topic routing and `judgeAtomDuplicates` now request `light`.
-  The split follows a measurement of every AI feature on five models
-  (manual: *Which model size each AI feature needs*, 2026-11-07): chat-tier
-  work held up even on a ~10B local model, while procedures, plans,
-  Insights and clean-up broke down below the top cloud models. The old
-  per-feature slots (the insight model, and the chat model also driving
-  Lint and source checks, and the world-grounding model) are migrated once on load
-  (`migrateModelTiers`, flag `modelTiersV1`) so that chat, Lint and the old
-  default-model work keep the model they used. The default tier is labelled
-  "Light work model" and the precise tier "Advanced work model" in the UI
-  (the setting keys are still `model` and `preciseModel`).
-- **The standard and precise tiers can be switched off.** `standardTierEnabled`
-  / `preciseTierEnabled` (unset = on; `isStandardTierEnabled` /
-  `isPreciseTierEnabled` in `src/features/settings/store.ts`). Off hides the
-  tier's entry points rather than routing the work elsewhere: `note-app.tsx`
+  (`POST /api/wiki/merge-topics`) use the knowledge
+  model (see "One base model, with per-feature overrides" below).
+- **One base model, with per-feature overrides (2026-12; replaces the three tiers of v0.125).** Settings →
+  AI has one **base model** (`model`) that every AI feature runs on, and
+  four overrides that live under the heading of the feature they belong to:
+  the **chat model** (`chatModel`: chat answers, the rewrite when an answer
+  is saved as a page, and answers with Research before answering),
+  the **voice note model** (`meetingAiModel`: clean-up, summaries, voice
+  writing, step routing, AI-picked related memos), the **knowledge model**
+  (`standardModel`: ingest, cross-updates, Topic revision / survey / merge /
+  typing) and the **translation, procedure and plan model** (`preciseModel`:
+  translation, procedure extraction and label alignment, plan drafting and
+  the plan grounding check, reading handwriting on paper, and Insight
+  discovery). **An empty override always means the base model** — there is
+  no chain from one override to another (`getStandardModelName`,
+  `getPreciseModelName`, `getMeetingAiModelName`,
+  `getChatSynthesisModelName` in `src/features/settings/store.ts`). Lint,
+  source checks, Topic consolidation and routing, Insight duplicate
+  judgment, titles and world grounding have no override and always run on
+  the base model. The setting keys and the function names keep their old
+  names (`standardModel`, `preciseModel`, `getPrecise…`); in `wiki-service.ts`
+  the modes of `wikiHeaders` / `wikiBodyModel` / `wikiModelRequest` are still
+  `light` / `standard` / `precise`, now meaning base / knowledge /
+  translation-procedure-plan.
+  Why the tiers went: two measurements (manual: *What each hosted model can
+  do*, 2026-12-23, and the cloud-and-local run of 2026-11-14) found that
+  models differ feature by feature, not tier by tier, so a choice by
+  difficulty did not match what was measured; and the AI tab was already
+  laid out by feature. Research before answering (agentic search) used to
+  answer on the precise tier when no chat model was chosen; it now answers
+  on the chat model like any other chat (`getAgenticSearchModelName`).
+  Settings saved under the tiers are moved once on load
+  (`migrateModelByFeature`, flag `modelByFeatureV1`, after the older
+  `migrateModelTiers`) so that each feature keeps the model it used: an
+  empty precise model takes the standard one, an empty voice model takes
+  the precise one, and a user with Research before answering on and no chat
+  model gets the precise model as the chat model. Four things do change:
+  with different standard and precise models, procedure extraction moves
+  from the standard to the precise model; a user who had only the
+  precise tier off keeps translation and procedure extraction on the
+  standard model (written into `preciseModel`), so plan drafting becomes
+  visible and reading handwriting on paper and label alignment move from
+  the old precise model to it; the chat model written for a
+  Research-before-answering user also answers ordinary chats, which used
+  the base model; and the voice model written from the precise model no
+  longer follows later changes of `preciseModel`. The related-memo AI
+  (`memoConnectionsAi`) no longer depends on a tier switch: the migration
+  turns it off for a user who had the precise tier off.
+- **Three groups of features can be switched off.** `standardTierEnabled`
+  ("Use knowledge building"), `preciseTierEnabled` ("Use translation,
+  procedure extraction and planning") and `meetingAiEnabled` (AI for voice
+  note clean-up and summaries); unset = on (`isStandardTierEnabled` /
+  `isPreciseTierEnabled` / `isMeetingAiEnabled`). Off hides the entry
+  points rather than routing the work elsewhere: `note-app.tsx`
   derives `standardUiEnabled` / `preciseUiEnabled` from `aiUiEnabled` and
   passes `undefined` handlers for ingest, regenerate, Topic
-  merge / rebuild, Auto-tidy and typing (standard) and plans, Insights and
-  voice-note clean-up / summaries (precise); the ingest
-  and plan entry functions also return early as a guard. `isClaimsEnabled`
-  requires the standard tier, `isAtomLayerEnabled` both tiers and
-  `isAgenticSearchEnabled` the precise tier, so the existing feature gates
-  follow. Nothing already made is deleted, and the tier's model name is kept.
-  Two features moved across tiers are exceptions to "off hides it":
-  procedure extraction (standard) and translation (precise).
-  `procedureUiEnabled` / `translateUiEnabled` in `note-app.tsx` are on when
-  either tier is on, and `getProcedureModelName` / `getTranslateModelName`
-  in the store fall back to the other tier when the home tier is off
-  (standard off: procedures run on the precise model; precise off:
-  translation runs on the standard model). With both tiers off, neither
-  appears. Label alignment stays on the precise tier.
+  merge / rebuild, Auto-tidy and typing (knowledge) and translation,
+  procedure extraction and plans (`procedureUiEnabled` and
+  `translateUiEnabled` are the same flag as `preciseUiEnabled`); the ingest
+  and plan entry functions also return early as a guard. The voice note
+  block hides Clean up / Summarize when `meetingAiEnabled` is off (the
+  switch and the voice model field are shown in the browser build too, in a
+  reduced Voice notes group, so no setting is left without a control). `isClaimsEnabled` and
+  `isAtomLayerEnabled` require knowledge building; `isAgenticSearchEnabled`
+  reads only its own switch. Nothing already made is deleted, and the model
+  names are kept. The migration turns `meetingAiEnabled`, `memoConnectionsAi`, Research before
+  answering and Insights off for a user who had the precise tier off, so
+  nothing that was hidden starts running.
   The MCP feature-flags mirror (`feature-flags-mirror.ts`) deliberately
-  ignores the tiers: MCP tools never call Graphium's models — the connected
+  ignores these switches: MCP tools never call Graphium's models — the connected
   assistant does the work with its own.
 - **The Topic stage runs on the model the ingest ran on.** Knowledge
   requests name their model by its display name from Settings → AI, sent
@@ -3200,10 +3214,10 @@ Notes:
   (`generatedBy.model`) and never sends back as a name. So the Topic stage
   takes the ingest's model id only as the label it writes
   (`SourceTopicStageInput.generatedByModel`), and routing, revision and the
-  survey ask for the standard-tier model whether Claims are on or off. The Topic
+  survey ask for the knowledge model whether Claims are on or off. The Topic
   calls in `wiki-service.ts` (`routeTopicsForSource`,
   `reviseTopicFromSource`, `surveySourceForWindows`, `mergeTopicBodies`)
-  name the standard-tier model whenever their caller names none, which also
+  name the knowledge model whenever their caller names none, which also
   covers a Topic merge picked from the list, banner or Lint and a
   Regenerate with no model chosen. The Claim-merge rewrite
   (`rewriteAndMerge`) and the Insight duplicate judge
@@ -4322,7 +4336,7 @@ claims, so there is no single source text to hold it against.
   the same text appearing twice at different positions leaves
   `quoteLocation` unset rather than guessed, exactly like `blockId`.
 - **Model and degrade.** The route resolves a model the same way full
-  lint does — the default model (the light tier, v0.125; before that the
+  lint does — the base model (v0.125; before that the
   chat-synthesis slot) — and responds `{ result: null, code }` when no
   model is registered or the call fails. Unlike world-grounding, which can
   degrade a single item to a `checkedAt`-only record, `SourceCheckVerdict`
@@ -7032,7 +7046,7 @@ on. After a failed write, nothing more is written in that run.
 What happens at the next launch differs by build:
 
 - **iPad** resumes by itself. Once the indexes are loaded and an AI is set up
-  (configured, standard tier on), it picks up where it stopped and says how
+  (configured, knowledge building on), it picks up where it stopped and says how
   many sources it resumed. The vault is not checked.
 - **Desktop and web** never start by themselves, because that would spend AI
   cost silently at every launch. Once the same conditions hold, they show one
