@@ -45,22 +45,26 @@ export type MemoConnectionListProps = {
   onRemove: (key: string) => void;
   /** メモを開く（任意） */
   onOpen?: (memoId: string) => void;
+  /** メモのリアクション（日付の行の右側に出す。ノートと消えたメモには出さない） */
+  renderReactions?: (memoId: string) => ReactNode;
   className?: string;
 };
 
 function MemoCell({
   memo,
   onOpen,
+  renderReactions,
   trailing,
 }: {
   memo: MemoConnectionListMemo;
   onOpen?: (memoId: string) => void;
+  renderReactions?: (memoId: string) => ReactNode;
   /** 日付の行の右端に置くもの（つなげた日・外す） */
   trailing?: ReactNode;
 }) {
   const t = useT();
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className="group/reactions flex min-w-0 flex-col">
       {!memo ? (
         <div className="text-sm text-muted-foreground">{t("memoConnection.missing")}</div>
       ) : (
@@ -87,7 +91,10 @@ function MemoCell({
         ) : (
           <span />
         )}
-        {trailing}
+        <span className="flex shrink-0 items-center gap-2">
+          {memo && memo.kind !== "note" && renderReactions?.(memo.id)}
+          {trailing}
+        </span>
       </div>
     </div>
   );
@@ -96,7 +103,7 @@ function MemoCell({
 // 線の色と太さ（縦の幹と、一言へ伸びる横の枝で同じにする）
 const LINE = "border-primary/40";
 
-export function MemoConnectionList({ items, onNoteChange, onRemove, onOpen, className }: MemoConnectionListProps) {
+export function MemoConnectionList({ items, onNoteChange, onRemove, onOpen, renderReactions, className }: MemoConnectionListProps) {
   const t = useT();
   if (items.length === 0) {
     return (
@@ -118,7 +125,7 @@ export function MemoConnectionList({ items, onNoteChange, onRemove, onOpen, clas
     >
       {groups.map((group) => (
         <section key={group.branches[0].key} className="rounded-lg border border-border bg-card p-4">
-          <MemoCell memo={group.axis} onOpen={onOpen} />
+          <MemoCell memo={group.axis} onOpen={onOpen} renderReactions={renderReactions} />
           <ul className="ml-1.5 mt-1">
             {group.branches.map((branch, i) => {
               const last = i === group.branches.length - 1;
@@ -138,6 +145,7 @@ export function MemoConnectionList({ items, onNoteChange, onRemove, onOpen, clas
                     <MemoCell
                       memo={branch.other}
                       onOpen={onOpen}
+                      renderReactions={renderReactions}
                       trailing={
                         // つなげた日は、枝ごとに並べると同じ日付が続くので、「外す」のツールチップに入れる
                         <button
