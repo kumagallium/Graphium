@@ -14,6 +14,8 @@ const OVERLAY_SELECTOR = [
   '[role="listbox"]',
   "[data-modal-portal]",
   "[data-esc-layer]",
+  // 全画面のダイアログ・グラフの最大化（ui/z-layers の DIALOG_LAYER）
+  ".gph-dialog-layer",
   "[data-selection-pill]",
   ".bn-suggestion-menu",
   ".mantine-Popover-dropdown",

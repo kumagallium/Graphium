@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEscapeClose } from "./use-escape-close";
+import { DIALOG_LAYER } from "../ui/z-layers";
 
 function Harness({ onClose }: { onClose: () => void }) {
   useEscapeClose(onClose);
@@ -37,6 +38,22 @@ describe("useEscapeClose", () => {
     fireEvent.keyDown(getByLabelText("field"), { key: "Escape" });
     const prevent = (e: Event) => e.preventDefault();
     document.addEventListener("keydown", prevent, { once: true });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await tick();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("useEscapeClose と重なった画面", () => {
+  it.each([
+    ["data-esc-layer", (el: HTMLElement) => el.setAttribute("data-esc-layer", "")],
+    ["全画面のダイアログ", (el: HTMLElement) => (el.className = DIALOG_LAYER)],
+  ])("%s が開いている間は閉じない", async (_name, mark) => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    const layer = document.createElement("div");
+    mark(layer);
+    document.body.appendChild(layer);
     fireEvent.keyDown(document.body, { key: "Escape" });
     await tick();
     expect(onClose).not.toHaveBeenCalled();
