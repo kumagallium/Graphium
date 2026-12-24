@@ -77,3 +77,8 @@ export function trimTrailingDotsAndSpaces(text: string): string {
   while (end > 0 && /[.\s]/.test(text[end - 1])) end -= 1;
   return text.slice(0, end);
 }
+
+/** 改行を、その前後の空白ごと空白 1 つにする（前後の空白・改行・前後の空白、という正規表現での置き換えと同じ結果） */
+export function joinLines(text: string): string {
+  return text.replace(/\s+/g, (run) => (run.includes("\n") ? " " : run));
+}
