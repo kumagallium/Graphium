@@ -64,8 +64,8 @@ import {
 } from "../features/derivation/clone-document";
 import { loadSnapshot, takeSnapshot } from "../features/version-snapshots/snapshot-store";
 import { snapshotBeforeAiRewrite } from "../features/version-snapshots/ai-rewrite";
-import { findSnapshotsReferencingAsset } from "../features/version-snapshots/snapshot-refs";
-import { countUserTemplatesReferencingAsset } from "../features/template/user-template-store";
+import { findSnapshotsReferencingAsset, findSnapshotsReferencingAssets } from "../features/version-snapshots/snapshot-refs";
+import { countUserTemplatesReferencingAsset, findAssetUrlsInUserTemplates } from "../features/template/user-template-store";
 import { registerPendingOcrFile } from "../features/media-ocr";
 // 提案の基準版の控えの片付け（§25b C-3）。fork したノートを完全削除したときに消す
 import { clearForkBase } from "../features/sharing/fork-base";
@@ -3325,33 +3325,40 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     }
   }, []);
 
-  // 素材を参照している版スナップショットの数を数える（削除ダイアログのオンデマンド集計。
-  // 版は usedIn スキャンの対象外なので、ここで別途走査する）
-  const countSnapshotRefsForAsset = useCallback(async (entry: MediaIndexEntry): Promise<number> => {
-    try {
-      const noteIds = (noteIndexRef.current?.notes ?? []).map((n) => n.noteId);
-      const refs = await findSnapshotsReferencingAsset(getActiveProvider(), noteIds, {
-        fileId: entry.fileId,
-        type: entry.type,
-        url: entry.url,
-      });
-      return refs.length;
-    } catch (err) {
-      console.warn("版参照の集計に失敗:", err);
-      return 0;
-    }
+  // 版を調べるノートの一覧。まだ読めていなければ例外（0 件と取り違えない）
+  const snapshotNoteIds = useCallback((): string[] => {
+    const index = noteIndexRef.current;
+    if (!index) throw new Error("ノートの一覧がまだ読めていません");
+    return index.notes.map((n) => n.noteId);
   }, []);
 
+  // 素材を参照している版スナップショットの数を数える（削除ダイアログのオンデマンド集計。
+  // 版は usedIn スキャンの対象外なので、ここで別途走査する）。
+  // 数えられなかったときは例外のまま返す（呼び出し側は「使われているかもしれない」として扱う）
+  const countSnapshotRefsForAsset = useCallback(async (entry: MediaIndexEntry): Promise<number> => {
+    const refs = await findSnapshotsReferencingAsset(getActiveProvider(), snapshotNoteIds(), {
+      fileId: entry.fileId,
+      type: entry.type,
+      url: entry.url,
+    });
+    return refs.length;
+  }, [snapshotNoteIds]);
+
   // 素材を本文に持つ個人テンプレートの数（削除ダイアログ用）。テンプレートは usedIn の
-  // 走査対象外なので、版と同じくダイアログを開いた時点で数える
-  const countTemplateRefsForAsset = useCallback(async (entry: MediaIndexEntry): Promise<number> => {
-    try {
-      return await countUserTemplatesReferencingAsset({ url: entry.url });
-    } catch (err) {
-      console.warn("テンプレート参照の集計に失敗:", err);
-      return 0;
-    }
-  }, []);
+  // 走査対象外なので、版と同じくダイアログを開いた時点で数える。失敗は版と同じく例外
+  const countTemplateRefsForAsset = useCallback(
+    (entry: MediaIndexEntry): Promise<number> => countUserTemplatesReferencingAsset({ url: entry.url }),
+    [],
+  );
+
+  // 一括削除用: 版か個人テンプレートで使っている素材の件数。全ノートの版は 1 回だけ読む
+  const countExtraReferencedAssets = useCallback(async (entries: MediaIndexEntry[]): Promise<number> => {
+    const [snapshots, templates] = await Promise.all([
+      findSnapshotsReferencingAssets(getActiveProvider(), snapshotNoteIds(), entries),
+      findAssetUrlsInUserTemplates(entries.map((e) => e.url)),
+    ]);
+    return entries.filter((e) => snapshots.has(e.fileId) || templates.has(e.url)).length;
+  }, [snapshotNoteIds]);
 
   // URL ブックマーク追加（重複チェック付き）
   const handleAddUrlBookmark = useCallback((entry: MediaIndexEntry) => {
@@ -4670,6 +4677,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     countSnapshotRefsForAsset,
     patchMediaEntry,
     countTemplateRefsForAsset,
+    countExtraReferencedAssets,
     handleRenameMedia,
     updateMediaContexts,
     editMediaContexts,

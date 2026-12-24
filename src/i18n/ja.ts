@@ -3261,6 +3261,8 @@ export const ja: Record<string, string> = {
   "asset.archiveRecommendMessage": "「{name}」は {noteCount} 件のノートと、履歴に残した {snapshotCount} 件から参照されています。ゴミ箱から完全に削除すると、それらの中で表示できなくなります。アーカイブは一覧から外すだけです。",
   "asset.archiveRecommendMessageWithTemplates": "「{name}」は {noteCount} 件のノート・履歴に残した {snapshotCount} 件・{templateCount} 件の自分のテンプレートから参照されています。ゴミ箱から完全に削除すると、それらの中で表示できなくなります。アーカイブは一覧から外すだけです。",
   "asset.countingSnapshots": "履歴に残した内容からの参照を確認しています…",
+  "asset.stopCounting": "やめる",
+  "asset.deleteConfirmRefsUnknown": "「{name}」が履歴に残した内容やテンプレートで使われているか、確認できませんでした（使っているノート: {noteCount} 件）。ゴミ箱に移動しますか？あとで戻せます。",
   "asset.archive": "アーカイブ（推奨）",
   "asset.deletePermanently": "完全に削除",
   "asset.archivedSection": "アーカイブした素材",

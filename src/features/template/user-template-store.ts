@@ -62,7 +62,7 @@ export type SourceNoteRef = { id?: string; title: string };
 /** ストアが使う appData の 4 メソッドだけを要求する（テストで偽物を渡しやすくする） */
 export type UserTemplateProvider = Pick<
   StorageProvider,
-  "readAppData" | "writeAppData" | "listAppDataKeys" | "deleteAppData"
+  "readAppData" | "readAppDataStrict" | "writeAppData" | "listAppDataKeys" | "deleteAppData"
 >;
 
 /** appData の 4 メソッドがすべてそろっているか。欠けた保存先では機能ごと隠す */
@@ -359,6 +359,37 @@ export async function revertUserTemplate(
 }
 
 /**
+ * 素材（の URL）を本文に持つ個人テンプレートを調べ、使われている URL を返す。素材の削除用。
+ * 一覧（listUserTemplates）と違い、読めないテンプレートがあれば例外にする
+ * （飛ばすと「使われていない」になり、確かめずに素材を消す）。
+ */
+export async function findAssetUrlsInUserTemplates(
+  urls: string[],
+  provider: UserTemplateProvider | null = getUserTemplateProvider(),
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const wanted = urls.filter(Boolean);
+  if (!provider || wanted.length === 0) return counts;
+  const keys = await provider.listAppDataKeys!(USER_TEMPLATE_KEY_PREFIX);
+  const records = await Promise.all(
+    keys.map(async (key) =>
+      parseRecord(
+        provider.readAppDataStrict ? await provider.readAppDataStrict(key) : await provider.readAppData!(key),
+        key,
+      ),
+    ),
+  );
+  for (const record of records) {
+    if (!record) continue;
+    const used = extractMediaFromBlocks(record.template.blocks ?? []);
+    for (const url of wanted) {
+      if (used.has(url)) counts.set(url, (counts.get(url) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/**
  * 素材（の URL）を本文に持つ個人テンプレートの数。素材の削除ダイアログ用。
  * なぜ要るか: 個人テンプレートは素材の URL をそのまま持つが、usedIn の走査は
  * ノートしか見ないので、素材を消すと差し込んだときに参照切れになる。
@@ -368,9 +399,7 @@ export async function countUserTemplatesReferencingAsset(
   asset: { url: string },
   provider: UserTemplateProvider | null = getUserTemplateProvider(),
 ): Promise<number> {
-  if (!provider || !asset.url) return 0;
-  const items = await listUserTemplates(provider);
-  return items.filter((r) => extractMediaFromBlocks(r.template.blocks ?? []).has(asset.url)).length;
+  return (await findAssetUrlsInUserTemplates([asset.url], provider)).get(asset.url) ?? 0;
 }
 
 export async function deleteUserTemplate(

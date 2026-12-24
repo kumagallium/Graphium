@@ -40,6 +40,22 @@ export function decideAdoption(entry: Pick<MediaIndexEntry, "usedIn" | "sharedRe
 }
 
 /**
+ * 引用を数えてから取り込み方を決める。数えられなかったときは、引用されているかもしれないので
+ * 上書きせず新しい版にする
+ */
+export async function resolveAdoptionMode<E extends Pick<MediaIndexEntry, "usedIn" | "sharedRef">>(
+  entry: E,
+  countExtraRefs: (entry: E) => Promise<ExtraRefCounts>,
+): Promise<AdoptionMode> {
+  try {
+    return decideAdoption(entry, await countExtraRefs(entry));
+  } catch (err) {
+    console.warn("[opened-copy] 引用を数えられないので新しい版にします:", err);
+    return "new-version";
+  }
+}
+
+/**
  * 新しい版の素材に付ける欄。元の版の名前・フォルダ・出どころ・資料の日付を引き継ぎ、
  * どの版の改訂かを記録する。
  *

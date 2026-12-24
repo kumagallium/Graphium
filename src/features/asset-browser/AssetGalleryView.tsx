@@ -89,6 +89,28 @@ function pageCountMissingReasonKey(entry: MediaIndexEntry): string {
   return "asset.pageCountPending";
 }
 
+/** 参照を数えているあいだの窓を出すまでの待ち。すぐ終わるときに点滅させない */
+const COUNTING_DIALOG_DELAY_MS = 300;
+
+/** key が同じまま delay 経ったら true。key が null のあいだは false */
+function useStillPending(key: unknown, delay: number): boolean {
+  const [shownFor, setShownFor] = useState<unknown>(null);
+  useEffect(() => {
+    if (key === null) {
+      setShownFor(null);
+      return;
+    }
+    const timer = setTimeout(() => setShownFor(key), delay);
+    return () => clearTimeout(timer);
+  }, [key, delay]);
+  return key !== null && shownFor === key;
+}
+
+/** 窓を出すまでのあいだ、ほかの操作を受け付けない見えない幕 */
+function PendingBlocker() {
+  return <div className={`fixed inset-0 ${DIALOG_LAYER}`} aria-busy="true" data-testid="delete-pending" />;
+}
+
 // 削除確認ダイアログ。
 // ノート（usedIn）または版スナップショットから参照されている素材は、削除ではなく
 // アーカイブ（一覧から隠すが既存の表示は生かす）を推奨する。
@@ -117,8 +139,10 @@ function DeleteConfirmDialog({
 }) {
   const t = useT();
   const counting = snapshotRefCount === null || templateRefCount === null;
+  // -1 は数えられなかった。使われているかもしれないので、参照がある扱いにする
+  const countFailed = !counting && (snapshotRefCount < 0 || templateRefCount < 0);
   const hasRefs =
-    usedInCount > 0 || (snapshotRefCount ?? 0) > 0 || (templateRefCount ?? 0) > 0;
+    countFailed || usedInCount > 0 || (snapshotRefCount ?? 0) > 0 || (templateRefCount ?? 0) > 0;
   const showArchive = Boolean(onArchive) && !counting && hasRefs;
   return (
     <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
@@ -129,7 +153,9 @@ function DeleteConfirmDialog({
         <p className="text-xs text-muted-foreground mb-4">
           {counting
             ? t("asset.countingSnapshots")
-            : showArchive
+            : countFailed
+              ? t("asset.deleteConfirmRefsUnknown", { name: fileName, noteCount: String(usedInCount) })
+              : showArchive
               ? (templateRefCount ?? 0) > 0
                 ? t("asset.archiveRecommendMessageWithTemplates", {
                     name: fileName,
@@ -150,7 +176,7 @@ function DeleteConfirmDialog({
             disabled={deleting}
             className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
           >
-            {t("common.cancel")}
+            {counting ? t("asset.stopCounting") : t("common.cancel")}
           </button>
           <button
             onClick={onConfirm}
@@ -1551,6 +1577,11 @@ export function AssetGalleryView({
   const templateRefCount =
     deleteTarget && templateCount?.fileId === deleteTarget.fileId ? templateCount.count : null;
 
+  // 削除の入口。確かめている途中の対象があるあいだは差し替えない（黙って取り消さない）
+  const requestDelete = useCallback((entry: MediaIndexEntry) => {
+    setDeleteTarget((current) => current ?? entry);
+  }, []);
+
   const handleArchiveConfirm = useCallback((): MediaIndexEntry | null => {
     if (!deleteTarget || !onArchiveMedia) return null;
     const target = deleteTarget;
@@ -1878,7 +1909,13 @@ export function AssetGalleryView({
 
   // 削除確認ダイアログ。全画面ビューは下の早期 return でギャラリーを置き換えるので、
   // 両方の描画経路で同じものを出す（以前は一覧側にしか無く、全画面で削除を押しても何も起きなかった）
-  const deleteConfirmDialog = deleteTarget && !deleteUnused && (!counting || usedInCount > 0) ? (
+  // ノートで使っていない素材は、数え終わるまで（使っていなければ移し終わるまで）見えない幕だけにし、
+  // 長引くときだけ「確認中」の窓を出す
+  const quietPending = deleteUnused || (counting && usedInCount === 0);
+  const slowPending = useStillPending(quietPending ? deleteTarget : null, COUNTING_DIALOG_DELAY_MS);
+  const deleteConfirmDialog = !deleteTarget ? null : quietPending && !slowPending ? (
+    <PendingBlocker />
+  ) : (
     <DeleteConfirmDialog
       fileName={deleteTarget.name}
       usedInCount={usedInCount}
@@ -1887,9 +1924,9 @@ export function AssetGalleryView({
       onConfirm={async () => closeDetailIfRemoved(await handleDeleteConfirm())}
       onArchive={onArchiveMedia ? () => closeDetailIfRemoved(handleArchiveConfirm()) : undefined}
       onCancel={() => setDeleteTarget(null)}
-      deleting={deleting}
+      deleting={deleting || deleteUnused}
     />
-  ) : null;
+  );
   // 削除に失敗したときの通知。ほかの通知（bottom-16 / 28 / 40）と重ならない段に出す
   const deleteFailureNotice = deleteFailure ? (
     <div
@@ -1955,7 +1992,7 @@ export function AssetGalleryView({
           setFullFromNote(false);
           setDetailEntry(nextEntry);
         }}
-        onDelete={(entry) => setDeleteTarget(entry)}
+        onDelete={requestDelete}
         onSaveSelectionAsMemo={onSaveSelectionAsMemo}
         onSaveImageAsAsset={onSaveImageAsAsset}
         captureIndex={captureIndex}
@@ -2443,7 +2480,7 @@ export function AssetGalleryView({
                   showCheckbox={someSelected}
                   onCheckboxMouseDown={range.onCheckboxMouseDown}
                   onMouseEnter={range.onRowMouseEnter}
-                  onDelete={setDeleteTarget}
+                  onDelete={requestDelete}
                   memo={memoChipFor(entry)}
                   linkState={linkStates.get(entry.fileId)}
                   versionCount={versionGroups.versionsOf.get(entry.fileId)?.length}
@@ -2708,7 +2745,7 @@ export function AssetGalleryView({
                       </td>
                       <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => setDeleteTarget(entry)}
+                          onClick={() => requestDelete(entry)}
                           className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                           data-tooltip={t("common.delete")}
                           aria-label={t("common.delete")}

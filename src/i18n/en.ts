@@ -3261,6 +3261,8 @@ export const en: Record<string, string> = {
   "asset.archiveRecommendMessage": "\"{name}\" is referenced by {noteCount} notes and {snapshotCount} saved versions. Deleting it permanently from trash will break them. Archiving only hides it from the library.",
   "asset.archiveRecommendMessageWithTemplates": "\"{name}\" is referenced by {noteCount} notes, {snapshotCount} saved versions and {templateCount} of your templates. Deleting it permanently from trash will break them. Archiving only hides it from the library.",
   "asset.countingSnapshots": "Checking saved versions…",
+  "asset.stopCounting": "Stop",
+  "asset.deleteConfirmRefsUnknown": "Couldn't check whether \"{name}\" is used in saved versions or templates (notes using it: {noteCount}). Move it to trash? You can restore it later.",
   "asset.archive": "Archive (recommended)",
   "asset.deletePermanently": "Delete permanently",
   "asset.archivedSection": "Archived media",

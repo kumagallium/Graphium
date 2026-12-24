@@ -3082,6 +3082,8 @@ export const ko: Record<string, string> = {
   "asset.archiveRecommendMessage": "'{name}' 파일은 노트 {noteCount}개와 저장한 버전 {snapshotCount}개에서 참조되고 있습니다. 휴지통에서 완전히 삭제하면 거기서 표시할 수 없게 됩니다. 아카이브는 라이브러리에서 숨기기만 합니다.",
   "asset.archiveRecommendMessageWithTemplates": "'{name}' 파일은 노트 {noteCount}개, 저장한 버전 {snapshotCount}개, 내 템플릿 {templateCount}개에서 참조되고 있습니다. 휴지통에서 완전히 삭제하면 거기서 표시할 수 없게 됩니다. 아카이브는 라이브러리에서 숨기기만 합니다.",
   "asset.countingSnapshots": "저장한 버전을 확인하는 중…",
+  "asset.stopCounting": "그만두기",
+  "asset.deleteConfirmRefsUnknown": "'{name}' 파일이 저장한 버전이나 템플릿에서 쓰이는지 확인하지 못했습니다(사용 중인 노트: {noteCount}개). 휴지통으로 옮기시겠습니까? 나중에 복원할 수 있습니다.",
   "asset.archive": "아카이브(추천)",
   "asset.deletePermanently": "완전히 삭제",
   "asset.archivedSection": "아카이브한 미디어",
