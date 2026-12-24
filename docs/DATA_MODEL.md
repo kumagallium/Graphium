@@ -872,9 +872,15 @@ title matches exactly one page, note or material into an `@`-mention with a
 `reference` link, marked `fromAnswer` (optional on `BlockLink`):
 `"knowledge"` for a knowledge page, `"record"` for a note or material.
 `"record"` links are not counted as citations for the chat panel's preset
-questions. While the editor that inserted the answer stays open, a marked
-link is not written back once its block holds no `@`-mention (for example
-after undoing the insertion).
+questions. Copying or cutting an `@`-mention carries the mark to where it is
+pasted. While the editor that inserted the answer stays open, the marked
+links to the pages it added follow the body on save: a link stays as long as
+an `@`-mention of its target is anywhere in the note (moved to the block that
+holds it after a split, merge or move), and is dropped once no such mention is
+left, for example after undoing the insertion. A material that only the
+insertion added to `citedAssetFileIds` follows the same rule, both on save and
+when the chat sends cited materials to the AI. Links the note already had when
+it was opened are left as they are.
 Claims made up to v0.177.1 kept citations of materials, AI conversations and
 memos as plain text. On load, `repairRawTitleCitations`
 (`src/features/wiki/repair-raw-citations.ts`) turns a citation that matches a

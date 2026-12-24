@@ -4,17 +4,21 @@ import {
   linkifySourceMentions,
   buildSourceMentionTargets,
   pruneAnswerLinks,
+  applyAnswerSession,
+  citedNotesFromLinks,
+  createAnswerSession,
   type SourceMentionTarget,
 } from "./source-mentions";
 import { uniqueTitleRefs } from "./citation-normalize";
+import type { BlockLink } from "../../lib/block-link-types";
 
 const page = (targetId: string, label: string): SourceMentionTarget => ({ targetId, label, kind: "knowledge" });
 const titleMap = new Map<string, SourceMentionTarget>([
   ["実験ノートA", page("wiki-a", "実験ノートA")],
   ["実験ノートB", page("wiki-b", "実験ノートB")],
 ]);
-const refA = { targetId: "wiki-a", kind: "knowledge" };
-const refB = { targetId: "wiki-b", kind: "knowledge" };
+const refA = { targetId: "wiki-a", label: "実験ノートA", kind: "knowledge" };
+const refB = { targetId: "wiki-b", label: "実験ノートB", kind: "knowledge" };
 
 const tBlock = (text: string, type = "paragraph", extra: Record<string, unknown> = {}) => ({
   type,
@@ -148,24 +152,123 @@ describe("linkifySourceMentions", () => {
   });
 });
 
-describe("pruneAnswerLinks", () => {
-  const mention = {
-    id: "b1",
-    type: "paragraph",
-    content: [{ type: "text", text: "@焼成条件", styles: { textColor: "blue" } }],
-    children: [],
-  };
-  const plain = { id: "b2", type: "paragraph", content: [{ type: "text", text: "本文", styles: {} }], children: [] };
+const ref = (
+  id: string,
+  sourceBlockId: string,
+  targetNoteId: string,
+  fromAnswer?: "knowledge" | "record",
+): BlockLink => ({
+  id,
+  sourceBlockId,
+  targetBlockId: "",
+  targetNoteId,
+  type: "reference",
+  layer: "knowledge",
+  createdBy: "ai",
+  ...(fromAnswer ? { fromAnswer } : {}),
+});
+const at = (id: string, ...labels: string[]) => ({
+  id,
+  type: "paragraph",
+  content: labels.flatMap((label) => [
+    { type: "text", text: `@${label}`, styles: { textColor: "blue" } },
+    { type: "text", text: " と ", styles: {} },
+  ]),
+  children: [] as any[],
+});
 
-  it("この画面で反映したリンクは、@ が残っていなければ外す。印の無いリンク・前からのリンクは残す", () => {
+for (const [kind, target, label] of [
+  ["record", "note-1", "焼成条件"],
+  ["knowledge", "wiki-1", "粒成長"],
+] as const) {
+  describe(`pruneAnswerLinks（${kind}）`, () => {
+    const link = ref("l1", "b1", target, kind);
+    const session = () => {
+      const s = createAnswerSession();
+      s.added.push({ link, label });
+      return s;
+    };
+
+    it("分割・結合・移動で元のブロックから離れても、@ が残っていれば付け直す", () => {
+      // 分割: 元のブロックは残り、@ は新しいブロックへ
+      expect(pruneAnswerLinks([link], [at("b1"), at("b2", label)], session())).toEqual([
+        { ...link, sourceBlockId: "b2" },
+      ]);
+      // 結合: 元のブロックが消え、linkStore のリンクも外れた
+      expect(pruneAnswerLinks([], [at("b0", label)], session())).toEqual([{ ...link, sourceBlockId: "b0" }]);
+      // 子ブロックへの移動
+      const parent = { ...at("p"), children: [at("c", label)] };
+      expect(pruneAnswerLinks([link], [parent], session())).toEqual([{ ...link, sourceBlockId: "c" }]);
+    });
+
+    it("相手を指す @ が本文から消えたら、そのブロックに別の @ が残っていても外す", () => {
+      const other = ref("l0", "b1", "note-other");
+      const labelsOf = (id: string) => (id === "note-other" ? ["別のノート"] : []);
+      expect(pruneAnswerLinks([other, link], [at("b1", "別のノート")], session(), labelsOf)).toEqual([other]);
+    });
+
+    it("続けて打った文字が青くなっても残し、長い別の名前は取り違えない", () => {
+      expect(pruneAnswerLinks([link], [at("b1", `${label}の件`)], session())).toEqual([link]);
+      const longer = ref("l0", "b1", "note-long");
+      const labelsOf = (id: string) => (id === "note-long" ? [`${label}（改）`] : []);
+      expect(pruneAnswerLinks([longer, link], [at("b1", `${label}（改）`)], session(), labelsOf)).toEqual([longer]);
+    });
+
+    it("改名した後の名前の @ でも残す", () => {
+      expect(pruneAnswerLinks([link], [at("b1", "新しい名前")], session(), () => ["新しい名前"])).toEqual([link]);
+    });
+  });
+}
+
+describe("pruneAnswerLinks が触らないもの", () => {
+  it("開いた時点で持っていたリンク・印の無いリンクは、@ が無くても残す", () => {
+    const old = ref("old", "b9", "note-1", "record");
+    const manual = ref("manual", "b9", "note-1");
+    const added = ref("new", "b1", "note-1", "record");
+    const session = createAnswerSession([old]);
+    session.added.push({ link: added, label: "焼成条件" });
+    expect(pruneAnswerLinks([old, manual, added], [at("b1")], session)).toEqual([old, manual]);
+    // 同じブロックに前からのリンクがあれば、反映の分は重ねない
+    expect(pruneAnswerLinks([old, added], [at("b9", "焼成条件")], session)).toEqual([old]);
+  });
+
+  it("反映していなければ受け取ったまま返す", () => {
+    const links = [ref("l", "消えた", "note-1", "record")];
+    expect(pruneAnswerLinks(links, [], createAnswerSession())).toBe(links);
+  });
+});
+
+describe("applyAnswerSession", () => {
+  const link = ref("l1", "b1", "pdf:f1", "record");
+  const session = createAnswerSession();
+  session.added.push({ link, label: "XRD.pdf" });
+  session.assetIds.add("f1");
+
+  it("@ がどこかに残っていれば引用素材を残し、元に戻したら外す（前からの素材は残す）", () => {
+    expect(applyAnswerSession(session, [], [at("b2", "XRD.pdf")], ["old", "f1"])).toEqual({
+      links: [{ ...link, sourceBlockId: "b2" }],
+      citedAssetFileIds: ["old", "f1"],
+    });
+    expect(applyAnswerSession(session, [link], [at("b1")], ["old", "f1"])).toEqual({
+      links: [],
+      citedAssetFileIds: ["old"],
+    });
+  });
+});
+
+describe("citedNotesFromLinks", () => {
+  it("回答の反映で入ったノート・素材への参照は数えない。ナレッジは 1 件にまとめて数える", () => {
     const links = [
-      { sourceBlockId: "b1", fromAnswer: "record" },
-      { sourceBlockId: "b2", fromAnswer: "record" },
-      { sourceBlockId: "消えたブロック", fromAnswer: "knowledge" },
-      { sourceBlockId: "消えたブロック" },
-      { sourceBlockId: "前からのブロック", fromAnswer: "record" },
+      ref("1", "b1", "note-1", "record"),
+      ref("2", "b1", "pdf:f1", "record"),
+      ref("3", "b1", "wiki-1", "knowledge"),
+      ref("4", "b2", "wiki-1"),
+      ref("5", "b2", "note-2"),
     ];
-    const inserted = new Set(["b1", "b2", "消えたブロック"]);
-    expect(pruneAnswerLinks(links, [mention, plain], inserted)).toEqual([links[0], links[3], links[4]]);
+    const notes = [{ noteId: "wiki-1", title: "粒成長", source: "ai" }];
+    expect(citedNotesFromLinks(links, notes)).toEqual([
+      { id: "wiki-1", title: "粒成長", isWiki: true },
+      { id: "note-2", title: "note-2", isWiki: false },
+    ]);
   });
 });

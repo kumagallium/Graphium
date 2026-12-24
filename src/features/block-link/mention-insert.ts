@@ -26,6 +26,8 @@ export type AddReferenceLink = (params: {
   type: "reference";
   createdBy: "human";
   sourceRowIdentity?: string;
+  /** 回答の反映で入った参照の印。貼り付けで運ぶ */
+  fromAnswer?: "knowledge" | "record";
 }) => unknown;
 
 /** 表の中の行の位置（表ブロック ID と行の番号。0 は見出し行） */

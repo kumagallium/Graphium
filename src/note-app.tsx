@@ -296,6 +296,8 @@ import {
 } from "./features/block-link/mention-insert";
 import {
   applyPastedMentionLinks,
+  createCutListeners,
+  writeClipboardPayload,
   mentionCopyContext,
   mentionLabelResolver,
   knowledgeTargetResolver,
@@ -375,7 +377,15 @@ import { useEmbeddingBackfill } from "./features/wiki/embedding-backfill";
 import { refreshEmbeddingDefaultProbe } from "./features/embedding/default-probe";
 import { EMBEDDING_MODEL_DOWNLOADING_EVENT } from "./features/embedding/client";
 import { extractLabelMarkersFromBlocks, convertExtractedProcedureBlocksToSteps } from "./features/ai-assistant/label-markers";
-import { splitSourceMentions, linkifySourceMentions, buildSourceMentionTargets, pruneAnswerLinks, type SourceMentionRef } from "./features/ai-assistant/source-mentions";
+import {
+  splitSourceMentions,
+  linkifySourceMentions,
+  buildSourceMentionTargets,
+  createAnswerSession,
+  applyAnswerSession,
+  citedNotesFromLinks,
+  type SourceMentionRef,
+} from "./features/ai-assistant/source-mentions";
 import { rememberAnswerCitations } from "./features/ai-assistant/answer-citations";
 import { setParamLinkResolver, setParamLinkSuggestions } from "./features/network-graph/param-link";
 import { rememberBlobUrl } from "./features/inline-image/spec";
@@ -2290,10 +2300,25 @@ function NoteEditorInner({
   const removedNoteLinksRef = useRef<NoteLink[]>([]);
   // @ で引用したドキュメント素材（PDF/docx）の fileId 配列。保存時に doc へ書き出す。
   const citedAssetFileIdsRef = useRef<string[]>(initialDoc?.citedAssetFileIds ?? []);
-  // この画面で回答を反映して参照を張ったブロックと、引用素材に足した素材。
-  // 反映を元に戻したら、保存する参照と引用素材からも外す
-  const answerBlockIdsRef = useRef(new Set<string>());
-  const answerAssetIdsRef = useRef(new Set<string>());
+  // この画面で回答を反映して足した参照と引用素材。保存と AI への送信は、今の本文に合わせてから使う
+  const [answerSession] = useState(() => createAnswerSession(initialDoc?.pages?.[0]?.knowledgeLinks));
+  const linkStoreRef = useRef(linkStore);
+  linkStoreRef.current = linkStore;
+  const readAnswerRefsRef = useRef<(blocks?: any[], links?: BlockLink[]) => ReturnType<typeof applyAnswerSession>>(
+    () => ({ links: [], citedAssetFileIds: [] }),
+  );
+  readAnswerRefsRef.current = (blocks, links) => {
+    const stored = links ?? linkStoreRef.current.getAllLinks().filter((l) => l.layer === "knowledge");
+    const editor = editorRef.current;
+    // 反映していなければ本文は読まない。エディタが無いときは確かめようがないので、そのまま返す
+    if (answerSession.added.length === 0 || (!blocks && !editor)) {
+      return { links: stored, citedAssetFileIds: citedAssetFileIdsRef.current };
+    }
+    return applyAnswerSession(answerSession, stored, blocks ?? editor.document, citedAssetFileIdsRef.current, (id) => [
+      mentionLabelOfRef.current(id),
+      noteIndex?.notes.find((n) => n.noteId === id)?.title,
+    ]);
+  };
   // ノートの文脈ラベル（ユーザーが手で付ける分類）。ヘッダのピルから編集する。
   // 本文と同じ buildDocument → autosave 経路で保存するため ref も併置（stale closure 回避）。
   const [noteContexts, setNoteContexts] = useState<string[]>(initialDoc?.noteContexts ?? []);
@@ -3789,6 +3814,7 @@ function NoteEditorInner({
     copy: (e: ClipboardEvent) => void;
     paste: (e: ClipboardEvent) => void;
     drop: (e: DragEvent) => void;
+    cut: ReturnType<typeof createCutListeners>;
   } | null>(null);
   // 付け替えの回。後から来た handleEditorReady が引き継いだら、前の回の DOM 待ちは何もしない
   const clipboardAttachGenerationRef = useRef(0);
@@ -3945,8 +3971,8 @@ function NoteEditorInner({
     //      HTML コメントとして base64 ペイロードを埋め込む
     // capture phase だけだと ProseMirror が後から text/html を上書きしてしまうので、
     // bubble phase の最後でもう一度 embed する（同リスナーを 2 回登録）。
-    const copyListener = (e: ClipboardEvent) => {
-      try {
+    // cut: 切り取りでは、回答の反映の印が付いた @リンクだけを運ぶ
+    const selectionPayload = (cut: boolean) => {
         let blockIds: string[] = [];
         const selection = editor.getSelection?.();
         const selectedBlocks = selection?.blocks;
@@ -3958,27 +3984,30 @@ function NoteEditorInner({
           const cursorBlock = editor.getTextCursorPosition?.()?.block;
           if (cursorBlock?.id) blockIds = [cursorBlock.id];
         }
-        if (blockIds.length === 0) return;
-        const payload = buildClipboardPayload({
+        if (blockIds.length === 0) return null;
+        const allLinks = linkStore.getAllLinks();
+        return buildClipboardPayload({
           blockIds,
-          getLabel: (id) => labelStore.getLabel(id),
-          getAttributes: (id) => labelStore.getAttributes(id),
-          allLinks: linkStore.getAllLinks(),
+          getLabel: (id) => (cut ? undefined : labelStore.getLabel(id)),
+          getAttributes: (id) => (cut ? undefined : labelStore.getAttributes(id)),
+          allLinks: cut ? allLinks.filter((l) => l.fromAnswer) : allLinks,
           // @リンクは、コピーした中身に @ラベル があるものだけ（表の 1 行の中ならその行の分だけ）運ぶ（SidePeek と共通）
           ...mentionCopyContext(editor, (target) => mentionLabelOfRef.current(target)),
           // 計算と書き戻し先の表を一緒にコピーしたら、貼った先で書き戻し先を貼り替えるため id を運ぶ
-          carriesBlockIds: hasCalcTargetWithin(editor, blockIds),
+          carriesBlockIds: !cut && hasCalcTargetWithin(editor, blockIds),
           getType: (id) => editor.getBlock?.(id)?.type,
         });
-        if (!payload) return;
-        e.clipboardData?.setData(GRAPHIUM_CLIPBOARD_MIME, JSON.stringify(payload));
-        const existingHtml = e.clipboardData?.getData("text/html") ?? "";
-        e.clipboardData?.setData("text/html", embedPayloadInHtml(payload, existingHtml));
+    };
+    const copyListener = (e: ClipboardEvent) => {
+      try {
+        const payload = selectionPayload(false);
+        if (payload) writeClipboardPayload(e, payload);
       } catch (err) {
         // eslint-disable-next-line no-console
         console.warn("[Graphium copy] error", err);
       }
     };
+    const cutListeners = createCutListeners(() => selectionPayload(true));
 
     // URL 単体ペーストならブックマーク選択メニューを出す（段落・リスト項目共通）。
     // 位置はメニュー表示直前に計算する。paste イベント同期時の selection rect は
@@ -4227,6 +4256,8 @@ function NoteEditorInner({
       if (prev) {
         prev.el.removeEventListener("copy", prev.copy, true);
         prev.el.removeEventListener("copy", prev.copy, false);
+        prev.el.removeEventListener("cut", prev.cut.capture, true);
+        prev.el.removeEventListener("cut", prev.cut.bubble, false);
         prev.el.removeEventListener("paste", prev.paste, true);
         prev.el.removeEventListener("drop", prev.drop, true);
       }
@@ -4239,7 +4270,10 @@ function NoteEditorInner({
       // bubble phase でも copy を補足する（capture phase で setData した内容を
       // ProseMirror が clearData している場合、bubble の最後でもう一度 setData する）
       domEl.addEventListener("copy", copyListener, false);
-      clipboardListenersRef.current = { el: domEl, copy: copyListener, paste: pasteListener, drop: dropListener };
+      // cut は、消される前（capture）に組み立てて、ProseMirror の後（bubble）で書き込む
+      domEl.addEventListener("cut", cutListeners.capture, true);
+      domEl.addEventListener("cut", cutListeners.bubble, false);
+      clipboardListenersRef.current = { el: domEl, copy: copyListener, paste: pasteListener, drop: dropListener, cut: cutListeners };
     };
     attachClipboardListeners();
   }, [labelStore, linkStore, uploadFile, updateNoteLinks]);
@@ -4276,10 +4310,11 @@ function NoteEditorInner({
       knowledgeLinks: storedKnowledgeLinks,
       blockAlignments,
     } = buildSavedPageFields({ labelStore, linkStore, blockAlignmentStore });
-    // 回答の反映を元に戻したあとに残る参照は書かない（やり直せばリンクはそのまま保存される）
-    const knowledgeLinks = editor
-      ? pruneAnswerLinks(storedKnowledgeLinks, blocks, answerBlockIdsRef.current)
-      : storedKnowledgeLinks;
+    // 回答の反映で足した参照と引用素材は、今の本文の @ に合わせて書く（やり直せば戻る）
+    const answerRefs = editor
+      ? readAnswerRefsRef.current(blocks, storedKnowledgeLinks)
+      : { links: storedKnowledgeLinks, citedAssetFileIds: citedAssetFileIdsRef.current };
+    const knowledgeLinks = answerRefs.links;
     // チャット履歴を収集（現在のアクティブチャットを含む）
     const currentChat = aiAssistant.getCurrentChat();
     const savedChats = [...aiAssistant.chats];
@@ -4318,9 +4353,7 @@ function NoteEditorInner({
         : undefined;
     // 保存に出すフォルダの組を覚える（外からのフォルダの変更と、自分の保存の戻りを見分ける）
     lastSentContextsKeyRef.current = noteContextsKey(noteContextsRef.current);
-    const citedAssetIds = citedAssetFileIdsRef.current.filter(
-      (id) => !answerAssetIdsRef.current.has(id) || knowledgeLinks.some((l) => l.targetNoteId?.endsWith(`:${id}`)),
-    );
+    const citedAssetIds = answerRefs.citedAssetFileIds;
     const doc: GraphiumDocument = {
       version: BASE_DOCUMENT_VERSION,
       title,
@@ -5923,7 +5956,8 @@ function NoteEditorInner({
         const htmlSourceIds = new Set(
           (attachedNotes ?? []).filter((n) => n.kind === "asset" && n.htmlSource).map((n) => n.id),
         );
-        const citedAssetIds = [...new Set([...citedAssetFileIdsRef.current, ...attachedAssetIds])];
+        // 引用素材は保存と同じ絞り込みを通す（元に戻した反映の素材は渡さない）
+        const citedAssetIds = [...new Set([...readAnswerRefsRef.current().citedAssetFileIds, ...attachedAssetIds])];
         if (citedAssetIds.length > 0) {
           // 組み立ては、ノートなしのチャットと共通の resolveAttachedAssetContents に委ねる
           const assetContents = await resolveAttachedAssetContents(
@@ -6242,25 +6276,9 @@ function NoteEditorInner({
   // （ここでは id / title / isWiki を解決するだけ）。
   // 同じノートを複数ブロックから引用していても 1 件に重複排除する。
   const collectCitedNotes = useCallback((): AttachedNote[] => {
-    // 回答の反映で入ったノート・素材への参照は、引用には数えない
-    const refLinks = linkStore
-      .getAllLinks()
-      .filter((l) => l.layer === "knowledge" && l.type === "reference" && l.targetNoteId && l.fromAnswer !== "record");
-    const seen = new Set<string>();
-    const result: AttachedNote[] = [];
-    for (const link of refLinks) {
-      const noteId = link.targetNoteId!;
-      if (seen.has(noteId)) continue;
-      seen.add(noteId);
-      const entry = noteIndex?.notes.find((n) => n.noteId === noteId);
-      result.push({
-        id: noteId,
-        title: entry?.title ?? noteId,
-        // 知見・洞察ノートは AI 生成（source === "ai"）。loadWikiFile 経路に乗せる。
-        isWiki: entry?.source === "ai",
-      });
-    }
-    return result;
+    // 元に戻した反映の参照は、保存と同じ絞り込みで外してから数える
+    const all = linkStore.getAllLinks().filter((l) => l.layer === "knowledge");
+    return citedNotesFromLinks(readAnswerRefsRef.current(undefined, all).links, noteIndex?.notes ?? []);
   }, [linkStore, noteIndex]);
 
   // 空のチャットの「引用を AI に問う」ボタン。⌘K から移した動詞と同じ動き:
@@ -6888,9 +6906,8 @@ function NoteEditorInner({
   // 反映した @ の記録。@ メニューで入れたときと同じ（reference リンク。ノートは noteLinks、素材は引用素材も）
   const addSourceRefLinks = useCallback(
     (blockId: string, targets: SourceMentionRef[]) => {
-      answerBlockIdsRef.current.add(blockId);
-      for (const { targetId, kind } of targets) {
-        linkStore.addLink({
+      for (const { targetId, label, kind } of targets) {
+        const { link } = linkStore.addLink({
           sourceBlockId: blockId,
           targetBlockId: "",
           targetNoteId: targetId,
@@ -6898,6 +6915,7 @@ function NoteEditorInner({
           createdBy: "ai",
           fromAnswer: kind,
         });
+        if (link) answerSession.added.push({ link, label });
         const external = parseExternalSource(targetId);
         if (!external) {
           recordDerivedFromLink(
@@ -6906,7 +6924,7 @@ function NoteEditorInner({
             blockId,
           );
         } else if (!citedAssetFileIdsRef.current.includes(external.key)) {
-          answerAssetIdsRef.current.add(external.key);
+          answerSession.assetIds.add(external.key);
           citedAssetFileIdsRef.current = [...citedAssetFileIdsRef.current, external.key];
         }
       }
