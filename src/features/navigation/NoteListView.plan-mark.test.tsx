@@ -1,12 +1,22 @@
 // @vitest-environment jsdom
 // 一覧の行の計画の印: 種類が計画のノートにだけ出る（v0.154.0 でフォルダの名前では分からなくなったため）
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import { NoteListView } from "./NoteListView";
 import type { GraphiumIndex, NoteIndexEntry } from "./index-file";
 
 afterEach(cleanup);
+
+// jsdom には matchMedia が無い。広い画面として描く
+beforeAll(() => {
+  window.matchMedia = ((query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+});
 
 const at = new Date().toISOString();
 function entry(noteId: string, title: string, extra: Partial<NoteIndexEntry> = {}): NoteIndexEntry {

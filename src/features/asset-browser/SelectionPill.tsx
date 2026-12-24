@@ -96,7 +96,7 @@ export function SelectionPill({
             quoteTarget.onQuoteToNote(source);
             onDismiss?.();
           }}
-          data-tooltip={t("asset.quoteToNoteTooltip")}
+          data-tooltip={t(quoteTarget.picksNote ? "asset.quoteToNotePickTooltip" : "asset.quoteToNoteTooltip")}
           data-testid="selection-pill-quote-to-note"
           style={{
             display: "inline-flex",

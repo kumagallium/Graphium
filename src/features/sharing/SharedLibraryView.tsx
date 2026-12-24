@@ -132,8 +132,6 @@ type Props = {
    * 呼び出し側が nonce を増やす（nonce が変わったときだけ反映する）
    */
   tabRequest?: { tab: SharedLibraryTab; nonce: number } | null;
-  /** 種類のタブを出さない（左ナビが種類の切り替えを持っているとき） */
-  hideTabs?: boolean;
   /** 共有先（共有フォルダ）で絞る依頼（左ナビから）。root が null なら全部。nonce は同じ値の再依頼でも効かせる用 */
   scopeRequest?: { root: string | null; folder?: string | null; nonce: number } | null;
   /** いまの種類・件数・共有先を外へ知らせる（左ナビの行に使う） */
@@ -217,7 +215,6 @@ export function SharedLibraryView({
   initialTab = "note",
   initialStepsKind,
   tabRequest,
-  hideTabs = false,
   scopeRequest,
   onNavStateChange,
   onImportBlob,
@@ -595,17 +592,19 @@ export function SharedLibraryView({
         <Breadcrumb
           items={[
             { label: uiT("sidebar.library"), onClick: onBack },
-            { label: uiT("sidebar.shared") },
+            // 1 つに絞っているときは、その共有フォルダの名前を出す（左ナビを閉じていても範囲が分かる）
+            { label: activeScope ? scopeLabel(activeScope) : uiT("sidebar.shared") },
           ]}
         />
         <div className="mt-2 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+          {/* 題はいま見ている種類。切り替えは左ナビが持つので、画面の中には並べない */}
+          <h2 className="shrink-0 text-lg font-semibold text-foreground flex items-center gap-2">
             <Library size={18} className="text-muted-foreground" />
-            {uiT("library.title")}
+            {uiT(`library.tab.${activeTab}`)}
           </h2>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground truncate max-w-[280px]" title={sharedRoot}>
-              {sharedRoot}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-xs text-muted-foreground truncate max-w-[280px]" title={activeScope ?? sharedRoot}>
+              {activeScope ?? sharedRoot}
             </span>
             <button
               onClick={reload}
@@ -618,62 +617,6 @@ export function SharedLibraryView({
             </button>
           </div>
         </div>
-
-        {/* 共有フォルダの絞り込み（2 件以上のときだけ）。範囲＝どの共有フォルダにあるか */}
-        {multiFolder && !hideTabs && (
-          <div
-            className="mt-3 flex gap-1 overflow-x-auto"
-            role="group"
-            aria-label={uiT("library.scope.filter")}
-            data-testid="shared-library-scope-filter"
-          >
-            {[null, ...shared.roots].map((root) => {
-              const isActive = activeScope === root;
-              return (
-                <button
-                  key={root ?? "__all"}
-                  type="button"
-                  onClick={() => setScopeFilter(root)}
-                  aria-pressed={isActive}
-                  title={root ?? undefined}
-                  className={`px-2.5 py-1 text-[11px] rounded-full border transition-colors whitespace-nowrap ${
-                    isActive
-                      ? "border-primary/40 bg-primary/10 text-primary"
-                      : "border-border text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {root ? scopeLabel(root) : uiT("library.scope.all")}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* タブ（左ナビが種類の切り替えを持っているときは出さない） */}
-        {!hideTabs && (
-        <div className="mt-3 flex gap-1 overflow-x-auto">
-          {TAB_ORDER.map(({ tab, labelKey }) => {
-            const isActive = activeTab === tab;
-            const count = counts[tab];
-            return (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-3 py-1.5 text-xs rounded-md transition-colors whitespace-nowrap ${
-                  isActive
-                    ? "bg-primary/10 text-primary font-semibold"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                {uiT(labelKey)}
-                {count > 0 && (
-                  <span className="ml-1.5 text-[10px] opacity-70">({count})</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        )}
       </div>
 
       {/* リスト + 詳細パネル（既存サイドピークと同じ並置レイアウト） */}

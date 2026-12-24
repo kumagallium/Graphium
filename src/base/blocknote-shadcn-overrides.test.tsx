@@ -74,6 +74,18 @@ describe("blockNoteShadCNComponents.Toggle", () => {
   });
 });
 
+describe("blockNoteShadCNComponents.Input", () => {
+  it("ref が実際の input 要素に届き、値と属性も引き継ぐ", () => {
+    const Input = blockNoteShadCNComponents.Input.Input;
+    const ref = createRef<HTMLInputElement>();
+    render(<Input {...({ ref } as any)} name="file-caption" defaultValue="a" />);
+
+    expect(ref.current).toBeInstanceOf(HTMLInputElement);
+    expect(ref.current!.name).toBe("file-caption");
+    expect(ref.current!.value).toBe("a");
+  });
+});
+
 // Popover は 0.53 から本家が base-ui の Portal で出す（差し替えなし）。
 // Graphium 側で押さえるのは「制御された open を勝手に閉じない」ことだけ
 describe("ShadCN Popover（本家）", () => {

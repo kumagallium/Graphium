@@ -147,32 +147,32 @@ export const BeforeAfter: Story = {
   ),
 };
 
-/** 見出しにスイッチを持つ設定（モデルの割り当ての「標準の処理」「高度な処理」）。
+/** 見出しにスイッチを持つ設定。
  *  オフにすると中身（モデルの選択欄）を畳み、何が隠れるかを 1 行で言う。 */
 function TierToggleDemo({ initial }: { initial: boolean }) {
   const [on, setOn] = useState(initial);
   return (
     <div className="max-w-xl space-y-6">
       <SettingSection
-        title="軽い処理のモデル"
-        summary="軽い処理（チャット・点検・出典照合・題付け）に使います。ほかの段を空欄にすれば、すべてこのモデルで動きます"
+        title="基本のモデル"
+        summary="AI の機能はすべて、このモデルで動きます"
       >
-        <select className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" aria-label="軽い処理のモデル">
+        <select className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" aria-label="基本のモデル">
           <option>Claude Sonnet</option>
         </select>
       </SettingSection>
       <SettingSection
-        title="高度な処理のモデル"
-        summary="手順の抽出・計画・洞察・清書に使います。空欄なら標準の処理のモデル"
+        title="翻訳・手順・計画のモデル"
+        summary="PDF や URL の翻訳、手順の抽出、実験計画づくりに使います"
         toggle={{
           checked: on,
           onChange: () => setOn((v) => !v),
-          label: "高度な処理を使う",
-          offSummary: "使っていません。手順の抽出・計画・洞察・清書とまとめ・「じっくり調べてから答える」は画面に出しません（作ったものは残ります）",
+          label: "翻訳・手順の抽出・計画を使う",
+          offSummary: "使っていません。翻訳・手順の抽出・計画は画面に出しません（作ったものは残ります）",
         }}
       >
-        <select className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" aria-label="高度な処理のモデル">
-          <option>標準の処理のモデルと同じ</option>
+        <select className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" aria-label="翻訳・手順・計画のモデル">
+          <option>基本のモデルと同じ</option>
         </select>
       </SettingSection>
     </div>

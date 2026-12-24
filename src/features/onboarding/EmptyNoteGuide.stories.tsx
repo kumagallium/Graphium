@@ -71,6 +71,7 @@ export const WithIntake: Story = {
           onAskAi={() => console.info("[Story] Open chat")}
           onOpenSearch={() => console.info("[Story] Open search")}
           onOpenIntake={() => console.info("[Story] Open intake")}
+          onRecordStep={() => console.info("[Story] Insert step")}
         />
       </div>
     </LocaleProvider>

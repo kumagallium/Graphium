@@ -84,7 +84,7 @@ The model reports how many sources it will need to judge before it decides, but 
 
 **A topic's badge reflects its worst sentence, not its best one.** A topic can have several checked sentences, each with its own verdict; the badge on the page shows the one that most needs attention rather than averaging them or letting a good result hide a bad one — one sentence coming back **Differs from source** or **Not in source** outranks every other sentence being **Stated in source**. A topic only shows **Stated in source** overall once every one of its sentences does. A Claim only ever has one statement, so this doesn't change how a Claim's own badge behaves.
 
-**Checking many at once.** The Claims/Topics list has a **Source check** column showing the latest verdict, sorted the same attention-first way: **Differs from source** → **Not in source** → **Couldn't tell** → **Source unavailable** → **Stated in source**. Open **Upkeep** in the sidebar, stay on its **Upkeep** tab and open **Check against sources yourself** to pick a **Target** (Claims, Topics, or both) and a **Scope** (not checked yet, edited since the last check, or all), review a measured plan — how many items, how many model calls, and a breakdown of how many can't be checked and why — before running with a cancelable progress bar. This section is separate from the existing Quick/Full check (**Check and choose yourself**) and never feeds into it. A single item's check and a batch run never overlap; starting one blocks the other until it finishes.
+**Checking many at once.** Once at least one item has been checked, the Claims/Topics list has a **Source check** column showing the latest verdict, sorted the same attention-first way: **Differs from source** → **Not in source** → **Couldn't tell** → **Source unavailable** → **Stated in source**. Open **Upkeep** in the sidebar, stay on its **Upkeep** tab and open **Check against sources yourself** to pick a **Target** (Claims, Topics, or both) and a **Scope** (not checked yet, edited since the last check, or all), review a measured plan — how many items, how many model calls, and a breakdown of how many can't be checked and why — before running with a cancelable progress bar. This section is separate from the existing Quick/Full check (**Check and choose yourself**) and never feeds into it. A single item's check and a batch run never overlap; starting one blocks the other until it finishes.
 
 ![The Claims list in Knowledge sorted by the Source check column, showing Differs from source, Not in source, Couldn't tell, Source unavailable and Stated in source verdicts on successive rows.](/screenshots/source-check-list.png)
 
@@ -121,7 +121,7 @@ With the toggle on, newly created claims and insights are checked one at a time 
 
 ## The world-grounding model
 
-World grounding always runs on the **Light work model** under **Settings** → **AI** → **Model assignment**. There is no separate selector: it is light work, and in our measurement a local ~30B model scored the same as a top cloud model.
+World grounding always runs on the **Base model** under **Settings** → **AI** → **Model assignment**. There is no separate selector: it is light work, and in our measurement a local ~30B model scored the same as a top cloud model.
 
 See [AI setup](/ai-setup) for registering models and the other model assignments.
 

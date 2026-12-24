@@ -15,6 +15,12 @@ A step block is the editor's only container: it holds the text, tables, and imag
 
 Insert one from the slash menu (**Step**, in the **Advanced** group). New steps are titled **Step 1**, **Step 2**, … automatically, and the title is the activity's name.
 
+**Steps added one after another are linked to the previous step.** Choosing **Step** while you are inside a step does not nest it: the next step appears right after the current one. The link shows in the **Prev step** chip next to the title. To branch, remove it or pick another step there.
+
+- Steps separated by a heading are treated as separate flows and are not linked.
+- To put a smaller piece of work inside the current step, choose **Step inside this step**.
+- Links between steps you have already written do not change.
+
 ![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
 
 - The **Prev step** chip in the header links this step to the one it follows. It lists **Steps** first; selecting a step with outputs opens its **Outputs** in a column to the right. **Choose from another note** <Badge type="tip" text="Added in v0.42.0 (2026-08-24)" /> works the same way: search for a note, then each selection adds the next **Note → Step → Output** column on the right so the item's location stays visible. Picking an output **adds a row to the step's input table** (creating the table if the step has none). The row's name becomes a **blue link** — the same look as @-note links — and opens the source note alongside the current one (it turns red if the reference breaks). The source output's attributes (temperature, etc.) are **copied as columns at the moment of picking**; you can edit them freely in this note without touching the source. The source's **current** values stay visible read-only in the step flow's table panel, labelled "From source". The step flow also shows the source step as a one-level **Other note** node connected to the current input by a dashed edge. Because the row holds a link, that input table stays a table below the [step fields](#step-fields), and the field says **Table below**. Choose **Without a specific output** when you only mean "this came after that". Loops are refused ("Blocked: this would create a cycle").
@@ -88,7 +94,7 @@ The expand button (**Expand view**) opens the graph full-screen, still editable.
 
 The panel is a place to write, not just a picture to read. Everything you do here is written into the note — the graph holds no data of its own.
 
-- **Add step** — the button in the top-right adds a step block to the note.
+- **Add step** — the button in the top-right adds a step block after the last step and links the two.
 - **Select a step card** to rename it, jump to its text (**Go to text**), or delete it. A step with content asks for confirmation, telling you how many blocks go with it.
 - **Connect** by dragging the dot under a node onto a step — the entity becomes that step's input. Drop it on empty canvas instead and a new step is created to receive it. When an output and an input of a later step are the same thing but show as two nodes, drag the output onto the input with the same name: the two become one node and the steps are linked. Nothing is merged when the names differ, so match the names first. They are also kept apart when the two give different values for the same column (5 g made, 2 g used). Connecting two steps records order only (the dashed edge). Cycles are blocked.
 
@@ -199,7 +205,7 @@ The picker appears **only once you have written steps before**. While a step is 
 Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes where each note goes. After you check them, each note is added as a paragraph just below the line nearest to where it was written on the paper. A value written in an empty table cell goes into that cell. Text and values that are already there are not rewritten.
 
 ::: info Needs an AI model
-The entry point is **Import handwriting**, listed when you open the circle at the bottom right of a note. It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. It also works in a note with no steps: each piece of writing goes directly below the nearest line. The [advanced work model](/ai-setup#model-assignment) reads the photo. If that model [can't read images](/ai-setup#reads-images), the standard or light work model reads it instead if one of them can (in that order); models not assigned to a work level are never used. The top of the list then says **(model) can't read images, so (model) read this photo**. If none of the three can read images, a message naming those models appears and reading stops.
+The entry point is **Import handwriting**, listed when you open the circle at the bottom right of a note. It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. It also works in a note with no steps: each piece of writing goes directly below the nearest line. The [translation, procedure and plan model](/ai-setup#model-assignment) (the base model when empty) reads the photo. If that model [can't read images](/ai-setup#reads-images), the knowledge model or base model reads it instead if one of them can (in that order); other registered models are never used. The top of the list then says **(model) can't read images, so (model) read this photo**. If none of them can read images, a message naming those models appears and reading stops.
 :::
 
 ### The flow
@@ -487,11 +493,11 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 
 **Steps** in the sidebar lists the flow each note describes, side by side.
 
-<Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way.
+<Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way. In the **Parameter** tab, a row that is only a value also shows, in small type and where it is known, what the value belongs to (the input or tool) and which step it is in.
 
 ![The step list, with the steps of the selected note drawn beside it](/screenshots/process-list.png)
 
-- A row leads with the **flow** rather than the title (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does.
+- A row leads with the **flow** rather than the title (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.
 - Selecting a row draws that flow on the right — **the same figure** you see in the right panel with the note open.
 - Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called.
 - To use existing steps as the starting point for another run, select the note and choose **Copy these steps and open a note** <Badge type="tip" text="Added in v0.41.0 (2026-08-21)" />. Graphium copies the whole note, opens the copy, and records which note it came from. The original stays unchanged.

@@ -574,6 +574,13 @@ function SidePeekInner({
         getEditor: () => editorRef.current,
         isReadOnly: () => isGateLockedDoc(docRef.current),
         addLink: (link) => linkStoreForOpenRef.current.addLink(link),
+        quoteMemo: (entry) => {
+          const editor = editorRef.current;
+          const blockId = insertMemoQuote(editor, entry);
+          if (!blockId) return false;
+          registerMemoQuote(memoQuoteStoreRef.current, blockId, entry);
+          return true;
+        },
       }),
     [noteId],
   );

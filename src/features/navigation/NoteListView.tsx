@@ -24,6 +24,7 @@ import { bestHitsBySource, useLexicalStatus } from "../lexical-search";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { useListPeekKeys } from "../../hooks/use-list-peek-keys";
 import { useResponsiveColumns } from "../../hooks/use-responsive-columns";
+import { useIsDesktop } from "../../hooks/use-media-query";
 import { LinkCountBadge } from "./LinkCountBadge";
 import { tableMinWidth } from "../../lib/responsive-columns";
 import {
@@ -462,13 +463,22 @@ export function NoteListView({
   const hasSourceDateColumn = entries.some((e) => !!e.sourceDate);
   // 参照先・被参照も、どのノートにも値が無いときは列ごと出さない（ナレッジ一覧と同じ規則）。
   // 絞り込む前の全件で決め、読み込み前（0 件）は出しておく（読み込み後に表が動くのを避ける）
-  const showOutgoing = entries.length === 0 || entries.some((e) => e.outgoingLinkCount > 0);
-  const showIncoming = entries.length === 0 || entries.some((e) => e.incomingLinkCount > 0);
+  // スマホ幅では、題と更新日が切れないように参照の列と行の操作ボタンを出さない
+  // （操作はチェックして上の一括の行から。その列で並べ替えている間は残す）
+  const isDesktop = useIsDesktop();
+  const showOutgoing =
+    (entries.length === 0 || entries.some((e) => e.outgoingLinkCount > 0)) &&
+    (isDesktop || sortKey === "outgoingLinkCount");
+  const showIncoming =
+    (entries.length === 0 || entries.some((e) => e.incomingLinkCount > 0)) &&
+    (isDesktop || sortKey === "incomingLinkCount");
+  // チェック列が無いときは一括の操作も使えないので、行のボタンは残す
+  const showRowActions = !!(onDeleteNotes || onArchiveNotes) && (isDesktop || !onDeleteNotes);
   const columnPlan = buildNoteListColumnPlan({
     hasOutgoing: showOutgoing,
     hasIncoming: showIncoming,
     hasCheckbox: !!onDeleteNotes,
-    hasActions: !!(onDeleteNotes || onArchiveNotes),
+    hasActions: showRowActions,
     hasLabels: hasLabelColumn,
     hasSourceDate: hasSourceDateColumn,
     pinned: pinnedColumns,
@@ -725,6 +735,8 @@ export function NoteListView({
                 const ids = [...selectedIds];
                 await onArchiveNotes(ids);
                 setSelectedIds(new Set());
+                // 行のボタンを出さない幅では、ここが 1 件アーカイブの入口なので「元に戻す」を出す
+                if (!showRowActions && ids.length === 1) onNoteArchived?.(ids[0]);
               },
             } satisfies BulkAction] : []),
           ]}
@@ -977,7 +989,7 @@ export function NoteListView({
                   {t("nav.modifiedDate")}{sortKey === "modifiedAt" && (sortDir === "desc" ? " ↓" : " ↑")}
                 </th>
                 {/* アクション列（アーカイブ / 削除） */}
-                {(onDeleteNotes || onArchiveNotes) && <th className="py-2 px-2 w-[72px]" />}
+                {showRowActions && <th className="py-2 px-2 w-[72px]" />}
               </tr>
             </thead>
             <tbody>
@@ -1269,7 +1281,7 @@ export function NoteListView({
                     {formatDateTime(entry.modifiedAt)}
                   </td>
                   {/* 個別アクション（ホバーで表示: アーカイブ / 削除） */}
-                  {(onDeleteNotes || onArchiveNotes) && (
+                  {showRowActions && (
                     <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
                       <div className="gph-touch-actions flex items-center justify-end gap-1">
                         {onArchiveNotes && (

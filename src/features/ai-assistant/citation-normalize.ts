@@ -100,10 +100,13 @@ function parseIndexTitles(wikiContext: string): string[] {
  *
  * @param assistantMessage LLM の生応答
  * @param wikiContext      Retriever が注入した知識コンテキスト（番号付きセクション + index）
+ * @param attachedTitles   会話に添えたノートの題。本文を別の枠で渡していて wikiContext には載らないが、
+ *                         実在する資料なので、題がそのまま一致する引用は残す
  */
 export function normalizeWikiCitations(
   assistantMessage: string,
   wikiContext: string,
+  attachedTitles: readonly string[] = [],
 ): NormalizedCitations {
   const { candidateTitles, numberToTitle } = parseNumberedSources(wikiContext);
   const indexTitles = parseIndexTitles(wikiContext);
@@ -120,6 +123,8 @@ export function normalizeWikiCitations(
       .trim();
     const exact = allValidTitles.find((t) => t === cleaned);
     if (exact) return exact;
+    const attached = attachedTitles.find((t) => t.trim() !== "" && t.trim() === cleaned);
+    if (attached) return attached;
     const prefix = allValidTitles.find(
       (t) => t.startsWith(cleaned) || cleaned.startsWith(t),
     );

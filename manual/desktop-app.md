@@ -85,7 +85,7 @@ To stop the automatic checks, turn off **Check for updates automatically** in Se
 
 ![The About tab shows the app version; on the desktop app the Updates section offers a manual check](/screenshots/settings-about-updates.png)
 
-Updates never touch your notes — your data lives in `Documents/Graphium`, separate from the app itself. If a new version changes an internal index format, Graphium rebuilds the index automatically on the next launch. To see what changed in each release, check the [release history](/release-history) or the **Help** → **Release Notes** menu.
+Updates never touch your notes — your data lives in `Documents/Graphium`, separate from the app itself. If a new version changes an internal index format, Graphium rebuilds the index automatically on the next launch. To see what changed in each release, check the [release history](/release-history) or the **Help** → **Release Notes** menu. The Release Notes window starts with a link to the [roadmap](/roadmap), which sums up what you can do now.
 
 ## The menu bar
 

@@ -628,7 +628,11 @@ export function WikiListView({
   // 中身を識別する列は残す。列が出る条件は th / td の描画条件と同じ
   const showWorldVerdict =
     wikiKind !== "summary" && wikiKind !== "topic" && wikiKind !== "answer" && worldGroundingEnabled;
-  const showSourceVerdict = wikiKind === "claim" || wikiKind === "topic";
+  // 出典照合も、値のある行が 1 件も無ければ出さない（全行「—」の列になる）。その列で並べ替え・
+  // 絞り込みをしている間は残す（効いている条件が画面から消えないように）
+  const showSourceVerdict =
+    (wikiKind === "claim" || wikiKind === "topic") &&
+    (wikiEntries.some((e) => !!e.sourceCheck) || sortKey === "sourceVerdict" || sourceCheckNeedsReviewOnly);
   // 派生・参照先・被参照は、その種類に値が 1 件でもあるときだけ列を出す。洞察と要約はほぼ全行が
   // 空で、「—」だけの列が 2 本並ぶと、数字の入っている生成元の列まで読み飛ばされる。
   // 絞り込みや検索で列が出入りしないよう、絞り込む前の全件（wikiEntries）で決める。
@@ -1004,7 +1008,7 @@ export function WikiListView({
                 {/* 出典照合 verdict — claim/topic のみ意味を持つ（世界照合列とは逆に、topic では出す）。
                     stale（本文変更）は本文を読まないと判定できないため一覧では出さない
                     （仕様 2-c の明示的な決定。SourceCheckBadge 側の stale 表示はバナー/詳細欄だけ）。 */}
-                {(wikiKind === "claim" || wikiKind === "topic") && (
+                {showSourceVerdict && (
                   <th
                     className="py-2 pl-3 w-[120px] cursor-pointer hover:text-foreground"
                     onClick={() => handleSort("sourceVerdict")}

@@ -22,6 +22,13 @@ function setup(props: Partial<Parameters<typeof EmptyNoteGuide>[0]> = {}) {
 const chip = (name: RegExp) => screen.queryByRole("button", { name });
 
 describe("空ノートの案内", () => {
+  it("実験を記録は、口を渡したときだけ出る", () => {
+    const onRecordStep = vi.fn();
+    setup({ onRecordStep });
+    fireEvent.click(chip(/実験を記録/)!);
+    expect(onRecordStep).toHaveBeenCalledTimes(1);
+  });
+
   it("取り込み・AI に頼む・検索を出し、押せないチップは出さない", () => {
     setup();
     expect(screen.getAllByRole("button")).toHaveLength(3);

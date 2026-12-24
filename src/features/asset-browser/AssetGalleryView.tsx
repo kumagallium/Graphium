@@ -2160,7 +2160,7 @@ export function AssetGalleryView({
                 <MoreHorizontal size={14} />
               </button>
               {menuOpen && (
-                <div className="absolute right-0 top-full mt-1 w-60 bg-popover border border-border rounded-lg shadow-md py-1 z-50">
+                <div className="gph-touch-menu absolute right-0 top-full mt-1 w-60 bg-popover border border-border rounded-lg shadow-md py-1 z-50">
                   <button
                     className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-foreground rounded hover:bg-muted transition-colors disabled:text-muted-foreground"
                     onClick={() => { setMenuOpen(false); docxInputRef.current?.click(); }}

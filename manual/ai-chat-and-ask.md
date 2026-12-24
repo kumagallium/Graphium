@@ -3,7 +3,7 @@
 Once [AI is set up](/ai-setup), Graphium gives you two ways to talk to a model without leaving your work: a chat panel that knows what note (or block) you are looking at, and the Composer — a `⌘K` (`Ctrl+K` on Windows/Linux) palette that combines note search with one-shot AI questions. This page covers both, plus how answers cite sources, how to reuse an answer, and how to steer the AI with skills.
 
 ::: info Which model answers
-Chat and the Composer answer with the **Chat model** if you picked one in the **Chat** group under Settings → **AI**. Left empty, they use the **Light work model** under **Model assignment**, and only when **Research before answering** is on (see below) do they use the **Advanced work model** instead. See [AI setup](/ai-setup).
+Chat and the Composer answer with the **Chat model** if you picked one in the **Chat** group under Settings → **AI**. Left empty, they use the **Base model** under **Model assignment**. See [AI setup](/ai-setup).
 :::
 
 ## The AI chat panel
@@ -147,7 +147,7 @@ Knowledge made only from sources marked **Don't reference** is left out with the
 
 ### Letting the AI research before answering <Badge type="tip" text="Added in v0.93.0 (2026-10-21)" /> {#letting-the-ai-search-again}
 
-The cross-search above runs once, with your question, before the AI starts. If you turn on **Research before answering** in [Settings](/settings) → AI → **Chat** (off by default), chat replies use the **Chat model** if you picked one, otherwise the **Advanced work model** from Model assignment (stronger models gain more from it), and the AI also gets read-only tools in **Records in Graphium** and **External** chats, and in chats without a note open. Two of them look things up by words and meaning:
+The cross-search above runs once, with your question, before the AI starts. If you turn on **Research before answering** in [Settings](/settings) → AI → **Chat** (off by default), chat replies use the **Chat model** if you picked one, otherwise the **Base model** from Model assignment (stronger models gain more from it), and the AI also gets read-only tools in **Records in Graphium** and **External** chats, and in chats without a note open. Two of them look things up by words and meaning:
 
 - **Search again** — the same search as the first one (same index, same ranking), but with words the AI picks. It helps when your wording and the note's wording differ.
 - **Read a whole page** — opens a note or knowledge page that came up in a search, up to 6,000 characters, when a short passage leaves out the conditions or numbers.
@@ -275,7 +275,7 @@ It always cross-searches your notes and Knowledge, so the **Grounding** chip nex
 
 <Badge type="tip" text="Added in v0.110.0 (2026-11-02)" /> To the left of it, the **Folder to search** chip narrows *where* the search looks. It starts at **All folders**. Click it and pick one of your [folders](/notes-and-editor#folders); the AI then sees only the notes in that folder (and its child folders) and the claims, topics and insights that [Knowledge](/knowledge-layer) made from them — nothing outside the folder, not even its titles. A topic that also draws on a note outside the folder still counts. Materials (web pages, PDFs, Word files) have no folder, so they are left out while a folder is chosen, and so is the [shared folder](/storage-and-sync). A material you [added yourself](#attaching-files-to-a-chat) is still passed. Click **×** on the chip to go back to **All folders**. Like the scope, the folder stays with the conversation. This is handy when you keep the records of your AI conversations in one folder — saved there by an assistant through [MCP](/mcp-server#create-note-folder) — and want to talk only about those.
 
-Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: **Make Knowledge** (the claims/insights picker), and inserting or replacing into a note — there is nothing to insert into, since it is not attached to a document, but **Keep as knowledge** is available to save the answer as its own page.
+Conversations support **edit and resend**, **regenerate response**, and **new chat from here** (forking), with the same look and controls as the note chat panel. Forking is the one difference: instead of adding to the same note's history, it adds a new conversation to the list. What is still missing: **Make Knowledge** (the claims/insights picker), and replacing text in a note. Inserting works when exactly one note is attached to the conversation: press **Insert into note** under an answer, and that note opens with the answer added at its end (undo with `⌘Z`, `Ctrl+Z` on Windows). The button is not shown with no note or two or more, or for a knowledge page or a note in the trash or archive. To keep the answer as its own page, use **Keep as knowledge**.
 
 A conversation is saved the moment you send a message, not when the answer comes back — so if the AI request fails, the question stays in the list and you can reopen it later. While waiting for a reply the panel shows "Thinking..." with a **Stop** button that only cancels the conversation you are looking at; other conversations keep running if you switch away. Deleting the conversation you have open returns you to a new chat.
 
@@ -303,7 +303,7 @@ The graph also shows the scope you set. The header names it (for example *Record
 | | Note chat panel | Chat without a note |
 |---|---|---|
 | What it is about | The note (or block) you have open | Nothing in particular — its own topic |
-| Insert / replace into a note | Yes | No |
+| Insert / replace into a note | Yes | Insert only (with exactly one note attached) |
 | `@` attachments and added files | Yes (sent with the next message) | Yes (kept with the conversation, sent every time) |
 | **Grounding** chip | External / Records in Graphium / This note | External / Records in Graphium (always cross-searches, so no This note) |
 | **Folder to search** chip | No | Yes |
