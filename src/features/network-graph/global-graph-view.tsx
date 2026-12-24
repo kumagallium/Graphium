@@ -11,7 +11,7 @@
 
 import { followGraphTheme, graphColor, themedGraphStyle } from "./graph-dark";
 import { useIsDark } from "../../lib/use-is-dark";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TOPIC_TYPES, type TopicType } from "../../lib/document-types";
 import type { ReactNode } from "react";
 import { Loader2, RotateCcw, Search } from "lucide-react";
@@ -1175,7 +1175,6 @@ export function GlobalGraphCanvas({
   searchQuery = "",
   searchJumpToken = 0,
   searchPick = null,
-  onSearchHits,
   onSearchMatches,
   onVisibleCount,
   onNavigate,
@@ -1260,8 +1259,6 @@ export function GlobalGraphCanvas({
   searchPick?: { id: string; token: number } | null;
   /** 検索の該当ノード（欄の下の一覧用） */
   onSearchMatches?: (matches: SearchMatch[]) => void;
-  /** 検索ヒット件数の通知（クエリ空なら 0）。 */
-  onSearchHits?: (count: number) => void;
   /** 絞り込み後に描かれているノード数を親へ返す（ヘッダの「表示 n / 全体 m」用） */
   onVisibleCount?: (count: number) => void;
   onNavigate?: (noteId: string) => void;
@@ -2530,18 +2527,16 @@ export function GlobalGraphCanvas({
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) {
-      onSearchHits?.(0);
       onSearchMatches?.([]);
       return;
     }
     const r = applyGraphFilter(cy, allNodesRef.current, filterRef.current);
     jumpIndexRef.current = 0;
-    onSearchHits?.(r.hits);
     onSearchMatches?.(
       cy.nodes(".search-hit").map((n: any) => ({ id: n.id(), label: String(n.data("fullLabel") ?? "") })),
     );
     onVisibleCount?.(r.visible);
-  }, [searchQuery, contextFilter, hideUncategorized, shownNodes, shownEdges, foldedOutNodes, onSearchHits, onSearchMatches, onVisibleCount]);
+  }, [searchQuery, contextFilter, hideUncategorized, shownNodes, shownEdges, foldedOutNodes, onSearchMatches, onVisibleCount]);
 
   // Enter で次のヒットへパン（ズームは保持、巡回する）
   useEffect(() => {
@@ -3184,8 +3179,15 @@ export function GlobalGraphView({
   // 検索（ヒット強調 + Enter 巡回。レイアウトは動かさない）
   const [searchInput, setSearchInput] = useState("");
   const [searchJumpToken, setSearchJumpToken] = useState(0);
-  const [searchHits, setSearchHits] = useState(0);
   const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
+  // 中身が同じなら前の配列を返し、再描画させない（絞り込みは毎回新しい配列を作る）
+  const updateSearchMatches = useCallback((next: SearchMatch[]) => {
+    setSearchMatches((prev) =>
+      prev.length === next.length && prev.every((m, i) => m.id === next[i].id && m.label === next[i].label)
+        ? prev
+        : next,
+    );
+  }, []);
   const [searchPick, setSearchPick] = useState<{ id: string; token: number } | null>(null);
   const [searchListOpen, setSearchListOpen] = useState(false);
   const [searchAnchor, setSearchAnchor] = useState<HTMLSpanElement | null>(null);
@@ -3233,6 +3235,17 @@ export function GlobalGraphView({
   const foldedOutNodes = useMemo(
     () => shown.nodes.filter((n) => foldResult.foldedInto.has(n.id)),
     [shown, foldResult],
+  );
+  // Canvas へ渡す畳み結果。描画のたびに新しいオブジェクトを作ると、Canvas 側の
+  // 表示ノードも毎回作り直され、絞り込みの effect が再描画を回し続ける
+  const precomputedFold = useMemo(
+    () => ({
+      data: foldResult.data,
+      foldedCount: foldResult.foldedCount,
+      foldedInto: foldResult.foldedInto,
+      foldedOutNodes,
+    }),
+    [foldResult, foldedOutNodes],
   );
   // ヘッダー右の件数表示は「畳む」が ON なら畳んだ後の数（実際に描画される数）にする。
   // 各層チップ（原料/ノート/知見・洞察）は畳む前の総数のまま変えない。
@@ -3484,6 +3497,8 @@ export function GlobalGraphView({
                     setSearchListOpen(true);
                   }}
                   onFocus={() => setSearchListOpen(true)}
+                  // 一覧から選んだ後はフォーカスが残るので、押し直しでも開く
+                  onClick={() => setSearchListOpen(true)}
                   onBlur={() => setSearchListOpen(false)}
                   {...compositionHandlers}
                   onKeyDown={(e) => {
@@ -3501,7 +3516,7 @@ export function GlobalGraphView({
                 />
                 {searchInput.trim() && (
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">
-                    {searchHits}
+                    {searchMatches.length}
                   </span>
                 )}
                 {searchListOpen && searchInput.trim() && searchMatches.length > 0 && (
@@ -3569,12 +3584,7 @@ export function GlobalGraphView({
                 sizeMode={sizeMode}
                 layoutMode={layoutMode}
                 focusLayer={focusLayer}
-                precomputedFold={{
-                  data: foldResult.data,
-                  foldedCount: foldResult.foldedCount,
-                  foldedInto: foldResult.foldedInto,
-                  foldedOutNodes,
-                }}
+                precomputedFold={precomputedFold}
                 similarityVectors={similarityPull ? similarityVectors : null}
                 topicVectors={contentIslands ? similarityVectors : null}
                 topicVectorsPending={contentIslands && similarityVectors === null}
@@ -3588,8 +3598,7 @@ export function GlobalGraphView({
                 searchQuery={searchInput}
                 searchJumpToken={searchJumpToken}
                 searchPick={searchPick}
-                onSearchHits={setSearchHits}
-                onSearchMatches={setSearchMatches}
+                onSearchMatches={updateSearchMatches}
                 onVisibleCount={setVisibleCount}
                 onNavigate={onSelectNote}
                 onOpenMedia={onOpenMedia}
