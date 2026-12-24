@@ -4445,6 +4445,10 @@ export const en: Record<string, string> = {
   "skill.empty": "No skills yet. Create one and it is added to the AI's instructions where you choose.",
   "skill.knowledgeSchema": "Knowledge Schema",
   "skill.knowledgeSchemaDescription": "Rules for generated Topics, Answers, Claims, citations, revisions, and upkeep",
+  "skill.voiceJa": "Writing style (Japanese)",
+  "skill.voiceJaDescription": "How Japanese notes and chat answers are written (polite form, no long dashes, rhythm)",
+  "skill.voiceEn": "Writing style (English)",
+  "skill.voiceEnDescription": "How English notes and chat answers are written (specific verbs, hedged interpretation, rhythm)",
 
   // エディタ・共有メニュー
   "sideMenuHint.addTitle": "Add a block",

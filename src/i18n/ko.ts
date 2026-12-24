@@ -4264,6 +4264,10 @@ export const ko: Record<string, string> = {
   "skill.empty": "아직 스킬이 없습니다. 만들어 두면 선택한 상황에서 AI에 대한 지시에 추가됩니다.",
   "skill.knowledgeSchema": "지식 스키마",
   "skill.knowledgeSchemaDescription": "토픽·답변·지견 생성과 인용, 수정, 유지관리 규칙",
+  "skill.voiceJa": "글쓰기 방식 (일본어)",
+  "skill.voiceJaDescription": "일본어로 쓸 때의 규칙(정중체, 긴 줄표를 쓰지 않음, 문장의 리듬)",
+  "skill.voiceEn": "글쓰기 방식 (영어)",
+  "skill.voiceEnDescription": "영어로 쓸 때의 규칙(구체적인 동사, 해석은 절제, 문장의 리듬)",
 
   // エディタ・共有メニュー
   "sideMenuHint.addTitle": "블록 추가",

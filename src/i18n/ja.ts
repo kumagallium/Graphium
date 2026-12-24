@@ -3621,7 +3621,7 @@ export const ja: Record<string, string> = {
   "memo.sheetDestination": "メモとして保存（本文には入りません）",
   "memo.hintDesktop": "{shortcut} で保存",
   "memo.insert": "ノートに挿入",
-  "memo.emptyDesktop": "メモがありません。「新規メモ」ボタンから作成するか、モバイルから追加できます。",
+  "memo.emptyDesktop": "メモがありません。「メモを作成」ボタンから作成するか、モバイルから追加できます。",
   "memo.usedCount": "{count} 件で使用",
   "memo.insertConfirmTitle": "メモを挿入",
   "memo.insertConfirmMessage": "このメモを現在のノートに挿入します。挿入後にメモを残しますか？",
@@ -4445,6 +4445,10 @@ export const ja: Record<string, string> = {
   "skill.empty": "スキルはまだありません。作成すると、選んだ場面で AI への指示に足されます。",
   "skill.knowledgeSchema": "ナレッジスキーマ",
   "skill.knowledgeSchemaDescription": "トピック・問答（Q&A）・知見、引用、改訂、点検の生成規約",
+  "skill.voiceJa": "文章の書き方（日本語）",
+  "skill.voiceJaDescription": "日本語で書くときの決まり（です・ます調、ダッシュは使わない、文のリズム）",
+  "skill.voiceEn": "文章の書き方（英語）",
+  "skill.voiceEnDescription": "英語で書くときの決まり（具体的な動詞、解釈は控えめに、文のリズム）",
 
   // エディタ・共有メニュー
   "sideMenuHint.addTitle": "ブロックを追加",
