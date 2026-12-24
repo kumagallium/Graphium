@@ -22,10 +22,14 @@ import { useT } from "../../i18n";
 import { areStepsConnected, type ProcessIndex, type ProcessIndexEntry } from "./process-index";
 import { StepFlowView } from "./step-flow-view";
 import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
+import type { GraphiumIndex } from "../navigation/index-file";
+import { buildStepLineage, flattenLineage, type LineageNode } from "./step-lineage";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 
 export type ProcessGalleryViewProps = {
   processIndex: ProcessIndex | null;
+  /** 続き・計画のつながりを読むための索引。無ければ、受け渡しだけでまとめる */
+  noteIndex?: GraphiumIndex | null;
   onBack: () => void;
   onNavigateNote: (noteId: string) => void;
   onForkProcess: (noteId: string) => Promise<string | null>;
@@ -59,6 +63,7 @@ function formatDate(isoDate: string): string {
 
 export function ProcessGalleryView({
   processIndex,
+  noteIndex = null,
   onBack,
   onNavigateNote,
   onForkProcess,
@@ -75,26 +80,34 @@ export function ProcessGalleryView({
   const [forkError, setForkError] = useState(false);
   const processes = processIndex?.processes ?? [];
 
-  const filtered = useMemo(() => {
+  const lineage = useMemo(() => buildStepLineage(processes, noteIndex), [processes, noteIndex]);
+  // 当たったノートのある流れを、流れごと出す（前後のつながりを切らない）。当たっていない行は薄くする
+  const groups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     // 工程名でも引けるようにする — 「焼成をやったノート」の探し方はこれが自然
-    const matched = q
-      ? processes.filter(
-          (p) =>
-            p.title.toLowerCase().includes(q) ||
-            p.graph.steps.some((s) => s.name.toLowerCase().includes(q)),
-        )
-      : processes;
-
-    return [...matched].sort((a, b) => {
-      let cmp = 0;
-      if (sortKey === "stepCount") cmp = a.summary.stepCount - b.summary.stepCount;
-      else if (sortKey === "modifiedAt")
-        cmp = new Date(a.sourceModifiedAt).getTime() - new Date(b.sourceModifiedAt).getTime();
-      else cmp = a.title.localeCompare(b.title);
-      return sortAsc ? cmp : -cmp;
-    });
-  }, [processes, searchQuery, sortKey, sortAsc]);
+    const hit = (node: LineageNode) =>
+      !q ||
+      node.title.toLowerCase().includes(q) ||
+      !!node.process?.graph.steps.some((s) => s.name.toLowerCase().includes(q));
+    return lineage
+      .map((group) => ({
+        ...group,
+        rows: flattenLineage(group.root).map((row) => ({ ...row, hit: hit(row.node) })),
+      }))
+      .filter((group) => group.rows.some((row) => row.hit))
+      .sort((a, b) => {
+        let cmp = 0;
+        if (sortKey === "stepCount") cmp = a.stepCount - b.stepCount;
+        else if (sortKey === "modifiedAt")
+          cmp = new Date(a.modifiedAt).getTime() - new Date(b.modifiedAt).getTime();
+        else cmp = a.root.title.localeCompare(b.root.title);
+        return sortAsc ? cmp : -cmp;
+      });
+  }, [lineage, searchQuery, sortKey, sortAsc]);
+  const filtered = useMemo(
+    () => groups.flatMap((g) => g.rows.flatMap((r) => (r.hit && r.node.process ? [r.node.process] : []))),
+    [groups],
+  );
 
   // 更新関数の中で別の setState を呼ばない。StrictMode（dev）は更新関数を 2 回呼ぶので、
   // 中で向きを反転すると 2 回反転して元に戻る（同じ見出しを 2 回押しても向きが変わらない）
@@ -125,7 +138,9 @@ export function ProcessGalleryView({
   // 右が空のままだと何を見せるペインなのか伝わらないので、明示選択が無ければ先頭を見せる。
   // effect で選択 state を書き戻さない — 絞り込みのたびに選択が動いて読めなくなる。
   const selected =
-    filtered.find((entry) => entry.noteId === selectedId) ?? filtered[0] ?? null;
+    groups.flatMap((g) => g.rows).find((r) => r.node.process && r.node.noteId === selectedId)?.node.process ??
+    filtered[0] ??
+    null;
   const selectedGraph = useMemo(
     () =>
       selected
@@ -191,18 +206,36 @@ export function ProcessGalleryView({
           </div>
 
           <div className="flex-1 overflow-y-auto">
-            {filtered.length === 0 && (
+            {groups.length === 0 && (
               <div className="px-6 py-10 text-center text-xs text-muted-foreground">
                 {processes.length === 0 ? t("process.empty") : t("process.noMatch")}
               </div>
             )}
-            {filtered.map((process) => (
-              <ProcessRow
-                key={process.noteId}
-                process={process}
-                selected={process.noteId === selected?.noteId}
-                onSelect={() => setSelectedId(process.noteId)}
-              />
+            {groups.map((group) => (
+              <div key={group.root.noteId} className="border-b border-border">
+                {group.rows.map(({ node, depth, hit }) =>
+                  node.process ? (
+                    <ProcessRow
+                      key={node.noteId}
+                      process={node.process}
+                      depth={depth}
+                      dimmed={!hit}
+                      noteCount={depth === 0 && group.noteCount > 1 ? group.noteCount : undefined}
+                      selected={node.noteId === selected?.noteId}
+                      onSelect={() => setSelectedId(node.noteId)}
+                    />
+                  ) : (
+                    <PlanRow
+                      key={node.noteId}
+                      title={node.title}
+                      depth={depth}
+                      dimmed={!hit}
+                      noteCount={depth === 0 ? group.noteCount : undefined}
+                      onOpen={() => onNavigateNote(node.noteId)}
+                    />
+                  ),
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -266,12 +299,86 @@ export function ProcessGalleryView({
   );
 }
 
+/** 字下げの段。深い流れでも題が読めるように、4 段で止める */
+const MAX_INDENT = 4;
+const INDENT = 18;
+
+/** 続きの行の左に引く縦線（段ごとに 1 本） */
+function LineageRails({ depth }: { depth: number }) {
+  return (
+    <>
+      {Array.from({ length: Math.min(depth, MAX_INDENT) }, (_, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="absolute top-0 bottom-0 w-px bg-border"
+          style={{ left: 24 + 5 + i * INDENT }}
+        />
+      ))}
+    </>
+  );
+}
+
+function NoteCount({ n }: { n: number }) {
+  const t = useT();
+  return (
+    <span className="shrink-0 rounded-full border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+      {t("process.noteCount", { n: String(n) })}
+    </span>
+  );
+}
+
+/** ステップを持たない計画ノートの行。右に出す流れが無いので、押したらノートを開く */
+function PlanRow({
+  title,
+  depth,
+  dimmed,
+  noteCount,
+  onOpen,
+}: {
+  title: string;
+  depth: number;
+  dimmed: boolean;
+  noteCount?: number;
+  onOpen: () => void;
+}) {
+  const t = useT();
+  return (
+    <button
+      onClick={onOpen}
+      title={t("process.openNote")}
+      className="relative w-full text-left py-3 pr-6 hover:bg-surface-hover transition-colors"
+      style={{ paddingLeft: 24 + Math.min(depth, MAX_INDENT) * INDENT }}
+    >
+      <LineageRails depth={depth} />
+      <span className="flex items-center gap-2">
+        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+          {t("process.plan")}
+        </span>
+        <span className={`truncate text-sm font-medium ${dimmed ? "text-muted-foreground" : "text-foreground"}`}>
+          {title}
+        </span>
+        {noteCount !== undefined && <NoteCount n={noteCount} />}
+        <ExternalLink size={11} strokeWidth={2.2} className="ml-auto shrink-0 text-text-tertiary" />
+      </span>
+    </button>
+  );
+}
+
 function ProcessRow({
   process,
+  depth,
+  dimmed,
+  noteCount,
   selected,
   onSelect,
 }: {
   process: ProcessIndexEntry;
+  depth: number;
+  /** 検索に当たっていないが、同じ流れなので出している行 */
+  dimmed: boolean;
+  /** 流れの先頭の行に出す、またがっているノートの数 */
+  noteCount?: number;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -284,13 +391,20 @@ function ProcessRow({
     <button
       onClick={onSelect}
       aria-current={selected}
-      className={`w-full text-left px-6 py-3 border-b border-border-subtle transition-colors ${
+      className={`relative w-full text-left py-3 pr-6 transition-colors ${
         selected ? "bg-primary/8" : "hover:bg-surface-hover"
       }`}
-      style={selected ? { boxShadow: "inset 2px 0 0 var(--color-primary)" } : undefined}
+      style={{
+        paddingLeft: 24 + Math.min(depth, MAX_INDENT) * INDENT,
+        boxShadow: selected ? "inset 2px 0 0 var(--color-primary)" : undefined,
+      }}
     >
+      <LineageRails depth={depth} />
       <div className="flex items-center gap-2">
-        <span className="text-sm font-medium text-foreground truncate">{process.title}</span>
+        <span className={`text-sm font-medium truncate ${dimmed ? "text-muted-foreground" : "text-foreground"}`}>
+          {process.title}
+        </span>
+        {noteCount !== undefined && <NoteCount n={noteCount} />}
         {summary.branching && (
           <span
             className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border border-border text-muted-foreground shrink-0"

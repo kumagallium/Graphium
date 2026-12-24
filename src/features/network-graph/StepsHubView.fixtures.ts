@@ -14,6 +14,8 @@ type Spec = {
   tools: string[];
   params?: string[];
   outputs?: string[];
+  /** 派生元のノート（続き・計画の行から作ったノート） */
+  from?: string;
 };
 
 const SPECS: Spec[] = [
@@ -97,6 +99,7 @@ function noteEntry(s: Spec): NoteIndexEntry {
     headings: [],
     labels: [],
     outgoingLinks: [],
+    derivedFromNoteId: s.from,
     steps: s.steps.map((text, i) => ({ blockId: `${s.id}-s${i}`, text })),
     inlineLabels: [
       ...inline("material", s.materials),
@@ -110,3 +113,31 @@ function noteEntry(s: Spec): NoteIndexEntry {
 export const PROCESS_INDEX: ProcessIndex = { version: 1, updatedAt: daysAgo(0), processes: SPECS.map(processEntry) };
 export const NOTE_INDEX: GraphiumIndex = { version: 1, updatedAt: daysAgo(0), notes: SPECS.map(noteEntry) };
 
+
+// 流れが複数のノートにまたがる見本: 計画 → 工程 → 続き、続きの枝分かれ、つながりの無いノート
+const flow = (id: string, title: string, steps: string[], days: number, from?: string): Spec => ({
+  id, title, steps, days, from, materials: [], tools: [],
+});
+const LINEAGE_SPECS: Spec[] = [
+  flow("p1", "工程 1", ["合成"], 1, "plan"),
+  flow("p1a", "↳ 合成", ["熱処理", "評価"], 0, "p1"),
+  flow("p1b", "↳ 測定", ["測定"], 1, "p1"),
+  flow("l1", "LiCoO2 の合成", ["混合"], 3),
+  flow("l1a", "↳ 粉砕", ["粉砕", "成形"], 2.5, "l1"),
+  flow("l1b", "↳ 焼成", ["焼成"], 2, "l1"),
+  flow("l1c", "↳ XRD", ["XRD"], 1.5, "l1b"),
+  ...SPECS.slice(1, 3),
+];
+export const LINEAGE_PROCESS_INDEX: ProcessIndex = {
+  version: 1,
+  updatedAt: daysAgo(0),
+  processes: LINEAGE_SPECS.map(processEntry),
+};
+export const LINEAGE_NOTE_INDEX: GraphiumIndex = {
+  version: 1,
+  updatedAt: daysAgo(0),
+  notes: [
+    { ...noteEntry(flow("plan", "電池材料の計画", [], 1)), kind: "plan" } as NoteIndexEntry,
+    ...LINEAGE_SPECS.map(noteEntry),
+  ],
+};

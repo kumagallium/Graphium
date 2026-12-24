@@ -2594,6 +2594,8 @@ export const en: Record<string, string> = {
   "process.search": "Search by step name",
   "process.count": "{n}",
   "process.stepCount": "{n} steps",
+  "process.noteCount": "{n} notes",
+  "process.plan": "Plan",
   "process.branching": "Branching",
   "process.linear": "Linear",
   "process.materials": "{n} inputs",

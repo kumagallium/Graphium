@@ -880,6 +880,7 @@ import { generateProvDocument } from "./features/prov-generator/generator";
 import { pageToGeneratorInput } from "./features/prov-generator/page-input";
 import { buildPlanFlowGraph, collectOperationRows, collectOperationRowsFromBlocks, PLAN_FLOW_MAX_DEPTH } from "./features/network-graph/plan-flow";
 import { getLatestProcessIndex } from "./features/network-graph/process-index";
+import { buildStepLineage } from "./features/network-graph/step-lineage";
 import { isPlanNote, resolveNoteKind, type NoteKind } from "./features/note-context/reserved-folders";
 import { PlanNoteChip } from "./components/plan-note-mark";
 
@@ -13405,14 +13406,14 @@ export function NoteApp() {
     },
     [composer, handleComposerAsk],
   );
-  // 手順を書いたノートの件数。プロセス一覧の入口を出すかの判定に使う。
+  // ステップの流れの件数（続きのノートは元の流れに含める）。一覧の入口を出すかの判定に使う。
   // 投影キャッシュがあればそれが正（一覧の件数と一致する）。まだ一度も投影して
   // いないときだけ note-index の steps から見積もる — 入口を出す判断には足りる。
   // 見積もりは題のない step を数え落とすので、一覧を開くと数が少し動くことがある。
   const processNoteCount = useMemo(
     () =>
       fm.processIndex
-        ? fm.processIndex.processes.length
+        ? buildStepLineage(fm.processIndex.processes, fm.noteIndex ?? null).length
         : (fm.noteIndex?.notes ?? []).filter(
             (n) => n.source !== "ai" && !n.deletedAt && !n.archivedAt && (n.steps?.length ?? 0) > 0,
           ).length,

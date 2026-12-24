@@ -2595,6 +2595,8 @@ export const ja: Record<string, string> = {
   "process.search": "ステップ名で検索",
   "process.count": "{n} 件",
   "process.stepCount": "{n} ステップ",
+  "process.noteCount": "{n} ノート",
+  "process.plan": "計画",
   "process.branching": "枝分かれ",
   "process.linear": "一本道",
   "process.materials": "インプット {n}",
