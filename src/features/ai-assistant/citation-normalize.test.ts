@@ -401,3 +401,21 @@ describe("丸括弧の番号引用", () => {
     expect(normalizeWikiCitations(src, WIKI_CONTEXT).message).toBe(src);
   });
 });
+
+describe("丸括弧の番号引用：置き換えない場所", () => {
+  const context = '[#2 | "Ti 置換の影響"]\n[#3 | "試料 (#2) の焼成条件"]';
+
+  it("引用の題の中の (#N) は置き換えない（番号引用でも [Source] 直書きでも）", () => {
+    const expected = '900 ℃ がよい [Source: "試料 (#2) の焼成条件"]。';
+    for (const src of ["900 ℃ がよい [#3]。", '900 ℃ がよい [Source: "試料 (#2) の焼成条件"]。']) {
+      const r = normalizeWikiCitations(src, context);
+      expect(r.message).toBe(expected);
+      expect(r.sources).toEqual(["試料 (#2) の焼成条件"]);
+    }
+  });
+
+  it("コードの中の (#N) は置き換えない", () => {
+    const src = '`echo "(#2)"` と\n```\n(#2)\n```';
+    expect(normalizeWikiCitations(src, context).message).toBe(src);
+  });
+});

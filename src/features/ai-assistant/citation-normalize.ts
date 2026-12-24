@@ -153,10 +153,12 @@ export function normalizeWikiCitations(
       },
     );
     // 丸括弧で書かれた番号（（#4）/ (#4)）も同じ引用として読む。# があるものだけで、
-    // 対応表に無い番号は文字のまま残す。直前が "]" の "(#4)" はページ内リンクの行き先なので触らない
+    // 対応表に無い番号は文字のまま残す。直前が "]" の "(#4)" はページ内リンクの行き先なので触らない。
+    // 引用の題の中と、コードの中の (#4) は本文の文字なので、先に読み飛ばす（置き換えると引用が入れ子になる）
     message = message.replace(
-      /（\s*[#＃](\d{1,2})\s*）|(?<!\])\(\s*[#＃](\d{1,2})\s*\)/g,
+      /```[\s\S]*?```|`[^`\n]*`|\[Source:\s*"[^"\n]*"\]|\[Source:[^\]\n]*\]|【Source:[^】\n]*】|（\s*[#＃](\d{1,2})\s*）|(?<!\])\(\s*[#＃](\d{1,2})\s*\)/g,
       (full: string, wide?: string, half?: string) => {
+        if (wide === undefined && half === undefined) return full;
         const title = numberToTitle.get(parseInt(wide ?? half ?? "", 10));
         return title ? `[Source: "${title}"]` : full;
       },
