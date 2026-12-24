@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.232.7](https://github.com/kumagallium/Graphium/compare/v0.232.6...v0.232.7) - 2026-12-24
+
+- [fix] Keep long runs of unclosed marks from stalling text conversion by @kumagallium in https://github.com/kumagallium/Graphium/pull/2644
+- [fix] Handwriting import: line positions for open models (other reply forms, pixel answers, table rows) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2643
+
 ## [v0.232.6](https://github.com/kumagallium/Graphium/compare/v0.232.5...v0.232.6) - 2026-12-24
 
 - [fix] Name the empty-note hint after the step it inserts by @kumagallium in https://github.com/kumagallium/Graphium/pull/2638
