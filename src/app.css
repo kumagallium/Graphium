@@ -1254,6 +1254,36 @@ body[data-prov-labels-off="true"] [data-inline-label] {
    BlockNote 0.53 からサイドメニューに data-block-type / data-level が付かないので CSS では合わせられない */
 
 /* テーブルのヘッダー行（1行目）を視覚的に区別 */
+/* 計算ブロック: 式の左端にそろえて下げる部品（表の名前・「式を書き足す」） */
+[data-calc-indent] {
+  margin-left: calc(var(--calc-label-w, 0px) + 10px);
+}
+[data-test="calc-block"] {
+  container: calc / inline-size;
+}
+/* 幅が狭いとき（スマホ・横に並べた小さい枠）は、呼び名の列を作らず式の上に置く。
+   列のままだと、式に残る幅がほとんど無くなる */
+@container calc (max-width: 480px) {
+  [data-calc-indent] {
+    margin-left: 10px;
+  }
+  [data-test="calc-block"] [data-calc-formulas] .cm-content {
+    --calc-label-w: 0px;
+  }
+  [data-test="calc-block"] [data-calc-formulas] .cm-calc-preview {
+    align-items: last baseline;
+  }
+  [data-test="calc-block"] [data-calc-formulas] .cm-calc-math {
+    display: block;
+  }
+  [data-test="calc-block"] [data-calc-formulas] .cm-calc-math-label {
+    display: block;
+    width: auto;
+    margin: 4px 0 0;
+    text-align: left;
+  }
+}
+
 /* 計算ブロックの結果の表は、自前の見た目を持つ（calc-table-view.tsx）。本文の表の指定を効かせない */
 .bn-editor [data-calc-table][data-calc-table][data-calc-table] :is(td, th) {
   min-width: 0 !important;

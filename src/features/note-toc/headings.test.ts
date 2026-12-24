@@ -3,7 +3,7 @@
 // 目次の見出し集めと、畳んだ節を開いてから移るための処理。
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, createHeadingBlockSpec } from "@blocknote/core";
+import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, createBlockSpec, createHeadingBlockSpec } from "@blocknote/core";
 import { collapsibleHeadingExtension, collapsibleHeadingKey } from "../collapsible-heading/collapse-plugin";
 import { hidingHeadingAt } from "../collapsible-heading/collapse-range";
 import { documentSearchExtension } from "../document-search/search-plugin";
@@ -11,10 +11,24 @@ import { collectTocItems, revealHeading, sameTocItems } from "./headings";
 
 const h = (level: number, text: string) => ({ type: "heading", props: { level }, content: text });
 const p = (text: string) => ({ type: "paragraph", content: text });
+const s = (title: string, children: any[] = []) => ({ type: "step", content: title, children });
+
+// 本物のステップは React の部品なので、題と子を持つ同じ形の最小のブロックで代える
+const testStepBlock = createBlockSpec(
+  { type: "step", propSchema: {}, content: "inline" },
+  {
+    render: () => {
+      const dom = document.createElement("div");
+      const contentDOM = document.createElement("div");
+      dom.appendChild(contentDOM);
+      return { dom, contentDOM };
+    },
+  },
+);
 
 function makeEditor(initialContent: any[]) {
   const schema = BlockNoteSchema.create({
-    blockSpecs: { ...defaultBlockSpecs, heading: createHeadingBlockSpec({ allowToggleHeadings: false }) } as any,
+    blockSpecs: { ...defaultBlockSpecs, heading: createHeadingBlockSpec({ allowToggleHeadings: false }), step: testStepBlock() } as any,
   });
   const editor = BlockNoteEditor.create({
     schema,
@@ -70,6 +84,81 @@ describe("collectTocItems", () => {
     expect(collectTocItems(null)).toEqual([]);
   });
 });
+describe("collectTocItems（ステップ）", () => {
+  const row = (i: any) => [i.kind ?? "heading", i.level, i.text, i.stepNumber ?? null];
+
+  it("ステップは直前の見出しの 1 段下に、ノート全体の通し番号で並ぶ", () => {
+    const editor = makeEditor([
+      h(1, "材料"),
+      h(1, "工程"),
+      s("生地をこねる", [p("10 分")]),
+      s("一次発酵"),
+      h(1, "分析"),
+      h(2, "断面"),
+      s("切って撮影する"),
+    ]);
+    expect(collectTocItems(editor).map(row)).toEqual([
+      ["heading", 1, "材料", null],
+      ["heading", 1, "工程", null],
+      ["step", 2, "生地をこねる", 1],
+      ["step", 2, "一次発酵", 2],
+      ["heading", 1, "分析", null],
+      ["heading", 2, "断面", null],
+      ["step", 3, "切って撮影する", 3],
+    ]);
+  });
+
+  it("見出しの無いノートでは、ステップが 1 段目になる", () => {
+    const editor = makeEditor([s("量る"), p("メモ"), s("こねる"), s("焼く")]);
+    expect(collectTocItems(editor).map(row)).toEqual([
+      ["step", 1, "量る", 1],
+      ["step", 1, "こねる", 2],
+      ["step", 1, "焼く", 3],
+    ]);
+  });
+
+  it("題が既定の「ステップ N」なら番号を渡さない（数えはする）", () => {
+    const editor = makeEditor([s("ステップ 1"), s("Step 2"), s("焼く")]);
+    expect(collectTocItems(editor).map((i) => [i.text, i.stepNumber])).toEqual([
+      ["ステップ 1", null],
+      ["Step 2", null],
+      ["焼く", 3],
+    ]);
+  });
+
+  it("ステップの中の見出しはステップの 1 段下。ステップを出たら元の段に戻る", () => {
+    const editor = makeEditor([
+      h(1, "工程"),
+      s("一次発酵", [h(1, "見きわめ方"), p("指で押す"), h(3, "温度")]),
+      h(2, "補足"),
+      s("焼く"),
+    ]);
+    expect(collectTocItems(editor).map(row)).toEqual([
+      ["heading", 1, "工程", null],
+      ["step", 2, "一次発酵", 1],
+      ["heading", 3, "見きわめ方", null],
+      ["heading", 3, "温度", null],
+      ["heading", 2, "補足", null],
+      ["step", 3, "焼く", 2],
+    ]);
+  });
+
+  it("3 段目のステップの中の見出しと、ステップの中のステップは載せない", () => {
+    const editor = makeEditor([
+      h(1, "A"),
+      h(2, "B"),
+      s("深いステップ", [h(1, "載らない見出し"), s("中のステップ")]),
+      s("次のステップ"),
+    ]);
+    expect(collectTocItems(editor).map(row)).toEqual([
+      ["heading", 1, "A", null],
+      ["heading", 2, "B", null],
+      ["step", 3, "深いステップ", 1],
+      ["step", 3, "次のステップ", 2],
+    ]);
+  });
+});
+
 
 describe("sameTocItems", () => {
   it("題が変わったら違うと判定する", () => {
@@ -77,6 +166,10 @@ describe("sameTocItems", () => {
     expect(sameTocItems(a, [{ id: "x", text: "材料", level: 1 }])).toBe(true);
     expect(sameTocItems(a, [{ id: "x", text: "材料と道具", level: 1 }])).toBe(false);
     expect(sameTocItems(a, [])).toBe(false);
+    // 見出しがステップに変わった・番号が変わったときも描き直す
+    expect(sameTocItems(a, [{ id: "x", text: "材料", level: 1, kind: "step", stepNumber: 1 }])).toBe(false);
+    const st = [{ id: "x", text: "材料", level: 1 as const, kind: "step" as const, stepNumber: 1 }];
+    expect(sameTocItems(st, [{ ...st[0], stepNumber: 2 }])).toBe(false);
   });
 });
 
