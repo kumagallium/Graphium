@@ -232,6 +232,31 @@ export const MOBILE_BREAKPOINT_CSS_PX = 768;
 export const DEFAULT_VIEWPORT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
 
 /**
+ * iPhone の viewport。iOS は 16px より小さい入力欄に触れると画面全体を拡大し、閉じても戻さない。
+ * 全画面のパネル（グラフ・ステップ）を開くと ✕ が画面の外に出て、指の動きは図が受け取るので戻れなくなる。
+ * 上限を 1 倍にして止める。図・PDF の中の拡大は、それぞれが自分で行うので変わらない
+ * （Safari は利用者の 2 本指の拡大にはこの上限を使わないので、Web 版では今まで通り広げられる）。
+ */
+export const PHONE_VIEWPORT = "width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover";
+
+/** iPhone か（iPad はパソコンと同じ名乗り方をすることがあるが、iPhone は必ず iPhone と名乗る） */
+function isIPhone(): boolean {
+  return typeof navigator !== "undefined" && /\biPhone\b/.test(navigator.userAgent ?? "");
+}
+
+/** 100% のときの viewport。iPhone だけ上限を付ける */
+export function baseViewport(phone: boolean): string {
+  return phone ? PHONE_VIEWPORT : DEFAULT_VIEWPORT;
+}
+
+/** iPhone なら、入力欄に触れたときの自動の拡大を止める（src/main.tsx から描画の前に 1 回だけ呼ぶ。アプリでも Web 版でも効く） */
+export function lockPhoneAutoZoom(phone: boolean = isIPhone()): void {
+  if (!phone || typeof document === "undefined") return;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta) meta.content = PHONE_VIEWPORT;
+}
+
+/**
  * 今の画面の幅で当てる倍率。拡大は、CSS 幅がモバイルのレイアウトに落ちない段までにとどめる
  * （覚えている倍率は変えない。横にしたり広げたりすれば戻る）。縮小はそのまま。
  */
@@ -242,8 +267,8 @@ export function effectiveZoomLevel(level: number, levels: number[], frameWidth: 
 }
 
 /** viewport の meta に書く中身 */
-export function viewportContent(level: number, frameWidth: number): string {
-  if (level === 1 || !(frameWidth > 0)) return DEFAULT_VIEWPORT;
+export function viewportContent(level: number, frameWidth: number, phone = false): string {
+  if (level === 1 || !(frameWidth > 0)) return baseViewport(phone);
   const width = Math.round(frameWidth / level);
   return `width=${width}, initial-scale=${level}, minimum-scale=${level}, maximum-scale=${level}, viewport-fit=cover`;
 }
@@ -267,11 +292,12 @@ export function initViewportZoom(): () => void {
     document.head.appendChild(meta);
   }
   const tag = meta;
+  const phone = isIPhone();
   let level = 1;
   let levels: number[] = [];
   const apply = () => {
     const width = frameWidth();
-    const next = viewportContent(effectiveZoomLevel(level, levels, width), width);
+    const next = viewportContent(effectiveZoomLevel(level, levels, width), width, phone);
     // 書き換えると resize が来るので、同じ中身なら触らない（行き来しない）
     if (tag.content !== next) tag.content = next;
   };

@@ -393,12 +393,13 @@ function SharedFolderRow({
             </span>
           )}
           {!naming && (
-            <span className="text-[11px] font-mono text-muted-foreground truncate min-w-0" title={folder.root}>
+            <span className="text-[11px] font-mono text-muted-foreground truncate min-w-0 shrink-[999]" title={folder.root}>
               {folder.root}
             </span>
           )}
           {!naming && countText && (
-            <span className="ml-auto text-[11px] text-muted-foreground whitespace-nowrap shrink-0">{countText}</span>
+            // 狭いときは、場所 → 件数 の順に縮む（縮まないと ⋯ に重なる）
+            <span className="ml-auto min-w-0 truncate text-[11px] text-muted-foreground">{countText}</span>
           )}
         </button>
         {naming && (
@@ -421,21 +422,21 @@ function SharedFolderRow({
 
       {/* ⋯ メニュー: 名前を変える・既定の共有先にする・接続を確かめる・外す（外すはメニュー内で確認） */}
       {menuPos && (
-        <Dropdown position={menuPos} onClose={() => setMenuPos(null)} minWidth={220}>
+        <Dropdown position={menuPos} onClose={() => setMenuPos(null)} minWidth={220} className="py-1">
           {confirmRemove ? (
             <div className="px-3 py-2 space-y-2 max-w-[240px]">
               <p className="text-xs text-muted-foreground">{t("settings.sharedFolders.removeConfirm")}</p>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  className="text-xs text-muted-foreground hover:text-foreground"
+                  className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => setConfirmRemove(false)}
                 >
                   {t("common.cancel")}
                 </button>
                 <button
                   type="button"
-                  className="text-xs text-red-600 hover:underline"
+                  className="rounded px-2 py-1 text-xs text-red-600 hover:bg-muted"
                   onClick={() => {
                     setMenuPos(null);
                     onRemove();

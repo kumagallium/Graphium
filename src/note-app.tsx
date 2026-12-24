@@ -21095,7 +21095,7 @@ export function NoteApp() {
     trashCount:
       fm.trashedNotes.length + fm.archivedNotes.length + (fm.mediaIndex?.media.filter(isTrashedMedia).length ?? 0),
     onShowSharedLibrary: getSharedRoot()
-      ? (tab?: SharedLibraryNavTab, scope?: string | null, folder?: string | null) => {
+      ? (tab?: SharedLibraryNavTab, scope?: string | null, folder?: string | null, keepNavOpen?: boolean) => {
           closeAllViews();
           // 共有先・中のフォルダの絞り込み（省いたものは変えない）
           if (scope !== undefined || folder !== undefined) {
@@ -21108,7 +21108,8 @@ export function NoteApp() {
           // 左ナビのタブごとの行から開くときは、その種類のタブを開く（引数無しは今まで通り変えない）
           if (tab) setSharedLibraryTabRequest((prev) => ({ tab, nonce: (prev?.nonce ?? 0) + 1 }));
           setShowSharedLibrary(true);
-          setSidebarOpen(false);
+          // 「自分／共有」やタブの切り替えでは、スマホの引き出しを開いたままにする（続けて種類を選べる）
+          if (!keepNavOpen) setSidebarOpen(false);
           router.navigate({ view: "shared-library" });
         }
       : undefined,
@@ -22264,9 +22265,6 @@ export function NoteApp() {
             sharedRoot={getSharedRoot()!}
             currentIdentity={loadAuthorIdentity()}
             tabRequest={sharedLibraryTabRequest}
-            // デスクトップで左ナビが開いているときは、種類の切り替えを左ナビに任せる
-            // （畳んでいるとき・モバイルでは、画面の中のタブで切り替える）
-            hideTabs={isDesktop && !desktopSidebarCollapsed}
             scopeRequest={sharedLibraryScopeRequest}
             onNavStateChange={setSharedLibraryNav}
             // 表のダブルクリック・詳細パネルの「開く」から全画面へ

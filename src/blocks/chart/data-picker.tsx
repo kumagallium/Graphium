@@ -128,7 +128,7 @@ export function ChartDataPickerModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-background border border-border rounded-lg shadow-2xl w-[600px] max-h-[70vh] flex flex-col overflow-hidden">
+      <div className="bg-background border border-border rounded-lg shadow-2xl w-[600px] max-w-[calc(100vw-2rem)] max-h-[70vh] flex flex-col overflow-hidden">
         {/* ヘッダー */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground">{t("chart.pickerTitle")}</h2>
