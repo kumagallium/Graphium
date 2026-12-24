@@ -308,12 +308,19 @@ export function AiAssistantPanel({
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
-      // Web モード: localStorage のモデルを確認（サーバーに保存されないため）
+      // Web モード: まず localStorage のモデルを見る。無くても、セルフホストではサーバー側の
+      // 登録だけで動くので、サーバーの一覧も見る（note-app の checkAiReadiness と同じ数え方）
       const { isTauri } = await import("../../lib/platform");
       if (!isTauri()) {
         const { getLLMModels } = await import("../settings/store");
         const localModels = getLLMModels();
-        if (!cancelled) setAiStatus(localModels.length > 0 ? "connected" : "no-models");
+        let hasModels = localModels.length > 0;
+        if (!hasModels) {
+          try {
+            hasModels = (await fetchModels()).models.length > 0;
+          } catch { /* サーバーの無い配布先。未登録として扱う */ }
+        }
+        if (!cancelled) setAiStatus(hasModels ? "connected" : "no-models");
         return;
       }
 
