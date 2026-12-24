@@ -388,34 +388,18 @@ describe("titleRefsForSave", () => {
   });
 });
 
-describe("丸括弧の番号引用", () => {
-  it("対応表にある（#1）と (#2) はリンクの形にする", () => {
-    const r = normalizeWikiCitations("知見（#1）と finding (#2) から。", WIKI_CONTEXT);
-    expect(r.message).toBe(
-      '知見[Source: "急冷速度を上げると Al6Ge5 が優先的に形成される"]と finding [Source: "Ti 置換は Al3V の熱伝導率を下げる"] から。',
-    );
+describe("normalizeWikiCitations — 添えたノート", () => {
+  const ctx = '[#1 | "焼成温度の比較"]\n本文';
+
+  it("添えたノートの題がそのまま一致する引用は残す", () => {
+    const r = normalizeWikiCitations('増えます [Source: "試作 A"]。', ctx, ["試作 A"]);
+    expect(r.message).toBe('増えます [Source: "試作 A"]。');
+    expect(r.sources).toEqual(["試作 A"]);
   });
 
-  it("対応表に無い番号・# の無い丸括弧・ページ内リンクは残す", () => {
-    const src = "参照（#9）、手順 (1)、[表](#1)";
-    expect(normalizeWikiCitations(src, WIKI_CONTEXT).message).toBe(src);
-  });
-});
-
-describe("丸括弧の番号引用：置き換えない場所", () => {
-  const context = '[#2 | "Ti 置換の影響"]\n[#3 | "試料 (#2) の焼成条件"]';
-
-  it("引用の題の中の (#N) は置き換えない（番号引用でも [Source] 直書きでも）", () => {
-    const expected = '900 ℃ がよい [Source: "試料 (#2) の焼成条件"]。';
-    for (const src of ["900 ℃ がよい [#3]。", '900 ℃ がよい [Source: "試料 (#2) の焼成条件"]。']) {
-      const r = normalizeWikiCitations(src, context);
-      expect(r.message).toBe(expected);
-      expect(r.sources).toEqual(["試料 (#2) の焼成条件"]);
-    }
-  });
-
-  it("コードの中の (#N) は置き換えない", () => {
-    const src = '`echo "(#2)"` と\n```\n(#2)\n```';
-    expect(normalizeWikiCitations(src, context).message).toBe(src);
+  it("添えていない・似ているだけの題は、これまでどおり除く", () => {
+    const r = normalizeWikiCitations('増えます [Source: "試作 A の続き"][Source: "無い題"]。', ctx, ["試作 A", ""]);
+    expect(r.message).toBe("増えます 。");
+    expect(r.sources).toEqual([]);
   });
 });

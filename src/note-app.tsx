@@ -6199,6 +6199,7 @@ function NoteEditorInner({
                 const { message, sources } = normalizeWikiCitations(
                   assistantMessage,
                   citationContext,
+                  (attachedNotes ?? []).map((n) => n.title),
                 );
                 // モデルが実際に引用できた内部ノートだけを「ノート内の知識」として付ける。
                 // 引用ゼロなら何も付けない（候補の機械的な流し込み＝誤った参照表示を廃止）。
@@ -12592,7 +12593,11 @@ export function NoteApp() {
           const { normalizeWikiCitations, appendKnowledgeReferenced } = await import(
             "./features/ai-assistant/citation-normalize"
           );
-          const { message, sources } = normalizeWikiCitations(assistantMessage, citationContext);
+          const { message, sources } = normalizeWikiCitations(
+            assistantMessage,
+            citationContext,
+            attachedNoteIds.map((id) => fm.noteIndex?.notes.find((n) => n.noteId === id)?.title ?? ""),
+          );
           assistantMessage = appendKnowledgeReferenced(message, sources, tStatic("chat.sources.fromNotes"));
           // AI に使われたページとして記録する（ノート内チャットと同じ。1 回の回答が 1 まとまり）
           void aiUsageRecorder.recordCitations(refsFromCitedTitles(sources, getSourceTitleToRefMap()));

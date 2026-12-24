@@ -94,16 +94,19 @@ function parseIndexTitles(wikiContext: string): string[] {
 }
 
 /**
- * LLM 応答内の引用（番号 [#N] / [N] とその全角ゆれ【#N】［#N］・丸括弧の（#N）(#N)・半角 [Source: "..."] ・
+ * LLM 応答内の引用（番号 [#N] / [N] とその全角ゆれ【#N】［#N］・半角 [Source: "..."] ・
  * 全角【Source: ...】）をすべて正規の [Source: "exact title"] に揃える。
  * 解決できない引用は除去する。
  *
  * @param assistantMessage LLM の生応答
  * @param wikiContext      Retriever が注入した知識コンテキスト（番号付きセクション + index）
+ * @param attachedTitles   会話に添えたノートの題。本文を別の枠で渡していて wikiContext には載らないが、
+ *                         実在する資料なので、題がそのまま一致する引用は残す
  */
 export function normalizeWikiCitations(
   assistantMessage: string,
   wikiContext: string,
+  attachedTitles: readonly string[] = [],
 ): NormalizedCitations {
   const { candidateTitles, numberToTitle } = parseNumberedSources(wikiContext);
   const indexTitles = parseIndexTitles(wikiContext);
@@ -120,6 +123,8 @@ export function normalizeWikiCitations(
       .trim();
     const exact = allValidTitles.find((t) => t === cleaned);
     if (exact) return exact;
+    const attached = attachedTitles.find((t) => t.trim() !== "" && t.trim() === cleaned);
+    if (attached) return attached;
     const prefix = allValidTitles.find(
       (t) => t.startsWith(cleaned) || cleaned.startsWith(t),
     );
@@ -149,17 +154,6 @@ export function normalizeWikiCitations(
         const numStr = half ?? lenticular ?? bracket;
         if (numStr === undefined) return full;
         const title = numberToTitle.get(parseInt(numStr, 10));
-        return title ? `[Source: "${title}"]` : full;
-      },
-    );
-    // 丸括弧で書かれた番号（（#4）/ (#4)）も同じ引用として読む。# があるものだけで、
-    // 対応表に無い番号は文字のまま残す。直前が "]" の "(#4)" はページ内リンクの行き先なので触らない。
-    // 引用の題の中と、コードの中の (#4) は本文の文字なので、先に読み飛ばす（置き換えると引用が入れ子になる）
-    message = message.replace(
-      /```[\s\S]*?```|`[^`\n]*`|\[Source:\s*"[^"\n]*"\]|\[Source:[^\]\n]*\]|【Source:[^】\n]*】|（\s*[#＃](\d{1,2})\s*）|(?<!\])\(\s*[#＃](\d{1,2})\s*\)/g,
-      (full: string, wide?: string, half?: string) => {
-        if (wide === undefined && half === undefined) return full;
-        const title = numberToTitle.get(parseInt(wide ?? half ?? "", 10));
         return title ? `[Source: "${title}"]` : full;
       },
     );
