@@ -241,7 +241,7 @@ import {
   type ChartAssetSourceResult,
 } from "./blocks/chart";
 import { buildSavedPageFields, buildSavedForm, buildOpenedForm } from "./features/note-save";
-import { IntakeModal, IntakeDropOverlay, useIntake, useGlobalFileDrop, findExistingImportId } from "./features/intake";
+import { IntakeModal, IntakeDropOverlay, useIntake, useGlobalFileDrop, findExistingImportId, intakeChatAttachments } from "./features/intake";
 import { useConversationIntake } from "./features/conversation-import/use-conversation-intake";
 import { conversationIngestCandidates, conversationIngestLeftOutCount } from "./features/conversation-import/ingest-candidates";
 import type { IntakeFile, IntakeProgress, MarkdownImportResult } from "./features/intake";
@@ -2502,6 +2502,9 @@ function NoteEditorInner({
   // チャットへ外から差し込む添付（自作の HTML のブロックの「AI に直してもらう」）
   const [chatAttachment, setChatAttachment] = useState<AttachedNote | null>(null);
   const clearChatAttachment = useCallback(() => setChatAttachment(null), []);
+  // 「AI に頼む」でチャットを開いたとき、入力欄にカーソルを置く要求（チャットのパネルが受け取ったら下ろす）
+  const [chatFocusRequested, setChatFocusRequested] = useState(false);
+  const clearChatFocusRequest = useCallback(() => setChatFocusRequested(false), []);
   const [rightTab, setRightTab] = useState<"graph" | "prov" | "chat" | "history" | "source" | "memos" | "mobile" | "comments" | "proposals" | "planRecords" | "aiRevisions" | null>(null);
   // ブロックメニュー「メモ」から開くブロック紐付きメモ入力（null = 閉）
   const [blockMemoTarget, setBlockMemoTarget] = useState<{ blockId: string; blockText: string } | null>(null);
@@ -9822,12 +9825,18 @@ function NoteEditorInner({
             {newNoteNameDialog}
             {/* Cmd+F: ドキュメント内検索バー（fixed 配置。mainEditor 未準備時は自前で null 描画） */}
             <DocumentSearchBar editor={mainEditor} />
-            {/* 空ノート予示: ⌘K / # / @ / / の入口をさりげなく案内 */}
+            {/* 空ノート予示: 取り込み・AI に頼む・⌘K 検索の始め方を案内 */}
             <div className="pl-[var(--gph-gutter-left,54px)] pr-[var(--gph-gutter-right,54px)]">
               <EmptyNoteGuide
                 visible={showEmptyNoteGuide}
-                onOpenComposer={onOpenComposer}
-                aiEnabled={!!aiAvailable && agentConfigured}
+                onAskAi={() => {
+                  // 右パネルのチャットを開いて入力欄へ。ノートは左に開いたまま
+                  setRightTab("chat");
+                  setChatFocusRequested(true);
+                }}
+                onOpenSearch={onOpenComposer}
+                // テンプレートの編集画面はノートではなくチャットを出さないので、「AI に頼む」も出さない
+                aiEnabled={!!aiAvailable && agentConfigured && !templateEditing}
                 onOpenIntake={onOpenIntake}
               />
             </div>
@@ -10272,6 +10281,8 @@ function NoteEditorInner({
                     htmlDraft={htmlDraft}
                     pendingDraft={chatDraft}
                     onPendingDraftConsumed={clearChatDraft}
+                    pendingFocus={chatFocusRequested}
+                    onPendingFocusConsumed={clearChatFocusRequest}
                     citationCount={readOnlyPage ? 0 : collectCitedNotes().length}
                     onVerb={handleChatVerb}
                     pendingAttachment={chatAttachment}
@@ -13311,7 +13322,7 @@ export function NoteApp() {
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [composer, snapshotComposerContext]);
-  // 空ノートの案内（⌘K のチップ）から開くときも、開いた時点の状態を写す
+  // 空ノートの案内（⌘K 検索のチップ）から開くときも、開いた時点の状態を写す
   const openComposerFromEditor = useCallback(() => {
     snapshotComposerContext();
     composer.openComposer();
@@ -23213,7 +23224,17 @@ export function NoteApp() {
         }}
         onSearch={() => { intake.closeIntake(); showNoteList(); setFocusSearchSignal((n) => n + 1); }}
         onShowGraph={() => { intake.closeIntake(); showGlobalGraphView(); }}
-        onAskAi={() => { intake.closeIntake(); composer.openComposer(); }}
+        onAskAi={(noteIds, mediaFileIds) => {
+          intake.closeIntake();
+          // 入れたばかりの素材は再描画が追いついていないことがあるので、最新の索引から引く
+          const attach = intakeChatAttachments(noteIds, mediaFileIds, (getLatestMediaIndex() ?? fm.mediaIndex)?.media ?? []);
+          // 検索の箱ではなく、入れたものを参照に付けた新しいチャットを開く（会話は最初の送信で保存される）
+          closeAllViews();
+          handleNewStandaloneChat(attach.noteIds, attach.assetIds);
+          setShowChatList(true);
+          setSidebarOpen(false);
+          router.navigate({ view: "chats" });
+        }}
         onSetupAi={() => {
           intake.closeIntake();
           window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }));

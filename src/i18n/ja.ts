@@ -4239,12 +4239,10 @@ export const ja: Record<string, string> = {
   "onboarding.guide.lead": "そのまま書き始められます。次から始めることもできます:",
   "onboarding.chip.intake.label": "手元のファイルを取り込む",
   "onboarding.chip.intake.desc": "Markdown・PDF・Office・CSV のフォルダをまとめて。Markdown はノートに、他は素材になります",
-  "onboarding.chip.cmdk.label": "AI に頼む",
-  "onboarding.chip.cmdk.desc": "AI に質問して、答えをノートに挿入",
-  "onboarding.chip.at.label": "ノートを繋ぐ",
-  "onboarding.chip.at.desc": "文中で @ を打つと他のノートを参照",
-  "onboarding.chip.slash.label": "スラッシュメニュー",
-  "onboarding.chip.slash.desc": "空行で / を打つとブロック・ツール一覧",
+  "onboarding.chip.ask.label": "AI に頼む",
+  "onboarding.chip.ask.desc": "このノートのチャットで質問する。答えはノートに反映できる",
+  "onboarding.chip.search.label": "検索",
+  "onboarding.chip.search.desc": "ノートと素材を検索する",
 
   // ── Composer（Cmd+K） ── UI は Ask 単機能。残りのモード ID は内部互換のため保持。
   "composer.placeholderSearchOnly": "ノートと素材を検索...",

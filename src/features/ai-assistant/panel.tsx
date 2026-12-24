@@ -149,6 +149,9 @@ type AiAssistantPanelProps = {
    */
   pendingDraft?: string | null;
   onPendingDraftConsumed?: () => void;
+  /** 外部（空ノートの「AI に頼む」）から入力欄にカーソルを置く。置いたら onPendingFocusConsumed で親に消費を通知する */
+  pendingFocus?: boolean;
+  onPendingFocusConsumed?: () => void;
   /**
    * このノートが引用している知見・洞察の件数。1 以上で、空のチャットに
    * 「引用を AI に問う」ボタン（矛盾を探す など）を出す（onVerb も渡したときだけ）
@@ -223,6 +226,8 @@ export function AiAssistantPanel({
   htmlDraft,
   pendingDraft,
   onPendingDraftConsumed,
+  pendingFocus,
+  onPendingFocusConsumed,
   citationCount,
   onVerb,
   mediaIndex,
@@ -386,6 +391,14 @@ export function AiAssistantPanel({
     });
     onPendingDraftConsumed?.();
   }, [pendingDraft, onPendingDraftConsumed]);
+
+  // 空ノートの「AI に頼む」: 会話の画面にして入力欄にカーソルを置く
+  useEffect(() => {
+    if (!pendingFocus) return;
+    setShowChatList(false);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+    onPendingFocusConsumed?.();
+  }, [pendingFocus, onPendingFocusConsumed]);
 
   const openAiSettings = useCallback(() => {
     window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }));

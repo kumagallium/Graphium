@@ -4057,12 +4057,10 @@ export const ko: Record<string, string> = {
   "onboarding.guide.lead": "바로 써 보거나, 다음 중 하나로 시작해 보세요:",
   "onboarding.chip.intake.label": "파일 가져오기",
   "onboarding.chip.intake.desc": "Markdown, PDF, Office, CSV가 든 폴더를 끌어다 놓아 주세요. Markdown은 노트로, 나머지는 자료가 됩니다",
-  "onboarding.chip.cmdk.label": "AI에게 묻기",
-  "onboarding.chip.cmdk.desc": "노트에 대해 AI에게 묻거나 답을 삽입",
-  "onboarding.chip.at.label": "노트 링크",
-  "onboarding.chip.at.desc": "문장 중에 @를 입력해 다른 노트 참조",
-  "onboarding.chip.slash.label": "슬래시 메뉴",
-  "onboarding.chip.slash.desc": "빈 줄에서 /를 입력하면 블록과 툴 목록이 나타납니다",
+  "onboarding.chip.ask.label": "AI에게 묻기",
+  "onboarding.chip.ask.desc": "노트 옆 채팅에서 묻고, 답을 노트에 반영할 수 있습니다",
+  "onboarding.chip.search.label": "검색",
+  "onboarding.chip.search.desc": "노트와 자료를 검색합니다",
 
   // ── Composer（Cmd+K）── UI は Ask 単機能。残りのモード ID は内部互換のため保持。
   "composer.placeholderSearchOnly": "노트나 자료 찾기…",

@@ -1399,4 +1399,10 @@ Unlike folders on your computer, a note can sit in more than one folder at once 
 
 ## Empty-note hints
 
-A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — **Ask AI** ("Ask AI about your note, or insert its answer"), **Link a note** ("Type @ inline to reference another note"), and **Slash menu** ("Type / in an empty line for blocks and tools"). The **Ask AI** chip only appears once AI is [set up](/ai-setup). The hints disappear as soon as the note has content.
+A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — three ways to start.
+
+- **Bring in files** — bring existing files into Graphium ([Bringing in files](/materials-and-citations))
+- **Ask AI** ("Ask in the chat beside this note, then add the answer to the note") — opens the chat in the right panel with the cursor in the input, and the note stays open beside it
+- **Search** (`⌘K`, `Ctrl+K` on Windows) — opens the search box
+
+The **Ask AI** chip only appears once AI is [set up](/ai-setup). The hints disappear as soon as the note has content.

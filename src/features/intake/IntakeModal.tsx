@@ -150,7 +150,8 @@ type IntakeModalProps = {
   /** 復元レポートの次の動作 */
   onSearch?: () => void;
   onShowGraph?: () => void;
-  onAskAi?: () => void;
+  /** 「AI に聞く」。今回取り込んだノート ID・素材 fileId を渡す（新しいチャットの参照に付ける） */
+  onAskAi?: (noteIds: string[], mediaFileIds: string[]) => void;
   /** AI 未設定のとき「AI を設定する」を押した */
   onSetupAi?: () => void;
   /** 「まとめてナレッジ化」。今回取り込んだノート ID・素材 fileId を渡す */
@@ -535,7 +536,11 @@ function IntakeNextActions({
 
   // AI 未設定のときは「AI を設定する」1 つに任せる（ナレッジ化・AI に聞くの分岐を増やさない）
   const aiButtons = state.aiAvailable ? (
-    <Button variant="outline" size="sm" onClick={onAskAi}>
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => onAskAi?.(state.createdNoteIds, state.mediaFileIds)}
+    >
       {t("intake.askAi")}
     </Button>
   ) : (

@@ -4239,12 +4239,10 @@ export const en: Record<string, string> = {
   "onboarding.guide.lead": "Start writing, or try one of these:",
   "onboarding.chip.intake.label": "Bring in files",
   "onboarding.chip.intake.desc": "Drop a folder of Markdown, PDF, Office files or CSV. Markdown becomes notes, the rest become materials",
-  "onboarding.chip.cmdk.label": "Ask AI",
-  "onboarding.chip.cmdk.desc": "Ask AI about your note, or insert its answer",
-  "onboarding.chip.at.label": "Link a note",
-  "onboarding.chip.at.desc": "Type @ inline to reference another note",
-  "onboarding.chip.slash.label": "Slash menu",
-  "onboarding.chip.slash.desc": "Type / in an empty line for blocks and tools",
+  "onboarding.chip.ask.label": "Ask AI",
+  "onboarding.chip.ask.desc": "Ask in the chat beside this note, then add the answer to the note",
+  "onboarding.chip.search.label": "Search",
+  "onboarding.chip.search.desc": "Search your notes and materials",
 
   // ── Composer（Cmd+K）── UI は Ask 単機能。残りのモード ID は内部互換のため保持。
   "composer.placeholderSearchOnly": "Find a note or an asset...",

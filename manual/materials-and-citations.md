@@ -193,6 +193,7 @@ The buttons under the report depend on how much came in. <Badge type="tip" text=
 
 - **A single file** — one PDF you just downloaded, say: the first button is **Open**, which shows it straight away (beside the note you have open, or in the materials gallery). **Add to knowledge** and **Ask AI** follow.
 - **Several files**: the first button is **Add all to knowledge**, which sends everything you just brought in through the same pipeline as selecting notes or materials one by one and building knowledge from them. **Search your notes**, **See connections**, and **Ask AI** sit beside it.
+- **Ask AI** opens a new chat with what you just brought in attached to it: the notes first, then PDFs, Word / Excel / PowerPoint files, data files and web pages, up to 10 in all. Images, audio and video are not attached. Remove any you do not need with the × on its chip before you send
 - **No model configured yet**: **Set up AI** takes the place of the AI buttons.
 
 Bringing in a file that was already in your library shows the same buttons as the first time. Knowledge building covers it too, and anything already turned into knowledge and unchanged since is skipped with a notice.

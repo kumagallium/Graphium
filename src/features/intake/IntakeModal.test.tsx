@@ -131,6 +131,16 @@ describe("IntakeModal の完了画面", () => {
   });
 });
 
+describe("完了画面の「AI に聞く」", () => {
+  it("今回取り込んだノートと素材を渡す", () => {
+    const { getByRole, onAskAi } = renderDone(
+      doneState({ notes: 1, materials: 1, createdNoteIds: ["n1"], mediaFileIds: ["f1"] }),
+    );
+    fireEvent.click(getByRole("button", { name: "Ask AI" }));
+    expect(onAskAi).toHaveBeenCalledWith(["n1"], ["f1"]);
+  });
+});
+
 describe("IntakeModal の AI との会話の区画", () => {
   type Conv = NonNullable<React.ComponentProps<typeof IntakeModal>["conversation"]>;
   function conv(state: Conv["state"], section: Conv["section"] = "conversations"): Conv {
