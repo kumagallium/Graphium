@@ -29,9 +29,13 @@ function insertStep(editor: any, plan: StepInsertPlan): void {
   const currentBlock = editor.getTextCursorPosition().block;
   // タイトルは「ステップ N」を実テキストで入れる（空だとグラフにノードが
   // 立たない）。空の子を 1 つ持たせて、すぐ中身を書き始められるようにする
-  const inserted = editor.insertBlocks(
+  // 差し込むとその場で描かれるので、つなぐ相手は差し込む前に預ける（後だと受け取られない）
+  const newId = crypto.randomUUID();
+  if (plan.previousStepId) requestPreviousStep(newId, plan.previousStepId);
+  editor.insertBlocks(
     [
       {
+        id: newId,
         type: "step",
         content: [
           { type: "text", text: buildDefaultStepTitle(editor.document ?? []), styles: {} },
@@ -42,8 +46,6 @@ function insertStep(editor: any, plan: StepInsertPlan): void {
     plan.referenceId,
     "after",
   );
-  const newId = inserted?.[0]?.id;
-  if (newId && plan.previousStepId) requestPreviousStep(newId, plan.previousStepId);
 
   // 現在のブロックが空（スラッシュだけ）なら削除して置き換える
   const content = currentBlock.content;
@@ -58,7 +60,7 @@ function insertStep(editor: any, plan: StepInsertPlan): void {
   }
 
   // 挿入した step のタイトルを全選択で渡す（打てばそのまま置き換わる）
-  if (newId) selectStepTitle(editor, newId);
+  selectStepTitle(editor, newId);
 }
 
 // スラッシュメニュー用アイテム（次のステップを足す）

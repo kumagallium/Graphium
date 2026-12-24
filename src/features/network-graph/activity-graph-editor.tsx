@@ -13,7 +13,6 @@
 // 毎レンダーでグラフ全体が再構築されてしまう。
 // ──────────────────────────────────────────────
 
-import { requestPreviousStep } from "../../blocks/step/insert-step";
 import { revealStepTable } from "../../blocks/step/reveal";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import {
@@ -62,14 +61,15 @@ import {
   openEditorSidePeek,
 } from "../index-table/context";
 
-/** 文書順で最後の step ブロック id（ネスト含む）。新しい手順の挿入位置に使う */
-function findLastStepId(blocks: any[]): string | null {
+/** 文書順で最後の step ブロック id。新しい手順の挿入位置に使う。
+ *  中のステップは数えない（大きな作業の内訳の中に、次のステップが入ってしまうため） */
+export function findLastStepId(blocks: any[]): string | null {
   let last: string | null = null;
   const walk = (list: any[]) => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
       if (b.type === "step" && b.id) last = b.id;
-      if (Array.isArray(b.children)) walk(b.children);
+      else if (Array.isArray(b.children)) walk(b.children);
     }
   };
   walk(blocks);
@@ -276,7 +276,14 @@ export function ActivityGraphEditor({
     const newId = inserted?.[0]?.id;
     if (!newId) return;
     // 書いた順に続くものとして、最後のステップとつないで渡す（「/」のステップと同じ）
-    if (lastStepId) requestPreviousStep(newId, lastStepId);
+    if (lastStepId) {
+      linkStoreRef.current.addLink({
+        sourceBlockId: newId,
+        targetBlockId: lastStepId,
+        type: "informed_by",
+        createdBy: "human",
+      });
+    }
     selectStepTitle(editor, newId);
   }, [getEditor]);
 
