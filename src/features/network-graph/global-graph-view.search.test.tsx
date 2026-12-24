@@ -70,3 +70,25 @@ describe("GlobalGraphView — 検索", () => {
     expect(screen.getByRole("listbox")).toBeTruthy();
   });
 });
+
+describe("GlobalGraphView — Esc", () => {
+  it("「表示」の一覧が開いていれば、Esc はその一覧だけを閉じる", async () => {
+    let closed = 0;
+    render(
+      <LocaleProvider>
+        <GlobalGraphView data={data} onClose={() => closed++} />
+      </LocaleProvider>,
+    );
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    const button = document.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(closed).toBe(0);
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(closed).toBe(1);
+  });
+});
