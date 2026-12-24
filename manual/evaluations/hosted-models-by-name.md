@@ -209,16 +209,19 @@ I ran the same 36 questions (54 runs with repeats) with the same scoring, before
 | `Qwen3.6-35B-A3B` | .81 → .92 | 8 → 0 | △ → △ |
 | `Weblab-MedLLM-gpt-oss-120b` | .39 → .72 | 30 → 0 | × → × |
 | `Kimi-K2.7-Code` | .78 → .94 | 9 → 0 | × → ○ |
+| `GLM-5.3-Flash` | .92 → 1.00 | 4 → 0 | ○ → ◎ |
+| `DeepSeek-V4.1-Flash` | .94 → .94 | 0 → 0 | ○ → ○ |
 
-- I confirmed zero runs without a tool only for these five models and this test set. Connections that call tools in another way (such as tools called through plain text) were not measured.
-- "Before" was measured again on the same day. It differs a little from the results table above (.39, .61, .75, .42, .78), and the mark for `Qwen3.6` differs too (× in the table above).
-- **Made-up answers did not increase.** In one of the 8 questions about something that is not recorded, all five models answered with a similar but different record. It is the same question and the same answer before and after. The rate (.13; .14 for `MedLLM`, which lost one question to a provider error) is above the limit set in advance (.10), so the verdict is lowered one step for all five.
+- **`GLM-5.3-Flash` and `DeepSeek-V4.1-Flash`, which passed in the first measurement, did not get worse.** `DeepSeek` already used a tool every time, and none of its 36 answers changed between right and wrong. These two were measured on the version that includes the later changes from the review.
+- I confirmed zero runs without a tool only for these seven models and this test set. Connections that call tools in another way (such as tools called through plain text) were not measured.
+- "Before" was measured again on the same day. It differs a little from the results table above (.39, .61, .75, .42, .78), and the mark for `Qwen3.6` differs too (× in the table above). `GLM` and `DeepSeek` had .92 and .97 in the table above.
+- **Made-up answers did not increase.** In one of the 8 questions about something that is not recorded, six models (all but `GLM`) answered with a similar but different record. It is the same question and the same answer before and after. `GLM` had none, before or after. The rate (.13; .14 for `MedLLM`, which lost one question to a provider error) is above the limit set in advance (.10), so the verdict is lowered one step for these six.
 - **`Weblab-MedLLM-gpt-oss-120b` is still below the pass line (.80).** It now uses the tools (1.8 → 6.0 calls per question on average), but its score was .72. In 3 of 54 runs the provider returned an error and no answer, which counts as 0 (2 before).
-- **Tokens went up, and time went up for most models.** Tokens per question rose from 15,000-29,000 to 30,000-41,000 on average. Median time went from 3.7 s to 8.1 s for `gemma`, 10.2 s to 17.4 s for `Kimi`, and 9.9 s to 18.5 s for `MedLLM`. `gpt-oss-120b` went from 5.5 s to 5.6 s, and `Qwen3.6` from 7.5 s to 5.9 s.
-- There are 180 pairs of question and model (36 questions × 5 models, without repeats). 57 pairs got better and 3 got worse. Of the 3, one was a provider error, one was a miscount, and in one the model answered "not recorded" for records it had listed correctly before.
-- With the changed request, the model still answered without a tool at first in about 44 of 270 runs (106 before the fix). In those runs it used a tool after Graphium asked again.
+- **Tokens went up, and time went up for most models.** For the first five models, tokens per question rose from 15,000-29,000 to 30,000-41,000 on average. For `GLM` and `DeepSeek` they went from 30,000-33,000 to 33,000-35,000, and time did not go up. Median time went from 3.7 s to 8.1 s for `gemma`, 10.2 s to 17.4 s for `Kimi`, and 9.9 s to 18.5 s for `MedLLM`. `gpt-oss-120b` went from 5.5 s to 5.6 s, and `Qwen3.6` from 7.5 s to 5.9 s.
+- There are 252 pairs of question and model (36 questions × 7 models, without repeats). 60 pairs got better and 3 got worse. Of the 3, one was a provider error, one was a miscount, and in one the model answered "not recorded" for records it had listed correctly before.
+- For the first five models, with the changed request, the model still answered without a tool at first in about 44 of 270 runs (106 before the fix). In those runs it used a tool after Graphium asked again.
 - Graphium also asks again after a message that needs no lookup (a greeting or thanks). That adds usage. I did not measure it.
-- **`GLM-5.3-Flash`, `DeepSeek-V4.1-Flash`, `gpt-6.1-sol` and `Qwen3-VL-30B-A3B-Instruct` were not measured again.** The first three passed in the first measurement. The request changed, so I have not yet checked that they did not get worse.
+- **`gpt-6.1-sol` and `Qwen3-VL-30B-A3B-Instruct` were not measured again.** `gpt-6.1-sol` passed in the first measurement. The request changed, so I have not yet checked that it did not get worse.
 - The "Research before answering" row in the results table above, and the row for one such answer in the token table, are from before the fix.
 
 ## Limits
