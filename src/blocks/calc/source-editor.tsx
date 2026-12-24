@@ -418,12 +418,19 @@ const theme = EditorView.theme({
     textIndent: "0",
     fontFamily: "var(--font-sans, inherit)",
     cursor: "text",
+    // 分数の行でも、答えと呼び名を式のイコールと同じ高さに並べる。並びきらない答えは式の下へ
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "baseline",
   },
+  ".cm-calc-preview .cm-calc-answer": { order: "1", marginLeft: "auto", paddingLeft: "24px", boxSizing: "border-box" },
+  ".cm-calc-math": { display: "flex", alignItems: "baseline", minWidth: "0", maxWidth: "100%" },
   ".cm-calc-math-label": {
-    position: "absolute",
-    left: "0",
-    top: "4px",
+    // 行の左の余白（呼び名の列）へ出す。式の幅は減らさない
+    flex: "none",
     width: "calc(var(--calc-label-w, 0px) - 10px)",
+    marginLeft: "calc(-10px - var(--calc-label-w, 0px))",
+    marginRight: "20px",
     textAlign: "right",
     fontSize: "12px",
     lineHeight: "1.5",
@@ -434,8 +441,8 @@ const theme = EditorView.theme({
   },
   // KaTeX は自分の字を 1.21 倍にする。本文とそろうように、土台を小さくする
   // 幅に収まらない式は、その行の中で横に送る（枠の外へはみ出して、式の終わりが隠れないように）
-  ".cm-calc-math-body": { display: "inline-block", maxWidth: "100%", overflowX: "auto", overflowY: "hidden", verticalAlign: "top", fontSize: "12.5px", padding: "2px 0", lineHeight: "1.4" },
-  ".cm-calc-math-raw": { fontFamily: mono, fontSize: "13px", overflowWrap: "anywhere" },
+  ".cm-calc-math-body": { display: "block", minWidth: "0", overflowX: "auto", overflowY: "hidden", fontSize: "12.5px", padding: "2px 0", lineHeight: "1.4" },
+  ".cm-calc-math-raw": { minWidth: "0", fontFamily: mono, fontSize: "13px", overflowWrap: "anywhere" },
   ".cm-calc-note-line": { display: "inline-block", padding: "6px 0 2px", fontSize: "13px", fontWeight: "600" },
   // 行の字下げ（-2ch）を引き継ぐと、例文の先頭が枠の外へ出て欠ける
   ".cm-placeholder": { color: "var(--color-text-tertiary)", textIndent: "0" },
