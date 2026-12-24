@@ -945,6 +945,9 @@ import type { GraphiumFile } from "./lib/document-types";
 import type { NoteGraphData, LineageNode, LineageSources } from "./features/network-graph";
 import type { CitationSource } from "./features/asset-browser/SelectionPill";
 import { SelectionQuoteProvider } from "./features/asset-browser/selection-quote-context";
+import { resolveSelectionQuote } from "./features/asset-browser/selection-memo";
+import { appendMemoQuoteToDoc } from "./features/memo-quote/append-quote-to-doc";
+import { QuoteDestinationModal } from "./features/cite-picker/QuoteDestinationModal";
 import { buildSelectionSourceAsset } from "./features/asset-browser/selection-memo";
 import { jumpToSearchTerm } from "./features/search-jump/jump";
 import { searchFocusFor } from "./features/search-jump/focus";
@@ -12191,7 +12194,7 @@ export function NoteApp() {
    * 利用者は素材を読み続けられるようにする。quoted はノートへ引用したときの文言
    */
   const saveSelectionMemo = useCallback(
-    async (source: CitationSource, opts?: { quoted?: boolean }): Promise<CaptureEntry | null> => {
+    async (source: CitationSource, opts?: { quoted?: boolean; silent?: boolean }): Promise<CaptureEntry | null> => {
       const sourceLabel = buildCitationSourceLabel(source);
       // 出典素材を構造化して保持する。テキストの末尾ラベルに加えて
       // sourceAsset.fileId を埋めておくことで、ファイル名変更後もメモ↔素材を辿れる。
@@ -12204,16 +12207,15 @@ export function NoteApp() {
         pushMemoToast("failed");
         return null;
       }
+      if (opts?.silent) return entry;
       const id = `quote-toast:${entry.id}`;
       setIngestToast((prev) => ({
         items: [
           ...(prev?.items ?? []),
-          {
-            id,
-            status: "success" as const,
-            noteTitle: sourceLabel,
-            result: tStatic(opts?.quoted ? "asset.quoteToNoteDone" : "asset.quoteToMemoSaved"),
-          },
+          opts?.quoted
+            ? // 引用は「生成」ではないので、件数の見出しに数えない
+              { id, status: "success" as const, noteTitle: tStatic("asset.quoteToNoteDone"), result: sourceLabel, excludeFromCount: true }
+            : { id, status: "success" as const, noteTitle: sourceLabel, result: tStatic("asset.quoteToMemoSaved") },
         ],
       }));
       window.setTimeout(() => {
@@ -12222,6 +12224,79 @@ export function NoteApp() {
       return entry;
     },
     [capture.handleCreateCaptureEntry, pushMemoToast, setIngestToast],
+  );
+
+  // ── 素材の一覧（横のパネル・全画面）で選んだ文を、ノートに引用する ──
+  // 行き先は利用者が選ぶ。開いているノートはそのエディタへ、開いていないノートは
+  // 版の競合を確かめてから保存する
+  const [quotePick, setQuotePick] = useState<CitationSource | null>(null);
+  const gallerySelectionQuote = useMemo(
+    () => ({
+      picksNote: true,
+      onQuoteToNote: (source: CitationSource) => {
+        // 行き先を選んでいる間に選択は消えるので、文の前後はここで取り出しておく
+        const quote = resolveSelectionQuote(source);
+        setQuotePick({ ...source, resolveQuote: () => quote });
+      },
+    }),
+    [],
+  );
+
+  /** ノートの末尾へ引用を入れる。入れられなければ false */
+  const quoteIntoNote = useCallback(
+    async (noteId: string, entry: CaptureEntry): Promise<boolean> => {
+      const open = getOpenNoteEditor(noteId);
+      if (open) return !open.isReadOnly?.() && !!open.quoteMemo?.(entry);
+      // 別ウィンドウなどで書きかけがあれば先に書き出させる。残るなら書かない
+      await flushPeekSaves(noteId);
+      if (hasPendingPeekEdits(noteId)) return false;
+      const doc = await fm.loadDoc(noteId);
+      if (!doc || isNewerDocumentVersion(doc)) return false;
+      const next = appendMemoQuoteToDoc(doc, entry);
+      if (!next) return false;
+      const email = (await getActiveProvider().getUserEmail()) ?? undefined;
+      const author = loadAuthorIdentity() ?? undefined;
+      const revised = await recordRevision(next, doc.pages[0] ?? null, "human_edit", { email, author });
+      // 読んでから書くまでに別の保存が入っていたら、上書きしない
+      const ok = await fm.patchNoteDocument(noteId, (current) => {
+        if (current.modifiedAt !== doc.modifiedAt) throw new Error("note changed while quoting");
+        return revised;
+      });
+      if (ok) applyLiveExternalDocDetailed(noteId, revised);
+      return ok;
+    },
+    [fm.loadDoc, fm.patchNoteDocument],
+  );
+
+  const handleQuoteDestination = useCallback(
+    async (note: NoteIndexEntry) => {
+      const source = quotePick;
+      if (!source) return;
+      const entry = await saveSelectionMemo(source, { quoted: true, silent: true });
+      if (!entry) return;
+      let ok = false;
+      try {
+        ok = await quoteIntoNote(note.noteId, entry);
+      } catch (err) {
+        console.warn("ノートへの引用に失敗:", err);
+      }
+      if (ok) capture.handleRecordUsage(entry.id, note.noteId, note.title);
+      const id = `quote-toast:${entry.id}`;
+      setIngestToast((prev) => ({
+        items: [
+          ...(prev?.items ?? []),
+          ok
+            ? { id, status: "success" as const, noteTitle: tStatic("asset.quoteToNoteDone"), result: note.title, excludeFromCount: true }
+            : { id, status: "error" as const, noteTitle: tStatic("asset.quoteToNoteFailed"), excludeFromCount: true },
+        ],
+      }));
+      if (ok) {
+        window.setTimeout(() => {
+          setIngestToast((prev) => (prev ? { items: prev.items.filter((i) => i.id !== id) } : prev));
+        }, 2500);
+      }
+    },
+    [quotePick, saveSelectionMemo, quoteIntoNote, capture.handleRecordUsage, setIngestToast],
   );
 
   // ── どのアプリからでもメモ（OS 全体のショートカット・デスクトップ版） ──
@@ -21500,6 +21575,7 @@ export function NoteApp() {
             onClose={() => setShowGlobalGraph(false)}
           />
         ) : fm.activeAssetType ? (
+          <SelectionQuoteProvider value={gallerySelectionQuote}>
           <AssetGalleryView
             mediaIndex={fm.mediaIndex}
             mediaType={fm.activeAssetType}
@@ -21981,6 +22057,16 @@ export function NoteApp() {
               </AiAssistantProvider>
             )}
           />
+          {quotePick && (
+            <QuoteDestinationModal
+              noteIndex={fm.noteIndex}
+              recentNoteIds={fm.recentNotes.map((n) => n.noteId)}
+              preferredNoteId={assetSidePeekNoteId}
+              onPick={(note) => void handleQuoteDestination(note)}
+              onClose={() => setQuotePick(null)}
+            />
+          )}
+          </SelectionQuoteProvider>
         ) : fm.showProcessGallery || fm.activeLabel ? (
           // ステップの画面: 流れ（ノートごとの手順）と、ラベルの種類（ステップ・インプット…）をタブで切り替える。
           // 左ナビのラベルの節はここへ畳んだ（2026-12-08）。#labels/<種類> の URL はこの画面のタブとして開く

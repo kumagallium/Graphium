@@ -18,7 +18,10 @@ const KIND_TO_WIKI_KIND = {
 
 export type CitePickerModalProps = {
   noteIndex: GraphiumIndex | null;
-  kind: CitePickerKind;
+  /** 知見・洞察を引くとき。destination を渡すときは不要 */
+  kind?: CitePickerKind;
+  /** ノートを 1 つ選ぶとき（素材から引用する行き先）。並び順は渡した順、defaultId を最初から選んでおく */
+  destination?: { title: string; confirmLabel: string; notes: NoteIndexEntry[]; defaultId?: string };
   onConfirm: (entries: NoteIndexEntry[]) => void;
   onClose: () => void;
 };
@@ -26,13 +29,16 @@ export type CitePickerModalProps = {
 export function CitePickerModal({
   noteIndex,
   kind,
+  destination,
   onConfirm,
   onClose,
 }: CitePickerModalProps) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(
+    () => new Set(destination?.defaultId ? [destination.defaultId] : []),
+  );
 
   // 自動フォーカス
   useEffect(() => {
@@ -48,10 +54,15 @@ export function CitePickerModal({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
-  const targetWikiKind = KIND_TO_WIKI_KIND[kind];
+  const targetWikiKind = kind ? KIND_TO_WIKI_KIND[kind] : undefined;
 
   // 該当する wikiKind のノートを抽出 + ゴミ箱・アーカイブを除外
+  const destinationNotes = destination?.notes;
   const filtered = useMemo(() => {
+    if (destinationNotes) {
+      const dq = searchQuery.trim().toLowerCase();
+      return dq ? destinationNotes.filter((n) => n.title.toLowerCase().includes(dq)) : destinationNotes;
+    }
     if (!noteIndex) return [];
     const q = searchQuery.trim().toLowerCase();
     return noteIndex.notes
@@ -66,16 +77,20 @@ export function CitePickerModal({
       .sort((a, b) =>
         new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime()
       );
-  }, [noteIndex, targetWikiKind, searchQuery]);
+  }, [destinationNotes, noteIndex, targetWikiKind, searchQuery]);
 
   const toggleSelect = useCallback((noteId: string) => {
+    if (destinationNotes) {
+      setSelectedIds(new Set([noteId]));
+      return;
+    }
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(noteId)) next.delete(noteId);
       else next.add(noteId);
       return next;
     });
-  }, []);
+  }, [destinationNotes]);
 
   const handleConfirm = useCallback(() => {
     if (selectedIds.size === 0) return;
@@ -96,7 +111,11 @@ export function CitePickerModal({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [handleConfirm]);
 
-  const titleLabel = kind === "claims" ? t("cite.pickClaimTitle") : t("cite.pickInsightTitle");
+  const titleLabel = destination
+    ? destination.title
+    : kind === "claims"
+      ? t("cite.pickClaimTitle")
+      : t("cite.pickInsightTitle");
 
   return (
     <div
@@ -199,7 +218,7 @@ export function CitePickerModal({
               disabled={selectedIds.size === 0}
               className="px-3 py-1.5 text-xs rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {t("cite.insert")}
+              {destination?.confirmLabel ?? t("cite.insert")}
             </button>
           </div>
         </div>
