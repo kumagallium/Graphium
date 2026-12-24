@@ -3241,7 +3241,7 @@ export const ja: Record<string, string> = {
 
   // ── サイドピーク追加 ──
   "noteToc.label": "目次",
-  "noteToc.untitled": "無題の見出し",
+  "noteToc.untitled": "無題",
   "sidePeek.close": "横のパネルを閉じる",
   "sidePeek.fullscreen": "フルスクリーンで開く",
   "sidePeek.loadError": "読み込みに失敗しました",
