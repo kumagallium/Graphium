@@ -1439,6 +1439,8 @@ export async function rebuildTopicFromSources(
   }
   // answer は問いに答えるページであることをプロンプトに伝える（reviser の追加規則）。
   const isAnswer = topicDoc.wikiMeta.kind === "answer";
+  // 自分で動かしているサーバーなら改訂の待ち時間の上限を延ばす（問い合わせた結果は wiki-service が覚える）
+  await fetchReviseParallel(deps.model, deps.signal);
 
   // 重複 id を除きつつ、渡された順序は保つ（先に出てきたものを優先）。
   const uniqueIds = [...new Set(sourceIds)];

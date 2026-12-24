@@ -4,7 +4,7 @@
 // fetch をモックし、timeoutMs は短い値にして実時間で動かす。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reviseTopicFromSource } from "./wiki-service";
+import { fetchReviseParallel, reviseTopicFromSource, REVISE_TOPIC_CALL_TIMEOUT_MS, SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS } from "./wiki-service";
 
 const SRC = { id: "s1", title: "t", text: "text" };
 
@@ -59,5 +59,20 @@ describe("reviseTopicFromSource: 時間切れと再試行", () => {
     setTimeout(() => ctrl.abort(), 10);
     expect(await p).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("自分で動かしているサーバーだけ、待ち時間の上限を延ばす", async () => {
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const limits = async (capacity: unknown) => {
+      fetchMock.mockImplementation(async (u: string) =>
+        okResponse(String(u).endsWith("/model-capacity") ? capacity : { body: "revised" }));
+      await fetchReviseParallel("m");
+      timers.mockClear();
+      await reviseTopicFromSource("title", "", SRC, "ja", "m");
+      return timers.mock.calls.map((c) => c[1]);
+    };
+    expect(await limits({ parallel: 2, selfHosted: true })).toContain(SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS);
+    // 同じ名前のモデルをクラウドに変えたら元に戻る
+    expect(await limits({})).toContain(REVISE_TOPIC_CALL_TIMEOUT_MS);
   });
 });

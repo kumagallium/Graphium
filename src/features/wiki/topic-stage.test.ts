@@ -1216,7 +1216,8 @@ describe("rebuildTopicFromSources", () => {
     docs.set("wiki:topic-1", makeSourceTopicDoc("トピック", "## 定義\n旧本文", ["a", "b"]));
     const refusal = { error: "Provider API error (429): rate limited" };
     let calls = 0;
-    (global.fetch as any).mockImplementation(async () => {
+    (global.fetch as any).mockImplementation(async (url: string) => {
+      if (String(url).endsWith("/model-capacity")) return { ok: true, json: async () => ({}) };
       calls++;
       if (calls === 1) return { ok: false, status: 429, json: async () => refusal, text: async () => JSON.stringify(refusal) };
       return { ok: true, json: async () => ({ body: "## 定義\n資料Bから組み直した本文" }) };

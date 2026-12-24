@@ -130,16 +130,16 @@ describe("POST /api/wiki/model-capacity", () => {
       body: JSON.stringify(body),
     });
 
-  it("getModelCapacity の結果をそのまま返す", async () => {
+  it("getModelCapacity の結果に、自分で動かしているサーバーの印を足して返す", async () => {
     getModelCapacity.mockResolvedValue({ contextTokens: 32768, parallel: 2 });
     const res = await post({ model: "test" });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ contextTokens: 32768, parallel: 2 });
+    expect(await res.json()).toEqual({ contextTokens: 32768, parallel: 2, selfHosted: true });
   });
 
-  it("調べられなければ {}", async () => {
+  it("調べられなければ、手元のサーバーの印だけ", async () => {
     getModelCapacity.mockResolvedValue({});
-    expect(await (await post({})).json()).toEqual({});
+    expect(await (await post({})).json()).toEqual({ selfHosted: true });
   });
 
   it("/route-topics の応答に parallel は含めない", async () => {
