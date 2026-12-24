@@ -331,17 +331,17 @@ function Flow({
 
   useEffect(() => {
     // ⠿ メニューの項目の受け口。アプリでは、ここで移す処理を呼ぶ
-    setSplitNoteFn(() => moveNow());
+    setSplitNoteFn("*", () => moveNow());
     // 「新しいノートで続ける」の受け口。アプリでは「ここから新しいノートを作る」と同じ処理を呼ぶ
-    setContinueInNewNoteFn((stepId) => {
+    setContinueInNewNoteFn("*", (stepId) => {
       setView((current) => {
         setBranch({ stepId, from: current === "before" ? "before" : "origin" });
         return "branch";
       });
     });
     return () => {
-      setSplitNoteFn(null);
-      setContinueInNewNoteFn(null);
+      setSplitNoteFn("*", null);
+      setContinueInNewNoteFn("*", null);
     };
   }, [moveNow]);
 

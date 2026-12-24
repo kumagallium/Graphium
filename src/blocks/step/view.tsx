@@ -82,12 +82,15 @@ import {
   canSplitNoteAt,
   collectStepContinuations,
   getContinueInNewNoteFn,
+  getNoteDerivations,
   getSplitNoteFn,
+  mergeStepContinuations,
   receiveCrossNoteOutput,
   subscribeContinueInNewNoteFn,
+  subscribeNoteDerivations,
   subscribeSplitNoteFn,
 } from "./step-handoff";
-import { setStepContinuations } from "./step-continuation-plugin";
+import { setStepContinuations, setStepContinueAction } from "./step-continuation-plugin";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -416,9 +419,19 @@ export const StepBlock = createReactBlockSpec(
         [crossNoteOutputs],
       );
       // このステップの物を受け取っている、ほかのノート（続きのノート）。「次のステップ」の口に出す
+      const noteDerivations = useSyncExternalStore(
+        subscribeNoteDerivations,
+        () => getNoteDerivations(linkStore.noteId),
+        () => getNoteDerivations(linkStore.noteId),
+      );
       const continuations = useMemo(
-        () => collectStepContinuations(processIndex, linkStore.noteId, props.block.id),
-        [processIndex, linkStore.noteId, props.block.id],
+        () =>
+          mergeStepContinuations(
+            collectStepContinuations(processIndex, linkStore.noteId, props.block.id),
+            noteDerivations,
+            props.block.id,
+          ),
+        [processIndex, linkStore.noteId, props.block.id, noteDerivations],
       );
       // ステップの下に「続きは『…』へ」の行を出す（装飾。文書は変えない）
       useEffect(() => {
@@ -426,13 +439,22 @@ export const StepBlock = createReactBlockSpec(
         if (view) setStepContinuations(view, props.block.id, continuations);
       }, [props.editor, props.block.id, continuations]);
       // ステップの境目の「ここでノートを分ける」（提案・試作）。受け口のある画面でだけ出す
-      const splitNote = useSyncExternalStore(subscribeSplitNoteFn, getSplitNoteFn, getSplitNoteFn);
+      const splitNote = useSyncExternalStore(
+        subscribeSplitNoteFn,
+        () => getSplitNoteFn(linkStore.noteId),
+        () => getSplitNoteFn(linkStore.noteId),
+      );
       // 口の中の「新しいノートで続ける」（提案・試作）
       const continueInNewNote = useSyncExternalStore(
         subscribeContinueInNewNoteFn,
-        getContinueInNewNoteFn,
-        getContinueInNewNoteFn,
+        () => getContinueInNewNoteFn(linkStore.noteId),
+        () => getContinueInNewNoteFn(linkStore.noteId),
       );
+      // 最後のステップの下の入口は装飾で出すので、出してよいかをエディタへ知らせる
+      useEffect(() => {
+        const view = props.editor.prosemirrorView;
+        if (view) setStepContinueAction(view, continueInNewNote);
+      }, [props.editor, continueInNewNote]);
       const canSplitHere =
         !!splitNote && canSplitNoteAt(props.editor.document as any[], props.block.id);
       const selectedExternalNote =

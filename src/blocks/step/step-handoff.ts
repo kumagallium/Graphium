@@ -210,27 +210,43 @@ export function collectStepContinuations(
   return out;
 }
 
-// ── ここから下を新しいノートへ移す（提案・試作） ──
-// 受け口が登録されている画面でだけ、入口を出す。アプリ本体は、まだ登録しない
+// ── ノートを分ける・続きを新しいノートで書く（提案・試作） ──
+// 受け口は、開いているノートごとに登録する（横に開いたノートの中の入口が、主のノートに
+// 効かないようにするため）。登録の無いノートでは入口を出さない。"*" は見本（Storybook）用
 
-let splitNoteFn: ((sourceBlockId: string) => void) | null = null;
-const splitListeners = new Set<() => void>();
+export type StepNoteAction = (sourceBlockId: string) => void;
 
-export function setSplitNoteFn(fn: ((sourceBlockId: string) => void) | null): void {
-  splitNoteFn = fn;
-  for (const listener of splitListeners) listener();
-}
-
-export function getSplitNoteFn(): ((sourceBlockId: string) => void) | null {
-  return splitNoteFn;
-}
-
-export function subscribeSplitNoteFn(listener: () => void): () => void {
-  splitListeners.add(listener);
-  return () => {
-    splitListeners.delete(listener);
+function createActionRegistry() {
+  const actions = new Map<string, StepNoteAction>();
+  const listeners = new Set<() => void>();
+  return {
+    set(noteId: string, fn: StepNoteAction | null): void {
+      if (fn) actions.set(noteId, fn);
+      else if (!actions.delete(noteId)) return;
+      for (const listener of listeners) listener();
+    },
+    get: (noteId: string | null | undefined): StepNoteAction | null =>
+      (noteId && actions.get(noteId)) || actions.get("*") || null,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 }
+
+const splitNote = createActionRegistry();
+/** 「ここでノートを分ける」の受け口 */
+export const setSplitNoteFn = splitNote.set;
+export const getSplitNoteFn = splitNote.get;
+export const subscribeSplitNoteFn = splitNote.subscribe;
+
+const continueInNewNote = createActionRegistry();
+/** 「続きを新しいノートで書く」の受け口。中身は「ここから新しいノートを作る」と同じ（下のステップは動かさない） */
+export const setContinueInNewNoteFn = continueInNewNote.set;
+export const getContinueInNewNoteFn = continueInNewNote.get;
+export const subscribeContinueInNewNoteFn = continueInNewNote.subscribe;
 
 /** 切り口にできるか: いちばん外側のステップで、それより上にステップが 1 つ以上ある */
 export function canSplitNoteAt(document: readonly any[], blockId: string): boolean {
@@ -239,25 +255,69 @@ export function canSplitNoteAt(document: readonly any[], blockId: string): boole
   return document.slice(0, index).some((block) => block?.type === "step");
 }
 
-// ── 続きを新しいノートで書く（提案・試作） ──
-// 中身は「ここから新しいノートを作る」と同じ（下のステップは動かさない）。
-// 受け口が登録されている画面でだけ、入口を出す
+// ── このノートのステップから作ったノート ──
+// 開いているノートのエディタが知らせる（ノートの noteLinks と一覧の派生元から）。
+// 作ったばかりで何も受け取っていないノートも、元のステップの「続き」に出すために使う
 
-let continueInNewNoteFn: ((sourceBlockId: string) => void) | null = null;
-const continueListeners = new Set<() => void>();
+export type NoteDerivation = StepContinuation & { stepId: string };
 
-export function setContinueInNewNoteFn(fn: ((sourceBlockId: string) => void) | null): void {
-  continueInNewNoteFn = fn;
-  for (const listener of continueListeners) listener();
+const EMPTY_DERIVATIONS: readonly NoteDerivation[] = [];
+const derivations = new Map<string, readonly NoteDerivation[]>();
+const derivationListeners = new Set<() => void>();
+
+export function setNoteDerivations(noteId: string, rows: readonly NoteDerivation[] | null): void {
+  if (rows && rows.length > 0) derivations.set(noteId, rows);
+  else if (!derivations.delete(noteId)) return;
+  for (const listener of derivationListeners) listener();
 }
 
-export function getContinueInNewNoteFn(): ((sourceBlockId: string) => void) | null {
-  return continueInNewNoteFn;
+export function getNoteDerivations(noteId: string | null | undefined): readonly NoteDerivation[] {
+  return (noteId && derivations.get(noteId)) || EMPTY_DERIVATIONS;
 }
 
-export function subscribeContinueInNewNoteFn(listener: () => void): () => void {
-  continueListeners.add(listener);
+export function subscribeNoteDerivations(listener: () => void): () => void {
+  derivationListeners.add(listener);
   return () => {
-    continueListeners.delete(listener);
+    derivationListeners.delete(listener);
   };
+}
+
+/** 受け渡しの線から分かる続きと、派生元から分かる続きを合わせる（同じノートは 1 回） */
+export function mergeStepContinuations(
+  fromLinks: readonly StepContinuation[],
+  fromDerivations: readonly NoteDerivation[],
+  stepBlockId: string,
+): StepContinuation[] {
+  const out: StepContinuation[] = [];
+  const seen = new Set<string>();
+  for (const row of [...fromDerivations.filter((d) => d.stepId === stepBlockId), ...fromLinks]) {
+    if (seen.has(row.noteId)) continue;
+    seen.add(row.noteId);
+    out.push({ noteId: row.noteId, title: row.title });
+  }
+  return out;
+}
+
+// ── エディタを作り直したあとに、横に開くノート ──
+// ノートを分けると元のノートのエディタは作り直される。作り直されたエディタが、
+// 最初に横に開くノート（null は「閉じる」）をここから 1 回だけ受け取る
+
+const pendingPeeks = new Map<string, string | null>();
+
+export function setPendingPeek(noteId: string, peekNoteId: string | null): void {
+  pendingPeeks.set(noteId, peekNoteId);
+}
+
+/**
+ * 預かっていれば返す。預かっていなければ undefined。
+ * 消すのは少しあと（開発時の React は、状態の初期化を同じ描画の中で 2 回呼ぶ。
+ * その場で消すと 2 回目が受け取れない）
+ */
+export function takePendingPeek(noteId: string | null | undefined): string | null | undefined {
+  if (!noteId || !pendingPeeks.has(noteId)) return undefined;
+  const peek = pendingPeeks.get(noteId) ?? null;
+  setTimeout(() => {
+    if (pendingPeeks.get(noteId) === peek) pendingPeeks.delete(noteId);
+  }, 0);
+  return peek;
 }

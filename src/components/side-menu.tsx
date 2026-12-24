@@ -43,6 +43,7 @@ import { SideMenuHint } from "./side-menu-hint";
 import { useLabelStore, useProvLabelsEnabled, type CoreLabel } from "../features/context-label";
 import { isBlockInsideStep } from "../blocks/step/view";
 import { canSplitNoteAt, getSplitNoteFn } from "../blocks/step/step-handoff";
+import { useLinkStore } from "../features/block-link/store";
 import {
   useMediaInlineLabelStoreOptional,
   makeMediaEntityId,
@@ -133,6 +134,7 @@ export function collectBlockScope(doc: any[], block: any): any[] {
 // 受け口（setSplitNoteFn）が登録されている画面でだけ出す。アプリ本体は、まだ登録しない
 function SplitNoteMenuItem() {
   const Components = useComponentsContext()!;
+  const linkStore = useLinkStore();
   const editor = useBlockNoteEditor<any, any, any>();
   const t = useT();
   const block = useExtensionState(SideMenuExtension, {
@@ -140,7 +142,7 @@ function SplitNoteMenuItem() {
     selector: (state) => state?.block,
   });
 
-  const splitNoteFn = getSplitNoteFn();
+  const splitNoteFn = getSplitNoteFn(linkStore.noteId);
   if (!block || !splitNoteFn) return null;
   if (!canSplitNoteAt(editor.document as any[], block.id)) return null;
 

@@ -6,7 +6,8 @@ import { isFromModelKnowledge } from "../features/world-grounding/model-knowledg
 import { hiddenKnowledgeKinds } from "../features/settings/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasAnyFrame } from "../features/wiki/merge-frame";
-import type { GraphiumFile, GraphiumDocument, WikiKind, WikiMetaSummary } from "../lib/document-types";
+import type { GraphiumFile, GraphiumDocument, GraphiumPage, NoteLink, WikiKind, WikiMetaSummary } from "../lib/document-types";
+import { collectBlockIds, planNoteSplit, type SplitPlan, type SplitRefusal } from "../features/derivation/split-note";
 import type { SkillPurpose } from "../features/skill/skill-purpose";
 import { getGenerationLanguage } from "../i18n";
 import type { GenerationLanguage } from "../lib/language";
@@ -1490,6 +1491,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // - activate: 新規作成したノートを開いているノートにする。そのエディタがもう画面に無い
   //   （別のノートへ移った後に書き出した）ときは false — 移った先を奪わない
   // - background: 開いているノートではない（移った後の書き出し）。最近のノートの並びを変えない
+  /** この画面で作ったばかりのノートの id（孤児リンクの掃除で、まだ一覧に無いものを守る） */
+  const freshNoteIdsRef = useRef(new Set<string>());
   const writeNoteDoc = useCallback(
     async (
       fileId: string | null,
@@ -1502,6 +1505,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       // とき（ロード完了かつ非空）だけ掃除する。
       if (!filesLoading && files.length > 0) {
         const fileIds = new Set(files.map((f) => f.id));
+        // 作ったばかりのノートは、この関数が見ている一覧にまだ載っていないことがある
+        for (const id of freshNoteIdsRef.current) fileIds.add(id);
         if (doc.noteLinks) {
           doc = { ...doc, noteLinks: doc.noteLinks.filter((l) => fileIds.has(l.targetNoteId)) };
           if (doc.noteLinks!.length === 0) doc = { ...doc, noteLinks: undefined };
@@ -3201,6 +3206,147 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     }
   }, []);
 
+  // ── ステップの続きを別のノートへ（提案・試作） ──
+
+  // ステップの続きを書く新しいノートを作って id を返す。開かない・元のノートは書き換えない
+  // （元のノートの noteLinks は、呼び出し側が足す）。page を渡すと、その中身で始める
+  const handleCreateContinuationNote = useCallback(
+    async (args: {
+      sourceNoteId: string;
+      sourceBlockId: string;
+      title: string;
+      bodyWidth?: BodyWidth;
+      page?: Partial<GraphiumPage>;
+      noteLinks?: NoteLink[];
+    }): Promise<string | null> => {
+      try {
+        const now = new Date().toISOString();
+        let newDoc: GraphiumDocument = stampDocumentVersion({
+          version: BASE_DOCUMENT_VERSION,
+          title: args.title,
+          // 本文の幅は元のノートに従う
+          ...definedBodyWidthFields(args.bodyWidth),
+          pages: [
+            { blocks: [], labels: {}, provLinks: [], knowledgeLinks: [], ...args.page, id: "main", title: args.title },
+          ],
+          noteLinks: args.noteLinks && args.noteLinks.length > 0 ? args.noteLinks : undefined,
+          derivedFromNoteId: args.sourceNoteId,
+          derivedFromBlockId: args.sourceBlockId,
+          createdAt: now,
+          modifiedAt: now,
+        });
+        newDoc = await recordRevision(newDoc, null, "human_derivation", { sources: [args.sourceNoteId] });
+        newDoc = normalizeTableRowIdentities(newDoc);
+        const newFileId = await createFile(newDoc.title, newDoc);
+        freshNoteIdsRef.current.add(newFileId);
+        docCacheRef.current.set(newFileId, newDoc);
+        setFiles((prev) => [
+          { id: newFileId, name: `${args.title}.graphium.json`, modifiedTime: now, createdTime: now },
+          ...prev,
+        ]);
+        if (noteIndexRef.current) {
+          const updated = updateIndexEntry(noteIndexRef.current, newFileId, newDoc);
+          noteIndexRef.current = updated;
+          setNoteIndex(updated);
+          queueSaveIndex(updated);
+        }
+        // 元のステップの「続きのノート」は工程の索引から読むので、すぐ載せる
+        updateLoadedProcessIndexEntry(newFileId, newDoc, now);
+        return newFileId;
+      } catch (err) {
+        console.error("続きのノートの作成に失敗:", err);
+        return null;
+      }
+    },
+    [updateLoadedProcessIndexEntry],
+  );
+
+  // ステップの境目でノートを分ける。切り口から下を新しいノートへ移し、元のノートを書き直す。
+  // 呼び出し側（エディタ）が、未保存の書き切りと、古いエディタの書き込み止めを済ませてから呼ぶ。
+  // before は「元に戻す」で書き戻す、分ける前の文書
+  const handleSplitNote = useCallback(
+    async (
+      fileId: string,
+      splitBlockId: string,
+      opts: {
+        fallbackTitle: string;
+        /** 受け取りの表を新しく作るときの、名前の列の見出し */
+        nameHeader?: string;
+        bodyWidth?: BodyWidth;
+        /** 外れる線・止まる計算があるときに、進めてよいかを聞く */
+        confirm: (plan: Extract<SplitPlan, { ok: true }>) => Promise<boolean>;
+        /** 移した先を作り終え、元のノートを書き直す直前に呼ぶ */
+        onCreated?: (newId: string) => void;
+      },
+    ): Promise<
+      | { status: "done"; newId: string; title: string; before: GraphiumDocument }
+      | { status: "refused"; reason: SplitRefusal | "newer" | "others-receive" }
+      | { status: "cancelled" }
+      | { status: "failed" }
+    > => {
+      const before = await loadFile(fileId);
+      if (isNewerDocumentVersion(before)) return { status: "refused", reason: "newer" };
+      let counter = 0;
+      const plan = planNoteSplit(before, fileId, splitBlockId, () => `link-${Date.now()}-split-${counter++}`, {
+        nameHeader: opts.nameHeader,
+      });
+      if (!plan.ok) return { status: "refused", reason: plan.reason };
+      // ほかのノートが、移る側のステップから受け取っているときは分けない
+      // （相手のノートの線を付け替える処理は、まだ無い）
+      const movedIds = collectBlockIds(plan.movedPage.blocks);
+      const othersReceive = (processIndexRef.current?.processes ?? []).some(
+        (process) =>
+          process.noteId !== fileId &&
+          (process.crossNoteLinks ?? []).some(
+            (link) => link.targetNoteId === fileId && movedIds.has(link.targetBlockId),
+          ),
+      );
+      if (othersReceive) return { status: "refused", reason: "others-receive" };
+      if (!(await opts.confirm(plan))) return { status: "cancelled" };
+
+      const title = `↳ ${plan.cutTitle || opts.fallbackTitle}`;
+      // 先に移した先を作って保存する。元のノートから外すのは、そのあと
+      const newId = await handleCreateContinuationNote({
+        sourceNoteId: fileId,
+        sourceBlockId: plan.fromStepId,
+        title,
+        bodyWidth: opts.bodyWidth,
+        page: plan.movedPage,
+        noteLinks: plan.movedNoteLinks,
+      });
+      if (!newId) return { status: "failed" };
+      opts.onCreated?.(newId);
+      try {
+        let kept: GraphiumDocument = {
+          ...plan.kept,
+          noteLinks: [
+            ...(plan.kept.noteLinks ?? []),
+            { targetNoteId: newId, sourceBlockId: plan.fromStepId, type: "derived_from" },
+          ],
+          modifiedAt: new Date().toISOString(),
+        };
+        kept = await recordRevision(kept, before.pages[0], "derive_source", { force: true });
+        await handleApplyRestoredNote(fileId, kept);
+      } catch (err) {
+        // 元のノートを書けなかった。同じ中身が 2 か所に残らないように、移した先をゴミ箱へ送る
+        console.error("ノートを分けられませんでした:", err);
+        await handleDeleteMany([newId]);
+        return { status: "failed" };
+      }
+      return { status: "done", newId, title, before };
+    },
+    [handleCreateContinuationNote, handleApplyRestoredNote, handleDeleteMany],
+  );
+
+  // 分けたノートを元に戻す。分ける前の文書を書き戻し、移した先をゴミ箱へ送る
+  const handleUndoSplitNote = useCallback(
+    async (fileId: string, before: GraphiumDocument, newId: string): Promise<void> => {
+      await handleApplyRestoredNote(fileId, { ...before, modifiedAt: new Date().toISOString() });
+      await handleDeleteMany([newId]);
+    },
+    [handleApplyRestoredNote, handleDeleteMany],
+  );
+
   // 素材の削除（ギャラリーから呼ぶ）= ゴミ箱に移す。実体は消さない。
   // 保存に失敗したら戻して例外を投げる（画面が「削除できませんでした」を出す）
   const handleTrashMedia = useCallback(async (entry: MediaIndexEntry) => {
@@ -4635,6 +4781,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     shouldFlushEditor,
     handleSaveNoteById,
     handleDeriveNote,
+    handleCreateContinuationNote,
+    handleSplitNote,
+    handleUndoSplitNote,
     handleCreateLinkedNote,
     handleDeriveWholeNote,
     handleForkProcess,

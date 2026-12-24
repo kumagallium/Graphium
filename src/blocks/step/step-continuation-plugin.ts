@@ -9,14 +9,15 @@ import { Extension as TiptapExtension } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { t } from "../../i18n";
-import {
-  getContinueInNewNoteFn,
-  subscribeContinueInNewNoteFn,
-  type StepContinuation,
-} from "./step-handoff";
+import type { StepContinuation, StepNoteAction } from "./step-handoff";
 
-type State = { byStep: Map<string, StepContinuation[]>; decorations: DecorationSet };
-type Meta = { stepId: string; rows: StepContinuation[] } | { refresh: true };
+type State = {
+  byStep: Map<string, StepContinuation[]>;
+  /** 「続きを新しいノートで書く」の受け口（このエディタのノートのもの）。無ければ入口を出さない */
+  action: StepNoteAction | null;
+  decorations: DecorationSet;
+};
+type Meta = { stepId: string; rows: StepContinuation[] } | { action: StepNoteAction | null };
 
 export const stepContinuationKey = new PluginKey<State>("stepContinuation");
 
@@ -38,7 +39,7 @@ function renderRows(rows: readonly StepContinuation[]): HTMLElement {
 }
 
 /** 最後のステップの下の「続きを新しいノートで書く」 */
-function renderNewNote(stepId: string): HTMLElement {
+function renderNewNote(stepId: string, action: StepNoteAction): HTMLElement {
   const box = document.createElement("div");
   box.className = "gph-step-new-note";
   box.contentEditable = "false";
@@ -46,15 +47,19 @@ function renderNewNote(stepId: string): HTMLElement {
   button.type = "button";
   button.dataset.test = "step-continue-new-note";
   button.textContent = `+ ${t("step.continueInNewNoteBelow")}`;
-  button.addEventListener("click", () => getContinueInNewNoteFn()?.(stepId));
+  button.addEventListener("click", () => action(stepId));
   box.appendChild(button);
   return box;
 }
 
-function build(doc: EditorState["doc"], byStep: Map<string, StepContinuation[]>): DecorationSet {
+function build(
+  doc: EditorState["doc"],
+  byStep: Map<string, StepContinuation[]>,
+  action: StepNoteAction | null,
+): DecorationSet {
   const found: Decoration[] = [];
   // いちばん外側の、最後のステップ（下に移すステップが無い所）
-  if (getContinueInNewNoteFn()) {
+  if (action) {
     let last: { id: string; end: number } | null = null;
     doc.firstChild?.forEach((node, offset) => {
       if (node.type.name === "blockContainer" && node.firstChild?.type.name === "step") {
@@ -64,7 +69,7 @@ function build(doc: EditorState["doc"], byStep: Map<string, StepContinuation[]>)
     const target = last as { id: string; end: number } | null;
     if (target) {
       found.push(
-        Decoration.widget(target.end, () => renderNewNote(target.id), {
+        Decoration.widget(target.end, () => renderNewNote(target.id, action), {
           key: `gph-new-note-${target.id}`,
           side: 2,
           ignoreSelection: true,
@@ -97,29 +102,21 @@ export function createStepContinuationPlugin(): Plugin<State> {
   return new Plugin<State>({
     key: stepContinuationKey,
     state: {
-      init: (_config, state) => ({ byStep: new Map(), decorations: build(state.doc, new Map()) }),
+      init: () => ({ byStep: new Map(), action: null, decorations: DecorationSet.empty }),
       apply(tr, prev) {
         const meta = tr.getMeta(stepContinuationKey) as Meta | undefined;
         if (!meta && !tr.docChanged) return prev;
-        const byStep = meta ? new Map(prev.byStep) : prev.byStep;
+        const byStep = meta && "stepId" in meta ? new Map(prev.byStep) : prev.byStep;
+        const action = meta && "action" in meta ? meta.action : prev.action;
         if (meta && "stepId" in meta) {
           if (meta.rows.length > 0) byStep.set(meta.stepId, meta.rows);
           else byStep.delete(meta.stepId);
         }
-        return { byStep, decorations: build(tr.doc, byStep) };
+        return { byStep, action, decorations: build(tr.doc, byStep, action) };
       },
     },
     props: {
       decorations: (state) => stepContinuationKey.getState(state)?.decorations,
-    },
-    // 受け口が後から登録されたら、描き直す
-    view: (view) => {
-      const off = subscribeContinueInNewNoteFn(() => {
-        setTimeout(() => {
-          if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(stepContinuationKey, { refresh: true } satisfies Meta));
-        }, 0);
-      });
-      return { destroy: off };
     },
   });
 }
@@ -131,6 +128,15 @@ export function setStepContinuations(view: EditorView, stepId: string, rows: Ste
     const current = stepContinuationKey.getState(view.state)?.byStep.get(stepId) ?? [];
     if (signature(current) === signature(rows)) return;
     view.dispatch(view.state.tr.setMeta(stepContinuationKey, { stepId, rows } satisfies Meta));
+  }, 0);
+}
+
+/** 「続きを新しいノートで書く」の受け口を知らせる（同じなら何もしない） */
+export function setStepContinueAction(view: EditorView, action: StepNoteAction | null): void {
+  setTimeout(() => {
+    if (view.isDestroyed) return;
+    if ((stepContinuationKey.getState(view.state)?.action ?? null) === action) return;
+    view.dispatch(view.state.tr.setMeta(stepContinuationKey, { action } satisfies Meta));
   }, 0);
 }
 
