@@ -211,7 +211,8 @@ export function StandaloneChatWorkspace({
             <PanelLeft size={16} />
           </button>
         )}
-        <ListBackTitle onBack={onBack} title={t("sidebar.chat")} />
+        {/* 狭い画面で会話を開いているあいだは、会話側の「戻る」（一覧へ）だけにする */}
+        <ListBackTitle onBack={onBack} title={t("sidebar.chat")} hideBack={!isDesktop && mobilePane === "chat"} />
         {canShowGraph && (
           <button
             onClick={() => setGraphOpen(!graphOpen)}

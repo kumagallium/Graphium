@@ -263,7 +263,7 @@ Conversations are editable, not append-only:
 
 ## Chat without a note open <Badge type="tip" text="Added in v0.81.0 (2026-09-18)" />
 
-The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The breadcrumb reads Home → Chat, and opening the chat screen switches the left nav to the **Chat** tab. The [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation; in a narrow window it shrinks to fit. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
+The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The header reads **← Back** and **Chat**, and **← Back** returns you to the note screen. While a conversation is open in a narrow window, only the button back to the chat list is shown. Opening the chat screen switches the left nav to the **Chat** tab. The [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation; in a narrow window it shrinks to fit. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
 
 ![The Chat screen: the Chat tab of the left nav lists conversations grouped by date, the conversation is in the middle with its answer and sources, and the graph on the right lights the pages the answer read and used, with pages outside the chosen folder faded](/screenshots/chat-beside-graph.png)
 
