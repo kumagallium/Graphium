@@ -3,7 +3,7 @@
 
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { hiddenKnowledgeKinds } from "../settings/store";
-import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
 import { SourceLinkButton } from "./source-link-button";
@@ -1567,6 +1567,10 @@ function openHandlerFor(ref: string, h: SourceLinkHandlers): (() => void) | null
 /** 回答に残る番号引用「（#4）」「(#4, #6)」 */
 const NUMBER_GROUP = "[（(]#\\d{1,2}(?:\\s*[,、，・]\\s*#\\d{1,2})*[）)]";
 
+/** 出典を指す語。番号はこの語のすぐ後の括弧だけを出典とみなす（「試料（#3）」は番号のまま） */
+const CITING_WORD =
+  /(?:知見|洞察|トピック|ノート|素材|出典|지견|통찰|토픽|노트|자료|출처|(?<![A-Za-z])(?:finding|insight|topic|note|source)s?)\s*$/i;
+
 /**
  * テキストノード内の `[Source: "title"]` と「（#4）」をクリック可能なリンク（Wiki / ノート / 素材）に置換する。
  * 番号は、その回答の番号表で開き先まで分かるものだけ。分からないものは文字のまま残す。
@@ -1576,6 +1580,8 @@ function replaceSourceLinks(
   text: string,
   handlers: SourceLinkHandlers | undefined,
   keyPrefix: string,
+  /** この文字列の直前にある文字（太字の「**知見**（#4）」のように、語が別の要素のとき） */
+  before = "",
 ): ReactNode[] {
   const titleToRef = handlers?.titleToRef;
   const numberToTitle = handlers?.numberToTitle;
@@ -1602,6 +1608,8 @@ function replaceSourceLinks(
     const [full, title] = match;
     if (title !== undefined) {
       parts.push(linkOf(title) ?? full);
+    } else if (!CITING_WORD.test(before + text.slice(0, match.index))) {
+      parts.push(full);
     } else {
       // 括弧の中を番号ごとに分けて、解決できる番号だけリンクにする
       for (const piece of full.split(/(#\d{1,2})/)) {
@@ -1621,12 +1629,23 @@ function processChildren(
   children: ReactNode,
   handlers: SourceLinkHandlers | undefined,
 ): ReactNode {
+  let before = "";
   return Children.map(children, (child, i) => {
     if (typeof child === "string") {
-      return <>{replaceSourceLinks(child, handlers, `c${i}`)}</>;
+      const nodes = replaceSourceLinks(child, handlers, `c${i}`, before);
+      before = child;
+      return <>{nodes}</>;
     }
+    before = textOfNode(child);
     return child;
   });
+}
+
+/** 要素の中の文字（直前の語を見るのに使う） */
+function textOfNode(node: ReactNode): string {
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return node.map(textOfNode).join("");
+  return isValidElement<{ children?: ReactNode }>(node) ? textOfNode(node.props.children) : "";
 }
 
 /**
