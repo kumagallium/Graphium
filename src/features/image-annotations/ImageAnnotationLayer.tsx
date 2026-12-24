@@ -111,7 +111,7 @@ type Drag =
   | { mode: "arrowEnd"; end: 1 | 2; orig: ArrowAnnotation }
   | { mode: "corner"; corner: Corner; orig: ShapeAnnotation }
   // スケールバー: 押しただけなら今の位置に置き、なぞったら写っている長さから幅を求める
-  | { mode: "calibrate"; sx: number; sy: number };
+  | { mode: "calibrate"; sx: number; sy: number; dismissed: boolean };
 
 type TextEdit = {
   /** 既存の文字を直すときの id。新規は null */
@@ -463,11 +463,14 @@ export function ImageAnnotationLayer({
       commitText();
       return;
     }
+    let dismissed = false;
     if (scalebarEditRef.current) {
       e.preventDefault();
-      // 定規のまま、まだ何も打っていない欄の外を押したら、欄を閉じてそのままなぞり始められる
+      // 定規のまま、まだ何も打っていない欄の外を押したら、欄を閉じる。そのままなぞれば測り直せる
+      // （押しただけなら閉じて終わり）
       if (tool === "scalebar" && !readScalebar(scalebarEditRef.current)) {
         setScalebarEdit(null);
+        dismissed = true;
       } else {
         settleScalebar();
         return;
@@ -478,7 +481,7 @@ export function ImageAnnotationLayer({
       e.preventDefault();
       setSelectedId(null);
       e.currentTarget.setPointerCapture?.(e.pointerId);
-      dragRef.current = { mode: "calibrate", sx: p.x, sy: p.y };
+      dragRef.current = { mode: "calibrate", sx: p.x, sy: p.y, dismissed };
       return;
     }
     if (tool === "text") {
@@ -577,7 +580,9 @@ export function ImageAnnotationLayer({
       if (e.type === "pointercancel") return;
       const p = toRatio(e);
       const moved = Math.hypot((p.x - d.sx) * size.w, (p.y - d.sy) * size.h);
-      if (moved < CALIBRATION_MIN_DRAG_PX) {
+      if (moved < CALIBRATION_MIN_DRAG_PX && d.dismissed) {
+        cancelScalebar();
+      } else if (moved < CALIBRATION_MIN_DRAG_PX) {
         openScalebar(d.sx, d.sy, null);
       } else {
         // 棒は、なぞった線の左の端から置く
