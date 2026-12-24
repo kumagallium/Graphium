@@ -3,6 +3,7 @@
 // 背景ページは操作可能（薄暗くならない）
 // ラベル機能（ProvIndicatorLayer）対応
 
+import { useEscapeClose } from "../../hooks/use-escape-close";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -2384,6 +2385,8 @@ function SidePeekInner({
   const handleClose = useCallback(() => {
     leavePeek(onClose);
   }, [leavePeek, onClose]);
+  // Esc でも閉じる（保存し終えてから）。別ウィンドウはウィンドウの閉じ方に任せる
+  useEscapeClose(handleClose, !standalone);
 
   // ⋯ の「アーカイブ」「ゴミ箱へ」: 保存し終えて閉じてから実行する
   const handleArchiveNote = useMemo(
@@ -2526,6 +2529,7 @@ function SidePeekInner({
     <div
       ref={sidePeekRef}
       data-side-peek
+      data-note-root={noteId}
       data-side-peek-floating={inline && floating ? "" : undefined}
       style={containerStyle}
     >

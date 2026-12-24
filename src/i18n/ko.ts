@@ -3149,7 +3149,7 @@ export const ko: Record<string, string> = {
   "asset.find": "자료에서 찾기",
   "asset.pdf.find": "PDF에서 찾기",
   "asset.pdf.zoomOut": "축소",
-  "asset.pdf.zoomReset": "원래 크기로",
+  "asset.pdf.zoomReset": "너비에 맞추기",
   "asset.pdf.pageOf": "{current} / {total}쪽",
   "asset.rightPanel.graph": "자료 그래프",
   "asset.rightPanel.metadata": "메타데이터",

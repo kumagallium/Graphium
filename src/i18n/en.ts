@@ -3327,7 +3327,7 @@ export const en: Record<string, string> = {
   "asset.find": "Find in material",
   "asset.pdf.find": "Find in PDF",
   "asset.pdf.zoomOut": "Zoom out",
-  "asset.pdf.zoomReset": "Reset zoom",
+  "asset.pdf.zoomReset": "Fit width",
   "asset.pdf.pageOf": "Page {current} / {total}",
   "asset.rightPanel.graph": "Asset graph",
   "asset.rightPanel.metadata": "Metadata",

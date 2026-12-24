@@ -3327,7 +3327,7 @@ export const ja: Record<string, string> = {
   "asset.find": "素材の中を検索",
   "asset.pdf.find": "PDF 内を検索",
   "asset.pdf.zoomOut": "縮小",
-  "asset.pdf.zoomReset": "等倍に戻す",
+  "asset.pdf.zoomReset": "幅に合わせる",
   "asset.pdf.pageOf": "{current} / {total} ページ",
   "asset.rightPanel.graph": "アセットグラフ",
   "asset.rightPanel.metadata": "メタデータ",

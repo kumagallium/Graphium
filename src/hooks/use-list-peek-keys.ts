@@ -24,7 +24,11 @@
 // - 単発の押下はすぐピークを差し替える。押しっぱなし（key repeat）の間は印だけ動かし、
 //   離して STEP_SETTLE_MS 経ってから差し替える（ピークは開くたびにエディタを作り直すので、
 //   1 秒に何十回も作り直すとカクつく）
-// - Enter: 印の行を全画面で開く（ダブルクリックと同じ）
+// - Enter: 行にフォーカスがあれば、まだ開いていない行は開き、開いている行は全画面で開く。
+//   器にフォーカスがあるときは印の行を全画面で開く（ダブルクリックと同じ）
+// - Space: 行の選択を切り替える（onToggleSelect があるとき）
+// - 行は roving tabindex（Tab で入るのは tabStopId の 1 行だけ）。ピークが閉じてフォーカスの
+//   行き場が無くなったら、開いていた行へ戻す
 // - 修飾キー付き・IME 変換中・文字入力欄の上では何もしない
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -53,6 +57,8 @@ export function useListPeekKeys({
   activeId,
   onStep,
   onOpenFull,
+  onOpen,
+  onToggleSelect,
   enabled = true,
 }: {
   /** 表示中の並び（並べ替え・絞り込み後） */
@@ -63,6 +69,10 @@ export function useListPeekKeys({
   onStep: (id: string) => void;
   /** Enter で全画面で開く */
   onOpenFull?: (id: string) => void;
+  /** 行にフォーカスがあるときの Enter で開く（行クリックと同じ） */
+  onOpen?: (id: string) => void;
+  /** 行にフォーカスがあるときの Space で選択を切り替える */
+  onToggleSelect?: (id: string) => void;
   /** false の間はキーを拾わない（一覧の上にダイアログやポップアップが出ているとき） */
   enabled?: boolean;
 }) {
@@ -78,6 +88,21 @@ export function useListPeekKeys({
   onStepRef.current = onStep;
   const onOpenFullRef = useRef(onOpenFull);
   onOpenFullRef.current = onOpenFull;
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+  const onToggleSelectRef = useRef(onToggleSelect);
+  onToggleSelectRef.current = onToggleSelect;
+
+  // 最後にフォーカスした行（Tab で戻る先）
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const preferred = cursorId ?? focusedId;
+  const tabStopId = preferred !== null && orderedIds.includes(preferred) ? preferred : (orderedIds[0] ?? null);
+
+  const rowOf = useCallback((id: string) => {
+    // ID をセレクタに埋め込まない（CSS.escape が無い環境があり、ID の文字種も決め打ちしない）
+    const rows = containerRef.current?.querySelectorAll<HTMLElement>("[data-list-row-id]") ?? [];
+    return Array.from(rows).find((el) => el.dataset.listRowId === id);
+  }, []);
 
   const clearSettleTimer = useCallback(() => {
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
@@ -86,21 +111,31 @@ export function useListPeekKeys({
 
   // ピークが変わったら印を追従させる。押しっぱなしの途中でピークが外から
   // 閉じられた・切り替えられたときは、待っている差し替えを捨てて外に合わせる
+  const prevActiveRef = useRef(activeId);
   useEffect(() => {
     clearSettleTimer();
     setCursorId(activeId);
-  }, [activeId, clearSettleTimer]);
+    const prev = prevActiveRef.current;
+    prevActiveRef.current = activeId;
+    // ピークが閉じて行き場を失ったフォーカスは、開いていた行へ戻す
+    if (prev !== null && activeId === null) {
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || focused === containerRef.current) {
+        rowOf(prev)?.focus({ preventScroll: true });
+      }
+    }
+  }, [activeId, clearSettleTimer, rowOf]);
 
   useEffect(() => clearSettleTimer, [clearSettleTimer]);
 
   useEffect(() => {
     if (!scrollPendingRef.current || !cursorId) return;
     scrollPendingRef.current = false;
-    // ID をセレクタに埋め込まない（CSS.escape が無い環境があり、ID の文字種も決め打ちしない）
-    const rows = containerRef.current?.querySelectorAll<HTMLElement>("[data-list-row-id]") ?? [];
-    const row = Array.from(rows).find((el) => el.dataset.listRowId === cursorId);
+    const row = rowOf(cursorId);
+    // 行にフォーカスがあるときは、印と一緒に移す
+    if (row && (document.activeElement as HTMLElement | null)?.dataset?.listRowId) row.focus({ preventScroll: true });
     row?.scrollIntoView?.({ block: "nearest" });
-  }, [cursorId]);
+  }, [cursorId, rowOf]);
 
   const focusList = useCallback(() => {
     containerRef.current?.focus({ preventScroll: true });
@@ -114,7 +149,23 @@ export function useListPeekKeys({
       const target = e.target as HTMLElement;
       if (isTextEntry(target)) return;
 
+      // 行そのものにフォーカスがあるとき（行の中のボタンは含めない）
+      const rowId = target.dataset.listRowId ?? null;
+
+      if (e.key === " " && rowId) {
+        if (!onToggleSelectRef.current) return;
+        e.preventDefault();
+        onToggleSelectRef.current(rowId);
+        return;
+      }
+
       if (e.key === "Enter") {
+        if (rowId && rowId !== cursorId && onOpenRef.current) {
+          e.preventDefault();
+          clearSettleTimer();
+          onOpenRef.current(rowId);
+          return;
+        }
         if (!cursorId || !onOpenFullRef.current) return;
         if (target !== containerRef.current && activatesOnEnter(target)) return;
         e.preventDefault();
@@ -124,7 +175,18 @@ export function useListPeekKeys({
       }
 
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      if (!cursorId) return;
+      if (!cursorId) {
+        // ピークを開いていないときは、行のフォーカスだけを移す
+        const at = rowId ? orderedIds.indexOf(rowId) : -1;
+        if (at < 0) return;
+        e.preventDefault();
+        const next = orderedIds[at + (e.key === "ArrowDown" ? 1 : -1)];
+        if (!next) return;
+        const row = rowOf(next);
+        row?.focus({ preventScroll: true });
+        row?.scrollIntoView?.({ block: "nearest" });
+        return;
+      }
       const index = orderedIds.indexOf(cursorId);
       if (index < 0) return;
       // 端でも既定のスクロールは止める（印が一覧の端にあるのに器だけ動くと、印を見失う）
@@ -145,8 +207,8 @@ export function useListPeekKeys({
         onStepRef.current(nextId);
       }
     },
-    [enabled, cursorId, orderedIds, clearSettleTimer],
+    [enabled, cursorId, orderedIds, clearSettleTimer, rowOf],
   );
 
-  return { containerRef, cursorId, onKeyDown, focusList };
+  return { containerRef, cursorId, onKeyDown, focusList, tabStopId, onRowFocus: setFocusedId };
 }

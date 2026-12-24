@@ -415,6 +415,8 @@ Versions come from two places: **Add as new version** above, and an AI assistant
 
 ### Finding text in a PDF <Badge type="tip" text="Added in v0.68.0 (2026-09-08)" /> {#finding-text-in-a-pdf}
 
+Pages fit the width of the pane (they don't grow past a comfortable size in a wide one), and you can still zoom in and out; the zoom percentage button goes back to fit width. Opening a PDF from a `⌘K` result takes you to the first place the words appear.
+
 `⌘F` (`Ctrl+F` on Windows/Linux) searches inside the PDF while your pointer is over the viewer — or click the magnifier in the viewer's toolbar. Every match in the document is highlighted, with the current one in orange and a counter beside the box ("2/37"); `Enter` jumps to the next match, `Shift+Enter` to the previous, **Match case** toggles case sensitivity, and `Esc` closes the bar. Matches that run across a line break are found as written, so searching for `thin film` still finds it where the line broke after `thin`. When your pointer is somewhere else, `⌘F` goes to whatever else is on screen — [Find in note](/notes-and-editor#finding-text-in-a-note) while you are writing, or the search box of the material list you came from. The two find bars never open at the same time.
 
 ![Find in PDF: the search bar over a material PDF, with every match highlighted and the current one in orange](/screenshots/pdf-find.png)
