@@ -277,26 +277,43 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // ほかの項目は保存済みの値のまま残す（見つからないモデル名を黙って空に戻したりしない）
   const [saveError, setSaveError] = useState("");
   const reportSaveError = useCallback((e: unknown) => setSaveError(e instanceof Error ? e.message : String(e)), []);
-  const persist = useCallback((patch: Partial<Settings>) => {
+  // 失敗したときは理由を返す（打つ欄の確定で、閉じる前に知らせるかどうかに使う）
+  const persist = useCallback((patch: Partial<Settings>): string | null => {
     try {
       saveSettings({ ...loadSettings(), ...patch });
       setSaveError("");
+      return null;
     } catch (e) {
       reportSaveError(e);
+      return e instanceof Error ? e.message : String(e);
     }
   }, [reportSaveError]);
   // 打つ欄は打っている途中の値を保存せず、欄を離れる・Enter・閉じるときに保存する
   // （Esc で閉じると欄の blur が起きないので、閉じる側でも流す）
-  const pendingRef = useRef(new Map<string, () => void>());
+  const pendingRef = useRef(new Map<string, () => string | null>());
+  // 確定して保存できなかった欄（理由と、閉じるときに知らせたか）
+  const failedRef = useRef(new Map<string, { reason: string; warned: boolean }>());
+  const dropPending = useCallback((key: string) => {
+    pendingRef.current.delete(key);
+    failedRef.current.delete(key);
+  }, []);
+  const stagePending = useCallback((key: string, commit: () => string | null) => {
+    failedRef.current.delete(key);
+    pendingRef.current.set(key, commit);
+  }, []);
   const commitPending = useCallback((key: string) => {
     const commit = pendingRef.current.get(key);
     if (!commit) return;
     pendingRef.current.delete(key);
-    commit();
+    const reason = commit();
+    if (reason) failedRef.current.set(key, { reason, warned: false });
+    else failedRef.current.delete(key);
   }, []);
   const flushPending = useCallback(() => {
     for (const key of [...pendingRef.current.keys()]) commitPending(key);
   }, [commitPending]);
+  // 音声ノートの節の保存（打つ欄は確定まで持ち、選ぶ欄はその場で書く）
+  const stageMeeting = (key: string, patch: Partial<Settings>) => stagePending(key, () => persist(patch));
   const commitProps = (key: string) => ({
     onBlur: () => commitPending(key),
     onKeyDown: (e: React.KeyboardEvent) => {
@@ -307,13 +324,22 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   useEffect(() => {
     if (!isOpen) return;
     pendingRef.current.clear();
+    failedRef.current.clear();
     setSaveError("");
     return () => flushPending();
   }, [isOpen, flushPending]);
+  // 打った値を保存できなかったときは、一度だけ閉じずに理由を出す（もう一度閉じれば、保存せずに閉じる）。
+  // 閉じる操作で欄の blur が先に起きても、黙って値が消えないようにする
   const handleClose = useCallback(() => {
     flushPending();
+    const unseen = [...failedRef.current.values()].filter((f) => !f.warned);
+    if (unseen.length > 0) {
+      for (const f of unseen) f.warned = true;
+      setSaveError(t("settings.saveFailedCloseAgain", { reason: unseen[0].reason }));
+      return;
+    }
     onClose();
-  }, [flushPending, onClose]);
+  }, [flushPending, onClose, t]);
   // タブを替えると欄が消えるので、先に保存する
   useEffect(() => {
     flushPending();
@@ -763,6 +789,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         aiModelNames={models.length > 0 && preciseTierEnabled ? models.map((m) => m.name) : null}
         aiFallbackName={preciseModel || standardModel || model || models[0]?.name || ""}
         aiConnected={models.length > 0}
+        save={persist}
+        stage={stageMeeting}
+        commit={commitPending}
       />
     </div>
   ) : null;
@@ -796,7 +825,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // Asterism の欄は打ち終えてから保存する
   const stageAsterism = (next: AsterismSettings) => {
     setAsterism(next);
-    pendingRef.current.set("asterism", () => persist({ asterism: next }));
+    stagePending("asterism", () => persist({ asterism: next }));
   };
   // このモデルを選んでいる項目の名前（削除の確認で、どれが既定に戻るかを見せる）。
   // 同じ名前のモデルがほかにも残るなら、項目はそちらを指し続けるので出さない
@@ -950,32 +979,36 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     }
   }, [isOpen, refreshModels]);
 
-  const saveIdentity = useCallback((name: string, email: string) => {
+  const saveIdentity = useCallback((name: string, email: string): string | null => {
     setIdentityError(null);
     setIdentitySaved(false);
     const validation = validateAuthorIdentity({ name, email });
     if (!validation.ok) {
-      setIdentityError(t(`settings.identity.error.${validation.field}`));
-      return;
+      const reason = t(`settings.identity.error.${validation.field}`);
+      setIdentityError(reason);
+      return reason;
     }
     try {
       saveAuthorIdentity({ name, email });
       setIdentitySaved(true);
+      return null;
     } catch (e) {
-      setIdentityError(e instanceof Error ? e.message : String(e));
+      const reason = e instanceof Error ? e.message : String(e);
+      setIdentityError(reason);
+      return reason;
     }
   }, [t]);
   const handleSaveIdentity = useCallback(() => {
-    pendingRef.current.delete("identity");
-    saveIdentity(authorName, authorEmail);
-  }, [authorName, authorEmail, saveIdentity]);
+    stagePending("identity", () => saveIdentity(authorName, authorEmail));
+    commitPending("identity");
+  }, [authorName, authorEmail, saveIdentity, stagePending, commitPending]);
   // 両方そろうまでは保存しない（片方だけの途中の状態でエラーを出さない）
   const stageIdentity = (name: string, email: string) => {
     if (!name.trim() || !email.trim()) {
-      pendingRef.current.delete("identity");
+      dropPending("identity");
       return;
     }
-    pendingRef.current.set("identity", () => saveIdentity(name, email));
+    stagePending("identity", () => saveIdentity(name, email));
   };
 
   const handleToggleSharedAi = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2532,7 +2565,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           delete next[label];
                         }
                         setCustomLabels(next);
-                        pendingRef.current.set("customLabels", () => persist({ customLabels: next }));
+                        stagePending("customLabels", () => persist({ customLabels: next }));
                       }}
                       {...commitProps("customLabels")}
                       placeholder={t(LABEL_I18N_KEYS[label])}
@@ -2545,7 +2578,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               {Object.keys(customLabels).length > 0 && (
                 <button
                   onClick={() => {
-                    pendingRef.current.delete("customLabels");
+                    dropPending("customLabels");
                     setCustomLabels({});
                     persist({ customLabels: {} });
                   }}
@@ -3610,6 +3643,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   title={t("settings.standardModel")}
                   summary={t("settings.assignTrim.uses.standard")}
                   details={<><p>{t("settings.standardModelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.standard")}</p></>}
+                  // オフの段に使えないモデル名が残っているときは、選び直せるように欄を出す
+                  showChildrenWhenOff={standardModelMissing}
                   toggle={{
                     checked: standardTierEnabled,
                     onChange: toggleStandardTier,
@@ -3647,6 +3682,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   title={t("settings.preciseModel")}
                   summary={t("settings.assignTrim.uses.precise")}
                   details={<><p>{t("settings.preciseModelHelp")}</p><p className="mt-1">{t("settings.modelFit.note.precise")}</p></>}
+                  showChildrenWhenOff={preciseModelMissing}
                   toggle={{
                     checked: preciseTierEnabled,
                     onChange: togglePreciseTier,
@@ -4223,7 +4259,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           const v = Number(e.target.value);
                           const next = Number.isFinite(v) ? Math.min(ATOMIZE_INGEST_BUDGET_MAX, Math.max(0, Math.round(v))) : 3;
                           setAtomizeIngestBudget(next);
-                          pendingRef.current.set("atomizeIngestBudget", () => persist({ atomizeIngestBudget: next }));
+                          stagePending("atomizeIngestBudget", () => persist({ atomizeIngestBudget: next }));
                         }}
                         {...commitProps("atomizeIngestBudget")}
                         className="w-24 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
@@ -4247,7 +4283,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     // オンにした時点で語が空なら推奨値で埋める（以前の版で空のまま保存された設定の救済）
                     if (turningOn) {
                       const filled = fillAsterismRecommendedIfEmpty(asterism);
-                      pendingRef.current.delete("asterism");
+                      dropPending("asterism");
                       setAsterism(filled);
                       persist({ asterism: filled });
                     }
@@ -4355,7 +4391,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     type="button"
                     onClick={() => {
                       const next = { ...ASTERISM_RECOMMENDED, typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs } };
-                      pendingRef.current.delete("asterism");
+                      dropPending("asterism");
                       setAsterism(next);
                       persist({ asterism: next });
                     }}

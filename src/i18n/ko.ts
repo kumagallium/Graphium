@@ -474,6 +474,7 @@ export const ko: Record<string, string> = {
   // ── 設定モーダル ──
   "settings.title": "설정",
   "settings.saveFailed": "설정을 저장하지 못했습니다: {reason}",
+  "settings.saveFailedCloseAgain": "{reason} (한 번 더 닫으면 저장하지 않고 닫습니다)",
   "settings.detailsShow": "자세히",
   "settings.detailsHide": "접기",
   "settings.language": "언어",
@@ -1200,7 +1201,7 @@ export const ko: Record<string, string> = {
   "settings.embeddingModel.testing": "임베딩 테스트 중…",
   "settings.embeddingModel.testSuccess": "지원됨({dimensions}차원)",
   "settings.embeddingModel.testSuccessNoDim": "지원됨",
-  "settings.embeddingModel.staleHint": "지금 임베딩 색인은 이 모델로 만들어지지 않았습니다. 저장한 뒤 옆의 버튼으로 색인을 새로 만들면 중복 판정과 교차 검색이 정상으로 돌아옵니다.",
+  "settings.embeddingModel.staleHint": "지금 임베딩 색인은 이 모델로 만들어지지 않았습니다. 옆의 버튼으로 색인을 새로 만들면 중복 판정과 교차 검색이 정상으로 돌아옵니다.",
   "settings.embeddingModel.localGroup": "이 컴퓨터에서",
   "settings.embeddingModel.localBgeM3": "bge-m3(추천, 587 MB)",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small(가벼움, 136 MB)",

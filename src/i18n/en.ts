@@ -469,6 +469,7 @@ export const en: Record<string, string> = {
   // ── 設定モーダル ──
   "settings.title": "Settings",
   "settings.saveFailed": "Couldn't save the setting: {reason}",
+  "settings.saveFailedCloseAgain": "{reason} (close again to leave without saving)",
   "settings.detailsShow": "Details",
   "settings.detailsHide": "Hide",
   "settings.language": "Language",
@@ -1276,7 +1277,7 @@ export const en: Record<string, string> = {
   "settings.embeddingModel.testing": "Testing embedding…",
   "settings.embeddingModel.testSuccess": "Supported ({dimensions} dim)",
   "settings.embeddingModel.testSuccessNoDim": "Supported",
-  "settings.embeddingModel.staleHint": "The embedding index was not built with this model. Save, then rebuild it with the button beside this so duplicate detection and cross-search work again.",
+  "settings.embeddingModel.staleHint": "The embedding index was not built with this model. Rebuild it with the button beside this so duplicate detection and cross-search work again.",
   "settings.embeddingModel.localGroup": "On this computer",
   "settings.embeddingModel.localBgeM3": "bge-m3 (recommended, 587 MB)",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small (lighter, 136 MB)",

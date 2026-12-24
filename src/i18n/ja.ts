@@ -469,6 +469,7 @@ export const ja: Record<string, string> = {
   // ── 設定モーダル ──
   "settings.title": "設定",
   "settings.saveFailed": "設定を保存できませんでした: {reason}",
+  "settings.saveFailedCloseAgain": "{reason}（もう一度閉じると、保存せずに閉じます）",
   "settings.detailsShow": "くわしく",
   "settings.detailsHide": "とじる",
   "settings.language": "言語",
@@ -1276,7 +1277,7 @@ export const ja: Record<string, string> = {
   "settings.embeddingModel.testing": "埋め込みテスト中…",
   "settings.embeddingModel.testSuccess": "対応しています（{dimensions} 次元）",
   "settings.embeddingModel.testSuccessNoDim": "対応しています",
-  "settings.embeddingModel.staleHint": "今の埋め込みの索引は、このモデルで作られていません。保存したあと、横のボタンで作り直すと、重複の判定と横断検索が元どおり効きます",
+  "settings.embeddingModel.staleHint": "今の埋め込みの索引は、このモデルで作られていません。横のボタンで作り直すと、重複の判定と横断検索が元どおり効きます",
   "settings.embeddingModel.localGroup": "このパソコンで",
   "settings.embeddingModel.localBgeM3": "bge-m3（おすすめ・587 MB）",
   "settings.embeddingModel.localE5Small": "multilingual-e5-small（軽め・136 MB）",

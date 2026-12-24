@@ -70,3 +70,23 @@ describe("設定の即時保存", () => {
     spy.mockRestore();
   });
 });
+
+describe("閉じるときの保存の失敗", () => {
+  it("打った値を保存できないときは一度閉じずに理由を出し、もう一度で閉じる", async () => {
+    const onClose = await open();
+    fireEvent.click(await screen.findByText("Provenance label names"));
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const input = screen.getAllByRole("textbox")[0];
+    fireEvent.change(input, { target: { value: "Raw" } });
+    // × を押す前に欄の blur が起きる順
+    fireEvent.blur(input);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("quota");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
