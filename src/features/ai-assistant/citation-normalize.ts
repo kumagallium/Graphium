@@ -94,7 +94,7 @@ function parseIndexTitles(wikiContext: string): string[] {
 }
 
 /**
- * LLM 応答内の引用（番号 [#N] / [N] とその全角ゆれ【#N】［#N］・半角 [Source: "..."] ・
+ * LLM 応答内の引用（番号 [#N] / [N] とその全角ゆれ【#N】［#N］・丸括弧の（#N）(#N)・半角 [Source: "..."] ・
  * 全角【Source: ...】）をすべて正規の [Source: "exact title"] に揃える。
  * 解決できない引用は除去する。
  *
@@ -149,6 +149,15 @@ export function normalizeWikiCitations(
         const numStr = half ?? lenticular ?? bracket;
         if (numStr === undefined) return full;
         const title = numberToTitle.get(parseInt(numStr, 10));
+        return title ? `[Source: "${title}"]` : full;
+      },
+    );
+    // 丸括弧で書かれた番号（（#4）/ (#4)）も同じ引用として読む。# があるものだけで、
+    // 対応表に無い番号は文字のまま残す。直前が "]" の "(#4)" はページ内リンクの行き先なので触らない
+    message = message.replace(
+      /（\s*[#＃](\d{1,2})\s*）|(?<!\])\(\s*[#＃](\d{1,2})\s*\)/g,
+      (full: string, wide?: string, half?: string) => {
+        const title = numberToTitle.get(parseInt(wide ?? half ?? "", 10));
         return title ? `[Source: "${title}"]` : full;
       },
     );

@@ -387,3 +387,17 @@ describe("titleRefsForSave", () => {
     expect([...map]).toEqual([]);
   });
 });
+
+describe("丸括弧の番号引用", () => {
+  it("対応表にある（#1）と (#2) はリンクの形にする", () => {
+    const r = normalizeWikiCitations("知見（#1）と finding (#2) から。", WIKI_CONTEXT);
+    expect(r.message).toBe(
+      '知見[Source: "急冷速度を上げると Al6Ge5 が優先的に形成される"]と finding [Source: "Ti 置換は Al3V の熱伝導率を下げる"] から。',
+    );
+  });
+
+  it("対応表に無い番号・# の無い丸括弧・ページ内リンクは残す", () => {
+    const src = "参照（#9）、手順 (1)、[表](#1)";
+    expect(normalizeWikiCitations(src, WIKI_CONTEXT).message).toBe(src);
+  });
+});
