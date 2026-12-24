@@ -3241,7 +3241,7 @@ export const en: Record<string, string> = {
 
   // ── サイドピーク追加 ──
   "noteToc.label": "Table of contents",
-  "noteToc.untitled": "Untitled heading",
+  "noteToc.untitled": "Untitled",
   "sidePeek.close": "Close side panel",
   "sidePeek.fullscreen": "Open in full screen",
   "sidePeek.loadError": "Failed to load",

@@ -4,13 +4,18 @@
 // 見た目だけの部品。見出しの集め方・今いる節の判定・移動は呼ぶ側が持つ。
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type NoteTocItem = {
-  /** 見出しブロックの id */
+  /** 見出し・ステップのブロックの id */
   id: string;
   text: string;
   level: 1 | 2 | 3;
+  /** ステップの行。省くと見出し */
+  kind?: "heading" | "step";
+  /** ステップの番号。題が既定の「ステップ N」のときは渡さない（番号を重ねて読ませない） */
+  stepNumber?: number | null;
 };
 
 type NoteTocRailProps = {
@@ -20,7 +25,7 @@ type NoteTocRailProps = {
   onSelect: (id: string) => void;
   /** 読み上げ用の名前（「目次」） */
   label: string;
-  /** 題の無い見出しに出す文字 */
+  /** 題の無い見出し・ステップに出す文字 */
   untitledLabel: string;
   /** 初めから開いておく（Storybook 用） */
   defaultOpen?: boolean;
@@ -31,6 +36,9 @@ type NoteTocRailProps = {
 const DASH_WIDTH = { 1: "w-4", 2: "w-3", 3: "w-2" } as const;
 /** 一覧の字下げ */
 const INDENT = { 1: "pl-2", 2: "pl-5", 3: "pl-8" } as const;
+/** ステップの番号の色。エディタのステップの帯（app.css の --gph-step-activity-ink）と同じ式 */
+const STEP_INK = "color-mix(in oklab, var(--color-label-activity) 65%, var(--color-foreground))";
+const STEP_TINT = "color-mix(in oklab, var(--color-label-activity) 16%, transparent)";
 /** マウスが離れてから閉じるまで（線と一覧のあいだを渡る間に閉じないように） */
 const CLOSE_DELAY_MS = 150;
 /** 線として並べる上限。超えた分は一覧でだけ見せる */
@@ -154,8 +162,14 @@ export function NoteTocRail({
             "rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg",
           )}
         >
-          {items.map((item) => {
+          {items.map((item, index) => {
             const active = item.id === activeId;
+            // ステップの中の見出しは、ステップの題（番号の右）にそろえて字下げする
+            let parent: NoteTocItem | undefined;
+            for (let i = index - 1; i >= 0 && !parent; i--) {
+              if (items[i].level < item.level) parent = items[i];
+            }
+            const underStep = item.kind !== "step" && parent?.kind === "step";
             return (
               <button
                 key={item.id}
@@ -164,14 +178,25 @@ export function NoteTocRail({
                 aria-current={active ? "location" : undefined}
                 onClick={() => onSelect(item.id)}
                 className={cn(
-                  "block w-full truncate rounded-md py-1.5 pr-2 text-left transition-colors duration-200",
+                  "flex w-full items-center gap-1.5 rounded-md py-1.5 pr-2 text-left transition-colors duration-200",
                   "hover:bg-accent hover:text-accent-foreground",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   INDENT[item.level],
                   active ? "font-medium text-primary" : "text-muted-foreground",
                 )}
               >
-                {item.text.trim() || untitledLabel}
+                {item.kind === "step" && (
+                  // エディタのステップと同じ番号（無ければアイコン）を、同じ色の丸い札で出す。
+                  // 素の数字だと、見出しに自分で付けた番号（「3. 分析」）の続きに見える
+                  <span
+                    aria-hidden="true"
+                    className="inline-grid h-4 min-w-4 flex-none place-items-center rounded-full px-1 text-[10px] font-medium leading-none tabular-nums"
+                    style={{ color: STEP_INK, background: STEP_TINT }}
+                  >
+                    {item.stepNumber != null ? item.stepNumber : <ListChecks size={10} strokeWidth={2.5} />}
+                  </span>
+                )}
+                <span className={cn("min-w-0 truncate", underStep && "pl-2.5")}>{item.text.trim() || untitledLabel}</span>
               </button>
             );
           })}

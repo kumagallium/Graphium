@@ -18,6 +18,43 @@ const BREAD: NoteTocItem[] = [
   { id: "h10", text: "焼き色が薄いときに見直すところ（オーブンの予熱と天板の位置）", level: 2 },
 ];
 
+/** 見出しとステップが混ざるノート。ステップは直前の見出しの 1 段下 */
+const WITH_STEPS: NoteTocItem[] = [
+  { id: "s-h1", text: "材料", level: 1 },
+  { id: "s-h2", text: "工程", level: 1 },
+  { id: "s-1", text: "生地をこねる", level: 2, kind: "step", stepNumber: 1 },
+  { id: "s-2", text: "一次発酵", level: 2, kind: "step", stepNumber: 2 },
+  { id: "s-2a", text: "見きわめ方", level: 3 },
+  { id: "s-3", text: "成形と二次発酵", level: 2, kind: "step", stepNumber: 3 },
+  { id: "s-4", text: "ステップ 4", level: 2, kind: "step" },
+  { id: "s-5", text: "焼成（予熱 250℃ → 蒸気を入れて 230℃ で 25 分、ふたを外して 15 分）", level: 2, kind: "step", stepNumber: 5 },
+  { id: "s-h3", text: "結果", level: 1 },
+  { id: "s-h4", text: "次に試すこと", level: 1 },
+];
+
+/** 見出しに自分で番号を付けたノート。ステップの番号（ノート全体の通し番号）と値が近くなる */
+const NUMBERED_HEADINGS: NoteTocItem[] = [
+  { id: "n-h1", text: "1. 材料", level: 1 },
+  { id: "n-h2", text: "2. 工程", level: 1 },
+  { id: "n-1", text: "生地をこねる", level: 2, kind: "step", stepNumber: 1 },
+  { id: "n-2", text: "一次発酵", level: 2, kind: "step", stepNumber: 2 },
+  { id: "n-h3", text: "3. 分析", level: 1 },
+  { id: "n-h31", text: "3.1 断面の観察", level: 2 },
+  { id: "n-3", text: "切って撮影する", level: 3, kind: "step", stepNumber: 3 },
+  { id: "n-4", text: "気泡の大きさを測る", level: 3, kind: "step", stepNumber: 4 },
+  { id: "n-h4", text: "4. 結果", level: 1 },
+  { id: "n-12", text: "まとめの表を作る", level: 2, kind: "step", stepNumber: 12 },
+];
+
+/** 見出しを使わず、ステップだけで書いたノート */
+const STEPS_ONLY: NoteTocItem[] = [
+  { id: "o-1", text: "粉を量る", level: 1, kind: "step", stepNumber: 1 },
+  { id: "o-2", text: "こねる", level: 1, kind: "step", stepNumber: 2 },
+  { id: "o-3", text: "一次発酵", level: 1, kind: "step", stepNumber: 3 },
+  { id: "o-4", text: "成形", level: 1, kind: "step", stepNumber: 4 },
+  { id: "o-5", text: "焼く", level: 1, kind: "step", stepNumber: 5 },
+];
+
 const MANY: NoteTocItem[] = Array.from({ length: 60 }, (_, i) => ({
   id: `m${i}`,
   text: i % 4 === 0 ? `${i / 4 + 1} 回目の試作` : `気づいたこと ${i}`,
@@ -32,11 +69,11 @@ const meta: Meta<typeof NoteTocRail> = {
     docs: {
       description: {
         component:
-          "ノートの目次。本文の列の右端に細い線を並べ、マウスを載せる・フォーカスすると見出しの一覧が開く。見出しが 3 つ以上のノートでだけ出す想定。",
+          "ノートの目次。本文の列の右端に細い線を並べ、マウスを載せる・フォーカスすると見出しの一覧が開く。見出しとステップが合わせて 3 つ以上のノートでだけ出す想定。",
       },
     },
   },
-  args: { label: "目次", untitledLabel: "無題の見出し", onSelect: () => {} },
+  args: { label: "目次", untitledLabel: "無題", onSelect: () => {} },
   decorators: [
     (Story) => {
       syncLocale("ja");
@@ -64,6 +101,29 @@ export const Default: Story = {
 export const Open: Story = {
   name: "開いたとき",
   args: { items: BREAD, activeId: "h5", defaultOpen: true },
+};
+
+/** ステップは番号つきで、直前の見出しの 1 段下に並ぶ。題が既定のままのステップは番号を重ねない */
+export const WithSteps: Story = {
+  name: "ステップ入り・開いたとき",
+  args: { items: WITH_STEPS, activeId: "s-2", defaultOpen: true },
+};
+
+export const WithStepsClosed: Story = {
+  name: "ステップ入り（線だけ）",
+  args: { items: WITH_STEPS, activeId: "s-2" },
+};
+
+/** 見出しに番号を付ける人のノート。ステップの番号は丸い札なので、見出しの番号の続きに見えない */
+export const NumberedHeadings: Story = {
+  name: "番号つきの見出しとステップ",
+  args: { items: NUMBERED_HEADINGS, activeId: "n-3", defaultOpen: true },
+};
+
+/** 見出しの無いノートでも、ステップが 3 つ以上あれば出す */
+export const StepsOnly: Story = {
+  name: "ステップだけ・開いたとき",
+  args: { items: STEPS_ONLY, activeId: "o-3", defaultOpen: true },
 };
 
 /** 見出しが多いノート。線は間引き、一覧は中でスクロールする */
@@ -128,7 +188,7 @@ function InNote() {
             items={BREAD}
             activeId={activeId}
             label="目次"
-            untitledLabel="無題の見出し"
+            untitledLabel="無題"
             onSelect={(id) => scroller.current?.querySelector(`[data-toc-id="${id}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" })}
           />
         </div>

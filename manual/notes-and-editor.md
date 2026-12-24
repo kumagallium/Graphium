@@ -152,18 +152,22 @@ never hidden from you.
 
 ### Table of contents <Badge type="tip" text="Added in v0.232.5 (2026-12-24)" /> {#table-of-contents}
 
-A note with three or more headings shows a column of thin lines at the top right
-of the text. Each line is a heading: a longer line is a higher level (`H1` to `H3`),
+A note with three or more headings and [steps](/labels-and-provenance) in total shows
+a column of thin lines at the top right of the text. Each line is a heading or a step: a longer line is a higher level (`H1` to `H3`),
 and the darker line is the section you are reading.
 
 Move the mouse onto the lines and the list of headings opens. Click a heading to
 go there. If it sits inside a collapsed section, the section opens first. Move the
 mouse away, or press `Esc`, and the list closes.
 
+Steps are listed one level below the heading before them, with their number in a
+small round mark. The number is the same as the step number in the note. A note
+written only with steps, without headings, gets a table of contents too.
+
 ![The list of headings opened from the lines at the top right of a note. "Bulk ferment", the section being read, is marked.](/screenshots/note-toc.png)
 
 There is nothing to turn on. The lines appear by themselves when you use a mouse or
-trackpad, the note has enough headings and the text column is wide enough; they are
+trackpad, the note has enough headings or steps and the text column is wide enough; they are
 not shown on touch-only devices or in a note opened in the side panel. The list is
 built from the note as it is now, and nothing is written to the note file.
 
