@@ -287,7 +287,7 @@ type GraphiumDocument = {
 
 | Kind | Written by | Direction |
 |---|---|---|
-| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
+| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note, splitting a note at a step, "Continue in a new page" under a step — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
 | **Connection** | An `@` mention in the body, pasting a note link, linking a table row to an existing note | None. A later note often mentions an earlier one ("as in @Trial 5"), so the data alone cannot say which came first |
 
 An entry X → Y is a derivation exactly when Y's `derivedFromNoteId` is X;
@@ -311,6 +311,25 @@ the rule as follows:
 - The index mirrors `derivedFromNoteId` and marks the `outgoingLinks` that
   come from `noteLinks` (v33, §5.1), so the global graph and the MCP server
   can tell the two apart without reading every note.
+
+**Splitting a note at a step** (`src/features/derivation/split-note.ts`)
+moves the steps below a boundary to a new note. It adds no new fields:
+the new note stores `derivedFromNoteId` / `derivedFromBlockId` (the last
+step that stays), and the original gets the matching `noteLinks` entry.
+Everything keyed by block id (labels, provLinks, table annotations, memos
+and so on) goes with its block. An `informed_by` line that crosses the
+boundary becomes a cross-note one: each output of the earlier step is added
+as an input row of the later step, with `sourceEntityId` pointing at the
+output. A line whose earlier step has no output cannot be expressed that
+way and is dropped, after asking the user. The new note copies the
+original's `noteContexts` and its own AI-handling mark. A split is refused
+when another note receives from, or was derived from, a step that would
+move: those notes keep pointing at the original.
+
+When the original note is a row of a plan note (`tableMeta.noteLinks`), a
+row for the new note is inserted right below it, together with the plan's
+`noteLinks` entry (`src/features/derivation/plan-row.ts`). The new note's
+`derivedFromNoteId` stays the original note, not the plan.
 
 **Removing a connection.** The `@Title` in the body is plain blue text, so
 deleting it used to leave the connection in `noteLinks`. When a save is
