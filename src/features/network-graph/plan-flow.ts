@@ -507,6 +507,18 @@ export function buildPlanFlowGraph(input: {
     } satisfies FlowGroup,
   }));
 
+  // できたもの（output）は、それを作った行と同じ表の帯に入れる。帯の外に置くと、並び（ELK の
+  // 入れ子レイアウト）は帯の中の 2 行のあいだにできたものを挟めず、行を横に並べて線を帯の外へ
+  // 回り込ませる（上から下の流れが崩れる）。同じ noteId の行が複数あれば先に出た行の帯
+  const groupByStepId = new Map<string, FlowGroup>();
+  for (const step of steps) {
+    if (step.group && !groupByStepId.has(step.id)) groupByStepId.set(step.id, step.group);
+  }
+  function groupOfOwner(topOwnerNoteId: string): { group?: FlowGroup } {
+    const group = groupByStepId.get(`note:${topOwnerNoteId}`);
+    return group ? { group } : {};
+  }
+
   const entities: FlowEntity[] = [];
   const entityIds = new Set<string>();
   const edges: FlowEdge[] = [];
@@ -614,7 +626,7 @@ export function buildPlanFlowGraph(input: {
       const visibleId = `note:${topOwner}#${entity.id}`;
       // entityId / tableRef は元ノート側の編集経路を指すため引き継がない（工程フローの
       // entity は表示専用。D4: v1 は表で編集、フロー側は読み取りだけ）
-      ensureEntity({ id: visibleId, label: entity.label, kind: "output", attrs: entity.attrs });
+      ensureEntity({ id: visibleId, label: entity.label, kind: "output", attrs: entity.attrs, ...groupOfOwner(topOwner) });
       ensureEdge({
         id: `generates:${visibleId}`,
         kind: "generates",
@@ -663,6 +675,7 @@ export function buildPlanFlowGraph(input: {
           label: link.targetEntityLabel ?? link.targetStepTitle ?? entityIdentity,
           kind: "output",
           attrs: [],
+          ...groupOfOwner(producerTopOwner),
         });
         ensureEdge({
           id: `used:${brokenId}->note:${consumerTopOwner}`,
@@ -695,6 +708,7 @@ export function buildPlanFlowGraph(input: {
             attrs: (resolved.attrs ?? []).map((a) =>
               a.key ? { label: `${a.key}: ${a.value}` } : { label: a.value },
             ),
+            ...groupOfOwner(producerTopOwner),
           });
           ensureEdge({
             id: `generates:${visibleId}`,

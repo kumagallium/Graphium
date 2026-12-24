@@ -87,6 +87,37 @@ describe("isDocumentNote / docMediaFileId", () => {
 });
 
 describe("blocksToPlainText", () => {
+  it("表の中身とリンクの文字も含める（@ で添えたノートの測定値が AI に渡る）", () => {
+    const doc = {
+      pages: [
+        {
+          blocks: [
+            {
+              type: "table",
+              content: {
+                type: "tableContent",
+                rows: [
+                  { cells: [[{ type: "text", text: "試料" }], [{ type: "text", text: "密度" }]] },
+                  { cells: [[{ type: "text", text: "A-1" }], [{ type: "text", text: "6.52 g/cm3" }]] },
+                ],
+              },
+            },
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "詳しくは" },
+                { type: "link", href: "https://example.com", content: [{ type: "text", text: "手順書" }] },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as GraphiumDocument;
+    const text = blocksToPlainText(doc);
+    expect(text).toContain("A-1 | 6.52 g/cm3");
+    expect(text).toContain("手順書");
+  });
+
   it("見出しと段落をテキスト化する", () => {
     const doc = makeDoc({
       pages: [

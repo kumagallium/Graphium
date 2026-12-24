@@ -44,3 +44,21 @@ export function cutOffRetryEffort(
   if (isNearbyApiBase(model.apiBase)) return undefined;
   return NO_THINKING_RETRY_RULES.some((r) => r.test(model.modelId ?? "")) ? "none" : undefined;
 }
+
+/**
+ * 長い会議の清書・要約が、考えるだけで出力の上限を使い切って切れたとき、やり直しに付ける指定。
+ * 1 回目と同じ指定になるなら undefined（やり直しても同じ結果になる）。
+ * - 確かめてあるモデルは、その指定（考えない）を使う
+ * - ほかのクラウドのモデルは「少なめに考える」を試す。受け付けない接続先では agent-loop が指定なしで
+ *   やり直すので、害は「もう一度切れる」だけ。切れたままよりは返る見込みがある
+ * 初めから付けないのは、考える量を減らすと答えの質が落ちるモデルがあるため
+ */
+export function meetingCutOffRetryEffort(
+  model: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
+  firstEffort: ShortThinkingEffort | undefined,
+): ShortThinkingEffort | undefined {
+  if (!model?.apiBase || (model.provider !== "openai-compatible" && model.provider !== "openai")) return undefined;
+  if (isNearbyApiBase(model.apiBase)) return undefined;
+  const effort: ShortThinkingEffort = cutOffRetryEffort(model) ?? "low";
+  return effort === firstEffort ? undefined : effort;
+}

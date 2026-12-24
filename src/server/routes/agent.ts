@@ -330,6 +330,8 @@ app.post("/run", async (c) => {
       web_sources: webSources,
       provenance_id: null,
       token_usage: result.tokenUsage,
+      // 上限で切れた返事（"length"）を、呼ぶ側が見分けられるように返す
+      ...(result.finishReason ? { finish_reason: result.finishReason } : {}),
       model: result.model,
       mcp_errors: mcpErrors,
       tool_fingerprints: toolFingerprints,

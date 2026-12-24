@@ -34,7 +34,7 @@ import {
   type LintIssue,
   type LintQuestion,
 } from "../services/wiki-linter.js";
-import { isContextOverflowError } from "../services/local-model.js";
+import { isContextOverflowError, isNearbyApiBase } from "../services/local-model.js";
 import type { AgentRunResult } from "../services/agent-loop.js";
 import { getLintProgress, isLintProgressId, setLintProgress } from "../services/lint-progress.js";
 
@@ -709,7 +709,11 @@ app.post("/model-capacity", async (c) => {
   const body = await c.req.json<{ model?: string }>().catch(() => ({}) as { model?: string });
   const modelConfig = resolveModelConfig(c, { modelName: body?.model });
   if (!modelConfig) return c.json({});
-  return c.json(await getModelCapacity(modelConfig));
+  const capacity = await getModelCapacity(modelConfig);
+  // 自分で動かしているサーバー（この端末・同じネットワーク・枠数を知らせる llama.cpp）は遅いことがあるので、
+  // クライアントが待ち時間の上限を延ばすのに使う
+  const selfHosted = isNearbyApiBase(modelConfig.apiBase) || capacity.parallel !== undefined;
+  return c.json({ ...capacity, ...(selfHosted ? { selfHosted } : {}) });
 });
 
 // 新形式トピックの振り分け（資料 1 本 → 改訂する既存トピック / 新規に作るトピック名）。

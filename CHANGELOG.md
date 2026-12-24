@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.232.9](https://github.com/kumagallium/Graphium/compare/v0.232.8...v0.232.9) - 2026-12-24
+
+- [feat] List steps in the note table of contents by @kumagallium in https://github.com/kumagallium/Graphium/pull/2651
+
 ## [v0.232.8](https://github.com/kumagallium/Graphium/compare/v0.232.7...v0.232.8) - 2026-12-24
 
 - [fix] Line up calculation answers with their formulas on fraction rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2646

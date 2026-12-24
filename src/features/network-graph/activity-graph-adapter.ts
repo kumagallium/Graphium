@@ -409,7 +409,7 @@ export type FlowEntity = {
   mediaType?: string;
   /** この入力が別ノートの output を実体参照している場合の由来 */
   externalOrigin?: ExternalFlowOrigin;
-  /** 所属する帯（FlowStep.group と同じ形）。付けると材料・出力も同じ帯に入る（手順の全体の試作用） */
+  /** 所属する帯（FlowStep.group と同じ形）。付けると材料・出力も同じ帯に入る。工程フローは、できたものに作った行の表の帯を付ける（plan-flow.ts） */
   group?: FlowGroup;
 };
 

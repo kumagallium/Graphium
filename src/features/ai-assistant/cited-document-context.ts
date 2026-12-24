@@ -22,6 +22,7 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, type GroundingScope } from "../../lib/grounding-scope";
 import { HTML_BLOCK_MAX_BYTES, isHtmlMaterial } from "../custom-blocks/html-block";
 import { plainLabel } from "../linked-files/link-safe";
+import { blocksToPlainText as blocksToText } from "../prov-generator/plain-text";
 import { isPlaceUrl, parsePlaceUrl } from "../linked-files/link-url";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import type { OfficeTextFailure, OfficeTextResult } from "./office-material-text";
@@ -63,25 +64,11 @@ export function docMediaFileId(doc: GraphiumDocument): string | undefined {
 
 /** ノート本文（先頭ページのブロック）からプレーンテキストを抽出する
  *
- * children も再帰して拾う。コンテナブロック（step / columnList / column）は
- * content を持たない（または content だけでは本文にならない）ので、
- * トップレベルの content だけ見ると本文がカラム内にあるノートが空文字になり、
- * 「添付したのに中身が context に入らない」事故になる。 */
+ * children も再帰して拾う（step / columnList / column の中の本文）。表・数式・計算・Python・リンクの文字も
+ * 含める。以前は段落の文字だけを見ていたので、@ で添えたノートの表の中身が AI に渡っていなかった
+ * （測定値を表に書く実験ノートで、値を聞いても「記録に無い」と答える原因になる）。 */
 export function blocksToPlainText(doc: GraphiumDocument): string {
-  const lines: string[] = [];
-  const visit = (blocks: any[]) => {
-    for (const b of blocks ?? []) {
-      const prefix = b.type === "heading" ? "#".repeat(b.props?.level ?? 2) + " " : "";
-      const c = b.content;
-      let text = "";
-      if (typeof c === "string") text = c;
-      else if (Array.isArray(c)) text = c.map((x: any) => x.text ?? "").join("");
-      if (text) lines.push(prefix + text);
-      if (b.children?.length) visit(b.children);
-    }
-  };
-  visit(doc.pages?.[0]?.blocks ?? []);
-  return lines.join("\n").trim();
+  return blocksToText(doc.pages?.[0]?.blocks ?? []).trim();
 }
 
 /**

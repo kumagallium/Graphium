@@ -91,6 +91,7 @@ import {
   subscribeSplitNoteFn,
 } from "./step-handoff";
 import { setStepContinuations, setStepContinueAction } from "./step-continuation-plugin";
+import { isDefaultStepTitle } from "./default-title";
 
 /** inline content からプレーンテキストを取り出す */
 function inlineText(block: any): string {
@@ -352,9 +353,6 @@ export function collectStepPredecessorCandidates(
   walk(doc);
   return out;
 }
-
-/** 既定の題（どの言語で作ったステップでも） */
-const DEFAULT_TITLE = /^(ステップ|Step|스텝)\s*\d+$/;
 
 export const StepBlock = createReactBlockSpec(
   {
@@ -945,7 +943,7 @@ export const StepBlock = createReactBlockSpec(
                   <span
                     className="gph-step-number-text"
                     // 題が既定の「ステップ N」のときは番号を重ねて読ませない（場所は保つ）
-                    data-dup={DEFAULT_TITLE.test(stepTitle) || undefined}
+                    data-dup={isDefaultStepTitle(stepTitle) || undefined}
                   >
                     {number}
                   </span>
