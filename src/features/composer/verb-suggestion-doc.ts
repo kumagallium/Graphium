@@ -16,6 +16,7 @@
 import type { GraphiumDocument, WikiKind, WikiMeta } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
+import { parseHeadingLine } from "../../lib/markdown-heading-line";
 import { t } from "../../i18n";
 
 /** 取り込みボタンで作れる kind。verb 回答は claim（知見）か atom（洞察）に落とす。 */
@@ -210,9 +211,9 @@ export function splitTitleAndBody(markdown: string): { title: string; body: stri
   // 先頭の空行を読み飛ばす
   let i = 0;
   while (i < lines.length && lines[i].trim() === "") i++;
-  const h1 = lines[i]?.match(/^#\s+(.+?)\s*$/);
+  const h1 = i < lines.length ? parseHeadingLine(lines[i], 1) : null;
   if (h1) {
-    const title = h1[1].trim();
+    const title = h1.text.trim();
     const body = lines.slice(i + 1).join("\n").trim();
     return { title, body };
   }
