@@ -8,6 +8,7 @@ Graphium keeps your notes in storage that you own — a browser database or plai
 |---|---|---|
 | Browser version | That browser's local database (IndexedDB) | Only that browser on that device |
 | Desktop app | Plain files in a `Graphium` folder inside your Documents folder (`~/Documents/Graphium/` on macOS) | Only that machine — or any machine, if you point it at a synced folder |
+| iPad app | A `Graphium` folder inside the app (inside On My iPad → Graphium in the Files app) | Only that iPad — or your other devices too, if you choose a folder in iCloud Drive |
 
 ### Browser version
 
@@ -22,6 +23,15 @@ If you clear this site's data in your browser (or use a private window), the not
 The desktop app writes ordinary files you can see in your file manager. Inside the Graphium folder you'll find subfolders for `notes` (one JSON file per note), `media`, `wiki` (Knowledge pages), `skills`, and `appdata`. Because they are plain files, any backup or sync tool can handle them.
 
 What each file holds, and which ones can be rebuilt, is explained in [How your data is shaped](/data-structure).
+
+### iPad app {#ipad-app}
+
+The iPad app writes the same plain files as the desktop app.
+
+- The default folder is the **Graphium** folder inside **On My iPad** → **Graphium** in the Files app. Connect the iPad to a Mac by cable or on the same Wi-Fi, and you can also see it in the Finder under the iPad's **Files** tab.
+- To move to another device, copy that whole **Graphium** folder to a Mac, an external drive or a NAS. In the desktop app, choose the copied folder as the [save folder](#changing-the-storage-folder) to open it. This does not use any iCloud storage.
+- To open the same notes in Graphium on your other devices, choose a folder in iCloud Drive or on a NAS under Settings → Storage → **Graphium save folder**. Google Drive and OneDrive folders cannot be chosen.
+- Deleting the app deletes the default folder with it. Copy any notes you want to keep before you delete the app.
 
 ## Changing the storage folder <Badge type="tip" text="Added in v0.3.10 (2026-04-25)" />
 

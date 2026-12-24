@@ -43,6 +43,8 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
     "settings.group.experimental.title": "追加の機能",
     // iPad では Google Drive などのフォルダを保存先に選べない
     "welcome.saveLocationHint": "保存先は設定からいつでも変更できます。iCloud Drive のフォルダを選ぶと、ほかの端末の Graphium と同じノートを開けます。",
+    // 既定のフォルダは「ファイル」アプリと Mac の Finder に見える（Info.ios.plist の UIFileSharingEnabled）。Google Drive などは選べない
+    "settings.saveDir.help": "ノート・メディア・ナレッジ・アプリデータを保存するフォルダです。既定のフォルダは「ファイル」アプリの「このiPad内」→「Graphium」の中の「Graphium」で、Mac の Finder からも見えます。フォルダごと Mac や外付けの装置へコピーすれば、ほかの端末へ移せます。iCloud Drive のフォルダを選ぶと、ほかの端末の Graphium と同じノートを開けます。",
     // iPad には OS のゴミ箱が無く、その場で消える（src-tauri/src/lib.rs の mobile 用の trash）
     "trash.permanentDeleteMessage": "すぐに削除され、元に戻せません。",
     // LM Studio などは iPad の中では動かない
@@ -70,6 +72,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
   en: {
     "settings.group.experimental.title": "Extra features",
     "welcome.saveLocationHint": "You can change the save location anytime in Settings. Choose a folder in iCloud Drive to open the same notes in Graphium on your other devices.",
+    "settings.saveDir.help": "The folder where notes, media, Knowledge and app data are stored. The default folder is the Graphium folder inside On My iPad → Graphium in the Files app, and you can also see it from the Finder on a Mac. Copy the whole folder to a Mac or an external drive to move it to another device. Choose a folder in iCloud Drive to open the same notes in Graphium on your other devices.",
     "trash.permanentDeleteMessage": "This deletes it immediately and cannot be undone.",
     "aiError.localModelCapacity": "The model ran out of room for this request. In LM Studio (or your own server), raise the context length, set Max Concurrent Predictions to 1, and load the model again.",
     "aiError.localModelUnavailable": "The model did not respond. Check that it is loaded in LM Studio (or your own server) and that no other app has loaded a different model, then try again.",
@@ -93,6 +96,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
   ko: {
     "settings.group.experimental.title": "추가 기능",
     "welcome.saveLocationHint": "저장 위치는 설정에서 언제든 바꿀 수 있습니다. iCloud Drive의 폴더를 선택하면 다른 기기의 Graphium에서도 같은 노트를 열 수 있습니다.",
+    "settings.saveDir.help": "노트, 미디어, 지식 베이스, 앱 데이터를 저장하는 폴더입니다. 기본 폴더는 파일 앱의 \"나의 iPad\" → \"Graphium\" 안의 \"Graphium\" 폴더이며, Mac의 Finder에서도 볼 수 있습니다. 폴더째 Mac이나 외장 드라이브로 복사하면 다른 기기로 옮길 수 있습니다. iCloud Drive의 폴더를 선택하면 다른 기기의 Graphium에서도 같은 노트를 열 수 있습니다.",
     "trash.permanentDeleteMessage": "즉시 삭제되며 되돌릴 수 없습니다.",
     "aiError.localModelCapacity": "모델이 이 요청을 처리할 여유가 부족했습니다. LM Studio(또는 직접 운영하는 서버)에서 컨텍스트 길이를 늘리고 Max Concurrent Predictions를 1로 설정한 뒤 모델을 다시 불러와 주세요.",
     "aiError.localModelUnavailable": "모델이 응답하지 않았습니다. LM Studio(또는 직접 운영하는 서버)에 모델이 불러와져 있는지, 다른 앱이 다른 모델을 불러오지 않았는지 확인한 뒤 다시 시도해 주세요.",
