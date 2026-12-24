@@ -44,19 +44,19 @@ export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = tru
 
   const chips: Chip[] = [
     {
+      key: "intake",
+      display: <FolderInput size={14} />,
+      labelI18nKey: "onboarding.chip.intake.label",
+      descI18nKey: "onboarding.chip.intake.desc",
+      onClick: onOpenIntake,
+    },
+    {
       key: "step",
       // 「/」のステップと同じアイコン
       display: <Workflow size={14} />,
       labelI18nKey: "onboarding.chip.step.label",
       descI18nKey: "onboarding.chip.step.desc",
       onClick: onRecordStep,
-    },
-    {
-      key: "intake",
-      display: <FolderInput size={14} />,
-      labelI18nKey: "onboarding.chip.intake.label",
-      descI18nKey: "onboarding.chip.intake.desc",
-      onClick: onOpenIntake,
     },
     {
       key: "ask",
