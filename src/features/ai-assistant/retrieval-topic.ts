@@ -25,6 +25,8 @@
 // 引用チャットの buildQuotedRetrievalQuery（引用 + 質問）と対称の役割で、
 // こちらは「本文の主題 + 質問」を返す。
 
+import { parseClosedHeadingLine } from "../../lib/markdown-heading-line";
+
 /** 主題テキストの上限文字数。埋め込みクエリ全体は retriever 側でも切られるので、ここは意味の切れ目で先に絞る */
 export const MAX_TOPIC_CHARS = 600;
 /** 段落 1 本あたりの上限（長い段落の冒頭だけ拾う） */
@@ -32,7 +34,6 @@ const MAX_PARAGRAPH_CHARS = 200;
 /** ヘッダー行として採用するテーブル行の上限（列名が異常に多い表は主題として弱い） */
 const MAX_HEADER_CELLS = 12;
 
-const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE_RE = /^\s{0,3}(```|~~~)/;
 const MATH_FENCE_RE = /^\s*\$\$\s*$/;
 const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
@@ -146,10 +147,10 @@ export function extractTopicText(markdown: string, maxChars = MAX_TOPIC_CHARS): 
     }
 
     // 見出し
-    const h = line.match(HEADING_RE);
+    const h = parseClosedHeadingLine(line);
     if (h) {
       flushParagraph();
-      const text = h[2].trim();
+      const text = h.text.trim();
       if (text) headings.push(text);
       continue;
     }

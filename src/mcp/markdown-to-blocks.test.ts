@@ -548,6 +548,31 @@ describe("get_note の表記を読み戻す", () => {
   });
 });
 
+describe("本文に目印の文字があるとき", () => {
+  const O = "\uFDD0";
+  const C = "\uFDD1";
+
+  it("取り除き、別の数式に化けさせない", () => {
+    const [block] = markdownToBlocks(`$x$ と ${O}0${C}`);
+    expect(block.content).toEqual([
+      { type: "inlineMath", props: { latex: "x" } },
+      { type: "text", text: " と 0", styles: {} },
+    ]);
+  });
+
+  it("入れ子や繰り返しに書いても、膨らまず、止まらない", () => {
+    const nested = [
+      "<sup>a</sup>",
+      ...Array.from({ length: 60 }, (_, i) => `<sup>${O}${i}${C}${O}${i}${C}</sup>`),
+    ].join("\n");
+    const repeated = `$$${"x".repeat(6000)}$$\n\ntext ${`${O}0${C}`.repeat(1000)}`;
+    const start = performance.now();
+    expect(JSON.stringify(markdownToBlocks(nested)).length).toBeLessThan(20_000);
+    expect(JSON.stringify(markdownToBlocks(repeated)).length).toBeLessThan(20_000);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
 // ── save.mjs との突き合わせ ──
 
 const SAVE_MJS = fileURLToPath(
@@ -590,6 +615,7 @@ describe("save.mjs と同じブロックを出す", () => {
       "```",
     ].join("\n"),
     見出しの空白: ["#  題   その 2  ", "##\t題", "#   ", "# ", "#題", "#### 四段目", `### a${" ".repeat(50_000)}b`].join("\n"),
+    本文にある目印の文字: "$x$ \uFDD00\uFDD1 <sup>\uFDD00\uFDD1</sup> `c` \uFDD20\uFDD3",
     閉じない記号: [
       "[a [b](https://example.com) [c]( [d]() [](x) [e](f",
       "\\[ x \\( y \\) \\[ $z$ \\] \\[w\\] \\(",

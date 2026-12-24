@@ -216,7 +216,10 @@ function linkReader(text) {
 
 // Markdown 中の数式と <sup> / <sub> を目印に置き換える。
 // 戻り値の stash[n] が、本文中の目印 n（非文字で n を挟んだもの）の中身。
-function stashMathAndScripts(markdown) {
+function stashMathAndScripts(source) {
+  // 目印の文字が本文にあると、本物の目印と区別できず、別の数式や書式に化ける。入れ子に書けば、短い本文が
+  // 際限なく膨らむ（保存も止まる）。文章に使う文字ではないので、読む前に取り除く
+  const markdown = source.replace(/[\uFDD0-\uFDD3]/g, "");
   const stash = [];
   const codes = [];
   const push = (entry) => {

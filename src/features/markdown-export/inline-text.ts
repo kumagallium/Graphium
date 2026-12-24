@@ -12,6 +12,7 @@
 //
 // エディタや DOM に依存しない純関数にしておく — MCP サーバー（src/mcp）からも import する。
 
+import { joinLines } from "../../lib/linear-scan";
 import { scriptStyleToMarkdown } from "../../lib/script-styles";
 import { inlineMathToMarkdown } from "../math/markdown-math";
 
@@ -53,7 +54,7 @@ export function tableContentToText(content: unknown, options: InlineTextOptions 
   const lines: string[] = [];
   for (const row of rows) {
     const cells: unknown[] = Array.isArray(row?.cells) ? row.cells : [];
-    const texts = cells.map((cell) => tableCellText(cell, options).replace(/\s*\n\s*/g, " ").trim());
+    const texts = cells.map((cell) => joinLines(tableCellText(cell, options)).trim());
     if (texts.some((t) => t)) lines.push(texts.join(" | "));
   }
   return lines.join("\n");

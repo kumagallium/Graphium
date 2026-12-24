@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { linkReader, replaceDelimited, trimTrailingDotsAndSpaces } from "./linear-scan";
+import { joinLines, linkReader, replaceDelimited, trimTrailingDotsAndSpaces } from "./linear-scan";
 
 /** chars を並べた、長さ max までのすべての文字列 */
 function* everyString(chars: string[], max: number): Generator<string> {
@@ -84,5 +84,14 @@ describe("trimTrailingDotsAndSpaces", () => {
     ).toEqual([]);
     expectFast(() => trimTrailingDotsAndSpaces(`${".".repeat(500_000)}a`));
     expectFast(() => trimTrailingDotsAndSpaces(`a${".".repeat(500_000)}`));
+  });
+});
+
+describe("joinLines", () => {
+  it("元の正規表現と同じ結果になり、長い空白でも止まらない", () => {
+    expect(
+      mismatches(everyString([" ", "\n", "\r", "\u3000", "a"], 7), joinLines, (s) => s.replace(/\s*\n\s*/g, " ")),
+    ).toEqual([]);
+    expectFast(() => joinLines(`a${" ".repeat(500_000)}b\n`));
   });
 });
