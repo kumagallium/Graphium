@@ -157,13 +157,15 @@ describe("pruneAnswerLinks", () => {
   };
   const plain = { id: "b2", type: "paragraph", content: [{ type: "text", text: "本文", styles: {} }], children: [] };
 
-  it("反映で張ったリンクは、@ が残っていなければ外す。印の無いリンクは残す", () => {
+  it("この画面で反映したリンクは、@ が残っていなければ外す。印の無いリンク・前からのリンクは残す", () => {
     const links = [
       { sourceBlockId: "b1", fromAnswer: "record" },
       { sourceBlockId: "b2", fromAnswer: "record" },
       { sourceBlockId: "消えたブロック", fromAnswer: "knowledge" },
       { sourceBlockId: "消えたブロック" },
+      { sourceBlockId: "前からのブロック", fromAnswer: "record" },
     ];
-    expect(pruneAnswerLinks(links, [mention, plain])).toEqual([links[0], links[3]]);
+    const inserted = new Set(["b1", "b2", "消えたブロック"]);
+    expect(pruneAnswerLinks(links, [mention, plain], inserted)).toEqual([links[0], links[3], links[4]]);
   });
 });

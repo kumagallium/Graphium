@@ -872,8 +872,9 @@ title matches exactly one page, note or material into an `@`-mention with a
 `reference` link, marked `fromAnswer` (optional on `BlockLink`):
 `"knowledge"` for a knowledge page, `"record"` for a note or material.
 `"record"` links are not counted as citations for the chat panel's preset
-questions, and a marked link is not written back once its block holds no
-`@`-mention (for example after undoing the insertion).
+questions. While the editor that inserted the answer stays open, a marked
+link is not written back once its block holds no `@`-mention (for example
+after undoing the insertion).
 Claims made up to v0.177.1 kept citations of materials, AI conversations and
 memos as plain text. On load, `repairRawTitleCitations`
 (`src/features/wiki/repair-raw-citations.ts`) turns a citation that matches a

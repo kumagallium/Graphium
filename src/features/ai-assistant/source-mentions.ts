@@ -143,12 +143,15 @@ export function linkifySourceMentions(
 /**
  * 回答の反映で張ったリンク（fromAnswer）のうち、元のブロックが無くなった・@ が 1 つも
  * 残っていないもの（反映を「元に戻す」で消した後）を、保存する分から外す。
+ * 対象はこの画面で反映したブロック（insertedBlockIds）だけ — 保存済みのリンクは触らない
+ * （開いただけのノートを書き換えないため）。
  */
 export function pruneAnswerLinks<T extends { sourceBlockId: string; fromAnswer?: string }>(
   links: T[],
   blocks: ReadonlyArray<any>,
+  insertedBlockIds: ReadonlySet<string>,
 ): T[] {
-  if (!links.some((l) => l.fromAnswer)) return links;
+  if (insertedBlockIds.size === 0) return links;
   const mentioning = new Set<string>();
   const walk = (list: ReadonlyArray<any>) => {
     for (const b of list ?? []) {
@@ -158,5 +161,7 @@ export function pruneAnswerLinks<T extends { sourceBlockId: string; fromAnswer?:
     }
   };
   walk(blocks);
-  return links.filter((l) => !l.fromAnswer || mentioning.has(l.sourceBlockId));
+  return links.filter(
+    (l) => !l.fromAnswer || !insertedBlockIds.has(l.sourceBlockId) || mentioning.has(l.sourceBlockId),
+  );
 }

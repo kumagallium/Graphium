@@ -2291,6 +2291,10 @@ function NoteEditorInner({
   const removedNoteLinksRef = useRef<NoteLink[]>([]);
   // @ で引用したドキュメント素材（PDF/docx）の fileId 配列。保存時に doc へ書き出す。
   const citedAssetFileIdsRef = useRef<string[]>(initialDoc?.citedAssetFileIds ?? []);
+  // この画面で回答を反映して参照を張ったブロックと、引用素材に足した素材。
+  // 反映を元に戻したら、保存する参照と引用素材からも外す
+  const answerBlockIdsRef = useRef(new Set<string>());
+  const answerAssetIdsRef = useRef(new Set<string>());
   // ノートの文脈ラベル（ユーザーが手で付ける分類）。ヘッダのピルから編集する。
   // 本文と同じ buildDocument → autosave 経路で保存するため ref も併置（stale closure 回避）。
   const [noteContexts, setNoteContexts] = useState<string[]>(initialDoc?.noteContexts ?? []);
@@ -4274,7 +4278,9 @@ function NoteEditorInner({
       blockAlignments,
     } = buildSavedPageFields({ labelStore, linkStore, blockAlignmentStore });
     // 回答の反映を元に戻したあとに残る参照は書かない（やり直せばリンクはそのまま保存される）
-    const knowledgeLinks = editor ? pruneAnswerLinks(storedKnowledgeLinks, blocks) : storedKnowledgeLinks;
+    const knowledgeLinks = editor
+      ? pruneAnswerLinks(storedKnowledgeLinks, blocks, answerBlockIdsRef.current)
+      : storedKnowledgeLinks;
     // チャット履歴を収集（現在のアクティブチャットを含む）
     const currentChat = aiAssistant.getCurrentChat();
     const savedChats = [...aiAssistant.chats];
@@ -6879,12 +6885,11 @@ function NoteEditorInner({
       ),
     [noteIndex, mediaIndex, fileId],
   );
-  // この画面で回答の反映から引用素材に足した素材（反映を元に戻したら、保存の引用素材からも外す）
-  const answerAssetIdsRef = useRef(new Set<string>());
 
   // 反映した @ の記録。@ メニューで入れたときと同じ（reference リンク。ノートは noteLinks、素材は引用素材も）
   const addSourceRefLinks = useCallback(
     (blockId: string, targets: SourceMentionRef[]) => {
+      answerBlockIdsRef.current.add(blockId);
       for (const { targetId, kind } of targets) {
         linkStore.addLink({
           sourceBlockId: blockId,
