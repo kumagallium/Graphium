@@ -3,7 +3,7 @@ import { Camera, MoreHorizontal, PenLine, StickyNote } from "lucide-react";
 import { CaptureDockView } from "./CaptureDock";
 import { NoteToolsDockView, type NoteTool } from "./NoteToolsDock";
 
-// ノートの右下に置く道具のまとまり（触る端末だけ）。畳んだ姿・開いた姿・キーボードが出たときの姿
+// ノートの右下に置く道具のまとまり（PC でも触る端末でも同じ場所）。畳んだ姿・開いた姿・キーボードが出たときの姿
 const tools: NoteTool[] = [
   { id: "ink", icon: <PenLine size={20} />, label: "Handwriting", onClick: () => {} },
   { id: "paper", icon: <Camera size={20} />, label: "From a photo of paper", onClick: () => {} },
