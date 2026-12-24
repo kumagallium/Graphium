@@ -103,7 +103,8 @@ type Props = {
   /** ダブルクリック or フルで開く */
   onOpenWikiFull?: (wikiId: string) => void;
   onBack: () => void;
-  onDeleteWiki: (wikiId: string) => Promise<void>;
+  /** ゴミ箱に移す（まとめて 1 回。「元に戻す」は呼び出し側が出す） */
+  onDeleteWikis: (wikiIds: string[]) => Promise<unknown>;
   /** 一括再生成（任意）— 提供時のみアクションバーに表示 */
   onRegenerateWiki?: (wikiId: string) => Promise<unknown> | void;
   /**
@@ -205,51 +206,6 @@ function MergeTopicsDialog({
             className="px-3 py-1.5 text-xs rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
           >
             {merging ? t("wikiList.merging") : t("wikiList.mergeConfirmOk")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// 削除確認ダイアログ
-function DeleteConfirmDialog({
-  count,
-  onConfirm,
-  onCancel,
-  deleting,
-}: {
-  count: number;
-  onConfirm: () => void;
-  onCancel: () => void;
-  deleting: boolean;
-}) {
-  const t = useT();
-  return (
-    <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-6 max-w-sm w-full mx-4">
-        <h3 className="text-sm font-semibold text-foreground mb-2">
-          {count === 1
-            ? t("wikiList.deleteConfirmTitleSingle")
-            : t("wikiList.deleteConfirmTitleMulti", { count: String(count) })}
-        </h3>
-        <p className="text-xs text-muted-foreground mb-4">
-          {t("wikiList.deleteConfirmMessage")}
-        </p>
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            {t("wikiList.deleteConfirmCancel")}
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
-          >
-            {deleting ? t("wikiList.deleting") : t("wikiList.deleteConfirmOk")}
           </button>
         </div>
       </div>
@@ -366,7 +322,7 @@ export function WikiListView({
   onOpenWiki,
   onOpenWikiFull,
   onBack,
-  onDeleteWiki,
+  onDeleteWikis,
   onRegenerateWiki,
   onWorldCheckWiki,
   onClearWorldValidity,
@@ -386,8 +342,7 @@ export function WikiListView({
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const [mergeTarget, setMergeTarget] = useState<string[] | null>(null);
   const [merging, setMerging] = useState(false);
   // 列フィルタ。Type 列は wikiKind ごとに claimRole / atomType / synthesisMode を対象にする。
@@ -652,9 +607,9 @@ export function WikiListView({
   // 行に渡すハンドラの束。親（note-app）の再描画のたびに onOpenWiki などの関数が作り直されても、
   // 束の参照は変えない（中身は ref から最新のものを読む）。参照が変わると memo した行が
   // 親の再描画のたびに全部描き直される
-  const rowHandlerSourceRef = useRef({ range, onOpenWiki, onOpenWikiFull });
+  const rowHandlerSourceRef = useRef({ range, onOpenWiki, onOpenWikiFull, handleDelete });
   useLayoutEffect(() => {
-    rowHandlerSourceRef.current = { range, onOpenWiki, onOpenWikiFull };
+    rowHandlerSourceRef.current = { range, onOpenWiki, onOpenWikiFull, handleDelete };
   });
   const rowHandlers = useMemo<WikiListRowHandlers>(() => ({
     onRowMouseDown: (e, index) => rowHandlerSourceRef.current.range.onRowMouseDown(e, index),
@@ -666,7 +621,7 @@ export function WikiListView({
       open(id);
     },
     onOpenFull: (id) => rowHandlerSourceRef.current.onOpenWikiFull?.(id),
-    onDelete: (id) => setDeleteTarget([id]),
+    onDelete: (id) => void rowHandlerSourceRef.current.handleDelete([id]),
   }), []);
 
   // 表を包む枠が狭いとき、補助の列（モデル → 作成日 → 世界照合 → 参照先 → 被参照 → 出典数）から隠す。タイトル・種別・状態などの
@@ -721,23 +676,22 @@ export function WikiListView({
   const allSelected = selectableEntries.length > 0 && selectableEntries.every((e) => selectedIds.has(e.id));
   const someSelected = selectedIds.size > 0;
 
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
+  // ゴミ箱に移すだけで戻せるので、確かめずに実行する。
+  // 行の操作の定義より後ろで宣言するので、function 宣言にして先に参照できるようにする
+  async function handleDelete(ids: string[]) {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     try {
-      for (const id of deleteTarget) {
-        await onDeleteWiki(id);
-      }
+      await onDeleteWikis(ids);
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        for (const id of deleteTarget) next.delete(id);
+        for (const id of ids) next.delete(id);
         return next;
       });
     } finally {
-      setDeleting(false);
-      setDeleteTarget(null);
+      deletingRef.current = false;
     }
-  }, [deleteTarget, onDeleteWiki]);
+  }
 
   const mergeCandidates = useMemo(() => {
     if (!mergeTarget) return [];
@@ -876,7 +830,7 @@ export function WikiListView({
               },
             } satisfies BulkAction] : []),
           ]}
-          onDelete={() => setDeleteTarget([...selectedIds])}
+          onDelete={() => void handleDelete([...selectedIds])}
           deleteLabel={t("wikiList.deleteSelected", { count: String(selectedIds.size) })}
         />
       )}
@@ -1176,14 +1130,6 @@ export function WikiListView({
         />
       )}
 
-      {deleteTarget && (
-        <DeleteConfirmDialog
-          count={deleteTarget.length}
-          onConfirm={handleDeleteConfirm}
-          onCancel={() => setDeleteTarget(null)}
-          deleting={deleting}
-        />
-      )}
 
       {mergeTarget && mergeCandidates.length >= 2 && (
         <MergeTopicsDialog

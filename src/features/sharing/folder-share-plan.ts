@@ -87,7 +87,7 @@ export function markMissingCopies(
 }
 
 /** 読み終えた結果の使い回し（一覧を開いている間だけ）。ノートが保存されたら読み直す */
-export type FolderShareScanCache = Map<string, { modifiedAt: string; item: FolderShareItem }>;
+export type FolderShareScanCache = Map<string, { stamp: string; item: FolderShareItem }>;
 
 const CONCURRENCY = 4;
 
@@ -109,8 +109,10 @@ export async function scanFolderShare(
       const i = next++;
       const { entry, subfolder } = notes[i];
       const hit = opts.cache?.get(entry.noteId);
+      // フォルダの付け替えは更新日時を進めないが、共有の中身には入るので一緒に見る
+      const stamp = JSON.stringify([entry.modifiedAt, entry.noteContexts ?? []]);
       let item: FolderShareItem;
-      if (hit && hit.modifiedAt === entry.modifiedAt) {
+      if (hit && hit.stamp === stamp) {
         item = { ...hit.item, title: entry.title };
       } else {
         const doc = await loadNote(entry.noteId).catch(() => null);
@@ -121,7 +123,7 @@ export async function scanFolderShare(
           ...(doc?.sharedRef ? { sharedId: doc.sharedRef.id } : {}),
         };
         // 読めなかった結果は覚えない（次に読めるかもしれない）
-        if (item.status !== "unreadable") opts.cache?.set(entry.noteId, { modifiedAt: entry.modifiedAt, item });
+        if (item.status !== "unreadable") opts.cache?.set(entry.noteId, { stamp, item });
       }
       delete item.subfolder;
       out[i] = subfolder ? { ...item, subfolder } : item;

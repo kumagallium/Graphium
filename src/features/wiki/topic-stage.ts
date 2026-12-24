@@ -139,7 +139,7 @@ export type ConsolidateExistingTopicsDeps = {
     options?: { activityType?: EditActivityType; agentLabel?: string; sources?: string[] },
   ) => Promise<boolean | void>;
   /** 吸収された話題をゴミ箱へ送る（ソフトデリート）。既存の handleDeleteWikiFile をそのまま渡す想定 */
-  handleDeleteWikiFile: (wikiId: string) => Promise<void>;
+  handleDeleteWikiFile: (wikiId: string) => Promise<unknown>;
   /**
    * 資料 id から「タイトル + 全文」を解決する（新形式どうしの本文統合・旧形式を含む組み直しで
    * 使う。出典照合の resolveSourceText と同じ入口を呼び出し側が注入する想定）。

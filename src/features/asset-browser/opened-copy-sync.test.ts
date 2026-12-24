@@ -1,7 +1,7 @@
 // 外のアプリで編集したコピーの取り込み方の判定のテスト
 
 import { describe, expect, it } from "vitest";
-import { decideAdoption, revisionPatch } from "./opened-copy-sync";
+import { decideAdoption, resolveAdoptionMode, revisionPatch } from "./opened-copy-sync";
 import type { MediaIndexEntry } from "./media-index";
 
 const NONE = { snapshots: 0, templates: 0 };
@@ -76,5 +76,15 @@ describe("revisionPatch", () => {
 
   it("フォルダ・出どころが無ければ付けない", () => {
     expect(revisionPatch(entryOf())).toEqual({ revisionOf: "m1", derivedFromAssets: ["m1"] });
+  });
+});
+
+describe("resolveAdoptionMode", () => {
+  it("引用を数えられなければ、上書きせず新しい版にする", async () => {
+    const failing = async () => {
+      throw new Error("read failed");
+    };
+    expect(await resolveAdoptionMode(entryOf(), failing)).toBe("new-version");
+    expect(await resolveAdoptionMode(entryOf(), async () => NONE)).toBe("replace");
   });
 });

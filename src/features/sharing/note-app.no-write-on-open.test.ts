@@ -138,7 +138,7 @@ describe("no-write-on-open: メインエディタ", () => {
     expect(flush).not.toContain("return withSavedProvenance(captured);");
     // handleSave が控えるのは、sharedRef を足して片付けたあとの、書いたそのままの doc
     const save = bodyBetween("const handleSave = useCallback", "const flushPending = useCallback");
-    const pruneAt = save.indexOf("const doc = pruneNoteLinksForWrite(unprunedDoc);");
+    const pruneAt = save.indexOf("const doc = keepModifiedAt(pruneNoteLinksForWrite(unprunedDoc));");
     const writeAt = save.indexOf("if (!(await saveDoc(doc)))");
     const keepAt = save.indexOf("lastWrittenDocRef.current = doc;");
     // 書けなかった枝（return false）より後ろ、「最後に保存先にあった形」を進めるのと同じ枝で控える
