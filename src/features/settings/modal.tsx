@@ -84,6 +84,7 @@ import {
   type GraphiumRootInfo,
 } from "../../lib/graphium-root";
 import { getEnabledLocales, getLocale, LOCALE_DISPLAY_NAMES, useLocale } from "../../i18n";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { privacyPolicyUrl } from "../../lib/privacy-policy-url";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { clearPanelStorage, cleanupRemovedPanelStorage } from "../mcp-apps/panel-origin-client";
@@ -314,10 +315,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   }, [commitPending]);
   // 音声ノートの節の保存（打つ欄は確定まで持ち、選ぶ欄はその場で書く）
   const stageMeeting = (key: string, patch: Partial<Settings>) => stagePending(key, () => persist(patch));
+  const { compositionHandlers, isImeKey } = useImeEnterGuard();
   const commitProps = (key: string) => ({
+    ...compositionHandlers,
     onBlur: () => commitPending(key),
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" && !e.nativeEvent.isComposing) commitPending(key);
+      if (e.key === "Enter" && !isImeKey(e)) commitPending(key);
     },
   });
   // どの経路で閉じても（× / Esc / 外側 / 呼び出し元）、打ちかけの欄を保存する
