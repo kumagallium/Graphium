@@ -242,6 +242,7 @@ import {
 } from "./blocks/chart";
 import { buildSavedPageFields, buildSavedForm, buildOpenedForm } from "./features/note-save";
 import { IntakeModal, IntakeDropOverlay, useIntake, useGlobalFileDrop, findExistingImportId, intakeChatAttachments } from "./features/intake";
+import { keepNewChatAtUrl } from "./features/standalone-chat/open-new-chat";
 import { useConversationIntake } from "./features/conversation-import/use-conversation-intake";
 import { conversationIngestCandidates, conversationIngestLeftOutCount } from "./features/conversation-import/ingest-candidates";
 import type { IntakeFile, IntakeProgress, MarkdownImportResult } from "./features/intake";
@@ -20971,6 +20972,31 @@ export function NoteApp() {
     hasActiveFile: !!fm.activeFileId,
     inProcessCore: __GRAPHIUM_IN_PROCESS_CORE__,
   });
+  // 取り込み完了の「AI に聞く」: 入れたものを参照に付けた新しいチャットを開く（検索の箱ではない）。
+  // 添えられるものが 1 件も無ければ渡さず、ボタンを出さない。
+  // 入れたばかりの素材は再描画が追いついていないことがあるので、最新の索引から引く
+  const intakeAttach =
+    intake.open && intake.state.kind === "done"
+      ? intakeChatAttachments(
+          intake.state.createdNoteIds,
+          intake.state.mediaFileIds,
+          (getLatestMediaIndex() ?? fm.mediaIndex)?.media ?? [],
+        )
+      : null;
+  const askAiAboutIntake =
+    intakeAttach && intakeAttach.noteIds.length + intakeAttach.assetIds.length > 0
+      ? () => {
+          intake.closeIntake();
+          closeAllViews();
+          const chat = handleNewStandaloneChat(intakeAttach.noteIds, intakeAttach.assetIds);
+          setShowChatList(true);
+          setSidebarOpen(false);
+          void keepNewChatAtUrl(getActiveProvider(), chat, router.navigate)
+            .then(setStandaloneChatSummaries)
+            .catch((err) => console.warn("新しいチャットの保存に失敗:", err));
+        }
+      : undefined;
+
   return (
     <div className="flex flex-col h-dvh font-sans antialiased bg-background text-foreground">
       <UpdateBanner />
@@ -23209,17 +23235,7 @@ export function NoteApp() {
         }}
         onSearch={() => { intake.closeIntake(); showNoteList(); setFocusSearchSignal((n) => n + 1); }}
         onShowGraph={() => { intake.closeIntake(); showGlobalGraphView(); }}
-        onAskAi={(noteIds, mediaFileIds) => {
-          intake.closeIntake();
-          // 入れたばかりの素材は再描画が追いついていないことがあるので、最新の索引から引く
-          const attach = intakeChatAttachments(noteIds, mediaFileIds, (getLatestMediaIndex() ?? fm.mediaIndex)?.media ?? []);
-          // 検索の箱ではなく、入れたものを参照に付けた新しいチャットを開く（会話は最初の送信で保存される）
-          closeAllViews();
-          handleNewStandaloneChat(attach.noteIds, attach.assetIds);
-          setShowChatList(true);
-          setSidebarOpen(false);
-          router.navigate({ view: "chats" });
-        }}
+        onAskAi={askAiAboutIntake}
         onSetupAi={() => {
           intake.closeIntake();
           window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }));

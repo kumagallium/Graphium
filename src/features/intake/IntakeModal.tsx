@@ -150,8 +150,8 @@ type IntakeModalProps = {
   /** 復元レポートの次の動作 */
   onSearch?: () => void;
   onShowGraph?: () => void;
-  /** 「AI に聞く」。今回取り込んだノート ID・素材 fileId を渡す（新しいチャットの参照に付ける） */
-  onAskAi?: (noteIds: string[], mediaFileIds: string[]) => void;
+  /** 「AI に聞く」。今回取り込んだものを参照に付けた新しいチャットを開く。添えるものが無ければ渡さない（ボタンを出さない） */
+  onAskAi?: () => void;
   /** AI 未設定のとき「AI を設定する」を押した */
   onSetupAi?: () => void;
   /** 「まとめてナレッジ化」。今回取り込んだノート ID・素材 fileId を渡す */
@@ -535,19 +535,15 @@ function IntakeNextActions({
   const ingest = () => onIngestAll?.(state.createdNoteIds, state.mediaFileIds);
 
   // AI 未設定のときは「AI を設定する」1 つに任せる（ナレッジ化・AI に聞くの分岐を増やさない）
-  const aiButtons = state.aiAvailable ? (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => onAskAi?.(state.createdNoteIds, state.mediaFileIds)}
-    >
-      {t("intake.askAi")}
-    </Button>
-  ) : (
+  const aiButtons = !state.aiAvailable ? (
     <Button variant="ghost" size="sm" onClick={onSetupAi} data-tooltip={t("intake.setupAiHint")}>
       {t("intake.setupAi")}
     </Button>
-  );
+  ) : onAskAi ? (
+    <Button variant="outline" size="sm" onClick={onAskAi}>
+      {t("intake.askAi")}
+    </Button>
+  ) : null;
 
   if (single) {
     return (

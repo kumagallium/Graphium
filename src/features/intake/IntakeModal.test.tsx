@@ -132,12 +132,22 @@ describe("IntakeModal の完了画面", () => {
 });
 
 describe("完了画面の「AI に聞く」", () => {
-  it("今回取り込んだノートと素材を渡す", () => {
-    const { getByRole, onAskAi } = renderDone(
-      doneState({ notes: 1, materials: 1, createdNoteIds: ["n1"], mediaFileIds: ["f1"] }),
-    );
+  const state = doneState({ notes: 1, materials: 1, createdNoteIds: ["n1"], mediaFileIds: ["f1"] });
+
+  it("押すと呼び出し側へ知らせる", () => {
+    const { getByRole, onAskAi } = renderDone(state);
     fireEvent.click(getByRole("button", { name: "Ask AI" }));
-    expect(onAskAi).toHaveBeenCalledWith(["n1"], ["f1"]);
+    expect(onAskAi).toHaveBeenCalledTimes(1);
+  });
+
+  it("添えるものが無いとき（渡されないとき）は出さない。AI の設定への案内も出さない", () => {
+    const { queryByRole } = render(
+      <LocaleProvider>
+        <IntakeModal open onClose={() => {}} onFilesSelected={() => {}} state={state} />
+      </LocaleProvider>,
+    );
+    expect(queryByRole("button", { name: "Ask AI" })).toBeNull();
+    expect(queryByRole("button", { name: "Set up AI" })).toBeNull();
   });
 });
 

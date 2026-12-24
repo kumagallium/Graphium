@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { INTAKE_CHAT_ATTACH_MAX, intakeChatAttachments } from "./chat-attachments";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
+
+vi.mock("../source-trust/ai-gate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../source-trust/ai-gate")>()),
+  isAiGateReady: () => true,
+  isMediaExcludedFromAi: (fileId: string) => fileId === "blocked",
+}));
 
 const media = (fileId: string, type: string) => ({ fileId, type, name: fileId }) as MediaIndexEntry;
 
@@ -13,6 +19,10 @@ describe("取り込み後のチャットに添えるもの", () => {
       [media("pdf1", "pdf"), media("img1", "image"), media("audio1", "audio"), media("csv1", "data")],
     );
     expect(got).toEqual({ noteIds: ["n1"], assetIds: ["pdf1", "csv1"] });
+  });
+
+  it("「参照しない」の素材は添えない（それしか無ければ 0 件）", () => {
+    expect(intakeChatAttachments([], ["blocked"], [media("blocked", "pdf")])).toEqual({ noteIds: [], assetIds: [] });
   });
 
   it("大量に取り込んだときは上限で止める（ノートが先）", () => {
