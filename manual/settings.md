@@ -2,7 +2,7 @@
 
 Every preference in Graphium lives in one modal: click the gear icon (**Settings**) in the icon row at the bottom of the sidebar. The modal has eight tabs — **Display & Language**, **Storage**, **Sharing**, **AI**, **Connections**, **Grounding data**, **Usage**, and **About** — arranged in setup order, so a first-time setup reads top to bottom and left to right. This page is a map of every tab; the deep-dive pages linked from each section explain the workflows in full.
 
-Settings are saved and applied as soon as you change them; there is no **Save** button. Fields you type into are saved when you leave the field or press Enter (and when you close the window). Close it with the **×** at the top right or Esc.
+Settings are saved and applied as soon as you change them; there is no **Save** button. Fields you type into are saved when you leave the field or press Enter (and when you close the window). Forms with their own button — adding or editing a model, the server token, adding an MCP server — are applied only when you press that button; closing without pressing it discards what you typed. If a typed value can't be saved, the window stays open once and shows why; close it again to leave without saving. Close it with the **×** at the top right or Esc.
 
 ![Settings modal open on the AI tab](/screenshots/settings-ai-tab.png)
 

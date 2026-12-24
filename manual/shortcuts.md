@@ -56,7 +56,7 @@ You pick colors with the **Colors** button in the toolbar that appears when you 
 
 | mac | Windows / Linux | What it does |
 |---|---|---|
-| `⌘Enter` | `Ctrl+Enter` | Sends or confirms in multi-line inputs where plain `Enter` inserts a line break: the AI chat, the Composer, the citation pickers, the quick memo dialog, and forms in [Settings](/settings) (for example, adding an MCP server). |
+| `⌘Enter` | `Ctrl+Enter` | Sends or confirms in multi-line inputs where plain `Enter` inserts a line break: the AI chat, the Composer, the citation pickers and the quick memo dialog. |
 
 ## The notes list <Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> {#notes-list}
 

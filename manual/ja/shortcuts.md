@@ -58,7 +58,7 @@ Graphium は、ショートカットの数をあえて少なくしています�
 
 | mac | Windows / Linux | 動作 |
 |---|---|---|
-| `⌘Enter` | `Ctrl+Enter` | ふつうの `Enter` が改行になる複数行の入力欄で、送信・確定します。AI チャット、Composer、引用のピッカー、クイックメモのダイアログ、[設定](/ja/settings)のフォーム（MCP サーバーの追加など）が対象です。 |
+| `⌘Enter` | `Ctrl+Enter` | ふつうの `Enter` が改行になる複数行の入力欄で、送信・確定します。AI チャット、Composer、引用のピッカー、クイックメモのダイアログが対象です。 |
 
 ## ノート一覧 <Badge type="tip" text="v0.83.6 (2026-09-29) で追加" /> {#notes-list}
 
