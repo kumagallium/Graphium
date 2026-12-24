@@ -2986,7 +2986,13 @@ Notes:
   a timed-out survey returns `null` and the source is read without it.
   Before this, a 353-source "Build Topics from Sources" run sat silent for
   22–92 minutes five times, which fits one unguarded call waiting out the
-  30-minute HTTP limit across the SDK's three attempts. The Topic-writer
+  30-minute HTTP limit across the SDK's three attempts. When the model runs
+  on a self-hosted server (`/api/wiki/model-capacity` answers `selfHosted`:
+  this machine, the local network, or a llama.cpp server that reports its
+  slots), all three calls wait `SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS`
+  (15 minutes) instead: at 20–30 tokens per second a long page takes more
+  than 5 minutes to rewrite without being stuck, and losing both attempts
+  dropped the source's main Topic. The Topic-writer
   parsers (`parseSourceTopicReviserOutput` and its siblings) read the model's
   JSON through `parseJsonLenient` (`services/llm-json.ts`): when
   `JSON.parse` fails it re-escapes, inside string literals only, backslashes

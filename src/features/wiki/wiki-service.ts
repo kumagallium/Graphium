@@ -45,6 +45,8 @@ import {
   formatSourceCitation,
   parseSourceCitations,
   passageAppearsIn,
+  closeWrappedCitations,
+  unwrapPassage,
   splitPassage,
 } from "../../lib/source-citations";
 
@@ -3343,20 +3345,27 @@ export function verifyCitationPassages(
   const knownUnverified = new Set(prevCitations.filter((c) => c.unverified).map((c) => key(c.sourceId, c.passage!)));
   const unverified: Array<{ sourceId: string; passage: string }> = [];
   let kept = 0;
-  const next = body.replace(SOURCE_CITATION_RE, (_whole, rawId: string, rawPassage?: string) => {
-    const id = rawId.trim();
-    const { passage } = splitPassage(rawPassage);
-    if (!passage) return formatSourceCitation(id);
-    let ok: boolean;
+  const isVerified = (id: string, passage: string): boolean => {
     if (id === source.id) {
       // 今読んだ資料: 全文があれば全文と照らす（取り込み直しでノートから消えた一節も、ここで外れる）。
       // 全文が無ければ、前の本文で照合済みの一節（前の窓の分）か、今の窓の文字にあるか
-      ok = source.fullText !== undefined
+      return source.fullText !== undefined
         ? passageAppearsIn(passage, source.fullText)
         : knownVerified.has(key(id, passage)) || passageAppearsIn(passage, source.text);
-    } else {
-      // 他の資料: 読んでいないので、前の本文で照合済みの同じ一節だけを照合済みとして残す
-      ok = knownVerified.has(key(id, passage));
+    }
+    // 他の資料: 読んでいないので、前の本文で照合済みの同じ一節だけを照合済みとして残す
+    return knownVerified.has(key(id, passage));
+  };
+  const next = closeWrappedCitations(body).replace(SOURCE_CITATION_RE, (_whole, rawId: string, rawPassage?: string) => {
+    const id = rawId.trim();
+    let { passage } = splitPassage(rawPassage);
+    if (!passage) return formatSourceCitation(id);
+    let ok = isVerified(id, passage);
+    // 山かっこで囲んで写した一節は、外せば資料にあるときだけ外す
+    const bare = ok ? undefined : unwrapPassage(passage);
+    if (bare && isVerified(id, bare)) {
+      passage = bare;
+      ok = true;
     }
     if (ok) { kept++; return formatSourceCitation(id, passage); }
     // 見つからない一節は消さずに印を付けて残す（読む人に見せ、出典照合で確かめる）。
@@ -3722,6 +3731,26 @@ export const TOPIC_ROUTING_CALL_TIMEOUT_MS = 5 * 60_000;
 export const TOPIC_ROUTING_RETRIES = 1;
 
 /**
+ * 自分で動かしているサーバー（ローカルの LLM）に、トピックを書く呼び出しを頼むときの待ち時間の上限。
+ * 1 枠あたりの速さが毎秒 20〜30 トークンだと、長いページの書き直しは止まっていなくても 5 分を超え、
+ * やり直しも超えて、資料の主役のトピックが丸ごと失われた（2026-12-24 の測定）。
+ * クラウドは今までどおり 5 分
+ */
+export const SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS = 15 * 60_000;
+
+/** 自分で動かしているサーバーのモデルだと分かったもの（fetchReviseParallel が問い合わせのたびに更新する） */
+const selfHostedModels = new Set<string>();
+
+function modelKey(mode: WikiModelMode, model: string | undefined): string {
+  return wikiModelRequest(mode, model).body.model ?? `(${mode})`;
+}
+
+/** トピックを書く呼び出し 1 回の待ち時間の上限。まだ調べていないモデルは既定（5 分） */
+function topicCallTimeoutMs(mode: WikiModelMode, model: string | undefined, defaultMs: number): number {
+  return selfHostedModels.has(modelKey(mode, model)) ? SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS : defaultMs;
+}
+
+/**
  * 1 回の呼び出しを待ち時間の上限つきで実行し、自分のタイマーで切れたときだけやり直す。
  * 外の signal の中断はそのまま中断として投げる。最後まで時間切れなら AI_CALL_TIMEOUT を投げる。
  */
@@ -3768,7 +3797,7 @@ export async function surveySourceForWindows(
   model?: string,
   signal?: AbortSignal,
   /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
-  timeoutMs: number = TOPIC_ROUTING_CALL_TIMEOUT_MS,
+  timeoutMs: number = topicCallTimeoutMs("standard", model, TOPIC_ROUTING_CALL_TIMEOUT_MS),
 ): Promise<string | null> {
   try {
     const { headers, body: modelBody } = wikiModelRequest("standard", model);
@@ -3902,7 +3931,7 @@ export async function routeTopicsForSource(
   signal?: AbortSignal,
   knowledgeSchema?: string,
   /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
-  timeoutMs: number = TOPIC_ROUTING_CALL_TIMEOUT_MS,
+  timeoutMs: number = topicCallTimeoutMs("light", model, TOPIC_ROUTING_CALL_TIMEOUT_MS),
 ): Promise<TopicRouteResult> {
   // トピックの振り分けは軽い処理の段（2026-11-14 に標準から移した。10B 級でも基準点の 9 割以上）
   const { headers, body: modelBody } = wikiModelRequest("light", model);
@@ -3937,7 +3966,8 @@ const REVISE_PARALLEL_TIMEOUT_MS = 5_000;
 
 /**
  * 改訂に使うモデル（標準の段）のサーバーが同時に処理できる数を問い合わせる（/api/wiki/model-capacity）。
- * llama.cpp の枠数など。分からない・失敗・形が違うときは undefined（呼び出し側は今までどおりの本数）
+ * llama.cpp の枠数など。分からない・失敗・形が違うときは undefined（呼び出し側は今までどおりの本数）。
+ * あわせて、自分で動かしているサーバーかを覚える（待ち時間の上限を決めるのに使う。topicCallTimeoutMs）
  */
 export async function fetchReviseParallel(model?: string, signal?: AbortSignal): Promise<number | undefined> {
   try {
@@ -3955,7 +3985,9 @@ export async function fetchReviseParallel(model?: string, signal?: AbortSignal):
         signal: ctrl.signal,
       });
       if (!res.ok) return undefined;
-      const data = (await res.json()) as { parallel?: unknown } | null;
+      const data = (await res.json()) as { parallel?: unknown; selfHosted?: unknown } | null;
+      if (data?.selfHosted === true) selfHostedModels.add(modelKey("standard", model));
+      else selfHostedModels.delete(modelKey("standard", model));
       const p = data?.parallel;
       return typeof p === "number" && Number.isInteger(p) && p > 0 ? p : undefined;
     } finally {
@@ -4085,7 +4117,7 @@ export async function reviseTopicFromSource(
   /** 失敗の理由を受け取る（null を返す前に呼ぶ） */
   onError?: (err: unknown) => void,
   /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
-  timeoutMs: number = REVISE_TOPIC_CALL_TIMEOUT_MS,
+  timeoutMs: number = topicCallTimeoutMs("standard", model, REVISE_TOPIC_CALL_TIMEOUT_MS),
   /** 本文を書いたモデル（サーバーが返した ID）を受け取る。呼び出し側が記録用のモデル名を持たないときに使う */
   onModel?: (model: string) => void,
   /** 利用者のスキル（用途 knowledge、明示したものだけ）。0 件なら body に入れない */

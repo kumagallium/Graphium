@@ -70,6 +70,25 @@ export function formatSourceCitation(sourceId: string, passage?: string, unverif
   return unverified ? `[[source:${sourceId}|${UNVERIFIED_PREFIX}${p}]]` : `[[source:${sourceId}|${p}]]`;
 }
 
+/**
+ * 一節を山かっこで囲んだもの（`<一節>`）から、囲みを外す。囲みが無ければ undefined。
+ * 書き方の例 `[[source:<id>|<passage>]]` の山かっこまで写すモデルがある（2026-12-24 の測定）。
+ * 閉じる側だけ落ちた形も外す。原文が `<` で始まることもあるので、外すかどうかは
+ * 呼び出し側が資料の文字と照らして決める。
+ */
+export function unwrapPassage(passage: string): string | undefined {
+  const m = passage.match(/^<+\s*([\s\S]*?)\s*>*$/);
+  return m && m[1] ? m[1] : undefined;
+}
+
+/**
+ * 山かっこで囲んだ一節のあと、引用の終わりを `]` 1 つで閉じたもの（`[[source:id|<一節>]。`）を
+ * `]]` に直す。そのままだと次の引用の終わりまでが 1 つの一節として読まれ、間の本文が隠れる。
+ */
+export function closeWrappedCitations(text: string): string {
+  return text.replace(/(\[\[source:[^\]|\n]+\|<[^<>\n]*>\])(?!\])/g, "$1]");
+}
+
 /** 一節に入れられない文字列（引用の終わりの印 `]]`）を外し、空白を 1 つに畳む */
 function sanitizePassage(passage: string): string {
   return passage.replace(/\]\]/g, " ").replace(/\s+/g, " ").trim();

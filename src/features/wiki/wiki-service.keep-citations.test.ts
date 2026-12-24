@@ -118,6 +118,24 @@ describe("一節の照合（verifyCitationPassages）", () => {
     expect(out.kept).toBe(1);
     expect(out.unverified).toEqual([{ sourceId: "s", passage: "湿度は 70% だった" }]);
   });
+  it("山かっこで囲んで写した一節は、外せば資料にあるときだけ囲みを外す", () => {
+    const run = (b: string, prev = "") => verifyCitationPassages(prev, b, source).body;
+    expect(run("- a [[source:s|<焼成は 230 度で 35 分とした>]]")).toBe("- a [[source:s|焼成は 230 度で 35 分とした]]");
+    // 閉じる側だけ落ちた形・前の版で印が付いた一節も直る
+    expect(run("- a [[source:s|<焼成は 230 度で 35 分とした。]]")).toBe("- a [[source:s|焼成は 230 度で 35 分とした。]]");
+    expect(run("- a [[source:s|?|<焼成は 230 度で 35 分とした>]]")).toBe("- a [[source:s|焼成は 230 度で 35 分とした]]");
+    // 資料に無い一節は、囲みごと印を付けて残す
+    expect(run("- a [[source:s|<湿度は 70% だった>]]")).toBe("- a [[source:s|?|<湿度は 70% だった>]]");
+    // 他の資料は、前の本文で照合済みの一節と同じときだけ
+    expect(run("- a [[source:o|<古い記録の一節>]]", "- a [[source:o|古い記録の一節]]")).toBe("- a [[source:o|古い記録の一節]]");
+    // 原文が山かっこを含むなら、そのまま
+    const html = { id: "s", text: "手順は <焼成は 230 度で行う> と書く。" };
+    expect(verifyCitationPassages("", "- a [[source:s|<焼成は 230 度で行う>]]", html).body).toBe("- a [[source:s|<焼成は 230 度で行う>]]");
+  });
+  it("囲みのあとを ] 1 つで閉じた引用が、次の引用までを飲み込まない", () => {
+    const body = "- a [[source:s|<焼成は 230 度で 35 分とした>]。\n- b [[source:s|湿度は 65% だった]]";
+    expect(verifyCitationPassages("", body, source).body).toBe("- a [[source:s|焼成は 230 度で 35 分とした]]。\n- b [[source:s|湿度は 65% だった]]");
+  });
   it("他の資料の一節は前の本文と同じなら残し、書き換わっていたら印を付ける", () => {
     const prev = "- a [[source:o|古い記録の一節]]";
     expect(verifyCitationPassages(prev, "- a [[source:o|古い記録の一節]]", source).body).toBe("- a [[source:o|古い記録の一節]]");
