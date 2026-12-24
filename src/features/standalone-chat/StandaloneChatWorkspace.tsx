@@ -15,7 +15,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { PanelLeft, Waypoints } from "lucide-react";
-import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { useIsDesktop } from "../../hooks/use-media-query";
 import { useT } from "../../i18n";
 import { ResizeHandle } from "../../components/ResizeHandle";
@@ -66,7 +66,7 @@ export function StandaloneChatWorkspace({
   onScopeChange,
   folders,
   onFolderChange,
-  onHome,
+  onBack,
   aiConfigured = true,
   attachedNotes,
   onRemoveAttachedNote,
@@ -112,8 +112,8 @@ export function StandaloneChatWorkspace({
   folders?: readonly FolderNode[];
   /** 選択中の会話の探すフォルダを変えたとき。未選択時の値はこの部品が持つ */
   onFolderChange?: (folder: string | undefined) => void;
-  /** パンくずの「ホーム」 */
-  onHome?: () => void;
+  /** 見出しの「← 戻る」（直前のノートの画面に戻る） */
+  onBack?: () => void;
   aiConfigured?: boolean;
   attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
@@ -198,7 +198,7 @@ export function StandaloneChatWorkspace({
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
-      {/* ヘッダー: 子ナビの開閉 + パンくず（他の一覧画面と同じ高さ・余白） */}
+      {/* ヘッダー: 子ナビの開閉 + 戻ると画面名（他の一覧画面と同じ高さ・余白） */}
       <div className="flex items-center gap-3 px-4 md:px-6 py-4 border-b border-border">
         {isDesktop && ownNav && (
           <button
@@ -211,7 +211,8 @@ export function StandaloneChatWorkspace({
             <PanelLeft size={16} />
           </button>
         )}
-        <Breadcrumb items={[{ label: t("nav.home"), onClick: onHome }, { label: t("sidebar.chat") }]} />
+        {/* 狭い画面で会話を開いているあいだは、会話側の「戻る」（一覧へ）だけにする */}
+        <ListBackTitle onBack={onBack} title={t("sidebar.chat")} hideBack={!isDesktop && mobilePane === "chat"} />
         {canShowGraph && (
           <button
             onClick={() => setGraphOpen(!graphOpen)}

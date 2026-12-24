@@ -263,7 +263,7 @@ Conversations are editable, not append-only:
 
 ## Chat without a note open <Badge type="tip" text="Added in v0.81.0 (2026-09-18)" />
 
-The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The breadcrumb reads Home → Chat, and opening the chat screen switches the left nav to the **Chat** tab. The [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation; in a narrow window it shrinks to fit. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
+The **Chat** tab of the left nav — next to **Notes**, **Knowledge** and **Materials** — holds conversations that are not about any particular note. It lists your chats; pick one (or **+ New chat**) and the content area becomes the conversation, the way ChatGPT or Claude lays one out. The header reads **← Back** and **Chat**, and **← Back** returns you to the note screen. While a conversation is open in a narrow window, only the button back to the chat list is shown. Opening the chat screen switches the left nav to the **Chat** tab. The [graph](#seeing-what-the-ai-read-and-used) sits beside the conversation; in a narrow window it shrinks to fit. <Badge type="tip" text="Added in v0.95.7 (2026-10-26)" />
 
 ![The Chat screen: the Chat tab of the left nav lists conversations grouped by date, the conversation is in the middle with its answer and sources, and the graph on the right lights the pages the answer read and used, with pages outside the chosen folder faded](/screenshots/chat-beside-graph.png)
 
@@ -341,7 +341,7 @@ There are two ways in:
 - Click the question-mark icon (**Ask how to**) in the icon row at the bottom of the left nav
 - In the desktop app, choose **Help → Ask How to Use Graphium** from the menu
 
-Both open a new chat with **Grounding** set to **How to**. Three example questions sit under the input, and clicking one sends it as is. You can also switch an ongoing chat to **How to** with the **Grounding** chip.
+Both open a new chat with **Grounding** set to **How to**. Three example questions sit under the input, and clicking one sends it as is. Below them, **Open the manual** and a few links by what you want to do (write notes, bring in materials, record steps, set up AI, capture from your phone) open this manual in your browser, without using AI. You can also switch an ongoing chat to **How to** with the **Grounding** chip.
 
 ![A new chat opened from Ask how to: How to is selected on the Grounding chip under the input, and three example questions sit below it, each sent as is when clicked](/screenshots/chat-how-to.png)
 

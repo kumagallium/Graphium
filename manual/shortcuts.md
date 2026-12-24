@@ -78,7 +78,7 @@ Two characters act as menus while you write. They aren't modifier shortcuts, but
 | `/` | On an empty line | Opens the slash menu — blocks (steps, tables, formulas, callouts…), media, citations, and templates. See [Notes & editor](/notes-and-editor). |
 | `@` | Anywhere inline | Opens a search menu to link another note, a material, or a knowledge page — or create a new note on the spot. |
 
-An empty note shows a small guide card with exactly these three entry points — **Ask AI** (`⌘K`), **Link a note** (`@`), and **Slash menu** (`/`) — so your first note teaches you the essentials.
+An empty note shows a small guide card with three ways to start: **Bring in files**, **Ask AI** (opens the chat beside the note), and **Search** (`⌘K`). See [Empty-note hints](/notes-and-editor#empty-note-hints).
 
 ## Good to know
 
