@@ -1599,7 +1599,7 @@ div.gph-step-chip {
 .gph-step-number-text[data-dup] {
   visibility: hidden;
 }
-/* 狭い画面では前手順をアイコンだけにして、「次ステップ」が次の行へ落ちないようにする */
+/* 狭い画面では前のステップをアイコンだけにして、「次のステップ」が次の行へ落ちないようにする */
 @container (max-width: 320px) {
   .gph-step-band > * {
     --gph-step-title-min: 9ch;
@@ -1608,7 +1608,7 @@ div.gph-step-chip {
     display: none;
   }
   .gph-step-chip > [data-test="step-next"] {
-    max-width: 92px !important;
+    max-width: 104px !important;
   }
 }
 
@@ -2936,6 +2936,43 @@ body[data-note-tools-menu] .bn-suggestion-menu {
     inset: -14px -6px;
   }
 }
+/* 触る端末の広い画面（iPad）: 小さいアイコンのボタンの当たり判定を広げる。絵と文字の大きさは変えない。
+   行の高さ・並びは変えず、隣のボタンや行に重ねない（広げられる分だけ） */
+@media (pointer: coarse) and (min-width: 768px) {
+  /* 左ナビの上の列とノートの「…」。高さは上下に打ち消して、行の高さを変えない */
+  .gph-touch .gph-touch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -8px;
+  }
+  .gph-touch .gph-touch-icons {
+    gap: 0;
+    min-width: 0;
+  }
+  /* 左ナビは幅が狭い。ロゴの横に 44px が並びきらないときは幅だけ縮め、右へはみ出させない */
+  .gph-touch .gph-touch-icons .gph-touch-icon {
+    width: 44px;
+    min-width: 18px;
+    flex: 0 1 44px;
+  }
+  /* 見た目の外へ当たり判定だけ広げる。広げる量は置き場所ごとに --gph-hit-inset で決める */
+  .gph-hit::after {
+    content: "";
+    position: absolute;
+    inset: var(--gph-hit-inset, -2px -6px);
+  }
+}
+@layer base {
+  @media (pointer: coarse) and (min-width: 768px) {
+    :where(.gph-hit) {
+      position: relative;
+    }
+  }
+}
+
 /* 上の指定で行が高くなるぶん、高さの低い端末（iPhone SE など）では左ナビの下段を固定せず、
    一覧と一緒にスクロールさせる（固定のままだと一覧が 3 行ほどしか見えない） */
 @media (pointer: coarse) and (max-width: 767px) and (max-height: 820px) {

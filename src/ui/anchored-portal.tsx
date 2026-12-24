@@ -107,7 +107,8 @@ export function AnchoredPortal({
     visibility: placed ? undefined : "hidden",
   };
   return createPortal(
-    <div ref={setRef} style={fixedStyle} {...rest}>
+    // data-esc-layer: 開いている間は、下の横パネルを Esc で閉じない（hooks/use-escape-close）
+    <div ref={setRef} style={fixedStyle} data-esc-layer {...rest}>
       {children}
     </div>,
     document.body,

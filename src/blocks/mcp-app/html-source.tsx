@@ -510,7 +510,7 @@ export function HtmlSourcePicker({
                 />
               </div>
               <span className="shrink-0 text-[11px] text-muted-foreground" data-test="customBlockHtmlCount">
-                {t("customBlock.picker.count", { n: String(shown.length) })}
+                {t(shown.length === 1 ? "customBlock.picker.count.one" : "customBlock.picker.count", { n: String(shown.length) })}
               </span>
             </div>
           )}

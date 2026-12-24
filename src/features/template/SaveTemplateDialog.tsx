@@ -5,6 +5,7 @@
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useT } from "../../i18n";
 import type { GraphiumPage } from "../../lib/document-types";
 import type { StepAttributes } from "../context-label/label-attributes";
@@ -43,6 +44,7 @@ export function SaveTemplateDialog({
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { compositionHandlers, isImeKey } = useImeEnterGuard();
 
   // 開くたびに入力を初期化する（前回の説明が残っていると別テンプレートに紛れ込む）
   useEffect(() => {
@@ -77,6 +79,17 @@ export function SaveTemplateDialog({
     }
   }, [resolveSource, sourceNote, title, description, onSaved, onClose, t]);
 
+  // Esc で閉じる。日本語変換を取り消す Esc と、保存中は閉じない
+  useEffect(() => {
+    if (!open || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || isImeKey({ keyCode: e.keyCode, nativeEvent: e })) return;
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, busy, isImeKey, onClose]);
+
   if (!open) return null;
 
   return (
@@ -101,6 +114,7 @@ export function SaveTemplateDialog({
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            {...compositionHandlers}
             disabled={busy}
             className="w-full px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:border-primary focus:outline-none"
           />
@@ -112,6 +126,7 @@ export function SaveTemplateDialog({
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            {...compositionHandlers}
             disabled={busy}
             rows={3}
             className="w-full px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:border-primary focus:outline-none resize-none"

@@ -381,6 +381,58 @@ function explainColumnAssignment(line: string): string | null {
   return t("calc.errorAssignToColumn", { table, column, rhs });
 }
 
+/** 「表/列が見つかりません」に添える候補の上限 */
+const NEAR_NAMES_MAX = 3;
+
+/** 打ち間違いとして近いか。表記ゆれ（大文字小文字・全角半角・空白）は無視し、含み合いか 1〜2 字違いを拾う */
+function isNearName(wanted: string, actual: string): boolean {
+  const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+  const a = [...norm(wanted)];
+  const b = [...norm(actual)];
+  if (a.length === 0 || b.length === 0) return false;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (shorter.length >= 2 && longer.join("").includes(shorter.join(""))) return true;
+  const allowed = Math.min(2, Math.floor(longer.length / 3));
+  if (allowed === 0 || longer.length - shorter.length > allowed) return false;
+  // 編集距離（1 行ぶんだけ持つ）
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[b.length] <= allowed;
+}
+
+/** 見つからない名前のエラー文。そのノートにある近い名前があれば添える */
+function notFoundMessage(message: string, wanted: string, existing: string[]): string {
+  const near = existing.filter((name) => isNearName(wanted, name)).slice(0, NEAR_NAMES_MAX);
+  return near.length === 0 ? message : t("calc.errorNearNames", { message, names: near.join(", ") });
+}
+
+/**
+ * 計算ライブラリの英語のエラーのうち、言い換えられるもの。元の文も残す。
+ * 分からないものは null（呼び出し側がそのまま出す）
+ */
+function explainLibraryError(message: string): string | null {
+  const unreadable = message.match(/^Cannot convert "(.*)" to a number$/)?.[1];
+  const argCount = message.match(/^Too (?:few|many) arguments in function (\w+) /)?.[1];
+  const angle = message.match(/^Unit in function (\w+) is no angle$/)?.[1];
+  let text: string | null = null;
+  if (/^(shape mismatch|Dimension mismatch)/.test(message)) text = t("calc.errorShapeMismatch");
+  else if (/^Index out of range/.test(message)) text = t("calc.errorIndexRange");
+  else if (/^Cannot compare units with different base/.test(message)) text = t("calc.errorUnitsCompare");
+  else if (/^Cannot calculate (the )?\w+ of an empty array$/.test(message)) text = t("calc.errorEmptyArray");
+  else if (/^Value must be non-negative$/.test(message)) text = t("calc.errorNegative");
+  else if (/^Matrix must be square/.test(message)) text = t("calc.errorSquareMatrix");
+  else if (unreadable !== undefined) text = t("calc.errorNotANumber", { value: unreadable });
+  else if (angle) text = t("calc.errorNotAnAngle", { name: angle });
+  else if (argCount) text = t("calc.errorArguments", { name: argCount });
+  return text === null ? null : t("calc.errorWithOriginal", { text, original: message });
+}
+
 /**
  * mathjs の素のエラーのうち、計算ブロックの使い方に直結するものだけ言い換える。
  * `3 = x` のような左辺は "Invalid left hand side of assignment" で落ちる。
@@ -409,7 +461,7 @@ function explainError(e: unknown, math?: Awaited<ReturnType<typeof loadMathJs>>)
       ? t("calc.errorUnitAndNumber")
       : t("calc.errorNeedsNumber", { name: wrongType[1] });
   }
-  return message;
+  return explainLibraryError(message) ?? message;
 }
 
 /** 構文のエラーが起きた位置（0 始まり）。構文のエラーでなければ null */
@@ -805,11 +857,15 @@ export async function evaluateSource(
       index[tableName] = cols;
     }
     // col("表", "列"): 無い表・無い列は理由の分かるエラーにする
+    const tableNotFound = (name: string) =>
+      new Error(notFoundMessage(t("calc.errorTableNotFound", { name }), name, Object.keys(tables)));
+    const columnNotFound = (table: string, name: string) =>
+      new Error(notFoundMessage(t("calc.errorColumnNotFound", { name }), name, Object.keys(tables[table] ?? {})));
     const lookup = (tableName: unknown, columnName: unknown): unknown => {
       const cols = index[String(tableName)];
-      if (!cols) throw new Error(t("calc.errorTableNotFound", { name: String(tableName) }));
+      if (!cols) throw tableNotFound(String(tableName));
       const values = cols[String(columnName)];
-      if (values === undefined) throw new Error(t("calc.errorColumnNotFound", { name: String(columnName) }));
+      if (values === undefined) throw columnNotFound(String(tableName), String(columnName));
       return values;
     };
     scope.set("table" + suffix, index);
@@ -820,9 +876,9 @@ export async function evaluateSource(
     scope.set("cell" + suffix, (tableName: unknown, rowName: unknown, columnName: unknown): unknown => {
       const table = String(tableName);
       const columns = tables[table];
-      if (!columns) throw new Error(t("calc.errorTableNotFound", { name: table }));
+      if (!columns) throw tableNotFound(table);
       const data = columns[String(columnName)];
-      if (data === undefined) throw new Error(t("calc.errorColumnNotFound", { name: String(columnName) }));
+      if (data === undefined) throw columnNotFound(table, String(columnName));
       // 同じ名前の行は先にある方を採る（表・列の同名と同じ規則）
       const rowIndex = (rowNames?.[table] ?? []).indexOf(String(rowName).trim());
       if (rowIndex < 0) throw new Error(t("calc.errorRowNotFound", { name: String(rowName) }));

@@ -61,6 +61,7 @@ function GraphSection({
   onOpenNoteSidePeek?: (noteId: string) => void;
   onSwitchAsset?: (entry: MediaIndexEntry) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(true);
   if (!shouldShowAssetGraph(entry, mediaIndex)) return null;
 
@@ -95,7 +96,7 @@ function GraphSection({
         }}
       >
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        Asset graph
+        {t("asset.rightPanel.graph")}
       </button>
       {open && (
         <div style={{ flex: 1, minHeight: 0 }}>
@@ -282,7 +283,11 @@ export function MaterialSidePeek({
   // ESC で閉じる
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // 先に閉じるもの（開いているメニューなど）が使った Esc では閉じない
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // 後ろのノートの横パネルまで同じ Esc で閉じないよう、使った印を付ける
+      e.preventDefault();
+      onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

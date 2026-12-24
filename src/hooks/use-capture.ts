@@ -313,6 +313,38 @@ export function useCapture(authenticated: boolean) {
     [handleDeleteCapture, handleRestoreCaptureFromTrash],
   );
 
+  // まとめてゴミ箱に移し、「元に戻す」を 1 つ出す。索引の保存はまとめて 1 回
+  const handleDeleteCapturesWithUndo = useCallback(
+    async (captureIds: string[]) => {
+      const saved = await applyCaptureMutation(
+        (i) => captureIds.reduce((index, id) => trashCapture(index, id), i),
+        "メモのゴミ箱送りに失敗:",
+      );
+      if (saved) {
+        showUndoNotice({
+          message: t("common.movedToTrash"),
+          onUndo: () =>
+            void applyCaptureMutation(
+              (i) => captureIds.reduce((index, id) => restoreCaptureFromTrash(index, id), i),
+              "メモの復元に失敗:",
+            ),
+        });
+      }
+      return saved;
+    },
+    [applyCaptureMutation],
+  );
+
+  // アーカイブ済みメモをゴミ箱から引き戻してアーカイブに置き直す（アーカイブ → ゴミ箱の取り消し）
+  const handleReturnCaptureToArchive = useCallback(
+    (captureId: string) =>
+      applyCaptureMutation(
+        (i) => archiveCapture(restoreCaptureFromTrash(i, captureId), captureId),
+        "メモのアーカイブへの戻しに失敗:",
+      ),
+    [applyCaptureMutation],
+  );
+
   // アーカイブ済みメモをゴミ箱に送る
   const handleSendCaptureArchiveToTrash = useCallback(
     (captureId: string) =>
@@ -416,6 +448,8 @@ export function useCapture(authenticated: boolean) {
     captureIndexReadFailed: readFailed,
     handleDeleteCapture,
     handleDeleteCaptureWithUndo,
+    handleDeleteCapturesWithUndo,
+    handleReturnCaptureToArchive,
     handlePermanentDeleteCapture,
     handleArchiveCapture,
     handleRestoreCaptureFromArchive,

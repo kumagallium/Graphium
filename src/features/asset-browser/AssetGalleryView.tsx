@@ -1,6 +1,7 @@
 // アセットギャラリービュー（メインエリアに表示）
 // メディアタイプ別にサムネイル一覧を表示、ノート紐付き・削除に対応
 
+import type { MaterialFocus } from "./pdf-quote-anchor";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { safeExternalHref } from "../../lib/safe-href";
 import { DIALOG_LAYER } from "@/ui/z-layers";
@@ -89,6 +90,34 @@ function pageCountMissingReasonKey(entry: MediaIndexEntry): string {
   return "asset.pageCountPending";
 }
 
+/** 参照を数えているあいだの窓を出すまでの待ち。すぐ終わるときに点滅させない */
+const COUNTING_DIALOG_DELAY_MS = 300;
+
+/** key が同じまま delay 経ったら true。key が null のあいだは false */
+function useStillPending(key: unknown, delay: number): boolean {
+  const [shownFor, setShownFor] = useState<unknown>(null);
+  useEffect(() => {
+    if (key === null) {
+      setShownFor(null);
+      return;
+    }
+    const timer = setTimeout(() => setShownFor(key), delay);
+    return () => clearTimeout(timer);
+  }, [key, delay]);
+  return key !== null && shownFor === key;
+}
+
+/** 窓を出すまでのあいだ、ほかの操作を受け付けない見えない幕 */
+function PendingBlocker() {
+  return <div className={`fixed inset-0 ${DIALOG_LAYER}`} aria-busy="true" data-testid="delete-pending" />;
+}
+
+type BulkDeleteRequest = {
+  targets: MediaIndexEntry[];
+  refNoteCount: number;
+  extra: number | null;
+};
+
 // 削除確認ダイアログ。
 // ノート（usedIn）または版スナップショットから参照されている素材は、削除ではなく
 // アーカイブ（一覧から隠すが既存の表示は生かす）を推奨する。
@@ -117,8 +146,10 @@ function DeleteConfirmDialog({
 }) {
   const t = useT();
   const counting = snapshotRefCount === null || templateRefCount === null;
+  // -1 は数えられなかった。使われているかもしれないので、参照がある扱いにする
+  const countFailed = !counting && (snapshotRefCount < 0 || templateRefCount < 0);
   const hasRefs =
-    usedInCount > 0 || (snapshotRefCount ?? 0) > 0 || (templateRefCount ?? 0) > 0;
+    countFailed || usedInCount > 0 || (snapshotRefCount ?? 0) > 0 || (templateRefCount ?? 0) > 0;
   const showArchive = Boolean(onArchive) && !counting && hasRefs;
   return (
     <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
@@ -129,7 +160,9 @@ function DeleteConfirmDialog({
         <p className="text-xs text-muted-foreground mb-4">
           {counting
             ? t("asset.countingSnapshots")
-            : showArchive
+            : countFailed
+              ? t("asset.deleteConfirmRefsUnknown", { name: fileName, noteCount: String(usedInCount) })
+              : showArchive
               ? (templateRefCount ?? 0) > 0
                 ? t("asset.archiveRecommendMessageWithTemplates", {
                     name: fileName,
@@ -150,7 +183,7 @@ function DeleteConfirmDialog({
             disabled={deleting}
             className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
           >
-            {t("common.cancel")}
+            {counting ? t("asset.stopCounting") : t("common.cancel")}
           </button>
           <button
             onClick={onConfirm}
@@ -183,12 +216,15 @@ function DeleteConfirmDialog({
 function BulkDeleteConfirmDialog({
   count,
   refNoteCount,
+  extraCount,
   onConfirm,
   onCancel,
   deleting,
 }: {
   count: number;
   refNoteCount: number;
+  /** どのノートにも無いが版・個人テンプレートで使う素材の件数（null = 集計中、-1 = 数えられなかった） */
+  extraCount: number | null;
   onConfirm: () => void;
   onCancel: () => void;
   deleting: boolean;
@@ -201,12 +237,20 @@ function BulkDeleteConfirmDialog({
           {t("asset.bulkDeleteConfirmTitle")}
         </h3>
         <p className="text-xs text-muted-foreground mb-4">
-          {refNoteCount > 0
-            ? t("asset.bulkDeleteConfirmMessage", {
-                count: String(count),
-                refCount: String(refNoteCount),
-              })
-            : t("asset.bulkDeleteConfirmMessageNoRef", { count: String(count) })}
+          {extraCount === null ? (
+            t("asset.countingSnapshots")
+          ) : (
+            <>
+              {refNoteCount > 0
+                ? t("asset.bulkDeleteConfirmMessage", {
+                    count: String(count),
+                    refCount: String(refNoteCount),
+                  })
+                : t("asset.bulkDeleteConfirmMessageNoRef", { count: String(count) })}
+              {extraCount > 0 && <span className="block mt-2">{t("asset.bulkDeleteExtraRefs", { extraCount: String(extraCount) })}</span>}
+              {extraCount < 0 && <span className="block mt-2">{t("asset.bulkDeleteRefsUnknown")}</span>}
+            </>
+          )}
         </p>
         <div className="flex justify-end gap-2">
           <button
@@ -214,11 +258,11 @@ function BulkDeleteConfirmDialog({
             disabled={deleting}
             className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
           >
-            {t("common.cancel")}
+            {extraCount === null ? t("asset.stopCounting") : t("common.cancel")}
           </button>
           <button
             onClick={onConfirm}
-            disabled={deleting}
+            disabled={deleting || extraCount === null}
             className="px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
           >
             {deleting ? t("asset.deleting") : t("asset.moveToTrash")}
@@ -691,12 +735,16 @@ export type AssetGalleryViewProps = {
   onBack: () => void;
   onNavigateNote: (noteId: string) => void;
   onDeleteMedia: (entry: MediaIndexEntry) => Promise<void>;
+  /** ゴミ箱に移したあと 1 回呼ぶ（まとめて移したぶんは 1 回にまとめる。「元に戻す」を出す側が使う） */
+  onMediaTrashed?: (entries: MediaIndexEntry[]) => void;
   /** 素材をアーカイブ（削除ダイアログの推奨アクション）。未指定なら従来の削除2択 */
   onArchiveMedia?: (entry: MediaIndexEntry) => void;
   /** 素材を参照している版スナップショット数のオンデマンド集計（削除ダイアログ用） */
   countSnapshotRefs?: (entry: MediaIndexEntry) => Promise<number>;
   /** 素材を本文に持つ個人テンプレート数のオンデマンド集計（削除ダイアログ用） */
   countTemplateRefs?: (entry: MediaIndexEntry) => Promise<number>;
+  /** 一括削除用: 版か個人テンプレートで使っている素材の件数（版は 1 回だけ読む） */
+  countExtraReferencedAssets?: (entries: MediaIndexEntry[]) => Promise<number>;
   onRenameMedia: (entry: MediaIndexEntry, newName: string) => Promise<void>;
   /**
    * 素材のフォルダ（noteContexts）を付け外しする。渡されたときだけ付与 UI を出す
@@ -794,6 +842,8 @@ export type AssetGalleryViewProps = {
    */
   focusFileId?: string | null;
   focusFullMode?: boolean;
+  /** 検索から来たとき、サイドピークの PDF で見せる場所（focusFileId と一緒に渡す） */
+  focusAt?: MaterialFocus;
   /** 全画面で開くときに右パネルで出す面（素材ピークの印から来たとき） */
   focusFullTab?: MaterialFullTab;
   /**
@@ -911,9 +961,11 @@ export function AssetGalleryView({
   onBack,
   onNavigateNote,
   onDeleteMedia,
+  onMediaTrashed,
   onArchiveMedia,
   countSnapshotRefs,
   countTemplateRefs,
+  countExtraReferencedAssets,
   onRenameMedia,
   onEditMediaContexts,
   noteFolders,
@@ -940,6 +992,7 @@ export function AssetGalleryView({
   getKnowledgeKind,
   focusFileId,
   focusFullMode,
+  focusAt,
   focusFullTab,
   focusFromNote,
   onExitFullToNote,
@@ -1025,6 +1078,8 @@ export function AssetGalleryView({
   // 全画面を開いたときに右パネルで出す面。全画面の初回描画でだけ読まれる
   // （MaterialFullView は素材ごとに作り直されるので、開くたびに入れ直す）
   const [fullTab, setFullTab] = useState<MaterialFullTab | undefined>(undefined);
+  // 検索から開いた素材で見せる場所（その素材のときだけ使う）
+  const [peekFocus, setPeekFocus] = useState<{ fileId: string; focus: MaterialFocus } | null>(null);
   // サイドバーで別の素材タイプ（Images / PDFs / URLs ...）に切り替えたら
   // 開きっぱなしの SidePeek / Full view を必ず畳む。
   // これを忘れると、Full view 中はその素材が固定描画され続けてサイドバーが効かなく見える。
@@ -1069,11 +1124,12 @@ export function AssetGalleryView({
       return;
     }
     setDetailEntry(target);
+    setPeekFocus(focusAt ? { fileId: target.fileId, focus: focusAt } : null);
     setDetailFullMode(focusFullMode ?? false);
     setFullTab(focusFullMode ? focusFullTab : undefined);
     setFullFromNote(Boolean(focusFullMode && focusFromNote));
     onFocusConsumed?.();
-  }, [focusFileId, focusFullMode, focusFullTab, focusFromNote, mediaIndex, onFocusConsumed]);
+  }, [focusFileId, focusFullMode, focusFullTab, focusFromNote, focusAt, mediaIndex, onFocusConsumed]);
 
   // ノートサイドピークを開くときは PDF を Full view にする（右パネルの左に並べるため）。
   // MaterialSidePeek にはノートピークを並べる場所が無いため。
@@ -1105,7 +1161,13 @@ export function AssetGalleryView({
   );
   // 複数選択（gallery / list 共通）
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  // 一括削除の確かめ中の内容。extra は版・テンプレートだけで使う件数（null = 集計中、-1 = 失敗）
+  const [bulkDelete, setBulkDelete] = useState<BulkDeleteRequest | null>(null);
+  // いま有効な集計。やめた・画面を離れたあとに届いた結果は捨てる
+  const bulkRequestRef = useRef<BulkDeleteRequest | null>(null);
+  useEffect(() => () => {
+    bulkRequestRef.current = null;
+  }, []);
   // ファイル内のタイトルで一括改名するダイアログの対象（開いた時点の選択で固定）
   const [bulkTitleTargets, setBulkTitleTargets] = useState<MediaIndexEntry[] | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -1477,6 +1539,7 @@ export function AssetGalleryView({
     setDeleting(true);
     try {
       await onDeleteMedia(target);
+      onMediaTrashed?.([target]);
       return target;
     } catch (err) {
       console.error("素材の削除に失敗:", err);
@@ -1486,51 +1549,71 @@ export function AssetGalleryView({
       setDeleting(false);
       setDeleteTarget(null);
     }
-  }, [deleteTarget, onDeleteMedia, t]);
+  }, [deleteTarget, onDeleteMedia, onMediaTrashed, t]);
 
   // 削除対象が決まったら、版スナップショット内の参照をオンデマンドで数える。
   // usedIn（ノート参照）は entry に同期値で載っているが、版は listFiles 外で
   // usedIn スキャンに含まれないため、ダイアログを開いた瞬間に走査する。
-  const [snapshotRefCount, setSnapshotRefCount] = useState<number | null>(null);
+  // 件数は素材の id と組で持つ（前の素材の数を次の素材に当てないため）。-1 は数えられなかった
+  const [snapshotCount, setSnapshotCount] = useState<{ fileId: string; count: number } | null>(null);
   useEffect(() => {
-    if (!deleteTarget || !countSnapshotRefs) {
-      setSnapshotRefCount(deleteTarget ? 0 : null);
+    if (!deleteTarget) {
+      setSnapshotCount(null);
+      return;
+    }
+    const { fileId } = deleteTarget;
+    if (!countSnapshotRefs) {
+      setSnapshotCount({ fileId, count: 0 });
       return;
     }
     let cancelled = false;
-    setSnapshotRefCount(null);
+    setSnapshotCount(null);
     countSnapshotRefs(deleteTarget)
-      .then((n) => {
-        if (!cancelled) setSnapshotRefCount(n);
+      .then((count) => {
+        if (!cancelled) setSnapshotCount({ fileId, count });
       })
       .catch(() => {
-        if (!cancelled) setSnapshotRefCount(0);
+        if (!cancelled) setSnapshotCount({ fileId, count: -1 });
       });
     return () => {
       cancelled = true;
     };
   }, [deleteTarget, countSnapshotRefs]);
+  const snapshotRefCount =
+    deleteTarget && snapshotCount?.fileId === deleteTarget.fileId ? snapshotCount.count : null;
 
   // 個人テンプレートからの参照も同じくオンデマンドで数える（テンプレートも usedIn の走査外）
-  const [templateRefCount, setTemplateRefCount] = useState<number | null>(null);
+  const [templateCount, setTemplateCount] = useState<{ fileId: string; count: number } | null>(null);
   useEffect(() => {
-    if (!deleteTarget || !countTemplateRefs) {
-      setTemplateRefCount(deleteTarget ? 0 : null);
+    if (!deleteTarget) {
+      setTemplateCount(null);
+      return;
+    }
+    const { fileId } = deleteTarget;
+    if (!countTemplateRefs) {
+      setTemplateCount({ fileId, count: 0 });
       return;
     }
     let cancelled = false;
-    setTemplateRefCount(null);
+    setTemplateCount(null);
     countTemplateRefs(deleteTarget)
-      .then((n) => {
-        if (!cancelled) setTemplateRefCount(n);
+      .then((count) => {
+        if (!cancelled) setTemplateCount({ fileId, count });
       })
       .catch(() => {
-        if (!cancelled) setTemplateRefCount(0);
+        if (!cancelled) setTemplateCount({ fileId, count: -1 });
       });
     return () => {
       cancelled = true;
     };
   }, [deleteTarget, countTemplateRefs]);
+  const templateRefCount =
+    deleteTarget && templateCount?.fileId === deleteTarget.fileId ? templateCount.count : null;
+
+  // 削除の入口。確かめている途中の対象があるあいだは差し替えない（黙って取り消さない）
+  const requestDelete = useCallback((entry: MediaIndexEntry) => {
+    setDeleteTarget((current) => current ?? entry);
+  }, []);
 
   const handleArchiveConfirm = useCallback((): MediaIndexEntry | null => {
     if (!deleteTarget || !onArchiveMedia) return null;
@@ -1600,17 +1683,18 @@ export function AssetGalleryView({
     }
     return noteIds.size;
   }, [filtered, selectedIds, noteRefs]);
-  const handleBulkDeleteConfirm = useCallback(async () => {
-    if (selectedIds.size === 0) return;
-    const targets = filtered.filter((e) => selectedIds.has(e.fileId));
+  const runBulkDelete = useCallback(async (targets: MediaIndexEntry[]) => {
+    if (targets.length === 0) return;
     setBulkDeleting(true);
     try {
       // 順次削除（並列だと mediaIndex の race が起きうる）。1 件失敗しても残りは続け、
       // 消せなかったものは選んだままにして件数を知らせる（以前は途中で黙って止まった）
       const failedIds = new Set<string>();
+      const removed: MediaIndexEntry[] = [];
       for (const entry of targets) {
         try {
           await onDeleteMedia(entry);
+          removed.push(entry);
         } catch (err) {
           console.error("素材の削除に失敗:", entry.fileId, err);
           failedIds.add(entry.fileId);
@@ -1620,14 +1704,53 @@ export function AssetGalleryView({
         setDetailEntry((prev) => (prev?.fileId === entry.fileId ? null : prev));
       }
       setSelectedIds(failedIds);
+      if (removed.length > 0) onMediaTrashed?.(removed);
       if (failedIds.size > 0) {
         setDeleteFailure(t("asset.bulkDeleteFailed", { count: String(failedIds.size) }));
       }
     } finally {
       setBulkDeleting(false);
-      setBulkDeleteOpen(false);
+      setBulkDelete(null);
     }
-  }, [filtered, selectedIds, onDeleteMedia, t]);
+  }, [onDeleteMedia, onMediaTrashed, t]);
+
+  // 一括削除の入口。ノートで使う素材が混ざれば確かめる。ノートに無い素材は版と
+  // 個人テンプレートを調べ、使っていれば（調べられなければ）確かめる
+  const requestBulkDelete = () => {
+    if (bulkDeleting || bulkDelete) return;
+    const targets = filtered.filter((e) => selectedIds.has(e.fileId));
+    const unnoted = targets.filter((e) => (noteRefs.get(e.fileId)?.length ?? 0) === 0);
+    const request: BulkDeleteRequest = { targets, refNoteCount: selectedRefNoteCount, extra: 0 };
+    if (!countExtraReferencedAssets || unnoted.length === 0) {
+      if (request.refNoteCount > 0) setBulkDelete(request);
+      else void runBulkDelete(targets);
+      return;
+    }
+    const counting = { ...request, extra: null };
+    bulkRequestRef.current = counting;
+    setBulkDelete(counting);
+    const settle = (extra: number) => {
+      if (bulkRequestRef.current !== counting) return;
+      bulkRequestRef.current = null;
+      if (extra === 0 && counting.refNoteCount === 0) {
+        setBulkDelete(null);
+        void runBulkDelete(targets);
+      } else {
+        setBulkDelete({ ...counting, extra });
+      }
+    };
+    countExtraReferencedAssets(unnoted).then(settle, (err) => {
+      console.warn("素材の参照の集計に失敗:", err);
+      settle(-1);
+    });
+  };
+  const cancelBulkDelete = () => {
+    bulkRequestRef.current = null;
+    setBulkDelete(null);
+  };
+  // ノートで使う素材が無いときの集計中は、長引くときだけ窓を出す
+  const bulkQuietPending = bulkDelete !== null && bulkDelete.extra === null && bulkDelete.refNoteCount === 0;
+  const bulkSlowPending = useStillPending(bulkQuietPending ? bulkDelete : null, COUNTING_DIALOG_DELAY_MS);
 
   // 一括 Knowledge 化（URL / PDF / Word）
   // onIngestMediaBulk（無ければ onIngestMedia）は内部でトーストキューに積む fire-and-forget。
@@ -1836,20 +1959,44 @@ export function AssetGalleryView({
     }
   };
 
+  // どこからも使われていない素材は、確かめずにゴミ箱へ移す（「元に戻す」で戻せる）。
+  // 使われている素材と、数えられなかった素材は確認の窓を出す
+  const usedInCount = deleteTarget ? (noteRefs.get(deleteTarget.fileId)?.length ?? 0) : 0;
+  const deleteUnused =
+    Boolean(deleteTarget) && usedInCount === 0 && snapshotRefCount === 0 && templateRefCount === 0;
+  const counting = snapshotRefCount === null || templateRefCount === null;
+  const autoDeletedRef = useRef<MediaIndexEntry | null>(null);
+  useEffect(() => {
+    if (!deleteTarget) {
+      autoDeletedRef.current = null;
+      return;
+    }
+    if (!deleteUnused || autoDeletedRef.current === deleteTarget) return;
+    autoDeletedRef.current = deleteTarget;
+    void handleDeleteConfirm().then(closeDetailIfRemoved);
+    // 対象と「使われていない」の判定が変わったときだけ動かす
+  }, [deleteTarget, deleteUnused]);
+
   // 削除確認ダイアログ。全画面ビューは下の早期 return でギャラリーを置き換えるので、
   // 両方の描画経路で同じものを出す（以前は一覧側にしか無く、全画面で削除を押しても何も起きなかった）
-  const deleteConfirmDialog = deleteTarget ? (
+  // ノートで使っていない素材は、数え終わるまで（使っていなければ移し終わるまで）見えない幕だけにし、
+  // 長引くときだけ「確認中」の窓を出す
+  const quietPending = deleteUnused || (counting && usedInCount === 0);
+  const slowPending = useStillPending(quietPending ? deleteTarget : null, COUNTING_DIALOG_DELAY_MS);
+  const deleteConfirmDialog = !deleteTarget ? null : quietPending && !slowPending ? (
+    <PendingBlocker />
+  ) : (
     <DeleteConfirmDialog
       fileName={deleteTarget.name}
-      usedInCount={noteRefs.get(deleteTarget.fileId)?.length ?? 0}
+      usedInCount={usedInCount}
       snapshotRefCount={snapshotRefCount}
       templateRefCount={templateRefCount}
       onConfirm={async () => closeDetailIfRemoved(await handleDeleteConfirm())}
       onArchive={onArchiveMedia ? () => closeDetailIfRemoved(handleArchiveConfirm()) : undefined}
       onCancel={() => setDeleteTarget(null)}
-      deleting={deleting}
+      deleting={deleting || deleteUnused}
     />
-  ) : null;
+  );
   // 削除に失敗したときの通知。ほかの通知（bottom-16 / 28 / 40）と重ならない段に出す
   const deleteFailureNotice = deleteFailure ? (
     <div
@@ -1915,7 +2062,7 @@ export function AssetGalleryView({
           setFullFromNote(false);
           setDetailEntry(nextEntry);
         }}
-        onDelete={(entry) => setDeleteTarget(entry)}
+        onDelete={requestDelete}
         onSaveSelectionAsMemo={onSaveSelectionAsMemo}
         onSaveImageAsAsset={onSaveImageAsAsset}
         captureIndex={captureIndex}
@@ -2360,7 +2507,7 @@ export function AssetGalleryView({
               } satisfies BulkAction] : []),
               trustBulk.action,
             ]}
-            onDelete={() => setBulkDeleteOpen(true)}
+            onDelete={requestBulkDelete}
             deleteLabel={t("asset.deleteSelected", { count: String(selectedIds.size) })}
           />
         )}
@@ -2404,7 +2551,7 @@ export function AssetGalleryView({
                   showCheckbox={someSelected}
                   onCheckboxMouseDown={range.onCheckboxMouseDown}
                   onMouseEnter={range.onRowMouseEnter}
-                  onDelete={setDeleteTarget}
+                  onDelete={requestDelete}
                   memo={memoChipFor(entry)}
                   linkState={linkStates.get(entry.fileId)}
                   versionCount={versionGroups.versionsOf.get(entry.fileId)?.length}
@@ -2669,7 +2816,7 @@ export function AssetGalleryView({
                       </td>
                       <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => setDeleteTarget(entry)}
+                          onClick={() => requestDelete(entry)}
                           className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                           data-tooltip={t("common.delete")}
                           aria-label={t("common.delete")}
@@ -2708,15 +2855,18 @@ export function AssetGalleryView({
         {deleteConfirmDialog}{deleteFailureNotice}
 
         {/* 一括削除確認ダイアログ */}
-        {bulkDeleteOpen && (
+        {bulkDelete && (bulkQuietPending && !bulkSlowPending ? (
+          <PendingBlocker />
+        ) : (
           <BulkDeleteConfirmDialog
-            count={selectedIds.size}
-            refNoteCount={selectedRefNoteCount}
-            onConfirm={handleBulkDeleteConfirm}
-            onCancel={() => setBulkDeleteOpen(false)}
+            count={bulkDelete.targets.length}
+            refNoteCount={bulkDelete.refNoteCount}
+            extraCount={bulkDelete.extra}
+            onConfirm={() => void runBulkDelete(bulkDelete.targets)}
+            onCancel={cancelBulkDelete}
             deleting={bulkDeleting}
           />
-        )}
+        ))}
 
         {/* ファイル内のタイトルでの一括改名 */}
         {bulkTitleTargets && (
@@ -2750,8 +2900,10 @@ export function AssetGalleryView({
           folderSuggestions={assignSuggestions}
           inline={isDesktop}
           entry={detailEntry}
+          focus={peekFocus?.fileId === detailEntry.fileId ? peekFocus.focus : undefined}
           onClose={() => {
             setDetailEntry(null);
+            setPeekFocus(null);
             setDetailFullMode(false);
           }}
           onToggleFull={(tab) => {

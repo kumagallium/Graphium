@@ -162,3 +162,54 @@ describe("useListPeekKeys", () => {
     expect(onOpenFull).toHaveBeenCalledWith("b");
   });
 });
+
+describe("行のフォーカス", () => {
+  function Rows({ onOpen, onToggle }: { onOpen: (id: string) => void; onToggle: (id: string) => void }) {
+    const [active, setActive] = useState<string | null>(null);
+    const keys = useListPeekKeys({
+      orderedIds: IDS,
+      activeId: active,
+      onStep: setActive,
+      onOpen: (id) => {
+        onOpen(id);
+        setActive(id);
+      },
+      onToggleSelect: onToggle,
+    });
+    return (
+      <>
+        <button data-testid="close" onClick={() => setActive(null)}>x</button>
+        <div ref={keys.containerRef} tabIndex={-1} onKeyDown={keys.onKeyDown}>
+          {IDS.map((id) => (
+            <div
+              key={id}
+              data-list-row-id={id}
+              tabIndex={keys.tabStopId === id ? 0 : -1}
+              onFocus={() => keys.onRowFocus(id)}
+            >
+              {id}
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  it("↑↓ で行を移り、Enter で開き、Space で選ぶ。閉じたら行へ戻る", () => {
+    const onOpen = vi.fn();
+    const onToggle = vi.fn();
+    render(<Rows onOpen={onOpen} onToggle={onToggle} />);
+    const row = (id: string) => screen.getByText(id);
+    expect(row("a").tabIndex).toBe(0);
+    act(() => row("a").focus());
+    fireEvent.keyDown(row("a"), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(row("b"));
+    fireEvent.keyDown(row("b"), { key: " " });
+    expect(onToggle).toHaveBeenCalledWith("b");
+    fireEvent.keyDown(row("b"), { key: "Enter" });
+    expect(onOpen).toHaveBeenCalledWith("b");
+    act(() => (document.activeElement as HTMLElement).blur());
+    fireEvent.click(screen.getByTestId("close"));
+    expect(document.activeElement).toBe(row("b"));
+  });
+});

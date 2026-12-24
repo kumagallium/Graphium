@@ -44,7 +44,6 @@ await page.evaluate(() => {
 });
 const modal = page.locator('[data-modal-portal="true"]');
 await modal.locator('select[aria-label="Brightness"]').selectOption("dark");
-await modal.getByRole("button", { name: "Save", exact: true }).click();
 await page.keyboard.press("Escape");
 await page.waitForTimeout(1200);
 if (!(await page.evaluate(() => document.documentElement.classList.contains("dark")))) throw new Error("暗い表示になっていません");

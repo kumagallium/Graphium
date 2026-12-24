@@ -454,7 +454,7 @@ export function ProvGraphPanel({
 
       {/* 拡大モーダル */}
       {expanded && createPortal(
-        <div style={modalOverlayStyle} onClick={() => setExpanded(false)}>
+        <div data-esc-layer style={modalOverlayStyle} onClick={() => setExpanded(false)}>
           <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
             {subTabRow}
             {legendBar}

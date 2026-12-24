@@ -26,7 +26,7 @@ function renderList(wikiKind: "claim" | "topic" | "synthesis", metas: Map<string
         wikiMetas={metas}
         onOpenWiki={() => {}}
         onBack={() => {}}
-        onDeleteWiki={async () => {}}
+        onDeleteWikis={async () => {}}
       />
     </LocaleProvider>,
   );

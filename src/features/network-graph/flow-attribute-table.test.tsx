@@ -61,6 +61,24 @@ describe("FlowStepPanel — 本文由来のパラメータ", () => {
     expect(text).toContain("300");
   });
 
+  it("キーの無い値は見出しにせず、「量」の列に値として出す", () => {
+    const { container } = renderPanel(
+      data([
+        {
+          entityId: "ent_tool_1",
+          nodeId: "inline_tool_1",
+          kind: "tool",
+          label: "電気炉",
+          attrs: [{ label: "900 ℃" }],
+        },
+      ]),
+    );
+    const headers = [...container.querySelectorAll("th")].map((th) => th.textContent ?? "");
+    expect(headers.some((h) => h.includes("900"))).toBe(false);
+    expect(headers.some((h) => /^(Amount|量)$/.test(h))).toBe(true);
+    expect(container.textContent ?? "").toContain("900 ℃");
+  });
+
   it("属性が無い Entity では余計な列を作らない", () => {
     const { container } = renderPanel(
       data([{ entityId: "ent_mat_1", nodeId: "inline_mat_1", kind: "material", label: "粉末" }]),

@@ -18,7 +18,7 @@ import { canCountPages, countDocumentPages } from "./document-info";
 import { forgetPptxCover } from "./pptx-cover";
 import {
   adoptOpenedCopy,
-  decideAdoption,
+  resolveAdoptionMode,
   discardOpenedCopy,
   listChangedOpenedCopies,
   readOpenedCopy,
@@ -73,7 +73,7 @@ export function OpenedCopyNotice({ mediaIndex, uploadAsset, patchMediaEntry, cou
         if (dismissedRef.current.has(c.fileId)) continue;
         const entry = index.media.find((m) => m.fileId === c.fileId);
         if (!entry) continue;
-        const mode = decideAdoption(entry, await countExtraRefs(entry));
+        const mode = await resolveAdoptionMode(entry, countExtraRefs);
         next.push({ entry, fileName: c.fileName, mode });
       }
       setItems(next);

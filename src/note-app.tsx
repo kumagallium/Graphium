@@ -240,7 +240,7 @@ import {
   setChartAssetSourceCallback,
   type ChartAssetSourceResult,
 } from "./blocks/chart";
-import { buildSavedPageFields, buildSavedForm, buildOpenedForm } from "./features/note-save";
+import { buildSavedPageFields, buildSavedForm, buildOpenedForm, isFolderOnlyChange } from "./features/note-save";
 import { IntakeModal, IntakeDropOverlay, useIntake, useGlobalFileDrop, findExistingImportId, intakeChatAttachments } from "./features/intake";
 import { keepNewChatAtUrl } from "./features/standalone-chat/open-new-chat";
 import { useConversationIntake } from "./features/conversation-import/use-conversation-intake";
@@ -424,6 +424,7 @@ import { refsFromCitedTitles } from "./features/ai-usage/usage-log";
 import { contextTitles } from "./features/standalone-chat/used-pages";
 import { loadUsageActivity } from "./features/ai-usage/usage-activity";
 import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot, loadSnapshot, buildRestoredDocument } from "./features/version-snapshots/snapshot-store";
+import { restoreNoteToSnapshot, runNoteRestore } from "./features/version-snapshots/restore-note";
 import type { SnapshotMeta } from "./features/version-snapshots/types";
 import type { SnapshotRowSeal } from "./features/version-snapshots/SnapshotRow";
 import {
@@ -747,7 +748,7 @@ import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-con
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
 import { lowestEpistemicStatus } from "./lib/document-types";
-import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, toMemoExcerpt, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
+import { MobileCaptureView, MemoGalleryView, MemoPickerModal, setMemoPickerCallback, CaptureDialog, getTrashedCaptures, getArchivedCaptures, getActiveCaptures, resolveMemoBlockLabel, isCaptureStoreEmpty, MEMO_TARGET_NONE, memoTargetToSources, toMemoExcerpt, resolveNoteViewContext, resolveQuickMemoTarget } from "./features/mobile-capture";
 import type { MemoTarget, NoteViewMemoContext } from "./features/mobile-capture";
 import { TemplateListView } from "./features/template/TemplateListView";
 import { TemplateViewBanner } from "./features/template/TemplateViewBanner";
@@ -941,6 +942,8 @@ import type { NoteGraphData, LineageNode, LineageSources } from "./features/netw
 import type { CitationSource } from "./features/asset-browser/SelectionPill";
 import { SelectionQuoteProvider } from "./features/asset-browser/selection-quote-context";
 import { buildSelectionSourceAsset } from "./features/asset-browser/selection-memo";
+import { jumpToSearchTerm } from "./features/search-jump/jump";
+import { searchFocusFor } from "./features/search-jump/focus";
 import { focusFromSourceCheck, type MaterialFocus, type SourceCheckOpenAt } from "./features/asset-browser/pdf-quote-anchor";
 
 // URL 原文の Reader 取得（ノート内参照 grounding 用, B-runtime）は共有チョークポイント
@@ -1403,8 +1406,10 @@ type NoteEditorProps = {
   onDeriveWholeNote?: () => void;
   /** 手動で残した版を下敷きに新ノートを派生する（履歴パネルの版行から呼ばれる） */
   onDeriveSnapshot?: (snapshotId: string) => void;
-  /** 版の内容で現在のドキュメントを上書きする（スキルの履歴パネルから呼ばれる） */
+  /** 版の内容で現在のドキュメントを上書きする（スキル・ナレッジの履歴パネルから呼ばれる） */
   onRestoreSnapshot?: (snapshotId: string) => void;
+  /** 人のノートを版に戻した内容を保存して、エディタに反映する（履歴パネルの「この版に戻す」） */
+  onApplyRestoredNote?: (noteId: string, doc: GraphiumDocument) => Promise<void>;
   /** ナレッジのページを開いているときだけ渡す。履歴パネルに、そのページが関わった保守の操作の節を出す */
   maintenance?: { binding: MaintenanceListBinding; wikiId: string };
   /** 派生処理中（ボタンを無効化） */
@@ -2001,6 +2006,7 @@ function NoteEditorInner({
   onDeriveWholeNote,
   onDeriveSnapshot,
   onRestoreSnapshot,
+  onApplyRestoredNote,
   maintenance,
   derivingDisabled,
   onDeleteNote,
@@ -2062,6 +2068,11 @@ function NoteEditorInner({
   const newerVersionRef = useRef(newerVersion);
   newerVersionRef.current = newerVersion;
   const readOnlyPage = archived || trashed || noWrite;
+  // 版に戻している最中。このあいだはこのエディタの古い内容を書かない（戻した内容を上書きしないため）
+  const restoringRef = useRef(false);
+  // 確かめてから戻し終えるまでは、本文のほかに題・フォルダ・資料の日付も編集できない
+  const [restoring, setRestoring] = useState(false);
+  const restoreLockRef = useRef(false);
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   // 「このまま編集する」: 確認のあと、このノートを開いているあいだだけ編集できるようにする
   const handleEditAnyway = useCallback(async () => {
@@ -2396,6 +2407,8 @@ function NoteEditorInner({
   const lastSavedFormRef = useRef<string | null>(
     initialDoc ? buildSavedForm(withNormalizedBodyWidth(initialDoc)) : null,
   );
+  // 上の形の更新日時（比べる形からは除いてあるので別に持つ）。フォルダだけの保存はこの値を保つ
+  const savedModifiedAtRef = useRef(initialDoc?.modifiedAt);
   // 保存前の新しいノートで、id の要る操作（声で書く・紙の写真）が保存を頼んだ印（ensureFileId）。
   // フォルダから作った新規ノートは開いたときの形を持つので、何も変えずに保存すると上の関所で止まり、
   // id が付かない。この印があるときだけ関所を通して書く（開いただけで空のノートを作らない守りは保つ）
@@ -2404,6 +2417,7 @@ function NoteEditorInner({
   // （sharedRefState・lastSavedTitleRef と同じ流儀）
   useEffect(() => {
     lastSavedFormRef.current = initialDoc ? buildSavedForm(withNormalizedBodyWidth(initialDoc)) : null;
+    savedModifiedAtRef.current = initialDoc?.modifiedAt;
     settleOpenedBaselineRef.current();
   }, [initialDoc]);
   // エディタは読み込んだ本文を自分の形に直す（アプリの外で作られたノートの表は短い形で
@@ -2472,6 +2486,7 @@ function NoteEditorInner({
     const saved = withNormalizedBodyWidth(savedDoc);
     const form = untouched && blocks ? buildOpenedForm(saved, blocks) : buildSavedForm(saved);
     lastSavedFormRef.current = form;
+    savedModifiedAtRef.current = savedDoc.modifiedAt;
     if (untouched && blocks) settledOpenedFormRef.current = form;
   };
   const applyExternalBodyWidthRef = useRef(applyExternalBodyWidth);
@@ -4634,7 +4649,10 @@ function NoteEditorInner({
         // 提案・取り下げはここを経由してディスクへ直接書くので、handleSave/
         // flushPending と同じく、書き込みが成功した直後に基準を進めておかないと
         // 次にストアの参照が変わったときに誤って「変わった」と判定されてしまう
-        if (ok) lastSavedFormRef.current = buildSavedForm(doc);
+        if (ok) {
+          lastSavedFormRef.current = buildSavedForm(doc);
+          savedModifiedAtRef.current = doc.modifiedAt;
+        }
         return ok;
       });
       return trackSaveRef.current ? trackSaveRef.current(save) : save;
@@ -4666,15 +4684,30 @@ function NoteEditorInner({
     return next;
   }, [fileId, isWikiDoc]);
 
+  // フォルダだけの変更なら、更新日時を最後に保存した値のままにする。captured は来歴を刻む前のもの
+  const keepModifiedAtForFolderChange = useCallback(
+    (captured: GraphiumDocument, sharedRef: GraphiumDocument["sharedRef"]) => {
+      const modifiedAt = savedModifiedAtRef.current;
+      const folderOnly =
+        !!modifiedAt &&
+        isFolderOnlyChange(sharedRef ? { ...captured, sharedRef } : captured, lastSavedFormRef.current);
+      return (doc: GraphiumDocument): GraphiumDocument => (folderOnly ? { ...doc, modifiedAt } : doc);
+    },
+    [],
+  );
+
   const handleSave = useCallback(async (): Promise<boolean> => {
     // 新しい版のページは書かない。成功扱いで返し、「未保存」も出さない・失敗を繰り返さない
     if (noWrite) return true;
+    // 版に戻している最中は書かない（未保存のまま持つ）
+    if (restoringRef.current) return false;
     // 書けなかったときに戻すため、来歴の基準（前に保存した本文・AI が入れた直後の印）を控える。
     // buildDocument はこの 2 つを「書けた」前提で進めるので、書けなかった保存のあとにそのままだと、
     // やり直しの保存が「前の保存から変わっていない」と見て版の記録を刻まない
     const prevPageBefore = prevPageRef.current;
     const aiInsertBefore = lastAiInsertRef.current;
     const capturedDoc = captureDocument();
+    const keepModifiedAt = keepModifiedAtForFolderChange(capturedDoc, sharedRefState);
     const provenanceBase = capturedDoc.documentProvenance;
     const baseDoc = await finishDocument(withSavedProvenance(capturedDoc));
     const prevPageAfter = prevPageRef.current;
@@ -4698,7 +4731,7 @@ function NoteEditorInner({
     // 発火する経路が残っていても、ここが書き込みを止める最後の関所になる）
     if (!forceFirstWriteRef.current && buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return true;
     // 書くと決まったので、本文から参照が無くなったつながりの線を外す
-    const doc = pruneNoteLinksForWrite(unprunedDoc);
+    const doc = keepModifiedAt(pruneNoteLinksForWrite(unprunedDoc));
     const form = buildSavedForm(doc);
     // 前の題は書く前に控える。書き込みは activeDoc を差し替え、それを待つ間に
     // lastSavedTitleRef が新しい題で上書きされるため、後から読むと改名に気づけない
@@ -4723,6 +4756,7 @@ function NoteEditorInner({
     lastTakenVoiceRef.current = null;
     lastTakenPaperRef.current = null;
     lastSavedFormRef.current = form;
+    savedModifiedAtRef.current = doc.modifiedAt;
     lastTakenAdoptsRef.current = [];
     // タイトルが変わった保存なら、@メンションのラベルを参照元ノートへ伝播する。
     // ピークで開いているノートはファイル直書きすると、ピークの次のオートセーブが
@@ -4772,8 +4806,8 @@ function NoteEditorInner({
   // onWritten: 書けたとき（開いたままなら「未保存」の表示を下ろす）
   // 戻り値は書き込みが終わったら解決する Promise（失敗でも reject しない）
   const flushPending = useCallback((ready: Promise<boolean>, onFailed?: () => void, onWritten?: (doc: GraphiumDocument) => void) => {
-    // 新しい版のページ・テンプレートの閲覧は書かない
-    if (noWrite) return;
+    // 新しい版のページ・テンプレートの閲覧は書かない。版に戻している最中も書かない
+    if (noWrite || restoringRef.current) return;
     const target = saveTargetRef.current!;
     // 削除した・保存先が切り替わった・同じノートを外の更新で作り直した、なら書かない（fm）
     if (!canFlushOnUnmount?.(target)) return;
@@ -4807,7 +4841,8 @@ function NoteEditorInner({
       // （書き込み・一覧の更新・使用箇所の同期・タイトルの伝播のどれも行わない）
       if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return unprunedDoc;
       // 書くと決まったので、本文から参照が無くなったつながりの線を外す（handleSave と同じ）
-      const doc = pruneNoteLinksForWrite(unprunedDoc);
+      const keepModifiedAt = keepModifiedAtForFolderChange(captured, sharedRef);
+      const doc = keepModifiedAt(pruneNoteLinksForWrite(unprunedDoc));
       const form = buildSavedForm(doc);
       if (!(await onSave(target, doc, { unmounting: true }))) {
         // 開いたままの書き出しなら、編集は未保存に戻る。来歴の基準も戻す（handleSave と同じ）
@@ -4830,6 +4865,7 @@ function NoteEditorInner({
       lastTakenVoiceRef.current = null;
       lastTakenPaperRef.current = null;
       lastSavedFormRef.current = form;
+      savedModifiedAtRef.current = doc.modifiedAt;
       lastTakenAdoptsRef.current = [];
       // タイトルを変えてすぐ移った場合も、@メンションのラベルを参照元へ伝播する
       // （このエディタ自身に付随するピークはもう閉じているのでここでは直さないが、
@@ -4862,7 +4898,7 @@ function NoteEditorInner({
   );
 
   // ── オートセーブ ──
-  const { dirty, setDirty, markDirty, saveNow, hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
+  const { dirty, setDirty, markDirty, saveNow, saveAndWait, hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, trackSave, pendingSaves } =
     useAutoSave(handleSave, flushPending, retryWhenSaveFrees);
   // 共有・提案など自動保存の外の保存も、アンマウント時の書き出しが待つ「書き込み中」に数える
   trackSaveRef.current = trackSave;
@@ -8107,8 +8143,8 @@ function NoteEditorInner({
   // タイトル変更時に自動保存トリガー
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）
-      if (noWrite) return;
+      // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）。ゴミ箱のノートも変えない
+      if (noWrite || trashed || restoreLockRef.current) return;
       // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）。全部消したら既定名に戻す
       // （ナレッジ・スキルのページは空のまま）
       const isPage = initialDoc?.source === "ai" || initialDoc?.source === "skill";
@@ -8118,7 +8154,7 @@ function NoteEditorInner({
       setTitle(next);
       markDirty();
     },
-    [markDirty, noWrite, initialDoc?.source]
+    [markDirty, noWrite, trashed, initialDoc?.source]
   );
 
   // ── AI でタイトルを付ける（⋯ メニュー）──
@@ -8314,6 +8350,77 @@ function NoteEditorInner({
       setSnapshotBusy(false);
     }
   }, [fileId, snapshotBusy, isWikiDoc, initialDoc, handleSave, showVersionToast, t]);
+
+  // 人のノートの「この版に戻す」。未保存の編集を書き切る → 戻す直前の状態を版に残す →
+  // 戻した内容を保存してエディタを作り直す。どこかで失敗したら何も置き換えない
+  const handleRestoreNoteSnapshot = useCallback(async (snapshotId: string) => {
+    const editor = editorRef.current;
+    if (!fileId || !onApplyRestoredNote || !editor || restoreLockRef.current || noWriteRef.current) return;
+    if (!(await confirmAction(t("version.restoreNoteConfirm"), { confirmLabel: t("version.restore") }))) return;
+    if (restoreLockRef.current) return;
+    try {
+      const result = await runNoteRestore({
+        // 確かめてから書き終えるまでのあいだに打った分が消えないように、入力を止める
+        lockInput: () => {
+          const wasEditable = editor.isEditable;
+          editor.isEditable = false;
+          restoreLockRef.current = true;
+          setRestoring(true);
+          setHeaderContextPickerPos(null);
+          return () => {
+            editor.isEditable = wasEditable;
+            restoreLockRef.current = false;
+            setRestoring(false);
+          };
+        },
+        flushUnsaved: async () => {
+          if (!(await saveAndWait())) return false;
+          // 同じノートを横でも開いているときは、そちらの未保存も先に書かせる
+          const peek = flushPeekSaves(fileId);
+          return !peek || (await peek).saved;
+        },
+        blockWrites: () => {
+          restoringRef.current = true;
+          return () => {
+            restoringRef.current = false;
+          };
+        },
+        restore: async () => {
+          const provider = getActiveProvider();
+          const email = (await provider.getUserEmail()) ?? undefined;
+          return restoreNoteToSnapshot({
+            provider,
+            noteId: fileId,
+            snapshotId,
+            beforeLabel: t("version.beforeRestoreLabel"),
+            record: { email, author: loadAuthorIdentity() ?? undefined },
+            write: (doc) => onApplyRestoredNote(fileId, doc),
+          });
+        },
+      });
+      if (result.status === "newer") {
+        alert(tStatic("noteVersionGate.notChanged"));
+        return;
+      }
+      if (result.status === "missing") throw new Error("版の本体がありません");
+      // 同じノートを開いているサイドピーク・別ウィンドウも新しい内容にする
+      applyLiveExternalDocDetailed(fileId, result.doc);
+      const renamedFrom = resolveRenameSourceTitle(fileId, result.before.title, result.doc.title);
+      if (renamedFrom) void onPropagateMentionRename?.(fileId, renamedFrom, result.doc.title);
+    } catch (e) {
+      console.error("版の復元に失敗:", e);
+      showVersionToast(t("version.restoreFailedToast"));
+      // 戻す直前の版まで残ったことがある。一覧を読み直す
+      listSnapshots(getActiveProvider(), fileId).then(setSnapshots).catch(() => {});
+    }
+  }, [fileId, onApplyRestoredNote, saveAndWait, showVersionToast, onPropagateMentionRename, t]);
+  // ゴミ箱のページは、ナレッジ・スキルでも版に戻さない
+  const restoreSnapshotHandler = trashed
+    ? undefined
+    : onRestoreSnapshot ??
+      (onApplyRestoredNote && fileId && !templateEditing && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage
+        ? handleRestoreNoteSnapshot
+        : undefined);
 
   // ── 「変更の提案」を取り込む（§25b B-3）──
   // 提案パネルが選んだ項目を、いまのノートへ適用する唯一の入口。
@@ -9628,6 +9735,8 @@ function NoteEditorInner({
         <div
           ref={setEditorPaneEl}
           data-label-wrapper
+          // 検索から開いたときに、このノートの本文を見つける目印（features/search-jump）
+          data-note-root={fileId ?? ""}
           className="flex-1 overflow-auto relative"
           // 溝の幅は CSS 変数で本文（.bn-editor。app.css）とタイトル・文脈タグに配る。
           // .bn-editor は ProseMirror の DOM なので属性は書かず、外側のこの要素から渡す。
@@ -9664,6 +9773,7 @@ function NoteEditorInner({
 
             <textarea
               value={titleField.value}
+              readOnly={trashed || restoring}
               onChange={handleTitleChange}
               onBlur={() => setTitleTyped(false)}
               onInput={(e) => {
@@ -9703,7 +9813,7 @@ function NoteEditorInner({
                   <ContextBadge
                     key={c}
                     value={c}
-                    onRemove={() => {
+                    onRemove={trashed || restoring ? undefined : () => {
                       const next = removeNoteContext(noteContextsRef.current, c) ?? [];
                       noteContextsRef.current = next;
                       setNoteContexts(next);
@@ -9712,21 +9822,24 @@ function NoteEditorInner({
                     removeLabel={t("nav.removeContext")}
                   />
                 ))}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    if (headerContextPickerPos) {
-                      setHeaderContextPickerPos(null);
-                      return;
-                    }
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setHeaderContextPickerPos({ top: r.bottom + 4, left: r.left, anchorRect: r });
-                  }}
-                  className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
-                  data-tooltip={noteContexts.length > 0 ? t("nav.addContext") : t("nav.noteContextsTooltip")}
-                >
-                  ＋ {t("nav.noteContexts")}
-                </button>
+                {!trashed && (
+                  <button
+                    type="button"
+                    disabled={restoring}
+                    onClick={(e) => {
+                      if (headerContextPickerPos) {
+                        setHeaderContextPickerPos(null);
+                        return;
+                      }
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setHeaderContextPickerPos({ top: r.bottom + 4, left: r.left, anchorRect: r });
+                    }}
+                    className="gph-hit [--gph-hit-inset:-8px_-3px_-14px] inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
+                    data-tooltip={noteContexts.length > 0 ? t("nav.addContext") : t("nav.noteContextsTooltip")}
+                  >
+                    ＋ {t("nav.noteContexts")}
+                  </button>
+                )}
                 {headerContextPickerPos && (
                   <ContextTagPicker
                     position={headerContextPickerPos}
@@ -9767,9 +9880,9 @@ function NoteEditorInner({
                 <SourceDateLine
                     value={sourceDate}
                     createdAt={initialDoc?.createdAt}
-                    editable={!readOnlyPage}
+                    editable={!readOnlyPage && !restoring}
                     onChange={(next) => {
-                      if (readOnlyPage) return;
+                      if (readOnlyPage || restoreLockRef.current) return;
                       sourceDateRef.current = next;
                       if (!next) sourceDateKindRef.current = undefined;
                       setSourceDate(next);
@@ -9789,7 +9902,7 @@ function NoteEditorInner({
             <SandboxEditor
               // 鍵は付けない。fileId 由来の鍵だと、最初の保存で作り直されて保存の最中の編集が
               // 消える。ノートの切り替えは、外側の key={fm.editorKey} が NoteEditor ごと作り直す
-              editable={!readOnlyPage}
+              editable={!readOnlyPage && !restoring}
               // 外部メディアの読み込み同意の単位。fileId 由来にしない: 新規ノートは最初の
               // 保存で fileId が付くが、開いている本文は同じなので、同意の単位は変えない。
               remoteContentScope={remoteScope}
@@ -9928,7 +10041,7 @@ function NoteEditorInner({
             </div>
             {/* D2 配置: WikiContextDrawer（関連・文脈）を本文の下に展開する。
                 identity（WikiBanner）は本文上、relational はここ（本文下）。 */}
-            {contextDrawerSlot && (
+            {contextDrawerSlot && !trashed && (
               <div className="pl-[var(--gph-gutter-left,54px)] pr-[var(--gph-gutter-right,54px)]">{contextDrawerSlot}</div>
             )}
           </PaperFrame>
@@ -10417,7 +10530,7 @@ function NoteEditorInner({
                       setSidePeekNoteId(`snapshot:${snapshotId}`);
                     }}
                     onDeriveSnapshot={onDeriveSnapshot}
-                    onRestoreSnapshot={onRestoreSnapshot}
+                    onRestoreSnapshot={restoreSnapshotHandler}
                     onRenameSnapshot={handleRenameSnapshot}
                     onDeleteSnapshot={handleDeleteSnapshot}
                     sealSummaries={sealSummaries}
@@ -10622,7 +10735,7 @@ function NoteEditorInner({
               data-tooltip={item.label}
               className={cn(
                 "relative flex items-center justify-center rounded-md transition-colors",
-                isDesktop ? "w-8 h-8" : "w-11 h-11",
+                isDesktop ? "gph-hit w-8 h-8" : "w-11 h-11",
                 rightTab === item.tab
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground hover:bg-background/50"
@@ -11129,7 +11242,7 @@ export function NoteApp() {
   // AssetGalleryView 側が consume したら onFocusConsumed で null に戻す。
   // fromNote: ノートから開いた全画面か（本文の画像のダブルクリック・ノート側のサイドピークの ⤢）。
   // true のときだけ、全画面を閉じる操作でノートへ戻る。素材一覧・Composer・グラフ由来では付けない
-  const [focusedMaterial, setFocusedMaterial] = useState<{ fileId: string; fullMode: boolean; fromNote?: boolean; fullTab?: MaterialFullTab } | null>(null);
+  const [focusedMaterial, setFocusedMaterial] = useState<{ fileId: string; fullMode: boolean; fromNote?: boolean; fullTab?: MaterialFullTab; at?: MaterialFocus } | null>(null);
 
   // アセット閲覧画面の右に並べて開くノート（翻訳ノート等）。PDF を読みながら横で照合する用途。
   // PDF を Full view にしたうえで、その右に既存のノート SidePeek を inline で差し込む。
@@ -13605,6 +13718,36 @@ export function NoteApp() {
   // 全画面遷移は必ずこの関数を経由させること。
   // 例外は use-hash-router の applyRoute（popstate からの復元）だけ — あそこで
   // navigate すると戻った先をもう一度積んでしまうので、直接 fm を呼ぶのが正しい。
+  // ゴミ箱へ送る操作は、確かめる窓の代わりに「元に戻す」を出す
+  const trashNotesWithUndo = useCallback(
+    async (noteIds: string[]) => {
+      if (!(await fm.handleDeleteMany(noteIds))) return;
+      showUndoNotice({
+        message: tStatic("common.movedToTrash"),
+        onUndo: () => void fm.handleRestoreMany(noteIds),
+      });
+    },
+    [fm],
+  );
+  const trashWikisWithUndo = useCallback(
+    async (wikiIds: string[]) => {
+      const unlinked: { wikiId: string; topicIds: string[] }[] = [];
+      for (const wikiId of wikiIds) {
+        unlinked.push({ wikiId, topicIds: await fm.handleDeleteWikiFile(wikiId) });
+      }
+      showUndoNotice({
+        message: tStatic("common.movedToTrash"),
+        onUndo: () => void (async () => {
+          await fm.handleRestoreMany(wikiIds);
+          for (const { wikiId, topicIds } of unlinked) {
+            await fm.handleRelinkClaimToTopics(wikiId, topicIds);
+          }
+        })(),
+      });
+    },
+    [fm],
+  );
+
   // サイドピークの ⋯ の「アーカイブ」「ゴミ箱へ」。全画面の ⋯ と同じ処理（ゴミ箱は参照の警告つき）。
   // 通常のノートで、まだアーカイブ・ゴミ箱に入っていないときだけ（canArchiveFromPeek）
   const peekNoteActions = useCallback(
@@ -13614,14 +13757,14 @@ export function NoteApp() {
       if (!canArchiveFromPeek(peekId, { archived, trashed })) return {};
       return {
         onArchiveNote: () => void fm.handleArchiveNote(peekId),
-        onTrashNote: () => void fm.handleDelete(peekId),
+        onTrashNote: () => void trashNotesWithUndo([peekId]),
         confirmTrashNote: async () => {
           const refs = fm.rawNoteIndex ? findIncomingReferences(fm.rawNoteIndex, peekId) : [];
           return refs.length === 0 || (await confirmAction(tStatic("nav.refsTrashWarn", { count: String(refs.length) }), { destructive: true }));
         },
       };
     },
-    [fm],
+    [fm, trashNotesWithUndo],
   );
 
   const navigateToNote = useCallback(
@@ -14595,8 +14738,11 @@ export function NoteApp() {
       composer.closeComposer();
       const entry = fm.noteIndex?.notes.find((n) => n.noteId === noteId);
       navigateToNote(source === "ai" || entry?.wikiKind ? `wiki:${noteId}` : noteId);
+      // 検索の語があれば、その場所へ移る（無ければ何もしない）。
+      // Esc で閉じた ⌘K には語が残るので、ほかの入口（取り込みの完了画面）からは使わない
+      if (composer.open) jumpToSearchTerm(noteId, composerPrompt);
     },
-    [composer, fm, navigateToNote],
+    [composer, fm, navigateToNote, composerPrompt],
   );
 
   // 検索結果のノート行を、今のノートを開いたまま横のサイドピークで開く（エディタが出ているときの
@@ -14612,8 +14758,9 @@ export function NoteApp() {
       const openSidePeek = openSidePeekRef.current;
       if (openSidePeek) openSidePeek(target);
       else navigateToNote(target);
+      jumpToSearchTerm(noteId, composerPrompt);
     },
-    [composer, fm, navigateToNote],
+    [composer, fm, navigateToNote, composerPrompt],
   );
   // 今開いているノート自身は横に開かない（同じノートを 2 つのエディタで書くと保存が競合する）
   const activeNoteIdForPeek = fm.activeFileId?.replace(/^wiki:/, "") ?? null;
@@ -15354,11 +15501,13 @@ export function NoteApp() {
       composer.closeComposer();
       closeAllViews();
       fm.setActiveAssetType(displayTypeOf(entry));
-      setFocusedMaterial({ fileId: entry.fileId, fullMode: false });
+      // 語で移るのは ⌘K から開いたときだけ（下の素材ピークと同じ）
+      const at = composer.open ? searchFocusFor(composerPrompt) : undefined;
+      setFocusedMaterial({ fileId: entry.fileId, fullMode: false, at });
       setSidebarOpen(false);
       router.navigate({ view: "assets", mediaType: displayTypeOf(entry) });
     },
-    [composer, fm, closeAllViews, router],
+    [composer, fm, closeAllViews, router, composerPrompt],
   );
 
   // 検索結果の素材行を、今のノートを開いたまま横の素材サイドピークで開く（エディタが出ているときの
@@ -15373,9 +15522,10 @@ export function NoteApp() {
       }
       setComposerPrompt("");
       composer.closeComposer();
-      openMaterialPeek(entry);
+      // PDF は語を渡して、最初の出現を見せる（⌘K から開いたときだけ）
+      openMaterialPeek(entry, composer.open ? searchFocusFor(composerPrompt) : undefined);
     },
-    [composer, handleComposerMediaSelect],
+    [composer, handleComposerMediaSelect, composerPrompt],
   );
 
   // Cmd+K の共有欄から共有エントリを選んだとき。
@@ -20839,7 +20989,7 @@ export function NoteApp() {
     activeAssetType: fm.activeAssetType,
     activeLabel: fm.activeLabel,
     filesLoading: fm.filesLoading,
-    memoCount: capture.captureIndex?.captures.length ?? 0,
+    memoCount: capture.captureIndex ? getActiveCaptures(capture.captureIndex).length : 0,
     onShowMemos: () => { closeAllViews(); setMemoConnectionsView(false); setShowMemos(true); setSidebarOpen(false); router.navigate({ view: "memos" }); },
     memosActive: showMemos && !memoConnectionsView,
     memoConnectionCount,
@@ -21238,6 +21388,7 @@ export function NoteApp() {
               router.backBy(steps);
               return true;
             }}
+            focusAt={focusedMaterial?.at}
             onFocusConsumed={() => setFocusedMaterial(null)}
             backToListSeq={assetViewResetSeq}
             onBack={() => {
@@ -21273,9 +21424,16 @@ export function NoteApp() {
               navigateToNote(noteId);
             }}
             onDeleteMedia={fm.handleTrashMedia}
+            onMediaTrashed={(entries) =>
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                onUndo: () => fm.handleRestoreManyMediaFromTrash(entries),
+              })
+            }
             onArchiveMedia={fm.handleArchiveMedia}
             countSnapshotRefs={fm.countSnapshotRefsForAsset}
             countTemplateRefs={fm.countTemplateRefsForAsset}
+            countExtraReferencedAssets={fm.countExtraReferencedAssets}
             onRenameMedia={handleRenameMediaWithBlockSync}
             onEditMediaContexts={fm.editMediaContexts}
             noteFolders={noteFolderNames}
@@ -21751,10 +21909,10 @@ export function NoteApp() {
               setFolderContextFilter(next);
               setSelectedFolder(null);
             }}
-            onOpenNote={(noteId) => openListPeek(noteId)}
-            onOpenNoteFull={(noteId) => navigateToNote(noteId)}
+            onOpenNote={(noteId, query) => { openListPeek(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
+            onOpenNoteFull={(noteId, query) => { navigateToNote(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
             activeNoteId={listSidePeekNoteId}
-            onStepNote={stepListPeek}
+            onStepNote={(noteId, query) => { stepListPeek(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
             onBack={() => { setListSidePeekNoteId(null); fm.setShowNoteList(false); router.navigate({ view: "home" }); }}
             onDeleteNotes={async (ids) => {
               // 参照警告: 1件以上から参照されている場合は info 確認を出してから移動
@@ -21771,10 +21929,10 @@ export function NoteApp() {
                     t("nav.refsTrashWarn", { count: String(refIds.size) }),
                     { destructive: true },
                   );
-                  if (!ok) return;
+                  if (!ok) return false;
                 }
               }
-              for (const id of ids) await fm.handleDelete(id);
+              await trashNotesWithUndo(ids);
             }}
             onArchiveNotes={async (ids) => {
               for (const id of ids) await fm.handleArchiveNote(id);
@@ -21823,6 +21981,7 @@ export function NoteApp() {
               setShowMemos(false);
             }}
             onDeleteMemo={capture.handleDeleteCapture}
+            onDeleteMemos={capture.handleDeleteCapturesWithUndo}
             onDeleteSingleMemo={capture.handleDeleteCaptureWithUndo}
             onArchiveMemo={capture.handleArchiveCapture}
             onEditMemoContexts={capture.handleEditCaptureContexts}
@@ -22048,7 +22207,7 @@ export function NoteApp() {
             // URL を #knowledge/<kind>/<id> にして、リロード時に一覧の文脈まで復元する。
             onOpenWikiFull={(wikiId) => { const kind = fm.activeWikiKind!; setListSidePeekNoteId(null); closeAllViews(); fm.handleOpenWikiFile(wikiId); router.navigate({ view: "wiki-editor", kind, wikiId }); }}
             onBack={() => { setListSidePeekNoteId(null); fm.setActiveWikiKind(null); router.navigate({ view: "home" }); }}
-            onDeleteWiki={fm.handleDeleteWikiFile}
+            onDeleteWikis={trashWikisWithUndo}
             onRegenerateWiki={standardUiEnabled ? (wikiId) => regenerateWikiById(wikiId, { openAfter: false }) : undefined}
             onWorldCheckWiki={aiUiEnabled && featureFlags.worldGrounding ? (wikiId) => handleWorldCheckWiki(wikiId, "bulk") : undefined}
             onClearWorldValidity={featureFlags.worldGrounding ? (wikiId) => handleClearWorldValidity(wikiId) : undefined}
@@ -22135,11 +22294,21 @@ export function NoteApp() {
             archivedNotes={fm.archivedNotes}
             onBack={() => { setShowTrash(false); router.navigate({ view: "home" }); }}
             onRestore={fm.handleRestoreMany}
-            onPermanentDelete={fm.handlePermanentDeleteMany}
+            onPermanentDelete={async (ids) => {
+              // 消すノートを横で開いていれば先に閉じる（消えた後に編集・保存できてしまわないように）
+              if (listSidePeekNoteId && ids.includes(listSidePeekNoteId.replace(/^wiki:/, ""))) openListPeek(null);
+              await fm.handlePermanentDeleteMany(ids);
+            }}
             onRestoreArchive={fm.handleRestoreManyFromArchive}
-            onSendArchiveToTrash={fm.handleSendArchiveToTrash}
-            onOpenArchived={(noteId, isWiki) => {
-              // アーカイブされた wiki / ノートをサイドピークで閲覧する。
+            onSendArchiveToTrash={async (ids) => {
+              await fm.handleSendArchiveToTrash(ids);
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                onUndo: () => void fm.handleReturnToArchive(ids),
+              });
+            }}
+            onOpenNote={(noteId, isWiki) => {
+              // ゴミ箱・アーカイブの wiki / ノートをサイドピークで閲覧する（ゴミ箱は読むだけ）。
               // 編集導線は WikiBanner 側で「Archived」表示にして抑制する。
               openListPeek(isWiki ? `wiki:${noteId}` : noteId);
             }}
@@ -22148,7 +22317,14 @@ export function NoteApp() {
             captureIndex={capture.captureIndex}
             noteIndex={fm.rawNoteIndex ?? fm.noteIndex}
             onRestoreTrashedMedia={fm.handleRestoreMediaFromTrash}
-            onSendArchivedMediaToTrash={fm.handleTrashMedia}
+            onSendArchivedMediaToTrash={async (entry) => {
+              await fm.handleTrashMedia(entry);
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                // ゴミ箱から戻すと、入れる前のアーカイブに戻る
+                onUndo: () => fm.handleRestoreMediaFromTrash(entry),
+              });
+            }}
             onRestoreMedia={fm.handleRestoreMedia}
             onPermanentDeleteMedia={fm.handleDeleteMedia}
             trashedMemos={capture.captureIndex ? getTrashedCaptures(capture.captureIndex) : []}
@@ -22156,7 +22332,14 @@ export function NoteApp() {
             onRestoreMemo={capture.handleRestoreCaptureFromTrash}
             onPermanentDeleteMemo={capture.handlePermanentDeleteCapture}
             onRestoreMemoFromArchive={capture.handleRestoreCaptureFromArchive}
-            onSendMemoArchiveToTrash={capture.handleSendCaptureArchiveToTrash}
+            onSendMemoArchiveToTrash={async (captureId) => {
+              if (!(await capture.handleSendCaptureArchiveToTrash(captureId))) return false;
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                onUndo: () => void capture.handleReturnCaptureToArchive(captureId),
+              });
+              return true;
+            }}
           />
         ) : showTemplateList ? (
           <TemplateListView
@@ -22457,6 +22640,7 @@ export function NoteApp() {
           {fm.activeDoc?.source === "ai" && fm.activeDoc?.wikiMeta && (() => {
             const wikiIdForBanner = fm.activeFileId?.replace(/^wiki:/, "") ?? null;
             const isArchived = wikiIdForBanner ? fm.archivedIdSet.has(wikiIdForBanner) : false;
+            const isTrashedPage = wikiIdForBanner ? fm.trashedIdSet.has(wikiIdForBanner) : false;
             // 同じ資料を引いているページ（機械的な相互参照）。索引のメタだけで引けるので毎描画で計算してよい
             const relatedPages = wikiIdForBanner ? findRelatedBySharedSources(wikiIdForBanner, visibleWikiFiles, fm.wikiMetas) : [];
             return (
@@ -22465,6 +22649,7 @@ export function NoteApp() {
                 wikiMeta={fm.activeDoc.wikiMeta}
                 loading={ingestToast?.items?.some((i) => i.id?.startsWith("regen:") && i.status === "generating")}
                 archived={isArchived}
+                trashed={isTrashedPage}
                 onChangeTopicType={wikiIdForBanner && fm.activeDoc.wikiMeta.kind === "topic"
                   ? (type) => void changeWikiTopicType(wikiIdForBanner, type)
                   : undefined}
@@ -22488,7 +22673,7 @@ export function NoteApp() {
                   if (!fm.activeFileId) return;
                   const wikiId = fm.activeFileId.replace("wiki:", "");
                   const title = fm.activeDoc?.title ?? wikiId;
-                  fm.handleDeleteWikiFile(wikiId);
+                  void trashWikisWithUndo([wikiId]);
                   wikiLog.append("delete", [wikiId], `Deleted "${title}"`).catch(() => {});
                 }}
                 onCheckWorldValidity={
@@ -22525,7 +22710,7 @@ export function NoteApp() {
                 sourceCheckLlmCalls={sourceCheckLlmCallsFor(wikiIdForBanner ?? "", fm.activeDoc)}
                 sourceCheckStale={activeDocSourceCheckStale}
               />
-              {wikiIdForBanner && typeof fm.activeDoc.wikiMeta.topicMarkdown === "string" && (
+              {wikiIdForBanner && !isTrashedPage && typeof fm.activeDoc.wikiMeta.topicMarkdown === "string" && (
                 <SourceDriftNotice
                   pageKey={`${wikiIdForBanner}:${fm.activeDoc.modifiedAt ?? ""}`}
                   loadSourceDrift={() => loadSourceDriftFor(wikiIdForBanner)}
@@ -22658,8 +22843,9 @@ export function NoteApp() {
             onCreateLinkedNote={fm.handleCreateLinkedNote}
             onDeriveWholeNote={fm.handleDeriveWholeNote}
             // スキルでは「版から派生」は不自然（新ノートができてしまう）ので出さず、
-            // 代わりに「この版に戻す」を出す。ノートは従来どおり派生のみ。
+            // 代わりに「この版に戻す」を出す。ノートは派生と「この版に戻す」の両方。
             onDeriveSnapshot={fm.activeDoc?.source === "skill" ? undefined : fm.handleDeriveFromSnapshot}
+            onApplyRestoredNote={fm.handleApplyRestoredNote}
             // ナレッジのページを開いているときだけ、履歴パネルに保守の操作の節を出す
             maintenance={
               fm.activeFileId?.startsWith("wiki:")
@@ -22773,7 +22959,7 @@ export function NoteApp() {
                   if (!ok) return;
                 }
               }
-              fm.handleDelete(id);
+              void trashNotesWithUndo([id]);
               router.navigate({ view: "home" });
             } : undefined}
             onArchiveNote={fm.activeFileId && !fm.activeFileId.startsWith("skill:") && fm.activeDoc?.source !== "ai" ? () => {
@@ -22865,7 +23051,7 @@ export function NoteApp() {
               }
               // 削除オプション
               if (deleteAfter) {
-                capture.handleDeleteCapture(captureId);
+                void capture.handleDeleteCaptureWithUndo(captureId);
               }
               setPendingMemoInsert(null);
             }}
@@ -23274,6 +23460,14 @@ export function NoteApp() {
       {/* 投入口: 既存資料の一括持ち込み。4 面（サイドバー・空ノートのチップ・一覧と素材の空状態・どこでもドロップ）がすべてここを開く */}
       <IntakeDropOverlay visible={intakeDragActive} />
       <IntakeModal
+        describeItem={(target) => {
+          if (target.kind === "note") {
+            const note = fm.noteIndex?.notes.find((n) => n.noteId === target.id);
+            return note ? { name: note.title, type: "note" } : undefined;
+          }
+          const entry = (getLatestMediaIndex() ?? fm.mediaIndex)?.media.find((m) => m.fileId === target.id);
+          return entry ? { name: entry.name, type: entry.type } : undefined;
+        }}
         open={intake.open}
         state={intake.state}
         dragActive={intakeDragActive}

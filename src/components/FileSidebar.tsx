@@ -1614,7 +1614,7 @@ export function FileSidebar({
                 aria-label={t("tooltip.sidebarCollapse")}
                 data-tooltip={t("tooltip.sidebarCollapse")}
                 data-tooltip-usage={t("tooltip.sidebarShortcut", sidebarToggleShortcutParams())}
-                className="text-muted-foreground hover:text-foreground transition-colors"
+                className="gph-touch-icon text-muted-foreground hover:text-foreground transition-colors"
               >
                 <PanelLeftClose size={14} />
               </button>
@@ -1648,7 +1648,7 @@ export function FileSidebar({
                 >
                   <Search size={14} className="shrink-0" />
                   <span className="flex-1 min-w-0 truncate text-left">{t("sidebar.search")}</span>
-                  <span className="shrink-0 text-xs text-sidebar-foreground/40">{formatShortcut(["mod", "K"])}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatShortcut(["mod", "K"])}</span>
                 </button>
               )}
             </div>
@@ -1713,7 +1713,7 @@ export function FileSidebar({
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 text-left">{t("sidebar.search")}</span>
-            <span className="text-[10px] text-sidebar-foreground/40">{formatShortcut(["mod", "K"])}</span>
+            <span className="text-[10px] text-muted-foreground">{formatShortcut(["mod", "K"])}</span>
           </button>
         )}
         {/* 入口の列（design.md 決定事項ログ 2026-09-05 → 2026-10-20 で更新）:

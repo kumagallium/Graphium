@@ -567,6 +567,7 @@ export function AssetGraphPanel({
     return createPortal(
       <div
         className="fixed inset-0 z-[120] flex items-center justify-center p-6"
+        data-esc-layer
         style={{ background: "rgba(0, 0, 0, 0.45)" }}
         onClick={() => setExpanded(false)}
       >

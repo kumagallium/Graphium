@@ -197,6 +197,18 @@ export function NoteHeaderMenu({
     return () => document.removeEventListener("mousedown", handler);
   }, [open, panelEl]);
 
+  // Esc はまずこのメニューを閉じる。後ろの横パネルまで閉じないよう、使った印（preventDefault）を付ける
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, [open]);
+
   const itemClass =
     "w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-foreground rounded hover:bg-muted transition-colors disabled:text-muted-foreground disabled:cursor-not-allowed";
   // ショートカットの表示。押すキーの手がかりなので控えめに右端へ寄せる
@@ -606,6 +618,7 @@ export function NoteHeaderMenu({
       {open && createPortal(
         <div
           ref={setPanelEl}
+          data-esc-layer
           className="gph-touch fixed w-60 overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
           style={
             placed

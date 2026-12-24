@@ -398,14 +398,19 @@ export function ActivityGraphEditor({
         if (table && rowIdx >= 0) {
           for (const a of attrs) {
             const { key, value } = splitAttrLabel(a.label);
-            const colKey = key ?? a.label;
+            // キーの無い値（「100 g」など）は、表示と同じく「量」の列の値にする（値を見出しにしない）
+            const colKey = key ?? t("stepFields.amount");
             let colIdx = table.headers.indexOf(colKey);
             if (colIdx < 0) {
               addTableColumn(editor, result.tableBlockId, colKey);
               colIdx = table.headers.length; // 追加後の index（旧ヘッダ数）
               table = readTable(editor, result.tableBlockId) ?? table;
             }
-            setTableCellAt(editor, result.tableBlockId, rowIdx, colIdx, value);
+            // 同じ列に先の値があれば消さずに並べる（キーの無い値が 2 つあるとき）
+            const existing = key === null || key === undefined ? (table.rows[rowIdx]?.[colIdx] ?? "").trim() : "";
+            const next = existing && existing !== value ? `${existing} / ${value}` : value;
+            setTableCellAt(editor, result.tableBlockId, rowIdx, colIdx, next);
+            table = readTable(editor, result.tableBlockId) ?? table;
             removeInlineEntity(editor, a.entityId!);
           }
         }
@@ -452,10 +457,18 @@ export function ActivityGraphEditor({
       // 同名統合や共有で 1 つの Entity を複数 step が使うので、「所属」ではなく
       // 「つながっているか」で拾う — でないと片方の step からしか見えなくなる
       const connectedIds = new Set<string>();
+      const generatedIds = new Set<string>();
       for (const e of g.edges) {
         if (e.kind === "used" && e.target === stepId) connectedIds.add(e.source);
-        if (e.kind === "generates" && e.source === stepId) connectedIds.add(e.target);
+        if (e.kind === "generates" && e.source === stepId) {
+          connectedIds.add(e.target);
+          generatedIds.add(e.target);
+        }
       }
+      // 前のステップで作られ、このステップでは使うだけの物は、ここでは材料（インプット）。
+      // 表示の振り分けだけで、Entity の種類やノートの書き込み先は変えない
+      const sectionKindOf = (id: string, kind: ActivityIoKind): ActivityIoKind =>
+        kind === "output" && !generatedIds.has(id) ? "material" : kind;
       const ownTableIds = new Set(
         Object.values(tables)
           .filter((t): t is NonNullable<typeof t> => !!t)
@@ -496,7 +509,7 @@ export function ActivityGraphEditor({
               e.kind !== "block" &&
               connectedIds.has(e.id) &&
               !ownTableIds.has(e.tableRef?.blockId ?? "") &&
-              !ownRowNames[e.kind]?.has(e.label.trim()),
+              !ownRowNames[sectionKindOf(e.id, e.kind)]?.has(e.label.trim()),
           )
           .map((e) => {
             const home = e.tableRef ? homeStepOf(e.tableRef.blockId) : null;
@@ -507,7 +520,7 @@ export function ActivityGraphEditor({
               external: !!e.tableRef,
               homeBlockId: e.tableRef?.blockId,
               homeStepName: home?.name,
-              kind: e.kind,
+              kind: sectionKindOf(e.id, e.kind),
               label: e.label,
               attrs: e.attrs,
             };
