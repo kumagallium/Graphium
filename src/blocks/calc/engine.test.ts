@@ -704,3 +704,21 @@ describe("単位の別名と記号", () => {
     expect(lines.map((l) => l.text)).toEqual(["2 Ohm", "3000 ohm", "4 ohm", "298.15 K", "298.15 K", "3e-6 s", "2"]);
   });
 });
+
+describe("読めないときの案内", () => {
+  const tables = { 秤量表: { "質量(g)": ["1", "2"], 物質: ["a", "b"] } };
+
+  it("無い表・列には、そのノートにある近い名前を添える", async () => {
+    const out = await evaluateSource('a = col("秤量", "質量(g)")\nb = col("秤量表", "質量")\nc = col("まったく別", "x")', tables);
+    expect(out.lines[0].text).toContain("秤量表");
+    expect(out.lines[1].text).toContain("質量(g)");
+    expect(out.lines[2].text).toBe("table not found: まったく別");
+  });
+
+  it("言い換えても元の文を残し、知らないエラーはそのまま出す", async () => {
+    const out = await evaluateSource("a = [1,2][5]\nb = gcd(1.5, 2)");
+    expect(out.lines[0].text).toContain("Index out of range (5 > 2)");
+    expect(out.lines[0].text).not.toBe("Index out of range (5 > 2)");
+    expect(out.lines[1].text).toBe("Parameters in function gcd must be integer numbers");
+  });
+});
