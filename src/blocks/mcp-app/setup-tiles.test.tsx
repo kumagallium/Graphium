@@ -17,7 +17,7 @@ vi.mock("../../features/mcp-apps/McpAppPanel", () => ({
 vi.mock("../../features/asset-browser/media-index", () => ({ getLatestMediaIndex: () => null }));
 vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => ({}) }));
 
-import { t } from "../../i18n";
+import { syncLocale, t } from "../../i18n";
 import { setMcpAppAskAiCallback, setMcpAppUploadCallback } from "./callbacks";
 import { CustomBlockSetupTiles } from "./setup-tiles";
 import { AiAssistantProvider } from "../../features/ai-assistant/store";
@@ -124,9 +124,22 @@ describe("自作の HTML の一覧", () => {
     const search = byTest("customBlockHtmlSearch") as HTMLInputElement;
     fireEvent.change(search, { target: { value: "dilution" } });
     expect(byTest("customBlockHtmlList")!.querySelectorAll("button")).toHaveLength(1);
-    expect(byTest("customBlockHtmlCount")!.textContent).toBe(t("customBlock.picker.count", { n: "1" }));
+    expect(byTest("customBlockHtmlCount")!.textContent).toBe(t("customBlock.picker.count.one", { n: "1" }));
     fireEvent.change(search, { target: { value: "zzz" } });
     expect(screen.getByText(t("customBlock.picker.noMatch"))).toBeTruthy();
+  });
+
+  it("英語では、絞り込みで 1 件になったら単数で出す", () => {
+    syncLocale("en");
+    try {
+      setup({ materials: many(8) });
+      fireEvent.click(tile("Html"));
+      expect(byTest("customBlockHtmlCount")!.textContent).toBe("8 items");
+      fireEvent.change(byTest("customBlockHtmlSearch")!, { target: { value: "dilution" } });
+      expect(byTest("customBlockHtmlCount")!.textContent).toBe("1 item");
+    } finally {
+      syncLocale("ja");
+    }
   });
 
   it("描くのは絞り込み後の先頭 200 件まで", () => {
