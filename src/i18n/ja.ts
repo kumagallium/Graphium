@@ -4265,7 +4265,7 @@ export const ja: Record<string, string> = {
   // ── オンボーディング / 空ノート予示 ──
   "onboarding.guide.aria": "空のノートのヒント",
   "onboarding.guide.lead": "そのまま書き始められます。次から始めることもできます:",
-  "onboarding.chip.step.label": "実験を記録",
+  "onboarding.chip.step.label": "ステップを書く",
   "onboarding.chip.step.desc": "ステップを 1 つ挿して書き始める",
   "onboarding.chip.intake.label": "手元のファイルを取り込む",
   "onboarding.chip.intake.desc": "Markdown・PDF・Office・CSV のフォルダをまとめて。Markdown はノートに、他は素材になります",

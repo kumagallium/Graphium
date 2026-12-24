@@ -22,10 +22,10 @@ function setup(props: Partial<Parameters<typeof EmptyNoteGuide>[0]> = {}) {
 const chip = (name: RegExp) => screen.queryByRole("button", { name });
 
 describe("空ノートの案内", () => {
-  it("実験を記録は、口を渡したときだけ出る", () => {
+  it("ステップを書くは、口を渡したときだけ出る", () => {
     const onRecordStep = vi.fn();
     setup({ onRecordStep });
-    fireEvent.click(chip(/実験を記録/)!);
+    fireEvent.click(chip(/ステップを書く/)!);
     expect(onRecordStep).toHaveBeenCalledTimes(1);
   });
 
