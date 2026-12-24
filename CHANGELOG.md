@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.232.6](https://github.com/kumagallium/Graphium/compare/v0.232.5...v0.232.6) - 2026-12-24
+
+- [fix] Name the empty-note hint after the step it inserts by @kumagallium in https://github.com/kumagallium/Graphium/pull/2638
+- [docs] Manual: table of contents for notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2639
+- [fix] Long spaces in headings, and exact matching of material ids by @kumagallium in https://github.com/kumagallium/Graphium/pull/2641
+- [fix] Search at least once when "Research before answering" is on by @kumagallium in https://github.com/kumagallium/Graphium/pull/2642
+
 ## [v0.232.5](https://github.com/kumagallium/Graphium/compare/v0.232.4...v0.232.5) - 2026-12-24
 
 - [fix] Remove the old tab row in the shared folder screen and fix cramped menus and dialogs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2630
