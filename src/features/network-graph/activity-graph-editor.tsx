@@ -398,14 +398,19 @@ export function ActivityGraphEditor({
         if (table && rowIdx >= 0) {
           for (const a of attrs) {
             const { key, value } = splitAttrLabel(a.label);
-            const colKey = key ?? a.label;
+            // キーの無い値（「100 g」など）は、表示と同じく「量」の列の値にする（値を見出しにしない）
+            const colKey = key ?? t("stepFields.amount");
             let colIdx = table.headers.indexOf(colKey);
             if (colIdx < 0) {
               addTableColumn(editor, result.tableBlockId, colKey);
               colIdx = table.headers.length; // 追加後の index（旧ヘッダ数）
               table = readTable(editor, result.tableBlockId) ?? table;
             }
-            setTableCellAt(editor, result.tableBlockId, rowIdx, colIdx, value);
+            // 同じ列に先の値があれば消さずに並べる（キーの無い値が 2 つあるとき）
+            const existing = key === null || key === undefined ? (table.rows[rowIdx]?.[colIdx] ?? "").trim() : "";
+            const next = existing && existing !== value ? `${existing} / ${value}` : value;
+            setTableCellAt(editor, result.tableBlockId, rowIdx, colIdx, next);
+            table = readTable(editor, result.tableBlockId) ?? table;
             removeInlineEntity(editor, a.entityId!);
           }
         }
