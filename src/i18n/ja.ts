@@ -3246,6 +3246,8 @@ export const ja: Record<string, string> = {
   "archive.restoreHint": "マージで吸収されたページは、復元しても次回の自動マージで再びアーカイブされる可能性があります。残したい場合は、復元後に内容を編集して、ほかのページと違う内容にしてください。",
 
   // ── サイドピーク追加 ──
+  "noteToc.label": "目次",
+  "noteToc.untitled": "無題の見出し",
   "sidePeek.close": "横のパネルを閉じる",
   "sidePeek.fullscreen": "フルスクリーンで開く",
   "sidePeek.loadError": "読み込みに失敗しました",
