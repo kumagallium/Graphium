@@ -7,7 +7,7 @@
 // 書かずにノートを送る（置いた手のひらの跡も付かない）。ペンをまだ使っていない端末
 // （指やマウスだけの環境）では、指・マウスで書ける。
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import {
   clampZoom,
   distanceBetween,
@@ -86,6 +86,18 @@ export function hasPenBeenSeen(): boolean {
   }
   return penSeen;
 }
+// 「ペンを使った」に変わったことを知らせる先（右下の道具が、ペンを出すかどうかを決めるのに聞く）
+const penSeenListeners = new Set<() => void>();
+function subscribePenSeen(listener: () => void) {
+  penSeenListeners.add(listener);
+  return () => {
+    penSeenListeners.delete(listener);
+  };
+}
+/** 「この端末でペンを使ったことがあるか」を、変わったら描き直す形で読む */
+export function usePenSeen(): boolean {
+  return useSyncExternalStore(subscribePenSeen, hasPenBeenSeen, () => false);
+}
 function markPenSeen() {
   if (penSeen) return;
   penSeen = true;
@@ -94,10 +106,12 @@ function markPenSeen() {
   } catch {
     // 覚えられなくても、この起動の間は効く
   }
+  penSeenListeners.forEach((listener) => listener());
 }
 /** テスト用: 覚えた「ペンを使った」を忘れる */
 export function __resetPenSeenForTest() {
   penSeen = false;
+  penSeenListeners.forEach((listener) => listener());
   try {
     window.localStorage.removeItem(PEN_SEEN_KEY);
   } catch {

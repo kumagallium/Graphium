@@ -14,6 +14,7 @@ import {
   __resetPenSeenForTest,
   formatInkStats,
   newInkStats,
+  usePenSeen,
   type InkSurfaceHandle,
   type InkSurfaceState,
 } from "./InkSurface";
@@ -142,6 +143,18 @@ describe("指と手のひら", () => {
     fireEvent.pointerMove(canvas, finger(150, 120));
     fireEvent.pointerUp(canvas, finger(150, 120));
     expect(last(states)?.strokes).toHaveLength(1);
+  });
+
+  it("ペンで書くと、「ペンを使った」を聞いている側が描き直される（右下の道具がペンを出す）", () => {
+    function Probe() {
+      return <span data-testid="pen-seen">{usePenSeen() ? "yes" : "no"}</span>;
+    }
+    render(<Probe />);
+    const { canvas } = mount();
+    expect(screen.getByTestId("pen-seen").textContent).toBe("no");
+    fireEvent.pointerDown(canvas, pen(100, 100));
+    fireEvent.pointerUp(canvas, pen(100, 100));
+    expect(screen.getByTestId("pen-seen").textContent).toBe("yes");
   });
 
   it("ペンを使ったあとの指は、書かずにノートを送る", () => {

@@ -50,6 +50,27 @@ describe("normalizeWikiCitations", () => {
     expect(normalizeWikiCitations(plain, WIKI_CONTEXT).message.trim()).toBe(plain.trim());
   });
 
+  it("1 つの括弧に並べた番号引用 [#1, #2] を、それぞれの出典にする", () => {
+    const one = "急冷速度を上げると Al6Ge5 が優先的に形成される";
+    const two = "Ti 置換は Al3V の熱伝導率を下げる";
+    for (const cite of ["[#1, #2]", "[#1,#2]", "[#1, 2]", "[#1; #2]", "【#1、#2】", "［＃1・＃2］", "[#1 (note, trusted), #2]"]) {
+      expect(normalizeWikiCitations(`どちらも 3 時間です ${cite}。`, WIKI_CONTEXT).message).toBe(
+        `どちらも 3 時間です [Source: "${one}"][Source: "${two}"]。`,
+      );
+    }
+    // 知らない番号は、1 つで書いたときと同じく文字のまま残す
+    expect(normalizeWikiCitations("[#1, #9]", WIKI_CONTEXT).message).toBe(`[Source: "${one}"][#9]`);
+  });
+
+  it("番号の並びに見えるだけの角かっこは触らない", () => {
+    for (const text of ["範囲は [1, 2] です", "[#8, #9]", "[#1, 2 回目]", "[#1, #2 を参照]", "[#1, #2】", "[#123, #1]", "[#1, 200]"]) {
+      expect(normalizeWikiCitations(text, WIKI_CONTEXT).message).toBe(text);
+    }
+    // 長い並びでも固まらない
+    const long = `[#1${", ".repeat(20000)}`;
+    expect(normalizeWikiCitations(long, WIKI_CONTEXT).message).toBe(long);
+  });
+
   it("# を落とした番号引用 [2] も変換する", () => {
     const { message, sources } = normalizeWikiCitations(
       "Ti 置換が効きます [2]。",

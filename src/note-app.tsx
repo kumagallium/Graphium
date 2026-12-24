@@ -812,8 +812,8 @@ import { printNote, PrintToast } from "./features/pdf-export";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkHost } from "./features/ink/InkHost";
-import { InkButton } from "./features/ink/InkButton";
 import { openInkSpace } from "./features/ink/insert-ink-image";
+import { usePenSeen } from "./features/ink/InkSurface";
 import { NoteToolsDock, isTouchDevice, openMenuNearDock, useDockAvoid, type NoteTool } from "./features/note-tools/NoteToolsDock";
 import { installTouchHoverGuard } from "./features/note-tools/touch-hover-guard";
 import { SuggestionMenu } from "@blocknote/core/extensions";
@@ -826,7 +826,6 @@ import { isAudioRecordingSupported } from "./features/mobile-capture/audio-recor
 import { UrlBookmarkModal } from "./features/asset-browser/UrlBookmarkModal";
 import { setImageTranscribeOpener, type ImageTranscribeSource } from "./features/paper-notes/image-transcribe";
 import { provDocToFlowGraph, type FlowGraphData } from "./features/network-graph/activity-graph-adapter";
-import { PaperNotesButton } from "./features/paper-notes/PaperNotesButton";
 import { restorePaperInputs, takePaperInputs } from "./features/paper-notes/paper-input-log";
 import { collectBlockIds, restoreVoiceInputs, takeVoiceInputs } from "./features/voice-writing/voice-input-log";
 import type { PaperInputRecord, VoiceInputRecord } from "./features/document-provenance/types";
@@ -839,7 +838,7 @@ import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
-import { VoiceWritingButton, VoiceWritingToolIcon, requestVoiceWritingToggle, canUseVoiceWriting } from "./features/voice-writing/VoiceWritingButton";
+import { VoiceWritingButton, VoiceWritingToolIcon, requestVoiceWritingToggle, canUseVoiceWriting, useVoiceWritingToolState } from "./features/voice-writing/VoiceWritingButton";
 import { buildVoiceAskProposal } from "./features/voice-writing/ask-bridge";
 import type { VoiceAsk } from "./features/voice-writing/controller";
 import { MeetingRecorderMount, type MeetingBlockInsertProps } from "./features/meeting-recorder/MeetingRecorderMount";
@@ -8657,16 +8656,23 @@ function NoteEditorInner({
 
   // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
   // （AI が要る・普通のノートだけ・読むだけのページでは出さない）
-  // 触る端末では、書くための道具（手書き・紙の写真・「/」の一覧）を右下にまとめる。
+  // 書くための道具（手書き・写真・紙の写真・声で書く・「/」の一覧）は、右下にまとめる。
   // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンに届かなくなるため。
+  // PC も同じ場所にそろえる（右下の丸は「いまこの画面に足せるもの」。ノートの中ならノートへ、外なら素材へ）。
   // 上のバーの同じボタンは、そのぶん出さない（同じ入口を 2 か所に置かない）
+  // 手書きだけは、ペンで書ける端末に限る: 触る端末と、1 度でもペンで書いた PC。
+  // マウスだけの PC では出さない（「/」の一覧からは開ける）
   const canWriteNote = !isWikiDoc && !isSkillDoc && !readOnlyPage;
   const canVoiceWrite = canUseVoiceWriting({ tauri: isTauri(), isWikiDoc: !!isWikiDoc, isSkillDoc: !!isSkillDoc, archived: !!archived || newerVersion || unknownBlocksLocked, trashed: !!trashed });
+  const touchDevice = isTouchDevice();
+  const penSeen = usePenSeen();
+  const penCapable = touchDevice || penSeen;
+  const voiceTool = useVoiceWritingToolState();
   const noteTools = useMemo<NoteTool[]>(() => {
     if (!canWriteNote) return [];
     // メモ（見ているノート・行に付く。⌘⇧M と同じ窓）。行き先がノートではないので、区切って左端に置く
     const tools: NoteTool[] = [memoNoteTool(t)];
-    if (inkUpload) {
+    if (inkUpload && penCapable) {
       tools.push({
         id: "ink",
         icon: <PenLine size={20} />,
@@ -8723,8 +8729,11 @@ function NoteEditorInner({
       tools.push({
         id: "voice",
         icon: <VoiceWritingToolIcon />,
-        label: t("voiceWriting.start"),
-        onClick: requestVoiceWritingToggle,
+        label: voiceTool.active ? t("voiceWriting.stop") : t("voiceWriting.start"),
+        // 会議の録音中は始められない。押しても何も起きないままにせず、理由を知らせる
+        onClick: voiceTool.meetingBusy
+          ? () => showAiTitleToast({ kind: "error", message: t("voiceWriting.meetingBusy") })
+          : requestVoiceWritingToggle,
       });
     }
     tools.push({
@@ -8739,10 +8748,9 @@ function NoteEditorInner({
       },
     });
     return tools;
-  }, [canWriteNote, canVoiceWrite, inkUpload, uploadAsset, aiAvailable, agentConfigured, ensureFileId, t]);
-  const toolsInDock = isTouchDevice() && noteTools.length > 0;
+  }, [canWriteNote, canVoiceWrite, voiceTool.active, voiceTool.meetingBusy, inkUpload, penCapable, uploadAsset, aiAvailable, agentConfigured, ensureFileId, t]);
+  const toolsInDock = noteTools.length > 0;
   // 触る端末: 1 回目のタップが「乗っただけ」になり、キーボードが出ない・ボタンが反応しないのを防ぐ
-  const touchDevice = isTouchDevice();
   useEffect(() => {
     if (!touchDevice) return;
     return installTouchHoverGuard();
@@ -9239,30 +9247,7 @@ function NoteEditorInner({
             onClick={() => setRightTab("comments")}
           />
         )}
-        {/* 手書きの欄をノートの中に開く（AI は要らない。普通のノートだけ）。カーソルの場所、無ければ末尾 */}
-        {!isWikiDoc && !isSkillDoc && !readOnlyPage && inkUpload && !toolsInDock && (
-          <InkButton
-            onClick={() => {
-              const editor = editorRef.current;
-              if (editor) openInkSpace(editor, "auto");
-            }}
-          />
-        )}
-        {/* 紙の写真から入れる（AI が要る。普通のノートだけ。デスクトップ版に限らない）。マイクの左隣 */}
-        {aiAvailable && agentConfigured && !isWikiDoc && !isSkillDoc && !readOnlyPage && !toolsInDock && (
-          <PaperNotesButton
-            // ステップの無いノートでも開ける（入れる場所は本文の行で決める）。
-            // 保存前の新しいノートでは先に保存し、id が付いてから開く（写真は素材としてノートに結ぶ）
-            onClick={() => {
-              void ensureFileId().then(async (id) => {
-                if (id && !(await aiBlockedForNote(id))) {
-                  setPaperNotesImage(null);
-                  setPaperNotesOpen(true);
-                }
-              });
-            }}
-          />
-        )}
+        {/* 手書き・紙の写真の取り込みは、右下の道具にある（上のバーには置かない） */}
         {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
         {canVoiceWrite && (
           <VoiceWritingButton
@@ -9273,7 +9258,7 @@ function NoteEditorInner({
             onImport={aiAvailable && agentConfigured ? () => { void aiBlockedForNote(fileId).then((blocked) => { if (!blocked) setVoiceRoutingOpen(true); }); } : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
-            // 触る端末では、マイクは右下の道具にある（同じ入口を 2 か所に置かない）
+            // マイクは右下の道具にある（同じ入口を 2 か所に置かない）
             hideMic={toolsInDock}
           />
         )}
@@ -9877,8 +9862,8 @@ function NoteEditorInner({
         )}
         {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。読むだけのページでは開かない */}
         <InkHost editor={mainEditor} upload={readOnlyPage ? undefined : inkUpload} />
-        {/* 触る端末では、書くための道具を右下にまとめる（キーボードが出ても押せる場所） */}
-        {toolsInDock && <NoteToolsDock tools={noteTools} />}
+        {/* 書くための道具を右下にまとめる（触る端末ではキーボードが出ても押せる場所。PC も同じ場所） */}
+        {toolsInDock && <NoteToolsDock tools={noteTools} force />}
         {paperNotesOpen && (
           <PaperNotesDialog
             open

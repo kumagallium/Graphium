@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.232.3](https://github.com/kumagallium/Graphium/compare/v0.232.2...v0.232.3) - 2026-12-24
+
+- [fix] Finish long meetings with models that think at length by @kumagallium in https://github.com/kumagallium/Graphium/pull/2613
+- [docs] Manual: units in table headers in v0.232.2 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2615
+- [docs] Color the verdict cells in the evaluation tables by @kumagallium in https://github.com/kumagallium/Graphium/pull/2616
+- [feat] Put the note's writing tools in the bottom-right circle on desktop too by @kumagallium in https://github.com/kumagallium/Graphium/pull/2617
+- [fix] Turn citations listed in one bracket into source links by @kumagallium in https://github.com/kumagallium/Graphium/pull/2618
+
 ## [v0.232.2](https://github.com/kumagallium/Graphium/compare/v0.232.1...v0.232.2) - 2026-12-23
 
 - [fix] Keep the caret after Japanese text confirmed in an empty table cell by @kumagallium in https://github.com/kumagallium/Graphium/pull/2607

@@ -199,14 +199,14 @@ The picker appears **only once you have written steps before**. While a step is 
 Where you cannot bring a computer, [print](/shortcuts) the plan, take it with you, and write on the paper by hand. Later, choose a photo of that paper: the AI reads the handwriting and proposes where each note goes. After you check them, each note is added as a paragraph just below the line nearest to where it was written on the paper. A value written in an empty table cell goes into that cell. Text and values that are already there are not rewritten.
 
 ::: info Needs an AI model
-The entry point is the button to the left of the microphone at the top right of the note (**Import handwriting**). It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. It also works in a note with no steps: each piece of writing goes directly below the nearest line. The [advanced work model](/ai-setup#model-assignment) reads the photo. If that model [can't read images](/ai-setup#reads-images), the standard or light work model reads it instead if one of them can (in that order); models not assigned to a work level are never used. The top of the list then says **(model) can't read images, so (model) read this photo**. If none of the three can read images, a message naming those models appears and reading stops.
+The entry point is **Import handwriting**, listed when you open the circle at the bottom right of a note. It appears on ordinary notes when an [AI model](/ai-setup) is connected. It does not appear on knowledge pages, skills, or archived and trashed notes. It also works in a note with no steps: each piece of writing goes directly below the nearest line. The [advanced work model](/ai-setup#model-assignment) reads the photo. If that model [can't read images](/ai-setup#reads-images), the standard or light work model reads it instead if one of them can (in that order); models not assigned to a work level are never used. The top of the list then says **(model) can't read images, so (model) read this photo**. If none of the three can read images, a message naming those models appears and reading stops.
 :::
 
 ### The flow
 
 1. Print the note and write on the paper
 2. Take a photo of the paper
-3. Open the note and press **Import handwriting** at the top right. The dialog opens
+3. Open the note, open the circle at the bottom right and press **Import handwriting**. The dialog opens
 4. Choose the photo: **Choose a file**, drop it onto the dialog, or pick a thumbnail under **Choose from your image materials**. Your image materials appear in the same grid as when you choose a material for an image block, and you can filter them by name. SVG, GIF and icon images are not shown, because they are not photos of paper. Photos taken with Graphium on your phone appear in that list when the phone uses the same storage as this computer. A photo chosen from a file is saved to your materials. JPEG, PNG and WebP are the safe formats. An iPhone HEIC photo may not open in the browser version; you then see **This photo format could not be opened here**, and the photo is neither saved nor sent
 5. The AI reads the handwriting
 6. Check the list against the photo
