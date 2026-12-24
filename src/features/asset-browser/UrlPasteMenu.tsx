@@ -168,7 +168,7 @@ export function UrlPasteMenu({
 
   return (
     <div ref={menuRef} style={style}>
-      <div className="bg-popover border border-border rounded-lg shadow-lg py-1 min-w-[200px]">
+      <div className="gph-touch-menu bg-popover border border-border rounded-lg shadow-lg py-1 min-w-[200px]">
         <div className="px-3 py-1.5 text-[10px] text-muted-foreground truncate max-w-[200px]">
           {url}
         </div>

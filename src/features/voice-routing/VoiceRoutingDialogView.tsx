@@ -70,7 +70,7 @@ export function VoiceRoutingDialogView(props: VoiceRoutingDialogViewProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t("voiceRouting.title")}
-        className="bg-background border border-border rounded-lg shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+        className="bg-background border border-border rounded-lg shadow-2xl w-[calc(100%-2rem)] max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground">{t("voiceRouting.title")}</h2>

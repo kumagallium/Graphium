@@ -248,3 +248,48 @@ describe("MemoQuoteLayer", () => {
     expect(screen.queryByRole("button", { name: "Memo" })).toBeNull();
   });
 });
+
+describe("出典行を押すと出典を開く", () => {
+  function addLine(blockId: string, text: string, gray = true) {
+    const bq = root.querySelector(`[data-id="${blockId}"] blockquote`)!;
+    const span = document.createElement("span");
+    if (gray) {
+      span.setAttribute("data-style-type", "textColor");
+      span.setAttribute("data-value", "gray");
+    }
+    const em = document.createElement("em");
+    em.textContent = text;
+    span.appendChild(em);
+    bq.appendChild(span);
+    return em;
+  }
+
+  it("紐づいた引用の出典行だけが開く。本文の行・紐づけの無い引用は開かない", async () => {
+    const open = vi.fn();
+    const source = addLine("q1", " — paper.pdf · p.3");
+    const body = addLine("q1", "本文", false);
+    const unlinked = addLine("plain", " — paper.pdf · p.3");
+    render(
+      <LocaleProvider>
+        <MemoQuoteProvider>
+          <Seed snapshot={{ q1: REF("m1") }} />
+          <MemoQuoteLayer
+            editor={null}
+            wrapperEl={root}
+            captureIndex={captures(CAP("m1", "本文"))}
+            editable
+            resolveOpenSource={() => open}
+          />
+        </MemoQuoteProvider>
+      </LocaleProvider>,
+    );
+    await waitFor(() => {
+      expect(document.getElementById("memo-quote-style")?.textContent).toContain("cursor: pointer");
+    });
+    fireEvent.click(body);
+    fireEvent.click(unlinked);
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(source);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});

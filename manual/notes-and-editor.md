@@ -78,11 +78,11 @@ With two displays, press **Open in a separate window** in the side peek's header
 
 Selecting rows lets you act in bulk: move notes to trash, archive them, or add all of them to a folder at once. To select several rows, drag down the list or click one row's checkbox and shift-click another — the range between them joins the selection. The drag can start anywhere on a row except the title text itself — grabbing the title text [carries the note to a folder](#folders) instead. Archived and trashed notes live in the **Trash & Archive** view — archiving shelves a note while links and citations to it keep resolving. <Badge type="tip" text="Added in v0.61.1 (2026-09-08)" />
 
-Archiving a single note with the button at the right end of its row shows **Undo** at the bottom right for about 6 seconds. With a mouse the button appears when you hover the row; on touch devices it is always visible.
+Archiving a single note with the button at the right end of its row shows **Undo** at the bottom right for about 6 seconds. With a mouse the button appears when you hover the row; on touch devices it is always visible. On a phone-width screen there is no such button: check one note and archive it from the row above the list, and the same **Undo** appears.
 
 ![The notes list with link counts, labels, and folder columns](/screenshots/notes-list.png)
 
-When the window is narrow, the list leaves out some columns so the title keeps a readable width: **Author** first, then **Created**, **Source date**, **Folder**, **Labels**, and the book icon that counts knowledge items. When even that is not enough, the title column is narrowed a little further so the **Modified** column is never cut off. **Created** and **Source date** order stay available in the sort menu at the top left even when those columns are hidden, and the date you are sorting by then shows in small type to the right of each title (for example **Source 2016**), so a narrow list next to an open note still shows the dates. A column you are filtering by stays visible.
+When the window is narrow, the list leaves out some columns so the title keeps a readable width: **Author** first, then **Created**, **Source date**, **Folder**, **Labels**, and the book icon that counts knowledge items. When even that is not enough, the title column is narrowed a little further so the **Modified** column is never cut off. On a phone-width screen, the Outgoing and Incoming columns and the archive and delete buttons at the end of each row are left out too; check a note and use the row that appears above the list to archive or delete it. **Created** and **Source date** order stay available in the sort menu at the top left even when those columns are hidden, and the date you are sorting by then shows in small type to the right of each title (for example **Source 2016**), so a narrow list next to an open note still shows the dates. A column you are filtering by stays visible.
 
 ### Source date <Badge type="tip" text="Added in v0.155.0 (2026-11-22)" /> {#source-date}
 
@@ -149,6 +149,23 @@ file, so exports, Markdown, and the provenance graph always contain the full tex
 The folded state is remembered on this device only. While the in-note search
 (`⌘F` / `Ctrl+F`) has a term in it, folded sections are shown so that matches are
 never hidden from you.
+
+### Table of contents <Badge type="tip" text="Added in v0.232.5 (2026-12-24)" /> {#table-of-contents}
+
+A note with three or more headings shows a column of thin lines at the top right
+of the text. Each line is a heading: a longer line is a higher level (`H1` to `H3`),
+and the darker line is the section you are reading.
+
+Move the mouse onto the lines and the list of headings opens. Click a heading to
+go there. If it sits inside a collapsed section, the section opens first. Move the
+mouse away, or press `Esc`, and the list closes.
+
+![The list of headings opened from the lines at the top right of a note. "Bulk ferment", the section being read, is marked.](/screenshots/note-toc.png)
+
+There is nothing to turn on. The lines appear by themselves when you use a mouse or
+trackpad, the note has enough headings and the text column is wide enough; they are
+not shown on touch-only devices or in a note opened in the side panel. The list is
+built from the note as it is now, and nothing is written to the note file.
 
 ### The turn-into menu <Badge type="tip" text="Added in v0.18.0 (2026-07-15)" />
 
@@ -609,7 +626,7 @@ If an AI model is set up (Settings → **AI**), **Ask AI** appears above the fie
 
 ![Ask AI in a custom block: "Draw caffeine" filled the Name Or Smiles and Label fields, tagged AI, and the values to be sent are shown as JSON above Draw](/screenshots/note-tool-panel-ask.png)
 
-- **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Light work model** in Settings → **AI**
+- **Only your request and that tool go to the AI**: the words you typed and the chosen tool's name, description and input shape. The note's text is not sent. They go to the **Base model** in Settings → **AI**
 - **The AI does not choose the tool or call it.** You choose the server and the tool; the AI only proposes values. If its values do not fit what the tool takes (a field the tool does not have, or a value of the wrong kind), none of them are used and a line says so
 - **Fields it could not fill stay empty.** A required field left empty is named, and **Draw** stays off until you fill it in
 - After you draw, a line under the panel's header says which request and which model filled in the input. Drawing again without Ask AI (for example from the **Change input** icon) removes that line
@@ -854,6 +871,8 @@ Lines are thin and drawn without outlines, so the result can go straight into a 
 - Text: no background → white box → black box, for labels such as element names on elemental maps or panel letters like "(a)". Text the same color as its box is switched to the opposite color automatically.
 
 <Badge type="tip" text="Added in v0.218.0 (2026-12-11)" /> The **Scale bar** tool (the ruler icon) adds a bar with its length written above it, such as "500 nm". Click where the bar's left end should go, then enter the **Image width** (the real width of the whole image, with its unit) and the **Bar length**; the bar length is suggested for you, and a second bar on the same image reuses the width you already entered. Press Enter to place it, or Esc to cancel. The width is needed because the bar is drawn as a share of the image width, so it stays correct when the image is resized. Drag a scale bar to move it, double-click it to change the numbers, and use the Fill button to put a white or black box behind its text.
+
+If the image already has an instrument scale bar, keep the Scale bar tool selected and drag from one end of that bar to the other. Type its length (for example, 5 and µm) into **Traced length**, and the image width is calculated for you. If you already know the width, just click and enter **Image width** as before.
 
 **Style** opens a small panel. Each row is a choice of two or three steps, so sizes and weights stay consistent within one figure.
 
@@ -1192,6 +1211,8 @@ The `.csv`, `.txt`, and `.dat` files instruments write can become tables in a no
 
 Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen. When the imported table ends up last in the note, an empty line is added below it with the cursor on it, so you can keep writing.
 
+Drop a single Excel file (`.xlsx`) onto the note and the original goes into your materials, and the same import screen opens. If the workbook has several sheets, pick one under **Sheet**. The sheet you choose becomes a `<workbook> / <sheet>.csv` material and the table is built from it. To put the file in without making a table, press **Keep as attachment**. A file that cannot be read is attached as before. `.xls` is not covered.
+
 Short sets of values can also just be pasted. Tab-separated text copied from a text editor or the like (two or more rows and columns, with the same number of columns on every line) becomes a table on an empty line; pasted into a table cell, it spreads from that cell, adding rows and columns as needed. One undo takes it back. A paste that would reach into a [protected column](#protecting-columns) does not spread. Inside code blocks and calculation fields it is pasted as text.
 
 The header row, the range to read, and the delimiter are already guessed when it opens. The original file is on the left, the resulting table on the right, so the usual interaction is to glance at both and press **Import**. The settings above are there for when the guess is wrong.
@@ -1416,9 +1437,10 @@ Unlike folders on your computer, a note can sit in more than one folder at once 
 
 ## Empty-note hints
 
-A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — three ways to start.
+A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — four ways to start.
 
 - **Bring in files** — bring existing files into Graphium ([Bringing in files](/materials-and-citations))
+- **Write a step** — inserts one step, with its title ready to be typed over ([Steps](/labels-and-provenance))
 - **Ask AI** ("Ask in the chat beside this note, then add the answer to the note") — opens the chat in the right panel with the cursor in the input, and the note stays open beside it
 - **Search** (`⌘K`, `Ctrl+K` on Windows) — opens the search box
 

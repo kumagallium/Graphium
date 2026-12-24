@@ -16,6 +16,8 @@
  *                   パン作りの判定 4 件（Grounding data タブの一覧用）を書いて終了する。
  *                   API サーバー（その DATA_DIR）を止めた状態で実行し、あとで起動し直してから撮る
  *
+ *   --out <dir>     出力先を差し替える（確かめてから写すとき）
+ *
  * 出力先: manual/public/screenshots/
  *
  * 罠:
@@ -33,10 +35,11 @@ import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const OUTPUT_DIR = resolve(__dirname, "../manual/public/screenshots");
+const args = process.argv.slice(2);
+const outIdx = args.indexOf("--out");
+const OUTPUT_DIR = outIdx !== -1 ? resolve(args[outIdx + 1]) : resolve(__dirname, "../manual/public/screenshots");
 mkdirSync(OUTPUT_DIR, { recursive: true });
 
-const args = process.argv.slice(2);
 const portIdx = args.indexOf("--port");
 const port = portIdx !== -1 ? parseInt(args[portIdx + 1], 10) : 5189;
 const onlyIdx = args.indexOf("--only");
@@ -104,7 +107,8 @@ if (seedIdx !== -1) {
   process.exit(0);
 }
 
-const BASE_URL = `http://127.0.0.1:${port}/Graphium/app/`;
+// localhost なら vite の待ち受けが ::1 だけでも 127.0.0.1 だけでも届く
+const BASE_URL = `http://localhost:${port}/Graphium/app/`;
 /** 背景に出すノート（隔離データのノート id）。--note <id> で指定。無ければ空のノート */
 const noteIdx = args.indexOf("--note");
 const noteId = noteIdx !== -1 ? args[noteIdx + 1] : null;
@@ -175,36 +179,47 @@ const SHOTS = [
         return { x: Math.floor(r.left), y: Math.floor(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) };
       }),
   },
-  // Model assignment の Light / Standard / Advanced の 3 段（見出し・選択欄・Model guide の行）の局所図
+  // 機能の見出しの中のモデルの欄。「Knowledge」と「From your documents」の束を開き、
+  // ナレッジ化は別のモデル、もう片方は基本のモデルと同じ、の状態で切る（保存はしない）
   {
     tab: "AI",
     name: "settings-model-guide",
     models: TWO_MODELS,
-    viewport: { width: 1280, height: 900 },
+    viewport: { width: 1280, height: 1600 },
+    prepare: async (page) => {
+      const root = page.locator('[data-modal-portal="true"]');
+      for (const title of ["Knowledge", "From your documents"]) {
+        await root.locator("button[aria-expanded]", { hasText: title }).first().click();
+        await page.waitForTimeout(600);
+      }
+      await root.getByRole("combobox", { name: "Knowledge model", exact: true }).selectOption("gpt-oss-120b");
+      await page.waitForTimeout(400);
+    },
     clip: async (page) => {
+      const root = page.locator('[data-modal-portal="true"]');
+      const head = root.locator("button[aria-expanded]", { hasText: "Knowledge" }).first();
+      const last = root.getByRole("combobox", { name: "Translation, procedure and plan model", exact: true });
+      // モーダルの高さは 48rem で頭打ちで 2 つの束が入りきらないので、この図だけ縦に伸ばす
       await page.evaluate(() => {
-        const label = Array.from(document.querySelectorAll('[data-modal-portal="true"] *')).find(
-          (e) => e.children.length === 0 && (e.textContent || "").trim() === "Light work model",
+        const el = Array.from(document.querySelectorAll('[data-modal-portal="true"] *')).find((e) =>
+          /48rem/.test(e.className?.toString?.() ?? ""),
         );
-        label.scrollIntoView({ block: "start" });
+        if (el) el.style.height = "calc(100dvh - 2rem)";
+      });
+      await page.waitForTimeout(500);
+      await head.evaluate((el) => {
+        el.scrollIntoView({ block: "start" });
         // 固定ヘッダー（タブの下線）に貼り付くので、内側に余白を作る
-        let sc = label.parentElement;
+        let sc = el.parentElement;
         while (sc && sc.scrollHeight <= sc.clientHeight + 4) sc = sc.parentElement;
         if (sc) sc.scrollTop -= 28;
       });
+      await page.mouse.move(0, 0);
       await page.waitForTimeout(500);
-      return page.evaluate(() => {
-        const root = document.querySelector('[data-modal-portal="true"]');
-        const label = Array.from(root.querySelectorAll("*")).find(
-          (e) => e.children.length === 0 && (e.textContent || "").trim() === "Light work model",
-        );
-        const l = label.getBoundingClientRect();
-        // 3 段の最後にある「What we measured」リンク（目安の記号の意味の行）の下端まで。
-        // 各段の注記は「くわしく」へ移したので、リンクは 3 段の最後の 1 つだけ
-        const links = Array.from(root.querySelectorAll("a")).filter((a) => /What we measured/i.test(a.textContent));
-        const b = links[0].getBoundingClientRect();
-        return { x: Math.max(0, l.left - 24), y: Math.max(0, l.top - 14), width: 728, height: b.bottom - l.top + 28 };
-      });
+      const h = await head.boundingBox();
+      const l = await last.boundingBox();
+      // 束の帯を左右の中央に置く（幅は他の局所図と同じ 728）
+      return { x: Math.max(0, h.x - (728 - h.width) / 2), y: Math.max(0, h.y - 14), width: 728, height: l.y + l.height - h.y + 28 };
     },
   },
   // 洞察のテスト。実行はせず「テストの中身」を開いた状態

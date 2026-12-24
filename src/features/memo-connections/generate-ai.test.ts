@@ -13,12 +13,11 @@ const provider = {
 vi.mock("../../lib/storage/registry", () => ({ getActiveProvider: () => provider }));
 vi.mock("../../lib/platform", () => ({ apiBase: () => "/api" }));
 vi.mock("../meeting-recorder/cleanup-service", () => ({ cleanupHeaders: () => ({ "Content-Type": "application/json" }) }));
-const settings = { ai: true, agent: true, precise: true };
+const settings = { ai: true, agent: true };
 vi.mock("../settings/store", () => ({
   getMeetingAiModelName: () => "m",
   isAgentConfigured: () => settings.agent,
   isMemoConnectionsAiEnabled: () => settings.ai,
-  isPreciseTierEnabled: () => settings.precise,
 }));
 const embedTexts = vi.fn(async (texts: string[]) => ({ ok: true, vectors: texts.map((_, i) => [1, i]), modelVersion: "e" }));
 vi.mock("../embedding/client", () => ({ embedTexts: (texts: string[]) => embedTexts(texts) }));
@@ -42,7 +41,7 @@ beforeEach(() => {
   store.clear();
   sent = [];
   failNext = false;
-  Object.assign(settings, { ai: true, agent: true, precise: true });
+  Object.assign(settings, { ai: true, agent: true });
   embedTexts.mockClear();
   __resetEnsureMemoConnectionCandidatesForTest();
   __resetMemoConnectionCandidatesForTest();
@@ -88,9 +87,9 @@ describe("ensureMemoConnectionAiPicks", () => {
     expect(sent.flatMap((s) => s.items.map((i) => i.id))).toEqual(["m2"]);
   });
 
-  it("設定がオフ・モデルが無い・精密な処理の段がオフなら送らない", async () => {
-    for (const off of [{ ai: false }, { agent: false }, { precise: false }]) {
-      Object.assign(settings, { ai: true, agent: true, precise: true }, off);
+  it("設定がオフ・モデルが無いなら送らない", async () => {
+    for (const off of [{ ai: false }, { agent: false }]) {
+      Object.assign(settings, { ai: true, agent: true }, off);
       expect(await ensureMemoConnectionAiPicks(idx, new Set(["m2"]), lang)).toBe(0);
     }
     expect(sent).toHaveLength(0);

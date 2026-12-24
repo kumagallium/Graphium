@@ -12,6 +12,7 @@
 
 import { randomUUID } from "node:crypto";
 import { normalizeCodeLanguage } from "../lib/code-language";
+import { parseHeadingLine } from "../lib/markdown-heading-line";
 
 /** BlockNote のインライン content の 1 要素（text / link / inlineMath）を緩く表す型 */
 export type InlineContent = Record<string, unknown>;
@@ -478,9 +479,9 @@ export function markdownToBlocks(md: string): Block[] {
     }
 
     // 見出し
-    const heading = line.match(/^(#{1,3})\s+(.+?)\s*$/);
+    const heading = parseHeadingLine(line);
     if (heading) {
-      blocks.push(headingBlock(heading[1].length, heading[2], stash));
+      blocks.push(headingBlock(heading.level, heading.text, stash));
       i++;
       continue;
     }

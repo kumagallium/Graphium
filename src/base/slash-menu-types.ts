@@ -14,6 +14,8 @@ export type SlashMenuItem = {
    */
   icon?: ReactNode;
   onItemClick: (editor: any) => void;
+  /** カーソルの場所によって出し分ける項目だけが持つ。false なら一覧に出さない */
+  isAvailable?: (editor: any) => boolean;
   /**
    * 打った言葉で中身を変える項目が、その言葉に合わせた自分を返す（項目の数は増やさない）。
    * query は小文字にした「/」の後ろの文字

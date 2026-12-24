@@ -16,6 +16,8 @@
  *         manual/public/screenshots/voice-note-write-out.png（Write out の 2 段メニュー）
  *         manual/public/screenshots/voice-note-hide-names.png（名前を伏せた清書と、伏せていないかもしれない名前）
  *
+ * 出力先の差し替え: --out <dir>
+ *
  * 1 枚ずつ撮る: --only <名前>（例: --only voice-note-recording）。省略すると全部撮る
  */
 import { chromium } from "playwright";
@@ -24,10 +26,11 @@ import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const OUTPUT_DIR = resolve(__dirname, "../manual/public/screenshots");
+const args = process.argv.slice(2);
+const outIdx = args.indexOf("--out");
+const OUTPUT_DIR = outIdx !== -1 ? resolve(args[outIdx + 1]) : resolve(__dirname, "../manual/public/screenshots");
 mkdirSync(OUTPUT_DIR, { recursive: true });
 
-const args = process.argv.slice(2);
 const portIdx = args.indexOf("--port");
 const port = portIdx !== -1 ? parseInt(args[portIdx + 1], 10) : 6006;
 const onlyIdx = args.indexOf("--only");
@@ -59,22 +62,31 @@ console.log(`saved ${out}`);
 
 if (want("voice-note-settings")) {
 // 設定 > AI > 音声ノートの節。ストーリー側の 680px の囲い（meta の 480px の囲いの内側）を切り抜く
+// 節が 800px より長いと下が描かれないまま切り抜かれるので、この図だけ画面を縦に伸ばす
+await page.setViewportSize({ width: 1280, height: 1400 });
 await page.goto(`${SB}?id=molecules-meetingsettingssection--manual-english&viewMode=story`);
 const section = page.locator("#storybook-root > div > div").first();
 await section.waitFor({ state: "visible" });
 await page.waitForTimeout(1000);
-// 「Always hide these words」欄はコールバック（onMaskTerms）が要る。ストーリーの args は
+// 「Always hide these words」欄と AI のスイッチ 2 つはコールバックが要る。ストーリーの args は
 // 関数を持てないので、Storybook のチャンネル経由でページ内から差し込む
 await page.evaluate(() => {
   window.__STORYBOOK_ADDONS_CHANNEL__.emit("updateStoryArgs", {
     storyId: "molecules-meetingsettingssection--manual-english",
-    updatedArgs: { onMaskTerms: () => {}, maskTerms: "Rye Street Bakery, Q4 pricing" },
+    updatedArgs: {
+        onMaskTerms: () => {},
+        maskTerms: "Rye Street Bakery, Q4 pricing",
+        // 実アプリではいつも出るスイッチ（声で書くの整え・清書とまとめに AI を使う）
+        onVoiceWritingAi: () => {},
+        onAiEnabled: () => {},
+      },
   });
 });
 await page.waitForTimeout(1000);
 const settingsOut = resolve(OUTPUT_DIR, "voice-note-settings.png");
 await section.screenshot({ path: settingsOut });
 console.log(`saved ${settingsOut}`);
+await page.setViewportSize({ width: 1280, height: 800 });
 }
 
 // ── ここから追加の 4 枚 ──

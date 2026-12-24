@@ -140,6 +140,19 @@ Making claims and automatic source checks, both off by default, are not included
 - The rest of the guide stays the same. I did not measure models running on a computer this time.
 - Voice notes were "not a good fit" because, in the [first measurement](/evaluations/model-tiers-by-feature), models replaced or added words. In the [next one](/evaluations/open-models-by-feature), few of the planted mishearings were corrected. This time, the five models in this class corrected .79-.99 of them, and changed .00-.02 of what should have stayed the same. The inputs are different, so the scores cannot be compared directly.
 
+## What I changed afterwards: no more three tiers in Settings {#settings-by-feature}
+
+After this measurement I changed how models are chosen in Settings → **AI** (2026-12-24).
+
+| | Before | After |
+|---|---|---|
+| What you choose by | Three tiers of difficulty (light, standard, advanced) | One **Base model**, plus a field under each feature heading (Chat, Voice notes, Knowledge, From your documents) |
+| When a field is empty | The model of the tier below | Always the base model |
+
+- The reason is the table above. Some models were strong across tiers, and others differed task by task inside one tier, so choosing by tier did not match the results. The [cloud and local model measurement](/evaluations/cloud-and-local-models-by-feature) showed the same.
+- The per-tier **Model guide** is gone. The guide on the voice note field stays.
+- The current fields, and how earlier settings carry over, are on the [Settings page](/settings#model-by-feature).
+
 ## Fixed after this measurement {#fixed-after}
 
 **`GLM-5.3-Flash` and `DeepSeek-V4.1-Flash` now finish cleaning up and summarizing long meetings (2026-12-24).** They were using up the whole output limit (32,000 tokens on this API) just thinking before the answer.
@@ -176,9 +189,44 @@ I also compared the quality on short inputs.
 - **`Kimi-K2.7-Code` is not fixed.** Asking it to think less changed little for Clean up. The API stops a call after about 5 minutes, so this model does not suit long meetings.
 - The scores and token counts in the tables above are from before the fix.
 
+### Research before answering now answers without a tool less often (2026-12-24) {#must-search}
+
+When the snippets from the first search did not hold the answer, some models answered "not recorded" without searching. `gemma-4-31B-it` used no tool in 39 of the 54 runs I measured. One cause was how Graphium asked the AI. It said "first consider whether the first search is enough, and use the tools only when it is not".
+
+I changed two things.
+
+- **The request is different.** The AI is asked to search with the tools at least once before it answers, and not to say "not recorded" before it has searched.
+- **When the AI answers without using a tool, Graphium asks it once more.** It is asked to search and then answer again. If it still uses no tool, that answer is returned as it is. A model that used any tool at least once is not asked again.
+
+I ran the same 36 questions (54 runs with repeats) with the same scoring, before and after the fix. **In this test set, the note that holds the answer is kept out of the first search's snippets on purpose, and every question says "look through the notes".** So not using the tools costs more points here than in everyday use.
+
+<!-- eval-counts -->
+
+| Model | Correct, before → after | Runs with no tool call (of 54), before → after | Verdict, before → after |
+|---|---|---|---|
+| `gemma-4-31B-it` | .39 → .92 | 39 → 0 | × → △ |
+| `gpt-oss-120b` | .56 → .92 | 20 → 0 | × → △ |
+| `Qwen3.6-35B-A3B` | .81 → .92 | 8 → 0 | △ → △ |
+| `Weblab-MedLLM-gpt-oss-120b` | .39 → .72 | 30 → 0 | × → × |
+| `Kimi-K2.7-Code` | .78 → .94 | 9 → 0 | × → ○ |
+| `GLM-5.3-Flash` | .92 → 1.00 | 4 → 0 | ○ → ◎ |
+| `DeepSeek-V4.1-Flash` | .94 → .94 | 0 → 0 | ○ → ○ |
+
+- **`GLM-5.3-Flash` and `DeepSeek-V4.1-Flash`, which passed in the first measurement, did not get worse.** `DeepSeek` already used a tool every time, and none of its 36 answers changed between right and wrong. These two were measured on the version that includes the later changes from the review.
+- I confirmed zero runs without a tool only for these seven models and this test set. Connections that call tools in another way (such as tools called through plain text) were not measured.
+- "Before" was measured again on the same day. It differs a little from the results table above (.39, .61, .75, .42, .78), and the mark for `Qwen3.6` differs too (× in the table above). `GLM` and `DeepSeek` had .92 and .97 in the table above.
+- **Made-up answers did not increase.** In one of the 8 questions about something that is not recorded, six models (all but `GLM`) answered with a similar but different record. It is the same question and the same answer before and after. `GLM` had none, before or after. The rate (.13; .14 for `MedLLM`, which lost one question to a provider error) is above the limit set in advance (.10), so the verdict is lowered one step for these six.
+- **`Weblab-MedLLM-gpt-oss-120b` is still below the pass line (.80).** It now uses the tools (1.8 → 6.0 calls per question on average), but its score was .72. In 3 of 54 runs the provider returned an error and no answer, which counts as 0 (2 before).
+- **Tokens went up, and time went up for most models.** For the first five models, tokens per question rose from 15,000-29,000 to 30,000-41,000 on average. For `GLM` and `DeepSeek` they went from 30,000-33,000 to 33,000-35,000, and time did not go up. Median time went from 3.7 s to 8.1 s for `gemma`, 10.2 s to 17.4 s for `Kimi`, and 9.9 s to 18.5 s for `MedLLM`. `gpt-oss-120b` went from 5.5 s to 5.6 s, and `Qwen3.6` from 7.5 s to 5.9 s.
+- There are 252 pairs of question and model (36 questions × 7 models, without repeats). 60 pairs got better and 3 got worse. Of the 3, one was a provider error, one was a miscount, and in one the model answered "not recorded" for records it had listed correctly before.
+- For the first five models, with the changed request, the model still answered without a tool at first in about 44 of 270 runs (106 before the fix). In those runs it used a tool after Graphium asked again.
+- Graphium also asks again after a message that needs no lookup (a greeting or thanks). That adds usage. I did not measure it.
+- **`gpt-6.1-sol` and `Qwen3-VL-30B-A3B-Instruct` were not measured again.** `gpt-6.1-sol` passed in the first measurement. The request changed, so I have not yet checked that it did not get worse.
+- The "Research before answering" row in the results table above, and the row for one such answer in the token table, are from before the fix.
+
 ### Where each transcribed line is {#fixed-line-position}
 
-**All six models I measured are now above the pass line (.80) for the position of transcribed lines (measured 2026-12-24; the fixes ship in the version after v0.232.3).** The scores for "Where each transcribed line is" in the results table above are for the AI's answers as they came back. Since v0.230.0, the app [corrects the answers against the rows of ink in the photo](/evaluations/handwriting-line-position) before it shows the frames. Scored after this correction, the share of lines pointed at correctly was above the line for five of the six even before the fixes (one of them, `Kimi`, was over the limit for pointing at another line). I fixed five things that were left.
+**All six models I measured are now above the pass line (.80) for the position of transcribed lines (measured 2026-12-24; the fixes ship in v0.232.6).** The scores for "Where each transcribed line is" in the results table above are for the AI's answers as they came back. Since v0.230.0, the app [corrects the answers against the rows of ink in the photo](/evaluations/handwriting-line-position) before it shows the frames. Scored after this correction, the share of lines pointed at correctly was above the line for five of the six even before the fixes (one of them, `Kimi`, was over the limit for pointing at another line). I fixed five things that were left.
 
 - **`Qwen3-VL-30B-A3B-Instruct` is asked for positions in another form.** In the form used for the other models, it mixed up the order of the four numbers.
 - **Replies in a form that was not asked for are read.** Before, Graphium threw the whole reply away. From a reply that breaks partway, it keeps the lines it can read.

@@ -16,7 +16,14 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 import { MemoChip } from "../asset-browser/MemoChip";
 import { MEMO_CHIP_INSET, memoChipPosition, readSelectedBlockIds, sameSet } from "../asset-browser/MemoBlockLayer";
 import { reflectMemoQuote } from "./insert-memo-quote";
-import { findQuoteMemo, memoQuoteChipInset, memoQuoteStatus, memoQuoteStyleCss } from "./memo-quote";
+import {
+  findQuoteMemo,
+  memoQuoteChipInset,
+  memoQuoteSourceCss,
+  memoQuoteStatus,
+  memoQuoteStyleCss,
+  quoteSourceLineBlockId,
+} from "./memo-quote";
 import { MemoQuotePopover } from "./MemoQuotePopover";
 import { useMemoQuoteStoreOptional } from "./store";
 
@@ -168,6 +175,25 @@ export function MemoQuoteLayer({
     };
   }, [wrapperEl]);
 
+  // 出典行（— ファイル名 · p.3）を押すと出典を開く。紐づいた引用ブロックだけ。
+  // 既定の動きは止めないので、カーソルはそのまま置ける（文の選択中は開かない）
+  const sourceClickRef = useRef<(e: MouseEvent) => void>(() => {});
+  sourceClickRef.current = (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const selection = window.getSelection?.();
+    if (selection && !selection.isCollapsed) return;
+    const blockId = quoteSourceLineBlockId(e.target as Element | null);
+    const ref = blockId ? quotes?.get(blockId) : undefined;
+    const memo = ref ? findQuoteMemo(captureIndex, ref.captureId) : undefined;
+    if (memo) resolveOpenSource?.(memo)?.();
+  };
+  useEffect(() => {
+    if (!wrapperEl) return;
+    const onClick = (e: MouseEvent) => sourceClickRef.current(e);
+    wrapperEl.addEventListener("click", onClick);
+    return () => wrapperEl.removeEventListener("click", onClick);
+  }, [wrapperEl]);
+
   // 選択中のブロック
   useEffect(() => {
     const tiptap = editor?._tiptapEditor;
@@ -192,13 +218,28 @@ export function MemoQuoteLayer({
 
   if (!wrapperEl || hidden || !store) return null;
 
+  // 出典を開けるブロックだけ、出典行をリンクらしく見せる
+  const sourceCss = memoQuoteSourceCss(
+    placements
+      .map((p) => p.blockId)
+      .filter((id) => {
+        const ref = quotes?.get(id);
+        const memo = ref ? findQuoteMemo(captureIndex, ref.captureId) : undefined;
+        return !!(memo && resolveOpenSource?.(memo));
+      }),
+  );
+
   const openRef = open ? quotes?.get(open.blockId) : undefined;
   const openMemo = openRef ? findQuoteMemo(captureIndex, openRef.captureId) : undefined;
   const openStatus = openRef ? memoQuoteStatus(openRef, openMemo) : "synced";
 
   return (
     <>
-      {styleCss && <style id="memo-quote-style" data-graphium-memo-quote>{styleCss}</style>}
+      {styleCss && (
+        <style id="memo-quote-style" data-graphium-memo-quote>
+          {sourceCss ? `${styleCss}\n${sourceCss}` : styleCss}
+        </style>
+      )}
       {createPortal(
         placements.map((p) => {
           const ref = quotes?.get(p.blockId);

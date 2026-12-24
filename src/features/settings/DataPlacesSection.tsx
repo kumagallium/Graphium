@@ -231,7 +231,7 @@ function PlaceRow({ place, open, naming, onToggle, onStartRename, onRename, onRe
       )}
 
       {menuPos && (
-        <Dropdown position={menuPos} onClose={() => setMenuPos(null)} minWidth={200}>
+        <Dropdown position={menuPos} onClose={() => setMenuPos(null)} minWidth={200} className="py-1">
           <MenuItem
             onClick={() => {
               setMenuPos(null);

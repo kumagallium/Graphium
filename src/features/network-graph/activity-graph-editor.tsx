@@ -61,14 +61,15 @@ import {
   openEditorSidePeek,
 } from "../index-table/context";
 
-/** 文書順で最後の step ブロック id（ネスト含む）。新しい手順の挿入位置に使う */
-function findLastStepId(blocks: any[]): string | null {
+/** 文書順で最後の step ブロック id。新しい手順の挿入位置に使う。
+ *  中のステップは数えない（大きな作業の内訳の中に、次のステップが入ってしまうため） */
+export function findLastStepId(blocks: any[]): string | null {
   let last: string | null = null;
   const walk = (list: any[]) => {
     for (const b of list ?? []) {
       if (!b || typeof b !== "object") continue;
       if (b.type === "step" && b.id) last = b.id;
-      if (Array.isArray(b.children)) walk(b.children);
+      else if (Array.isArray(b.children)) walk(b.children);
     }
   };
   walk(blocks);
@@ -257,7 +258,8 @@ export function ActivityGraphEditor({
     if (!editor) return;
     const blocks: any[] = editor.document ?? [];
     // 最後の手順の直後（兄弟）に足す。手順がまだ無ければ文書末尾に足す。
-    const reference = findLastStepId(blocks) ?? blocks[blocks.length - 1]?.id;
+    const lastStepId = findLastStepId(blocks);
+    const reference = lastStepId ?? blocks[blocks.length - 1]?.id;
     if (!reference) return;
     // stepSlashItem と同じ形: タイトルは実テキスト（空だとグラフにノードが立たない）
     const inserted = editor.insertBlocks(
@@ -272,7 +274,17 @@ export function ActivityGraphEditor({
       "after",
     );
     const newId = inserted?.[0]?.id;
-    if (newId) selectStepTitle(editor, newId);
+    if (!newId) return;
+    // 書いた順に続くものとして、最後のステップとつないで渡す（「/」のステップと同じ）
+    if (lastStepId) {
+      linkStoreRef.current.addLink({
+        sourceBlockId: newId,
+        targetBlockId: lastStepId,
+        type: "informed_by",
+        createdBy: "human",
+      });
+    }
+    selectStepTitle(editor, newId);
   }, [getEditor]);
 
   const onRenameActivity = useCallback(

@@ -172,6 +172,16 @@ function hasBranching(graph: FlowGraphData): boolean {
   return false;
 }
 
+/** a の次に b が続くとつないであるか（順番の線、または a のできたものを b が使う） */
+export function areStepsConnected(graph: FlowGraphData, a: string, b: string): boolean {
+  const made = new Set<string>();
+  for (const e of graph.edges) {
+    if (e.kind === "orderOnly" && e.source === a && e.target === b) return true;
+    if (e.kind === "generates" && e.source === a) made.add(e.target);
+  }
+  return graph.edges.some((e) => e.kind === "used" && e.target === b && made.has(e.source));
+}
+
 function summarize(graph: FlowGraphData): ProcessSummary {
   let materialCount = 0;
   let toolCount = 0;

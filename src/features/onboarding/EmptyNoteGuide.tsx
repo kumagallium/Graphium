@@ -10,7 +10,7 @@
 // 呼び出し側で `visible={false}` を渡す。
 
 import type { ReactNode } from "react";
-import { Bot, FolderInput } from "lucide-react";
+import { Bot, FolderInput, Workflow } from "lucide-react";
 import { useT } from "@/i18n";
 import { formatShortcut } from "@/lib/shortcut-label";
 
@@ -24,10 +24,12 @@ type EmptyNoteGuideProps = {
   aiEnabled?: boolean;
   /** 投入口（既存資料の一括持ち込み）チップを押したときのハンドラ。未指定なら intake チップ自体を出さない */
   onOpenIntake?: () => void;
+  /** 「ステップを書く」チップを押したときのハンドラ（ステップを 1 つ挿す）。未指定ならチップを出さない */
+  onRecordStep?: () => void;
 };
 
 type Chip = {
-  key: "intake" | "ask" | "search";
+  key: "step" | "intake" | "ask" | "search";
   /** 表示キー。⌘K は OS に合わせて Ctrl+K に変わるので、チップ一覧は描画時に組み立てる */
   display: ReactNode;
   labelI18nKey: string;
@@ -35,7 +37,7 @@ type Chip = {
   onClick: (() => void) | undefined;
 };
 
-export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = true, onOpenIntake }: EmptyNoteGuideProps) {
+export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = true, onOpenIntake, onRecordStep }: EmptyNoteGuideProps) {
   const t = useT();
 
   if (!visible) return null;
@@ -47,6 +49,14 @@ export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = tru
       labelI18nKey: "onboarding.chip.intake.label",
       descI18nKey: "onboarding.chip.intake.desc",
       onClick: onOpenIntake,
+    },
+    {
+      key: "step",
+      // 「/」のステップと同じアイコン
+      display: <Workflow size={14} />,
+      labelI18nKey: "onboarding.chip.step.label",
+      descI18nKey: "onboarding.chip.step.desc",
+      onClick: onRecordStep,
     },
     {
       key: "ask",

@@ -36,6 +36,7 @@ import {
   withToolApproval,
 } from "../services/tool-approval.js";
 import { chatReplyLanguageInstruction, generationLanguageName } from "../../lib/language.js";
+import { isAgenticSearchRun, runWithMustSearch } from "../services/must-search.js";
 
 const app = new Hono();
 
@@ -378,20 +379,26 @@ app.post("/run", async (c) => {
       try {
         await write({ type: "run", run_id: runId });
         const model = await createModel(modelConfig!);
-        const result = await runAgentLoop({
-          model,
-          modelId: modelConfig!.modelId,
-          systemPrompt,
-          messages,
-          // 名前衝突時は代理ツールを優先する
-          tools: { ...approval.tools, ...bridge.tools },
-          // 同名のブラウザ実行ツールが勝った名前は MCP の道具ではないので、後回しにしない
-          deferrableTools: Object.fromEntries(Object.entries(deferrableTools).filter(([name]) => !Object.prototype.hasOwnProperty.call(bridge.tools, name))),
-          ...(builtinTools ? { builtinTools } : {}),
-          maxSteps: Math.max(body.options?.max_turns ?? 10, 8),
-          feature: "agent.chat",
-          modelConfig: modelConfig!,
-          abortSignal: c.req.raw.signal,
+        const runOnce = (runMessages: ModelMessage[]) =>
+          runAgentLoop({
+            model,
+            modelId: modelConfig!.modelId,
+            systemPrompt,
+            messages: runMessages,
+            // 名前衝突時は代理ツールを優先する
+            tools: { ...approval.tools, ...bridge.tools },
+            // 同名のブラウザ実行ツールが勝った名前は MCP の道具ではないので、後回しにしない
+            deferrableTools: Object.fromEntries(Object.entries(deferrableTools).filter(([name]) => !Object.prototype.hasOwnProperty.call(bridge.tools, name))),
+            ...(builtinTools ? { builtinTools } : {}),
+            maxSteps: Math.max(body.options?.max_turns ?? 10, 8),
+            feature: "agent.chat",
+            modelConfig: modelConfig!,
+            abortSignal: c.req.raw.signal,
+          });
+        // 「じっくり調べてから答える」がオンなのに道具を 1 度も呼ばずに答えたら、1 回だけ調べ直させる（must-search.ts）
+        const result = await runWithMustSearch(runOnce, messages, {
+          enabled: isAgenticSearchRun(clientToolNames),
+          signal: c.req.raw.signal,
         });
         const webSources = extractWebSources(result.toolCalls);
         const appPanels = buildAppPanels(result.toolCalls, toolInfo);
@@ -402,6 +409,7 @@ app.post("/run", async (c) => {
               toolsUsed: result.toolCalls.map((t) => t.tool_name),
               webSourceCount: webSources.length,
               clientTools: clientToolNames,
+              ...(result.searchedAgain ? { searchedAgain: true } : {}),
             }),
         );
         await write({

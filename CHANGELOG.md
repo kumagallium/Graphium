@@ -1,5 +1,28 @@
 # Changelog
 
+## [v0.232.5](https://github.com/kumagallium/Graphium/compare/v0.232.4...v0.232.5) - 2026-12-24
+
+- [fix] Remove the old tab row in the shared folder screen and fix cramped menus and dialogs by @kumagallium in https://github.com/kumagallium/Graphium/pull/2630
+- [feat] iPad: show the library folder in the Files app and the Finder by @kumagallium in https://github.com/kumagallium/Graphium/pull/2629
+- [feat] Insert chat answers into the attached note, and keep lists readable on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2633
+- [feat] Calibrate a scale bar by tracing it, quote PDFs from anywhere, and import dropped Excel files by @kumagallium in https://github.com/kumagallium/Graphium/pull/2632
+- [feat] Table of contents rail for notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2635
+- [feat] Link a new step to the previous one automatically by @kumagallium in https://github.com/kumagallium/Graphium/pull/2636
+- [fix] Show the note table of contents only where a mouse can hover by @kumagallium in https://github.com/kumagallium/Graphium/pull/2637
+- [feat] Choose AI models per feature instead of three tiers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2634
+
+## [v0.232.4](https://github.com/kumagallium/Graphium/compare/v0.232.3...v0.232.4) - 2026-12-24
+
+- [feat] Show reactions on the Connected memos list by @kumagallium in https://github.com/kumagallium/Graphium/pull/2620
+- [fix] Keep sources and questions when working with chat answers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2623
+- [fix] Keep writing past formulas and tables, and export the note's date by @kumagallium in https://github.com/kumagallium/Graphium/pull/2624
+- [fix] Make the ways into notes, search, chat and the graph work as expected by @kumagallium in https://github.com/kumagallium/Graphium/pull/2621
+- [fix] Restore a note to a saved version, and undo moves to the trash by @kumagallium in https://github.com/kumagallium/Graphium/pull/2622
+- [feat] Open search results at the matching place and fit PDFs to the panel by @kumagallium in https://github.com/kumagallium/Graphium/pull/2626
+- [feat] Save settings as soon as they change by @kumagallium in https://github.com/kumagallium/Graphium/pull/2627
+- [feat] Consistent step names and a match list in the global graph search by @kumagallium in https://github.com/kumagallium/Graphium/pull/2628
+- [fix] Say "1 item" in the custom block HTML picker by @kumagallium in https://github.com/kumagallium/Graphium/pull/2619
+
 ## [v0.232.3](https://github.com/kumagallium/Graphium/compare/v0.232.2...v0.232.3) - 2026-12-24
 
 - [fix] Finish long meetings with models that think at length by @kumagallium in https://github.com/kumagallium/Graphium/pull/2613

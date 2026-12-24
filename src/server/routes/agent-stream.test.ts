@@ -62,7 +62,8 @@ describe("POST /run client_tools", () => {
   it("NDJSON: run → tool_request → tool-result → result", async () => {
     vi.mocked(runAgentLoop).mockImplementationOnce((async (params: { tools: Record<string, any> }) => {
       const out = await params.tools.search_my_knowledge.execute({ query: "q" }, {});
-      return { ...okResult, message: `got:${out}` };
+      // 道具を呼んだ記録も返す（0 回のままだと「調べ直し」が走る。must-search.ts）
+      return { ...okResult, message: `got:${out}`, toolCalls: [{ tool_name: "search_my_knowledge", input: { query: "q" }, output: { result: out }, duration_ms: 0 }] };
     }) as never);
 
     const res = await postRun({ client_tools: ["search_my_knowledge"], options: { max_turns: 3 } });

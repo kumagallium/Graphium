@@ -31,7 +31,7 @@ import { inlineMathSlashItem } from "../features/inline-math/spec";
 import { getTemplateSlashMenuItem } from "../features/template/slash-menu-item";
 import { bookmarkSlashItem } from "./bookmark";
 import { calloutSlashItem } from "./callout";
-import { stepSlashItem } from "./step";
+import { innerStepSlashItem, stepSlashItem } from "./step";
 import { columnsSlashItem } from "./multi-column";
 import { mathSlashItem } from "./math";
 import { calcSlashItem } from "./calc";
@@ -64,6 +64,7 @@ export function getCommonSlashMenuItems(options: {
     getTemplateSlashMenuItem(),
     calloutSlashItem,
     stepSlashItem,
+    innerStepSlashItem,
     columnsSlashItem,
     mathSlashItem,
     inlineMathSlashItem,

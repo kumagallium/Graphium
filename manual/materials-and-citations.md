@@ -109,7 +109,7 @@ PowerPoint and Excel files brought in through the intake sheet (below) get their
 
 ### Adding from any screen <Badge type="tip" text="Added in v0.226.0 (2026-12-22)" /> {#add-from-any-screen}
 
-There is a round button at the bottom right of the screen. It sits in the same place on every screen with no note open: Home, materials, knowledge, the graph. Press it and four things to add line up.
+There is a round button at the bottom right of the screen. It sits in the same place on every screen with no note open: Home, materials, knowledge, the graph. Press it and four things to add line up, each with its name under the icon: **Memo**, **Photo**, **Recording** and **URL**.
 
 This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
 
@@ -368,13 +368,15 @@ Select text in a PDF, Word preview, or URL reader and a small pill appears: **Sa
 
 When a material is open in the side peek next to a note (for example after clicking an `@` mention of a PDF), the pill also offers **Quote in note**. It saves the selection as a quote memo and puts that memo into the note at the cursor, as the same quote block that **Insert from saved memos** makes. If the cursor sits on an empty line, the quote takes that line. The memo stays in your memos with its source and page, so you can quote it again elsewhere. **Quote in note** does not appear for archived or trashed notes, or for a URL that is not in your materials yet (add it first).
 
+The side panel of the material gallery and a full-screen material offer **Quote in note** too. It opens a window to choose the note to quote into. The note you opened most recently (or the one open beside it) is already selected, and you can pick another. The quote goes to the end of that note.
+
 ![A PDF in the side peek next to a note: the pill offers Quote in note and Save as memo](/screenshots/pdf-peek-quote-in-note.png)
 
 #### Going back to the quoted sentence <Badge type="tip" text="Added in v0.121.0 (2026-11-06)" /> {#open-source}
 
 A quote memo remembers the sentence you selected, apart from its text, so you can rewrite or comment on the memo and still know where it came from. In a PDF it also keeps a few words before and after, which tells the same sentence apart when it appears more than once.
 
-To go back, click the memo mark at the right of a quote block in your note and choose **Open source**. The material opens in the side peek next to the note. For a PDF, it scrolls to the quoted sentence and marks it. If the sentence cannot be found (for example, the PDF was replaced by another version), it opens at the page the quote came from. Other materials open at the top. Quote memos made before this version have no stored sentence, so they open at their page too.
+To go back, click the source line of the quote block (— file name · p.3). Choosing **Open source** from the memo mark at the right of the block does the same. The material opens in the side peek next to the note. For a PDF, it scrolls to the quoted sentence and marks it. If the sentence cannot be found (for example, the PDF was replaced by another version), it opens at the page the quote came from. Other materials open at the top. Quote memos made before this version have no stored sentence, so they open at their page too.
 
 ![Open source from a quote: the PDF opens next to the note with the quoted sentence marked](/screenshots/pdf-quote-open-source.png)
 
@@ -560,7 +562,7 @@ To re-read images that were read the old way in one go, open **Images** under **
 
 <Badge type="tip" text="Added in v0.229.0 (2026-12-23)" /> **Read with AI.** When an AI model is connected, the **Text in image** row of a material's details also shows **Read with AI**. It sends that one photo to the model you set up and keeps the model's reading with the material, marked **Read by AI** with the model's name. Use it for handwriting, which the on-device reader mostly cannot read: once it is read this way, the page can be found by its words and used by the AI without turning it into a note. The on-device reading is kept for search. Nothing is sent unless you press it, and it gives up after two minutes if the model does not answer. A small model can write down plausible text that is not on the page, so check a reading you will rely on against the photo. To go back to the on-device reading, press **Back to the on-device reading** in the same row; the AI reading is removed.
 
-To read several at once, select the images in the material list and choose **Read with AI** in the selection bar. To have it happen by itself, turn on **Also read added images with AI** under **Settings → AI → Model for reading text in images**. It is off by default. The model that reads is the one picked in **Model for reading with AI** in the same group; left empty, it is the advanced work model. While it is on, each image you add from then on is read on the device first and then sent to the model, one at a time in the background; images that were already there are not sent. Images added from outside the app — by a connected AI through MCP, or by someone else in a shared folder — are sent the same way when they are first found. If the model fails three times in a row, the rest are left with their on-device reading and nothing more is sent automatically for ten minutes. Turning the setting off also stops the images that were still waiting.
+To read several at once, select the images in the material list and choose **Read with AI** in the selection bar. To have it happen by itself, turn on **Also read added images with AI** under **Settings → AI → Model for reading text in images**. It is off by default. The model that reads is the one picked in **Model for reading with AI** in the same group; left empty, it is the translation, procedure and plan model (the base model if that is empty too). While it is on, each image you add from then on is read on the device first and then sent to the model, one at a time in the background; images that were already there are not sent. Images added from outside the app — by a connected AI through MCP, or by someone else in a shared folder — are sent the same way when they are first found. If the model fails three times in a row, the rest are left with their on-device reading and nothing more is sent automatically for ten minutes. Turning the setting off also stops the images that were still waiting.
 
 Once extracted, the text works for you in several places: note search matches it (results show an **image text** badge), the [Composer finds the image itself](/ai-chat-and-ask#finding-images) by the words inside it <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" />, and you can view and **Copy** the raw text from the image toolbar.
 
