@@ -2162,6 +2162,7 @@ export const ko: Record<string, string> = {
   "customBlock.tile.tool.note": "외부 도구의 화면 사용",
   "customBlock.picker.search": "이름으로 찾기",
   "customBlock.picker.count": "{n}개",
+  "customBlock.picker.count.one": "{n}개",
   "customBlock.picker.noMatch": "찾을 수 없습니다",
   "customBlock.askAi.fix": "AI에게 고쳐 달라고 하기",
   "customBlock.askAi.fixHint": "채팅으로 부탁합니다. HTML과 노트 본문이 AI에 전송됩니다",
@@ -5212,7 +5213,6 @@ export const ko: Record<string, string> = {
   "dataImport.reimport": "가져오기 설정 다시 보기",
 
   // Shared Library
-  "library.title": "공유 폴더",
   "library.tab.note": "노트",
   "library.tab.knowledge": "지식 베이스",
   "library.tab.asset": "자료",
@@ -5266,7 +5266,6 @@ export const ko: Record<string, string> = {
   "library.col.scope": "범위",
   "library.col.scopeHint": "이 항목이 있는 공유 폴더",
   "library.scope.all": "모든 공유 폴더",
-  "library.scope.filter": "공유 폴더로 필터",
   "library.scope.unreachable": "'{name}'에 연결할 수 없습니다({path}). 이 공유 폴더는 마지막으로 읽은 목록을 표시합니다.",
   "library.blobOrigins": "노트 {count}개",
   "library.openParentNote": "노트 열기",

@@ -2309,6 +2309,7 @@ export const en: Record<string, string> = {
   "customBlock.tile.tool.note": "Use a panel from an external tool",
   "customBlock.picker.search": "Search by name",
   "customBlock.picker.count": "{n} items",
+  "customBlock.picker.count.one": "{n} item",
   "customBlock.picker.noMatch": "No matches",
   "customBlock.askAi.fix": "Ask AI to change it",
   "customBlock.askAi.fixHint": "Asks in chat. The HTML and the note's text are sent to the AI",
@@ -5463,7 +5464,6 @@ export const en: Record<string, string> = {
   "dataImport.reimport": "Revisit import settings",
 
   // Shared Library
-  "library.title": "Shared folder",
   "library.tab.note": "Notes",
   "library.tab.knowledge": "Knowledge",
   "library.tab.asset": "Assets",
@@ -5517,7 +5517,6 @@ export const en: Record<string, string> = {
   "library.col.scope": "Scope",
   "library.col.scopeHint": "The shared folder this note is in",
   "library.scope.all": "All shared folders",
-  "library.scope.filter": "Filter by shared folder",
   "library.scope.unreachable": "Can't reach \"{name}\" ({path}). Showing what was last read from it.",
   "library.blobOrigins": "{count} notes",
   "library.openParentNote": "Open note",

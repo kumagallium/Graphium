@@ -16,8 +16,8 @@ vi.mock("../../base/editor", () => ({
   SandboxEditor: () => <div data-testid="fake-editor" />,
 }));
 
-import { render, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { LocaleProvider } from "../../i18n";
+import { render, cleanup, screen, waitFor } from "@testing-library/react";
+import { LocaleProvider, t } from "../../i18n";
 import { SharedLibraryView } from "./SharedLibraryView";
 import type { SharedLibraryTab } from "./SharedLibraryTable";
 import type { SharedLibraryLoadResult } from "./shared-library-loader";
@@ -71,25 +71,19 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const tabButtons = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll<HTMLButtonElement>(".mt-3.flex button"));
-// 選択中のタブだけが font-semibold を持つ
-const selectedTabIndex = (container: HTMLElement) =>
-  tabButtons(container).findIndex((b) => b.className.includes("font-semibold"));
+// 題がいま見ている種類を示す（画面の中に種類のタブは並べない）
+const heading = () => screen.getByRole("heading", { level: 2 }).textContent;
 
 describe("tabRequest", () => {
-  it("nonce が変わると表示中のタブが切り替わり、同じ nonce では戻さない", async () => {
-    const { container, rerender } = render(ui(null));
-    await waitFor(() => expect(selectedTabIndex(container)).toBe(0));
+  it("nonce が変わると表示中の種類が切り替わり、同じ nonce では動かさない", async () => {
+    const { rerender } = render(ui(null));
+    await waitFor(() => expect(heading()).toBe(t("library.tab.note")));
     rerender(ui({ tab: "knowledge", nonce: 1 }));
-    await waitFor(() => expect(selectedTabIndex(container)).toBeGreaterThan(0));
-    const knowledgeIdx = selectedTabIndex(container);
-    // 手でノートのタブに戻す → 同じ nonce の再 render では依頼を再適用しない
-    fireEvent.click(tabButtons(container)[0]);
-    rerender(ui({ tab: "knowledge", nonce: 1 }));
-    expect(selectedTabIndex(container)).toBe(0);
-    // nonce が増えれば同じタブでも効く
-    rerender(ui({ tab: "knowledge", nonce: 2 }));
-    await waitFor(() => expect(selectedTabIndex(container)).toBe(knowledgeIdx));
+    await waitFor(() => expect(heading()).toBe(t("library.tab.knowledge")));
+    // 同じ nonce の依頼は反映済み
+    rerender(ui({ tab: "note", nonce: 1 }));
+    expect(heading()).toBe(t("library.tab.knowledge"));
+    rerender(ui({ tab: "note", nonce: 2 }));
+    await waitFor(() => expect(heading()).toBe(t("library.tab.note")));
   });
 });
