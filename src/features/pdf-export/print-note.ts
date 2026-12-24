@@ -259,8 +259,11 @@ function dropFoldedTableRows(original: HTMLElement, clone: HTMLElement): void {
   });
 }
 
-/** ヘッダー（タイトル・日時・ラベル一覧）を組み立てる（テストから直接叩く） */
-export function buildHeader(title: string, labels?: Map<string, string>): DocumentFragment {
+/**
+ * ヘッダー（タイトル・ノートの日付・ラベル一覧）を組み立てる（テストから直接叩く）。
+ * dateLine はノートの日付の 1 行（source-date/note-date-line）。空なら行を出さない
+ */
+export function buildHeader(title: string, labels?: Map<string, string>, dateLine?: string): DocumentFragment {
   const frag = document.createDocumentFragment();
 
   const titleEl = document.createElement("h1");
@@ -268,10 +271,12 @@ export function buildHeader(title: string, labels?: Map<string, string>): Docume
   titleEl.textContent = title;
   frag.appendChild(titleEl);
 
-  const dateEl = document.createElement("p");
-  dateEl.className = "graphium-print-date";
-  dateEl.textContent = new Date().toLocaleString();
-  frag.appendChild(dateEl);
+  if (dateLine) {
+    const dateEl = document.createElement("p");
+    dateEl.className = "graphium-print-date";
+    dateEl.textContent = dateLine;
+    frag.appendChild(dateEl);
+  }
 
   if (labels && labels.size > 0) {
     const container = document.createElement("div");
@@ -363,6 +368,8 @@ function fitContentToPage(root: HTMLElement): void {
  */
 export async function printNote(options: {
   title: string;
+  /** 題の下に出すノートの日付の 1 行（書き出した時刻ではない） */
+  dateLine?: string;
   editorElement: HTMLElement;
   provDoc: ProvJsonLd | null;
   /** 計画ノートの工程グラフ（右パネルの「工程」と同じもの）。描けるときはステップの図より優先して出す */
@@ -380,7 +387,7 @@ export async function printNote(options: {
    */
   beforePrint?: (root: HTMLElement, editorClone: HTMLElement) => void;
 }): Promise<void> {
-  const { title, editorElement, provDoc, planFlowGraph, labels, paperSize, imageAnnotations, onReady, beforePrint } = options;
+  const { title, dateLine, editorElement, provDoc, planFlowGraph, labels, paperSize, imageAnnotations, onReady, beforePrint } = options;
 
   // 前回の残骸が居たら消す（印刷が中断された場合など）
   document.getElementById(PRINT_ROOT_ID)?.remove();
@@ -388,7 +395,7 @@ export async function printNote(options: {
   const root = document.createElement("div");
   root.id = PRINT_ROOT_ID;
   if (paperSize === "a4") root.dataset.paper = "a4";
-  root.appendChild(buildHeader(title, labels));
+  root.appendChild(buildHeader(title, labels, dateLine));
   const editorClone = cloneEditorContent(editorElement);
   // 画面では本文の外の層が描いている画像の注釈を、複製の画像に重ねる
   overlayImageAnnotations(editorElement, editorClone, imageAnnotations);

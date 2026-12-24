@@ -198,11 +198,17 @@ describe("shrinkCalcBlocksToFit", () => {
 });
 
 describe("buildHeader", () => {
-  it("タイトルと日時を出す", () => {
+  it("タイトルと、渡されたノートの日付を出す（書き出した時刻は出さない）", () => {
+    const host = document.createElement("div");
+    host.appendChild(buildHeader("実験ノート", undefined, "作成 2026-12-16"));
+    expect(host.querySelector(".graphium-print-title")?.textContent).toBe("実験ノート");
+    expect(host.querySelector(".graphium-print-date")?.textContent).toBe("作成 2026-12-16");
+  });
+
+  it("日付が無ければ行を出さない", () => {
     const host = document.createElement("div");
     host.appendChild(buildHeader("実験ノート"));
-    expect(host.querySelector(".graphium-print-title")?.textContent).toBe("実験ノート");
-    expect(host.querySelector(".graphium-print-date")?.textContent).toBeTruthy();
+    expect(host.querySelector(".graphium-print-date")).toBeNull();
   });
 
   it("ラベルは重複を除いて並べる", () => {

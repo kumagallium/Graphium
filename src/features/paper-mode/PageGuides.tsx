@@ -46,6 +46,8 @@ export type PageGuidesProps = {
   title: string;
   /** 印刷の見出し部分に並ぶラベル（ブロック id → ラベル。高さに効く） */
   labels?: Map<string, string>;
+  /** 題の下に出るノートの日付の 1 行（有る無しが高さに効く） */
+  dateLine?: string;
 };
 
 /** 机の中の層の属性（PaperFrame が置く） */
@@ -182,16 +184,16 @@ function sameLines(a: GuideLine[], b: GuideLine[]): boolean {
   );
 }
 
-export function PageGuides({ title, labels }: PageGuidesProps) {
+export function PageGuides({ title, labels, dateLine }: PageGuidesProps) {
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
   const [anchorOffset, setAnchorOffset] = useState(0);
   const [lines, setLines] = useState<GuideLine[]>([]);
   // 机の中の層（PaperFrame が用紙の前に置く）。見つかるまでは何も描かない
   const [deskLayer, setDeskLayer] = useState<HTMLElement | null>(null);
-  // 題名・ラベルは測り直しの引き金にするだけで、観測の組み直しは起こさない
-  const inputRef = useRef({ title, labels });
-  inputRef.current = { title, labels };
+  // 題名・ラベル・日付は測り直しの引き金にするだけで、観測の組み直しは起こさない
+  const inputRef = useRef({ title, labels, dateLine });
+  inputRef.current = { title, labels, dateLine };
   const scheduleRef = useRef<((delay: number) => void) | null>(null);
   // ラベルは並び（重複を除いた一覧）が変わったときだけ高さが変わる
   const labelsKey = labels ? [...new Set(labels.values())].sort().join("\u0000") : "";
@@ -224,6 +226,7 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
             title: inputRef.current.title,
             editorElement: editor,
             labels: inputRef.current.labels,
+            dateLine: inputRef.current.dateLine,
             paperSize: "a4",
           })
         : lastBreaks!;
@@ -342,10 +345,10 @@ export function PageGuides({ title, labels }: PageGuidesProps) {
     };
   }, []);
 
-  // 題名・ラベルが変わった
+  // 題名・ラベル・日付が変わった
   useEffect(() => {
     scheduleRef.current?.(REMEASURE_DELAY_MS);
-  }, [title, labelsKey]);
+  }, [title, labelsKey, dateLine]);
 
   return (
     <div

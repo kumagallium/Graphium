@@ -75,6 +75,7 @@ import {
 } from "../../blocks/remote-content";
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
 import { getCommonSlashMenuItems, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { noteDateLine } from "../source-date/note-date-line";
 import { InkHost } from "../ink/InkHost";
 import {
   DEFAULT_MEDIA_SLASH_KEYS,
@@ -2386,6 +2387,10 @@ function SidePeekInner({
       const { exportNoteToDocx, captureChartImage } = await import("../docx-export");
       await exportNoteToDocx({
         title: docRef.current?.title ?? "",
+        dateLine: noteDateLine({
+          sourceDate: docRef.current?.sourceDate,
+          createdAt: docRef.current?.createdAt,
+        }),
         blocks: sidePeekEditor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す（ページに保存されている注釈）

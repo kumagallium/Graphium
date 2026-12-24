@@ -810,6 +810,7 @@ import { isBlankText, visibleTextLength } from "./lib/blank-text";
 import { revealStepTable } from "./blocks/step/reveal";
 import { printNote, PrintToast } from "./features/pdf-export";
 import { appendParagraphIfLast } from "./base/tail-paragraph";
+import { noteDateLine } from "./features/source-date/note-date-line";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { InkHost } from "./features/ink/InkHost";
@@ -5546,6 +5547,15 @@ function NoteEditorInner({
   // cloneEditorContent）ので、ゲートが標準 render を呼ばずに止めているメディアは
   // 画面に `<img>` / `<video>` を持たず、複製にも入らない。印刷が新しく触れる
   // ホストは無い。
+  // 紙と文書ファイルの題の下に出すノートの日付。作成日は保存時と同じく、未保存の新しいノートは今
+  const currentDateLine = useCallback(
+    () =>
+      noteDateLine({
+        sourceDate: hasNoteKind ? sourceDateRef.current : initialDoc?.sourceDate,
+        createdAt: initialDoc?.createdAt || new Date().toISOString(),
+      }),
+    [hasNoteKind, initialDoc],
+  );
   // 準備中の二度押しを捨てる。デスクトップでは ⌘P がメニューのアクセラレータと
   // keydown の両方から届くことがあり、二重に組むと印刷ツリーを途中で差し替えてしまう
   const pdfExportingRef = useRef(false);
@@ -5582,6 +5592,7 @@ function NoteEditorInner({
       }
       await printNote({
         title,
+        dateLine: currentDateLine(),
         editorElement: editorEl,
         provDoc,
         planFlowGraph,
@@ -5598,7 +5609,7 @@ function NoteEditorInner({
       pdfExportingRef.current = false;
       setPdfExporting(false);
     }
-  }, [title, provDoc, labelStore.labels, paperSize, hasNoteKind, noteKind, rawNoteIndex, imageAnnotationStore]);
+  }, [title, currentDateLine, provDoc, labelStore.labels, paperSize, hasNoteKind, noteKind, rawNoteIndex, imageAnnotationStore]);
 
   // デスクトップ（Tauri）のネイティブメニュー File → Print / PDF からも同じ処理を呼ぶ。
   // 登録をエディタのマウント中に限るのは、handleExportPdf がエディタの DOM から本文を
@@ -8124,6 +8135,7 @@ function NoteEditorInner({
       const { exportNoteToDocx, captureChartImage } = await import("./features/docx-export");
       await exportNoteToDocx({
         title,
+        dateLine: currentDateLine(),
         blocks: editor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す
@@ -8139,7 +8151,7 @@ function NoteEditorInner({
     } finally {
       docxExportingRef.current = false;
     }
-  }, [title, showAiTitleToast, t, imageAnnotationStore]);
+  }, [title, currentDateLine, showAiTitleToast, t, imageAnnotationStore]);
   const undoAiTitle = useCallback(() => {
     if (aiTitleToast?.kind !== "done") return;
     // 付けたあとに手で直していたら、その直しを消さない
@@ -9577,7 +9589,7 @@ function NoteEditorInner({
             paneEl={editorPaneEl}
             bleed={{ top: 16, right: pagePadRight, bottom: 16, left: pagePadLeft }}
             fullWidth={fullWidth}
-            overlay={<PageGuides title={title} labels={labelStore.labels} />}
+            overlay={<PageGuides title={title} labels={labelStore.labels} dateLine={currentDateLine()} />}
           >
 
             <textarea

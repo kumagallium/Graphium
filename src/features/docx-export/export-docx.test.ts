@@ -7,6 +7,7 @@ vi.mock("../../lib/download-file", () => ({ downloadBlob: (...a: unknown[]) => d
 
 import { exportNoteToDocx, buildNoteDocxBlob, DOCX_MIME, bytesToDocxImage, defaultLoadMedia } from "./export-docx";
 import { sanitizeFilename } from "../markdown-export/filenames";
+import { unzipSync, strFromU8 } from "fflate";
 
 const blocks = [{ type: "paragraph", content: [{ type: "text", text: "本文", styles: {} }], children: [] }];
 
@@ -54,5 +55,18 @@ describe("buildNoteDocxBlob", () => {
   it("題が空でも作れる", async () => {
     const blob = await buildNoteDocxBlob({ title: "", blocks: [] });
     expect(blob.size).toBeGreaterThan(0);
+  });
+});
+
+describe("題の下のノートの日付", () => {
+  const documentXml = async (blob: Blob) =>
+    strFromU8(unzipSync(new Uint8Array(await blob.arrayBuffer()))["word/document.xml"]);
+
+  it("渡した日付の 1 行が入る。渡さなければ入らない", async () => {
+    const withDate = await documentXml(await buildNoteDocxBlob({ title: "題", dateLine: "作成 2026-12-16", blocks }));
+    expect(withDate).toContain("作成 2026-12-16");
+    expect(withDate.indexOf("作成 2026-12-16")).toBeLessThan(withDate.indexOf("本文"));
+    const without = await documentXml(await buildNoteDocxBlob({ title: "題", blocks }));
+    expect(without).not.toContain("作成");
   });
 });
