@@ -60,6 +60,13 @@ const renderView = (props: Partial<Parameters<typeof LineageFlowView>[0]> = {}) 
   );
 
 describe("LineageFlowView（系譜の 1 本線）", () => {
+  it("先頭の項目は、開いているノートには「ノートを開く」を出さず、開いていなければ出す", () => {
+    const top = { ...stack, initialPath: ["c3"] };
+    expect(renderView({ stack: top, onOpen: vi.fn() }).queryByText(/^(Open note|ノートを開く)$/)).toBeNull();
+    cleanup();
+    expect(renderView({ stack: top, onOpen: vi.fn(), currentIsOpen: false }).queryByText(/^(Open note|ノートを開く)$/)).not.toBeNull();
+  });
+
   it("元・いま見ている・ここから作ったもの の順に並ぶ", () => {
     const { container } = renderView();
     const text = container.textContent ?? "";

@@ -1599,7 +1599,7 @@ div.gph-step-chip {
 .gph-step-number-text[data-dup] {
   visibility: hidden;
 }
-/* 狭い画面では前手順をアイコンだけにして、「次ステップ」が次の行へ落ちないようにする */
+/* 狭い画面では前のステップをアイコンだけにして、「次のステップ」が次の行へ落ちないようにする */
 @container (max-width: 320px) {
   .gph-step-band > * {
     --gph-step-title-min: 9ch;
@@ -1608,7 +1608,7 @@ div.gph-step-chip {
     display: none;
   }
   .gph-step-chip > [data-test="step-next"] {
-    max-width: 92px !important;
+    max-width: 104px !important;
   }
 }
 
