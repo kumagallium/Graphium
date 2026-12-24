@@ -706,7 +706,9 @@ describe("単位の別名と記号", () => {
 });
 
 describe("読めないときの案内", () => {
-  const tables = { 秤量表: { "質量(g)": ["1", "2"], 物質: ["a", "b"] } };
+  // 名前の照合だけを見るので、列の中身は空でよい
+  const column = { values: [], texts: [] } as unknown as NonNullable<Parameters<typeof evaluateSource>[1]>[string][string];
+  const tables = { 秤量表: { "質量(g)": column, 物質: column } };
 
   it("無い表・列には、そのノートにある近い名前を添える", async () => {
     const out = await evaluateSource('a = col("秤量", "質量(g)")\nb = col("秤量表", "質量")\nc = col("まったく別", "x")', tables);
