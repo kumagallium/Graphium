@@ -2,6 +2,7 @@
 // 見出しが 3 つ以上のノートでだけ出る。設定もメニューの入口も持たない。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMediaQuery } from "../../hooks/use-media-query";
 import { useT } from "../../i18n";
 import { NoteTocRail, type NoteTocItem } from "./NoteTocRail";
 import { collectTocItems, revealHeading, sameTocItems, TOC_MIN_HEADINGS } from "./headings";
@@ -44,8 +45,12 @@ export function findActiveHeading(paneEl: HTMLElement, items: readonly NoteTocIt
   return active;
 }
 
-export function NoteToc({ editor, paneEl, enabled }: NoteTocProps) {
+export function NoteToc({ editor, paneEl, enabled: allowed }: NoteTocProps) {
   const t = useT();
+  // 載せて開く部品なので、マウスやトラックパッドのある端末だけに出す。
+  // iPad は幅では「デスクトップ」に入るが、載せる操作が無く、開いた一覧を閉じる手段も弱い
+  const canHover = useMediaQuery("(hover: hover) and (pointer: fine)");
+  const enabled = allowed && canHover;
   const [items, setItems] = useState<NoteTocItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const pinnedRef = useRef<string | null>(null);
