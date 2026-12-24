@@ -8309,11 +8309,13 @@ function NoteEditorInner({
       listSnapshots(getActiveProvider(), fileId).then(setSnapshots).catch(() => {});
     }
   }, [fileId, onApplyRestoredNote, saveAndWait, showVersionToast, onPropagateMentionRename, t]);
-  const restoreSnapshotHandler =
-    onRestoreSnapshot ??
-    (onApplyRestoredNote && fileId && !templateEditing && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage
-      ? handleRestoreNoteSnapshot
-      : undefined);
+  // ゴミ箱のページは、ナレッジ・スキルでも版に戻さない
+  const restoreSnapshotHandler = trashed
+    ? undefined
+    : onRestoreSnapshot ??
+      (onApplyRestoredNote && fileId && !templateEditing && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage
+        ? handleRestoreNoteSnapshot
+        : undefined);
 
   // ── 「変更の提案」を取り込む（§25b B-3）──
   // 提案パネルが選んだ項目を、いまのノートへ適用する唯一の入口。
@@ -22477,6 +22479,7 @@ export function NoteApp() {
           {fm.activeDoc?.source === "ai" && fm.activeDoc?.wikiMeta && (() => {
             const wikiIdForBanner = fm.activeFileId?.replace(/^wiki:/, "") ?? null;
             const isArchived = wikiIdForBanner ? fm.archivedIdSet.has(wikiIdForBanner) : false;
+            const isTrashedPage = wikiIdForBanner ? fm.trashedIdSet.has(wikiIdForBanner) : false;
             // 同じ資料を引いているページ（機械的な相互参照）。索引のメタだけで引けるので毎描画で計算してよい
             const relatedPages = wikiIdForBanner ? findRelatedBySharedSources(wikiIdForBanner, visibleWikiFiles, fm.wikiMetas) : [];
             return (
@@ -22485,6 +22488,7 @@ export function NoteApp() {
                 wikiMeta={fm.activeDoc.wikiMeta}
                 loading={ingestToast?.items?.some((i) => i.id?.startsWith("regen:") && i.status === "generating")}
                 archived={isArchived}
+                trashed={isTrashedPage}
                 onChangeTopicType={wikiIdForBanner && fm.activeDoc.wikiMeta.kind === "topic"
                   ? (type) => void changeWikiTopicType(wikiIdForBanner, type)
                   : undefined}
@@ -22545,7 +22549,7 @@ export function NoteApp() {
                 sourceCheckLlmCalls={sourceCheckLlmCallsFor(wikiIdForBanner ?? "", fm.activeDoc)}
                 sourceCheckStale={activeDocSourceCheckStale}
               />
-              {wikiIdForBanner && typeof fm.activeDoc.wikiMeta.topicMarkdown === "string" && (
+              {wikiIdForBanner && !isTrashedPage && typeof fm.activeDoc.wikiMeta.topicMarkdown === "string" && (
                 <SourceDriftNotice
                   pageKey={`${wikiIdForBanner}:${fm.activeDoc.modifiedAt ?? ""}`}
                   loadSourceDrift={() => loadSourceDriftFor(wikiIdForBanner)}
