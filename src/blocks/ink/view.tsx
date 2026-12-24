@@ -375,6 +375,8 @@ export function InkBlockView({ block, editor }: ViewProps) {
       data-test="ink-block"
       contentEditable={false}
       data-full={full ? "true" : "false"}
+      // 画面いっぱいの間の Esc は、まずここを戻す（後ろの横パネルは閉じない: hooks/use-escape-close）
+      data-esc-layer={full ? "" : undefined}
       // iPadOS は指を離したあとに擬似のマウス操作を出し、それが外側の本文にカーソルを移す
       // （ノートの先頭へ飛んでキーボードが出る）。ボタンと題は pointerup で動くので、ここで止めてよい。
       // 送り（スクロール）の途中の touchend は止められないので、そのまま通す

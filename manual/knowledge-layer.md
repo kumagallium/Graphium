@@ -272,7 +272,7 @@ Two corpus-wide jobs sit outside the Upkeep checks:
 | Tool | Where | When to use it |
 |---|---|---|
 | **Bulk regenerate Knowledge** | **Upkeep** view → the folded **Rebuild everything** at the bottom | After changing models — rebuild pages by kind (**Target kinds**), with an optional **Model override (optional)**, progress display, cancel, and **Retry failed only**. When **Tidy up for me** is not available, the row that rebuilds old-format Topics from their sources also appears inside it (otherwise **Tidy up for me** rebuilds them) |
-| **Re-embed {count} Knowledge page(s)** | [Settings](/settings) → **AI**, beside the **Embedding model** | When AI-chat citation search stops finding your knowledge, or the notice says the index was not built with the selected model — rebuilds the embeddings for every page. Save the model first; the button is disabled until then |
+| **Re-embed {count} Knowledge page(s)** | [Settings](/settings) → **AI**, beside the **Embedding model** | When AI-chat citation search stops finding your knowledge, or the notice says the index was not built with the selected model — rebuilds the embeddings for every page |
 
 Both show a confirmation with the count first; regeneration issues LLM calls and consumes tokens. **Bulk regenerate Knowledge** also keeps going when you leave the Upkeep screen, with its progress on the import toast.
 

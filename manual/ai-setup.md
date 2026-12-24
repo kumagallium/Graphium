@@ -52,7 +52,7 @@ Open [Settings](/settings) and pick the **AI** tab. Everything on this page live
 ::: info Checking the connection
 When you launch the desktop app, the backend takes a few seconds to come up. While it does, the **Knowledge** tab in the sidebar reads **Starting the backend…** and the dot beside **Settings** stays grey — it turns green once AI is ready. If the backend never comes up, that same tab offers a **Restart backend** button.
 
-The AI tab checks the backend each time you open it. A per-component **Connection Status** panel lives at the top of the **About** tab in Settings; when the backend is down, the desktop app also offers a **Restart backend** button there, with **Show log** to see what went wrong.
+The AI tab checks the backend each time you open it. The top of the **About** tab in Settings shows **Connection Status**: a single **Connected** line when everything works, and a short explanation of what's wrong when it doesn't (the per-part breakdown is under **Details**). When the backend is down, the desktop app also offers a **Restart backend** button there, with **Show log** to see what went wrong.
 
 If the backend stops on its own while the app is running, the desktop app shows a banner at the top of the window — **The AI backend has stopped. Press "Restart backend" to use AI features.** — with the same **Restart backend** and **Show log** buttons, so you don't have to open Settings to recover.
 :::
@@ -218,7 +218,7 @@ It starts from a guess based on the model's name. Claude, Gemini, GPT-4o and lat
 
 Once you have registered a model, **Registered Models** collapses to a one-line list of names so the assignments stay near the top. Click the heading to open the list again to edit or delete a model.
 
-Assignments remember a model by its display name. Rename a model and the assignments that chose it follow the new name (unless another model already has that name — then the field shows "(not found)" so you can choose again). When you delete a model, the delete confirmation lists the assignments that use it, and deleting it sets them back to empty (the default). If a name that no longer matches any model is left over, its field shows "(not found)"; choose again, or save as is to set it back to empty (the default). If you don't reopen Settings before that name goes stale, AI actions don't quietly switch to a different model — they're refused with a message telling you to pick a model again.
+Assignments remember a model by its display name. Rename a model and the assignments that chose it follow the new name (unless another model already has that name — then the field shows "(not found)" so you can choose again). When you delete a model, the delete confirmation lists the assignments that use it, and deleting it sets them back to empty (the default). If a name that no longer matches any model is left over, its field shows "(not found)"; choose again in that field (the default at the top is also available). If you don't reopen Settings before that name goes stale, AI actions don't quietly switch to a different model — they're refused with a message telling you to pick a model again.
 
 | Field (heading) | Used for |
 |---|---|
@@ -227,7 +227,7 @@ Assignments remember a model by its display name. Rename a model and the assignm
 | **AI model for voice records** (Voice notes) | Clean up, Summarize, shaping in Write by voice, sorting into steps, and AI for related memos |
 | **Knowledge model** (Knowledge) | Knowledge building, topic revision and organizing, and topic-type tagging |
 | **Translation, procedure and plan model** (From your documents) | Translating PDFs and web pages, extracting and name-aligning procedures from URLs, PDFs and Word files, drafting experiment plans from answers and checking what they rest on, insight discovery, and reading [handwritten notes](/labels-and-provenance#paper-notes) from a photo (if this model [can't read images](#reads-images), the knowledge model or base model that can). A strong model is a good fit |
-| **Embedding model** | Semantic search over notes and Knowledge. Requires an OpenAI or OpenAI-compatible provider; leave empty for a text-match fallback. Use **Test embedding** to verify the model actually supports embeddings before saving. If this field ever shows a name followed by "(cannot be used for embeddings)" — typically after hand-editing settings — that model exists but isn't from an OpenAI-compatible provider; choose another one, or save as is to set it back to empty |
+| **Embedding model** | Semantic search over notes and Knowledge. Requires an OpenAI or OpenAI-compatible provider; leave empty for a text-match fallback. Use **Test embedding** to verify the model actually supports embeddings. If this field ever shows a name followed by "(cannot be used for embeddings)" — typically after hand-editing settings — that model exists but isn't from an OpenAI-compatible provider; choose another one (the default at the top is also available) |
 
 **Chat model** <Badge type="tip" text="Added in v0.129.8 (2026-11-10)" /> is in the **Chat** group under Settings → AI.
 
@@ -252,7 +252,7 @@ The headings hold switches for whether to use a feature. If you only want the wo
 
 The **Model guide** appears under **AI model for voice records** in Voice notes. It shows which kinds of model fit that job (good fit ✓, conditional −, or poor fit ×). <Badge type="tip" text="Changed in v0.168.0 (2026-11-25)" /> The base model's **Details** has a link to [what we measured](/evaluations/hosted-models-by-name), a table by model name. How the sizes were first sorted is in [an earlier measurement](/evaluations/model-tiers-by-feature).
 
-![The model fields by feature, with the model guide](/screenshots/settings-model-guide.png)
+![Knowledge and From your documents, each with its switch and model field](/screenshots/settings-model-guide.png)
 
 Below **Model assignment**, two more sections each have their own on/off switch — **Use world grounding** and **Use insights** — both off the first time you use Graphium. World grounding stays on if you've used it before; insights are off by default for everyone (turning either off just hides its buttons and results; nothing already saved is lost):
 
@@ -268,7 +268,7 @@ Graphium is model-agnostic, but the jobs are not equally demanding. A rough guid
 | Claim extraction, topic grouping, chat | Careful reading and faithful extraction | Most mid-size and larger models, including good local ones |
 | **Insight generation** (abstraction across Claims) | The hardest step in the pipeline: lifting domain findings into transferable rules without diluting them into platitudes | **A frontier-tier model** — for example Claude Opus or Claude Sonnet, or another vendor's flagship. Assign it as the **Translation, procedure and plan model** under **From your documents**. "Reasoning-capable" or merely large is not enough by itself: in our testing, a 120B-class open reasoning model produced only restatements of the Claims where a frontier model found real cross-Claim patterns |
 | Procedure structuring (PROV extraction) | Strict structured output over long documents | Frontier-tier models are the most reliable here too |
-| Embeddings | An embeddings endpoint (not chat) | An embedding-capable model — use **Test embedding** to verify before saving |
+| Embeddings | An embeddings endpoint (not chat) | An embedding-capable model — use **Test embedding** to verify |
 
 If Insights seem rare or read like restatements of your Claims, switch only the **Translation, procedure and plan model** to a stronger one and run discovery again — the [FAQ](/faq) walks through this one-variable experiment.
 
@@ -311,7 +311,7 @@ MCP (Model Context Protocol) is an open standard that lets the AI chat call exte
 
 **When a newer version is out.** <Badge type="tip" text="Added in v0.222.3 (2026-12-18)" /> A server that runs with a pinned version (`uvx <name>==<version>` or `npx -y <name>@<version>`, which is how servers from the official list are added) keeps that version: a new release never runs on its own. Instead, when you open Settings, Graphium asks where the package is published (PyPI or npm) for its latest version, and the server's row says **New version available (0.1.0 → 0.2.1)**. Press **Update** to see the command with the new version; only after you confirm is the version changed. Other arguments and settings stay as they are. Only regular releases are suggested (no betas or release candidates), and nothing is asked for servers written another way or set to fetch packages from another index (for example a company mirror). The package name is what is sent, the same name `uvx` / `npx` already send when they start the server.
 
-**Connect and check** runs the same check as the list's **Test connection** button and only adds the server when it answers. The server is saved right away; you do not need to click **Save** at the bottom of Settings. Removing a server or turning it on or off is saved right away too.
+**Connect and check** runs the same check as the list's **Test connection** button and only adds the server when it answers. The server is saved right away. Removing a server or turning it on or off is saved right away too.
 
 ### Advanced setup
 

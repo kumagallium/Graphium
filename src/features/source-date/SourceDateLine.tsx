@@ -126,7 +126,7 @@ export function SourceDateLine({
             ref={buttonRef}
             type="button"
             onClick={toggle}
-            className={`${created ? "ml-1 " : ""}rounded px-0.5 text-muted-foreground/60 hover:text-foreground hover:underline underline-offset-2 transition-colors`}
+            className={`${created ? "ml-1 " : ""}gph-hit [--gph-hit-inset:-8px_-3px_-14px] rounded px-0.5 text-muted-foreground hover:text-foreground hover:underline underline-offset-2 transition-colors`}
             data-tooltip={t("sourceDate.tooltip")}
           >
             ＋ {variant === "field" ? t("sourceDate.save") : t("sourceDate.label")}

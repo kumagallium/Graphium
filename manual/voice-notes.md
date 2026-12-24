@@ -305,7 +305,7 @@ I read a script of 24 utterances for an 8-step bread plan in synthesized speech,
 
 ## Models and settings {#settings}
 
-![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, AI model for voice records, always-hide words](/screenshots/voice-note-settings.png)
+![Settings → AI → Voice notes: model, language, frequent terms, transcribe while recording, the AI switches, AI model for voice records, always-hide words](/screenshots/voice-note-settings.png)
 
 Open [Settings](/settings) → **AI** → **Voice notes** (desktop app only); click the heading to open it.
 

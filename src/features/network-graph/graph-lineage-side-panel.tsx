@@ -71,6 +71,7 @@ export function GraphLineageSidePanel({
             onOpenMedia={onOpenMedia}
             onOpenUrl={onOpenUrl}
             onOpenMemo={onOpenMemo}
+            currentIsOpen={false}
           />
         ) : (
           <div className="px-3 py-4 text-xs text-muted-foreground">{t("lineageStack.loading")}</div>

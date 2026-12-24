@@ -42,6 +42,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { createPortal } from "react-dom";
 import { History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
 import { useT } from "@/i18n";
+import { MediaTypeIcon } from "../asset-browser/media-type-icon";
 import type { ComposerMode, ComposerSubmission } from "./types";
 import { DEFAULT_GROUNDING_SCOPE, type GroundingScope } from "../../lib/grounding-scope";
 import { GroundingScopeChip } from "./GroundingScopeChip";
@@ -764,13 +765,13 @@ export function Composer(props: ComposerProps) {
               </div>
             )}
 
-            {/* 「アクション」セクション（記録で探す → AI に質問） */}
-            {!isEmptyQuery && (canAskAi || onSeeInRecords) && (
+            {/* 「アクション」セクション（記録で探す）。AI の行は下端に固定して別に置く */}
+            {!isEmptyQuery && onSeeInRecords && (
               <>
                 <SectionHeading>{t("composer.search.actionsHeading")}</SectionHeading>
                 {(() => {
                   const recordsIndex = rows.findIndex((r) => r.kind === "records");
-                  if (recordsIndex < 0 || !onSeeInRecords) return null;
+                  if (recordsIndex < 0) return null;
                   return (
                     <RecordsRow
                       label={t("records.seeInRecords", { query: trimmed })}
@@ -780,36 +781,38 @@ export function Composer(props: ComposerProps) {
                     />
                   );
                 })()}
-                {(() => {
-                  const askIndex = rows.findIndex((r) => r.kind === "ask-ai");
-                  if (askIndex < 0) return null;
-                  return (
-                    <>
-                      <AskAiRow
-                        query={trimmed}
-                        label={t("composer.search.askAi", { query: trimmed })}
-                        active={askIndex === activeIndex}
-                        onMouseMove={() => setActiveIndex(askIndex)}
-                        onClick={submitAi}
-                      />
-                      {/* 送る前に決める範囲（Web かナレッジか）。AI の行のすぐ下・右寄せ（行の外の別要素） */}
-                      <div
-                        data-testid="composer-ask-ai-scope"
-                        style={{
-                          display: "flex",
-                          justifyContent: "flex-end",
-                          padding: "0 16px 6px",
-                        }}
-                      >
-                        <GroundingScopeChip value={scope} onChange={setScope} />
-                      </div>
-                    </>
-                  );
-                })()}
               </>
             )}
           </div>
         )}
+
+        {/* AI に質問: 結果が多くても流れないよう、箱の下端に固定する（↑↓ の順は rows の末尾のまま） */}
+        {onNoteSelect && !isEmptyQuery && (() => {
+          const askIndex = rows.findIndex((r) => r.kind === "ask-ai");
+          if (askIndex < 0) return null;
+          return (
+            <div data-testid="composer-ask-ai-footer" style={{ flexShrink: 0, borderTop: "1px solid var(--rule-2)" }}>
+              <AskAiRow
+                query={trimmed}
+                label={t("composer.search.askAi", { query: trimmed })}
+                active={askIndex === activeIndex}
+                onMouseMove={() => setActiveIndex(askIndex)}
+                onClick={submitAi}
+              />
+              {/* 送る前に決める範囲（Web かナレッジか）。AI の行のすぐ下・右寄せ（行の外の別要素） */}
+              <div
+                data-testid="composer-ask-ai-scope"
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  padding: "0 16px 6px",
+                }}
+              >
+                <GroundingScopeChip value={scope} onChange={setScope} />
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>,
     document.body,
@@ -1363,29 +1366,6 @@ function MediaRow({ hit, active, onMouseMove, onClick, onOpenInGallery }: MediaR
         </RowSideButton>
       )}
     </div>
-  );
-}
-
-/** 画像以外の素材の行頭アイコン（サムネイルの代わり・同じ枠サイズ） */
-function MediaTypeIcon({ type }: { type: MediaIndexEntry["type"] }) {
-  const glyph = type === "pdf" ? "📕" : type === "url" ? "🔗" : type === "document" ? "📝" : type === "data" ? "🧾" : "📎";
-  return (
-    <span
-      aria-hidden
-      style={{
-        width: 32,
-        height: 32,
-        flexShrink: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: 16,
-        borderRadius: "var(--r-1)",
-        background: "var(--paper-2)",
-      }}
-    >
-      {glyph}
-    </span>
   );
 }
 

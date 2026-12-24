@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useT } from "../../i18n";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { SETTINGS_ITEM_BODY_CLASS, SettingsGroup } from "../settings/SettingsGroup";
 import { SettingSection } from "../settings/SettingSection";
 import { SettingToggle } from "../settings/SettingToggle";
@@ -12,8 +13,8 @@ import {
   MEETING_LANGUAGES,
   getMeetingSettings,
   isVoiceWritingAiEnabled,
-  setMeetingSettings,
   setVoiceWritingAiEnabled,
+  type setMeetingSettings,
   type MeetingLanguage,
   type MeetingModelSize,
 } from "../settings/store";
@@ -25,6 +26,8 @@ import { ModelFitHint } from "../settings/ModelFitHint";
 const SIZES: MeetingModelSize[] = ["large-v3-turbo", "small", "base"];
 /** 状態が読めるまでの目安（FAQ の数値表と同じ） */
 const FALLBACK_BYTES: Record<MeetingModelSize, number> = { "large-v3-turbo": 574_000_000, small: 488_000_000, base: 148_000_000 };
+
+type MeetingPatch = Parameters<typeof setMeetingSettings>[0];
 
 export type MeetingDownloadState = { received: number; total: number } | null;
 
@@ -42,6 +45,7 @@ export function MeetingSettingsView({
   liveTranscribe,
   vocabulary = "",
   onVocabulary,
+  onVocabularyCommit,
   onModelSize,
   onLanguage,
   onLiveTranscribe,
@@ -59,6 +63,7 @@ export function MeetingSettingsView({
   onAiEnabled,
   maskTerms = "",
   onMaskTerms,
+  onMaskTermsCommit,
   defaultOpen = false,
 }: {
   /** 清書と要約・関連メモに AI を使うか（設定の値） */
@@ -83,6 +88,9 @@ export function MeetingSettingsView({
   /** 「名前や連絡先を伏せる」にした音声ノートで必ず伏せる語（カンマ区切り）。AI モデルの欄と一緒に出す */
   maskTerms?: string;
   onMaskTerms?: (v: string) => void;
+  /** 打ち終えた（欄を離れた・Enter）とき */
+  onVocabularyCommit?: () => void;
+  onMaskTermsCommit?: () => void;
   statuses: MeetingModelStatus[];
   /** 取得中のモデル（キーが無い = 取得していない） */
   downloading: Partial<Record<MeetingModelSize, MeetingDownloadState>>;
@@ -103,6 +111,7 @@ export function MeetingSettingsView({
   onDelete: (s: MeetingModelSize) => void;
 }) {
   const t = useT();
+  const { compositionHandlers, isImeKey } = useImeEnterGuard();
   const langLabel: Record<MeetingLanguage, string> = {
     auto: t("meeting.languageAuto"),
     ja: t("meeting.languageJa"),
@@ -218,6 +227,11 @@ export function MeetingSettingsView({
                 value={vocabulary}
                 maxLength={200}
                 onChange={(e) => onVocabulary(e.target.value)}
+                {...compositionHandlers}
+                onBlur={onVocabularyCommit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isImeKey(e)) onVocabularyCommit?.();
+                }}
                 placeholder={t("meeting.vocabularyPlaceholder")}
                 aria-label={t("meeting.vocabularyLabel")}
                 className="w-full rounded-lg border border-border bg-background px-2 py-1 text-sm text-foreground"
@@ -247,49 +261,15 @@ export function MeetingSettingsView({
           );
         })()}
 
-        {aiModelNames && aiModelNames.length > 0 && onAiEnabled && (
-          <SettingToggle
-            checked={aiEnabled}
-            onChange={() => onAiEnabled(!aiEnabled)}
-            label={t("meeting.aiEnabledLabel")}
-            summary={t(aiEnabled ? "meeting.aiEnabledSummary" : "meeting.aiEnabledOff")}
+        {aiModelNames && aiModelNames.length > 0 && (
+          <MeetingAiFields
+            modelNames={aiModelNames}
+            aiModel={aiModel}
+            fallbackName={aiFallbackName}
+            onAiModel={onAiModel}
+            aiEnabled={aiEnabled}
+            onAiEnabled={onAiEnabled}
           />
-        )}
-
-        {aiModelNames && aiModelNames.length > 0 && onAiModel && (
-          <SettingSection
-            title={t("meeting.aiModelLabel")}
-            summary={t("meeting.aiModelSummary")}
-            details={<p>{t("meeting.aiModelHelp")}</p>}
-          >
-            <div className="relative">
-              <select
-                value={aiModel}
-                onChange={(e) => onAiModel(e.target.value)}
-                aria-label={t("meeting.aiModelLabel")}
-                className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
-              >
-                <option value="">
-                  {aiFallbackName ? t("meeting.aiModelSameAsPreciseNamed", { name: aiFallbackName }) : t("meeting.aiModelSameAsPrecise")}
-                </option>
-                {aiModel && !aiModelNames.includes(aiModel) && (
-                  <option value={aiModel}>{t("settings.modelMissingOption", { name: aiModel })}</option>
-                )}
-                {aiModelNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            </div>
-            {aiModel && !aiModelNames.includes(aiModel) && (
-              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-                {t("settings.modelMissingHint", { fallback: t("meeting.aiModelSameAsPrecise") })}
-              </p>
-            )}
-            <ModelFitHint slot="meeting" />
-          </SettingSection>
         )}
 
         {aiModelNames && aiModelNames.length > 0 && onMaskTerms && (
@@ -302,6 +282,11 @@ export function MeetingSettingsView({
                 value={maskTerms}
                 maxLength={300}
                 onChange={(e) => onMaskTerms(e.target.value)}
+                {...compositionHandlers}
+                onBlur={onMaskTermsCommit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isImeKey(e)) onMaskTermsCommit?.();
+                }}
                 placeholder={t("meeting.maskTermsPlaceholder")}
                 aria-label={t("meeting.maskTermsLabel")}
                 className="w-full rounded-lg border border-border bg-background px-2 py-1 text-sm text-foreground"
@@ -313,18 +298,123 @@ export function MeetingSettingsView({
   );
 }
 
+/** 清書とまとめに AI を使うかのスイッチと、そのモデルの欄（デスクトップ版の束と、ブラウザ版の束の両方で使う） */
+function MeetingAiFields({
+  modelNames,
+  aiModel,
+  fallbackName,
+  onAiModel,
+  aiEnabled,
+  onAiEnabled,
+}: {
+  modelNames: readonly string[];
+  aiModel: string;
+  fallbackName: string;
+  onAiModel?: (name: string) => void;
+  aiEnabled: boolean;
+  onAiEnabled?: (on: boolean) => void;
+}) {
+  const t = useT();
+  const missing = !!aiModel && !modelNames.includes(aiModel);
+  return (
+    <>
+      {onAiEnabled && (
+        <SettingToggle
+          checked={aiEnabled}
+          onChange={() => onAiEnabled(!aiEnabled)}
+          label={t("meeting.aiEnabledLabel")}
+          summary={t(aiEnabled ? "meeting.aiEnabledSummary" : "meeting.aiEnabledOff")}
+        />
+      )}
+      {onAiModel && (
+        <SettingSection title={t("meeting.aiModelLabel")} summary={t("meeting.aiModelSummary")} details={<p>{t("meeting.aiModelHelp")}</p>}>
+          <div className="relative">
+            <select
+              value={aiModel}
+              onChange={(e) => onAiModel(e.target.value)}
+              aria-label={t("meeting.aiModelLabel")}
+              className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 pr-8 text-sm text-foreground transition-colors focus:border-primary focus:outline-none"
+            >
+              <option value="">
+                {fallbackName ? t("meeting.aiModelSameAsPreciseNamed", { name: fallbackName }) : t("meeting.aiModelSameAsPrecise")}
+              </option>
+              {missing && <option value={aiModel}>{t("settings.modelMissingOption", { name: aiModel })}</option>}
+              {modelNames.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          </div>
+          {missing && (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+              {t("settings.modelMissingHint", { fallback: t("meeting.aiModelSameAsPrecise") })}
+            </p>
+          )}
+          <ModelFitHint slot="meeting" />
+        </SettingSection>
+      )}
+    </>
+  );
+}
+
+/**
+ * ブラウザ版の音声ノートの束。録音と文字起こしはデスクトップ版だけだが、同期したノートの
+ * 音声ノートを清書・要約することはできるので、AI のスイッチとモデルの欄だけを出す
+ * （3 段のころは高度な処理の欄がその役だった。ここが無いと、ブラウザ版で変えられない設定になる）
+ */
+export function MeetingAiSettingsSection({
+  modelNames,
+  fallbackName,
+  save,
+}: {
+  modelNames: readonly string[];
+  fallbackName: string;
+  save: (patch: MeetingPatch) => void;
+}) {
+  const t = useT();
+  const [settings, setSettings] = useState(getMeetingSettings);
+  const update = (patch: MeetingPatch) => {
+    save(patch);
+    setSettings(getMeetingSettings());
+  };
+  const state = settings.aiEnabled ? settings.aiModel || fallbackName : t("settings.group.stateOff");
+  return (
+    <SettingsGroup storageKey="ai-meeting" title={t("meeting.settingsTitle")} summary={t("settings.group.stateLine", { name: t("meeting.aiModelLabel"), state })}>
+      <MeetingAiFields
+        modelNames={modelNames}
+        aiModel={settings.aiModel}
+        fallbackName={fallbackName}
+        onAiModel={(name) => update({ meetingAiModel: name })}
+        aiEnabled={settings.aiEnabled}
+        onAiEnabled={(on) => update({ meetingAiEnabled: on })}
+      />
+    </SettingsGroup>
+  );
+}
+
 export function MeetingSettingsSection({
   aiModelNames = null,
   aiFallbackName = "",
   aiConnected,
+  save,
+  stage,
+  commit,
 }: {
+  /** 選んだ時点で保存する（失敗の表示は設定画面が持つ） */
+  save: (patch: MeetingPatch) => void;
+  /** 打つ欄の値を、確定まで持っておく */
+  stage: (key: string, patch: MeetingPatch) => void;
+  /** 打ち終えた欄を保存する */
+  commit: (key: string) => void;
   /** AI のモデルがつながっているか（声で書くの AI スイッチを有効にする条件） */
   aiConnected?: boolean;
   /** 清書と要約に選べる AI モデルの名前（設定画面が読んだ一覧）。null なら欄を出さない */
   aiModelNames?: readonly string[] | null;
   /** 空のときに実際に使うモデルの名前 */
   aiFallbackName?: string;
-} = {}) {
+}) {
   const [statuses, setStatuses] = useState<MeetingModelStatus[]>([]);
   const [downloading, setDownloading] = useState<Partial<Record<MeetingModelSize, MeetingDownloadState>>>({});
   const [errors, setErrors] = useState<Partial<Record<MeetingModelSize, string>>>({});
@@ -374,8 +464,8 @@ export function MeetingSettingsSection({
     };
   }, [refresh]);
 
-  const update = (patch: Parameters<typeof setMeetingSettings>[0]) => {
-    setMeetingSettings(patch);
+  const update = (patch: MeetingPatch) => {
+    save(patch);
     setSettings(getMeetingSettings());
   };
 
@@ -423,7 +513,11 @@ export function MeetingSettingsSection({
       language={settings.language}
       liveTranscribe={settings.liveTranscribe}
       vocabulary={settings.vocabulary}
-      onVocabulary={(v) => update({ meetingVocabulary: v })}
+      onVocabulary={(v) => {
+        setSettings((s) => ({ ...s, vocabulary: v }));
+        stage("meetingVocabulary", { meetingVocabulary: v });
+      }}
+      onVocabularyCommit={() => commit("meetingVocabulary")}
       onModelSize={(s) => update({ meetingModelSize: s })}
       onLanguage={(l) => update({ meetingLanguage: l })}
       onLiveTranscribe={(on) => update({ meetingLiveTranscribe: on })}
@@ -440,7 +534,11 @@ export function MeetingSettingsSection({
       aiEnabled={settings.aiEnabled}
       onAiEnabled={(on) => update({ meetingAiEnabled: on })}
       maskTerms={settings.maskTerms}
-      onMaskTerms={(v) => update({ meetingMaskTerms: v })}
+      onMaskTerms={(v) => {
+        setSettings((s) => ({ ...s, maskTerms: v }));
+        stage("meetingMaskTerms", { meetingMaskTerms: v });
+      }}
+      onMaskTermsCommit={() => commit("meetingMaskTerms")}
       onDownload={download}
       onCancel={(s) => {
         // 利用者が取得を取り消した: 受信箱や録音の開始から、自動では取り直さない

@@ -187,7 +187,9 @@ When you choose a folder in the desktop app, the counts appear first and the siz
 
 Once the intake starts, a line such as **About N min left** appears under the progress bar. It is an estimate from the actual speed so far, and it doesn't appear in the first moments.
 
-When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures, and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
+When it finishes, a **Brought in** report breaks down what happened: notes, materials (with **N already in your library** for anything that matched something already in the library), links kept, folders kept, failures (only when there are any), and skipped files — plus a note of how many materials were extracted from PowerPoint / Excel files, when any were. <Badge type="tip" text="Added in v0.76.0 (2026-09-16)" />
+
+Under the counts, the notes and materials that came in are listed by name with an icon for their kind; click one to open it. A long list shows the first 8, then **N more**.
 
 The buttons under the report depend on how much came in. <Badge type="tip" text="Added in v0.125.5 (2026-11-09)" />
 
@@ -230,9 +232,9 @@ This keeps what you decided, and why, in a conversation with an AI next to the r
 - A conversation with no message from you at all (one that only handed over work, say) is not brought in. The list says **Not brought in: N with no message from you**.
 - A long first text is kept as a **Brief** because the record cannot tell whether another conversation wrote it or you typed it.
 
-**Bringing in again.** The same conversation never lands twice. If it has grown, its contents are replaced. A conversation brought in before the model names were kept is also replaced once, so that its replies get their model names. The final screen counts **Conversations brought in**, **Conversations updated**, **Unchanged since last time** and **Failed**.
+**Bringing in again.** The same conversation never lands twice. If it has grown, its contents are replaced. A conversation brought in before the model names were kept is also replaced once, so that its replies get their model names. The final screen counts **Conversations brought in**, **Conversations updated** and **Unchanged since last time**. **Failed** appears only when something failed.
 
-![The report after bringing in: 21 brought in, 3 updated, 8 unchanged, 0 failed](/screenshots/intake-conversations-report.png)
+![The report after bringing in: 21 brought in, 3 updated, 8 unchanged](/screenshots/intake-conversations-report.png)
 
 **Where to read them.** Brought-in conversations are listed under **Materials → AI conversations** in the left nav, in the folder `AI chats/<name of the working folder>`. The name is the title Claude Code gave the conversation, or your first line when it has none. The date is when the conversation happened, not when you brought it in. Bringing a conversation in again updates its name, unless you renamed it yourself. Open one to read it by day: your messages, and the AI's replies in lighter text. As materials, they can be renamed, put in or taken out of folders, archived or deleted. Deleting one moves it to the Trash; the saved text is removed only when you delete it permanently there.
 
@@ -412,6 +414,8 @@ A material and its new versions count as one material in the list.
 Versions come from two places: **Add as new version** above, and an AI assistant that redraws a file it placed earlier through the [MCP server](/mcp-server#images-in-a-revision).
 
 ### Finding text in a PDF <Badge type="tip" text="Added in v0.68.0 (2026-09-08)" /> {#finding-text-in-a-pdf}
+
+Pages fit the width of the pane (they don't grow past a comfortable size in a wide one), and you can still zoom in and out; the zoom percentage button goes back to fit width. Opening a PDF from a `⌘K` result takes you to the first place the words appear.
 
 `⌘F` (`Ctrl+F` on Windows/Linux) searches inside the PDF while your pointer is over the viewer — or click the magnifier in the viewer's toolbar. Every match in the document is highlighted, with the current one in orange and a counter beside the box ("2/37"); `Enter` jumps to the next match, `Shift+Enter` to the previous, **Match case** toggles case sensitivity, and `Esc` closes the bar. Matches that run across a line break are found as written, so searching for `thin film` still finds it where the line broke after `thin`. When your pointer is somewhere else, `⌘F` goes to whatever else is on screen — [Find in note](/notes-and-editor#finding-text-in-a-note) while you are writing, or the search box of the material list you came from. The two find bars never open at the same time.
 

@@ -901,10 +901,23 @@ describe("migrateModelByFeature — 3 段から機能ごとの上書きへ（1 �
     standardTierEnabled: true,
     preciseTierEnabled: true,
     meetingAiEnabled: true,
+    memoConnectionsAi: true,
     agenticSearch: false,
     insights: false,
     modelByFeatureV1: false,
   };
+
+  it("高度をオフにしていた人は、関連メモの AI がオフで引き継がれる（自動で送り始めない）。オンの人はそのまま", () => {
+    expect(migrateModelByFeature({ ...empty, preciseTierEnabled: false }).memoConnectionsAi).toBe(false);
+    expect(migrateModelByFeature({ ...empty }).memoConnectionsAi).toBe(true);
+    expect(migrateModelByFeature({ ...empty, memoConnectionsAi: false }).memoConnectionsAi).toBe(false);
+  });
+
+  it("両方の段がオフの人は、選んであった高度のモデル名が残る", () => {
+    const out = migrateModelByFeature({ ...empty, model: "B", standardModel: "S", preciseModel: "P", standardTierEnabled: false, preciseTierEnabled: false });
+    expect(out.preciseModel).toBe("P");
+    expect(out.preciseTierEnabled).toBe(false);
+  });
 
   it("印が付いていれば何も変えない", () => {
     const done = { ...empty, model: "B", standardModel: "S", preciseTierEnabled: false, agenticSearch: true, insights: true, modelByFeatureV1: true };

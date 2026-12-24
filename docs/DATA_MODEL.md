@@ -274,7 +274,10 @@ type GraphiumDocument = {
                         // changes the note's content (see §2.4's sibling
                         // `buildSavedForm` note in ARCHITECTURE.md §3.4
                         // "Unsaved edits"); opening a note and saving it
-                        // unchanged does not touch this field
+                        // unchanged does not touch this field. Adding a
+                        // note to a folder, taking it out, or renaming or
+                        // deleting a folder rewrites `noteContexts` without
+                        // advancing it
 };
 ```
 
@@ -1530,14 +1533,26 @@ small badge in the history panel so they're visually distinguishable
 from user-taken versions; they use the same one-click **Restore this
 version** path as Skill documents.
 
-Restoring differs by document kind. Notes offer **Fork from here** (a
-new note derived from the version). Skill documents instead offer
-**Restore this version**: the current content is overwritten with the
-snapshot, management metadata (`createdAt`, the provenance chain, and
-the built-in default sync fields of `SkillMeta`) is carried over from
-the current document, and the operation is appended to the provenance
-log as a `snapshot_restore` activity — so a restore is itself part of
-the history rather than a rewrite of it.
+Notes, Skill documents and Knowledge pages all offer **Restore this
+version**: the current content is overwritten with the snapshot,
+management metadata (`createdAt`, the provenance chain, and the built-in
+default sync fields of `SkillMeta`) is carried over from the current
+document, and the operation is appended to the provenance log as a
+`snapshot_restore` activity — so a restore is itself part of the history
+rather than a rewrite of it. Notes also offer **Fork from here** (a new
+note derived from the version).
+
+Restoring a note has extra rules. Unsaved edits are written first, and
+the state right before the restore is kept as a new snapshot (labelled
+"Before restore"); if that snapshot cannot be written, nothing is
+replaced. Only the content comes from the version (title, pages and what
+the pages hold, cited assets). Folders (`noteContexts`), the note kind,
+chats, lineage and origin fields (`derivedFrom*`, `forkedFrom`,
+`templateFrom`, `importSource`, `source*`, `generatedBy`,
+`partOfPlanNoteId`) and the body width keep their current values, and
+`noteLinks` is the union of both, so links to notes derived after the
+version was taken survive. A read-only note (trashed, archived, or saved
+by a newer version of the app) is not offered the restore.
 
 #### Maintenance run records (undo copies)
 
@@ -5402,7 +5417,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   "near"`) and 2 picked at even steps from the rest of the ranking (`origin:
   "spread"`), so not every suggestion is on the same topic; two memos attached
   to the same material or note are never paired. `ai` is written
-  automatically when an AI model is set up, AI for voice notes is on and the
+  automatically when an AI model is set up and the
   "Let AI also find related memos" setting is on (the
   default). It covers only memos marked with the `spark` reaction: each such
   memo is sent once, with 8 partners (4 closest, 4 spread), and `checked`

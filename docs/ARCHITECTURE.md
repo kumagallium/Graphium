@@ -3167,11 +3167,18 @@ Notes:
   `migrateModelTiers`) so that each feature keeps the model it used: an
   empty precise model takes the standard one, an empty voice model takes
   the precise one, and a user with Research before answering on and no chat
-  model gets the precise model as the chat model. Two things do change:
+  model gets the precise model as the chat model. Four things do change:
   with different standard and precise models, procedure extraction moves
-  from the standard to the precise model; and a user who had only the
-  precise tier off keeps translation and procedure extraction, so plan
-  drafting becomes visible too.
+  from the standard to the precise model; a user who had only the
+  precise tier off keeps translation and procedure extraction on the
+  standard model (written into `preciseModel`), so plan drafting becomes
+  visible and reading handwriting on paper and label alignment move from
+  the old precise model to it; the chat model written for a
+  Research-before-answering user also answers ordinary chats, which used
+  the base model; and the voice model written from the precise model no
+  longer follows later changes of `preciseModel`. The related-memo AI
+  (`memoConnectionsAi`) no longer depends on a tier switch: the migration
+  turns it off for a user who had the precise tier off.
 - **Three groups of features can be switched off.** `standardTierEnabled`
   ("Use knowledge building"), `preciseTierEnabled` ("Use translation,
   procedure extraction and planning") and `meetingAiEnabled` (AI for voice
@@ -3184,11 +3191,12 @@ Notes:
   procedure extraction and plans (`procedureUiEnabled` and
   `translateUiEnabled` are the same flag as `preciseUiEnabled`); the ingest
   and plan entry functions also return early as a guard. The voice note
-  block hides Clean up / Summarize, and `memoConnectionsAiAllowed` stops
-  sending memos, when `meetingAiEnabled` is off. `isClaimsEnabled` and
+  block hides Clean up / Summarize when `meetingAiEnabled` is off (the
+  switch and the voice model field are shown in the browser build too, in a
+  reduced Voice notes group, so no setting is left without a control). `isClaimsEnabled` and
   `isAtomLayerEnabled` require knowledge building; `isAgenticSearchEnabled`
   reads only its own switch. Nothing already made is deleted, and the model
-  names are kept. The migration turns `meetingAiEnabled`, Research before
+  names are kept. The migration turns `meetingAiEnabled`, `memoConnectionsAi`, Research before
   answering and Insights off for a user who had the precise tier off, so
   nothing that was hidden starts running.
   The MCP feature-flags mirror (`feature-flags-mirror.ts`) deliberately

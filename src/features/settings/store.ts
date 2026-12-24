@@ -1206,8 +1206,8 @@ export function saveSettings(settings: Settings): void {
 
 /**
  * MCP サーバーの登録だけを保存する。ほかの項目は保存済みの値のまま変えない。
- * 設定画面で「つながった」と出たあと、下の「保存」を押さずに閉じると登録が消えていたため、
- * 追加・編集・削除・切り替えはその場で保存する（画面のほかの未保存の変更は巻き込まない）。
+ * MCP の登録は一覧の変化を拾って書くので、ほかの項目に触れないこの口を使う。
+ * 追加・編集・削除・切り替えはその場で保存する。
  */
 export function saveMcpServers(servers: McpServerEntry[]): void {
   // 保存済みの JSON をそのまま使い、mcpServers だけを差し替える（読み込み時の移行や既定値の補完を書き戻さない）

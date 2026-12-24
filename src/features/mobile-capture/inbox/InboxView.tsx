@@ -634,7 +634,7 @@ export function InboxView({
               {folderMenuOpen && createPortal(
                 <div
                   ref={setFolderMenuPanel}
-                  className="fixed w-72 max-w-[calc(100vw-16px)] overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
+                  className="gph-touch-menu fixed w-72 max-w-[calc(100vw-16px)] overflow-y-auto bg-popover border border-border rounded-lg shadow-md py-1 z-[9999]"
                   style={
                     folderMenuPlaced
                       ? {

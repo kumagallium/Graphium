@@ -49,7 +49,7 @@ The title field of a new note is empty and shows "New note" in grey; a note you 
 | **Filter by folder** | Filter by [folder](#folders). |
 | **Clear filter** | Back to everything. |
 
-<Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> Clicking a row opens that note in the side peek and marks the row with a green bar on its left edge. Press `↓` / `↑` to switch to the next or previous note, so you can read down the list one note at a time; `Enter` opens the note full screen. Switching with the keys doesn't add to the browser history, so going back returns you to where you were before you clicked. See also [Keyboard shortcuts](/shortcuts#notes-list).
+<Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> Clicking a row opens that note in the side peek and marks the row with a green bar on its left edge. Press `↓` / `↑` to switch to the next or previous note, so you can read down the list one note at a time; `Enter` opens the note full screen. With the keyboard, `Tab` into the list puts a focus frame on a row: `↑` / `↓` move between rows, `Enter` opens it, `Space` selects it, and `Esc` closes the side peek and returns to the row. When you open a note while the list search box has words in it, it scrolls to them. Switching with the keys doesn't add to the browser history, so going back returns you to where you were before you clicked. See also [Keyboard shortcuts](/shortcuts#notes-list).
 
 <Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view: **Markdown (.md)** and **Word (.docx)**, **Add to Knowledge** for a note that is not in Knowledge yet, and — for a regular note that is not archived or in the trash — **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note. A [Knowledge](/knowledge-layer) page in the side peek has **Markdown (.md)** and **Word (.docx)**.
 
@@ -583,7 +583,7 @@ The HTML materials you have gather by name under **Custom blocks** in the left s
 - **Press a row to open its details on the right.** The selected version of the HTML runs right there (anything you type there is not saved). Press a version in the list (its date, **Latest**, and how many notes use it) to run that one instead. Press a note title under **Used in** to open that note
 - **Put in a new note**: creates a new note with one block of that version and opens it. The HTML is used as it is, so no copy is added
 - **Export HTML**: saves that version's HTML as a file
-- **Archive**: archives every version of that name. Nothing is deleted: they are only hidden from Custom blocks and the media list, and blocks in notes keep working. To bring them back, press **Restore to library** under **Archived media** in **Trash & Archive** ([Archive and trash](/storage-and-sync#archive-and-trash))
+- **Archive**: archives every version of that name. Nothing is deleted: they are only hidden from Custom blocks and the media list, and blocks in notes keep working. To bring them back, press **Restore** under **Archived media** in **Trash & Archive** ([Archive and trash](/storage-and-sync#archive-and-trash))
 - **Import HTML**: adds an `.html` file to the list (up to 512 KB). A block manifest is not required: the name comes from the manifest, else `<title>`, else the file name. One with the same name becomes a new version. If a material with the same content already exists, no new version is made; you see "A version with the same content already exists" and that version opens
 
 <Badge type="tip" text="Added in v0.210.4 (2026-12-08)" /> When there is a newer version of the material the block uses (same name), the block's header shows **A newer version is available**. Press it to see that version as a draft labeled **Newer version (date)**. It runs with the input saved in the block, so you can compare it with the current version on the same values. **Use this** switches the block (no new material is added) and **Discard** leaves it as it was. The note never switches on its own.
@@ -1320,6 +1320,7 @@ Saved versions are listed in the same panel. Each one offers:
 |---|---|
 | **Open** | View the version side-by-side, marked **Read-only** |
 | **Fork from here** | Create a new note from this version, with lineage back to the original |
+| **Restore this version** | Put this note back to that content. The content you had just before is kept in the panel as **Before restore**, so you can switch back |
 | **Rename** | Give the version a meaningful name |
 | **Delete** | Remove the version (the note itself is untouched) |
 

@@ -2,7 +2,6 @@
 // 全ノートをテーブル形式で表示し、ソート・フィルタ・検索・削除に対応
 
 import { labelInk } from "../../lib/label-ink";
-import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot } from "lucide-react";
@@ -73,49 +72,6 @@ function LabelDot({ color }: { color: string }) {
 }
 
 
-// 削除確認ダイアログ
-function DeleteConfirmDialog({
-  count,
-  onConfirm,
-  onCancel,
-  deleting,
-}: {
-  count: number;
-  onConfirm: () => void;
-  onCancel: () => void;
-  deleting: boolean;
-}) {
-  const t = useT();
-  return (
-    <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-6 max-w-sm w-full mx-4">
-        <h3 className="text-sm font-semibold text-foreground mb-2">
-          {t("nav.deleteConfirmTitle")}
-        </h3>
-        <p className="text-xs text-muted-foreground mb-4">
-          {t("nav.deleteConfirmMessage", { count: String(count) })}
-        </p>
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            {t("nav.deleteConfirmCancel")}
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
-          >
-            {deleting ? t("nav.deleting") : t("nav.deleteConfirmOk")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function NoteListView({
   noteIndex,
   onOpenNote,
@@ -147,18 +103,20 @@ export function NoteListView({
 }: {
   noteIndex: GraphiumIndex | null;
   /** クリック時のコールバック（サイドピーク表示用） */
-  onOpenNote: (noteId: string) => void;
+  /** query は一覧の検索欄の語（開いた先でその場所へ移るのに使う） */
+  onOpenNote: (noteId: string, query?: string) => void;
   /** ダブルクリック or フルで開くコールバック（Enter でも呼ぶ） */
-  onOpenNoteFull?: (noteId: string) => void;
+  onOpenNoteFull?: (noteId: string, query?: string) => void;
   /** 今サイドピークで開いているノート。その行に印を付け、↑↓ の起点にする */
   activeNoteId?: string | null;
   /**
    * ↑↓ で送った先をピークで開く。行クリック（onOpenNote）と分けてあるのは、
    * 送った分まで履歴に積むと「戻る」を件数ぶん押すことになるため。無ければ onOpenNote
    */
-  onStepNote?: (noteId: string) => void;
+  onStepNote?: (noteId: string, query?: string) => void;
   onBack: () => void;
-  onDeleteNotes?: (noteIds: string[]) => Promise<void>;
+  /** ゴミ箱に移す。参照の警告でやめたときは false を返す（選択を残す） */
+  onDeleteNotes?: (noteIds: string[]) => Promise<unknown>;
   /** 選択ノートをアーカイブ（削除ではなく退避。参照・引用は保持） */
   onArchiveNotes?: (noteIds: string[]) => Promise<void>;
   /** 行のボタンで 1 件だけアーカイブした。「元に戻す」を出すのに使う */
@@ -275,8 +233,7 @@ export function NoteListView({
   const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
   const trustBulk = useTrustBulkAction(selectedIdList, "notes");
   // 削除確認ダイアログ
-  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   // 検索欄への外部フォーカス（復元レポートの「ノートを検索する」から使う）
   const searchInputRef = useRef<HTMLInputElement>(null);
   const t = useT();
@@ -602,10 +559,19 @@ export function NoteListView({
   const peekKeys = useListPeekKeys({
     orderedIds,
     activeId: activeNoteId,
-    onStep: onStepNote ?? onOpenNote,
-    onOpenFull: onOpenNoteFull,
+    onStep: (id) => (onStepNote ?? onOpenNote)(id, searchQuery),
+    onOpen: (id) => onOpenNote(id, searchQuery),
+    onOpenFull: onOpenNoteFull ? (id) => onOpenNoteFull(id, searchQuery) : undefined,
+    onToggleSelect: onDeleteNotes
+      ? (id) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+          })
+      : undefined,
     enabled:
-      deleteTarget === null &&
       contextPicker === null &&
       !labelFilterOpen &&
       !authorFilterOpen &&
@@ -630,23 +596,22 @@ export function NoteListView({
   const showNewNoteInFolder =
     !!onNewNoteInFolder && !!selectedFolder && selectedFolder !== UNFILED_PATH && !someSelected;
 
-  // 削除実行
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!deleteTarget || !onDeleteNotes) return;
-    setDeleting(true);
+  // ゴミ箱に移す。戻せる操作なのでここでは確かめない（参照されているノートの警告は呼び出し側が出す）
+  const handleDelete = useCallback(async (ids: string[]) => {
+    if (!onDeleteNotes || deletingRef.current) return;
+    deletingRef.current = true;
     try {
-      await onDeleteNotes(deleteTarget);
-      // 選択状態をクリア
+      // false は「警告でやめた」。選択はそのまま残す
+      if ((await onDeleteNotes(ids)) === false) return;
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        for (const id of deleteTarget) next.delete(id);
+        for (const id of ids) next.delete(id);
         return next;
       });
     } finally {
-      setDeleting(false);
-      setDeleteTarget(null);
+      deletingRef.current = false;
     }
-  }, [deleteTarget, onDeleteNotes]);
+  }, [onDeleteNotes]);
 
 
   return (
@@ -763,7 +728,7 @@ export function NoteListView({
               },
             } satisfies BulkAction] : []),
           ]}
-          onDelete={onDeleteNotes ? () => setDeleteTarget([...selectedIds]) : undefined}
+          onDelete={onDeleteNotes ? () => void handleDelete([...selectedIds]) : undefined}
           deleteLabel={t("nav.deleteSelected", { count: String(selectedIds.size) })}
         />
       )}
@@ -1021,8 +986,13 @@ export function NoteListView({
                   key={entry.noteId}
                   data-list-row-id={entry.noteId}
                   aria-current={peekKeys.cursorId === entry.noteId ? "true" : undefined}
+                  aria-selected={selectedIds.has(entry.noteId)}
+                  // Tab で入るのは 1 行だけ。行の中の移動は ↑↓
+                  tabIndex={peekKeys.tabStopId === entry.noteId ? 0 : -1}
+                  onFocus={(e) => { if (e.target === e.currentTarget) peekKeys.onRowFocus(entry.noteId); }}
                   className={cn(
                     "border-b border-border/50 transition-colors cursor-pointer group",
+                    "focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
                     // ピークで開いている行は、チェックの選択（bg-primary/5）より濃い面と
                     // 左端の帯で示す。tr の box-shadow は描かないブラウザがあるので先頭セルに付ける
                     peekKeys.cursorId === entry.noteId
@@ -1036,9 +1006,10 @@ export function NoteListView({
                     // 行の mousedown は use-range-select が preventDefault するのでフォーカスが
                     // 動かない。器へ移して、続く ↑↓ を一覧が受け取れるようにする
                     peekKeys.focusList();
-                    onOpenNote(entry.noteId);
+                    peekKeys.onRowFocus(entry.noteId);
+                    onOpenNote(entry.noteId, searchQuery);
                   }}
-                  onDoubleClick={() => onOpenNoteFull?.(entry.noteId)}
+                  onDoubleClick={() => onOpenNoteFull?.(entry.noteId, searchQuery)}
                 >
                   {/* チェックボックス（クリックでトグル / 行ドラッグで範囲選択） */}
                   {onDeleteNotes && (
@@ -1313,7 +1284,7 @@ export function NoteListView({
                         )}
                         {onDeleteNotes && (
                           <button
-                            onClick={() => setDeleteTarget([entry.noteId])}
+                            onClick={() => void handleDelete([entry.noteId])}
                             className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
                             data-tooltip={t("nav.delete")}
                             aria-label={t("nav.delete")}
@@ -1436,14 +1407,6 @@ export function NoteListView({
       })()}
 
       {/* 削除確認ダイアログ */}
-      {deleteTarget && (
-        <DeleteConfirmDialog
-          count={deleteTarget.length}
-          onConfirm={handleDeleteConfirm}
-          onCancel={() => setDeleteTarget(null)}
-          deleting={deleting}
-        />
-      )}
     </div>
   );
 }

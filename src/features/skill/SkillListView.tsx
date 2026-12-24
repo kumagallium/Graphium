@@ -3,6 +3,7 @@
 
 import { useMemo, useState } from "react";
 import { Wrench, Search, Trash2, Plus, Lock, RotateCcw, Pencil, Sparkles } from "lucide-react";
+import { getSystemSkillById, type SystemSkillId } from "./system-skills";
 import type { GraphiumFile, SkillMeta } from "../../lib/document-types";
 import type { SkillMetaSummary } from "./skill-service";
 import { effectiveSkillPurposes, type SkillPurpose } from "./skill-purpose";
@@ -13,6 +14,26 @@ import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 import type { GenerationLanguage } from "../../lib/language";
 
 /** スキルの適用言語の表示名（i18n キー） */
+// 同梱の文体スキルは、保存してある値は変えずに表示だけ訳す。
+// 利用者が題や説明を書き換えていたら、書き換えた方を出す
+const VOICE_SKILL_KEYS: Record<string, { title: string; description: string }> = {
+  "default-voice-ja": { title: "skill.voiceJa", description: "skill.voiceJaDescription" },
+  "default-voice-en": { title: "skill.voiceEn", description: "skill.voiceEnDescription" },
+};
+
+function systemSkillDisplay(
+  meta: { systemSkillId?: string; title: string; description: string },
+  t: (key: string) => string,
+): { title: string; description: string } {
+  const keys = meta.systemSkillId ? VOICE_SKILL_KEYS[meta.systemSkillId] : undefined;
+  const def = keys ? getSystemSkillById(meta.systemSkillId as SystemSkillId) : undefined;
+  if (!keys || !def) return { title: meta.title, description: meta.description };
+  return {
+    title: meta.title === def.title ? t(keys.title) : meta.title,
+    description: meta.description === def.description ? t(keys.description) : meta.description,
+  };
+}
+
 const SKILL_LANGUAGE_LABEL_KEYS: Record<GenerationLanguage, string> = {
   ja: "skill.langJa",
   en: "skill.langEn",
@@ -75,10 +96,11 @@ export function SkillListView({
       .map((f) => {
         const meta = skillMetas.get(f.id)!;
         const isKnowledgeSchema = meta.systemSkillId === "knowledge-schema";
+        const shown = systemSkillDisplay(meta, t);
         return {
           id: f.id,
-          title: isKnowledgeSchema ? t("skill.knowledgeSchema") : meta.title,
-          description: isKnowledgeSchema ? t("skill.knowledgeSchemaDescription") : meta.description,
+          title: isKnowledgeSchema ? t("skill.knowledgeSchema") : shown.title,
+          description: isKnowledgeSchema ? t("skill.knowledgeSchemaDescription") : shown.description,
           purposes: isKnowledgeSchema ? [] : effectiveSkillPurposes(meta),
           modifiedAt: f.modifiedTime,
           systemSkillId: meta.systemSkillId,

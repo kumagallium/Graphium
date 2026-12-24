@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// SharedLibraryView の左ナビ連携（hideTabs / onNavStateChange）のテスト。
+// SharedLibraryView の左ナビ連携（onNavStateChange）のテスト。
 // scopeRequest は loadEntries を渡すと multiFolder が false になるため、ここでは扱わない
 
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -15,8 +15,8 @@ vi.mock("../../base/editor", () => ({
   SandboxEditor: () => <div data-testid="fake-editor" />,
 }));
 
-import { render, cleanup, waitFor } from "@testing-library/react";
-import { LocaleProvider } from "../../i18n";
+import { render, cleanup, screen, waitFor } from "@testing-library/react";
+import { LocaleProvider, t } from "../../i18n";
 import { SharedLibraryView, type SharedLibraryNavState } from "./SharedLibraryView";
 import type { SharedLibraryTab } from "./SharedLibraryTable";
 import type { SharedLibraryLoadResult } from "./shared-library-loader";
@@ -47,7 +47,6 @@ const EMPTY: SharedLibraryLoadResult = {
 const NOOP_ASYNC = async () => {};
 
 type Props = {
-  hideTabs?: boolean;
   tabRequest?: { tab: SharedLibraryTab; nonce: number } | null;
   onNavStateChange?: (state: SharedLibraryNavState) => void;
 };
@@ -74,22 +73,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// 種類のタブの入れ物（hideTabs のときは hidden クラスになり、ボタンは並ばない）
-const tabButtons = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll<HTMLButtonElement>(".mt-3.flex button"));
-
-describe("hideTabs", () => {
-  it("既定では種類のタブが出る", async () => {
-    const { container } = render(ui({}));
-    await waitFor(() => expect(tabButtons(container).length).toBeGreaterThan(0));
-  });
-
-  it("hideTabs を渡すと種類のタブが出ない", async () => {
+describe("種類の切り替え", () => {
+  it("画面の中に種類のタブを並べない（切り替えは左ナビが持つ）", async () => {
     const onNavStateChange = vi.fn();
-    const { container } = render(ui({ hideTabs: true, onNavStateChange }));
-    // 読み込みが終わってから確かめる
+    render(ui({ onNavStateChange }));
     await waitFor(() => expect(onNavStateChange).toHaveBeenCalled());
-    expect(tabButtons(container)).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: new RegExp(`^${t("library.tab.knowledge")}`) })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(t("library.tab.note"));
   });
 });
 

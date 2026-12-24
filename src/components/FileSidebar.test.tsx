@@ -384,15 +384,15 @@ describe("FileSidebar のタブ", () => {
     const pickShared = () => fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
     const pickOwn = () => fireEvent.click(screen.getByRole("radio", { name: /自分|Mine/ }));
     pickShared();
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note", undefined, undefined, true);
     pickOwn();
     fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
     pickShared();
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge", undefined, undefined, true);
     pickOwn();
     fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
     pickShared();
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset", undefined, undefined, true);
   });
 
   it("共有の側でもチャットのタブが出て、上段のチャットの行は出ない", () => {
@@ -425,7 +425,7 @@ describe("FileSidebar のタブ", () => {
     renderSidebar({ onShowSharedLibrary, chatNav: <div>chat-list</div>, defaultTab: "chat" } as Partial<FileSidebarProps>);
     expect(screen.getByText("chat-list")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^(共有|Shared)$/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("note", undefined, undefined, true);
     expect(screen.getByRole("tab", { name: /ノート|Notes/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByText("chat-list")).toBeNull();
   });
@@ -474,9 +474,9 @@ describe("FileSidebar のタブ", () => {
     fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: /提案|Proposals/ }));
     expect(onShowSharedLibrary).toHaveBeenLastCalledWith("proposal");
     fireEvent.click(screen.getByRole("tab", { name: /ナレッジ|Knowledge/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("knowledge", undefined, undefined, true);
     fireEvent.click(screen.getByRole("tab", { name: /素材|Materials/ }));
-    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset");
+    expect(onShowSharedLibrary).toHaveBeenLastCalledWith("asset", undefined, undefined, true);
   });
 
   const NAV_BASE = {

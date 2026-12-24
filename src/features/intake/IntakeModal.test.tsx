@@ -327,3 +327,28 @@ describe("IntakeModal の実行中の残り時間", () => {
     expect(b.queryByText(/left$/)).toBeNull();
   });
 });
+
+describe("完了画面の一覧", () => {
+  it("入ったものを先頭 8 件まで並べ、押すと開く。失敗が 0 なら失敗の行は出さない", () => {
+    const onOpen = vi.fn();
+    const ids = Array.from({ length: 10 }, (_, i) => `n${i}`);
+    render(
+      <LocaleProvider>
+        <IntakeModal
+          open
+          onClose={() => {}}
+          onFilesSelected={() => {}}
+          state={doneState({ notes: 10, createdNoteIds: ids })}
+          onOpen={onOpen}
+          describeItem={({ id }) => ({ name: `ノート ${id}`, type: "note" })}
+        />
+      </LocaleProvider>,
+    );
+    const rows = Array.from(document.querySelectorAll("ul button"));
+    expect(rows).toHaveLength(8);
+    expect(document.body.textContent).toMatch(/2 more|ほか 2 件|외 2건/);
+    expect(document.body.textContent).not.toMatch(/Failed|失敗|실패/);
+    fireEvent.click(rows[0]);
+    expect(onOpen).toHaveBeenCalledWith({ kind: "note", id: "n0" });
+  });
+});
