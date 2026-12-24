@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.232.8](https://github.com/kumagallium/Graphium/compare/v0.232.7...v0.232.8) - 2026-12-24
+
+- [fix] Line up calculation answers with their formulas on fraction rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2646
+- [fix] Keep placeholder-like text and long runs of spaces from breaking Markdown conversion by @kumagallium in https://github.com/kumagallium/Graphium/pull/2647
+- [fix] Keep calculation blocks inside their frame on narrow screens by @kumagallium in https://github.com/kumagallium/Graphium/pull/2649
+
 ## [v0.232.7](https://github.com/kumagallium/Graphium/compare/v0.232.6...v0.232.7) - 2026-12-24
 
 - [fix] Keep long runs of unclosed marks from stalling text conversion by @kumagallium in https://github.com/kumagallium/Graphium/pull/2644
