@@ -8,6 +8,7 @@ import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs 
 import { scriptStyleSpecs } from "../../base/script-styles";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
+import { pushToFreeSlot, takenSlots } from "../../lib/placeholder-slots";
 import type { BlockLink } from "../block-link/link-types";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
 
@@ -78,10 +79,10 @@ export async function importMarkdownToGraphiumDoc(
   const withImagesRewritten = await rewriteImageReferences(normalized, options, orderedImageUrls);
 
   const wikilinks: WikiLinkRef[] = [];
+  const taken = takenSlots(withImagesRewritten, "GWLINK");
   const withSentinels = withImagesRewritten.replace(/\[\[([^\[\]]+)\]\]/g, (_m, inner: string) => {
     const ref = parseWikiLinkInner(inner);
-    const idx = wikilinks.length;
-    wikilinks.push(ref);
+    const idx = pushToFreeSlot(wikilinks, ref, taken);
     return `${SENTINEL_OPEN}${idx}${SENTINEL_CLOSE}`;
   });
 
@@ -139,6 +140,7 @@ export async function importMarkdownToGraphiumDoc(
  * Pass 2: プレースホルダを実リンクに置換する。
  * - 解決済: 青字 `@display` の inline と reference 型 BlockLink を追加
  * - 未解決: 元の `[[Link]]` テキストに戻す
+ * リンク 1 個を戻すのは 1 回だけ（パースの途中で本文の文字がプレースホルダと同じ形になっても、複製しない）
  */
 export function resolveWikiLinks(
   doc: GraphiumDocument,
@@ -146,8 +148,9 @@ export function resolveWikiLinks(
   resolver: (target: string) => string | null,
 ): GraphiumDocument {
   const knowledgeLinks: BlockLink[] = [...(doc.pages[0].knowledgeLinks as BlockLink[])];
+  const rest = [...wikilinks];
   const newBlocks = (doc.pages[0].blocks as any[]).map((block) =>
-    rewriteBlockSentinels(block, wikilinks, resolver, knowledgeLinks),
+    rewriteBlockSentinels(block, rest, resolver, knowledgeLinks),
   );
   return {
     ...doc,
@@ -447,6 +450,7 @@ function expandSentinelInlines(
       if (before) result.push({ ...inline, text: before });
       const refIdx = Number(m[1]);
       const ref = wikilinks[refIdx];
+      delete wikilinks[refIdx];
       if (!ref) {
         result.push({ ...inline, text: m[0] });
       } else {

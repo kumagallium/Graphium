@@ -3,6 +3,7 @@
 // 図にするのは、アシスタントの回答の Markdown のコードブロックで、言語が mermaid のものだけ。
 // ユーザーの発言は Markdown として描かない（文字のまま）ので、ここには来ない。
 
+import { parseClosedHeadingLine } from "../../lib/markdown-heading-line";
 import { Children, isValidElement, type ReactNode } from "react";
 
 /** コードブロックの className（language-xxx）が mermaid か */
@@ -46,9 +47,9 @@ export function firstHeadingOf(markdown: string): string | null {
       continue;
     }
     if (fence !== null) continue;
-    const m = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    const m = parseClosedHeadingLine(line);
     if (m) {
-      const text = m[1].replace(/[*_`[\]]/g, "").trim();
+      const text = m.text.replace(/[*_`[\]]/g, "").trim();
       if (text) return text.length > 80 ? `${text.slice(0, 80)}…` : text;
     }
   }

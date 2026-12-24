@@ -331,7 +331,8 @@ export async function locatePaperPageLines(params: {
   if (!Array.isArray(boxes) || boxes.length !== lines.length) return none;
   const answered: LineBox[] = boxes.map((b) => (isBox(b) ? b : null));
   try {
-    return snapLineBoxes(await toGray(params.image), lines, answered);
+    const { width, height } = params.image;
+    return snapLineBoxes(await toGray(params.image), lines, answered, width && height ? { width, height } : undefined);
   } catch {
     // 写真を読み直せない環境では、AI の答えのまま使う
     return answered;

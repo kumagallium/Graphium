@@ -17,3 +17,25 @@ export function parseHeadingLine(line: string, maxLevel = 3): { level: number; t
   if (!text || /[\n\r\u2028\u2029]/.test(text)) return null;
   return { level, text };
 }
+
+/**
+ * `## 題 ##` のように、頭の字下げ（空白 3 つまで）と末尾の # を許す見出しの行を読む。
+ * `/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/` と同じものを拾う（この書き方は、長い空白で 3 乗の時間が掛かる）。
+ */
+export function parseClosedHeadingLine(line: string): { level: number; text: string } | null {
+  const heading = line.replace(/^\s{0,3}/, "");
+  let level = 0;
+  while (heading[level] === "#") level += 1;
+  if (level < 1 || level > 6 || !/\s/.test(heading.charAt(level))) return null;
+  const rest = heading.slice(level + 1);
+  const body = rest.trim();
+  // 題が空白だけのときは空白 1 文字、# だけのときは # 1 文字を題にする（元の正規表現と同じ）
+  if (!body) {
+    const blank = rest.replace(/[\n\r\u2028\u2029]/g, "").slice(-1);
+    return blank ? { level, text: blank } : null;
+  }
+  let end = body.length;
+  while (end > 0 && body[end - 1] === "#") end -= 1;
+  const text = body.slice(0, end).trimEnd() || "#";
+  return /[\n\r\u2028\u2029]/.test(text) ? null : { level, text };
+}

@@ -1,5 +1,7 @@
 # Can an AI point to where each transcribed line is on the photo? <Badge type="info" text="Measured 2026-12-21 · v0.224" />
 
+A later measurement: I measured six open models again after fixing the app. See "Where each transcribed line is" in [Hosted open models by name](/evaluations/hosted-models-by-name#fixed-line-position) (2026-12-24).
+
 **Question.** Graphium transcribes a photo of a handwritten page and shows the text next to the photo. A reader of the blog asked whether clicking a `[?]` (a word the AI could not read) jumps to that spot on the photo. It did not: you had to look for it. Can the AI that transcribed the page also say where each line is, and does asking for it make the transcription worse?
 
 **Short answer.** It can, if it is asked separately. When positions were asked for in the same request, the transcription itself got worse: one model broke up tables and margin notes, and the other two each lost something small. Asked in a second request, Claude Opus 5.5 pointed at the right line for all 168 lines. Claude Opus 4.7 and gemma-4-31B were often one line off, but the right line was still inside an enlarged strip 15% of the photo's height for about 90% of the lines or more. **The writing is in handwriting-style fonts, not real handwriting; on real pages the results are worse (see the correction added on 2026-12-23).** **Decision:** the text is shown first, the positions are asked for in the background, and the enlarged strip under the photo is tall enough to show the neighboring lines.

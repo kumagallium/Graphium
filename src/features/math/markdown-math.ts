@@ -13,8 +13,10 @@
 // コード領域（``` フェンス / `インラインコード`）の中身は数式として扱わない。
 // LaTeX のサンプルコードを載せたノートを壊さないため。
 
+import { joinLines, replaceDelimited } from "../../lib/linear-scan";
 import { maskCodeRegions, unmaskCodeRegions } from "../../lib/markdown-code-regions";
 import { guardScriptTagEscapes, markScriptTags, restoreScriptTags } from "../../lib/script-styles";
+import { pushToFreeSlot, takenSlots } from "../../lib/placeholder-slots";
 import { decodeEntitiesInBlocks } from "../../lib/markdown-entities";
 import { liftMermaidBlocks } from "../diagram/lift-mermaid";
 
@@ -47,14 +49,14 @@ const MAX_INLINE_LATEX = 200;
  */
 export function stashMath(markdown: string): { text: string; math: MathStash[] } {
   const math: MathStash[] = [];
+  const taken = takenSlots(markdown, "GWMATH");
   const { text: masked, codes } = maskCodeRegions(markdown);
   const guarded = guardScriptTagEscapes(masked);
   // 数式の中身。数式がタグをまたいでいたときに挟まった目印は外す
   const latexOf = (inner: string): string => guarded.restore(inner).trim();
 
   const push = (latex: string, display: boolean): string => {
-    const idx = math.length;
-    math.push({ latex, display });
+    const idx = pushToFreeSlot(math, { latex, display }, taken);
     const sentinel = `${SENTINEL_PREFIX}${idx}${SENTINEL_SUFFIX}`;
     // ブロック数式は独立した段落になるよう前後に空行を足す
     return display ? `\n\n${sentinel}\n\n` : sentinel;
@@ -67,13 +69,13 @@ export function stashMath(markdown: string): { text: string; math: MathStash[] }
     const latex = latexOf(inner);
     return latex ? push(latex, true) : full;
   });
-  text = text.replace(/\\\[([\s\S]+?)\\\]/g, (full, inner: string) => {
+  text = replaceDelimited(text, "\\[", "\\]", (full, inner) => {
     const latex = latexOf(inner);
     return latex ? push(latex, true) : full;
   });
 
   // インライン数式: \( ... \) （デリミタが明示的なので条件なしで拾う）
-  text = text.replace(/\\\(([\s\S]+?)\\\)/g, (full, inner: string) => {
+  text = replaceDelimited(text, "\\(", "\\)", (full, inner) => {
     const latex = latexOf(inner);
     return latex && latex.length <= MAX_INLINE_LATEX ? push(latex, false) : full;
   });
@@ -99,11 +101,13 @@ export function stashMath(markdown: string): { text: string; math: MathStash[] }
  * パース済みブロック配列のセンチネルを数式に戻す。
  * - センチネル 1 個だけの段落 かつ ブロック数式 → math ブロックに差し替え
  * - それ以外の位置に残ったセンチネル → inlineMath インラインに展開
+ * 数式 1 個を戻すのは 1 回だけ（パースの途中で本文の文字がセンチネルと同じ形になっても、複製しない）
  */
 export function restoreMath(blocks: unknown, math: MathStash[]): any[] {
   if (!Array.isArray(blocks)) return [];
   if (math.length === 0) return blocks as any[];
-  return blocks.map((b) => restoreBlock(b, math));
+  const rest = [...math];
+  return blocks.map((b) => restoreBlock(b, rest));
 }
 
 function restoreBlock(block: any, math: MathStash[]): any {
@@ -116,10 +120,12 @@ function restoreBlock(block: any, math: MathStash[]): any {
   // 段落まるごとがブロック数式のケース
   const soleIndex = soleSentinelIndex(block, math);
   if (soleIndex !== null) {
+    const { latex } = math[soleIndex];
+    delete math[soleIndex];
     return {
       id: block.id,
       type: "math",
-      props: { latex: math[soleIndex].latex },
+      props: { latex },
       content: undefined,
       children: children ?? [],
     };
@@ -199,8 +205,9 @@ function expandSentinelInlines(inlines: any[], math: MathStash[], inLink = false
       const before = text.slice(lastIdx, m.index);
       if (before) result.push({ ...inline, text: before });
       const entry = math[Number(m[1])];
+      delete math[Number(m[1])];
       if (!entry) {
-        // 対応する stash が無い（ありえないが）場合は元のテキストを残す
+        // 対応する stash が無い（本文にもともとある文字・もう戻した数式）ときは元のテキストを残す
         result.push({ ...inline, text: m[0] });
       } else if (inLink) {
         const shown = entry.display ? mathBlockToMarkdown(entry.latex) : inlineMathToMarkdown(entry.latex);
@@ -252,7 +259,7 @@ export function parseMarkdownToBlocksWithMath(editor: any, markdown: string): an
  * LaTeX は空白区切りなので 1 行化しても式の意味は変わらない（行列の `\\` は残る）。
  */
 export function mathBlockToMarkdown(latex: string): string {
-  const body = (latex ?? "").trim().replace(/\s*\n\s*/g, " ");
+  const body = joinLines((latex ?? "").trim());
   return body ? `$$ ${body} $$` : "";
 }
 

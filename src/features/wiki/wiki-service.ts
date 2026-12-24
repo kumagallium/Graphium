@@ -32,6 +32,7 @@ import { inlineContentToText, tableContentToText } from "../markdown-export/inli
 import { mathBlockToMarkdown, stashMath, type MathStash } from "../math/markdown-math";
 import { fencedCode } from "../../lib/code-fence";
 import { unescapeScriptTagText } from "../../lib/script-styles";
+import { parseClosedHeadingLine } from "../../lib/markdown-heading-line";
 import { isBlankText } from "../../lib/blank-text";
 import type { ReconcileInput, ReconcileOutput } from "./reconcile-types";
 
@@ -1276,9 +1277,10 @@ function isReferencesHeading(heading: string): boolean {
 /** 1 行が markdown の ATX 見出し（`## xxx` / `### xxx`）かを判定し、レベルとテキストを返す。
  * LLM が section.content 内に見出し記法を埋め込んでくる事故への防御。 */
 function parseMarkdownHeading(line: string): { level: number; text: string } | null {
-  const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+  // 字下げのある行は、ここでは見出しにしない
+  const m = line.startsWith("#") ? parseClosedHeadingLine(line) : null;
   if (!m) return null;
-  return { level: Math.min(m[1].length, 3), text: m[2].trim() };
+  return { level: Math.min(m.level, 3), text: m.text.trim() };
 }
 
 /** 1 行が markdown の箇条書き（`- ` / `* `）かを判定し、中身のテキストを返す。 */
@@ -3314,7 +3316,8 @@ export function resolveSourceCitationsWithPassages(
       if (!passage) return `[[${ref.title}]]${dateText}`;
       passages.push(unverified ? { note: unverifiedNote } : { quote: passage });
       return `[[${ref.title}\u27E6P:${passages.length - 1}\u27E7]]${dateText}`;
-    }).replace(/ +$/, "");
+      // 空白のかたまりの頭からだけ見る（途中からも見ると、行の中の長い空白で 2 乗の時間が掛かる）
+    }).replace(/(?<! ) +$/, "");
   }).join("\n");
   return { text, passages };
 }

@@ -99,6 +99,29 @@ export const Weighing: StoryObj = {
   ),
 };
 
+// 分数の行と答え。呼び名・式・答えが同じ高さ（ベースライン）に並ぶかを見る
+const FRACTION_SOURCE = [
+  "flour = 500 g  # 粉",
+  "water = 340 g  # 水",
+  "hydration = water / flour * 100  # 加水率（％）",
+  "dough = flour + water  # 生地の重さ",
+  "loaf = dough / 2  # 1 個分",
+  "side = (dough / (0.5 g/cm^3))^(1/3) to cm  # 立方体にしたときの一辺",
+  "long_name = (flour + water + dough + loaf) / (flour + water) * (dough + loaf + flour + water + dough + loaf + flour) / (dough + water + flour + loaf + dough + water)  # 幅に収まらない式",
+  "bad = water / nope",
+].join("\n");
+
+export const Fractions: StoryObj = {
+  name: "分数の行と答えの高さ",
+  render: () => (
+    <EditorProviders>
+      <div style={{ maxWidth: 800, border: "1px solid #e5e7eb", borderRadius: 12 }}>
+        <SandboxEditor blocks={[calcBlock]} initialContent={[{ type: "calc", props: { source: FRACTION_SOURCE, results: "" } }]} />
+      </div>
+    </EditorProviders>
+  ),
+};
+
 // 列のような長い結果。先頭 2 個・…・末尾 1 個と個数で見せ、はみ出しても横に送れる
 // 式の色分け: 表・列の名前（文字列）と数値＝入れ替える場所に色。関数名は紫、決める変数は太字
 const COLORED_SOURCE = [

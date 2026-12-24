@@ -12,6 +12,7 @@
 
 import { randomUUID } from "node:crypto";
 import { normalizeCodeLanguage } from "../lib/code-language";
+import { linkReader, replaceDelimited } from "../lib/linear-scan";
 import { parseHeadingLine } from "../lib/markdown-heading-line";
 
 /** BlockNote のインライン content の 1 要素（text / link / inlineMath）を緩く表す型 */
@@ -102,7 +103,10 @@ function restoreRaw(text: string, stash: StashEntry[]): string {
  * Markdown 中の数式と <sup> / <sub> を目印に置き換える。
  * 戻り値の stash[n] が、本文中の目印 n（非文字で n を挟んだもの）の中身。
  */
-export function stashMathAndScripts(markdown: string): { text: string; stash: StashEntry[] } {
+export function stashMathAndScripts(source: string): { text: string; stash: StashEntry[] } {
+  // 目印の文字が本文にあると、本物の目印と区別できず、別の数式や書式に化ける。入れ子に書けば、短い本文が
+  // 際限なく膨らむ（保存も止まる）。文章に使う文字ではないので、読む前に取り除く
+  const markdown = source.replace(/[\uFDD0-\uFDD3]/g, "");
   const stash: StashEntry[] = [];
   const codes: string[] = [];
   const push = (entry: StashEntry): string => {
@@ -144,9 +148,9 @@ export function stashMathAndScripts(markdown: string): { text: string; stash: St
     };
   // ブロック数式: $$ ... $$ / \[ ... \]
   text = text.replace(/\$\$([\s\S]+?)\$\$/g, mathReplacer(true));
-  text = text.replace(/\\\[([^\uFDD0]+?)\\\]/g, mathReplacer(true));
+  text = replaceDelimited(text, "\\[", "\\]", mathReplacer(true), STASH_OPEN);
   // インライン数式: \( ... \) / $ ... $（条件は stashMath と同じ。退避済みの数式はまたがない）
-  text = text.replace(/\\\(([^\uFDD0]+?)\\\)/g, mathReplacer(false));
+  text = replaceDelimited(text, "\\(", "\\)", mathReplacer(false), STASH_OPEN);
   text = text.replace(/(?<![$\\])\$(?!\s)([^$\n\uFDD0]*[^\s$\uFDD0])\$(?![$\d])/g, mathReplacer(false));
 
   // 上付き・下付き（数式の後に拾うので、タグの中の $…$ は目印のまま中身に入る）
@@ -236,6 +240,7 @@ export function parseInlineContent(text: string, stash?: StashEntry[]): InlineCo
   const entries = stashed.stash;
   const result: InlineContent[] = [];
   let remaining = stashed.text;
+  const readLink = linkReader(stashed.text);
 
   while (remaining.length > 0) {
     // **bold**
@@ -255,16 +260,16 @@ export function parseInlineContent(text: string, stash?: StashEntry[]): InlineCo
     }
 
     // [text](url)（リンクの中身は書式付きの文字だけ置ける。数式は元の表記のまま残す）
-    const linkMatch = remaining.match(/^\[([^\]\n]+?)\]\(([^)\n]+?)\)/);
-    if (linkMatch) {
+    const link = readLink(stashed.text.length - remaining.length);
+    if (link) {
       const content: InlineContent[] = [];
-      pushFormatted(content, linkMatch[1], {}, entries, true);
+      pushFormatted(content, link.label, {}, entries, true);
       result.push({
         type: "link",
-        href: restoreRaw(linkMatch[2], entries),
+        href: restoreRaw(link.href, entries),
         content,
       });
-      remaining = remaining.slice(linkMatch[0].length);
+      remaining = remaining.slice(link.length);
       continue;
     }
 

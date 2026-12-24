@@ -822,6 +822,8 @@ export const CalcBlock = createReactBlockSpec(
         () => (formula !== null && formulaReady ? { lines: formula, source: formulaSource } : null),
         [formula, formulaSource, formulaReady],
       );
+      // 式の左端にそろえる部品へ渡す、呼び名の列の幅（下げ方と、狭いときの扱いは app.css）
+      const labelIndent = { "--calc-label-w": `${preview ? labelColumnWidth(preview.lines) : 0}px` } as React.CSSProperties;
       // 写せるのは、画面の数式が今の式と合っているとき（打った直後の古い数式は写さない）
       const canCopyMath = preview !== null && preview.source === draft && preview.lines.some((l) => l.kind === "formula");
 
@@ -1004,7 +1006,7 @@ export const CalcBlock = createReactBlockSpec(
             )}
           </div>
           {singleTable !== undefined && (
-            <div data-calc-ui data-calc-table-note style={{ marginLeft: preview ? labelColumnWidth(preview.lines) + 10 : 10, fontSize: 12, color: "var(--color-muted-foreground)" }}>
+            <div data-calc-ui data-calc-indent data-calc-table-note style={{ ...labelIndent, fontSize: 12, color: "var(--color-muted-foreground)" }}>
               {t("calc.formula.fromTable", { name: singleTable })}
             </div>
           )}
@@ -1240,9 +1242,10 @@ export const CalcBlock = createReactBlockSpec(
             <button
               type="button"
               data-calc-ui
+              data-calc-indent
               data-test="calc-add-line"
               onClick={() => openAt(null)}
-              style={{ alignSelf: "flex-start", marginLeft: preview ? labelColumnWidth(preview.lines) + 10 : 10, padding: 0, border: "none", background: "none", fontSize: 13, color: "var(--color-primary)", cursor: "pointer" }}
+              style={{ alignSelf: "flex-start", ...labelIndent, padding: 0, border: "none", background: "none", fontSize: 13, color: "var(--color-primary)", cursor: "pointer" }}
             >
               {t("calc.formula.add")}
             </button>

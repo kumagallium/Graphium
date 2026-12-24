@@ -8,6 +8,7 @@
 
 import type { GraphiumDocument, GraphiumPage, TableMeta, TableSource } from "../../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
+import { joinLines } from "../../lib/linear-scan";
 import { detectImportOptions } from "../data-import/detect";
 import { parseDelimitedLines, splitLines } from "../data-import/parse";
 import { buildTableSource } from "../data-import/source";
@@ -233,7 +234,7 @@ function summaryRow(run: InstrumentRun, n: number, paramKeys: string[], labels: 
   const byShown = new Map(own.map((k) => [safeCell(k), k]));
   // 列に入りきらなかったパラメーターは、メモの欄に「名前=値」で残す（黙って落とさない）
   const overflow = own.filter((k) => !paramKeys.includes(safeCell(k))).map((k) => `${k}=${paramText(run.parameters[k])}`);
-  const note = [(run.note ?? "").replace(/\s*\n\s*/g, " "), overflow.join("; ")].filter(Boolean).join(" | ");
+  const note = [joinLines(run.note ?? ""), overflow.join("; ")].filter(Boolean).join(" | ");
   return [
     runTitle(run, n, labels),
     labels.statuses[run.status],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseHeadingLine } from "./markdown-heading-line";
+import { parseClosedHeadingLine, parseHeadingLine } from "./markdown-heading-line";
 
 /** 置き換える前の正規表現。拾うものが変わっていないことの突き合わせに使う */
 function byRegExp(line: string, maxLevel: number) {
@@ -35,6 +35,32 @@ describe("parseHeadingLine", () => {
     const start = performance.now();
     expect(parseHeadingLine(`# a${gap}b`)?.text).toHaveLength(200_002);
     // 直す前は 1 分ほど掛かる長さ。遅い端末でも余る上限にする
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe("parseClosedHeadingLine", () => {
+  it("元の正規表現と同じものを拾う（短い行の総当たり）", () => {
+    const bad: string[] = [];
+    let lines = ["", "#", "   ##", "    #", "#######"];
+    for (let len = 0; len < 6; len++) {
+      for (const line of lines) {
+        const m = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+        const expected = m ? { level: m[1].length, text: m[2] } : null;
+        // 題が空白だけの行は、どの空白を返すかだけが違いうる（使う側はどれも trim する）
+        const got = parseClosedHeadingLine(line);
+        const same = JSON.stringify(got) === JSON.stringify(expected) ||
+          (got && expected && got.level === expected.level && !got.text.trim() && !expected.text.trim());
+        if (!same) bad.push(JSON.stringify(line));
+      }
+      lines = lines.flatMap((line) => ["#", " ", "\t", "a", "\r"].map((c) => line + c));
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
+  });
+
+  it("題の中に長い空白があっても止まらない", () => {
+    const start = performance.now();
+    expect(parseClosedHeadingLine(`## a${" ".repeat(200_000)}b ##`)?.text).toHaveLength(200_002);
     expect(performance.now() - start).toBeLessThan(2000);
   });
 });

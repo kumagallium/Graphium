@@ -29,3 +29,18 @@ export function shortThinkingEffort(
   if (isNearbyApiBase(model.apiBase)) return undefined;
   return SHORT_THINKING_RULES.find((r) => r.name.test(model.modelId ?? ""))?.effort;
 }
+
+/** 考えずに答えさせても、考えた過程が本文に混ざらず、形の合う答えが返ると確かめたモデル（2026-12-24・手書きの行の位置） */
+const NO_THINKING_RETRY_RULES: readonly RegExp[] = [/qwen3\.6/i];
+
+/**
+ * 考えるだけで出力の上限を使い切って返事が切れたとき、やり直しに付ける指定。やり直さないモデルは undefined。
+ * 初めから付けると答えの質が落ちるモデルがあるので、切れたときだけ使う
+ */
+export function cutOffRetryEffort(
+  model: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
+): ShortThinkingEffort | undefined {
+  if (!model?.apiBase || (model.provider !== "openai-compatible" && model.provider !== "openai")) return undefined;
+  if (isNearbyApiBase(model.apiBase)) return undefined;
+  return NO_THINKING_RETRY_RULES.some((r) => r.test(model.modelId ?? "")) ? "none" : undefined;
+}
