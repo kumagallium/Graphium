@@ -19,7 +19,7 @@
 import { useMemo, useState } from "react";
 import { GitBranch, GitFork, ArrowRight, CornerDownRight, ExternalLink } from "lucide-react";
 import { useT } from "../../i18n";
-import type { ProcessIndex, ProcessIndexEntry } from "./process-index";
+import { areStepsConnected, type ProcessIndex, type ProcessIndexEntry } from "./process-index";
 import { StepFlowView } from "./step-flow-view";
 import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
@@ -308,7 +308,13 @@ function ProcessRow({
       <div className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground min-w-0">
         {head.map((step, i) => (
           <span key={step.id} className="flex items-center gap-1 min-w-0">
-            {i > 0 && <ArrowRight size={10} strokeWidth={2} className="shrink-0 text-text-tertiary" />}
+            {/* 矢印は実際につながっている所だけ。つながっていない並びは「・」で区切る */}
+            {i > 0 &&
+              (areStepsConnected(graph, head[i - 1].id, step.id) ? (
+                <ArrowRight size={10} strokeWidth={2} className="shrink-0 text-text-tertiary" />
+              ) : (
+                <span aria-hidden className="shrink-0 text-text-tertiary">・</span>
+              ))}
             <span className="truncate">{step.name}</span>
           </span>
         ))}
