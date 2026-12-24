@@ -2351,3 +2351,38 @@ describe("useFileManager: まとめてゴミ箱へ送って戻す", () => {
     expect(result.current.archivedIdSet.has("a")).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// フォルダの付け外し・改名・削除は置き場を変えるだけで、更新日時は進めない
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: フォルダの操作は更新日時を変えない", () => {
+  const stamp = "2026-01-02T03:04:05.000Z";
+
+  it("付ける・改名・削除のあとも modifiedAt は元のまま", async () => {
+    const mock = setupProvider({ a: mockDoc("a", { modifiedAt: stamp }) });
+    const { result } = await renderFileManager();
+    const saved = () => mock.files.get("a")!.doc;
+    const indexed = () => result.current.rawNoteIndex?.notes.find((n) => n.noteId === "a");
+
+    await act(async () => {
+      await result.current.updateNoteContexts("a", ["研究"]);
+    });
+    expect(saved().noteContexts).toEqual(["研究"]);
+    expect(saved().modifiedAt).toBe(stamp);
+    expect(indexed()?.modifiedAt).toBe(stamp);
+
+    await act(async () => {
+      await result.current.renameNoteContextEverywhere("研究", "実験");
+    });
+    expect(saved().noteContexts).toEqual(["実験"]);
+    expect(saved().modifiedAt).toBe(stamp);
+
+    await act(async () => {
+      await result.current.deleteNoteContextEverywhere("実験");
+    });
+    expect(saved().noteContexts ?? []).toEqual([]);
+    expect(saved().modifiedAt).toBe(stamp);
+    expect(indexed()?.modifiedAt).toBe(stamp);
+  });
+});

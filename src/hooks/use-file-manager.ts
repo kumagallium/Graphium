@@ -2502,8 +2502,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           ...doc,
           noteContexts: normalized,
           // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
+          // 置き場を変えただけなので、更新日時は進めない
           kind: kindBeforeFolderChange(doc),
-          modifiedAt: new Date().toISOString(),
         };
         try {
           await saveFile(noteId, nextDoc);
@@ -2799,8 +2799,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           ...doc,
           noteContexts: next,
           // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
+          // 置き場を変えただけなので、更新日時は進めない
           kind: kindBeforeFolderChange(doc),
-          modifiedAt: new Date().toISOString(),
         };
         try {
           await saveFile(entry.noteId, nextDoc);
@@ -2866,8 +2866,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           ...doc,
           noteContexts: next,
           // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
+          // 置き場を変えただけなので、更新日時は進めない
           kind: kindBeforeFolderChange(doc),
-          modifiedAt: new Date().toISOString(),
         };
         try {
           await saveFile(entry.noteId, nextDoc);
