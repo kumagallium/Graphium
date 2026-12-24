@@ -8272,7 +8272,7 @@ function NoteEditorInner({
   }, [fileId, onApplyRestoredNote, saveAndWait, showVersionToast, onPropagateMentionRename, t]);
   const restoreSnapshotHandler =
     onRestoreSnapshot ??
-    (onApplyRestoredNote && fileId && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage
+    (onApplyRestoredNote && fileId && !templateEditing && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage
       ? handleRestoreNoteSnapshot
       : undefined);
 
