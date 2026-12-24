@@ -152,6 +152,68 @@ function restoreRaw(text, stash) {
   return text.replace(STASH_RE, (sentinel, n) => stash[Number(n)]?.raw ?? sentinel);
 }
 
+// ── 長さに比例した時間で終わる探し方（src/lib/linear-scan.ts の写し） ──
+
+/** ch の次の位置を返す関数を作る（無ければ文字列の長さ）。from は呼ぶたびに同じか大きくすること */
+function nextIndexFinder(text, ch) {
+  let at = -1;
+  return (from) => {
+    if (at < from) {
+      const found = text.indexOf(ch, from);
+      at = found === -1 ? text.length : found;
+    }
+    return at;
+  };
+}
+
+/**
+ * open … close で挟まれた所（中身は 1 文字以上・最短）を replacer の返り値に置き換える。
+ * barrier を渡すと、その文字をまたぐものは拾わない。
+ */
+function replaceDelimited(text, open, close, replacer, barrier) {
+  const nextClose = nextIndexFinder(text, close);
+  const nextBarrier = barrier === undefined ? () => text.length : nextIndexFinder(text, barrier);
+  const out = [];
+  let copied = 0;
+  let start = text.indexOf(open);
+  while (start !== -1) {
+    const innerStart = start + open.length;
+    const end = nextClose(innerStart + 1);
+    if (end >= text.length) break;
+    if (nextBarrier(innerStart) < end) {
+      start = text.indexOf(open, start + 1);
+      continue;
+    }
+    const stop = end + close.length;
+    out.push(text.slice(copied, start), replacer(text.slice(start, stop), text.slice(innerStart, end)));
+    copied = stop;
+    start = text.indexOf(open, stop);
+  }
+  out.push(text.slice(copied));
+  return out.join("");
+}
+
+/**
+ * text の at の位置から始まる `[文字](URL)` を読む関数を作る（無ければ null）。
+ * at は呼ぶたびに大きくすること。
+ */
+function linkReader(text) {
+  const nextBracket = nextIndexFinder(text, "]");
+  const nextParen = nextIndexFinder(text, ")");
+  const nextLineInLabel = nextIndexFinder(text, "\n");
+  const nextLineInHref = nextIndexFinder(text, "\n");
+  return (at) => {
+    if (text[at] !== "[") return null;
+    const labelStart = at + 1;
+    const labelEnd = nextBracket(labelStart);
+    if (labelEnd === labelStart || nextLineInLabel(labelStart) < labelEnd || text[labelEnd + 1] !== "(") return null;
+    const hrefStart = labelEnd + 2;
+    const hrefEnd = nextParen(hrefStart);
+    if (hrefEnd >= text.length || hrefEnd === hrefStart || nextLineInHref(hrefStart) < hrefEnd) return null;
+    return { label: text.slice(labelStart, labelEnd), href: text.slice(hrefStart, hrefEnd), length: hrefEnd + 1 - at };
+  };
+}
+
 // Markdown 中の数式と <sup> / <sub> を目印に置き換える。
 // 戻り値の stash[n] が、本文中の目印 n（非文字で n を挟んだもの）の中身。
 function stashMathAndScripts(markdown) {
@@ -194,9 +256,9 @@ function stashMathAndScripts(markdown) {
   };
   // ブロック数式: $$ ... $$ / \[ ... \]
   text = text.replace(/\$\$([\s\S]+?)\$\$/g, mathReplacer(true));
-  text = text.replace(/\\\[([^\uFDD0]+?)\\\]/g, mathReplacer(true));
+  text = replaceDelimited(text, "\\[", "\\]", mathReplacer(true), STASH_OPEN);
   // インライン数式: \( ... \) / $ ... $（条件は stashMath と同じ。退避済みの数式はまたがない）
-  text = text.replace(/\\\(([^\uFDD0]+?)\\\)/g, mathReplacer(false));
+  text = replaceDelimited(text, "\\(", "\\)", mathReplacer(false), STASH_OPEN);
   text = text.replace(/(?<![$\\])\$(?!\s)([^$\n\uFDD0]*[^\s$\uFDD0])\$(?![$\d])/g, mathReplacer(false));
 
   // 上付き・下付き（数式の後に拾うので、タグの中の $…$ は目印のまま中身に入る）
@@ -270,6 +332,7 @@ function parseInlineContent(text, stash) {
   const entries = stashed.stash;
   const result = [];
   let remaining = stashed.text;
+  const readLink = linkReader(stashed.text);
 
   while (remaining.length > 0) {
     // **bold**
@@ -289,16 +352,16 @@ function parseInlineContent(text, stash) {
     }
 
     // [text](url)（リンクの中身は書式付きの文字だけ置ける。数式は元の表記のまま残す）
-    const linkMatch = remaining.match(/^\[([^\]\n]+?)\]\(([^)\n]+?)\)/);
-    if (linkMatch) {
+    const link = readLink(stashed.text.length - remaining.length);
+    if (link) {
       const content = [];
-      pushFormatted(content, linkMatch[1], {}, entries, true);
+      pushFormatted(content, link.label, {}, entries, true);
       result.push({
         type: "link",
-        href: restoreRaw(linkMatch[2], entries),
+        href: restoreRaw(link.href, entries),
         content,
       });
-      remaining = remaining.slice(linkMatch[0].length);
+      remaining = remaining.slice(link.length);
       continue;
     }
 

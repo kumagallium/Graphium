@@ -13,6 +13,7 @@
 // コード領域（``` フェンス / `インラインコード`）の中身は数式として扱わない。
 // LaTeX のサンプルコードを載せたノートを壊さないため。
 
+import { replaceDelimited } from "../../lib/linear-scan";
 import { maskCodeRegions, unmaskCodeRegions } from "../../lib/markdown-code-regions";
 import { guardScriptTagEscapes, markScriptTags, restoreScriptTags } from "../../lib/script-styles";
 import { decodeEntitiesInBlocks } from "../../lib/markdown-entities";
@@ -67,13 +68,13 @@ export function stashMath(markdown: string): { text: string; math: MathStash[] }
     const latex = latexOf(inner);
     return latex ? push(latex, true) : full;
   });
-  text = text.replace(/\\\[([\s\S]+?)\\\]/g, (full, inner: string) => {
+  text = replaceDelimited(text, "\\[", "\\]", (full, inner) => {
     const latex = latexOf(inner);
     return latex ? push(latex, true) : full;
   });
 
   // インライン数式: \( ... \) （デリミタが明示的なので条件なしで拾う）
-  text = text.replace(/\\\(([\s\S]+?)\\\)/g, (full, inner: string) => {
+  text = replaceDelimited(text, "\\(", "\\)", (full, inner) => {
     const latex = latexOf(inner);
     return latex && latex.length <= MAX_INLINE_LATEX ? push(latex, false) : full;
   });

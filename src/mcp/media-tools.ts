@@ -26,6 +26,7 @@ import { readFile, rename, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { MediaIndexEntry, MediaType } from "../features/asset-browser/media-index";
+import { trimTrailingDotsAndSpaces } from "../lib/linear-scan";
 import { computeBlobHash } from "../lib/storage/shared/hash";
 import { MEDIA_TYPES } from "./media-search";
 import { READ_INJECTION_GUARD } from "./injection-guard";
@@ -466,7 +467,7 @@ async function addMaterialLocked(input: AddMaterialInput, root: string): Promise
     revisionOf = input.revisionOf;
   }
   // 末尾のドット・空白は OS が落とすので（"evil.cmd." は evil.cmd になる）、検査の前に落とす
-  const name = typeof input.name === "string" ? input.name.trim().replace(/[.\s]+$/, "") : "";
+  const name = typeof input.name === "string" ? trimTrailingDotsAndSpaces(input.name.trim()) : "";
   if (!name || name.includes("\0")) throw new MediaToolError("name が空です");
   if (typeof input.bytes_base64 !== "string" || input.bytes_base64.length === 0) {
     throw new MediaToolError("bytes_base64 が空です");

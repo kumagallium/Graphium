@@ -41,6 +41,7 @@ import {
   sanitizeOfferText,
   type OfferMeta,
 } from "../features/material-offer/offer-file";
+import { trimTrailingDotsAndSpaces } from "../lib/linear-scan";
 import { computeBlobHash } from "../lib/storage/shared/hash";
 import { MAX_MEDIA_BYTES, MediaToolError, blockedMaterialExt, findLiveMaterialByHash, guessMimeType } from "./media-tools";
 import type { ToolContext } from "./tools";
@@ -185,7 +186,7 @@ async function readBounded(fh: FileHandle): Promise<Buffer> {
 /** 素材の名前を整える。区切り文字・制御文字・書式文字（RTL の上書き・ゼロ幅など）を落とす */
 export function cleanOfferName(raw: string): string {
   const base = basename(raw.replace(/\\/g, "/"));
-  return sanitizeOfferText(base).trim().replace(/[.\s]+$/, "");
+  return trimTrailingDotsAndSpaces(sanitizeOfferText(base).trim());
 }
 
 // 同一プロセス内の呼び出しを直列にする（件数の上限と被り判定を、同時の呼び出しで抜けさせない）
