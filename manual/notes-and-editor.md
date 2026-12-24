@@ -1423,7 +1423,7 @@ Unlike folders on your computer, a note can sit in more than one folder at once 
 A brand-new note shows a quiet row of hints below the editor: "Start writing, or try one of these:" — four ways to start.
 
 - **Bring in files** — bring existing files into Graphium ([Bringing in files](/materials-and-citations))
-- **Record an experiment** — inserts one step, with its title ready to be typed over ([Steps](/labels-and-provenance))
+- **Write a step** — inserts one step, with its title ready to be typed over ([Steps](/labels-and-provenance))
 - **Ask AI** ("Ask in the chat beside this note, then add the answer to the note") — opens the chat in the right panel with the cursor in the input, and the note stays open beside it
 - **Search** (`⌘K`, `Ctrl+K` on Windows) — opens the search box
 

@@ -4082,8 +4082,8 @@ export const ko: Record<string, string> = {
   // ── Onboarding / Empty note guide ──
   "onboarding.guide.aria": "빈 노트 도움말",
   "onboarding.guide.lead": "바로 써 보거나, 다음 중 하나로 시작해 보세요:",
-  "onboarding.chip.step.label": "실험 기록",
-  "onboarding.chip.step.desc": "단계를 하나 넣고 쓰기 시작합니다",
+  "onboarding.chip.step.label": "스텝 쓰기",
+  "onboarding.chip.step.desc": "스텝을 하나 넣고 쓰기 시작합니다",
   "onboarding.chip.intake.label": "파일 가져오기",
   "onboarding.chip.intake.desc": "Markdown, PDF, Office, CSV가 든 폴더를 끌어다 놓아 주세요. Markdown은 노트로, 나머지는 자료가 됩니다",
   "onboarding.chip.ask.label": "AI에게 묻기",
