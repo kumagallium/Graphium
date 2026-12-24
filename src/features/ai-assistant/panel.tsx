@@ -4,7 +4,7 @@
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
+import { BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
 import { SourceLinkButton } from "./source-link-button";
 import { AiExcludedSourcesNote } from "../source-trust/ExcludedSourcesNote";
@@ -490,10 +490,8 @@ export function AiAssistantPanel({
   // 入力欄の間で切れる（高さ 440px・パネル幅 300px で実測）
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {/* ヘッダー */}
-      <div className="px-3 py-2 border-b border-border flex items-center gap-2 shrink-0">
-        <Bot size={14} className="text-violet-500" />
-        <span className="text-xs font-semibold text-foreground">{t("aiChat.title")}</span>
+      {/* 操作の列。見出しは載せる側（右パネル）が持つ */}
+      <div className="px-3 py-1 border-b border-border flex items-center shrink-0">
         <div className="ml-auto flex items-center gap-1">
           {chats.length > 0 && !showChatList && (
             <button
@@ -595,12 +593,9 @@ export function AiAssistantPanel({
           {/* メッセージ一覧 */}
           <div className={`flex-1 overflow-y-auto px-3 py-2 space-y-3${messages.length === 0 ? " min-h-[72px]" : ""}`}>
             {messages.length === 0 && !loading && (
-              // 高さが低い画面（560px 以下）では上下の余白を詰め、2 行目（送信キーの案内）を隠す。
-              // 送信キーの案内は入力欄の下（aiChat.sendHint）に同じものがあり、ここでは冗長
+              // 高さが低い画面（560px 以下）では上下の余白を詰める。送信キーの案内は入力欄の下（aiChat.sendHint）にある
               <div className="text-xs text-muted-foreground text-center py-8 [@media(max-height:560px)]:py-2">
-                {t("aiChat.helpText", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) }).split("\n").map((line, i) => (
-                  <span key={i} className={i === 0 ? "block" : "block [@media(max-height:560px)]:hidden"}>{line}</span>
-                ))}
+                {t("aiChat.helpText")}
               </div>
             )}
             {messages.length === 0 && !loading && onVerb && (citationCount ?? 0) > 0 && (
