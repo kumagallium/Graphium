@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useT } from "../../i18n";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { SETTINGS_ITEM_BODY_CLASS, SettingsGroup } from "../settings/SettingsGroup";
 import { SettingSection } from "../settings/SettingSection";
 import { SettingToggle } from "../settings/SettingToggle";
@@ -104,6 +105,7 @@ export function MeetingSettingsView({
   onDelete: (s: MeetingModelSize) => void;
 }) {
   const t = useT();
+  const { compositionHandlers, isImeKey } = useImeEnterGuard();
   const langLabel: Record<MeetingLanguage, string> = {
     auto: t("meeting.languageAuto"),
     ja: t("meeting.languageJa"),
@@ -219,9 +221,10 @@ export function MeetingSettingsView({
                 value={vocabulary}
                 maxLength={200}
                 onChange={(e) => onVocabulary(e.target.value)}
+                {...compositionHandlers}
                 onBlur={onVocabularyCommit}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) onVocabularyCommit?.();
+                  if (e.key === "Enter" && !isImeKey(e)) onVocabularyCommit?.();
                 }}
                 placeholder={t("meeting.vocabularyPlaceholder")}
                 aria-label={t("meeting.vocabularyLabel")}
@@ -298,9 +301,10 @@ export function MeetingSettingsView({
                 value={maskTerms}
                 maxLength={300}
                 onChange={(e) => onMaskTerms(e.target.value)}
+                {...compositionHandlers}
                 onBlur={onMaskTermsCommit}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) onMaskTermsCommit?.();
+                  if (e.key === "Enter" && !isImeKey(e)) onMaskTermsCommit?.();
                 }}
                 placeholder={t("meeting.maskTermsPlaceholder")}
                 aria-label={t("meeting.maskTermsLabel")}
