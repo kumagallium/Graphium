@@ -18,7 +18,8 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 **Steps added one after another are linked to the previous step.** Choosing **Step** while you are inside a step does not nest it: the next step appears right after the current one. The link shows in the **Prev step** chip next to the title. To branch, remove it or pick another step there.
 
 - Steps separated by a heading are treated as separate flows and are not linked.
-- To put a smaller piece of work inside the current step, choose **Step inside this step**.
+- Steps are meant to sit at one level. To group several steps, put a heading above them; write the finer details of one piece of work in the step's body.
+- Notes that already have a step inside another step keep working. When the inner step sits directly in the outer step's body, put the cursor in its title and press Shift+Tab to move it out. Blocks that came below it in that body move into the step you moved out.
 - Links between steps you have already written do not change.
 
 ![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
