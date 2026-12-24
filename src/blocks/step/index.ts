@@ -32,32 +32,37 @@ function insertStep(editor: any, plan: StepInsertPlan): void {
   // 差し込むとその場で描かれるので、つなぐ相手は差し込む前に預ける（後だと受け取られない）
   const newId = crypto.randomUUID();
   if (plan.previousStepId) requestPreviousStep(newId, plan.previousStepId);
-  editor.insertBlocks(
-    [
-      {
-        id: newId,
-        type: "step",
-        content: [
-          { type: "text", text: buildDefaultStepTitle(editor.document ?? []), styles: {} },
-        ],
-        children: [{ type: "paragraph" }],
-      },
-    ],
-    plan.referenceId,
-    "after",
-  );
+  const run = () => {
+    editor.insertBlocks(
+      [
+        {
+          id: newId,
+          type: "step",
+          content: [
+            { type: "text", text: buildDefaultStepTitle(editor.document ?? []), styles: {} },
+          ],
+          children: [{ type: "paragraph" }],
+        },
+      ],
+      plan.referenceId,
+      "after",
+    );
 
-  // 現在のブロックが空（スラッシュだけ）なら削除して置き換える
-  const content = currentBlock.content;
-  const isEmpty =
-    Array.isArray(content) &&
-    content.length <= 1 &&
-    (!content[0] ||
-      (content[0].type === "text" &&
-        content[0].text.replace("/", "").trim() === ""));
-  if (isEmpty && canRemoveEmptyLine(editor.document ?? [], currentBlock.id)) {
-    editor.removeBlocks([currentBlock]);
-  }
+    // 現在のブロックが空（スラッシュだけ）なら削除して置き換える
+    const content = currentBlock.content;
+    const isEmpty =
+      Array.isArray(content) &&
+      content.length <= 1 &&
+      (!content[0] ||
+        (content[0].type === "text" &&
+          content[0].text.replace("/", "").trim() === ""));
+    if (isEmpty && canRemoveEmptyLine(editor.document ?? [], currentBlock.id)) {
+      editor.removeBlocks([currentBlock]);
+    }
+  };
+  // 取り消し（⌘Z）1 回で、足す前に戻るようにまとめる
+  if (typeof editor.transact === "function") editor.transact(run);
+  else run();
 
   // 挿入した step のタイトルを全選択で渡す（打てばそのまま置き換わる）
   selectStepTitle(editor, newId);
