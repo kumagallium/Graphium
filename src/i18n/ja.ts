@@ -3264,7 +3264,6 @@ export const ja: Record<string, string> = {
   "asset.archive": "アーカイブ（推奨）",
   "asset.deletePermanently": "完全に削除",
   "asset.archivedSection": "アーカイブした素材",
-  "asset.restore": "復元",
   "asset.usedInCount": "{count} 件のノートで使用",
   "asset.foldersTooltip": "素材を入れるフォルダ（1 つの素材を複数のフォルダに入れられます）",
   "asset.folderFromNote": "使っているノートのフォルダです。出すときはノートのほうで変えてください",

@@ -54,7 +54,7 @@ function Frame() {
         onPermanentDelete={async () => {}}
         onRestoreArchive={async () => {}}
         onSendArchiveToTrash={async () => {}}
-        onOpenArchived={(id) => setOpened(id)}
+        onOpenNote={(id) => setOpened(id)}
       />
       <div data-testid="opened" className="p-2 text-xs text-muted-foreground">{opened}</div>
     </div>

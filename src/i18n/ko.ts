@@ -3085,7 +3085,6 @@ export const ko: Record<string, string> = {
   "asset.archive": "아카이브(추천)",
   "asset.deletePermanently": "완전히 삭제",
   "asset.archivedSection": "아카이브한 미디어",
-  "asset.restore": "복원",
   "asset.usedInCount": "노트 {count}개에서 사용",
   "asset.foldersTooltip": "이 자료가 들어 있는 폴더(한 자료를 여러 폴더에 넣을 수 있습니다)",
   "asset.folderFromNote": "이 자료를 쓰는 노트의 폴더입니다. 빼려면 노트에서 바꿔 주세요",

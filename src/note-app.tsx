@@ -8014,8 +8014,8 @@ function NoteEditorInner({
   // タイトル変更時に自動保存トリガー
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）
-      if (noWrite) return;
+      // 新しい版のページは題も変えない（書かないので、変えると見た目と中身がずれる）。ゴミ箱のノートも変えない
+      if (noWrite || trashed) return;
       // 改行は単一行扱い（textarea で複数行入力されても 1 行に正規化）。全部消したら既定名に戻す
       // （ナレッジ・スキルのページは空のまま）
       const isPage = initialDoc?.source === "ai" || initialDoc?.source === "skill";
@@ -8025,7 +8025,7 @@ function NoteEditorInner({
       setTitle(next);
       markDirty();
     },
-    [markDirty, noWrite, initialDoc?.source]
+    [markDirty, noWrite, trashed, initialDoc?.source]
   );
 
   // ── AI でタイトルを付ける（⋯ メニュー）──
@@ -9639,6 +9639,7 @@ function NoteEditorInner({
 
             <textarea
               value={titleField.value}
+              readOnly={trashed}
               onChange={handleTitleChange}
               onBlur={() => setTitleTyped(false)}
               onInput={(e) => {
@@ -9678,7 +9679,7 @@ function NoteEditorInner({
                   <ContextBadge
                     key={c}
                     value={c}
-                    onRemove={() => {
+                    onRemove={trashed ? undefined : () => {
                       const next = removeNoteContext(noteContextsRef.current, c) ?? [];
                       noteContextsRef.current = next;
                       setNoteContexts(next);
@@ -9687,21 +9688,23 @@ function NoteEditorInner({
                     removeLabel={t("nav.removeContext")}
                   />
                 ))}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    if (headerContextPickerPos) {
-                      setHeaderContextPickerPos(null);
-                      return;
-                    }
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setHeaderContextPickerPos({ top: r.bottom + 4, left: r.left, anchorRect: r });
-                  }}
-                  className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
-                  data-tooltip={noteContexts.length > 0 ? t("nav.addContext") : t("nav.noteContextsTooltip")}
-                >
-                  ＋ {t("nav.noteContexts")}
-                </button>
+                {!trashed && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      if (headerContextPickerPos) {
+                        setHeaderContextPickerPos(null);
+                        return;
+                      }
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setHeaderContextPickerPos({ top: r.bottom + 4, left: r.left, anchorRect: r });
+                    }}
+                    className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
+                    data-tooltip={noteContexts.length > 0 ? t("nav.addContext") : t("nav.noteContextsTooltip")}
+                  >
+                    ＋ {t("nav.noteContexts")}
+                  </button>
+                )}
                 {headerContextPickerPos && (
                   <ContextTagPicker
                     position={headerContextPickerPos}
@@ -22097,7 +22100,11 @@ export function NoteApp() {
             archivedNotes={fm.archivedNotes}
             onBack={() => { setShowTrash(false); router.navigate({ view: "home" }); }}
             onRestore={fm.handleRestoreMany}
-            onPermanentDelete={fm.handlePermanentDeleteMany}
+            onPermanentDelete={async (ids) => {
+              // 消すノートを横で開いていれば先に閉じる（消えた後に編集・保存できてしまわないように）
+              if (listSidePeekNoteId && ids.includes(listSidePeekNoteId.replace(/^wiki:/, ""))) openListPeek(null);
+              await fm.handlePermanentDeleteMany(ids);
+            }}
             onRestoreArchive={fm.handleRestoreManyFromArchive}
             onSendArchiveToTrash={async (ids) => {
               await fm.handleSendArchiveToTrash(ids);
@@ -22106,8 +22113,8 @@ export function NoteApp() {
                 onUndo: () => void fm.handleReturnToArchive(ids),
               });
             }}
-            onOpenArchived={(noteId, isWiki) => {
-              // アーカイブされた wiki / ノートをサイドピークで閲覧する。
+            onOpenNote={(noteId, isWiki) => {
+              // ゴミ箱・アーカイブの wiki / ノートをサイドピークで閲覧する（ゴミ箱は読むだけ）。
               // 編集導線は WikiBanner 側で「Archived」表示にして抑制する。
               openListPeek(isWiki ? `wiki:${noteId}` : noteId);
             }}

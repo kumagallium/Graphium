@@ -778,6 +778,10 @@ function SidePeekInner({
   // 古い内側のアンマウント時の書き出しで、前の内容を書かないための締め。作り直された内側は
   // 別のインスタンス（別の ref）なので、ここは下ろさない
   const replacingRef = useRef(false);
+  // ゴミ箱のノートは読むだけ。開いただけ・表示の都合の変更通知で書き戻さないための口
+  // （ゴミ箱に入る前の未保存がある分だけは書く）
+  const trashedRef = useRef(trashed);
+  trashedRef.current = trashed;
   const sidePeekRef = useRef<HTMLDivElement>(null);
   const labelAutoRef = useRef<(() => void) | null>(null);
   // onSaved は毎レンダリング新しい関数になり得るため ref 経由で参照する
@@ -1874,6 +1878,7 @@ function SidePeekInner({
     // 版スナップショット（snapshot:）は不変・読み取り専用。エディタも editable=false に
     // しているが、保存経路にも多重ガードを置く（誤って書き戻すと版が壊れるため）。
     if (isReadOnlyPeekId(noteId)) return null;
+    if (trashedRef.current && !unsavedRef.current) return null;
     // 新しい版のページは書かない（保存経路の多重ガード。未保存を残さず、繰り返さない）
     if (isGateLockedDoc(docRef.current)) {
       unsavedRef.current = false;
@@ -2021,8 +2026,11 @@ function SidePeekInner({
         },
         // mention-live: どこから開いたピーク（付随・一覧・素材ギャラリー）でも、
         // propagateMentionRename が汎用的に呼べるようにする
+        // ゴミ箱のノートはこのピークからは保存しないので、引き受けずにファイルへ書かせる
         applyMentionRename: (rawRenamedId, oldTitle, newTitle, includeWikiLabels) =>
-          applyMentionRenameFnRef.current(rawRenamedId, oldTitle, newTitle, includeWikiLabels),
+          trashedRef.current
+            ? false
+            : applyMentionRenameFnRef.current(rawRenamedId, oldTitle, newTitle, includeWikiLabels),
         // 本文の幅が外から変わった（設定のまとめて変える操作）。doSave は docRef を spread して
         // 書くので、docRef の幅を差し替えておかないと次の保存が古い幅で書き戻す。
         // 「最後に保存先にあった形」も書いた doc に合わせる（未保存にはしない・書き込まない）
@@ -2098,6 +2106,8 @@ function SidePeekInner({
       scanRemoteImages();
       return;
     }
+    // ゴミ箱のノートは、ここから先の書き換え（画像の取り込み・自動保存）を起こさない
+    if (trashedRef.current && !unsavedRef.current) return;
     for (const fn of changeListenersRef.current) fn();
     // 取り込みは保存状態の判定より前に呼ぶ。取り込めた分は本文がローカル参照になり、
     // 「外部画像を読み込む」の対象から外れる。
@@ -2662,7 +2672,7 @@ function SidePeekInner({
             {/* 右端の ⋯（素材のピークと同じ位置。項目は peek-note-menu.tsx） */}
             <PeekNoteMenu
               onAddToKnowledge={
-                onAddToKnowledge && !noteId.startsWith("wiki:") && (wikiEntries?.length ?? 0) === 0
+                !trashed && onAddToKnowledge && !noteId.startsWith("wiki:") && (wikiEntries?.length ?? 0) === 0
                   ? onAddToKnowledge
                   : undefined
               }
@@ -2911,10 +2921,10 @@ function SidePeekInner({
               <textarea
                 value={titleFieldView(effectiveDoc?.title ?? "", titleTyped, "").value}
                 onBlur={() => setTitleTyped(false)}
-                readOnly={readOnlyGate}
+                readOnly={readOnlyGate || trashed}
                 onChange={(e) => {
-                  // 新しい版のページは題も変えない（メインの handleTitleChange と同じ）
-                  if (readOnlyGate) return;
+                  // 新しい版のページ・ゴミ箱のノートは題も変えない
+                  if (readOnlyGate || trashed) return;
                   // 全部消したら既定名に戻す（メインの題の欄と同じ。ナレッジ・スキルは空のまま）
                   const isPage =
                     noteId.startsWith("wiki:") ||
@@ -2968,21 +2978,21 @@ function SidePeekInner({
                 !noteId.startsWith("skill:") &&
                 // テンプレートはノートではないので、フォルダを持たない
                 !noteId.startsWith(TEMPLATE_PEEK_PREFIX) &&
-                (peekContexts.length > 0 || !(archived || readOnlyGate)) && (
+                (peekContexts.length > 0 || !(archived || trashed || readOnlyGate)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (
                       <ContextBadge
                         key={c}
                         value={c}
                         onRemove={
-                          archived || readOnlyGate
+                          archived || trashed || readOnlyGate
                             ? undefined
                             : () => applyPeekContexts(removeNoteContext(peekContexts, c) ?? [])
                         }
                         removeLabel={t("nav.removeContext")}
                       />
                     ))}
-                    {!archived && !readOnlyGate && (
+                    {!archived && !trashed && !readOnlyGate && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -3169,7 +3179,7 @@ function SidePeekInner({
               />
               {/* 知見・洞察・トピックの関連・文脈（派生元・世界照合・出典照合など）。
                   フル画面の本文下（contextDrawerSlot）と同じ部品を同じ余白で置く。 */}
-              {renderWikiContext && wikiContextDoc?.source === "ai" && wikiContextDoc.wikiMeta && (
+              {!trashed && renderWikiContext && wikiContextDoc?.source === "ai" && wikiContextDoc.wikiMeta && (
                 <div className="px-[54px]">
                   {renderWikiContext({
                     wikiId: noteId.replace(/^wiki:/, ""),

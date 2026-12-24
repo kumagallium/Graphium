@@ -63,6 +63,8 @@ Moving something to the Trash (a note, a Knowledge page, a material or a memo, o
 
 To bring something back, open the trash-can icon (**Trash & Archive**) in the icon row at the bottom of the sidebar. The view has a **Trash** tab (with **Restore** and **Delete permanently**) and an **Archive** tab (with **Restore from archive** and **Send to trash**). In either tab you can select several notes at once: drag down the list, or click one row's checkbox and shift-click another. A trashed or archived note opened directly also offers **Restore from trash** / **Restore from archive** in its `⋯` menu.
 
+On the **Trash** tab, each row also has its own **Restore** button. Press a title (on either tab) to read the note in the panel on the side; a trashed note opens read-only there.
+
 ![The Trash tab of Trash & Archive listing three notes (Starter feeding draft, Proofing box scratch notes, Bagel dough trial) with Deleted and References columns; the second row is checked and both Restore and Delete permanently are enabled.](/screenshots/trash-archive.png)
 
 **Delete permanently** is the only destructive step: on the desktop app the file is moved to your operating system's trash; in the browser version it is deleted immediately and cannot be undone.

@@ -3264,7 +3264,6 @@ export const en: Record<string, string> = {
   "asset.archive": "Archive (recommended)",
   "asset.deletePermanently": "Delete permanently",
   "asset.archivedSection": "Archived media",
-  "asset.restore": "Restore",
   "asset.usedInCount": "Used in {count} notes",
   "asset.foldersTooltip": "Folders this material is in (a material can be in more than one)",
   "asset.folderFromNote": "Comes from a note that uses this material. Change it on the note to take it out",
