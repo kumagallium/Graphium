@@ -224,6 +224,37 @@ I ran the same 36 questions (54 runs with repeats) with the same scoring, before
 - **`gpt-6.1-sol` and `Qwen3-VL-30B-A3B-Instruct` were not measured again.** `gpt-6.1-sol` passed in the first measurement. The request changed, so I have not yet checked that it did not get worse.
 - The "Research before answering" row in the results table above, and the row for one such answer in the token table, are from before the fix.
 
+### Where each transcribed line is {#fixed-line-position}
+
+**All six models I measured are now above the pass line (.80) for the position of transcribed lines (measured 2026-12-24; the fixes ship in v0.232.7).** The scores for "Where each transcribed line is" in the results table above are for the AI's answers as they came back. Since v0.230.0, the app [corrects the answers against the rows of ink in the photo](/evaluations/handwriting-line-position) before it shows the frames. Scored after this correction, the share of lines pointed at correctly was above the line for five of the six even before the fixes (one of them, `Kimi`, was over the limit for pointing at another line). I fixed five things that were left.
+
+- **`Qwen3-VL-30B-A3B-Instruct` is asked for positions in another form.** In the form used for the other models, it mixed up the order of the four numbers.
+- **Replies in a form that was not asked for are read.** Before, Graphium threw the whole reply away. From a reply that breaks partway, it keeps the lines it can read.
+- **When a reply from `Qwen3.6-35B-A3B` is cut off, Graphium asks again without thinking.** The model sometimes used up the output limit just thinking. Asking without thinking from the start lowered the score on six other pages (.82 → .69), so this is done only after a cut-off. It applies to cloud connections only.
+- **A page answered in photo pixels is read again.** For 1 to 5 of the 36 pages, `GLM-5.3-Flash` answered in pixels of the photo, not in the unit it was asked for. Graphium reads the answer as pixels when almost all frames then touch ink and no more than half do as answered.
+- **On a page with a table, frames are no longer moved off their lines.** The correction against the photo was moving frames to other lines on table rows (1 of the 36 pages).
+
+The pages and the scoring are the same 36 pages as in the results above. Each cell is the share of lines pointed at correctly / the share pointed at another line (limit .10).
+
+| Model | Table above (answers as they came back) | The app before the fixes | After the fixes |
+|---|---|---|---|
+| `Qwen3-VL-30B-A3B-Instruct` | .07 / .14 | .09 / .20 | .97 / .03 |
+| `gemma-4-31B-it` | .54 / .39 | .92 / .06 | .95 / .04 |
+| `Qwen3.6-35B-A3B` | .48 / .15 | .84 / .06 | .87 / .09 |
+| `GLM-5.3-Flash` | .86 / .12 | .98 / .02 | 1.00 / .00 |
+| `DeepSeek-V4.1-Flash` | .61 / .23 | .90 / .06 | .98 / .02 |
+| `Kimi-K2.7-Code` | .14 / .80 | .81 / .19 | .94 / .05 |
+
+- "The app before the fixes" and "After the fixes" are both from runs I made this time, one run per model. Replies that could not be read: 3 for `Qwen3.6` and 1 for `DeepSeek` before the fixes, and none after.
+- The frames shown in the app were scored by applying the same calculation outside the app's screens. The scoring looks at the vertical position only.
+- Only `Qwen3.6` has the lower end of its 95% interval below the pass line (.77). By the marks above it is ○, and the other five are ◎.
+- **The same model moves from run to run.** Under the same conditions before the fixes, `Qwen3.6` scored .65 in one run and .84 in another (9 and 3 replies that could not be read). Of the .81 → .94 for `Kimi`, the fixes explain .05 to .07 when the same answers are compared.
+- **The 1.00 for `GLM` comes from a condition I widened after measuring.** In the final run, one of the five pages answered in pixels was not read again, and the score was .98 / .02. Some of its frames happened to touch the ink of other lines. I widened the condition and scored the same answers again, which gave 1.00 / .00. The scores of the other models and of the earlier runs did not change.
+- I could not run `gpt-6.1-sol`, the reference, again. With the new correction applied to its earlier answers, it stays at 1.00 / .00.
+- **The pages use handwriting-style fonts, not real handwriting.** I chose the conditions for tables and for reading pixels while looking at these 36 pages. I have not measured real handwriting. In the [earlier measurement](/evaluations/handwriting-line-position), `gemma-4-31B` scored much lower on real handwriting.
+- **The pages have writing in about the upper half only.** When a page with writing down to the bottom is answered in pixels, lines fall outside the photo. Before, those lines were thrown away. Now, when two or more lines fall outside and every line fits in the photo's pixels, the whole page is read as pixels. I checked this with tests only, not with a model.
+- The **Model guide** in Settings is not changed yet.
+
 ## Limits
 
 - **Conflict of interest.** The API I used for this measurement is provided by my employer.
