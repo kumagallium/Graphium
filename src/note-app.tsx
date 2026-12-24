@@ -9830,7 +9830,7 @@ function NoteEditorInner({
                       const r = e.currentTarget.getBoundingClientRect();
                       setHeaderContextPickerPos({ top: r.bottom + 4, left: r.left, anchorRect: r });
                     }}
-                    className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
+                    className="gph-hit [--gph-hit-inset:-8px_-3px_-14px] inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
                     data-tooltip={noteContexts.length > 0 ? t("nav.addContext") : t("nav.noteContextsTooltip")}
                   >
                     ＋ {t("nav.noteContexts")}
@@ -10731,7 +10731,7 @@ function NoteEditorInner({
               data-tooltip={item.label}
               className={cn(
                 "relative flex items-center justify-center rounded-md transition-colors",
-                isDesktop ? "w-8 h-8" : "w-11 h-11",
+                isDesktop ? "gph-hit w-8 h-8" : "w-11 h-11",
                 rightTab === item.tab
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground hover:bg-background/50"

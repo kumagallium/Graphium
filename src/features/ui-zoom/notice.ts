@@ -45,6 +45,8 @@ export type ZoomHintInput = {
   dismissed: boolean;
   /** ようこそダイアログを閉じた記録がある（初回は閉じた後に出す） */
   welcomeShown: boolean;
+  /** 指で触る端末か（キーボードの拡大縮小の案内は意味が無い） */
+  coarsePointer?: boolean;
   /** デスクトップアプリか */
   isDesktop: boolean;
   /** デスクトップの現在の倍率。まだ取れていなければ null */
@@ -55,6 +57,8 @@ export type ZoomHintInput = {
 export function shouldShowZoomHint(input: ZoomHintInput): boolean {
   // モバイルのレイアウトでは出さない
   if (input.innerWidth < MOBILE_BREAKPOINT) return false;
+  // 触る端末（iPad など）では出さない
+  if (input.coarsePointer) return false;
   // 広い画面では要らない
   if (!(input.screenWidth <= NARROW_SCREEN_WIDTH || input.screenHeight <= NARROW_SCREEN_HEIGHT)) {
     return false;
