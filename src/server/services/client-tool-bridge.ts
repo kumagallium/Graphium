@@ -552,8 +552,13 @@ function searchToolsPrompt(names: string[]): string {
     );
   }
   lines.push(
-    "- First consider whether the context already provided is enough to answer.",
-    "- Use the tools when it is not enough, when a rephrased query is needed, or for multi-step questions.",
+    // 貼った断片で足りるかを先に考えさせると、根拠が断片に無いだけで「記録なし」と即答するモデルがある
+    // （2026-12-23 の測定）。じっくり調べるがオンのときは、まず 1 回は調べさせる
+    "- The context already provided is only a first quick search. It often misses the notes that hold the answer, " +
+      "and a snippet about a similar item is not the answer.",
+    "- Before you answer a question about the user's records, search with the tools at least once. " +
+      "Never say that something is not recorded before the tools have looked for it.",
+    "- Search again with a rephrased query or another tool when the first result is not enough, and for multi-step questions.",
     `- Call them only as much as needed (about ${structural.length > 0 ? 5 : 3} calls per question at most).`,
     "- Cite results from the tools with [#N] just like the provided context.",
   );
