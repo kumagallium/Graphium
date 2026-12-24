@@ -180,9 +180,9 @@ describe("runAgent（道具の指紋）", () => {
   });
 });
 
-describe("runAgent のモデル（じっくり調べてから答えるは精密な処理の段）", () => {
+describe("runAgent のモデル（じっくり調べてから答えるはチャットのモデル）", () => {
   const save = (v: Record<string, unknown>) =>
-    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, ...v }));
+    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, modelByFeatureV1: true, ...v }));
   afterEach(() => localStorage.clear());
   const sentModel = () => {
     const runCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith("/agent/run"))!;
@@ -190,11 +190,18 @@ describe("runAgent のモデル（じっくり調べてから答えるは精密�
   };
   const ok = () => new Response(JSON.stringify(RESULT), { status: 200, headers: { "Content-Type": "application/json" } });
 
-  it("道具を渡す（じっくり調べる）ときは、精密な処理のモデルで頼む", async () => {
-    save({ model: "small", preciseModel: "strong" });
+  it("道具を渡す（じっくり調べる）ときは、チャットのモデルで頼む", async () => {
+    save({ model: "small", chatModel: "strong", preciseModel: "other" });
     fetchMock.mockImplementation(async () => ok());
     await runAgent({ message: "q", options: { model: "small" } }, undefined, { clientTools: { names: ["search_my_knowledge"], execute: vi.fn() } });
     expect(sentModel()).toBe("strong");
+  });
+
+  it("チャットのモデルが空欄なら、じっくり調べるときも基本のモデル（翻訳・手順・計画のモデルには回さない）", async () => {
+    save({ model: "small", preciseModel: "other" });
+    fetchMock.mockImplementation(async () => ok());
+    await runAgent({ message: "q", options: { model: "small" } }, undefined, { clientTools: { names: ["search_my_knowledge"], execute: vi.fn() } });
+    expect(sentModel()).toBe("small");
   });
 
   it("ふつうのチャットは呼び出し元のモデル（デフォルト）のまま", async () => {
