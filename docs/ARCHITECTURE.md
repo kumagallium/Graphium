@@ -2800,9 +2800,11 @@ Notes:
   decides whether they are duplicates; sentences the model leaves without a
   heading (or whose reply cannot be read) are asked again in smaller batches
   before they fall into "Other". A re-read of a
-  source that Topics already cite, and answer pages, keep the path above.
-  When the model's reply for a window is not in the expected form even after
-  the server's retry, that window alone falls back to `revise-topic`, one
+  source that Topics already cite keeps the path above, and an answer page
+  routed for a window is rewritten with `revise-topic` as before.
+  A gateway on the local network counts as self-hosted even if it forwards
+  to a cloud model. When most of the model's reply for a window is not in the
+  expected form (or it holds no line) even after the server's retry, that window alone falls back to `revise-topic`, one
   call per routed Topic with an empty current body; only the lines that cite
   the source are appended. After two such windows in a row, the rest of the
   source goes straight to that fallback. Known limit: in some measured runs
@@ -2810,7 +2812,7 @@ Notes:
 - **Thinking off while extracting.** For models confirmed by measurement
   (`topicExtractEffort` in `short-thinking.ts`, currently gemma-4-31B) on a
   self-hosted server, survey, route, extract and organize calls send
-  `reasoning_effort: "none"`. A server that rejects the parameter is asked
+  `reasoning_effort: "none"` (survey and route also on a re-read). A server that rejects the parameter is asked
   again without it. `revise-topic` and cloud models are unchanged.
 - **Trigger:** a note is ingested only when the user asks —
   **Add to Knowledge** on one note, the note list's multi-select or the

@@ -1619,6 +1619,7 @@ async function runExtractForSource(ctx: {
 
     // この窓の update（旧形式はここで移行して一覧から外す）
     const updates: ExtractEntry[] = [];
+    const answers: Array<{ id: string; doc: GraphiumDocument }> = [];
     for (const topicId of new Set(route.update)) {
       if (!existingIds.has(topicId) || migratedIds.has(topicId)) continue;
       if (alreadyCited.has(topicId)) {
@@ -1633,14 +1634,14 @@ async function runExtractForSource(ctx: {
           result.failed++;
           continue;
         }
-        // 回答ページには行を足さない（問いに答える本文なので、書き直しの経路だけが触る）
-        if (topicDoc.wikiMeta.kind === "answer") continue;
         if (typeof topicDoc.wikiMeta.topicMarkdown !== "string") {
           if (await blocked()) break;
           await migrate(topicId, topicDoc);
           continue;
         }
-        updates.push({ key: topicId, id: topicId, title: topicDoc.title });
+        // 回答ページには行を足さず、今までどおり書き直す（問いに答える本文なので）
+        if (topicDoc.wikiMeta.kind === "answer") answers.push({ id: topicId, doc: topicDoc });
+        else updates.push({ key: topicId, id: topicId, title: topicDoc.title });
       } catch (err) {
         if (isAbortError(err) || deps.signal?.aborted) break;
         result.failed++;
@@ -1648,6 +1649,37 @@ async function runExtractForSource(ctx: {
         log("話題の改訂に失敗:", topicId, err);
       }
     }
+    const windowText = survey ? buildWindowTextWithSurvey(survey, win.index, total, win.text, deps.locale) : win.text;
+    /** この窓の内容で本文を 1 回書かせる。失敗は数えて null */
+    const write = async (title: string, currentBody: string, isAnswer: boolean): Promise<string | null> => {
+      if (deps.signal?.aborted || (await blocked())) return null;
+      const written = await reviseTopicFromSource(
+        title,
+        currentBody,
+        { id: source.id, title: source.title, text: windowText, fullText: source.text },
+        deps.locale,
+        deps.model,
+        false,
+        isAnswer,
+        deps.signal,
+        deps.knowledgeSchema,
+        noteFailure,
+        undefined,
+        ctx.noteModel,
+        deps.skills,
+      );
+      if (!written && !deps.signal?.aborted) result.failed++;
+      return written;
+    };
+    await mapWithConcurrency(answers, ctx.concurrency, async ({ id, doc }: { id: string; doc: GraphiumDocument }) => {
+      const state = touched.get(id);
+      const body = await write(doc.title, state?.body ?? doc.wikiMeta?.topicMarkdown ?? "", true);
+      if (!body) return;
+      if (!state) result.touchedTopicIds.push(id);
+      touched.set(id, { title: doc.title, body, persistedBody: null, priorDoc: doc, addedLines: [] });
+    });
+    if (deps.signal?.aborted || (await blocked())) break;
+
     const creates: ExtractEntry[] = [...new Set(route.create)].map((name) => {
       const id = createdNames.get(name);
       return { key: id ?? `new:${name}`, title: name, createName: name, ...(id ? { id } : {}) };
@@ -1727,36 +1759,20 @@ async function runExtractForSource(ctx: {
     if (!extracted && unreadable) {
       // 読めなかった区間は、トピックごとに本文を書く今までの頼み方に戻し、出典のある行だけを足す
       log("抜き出しの返答が読めないので、トピックごとに書かせる:", source.id, "窓", win.index);
-      const targets = list.filter((e) => updates.some((u) => u.key === e.key) || creates.some((n) => n.createName === e.createName && !!e.createName));
-      await mapWithConcurrency(targets, ctx.concurrency, async (entry: ExtractEntry) => {
-        if (deps.signal?.aborted || (await blocked())) return;
-        const written = await reviseTopicFromSource(
-          entry.title,
-          "",
-          {
-            id: source.id,
-            title: source.title,
-            text: survey ? buildWindowTextWithSurvey(survey, win.index, total, win.text, deps.locale) : win.text,
-            fullText: source.text,
-          },
-          deps.locale,
-          deps.model,
-          false,
-          false,
-          deps.signal,
-          deps.knowledgeSchema,
-          noteFailure,
-          undefined,
-          ctx.noteModel,
-          deps.skills,
-        );
-        if (!written) {
-          if (!deps.signal?.aborted) result.failed++;
-          return;
+      const routed = list.filter((e) => updates.some((u) => u.key === e.key) || creates.some((n) => n.createName === e.createName && !!e.createName));
+      // 振り分け先が無い区間は、抜き出しと同じく主題のページに書く
+      await mapWithConcurrency(routed.length ? routed : [list[0]], ctx.concurrency, async (entry: ExtractEntry) => {
+        const written = await write(entry.title, "", false);
+        if (!written) return;
+        const lines = citedLines(written, source.id);
+        if (lines.length === 0) {
+          result.failed++;
+          log("書かせた本文に、この資料の出典が付いた行が無い:", source.id, "窓", win.index, entry.title);
         }
-        for (const line of citedLines(written, source.id)) await addLine(entry, line);
+        for (const line of lines) await addLine(entry, line);
       });
-      if (deps.signal?.aborted || (await blocked())) break;
+      // 停止されても、書き終えた行は下で積んで保存する
+      if (await blocked()) break;
     } else if (!extracted) {
       result.failed++;
       noteFailure(extractError);
@@ -1862,7 +1878,8 @@ async function runExtractForSource(ctx: {
   if (deps.organizeTopics && touched.size > 0 && !discard && !deps.signal?.aborted) {
     try {
       const organized = await deps.organizeTopics(
-        [...touched].map(([id, s]) => ({ id, title: s.title, body: s.body, isMain: id === mainId, addedLines: s.addedLines })),
+        // 書き直した回答ページは整理しない（足した行が無い）
+        [...touched].filter(([, s]) => s.addedLines.length > 0).map(([id, s]) => ({ id, title: s.title, body: s.body, isMain: id === mainId, addedLines: s.addedLines })),
         {
           sourceId: source.id,
           language: deps.locale,

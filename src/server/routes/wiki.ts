@@ -1020,7 +1020,8 @@ app.post("/extract-window", async (c) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await ask(userMessage);
       const parsed = parseWindowExtractorOutput(result.message, topics.length, sentences);
-      if (parsed.facts.length >= minFacts) {
+      // やり直しても行が少ないだけで形は合っていれば受け取る（参考文献だけの区間など）
+      if (parsed.facts.length >= minFacts || (attempt > 0 && parsed.facts.length > parsed.badLines)) {
         const { facts } = parsed;
         let { badLines, repaired } = parsed;
         // 続けて読み飛ばされた文があれば、そこだけを 1 回読ませ直す（失敗しても 1 回目は返す）

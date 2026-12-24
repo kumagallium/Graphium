@@ -101,10 +101,16 @@ describe("POST /api/wiki/extract-window", () => {
     expect(runAgentLoop).toHaveBeenCalledTimes(2);
   });
 
-  it("やり直しても 3 行未満なら失敗", async () => {
+  it("やり直しても 3 行未満のとき、形の合う行が多ければ受け取り、崩れた行が多ければ失敗", async () => {
+    // 資料は 4 文（最小の行数 3 に届かない）
+    const source = { ...valid.source, text: `${valid.source.text}三つ目の文もここに十分な長さで書いてある。四つ目の文もここに十分な長さで書いてある。` };
     runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。"));
-    expect((await post(valid)).status).toBe(500);
+    const few = await post({ ...valid, source });
+    expect(few.status).toBe(200);
+    expect(((await few.json()) as any).facts).toHaveLength(1);
     expect(runAgentLoop).toHaveBeenCalledTimes(2);
+    runAgentLoop.mockResolvedValue(reply("1 | 1 | 一つ目の事実の文。\nこわれた行\nこわれた行"));
+    expect((await post({ ...valid, source })).status).toBe(500);
   });
 
   it("文が少ない区間は文の数だけの行で受け取る", async () => {

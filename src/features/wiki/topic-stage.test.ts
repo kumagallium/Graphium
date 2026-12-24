@@ -256,7 +256,7 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
 
   describe("抜き出しの返答が読めないとき", () => {
     /** unreadable が真の窓は「形が崩れて読めない」を返す。書き直しは見出し・箇条書き・出典の無い行を含む本文を返す */
-    const serveUnreadable = (unreadable: (text: string) => boolean, reviseOk = true) => {
+    const serveUnreadable = (unreadable: (text: string) => boolean, reviseOk = true, written = `## 定義\n出典の無い文。\n- 書いた行。[[source:note-1|${SECOND}]]`) => {
       const calls = mockServer();
       const serve = global.fetch as any;
       const revised: any[] = [];
@@ -270,7 +270,7 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
         if (String(url).includes("/revise-topic")) {
           revised.push(body);
           if (!reviseOk) return { ok: false, status: 500, text: async () => "{}", json: async () => ({}) };
-          return { ok: true, json: async () => ({ body: `## 定義\n出典の無い文。\n- 書いた行。[[source:note-1|${SECOND}]]` }) };
+          return { ok: true, json: async () => ({ body: written }) };
         }
         return serve(url, init);
       }) as any;
@@ -295,6 +295,12 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
       const result = await runSourceTopicStage([ORIGINAL], deps);
       expect(result.failed).toBe(3);
       expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(`${OLD_BODY}\n既存への行一。[[source:note-1|${FIRST}]]`);
+    });
+
+    it("書かせた本文に出典の付いた行が無ければ failed に数える", async () => {
+      serveUnreadable((t) => t.includes(SECOND), true, "出典の無い文だけ。");
+      const { deps } = setup();
+      expect((await runSourceTopicStage([ORIGINAL], deps)).failed).toBe(3);
     });
 
     it("続けて 2 区間読めなければ、残りの区間では抜き出しを頼まない", async () => {
@@ -354,12 +360,18 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
     expect(calls).not.toContain("extract-window");
   });
 
-  it("回答ページには行を足さない", async () => {
-    mockServer();
-    const { deps, docs } = setup();
-    docs.set("wiki:topic-1", makeSourceAnswerDoc("既存", OLD_BODY, ["note-0"]));
-    await runSourceTopicStage([ORIGINAL], deps);
-    expect(docs.get("wiki:topic-1")?.wikiMeta?.topicMarkdown).toBe(OLD_BODY);
+  it("回答ページには行を足さず、書き直して保存する。整理には渡さない", async () => {
+    const calls = mockServer();
+    const organizeTopics = vi.fn(async (_pages: any[]) => new Map<string, string>());
+    const { deps, docs } = setup({ organizeTopics });
+    docs.set("wiki:topic-1", makeSourceAnswerDoc("既存", "旧本文", []));
+    const result = await runSourceTopicStage([ORIGINAL], deps);
+    expect(calls.filter((c) => c === "revise-topic")).toHaveLength(2); // 窓ごとに 1 回
+    const saved = docs.get("wiki:topic-1");
+    expect(saved?.wikiMeta?.kind).toBe("answer");
+    expect(saved?.wikiMeta?.topicMarkdown).toBe("## 定義\n改訂した本文[[source:note-1]]");
+    expect(result).toMatchObject({ updated: 1, failed: 0 });
+    expect(organizeTopics.mock.calls[0][0].map((p) => p.id)).not.toContain("topic-1");
   });
 
   it("整理の間に「参照しない」になったら、足した行を保存しない", async () => {
