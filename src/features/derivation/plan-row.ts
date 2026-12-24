@@ -109,7 +109,7 @@ function normalizeOperationNameKeepCase(name: string): string {
 
 /**
  * addPlanRowBelow で足した行を取り除いた文書を返す（「元に戻す」用）。
- * noteId の行が無ければ null
+ * noteId の行が無ければ null。条件などを書き足した行は残し、ノートとのつながりだけを外す
  */
 export function removePlanRowsOf(plan: GraphiumDocument, noteId: string): GraphiumDocument | null {
   const rows = collectOperationRows(plan).filter((row) => row.noteId === noteId);
@@ -118,7 +118,13 @@ export function removePlanRowsOf(plan: GraphiumDocument, noteId: string): Graphi
   const page = doc.pages[0];
   // 下の行から外す（上の行の位置がずれない）
   for (const row of [...rows].sort((a, b) => b.rowIndex - a.rowIndex)) {
-    findTable(page.blocks ?? [], row.tableBlockId)?.content?.rows?.splice(row.rowIndex, 1);
+    const tableRows: any[] | undefined = findTable(page.blocks ?? [], row.tableBlockId)?.content?.rows;
+    const header: any[] = tableRows?.[0]?.cells ?? [];
+    const plannedColumn = findColumnNameByType(page.tableMeta?.[row.tableBlockId] ?? {}, "planned-input");
+    const written = ((tableRows?.[row.rowIndex]?.cells ?? []) as any[]).some(
+      (cell, i) => i > 0 && readCellText(cell).trim() !== "" && readCellText(header[i]) !== plannedColumn,
+    );
+    if (!written) tableRows?.splice(row.rowIndex, 1);
   }
   if (page.tableMeta) {
     for (const [tableBlockId, meta] of Object.entries(page.tableMeta)) {

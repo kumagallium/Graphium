@@ -59,6 +59,11 @@ export type SplitPlan =
 
 const PAGE_KEYS_HANDLED = new Set(["id", "title", "blocks", "labels", "provLinks", "knowledgeLinks", "links"]);
 
+/** 本文（先頭ページのブロック）が同じか */
+export function sameBlocks(a: GraphiumDocument, b: GraphiumDocument): boolean {
+  return JSON.stringify(a.pages?.[0]?.blocks ?? []) === JSON.stringify(b.pages?.[0]?.blocks ?? []);
+}
+
 export function collectBlockIds(blocks: readonly any[], into: Set<string> = new Set()): Set<string> {
   for (const block of blocks) {
     if (typeof block?.id === "string") into.add(block.id);

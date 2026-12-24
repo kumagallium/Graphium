@@ -30,8 +30,30 @@ export type NoteBranchHost = {
     | { status: "cancelled" }
     | { status: "failed" }
   >;
-  undoSplit: (fileId: string, before: GraphiumDocument, newId: string) => Promise<void>;
+  undoSplit: UndoSplit;
 };
+
+/**
+ * 分けたノートを元に戻す。分けたあとに書き足していたら、戻すとその分が消えるので
+ * 何もせず "edited" を返す
+ */
+export type UndoSplit = (
+  fileId: string,
+  split: { before: GraphiumDocument; kept: GraphiumDocument; newId: string },
+) => Promise<"done" | "edited">;
+
+// 主の画面のエディタの「未保存を書き切って待つ」口（書けなければ false）。
+// 元に戻す前に、作り直されたエディタへ書き足した分があるかを確かめるために使う
+const mainSavers = new Map<string, () => Promise<boolean>>();
+
+export function setMainNoteSaver(noteId: string, saver: (() => Promise<boolean>) | null): void {
+  if (saver) mainSavers.set(noteId, saver);
+  else mainSavers.delete(noteId);
+}
+
+export function getMainNoteSaver(noteId: string): (() => Promise<boolean>) | null {
+  return mainSavers.get(noteId) ?? null;
+}
 
 let host: NoteBranchHost | null = null;
 

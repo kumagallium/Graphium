@@ -104,4 +104,17 @@ describe("removePlanRowsOf", () => {
     expect(removed).toEqual(original);
     expect(removePlanRowsOf(original, "n-new")).toBeNull();
   });
+
+  it("条件を書き足した行は残し、ノートとのつながりだけを外す", () => {
+    const added = addPlanRowBelow(plan(), "n-syn", "n-new", "↳ 焼成");
+    if (!added) throw new Error("足されなかった");
+    const rows = added.pages[0].blocks[0].content.rows as any[];
+    const at = rows.findIndex((row) => JSON.stringify(row).includes("↳ 焼成"));
+    const last = rows[at].cells.length - 1;
+    rows[at].cells[last] = cell("900 ℃");
+    const removed = removePlanRowsOf(added, "n-new");
+    expect(JSON.stringify(removed?.pages[0].blocks)).toContain("900 ℃");
+    expect(JSON.stringify(removed?.pages[0].tableMeta)).not.toContain("n-new");
+    expect(JSON.stringify(removed?.noteLinks ?? [])).not.toContain("n-new");
+  });
 });

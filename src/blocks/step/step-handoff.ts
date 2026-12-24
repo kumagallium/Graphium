@@ -216,13 +216,32 @@ export function collectStepContinuations(
 
 export type StepNoteAction = (sourceBlockId: string) => void;
 
+/**
+ * 登録した面。同じノートを主と横の両方で開いているときは、主を使う。
+ * 横の処理は主のエディタの未保存を書き出せないので、横で分けると主の編集が消えるため
+ */
+export type StepSurface = "main" | "peek";
+
+/** ノートごと・面ごとに 1 つ持つ入れ物。引くときは主が先 */
+function createSurfaceMap<T>() {
+  const maps = { main: new Map<string, T>(), peek: new Map<string, T>() };
+  return {
+    /** 変わったら true */
+    set(noteId: string, value: T | null, surface: StepSurface): boolean {
+      if (value === null) return maps[surface].delete(noteId);
+      maps[surface].set(noteId, value);
+      return true;
+    },
+    get: (noteId: string): T | undefined => maps.main.get(noteId) ?? maps.peek.get(noteId),
+  };
+}
+
 function createActionRegistry() {
-  const actions = new Map<string, StepNoteAction>();
+  const actions = createSurfaceMap<StepNoteAction>();
   const listeners = new Set<() => void>();
   return {
-    set(noteId: string, fn: StepNoteAction | null): void {
-      if (fn) actions.set(noteId, fn);
-      else if (!actions.delete(noteId)) return;
+    set(noteId: string, fn: StepNoteAction | null, surface: StepSurface = "main"): void {
+      if (!actions.set(noteId, fn, surface)) return;
       for (const listener of listeners) listener();
     },
     get: (noteId: string | null | undefined): StepNoteAction | null =>
@@ -262,12 +281,15 @@ export function canSplitNoteAt(document: readonly any[], blockId: string): boole
 export type NoteDerivation = StepContinuation & { stepId: string };
 
 const EMPTY_DERIVATIONS: readonly NoteDerivation[] = [];
-const derivations = new Map<string, readonly NoteDerivation[]>();
+const derivations = createSurfaceMap<readonly NoteDerivation[]>();
 const derivationListeners = new Set<() => void>();
 
-export function setNoteDerivations(noteId: string, rows: readonly NoteDerivation[] | null): void {
-  if (rows && rows.length > 0) derivations.set(noteId, rows);
-  else if (!derivations.delete(noteId)) return;
+export function setNoteDerivations(
+  noteId: string,
+  rows: readonly NoteDerivation[] | null,
+  surface: StepSurface = "main",
+): void {
+  if (!derivations.set(noteId, rows && rows.length > 0 ? rows : null, surface)) return;
   for (const listener of derivationListeners) listener();
 }
 

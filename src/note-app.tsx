@@ -890,7 +890,7 @@ import {
   type NoteDerivation,
 } from "./blocks/step/step-handoff";
 import { isPlanNote, resolveNoteKind, type NoteKind } from "./features/note-context/reserved-folders";
-import { setNoteBranchHost, setPlanRowApplier } from "./lib/note-branch-host";
+import { setMainNoteSaver, setNoteBranchHost, setPlanRowApplier, type UndoSplit } from "./lib/note-branch-host";
 import { addPlanRowBelow, removePlanRowsOf } from "./features/derivation/plan-row";
 import { PlanNoteChip } from "./components/plan-note-mark";
 
@@ -1307,13 +1307,13 @@ type NoteEditorProps = {
       onCreated?: (newId: string) => void;
     },
   ) => Promise<
-    | { status: "done"; newId: string; title: string; before: GraphiumDocument }
+    | { status: "done"; newId: string; title: string; before: GraphiumDocument; kept: GraphiumDocument }
     | { status: "refused"; reason: string }
     | { status: "cancelled" }
     | { status: "failed" }
   >;
   /** 分けたノートを元に戻す */
-  onUndoSplitNote?: (fileId: string, before: GraphiumDocument, newId: string) => Promise<void>;
+  onUndoSplitNote?: UndoSplit;
   /** AI 派生ノートを作成し、生成された新ファイル ID を返す */
   onAiDeriveNote: (doc: GraphiumDocument) => Promise<string>;
   /** チャットの回答から計画ノート＋行ごとの工程ノートを作る（AI UI が有効なときだけ） */
@@ -8273,6 +8273,13 @@ function NoteEditorInner({
     return () => setPlanRowApplier(fileId, null);
   }, [fileId, readOnlyPage, isWikiDoc, templateEditing, captureDocument, markDirty]);
 
+  // 「元に戻す」が、このエディタの未保存を書き切ってから比べられるようにする
+  useEffect(() => {
+    if (!fileId || noWrite) return;
+    setMainNoteSaver(fileId, saveAndWait);
+    return () => setMainNoteSaver(fileId, null);
+  }, [fileId, noWrite, saveAndWait]);
+
   // 「続きを新しいノートで書く」: 空のノートを作って横に開く。このノートはそのまま
   useEffect(() => {
     if (!canBranchNote || !fileId || !onCreateContinuationNote) return;
@@ -8356,6 +8363,8 @@ function NoteEditorInner({
                   ? "step.splitRefusedBelow"
                   : result.reason === "others-receive"
                     ? "step.splitRefusedOthers"
+                    : result.reason === "others-continue"
+                    ? "step.splitRefusedContinued"
                     : result.reason === "newer"
                       ? "noteVersionGate.notChanged"
                       : "step.splitFailed",
@@ -8374,9 +8383,14 @@ function NoteEditorInner({
             onUndo: () => {
               // 元に戻すとエディタがもう一度作り直される。横のノートは閉じる
               setPendingPeek(fileId, null);
-              void onUndoSplitNote?.(fileId, result.before, result.newId).catch((err) => {
-                console.error("分けたノートを元に戻せませんでした:", err);
-              });
+              void onUndoSplitNote?.(fileId, result)
+                .then((undone) => {
+                  if (undone === "edited") alert(tStatic("step.splitUndoEdited"));
+                })
+                .catch((err) => {
+                  console.error("分けたノートを元に戻せませんでした:", err);
+                  alert(tStatic("step.splitUndoFailed"));
+                });
             },
           });
         } catch (err) {

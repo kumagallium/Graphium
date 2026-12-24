@@ -273,3 +273,28 @@ describe("receivedRowIdentities", () => {
     expect([...rows]).toEqual(["row_a"]);
   });
 });
+
+describe("同じノートを主と横で開いているときの受け口", () => {
+  it("登録の順番によらず主を使い、横を閉じても主が残る", async () => {
+    const m = await import("./step-handoff");
+    const main = () => {};
+    const peek = () => {};
+    m.setSplitNoteFn("n1", main);
+    m.setSplitNoteFn("n1", peek, "peek");
+    expect(m.getSplitNoteFn("n1")).toBe(main);
+    m.setSplitNoteFn("n1", null, "peek");
+    expect(m.getSplitNoteFn("n1")).toBe(main);
+    m.setSplitNoteFn("n1", peek, "peek");
+    m.setSplitNoteFn("n1", null);
+    expect(m.getSplitNoteFn("n1")).toBe(peek);
+    m.setSplitNoteFn("n1", null, "peek");
+    expect(m.getSplitNoteFn("n1")).toBeNull();
+
+    m.setNoteDerivations("n1", [{ stepId: "s", noteId: "a", title: "A" }]);
+    m.setNoteDerivations("n1", [{ stepId: "s", noteId: "b", title: "B" }], "peek");
+    m.setNoteDerivations("n1", null, "peek");
+    expect(m.getNoteDerivations("n1").map((d) => d.noteId)).toEqual(["a"]);
+    m.setNoteDerivations("n1", null);
+    expect(m.getNoteDerivations("n1")).toEqual([]);
+  });
+});

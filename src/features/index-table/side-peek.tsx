@@ -1384,6 +1384,14 @@ function SidePeekInner({
           return;
         }
       }
+      // 「続きは『…』へ」の行と、口の中の続きのノート → この面で開き直す（主の画面と同じ）
+      const openNoteId = target.closest("[data-open-note-id]")?.getAttribute("data-open-note-id");
+      if (openNoteId) {
+        e.preventDefault();
+        e.stopPropagation();
+        leavePeek(() => onOpenNoteInPeek(openNoteId));
+        return;
+      }
       // 外部参照インプット行（data-row-identity）: このピークの linkStore で
       // informed_by を解決し、参照元ノートをピークで開き直す（@と同じ導線）
       const rowIdentityEl = target.closest("[data-row-identity]");
@@ -2262,8 +2270,8 @@ function SidePeekInner({
   }, [noteId, noteIndex]);
   useEffect(() => {
     if (!doc) return;
-    setNoteDerivations(noteId, peekDerivations());
-    return () => setNoteDerivations(noteId, null);
+    setNoteDerivations(noteId, peekDerivations(), "peek");
+    return () => setNoteDerivations(noteId, null, "peek");
   }, [noteId, doc, peekDerivations]);
 
   // 「続きを新しいノートで書く」: 空のノートを作り、この横の面で開く
@@ -2287,7 +2295,7 @@ function SidePeekInner({
           ...links,
           { targetNoteId: newId, sourceBlockId: stepId, type: "derived_from" },
         ]);
-        setNoteDerivations(noteId, [...peekDerivations(), { stepId, noteId: newId, title }]);
+        setNoteDerivations(noteId, [...peekDerivations(), { stepId, noteId: newId, title }], "peek");
         // 元のステップのできたものを、新しいノートの最初のステップの候補に出す
         setPageOrigin(newId, { noteId, stepId });
         setTimeout(() => requestLatestProcessIndexRefresh(), 400);
@@ -2296,8 +2304,8 @@ function SidePeekInner({
         if (open) leavePeek(() => open(newId));
         else void doSaveRef.current();
       })();
-    });
-    return () => setContinueInNewNoteFn(noteId, null);
+    }, "peek");
+    return () => setContinueInNewNoteFn(noteId, null, "peek");
   }, [canBranchPeek, noteId, peekDerivations, leavePeek]);
 
   // 「ここでノートを分ける」: 切り口から下を新しいノートへ移し、この横の面で開く
@@ -2328,6 +2336,8 @@ function SidePeekInner({
             // 元のノートは書き直される。このエディタの古い中身を書き戻さない
             onCreated: () => {
               replacingRef.current = true;
+              if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+              autoSaveTimerRef.current = null;
             },
             confirm: async (plan) => {
               if (plan.droppedLinks === 0 && plan.calcAtRisk === 0) return true;
@@ -2344,6 +2354,8 @@ function SidePeekInner({
                   ? "step.splitRefusedBelow"
                   : result.reason === "others-receive"
                     ? "step.splitRefusedOthers"
+                    : result.reason === "others-continue"
+                    ? "step.splitRefusedContinued"
                     : result.reason === "newer"
                       ? "noteVersionGate.notChanged"
                       : "step.splitFailed",
@@ -2367,9 +2379,15 @@ function SidePeekInner({
             message: tStatic("editor.splitNoteDone", { title: result.title }),
             onUndo: () => {
               void host
-                .undoSplit(noteId, result.before, result.newId)
-                .then(() => open?.(noteId))
-                .catch((err) => console.error("分けたノートを元に戻せませんでした:", err));
+                .undoSplit(noteId, result)
+                .then((undone) => {
+                  if (undone === "done") open?.(noteId);
+                  else alert(tStatic("step.splitUndoEdited"));
+                })
+                .catch((err) => {
+                  console.error("分けたノートを元に戻せませんでした:", err);
+                  alert(tStatic("step.splitUndoFailed"));
+                });
             },
           });
         } catch (err) {
@@ -2381,12 +2399,14 @@ function SidePeekInner({
           if (!done) {
             replacingRef.current = false;
             editor.isEditable = wasEditable;
+            // 分ける間に入った変更（フォルダなど）があれば、いつもの自動保存に戻す
+            if (unsavedRef.current) handleChange();
           }
         }
       })();
-    });
-    return () => setSplitNoteFn(noteId, null);
-  }, [canBranchPeek, noteId]);
+    }, "peek");
+    return () => setSplitNoteFn(noteId, null, "peek");
+  }, [canBranchPeek, noteId, handleChange]);
 
   // スラッシュメニューの「新しいノート」。組み立てはメインと共通
   // （block-link/new-note-slash-item.ts）で、記録先だけこのピークのものを渡す:
@@ -3124,7 +3144,8 @@ function SidePeekInner({
                 readOnly={readOnlyGate || trashed}
                 onChange={(e) => {
                   // 新しい版のページ・ゴミ箱のノートは題も変えない
-                  if (readOnlyGate || trashed) return;
+                  // 分けている間も変えない（書き直しに含まれず消えるため）
+                  if (readOnlyGate || trashed || splittingRef.current) return;
                   // 全部消したら既定名に戻す（メインの題の欄と同じ。ナレッジ・スキルは空のまま）
                   const isPage =
                     noteId.startsWith("wiki:") ||
