@@ -727,6 +727,7 @@ import type { ChatAttachControl } from "./features/standalone-chat/StandaloneCha
 import { StandaloneChatNav } from "./features/standalone-chat/StandaloneChatNav";
 import { StandaloneChatGraph } from "./features/standalone-chat/StandaloneChatGraph";
 import { ChatFailureNotice } from "./features/standalone-chat/ChatFailureNotice";
+import { keepUnansweredChat, retryIndexOf } from "./features/standalone-chat/unanswered";
 import { classifyChatFailure } from "./features/standalone-chat/chat-failure";
 import { findChatFailureHits } from "./features/standalone-chat/chat-failure-hits";
 import { aiErrorCodeOf } from "./lib/ai-error-codes";
@@ -12230,9 +12231,7 @@ export function NoteApp() {
       // 表示中の会話であれば描画を進める。
       if (isStillActive()) setActiveStandaloneChat(chatAfterUser);
       if (!configured) {
-        const provider = getActiveProvider();
-        await saveStandaloneChat(provider, chatAfterUser);
-        setStandaloneChatSummaries(await loadStandaloneChatIndex(provider));
+        setStandaloneChatSummaries(await keepUnansweredChat(getActiveProvider(), chatAfterUser));
         showNotConfigured();
         return;
       }
@@ -22173,20 +22172,16 @@ export function NoteApp() {
                     setListMaterialPeekEntry(null);
                     openListPeek(noteId);
                   }}
+                  // 未登録で止まった質問も、AI を設定して戻ったら送り直せる
+                  aiReady={agentConfigured}
                   // 失敗した問いは会話に保存済みの最後の発言。同じ位置から送り直すので発言は二重にならない。
-                  // 未登録（保存前に止まる）など、最後の発言が失敗した問いでないときは出さない
-                  onRetry={
-                    activeStandaloneChat &&
-                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.role === "user" &&
-                    activeStandaloneChat.messages[activeStandaloneChat.messages.length - 1]?.content ===
-                      standaloneChatError.query
-                      ? () =>
-                          handleStandaloneChatResend(
-                            standaloneChatError.query,
-                            activeStandaloneChat.messages.length - 1,
-                          )
-                      : undefined
-                  }
+                  // 最後の発言が失敗した問いでないとき（未登録で止まった編集&再実行など）は出さない
+                  onRetry={(() => {
+                    const index = retryIndexOf(activeStandaloneChat?.messages ?? [], standaloneChatError.query);
+                    return index === null
+                      ? undefined
+                      : () => handleStandaloneChatResend(standaloneChatError.query, index);
+                  })()}
                   onOpenAiSettings={() =>
                     window.dispatchEvent(new CustomEvent("graphium-open-settings", { detail: { tab: "ai" } }))
                   }
