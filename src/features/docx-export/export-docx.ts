@@ -5,7 +5,7 @@
 // 画像は 1 枚読めなくても全体は失敗にせず、その箇所だけ差し込み文字になる。
 // 外部の URL（http / https）は取りに行かない（既定で外部へ通信しないアプリの決まり）。
 
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph } from "docx";
+import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import type { TableMeta } from "../../lib/document-types";
 import { downloadBlob } from "../../lib/download-file";
 import { getActiveProvider } from "../../lib/storage/registry";
@@ -26,6 +26,8 @@ export type { DocxImage };
 
 export type DocxExportOptions = {
   title: string;
+  /** 題の下に出すノートの日付の 1 行（source-date/note-date-line）。空なら出さない */
+  dateLine?: string;
   blocks: unknown;
   tableMeta?: Record<string, TableMeta>;
   /** チャートなど、画面の描画を画像にして返す。null ならフォールバック（表と説明文）を出す */
@@ -189,6 +191,13 @@ export async function buildNoteDocxBlob(options: DocxExportOptions): Promise<Blo
         }),
       ]
     : [];
+
+  const cleanDateLine = cleanXmlText(options.dateLine ?? "").trim();
+  if (cleanDateLine) {
+    titleParagraph.push(
+      new Paragraph({ children: [new TextRun({ text: cleanDateLine, size: 18, color: "808080" })] }),
+    );
+  }
 
   const doc = new Document({
     title: cleanTitle,

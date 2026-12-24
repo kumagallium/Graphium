@@ -18,6 +18,7 @@ import { t, useLocaleSubscription } from "../../i18n";
 import { Superscript } from "lucide-react";
 import { slashIcon } from "../../base/slash-menu-icon";
 import { AnchoredPortal } from "../../ui/anchored-portal";
+import { findInlinePosAfter, placeCursorAt } from "./cursor-after";
 
 export const InlineMath = createReactInlineContentSpec(
   {
@@ -71,6 +72,16 @@ export const InlineMath = createReactInlineContentSpec(
         return () => document.removeEventListener("mousedown", onDown);
       });
 
+      // Enter で確定: 数式の直後にカーソルを置いて、続きの文章を打てるようにする
+      //（外側のクリックや Escape ではカーソルを奪わない）
+      const commitAndContinue = () => {
+        // 書き戻しで描き直される前に、今の数式の位置を控える（大きさは変わらない）
+        const after = findInlinePosAfter(props.editor, rootRef.current, "inlineMath");
+        commit(draft);
+        setEditing(false);
+        if (after !== null) placeCursorAt(props.editor, after);
+      };
+
       const { html, error } = renderMath(latex, false);
 
       return (
@@ -98,7 +109,14 @@ export const InlineMath = createReactInlineContentSpec(
                     autoFocus
                     inline
                     onChange={(next) => { setDraft(next); commit(next); }}
-                    onCommit={() => { commit(draft); setEditing(false); }}
+                    onCommit={(reason) => {
+                      if (reason === "enter") {
+                        commitAndContinue();
+                        return;
+                      }
+                      commit(draft);
+                      setEditing(false);
+                    }}
                   />
                 </span>
               ) : (
@@ -113,7 +131,10 @@ export const InlineMath = createReactInlineContentSpec(
                     e.stopPropagation();
                     // 変換を確定する Enter では動かさない（WebKit では普通の Enter に見える）
                     if (ime.isImeKey(e)) return;
-                    if (e.key === "Enter" || e.key === "Escape") {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitAndContinue();
+                    } else if (e.key === "Escape") {
                       e.preventDefault();
                       commit(draft);
                       setEditing(false);

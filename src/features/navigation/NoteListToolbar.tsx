@@ -34,6 +34,15 @@ export const NOTE_LIST_SORT_KEYS: { key: SortKey; labelKey: string }[] = [
 // labels / knowledgeCount / author でもソートできる。ツールバー側の NOTE_LIST_SORT_KEYS には
 // あえて入れない（一覧上で使うことが少ない sort key を吸い込んで肥大化させない）。
 
+// 列の見出しからだけ並べ替えるキー・候補から外した日付の列。札には列の名前を出す
+const COLUMN_SORT_LABEL_KEYS: Record<string, string> = {
+  ...Object.fromEntries(NOTE_LIST_SORT_KEYS.map((o) => [o.key, o.labelKey])),
+  labels: "nav.labels",
+  noteContexts: "nav.noteContexts",
+  knowledgeCount: "nav.knowledgeColumn",
+  author: "nav.author",
+};
+
 /** 並び替えの基準と向きを選ぶボタンとメニュー。同じ基準をもう一度選んだときの向きの反転は onSort 側で行う */
 export function ListSortMenu<K extends string>({
   sortKey,
@@ -68,7 +77,7 @@ export function ListSortMenu<K extends string>({
         }}
         className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-muted transition-colors"
       >
-        {t(options.find((o) => o.key === sortKey)?.labelKey ?? "")}
+        {t(options.find((o) => o.key === sortKey)?.labelKey ?? COLUMN_SORT_LABEL_KEYS[sortKey] ?? "")}
         {sortDir === "desc" ? " ↓" : " ↑"}
       </button>
       {/* 一覧の overflow・浮かせたピークの下に潜らないよう Dropdown（body・fixed）で出す。

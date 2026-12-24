@@ -6,6 +6,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoGalleryView } from "./MemoGalleryView";
 import { LocaleProvider } from "../../i18n";
 import type { CaptureEntry, CaptureIndex } from "./capture-store";
+import { installMemoryReactionProvider } from "../reactions/story-provider";
 import { installMemoryMemoConnectionProvider } from "../memo-connections/story-provider";
 import "../../app.css";
 
@@ -168,6 +169,12 @@ export const ConnectedMemos: Story = {
   args: { ...sourceArgs, connectionsOnly: true },
   decorators: [
     (StoryFn) => {
+      installMemoryReactionProvider({
+        "memo:s2": ["convinced", "spark"],
+        "memo:s1": ["spark"],
+        "memo:s3": ["convinced"],
+        "memo:s5": ["convinced", "spark"],
+      });
       installMemoryMemoConnectionProvider({
         connections: [
           ["s2", "s1"],

@@ -16,7 +16,7 @@ import { noteRefsByAsset } from "../asset-browser/asset-memo-counts";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
-import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { useRangeSelect } from "../../hooks/use-range-select";
 
 type TabKey = "trash" | "archive";
@@ -359,12 +359,7 @@ export function TrashView({
         </div>
       )}
       <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
-        <Breadcrumb
-          items={[
-            { label: t("nav.home"), onClick: onBack },
-            { label: t("nav.trashAndArchive") },
-          ]}
-        />
+        <ListBackTitle onBack={onBack} title={t("nav.trashAndArchive")} />
       </div>
       <div className="px-6 py-3 border-b border-border flex items-center gap-2">
         <div className="flex items-center gap-1">

@@ -18,9 +18,11 @@ export type SourceLinkButtonProps = {
   onOpen: () => void;
   /** 「信頼できる」の印が付いたフォルダの資料 */
   trusted?: boolean;
+  /** 題の代わりに出す短い文字（回答の中の番号 `#4` など）。題はツールチップに出る */
+  label?: string;
 };
 
-export function SourceLinkButton({ title, sourceRef, onOpen, trusted = false }: SourceLinkButtonProps) {
+export function SourceLinkButton({ title, sourceRef, onOpen, trusted = false, label }: SourceLinkButtonProps) {
   return (
     <button
       type="button"
@@ -31,8 +33,12 @@ export function SourceLinkButton({ title, sourceRef, onOpen, trusted = false }: 
       data-tooltip={tStatic("aiChat.openSource", { title })}
       className="inline-flex items-center gap-0.5 px-1 mx-0.5 text-xs text-violet-700 hover:text-violet-900 underline decoration-dotted underline-offset-2 hover:bg-violet-50 rounded transition-colors align-baseline"
     >
-      {sourceGlyph(sourceRef)}
-      {title}
+      {label ?? (
+        <>
+          {sourceGlyph(sourceRef)}
+          {title}
+        </>
+      )}
       {trusted && (
         <span
           role="img"

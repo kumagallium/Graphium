@@ -2,7 +2,7 @@
 // ゴミ箱・アーカイブの行の範囲選択（フック本体の仕様は use-range-select.test.tsx）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { LocaleProvider, syncLocale } from "../../i18n";
+import { LocaleProvider, syncLocale, t } from "../../i18n";
 import { TrashView } from "./TrashView";
 import type { NoteIndexEntry } from "./index-file";
 
@@ -103,5 +103,15 @@ describe("TrashView の範囲選択", () => {
     setup();
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select" })[1]);
     expect(checks()).toEqual([false, true, false, false, false]);
+  });
+});
+
+describe("一覧の見出し", () => {
+  it("「← 戻る」と画面名を出し、直前の画面に戻る（「ホーム」という字は使わない）", () => {
+    const { props } = setup();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(t("nav.trashAndArchive"));
+    expect(screen.queryByText(t("nav.home"))).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("common.back") }));
+    expect(props.onBack).toHaveBeenCalledTimes(1);
   });
 });

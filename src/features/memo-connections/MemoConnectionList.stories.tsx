@@ -6,6 +6,8 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LocaleProvider, syncLocale } from "../../i18n";
 import { MemoConnectionList, type MemoConnectionListItem } from "./MemoConnectionList";
+import { MemoReactions } from "../mobile-capture/MemoReactions";
+import { installMemoryReactionProvider } from "../reactions/story-provider";
 import "../../app.css";
 
 const meta: Meta<typeof MemoConnectionList> = {
@@ -14,6 +16,14 @@ const meta: Meta<typeof MemoConnectionList> = {
   parameters: { layout: "padded" },
   decorators: [
     (Story, context) => {
+      // 両方・片方だけ・なしが混ざるようにする
+      installMemoryReactionProvider({
+        "memo:cap_hub": ["convinced", "spark"],
+        "memo:cap_h1": ["spark"],
+        "memo:cap_h2": ["convinced", "spark"],
+        "memo:cap_own_b": ["convinced"],
+        "memo:cap_c1": ["spark"],
+      });
       syncLocale((context.parameters.locale as "ja" | "en" | undefined) ?? "ja");
       return (
         <LocaleProvider>
@@ -93,6 +103,7 @@ function Live({ initial }: { initial: readonly MemoConnectionListItem[] }) {
         setItems((cur) => cur.map((i) => (i.key === key ? { ...i, note: note || undefined } : i)))
       }
       onRemove={(key) => setItems((cur) => cur.filter((i) => i.key !== key))}
+      renderReactions={(id) => <MemoReactions captureId={id} via="connections" quiet />}
     />
   );
 }

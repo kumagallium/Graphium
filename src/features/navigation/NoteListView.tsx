@@ -19,6 +19,7 @@ import { useTrustBulkAction } from "../source-trust/use-trust-bulk-action";
 import { NoteTrustMark } from "../source-trust/ItemTrustMark";
 import { listCollationLocale } from "../../lib/locale-format";
 import { Breadcrumb } from "../../components/Breadcrumb";
+import { ListBackTitle } from "../../components/ListBackTitle";
 import { bestHitsBySource, useLexicalStatus } from "../lexical-search";
 import { useRangeSelect } from "../../hooks/use-range-select";
 import { useListPeekKeys } from "../../hooks/use-list-peek-keys";
@@ -610,12 +611,14 @@ export function NoteListView({
         {/* フォルダを開いているときは、パンくずに「すべてのノート > 親 > 子」と出す。
             エクスプローラーで「今どこにいるか」を示すのと同じ役割で、途中をクリックすれば
             そこへ戻れる（すべてのノート = 絞り込み解除）。 */}
-        <Breadcrumb items={[
-          { label: t("nav.home"), onClick: onBack },
-          ...(folderTrail.length > 0
-            ? [{ label: t("nav.noteList"), onClick: onClearFolder }, ...folderTrail]
-            : [{ label: t("nav.noteList") }]),
-        ]} />
+        {folderTrail.length > 0 ? (
+          <>
+            <ListBackTitle onBack={onBack} />
+            <Breadcrumb items={[{ label: t("nav.noteList"), onClick: onClearFolder }, ...folderTrail]} />
+          </>
+        ) : (
+          <ListBackTitle onBack={onBack} title={t("nav.noteList")} />
+        )}
         <span className="text-xs text-muted-foreground max-sm:whitespace-nowrap">
           {loading ? t("nav.loadingNotes") : t("nav.noteCount", { filtered: String(filtered.length), total: String(entries.length) })}
         </span>

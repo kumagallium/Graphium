@@ -870,6 +870,20 @@ page's body (`[[source:<id>|<passage>]]`, see `topicMarkdown`) carries
 that passage as `targetQuote` (optional on `BlockLink`). Clicking the
 `@source` mention of a PDF opens the PDF at that passage and highlights
 it. Links without a passage open the source from the top, as before.
+Inserting a chat answer into a note turns each `[Source: "title"]` whose
+title matches exactly one page, note or material into an `@`-mention with a
+`reference` link, marked `fromAnswer` (optional on `BlockLink`):
+`"knowledge"` for a knowledge page, `"record"` for a note or material.
+`"record"` links are not counted as citations for the chat panel's preset
+questions. Copying or cutting an `@`-mention carries the mark to where it is
+pasted. While the editor that inserted the answer stays open, the marked
+links to the pages it added follow the body on save: a link stays as long as
+an `@`-mention of its target is anywhere in the note (moved to the block that
+holds it after a split, merge or move), and is dropped once no such mention is
+left, for example after undoing the insertion. A material that only the
+insertion added to `citedAssetFileIds` follows the same rule, both on save and
+when the chat sends cited materials to the AI. Links the note already had when
+it was opened are left as they are.
 Claims made up to v0.177.1 kept citations of materials, AI conversations and
 memos as plain text. On load, `repairRawTitleCitations`
 (`src/features/wiki/repair-raw-citations.ts`) turns a citation that matches a
@@ -5371,7 +5385,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   none left is dropped from the map. `log` is the history of every set or
   removal as `{ target, reaction, on, at, via? }` (`on: false` = removed),
   oldest first, capped at 5000 entries; `via` records where the reaction was
-  made, e.g. `list`, `peek`, `panel` (the memo list in the right panel), `graph` (the card in the maximized neighborhood graph) or `create` (chosen while writing the memo).
+  made, e.g. `list`, `peek`, `panel` (the memo list in the right panel), `graph` (the card in the maximized neighborhood graph), `connections` (the Connected memos list) or `create` (chosen while writing the memo).
   Reactions are kept out of notes, Knowledge pages and the index on purpose:
   they are the reader's response, not part of the content, so regenerating
   a page or sharing a note never carries or drops them. A write re-reads

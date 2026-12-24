@@ -431,6 +431,9 @@ Labels and links also feed graphs that span your whole workspace:
   count on it, node size follows how far a node's connections reach rather than
   a fixed size per kind, and the layout groups connected notes into islands
   instead of one undifferentiated cloud. All three layers are always shown.
+  While nothing is linked yet, every note is shown as a point even though
+  **Show isolated** is off; once there is a link, unlinked notes are hidden
+  again. The count at the top reads "shown of all".
   The **Display** menu holds the view switches: **Hide references**, **Show
   isolated**, **Group single-link items** (on/off), **Pull by meaning**, and **Island
   center** — **Claim · Insight** when the workspace has a knowledge layer

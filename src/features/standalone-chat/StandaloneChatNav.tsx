@@ -96,7 +96,9 @@ export function StandaloneChatNav({
               <ul className="space-y-0.5">
                 {group.chats.map((chat) => {
                   const active = chat.id === activeChatId;
-                  const label = chat.title ?? chat.firstQuestion;
+                  // 送る前の会話（取り込み後の「AI に聞く」）は題も質問も無いので、仮の名前を出す
+                  const label =
+                    chat.title ?? (chat.messageCount === 0 ? t("standaloneChat.newChatTitle") : chat.firstQuestion);
                   return (
                     <li key={chat.id} className="group relative">
                       {editingId === chat.id ? (

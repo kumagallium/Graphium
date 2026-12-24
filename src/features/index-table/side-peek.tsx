@@ -74,7 +74,9 @@ import {
   useRemoteImageImport,
 } from "../../blocks/remote-content";
 import { setBookmarkPickerCallback } from "../../blocks/bookmark";
-import { getCommonSlashMenuItems, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { getCommonSlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "../../blocks/slash-items";
+import { noteDateLine } from "../source-date/note-date-line";
+import { handleTsvPaste } from "../data-import/tsv-paste";
 import { InkHost } from "../ink/InkHost";
 import {
   DEFAULT_MEDIA_SLASH_KEYS,
@@ -161,6 +163,8 @@ import {
 } from "@features/block-link/mention-insert";
 import {
   applyPastedMentionLinks,
+  createCutListeners,
+  writeClipboardPayload,
   mentionCopyContext,
   mentionLabelResolver,
   knowledgeTargetResolver,
@@ -1156,8 +1160,8 @@ function SidePeekInner({
     //   1. 同タブ内で完結する場合に備えて application/x-graphium-clipboard にも setData
     //   2. OS clipboard 経由でも生存させるため text/html の先頭に base64 ペイロードを埋め込む
     // capture phase だけだと ProseMirror が後から text/html を上書きするため、bubble phase でも埋め込む。
-    const copyListener = (e: ClipboardEvent) => {
-      try {
+    // cut: 切り取りでは、回答の反映の印が付いた @リンクだけを運ぶ（メインと共通）
+    const selectionPayload = (cut: boolean) => {
         let blockIds: string[] = [];
         const selection = editor.getSelection?.();
         const selectedBlocks = selection?.blocks;
@@ -1168,29 +1172,34 @@ function SidePeekInner({
           const cursorBlock = editor.getTextCursorPosition?.()?.block;
           if (cursorBlock?.id) blockIds = [cursorBlock.id];
         }
-        if (blockIds.length === 0) return;
-        const payload = buildClipboardPayload({
+        if (blockIds.length === 0) return null;
+        const allLinks = linkStoreRef.current.getAllLinks();
+        return buildClipboardPayload({
           blockIds,
-          getLabel: (id) => labelStoreRef.current.getLabel(id),
-          getAttributes: (id) => labelStoreRef.current.getAttributes(id),
-          allLinks: linkStoreRef.current.getAllLinks(),
+          getLabel: (id) => (cut ? undefined : labelStoreRef.current.getLabel(id)),
+          getAttributes: (id) => (cut ? undefined : labelStoreRef.current.getAttributes(id)),
+          allLinks: cut ? allLinks.filter((l) => l.fromAnswer) : allLinks,
           // @リンクは、コピーした中身に @ラベル があるものだけ（表の 1 行の中ならその行の分だけ）運ぶ（メインと共通）
           ...mentionCopyContext(editor, (target) => mentionLabelOfRef.current(target)),
           // 計算と書き戻し先の表を一緒にコピーしたら id を運ぶ（メインと共通）
-          carriesBlockIds: hasCalcTargetWithin(editor, blockIds),
+          carriesBlockIds: !cut && hasCalcTargetWithin(editor, blockIds),
           getType: (id) => editor.getBlock?.(id)?.type,
         });
-        if (!payload) return;
-        e.clipboardData?.setData(GRAPHIUM_CLIPBOARD_MIME, JSON.stringify(payload));
-        const existingHtml = e.clipboardData?.getData("text/html") ?? "";
-        e.clipboardData?.setData("text/html", embedPayloadInHtml(payload, existingHtml));
+    };
+    const copyListener = (e: ClipboardEvent) => {
+      try {
+        const payload = selectionPayload(false);
+        if (payload) writeClipboardPayload(e, payload);
       } catch (err) {
         // eslint-disable-next-line no-console
         console.warn("[Graphium copy] error", err);
       }
     };
+    const cutListeners = createCutListeners(() => selectionPayload(true));
 
     const onPaste = (e: ClipboardEvent) => {
+      // 0) 文字だけのタブ区切り: 空の行では表に、表のセルではそこから広げる（メインと共通）
+      if (handleTsvPaste(editor, e)) return;
       // 1) 空のリスト系ブロックへのテキスト paste は BlockNote がブロック自体を
       //    paragraph に置換してしまうため、ブロック型を保ったまま差し込む。
       //    Graphium ペイロード（複数ブロック）は構造が保たれるため下の payload 処理に流す。
@@ -1314,12 +1323,16 @@ function SidePeekInner({
       // ProseMirror が clearData している場合、bubble の最後でもう一度 setData する）
       dom.addEventListener("copy", copyListener, true);
       dom.addEventListener("copy", copyListener, false);
+      dom.addEventListener("cut", cutListeners.capture, true);
+      dom.addEventListener("cut", cutListeners.bubble, false);
     };
     attach();
     return () => {
       dom?.removeEventListener("paste", onPaste, true);
       dom?.removeEventListener("copy", copyListener, true);
       dom?.removeEventListener("copy", copyListener, false);
+      dom?.removeEventListener("cut", cutListeners.capture, true);
+      dom?.removeEventListener("cut", cutListeners.bubble, false);
     };
   }, [sidePeekEditor]);
 
@@ -2405,6 +2418,10 @@ function SidePeekInner({
       const { exportNoteToDocx, captureChartImage } = await import("../docx-export");
       await exportNoteToDocx({
         title: docRef.current?.title ?? "",
+        dateLine: noteDateLine({
+          sourceDate: docRef.current?.sourceDate,
+          createdAt: docRef.current?.createdAt,
+        }),
         blocks: sidePeekEditor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す（ページに保存されている注釈）
@@ -3081,6 +3098,7 @@ function SidePeekInner({
                 extraSlashMenuItems={[...(newNoteSlashItem ? [newNoteSlashItem] : []), ...getCommonSlashMenuItems({ includeCite: !!noteIndex, citeKinds: citeKindsToShow(noteIndex, aiUiEnabled) })]}
                 excludeDefaultSlashKeys={DEFAULT_MEDIA_SLASH_KEYS}
                 slashMenuGroupOrder={getSlashMenuGroupOrder}
+                slashMenuFront={getSlashMenuFront}
                 onEditorReady={handleEditorReady}
                 onChange={handleChange}
                 // `@` 参照: 他ノート・素材の参照 + 「新規ノートを作成」。メインエディタと同じく

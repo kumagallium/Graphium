@@ -29,10 +29,15 @@ type ReactionButtonsProps = {
   /** 1 つの種類を付ける・外す（付いていれば外す、付いていなければ付ける） */
   onToggle: (reaction: ReactionValue) => void;
   size?: "sm" | "md";
+  /**
+   * 付いていないボタンを普段は隠し、親の `group/reactions` にマウスを載せたとき・キーで移ったときだけ出す。
+   * 場所は空けておく（出ても行が動かない）。マウスの無い端末では場所ごと無くす（見えないボタンを押させない）
+   */
+  quiet?: boolean;
   className?: string;
 };
 
-export function ReactionButtons({ value, onToggle, size = "sm", className }: ReactionButtonsProps) {
+export function ReactionButtons({ value, onToggle, size = "sm", quiet = false, className }: ReactionButtonsProps) {
   const t = useT();
   return (
     <div className={cn("inline-flex items-center gap-0.5", className)} role="group" aria-label={t("reaction.group")}>
@@ -46,7 +51,13 @@ export function ReactionButtons({ value, onToggle, size = "sm", className }: Rea
             aria-pressed={pressed}
             tooltip={t(label)}
             tooltipUsage={pressed ? t("reaction.remove") : t(hint)}
-            className={cn("text-text-tertiary", pressed && on)}
+            className={cn(
+              "text-text-tertiary",
+              pressed && on,
+              quiet &&
+                !pressed &&
+                "opacity-0 focus-visible:opacity-100 group-hover/reactions:opacity-100 [@media(hover:none)]:hidden",
+            )}
             onClick={(e) => {
               // 一覧の行の中に置くので、行を開く操作へ伝えない
               e.stopPropagation();

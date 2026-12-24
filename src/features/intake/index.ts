@@ -11,6 +11,7 @@ export { runIntake, mergeOutcome } from "./run-intake";
 export type { IntakeDeps, IntakeOutcome, MarkdownImportResult, IntakeProgress } from "./run-intake";
 
 export { findExistingImportId } from "./note-dedupe";
+export { intakeChatAttachments } from "./chat-attachments";
 export { classifyIntakeFiles, intakeKindOf } from "./classify";
 export type { IntakeKind } from "./classify";
 export { commonRootOf, folderOf } from "./folders";

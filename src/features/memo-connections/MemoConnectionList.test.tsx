@@ -46,4 +46,26 @@ describe("MemoConnectionList", () => {
     fireEvent.click(getByText(REMOVE));
     expect(onRemove).toHaveBeenCalledWith("a|b");
   });
+
+  it("リアクションは軸と相手のメモに出し、ノートと消えたメモには出さない", () => {
+    const asked: string[] = [];
+    render(
+      <LocaleProvider>
+        <MemoConnectionList
+          items={[
+            { key: "a|b", a: { id: "a", text: "軸", createdAt: AT }, b: { id: "b", text: "相手", createdAt: AT }, keptAt: AT },
+            { key: "a|n", a: { id: "a", text: "軸", createdAt: AT }, b: { id: "n", kind: "note", text: "ノート", createdAt: AT }, keptAt: AT },
+            { key: "a|x", a: { id: "a", text: "軸", createdAt: AT }, b: null, keptAt: AT },
+          ]}
+          onNoteChange={() => {}}
+          onRemove={() => {}}
+          renderReactions={(id) => {
+            asked.push(id);
+            return null;
+          }}
+        />
+      </LocaleProvider>,
+    );
+    expect([...new Set(asked)].sort()).toEqual(["a", "b"]);
+  });
 });

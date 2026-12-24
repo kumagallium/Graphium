@@ -6,6 +6,7 @@
 // 安全: 文字は SVG の <text> の子として React で入れる（innerHTML は使わない）。
 
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import { fitToolbar, visibleBounds } from "./fit-toolbar";
 import {
   useCallback,
   useEffect,
@@ -194,6 +195,27 @@ export function ImageAnnotationLayer({
     scalebarEditRef.current = v;
     setScalebarEditState(v);
   }, []);
+
+  // 画像に重ねる道具（位置の指定が無いもの）は 1 段で出し、はみ出すぶんを左へ寄せる
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const floatingToolbar = overlay && !toolbarOffset;
+  const [toolbarFit, setToolbarFit] = useState<{ shift: number; maxWidth?: number }>({ shift: 0 });
+  useLayoutEffect(() => {
+    const el = toolbarRef.current;
+    if (!editing || !floatingToolbar || !el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0) return;
+      const applied = Number(el.dataset.shift ?? 0);
+      const next = fitToolbar({ left: rect.left - applied, width: rect.width, ...visibleBounds(el) });
+      setToolbarFit((prev) =>
+        Math.abs(prev.shift - next.shift) < 0.5 && prev.maxWidth === next.maxWidth ? prev : next,
+      );
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  });
 
   // 表示枠の大きさを測る（ResizeObserver）
   useLayoutEffect(() => {
@@ -697,18 +719,23 @@ export function ImageAnnotationLayer({
     >
       {editing && (
         <div
+          ref={toolbarRef}
+          data-shift={floatingToolbar ? toolbarFit.shift : undefined}
           role="toolbar"
           aria-label={t("imageAnnotations.toolbar")}
-          className={`inline-flex ${toolbarOffset ? "flex-nowrap whitespace-nowrap" : "flex-wrap"} items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
+          className={`inline-flex ${toolbarOffset ? "flex-nowrap whitespace-nowrap" : floatingToolbar ? "w-max flex-wrap" : "flex-wrap"} items-center gap-0.5 rounded-lg border border-border bg-card p-1 shadow-sm ${
             overlay ? "absolute left-0 z-10" : "relative mb-1.5"
           }`}
           style={
             overlay && toolbarOffset
               ? { left: toolbarOffset.left, top: toolbarOffset.top }
               : overlay
-              ? toolbarPlacement === "inside"
-                ? { top: 6, left: 6 }
-                : { bottom: "100%", marginBottom: 6 }
+              ? {
+                  ...(toolbarPlacement === "inside"
+                    ? { top: 6, left: 6 + toolbarFit.shift }
+                    : { bottom: "100%", marginBottom: 6, left: toolbarFit.shift }),
+                  maxWidth: toolbarFit.maxWidth,
+                }
               : undefined
           }
         >
