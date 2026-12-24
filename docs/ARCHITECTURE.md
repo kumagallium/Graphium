@@ -2973,7 +2973,7 @@ Notes:
   its routing and revision to the end. Each `revise-topic` call is also
   bounded on the client: `reviseTopicFromSource` wraps every attempt in its
   own `AbortController` that relays the outer signal and fires after
-  `REVISE_TOPIC_CALL_TIMEOUT_MS` (5 minutes; a revision normally returns in
+  `REVISE_TOPIC_CALL_TIMEOUT_MS` (10 minutes; a revision normally returns in
   20–45 s), retries once (`REVISE_TOPIC_RETRIES`) when only its own timer
   fired, and otherwise reports `AI_CALL_TIMEOUT` and skips that window like
   any other failed revision. This exists because one hung provider request

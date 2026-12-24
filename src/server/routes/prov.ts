@@ -55,6 +55,7 @@ import {
 } from "../../lib/ai-error-codes.js";
 import type { ModelConfig } from "../config/models.js";
 import { appendSkillSection } from "../services/skill-section.js";
+import { askWithCutOffRetry, type ShortThinkingEffort } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -84,19 +85,25 @@ async function generateProvBlocksWithRetry(opts: {
 }): Promise<{ parsed: ProvIngesterOutput; result: AgentRunResult }> {
   const model = await createModel(opts.modelConfig);
   const baseMessages = [{ role: "user" as const, content: opts.userMessage }];
-  const run = (
-    messages: { role: "user" | "assistant"; content: string }[],
-  ) =>
-    runAgentLoop({
-      model,
-      modelId: opts.modelConfig.modelId,
-      systemPrompt: opts.systemPrompt,
-      messages,
-      maxSteps: 1,
-      feature: opts.feature,
-      modelConfig: opts.modelConfig,
-      ...(opts.abortSignal ? { abortSignal: opts.abortSignal } : {}),
-    });
+  // 考えるだけで出力の上限を使い切ったら、考える量を抑えてやり直す。一度切れたら、続く呼び出しも抑えたままにする
+  let effort: ShortThinkingEffort | undefined;
+  const run = async (messages: { role: "user" | "assistant"; content: string }[]) => {
+    const asked = await askWithCutOffRetry(opts.modelConfig, effort, (reasoningEffort) =>
+      runAgentLoop({
+        model,
+        modelId: opts.modelConfig.modelId,
+        systemPrompt: opts.systemPrompt,
+        messages,
+        maxSteps: 1,
+        feature: opts.feature,
+        modelConfig: opts.modelConfig,
+        ...(reasoningEffort ? { reasoningEffort } : {}),
+        ...(opts.abortSignal ? { abortSignal: opts.abortSignal } : {}),
+      }),
+    );
+    effort = asked.effort;
+    return asked.result;
+  };
 
   let result = await run(baseMessages);
   let parsed = parseProvIngesterOutput(result.message);
@@ -343,17 +350,24 @@ app.post("/plan-from-answer", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const planOnce = () =>
-      runAgentLoop({
-        model,
-        modelId: modelConfig.modelId,
-        systemPrompt: buildExperimentPlannerSystemPrompt(language),
-        messages: [{ role: "user", content: buildExperimentPlannerUserMessage({ question: body.question ?? "", answer }) }],
-        maxSteps: 1,
-        feature: "prov.plan",
-        modelConfig,
-        abortSignal: c.req.raw.signal,
-      });
+    let planEffort: ShortThinkingEffort | undefined;
+    const planOnce = async () => {
+      const asked = await askWithCutOffRetry(modelConfig, planEffort, (reasoningEffort) =>
+        runAgentLoop({
+          model,
+          modelId: modelConfig.modelId,
+          systemPrompt: buildExperimentPlannerSystemPrompt(language),
+          messages: [{ role: "user", content: buildExperimentPlannerUserMessage({ question: body.question ?? "", answer }) }],
+          maxSteps: 1,
+          feature: "prov.plan",
+          modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          abortSignal: c.req.raw.signal,
+        }),
+      );
+      planEffort = asked.effort;
+      return asked.result;
+    };
     let planResult = await planOnce();
     let plan: ExperimentPlanDraft | null = parseExperimentPlanDraft(planResult.message);
     if (!plan) {

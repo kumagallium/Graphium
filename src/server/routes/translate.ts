@@ -18,6 +18,7 @@ import {
   type GlossaryEntry,
 } from "../services/translate.js";
 import { noModelRegisteredBody, errorBody } from "../../lib/ai-error-codes.js";
+import { askWithCutOffRetry } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -57,7 +58,7 @@ app.post("/", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetry(modelConfig, undefined, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -65,10 +66,11 @@ app.post("/", async (c) => {
       maxSteps: 1,
       feature: "translate.pdf",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0, // 翻訳は実行間のブレを抑えるため決定的に
 
-    });
+    }));
 
     const markdown = stripOuterFence(result.message ?? "");
     if (!markdown) {

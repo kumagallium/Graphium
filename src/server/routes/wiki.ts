@@ -126,7 +126,7 @@ import type { ReconcileInput } from "../../features/wiki/reconcile-types.js";
 import { generateEmbeddings } from "../services/embedding.js";
 import { fetchPageAsText, type FetchPageError } from "../services/url-fetcher.js";
 import type { ClaimSnapshot } from "../services/wiki-types.js";
-import { noModelRegisteredBody, errorBody, topicOutputUnparseableBody } from "../../lib/ai-error-codes.js";
+import { noModelRegisteredBody, errorBody, outputTruncatedBody, topicOutputUnparseableBody } from "../../lib/ai-error-codes.js";
 import { isBlankText } from "../../lib/blank-text.js";
 import {
   buildSourceCheckSystemPrompt,
@@ -149,6 +149,7 @@ import {
 } from "../services/topic-router-index.js";
 import { INGEST_INPUT_BUDGET_TOKENS } from "../services/ingest-existing-index.js";
 import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.js";
+import { askWithCutOffRetry } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -865,7 +866,7 @@ app.post("/revise-topic", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetry(modelConfig, undefined, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -873,8 +874,11 @@ app.post("/revise-topic", async (c) => {
       maxSteps: 1,
       feature: "wiki.revise-topic",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+    // 途中までの本文で、いまのページを置き換えない（後半が黙って消える）
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseSourceTopicReviserOutput(result.message);
     if (!parsed) {
