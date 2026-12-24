@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { verdictCells } from './verdict-cells'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 // @ts-ignore 型宣言の無い .mjs
@@ -336,6 +337,11 @@ const jaSidebar = [
 
 export default defineConfig({
   base: '/Graphium/manual/',
+  markdown: {
+    config: (md) => {
+      md.use(verdictCells)
+    },
+  },
   // CHANGELOG は PR タイトル由来なので、取り込む前にコードの外の生 HTML をエスケープする（XSS 対策）
   vite: {
     plugins: [

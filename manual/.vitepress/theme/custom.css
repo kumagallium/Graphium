@@ -183,9 +183,29 @@
 .vp-doc .tier-light { background: var(--vp-c-tip-soft); }
 .vp-doc .tier-standard { background: var(--vp-c-note-soft); }
 .vp-doc .tier-advanced { background: var(--vp-c-warning-soft); }
-.vp-doc tr:has(.tier-light) td { background: var(--vp-c-tip-soft); }
-.vp-doc tr:has(.tier-standard) td { background: var(--vp-c-note-soft); }
-.vp-doc tr:has(.tier-advanced) td { background: var(--vp-c-warning-soft); }
+.vp-doc table:not(:has(td[class^='eval-'])) tr:has(.tier-light) td { background: var(--vp-c-tip-soft); }
+.vp-doc table:not(:has(td[class^='eval-'])) tr:has(.tier-standard) td { background: var(--vp-c-note-soft); }
+.vp-doc table:not(:has(td[class^='eval-'])) tr:has(.tier-advanced) td { background: var(--vp-c-warning-soft); }
+
+/* 検証の記録の表: 判定の印（◎ ○ △ ×）のマスを色で塗る（.vitepress/verdict-cells.ts がクラスを付ける）。
+   印と数字は残すので、色が見分けにくくても読める。判定で塗る表では、段の色は行の頭の札だけにする */
+:root {
+  --eval-good: #bfe8cd;
+  --eval-ok: #e3f4e8;
+  --eval-partial: #fbeab5;
+  --eval-poor: #f9d9d9;
+}
+.dark {
+  --eval-good: #1f4d33;
+  --eval-ok: #1a3324;
+  --eval-partial: #4d3d14;
+  --eval-poor: #4d2222;
+}
+.vp-doc td.eval-good { background: var(--eval-good); }
+.vp-doc td.eval-ok { background: var(--eval-ok); }
+.vp-doc td.eval-partial { background: var(--eval-partial); }
+.vp-doc td.eval-poor { background: var(--eval-poor); }
+.vp-doc td[class^='eval-'] { text-align: center; white-space: nowrap; }
 
 /* 日本語の表: どの字の間でも折れるので、右の列が長いと左の見出し列が 1〜2 字幅まで縮む。
    6 字分（＋左右の余白 32px）を確保する。英語は単語で折れないので対象にしない */
