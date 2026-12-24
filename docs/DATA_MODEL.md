@@ -867,6 +867,13 @@ page's body (`[[source:<id>|<passage>]]`, see `topicMarkdown`) carries
 that passage as `targetQuote` (optional on `BlockLink`). Clicking the
 `@source` mention of a PDF opens the PDF at that passage and highlights
 it. Links without a passage open the source from the top, as before.
+Inserting a chat answer into a note turns each `[Source: "title"]` whose
+title matches exactly one page, note or material into an `@`-mention with a
+`reference` link, marked `fromAnswer` (optional on `BlockLink`):
+`"knowledge"` for a knowledge page, `"record"` for a note or material.
+`"record"` links are not counted as citations for the chat panel's preset
+questions, and a marked link is not written back once its block holds no
+`@`-mention (for example after undoing the insertion).
 Claims made up to v0.177.1 kept citations of materials, AI conversations and
 memos as plain text. On load, `repairRawTitleCitations`
 (`src/features/wiki/repair-raw-citations.ts`) turns a citation that matches a

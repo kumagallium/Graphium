@@ -196,15 +196,37 @@ export function convertCitationsToSourceRefs(
  */
 export function titleRefsForSave(
   sessionMap: ReadonlyMap<string, string>,
-  notes: ReadonlyArray<{ noteId: string; title: string; wikiKind?: string; source?: string; deletedAt?: string }>,
-  opts: {
-    /** 素材の一覧（asset: の参照を外資料の形に直す・同じ名前の候補を数える） */
-    media?: ReadonlyArray<MediaIndexEntry>;
-    /** このセッションで実際に注入・検索した断片の参照（題 → 参照の集合） */
-    injected?: ReadonlyMap<string, ReadonlySet<string>>;
-    /** 一覧で知っているページ・共有の参照（題 → 参照の集合） */
-    known?: ReadonlyMap<string, ReadonlySet<string>>;
-  } = {},
+  notes: ReadonlyArray<TitleCandidateNote>,
+  opts: TitleRefOptions = {},
+): Map<string, string> {
+  const mediaById = new Map((opts.media ?? []).map((m) => [m.fileId, m]));
+  const map = new Map<string, string>();
+  for (const [title, ref] of uniqueTitleRefs(sessionMap, notes, opts)) {
+    const id = toSourceId(ref, mediaById);
+    if (id) map.set(title, id);
+  }
+  return map;
+}
+
+type TitleCandidateNote = { noteId: string; title: string; wikiKind?: string; source?: string; deletedAt?: string };
+
+type TitleRefOptions = {
+  /** 素材の一覧（asset: の参照を外資料の形に直す・同じ名前の候補を数える） */
+  media?: ReadonlyArray<MediaIndexEntry>;
+  /** このセッションで実際に注入・検索した断片の参照（題 → 参照の集合） */
+  injected?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** 一覧で知っているページ・共有の参照（題 → 参照の集合） */
+  known?: ReadonlyMap<string, ReadonlySet<string>>;
+};
+
+/**
+ * 題から参照が 1 つに決まるものだけの対応表。値は画面の参照の形
+ * （ページは裸の id、`note:` `asset:` `shared:` 付き）。決め方は titleRefsForSave の説明のとおり。
+ */
+export function uniqueTitleRefs(
+  sessionMap: ReadonlyMap<string, string>,
+  notes: ReadonlyArray<TitleCandidateNote>,
+  opts: TitleRefOptions = {},
 ): Map<string, string> {
   const { media = [], injected, known } = opts;
   const candidates = new Map<string, Set<string>>();
@@ -235,7 +257,6 @@ export function titleRefsForSave(
     }
   }
 
-  const mediaById = new Map(media.map((m) => [m.fileId, m]));
   const map = new Map<string, string>();
   for (const title of new Set([...sessionMap.keys(), ...candidates.keys()])) {
     const recorded = [...(injected?.get(title) ?? [])];
@@ -246,8 +267,7 @@ export function titleRefsForSave(
     if (pool.length > 1) continue;
     const session = sessionMap.get(title);
     const ref = pool[0] ?? (session && existing.has(session) ? session : undefined);
-    const id = ref ? toSourceId(ref, mediaById) : undefined;
-    if (id) map.set(title, id);
+    if (ref) map.set(title, ref);
   }
   return map;
 }

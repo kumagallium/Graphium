@@ -292,6 +292,7 @@ import {
   tryConvertNoteLinkPaste as convertNoteLinkPaste,
   type UpdateNoteLinks,
   withDerivedFromLink,
+  recordDerivedFromLink,
 } from "./features/block-link/mention-insert";
 import {
   applyPastedMentionLinks,
@@ -374,7 +375,7 @@ import { useEmbeddingBackfill } from "./features/wiki/embedding-backfill";
 import { refreshEmbeddingDefaultProbe } from "./features/embedding/default-probe";
 import { EMBEDDING_MODEL_DOWNLOADING_EVENT } from "./features/embedding/client";
 import { extractLabelMarkersFromBlocks, convertExtractedProcedureBlocksToSteps } from "./features/ai-assistant/label-markers";
-import { splitSourceMentions, linkifySourceMentions } from "./features/ai-assistant/source-mentions";
+import { splitSourceMentions, linkifySourceMentions, buildSourceMentionTargets, pruneAnswerLinks, type SourceMentionRef } from "./features/ai-assistant/source-mentions";
 import { rememberAnswerCitations } from "./features/ai-assistant/answer-citations";
 import { setParamLinkResolver, setParamLinkSuggestions } from "./features/network-graph/param-link";
 import { rememberBlobUrl } from "./features/inline-image/spec";
@@ -917,7 +918,7 @@ import { useListSearchHotkey } from "./hooks/use-list-search-hotkey";
 import { Composer, useComposer, type ComposerSubmission } from "./features/composer";
 import { setVoiceHintSource } from "./features/voice-input/hint-terms";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
-import { convertCitationsToSourceRefs, titleRefsForSave } from "./features/ai-assistant/citation-normalize";
+import { convertCitationsToSourceRefs, titleRefsForSave, uniqueTitleRefs } from "./features/ai-assistant/citation-normalize";
 import { EmptyNoteGuide } from "./features/onboarding";
 
 import type { GraphiumFile } from "./lib/document-types";
@@ -2164,16 +2165,6 @@ function NoteEditorInner({
   // このノートを派生元として参照する wiki エントリ（Knowledge 化済み判定用）
   const knowledgeMap = useMemo(() => buildKnowledgeMap(noteIndex ?? null), [noteIndex]);
   const wikiEntriesForCurrentNote: NoteIndexEntry[] = fileId ? (knowledgeMap.get(fileId) ?? []) : [];
-  // AI 回答をノートへ挿入する際、`[Source: "title"]` を青い @title mention に変換するための
-  // title → wikiNoteId 逆引き。resolveMentionNoteId（@ クリックの解決元）と同じく noteIndex の
-  // AI ノート（Wiki）から引くことで、挿入後のクリック解決とグラフの reference エッジを整合させる。
-  const wikiTitleToNoteId = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const n of noteIndex?.notes ?? []) {
-      if (n.source === "ai" && n.title) map.set(n.title, n.noteId);
-    }
-    return map;
-  }, [noteIndex]);
   // 履歴パネル（成長タイムライン）の取り込みソース解決。
   // EditActivity.used の ID を表示ラベルと SidePeek で開ける ID に解決する。
   // アーカイブ済み（重複統合の吸収元など）も引けるよう rawNoteIndex を優先する。
@@ -4279,9 +4270,11 @@ function NoteEditorInner({
     const {
       labels: labelsObj,
       provLinks,
-      knowledgeLinks,
+      knowledgeLinks: storedKnowledgeLinks,
       blockAlignments,
     } = buildSavedPageFields({ labelStore, linkStore, blockAlignmentStore });
+    // 回答の反映を元に戻したあとに残る参照は書かない（やり直せばリンクはそのまま保存される）
+    const knowledgeLinks = editor ? pruneAnswerLinks(storedKnowledgeLinks, blocks) : storedKnowledgeLinks;
     // チャット履歴を収集（現在のアクティブチャットを含む）
     const currentChat = aiAssistant.getCurrentChat();
     const savedChats = [...aiAssistant.chats];
@@ -4320,6 +4313,9 @@ function NoteEditorInner({
         : undefined;
     // 保存に出すフォルダの組を覚える（外からのフォルダの変更と、自分の保存の戻りを見分ける）
     lastSentContextsKeyRef.current = noteContextsKey(noteContextsRef.current);
+    const citedAssetIds = citedAssetFileIdsRef.current.filter(
+      (id) => !answerAssetIdsRef.current.has(id) || knowledgeLinks.some((l) => l.targetNoteId?.endsWith(`:${id}`)),
+    );
     const doc: GraphiumDocument = {
       version: BASE_DOCUMENT_VERSION,
       title,
@@ -4342,8 +4338,7 @@ function NoteEditorInner({
         },
       ],
       noteLinks: noteLinksRef.current.length > 0 ? noteLinksRef.current : undefined,
-      citedAssetFileIds:
-        citedAssetFileIdsRef.current.length > 0 ? citedAssetFileIdsRef.current : undefined,
+      citedAssetFileIds: citedAssetIds.length > 0 ? citedAssetIds : undefined,
       noteContexts:
         noteContextsRef.current.length > 0 ? noteContextsRef.current : undefined,
       kind: hasNoteKind ? noteKindRef.current : undefined,
@@ -6242,9 +6237,10 @@ function NoteEditorInner({
   // （ここでは id / title / isWiki を解決するだけ）。
   // 同じノートを複数ブロックから引用していても 1 件に重複排除する。
   const collectCitedNotes = useCallback((): AttachedNote[] => {
+    // 回答の反映で入ったノート・素材への参照は、引用には数えない
     const refLinks = linkStore
       .getAllLinks()
-      .filter((l) => l.layer === "knowledge" && l.type === "reference" && l.targetNoteId);
+      .filter((l) => l.layer === "knowledge" && l.type === "reference" && l.targetNoteId && l.fromAnswer !== "record");
     const seen = new Set<string>();
     const result: AttachedNote[] = [];
     for (const link of refLinks) {
@@ -6867,25 +6863,57 @@ function NoteEditorInner({
 
   // 1 ブロックに `[Source]` 由来の reference リンク（knowledge レイヤ）を張る。
   // 引用ピッカー handleCitePickerConfirm と同じデータモデルで、Graph タブにエッジが出る。
+  // 回答の `[Source]` を本文の @ にするための対応表。同じ題が複数あって 1 つに決まらないものは入れない。
+  // 会話で注入した断片は増えていくので、反映を押した時点で作る
+  const sourceMentionTargets = useCallback(
+    () =>
+      buildSourceMentionTargets(
+        uniqueTitleRefs(getSourceTitleToRefMap(), noteIndex?.notes ?? [], {
+          media: mediaIndex?.media,
+          injected: getInjectedTitleRefs(),
+          known: getKnownTitleRefs(),
+        }),
+        noteIndex?.notes ?? [],
+        mediaIndex?.media ?? [],
+        fileId?.replace(/^wiki:/, ""),
+      ),
+    [noteIndex, mediaIndex, fileId],
+  );
+  // この画面で回答の反映から引用素材に足した素材（反映を元に戻したら、保存の引用素材からも外す）
+  const answerAssetIdsRef = useRef(new Set<string>());
+
+  // 反映した @ の記録。@ メニューで入れたときと同じ（reference リンク。ノートは noteLinks、素材は引用素材も）
   const addSourceRefLinks = useCallback(
-    (blockId: string, wikiIds: string[]) => {
-      for (const wikiId of wikiIds) {
+    (blockId: string, targets: SourceMentionRef[]) => {
+      for (const { targetId, kind } of targets) {
         linkStore.addLink({
           sourceBlockId: blockId,
           targetBlockId: "",
-          targetNoteId: wikiId,
+          targetNoteId: targetId,
           type: "reference",
           createdBy: "ai",
+          fromAnswer: kind,
         });
+        const external = parseExternalSource(targetId);
+        if (!external) {
+          recordDerivedFromLink(
+            { updateNoteLinks, isKnowledge: (id) => isKnowledgeTargetRef.current(id) },
+            targetId,
+            blockId,
+          );
+        } else if (!citedAssetFileIdsRef.current.includes(external.key)) {
+          answerAssetIdsRef.current.add(external.key);
+          citedAssetFileIdsRef.current = [...citedAssetFileIdsRef.current, external.key];
+        }
       }
     },
-    [linkStore],
+    [linkStore, updateNoteLinks],
   );
 
   // linkifySourceMentions が集めた refs（path + wikiIds）を、挿入後のブロック ID に解決して
   // reference リンクを張る。applyExtractedLabels と同じ path 解決・setTimeout(0) 流儀。
   const applySourceRefs = useCallback(
-    (inserted: any[], refs: { path: number[]; wikiIds: string[] }[]) => {
+    (inserted: any[], refs: { path: number[]; targets: SourceMentionRef[] }[]) => {
       if (refs.length === 0) return;
       const resolveByPath = (path: number[]): any | null => {
         let nodes: any[] = inserted;
@@ -6898,9 +6926,9 @@ function NoteEditorInner({
         return node;
       };
       setTimeout(() => {
-        for (const { path, wikiIds } of refs) {
+        for (const { path, targets } of refs) {
           const block = resolveByPath(path);
-          if (block?.id) addSourceRefLinks(block.id, wikiIds);
+          if (block?.id) addSourceRefLinks(block.id, targets);
         }
       }, 0);
     },
@@ -7237,6 +7265,18 @@ function NoteEditorInner({
     [readOnlyPage, mainEditor, scrollToBlock],
   );
 
+  // 回答を入れた場所の先頭まで画面を動かし、少しの間だけ色を付ける（履歴のブロック強調と同じ色）
+  const flashInsertedBlocks = useCallback(
+    (blocks: any[]) => {
+      const ids = blocks.map((b) => b?.id).filter((id): id is string => typeof id === "string");
+      if (ids.length === 0) return;
+      setHighlightBlockIds(ids);
+      scrollToBlock(ids[0]);
+      window.setTimeout(() => setHighlightBlockIds((prev) => (prev === ids ? [] : prev)), 2000);
+    },
+    [scrollToBlock],
+  );
+
   // AI 回答をスコープに反映。blockSwap は、回答の中の ```html をブロックにする変換（handleInsertToScopeAligned が用意する）
   const handleInsertToScope = useCallback(
     (markdown: string, blockSwap?: (blocks: any[]) => any[]) => {
@@ -7256,13 +7296,14 @@ function NoteEditorInner({
           extractedRes.blocks,
           extractedRes.labels,
         );
-        const { blocks: linked, refs } = linkifySourceMentions(blocks, wikiTitleToNoteId);
+        const { blocks: linked, refs } = linkifySourceMentions(blocks, sourceMentionTargets());
         const allBlocks = editor.document;
         const lastBlock = allBlocks[allBlocks.length - 1];
         if (lastBlock) {
           const inserted = editor.insertBlocks(linked, lastBlock, "after");
           applyExtractedLabels(inserted as any[], labels);
           applySourceRefs(inserted as any[], refs);
+          flashInsertedBlocks(inserted as any[]);
         }
         lastAiInsertRef.current = true;
         markDirty();
@@ -7282,29 +7323,31 @@ function NoteEditorInner({
           extractedRes.blocks,
           extractedRes.labels,
         );
-        const { blocks: linked, refs } = linkifySourceMentions(blocks, wikiTitleToNoteId);
+        const { blocks: linked, refs } = linkifySourceMentions(blocks, sourceMentionTargets());
         const scope = collectBlockScope(editor.document, targetBlock);
         const insertAfterBlock = scope[scope.length - 1];
         const inserted = editor.insertBlocks(linked, insertAfterBlock, "after");
         applyExtractedLabels(inserted as any[], labels);
         applySourceRefs(inserted as any[], refs);
+        flashInsertedBlocks(inserted as any[]);
       } else {
         // 段落・リストへの追記: マーカーは平文のまま見えてしまうので、
         // 単純な文字列レベルで剥がしてから追記する（ラベル付与はスキップ）。
         const stripped = markdown.replace(/^\s*\[\[label:[a-z]+\]\][ 　]?/gm, "");
-        // `[Source: "title"]` は青い @title mention に変換して追記する（クリックで Wiki を開ける）。
-        const { nodes, wikiIds } = splitSourceMentions("\n" + stripped, {}, wikiTitleToNoteId);
+        // `[Source: "title"]` は青い @ の参照に変換して追記する（クリックで出典を開ける）。
+        const { nodes, targets } = splitSourceMentions("\n" + stripped, {}, sourceMentionTargets());
         const existingContent = Array.isArray(targetBlock.content) ? targetBlock.content : [];
         const newContent = [...existingContent, ...nodes];
         editor.updateBlock(targetBlockId, { content: newContent });
-        if (wikiIds.length > 0) {
-          setTimeout(() => addSourceRefLinks(targetBlockId, wikiIds), 0);
+        if (targets.length > 0) {
+          setTimeout(() => addSourceRefLinks(targetBlockId, targets), 0);
         }
+        flashInsertedBlocks([targetBlock]);
       }
       lastAiInsertRef.current = true;
       markDirty();
     },
-    [markDirty, aiAssistant.sourceBlockIds, applyExtractedLabels, applySourceRefs, wikiTitleToNoteId, addSourceRefLinks],
+    [markDirty, aiAssistant.sourceBlockIds, applyExtractedLabels, applySourceRefs, sourceMentionTargets, addSourceRefLinks, flashInsertedBlocks],
   );
 
   // AI 回答で対象ブロックを置換
@@ -7323,9 +7366,9 @@ function NoteEditorInner({
       // AI が旧語彙で出した procedure 見出しは挿入前に step へ変換する
       const { blocks: parsedNoLabels, labels: extractedLabels } =
         convertExtractedProcedureBlocksToSteps(extractedRaw.blocks, extractedRaw.labels);
-      // `[Source: "title"]` を青い @title mention に変換し、reference 先 wikiId を集める。
+      // `[Source: "title"]` を青い @ の参照に変換し、reference の行き先を集める。
       const { blocks: newBlocks, refs: sourceRefs } =
-        linkifySourceMentions(parsedNoLabels, wikiTitleToNoteId);
+        linkifySourceMentions(parsedNoLabels, sourceMentionTargets());
 
       const firstBlock = editor.getBlock(blockIds[0]);
       if (!firstBlock) return;
@@ -7356,9 +7399,9 @@ function NoteEditorInner({
           // 同じブロックタイプなら content を直接更新（ラベル適用なし: id 解決できないため）
           editor.updateBlock(blockIds[0], { content: parsed.content });
           // 単一ブロック更新時は extractedLabels の対象外。reference リンクは
-          // path [0] の wikiId を更新先ブロックに直接張る。
+          // path [0] の行き先を更新先ブロックに直接張る。
           const ref0 = sourceRefs.find((r) => r.path.length === 1 && r.path[0] === 0);
-          if (ref0) setTimeout(() => addSourceRefLinks(blockIds[0], ref0.wikiIds), 0);
+          if (ref0) setTimeout(() => addSourceRefLinks(blockIds[0], ref0.targets), 0);
         } else {
           // ブロックタイプが異なる場合は削除→挿入
           inserted = editor.insertBlocks(newBlocks, firstBlock, "after") as any[];
@@ -7380,7 +7423,7 @@ function NoteEditorInner({
       lastAiInsertRef.current = true;
       markDirty();
     },
-    [markDirty, aiAssistant, removeBlockMetadata, applyExtractedLabels, applySourceRefs, wikiTitleToNoteId, addSourceRefLinks],
+    [markDirty, aiAssistant, removeBlockMetadata, applyExtractedLabels, applySourceRefs, sourceMentionTargets, addSourceRefLinks],
   );
 
   // チャットの「ノートに挿入」「置き換え」は、名前を書庫の名前へ寄せてから入れる。
