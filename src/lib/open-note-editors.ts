@@ -9,6 +9,8 @@ export type OpenNoteEditor = {
   getEditor: () => any;
   /** 新しい版のアプリが保存したページ（読むだけ）なら true。足さない */
   isReadOnly?: () => boolean;
+  /** メモを引用ブロックとして末尾に入れ、紐づけも持つ。入れられなければ false */
+  quoteMemo?: (entry: { id: string; text: string; createdAt: string }) => boolean;
   addLink: (link: {
     sourceBlockId: string;
     targetBlockId: string;

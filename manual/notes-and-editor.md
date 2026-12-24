@@ -855,6 +855,8 @@ Lines are thin and drawn without outlines, so the result can go straight into a 
 
 <Badge type="tip" text="Added in v0.218.0 (2026-12-11)" /> The **Scale bar** tool (the ruler icon) adds a bar with its length written above it, such as "500 nm". Click where the bar's left end should go, then enter the **Image width** (the real width of the whole image, with its unit) and the **Bar length**; the bar length is suggested for you, and a second bar on the same image reuses the width you already entered. Press Enter to place it, or Esc to cancel. The width is needed because the bar is drawn as a share of the image width, so it stays correct when the image is resized. Drag a scale bar to move it, double-click it to change the numbers, and use the Fill button to put a white or black box behind its text.
 
+If the image already has an instrument scale bar, keep the Scale bar tool selected and drag from one end of that bar to the other. Type its length (for example, 5 and µm) into **Traced length**, and the image width is calculated for you. If you already know the width, just click and enter **Image width** as before.
+
 **Style** opens a small panel. Each row is a choice of two or three steps, so sizes and weights stay consistent within one figure.
 
 | Row | Choices | Applies to |
@@ -1191,6 +1193,8 @@ Importing a type with the same name as one you have asks "A type named "..." alr
 The `.csv`, `.txt`, and `.dat` files instruments write can become tables in a note, preamble and trailing notes and all.
 
 Pick **Data** from the `/` menu — the picker offers both the files already in your assets and a new one from disk. Dropping a file straight onto the editor opens the same screen. When the imported table ends up last in the note, an empty line is added below it with the cursor on it, so you can keep writing.
+
+Drop a single Excel file (`.xlsx`) onto the note and the original goes into your materials, and the same import screen opens. If the workbook has several sheets, pick one under **Sheet**. The sheet you choose becomes a `<workbook> / <sheet>.csv` material and the table is built from it. To put the file in without making a table, press **Keep as attachment**. A file that cannot be read is attached as before. `.xls` is not covered.
 
 Short sets of values can also just be pasted. Tab-separated text copied from a text editor or the like (two or more rows and columns, with the same number of columns on every line) becomes a table on an empty line; pasted into a table cell, it spreads from that cell, adding rows and columns as needed. One undo takes it back. A paste that would reach into a [protected column](#protecting-columns) does not spread. Inside code blocks and calculation fields it is pasted as text.
 

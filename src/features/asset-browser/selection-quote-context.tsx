@@ -10,6 +10,8 @@ import type { CitationSource } from "./SelectionPill";
 export type SelectionQuoteTarget = {
   /** 選んだ文をメモに保存し、そのメモを開いているノートへ引用する */
   onQuoteToNote: (source: CitationSource) => void;
+  /** 行き先をここから選ぶ画面（素材の一覧）。吹き出しの文言が変わる */
+  picksNote?: boolean;
 };
 
 const SelectionQuoteContext = createContext<SelectionQuoteTarget | null>(null);

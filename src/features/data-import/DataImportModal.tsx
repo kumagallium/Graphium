@@ -92,6 +92,8 @@ export function DataImportModal({
   initialTarget,
   initialExtract: initialExtractProp,
   showExtract = true,
+  sheetTabs,
+  secondaryAction,
   onCancel,
   onConfirm,
 }: {
@@ -134,6 +136,10 @@ export function DataImportModal({
    * では、絞った結果を書き出す先が無いので段ごと出さない。false のとき initialExtract も無視する
    */
   showExtract?: boolean;
+  /** シートが複数あるブックを読むときの切り替え。1 枚なら渡さない */
+  sheetTabs?: { names: string[]; index: number; onSelect: (index: number) => void };
+  /** 「取り込まない」別の道（表にせず添付のまま置く、など）。無ければボタンを出さない */
+  secondaryAction?: { label: string; onClick: () => void };
   onCancel: () => void;
   onConfirm: (result: DataImportResult) => void;
 }) {
@@ -407,6 +413,29 @@ export function DataImportModal({
               : t("dataImport.summaryEmpty")}
           </span>
         </div>
+
+        {sheetTabs && (
+          <div className="px-4 py-2 border-b border-border flex flex-wrap items-center gap-3">
+            <span className="text-[11px] font-medium text-foreground">{t("dataImport.sheet")}</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {sheetTabs.names.map((name, i) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={sheetTabs.index === i}
+                  onClick={() => sheetTabs.onSelect(i)}
+                  className={`px-2.5 py-1 text-[11px] rounded border transition-colors ${
+                    sheetTabs.index === i
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border text-muted-foreground hover:bg-muted"
+                  }`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* 大きなファイルは設定を先頭の標本から推定し、プレビューも先頭だけ。警告ではないので地味に出す */}
         {/* 絞り込んだ結果は全行から作った表なので、標本の注意は出さない */}
@@ -693,6 +722,15 @@ export function DataImportModal({
 
         {/* フッター */}
         <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border shrink-0">
+          {secondaryAction && (
+            <button
+              type="button"
+              onClick={secondaryAction.onClick}
+              className="mr-auto text-xs px-3 py-1.5 rounded border border-border text-foreground hover:bg-muted transition-colors"
+            >
+              {secondaryAction.label}
+            </button>
+          )}
           <button
             type="button"
             onClick={onCancel}

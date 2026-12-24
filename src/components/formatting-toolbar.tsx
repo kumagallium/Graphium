@@ -43,6 +43,7 @@ import { ImageTranscribeToolbarButton } from "../features/paper-notes/ImageTrans
 import { InkRewriteToolbarButton } from "../features/ink/InkRewriteToolbarButton";
 import { getActiveProvider } from "../lib/storage/registry";
 import { withScriptStyleButtons } from "../base/script-style-button";
+import { withLocalizedPreviewButton } from "../base/file-preview-button";
 
 type InlineLabelKey = keyof typeof LABEL_TO_STYLE;
 
@@ -260,7 +261,7 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
           gap: inherit で BlockNote 側のアイテム間隔をそのまま引き継ぐ。 */}
       <div className="flex items-center" style={{ gap: "inherit" }}>
         {/* 上付き・下付きは取り消し線の直後（サイドピークの既定ツールバーと同じ並び） */}
-        {withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems))}
+        {withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))}
         {/* 画像から文字を読む / 読んだ文字を見る。画像をクリックすれば必ず目に入るので、
             ドラッグハンドルのメニューより見つけやすい主導線になる。 */}
         {ocrStore && mediaSel?.blockType === "image" && selectedImageUrl && (

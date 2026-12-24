@@ -5,6 +5,7 @@
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../i18n";
+import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import type { CitePickerKind } from "./slash-menu-items";
 
@@ -18,7 +19,10 @@ const KIND_TO_WIKI_KIND = {
 
 export type CitePickerModalProps = {
   noteIndex: GraphiumIndex | null;
-  kind: CitePickerKind;
+  /** 知見・洞察を引くとき。destination を渡すときは不要 */
+  kind?: CitePickerKind;
+  /** ノートを 1 つ選ぶとき（素材から引用する行き先）。並び順は渡した順、defaultId を最初から選んでおく */
+  destination?: { title: string; confirmLabel: string; notes: NoteIndexEntry[]; defaultId?: string };
   onConfirm: (entries: NoteIndexEntry[]) => void;
   onClose: () => void;
 };
@@ -26,32 +30,48 @@ export type CitePickerModalProps = {
 export function CitePickerModal({
   noteIndex,
   kind,
+  destination,
   onConfirm,
   onClose,
 }: CitePickerModalProps) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(
+    () => new Set(destination?.defaultId ? [destination.defaultId] : []),
+  );
+
+  const ime = useImeEnterGuard();
+  const { isImeKey } = ime;
 
   // 自動フォーカス
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
-  // ESC で閉じる
+  // ESC で閉じる。下にある画面（素材の全画面など）も document で Esc を受けるので、
+  // 捕獲の段で受けて止める。変換を取り消す Esc では閉じない
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (isImeKey({ keyCode: e.keyCode, nativeEvent: e })) return;
+      e.preventDefault();
+      onClose();
     };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, [onClose, isImeKey]);
 
-  const targetWikiKind = KIND_TO_WIKI_KIND[kind];
+  const targetWikiKind = kind ? KIND_TO_WIKI_KIND[kind] : undefined;
 
   // 該当する wikiKind のノートを抽出 + ゴミ箱・アーカイブを除外
+  const destinationNotes = destination?.notes;
   const filtered = useMemo(() => {
+    if (destinationNotes) {
+      const dq = searchQuery.trim().toLowerCase();
+      return dq ? destinationNotes.filter((n) => n.title.toLowerCase().includes(dq)) : destinationNotes;
+    }
     if (!noteIndex) return [];
     const q = searchQuery.trim().toLowerCase();
     return noteIndex.notes
@@ -66,23 +86,32 @@ export function CitePickerModal({
       .sort((a, b) =>
         new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime()
       );
-  }, [noteIndex, targetWikiKind, searchQuery]);
+  }, [destinationNotes, noteIndex, targetWikiKind, searchQuery]);
 
   const toggleSelect = useCallback((noteId: string) => {
+    if (destinationNotes) {
+      setSelectedIds(new Set([noteId]));
+      return;
+    }
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(noteId)) next.delete(noteId);
       else next.add(noteId);
       return next;
     });
-  }, []);
+  }, [destinationNotes]);
+
+  // 行き先を選ぶときは、検索で隠れた選択を数えない（見えていないノートに入れない・無言で閉じない）
+  const activeCount = destinationNotes
+    ? filtered.filter((n) => selectedIds.has(n.noteId)).length
+    : selectedIds.size;
 
   const handleConfirm = useCallback(() => {
-    if (selectedIds.size === 0) return;
+    if (activeCount === 0) return;
     const entries = filtered.filter((n) => selectedIds.has(n.noteId));
     onConfirm(entries);
     onClose();
-  }, [filtered, selectedIds, onConfirm, onClose]);
+  }, [activeCount, filtered, selectedIds, onConfirm, onClose]);
 
   // Enter で確定（input にフォーカス中でも動く: 検索 input には Enter 用の preventDefault なし）
   useEffect(() => {
@@ -96,7 +125,11 @@ export function CitePickerModal({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [handleConfirm]);
 
-  const titleLabel = kind === "claims" ? t("cite.pickClaimTitle") : t("cite.pickInsightTitle");
+  const titleLabel = destination
+    ? destination.title
+    : kind === "claims"
+      ? t("cite.pickClaimTitle")
+      : t("cite.pickInsightTitle");
 
   return (
     <div
@@ -126,6 +159,7 @@ export function CitePickerModal({
           <input
             ref={inputRef}
             type="text"
+            {...ime.compositionHandlers}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t("cite.search")}
@@ -183,7 +217,7 @@ export function CitePickerModal({
         {/* フッター */}
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border">
           <span className="text-[10px] text-muted-foreground">
-            {t("cite.selectedCount", { count: String(selectedIds.size) })}
+            {t("cite.selectedCount", { count: String(activeCount) })}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -196,10 +230,10 @@ export function CitePickerModal({
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={selectedIds.size === 0}
+              disabled={activeCount === 0}
               className="px-3 py-1.5 text-xs rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {t("cite.insert")}
+              {destination?.confirmLabel ?? t("cite.insert")}
             </button>
           </div>
         </div>

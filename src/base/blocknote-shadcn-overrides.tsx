@@ -78,9 +78,23 @@ const RefForwardingToggle = forwardRef<HTMLButtonElement, ShadCNToggleProps>(
   },
 );
 
+// ── Input も同じ理由で ref を落とす ──────────────────────────
+// 書式ツールバーの小窓（キャプション・名前の変更・リンク）の入力欄は、ref を使って
+// 開いた直後にフォーカスを入れる。ref が落ちるとフォーカスがボタンに残り、欄を押さないと打てない。
+const ShadCNInput = ShadCNDefaultComponents!.Input.Input;
+
+type ShadCNInputProps = ComponentProps<typeof ShadCNInput>;
+
+const RefForwardingInput = forwardRef<HTMLInputElement, ShadCNInputProps>(
+  function RefForwardingInput(props, ref) {
+    return <ShadCNInput {...props} {...({ render: <input ref={ref} /> } as object)} />;
+  },
+);
+
 export const blockNoteShadCNComponents = {
   // forwardRef 版は元の関数コンポーネント型とシグネチャが一致しないため cast する。
   // 受け取る props は同じ（ShadCNButtonProps）なので呼び出し側の互換性は保たれる。
   Button: { Button: RefForwardingButton as unknown as typeof ShadCNButton },
   Toggle: { Toggle: RefForwardingToggle as unknown as typeof ShadCNToggle },
+  Input: { Input: RefForwardingInput as unknown as typeof ShadCNInput },
 };
