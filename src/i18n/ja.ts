@@ -179,7 +179,7 @@ export const ja: Record<string, string> = {
   "wikiLog.type.archive": "アーカイブ",
   "wikiLog.type.source-check": "出典照合",
   "wikiLog.type.undo": "取り消し",
-  "wikiLog.type.restore": "版を戻す",
+  "wikiLog.type.restore": "残した時点に戻す",
   "sidebar.wikiLint": "手入れ",
   "sidebar.wikiLintHint": "ナレッジの整合性・問題を検出",
   "sidebar.wikiLintNeedsAttention": "対応が必要な項目が {count} 件あります",

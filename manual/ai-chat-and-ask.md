@@ -102,12 +102,12 @@ The **Grounding** chip next to the input controls what evidence the AI draws on.
 | Scope | Behavior |
 |---|---|
 | **External** | "Search the web and ground the answer in external sources — for investigating something new" |
-| **Internal** | "Everything you cited, plus a cross-search of your accumulated knowledge — for ideation" |
+| **My records** | "Everything you cited, plus a cross-search of your notes, materials and knowledge — for ideation" |
 | **This note** | "Only what this note cites, without a cross-search — for accurate writing and citations" |
 
 **This note** is the default: answers stay pinned to what you explicitly cited, which is what you want while writing.
 
-What the cross-search in **Internal** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text, [older Office files](/materials-and-citations#older-office-files), [CSV and Excel tables](/materials-and-citations#searching-tables) — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
+What the cross-search in **My records** (and **External**) reads: your knowledge pages first, and a few short passages from your own notes and assets — image text read by OCR, URL excerpts, PDF and Word text, [older Office files](/materials-and-citations#older-office-files), [CSV and Excel tables](/materials-and-citations#searching-tables) — that share words with your question. Those passages come from a full-text index kept on this device (see [Settings → Storage](/settings), inside the collapsed **Advanced** group); no embedding model is needed, and it works offline. The AI is told which passages are raw material rather than distilled knowledge, so it can say so when an answer rests on a note rather than on a knowledge page. Which type of knowledge page the cross-search brings depends on which pages the words of your question overlap with. In my measurement, a question with a topic's name in it brought that topic, and a sentence stating one fact brought claims ([what I measured](/evaluations/what-reaches-the-ai)). Whole notes still enter a conversation the way they always have: cite them with `@`. <Badge type="tip" text="Added in v0.39.0 (2026-08-17)" /> On desktop, if a shared folder is configured, its entries are cross-searched the same way unless you turn that off in [Settings → Sharing](/storage-and-sync#shared-entries-in-search-and-ai-chat). <Badge type="tip" text="Added in v0.52.0 (2026-09-03)" />
 
 ### Choosing what AI may reference <Badge type="tip" text="Added in v0.230.0 (2026-12-23)" /> {#choosing-what-ai-may-reference}
 
@@ -271,7 +271,7 @@ The chat list starts with **+ New chat**, then your past conversations grouped b
 
 With nothing selected the right side is a **new chat**: a prompt reading "Ask something to get started" with the input and the **Grounding** chip in the middle of the screen. Your first message creates the conversation, adds it to the list, and moves the input to the bottom, where it stays for the rest of the exchange. `⌘K` and **Ask in chat** on a "Worth investigating" row in [Upkeep's Upkeep tab](/knowledge-layer#log-and-upkeep) start a new conversation on this screen the same way, with the question already sent.
 
-It always cross-searches your notes and Knowledge, so the **Grounding** chip next to the input offers different settings from the note chat: **Internal** (the default — your notes and Knowledge), **External** (the same, plus a forced web search; see [Web search in chat](#web-search-in-chat) for what External needs and the banner you see without it), and **How to** (answers from Graphium's manual instead of your records; see [Asking how to use Graphium](#asking-how-to-use-graphium)). There is no **This note** here, since no note is attached. The scope you pick stays with that conversation — later messages use it, it is selected again when you reopen the chat, and a fork inherits it. A question sent from `⌘K` keeps the scope chosen on the Composer; **This note** chosen there behaves as **Internal**.
+It always cross-searches your notes and Knowledge, so the **Grounding** chip next to the input offers different settings from the note chat: **My records** (the default — your notes and Knowledge), **External** (the same, plus a forced web search; see [Web search in chat](#web-search-in-chat) for what External needs and the banner you see without it), and **How to** (answers from Graphium's manual instead of your records; see [Asking how to use Graphium](#asking-how-to-use-graphium)). There is no **This note** here, since no note is attached. The scope you pick stays with that conversation — later messages use it, it is selected again when you reopen the chat, and a fork inherits it. A question sent from `⌘K` keeps the scope chosen on the Composer; **This note** chosen there behaves as **My records**.
 
 <Badge type="tip" text="Added in v0.110.0 (2026-11-02)" /> To the left of it, the **Folder to search** chip narrows *where* the search looks. It starts at **All folders**. Click it and pick one of your [folders](/notes-and-editor#folders); the AI then sees only the notes in that folder (and its child folders) and the claims, topics and insights that [Knowledge](/knowledge-layer) made from them — nothing outside the folder, not even its titles. A topic that also draws on a note outside the folder still counts. Materials (web pages, PDFs, Word files) have no folder, so they are left out while a folder is chosen, and so is the [shared folder](/storage-and-sync). A material you [added yourself](#attaching-files-to-a-chat) is still passed. Click **×** on the chip to go back to **All folders**. Like the scope, the folder stays with the conversation. This is handy when you keep the records of your AI conversations in one folder — saved there by an assistant through [MCP](/mcp-server#create-note-folder) — and want to talk only about those.
 
@@ -298,14 +298,14 @@ While you wait for an answer, each page lights up once as the AI reads it, and t
 
 Summaries and materials such as audio have no point of their own on the graph. When the AI reads or cites one, the graph shows it on the note or source it came from, and the header counts these as **Shown via source**. Anything with no such page is counted as **Not on graph**.
 
-The graph also shows the scope you set. The header names it (for example *Internal · Folder "Spring batch"*), and when a **Folder to search** is chosen, pages outside it fade. Pages you attached with `@` get a purple ring. If the latest answer ever read or cited a page outside the folder it was asked in, that page gets a red dashed ring and the header counts it — this should not happen, so it tells you the scope was not kept. The colours stay when you reopen the conversation, because each answer keeps the list of pages it read. Clicking a page opens it in the side peek without leaving the chat.
+The graph also shows the scope you set. The header names it (for example *My records · Folder "Spring batch"*), and when a **Folder to search** is chosen, pages outside it fade. Pages you attached with `@` get a purple ring. If the latest answer ever read or cited a page outside the folder it was asked in, that page gets a red dashed ring and the header counts it — this should not happen, so it tells you the scope was not kept. The colours stay when you reopen the conversation, because each answer keeps the list of pages it read. Clicking a page opens it in the side peek without leaving the chat.
 
 | | Note chat panel | Chat without a note |
 |---|---|---|
 | What it is about | The note (or block) you have open | Nothing in particular — its own topic |
 | Insert / replace into a note | Yes | No |
 | `@` attachments and added files | Yes (sent with the next message) | Yes (kept with the conversation, sent every time) |
-| **Grounding** chip | External / Internal / This note | External / Internal (always cross-searches, so no This note) |
+| **Grounding** chip | External / My records / This note | External / My records (always cross-searches, so no This note) |
 | **Folder to search** chip | No | Yes |
 | Edit / regenerate / fork | Yes | Yes (forking adds a new conversation to the list) |
 | **Make Knowledge** (claims/insights picker) | Yes | No (**Keep as knowledge** is available) |
@@ -318,6 +318,8 @@ Use the note chat panel while you are writing and want the AI to see (or write i
 ## When the AI can't answer <Badge type="tip" text="Added in v0.224.3 (2026-12-21)" /> {#when-the-ai-cant-answer}
 
 If a chat fails, Graphium does not stop at the error. A short line above the input says why: **Couldn't reach the AI**, **The AI usage limit was reached**, **The AI rejected the credentials**, or **No AI is set up yet**.
+
+When no AI is set up, a question sent from the chat without a note stays in the conversation, and this notice appears below it. The settings window does not open by itself.
 
 Records that match the same words appear below, up to three. Select one to read it in the side peek without leaving the chat. Finding records never uses the AI.
 
@@ -386,6 +388,8 @@ Every AI reply has action buttons underneath:
 | Clipboard icon (**Make an experiment plan**) | At the end of the row, after regenerate and fork. Turns the next experiment the answer proposes into a plan note with a table of conditions, and one operation note per row (below) |
 
 **Insert into note**, **Replace in note** and **Derive as note** first align the names the answer labels (steps, materials, tools, outputs, parameters) with the names already in your notes, so they meet the same nodes in the provenance graph. See [Aligning extracted names with your library](/materials-and-citations#aligning-extracted-names).
+
+In **Insert into note** and **Replace in note**, the sources quoted in the answer become `@` links that open the note, material or knowledge page. When two or more records share a title and Graphium cannot tell which one is meant, the quote stays as text. After **Insert into note**, the screen moves to the start of the inserted text and colors it briefly.
 
 ![The note's right-hand Chat panel showing one green user question with its edit pencil and one AI answer about 70% versus 75% hydration, followed by a "From your notes" list of three linked sources and the buttons Insert into note, Derive as note, Keep as knowledge and Make Knowledge, then the regenerate, fork and make-an-experiment-plan icons, beside the note body.](/screenshots/chat-answer.png)
 
