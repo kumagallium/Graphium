@@ -149,6 +149,21 @@ export function useAutoSave(
     executeSave();
   }, [executeSave]);
 
+  // 今の編集を書き切ってから先へ進みたいとき（版に戻す前など）。
+  // 書き込み中の保存を待ってから保存し、書けずに残っていれば false
+  const saveAndWait = useCallback(async (): Promise<boolean> => {
+    if (unmountedRef.current) return false;
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = null;
+    try {
+      await executeSave();
+    } catch (err) {
+      console.error("保存に失敗:", err);
+      return false;
+    }
+    return !unsavedRef.current && undecidedRef.current === 0;
+  }, [executeSave]);
+
   // 自動保存の外で始めた保存（共有・提案など）も「書き込み中」に数える。アンマウント時の
   // 書き出しがその完了を待ち、古い内容が後から届いて直前の編集を巻き戻さないように
   const trackSave = useCallback(<T,>(save: Promise<T>): Promise<T> => {
@@ -266,5 +281,5 @@ export function useAutoSave(
     };
   }, []);
 
-  return { dirty, setDirty, markDirty, saveNow, hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, trackSave, pendingSaves };
+  return { dirty, setDirty, markDirty, saveNow, saveAndWait, hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, trackSave, pendingSaves };
 }

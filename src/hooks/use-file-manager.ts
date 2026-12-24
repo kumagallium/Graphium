@@ -64,8 +64,8 @@ import {
 } from "../features/derivation/clone-document";
 import { loadSnapshot, takeSnapshot } from "../features/version-snapshots/snapshot-store";
 import { snapshotBeforeAiRewrite } from "../features/version-snapshots/ai-rewrite";
-import { findSnapshotsReferencingAsset } from "../features/version-snapshots/snapshot-refs";
-import { countUserTemplatesReferencingAsset } from "../features/template/user-template-store";
+import { findSnapshotsReferencingAsset, findSnapshotsReferencingAssets } from "../features/version-snapshots/snapshot-refs";
+import { countUserTemplatesReferencingAsset, findAssetUrlsInUserTemplates } from "../features/template/user-template-store";
 import { registerPendingOcrFile } from "../features/media-ocr";
 // 提案の基準版の控えの片付け（§25b C-3）。fork したノートを完全削除したときに消す
 import { clearForkBase } from "../features/sharing/fork-base";
@@ -1611,6 +1611,16 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     [setActiveFileId, files, filesLoading, updateLoadedProcessIndexEntry]
   );
 
+  // 版に戻した内容を同じノートへ書き、開いていればエディタを作り直して反映する。
+  // 失敗は投げる（呼び出し側が知らせる）
+  const handleApplyRestoredNote = useCallback(
+    async (fileId: string, doc: GraphiumDocument) => {
+      await writeNoteDoc(fileId, doc, { activate: false, background: false });
+      if (activeFileIdRef.current === fileId) setEditorKey((k) => k + 1);
+    },
+    [writeNoteDoc],
+  );
+
   // 保存（ref 経由で常に最新の activeFileId を使用）
   const handleSave = useCallback(
     async (doc: GraphiumDocument) => {
@@ -2220,30 +2230,41 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // - インデックスに deletedAt をセットするだけ。ファイル本体・他ノートの参照は保持する
   // - 復元時に元の状態を取り戻せるよう、関連ノートのリンクには触らない
   // - Recent からは除去し、開いていれば閉じる
-  const handleDelete = useCallback(
-    async (fileId: string) => {
+  // まとめて送るときは索引の更新・保存を 1 回にする。移せたら true
+  const handleDeleteMany = useCallback(
+    async (fileIds: string[]): Promise<boolean> => {
+      if (fileIds.length === 0) return false;
       try {
         // 最近のノートからは除く
-        setRecentNotes(removeFromRecent(fileId));
+        for (const fileId of fileIds) setRecentNotes(removeFromRecent(fileId));
         // インデックスに deletedAt をセット
-        if (noteIndexRef.current) {
-          const updated = softDeleteIndexEntry(noteIndexRef.current, fileId);
+        const index = noteIndexRef.current;
+        if (index) {
+          const updated = fileIds.reduce(softDeleteIndexEntry, index);
           noteIndexRef.current = updated;
           setNoteIndex(updated);
           queueSaveIndex(updated);
         }
-        removeLoadedProcessIndexEntry(fileId);
+        for (const fileId of fileIds) removeLoadedProcessIndexEntry(fileId);
         // 開いていれば閉じる
-        if (activeFileId === fileId) {
+        if (activeFileId && fileIds.includes(activeFileId)) {
           setActiveFileId(null);
           setActiveDoc(null);
           setEditorKey((k) => k + 1);
         }
+        return Boolean(index);
       } catch (err) {
         console.error("ゴミ箱への移動に失敗:", err);
+        return false;
       }
     },
     [activeFileId, setActiveFileId, removeLoadedProcessIndexEntry]
+  );
+  const handleDelete = useCallback(
+    async (fileId: string) => {
+      await handleDeleteMany([fileId]);
+    },
+    [handleDeleteMany],
   );
 
   // 通常ノートをアーカイブする（ファイル本体は残し、archivedAt をセットするだけ）。
@@ -2481,8 +2502,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           ...doc,
           noteContexts: normalized,
           // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
+          // 置き場を変えただけなので、更新日時は進めない
           kind: kindBeforeFolderChange(doc),
-          modifiedAt: new Date().toISOString(),
         };
         try {
           await saveFile(noteId, nextDoc);
@@ -2778,8 +2799,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           ...doc,
           noteContexts: next,
           // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
+          // 置き場を変えただけなので、更新日時は進めない
           kind: kindBeforeFolderChange(doc),
-          modifiedAt: new Date().toISOString(),
         };
         try {
           await saveFile(entry.noteId, nextDoc);
@@ -2845,8 +2866,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           ...doc,
           noteContexts: next,
           // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
+          // 置き場を変えただけなので、更新日時は進めない
           kind: kindBeforeFolderChange(doc),
-          modifiedAt: new Date().toISOString(),
         };
         try {
           await saveFile(entry.noteId, nextDoc);
@@ -3203,6 +3224,15 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
   }, []);
 
+  // ゴミ箱の素材をまとめて戻す（索引の保存は 1 回）
+  const handleRestoreManyMediaFromTrash = useCallback((entries: MediaIndexEntry[]) => {
+    const current = mediaIndexRef.current ?? createEmptyIndex();
+    const updated = entries.reduce((index, entry) => restoreTrashedMediaEntry(index, entry.fileId), current);
+    mediaIndexRef.current = updated;
+    setMediaIndex(updated);
+    saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+  }, []);
+
   // 素材の完全削除（ゴミ箱の「完全に削除」と、再抽出の後始末だけが呼ぶ）
   const handleDeleteMedia = useCallback(async (entry: MediaIndexEntry) => {
     // URL ブックマークは Drive 上にファイルがないので削除 API を呼ばない
@@ -3295,33 +3325,40 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     }
   }, []);
 
-  // 素材を参照している版スナップショットの数を数える（削除ダイアログのオンデマンド集計。
-  // 版は usedIn スキャンの対象外なので、ここで別途走査する）
-  const countSnapshotRefsForAsset = useCallback(async (entry: MediaIndexEntry): Promise<number> => {
-    try {
-      const noteIds = (noteIndexRef.current?.notes ?? []).map((n) => n.noteId);
-      const refs = await findSnapshotsReferencingAsset(getActiveProvider(), noteIds, {
-        fileId: entry.fileId,
-        type: entry.type,
-        url: entry.url,
-      });
-      return refs.length;
-    } catch (err) {
-      console.warn("版参照の集計に失敗:", err);
-      return 0;
-    }
+  // 版を調べるノートの一覧。まだ読めていなければ例外（0 件と取り違えない）
+  const snapshotNoteIds = useCallback((): string[] => {
+    const index = noteIndexRef.current;
+    if (!index) throw new Error("ノートの一覧がまだ読めていません");
+    return index.notes.map((n) => n.noteId);
   }, []);
 
+  // 素材を参照している版スナップショットの数を数える（削除ダイアログのオンデマンド集計。
+  // 版は usedIn スキャンの対象外なので、ここで別途走査する）。
+  // 数えられなかったときは例外のまま返す（呼び出し側は「使われているかもしれない」として扱う）
+  const countSnapshotRefsForAsset = useCallback(async (entry: MediaIndexEntry): Promise<number> => {
+    const refs = await findSnapshotsReferencingAsset(getActiveProvider(), snapshotNoteIds(), {
+      fileId: entry.fileId,
+      type: entry.type,
+      url: entry.url,
+    });
+    return refs.length;
+  }, [snapshotNoteIds]);
+
   // 素材を本文に持つ個人テンプレートの数（削除ダイアログ用）。テンプレートは usedIn の
-  // 走査対象外なので、版と同じくダイアログを開いた時点で数える
-  const countTemplateRefsForAsset = useCallback(async (entry: MediaIndexEntry): Promise<number> => {
-    try {
-      return await countUserTemplatesReferencingAsset({ url: entry.url });
-    } catch (err) {
-      console.warn("テンプレート参照の集計に失敗:", err);
-      return 0;
-    }
-  }, []);
+  // 走査対象外なので、版と同じくダイアログを開いた時点で数える。失敗は版と同じく例外
+  const countTemplateRefsForAsset = useCallback(
+    (entry: MediaIndexEntry): Promise<number> => countUserTemplatesReferencingAsset({ url: entry.url }),
+    [],
+  );
+
+  // 一括削除用: 版か個人テンプレートで使っている素材の件数。全ノートの版は 1 回だけ読む
+  const countExtraReferencedAssets = useCallback(async (entries: MediaIndexEntry[]): Promise<number> => {
+    const [snapshots, templates] = await Promise.all([
+      findSnapshotsReferencingAssets(getActiveProvider(), snapshotNoteIds(), entries),
+      findAssetUrlsInUserTemplates(entries.map((e) => e.url)),
+    ]);
+    return entries.filter((e) => snapshots.has(e.fileId) || templates.has(e.url)).length;
+  }, [snapshotNoteIds]);
 
   // URL ブックマーク追加（重複チェック付き）
   const handleAddUrlBookmark = useCallback((entry: MediaIndexEntry) => {
@@ -3813,8 +3850,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // - wikiFiles state は触らない。触ると index 再構築 effect が発火し、
   //   trash エントリを「ai 系の旧エントリ」として除去してしまう。一覧表示の除外は
   //   フック return 側の `wikiFiles: wikiFiles.filter(...)` が担当する。
+  // 返すのは、この知見を外した話題の id（「元に戻す」でつなぎ直すため）
   const handleDeleteWikiFile = useCallback(
-    async (wikiId: string) => {
+    async (wikiId: string): Promise<string[]> => {
+      const unlinkedTopicIds: string[] = [];
       try {
         // knowledge(claim) がゴミ箱送りになる場合、所属していた話題(topic)の
         // derivedFromClaims から外す（unlinkClaimFromTopic）。本文は書き直さない
@@ -3828,7 +3867,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
               if (!topicDoc?.wikiMeta || topicDoc.wikiMeta.kind !== "topic") continue;
               const nextMeta = unlinkClaimFromTopic(topicDoc.wikiMeta, wikiId);
               if (nextMeta === topicDoc.wikiMeta) continue;
-              await handleSaveWikiFile(topicId, { ...topicDoc, wikiMeta: nextMeta });
+              if (await handleSaveWikiFile(topicId, { ...topicDoc, wikiMeta: nextMeta })) {
+                unlinkedTopicIds.push(topicId);
+              }
             } catch (err) {
               console.warn(`話題 ${topicId} からのリンク解除に失敗:`, err);
             }
@@ -3848,8 +3889,29 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       } catch (err) {
         console.error("Wiki のゴミ箱への移動に失敗:", err);
       }
+      return unlinkedTopicIds;
     },
     [activeFileId, setActiveFileId, handleSaveWikiFile, loadDoc, wikiMetas]
+  );
+
+  // ゴミ箱に送るときに話題から外した知見を、同じ話題へつなぎ直す
+  const handleRelinkClaimToTopics = useCallback(
+    async (claimId: string, topicIds: string[]) => {
+      for (const topicId of topicIds) {
+        try {
+          const topicDoc = docCacheRef.current.get(`wiki:${topicId}`) ?? (await loadDoc(`wiki:${topicId}`));
+          if (!topicDoc?.wikiMeta || topicDoc.wikiMeta.kind !== "topic") continue;
+          const members = topicDoc.wikiMeta.derivedFromClaims ?? [];
+          if (members.includes(claimId)) continue;
+          const wikiMeta = { ...topicDoc.wikiMeta, derivedFromClaims: [...members, claimId] };
+          // 別の保存中でも落とさない（落とすと、戻したのに話題から外れたままになる）
+          await handleSaveWikiFile(topicId, { ...topicDoc, wikiMeta }, { force: true });
+        } catch (err) {
+          console.warn(`話題 ${topicId} へのつなぎ直しに失敗:`, err);
+        }
+      }
+    },
+    [handleSaveWikiFile, loadDoc],
   );
 
   // Wiki をアーカイブする（ファイル本体は残し、archivedAt をセットするだけ）
@@ -3957,6 +4019,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       applyIndexFlags(fileIds, (index, id) =>
         softDeleteIndexEntry(restoreFromArchive(index, id), id),
       );
+    },
+    [applyIndexFlags]
+  );
+
+  // アーカイブからゴミ箱に送ったのを取り消して、アーカイブに置き直す
+  const handleReturnToArchive = useCallback(
+    async (fileIds: string[]) => {
+      applyIndexFlags(fileIds, (index, id) => archiveIndexEntry(restoreIndexEntry(index, id), id));
     },
     [applyIndexFlags]
   );
@@ -4569,8 +4639,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleDeriveWholeNote,
     handleForkProcess,
     handleDeriveFromSnapshot,
+    handleApplyRestoredNote,
     handleAiDeriveNote,
     handleDelete,
+    handleDeleteMany,
     handleArchiveNote,
     handleRestore,
     handleRestoreMany,
@@ -4605,6 +4677,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     countSnapshotRefsForAsset,
     patchMediaEntry,
     countTemplateRefsForAsset,
+    countExtraReferencedAssets,
     handleRenameMedia,
     updateMediaContexts,
     editMediaContexts,
@@ -4628,6 +4701,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleSaveWikiFile,
     reloadWikiPagesFromStorage,
     handleDeleteWikiFile,
+    handleRelinkClaimToTopics,
+    handleReturnToArchive,
+    handleRestoreManyMediaFromTrash,
     handleCreateWikiFile,
     // Skill
     skillFiles,

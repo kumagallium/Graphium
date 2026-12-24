@@ -41,57 +41,6 @@ import { findConnectedNote } from "../memo-connections/connect-targets";
 import { connectedNoteId, setMemoConnectionKept, setMemoConnectionNote, useMemoConnections } from "../memo-connections/memo-connection-store";
 import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForMemo, useReactions } from "../reactions/reaction-store";
 
-// ── 一括削除確認ダイアログ（メモ用、AssetGalleryView と同パターン） ──
-
-function BulkDeleteConfirmDialog({
-  count,
-  refNoteCount,
-  onConfirm,
-  onCancel,
-  deleting,
-}: {
-  count: number;
-  refNoteCount: number;
-  onConfirm: () => void;
-  onCancel: () => void;
-  deleting: boolean;
-}) {
-  const t = useT();
-  return (
-    <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-6 max-w-sm w-full mx-4">
-        <h3 className="text-sm font-semibold text-foreground mb-2">
-          {t("memo.bulkDeleteConfirmTitle")}
-        </h3>
-        <p className="text-xs text-muted-foreground mb-4">
-          {refNoteCount > 0
-            ? t("memo.bulkDeleteConfirmMessage", {
-                count: String(count),
-                refCount: String(refNoteCount),
-              })
-            : t("memo.bulkDeleteConfirmMessageNoRef", { count: String(count) })}
-        </p>
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            {t("common.cancel")}
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={deleting}
-            className="px-3 py-1.5 text-xs rounded bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-50"
-          >
-            {deleting ? t("asset.deleting") : t("common.delete")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** 索引を渡されないとき（Storybook など）。名前はメモに残っている写しで出す */
 const NO_SOURCE_LOOKUP: MemoSourceLookup = { noteTitle: () => undefined, asset: () => undefined };
 
@@ -327,6 +276,7 @@ export function MemoGalleryView({
   onInsertMemo,
   onDeleteMemo,
   onDeleteSingleMemo,
+  onDeleteMemos,
   onEditMemo,
   onNavigateNote,
   insertDisabled,
@@ -347,7 +297,9 @@ export function MemoGalleryView({
   onBack: () => void;
   onInsertMemo?: (captureId: string, text: string, deleteAfter: boolean) => void;
   onDeleteMemo?: (captureId: string) => void;
-  /** 1 件だけの削除（まとめて削除は onDeleteMemo）。省略時は onDeleteMemo */
+  /** まとめて削除（「元に戻す」を 1 つにまとめる）。省略時は onDeleteMemo を 1 件ずつ呼ぶ */
+  onDeleteMemos?: (captureIds: string[]) => unknown;
+  /** 1 件だけの削除（まとめて削除は onDeleteMemos / onDeleteMemo）。省略時は onDeleteMemo */
   onDeleteSingleMemo?: (captureId: string) => void;
   /** 書き直し。失敗したら reject する */
   onEditMemo?: (captureId: string, newText: string) => void | Promise<void>;
@@ -575,7 +527,6 @@ export function MemoGalleryView({
   // 複数選択（gallery / list 共通）。表示モードを切り替えても選択は保つ
   // — 同じメモを見る角度が変わるだけで、選んだものが変わるわけではない
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // captures が変わったら、もう存在しない id を選択から除外（個別削除との整合）
@@ -602,16 +553,6 @@ export function MemoGalleryView({
     }
   }, [captures, selectedIds]);
 
-  // 選択中のメモが挿入されているノート数（重複除外）
-  const selectedRefNoteCount = useMemo(() => {
-    const noteIds = new Set<string>();
-    for (const e of captures) {
-      if (!selectedIds.has(e.id)) continue;
-      for (const u of e.usedIn ?? []) noteIds.add(u.noteId);
-    }
-    return noteIds.size;
-  }, [captures, selectedIds]);
-
   const handleCreateSubmit = useCallback(
     async (text: string) => {
       if (!onCreateMemo) return;
@@ -636,20 +577,24 @@ export function MemoGalleryView({
   /** 1 件の削除（カード・行・詳細） */
   const deleteOne = (captureId: string) => (onDeleteSingleMemo ?? onDeleteMemo)?.(captureId);
 
-  const handleBulkDeleteConfirm = useCallback(async () => {
-    if (!onDeleteMemo || selectedIds.size === 0) return;
+  // ゴミ箱に移すだけで戻せるので、確かめずに実行する
+  const handleBulkDelete = useCallback(async () => {
+    if (!onDeleteMemo || selectedIds.size === 0 || bulkDeleting) return;
     setBulkDeleting(true);
     try {
-      // 順次削除（並列だと captureIndex の race が起きうる）
-      for (const id of selectedIds) {
-        await onDeleteMemo(id);
+      if (onDeleteMemos) {
+        await onDeleteMemos([...selectedIds]);
+      } else {
+        // 順次削除（並列だと captureIndex の race が起きうる）
+        for (const id of selectedIds) {
+          await onDeleteMemo(id);
+        }
       }
       setSelectedIds(new Set());
     } finally {
       setBulkDeleting(false);
-      setBulkDeleteOpen(false);
     }
-  }, [selectedIds, onDeleteMemo]);
+  }, [selectedIds, onDeleteMemo, onDeleteMemos, bulkDeleting]);
 
   return (
     <div className="flex-1 flex overflow-hidden bg-background">
@@ -838,7 +783,7 @@ export function MemoGalleryView({
               },
             } satisfies BulkAction] : []),
           ]}
-          onDelete={onDeleteMemo ? () => setBulkDeleteOpen(true) : undefined}
+          onDelete={onDeleteMemo ? () => void handleBulkDelete() : undefined}
           deleteLabel={t("memo.deleteSelected", { count: String(selectedIds.size) })}
         />
       )}
@@ -1173,15 +1118,6 @@ export function MemoGalleryView({
             void onEditMemoContexts([...selectedIds], (prev) => replaceNoteContext(prev, from, to));
             setAssignApplied((prev) => replaceNoteContext(prev, from, to) ?? []);
           }}
-        />
-      )}
-      {bulkDeleteOpen && (
-        <BulkDeleteConfirmDialog
-          count={selectedIds.size}
-          refNoteCount={selectedRefNoteCount}
-          onConfirm={handleBulkDeleteConfirm}
-          onCancel={() => setBulkDeleteOpen(false)}
-          deleting={bulkDeleting}
         />
       )}
       </div>

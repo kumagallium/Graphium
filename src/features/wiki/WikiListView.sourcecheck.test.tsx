@@ -27,7 +27,7 @@ function renderList(wikiKind: "claim" | "topic" | "synthesis", metas: Map<string
         wikiMetas={metas}
         onOpenWiki={() => {}}
         onBack={() => {}}
-        onDeleteWiki={async () => {}}
+        onDeleteWikis={async () => {}}
       />
     </LocaleProvider>,
   );
@@ -102,7 +102,7 @@ describe("WikiListView 出典列", () => {
             wikiMetas={metas}
             onOpenWiki={() => {}}
             onBack={() => {}}
-            onDeleteWiki={async () => {}}
+            onDeleteWikis={async () => {}}
           />
         </LocaleProvider>
       </StrictMode>,

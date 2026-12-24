@@ -92,3 +92,19 @@ describe("findSnapshotsReferencingAsset", () => {
     expect(refs.map((r) => r.noteId).sort()).toEqual(["note-1", "note-2"]);
   });
 });
+
+describe("findSnapshotsReferencingAsset の読み取りの失敗", () => {
+  it("読めなかったときは「参照なし」にせず、例外にする", async () => {
+    const provider = makeProvider();
+    await takeSnapshot(provider, "note-1", makeDoc([
+      { id: "b1", type: "image", props: { url: IMAGE_URL }, content: [] },
+    ]));
+    // readAppData は失敗を null に丸める保存先を模す
+    provider.readAppData = async () => null;
+    provider.readAppDataStrict = async () => {
+      throw new Error("read failed");
+    };
+
+    await expect(findSnapshotsReferencingAsset(provider, ["note-1"], ASSET)).rejects.toThrow("read failed");
+  });
+});
