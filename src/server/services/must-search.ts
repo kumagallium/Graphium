@@ -7,6 +7,7 @@
 
 import type { ModelMessage } from "ai";
 import type { AgentRunResult } from "./agent-loop.js";
+import { neutralizeToolTags } from "./agent-loop-text-tools.js";
 
 /** この名前の道具を画面が渡してきたら「じっくり調べてから答える」がオン（書き換えの道具だけのときは違う） */
 export function isAgenticSearchRun(clientToolNames: readonly string[]): boolean {
@@ -45,6 +46,8 @@ export type MustSearchResult = AgentRunResult & {
  * run を実行し、enabled で道具の呼び出しが 0 回なら、言い直しを足してもう 1 回だけ実行する。
  * - 2 回目も道具を呼ばなければ、その答えを使う（挨拶などは同じ答えを返すよう頼んである）
  * - 2 回目の答えが空なら 1 回目の答えに戻す（調べ直しで答えを失わない）
+ * - 2 回目が例外で落ちたら（回数制限・文脈超過など）、1 回目の答えを返す。中断と、1 回目の答えが空のときは例外のまま
+ * - 1 回目の答えを会話に戻すときは、道具の印を無害化する（注入された文が偽の道具の結果を書かせても、結果として読ませない）
  * - 使用量は 2 回の合計
  */
 export async function runWithMustSearch(
@@ -59,10 +62,16 @@ export async function runWithMustSearch(
   const retryMessages: ModelMessage[] = [
     ...messages,
     // 空の assistant は拒む接続先があるので、答えがあるときだけ挟む
-    ...(first.message.trim() ? [{ role: "assistant" as const, content: first.message }] : []),
+    ...(first.message.trim() ? [{ role: "assistant" as const, content: neutralizeToolTags(first.message) }] : []),
     { role: "user" as const, content: MUST_SEARCH_NUDGE },
   ];
-  const second = await run(retryMessages);
+  let second: AgentRunResult;
+  try {
+    second = await run(retryMessages);
+  } catch (e) {
+    if (opts.signal?.aborted || !first.message.trim()) throw e;
+    return { ...first, searchedAgain: true };
+  }
   return {
     ...second,
     message: second.message.trim() ? second.message : first.message,
