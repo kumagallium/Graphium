@@ -2946,6 +2946,13 @@ body[data-note-tools-menu] .bn-suggestion-menu {
   }
   .gph-touch .gph-touch-icons {
     gap: 0;
+    min-width: 0;
+  }
+  /* 左ナビは幅が狭い。ロゴの横に 44px が並びきらないときは幅だけ縮め、右へはみ出させない */
+  .gph-touch .gph-touch-icons .gph-touch-icon {
+    width: 44px;
+    min-width: 18px;
+    flex: 0 1 44px;
   }
   /* 見た目の外へ当たり判定だけ広げる。広げる量は置き場所ごとに --gph-hit-inset で決める */
   .gph-hit::after {
