@@ -1469,7 +1469,7 @@ function ScalebarInput({
     >
       {edit.calib && (
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="w-16 shrink-0">{t("imageAnnotations.scalebar.measured")}</span>
+          <span className="w-20 shrink-0">{t("imageAnnotations.scalebar.measured")}</span>
           <input
             ref={measuredRef}
             type="text"
@@ -1483,7 +1483,7 @@ function ScalebarInput({
         </label>
       )}
       <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t("imageAnnotations.scalebar.fieldWidthHint")}>
-        <span className="w-16 shrink-0">{t("imageAnnotations.scalebar.fieldWidth")}</span>
+        <span className="w-20 shrink-0">{t("imageAnnotations.scalebar.fieldWidth")}</span>
         <input
           ref={widthRef}
           type="text"
@@ -1507,7 +1507,7 @@ function ScalebarInput({
         </select>
       </label>
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="w-16 shrink-0">{t("imageAnnotations.scalebar.length")}</span>
+        <span className="w-20 shrink-0">{t("imageAnnotations.scalebar.length")}</span>
         <input
           ref={lengthRef}
           type="text"
