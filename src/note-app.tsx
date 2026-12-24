@@ -14736,8 +14736,9 @@ export function NoteApp() {
       composer.closeComposer();
       const entry = fm.noteIndex?.notes.find((n) => n.noteId === noteId);
       navigateToNote(source === "ai" || entry?.wikiKind ? `wiki:${noteId}` : noteId);
-      // 検索の語があれば、その場所へ移る（無ければ何もしない）
-      jumpToSearchTerm(noteId, composerPrompt);
+      // 検索の語があれば、その場所へ移る（無ければ何もしない）。
+      // Esc で閉じた ⌘K には語が残るので、ほかの入口（取り込みの完了画面）からは使わない
+      if (composer.open) jumpToSearchTerm(noteId, composerPrompt);
     },
     [composer, fm, navigateToNote, composerPrompt],
   );
@@ -15498,7 +15499,9 @@ export function NoteApp() {
       composer.closeComposer();
       closeAllViews();
       fm.setActiveAssetType(displayTypeOf(entry));
-      setFocusedMaterial({ fileId: entry.fileId, fullMode: false, at: searchFocusFor(composerPrompt) });
+      // 語で移るのは ⌘K から開いたときだけ（下の素材ピークと同じ）
+      const at = composer.open ? searchFocusFor(composerPrompt) : undefined;
+      setFocusedMaterial({ fileId: entry.fileId, fullMode: false, at });
       setSidebarOpen(false);
       router.navigate({ view: "assets", mediaType: displayTypeOf(entry) });
     },
@@ -15517,8 +15520,8 @@ export function NoteApp() {
       }
       setComposerPrompt("");
       composer.closeComposer();
-      // PDF は語を渡して、最初の出現を見せる
-      openMaterialPeek(entry, searchFocusFor(composerPrompt));
+      // PDF は語を渡して、最初の出現を見せる（⌘K から開いたときだけ）
+      openMaterialPeek(entry, composer.open ? searchFocusFor(composerPrompt) : undefined);
     },
     [composer, handleComposerMediaSelect, composerPrompt],
   );
