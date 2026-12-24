@@ -2383,7 +2383,12 @@ export function AssetGalleryView({
               </div>
             ) : (
               <div className="flex items-center justify-center py-16">
-                <p className="text-sm text-muted-foreground">{t("asset.noMedia")}</p>
+                {/* URL が 1 件も無いのは検索の失敗ではないので、そう書く（絞り込みの 0 件は従来の文のまま） */}
+                <p className="text-sm text-muted-foreground">
+                  {mediaType === "url" && !mediaIndex.media.some((m) => !m.archivedAt && isInMediaList(m, "url"))
+                    ? t("asset.noUrl")
+                    : t("asset.noMedia")}
+                </p>
               </div>
             )
           ) : viewMode === "gallery" ? (

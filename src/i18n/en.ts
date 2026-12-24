@@ -3258,6 +3258,7 @@ export const en: Record<string, string> = {
   "asset.count": "{count} items",
   "asset.search": "Search media...",
   "asset.noMedia": "No media found",
+  "asset.noUrl": "No URLs yet",
   "asset.unused": "Not used in any note",
   "asset.deleteConfirmTitle": "Delete media",
   "asset.deleteConfirmMessage": "Move \"{name}\" to trash? You can restore it later.",
