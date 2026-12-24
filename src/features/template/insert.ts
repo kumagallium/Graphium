@@ -7,6 +7,7 @@
 // 書いていたため、SidePeek では使えなかった（ピークで挿すと注釈がメイン側のノートに付く）。
 // ここでは挿入先のエディタと書き込み先のストアを引数で受け取り、どちらも同じ手順で挿す。
 
+import { canRemoveEmptyLine, enclosingStepForStepBlocks } from "../../blocks/step/insert-step";
 import { t as tStatic } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import type { ColumnType, GraphiumDocument } from "../../lib/document-types";
@@ -105,10 +106,18 @@ function applyInsertion(
 ): void {
   if (insertion.blocks.length === 0) return;
 
-  const inserted: any[] = editor.insertBlocks(insertion.blocks, triggerBlock, "after");
+  // ステップは 1 段に並べる。ステップを含むテンプレートをステップの中で挿すときは、
+  // そのステップの直後（同じ階層）へ出す（「/」→「ステップ」と同じ入れ方）
+  const enclosingStep = enclosingStepForStepBlocks(editor.document ?? [], triggerBlock.id, insertion.blocks);
+  const inserted: any[] = editor.insertBlocks(insertion.blocks, enclosingStep ?? triggerBlock, "after");
 
-  // スラッシュを打ったブロックが空なら削除
-  if (isSlashOnlyBlock(triggerBlock)) editor.removeBlocks([triggerBlock]);
+  // スラッシュを打ったブロックが空なら削除。外へ出したときは、ステップの本文が空になるなら残す
+  if (
+    isSlashOnlyBlock(triggerBlock) &&
+    (!enclosingStep || canRemoveEmptyLine(editor.document ?? [], triggerBlock.id))
+  ) {
+    editor.removeBlocks([triggerBlock]);
+  }
 
   const { labels, attributes, links, columnTypes } = insertion;
   if (labels.length > 0 || attributes.length > 0 || links.length > 0 || columnTypes.length > 0) {

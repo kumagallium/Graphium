@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canRemoveEmptyLine,
-  planInnerStep,
+  enclosingStepForStepBlocks,
   planNextStep,
   requestPreviousStep,
   takePreviousStep,
@@ -32,14 +32,20 @@ describe("planNextStep", () => {
   });
 });
 
-describe("planInnerStep", () => {
-  it("ステップの中では中に入れ、手前の中のステップとつなぐ", () => {
-    expect(planInnerStep([step("s1", [p("a")])], "a")).toEqual({ referenceId: "a", previousStepId: null });
-    expect(planInnerStep([step("s1", [step("s2"), p("a")])], "a")).toEqual({ referenceId: "a", previousStepId: "s2" });
+describe("enclosingStepForStepBlocks", () => {
+  const doc = [step("s1", [p("a"), step("s2", [p("b")])]), p("c")];
+  it("ステップを含むブロックをステップの中で挿すときは、いちばん近いステップを返す", () => {
+    expect(enclosingStepForStepBlocks(doc, "a", [step("n")])?.id).toBe("s1");
+    expect(enclosingStepForStepBlocks(doc, "b", [step("n")])?.id).toBe("s2");
+    expect(enclosingStepForStepBlocks(doc, "s1", [step("n")])?.id).toBe("s1");
   });
-  it("ステップの外と題の上では出さない", () => {
-    expect(planInnerStep([p("a")], "a")).toBeNull();
-    expect(planInnerStep([step("s1")], "s1")).toBeNull();
+  it("子にステップを持つブロックも、ステップを含むものとして扱う", () => {
+    expect(enclosingStepForStepBlocks(doc, "a", [{ ...h("x"), children: [step("n")] }])?.id).toBe("s1");
+  });
+  it("ステップを含まないブロックと、ステップの外では null（その場に挿す）", () => {
+    expect(enclosingStepForStepBlocks(doc, "a", [p("n"), h("m")])).toBeNull();
+    expect(enclosingStepForStepBlocks(doc, "c", [step("n")])).toBeNull();
+    expect(enclosingStepForStepBlocks(doc, "nowhere", [step("n")])).toBeNull();
   });
 });
 
