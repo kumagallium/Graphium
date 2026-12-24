@@ -88,6 +88,7 @@ import {
   pasteMultilineIntoEmptyListItem,
 } from "./features/block-lifecycle/multiline-list-paste";
 import { customBlockEntries, KNOWN_BLOCK_TYPES, KNOWN_INLINE_TYPES, sanitizeBlocksForLoad } from "./blocks/registry";
+import { NoteToc } from "./features/note-toc/NoteToc";
 import {
   RemoteContentBar,
   RemoteImportToast,
@@ -9748,6 +9749,8 @@ function NoteEditorInner({
             ["--gph-gutter-right" as string]: `${editorGutterRight}px`,
           }}
         >
+          {/* 目次（features/note-toc）。見出しが 3 つ以上で、本文の枠が狭くないデスクトップだけ */}
+          <NoteToc editor={mainEditor} paneEl={editorPaneEl} enabled={isDesktop && !paneNarrow} />
           {/* 左右の枠: 旧ブロックラベル UI 用に 100px 取っていた名残を撤去し、
               SidePeek と同じ「基本 24px・右はラベルバッジがある時だけ 80px」に揃える。
               条件はブロックラベルのみ — リンクはバッジを描画しない

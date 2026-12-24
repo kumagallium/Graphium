@@ -3246,6 +3246,8 @@ export const en: Record<string, string> = {
   "archive.restoreHint": "Pages absorbed by a merge may be archived again on the next auto-merge. To keep it, edit the content after restoring so it differs from the other page.",
 
   // ── サイドピーク追加 ──
+  "noteToc.label": "Table of contents",
+  "noteToc.untitled": "Untitled heading",
   "sidePeek.close": "Close side panel",
   "sidePeek.fullscreen": "Open in full screen",
   "sidePeek.loadError": "Failed to load",
