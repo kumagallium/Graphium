@@ -5276,6 +5276,7 @@ export const en: Record<string, string> = {
 
   // リリースノート
   "releaseNotes.empty": "No release notes",
+  "releaseNotes.roadmapLink": "What you can do now",
   "releaseNotes.fetchFailed": "Couldn't fetch the latest release info. Showing the recent commit log instead.",
   "releaseNotes.noDescription": "(no description)",
 

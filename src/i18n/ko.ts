@@ -5046,6 +5046,7 @@ export const ko: Record<string, string> = {
 
   // リリースノート
   "releaseNotes.empty": "릴리스 노트가 없습니다",
+  "releaseNotes.roadmapLink": "최근에 할 수 있게 된 것 (영어)",
   "releaseNotes.fetchFailed": "최신 릴리스 정보를 가져오지 못했습니다. 대신 최근 커밋 기록을 보여 줍니다.",
   "releaseNotes.noDescription": "(설명 없음)",
 

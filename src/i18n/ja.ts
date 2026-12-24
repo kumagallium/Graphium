@@ -5279,6 +5279,7 @@ export const ja: Record<string, string> = {
 
   // リリースノート
   "releaseNotes.empty": "リリースノートがありません",
+  "releaseNotes.roadmapLink": "最近できるようになったこと",
   "releaseNotes.fetchFailed": "最新のリリース情報を取得できませんでした。直近のコミットログを表示しています。",
   "releaseNotes.noDescription": "（説明なし）",
 
