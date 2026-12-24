@@ -1811,7 +1811,7 @@ async function applyAtomDiscoveryResults(opts: {
 
   const { kept, duplicates } = await partitionCandidatesByEmbedding(opts.atoms, opts.existingAtomDocIds);
 
-  // 判定のモデルは渡さない — judgeAtomDuplicates が設定の軽い処理のモデル（表示名）を送る（2026-11-14 に高度から移した）。
+  // 判定のモデルは渡さない — judgeAtomDuplicates が設定の基本のモデル（表示名）を送る（2026-11-14 に高度から移した）。
   // opts.model（モデル ID）を送ると、ヘッダーの無いデスクトップ版では表示名とモデル ID が
   // 違うモデルで判定が断られ、重複の候補がすべて「別物」として新しい洞察になっていた。
   const resolved = await resolveAtomDuplicates(
@@ -6897,7 +6897,7 @@ function NoteEditorInner({
         throw new Error("AI handling marks: the note is excluded");
       }
       const cleaned = cleanSuggestionText(answer);
-      // ナレッジ化は標準の処理、洞察の抽出は精密な処理の段を使う（設定 → AI → モデルの割り当て）
+      // ナレッジ化はナレッジ化のモデル、洞察の抽出は翻訳・手順・計画のモデルを使う（設定 → AI）
       const model = getStandardModelName() || null;
       const noteTitle = initialDoc?.title || "Chat";
       // 既存 Wiki タイトル一覧（重複タイトルの抑制 + インライン引用解決用）。
@@ -6947,7 +6947,7 @@ function NoteEditorInner({
       // 2) 抽出した知見を atomizer に渡して洞察(atom)候補を作る。
       //    洞察生成が失敗しても知見候補は返す（知見だけでも価値がある）。
       let atomCandidates: KnowledgeCandidate[] = [];
-      // 洞察は精密な処理の段（と洞察の設定）がオンのときだけ作る
+      // 洞察は、洞察の設定がオンのときだけ作る
       if (isAtomLayerEnabled()) try {
         const snapshots: ClaimSnapshot[] = claimOutputs.map((w, i) => ({
           id: `eph-claim-${i}`,
@@ -11174,7 +11174,7 @@ export function NoteApp() {
   const [featureFlags, setFeatureFlags] = useState<FeatureFlags>(() => loadSettings().features ?? { claims: false, insights: false, worldGrounding: true, autoFullCheck: false });
   // 画面に並べない種別（知見・洞察を使わない設定のとき）
   const hiddenKinds = useMemo(() => hiddenKnowledgeKinds(featureFlags), [featureFlags]);
-  // 難しさ別の段を使うか（設定 → AI → モデルの割り当て）。オフの段の機能は入口を出さない。
+  // ナレッジ化（standard）と、資料から作る機能（precise）を使うか（設定 → AI）。オフの機能は入口を出さない。
   // featureFlags と同じく、設定モーダルを閉じたときに読み直す
   const [tierFlags, setTierFlags] = useState(() => ({ standard: isStandardTierEnabled(), precise: isPreciseTierEnabled() }));
   // 来歴ラベル機能は常時有効。付与 UI が step の中に構造的に畳まれた
@@ -11258,8 +11258,9 @@ export function NoteApp() {
   // 人から消えないよう、どちらかの段がオンなら出す（モデルは store の getProcedure* / getTranslate* が選ぶ）
   const standardUiEnabled = aiUiEnabled && tierFlags.standard;
   const preciseUiEnabled = aiUiEnabled && tierFlags.precise;
-  const procedureUiEnabled = aiUiEnabled && (tierFlags.standard || tierFlags.precise);
-  const translateUiEnabled = aiUiEnabled && (tierFlags.standard || tierFlags.precise);
+  // 手順の抽出・翻訳・計画は「資料から作る」のまとまり（スイッチは 1 つ）
+  const procedureUiEnabled = preciseUiEnabled;
+  const translateUiEnabled = preciseUiEnabled;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // `graphium-open-settings` で開いたときに最初に表示するタブ。AI 未設定バナーの
   // 「Set up AI」からは "ai" を渡して AI Setup タブへ直接誘導する。
@@ -14618,7 +14619,7 @@ export function NoteApp() {
   const handleCreatePlanFromChat = useCallback(
     (question: string, answer: string, messages: readonly ChatMessage[] = []) => {
       if (!ensureAgentConfigured()) return;
-      // 精密な処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
+      // 資料から作る機能がオフなら走らせない（入口も隠れている。残った経路の保険）
       if (!isPreciseTierEnabled()) return;
       const jobId = `plan:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`;
       const setItem = (patch: Partial<IngestToastItem>) =>
@@ -17449,7 +17450,7 @@ export function NoteApp() {
     if (!ensureAgentConfigured()) return;
     // 「参照しない」の資料はナレッジ化しない（手動・一括・起動後の再開のどれでも）
     if (!allowIngestSource(noteId, () => enqueueIngest(noteId, noteTitle, doc))) return;
-    // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
+    // ナレッジ化がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     if (ingestQueueRef.current.some((j) => j.noteId === noteId)) return;
     const newItem: IngestToastItem = { id: noteId, status: "queued", noteTitle };
@@ -17481,7 +17482,7 @@ export function NoteApp() {
     // AI 未設定なら発火させない（enqueueIngest にも同ガードがあるが、
     // doc ロード等の無駄な前処理に入る前にここで止める）
     if (!ensureAgentConfigured()) return;
-    // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
+    // ナレッジ化がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     const candidates: { id: string; title: string; modifiedAt: string }[] = [];
     const skippedAi: string[] = [];
@@ -17565,7 +17566,7 @@ export function NoteApp() {
   const ingestMediaEntry = useCallback((entry: MediaIndexEntry) => {
     // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
     if (!ensureAgentConfigured()) return;
-    // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
+    // ナレッジ化がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     // ナレッジに保存する出どころ id は URL / fileId ベースの安定 ID。toast ID とは別にしておくことで、
     // 同じ素材を取り込み直しても逆引き（Knowledge 化済み判定・取り込み済みの判定）が壊れない
@@ -17940,7 +17941,7 @@ export function NoteApp() {
   // 1 件ずつの「ナレッジ化」は ingestMediaEntry を直接呼ぶので、明示的な取り込み直しはできる
   const ingestMediaEntries = useCallback(async (entries: MediaIndexEntry[]) => {
     if (!ensureAgentConfigured()) return;
-    // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
+    // ナレッジ化がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     const knowledgeMap = buildKnowledgeMap(fm.noteIndex ?? null);
     const loadKnowledgeDoc = createKnowledgeDocLoader(fm.getCachedDoc, fm.loadDoc);
@@ -18039,7 +18040,7 @@ export function NoteApp() {
   // aiAvailable は、AI の接続の確かめが済んで使えると分かったときだけ true（読めていないだけの間は始めない）
   const ingestResumeReady = aiAvailable === true && !fm.filesLoading && !!fm.noteIndex && !!fm.mediaIndex && !!capture.captureIndex;
   // デスクトップ版・Web 版: 控えが残っていれば案内の行を 1 つ出す。AI の費用がかかる処理を、起動のたびに黙って始めないため。
-  // iOS の自動再開と同じ条件（AI が設定済みで、標準の処理がオン）を満たしてから出す。
+  // iOS の自動再開と同じ条件（AI が設定済みで、ナレッジ化がオン）を満たしてから出す。
   // × で閉じても控えは残し、次の起動でまた出す（消すのは「続ける」で回したときと、3 回止まって諦めたときだけ）。
   // 控えは保管庫ごと: いまの保管庫（と欄の無い古い控え）の分だけを対象にし、別の保管庫の控えは触らない
   const offerPendingIngestRef = useRef<() => void>(() => {});
@@ -18961,7 +18962,7 @@ export function NoteApp() {
   const handleIngestChat = useCallback((chatMessages: import("./lib/document-types").ChatMessage[]) => {
     // AI 未設定なら発火させない（トースト + 設定 AI タブ導線はヘルパー側）
     if (!ensureAgentConfigured()) return;
-    // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
+    // ナレッジ化がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     const jobId = `chat:${Date.now()}`;
     const chatTitle = chatMessages[0]?.content.slice(0, 30) ?? "Chat";
@@ -20377,7 +20378,7 @@ export function NoteApp() {
   const runAutoUpkeep = useCallback(async () => {
     if (autoUpkeepRunningRef.current) return;
     if (!ensureAgentConfigured()) return;
-    // 標準の処理の段がオフなら走らせない（入口も隠れている。残った経路の保険）
+    // ナレッジ化がオフなら走らせない（入口も隠れている。残った経路の保険）
     if (!isStandardTierEnabled()) return;
     autoUpkeepRunningRef.current = true;
     // 点検・名寄せ・出典照合の待ちは数十分かかることがある。トーストに走っている行が無いので、ここで裏作業を保持する
@@ -21124,7 +21125,7 @@ export function NoteApp() {
     linkClaims: standardUiEnabled && !hiddenKinds.has("claim") ? claimTopicLinkBackfill : undefined,
     topicTypes: standardUiEnabled ? { untypedCount: untypedTopicCount, run: assignTopicTypesForUpkeep } : undefined,
     // 知見(claims) が OFF のときは洞察も作れないため出さない（知見前提の操作は洞察 OFF 時の扱いを流用）
-    insights: standardUiEnabled && preciseUiEnabled && featureFlags.claims !== false
+    insights: standardUiEnabled && featureFlags.claims !== false
       ? { claimCount: claimPageCount, plan: planAtomizeDiscovery, run: runAtomizeDiscovery }
       : undefined,
     regenerate: standardUiEnabled
@@ -22414,7 +22415,7 @@ export function NoteApp() {
               // 「統合済み」として話題を隠させない。理由はトーストが出している。
               if (!merged || merged.merged === 0) throw new Error("topic merge did not complete");
             }}
-            onMergeAtoms={standardUiEnabled && preciseUiEnabled ? async (keepId, absorbId) => { await mergeAtomsFromSelection(keepId, [absorbId]); } : undefined}
+            onMergeAtoms={standardUiEnabled ? async (keepId, absorbId) => { await mergeAtomsFromSelection(keepId, [absorbId]); } : undefined}
             onRebuildTopicWiki={standardUiEnabled ? rebuildTopicWikiWithConfirm : undefined}
             onRebuildTopicsFromSources={standardUiEnabled ? rebuildTopicsFromSourcesBulk : undefined}
             onAskLintQuestion={async (question) => {

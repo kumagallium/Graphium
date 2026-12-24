@@ -140,6 +140,19 @@ Making claims and automatic source checks, both off by default, are not included
 - The rest of the guide stays the same. I did not measure models running on a computer this time.
 - Voice notes were "not a good fit" because, in the [first measurement](/evaluations/model-tiers-by-feature), models replaced or added words. In the [next one](/evaluations/open-models-by-feature), few of the planted mishearings were corrected. This time, the five models in this class corrected .79-.99 of them, and changed .00-.02 of what should have stayed the same. The inputs are different, so the scores cannot be compared directly.
 
+## What I changed afterwards: no more three tiers in Settings {#settings-by-feature}
+
+After this measurement I changed how models are chosen in Settings → **AI** (2026-12-24).
+
+| | Before | After |
+|---|---|---|
+| What you choose by | Three tiers of difficulty (light, standard, advanced) | One **Base model**, plus a field under each feature heading (Chat, Voice notes, Knowledge, From your documents) |
+| When a field is empty | The model of the tier below | Always the base model |
+
+- The reason is the table above. Some models were strong across tiers, and others differed task by task inside one tier, so choosing by tier did not match the results. The [cloud and local model measurement](/evaluations/cloud-and-local-models-by-feature) showed the same.
+- The per-tier **Model guide** is gone. The guide on the voice note field stays.
+- The current fields, and how earlier settings carry over, are on the [Settings page](/settings#model-by-feature).
+
 ## Fixed after this measurement {#fixed-after}
 
 **`GLM-5.3-Flash` and `DeepSeek-V4.1-Flash` now finish cleaning up and summarizing long meetings (2026-12-24).** They were using up the whole output limit (32,000 tokens on this API) just thinking before the answer.

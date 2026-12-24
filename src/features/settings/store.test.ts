@@ -7,7 +7,7 @@
 // 出続け、使うたびに失敗する。
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyColorMode, getLLMModels, addLLMModel, loadSettings, saveSettings, saveMcpServers, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, type LLMModelConfig } from "./store";
+import { applyColorMode, getLLMModels, addLLMModel, loadSettings, saveSettings, saveMcpServers, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, migrateModelByFeature, isMeetingAiEnabled, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, type LLMModelConfig } from "./store";
 
 const LLM_MODELS_KEY = "graphium-llm-models";
 
@@ -240,14 +240,14 @@ describe("features — AI 機能の表示切り替え（知見・洞察は既存
   });
 });
 
-describe("難しさ別の 3 段（デフォルト → 標準 → 精密）", () => {
+describe("基本のモデル ＋ 機能ごとの上書き（空欄はいつも基本のモデル）", () => {
   beforeEach(() => {
     localStorage.clear();
   });
   const save = (v: Record<string, unknown>) =>
-    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, ...v }));
+    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, modelByFeatureV1: true, ...v }));
 
-  it("標準も精密も空ならデフォルト、それも空なら空文字（サーバーの既定）", () => {
+  it("上書きが空なら基本のモデル、それも空なら空文字（サーバーの既定）", () => {
     save({});
     expect(getStandardModelName()).toBe("");
     expect(getPreciseModelName()).toBe("");
@@ -256,48 +256,49 @@ describe("難しさ別の 3 段（デフォルト → 標準 → 精密）", () 
     expect(getPreciseModelName()).toBe("small");
   });
 
-  it("精密が空なら標準に落ちる（デフォルトまで下がらない）", () => {
+  it("資料から作る機能の欄が空なら基本のモデル（ナレッジ化の欄は挟まない）", () => {
     save({ model: "small", standardModel: "mid" });
     expect(getStandardModelName()).toBe("mid");
-    expect(getPreciseModelName()).toBe("mid");
+    expect(getPreciseModelName()).toBe("small");
   });
 
-  it("精密を決めれば精密だけが変わる", () => {
+  it("資料から作る機能の欄を決めれば、そこだけが変わる", () => {
     save({ model: "small", standardModel: "mid", preciseModel: "strong" });
     expect(getStandardModelName()).toBe("mid");
     expect(getPreciseModelName()).toBe("strong");
   });
 });
 
-describe("段を移した機能（2026-11-14）: 翻訳は高度、手順の抽出は標準。移った先がオフなら元の段", () => {
+describe("手順の抽出と翻訳は、どちらも「資料から作る」のモデルとスイッチで動く", () => {
   beforeEach(() => {
     localStorage.clear();
   });
   const save = (v: Record<string, unknown>) =>
-    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, model: "small", standardModel: "mid", preciseModel: "strong", ...v }));
+    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, modelByFeatureV1: true, model: "small", standardModel: "mid", preciseModel: "strong", ...v }));
 
-  it("両方の段がオンなら、翻訳は高度・手順の抽出は標準のモデル", () => {
+  it("オンなら、翻訳も手順の抽出も資料から作るモデル", () => {
     save({});
     expect(getTranslateModelName()).toBe("strong");
-    expect(getProcedureModelName()).toBe("mid");
+    expect(getProcedureModelName()).toBe("strong");
     expect(isTranslateEnabled()).toBe(true);
     expect(isProcedureExtractionEnabled()).toBe(true);
   });
 
-  it("高度がオフでも翻訳は出たまま、標準のモデルで動く（これまで標準で見えていた人から消さない）", () => {
-    save({ preciseTierEnabled: false });
-    expect(isTranslateEnabled()).toBe(true);
-    expect(getTranslateModelName()).toBe("mid");
+  it("資料から作る欄が空なら、翻訳も手順の抽出も基本のモデル", () => {
+    save({ preciseModel: "" });
+    expect(getTranslateModelName()).toBe("small");
+    expect(getProcedureModelName()).toBe("small");
   });
 
-  it("標準がオフでも手順の抽出は出たまま、高度のモデルで動く（これまで高度で見えていた人から消さない）", () => {
+  it("ナレッジ化をオフにしても、翻訳と手順の抽出は出たまま、モデルも変わらない", () => {
     save({ standardTierEnabled: false });
+    expect(isTranslateEnabled()).toBe(true);
     expect(isProcedureExtractionEnabled()).toBe(true);
     expect(getProcedureModelName()).toBe("strong");
   });
 
-  it("両方の段がオフなら、翻訳も手順の抽出も出さない", () => {
-    save({ standardTierEnabled: false, preciseTierEnabled: false });
+  it("資料から作るをオフにすると、ナレッジ化がオンでも翻訳と手順の抽出を出さない", () => {
+    save({ preciseTierEnabled: false });
     expect(isTranslateEnabled()).toBe(false);
     expect(isProcedureExtractionEnabled()).toBe(false);
   });
@@ -498,8 +499,8 @@ describe("getXxxLLMModel — 空・ある・見つからない・回り道の先
   }
 
   function setSettings(settings: Record<string, unknown>): void {
-    // 3 段へ移し替え済みの形で置く（移し替えそのものは migrateModelTiers のテストで見る）
-    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, ...settings }));
+    // 移し替え済みの形で置く（移し替えそのものは migrateModelTiers / migrateModelByFeature のテストで見る）
+    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, modelByFeatureV1: true, ...settings }));
   }
 
   describe("getDefaultLLMModel（settings.model）", () => {
@@ -528,7 +529,7 @@ describe("getXxxLLMModel — 空・ある・見つからない・回り道の先
     });
   });
 
-  describe("getChatSynthesisLLMModel / getAgenticSearchLLMModel（チャットのモデル → default、じっくり調べるはチャットのモデル → 精密の段）", () => {
+  describe("getChatSynthesisLLMModel / getAgenticSearchLLMModel（チャットのモデル → default、じっくり調べるもチャットのモデル → default）", () => {
     it("古い設定に chatSynthesisModel が残っていても読まず、チャットは default を使う", () => {
       setModels([model("Default"), model("Chat")]);
       setSettings({ model: "Default", chatSynthesisModel: "Chat" });
@@ -536,7 +537,7 @@ describe("getXxxLLMModel — 空・ある・見つからない・回り道の先
       expect(getChatSynthesisModelName()).toBe("Default");
     });
 
-    it("チャットのモデルを選ぶと、チャットの回答だけがそのモデルになる（段のモデルは変わらない）", () => {
+    it("チャットのモデルを選ぶと、チャットの回答だけがそのモデルになる（ほかの機能のモデルは変わらない）", () => {
       setModels([model("Default"), model("Smart")]);
       setSettings({ model: "Default", chatModel: "Smart" });
       expect(getChatSynthesisLLMModel()?.name).toBe("Smart");
@@ -546,7 +547,7 @@ describe("getXxxLLMModel — 空・ある・見つからない・回り道の先
       expect(getPreciseModelName()).toBe("Default");
     });
 
-    it("チャットのモデルを選ぶと、じっくり調べるときも（精密の段より先に）そのモデルで答える", () => {
+    it("チャットのモデルを選ぶと、じっくり調べるときもそのモデルで答える（資料から作る欄は使わない）", () => {
       setModels([model("Default"), model("Strong"), model("Smart")]);
       setSettings({ model: "Default", preciseModel: "Strong", chatModel: "Smart" });
       expect(getAgenticSearchLLMModel()?.name).toBe("Smart");
@@ -560,21 +561,20 @@ describe("getXxxLLMModel — 空・ある・見つからない・回り道の先
       expect(getAgenticSearchLLMModel()).toBeUndefined();
     });
 
-    it("じっくり調べてから答えるは精密の段（空なら標準 → default）", () => {
+    it("チャットのモデルが空なら、じっくり調べるときも基本のモデル（ほかの欄は使わない）", () => {
       setModels([model("Default"), model("Mid"), model("Strong")]);
-      setSettings({ model: "Default", standardModel: "Mid" });
-      expect(getAgenticSearchLLMModel()?.name).toBe("Mid");
       setSettings({ model: "Default", standardModel: "Mid", preciseModel: "Strong" });
-      expect(getAgenticSearchLLMModel()?.name).toBe("Strong");
+      expect(getAgenticSearchLLMModel()?.name).toBe("Default");
+      expect(getAgenticSearchModelName()).toBe("Default");
     });
   });
 
-  describe("getStandardLLMModel / getPreciseLLMModel（精密 → 標準 → default）", () => {
-    it("空: 精密は標準、標準は default に落ちる", () => {
+  describe("getStandardLLMModel / getPreciseLLMModel（それぞれの欄 → default）", () => {
+    it("空: どちらも default に落ちる（資料から作る欄は標準の欄を挟まない）", () => {
       setModels([model("Default"), model("Mid")]);
       setSettings({ model: "Default", standardModel: "Mid", preciseModel: "" });
       expect(getStandardLLMModel()?.name).toBe("Mid");
-      expect(getPreciseLLMModel()?.name).toBe("Mid");
+      expect(getPreciseLLMModel()?.name).toBe("Default");
     });
 
     it("ある: 一致するモデルを返す", () => {
@@ -584,7 +584,7 @@ describe("getXxxLLMModel — 空・ある・見つからない・回り道の先
       expect(getStandardLLMModel()?.name).toBe("Default");
     });
 
-    it("見つからない: preciseModel が古い名前 → undefined（下の段へ黙って回さない）", () => {
+    it("見つからない: preciseModel が古い名前 → undefined（基本のモデルへ黙って回さない）", () => {
       setModels([model("Default")]);
       setSettings({ model: "Default", preciseModel: "Deleted" });
       expect(getPreciseLLMModel()).toBeUndefined();
@@ -775,17 +775,15 @@ describe("会議の文字起こし設定", () => {
     localStorage.clear();
   });
 
-  it("清書と要約のモデル: 専用 → 精密 → 標準 → デフォルトの順に選ぶ（チャットには落とさない）", () => {
+  it("清書と要約のモデル: 専用 → 基本の順に選ぶ（ほかの機能の欄やチャットには回さない）", () => {
     const base = JSON.parse(JSON.stringify(loadSettings()));
     const save = (patch: Record<string, unknown>) =>
       localStorage.setItem("graphium-settings", JSON.stringify({ ...base, ...patch }));
-    save({ model: "Default", chatSynthesisModel: "", meetingAiModel: "" });
+    save({ model: "Default", meetingAiModel: "" });
     expect(getMeetingAiModelName()).toBe("Default");
-    save({ model: "Default", chatSynthesisModel: "Chat", meetingAiModel: "" });
+    save({ model: "Default", chatModel: "Chat", standardModel: "Mid", preciseModel: "Precise", meetingAiModel: "" });
     expect(getMeetingAiModelName()).toBe("Default");
-    save({ model: "Default", preciseModel: "Precise", meetingAiModel: "" });
-    expect(getMeetingAiModelName()).toBe("Precise");
-    save({ model: "Default", chatSynthesisModel: "Chat", meetingAiModel: "Strong" });
+    save({ model: "Default", chatModel: "Chat", meetingAiModel: "Strong" });
     expect(getMeetingAiModelName()).toBe("Strong");
     expect(getMeetingSettings().aiModel).toBe("Strong");
   });
@@ -796,18 +794,26 @@ describe("会議の文字起こし設定", () => {
     expect(getMeetingSettings()).toMatchObject({ vocabulary: "熱電", aiModel: "Strong" });
   });
 
+  it("音声ノートの AI のスイッチも setter で保存できる", () => {
+    setMeetingSettings({ meetingAiEnabled: false });
+    expect(getMeetingSettings().aiEnabled).toBe(false);
+    expect(isMeetingAiEnabled()).toBe(false);
+    setMeetingSettings({ meetingAiEnabled: true });
+    expect(getMeetingSettings().aiEnabled).toBe(true);
+  });
+
   it("必ず伏せる語も setter で保存できる", () => {
     setMeetingSettings({ meetingMaskTerms: "田中, 佐藤" });
     expect(getMeetingSettings().maskTerms).toBe("田中, 佐藤");
   });
 
   it("未保存なら large-v3-turbo / auto / ON", () => {
-    expect(getMeetingSettings()).toEqual({ modelSize: "large-v3-turbo", language: "auto", liveTranscribe: true, vocabulary: "", aiModel: "", maskTerms: "" });
+    expect(getMeetingSettings()).toEqual({ modelSize: "large-v3-turbo", language: "auto", liveTranscribe: true, vocabulary: "", aiModel: "", aiEnabled: true, maskTerms: "" });
   });
 
   it("保存済み設定に項目が無い（既存ユーザー）・壊れた値は small（旧既定）に倒れる", () => {
     localStorage.setItem("graphium-settings", JSON.stringify({ model: "x", meetingModelSize: "huge", meetingLanguage: 3 }));
-    expect(getMeetingSettings()).toEqual({ modelSize: "small", language: "auto", liveTranscribe: true, vocabulary: "", aiModel: "", maskTerms: "" });
+    expect(getMeetingSettings()).toEqual({ modelSize: "small", language: "auto", liveTranscribe: true, vocabulary: "", aiModel: "", aiEnabled: true, maskTerms: "" });
   });
 
   it("保存済みの small は small のまま・用語は保存される", () => {
@@ -820,7 +826,7 @@ describe("会議の文字起こし設定", () => {
     localStorage.setItem("graphium-settings", JSON.stringify({ model: "keep" }));
     setMeetingSettings({ meetingModelSize: "base" });
     setMeetingSettings({ meetingLiveTranscribe: false });
-    expect(getMeetingSettings()).toEqual({ modelSize: "base", language: "auto", liveTranscribe: false, vocabulary: "", aiModel: "", maskTerms: "" });
+    expect(getMeetingSettings()).toEqual({ modelSize: "base", language: "auto", liveTranscribe: false, vocabulary: "", aiModel: "", aiEnabled: true, maskTerms: "" });
     expect(loadSettings().model).toBe("keep");
   });
 });
@@ -834,43 +840,182 @@ describe("features.sourceSummaries — 資料の要約ページ（オプトイ�
   });
 });
 
-describe("段のスイッチ（標準・精密を使うか）", () => {
+describe("機能ごとのスイッチ（ナレッジ化・資料から作る・音声ノートの AI）", () => {
   beforeEach(() => localStorage.clear());
   const save = (v: Record<string, unknown>) =>
-    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, claimsOptInV1: true, features: { claims: true, insights: true }, ...v }));
+    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, modelByFeatureV1: true, claimsOptInV1: true, features: { claims: true, insights: true }, ...v }));
 
-  it("未保存（新規も既存も）はどちらもオン。機能は今までどおり", () => {
+  it("未保存（新規も既存も）はどれもオン。機能は今までどおり", () => {
     save({});
     expect(isStandardTierEnabled()).toBe(true);
     expect(isPreciseTierEnabled()).toBe(true);
+    expect(isMeetingAiEnabled()).toBe(true);
     expect(isClaimsEnabled()).toBe(true);
     expect(isAtomLayerEnabled()).toBe(true);
   });
 
-  it("標準をオフにすると、知見とそれに乗る洞察も使わない", () => {
+  it("ナレッジ化をオフにすると、知見とそれに乗る洞察も使わない", () => {
     save({ standardTierEnabled: false });
     expect(isStandardTierEnabled()).toBe(false);
     expect(isClaimsEnabled()).toBe(false);
     expect(isAtomLayerEnabled()).toBe(false);
   });
 
-  it("精密をオフにすると、洞察と「じっくり調べてから答える」を使わない。知見は使う", () => {
+  it("資料から作るをオフにしても、洞察・「じっくり調べてから答える」・音声ノートの AI は変わらない", () => {
     save({ preciseTierEnabled: false, experimental: { agenticSearch: true } });
     expect(isPreciseTierEnabled()).toBe(false);
     expect(isClaimsEnabled()).toBe(true);
-    expect(isAtomLayerEnabled()).toBe(false);
-    expect(isAgenticSearchEnabled()).toBe(false);
+    expect(isAtomLayerEnabled()).toBe(true);
+    expect(isAgenticSearchEnabled()).toBe(true);
+    expect(isMeetingAiEnabled()).toBe(true);
   });
 
-  it("精密をオンに戻せば、オンにしてあった「じっくり調べてから答える」がまた効く", () => {
-    save({ preciseTierEnabled: true, experimental: { agenticSearch: true } });
+  it("「じっくり調べてから答える」は experimental.agenticSearch だけで決まる", () => {
+    save({ experimental: { agenticSearch: false } });
+    expect(isAgenticSearchEnabled()).toBe(false);
+    save({ preciseTierEnabled: false, standardTierEnabled: false, experimental: { agenticSearch: true } });
     expect(isAgenticSearchEnabled()).toBe(true);
   });
 
-  it("段をオフにしてもモデル名は残る（オンに戻したとき選び直さなくてよい）", () => {
-    save({ standardTierEnabled: false, standardModel: "mid", preciseTierEnabled: false, preciseModel: "strong" });
+  it("音声ノートの AI はそれ専用のスイッチで切る（資料から作る機能は変わらない）", () => {
+    save({ meetingAiEnabled: false });
+    expect(isMeetingAiEnabled()).toBe(false);
+    expect(isPreciseTierEnabled()).toBe(true);
+  });
+
+  it("スイッチをオフにしてもモデル名は残る（オンに戻したとき選び直さなくてよい）", () => {
+    save({ standardTierEnabled: false, standardModel: "mid", preciseTierEnabled: false, preciseModel: "strong", meetingAiEnabled: false, meetingAiModel: "voice" });
     expect(getStandardModelName()).toBe("mid");
     expect(getPreciseModelName()).toBe("strong");
+    expect(getMeetingAiModelName()).toBe("voice");
+  });
+});
+
+describe("migrateModelByFeature — 3 段から機能ごとの上書きへ（1 回だけ）", () => {
+  const empty = {
+    model: "",
+    standardModel: "",
+    preciseModel: "",
+    meetingAiModel: "",
+    chatModel: "",
+    standardTierEnabled: true,
+    preciseTierEnabled: true,
+    meetingAiEnabled: true,
+    memoConnectionsAi: true,
+    agenticSearch: false,
+    insights: false,
+    modelByFeatureV1: false,
+  };
+
+  it("高度をオフにしていた人は、関連メモの AI がオフで引き継がれる（自動で送り始めない）。オンの人はそのまま", () => {
+    expect(migrateModelByFeature({ ...empty, preciseTierEnabled: false }).memoConnectionsAi).toBe(false);
+    expect(migrateModelByFeature({ ...empty }).memoConnectionsAi).toBe(true);
+    expect(migrateModelByFeature({ ...empty, memoConnectionsAi: false }).memoConnectionsAi).toBe(false);
+  });
+
+  it("両方の段がオフの人は、選んであった高度のモデル名が残る", () => {
+    const out = migrateModelByFeature({ ...empty, model: "B", standardModel: "S", preciseModel: "P", standardTierEnabled: false, preciseTierEnabled: false });
+    expect(out.preciseModel).toBe("P");
+    expect(out.preciseTierEnabled).toBe(false);
+  });
+
+  it("印が付いていれば何も変えない", () => {
+    const done = { ...empty, model: "B", standardModel: "S", preciseTierEnabled: false, agenticSearch: true, insights: true, modelByFeatureV1: true };
+    expect(migrateModelByFeature(done)).toBe(done);
+  });
+
+  it("高度が空で標準を決めていた人は、資料から作る欄と清書の欄が標準のモデルになる", () => {
+    const m = migrateModelByFeature({ ...empty, model: "B", standardModel: "X" });
+    expect(m).toMatchObject({ model: "B", standardModel: "X", preciseModel: "X", meetingAiModel: "X", modelByFeatureV1: true });
+  });
+
+  it("3 つとも空なら、すべて空のまま", () => {
+    expect(migrateModelByFeature(empty)).toEqual({ ...empty, modelByFeatureV1: true });
+  });
+
+  it("高度と標準が別々なら、それぞれの欄に残る", () => {
+    const m = migrateModelByFeature({ ...empty, model: "B", standardModel: "S", preciseModel: "P" });
+    expect(m).toMatchObject({ preciseModel: "P", standardModel: "S" });
+  });
+
+  it("高度の段だけオフだった人は、標準のモデルで翻訳を残し、清書・じっくり調べる・洞察はオフにする", () => {
+    const m = migrateModelByFeature({ ...empty, model: "B", standardModel: "S", preciseModel: "P", preciseTierEnabled: false, agenticSearch: true, insights: true });
+    expect(m).toMatchObject({ preciseModel: "S", preciseTierEnabled: true, meetingAiEnabled: false, agenticSearch: false, insights: false, chatModel: "" });
+  });
+
+  it("両方の段がオフだった人は、資料から作る機能もオフのまま", () => {
+    const m = migrateModelByFeature({ ...empty, standardTierEnabled: false, preciseTierEnabled: false });
+    expect(m).toMatchObject({ standardTierEnabled: false, preciseTierEnabled: false });
+  });
+
+  it("清書の専用モデルが空なら高度のモデルを書き、専用があればそのまま", () => {
+    expect(migrateModelByFeature({ ...empty, model: "B", preciseModel: "P" }).meetingAiModel).toBe("P");
+    expect(migrateModelByFeature({ ...empty, model: "B", preciseModel: "P", meetingAiModel: "M" }).meetingAiModel).toBe("M");
+  });
+
+  it("じっくり調べるがオンでチャットのモデルが空なら、高度のモデルをチャットの欄に書く（オフなら空のまま）", () => {
+    const f = { ...empty, model: "B", preciseModel: "P" };
+    expect(migrateModelByFeature({ ...f, agenticSearch: true }).chatModel).toBe("P");
+    expect(migrateModelByFeature({ ...f, agenticSearch: false }).chatModel).toBe("");
+  });
+
+  it("2 回掛けても結果が同じ", () => {
+    const once = migrateModelByFeature({ ...empty, model: "B", standardModel: "S", preciseModel: "P", agenticSearch: true, insights: true });
+    expect(migrateModelByFeature(once)).toEqual(once);
+  });
+});
+
+describe("loadSettings — 3 段のころの設定を引き継いでも、各機能のモデルは変わらない", () => {
+  beforeEach(() => localStorage.clear());
+
+  // 3 段のころの形（modelByFeatureV1 の印が無い）で置く
+  const saveOld = (v: Record<string, unknown>) =>
+    localStorage.setItem("graphium-settings", JSON.stringify({ modelTiersV1: true, claimsOptInV1: true, ...v }));
+  const names = () => ({
+    knowledge: getStandardModelName(),
+    documents: getPreciseModelName(),
+    procedure: getProcedureModelName(),
+    translate: getTranslateModelName(),
+    meeting: getMeetingAiModelName(),
+    agentic: getAgenticSearchModelName(),
+  });
+  // 保存し直して読み直しても同じこと
+  const expectAfterResave = (expected: ReturnType<typeof names>) => {
+    saveSettings(loadSettings());
+    expect(JSON.parse(localStorage.getItem("graphium-settings") ?? "{}").modelByFeatureV1).toBe(true);
+    expect(names()).toEqual(expected);
+  };
+
+  it("標準だけ決めていた人は、高度で動いていた機能も標準のモデルのまま", () => {
+    saveOld({ model: "B", standardModel: "S" });
+    const expected = { knowledge: "S", documents: "S", procedure: "S", translate: "S", meeting: "S", agentic: "B" };
+    expect(names()).toEqual(expected);
+    expectAfterResave(expected);
+  });
+
+  it("高度を決めてじっくり調べるをオンにしていた人は、その回答も同じモデルのまま", () => {
+    saveOld({ model: "B", preciseModel: "P", experimental: { agenticSearch: true } });
+    const expected = { knowledge: "B", documents: "P", procedure: "P", translate: "P", meeting: "P", agentic: "P" };
+    expect(names()).toEqual(expected);
+    expect(isAgenticSearchEnabled()).toBe(true);
+    expectAfterResave(expected);
+    expect(isAgenticSearchEnabled()).toBe(true);
+  });
+
+  it("高度の段をオフにしていた人は、翻訳が標準のモデルで残り、止めていた機能はオフのまま", () => {
+    saveOld({ model: "B", standardModel: "S", preciseModel: "P", preciseTierEnabled: false, experimental: { agenticSearch: true }, features: { claims: true, insights: true } });
+    const check = () => {
+      expect(getTranslateModelName()).toBe("S");
+      expect(getProcedureModelName()).toBe("S");
+      expect(isTranslateEnabled()).toBe(true);
+      expect(isMeetingAiEnabled()).toBe(false);
+      expect(isAgenticSearchEnabled()).toBe(false);
+      expect(isClaimsEnabled()).toBe(true);
+      expect(isAtomLayerEnabled()).toBe(false);
+    };
+    check();
+    saveSettings(loadSettings());
+    check();
   });
 });
 

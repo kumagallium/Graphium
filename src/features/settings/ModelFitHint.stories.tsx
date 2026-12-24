@@ -1,13 +1,10 @@
-// 「モデルの目安」と、難しさ別に並べ替えたモデルの割り当てのストーリー。
-//
-// 設定 → AI の「モデルの割り当て」と同じ並び（軽い → 標準 → 高度）を、
-// 設定画面と同じ SettingSection で組んで、見た目と並びを確かめる。
-// 目安の中身は model-fit.ts（2026-11-07 の測定）をそのまま使う。
+// 「モデルの目安」のストーリー。目安を出すのは音声ノートの欄だけ
+// （3 段ごとの目安は、設定を「基本のモデル＋機能ごと」にしたときに外した）。
+// 目安の中身は model-fit.ts をそのまま使う。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ChevronDown } from "lucide-react";
 import { SettingSection } from "./SettingSection";
-import { SETTINGS_BLOCK_BODY_CLASS, SETTINGS_BLOCK_TITLE_CLASS } from "./SettingsGroup";
 import { ModelFitHint } from "./ModelFitHint";
 import type { ModelSlot } from "./model-fit";
 
@@ -20,17 +17,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 部品だけ（軽い処理のモデルの段） */
-export const Default: Story = { args: { slot: "default" } };
+/** 部品だけ */
+export const Default: Story = { args: { slot: "meeting" } };
 
 type Row = { slot: ModelSlot; title: string; summary: string; empty: string };
-
-const TIERS: Row[] = [
-  { slot: "default", title: "軽い処理のモデル", summary: "軽い処理（チャット・点検・出典照合・題付け）に使います。ほかの段を空欄にすれば、すべてこのモデルで動きます", empty: "サーバーデフォルト（qwen3.6-35b-a3b）" },
-  { slot: "standard", title: "標準の処理のモデル", summary: "ナレッジ化・翻訳・トピックの整理に使います。空欄なら軽い処理のモデル", empty: "軽い処理のモデルと同じ" },
-  { slot: "precise", title: "高度な処理のモデル", summary: "手順の抽出・計画・洞察・清書に使います。空欄なら標準の処理のモデル", empty: "標準の処理のモデルと同じ" },
-];
-
 
 function SlotRow({ row }: { row: Row }) {
   return (
@@ -53,25 +43,12 @@ function SlotRow({ row }: { row: Row }) {
   );
 }
 
-/** 設定 → AI の「モデルの割り当て」と同じ並び（3 段） */
-export const AllSlotsInSettings: Story = {
-  args: { slot: "default" },
-  render: () => (
-    <div className="max-w-xl">
-      <h3 className={`${SETTINGS_BLOCK_TITLE_CLASS} mb-3`}>モデルの割り当て</h3>
-      <div className={`space-y-4 ${SETTINGS_BLOCK_BODY_CLASS}`}>
-        {TIERS.map((r) => <SlotRow key={r.slot} row={r} />)}
-      </div>
-    </div>
-  ),
-};
-
-/** 音声ノートの欄（デスクトップ版。空欄なら高度な処理のモデル） */
+/** 音声ノートの欄（デスクトップ版。空欄なら基本のモデル） */
 export const MeetingSlot: Story = {
   args: { slot: "meeting" },
   render: () => (
     <div className="max-w-xl">
-      <SlotRow row={{ slot: "meeting", title: "清書とまとめに使う AI モデル", summary: "文字起こしは AI モデルなしで動きます。清書とまとめのときだけ、ここで選んだモデルに文字を送ります", empty: "高度な処理のモデルと同じ（claude-opus-5）" }} />
+      <SlotRow row={{ slot: "meeting", title: "清書とまとめに使う AI モデル", summary: "文字起こしは AI モデルなしで動きます。清書とまとめのときだけ、ここで選んだモデルに文字を送ります", empty: "基本のモデルと同じ（claude-opus-5）" }} />
     </div>
   ),
 };
