@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useT } from "../../i18n";
+import { formatRelativeTime } from "../navigation/recent-notes-store";
 import { wikiLog, type WikiLogEntry, type WikiLogEventType } from "./wiki-log";
 
 type Props = {
@@ -50,21 +51,6 @@ const EVENT_COLORS: Record<WikiLogEventType, string> = {
   undo: "text-indigo-500",
   restore: "text-sky-500",
 };
-
-function formatTime(isoDate: string): string {
-  const d = new Date(isoDate);
-  if (isNaN(d.getTime())) return "";
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
 
 export function WikiLogView({ onBack, onOpenWiki }: Props) {
   const t = useT();
@@ -106,7 +92,7 @@ export function WikiLogView({ onBack, onOpenWiki }: Props) {
         </button>
         <div className="flex items-center gap-2">
           <History size={16} className="text-primary" />
-          <h2 className="text-sm font-semibold text-foreground">Activity Log</h2>
+          <h2 className="text-sm font-semibold text-foreground">{t("sidebar.wikiLog")}</h2>
           <span className="text-xs text-muted-foreground">({entries.length})</span>
         </div>
         <div className="flex-1" />
@@ -124,12 +110,12 @@ export function WikiLogView({ onBack, onOpenWiki }: Props) {
         {loading && entries.length === 0 ? (
           <div className="flex items-center justify-center h-32 text-xs text-muted-foreground gap-2">
             <Loader2 size={16} className="animate-spin" />
-            Loading...
+            {t("common.loading")}
           </div>
         ) : entries.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 text-xs text-muted-foreground gap-2">
             <History size={24} className="opacity-30" />
-            <span>No activity yet</span>
+            <span>{t("wikiLog.empty")}</span>
           </div>
         ) : (
           Object.entries(grouped).map(([date, dayEntries]) => (
@@ -147,10 +133,10 @@ export function WikiLogView({ onBack, onOpenWiki }: Props) {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] font-medium text-muted-foreground">
-                            {entry.type}
+                            {entry.type in EVENT_ICONS ? t(`wikiLog.type.${entry.type}`) : entry.type}
                           </span>
                           <span className="text-[10px] text-muted-foreground/60">
-                            {formatTime(entry.timestamp)}
+                            {Number.isNaN(Date.parse(entry.timestamp)) ? "" : formatRelativeTime(entry.timestamp)}
                           </span>
                         </div>
                         <p className="text-xs text-foreground mt-0.5 leading-relaxed">
