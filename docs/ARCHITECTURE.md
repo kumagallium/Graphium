@@ -2780,7 +2780,8 @@ Notes:
   writing model as `selfHosted` (loopback, private network, or a llama.cpp
   server that reports its slots), a first read of a source skips
   `revise-topic`, because such servers write slowly and this mode asks for
-  much less text. Other models keep the diagram above.
+  much less text. Other models keep the diagram above, and so does a run
+  with user-selected Skills, which the extract calls do not receive.
   `experimental.topicExtractOnce` (no UI) forces the mode on (`true`) or off
   (`false`) for every model. Each window is sent once to `POST /api/wiki/extract-window`
   (`wiki-window-extractor.ts`): the server numbers the window's sentences

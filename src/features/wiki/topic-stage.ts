@@ -674,7 +674,7 @@ export type SourceTopicStageDeps = {
    * トピックの書き方。"revise"（省略時）は窓ごと・トピックごとに本文を書き直す。
    * "extract" は窓ごとに 1 回だけ抜き出し、本文の末尾に行を足す。
    * ただし、その資料を既に引いているトピックがあるとき（読み直し）は "revise" で処理する。
-   * "auto" は、自分で動かしているサーバーのモデルなら "extract"、ほかは "revise"
+   * "auto" は、自分で動かしているサーバーのモデルで、選んだスキルが無いときだけ "extract"、ほかは "revise"
    */
   writeMode?: "revise" | "extract" | "auto";
   /**
@@ -849,8 +849,10 @@ export async function runSourceTopicStage(
     // 調べられなくても今までどおり
   }
   // 自分で動かすサーバーは書く速さが遅いので、書く量の少ない抜き出しを使う（上の問い合わせで分かる）
+  // 利用者が選んだスキルは抜き出しの呼び出しに渡らないので、あるときは自動では選ばない
   const extracts =
-    deps.writeMode === "extract" || (deps.writeMode === "auto" && isSelfHostedTopicModel(deps.model));
+    deps.writeMode === "extract"
+    || (deps.writeMode === "auto" && !deps.skills?.length && isSelfHostedTopicModel(deps.model));
 
   for (const source of sources) {
     // 停止は資料の境目でも見る（資料を何本も渡されたとき、残りに入らない）

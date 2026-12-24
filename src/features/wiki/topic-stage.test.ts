@@ -241,13 +241,19 @@ describe("runSourceTopicStage（writeMode: extract）", () => {
     expect(calls).toContain("revise-topic");
   });
 
-  it("auto は、自分で動かすサーバーのモデルなら抜き出し、ほかは書き直し", async () => {
-    for (const [capacity, extracts] of [[{ selfHosted: true, parallel: 2 }, true], [{}, false]] as const) {
+  it("auto は、自分で動かすサーバーのモデルなら抜き出し、クラウドと、スキルを選んでいるときは書き直し", async () => {
+    const skill = [{ title: "書き方", prompt: "短く書く" }] as any;
+    for (const [capacity, skills, extracts] of [
+      [{ selfHosted: true, parallel: 2 }, undefined, true],
+      [{ selfHosted: true, parallel: 2 }, [], true],
+      [{ selfHosted: true, parallel: 2 }, skill, false],
+      [{}, undefined, false],
+    ] as const) {
       const calls = mockServer();
       const serve = global.fetch as any;
       global.fetch = vi.fn(async (url: string, init: any) =>
         String(url).includes("/model-capacity") ? { ok: true, json: async () => capacity } : serve(url, init)) as any;
-      const { deps } = setup({ writeMode: "auto", resolveReviseParallel: undefined });
+      const { deps } = setup({ writeMode: "auto", resolveReviseParallel: undefined, skills });
       await runSourceTopicStage([ORIGINAL], deps);
       expect(calls.includes("extract-window")).toBe(extracts);
       expect(calls.includes("revise-topic")).toBe(!extracts);
