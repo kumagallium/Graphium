@@ -24,8 +24,8 @@ import {
   getSlashMenuGroupOrder,
 } from "./slash-items";
 import { BlockNoteEditor } from "@blocknote/core";
-import { getDefaultSlashMenuItems } from "@blocknote/core/extensions";
-import { filterSlashMenuItems, mergeSlashMenuItems } from "../base/slash-menu-merge";
+import { filterSlashMenuItems } from "../base/slash-menu-merge";
+import { assembleSlashItems, getDefaultSlashItems } from "../base/slash-menu-assemble";
 import { DEFAULT_MEDIA_SLASH_KEYS } from "../features/asset-browser/slash-menu-items";
 import { parseChartBlockConfig } from "./chart/chart-config";
 import { chartSlashItem } from "./chart";
@@ -205,6 +205,14 @@ describe("構造ガード", () => {
     ).toEqual([]);
   });
 
+  it("メインエディタも SidePeek も、同じ並びの指定を渡す", () => {
+    for (const file of [MAIN_EDITOR_FILE, SIDE_PEEK_FILE]) {
+      const source = readFileSync(join(SRC_DIR, file), "utf8");
+      expect(source, file).toContain("slashMenuGroupOrder={getSlashMenuGroupOrder}");
+      expect(source, file).toContain("slashMenuFront={getSlashMenuFront}");
+    }
+  });
+
   it("「新しいノート」はメインにも SidePeek にも出る", () => {
     // 以前はメインにだけ並べていて、ピークでは作れなかった
     for (const file of [MAIN_EDITOR_FILE, SIDE_PEEK_FILE]) {
@@ -273,30 +281,25 @@ describe("メニューの並びと打って引ける言葉（日本語）", () =
   const initialLocale = getLocale();
   afterEach(() => syncLocale(initialLocale));
 
-  // エディタ（base/editor）と同じ組み立て: 既定の項目から差し替える分を除き、独自の項目と 1 本にする
+  // エディタ（base/editor）が使うのと同じ組み立て関数に、ノートと同じ指定を渡す
   function menu() {
     syncLocale("ja");
     const editor = BlockNoteEditor.create({ dictionary: getBlockNoteDictionary("ja") });
-    const dict = editor.dictionary.slash_menu;
-    const defaults = getDefaultSlashMenuItems(editor as any).filter(
-      (item: any) => !DEFAULT_MEDIA_SLASH_KEYS.includes(item.key),
-    );
+    const defaults = getDefaultSlashItems(editor, DEFAULT_MEDIA_SLASH_KEYS);
     const extras = getCommonSlashMenuItems({ includeCite: false });
-    const all = mergeSlashMenuItems<any>(
-      defaults,
-      extras,
-      getSlashMenuGroupOrder(dict),
-      getSlashMenuFront(dict),
-    );
+    const all: any[] = assembleSlashItems(editor, defaults, extras, getSlashMenuGroupOrder, getSlashMenuFront);
     return { all, count: defaults.length + extras.length };
   }
   const find = (query: string) => filterSlashMenuItems<any>(menu().all, query);
   const table = () => getBlockNoteDictionary("ja").slash_menu.table.title;
 
-  it("表・画像・箇条書き・番号付き・数式が、見出しのすぐ後ろに並ぶ。項目は減らない", () => {
+  it("見出し・表・画像・箇条書き・番号付き・数式の順で先頭に並ぶ。項目は減らない", () => {
     const { all, count } = menu();
     expect(all).toHaveLength(count);
-    expect(all.slice(3, 8).map((item) => item.key)).toEqual([
+    expect(all.slice(0, 8).map((item) => item.key)).toEqual([
+      "heading",
+      "heading_2",
+      "heading_3",
       "table",
       "image",
       "bullet_list",

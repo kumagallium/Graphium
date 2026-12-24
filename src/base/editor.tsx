@@ -9,8 +9,6 @@ import {
   FilePanelController,
   FormattingToolbarController,
   TableHandlesController,
-  getDefaultReactSlashMenuItems,
-  getPageBreakReactSlashMenuItems,
   useBlockNoteEditor,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
@@ -102,7 +100,8 @@ import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
 import { t, useLocaleSubscription } from "../i18n";
 import { getBlockNoteDictionary } from "./blocknote-dictionary";
-import { filterSlashMenuItems, mergeSlashMenuItems, type SlashMenuFront } from "./slash-menu-merge";
+import { filterSlashMenuItems, type SlashMenuFront } from "./slash-menu-merge";
+import { assembleSlashItems, getDefaultSlashItems } from "./slash-menu-assemble";
 import { attachBelowBodyClick } from "./below-body-click";
 import type { Dictionary } from "@blocknote/core";
 import { openLinkInSidePeekExtension } from "./open-link-in-side-peek";
@@ -1270,35 +1269,19 @@ function SandboxEditorInner({
   const hasExtraSlash = extraSlashMenuItems && extraSlashMenuItems.length > 0;
 
   // スラッシュメニューのカスタム getItems
-  const excludeSet = useMemo(
-    () => new Set(excludeDefaultSlashKeys ?? []),
-    [excludeDefaultSlashKeys],
-  );
   // デフォルトアイテムを1回だけ取得（毎回呼ぶと蓄積する問題を防ぐ）
-  const defaultSlashItems = useMemo(() => {
-    // 改ページは既定の項目に含まれない（スキーマに足したときだけ使える別の関数）
-    let items = [...getDefaultReactSlashMenuItems(editor as any), ...getPageBreakReactSlashMenuItems(editor as any)];
-    if (excludeSet.size > 0) {
-      // 既定アイテムは辞書キー（"image" 等）を持つ。タイトルは言語で変わるので
-      // キーで除外する
-      items = items.filter((item: any) => !excludeSet.has(item.key));
-    }
-    return items;
-  }, [editor, excludeSet]);
+  const defaultSlashItems = useMemo(
+    () => getDefaultSlashItems(editor, excludeDefaultSlashKeys),
+    [editor, excludeDefaultSlashKeys],
+  );
   // extra + default を結合する（title + group で重複除去し、グループ単位にまとめる。
-  // 結合は base/slash-menu-merge の純関数）。グループの並びは slashMenuGroupOrder が決め、
-  // 挙げていないグループは現れた順で後ろに続く。同じグループの項目を隣接させるのは、
-  // BlockNote がグループの切り替わりごとに見出しを描き、離れていると見出しが重複するため
+  // 組み立ては base/slash-menu-assemble、結合は base/slash-menu-merge の純関数）。
+  // グループの並びは slashMenuGroupOrder が決め、挙げていないグループは現れた順で後ろに続く。
+  // 同じグループの項目を隣接させるのは、BlockNote がグループの切り替わりごとに見出しを描き、
+  // 離れていると見出しが重複するため
   const allSlashItems = useMemo(() => {
     if (!hasExtraSlash) return defaultSlashItems;
-    const groupOrder = slashMenuGroupOrder?.(editor.dictionary.slash_menu) ?? [];
-    const merged = mergeSlashMenuItems<{ title: string; group?: string }>(
-      defaultSlashItems,
-      extraSlashMenuItems,
-      groupOrder,
-      slashMenuFront?.(editor.dictionary.slash_menu),
-    );
-    return merged as unknown as typeof defaultSlashItems;
+    return assembleSlashItems(editor, defaultSlashItems, extraSlashMenuItems, slashMenuGroupOrder, slashMenuFront);
   }, [defaultSlashItems, hasExtraSlash, extraSlashMenuItems, slashMenuGroupOrder, slashMenuFront, editor]);
   const getSlashItems = useMemo(() => {
     if (!hasExtraSlash) return undefined;
