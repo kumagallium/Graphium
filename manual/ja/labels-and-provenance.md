@@ -146,7 +146,7 @@ PDF と印刷は欄の形で出ます。ただし、欄のもとの表に空の�
 
 右上の拡大ボタン（**拡大表示**）で、全画面にできます。全画面でも、そのまま編集できます。
 
-**同じものを指す記述は、1 つのノードにまとまります。** ステップ B の **インプット** のテキストがステップ A の **アウトプット** のテキストと一致し、B が A の次ステップとしてリンクされていれば、Graphium は両者を同じものとして扱います。「A が作った粉」と「B が使った粉」は 1 つの Entity になり、流れがステップをまたいで途切れずに読めます。分岐（アウトプットが 2 つあって、別々の手順に流れる場合）も、この一致で正しく描き分けられます。
+**同じものを指す記述は、1 つのノードにまとまります。** ステップ B の **インプット** のテキストがステップ A の **アウトプット** のテキストと一致し、B が A の次のステップとしてリンクされていれば、Graphium は両者を同じものとして扱います。「A が作った粉」と「B が使った粉」は 1 つの Entity になり、流れがステップをまたいで途切れずに読めます。分岐（アウトプットが 2 つあって、別々の手順に流れる場合）も、この一致で正しく描き分けられます。
 
 ### グラフから書く <Badge type="tip" text="v0.30.0 (2026-08-09) で追加" /> {#editing-from-the-graph}
 
@@ -552,7 +552,7 @@ Graphium は、次の順に処理します。
 
 ![右パネルの Graph タブの Neighbors サブタブ。現在のノートを中心に、つながっているトピックと知見が並び、ヘッダーに 1 hop / 2 hops の切り替えがある](/screenshots/network-graph.png)
 
-![右パネルの Graph タブの Genealogy サブタブ。隣に Neighbors と Lineage のサブタブがある。縦の線の上に、You are viewing と書かれた強調の枠で計画ノート Trial series plan があり、その中の Hide diagram の下に Show steps ボタン（オフ）と、矢印でつながった 2 つの工程 Baseline loaf と Cold ferment（それぞれ Open note ボタン付き）の図がある。枠の下の Made from this には See the diagram above と出ている。](/screenshots/genealogy.png)
+![右パネルの Graph タブの Genealogy サブタブ。隣に Neighbors と Lineage のサブタブがある。縦の線の上に、You are viewing と書かれた強調の枠で計画ノート Trial series plan があり、その中の Hide diagram の下に Show steps ボタン（オフ）と、矢印でつながった 2 つの工程 Baseline loaf と Cold ferment（それぞれ Open note ボタン付き）の図がある。枠の下の Made from this には Operations and more are in the diagram と出ている。](/screenshots/genealogy.png)
 
 - **系譜**（見た目は今後変わることがあります）: 右パネルの **グラフ** タブの 2 つめのサブタブです。上から下へ 1 本の線で、**元にしたもの**、**いま見ている** ノート（枠で強調）、**ここから作ったもの** を並べます。
   - 上の名前を押すとそこへ戻ります。下の名前を押すと、それが強調の位置に移ります。同じ元から作ったほかのものは、**ほかに N 件** にまとめられます。

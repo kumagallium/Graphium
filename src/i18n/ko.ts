@@ -1888,7 +1888,7 @@ export const ko: Record<string, string> = {
   "aiChat.toolStep.noteSuffix": " (노트)",
   "aiChat.toolStep.search_my_knowledge": "검색함",
   "aiChat.toolStep.read_my_page": "페이지를 읽음",
-  "aiChat.toolStep.find_notes_using": "인풋, 툴, 조건으로 찾음",
+  "aiChat.toolStep.find_notes_using": "인풋, 툴, 파라미터로 찾음",
   "aiChat.toolStep.get_note_steps": "스텝을 읽음",
   "aiChat.toolStep.trace_lineage": "내력을 거슬러 올라감",
   "aiChat.toolStep.list_entities": "기록된 라벨을 살펴봄",
