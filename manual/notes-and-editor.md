@@ -366,7 +366,7 @@ When you export a note as **Provenance (PROV-JSON-LD)**, its Calculation blocks 
 - A value is named by the heading written after its expression (such as `# thermal conductivity`), and the saved result is attached
 - A table that a calculation writes back to appears twice: the table it read, and the table after the write-back, recorded as a new version of it. A chart that draws that table comes after the new version, so table → calculation → table → chart can be followed in one line
 
-The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot.
+The same flow is shown under each Calculation block, in two lines. **Reads** lists the tables it reads and the calculations above it takes values from. **Passes to** lists the tables it writes back to, the charts that draw its values, and the calculations below that use them. Click one to go to that block. A table whose name no longer matches shows **table not found**, so a broken link after renaming a table is easy to spot. A calculation that reads nothing and passes nothing on shows no such lines.
 
 Calculations are not counted as steps and do not appear in the step graph or in print, so the flow of the procedure stays easy to read.
 
@@ -664,7 +664,7 @@ A Diagram block turns text written in [Mermaid](https://mermaid.js.org/) into a 
 - A diagram in an AI answer can be kept as this block, too. See [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)
 - Settings written into the text (a `---` header or `%%{init}%%`) are left out, so a theme or title copied from another Mermaid editor does not carry over
 - Exporting the note as Markdown writes the text as a ```` ```mermaid ```` block, and importing such a block brings it back as a Diagram block. The text also goes to AI tools that read the note through [MCP](/mcp-server)
-- If the text has a mistake, "Could not draw this as a diagram" appears and the text stays as it is
+- If the text has a mistake, a line such as "Couldn't read line 3" appears and the text stays as it is. Open **Details** to read the message from the parser
 - Very large diagrams are not drawn ("This diagram is too large to draw."); the block keeps the text. The limit is about 8,000 characters or 300 lines, lower for heavy kinds such as mind maps
 - In a note from someone else in a shared folder, the diagram is drawn only when you press **Open the diagram**
 

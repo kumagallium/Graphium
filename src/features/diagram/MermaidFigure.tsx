@@ -34,12 +34,72 @@ export function useMermaidFigure(source: string, delayMs = 0): MermaidFigureStat
   return state;
 }
 
-/** 描けなかった理由を、画面に出す短い文にする */
-export function mermaidErrorText(result: Extract<MermaidRenderResult, { ok: false }>): string {
+/**
+ * 解析器の言う行番号を、書いた文の行番号に直す。
+ * Mermaid は先頭の設定（---）と %% の注釈の行・その前の空行を除いてから数える
+ */
+function sourceLine(source: string, parsedLine: number): number {
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  let start = 0;
+  if (lines[0]?.trim() === "---") {
+    const end = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
+    if (end > 0) start = end + 1;
+  }
+  const kept: number[] = [];
+  let blanks: number[] = [];
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) {
+      blanks.push(i);
+    } else if (line.startsWith("%%")) {
+      blanks = [];
+    } else {
+      if (kept.length > 0) kept.push(...blanks);
+      blanks = [];
+      kept.push(i);
+    }
+  }
+  const index = kept[parsedLine - 1];
+  return index === undefined ? parsedLine : index + 1;
+}
+
+/** 解析器のエラー文から、書いた文の何行目かを読む。読めなければ null */
+export function mermaidErrorLine(message: string, source: string): number | null {
+  const found = /\bline (\d+)/i.exec(message);
+  return found ? sourceLine(source, Number(found[1])) : null;
+}
+
+/** 描けなかった理由を、画面に出す短い文にする（解析器の原文は MermaidErrorDetail で出す） */
+export function mermaidErrorText(
+  result: Extract<MermaidRenderResult, { ok: false }>,
+  source = "",
+): string {
   if (result.reason === "tooLarge") return t("diagram.tooLarge", { max: String(MERMAID_MAX_SOURCE_CHARS) });
   // 外部の画像を止めたせいで描けなかったときは、生のエラー文より、その理由を出す
   if (result.blockedExternal) return `${t("diagram.renderError")}: ${t("diagram.blockedExternal")}`;
-  return result.message ? `${t("diagram.renderError")}: ${result.message}` : t("diagram.renderError");
+  const line = mermaidErrorLine(result.message, source);
+  return line === null ? t("diagram.renderError") : t("diagram.errorLine", { line: String(line) });
+}
+
+/** 解析器の原文。ふだんは畳み、直す手掛かりが要るときに開く */
+export function MermaidErrorDetail({ result }: { result: Extract<MermaidRenderResult, { ok: false }> }) {
+  useLocaleSubscription();
+  if (result.reason !== "failed" || result.blockedExternal || !result.message) return null;
+  return (
+    // ブロックの上なので、開閉の操作が本文の選択や編集に流れないようにする
+    <details
+      data-test="mermaid-error-detail"
+      contentEditable={false}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      style={{ marginTop: 4, fontSize: 11, color: "var(--color-text-tertiary)" }}
+    >
+      <summary style={{ cursor: "pointer" }}>{t("diagram.errorDetail")}</summary>
+      <div style={{ marginTop: 4, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", wordBreak: "break-word" }}>
+        {result.message}
+      </div>
+    </details>
+  );
 }
 
 /** 図（<img>）。幅は 100% まで・中央寄せ。描けなかったときは onFailed 用に結果を返すだけで、何も出さない設定もできる */
@@ -89,7 +149,8 @@ export function MermaidFigure({ source, delayMs = 0 }: { source: string; delayMs
   if (!state.result.ok) {
     return (
       <div style={{ fontSize: 12, color: "var(--color-error)", textAlign: "center", padding: 4 }} role="alert">
-        {mermaidErrorText(state.result)}
+        {mermaidErrorText(state.result, source)}
+        <MermaidErrorDetail result={state.result} />
       </div>
     );
   }

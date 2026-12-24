@@ -766,6 +766,8 @@ export const ko: Record<string, string> = {
   "diagram.alt": "Mermaid 문장으로 그린 다이어그램",
   "diagram.tooLarge": "다이어그램이 너무 커서 그릴 수 없습니다.",
   "diagram.renderError": "다이어그램으로 그리지 못했습니다",
+  "diagram.errorLine": "{line}번째 줄을 읽을 수 없습니다",
+  "diagram.errorDetail": "자세히",
   "diagram.showCode": "코드 보기",
   "diagram.showDiagram": "다이어그램 보기",
   "diagram.chatError": "다이어그램을 그리지 못해 코드 그대로 표시합니다.",
