@@ -21,18 +21,22 @@ type Props = {
   onOpenAiSettings?: () => void;
   /** サーバーが返した生のエラー文（原因の切り分け用）。空・理由の 1 行と同じなら「くわしく」を出さない */
   raw?: string;
+  /** いま AI が設定されているか。未登録で止まった問いは、設定して戻ったら送り直せる */
+  aiReady?: boolean;
 };
 
 const MAX_HITS = 3;
 
-export function ChatFailureNotice({ kind, title, hits, onOpenHit, onRetry, onOpenAiSettings, raw }: Props) {
+export function ChatFailureNotice({ kind, title, hits, onOpenHit, onRetry, onOpenAiSettings, raw, aiReady }: Props) {
   const t = useT();
-  const headline = title ?? t(`chatFailure.${kind}`);
-  const rawText = raw?.trim();
+  // 設定し終えた後は「未登録」の文言を残さない
+  const setUpSince = kind === "notConfigured" && !!aiReady;
+  const headline = setUpSince ? t("chatFailure.unknown") : (title ?? t(`chatFailure.${kind}`));
+  const rawText = setUpSince ? undefined : raw?.trim();
   const showRaw = !!rawText && rawText !== headline.trim();
   const shown = hits?.slice(0, MAX_HITS) ?? [];
-  // 設定で直せる失敗（未登録・認証）は設定へ、それ以外は同じ問いをもう一度
-  const fixInSettings = kind === "notConfigured" || kind === "auth";
+  // 設定で直せる失敗（認証・まだ設定していない未登録）は設定へ、それ以外は同じ問いをもう一度
+  const fixInSettings = kind === "auth" || (kind === "notConfigured" && !setUpSince);
   const action = fixInSettings
     ? onOpenAiSettings && { label: t("chatFailure.openAiSettings"), run: onOpenAiSettings }
     : onRetry && { label: t("chatFailure.retry"), run: onRetry };

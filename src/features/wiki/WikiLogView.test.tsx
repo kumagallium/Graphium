@@ -40,6 +40,6 @@ describe("WikiLogView（読むだけの画面）", () => {
       },
     ]);
     renderView();
-    await waitFor(() => expect(screen.getByText("restore")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(t("wikiLog.type.restore"))).toBeTruthy());
   });
 });

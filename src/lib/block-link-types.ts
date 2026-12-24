@@ -45,6 +45,12 @@ export type BlockLink = {
   layer: LinkLayer;
   /** 誰が作成したか */
   createdBy: CreatedBy;
+  /**
+   * チャットの回答をノートに反映したときに張った参照の印。"knowledge" はナレッジのページ、
+   * "record" はノート・素材。"record" は「引用 N 件を AI に問う」の件数に数えない。
+   * 印のある参照は、@ の文字が本文から無くなれば保存しない
+   */
+  fromAnswer?: "knowledge" | "record";
   /** リンク先がページの場合のページID（ページ間リンク用） */
   targetPageId?: string;
   /** リンク先ノートの Google Drive ファイル ID（ノート間参照用） */

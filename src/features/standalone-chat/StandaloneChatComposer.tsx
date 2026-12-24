@@ -73,7 +73,6 @@ export function StandaloneChatComposer({
   onStop,
   error,
   failure,
-  aiConfigured = true,
   scope = DEFAULT_STANDALONE_CHAT_SCOPE,
   onScopeChange,
   folderScope,
@@ -90,8 +89,6 @@ export function StandaloneChatComposer({
   error?: string;
   /** 失敗の案内（ChatFailureNotice など）。渡されたときは赤い error 枠の代わりにこれを出す */
   failure?: ReactNode;
-  /** AI 未設定のときは送信が成立せず（onSend 側でエラー表示のみ）、入力を消さない */
-  aiConfigured?: boolean;
   /** 渡す範囲（外部参照 / 内部参照）。値は呼び出し側が持つ */
   scope?: GroundingScope;
   /** チップで渡す範囲を切り替えたとき。未指定ならチップを出さない */
@@ -184,13 +181,6 @@ export function StandaloneChatComposer({
   const handleSend = useCallback(async () => {
     const trimmed = input.trim();
     if (!trimmed || loading || imageInput.busy) return;
-    // AI 未設定のときは onSend 側でメッセージを積まずエラー表示だけ行うため、
-    // 入力を消すと質問がどこにも残らない（ai-assistant/panel.tsx と同じ判定順）。
-    // 画像も保存しない（送られない画像を保存先に残さない）
-    if (!aiConfigured) {
-      onSend(trimmed);
-      return;
-    }
     // 画像は送る前に保存する。失敗したら文章も画像も入力欄に残す（エラーは入力欄の上に出る）
     const refs = await imageInput.commit();
     if (refs === null) return;
@@ -198,7 +188,7 @@ export function StandaloneChatComposer({
     setInput("");
     imageInput.clear();
     mention.close();
-  }, [input, loading, onSend, aiConfigured, imageInput, mention.close]);
+  }, [input, loading, onSend, imageInput, mention.close]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {

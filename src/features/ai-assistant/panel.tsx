@@ -3,8 +3,8 @@
 
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { hiddenKnowledgeKinds } from "../settings/store";
-import { Children, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bot, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
+import { Children, Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
 import { SourceLinkButton } from "./source-link-button";
 import { AiExcludedSourcesNote } from "../source-trust/ExcludedSourcesNote";
@@ -12,6 +12,8 @@ import { isSourceRefTrusted } from "../source-trust/ai-gate";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { rehypeSupSub } from "./rehype-sup-sub";
+import { markCjkBold, remarkStripCjkBoldMarks } from "./cjk-bold";
+import { lookupAnswerCitations } from "./answer-citations";
 import { Button } from "@ui/button";
 import { Textarea } from "@ui/form-field";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -306,12 +308,19 @@ export function AiAssistantPanel({
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
-      // Web モード: localStorage のモデルを確認（サーバーに保存されないため）
+      // Web モード: まず localStorage のモデルを見る。無くても、セルフホストではサーバー側の
+      // 登録だけで動くので、サーバーの一覧も見る（note-app の checkAiReadiness と同じ数え方）
       const { isTauri } = await import("../../lib/platform");
       if (!isTauri()) {
         const { getLLMModels } = await import("../settings/store");
         const localModels = getLLMModels();
-        if (!cancelled) setAiStatus(localModels.length > 0 ? "connected" : "no-models");
+        let hasModels = localModels.length > 0;
+        if (!hasModels) {
+          try {
+            hasModels = (await fetchModels()).models.length > 0;
+          } catch { /* サーバーの無い配布先。未登録として扱う */ }
+        }
+        if (!cancelled) setAiStatus(hasModels ? "connected" : "no-models");
         return;
       }
 
@@ -488,10 +497,8 @@ export function AiAssistantPanel({
   // 入力欄の間で切れる（高さ 440px・パネル幅 300px で実測）
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      {/* ヘッダー */}
-      <div className="px-3 py-2 border-b border-border flex items-center gap-2 shrink-0">
-        <Bot size={14} className="text-violet-500" />
-        <span className="text-xs font-semibold text-foreground">{t("aiChat.title")}</span>
+      {/* 操作の列。見出しは載せる側（右パネル）が持つ */}
+      <div className="px-3 py-1 border-b border-border flex items-center shrink-0">
         <div className="ml-auto flex items-center gap-1">
           {chats.length > 0 && !showChatList && (
             <button
@@ -593,12 +600,9 @@ export function AiAssistantPanel({
           {/* メッセージ一覧 */}
           <div className={`flex-1 overflow-y-auto px-3 py-2 space-y-3${messages.length === 0 ? " min-h-[72px]" : ""}`}>
             {messages.length === 0 && !loading && (
-              // 高さが低い画面（560px 以下）では上下の余白を詰め、2 行目（送信キーの案内）を隠す。
-              // 送信キーの案内は入力欄の下（aiChat.sendHint）に同じものがあり、ここでは冗長
+              // 高さが低い画面（560px 以下）では上下の余白を詰める。送信キーの案内は入力欄の下（aiChat.sendHint）にある
               <div className="text-xs text-muted-foreground text-center py-8 [@media(max-height:560px)]:py-2">
-                {t("aiChat.helpText", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) }).split("\n").map((line, i) => (
-                  <span key={i} className={i === 0 ? "block" : "block [@media(max-height:560px)]:hidden"}>{line}</span>
-                ))}
+                {t("aiChat.helpText")}
               </div>
             )}
             {messages.length === 0 && !loading && onVerb && (citationCount ?? 0) > 0 && (
@@ -942,9 +946,11 @@ export function ChatBubble({
   const closedHtml = useMemo(() => new Set(htmlFencesOf(message.content)), [message.content]);
   // 閉じた囲みのある Python のコード（書いている途中の断片には「入れる」を出さない）
   const closedPython = useMemo(() => new Set(pythonFencesOf(message.content)), [message.content]);
+  // この回答の番号表を控えていれば、「（#4）」のような番号もリンクにする（表示だけ）
+  const numberToTitle = message.role === "assistant" ? lookupAnswerCitations(message.content) : undefined;
   const markdownComponents = useMemo(
     () =>
-      buildMarkdownComponents(sourceLinks, {
+      buildMarkdownComponents(sourceLinks && numberToTitle ? { ...sourceLinks, numberToTitle } : sourceLinks, {
         diagrams: !streaming && message.role === "assistant",
         onKeepDiagram: onKeepDiagram ? (source) => onKeepDiagram(source, keepTitle) : undefined,
         // ```html は 1 行のカードにする。書いている途中は「HTML を書いています…」だけ（実行・残すは書き終わってから）
@@ -960,7 +966,7 @@ export function ChatBubble({
         keepPythonKind: keepHtmlKind === "newNote" ? "newNote" : "note",
         isPythonClosed: (source: string) => closedPython.has(source),
       }),
-    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, onKeepPython, keepHtmlKind, htmlReplace, htmlDraft, keepTitle, closedHtml, closedPython],
+    [sourceLinks, numberToTitle, streaming, message.role, onKeepDiagram, onKeepHtml, onKeepPython, keepHtmlKind, htmlReplace, htmlDraft, keepTitle, closedHtml, closedPython],
   );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
@@ -1159,11 +1165,11 @@ export function ChatBubble({
             displayContent
           ) : (
             <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
+              remarkPlugins={[remarkGfm, remarkStripCjkBoldMarks]}
               rehypePlugins={[rehypeSupSub]}
               components={markdownComponents}
             >
-              {displayContent}
+              {markCjkBold(displayContent)}
             </ReactMarkdown>
           )}
         </div>
@@ -1505,6 +1511,8 @@ export type SourceLinkHandlers = {
   onOpenWiki: ((wikiId: string) => void) | undefined;
   onOpenNote?: (noteId: string) => void;
   onOpenAsset?: (fileId: string) => void;
+  /** この回答の番号表（番号 → 題）。回答ごとに足す。無ければ番号は文字のまま */
+  numberToTitle?: ReadonlyMap<number, string>;
 };
 
 /**
@@ -1563,35 +1571,59 @@ function openHandlerFor(ref: string, h: SourceLinkHandlers): (() => void) | null
   return h.onOpenWiki ? () => h.onOpenWiki!(ref) : null;
 }
 
+/** 回答に残る番号引用「（#4）」「(#4, #6)」 */
+const NUMBER_GROUP = "[（(]#\\d{1,2}(?:\\s*[,、，・]\\s*#\\d{1,2})*[）)]";
+
+/** 出典を指す語。番号はこの語のすぐ後の括弧だけを出典とみなす（「試料（#3）」は番号のまま） */
+const CITING_WORD =
+  /(?:知見|洞察|トピック|ノート|素材|出典|지견|통찰|토픽|노트|자료|출처|(?<![A-Za-z])(?:finding|insight|topic|note|source)s?)\s*$/i;
+
 /**
- * テキストノード内の `[Source: "title"]` をクリック可能なリンク（Wiki / ノート / 素材）に置換する。
+ * テキストノード内の `[Source: "title"]` と「（#4）」をクリック可能なリンク（Wiki / ノート / 素材）に置換する。
+ * 番号は、その回答の番号表で開き先まで分かるものだけ。分からないものは文字のまま残す。
  * react-markdown のカスタムコンポーネントから children を再帰的に処理するために使う。
  */
 function replaceSourceLinks(
   text: string,
   handlers: SourceLinkHandlers | undefined,
   keyPrefix: string,
+  /** この文字列の直前にある文字（太字の「**知見**（#4）」のように、語が別の要素のとき） */
+  before = "",
 ): ReactNode[] {
   const titleToRef = handlers?.titleToRef;
-  if (!text.includes("[Source:") || !handlers || !titleToRef || titleToRef.size === 0) {
+  const numberToTitle = handlers?.numberToTitle;
+  const hasSource = text.includes("[Source:");
+  const hasNumber = !!numberToTitle && text.includes("#");
+  if (!(hasSource || hasNumber) || !handlers || !titleToRef || titleToRef.size === 0) {
     return [text];
   }
-  const pattern = /\[Source:\s*"([^"]+)"\]/g;
+  let n = 0;
+  const linkOf = (title: string, label?: string): ReactNode | null => {
+    const ref = titleToRef.get(title);
+    const open = ref ? openHandlerFor(ref, handlers) : null;
+    if (!open) return null;
+    return (
+      <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} label={label} sourceRef={ref!} onOpen={open} trusted={isSourceRefTrusted(ref!)} />
+    );
+  };
+  const pattern = new RegExp(`\\[Source:\\s*"([^"]+)"\\]|${NUMBER_GROUP}`, "g");
   const parts: ReactNode[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
-  let n = 0;
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > lastIdx) parts.push(text.slice(lastIdx, match.index));
-    const title = match[1];
-    const ref = titleToRef.get(title);
-    const open = ref ? openHandlerFor(ref, handlers) : null;
-    if (open) {
-      parts.push(
-        <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} sourceRef={ref!} onOpen={open} trusted={isSourceRefTrusted(ref!)} />,
-      );
+    const [full, title] = match;
+    if (title !== undefined) {
+      parts.push(linkOf(title) ?? full);
+    } else if (!CITING_WORD.test(before + text.slice(0, match.index))) {
+      parts.push(full);
     } else {
-      parts.push(match[0]);
+      // 括弧の中を番号ごとに分けて、解決できる番号だけリンクにする
+      for (const piece of full.split(/(#\d{1,2})/)) {
+        const num = /^#(\d{1,2})$/.exec(piece);
+        const numTitle = num ? numberToTitle?.get(Number(num[1])) : undefined;
+        parts.push((numTitle ? linkOf(numTitle, piece) : null) ?? piece);
+      }
     }
     lastIdx = pattern.lastIndex;
   }
@@ -1604,12 +1636,23 @@ function processChildren(
   children: ReactNode,
   handlers: SourceLinkHandlers | undefined,
 ): ReactNode {
+  let before = "";
   return Children.map(children, (child, i) => {
     if (typeof child === "string") {
-      return <>{replaceSourceLinks(child, handlers, `c${i}`)}</>;
+      const nodes = replaceSourceLinks(child, handlers, `c${i}`, before);
+      before = child;
+      return <>{nodes}</>;
     }
+    before = textOfNode(child);
     return child;
   });
+}
+
+/** 要素の中の文字（直前の語を見るのに使う） */
+function textOfNode(node: ReactNode): string {
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return node.map(textOfNode).join("");
+  return isValidElement<{ children?: ReactNode }>(node) ? textOfNode(node.props.children) : "";
 }
 
 /**
