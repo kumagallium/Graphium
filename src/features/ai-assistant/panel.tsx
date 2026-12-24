@@ -13,6 +13,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { rehypeSupSub } from "./rehype-sup-sub";
 import { markCjkBold, remarkStripCjkBoldMarks } from "./cjk-bold";
+import { lookupAnswerCitations } from "./answer-citations";
 import { Button } from "@ui/button";
 import { Textarea } from "@ui/form-field";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -943,9 +944,11 @@ export function ChatBubble({
   const closedHtml = useMemo(() => new Set(htmlFencesOf(message.content)), [message.content]);
   // 閉じた囲みのある Python のコード（書いている途中の断片には「入れる」を出さない）
   const closedPython = useMemo(() => new Set(pythonFencesOf(message.content)), [message.content]);
+  // この回答の番号表を控えていれば、「（#4）」のような番号もリンクにする（表示だけ）
+  const numberToTitle = message.role === "assistant" ? lookupAnswerCitations(message.content) : undefined;
   const markdownComponents = useMemo(
     () =>
-      buildMarkdownComponents(sourceLinks, {
+      buildMarkdownComponents(sourceLinks && numberToTitle ? { ...sourceLinks, numberToTitle } : sourceLinks, {
         diagrams: !streaming && message.role === "assistant",
         onKeepDiagram: onKeepDiagram ? (source) => onKeepDiagram(source, keepTitle) : undefined,
         // ```html は 1 行のカードにする。書いている途中は「HTML を書いています…」だけ（実行・残すは書き終わってから）
@@ -961,7 +964,7 @@ export function ChatBubble({
         keepPythonKind: keepHtmlKind === "newNote" ? "newNote" : "note",
         isPythonClosed: (source: string) => closedPython.has(source),
       }),
-    [sourceLinks, streaming, message.role, onKeepDiagram, onKeepHtml, onKeepPython, keepHtmlKind, htmlReplace, htmlDraft, keepTitle, closedHtml, closedPython],
+    [sourceLinks, numberToTitle, streaming, message.role, onKeepDiagram, onKeepHtml, onKeepPython, keepHtmlKind, htmlReplace, htmlDraft, keepTitle, closedHtml, closedPython],
   );
   const isUser = message.role === "user";
   const hasMakeKnowledge = !!onGenerateKnowledgeCandidates;
@@ -1506,6 +1509,8 @@ export type SourceLinkHandlers = {
   onOpenWiki: ((wikiId: string) => void) | undefined;
   onOpenNote?: (noteId: string) => void;
   onOpenAsset?: (fileId: string) => void;
+  /** この回答の番号表（番号 → 題）。回答ごとに足す。無ければ番号は文字のまま */
+  numberToTitle?: ReadonlyMap<number, string>;
 };
 
 /**
@@ -1564,8 +1569,12 @@ function openHandlerFor(ref: string, h: SourceLinkHandlers): (() => void) | null
   return h.onOpenWiki ? () => h.onOpenWiki!(ref) : null;
 }
 
+/** 回答に残る番号引用「（#4）」「(#4, #6)」 */
+const NUMBER_GROUP = "[（(]#\\d{1,2}(?:\\s*[,、，・]\\s*#\\d{1,2})*[）)]";
+
 /**
- * テキストノード内の `[Source: "title"]` をクリック可能なリンク（Wiki / ノート / 素材）に置換する。
+ * テキストノード内の `[Source: "title"]` と「（#4）」をクリック可能なリンク（Wiki / ノート / 素材）に置換する。
+ * 番号は、その回答の番号表で開き先まで分かるものだけ。分からないものは文字のまま残す。
  * react-markdown のカスタムコンポーネントから children を再帰的に処理するために使う。
  */
 function replaceSourceLinks(
@@ -1574,25 +1583,37 @@ function replaceSourceLinks(
   keyPrefix: string,
 ): ReactNode[] {
   const titleToRef = handlers?.titleToRef;
-  if (!text.includes("[Source:") || !handlers || !titleToRef || titleToRef.size === 0) {
+  const numberToTitle = handlers?.numberToTitle;
+  const hasSource = text.includes("[Source:");
+  const hasNumber = !!numberToTitle && text.includes("#");
+  if (!(hasSource || hasNumber) || !handlers || !titleToRef || titleToRef.size === 0) {
     return [text];
   }
-  const pattern = /\[Source:\s*"([^"]+)"\]/g;
+  let n = 0;
+  const linkOf = (title: string, label?: string): ReactNode | null => {
+    const ref = titleToRef.get(title);
+    const open = ref ? openHandlerFor(ref, handlers) : null;
+    if (!open) return null;
+    return (
+      <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} label={label} sourceRef={ref!} onOpen={open} trusted={isSourceRefTrusted(ref!)} />
+    );
+  };
+  const pattern = new RegExp(`\\[Source:\\s*"([^"]+)"\\]|${NUMBER_GROUP}`, "g");
   const parts: ReactNode[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
-  let n = 0;
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > lastIdx) parts.push(text.slice(lastIdx, match.index));
-    const title = match[1];
-    const ref = titleToRef.get(title);
-    const open = ref ? openHandlerFor(ref, handlers) : null;
-    if (open) {
-      parts.push(
-        <SourceLinkButton key={`${keyPrefix}-src-${n++}`} title={title} sourceRef={ref!} onOpen={open} trusted={isSourceRefTrusted(ref!)} />,
-      );
+    const [full, title] = match;
+    if (title !== undefined) {
+      parts.push(linkOf(title) ?? full);
     } else {
-      parts.push(match[0]);
+      // 括弧の中を番号ごとに分けて、解決できる番号だけリンクにする
+      for (const piece of full.split(/(#\d{1,2})/)) {
+        const num = /^#(\d{1,2})$/.exec(piece);
+        const numTitle = num ? numberToTitle?.get(Number(num[1])) : undefined;
+        parts.push((numTitle ? linkOf(numTitle, piece) : null) ?? piece);
+      }
     }
     lastIdx = pattern.lastIndex;
   }

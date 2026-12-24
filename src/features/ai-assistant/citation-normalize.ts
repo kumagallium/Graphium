@@ -25,7 +25,7 @@ export interface NormalizedCitations {
 }
 
 /** wikiContext から番号 → タイトルのマップと候補タイトル一覧を取り出す。 */
-function parseNumberedSources(wikiContext: string): {
+export function parseNumberedSources(wikiContext: string): {
   candidateTitles: string[];
   numberToTitle: Map<number, string>;
 } {

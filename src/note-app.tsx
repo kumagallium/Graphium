@@ -375,6 +375,7 @@ import { refreshEmbeddingDefaultProbe } from "./features/embedding/default-probe
 import { EMBEDDING_MODEL_DOWNLOADING_EVENT } from "./features/embedding/client";
 import { extractLabelMarkersFromBlocks, convertExtractedProcedureBlocksToSteps } from "./features/ai-assistant/label-markers";
 import { splitSourceMentions, linkifySourceMentions } from "./features/ai-assistant/source-mentions";
+import { rememberAnswerCitations } from "./features/ai-assistant/answer-citations";
 import { setParamLinkResolver, setParamLinkSuggestions } from "./features/network-graph/param-link";
 import { rememberBlobUrl } from "./features/inline-image/spec";
 import { publishTableColumns } from "./blocks/calc/table-scope";
@@ -6132,6 +6133,11 @@ function NoteEditorInner({
               // <!-- wiki_worthy: true/false --> タグは表示には不要なので除去する。
               // 自動 Wiki 保存はユーザーフィードバックを受けて廃止。Wiki 化は明示的なボタン操作で行う。
               const cleanMessage = assistantMessage.replace(/\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/, "");
+              // 本文に残った番号引用を表示でリンクにできるよう、この回答の番号表を控える
+              if (citationContext) {
+                const { parseNumberedSources } = await import("./features/ai-assistant/citation-normalize");
+                rememberAnswerCitations(cleanMessage, parseNumberedSources(citationContext).numberToTitle);
+              }
               const toolSteps = agentic?.steps() ?? [];
               opts?.onAnswer?.({ editProposals });
               return {
@@ -12361,6 +12367,11 @@ export function NoteApp() {
           response.tool_changes,
           tStatic("toolApproval.changedBanner"),
         );
+        // 本文に残った番号引用を表示でリンクにできるよう、この回答の番号表を控える
+        if (citationContext) {
+          const { parseNumberedSources } = await import("./features/ai-assistant/citation-normalize");
+          rememberAnswerCitations(cleanMessage, parseNumberedSources(citationContext).numberToTitle);
+        }
         // ノートなしのチャットは下書きの届け先が無い。いま見ている会話の回答なら、名前の書き置きのある最後の HTML を自動で動かす目印を付ける
         if (isStillActive()) {
           const freshHtml = lastCustomBlockHtml(cleanMessage);
