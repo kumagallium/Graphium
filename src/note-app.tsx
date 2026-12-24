@@ -386,6 +386,7 @@ import {
   citedNotesFromLinks,
   type SourceMentionRef,
 } from "./features/ai-assistant/source-mentions";
+import { focusInsertedAnswer } from "./features/ai-assistant/focus-inserted-answer";
 import { rememberAnswerCitations } from "./features/ai-assistant/answer-citations";
 import { setParamLinkResolver, setParamLinkSuggestions } from "./features/network-graph/param-link";
 import { rememberBlobUrl } from "./features/inline-image/spec";
@@ -7327,6 +7328,7 @@ function NoteEditorInner({
           applyExtractedLabels(inserted as any[], labels);
           applySourceRefs(inserted as any[], refs);
           flashInsertedBlocks(inserted as any[]);
+          focusInsertedAnswer(editor, inserted as any[]);
         }
         lastAiInsertRef.current = true;
         markDirty();
@@ -7353,6 +7355,7 @@ function NoteEditorInner({
         applyExtractedLabels(inserted as any[], labels);
         applySourceRefs(inserted as any[], refs);
         flashInsertedBlocks(inserted as any[]);
+        focusInsertedAnswer(editor, inserted as any[]);
       } else {
         // 段落・リストへの追記: マーカーは平文のまま見えてしまうので、
         // 単純な文字列レベルで剥がしてから追記する（ラベル付与はスキップ）。
@@ -7366,6 +7369,7 @@ function NoteEditorInner({
           setTimeout(() => addSourceRefLinks(targetBlockId, targets), 0);
         }
         flashInsertedBlocks([targetBlock]);
+        focusInsertedAnswer(editor, [targetBlock]);
       }
       lastAiInsertRef.current = true;
       markDirty();
@@ -7442,6 +7446,7 @@ function NoteEditorInner({
         applyExtractedLabels(inserted, extractedLabels);
         applySourceRefs(inserted, sourceRefs);
       }
+      focusInsertedAnswer(editor, inserted.length > 0 ? inserted : [firstBlock]);
 
       lastAiInsertRef.current = true;
       markDirty();
