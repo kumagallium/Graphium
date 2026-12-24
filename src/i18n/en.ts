@@ -4337,7 +4337,7 @@ export const en: Record<string, string> = {
   "globalGraph.foldLeaves": "Group single-link items",
   "globalGraph.foldLeavesHint": "Collapse claims and sources that hang off a single node into a +n on that node",
   "globalGraph.visibleOf": "{n} of {m} shown",
-  "globalGraph.visibleOfHint": "Nodes drawn after the search / folder / uncategorized filters, out of all nodes",
+  "globalGraph.visibleOfHint": "Shown / all. The gap is hidden isolated nodes, folded leaves and filtered nodes",
   "globalGraph.folderFilter": "Folder",
   "globalGraph.folderFilterHint": "Draw only the notes in the chosen folders and the claims and sources attached to them. The arrangement does not change",
   "globalGraph.display": "Display",

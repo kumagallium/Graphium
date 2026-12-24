@@ -4155,7 +4155,7 @@ export const ko: Record<string, string> = {
   "globalGraph.foldLeaves": "끝 노드 접기",
   "globalGraph.foldLeavesHint": "한 노드에만 매달린 지견과 원본 자료를 그 노드의 +n으로 접습니다",
   "globalGraph.visibleOf": "{m}개 중 {n}개 표시",
-  "globalGraph.visibleOfHint": "검색, 폴더, 미분류 필터를 적용한 뒤 그린 노드 수 / 전체 노드 수",
+  "globalGraph.visibleOfHint": "표시 / 전체. 차이에는 숨긴 고립 노드, 접은 잎, 걸러낸 노드가 들어갑니다",
   "globalGraph.folderFilter": "폴더",
   "globalGraph.folderFilterHint": "고른 폴더의 노트와 거기에 연결된 지견, 원본 자료만 그립니다. 배치는 바뀌지 않습니다",
   "globalGraph.display": "표시",

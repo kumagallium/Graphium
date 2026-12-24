@@ -4337,7 +4337,7 @@ export const ja: Record<string, string> = {
   "globalGraph.foldLeaves": "つながりが 1 本のものをまとめる",
   "globalGraph.foldLeavesHint": "1 本の線でしかつながっていない知見・資料をノート側に「+n」として畳みます",
   "globalGraph.visibleOf": "表示 {n} / 全体 {m}",
-  "globalGraph.visibleOfHint": "検索・フォルダ・未分類で絞り込んだあとに描いているノード数 / 絞り込む前のノード数",
+  "globalGraph.visibleOfHint": "表示 / 全体。差には、隠した孤立・畳んだ葉・絞り込んだ分が入ります",
   "globalGraph.folderFilter": "フォルダ",
   "globalGraph.folderFilterHint": "選んだフォルダのノートと、それにつながる知見・資料だけを描きます。配置は変わりません",
   "globalGraph.display": "表示",

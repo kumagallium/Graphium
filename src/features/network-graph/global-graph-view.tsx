@@ -116,16 +116,25 @@ const KIND_LAYER: Record<GraphKind, LayerId> = {
 const ALL_LAYERS: LayerId[] = ["source", "note", "crystal"];
 
 /**
- * 孤立ノードを出すかを決める。つながりが 1 本も無い間（連結したノードが 0）は、設定がオフでも
+ * 何かとつながっているノードの数。層・参照・フォルダなどの表示の絞り込みは掛けない
+ * （絞り込みで線が見えなくなっただけのときは「つながりが無い」にしない）。
+ * 「洞察を使う」がオフの知見・洞察は機能として存在しないので数えない。
+ */
+export function countLinkedNodes(data: NoteGraphData, hideAtoms: boolean): number {
+  return filterGlobalGraph(data, { visibleLayers: new Set(ALL_LAYERS), hideAtoms, hideIsolated: true }).nodes.length;
+}
+
+/**
+ * 孤立ノードを出すかを決める。つながりが 1 本も無い間（countLinkedNodes が 0）は、設定がオフでも
  * 全部出す（隠すと「まだノートがありません」になり、入れたものが消えたように見える）。
  * 利用者の設定値そのものは変えないので、つながりができれば元の見せ方に戻る。
  */
 export function resolveIsolatedVisibility(
   showIsolated: boolean,
-  connectedCount: number,
+  linkedCount: number,
   withIsolatedCount: number,
 ): { show: boolean; forced: boolean } {
-  const forced = connectedCount === 0 && withIsolatedCount > 0;
+  const forced = linkedCount === 0 && withIsolatedCount > 0;
   return { show: showIsolated || forced, forced };
 }
 
@@ -3115,7 +3124,7 @@ export function GlobalGraphView({
     const connectedOnly = filterGlobalGraph(data, { ...base, hideIsolated: true });
     const { show, forced } = resolveIsolatedVisibility(
       showIsolated,
-      connectedOnly.nodes.length,
+      countLinkedNodes(data, !insightsEnabled),
       withIsolated.nodes.length,
     );
     return {
