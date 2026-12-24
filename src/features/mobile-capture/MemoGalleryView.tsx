@@ -862,6 +862,7 @@ export function MemoGalleryView({
               const rec = connections[key];
               if (rec) void setMemoConnectionKept(rec.a, rec.b, false, "list");
             }}
+            renderReactions={(id) => <MemoReactions captureId={id} via="connections" quiet />}
             onOpen={(id) => {
               const noteId = connectedNoteId(id);
               if (noteId !== null) {

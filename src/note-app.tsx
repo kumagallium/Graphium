@@ -471,7 +471,7 @@ import { RecordsView } from "./features/record-dashboard/RecordsView";
 import type { SharedLibraryTab as SharedLibraryNavTab } from "./features/sharing/SharedLibraryTable";
 import type { SharedLibraryNavState } from "./features/sharing/SharedLibraryView";
 import { usePublishMemoConnectSources } from "./features/memo-connections/connect-sources";
-import { useMemoConnections } from "./features/memo-connections/memo-connection-store";
+import { ensureMemoConnectionsLoaded, useMemoConnections } from "./features/memo-connections/memo-connection-store";
 import { selectInboxOcrTargets } from "./features/mobile-capture/inbox/ocr-targets";
 import { ocrTargetOfUploaded, selectDiscoveredOcrTargets } from "./features/media-ocr/upload-ocr-target";
 import { selectInboxTranscribeTargets } from "./features/mobile-capture/inbox/transcribe-targets";
@@ -11745,11 +11745,13 @@ export function NoteApp() {
       (m) => m.type === "url" && m.url === listMaterialPeekEntry.url,
     );
   const capture = useCapture(authenticated);
-  // リアクションの記録（appData の reactions）を、メモの索引と同じ「認証後」の時機で読む。
-  // 保存先が切り替わって認証が入り直したときは、ensureReactionsLoaded が保存先の違いを見て読み直す
+  // リアクションとつなげたメモの記録（appData の reactions / memo-connections）を、メモの索引と同じ「認証後」の時機で読む。
+  // 保存先が切り替わって認証が入り直したときは、それぞれの ensure… が保存先の違いを見て読み直す
+  // （サーバー保存では保存先があとから決まるので、ここで読まないと左ナビに「つなげたメモ」の行が出ない）
   useEffect(() => {
     if (!authenticated) return;
     void ensureReactionsLoaded();
+    void ensureMemoConnectionsLoaded();
   }, [authenticated]);
 
   // ── メモの保存の手応え ──

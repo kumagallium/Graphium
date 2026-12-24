@@ -118,7 +118,9 @@ In the right-hand panel of a material or a note, a few **Related memos** can app
 
 ![Two memos in the right-hand panel, each with Related memos just below. The first memo is marked Spark, so its first suggestion was picked by AI and carries a line starting with AI:; the next one is close in meaning, and 1 more is folded. Each suggestion shows where it was written, its date and Connect.](/screenshots/memo-related.png)
 
-If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connected memos**, just below **Memos** in the left navigation. There, connections that share a memo are grouped under it: the other memos branch off below, and your short note sits on the line between the two.
+If you see a link, press **Connect**. It ties the two memos together so you can find them again later. You can add a short note on what the two share (connecting works without one). You can leave the others as they are. Connected memos are listed under **Connected memos**, just below **Memos** in the left navigation. There, connections that share a memo are grouped under it: the other memos branch off below, and your short note sits on the line between the two. Each memo also shows the [reactions](#memo-reactions) you gave it, so you can start from the ones that moved you. Hover over a memo to add or remove them there.
+
+![The Connected memos list. Other memos branch off below a memo, short notes sit on the lines, and the date row of each memo shows its thumbs-up and light bulb](/screenshots/connected-memos.png)
 
 ### Connecting to an earlier memo or note while you write <Badge type="tip" text="Added in v0.225.3 (2026-12-21)" /> {#memo-mention}
 
