@@ -364,6 +364,7 @@ import { upsertChat } from "./features/ai-assistant/store";
 import { saveNoteDoc } from "./features/note-save";
 import { withSavedProvenance as applySavedProvenance, type SavedProvenance } from "./features/note-save/saved-provenance";
 import { skippedFlushResult } from "./features/note-save/skipped-flush-result";
+import { anchorAtTop, anchorBeforeBlock, holdScroll, peekPendingScroll, setPendingScroll } from "./lib/keep-scroll";
 import { applyLiveExternalDocDetailed, flushPeekSaves, hasPendingPeekEdits, pendingPeekSave, queuePeekSave, registerLivePeek } from "./lib/peek-save-queue";
 import {
   isMaintenanceRecordFailed,
@@ -2463,6 +2464,12 @@ function NoteEditorInner({
   };
   // 本文カラムより広いテーブルのはみ出し量を計算するため、エディタペインの実寸が要る
   const [editorPaneEl, setEditorPaneEl] = useState<HTMLDivElement | null>(null);
+  // ノートを分けた直後・元に戻した直後は、作り直される前に見ていた場所へ合わせる
+  useEffect(() => {
+    const anchor = editorPaneEl && peekPendingScroll(fileId);
+    if (!anchor || !fileId) return;
+    return holdScroll(editorPaneEl, anchor, () => setPendingScroll(fileId, null));
+  }, [editorPaneEl, fileId]);
   const [headerContextPickerPos, setHeaderContextPickerPos] = useState<DropdownPosition | null>(null);
   // 前回保存時のページ状態（差分計算用）
   const prevPageRef = useRef<import("./lib/document-types").GraphiumPage | null>(
@@ -8337,6 +8344,8 @@ function NoteEditorInner({
         editor.isEditable = false;
         restoreLockRef.current = true;
         setRestoring(true);
+        // 押した場所。作り直したエディタで同じ高さに合わせる
+        const scrollAnchor = editorPaneEl && anchorBeforeBlock(editorPaneEl, stepId);
         let done = false;
         try {
           if (!(await saveAndWait())) throw new Error("未保存の編集を保存できませんでした");
@@ -8348,7 +8357,10 @@ function NoteEditorInner({
             nameHeader: tStatic("graphTable.nameColumn"),
             bodyWidth: { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current },
             // このエディタは作り直される。作り直されたエディタが、移した先を横に開く
-            onCreated: (newId) => setPendingPeek(fileId, newId),
+            onCreated: (newId) => {
+              setPendingPeek(fileId, newId);
+              setPendingScroll(fileId, scrollAnchor);
+            },
             // 聞くのは、外れる線・止まる計算があるときだけ
             confirm: async (plan) => {
               const message = splitConfirmMessage(plan);
@@ -8382,11 +8394,16 @@ function NoteEditorInner({
             onUndo: () => {
               // 元に戻すとエディタがもう一度作り直される。横のノートは閉じる
               setPendingPeek(fileId, null);
+              const pane = document.querySelector<HTMLElement>(`[data-note-root=${JSON.stringify(fileId)}]`);
+              setPendingScroll(fileId, pane && anchorAtTop(pane));
               void onUndoSplitNote?.(fileId, result)
                 .then((undone) => {
-                  if (undone === "edited") alert(tStatic("step.splitUndoEdited"));
+                  if (undone !== "edited") return;
+                  setPendingScroll(fileId, null);
+                  alert(tStatic("step.splitUndoEdited"));
                 })
                 .catch((err) => {
+                  setPendingScroll(fileId, null);
                   console.error("分けたノートを元に戻せませんでした:", err);
                   alert(tStatic("step.splitUndoFailed"));
                 });
@@ -8398,6 +8415,7 @@ function NoteEditorInner({
         } finally {
           // 分けられたときは締めを解かない（このエディタは作り直されて消える。解くと古い内容で上書きする）
           if (!done) {
+            setPendingScroll(fileId, null);
             restoringRef.current = false;
             editor.isEditable = wasEditable;
             restoreLockRef.current = false;
@@ -8407,7 +8425,7 @@ function NoteEditorInner({
       })();
     });
     return () => setSplitNoteFn(fileId, null);
-  }, [canBranchNote, fileId, onSplitNote, onUndoSplitNote, saveAndWait]);
+  }, [canBranchNote, fileId, onSplitNote, onUndoSplitNote, saveAndWait, editorPaneEl]);
 
   // ブロックメニュー「メモ」→ ブロック紐付きメモ入力を開く
   // onCreateNoteMemo が無い文脈（保存経路が無い）では登録しない = メニュー項目も出ない
