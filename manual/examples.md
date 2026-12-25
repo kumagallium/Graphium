@@ -4,6 +4,18 @@ Eight notes that show what you can make in Graphium. For seven of them, a button
 
 Press **Go to my notes** at the top to leave a sample. **Start over** puts it back as it was.
 
+## Open one next to your own note {#in-the-app}
+
+In the app, seven of these open beside what you are working on, so you can read an example while you write.
+
+- **In an empty note**: three examples appear under the starter buttons. They go away when you start writing. Press **✕** to stop showing them.
+- **On Home**, while you have no records yet: the same three appear.
+- **Any time**: open **Templates** in the left nav and choose **Examples** to see all seven.
+
+![An empty note on the left. On the right, the example "Experiment steps: making MS-3" is open at its first step, Weighing, with the materials used, the conditions and what was made](/screenshots/example-beside-note.png)
+
+An example opened this way is read-only. It is not added to your notes, and it does not show up in lists or search. **Try editing it** opens a copy you can change, in your browser.
+
 ## Find one by what you want to do
 
 | What you want to do | Example |
