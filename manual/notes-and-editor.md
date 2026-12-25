@@ -164,7 +164,7 @@ Steps are listed one level below the heading before them, with their number in a
 small round mark. The number is the same as the step number in the note. A note
 written only with steps, without headings, gets a table of contents too.
 
-![The list of headings opened from the lines at the top right of a note. "Bulk ferment", the section being read, is marked.](/screenshots/note-toc.png)
+![The list of headings and steps opened from the lines at the top right of a note. The four steps sit under "Procedure" with their numbers in round marks, and step 2, "Bulk ferment", the one being read, is marked.](/screenshots/note-toc.png)
 
 There is nothing to turn on. The lines appear by themselves when you use a mouse or
 trackpad, the note has enough headings or steps and the text column is wide enough; they are
