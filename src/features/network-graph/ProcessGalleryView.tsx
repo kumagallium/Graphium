@@ -24,6 +24,7 @@ import { StepFlowView } from "./step-flow-view";
 import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { buildStepLineage, flattenLineage, type LineageNode } from "./step-lineage";
+import { buildStepLineageFlow } from "./step-lineage-flow";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 
 export type ProcessGalleryViewProps = {
@@ -153,6 +154,17 @@ export function ProcessGalleryView({
     [processIndex, selected],
   );
 
+  // 流れが何枚ものノートにまたがるときは、どの行を選んでも流れ全体を 1 枚で見せる
+  const selectedGroup = groups.find((g) => g.rows.some((r) => r.node.noteId === selected?.noteId));
+  const lineageGraph = useMemo(
+    () =>
+      selectedGroup && selected
+        ? buildStepLineageFlow(selectedGroup, processIndex, noteIndex, selected.noteId)
+        : null,
+    [selectedGroup, selected, processIndex, noteIndex],
+  );
+  const tooLarge = !lineageGraph && (selectedGroup?.noteCount ?? 0) > 1;
+
   const handleFork = async () => {
     if (!selected || forkingNoteId) return;
     setForkingNoteId(selected.noteId);
@@ -272,6 +284,11 @@ export function ProcessGalleryView({
                   {t("process.forkFailed")}
                 </div>
               )}
+              {tooLarge && (
+                <div className="px-4 py-1.5 border-b border-border text-[11px] text-muted-foreground">
+                  {t("process.flowTooLarge")}
+                </div>
+              )}
               <div className="flex-1 min-h-0">
                 {/* コールバックを渡さない = 読み取り専用（P-3）。
                     variant="preview" で属性テーブルを畳み、縮小の下限を上げる。
@@ -281,10 +298,13 @@ export function ProcessGalleryView({
                     graph を渡すと新旧のノードが混ざって数が合わず、レイアウトが
                     走らないまま全ノードが原点に重なる（実際に選択を切り替えて再現）。 */}
                 <StepFlowView
-                  key={`${selected.noteId}:${processIndex?.updatedAt ?? ""}`}
-                  graph={selectedGraph ?? selected.graph}
+                  key={`${lineageGraph ? `flow:${selectedGroup?.root.noteId}` : selected.noteId}:${processIndex?.updatedAt ?? ""}`}
+                  graph={lineageGraph ?? selectedGraph ?? selected.graph}
                   variant="preview"
                   onOpenExternalNote={onNavigateNote}
+                  // 帯の題の横の「ノートを開く」
+                  onOpenNoteRef={(ref) => ref.noteId && onNavigateNote(ref.noteId)}
+                  fitMinZoom={lineageGraph ? 0.3 : undefined}
                 />
               </div>
             </>

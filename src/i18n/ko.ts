@@ -2468,6 +2468,7 @@ export const ko: Record<string, string> = {
   "process.stepCount": "스텝 {n}개",
   "process.noteCount": "노트 {n}개",
   "process.plan": "계획",
+  "process.flowTooLarge": "흐름이 커서 선택한 노트의 단계만 표시합니다",
   "process.branching": "갈래 있음",
   "process.linear": "일직선",
   "process.materials": "인풋 {n}개",

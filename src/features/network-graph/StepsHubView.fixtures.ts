@@ -138,6 +138,12 @@ export const LINEAGE_NOTE_INDEX: GraphiumIndex = {
   updatedAt: daysAgo(0),
   notes: [
     { ...noteEntry(flow("plan", "電池材料の計画", [], 1)), kind: "plan" } as NoteIndexEntry,
-    ...LINEAGE_SPECS.map(noteEntry),
+    ...LINEAGE_SPECS.map((s) => ({
+      ...noteEntry(s),
+      // 続きは、元のノートの最後のステップから出る
+      outgoingLinks: LINEAGE_SPECS.filter((c) => c.from === s.id).map((c) => ({
+        targetNoteId: c.id, targetBlockId: `${s.id}-s${s.steps.length - 1}`, layer: "prov" as const, via: "noteLink" as const,
+      })),
+    })),
   ],
 };

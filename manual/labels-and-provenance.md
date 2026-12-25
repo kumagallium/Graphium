@@ -501,7 +501,8 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 - A note is grouped when it was made from another note, or when its steps receive from exactly one other note. A note that receives from two or more notes, or that was made by copying, is listed as a flow of its own.
 - The counts in the sidebar and on the **Flows** tab are numbers of flows, not notes.
 - Under the title, a row shows the **flow** of its steps (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.
-- Selecting a row draws that flow on the right — **the same figure** you see in the right panel with the note open.
+- Selecting a row draws its steps on the right. When the flow spans several notes, the **whole flow** is one figure: each note has its own frame, and the frame of the selected note is thicker. The button beside a frame's title opens that note.
+- When a flow is very large, only the steps of the selected note are shown.
 - Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called. The whole flow around a match is shown, with the rows that do not match dimmed.
 - To use existing steps as the starting point for another run, select the note and choose **Copy these steps and open a note** <Badge type="tip" text="Added in v0.41.0 (2026-08-21)" />. Graphium copies the whole note, opens the copy, and records which note it came from. The original stays unchanged.
 - Steps **cannot be edited directly here**. It is derived from the note's text, so use **Open note** to change the original.

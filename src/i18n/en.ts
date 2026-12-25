@@ -2596,6 +2596,7 @@ export const en: Record<string, string> = {
   "process.stepCount": "{n} steps",
   "process.noteCount": "{n} notes",
   "process.plan": "Plan",
+  "process.flowTooLarge": "This flow is large, so only the steps of the selected note are shown",
   "process.branching": "Branching",
   "process.linear": "Linear",
   "process.materials": "{n} inputs",
