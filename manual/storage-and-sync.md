@@ -167,6 +167,8 @@ Forking one brings it into your knowledge rather than your notes, so it sits wit
 
 Select notes with the checkboxes in the notes list, or knowledge pages in a Knowledge list, and a **Share** button with the count on it joins the other bulk actions. Sharing runs one item at a time and ends with a summary: how many were newly shared, how many updated entries you had shared before, and which ones failed and why. One failure does not stop the rest, and you can cancel partway — whatever was already shared stays shared.
 
+If some of the notes or knowledge pages carry sources that aren't in the shared folder, the window says how many and offers **Share without them**. It is ticked at first: the titles and passages of those sources are left out of the shared copies, and your own notes don't change.
+
 The same multi-select bar exists in the list view of the material gallery, so you can share several images or files at once instead of one at a time from each item's menu.
 
 The button appears in the desktop app once a shared folder and an identity are set. What travels is the saved version of each item, so save the note you are editing before you share it.
@@ -194,6 +196,8 @@ A note you last shared with a version before v0.230.3 is not shown as changed un
 The **Share** row of a note's `⋯` menu also has **Share as template**, next to **Share with team**. Unlike a regular share, this hands out the page as a reusable starting point instead of a record: give it a name (defaults to the note's title) and, optionally, a description. It shares the page exactly as it stands — Graphium does not strip results or filled-in values for you, so clear anything you do not want to hand out before sharing.
 
 Each share of a page as a template creates a brand-new entry rather than updating a previous one, since a template is an independent handout, not a snapshot tied back to the note it came from.
+
+When you use a template of your own that you shared with an older version of Graphium, or from another computer, blocks that open your materials, such as data tables, charts and recordings, may not show their contents. If that happens, share the original page as a template again on the computer where you use it.
 
 ### Browse and fork
 
@@ -479,6 +483,8 @@ The export window lets you tick what to take out, and puts it all in one ZIP (on
 | **Provenance (PROV-JSON-LD)** | Each note's record of who wrote what, when and with what. A plan note also gets the plan's provenance, which includes its operation notes even if you did not select them. On at first |
 | **Knowledge pages** | The pages the AI put together (findings, topics and the like), with lines to the sources they came from (see [Knowledge pages](#bulk-export-knowledge)). On at first |
 | **Material files** | The images, PDFs, recordings and data files the notes use, with the text read from them (see [Material files](#bulk-prov-export-materials)). Off at first, because recordings and videos can be large |
+
+When the set includes notes or materials marked **Don't reference**, one more tick appears: **Leave out N items marked "Don't reference"**. It is on at first, because an export is often handed to another AI. Turn it off when you want a complete copy for safekeeping.
 
 The window remembers what you ticked last time, and shows how far it has got while it reads the notes and the materials. One note with one kind of file (only Markdown, or only provenance) downloads as that file alone. Anything more downloads as a ZIP:
 

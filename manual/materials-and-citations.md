@@ -191,6 +191,7 @@ An `.xlsx` that calculates with formulas — like the template a lab has passed 
 - At the end of the note, **Excel formulas (as imported)** keeps each column's formula (formulas copied down a column are shown once; rows with a different formula are listed)
 - The formulas are moved into a calculation block named **Excel calculations** (arithmetic, references to the same row — on the same sheet or another — `AVERAGE`, `SUM`, `PI` and a few more). The results are checked against the values Excel saved, and only the columns that match on every row are written back to the tables by the block. A column with rows that hold a value but have empty inputs (values typed in by hand, for example) is not written back and keeps the table's values. Add a row to a table and it is calculated too
 - Formulas that read another row, `IF` and the like are not moved. If AI is set up, the chat suggests adding just the columns that were not moved or did not match to the block (see [Asking for a calculation](/ai-chat-and-ask#asking-for-a-calculation)); its suggestions are checked against Excel's values the same way
+- If **Don't reference** applies to the Excel file, the note gets [that mark](/ai-chat-and-ask#choosing-what-ai-may-reference) too, and the chat doesn't suggest the remaining columns
 
 For an `.xlsx` without formulas, the menu says there is nothing to turn into calculations.
 
@@ -417,6 +418,8 @@ To go back, click the source line of the quote block (— file name · p.3). Cho
 
 In the [desktop app](/desktop-app), a Word, Excel or PowerPoint material opens in the app your computer uses for that kind of file, with the material's name in the title bar. There are three ways in: **double-click** the file in **Documents** (the row or the card), press the **Open in app** button next to the ⋯ menu at the top of the material, or choose **Open in app** from the ⋯ menu. In the browser version, use **Download original** instead.
 
+On Windows, Word, Excel and PowerPoint may open the copy in Protected View. To edit it, press **Enable Editing** in the bar at the top. Macros in the copy may not run.
+
 ### Bringing edits back from Word, Excel or PowerPoint <Badge type="tip" text="Added in v0.108.0 (2026-10-30)" /> {#bringing-edits-back}
 
 What the app opens is a copy, not the material itself, so you can edit and save it freely. When you come back to Graphium after saving, a notice in the bottom-right corner says the file was edited in another app and asks what to do. Nothing is brought in until you choose.
@@ -443,6 +446,8 @@ A material and its new versions count as one material in the list.
 - **Notes do not change by themselves.** A note keeps showing the version that was put into it
 - **You can replace it from the note.** <Badge type="tip" text="Added in v0.229.0 (2026-12-23)" /> When an image, video or PDF in a note is an earlier version, a **Newer version** label appears at the top left of it. Click the label and choose **Replace with it** to switch that block to the newest version. Undo (`⌘Z`, `Ctrl+Z` on Windows/Linux) brings the earlier one back
 - **Archiving the newest version** brings the one before it back into the list
+- **A [mark for AI](/ai-chat-and-ask#choosing-what-ai-may-reference) you set in the list goes on every version.** **Add as new version** carries the earlier version's mark over to the new one. A version redrawn by an AI assistant does not take over a **Trusted** mark set on the earlier version (a folder's mark still applies)
+- **Taking a material out of a folder** takes its other versions out of that folder too
 
 ![A chart in a note with a "Newer version" label at its top left. The open popover shows the date and name of the newest version and a "Replace with it" button](/screenshots/material-newer-version.png)
 

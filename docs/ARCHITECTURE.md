@@ -931,7 +931,9 @@ talks to LLM and embedding backends.
   parsed `rows` array. Only the drawn data is thinned: a series with more
   than `CHART_MAX_DRAWN_POINTS` (4,000) points inside the visible x range
   keeps the first / min / max / last of each run for lines and an even
-  stride for scatter and bars (`blocks/chart/decimate.ts`); histograms
+  stride for scatter and bars (`blocks/chart/decimate.ts`). Above 100
+  series the per-series limit goes down, so that one figure draws at most
+  400,000 points; a figure reads up to 2,000 series. Histograms
   are binned over all points, and box plots summarise all points into
   quartiles (linear interpolation), whiskers at 1.5 × IQR and outliers,
   one box per series or per value of the series' `groupColumn`, drawn as
@@ -5949,7 +5951,9 @@ The same `src/` tree is built four different ways.
       the reading thread, so a stalled read cannot pile up past the limit.
       The initial buffer is at most 8 MiB. On Windows the file is opened
       with `FILE_FLAG_OPEN_REPARSE_POINT` and refused when the opened
-      handle has the reparse-point attribute; on every OS the path is
+      handle is a link (a reparse point that names another file). Files
+      a sync service keeps in the cloud (OneDrive) carry a reparse point
+      too; those are opened again normally. On every OS the path is
       canonicalized again after opening and must still be inside the root,
       have the same final name and an allowed extension. Relative paths with
       a Windows reserved device name (CON, PRN, AUX, NUL, COM1-9, LPT1-9, with
@@ -6329,7 +6333,8 @@ not on Vercel.
 ### 4.3 Self-hosted (Docker)
 
 - Entry: `docker-compose.yml` (or `docker-compose.standalone.yml` for the
-  editor-only flavor)
+  editor-only flavor). An optional Crucible Registry is added with the overlay
+  `docker-compose.registry.yml`; it is not started by default
 - Server: `src/server/index.ts`, a Hono app on `@hono/node-server`
 - Storage: `server-fs` provider; notes live on the host filesystem
 - AI: ships with LLM and embedding endpoints wired up
@@ -6459,7 +6464,7 @@ Tools:
 | `archive_page` / `restore_page` | archive / un-archive (or restore from the Trash). `restore_page` is not recorded, like the app's un-archive |
 | `list_operations` | maintenance operations (from `maint-run-*`), including ones done in the app, with undo state |
 | `undo_operation` | undo one operation, with an impact estimate first (`confirm: true` when pages were edited afterwards or checks would revert) |
-| `set_source_date` | the one tool that edits an existing human note (`notes/` only, never `wiki/`): sets, changes or removes `sourceDate` for up to 500 notes in one call (`src/mcp/upkeep/source-date.ts`). Same guard as the tools above (refused while Graphium runs, write lock). Every item is checked first; one unreadable date, unknown kind, unknown id, Knowledge/skill page or note without `pages` writes nothing. Only `sourceDate` / `sourceDateKind` change — body, title, folders, `createdAt` and `modifiedAt` stay, so re-dating many notes does not reorder the list by modified date — and each note gets a `source_date_set` revision with `force` unless its latest activity already is one. The reply carries note titles, so it goes out through `textWithGuard`. Not a maintenance run: the reply lists each note's previous value, and calling again with it (or `null`) puts it back |
+| `set_source_date` | the one tool that edits an existing human note (`notes/` only, never `wiki/`): sets, changes or removes `sourceDate` for up to 500 notes in one call (`src/mcp/upkeep/source-date.ts`). Same guard as the tools above (refused while Graphium runs, write lock). Every item is checked first; one unreadable date, unknown kind, unknown id, Knowledge/skill page or note without `pages` writes nothing. Only `sourceDate` / `sourceDateKind` change — body, title, folders, `createdAt` and `modifiedAt` stay, so re-dating many notes does not reorder the list by modified date — and each note gets a `source_date_set` revision with `force` unless its latest activity already is one. The reply carries note titles, so it goes out through `textWithGuard`. Not a maintenance run: the reply lists each note's previous value, and calling again with it (or `null`) puts it back. The change is also kept in a run record, so `undo_operation` can revert it |
 | `start_claim_task` | hand out a claim-extraction task for one note, memo or material (PDF, .docx, URL): the same system prompt and user message `/ingest` would send (`buildIngestPrompt`, shared with the route), a `taskId` and the expected JSON shape. See "Claims made through MCP" below |
 | `find_claims_for_task` | look up more existing claims for a claim task by a query (bigram relevance over active claims); new ones get the next short ids on the task, which `submit_claims` then accepts as merge targets |
 | `submit_claims` | take the client's answer to a claim task, run it through `parseIngesterOutput` and save the claims; recorded (`mcp_generate`) |
@@ -7242,9 +7247,10 @@ Key pieces:
   the user picks: with two or more folders, the direct share actions
   (note, knowledge page, asset) open `ShareToFolderDialog` and the
   template / media / bulk dialogs embed `SharedFolderPicker`, both
-  starting at the default; `resolveShareTarget(existingId, chosenRoot)`
-  uses the choice only for a first share. With one folder nothing is
-  asked. Before a note, knowledge page or template is shared,
+  starting at the default; `resolveShareTarget(existing, chosenRoot)`
+  uses the choice for a first share, and when the folder your copy went
+  to is gone (unshared, or no longer registered). With one folder nothing
+  is asked. Before a note, knowledge page or template is shared,
   `findCrossFolderCitations` (`src/features/sharing/cross-folder.ts`)
   counts the `sharedCitation` blocks whose entry lives in a different
   folder than the destination, and the user confirms; Graphium cannot
@@ -7263,8 +7269,15 @@ Key pieces:
   `entryRoots` map (entry id → folder), so anything done to an existing
   entry — re-share, unshare, comments, proposals (written next to the
   original note), citations, fork, creating from a template — goes to
-  the folder that holds it. A folder that cannot be reached keeps the
-  entries last read from it. The older single-folder keys
+  the folder that holds it. The folder your own copy went to is
+  remembered per device (`graphium-shared-own-root` in `localStorage`),
+  and so is the hash of the body you shared (`graphium-shared-own-body`).
+  When that cannot be settled — the same id is in more than one folder,
+  or another folder cannot be read — nothing is written and the reason is
+  shown. A copy shared before this was remembered is recognised by its
+  content: the hash computed from the file is compared with the one kept
+  at the last share (`findOwnCopyByContent`). A folder that cannot be
+  reached keeps the entries last read from it. The older single-folder keys
   (`graphium-shared-root`, `-blob-root`, `-root-remote`) are read as the
   first folder when the list does not exist yet, and the first folder
   is written back to them so an older build still finds it
@@ -7480,6 +7493,7 @@ What the diff deliberately does **not** compare:
 | Pages after the first | Reported through `unsupported` instead, so the reader knows something was skipped. |
 | Page-level annotations (`labels`, `provLinks`, `knowledgeLinks`, `tableMeta`) and column widths | Not part of the block comparison in this version; a proposal that only re-labels a step shows up as no change. |
 | Inline link targets and character styling on their own | `blockToReadableText` reads text, not marks. |
+| Values that belong to one copy: a calculation's computed answers, a Python block's record of the tables it wrote to, a meeting block's links to what it wrote out | Adopting never takes them in. A calculation's write-back targets and a Python block's kept result are compared, shown as text and taken in (a Python block that was only run again on the same tables, with the same printed output and no figures, is not a change). While the Python code stays the same, the tables you let it write to stay allowed, and its record follows the values you adopted; if the code changes, Graphium asks again before it writes to a table. |
 
 The `" (forked)"` suffix a fork adds to the title is stripped once
 before titles are compared, so the default fork name is not itself a
@@ -7522,9 +7536,10 @@ Applying is a pure function
 it takes `mine`, `theirs`, the diff and the selected ids, and returns a
 new `GraphiumDocument` plus counts of what was applied and skipped
 (`multiple-pages`, `not-found:<id>`, `table-unreadable:<id>`). It never
-mutates `mine`. Labels and `provLinks` for adopted blocks are carried
-over; `knowledgeLinks`, `noteLinks` (proposer-local ids) and
-`highlights` (ranges that no longer line up) are not.
+mutates `mine`. Labels and `provLinks` of adopted blocks are added where
+`mine` has none for the block; the author's own are kept as they are.
+`knowledgeLinks`, `noteLinks` (proposer-local ids) and `highlights`
+(ranges that no longer line up) are not carried over.
 
 The editor-side sequence is fixed, and the order is the point:
 
@@ -7662,7 +7677,8 @@ PROV, MCP over HTTP, URL import) does not import Node.js modules or touch
 (`types.ts`): private files, secrets, hashes, `host.net`, `host.mcpStdio`,
 `host.subscriptions`, and `host.env` (`get` / `delete` / `processId` — every
 environment variable the core reads, including `GRAPHIUM_AUTH_TOKEN`, comes
-from here). `node.ts` is the only implementation shipped today; `memory.ts`
+from here). `host.compute` is optional and only Node.js provides it: it runs a
+synchronous step with a time limit (Reader Mode extraction). `node.ts` is the only implementation shipped today; `memory.ts`
 keeps everything in memory and has no child processes and no environment.
 `pnpm core:check` (CI) bundles the core for a browser target with `memory.ts`
 swapped in, fails on any Node.js import or global, then loads the bundle in a
@@ -7987,8 +8003,7 @@ destinations are blocked (`src/server/services/safe-fetch.ts`; the DNS lookup
 itself goes through the host port, `host.net.resolveAddresses`). `/api/url/reader`,
 `/api/wiki/fetch-url` and `/api/prov/ingest-url` apply the same narrower rule,
 including to every redirect target: link-local and cloud-metadata destinations
-are refused. A DNS answer that changes between the check and the connection is
-not covered. In Vercel mode the storage routes answer `404` except the
+are refused. In Vercel mode the storage routes answer `404` except the
 `capabilities` route itself. Ids in storage routes always reject path
 separators, NUL and a leading `.`; on Windows they also reject reserved device
 names and `:` (a drive or an alternate data stream there — elsewhere it stays

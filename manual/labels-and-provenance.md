@@ -442,7 +442,7 @@ Provenance has a second axis: not just "how was the result made," but "how was t
 
 ## Derived notes
 
-When a new experiment builds on an old one, don't copy-paste — derive. The note menu (**⋯**) has **Duplicate as new note**, and the drag handle (⠿) menu has **Derive new page** for branching from a single block. The copy opens as a new note carrying a **Derived note** banner with a **Source note** link back to the original, and the derivation is recorded in both notes' histories and in the lineage graph.
+When a new experiment builds on an old one, don't copy-paste — derive. The note menu (**⋯**) has **Duplicate as new note**, and the drag handle (⠿) menu has **Derive new page** for branching from a single block. The copy opens as a new note carrying a **Derived note** banner with a **Source note** link back to the original, and the derivation is recorded in both notes' histories and in the lineage graph. If **Don't reference** applies to the original, the duplicate gets a **Don't reference** mark of its own ([choosing what AI may reference](/ai-chat-and-ask#choosing-what-ai-may-reference)).
 
 ## Turning a URL, PDF, or Word file into a pre-labeled note
 

@@ -130,7 +130,7 @@ You can set a mark in two places:
 
 The mark stays on the source itself. Knowledge made from a trusted source is not treated as trusted, and the mark is not used when making knowledge or by [assistants connected over MCP](/mcp-server).
 
-**Don't reference** applies to chat, making knowledge, reading materials with AI, and [assistants connected over MCP](/mcp-server). While anything is left out, the chat input shows the count.
+**Don't reference** applies to chat, making knowledge, reading materials with AI, and [assistants connected over MCP](/mcp-server). While anything is left out, the chat input shows the count. A copy of a left-out note or material that you put in the [shared folder](/storage-and-sync) is also kept from your AI while the original is still on your device, except for copies you put there as a proposal or a template. Your AI also does not pick up copies of notes or materials that are in the trash when it searches; if you open such a copy and ask about it, it is sent, the same as a note opened from the trash. The copy stays in the folder, so other people and their AI can still read it.
 
 ![The chat input, showing how many items marked Don't reference were left out](/screenshots/source-trust-chat-count.png)
 
@@ -139,10 +139,22 @@ When marks overlap:
 - A mark on a note or material wins over a folder's mark.
 - When a file is in several folders whose marks disagree, **Don't reference** wins.
 - A material also follows the marks on the folders of the notes that use it.
+- A mark on a note alone does not apply to the materials in it. A meeting recording is a material too, so its transcript is still handed to AI. To leave the materials out as well, mark them too, or mark a folder the note is in.
+- When **Don't reference** applies to one [version of a material](/materials-and-citations#material-versions), its other versions are left out too.
 - A folder that **Don't reference** applies to can't be deleted until you clear the mark.
 
-::: warning Knowledge you already made
-Knowledge made only from sources marked **Don't reference** is left out with them. A page made together with other sources stays, and may still carry sentences from the marked one. Text you wrote in another note is still handed over as it is.
+::: warning Knowledge, notes and chats you already have
+Knowledge made only from sources marked **Don't reference** is left out with them. A page made together with other sources stays, and may still carry sentences from the marked one. Text you wrote in another note is still handed over as it is, and so are the results of calculation and Python blocks that use the source.
+
+A translation, procedure or duplicate you made from the source before marking it is a note of its own. To leave it out, mark that note too.
+
+When you duplicate a note that **Don't reference** applies to, or [turn the calculations of such an Excel file into a note](/materials-and-citations#excel-calculations-to-a-note), the new note gets a **Don't reference** mark of its own. The mark stays on the new note even if you later clear it on the original or its folder.
+
+Duplicates and calculation notes you made with an earlier version of Graphium do not have this mark. If you still have any, mark them too. A template saved from the note, and notes made from that template, do not get the mark either.
+
+Materials taken out of a source (figures from a PDF, tables from an Excel file, photos from a video) are materials of their own. A mark on the source itself does not carry over to them, and a folder mark applies only if they are in that folder. To leave them out, mark them too.
+
+A chat that started before you set the mark still sends the passages quoted in it and the answers the AI already gave, along with your next question. To keep the marked source out, start a new chat. If you mark the note a chat belongs to, that chat can no longer be sent.
 :::
 
 ### Letting the AI research before answering <Badge type="tip" text="Added in v0.93.0 (2026-10-21)" /> {#letting-the-ai-search-again}

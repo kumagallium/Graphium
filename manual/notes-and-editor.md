@@ -72,7 +72,7 @@ With two displays, press **Open in a separate window** in the side peek's header
   - **Steps** is the same panel as in the main window's right panel. Adding, renaming, or connecting steps there writes to the note. Memos on connections are shown in the main window only.
   - **Graph** shows the notes and Knowledge pages around this note (**Neighbors**) and where it came from (**Lineage**). Click a note to open it in the same window. The **Genealogy** view, and opening materials or memos from the graph, are in the main window.
   - **Memos** lists the memos on this note. You can write a new one, rewrite one, or delete one there.
-- The separate window holds one note: it has no sidebar and no chat, and the other right-panel tabs (history, comments, proposals) stay in the main window. Inserting images and other files from the slash menu is done in the main window.
+- The separate window holds one note: it has no sidebar and no chat, and the other right-panel tabs (history, comments, proposals) stay in the main window. Inserting images and other files from the slash menu, and recording audio, are done in the main window.
 - The desktop app remembers the separate window's position and size. Closing the main window closes it too.
 - Pressing the button saves and closes the side peek. The button appears at widths where windows can sit side by side (not at phone width).
 
@@ -504,6 +504,8 @@ Two things deliberately do not come along:
 
 - **The note-per-row setting.** Its rows belong to notes, and two tables pointing at the same notes would leave you unsure which one you edited. The copy is a plain table.
 - **OCR text on an image.** The same image can be read again in place; derived data is not kept in two places.
+
+Copying and pasting within the same Graphium on the same device keeps a block as a block, too. Between two devices, or between the browser version and the desktop app, a step becomes a heading with its contents, calculation, Python and HTML blocks become code, and labels and links are not carried over.
 
 ## Columns <Badge type="tip" text="Added in v0.27.0 (2026-08-03)" />
 
