@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.233.0](https://github.com/kumagallium/Graphium/compare/v0.232.10...v0.233.0) - 2026-12-25
+
+- [fix] Retry cut-off replies for procedures, plans, topic pages and translation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2657
+- [docs] Show steps in the table of contents figure by @kumagallium in https://github.com/kumagallium/Graphium/pull/2661
+- [fix] Keep steps one level deep by @kumagallium in https://github.com/kumagallium/Graphium/pull/2650
+- [feat] Split a note at a step and continue it in another note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2658
+- [feat] Group the step list by flow across notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2660
+
 ## [v0.232.10](https://github.com/kumagallium/Graphium/compare/v0.232.9...v0.232.10) - 2026-12-24
 
 - [fix] Recover cut-off meeting replies and pass attached-note tables to the AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2653
