@@ -10,6 +10,7 @@ describe("photo-math", () => {
   it("時刻を読める形にする", () => {
     expect(formatVideoTime(5.9)).toBe("0:05");
     expect(formatVideoTime(198)).toBe("3:18");
+    expect(formatVideoTime(96.9999999)).toBe("1:37");
     expect(formatVideoTime(3723)).toBe("1:02:03");
     expect(formatVideoTime(Number.NaN)).toBe("0:00");
   });

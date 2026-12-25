@@ -2,7 +2,7 @@ import type { PhotoRotation, VideoPhoto } from "./types";
 
 /** 秒を「0:05」「1:02:03」の形にする */
 export function formatVideoTime(seconds: number): string {
-  const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds + 1e-3) : 0; // コマ送りの誤差（96.9999999）で 1 秒前にしない
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, "0");

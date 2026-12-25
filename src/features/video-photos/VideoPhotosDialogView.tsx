@@ -1,25 +1,31 @@
 // 動画から写真を取り出すダイアログ（表示だけ。コマの抜き出し・素材への保存は親が持つ）
-// 段階: scanning（止まっている場面を探す）→ review（要らない写真を外す・足りない場面を足す）→ done ／ error
+// 段階: review（動画を見ながら写真を足す・外す）→ done ／ error
+// 開いてすぐ動画を使えるよう、止まっている場面を探す処理は自動で始めない（ボタンを押したときだけ）。探している間も操作できる
 
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { Camera, Check, Loader2, Plus, RotateCw, X } from "lucide-react";
+import { BookOpen, Camera, Check, ChevronLeft, ChevronRight, Loader2, Plus, RotateCw, X } from "lucide-react";
 import { Button } from "@/ui/button";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import { formatVideoTime, outputCount } from "./photo-math";
 import type { PhotoRotation, VideoPhoto } from "./types";
 
-export type VideoPhotosStage = "scanning" | "review" | "done" | "error";
+export type VideoPhotosStage = "review" | "done" | "error";
+
+/** めくったページをまとめて拾う処理の状態。途中で止めたときも done */
+export type PageScan = "idle" | "running" | "done";
 
 export type VideoPhotosDialogViewProps = {
   stage: VideoPhotosStage;
   onClose: () => void;
   videoName: string;
   photos?: VideoPhoto[];
-  // scanning
-  /** 0〜1 */
-  progress?: number;
   // review
+  scan?: PageScan;
+  /** 拾っている間の進み具合（0〜1） */
+  progress?: number;
+  onScan?: () => void;
+  onStopScan?: () => void;
   /** 渡さないときは、選んだ写真を代わりに大きく出す */
   videoUrl?: string;
   videoRef?: RefObject<HTMLVideoElement>;
@@ -28,6 +34,8 @@ export type VideoPhotosDialogViewProps = {
   onToggle?: (id: string) => void;
   /** 再生位置のコマを写真に足す */
   onCapture?: () => void;
+  /** コマ送り（-1 = 前、1 = 次） */
+  onStep?: (direction: -1 | 1) => void;
   split?: boolean;
   onSplitChange?: (split: boolean) => void;
   rotation?: PhotoRotation;
@@ -129,7 +137,6 @@ export function VideoPhotosDialogView(props: VideoPhotosDialogViewProps) {
             <X size={16} />
           </button>
         </div>
-        {stage === "scanning" && <ScanningStage {...props} />}
         {stage === "review" && <ReviewStage {...props} />}
         {stage === "done" && <DoneStage {...props} />}
         {stage === "error" && (
@@ -143,26 +150,25 @@ export function VideoPhotosDialogView(props: VideoPhotosDialogViewProps) {
   );
 }
 
-function ScanningStage({ photos = [], progress = 0, onClose }: VideoPhotosDialogViewProps) {
+function ScanProgress({ progress, found, onStop }: { progress: number; found: number; onStop?: () => void }) {
   const t = useT();
   const percent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
   return (
-    <div className="flex flex-col gap-4 p-5">
-      <p className="text-sm text-foreground">{t("videoPhotos.scanning")}</p>
+    <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="text-xs text-foreground">{t("videoPhotos.scanning")}</span>
       <div role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}
-        aria-label={t("videoPhotos.scanning")} className="h-2 overflow-hidden rounded-full bg-muted">
+        aria-label={t("videoPhotos.scanning")} className="h-2 min-w-20 flex-1 overflow-hidden rounded-full bg-muted">
         <div className="h-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
       </div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">{t("videoPhotos.found", { n: String(photos.length) })}</span>
-        <Button variant="outline" size="sm" onClick={onClose}>{t("videoPhotos.cancel")}</Button>
-      </div>
+      <span className="text-xs tabular-nums text-muted-foreground">{t("videoPhotos.found", { n: String(found) })}</span>
+      <Button variant="outline" size="sm" onClick={onStop}>{t("videoPhotos.stop")}</Button>
     </div>
   );
 }
 
 function ReviewStage({
-  photos = [], videoUrl, videoRef, selectedId, onSelect, onToggle, onCapture,
+  photos = [], videoUrl, videoRef, selectedId, onSelect, onToggle, onCapture, onStep,
+  scan = "idle", progress = 0, onScan, onStopScan,
   split = false, onSplitChange, rotation = 0, onRotate, saving = false, onSave, onClose,
 }: VideoPhotosDialogViewProps) {
   const t = useT();
@@ -189,21 +195,49 @@ function ReviewStage({
           ) : selected ? (
             <PhotoImage photo={selected} rotation={rotation} split={split} className="w-full rounded-md bg-muted" />
           ) : null}
-          <Button variant="outline" size="sm" className="self-start" onClick={onCapture}>
-            <Camera />{t("videoPhotos.capture")}
-          </Button>
-          <p className="hidden text-xs text-muted-foreground md:block">{t("videoPhotos.captureHint")}</p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" className="mr-1" onClick={onCapture}>
+              <Camera />{t("videoPhotos.capture")}
+            </Button>
+            <Button variant="ghost" size="sm" className="px-2" onClick={() => onStep?.(-1)}
+              aria-label={t("videoPhotos.prevFrame")} data-tooltip={t("videoPhotos.prevFrame")}>
+              <ChevronLeft />
+            </Button>
+            <Button variant="ghost" size="sm" className="px-2" onClick={() => onStep?.(1)}
+              aria-label={t("videoPhotos.nextFrame")} data-tooltip={t("videoPhotos.nextFrame")}>
+              <ChevronRight />
+            </Button>
+          </div>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2">
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+          {(photos.length > 0 || scan === "running") && (
+          <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2">
+            {scan === "running" && <ScanProgress progress={progress} found={photos.length} onStop={onStopScan} />}
+            {scan === "idle" && (
+              <Button variant="outline" size="sm" onClick={onScan}><BookOpen />{t("videoPhotos.scan")}</Button>
+            )}
+            {/* 見開きの話なので、ページを拾ったあとだけ出す */}
+            {scan === "done" && <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
               <input type="checkbox" checked={split} onChange={(e) => onSplitChange?.(e.target.checked)} className="size-4 accent-primary" />
               {t("videoPhotos.split")}
-            </label>
-            <Button variant="ghost" size="sm" onClick={onRotate}><RotateCw />{t("videoPhotos.rotate")}</Button>
+            </label>}
+            {scan !== "running" && (
+              <Button variant="ghost" size="sm" onClick={onRotate}><RotateCw />{t("videoPhotos.rotate")}</Button>
+            )}
           </div>
-          {photos.length === 0 ? (
-            <p className="p-6 text-sm text-muted-foreground">{t("videoPhotos.empty")}</p>
+          )}
+          {photos.length === 0 ? scan !== "running" && (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+              <p className="text-sm text-muted-foreground">
+                {t(scan === "done" ? "videoPhotos.empty" : "videoPhotos.start")}
+              </p>
+              {scan === "idle" && (
+                <>
+                  <Button variant="outline" onClick={onScan}><BookOpen />{t("videoPhotos.scan")}</Button>
+                  <p className="text-xs text-muted-foreground">{t("videoPhotos.scanHint")}</p>
+                </>
+              )}
+            </div>
           ) : (
             <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-3 overflow-y-auto p-4 lg:grid-cols-3">
               {photos.map((p) => (
@@ -215,7 +249,7 @@ function ReviewStage({
       </div>
       <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
         <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>{t("videoPhotos.cancel")}</Button>
-        <Button size="sm" onClick={onSave} disabled={saving || count === 0}>
+        <Button size="sm" onClick={onSave} disabled={saving || scan === "running" || count === 0}>
           {saving && <Loader2 className="animate-spin" />}
           {t("videoPhotos.save", { n: String(count) })}
         </Button>

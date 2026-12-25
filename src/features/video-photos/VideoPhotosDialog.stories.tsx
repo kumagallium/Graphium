@@ -25,11 +25,15 @@ const photos: VideoPhoto[] = Array.from({ length: 12 }, (_, i) => ({
   id: `p${i}`, time: 2 + i * 8, url: spread(i === 7 ? 6 : i), width: 960, height: 540, similar: i === 7,
 }));
 
-/** 操作できる見本 */
-export const Review: Story = { render: () => <VideoPhotosHarness initial={photos} videoName="notebook.mov" videoSize="629 MB" /> };
-export const ReviewSplit: Story = { render: () => <VideoPhotosHarness initial={photos} videoName="notebook.mov" initialSplit /> };
-export const Empty: Story = { args: { stage: "review", photos: [] } };
-export const Scanning: Story = { args: { stage: "scanning", photos: photos.slice(0, 5), progress: 0.42 } };
-export const Saving: Story = { args: { stage: "review", photos, selectedId: "p0", saving: true } };
+/** 操作できる見本。開いた直後 */
+export const Start: Story = { render: () => <VideoPhotosHarness found={photos} videoName="notebook.mov" videoSize="629 MB" /> };
+/** ページをまとめて拾ったあと */
+export const PagesFound: Story = { render: () => <VideoPhotosHarness found={photos} initialScan="done" videoName="notebook.mov" /> };
+export const PagesSplit: Story = { render: () => <VideoPhotosHarness found={photos} initialScan="done" videoName="notebook.mov" initialSplit /> };
+/** 手で足した写真だけ（スイングの動画など。見開きの切り替えは出ない） */
+export const HandPicked: Story = { args: { stage: "review", photos: photos.slice(0, 2).map((p) => ({ ...p, manual: true })), selectedId: "p0" } };
+export const NothingFound: Story = { args: { stage: "review", photos: [], scan: "done" } };
+export const Scanning: Story = { args: { stage: "review", scan: "running", photos: photos.slice(0, 5), progress: 0.42 } };
+export const Saving: Story = { args: { stage: "review", photos, selectedId: "p0", scan: "done", saving: true } };
 export const Done: Story = { args: { stage: "done", savedCount: 48, videoSize: "629 MB" } };
 export const Failed: Story = { args: { stage: "error", errorMessage: "この動画は開けませんでした" } };
