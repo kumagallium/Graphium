@@ -9,7 +9,7 @@ import {
   type ProcessIndex,
 } from "./process-index";
 
-function externalStepId(noteId: string, stepId: string): string {
+export function externalStepId(noteId: string, stepId: string): string {
   return `external-step:${encodeURIComponent(noteId)}:${stepId}`;
 }
 

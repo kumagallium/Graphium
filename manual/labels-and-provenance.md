@@ -509,15 +509,20 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 
 ## Step list <Badge type="tip" text="Added in v0.40.0 (2026-08-20)" /> {#process-list}
 
-**Steps** in the sidebar lists the flow each note describes, side by side.
+**Steps** in the sidebar lists your flows of steps, one after another.
 
 <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way. In the **Parameter** tab, a row that is only a value also shows, in small type and where it is known, what the value belongs to (the input or tool) and which step it is in.
 
 ![The step list, with the steps of the selected note drawn beside it](/screenshots/process-list.png)
 
-- A row leads with the **flow** rather than the title (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.
-- Selecting a row draws that flow on the right — **the same figure** you see in the right panel with the note open.
-- Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called.
+- When a flow continues in another note, that note is indented under the one it continues. The first row shows how many notes the flow has, such as **3 notes**. Notes made from a plan note are grouped under the plan.
+- A note is grouped when it was made from another note, or when its steps receive from exactly one other note. A note that receives from two or more notes, or that was made by copying, is listed as a flow of its own.
+- The counts in the sidebar and on the **Flows** tab are numbers of flows, not notes.
+- Under the title, a row shows the **flow** of its steps (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.
+- Selecting a row draws the steps of **that row and the rows indented under it** as one figure on the right. Select the plan to see everything, or a row partway down to see only that part. Each note has its own frame, and the button beside a frame's title opens that note.
+- When the selected row continues another note, the step it continues is added as one dashed card.
+- When there is too much for one figure, Graphium asks you to select a row further down.
+- Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called. The whole flow around a match is shown, with the rows that do not match dimmed.
 - To use existing steps as the starting point for another run, select the note and choose **Copy these steps and open a note** <Badge type="tip" text="Added in v0.41.0 (2026-08-21)" />. Graphium copies the whole note, opens the copy, and records which note it came from. The original stays unchanged.
 - Steps **cannot be edited directly here**. It is derived from the note's text, so use **Open note** to change the original.
 
