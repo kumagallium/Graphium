@@ -50,13 +50,14 @@ import {
 } from "../services/plan-checker.js";
 import {
   noModelRegisteredBody,
+  outputTruncatedBody,
   provStructureFailedBody,
   errorBody,
 } from "../../lib/ai-error-codes.js";
 import type { ModelConfig } from "../config/models.js";
 import { appendSkillSection } from "../services/skill-section.js";
 import { describeErrorForLog } from "../services/log-redact.js";
-import { askWithCutOffRetry, type ShortThinkingEffort } from "../services/short-thinking.js";
+import { askWithCutOffRetry, askWithCutOffRetryAddingUsage, type ShortThinkingEffort } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -307,7 +308,7 @@ app.post("/align-labels", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: LABEL_ALIGNER_SYSTEM_PROMPT,
@@ -315,8 +316,10 @@ app.post("/align-labels", async (c) => {
       maxSteps: 1,
       feature: "prov.align-labels",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     return c.json({
       mapping: parseLabelAlignerOutput(result.message, req),
       tokenUsage: result.tokenUsage,
@@ -427,7 +430,7 @@ app.post("/plan-check", async (c) => {
   if (!modelConfig) return c.json(noModelRegisteredBody(), 400);
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: buildPlanCheckerSystemPrompt(body.language || "en"),
@@ -435,8 +438,11 @@ app.post("/plan-check", async (c) => {
       maxSteps: 1,
       feature: "prov.plan",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+    // 切れた返事を「問題なし」と見せない
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     return c.json({ items: parsePlanCheckOutput(result.message, input), tokenUsage: result.tokenUsage, model: result.model });
   } catch (err) {
     console.error("PROV plan-check error:", describeErrorForLog(err));

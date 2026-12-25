@@ -235,6 +235,23 @@ describe("上限で切れた返事: 断らずに続ける窓口", () => {
   });
 });
 
+describe("上限で切れた返事: 計画の根拠の確認", () => {
+  const body = { sources: [], answer: "答え", plan: "あ".repeat(40), language: "ja" };
+
+  it("考える量を抑えてやり直し、返った確認を使う", async () => {
+    run.mockResolvedValueOnce(cut).mockResolvedValueOnce({ message: JSON.stringify({ items: [] }), model: "m", finishReason: "stop" } as never);
+    expect((await post(prov, "/plan-check", body)).status).toBe(200);
+    expect(efforts()).toEqual([undefined, "low"]);
+  });
+
+  it("やり直しても切れたら、指摘なしにせず失敗を返す", async () => {
+    run.mockResolvedValue(cut);
+    const res = await post(prov, "/plan-check", body);
+    expect(res.status).toBe(502);
+    expect((await res.json()).code).toBe("AI_OUTPUT_TRUNCATED");
+  });
+});
+
 describe("上限で切れた返事: 打ち切りの時間があるもの", () => {
   it("道具の引数の記入: やり直しの途中で時間切れになったら、もとの理由を伝える", async () => {
     vi.useFakeTimers();
