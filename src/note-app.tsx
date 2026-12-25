@@ -23795,7 +23795,7 @@ export function NoteApp() {
               await fm.handleUploadMedia(file, { derivedFromAssets: [videoPhotosEntry.fileId] });
             }}
             // ノートに貼ってある動画は、ノートから見えなくなるのでゴミ箱を勧めない
-            onTrashVideo={videoPhotosEntry.usedIn.length > 0 ? undefined : async () => {
+            onTrashVideo={(fm.mediaIndex?.media.find((m) => m.fileId === videoPhotosEntry.fileId) ?? videoPhotosEntry).usedIn.length > 0 ? undefined : async () => {
               const entry = videoPhotosEntry;
               await fm.handleTrashMedia(entry);
               setListMaterialPeekEntry((cur) => (cur?.fileId === entry.fileId ? null : cur));

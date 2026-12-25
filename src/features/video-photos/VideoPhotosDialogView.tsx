@@ -199,7 +199,7 @@ function ReviewStage({
             <PhotoImage photo={selected} rotation={rotation} split={split} className="w-full rounded-md bg-muted" />
           ) : null}
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" className="mr-1" onClick={onCapture}>
+            <Button variant="outline" size="sm" className="mr-1" onClick={onCapture} disabled={saving}>
               <Camera />{t("videoPhotos.capture")}
             </Button>
             <Button variant="ghost" size="sm" className="px-2" onClick={() => onStep?.(-1)}

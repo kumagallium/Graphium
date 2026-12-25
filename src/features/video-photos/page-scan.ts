@@ -158,18 +158,25 @@ export class PageScanner {
   private run: { frames: number; best: ScanFrame } | null = null;
   private last: { ink: Float32Array; sharpness: number } | null = null;
   private count = 0;
+  /** これまでの肌の色の割合（小さい順） */
   private skins: number[] = [];
 
   push(frame: ScanFrame): ScanEvent[] {
     let diff = Infinity;
-    if (this.prev) {
+    if (this.prev === frame.gray) diff = 0;
+    else if (this.prev) {
       diff = grayDiff(frame.gray, this.prev);
     }
     this.prev = frame.gray;
     // 木の机のように背景が肌に近い色のときも、いつも写っている分は手とみなさない
-    this.skins.push(frame.skin);
-    const sorted = [...this.skins].sort((a, b) => a - b);
-    const background = sorted[Math.floor(sorted.length * 0.1)];
+    let lo = 0;
+    for (let hi = this.skins.length; lo < hi; ) {
+      const mid = (lo + hi) >> 1;
+      if (this.skins[mid] < frame.skin) lo = mid + 1;
+      else hi = mid;
+    }
+    this.skins.splice(lo, 0, frame.skin);
+    const background = this.skins[Math.floor(this.skins.length * 0.1)];
     if (diff < STILL_DIFF && frame.skin - background < HAND_RATIO) {
       if (!this.run) this.run = { frames: 1, best: frame };
       else {

@@ -84,23 +84,29 @@ async function saveMediaBytes(fileId: string, file: File): Promise<void> {
 /** これより大きい素材は分けて読む */
 const LARGE_MEDIA_BYTES = 64 * 1024 * 1024;
 const MEDIA_CHUNK_BYTES = 16 * 1024 * 1024;
+/** 分けて読む上限。これを超える素材は、全部を画面のメモリへ載せない（まとめて読む側が断る） */
+const MAX_CHUNKED_MEDIA_BYTES = 1_500_000_000;
 
 /**
  * 大きい素材を生バイトで分けて読む。Base64 の 1 本の文字列だと、元の何倍ものメモリを使い、
  * Windows では 380 MB を超えると受け取れないため。
- * 小さい素材・大きさが分からないときは null（呼び出し側がまとめて読む）
+ * 小さい素材・大きすぎる素材・大きさが分からないときは null（呼び出し側がまとめて読むか、断られる）
  */
 async function readLargeMedia(fileId: string): Promise<BlobPart[] | null> {
-  const size = await invoke<number | null>("meeting_media_file_size", { fileId }).catch(() => null);
-  if (typeof size !== "number" || size <= LARGE_MEDIA_BYTES) return null;
+  const sizeOf = () => invoke<number | null>("meeting_media_file_size", { fileId }).catch(() => null);
+  const size = await sizeOf();
+  if (typeof size !== "number" || size <= LARGE_MEDIA_BYTES || size > MAX_CHUNKED_MEDIA_BYTES) return null;
   const parts: BlobPart[] = [];
   for (let offset = 0; offset < size; offset += MEDIA_CHUNK_BYTES) {
     const length = Math.min(MEDIA_CHUNK_BYTES, size - offset);
-    const chunk = await invoke<ArrayBuffer>("read_media_chunk", { fileId, offset, length });
+    // 生バイトの通り道が使えない環境では、Tauri は数の配列で返す
+    const raw = await invoke<ArrayBuffer | number[]>("read_media_chunk", { fileId, offset, length });
+    const chunk = Array.isArray(raw) ? new Uint8Array(raw) : raw;
     if (chunk.byteLength !== length) throw new Error("メディア読み取り失敗: 途中で大きさが変わりました");
     // 読んだそばから Blob に移し、JavaScript 側に全体を溜めない
     parts.push(new Blob([chunk]));
   }
+  if ((await sizeOf()) !== size) throw new Error("メディア読み取り失敗: 途中で大きさが変わりました");
   return parts;
 }
 
@@ -109,6 +115,8 @@ let authListeners: Array<(state: AuthState) => void> = [];
 let signedIn = false;
 // Blob URL キャッシュ（file-media:// → blob: の変換結果を再利用）
 const mediaBlobCache = new Map<string, string>();
+/** 読んでいる途中の素材。同じ素材を同時に開いても、読むのは 1 回にする */
+const mediaBlobLoading = new Map<string, Promise<string>>();
 // サムネイル（fileId@edge → blob URL）。原寸とは別に持つ
 const thumbBlobCache = new Map<string, string>();
 // list_media_files_cmd は .meta.json を全件読むので、MIME を引くためだけに毎回呼ばない。
@@ -238,7 +246,14 @@ export class LocalFilesystemProvider implements StorageProvider {
     // キャッシュ確認
     const cached = mediaBlobCache.get(fileId);
     if (cached) return cached;
+    const loading = mediaBlobLoading.get(fileId);
+    if (loading) return loading;
+    const load = this.loadMediaBlobUrl(fileId, mimeTypeHint).finally(() => mediaBlobLoading.delete(fileId));
+    mediaBlobLoading.set(fileId, load);
+    return load;
+  }
 
+  private async loadMediaBlobUrl(fileId: string, mimeTypeHint?: string): Promise<string> {
     // 大きい素材（スマホの 4K の動画など）は分けて読む。それ以外は Base64 でまとめて受け取る
     let parts: BlobPart[] | null = await readLargeMedia(fileId);
     if (!parts) {

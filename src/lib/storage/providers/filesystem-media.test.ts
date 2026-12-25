@@ -131,6 +131,44 @@ describe("getMediaBlobUrl", () => {
     }
   });
 
+  it("生バイトが数の配列で返る環境でも開ける", async () => {
+    const size = 64 * MB + 3;
+    invoke.mockImplementation(async (cmd: string, args: { length: number }) => {
+      if (cmd === "meeting_media_file_size") return size;
+      return args.length === 3 ? [7, 8, 9] : new ArrayBuffer(args.length);
+    });
+    const p = await provider();
+    await p.getMediaBlobUrl("id1", "video/mp4");
+    expect(made[0].size).toBe(size);
+  });
+
+  it("大きすぎる素材は分けて読まず、まとめて読む側に断らせる", async () => {
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "meeting_media_file_size") return 1_500_000_001;
+      throw "大きすぎて開けません";
+    });
+    const p = await provider();
+    await expect(p.getMediaBlobUrl("id1", "video/mp4")).rejects.toContain("大きすぎて");
+    expect(commands()).toEqual(["meeting_media_file_size", "read_media_file"]);
+  });
+
+  it("読んでいる間に中身が差し替わったら、混ざった素材を出さない", async () => {
+    let asked = 0;
+    invoke.mockImplementation(async (cmd: string, args: { length: number }) =>
+      cmd === "meeting_media_file_size" ? 70 * MB + asked++ : new ArrayBuffer(args.length));
+    const p = await provider();
+    await expect(p.getMediaBlobUrl("id1", "video/mp4")).rejects.toThrow("大きさが変わりました");
+    expect(made).toHaveLength(0);
+  });
+
+  it("同じ素材を同時に開いても、読むのは 1 回", async () => {
+    invoke.mockImplementation(async (cmd: string) => (cmd === "meeting_media_file_size" ? 3 : "AQID"));
+    const p = await provider();
+    const urls = await Promise.all([p.getMediaBlobUrl("id1", "image/png"), p.getMediaBlobUrl("id1", "image/png")]);
+    expect(urls[0]).toBe(urls[1]);
+    expect(commands().filter((c) => c === "read_media_file")).toHaveLength(1);
+  });
+
   it("途中で短く返ってきたら、欠けた素材を出さずに失敗にする", async () => {
     invoke.mockImplementation(async (cmd: string) =>
       cmd === "meeting_media_file_size" ? 70 * MB : new ArrayBuffer(10));

@@ -138,10 +138,13 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [split, rotation, scan, pageKey]);
 
+  // 撮っている間は保存を、保存している間は撮るのを待ってもらう（撮った 1 枚が保存から漏れないように）
+  const [capturing, setCapturing] = useState(false);
   const capture = async () => {
     const video = videoRef.current;
     if (!video) return;
     video.pause();
+    setCapturing(true);
     const time = video.currentTime;
     try {
       const frame = await captureFrame(video);
@@ -155,6 +158,8 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
     } catch (err) {
       console.warn("[video-photos] 写真にできませんでした:", err);
       setNotice(t("videoPhotos.captureFailed"));
+    } finally {
+      setCapturing(false);
     }
   };
 
@@ -225,7 +230,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
       onSplitChange={setSplit}
       rotation={rotation}
       onRotate={() => setRotation(nextRotation)}
-      saving={saving}
+      saving={saving || capturing}
       notice={notice}
       onSave={() => void save()}
       savedCount={savedCount}

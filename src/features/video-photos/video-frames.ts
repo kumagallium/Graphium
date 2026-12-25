@@ -1,6 +1,6 @@
 // 動画のコマを画面の中（<video> と canvas）で取り出す。外の道具は使わない
 import { walkFrames } from "./frame-walk";
-import { analyzeFrame, findGutter, PageScanner, sameScene, toGray, type ScanEvent } from "./page-scan";
+import { analyzeFrame, findGutter, PageScanner, sameScene, toGray, type ScanEvent, type ScanFrame } from "./page-scan";
 import type { PhotoRotation } from "./types";
 
 /** 取り出したコマ。full は元の大きさ、thumbUrl は一覧用の小さい版 */
@@ -138,6 +138,8 @@ export async function scanPages(url: string, { signal, onProgress, onEvent }: Sc
       return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     };
     const scanner = new PageScanner();
+    // 画面の録画のように同じ絵が続く動画では、同じ画素が何度も来る。解析は 1 回で済ませる
+    let analyzed: { pixels: Uint8ClampedArray; frame: ScanFrame } | null = null;
     let shots: Promise<void> = Promise.resolve();
     let shotError: unknown = null;
     // 撮影用の動画も古い絵を出すことがあるので、拾ったコマと同じ場面かを確かめてから写真にする
@@ -172,7 +174,10 @@ export async function scanPages(url: string, { signal, onProgress, onEvent }: Sc
         reopen: () => retry(reopen, signal),
         visit: (pixels, n) => {
           const time = n * SCAN_STEP_SECONDS;
-          shoot(scanner.push(analyzeFrame(pixels, canvas.width, canvas.height, time)));
+          if (analyzed?.pixels !== pixels) {
+            analyzed = { pixels, frame: analyzeFrame(pixels, canvas.width, canvas.height, time) };
+          }
+          shoot(scanner.push({ ...analyzed.frame, time }));
           onProgress(Math.min(1, time / duration));
         },
       });
