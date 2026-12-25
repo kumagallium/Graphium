@@ -13,6 +13,7 @@ import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "../../blocks/unknown-block-types";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
+import { fitTextareaHeight } from "../../lib/fit-textarea-height";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
 import { newerVersionUpdateAction, runNewerVersionUpdate } from "../note-version-gate/update-action";
 import { canOpenViewerWindow, openViewerWindow } from "../../lib/viewer-window";
@@ -3173,16 +3174,9 @@ function SidePeekInner({
                   setDoc((d) => (d ? { ...d, title: newTitle } : d));
                   handleChange();
                 }}
-                onInput={(e) => {
-                  const el = e.currentTarget;
-                  el.style.height = "auto";
-                  el.style.height = el.scrollHeight + "px";
-                }}
+                onInput={(e) => fitTextareaHeight(e.currentTarget)}
                 ref={(el) => {
-                  if (el) {
-                    el.style.height = "auto";
-                    el.style.height = el.scrollHeight + "px";
-                  }
+                  if (el) fitTextareaHeight(el);
                 }}
                 {...titleCompositionHandlers}
                 onKeyDown={(e) => {

@@ -9,7 +9,7 @@ import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { onMenuAction } from "../../lib/menu-events";
 import { isVoiceWritingAiEnabled } from "../settings/store";
-import { useMeetingRecorder } from "../meeting-recorder/use-meeting-recorder";
+import { useMeetingPhase } from "../meeting-recorder/use-meeting-recorder";
 import { startVoiceWriting, stopVoiceWriting, type VoiceAsk } from "./controller";
 import {
   getVoiceWritingState,
@@ -91,7 +91,7 @@ export function requestVoiceWritingToggle(): void {
  *  active＝声で書いている（押すと止まる）／meetingBusy＝会議の録音中で始められない */
 export function useVoiceWritingToolState(): { active: boolean; meetingBusy: boolean } {
   const active = isVoiceWritingActive(useVoiceWriting());
-  const meetingBusy = isMeetingBusy(useMeetingRecorder().phase);
+  const meetingBusy = isMeetingBusy(useMeetingPhase());
   return { active, meetingBusy: meetingBusy && !active };
 }
 
@@ -306,11 +306,11 @@ export function VoiceWritingButton({
 }) {
   const t = useT();
   const voice = useVoiceWriting();
-  const meeting = useMeetingRecorder();
+  const meetingPhase = useMeetingPhase();
   // 別のノート（サイドピークなど）で書いている間も「使用中」にして、ここから止められるようにする。
   // 使用中でないように見せると、押しても何も起きない（controller は二重に始めない）
   const active = isVoiceWritingActive(voice);
-  const meetingBusy = isMeetingBusy(meeting.phase);
+  const meetingBusy = isMeetingBusy(meetingPhase);
   const disabledReason = meetingBusy && !active ? t("voiceWriting.meetingBusy") : null;
 
   // 切り替え。最新の値を ref 越しに読み、リスナーを張り直さない

@@ -368,6 +368,7 @@ import { saveNoteDoc } from "./features/note-save";
 import { withSavedProvenance as applySavedProvenance, type SavedProvenance } from "./features/note-save/saved-provenance";
 import { skippedFlushResult } from "./features/note-save/skipped-flush-result";
 import { anchorAtTop, anchorBeforeBlock, holdScroll, peekPendingScroll, setPendingScroll } from "./lib/keep-scroll";
+import { fitTextareaHeight } from "./lib/fit-textarea-height";
 import { applyLiveExternalDocDetailed, flushPeekSaves, hasPendingPeekEdits, pendingPeekSave, queuePeekSave, registerLivePeek } from "./lib/peek-save-queue";
 import {
   isMaintenanceRecordFailed,
@@ -10247,17 +10248,10 @@ function NoteEditorInner({
               readOnly={trashed || restoring}
               onChange={handleTitleChange}
               onBlur={() => setTitleTyped(false)}
-              onInput={(e) => {
-                const el = e.currentTarget;
-                el.style.height = "auto";
-                el.style.height = el.scrollHeight + "px";
-              }}
+              onInput={(e) => fitTextareaHeight(e.currentTarget)}
               ref={(el) => {
                 titleInputRef.current = el;
-                if (el) {
-                  el.style.height = "auto";
-                  el.style.height = el.scrollHeight + "px";
-                }
+                if (el) fitTextareaHeight(el);
               }}
               {...titleCompositionHandlers}
               onKeyDown={(e) => {
