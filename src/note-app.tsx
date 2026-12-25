@@ -838,6 +838,7 @@ import { noteDateLine } from "./features/source-date/note-date-line";
 import { handleTsvPaste } from "./features/data-import/tsv-paste";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
+import { VideoPhotosDialog } from "./features/video-photos/VideoPhotosDialog";
 import { InkHost } from "./features/ink/InkHost";
 import { openInkSpace } from "./features/ink/insert-ink-image";
 import { usePenSeen } from "./features/ink/InkSurface";
@@ -11805,6 +11806,8 @@ export function NoteApp() {
       setListMaterialPeekFocus(null);
     }
   }, [listMaterialPeekEntry, listMaterialPeekFocus]);
+  /** 写真を取り出している動画（ダイアログを開いている間だけ） */
+  const [videoPhotosEntry, setVideoPhotosEntry] = useState<MediaIndexEntry | null>(null);
   const [ingestToast, setIngestToastRaw] = useState<IngestToastState>(null);
   // 受信箱の音声の文字起こしの知らせ（ナレッジ生成のトーストとは別。取得中・完了・閉じるまで残る知らせ）
   const [inboxTranscribeToast, setInboxTranscribeToast] = useState<InboxTranscribeToastState>(null);
@@ -22060,6 +22063,7 @@ export function NoteApp() {
             onExtractDocxImages={handleExtractDocxImages}
             onExpandOffice={handleExpandOfficeEntry}
             onExcelToCalcNote={handleExcelToCalcNote}
+            onTakeVideoPhotos={setVideoPhotosEntry}
             resolveKnowledgeWikiId={(entry) => {
               if (entry.type === "url" && entry.url) {
                 return appKnowledgeMap.get(`url:${entry.url}`)?.[0]?.noteId;
@@ -23778,6 +23782,33 @@ export function NoteApp() {
           onLater={materialOffers.later}
           onOpenIntake={intake.openIntake}
         />
+        {videoPhotosEntry && (
+          <VideoPhotosDialog
+            key={videoPhotosEntry.fileId}
+            videoName={videoPhotosEntry.name}
+            loadVideo={() => {
+              const provider = getActiveProvider();
+              const fileId = provider.extractFileId(videoPhotosEntry.url) ?? videoPhotosEntry.fileId;
+              return provider.getMediaBlobUrl(fileId, videoPhotosEntry.mimeType);
+            }}
+            onSavePhoto={async (file) => {
+              await fm.handleUploadMedia(file, { derivedFromAssets: [videoPhotosEntry.fileId] });
+            }}
+            // ノートに貼ってある動画は、ノートから見えなくなるのでゴミ箱を勧めない
+            onTrashVideo={(fm.mediaIndex?.media.find((m) => m.fileId === videoPhotosEntry.fileId) ?? videoPhotosEntry).usedIn.length > 0 ? undefined : async () => {
+              const entry = videoPhotosEntry;
+              await fm.handleTrashMedia(entry);
+              setListMaterialPeekEntry((cur) => (cur?.fileId === entry.fileId ? null : cur));
+              // 素材の一覧で開いている詳細も畳む
+              setAssetViewResetSeq((n) => n + 1);
+              showUndoNotice({
+                message: t("common.movedToTrash"),
+                onUndo: () => fm.handleRestoreMediaFromTrash(entry),
+              });
+            }}
+            onClose={() => setVideoPhotosEntry(null)}
+          />
+        )}
         <IngestToast
           state={ingestToast}
           onDismiss={() => setIngestToast(null)}
@@ -23903,6 +23934,7 @@ export function NoteApp() {
           onClose={() => setListMaterialPeekEntry(null)}
           mediaIndex={fm.mediaIndex ?? null}
           onExpandOffice={handleExpandOfficeEntry}
+          onTakeVideoPhotos={setVideoPhotosEntry}
           onExcelToCalcNote={async (entry) => {
             const res = await handleExcelToCalcNote(entry);
             // 作ったノートへ移るので、素材のピークは閉じる

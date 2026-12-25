@@ -20,6 +20,7 @@ import {
   ExternalLink,
   Info,
   Calculator,
+  Camera,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import { isTauri } from "../../lib/platform";
@@ -73,6 +74,8 @@ export type MaterialActionsMenuProps = {
    */
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
+  /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -101,6 +104,7 @@ export function MaterialActionsMenu({
   onExtractDocxImages,
   onExpandOffice,
   onExcelToCalcNote,
+  onTakeVideoPhotos,
   mediaIndex,
   onSharedRefUpdated,
   onNavigateNote,
@@ -294,6 +298,7 @@ export function MaterialActionsMenu({
   const expandLabelKey = isPptxEntry(entry) ? "asset.expandPptx" : "asset.expandXlsx";
   // Excel の計算をノートにする: Excel の素材だけ（展開したかどうかに関わらず出す）
   const canExcelCalc = !!onExcelToCalcNote && canExpandOffice(entry) && !isPptxEntry(entry);
+  const canTakePhotos = !!onTakeVideoPhotos && !isLinked && entry.type === "video";
   const canTitleRename = !!onRequestRename && canExtractTitle(entry);
   // 原本ダウンロード: URL ブックマーク以外（バイト実体があるもの）が対象
   // 実体のファイルを持たない素材（URL ブックマーク・AI との会話）はダウンロードできない
@@ -468,6 +473,16 @@ export function MaterialActionsMenu({
               </button>
             </>
           )}
+          {canTakePhotos && (
+            <button
+              className={itemClass}
+              onClick={() => { onTakeVideoPhotos!(entry); setOpen(false); }}
+              data-tooltip={t("videoPhotos.menuHelp")}
+            >
+              <Camera size={14} />
+              {t("videoPhotos.title")}
+            </button>
+          )}
           {canTitleRename && (
             <>
               {(hasAiActions || canExtract || canExpand || canExcelCalc) && <div className="my-1 border-t border-border" />}
@@ -484,7 +499,7 @@ export function MaterialActionsMenu({
           )}
           {canDownload && (
             <>
-              {(hasAiActions || canExtract || canExpand) && <div className="my-1 border-t border-border" />}
+              {(hasAiActions || canExtract || canExpand || canTakePhotos) && <div className="my-1 border-t border-border" />}
               {showOpenInApp && (
                 <button
                   className={itemClass}
