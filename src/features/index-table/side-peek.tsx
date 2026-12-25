@@ -21,7 +21,8 @@ import {
   pasteMultilineIntoEmptyListItem,
 } from "../block-lifecycle/multiline-list-paste";
 import { loadSnapshot } from "../version-snapshots/snapshot-store";
-import { isReadOnlyPeekId, TEMPLATE_PEEK_PREFIX } from "../../lib/peek-ids";
+import { EXAMPLE_PEEK_PREFIX, isNonNotePeekId, isReadOnlyPeekId } from "../../lib/peek-ids";
+import { ExamplePeekNotice, loadExampleDoc } from "../examples";
 import { summarizeWikiGrowth } from "../network-graph/growth-summary";
 import { activityTypeLabelKey } from "../document-provenance/activity-label";
 import {
@@ -229,7 +230,7 @@ import {
   type ChartAssetSourceResult,
 } from "../../blocks/chart";
 import { useTemplatePicker } from "@features/template";
-import { useT, t as tStatic } from "../../i18n";
+import { getLocale, useT, t as tStatic } from "../../i18n";
 import {
   RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
   RIGHT_PANEL_FLEX_MIN_WIDTH,
@@ -989,7 +990,9 @@ function SidePeekInner({
     // snapshot:xxxx は手動で残した版（不変の全文スナップショット、読み取り専用）。
     const isWiki = noteId.startsWith("wiki:");
     const isSnapshot = noteId.startsWith("snapshot:");
-    const loadFn = isSnapshot
+    const loadFn = noteId.startsWith(EXAMPLE_PEEK_PREFIX)
+      ? loadExampleDoc(noteId, getLocale())
+      : isSnapshot
       ? loadSnapshot(getActiveProvider(), noteId.replace(/^snapshot:/, "")).then((d) => {
           if (!d) throw new Error(tStatic("sidePeek.loadError"));
           return d;
@@ -2777,8 +2780,8 @@ function SidePeekInner({
         </button>}
 
         {/* 版スナップショットは通常ノートとしてフル画面で開けない（index に無い ID のため）。
-            拡大ボタンは隠し、閲覧はピーク内で完結させる。 */}
-        {!noteId.startsWith("snapshot:") && (
+            見本も同じ。拡大ボタンは隠し、閲覧はピーク内で完結させる。 */}
+        {!noteId.startsWith("snapshot:") && !noteId.startsWith(EXAMPLE_PEEK_PREFIX) && (
           <button
             onClick={handleNavigate}
             data-tooltip={standalone ? t("viewerWindow.openInMainHint") : t("sidePeek.fullscreen")}
@@ -2815,7 +2818,7 @@ function SidePeekInner({
 
         {/* 別ウィンドウで開く（2 枚目の画面に出して、見ながら書く）。ウィンドウを並べられる
             デスクトップ幅のときだけ出す */}
-        {isDesktop && !standalone && canOpenViewerWindow() && !noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
+        {isDesktop && !standalone && canOpenViewerWindow() && !isNonNotePeekId(noteId) && (
           <button
             onClick={handlePopOut}
             data-tooltip={t("sidePeek.popOut")}
@@ -2872,9 +2875,9 @@ function SidePeekInner({
           <PeekReactionButtons target={reactionTargetForWiki(noteId.slice("wiki:".length))} />
         )}
 
-        {/* テンプレートのピークは何も書かず、ノートのリンク・書き出しも持たないので、
+        {/* テンプレートと見本のピークは何も書かず、ノートのリンク・書き出しも持たないので、
             保存の状態と ⋯ を出さない（テンプレートの操作は本文の上の知らせに置く） */}
-        {!noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
+        {!isNonNotePeekId(noteId) && (
           <>
             <span
               style={{
@@ -3009,6 +3012,7 @@ function SidePeekInner({
             >
               {/* 呼び出し側が渡す読み取り専用の知らせ（テンプレートのピークの帯と操作） */}
               {readOnlyNotice}
+              {noteId.startsWith(EXAMPLE_PEEK_PREFIX) && <ExamplePeekNotice peekId={noteId} onOpenPeek={onOpenNoteInPeek} />}
               {/* 手動で残した版（snapshot:）の状態表示。エディタは read-only。 */}
               {noteId.startsWith("snapshot:") && (
                 <div
@@ -3200,8 +3204,8 @@ function SidePeekInner({
                 effectiveDoc.source !== "skill" &&
                 !noteId.startsWith("wiki:") &&
                 !noteId.startsWith("skill:") &&
-                // テンプレートはノートではないので、フォルダを持たない
-                !noteId.startsWith(TEMPLATE_PEEK_PREFIX) &&
+                // テンプレートと見本はノートではないので、フォルダを持たない
+                !isNonNotePeekId(noteId) &&
                 (peekContexts.length > 0 || !(archived || trashed || readOnlyGate)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (

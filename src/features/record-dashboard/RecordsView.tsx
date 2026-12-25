@@ -3,7 +3,7 @@
 // 共有フォルダにほかの人が出した記録も、封筒を読んで並べる（「共有の作者」に切り替えたときだけ出る）。
 // 共有ストアの購読はこの画面の中だけで行い、アプリ全体を共有フォルダの更新で描き直させない。
 // ⌘K が「行き先へ飛ぶ」ためのものなのに対し、ここは「何を残したか」を日ごとに振り返る場所。
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMemoConnections } from "../memo-connections/memo-connection-store";
 import type { MediaIndex } from "../asset-browser/media-index";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
@@ -61,6 +61,8 @@ export type RecordsViewProps = {
   selfEmail?: string | null;
   /** DI: 共有フォルダの封筒と控え（既定は共有ストア）。Storybook / テスト用 */
   sharedLibrary?: Pick<SharedLibrarySnapshot, "entries" | "derived">;
+  /** 記録がまだ 1 件も無いホームに出すもの（見本の縮小図）。索引を読み終えるまでは出さない */
+  firstRun?: ReactNode;
 };
 
 /** "note:abc" → "abc"（from-indexes.ts が付けた種類の前置きを外す）。更新の行は作成の行の ID に読み替えてから外す */
@@ -96,6 +98,7 @@ export function RecordsView({
   selfEmail,
   sharedLibrary,
   onOpenConnections,
+  firstRun,
 }: RecordsViewProps) {
   const { connections: keptConnections } = useMemoConnections();
   const connectionList = useMemo(
@@ -184,7 +187,7 @@ export function RecordsView({
           <p className="rd-view-loading">{copy.loading}</p>
         ) : (
           // 探す言葉が変わったら（⌘K から別の言葉で来たら）、中の状態ごと作り直す
-          <RecordDashboard key={initialQuery} items={records} now={now} layout="find" initialQuery={initialQuery} initialWho={initialWho} onOpen={open} openId={openId} findInBody={findInBody} />
+          <RecordDashboard key={initialQuery} items={records} now={now} layout="find" initialQuery={initialQuery} initialWho={initialWho} onOpen={open} openId={openId} findInBody={findInBody} firstRun={noteIndex ? firstRun : undefined} />
         )}
       </div>
     </div>

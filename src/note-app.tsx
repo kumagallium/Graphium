@@ -958,6 +958,7 @@ import { setVoiceHintSource } from "./features/voice-input/hint-terms";
 import { cleanSuggestionText, deriveSuggestionTitle, type KnowledgeCandidate } from "./features/composer/verb-suggestion-doc";
 import { convertCitationsToSourceRefs, titleRefsForSave, uniqueTitleRefs } from "./features/ai-assistant/citation-normalize";
 import { EmptyNoteGuide } from "./features/onboarding";
+import { EmptyNoteExamples, HomeExamples, exampleOfPeekId, examplePeekId, type ExampleKey } from "./features/examples";
 import { stepSlashItem } from "./blocks/step";
 
 import type { GraphiumFile } from "./lib/document-types";
@@ -10522,7 +10523,12 @@ function NoteEditorInner({
                   editor.setTextCursorPosition(first.id, "start");
                   stepSlashItem.onItemClick(editor);
                 }}
-              />
+              >
+                {/* 見本は自分のノートの横に開く。開いているあいだは、ピークの中で選び直せるので畳む */}
+                {!isDemoMode() && !readOnlyPage && !templateEditing && !exampleOfPeekId(sidePeekNoteId) && (
+                  <EmptyNoteExamples onOpen={(key) => setSidePeekNoteId(examplePeekId(key))} />
+                )}
+              </EmptyNoteGuide>
             </div>
             {/* D2 配置: WikiContextDrawer（関連・文脈）を本文の下に展開する。
                 identity（WikiBanner）は本文上、relational はここ（本文下）。 */}
@@ -14897,6 +14903,13 @@ export function NoteApp() {
     setListSidePeekNoteId(noteId);
     openPeek(noteId);
   }, [openPeek]);
+
+  // 見本を横に開く（ホームとテンプレートの画面。空のノートからは、そのノートの横に開く）
+  const openExampleKey = exampleOfPeekId(listSidePeekNoteId)?.key ?? null;
+  const openExample = useCallback((key: ExampleKey) => {
+    setListMaterialPeekEntry(null);
+    openListPeek(examplePeekId(key));
+  }, [openListPeek]);
 
   // ノート一覧の ↑↓ で送ったときのピーク差し替え。行クリックと違って履歴を積まず、
   // URL の peek だけ置き換える（20 件送ったあと「戻る」を 20 回押させない）。
@@ -22654,6 +22667,7 @@ export function NoteApp() {
             // 共有フォルダを設定していない端末では開けないので、渡さない（共有の記録も並ばない）
             onOpenShared={getSharedRoot() ? openSharedEntryFull : undefined}
             selfEmail={loadAuthorIdentity()?.email ?? null}
+            firstRun={isDemoMode() ? undefined : <HomeExamples onOpen={openExample} openKey={openExampleKey} />}
             onOpenConnections={() => { closeAllViews(); setMemoConnectionsView(true); setShowMemos(true); router.navigate({ view: "memos" }); }}
           />
         ) : showMobile ? (
@@ -22962,8 +22976,14 @@ export function NoteApp() {
             }}
             onUnshare={handleSharedUnshare}
             onUploadMedia={fm.handleUploadMedia}
-            onPeekTemplate={(src) => void openTemplatePeek(src)}
+            onPeekTemplate={(src) => {
+              // 見本とテンプレートのピークを重ねない
+              if (src && openExampleKey) openListPeek(null);
+              void openTemplatePeek(src);
+            }}
             peekKey={templatePeek?.key ?? null}
+            onOpenExample={isDemoMode() ? undefined : (key) => { void openTemplatePeek(null); openExample(key); }}
+            openExampleKey={openExampleKey}
           />
         ) : showSavedFormulas ? (
           <SavedFormulasScreen onBack={() => setShowSavedFormulas(false)} />
