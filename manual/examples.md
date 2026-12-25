@@ -6,7 +6,7 @@ Press **Go to my notes** at the top to leave a sample. **Start over** puts it ba
 
 ## Open one next to your own note {#in-the-app}
 
-In the app, seven of these open beside what you are working on, so you can read an example while you write.
+<Badge type="tip" text="Added in v0.234.1 (2026-12-25)" /> In the app, seven of these open beside what you are working on, so you can read an example while you write.
 
 - **In an empty note**: three examples appear under the starter buttons. They go away when you start writing. Press **✕** to stop showing them.
 - **On Home**, while you have no records yet: the same three appear.

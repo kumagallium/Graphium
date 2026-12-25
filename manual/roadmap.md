@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.234.0** | 2026-12-25 | [Values go to the right item](/labels-and-provenance#value-owner). In "12 g of flour", 12 g belongs to the flour. Click a value to see what it belongs to, and change it there. |
 | **v0.234.0** | 2026-12-25 | [Take photos from a video](/materials-and-citations#photos-from-a-video). Film a notebook or a book while turning the pages, and add photos of the spreads or pages to your materials. |
 | **v0.233.0** | 2026-12-25 | [Continue in another note](/labels-and-provenance#continue-in-another-note). Split a note between two steps when the day or the person changes. What the last step made carries over. |
 | **v0.233.0** | 2026-12-25 | [See steps as flows](/labels-and-provenance#process-list). A continuing note sits under the one it came from, and steps across several notes read as one figure. |

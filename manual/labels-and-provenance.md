@@ -178,7 +178,7 @@ A few rules about where inline labels work:
 
 #### What a value belongs to {#value-owner}
 
-When you label an amount, a temperature or a time as **Parameter**, the wording decides what it belongs to. In "12 g of flour", 12 g belongs to the flour. In "bake for 30 min", 30 min is one of the step's **Conditions**. When the wording is unclear, the value also goes to the conditions. You can label the value first and the item after it.
+<Badge type="tip" text="Added in v0.234.0 (2026-12-25)" /> When you label an amount, a temperature or a time as **Parameter**, the wording decides what it belongs to. In "12 g of flour", 12 g belongs to the flour. In "bake for 30 min", 30 min is one of the step's **Conditions**. When the wording is unclear, the value also goes to the conditions. You can label the value first and the item after it.
 
 Click a value, and the name of what it **Belongs to** appears above it, with that word outlined. If it is wrong, click the name and pick an item from the same paragraph, or **Condition (not tied to an item)**. To attach it to an item in another paragraph or another step, use **Choose from other steps…**.
 
