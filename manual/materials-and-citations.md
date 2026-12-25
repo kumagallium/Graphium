@@ -161,6 +161,21 @@ The text in the new photos is read on your device automatically, like any other 
 - The desktop app opens videos up to 1.5 GB. The 4K video I measured was 629 MB for 3 min 18 s. For longer ones, film in parts.
 - Videos that are [linked rather than copied](#linked-files) cannot be used.
 
+### Making one PDF from the photos {#photos-to-pdf}
+
+After picking up the turned pages, you can make one PDF with the pages in order instead of adding the photos one by one. Use it to keep a notebook or a book as a single material.
+
+1. Pick up the pages as above, and leave out the photos you do not need.
+2. Press **Make one PDF** and give it a name. For something read from the right page first, such as a Japanese book set vertically, tick **Right page first (for books that open from the right)** (shown when spreads are split).
+3. Press the button that shows the number of pages. The PDF goes into **Documents**.
+
+**When you have written more, add it to the end.** Film the next pages, choose **Add more pages** in the **⋯** menu of the PDF, and pick that video. The last page so far and the first new pages are shown side by side, so check that they run on before you add them.
+
+- The result is a new version with the same name. The earlier version is kept.
+- Pages go to the end of a PDF made in Graphium. You cannot insert them in the middle or reorder them.
+- You cannot add pages to other PDFs, such as papers, or when the newest version was edited in another app.
+- The photos are not compressed again.
+
 ### Finding tables by their contents <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#searching-tables}
 
 The words inside a CSV, TSV or other delimited file, and inside an Excel file, are searchable from `⌘K`: sheet names, column names, and the text in the cells. The sheets of an `.xlsx` show up as their CSV materials. Tables that were already in your library are read in the background after you update the app. Japanese files saved in Shift_JIS are read too.

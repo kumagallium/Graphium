@@ -21,6 +21,7 @@ import {
   Info,
   Calculator,
   Camera,
+  FilePlus2,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import { isTauri } from "../../lib/platform";
@@ -37,6 +38,7 @@ import { readMaterialTitle } from "./material-title";
 import { canOpenInApp, openInApp, openInAppFailureKey } from "./open-in-app";
 import { buildAssetLink } from "../block-link/graphium-link";
 import { MENTIONABLE_ASSET_TYPES } from "../block-link/mention-menu";
+import { appendableVersion } from "../booklet/booklet-list";
 import type { MediaIndex, MediaIndexEntry, MediaSharedRef } from "./media-index";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
@@ -75,6 +77,7 @@ export type MaterialActionsMenuProps = {
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
   /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  /** 動画なら写真を取り出す。冊子（写真を綴じた PDF）なら、続きのページを足す */
   onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
@@ -307,6 +310,8 @@ export function MaterialActionsMenu({
   // Excel の計算をノートにする: Excel の素材だけ（展開したかどうかに関わらず出す）
   const canExcelCalc = !!onExcelToCalcNote && canExpandOffice(entry) && !isPptxEntry(entry);
   const canTakePhotos = !!onTakeVideoPhotos && !isLinked && entry.type === "video";
+  const canAppendPages = !!onTakeVideoPhotos && !isLinked && !entry.archivedAt && !!entry.booklet
+    && (!mediaIndex || !!appendableVersion(mediaIndex.media, entry));
   const canTitleRename = !!onRequestRename && canExtractTitle(entry);
   // 原本ダウンロード: URL ブックマーク以外（バイト実体があるもの）が対象
   // 実体のファイルを持たない素材（URL ブックマーク・AI との会話）はダウンロードできない
@@ -491,9 +496,15 @@ export function MaterialActionsMenu({
               {t("videoPhotos.title")}
             </button>
           )}
+          {canAppendPages && (
+            <button className={itemClass} onClick={() => { onTakeVideoPhotos!(entry); setOpen(false); }} data-tooltip={t("booklet.addPagesHelp")}>
+              <FilePlus2 size={14} />
+              {t("booklet.addPages")}
+            </button>
+          )}
           {canTitleRename && (
             <>
-              {(hasAiActions || canExtract || canExpand || canExcelCalc) && <div className="my-1 border-t border-border" />}
+              {(hasAiActions || canExtract || canExpand || canExcelCalc || canAppendPages) && <div className="my-1 border-t border-border" />}
               <button
                 className={itemClass}
                 disabled={readingTitle}

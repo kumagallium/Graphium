@@ -1,23 +1,35 @@
 // ストーリー用: 一覧の操作（外す・戻す・足す・分ける・回す）を実際に動かす。保存はしない
 import { useEffect, useRef, useState } from "react";
 import { VideoPhotosDialogView, type PageScan, type VideoPhotosStage } from "./VideoPhotosDialogView";
+import type { Booklet } from "../booklet/BookletBindStage";
+import { bookletPages } from "../booklet/page-order";
+import { useT } from "../../i18n";
 import { insertByTime, nextRotation, outputCount } from "./photo-math";
 import type { PhotoRotation, VideoPhoto } from "./types";
 
 /** 見本のコマ送りの幅。動画の本当のコマ数は、つなぐときに動画から調べる */
 const STEP_SECONDS = 1 / 30;
 
-export function VideoPhotosHarness({ found, initialScan = "idle", videoUrl, videoName, videoSize, initialSplit = false }: {
+export function VideoPhotosHarness({ found, initialScan = "idle", videoUrl, videoName, videoSize, initialSplit = false, booklets = [], appendTo, initialStage = "review" }: {
   /** 「まとめて拾う」で見つかることにする写真 */
   found: VideoPhoto[]; initialScan?: PageScan; videoUrl?: string; videoName: string; videoSize?: string; initialSplit?: boolean;
+  booklets?: Booklet[];
+  /** 冊子の「続きのページを足す」から開いたことにする */
+  appendTo?: string;
+  initialStage?: VideoPhotosStage;
 }) {
+  const t = useT();
+  const [targetId, setTargetId] = useState<string | null>(appendTo ?? null);
+  const [name, setName] = useState(videoName.replace(/\.[A-Za-z0-9]{2,4}$/, ""));
+  const [rightToLeft, setRightToLeft] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string>();
   const [photos, setPhotos] = useState<VideoPhoto[]>(initialScan === "done" ? found : []);
   const [scan, setScan] = useState<PageScan>(initialScan);
   const [progress, setProgress] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [split, setSplit] = useState(initialSplit);
   const [rotation, setRotation] = useState<PhotoRotation>(0);
-  const [stage, setStage] = useState<VideoPhotosStage>("review");
+  const [stage, setStage] = useState<VideoPhotosStage>(initialStage);
   const videoRef = useRef<HTMLVideoElement>(null);
   const added = useRef(0);
 
@@ -62,6 +74,15 @@ export function VideoPhotosHarness({ found, initialScan = "idle", videoUrl, vide
     setSelectedId(id);
   };
 
+  const pages = bookletPages(photos, split, rightToLeft);
+  const target = booklets.find((b) => b.id === targetId);
+  const saveBooklet = () => {
+    setSavedMessage(target
+      ? t("booklet.appended", { name: target.name, n: String(target.pageCount + pages.length) })
+      : t("booklet.created", { name, n: String(pages.length) }));
+    setStage("done");
+  };
+
   return (
     <VideoPhotosDialogView
       stage={stage}
@@ -83,7 +104,15 @@ export function VideoPhotosHarness({ found, initialScan = "idle", videoUrl, vide
       onSplitChange={setSplit}
       rotation={rotation}
       onRotate={() => setRotation(nextRotation)}
-      onSave={() => setStage("done")}
+      onSave={() => { setSavedMessage(undefined); setStage("done"); }}
+      onBind={() => setStage("bind")}
+      bookletOnly={!!appendTo}
+      bind={{
+        pages, rotation, split, rightToLeft, onRightToLeftChange: setRightToLeft,
+        booklets, targetId, onTargetChange: setTargetId, targetFixed: !!appendTo,
+        name, onNameChange: setName, onBack: () => setStage("review"), onSave: saveBooklet,
+      }}
+      savedMessage={savedMessage}
       savedCount={outputCount(photos, split)}
       videoSize={videoSize}
       onTrashVideo={() => setStage("review")}

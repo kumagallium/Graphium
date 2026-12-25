@@ -48,3 +48,24 @@ describe("計算をノートにする: 作れなかったときの案内", () =>
     expect(await screen.findByText(t(message))).toBeTruthy();
   });
 });
+
+describe("続きのページを足す", () => {
+  const pdf = (fileId: string, extra: Partial<MediaIndexEntry> = {}): MediaIndexEntry => ({
+    ...EXCEL, fileId, name: "note.pdf", type: "pdf", mimeType: "application/pdf", ...extra,
+  });
+  const show = (entry: MediaIndexEntry) => {
+    const onTake = vi.fn();
+    render(<LocaleProvider><MaterialActionsMenu entry={entry} onTakeVideoPhotos={onTake} /></LocaleProvider>);
+    fireEvent.click(screen.getByLabelText(t("common.menu")));
+    return onTake;
+  };
+  it("Graphium で綴じた PDF にだけ出す", () => {
+    const booklet = pdf("a", { booklet: { pages: 2 } });
+    const onTake = show(booklet);
+    fireEvent.click(screen.getByText(t("booklet.addPages")));
+    expect(onTake).toHaveBeenCalledWith(booklet);
+    cleanup();
+    show(pdf("paper"));
+    expect(screen.queryByText(t("booklet.addPages"))).toBeNull();
+  });
+});

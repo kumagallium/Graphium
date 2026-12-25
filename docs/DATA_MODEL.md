@@ -2359,6 +2359,17 @@ fold a material or a version the person made. The new entry also takes the
 previous one's folders, `sourceInfo` and source date, when the previous entry
 is already in the index.
 
+**Bound PDFs: `MediaIndexEntry.booklet`.** A PDF that Graphium made by binding
+photos (`src/features/booklet/`) carries `booklet: { pages: <number> }`.
+Pages can be added only to such a PDF, because the reader understands only the
+layout written by `booklet-pdf.ts` (one untouched JPEG per page, marked by a
+`%GraphiumBooklet1` comment near the top of the file). Adding pages never
+rewrites the PDF: it adds a new material with `revisionOf: <previous fileId>`
+and `derivedFromAssets: [<previous fileId>, <video fileId>]`. The mark is not
+copied to a version edited in another app, and when that version is the newest
+one, pages can no longer be added. An entry whose `booklet` has no numeric
+`pages` is read as an ordinary PDF.
+
 Materials linked by `revisionOf` form one group (the connected component, so
 two revisions of the same material share a group; `buildVersionGroups` in
 `features/asset-browser/material-versions.ts`). The material list, the type

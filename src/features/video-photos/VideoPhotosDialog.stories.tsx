@@ -37,3 +37,17 @@ export const Scanning: Story = { args: { stage: "review", scan: "running", photo
 export const Saving: Story = { args: { stage: "review", photos, selectedId: "p0", scan: "done", saving: true } };
 export const Done: Story = { args: { stage: "done", savedCount: 48, videoSize: "629 MB" } };
 export const Failed: Story = { args: { stage: "error", errorMessage: "この動画は開けませんでした" } };
+
+// ── 1 冊の PDF にする ──
+// 前に作った PDF の最後のページの代わりに描いた絵
+const lastPage = "data:image/svg+xml;utf8," + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="540"><rect width="480" height="540" fill="#cfc8ba"/><rect x="60" y="40" width="420" height="460" fill="#fdfcf7" stroke="#b9c4bd"/><path d="M100 120h260M100 154h180M100 188h230" stroke="#3d4a43" stroke-width="5" stroke-dasharray="26 7 14 9"/></svg>`);
+const booklets = [
+  { id: "a", name: "実験ノート A", pageCount: 48, lastPageUrl: lastPage },
+  { id: "b", name: "実験ノート B", pageCount: 22, lastPageUrl: lastPage },
+];
+/** 操作できる見本。「1 冊の PDF にする」から進める */
+export const BookletFlow: Story = { render: () => <VideoPhotosHarness found={photos} initialScan="done" initialSplit booklets={booklets} videoName="notebook.mov" videoSize="629 MB" /> };
+export const BookletNew: Story = { render: () => <VideoPhotosHarness found={photos} initialScan="done" initialSplit booklets={booklets} initialStage="bind" videoName="notebook.mov" /> };
+/** 冊子の「続きのページを足す」から開いたとき */
+export const BookletAppend: Story = { render: () => <VideoPhotosHarness found={photos.slice(0, 6)} initialScan="done" initialSplit booklets={booklets} appendTo="a" initialStage="bind" videoName="notebook-2.mov" videoSize="210 MB" /> };

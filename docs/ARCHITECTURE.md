@@ -5214,6 +5214,9 @@ The same `src/` tree is built four different ways.
   again from there, every wait has a 10 s limit, and a captured photo is
   compared with the scanned frame before it is kept. The saved images record
   the video in `derivedFromAssets`
+  The photos can also be bound into one PDF, or added to the end of a PDF bound
+  earlier (`src/features/booklet/`): JPEGs are embedded as they are, with no PDF
+  library (**Bound PDFs**, DATA_MODEL.md §2.7).
 - Tauri commands (`list_note_files`, etc.) are defined in `lib.rs` and
   matched by TypeScript wrappers. App-data commands: `list_app_data_keys`
   (key names under a prefix, extension stripped) and `delete_app_data`

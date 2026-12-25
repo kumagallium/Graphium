@@ -854,6 +854,10 @@ import { handleTsvPaste } from "./features/data-import/tsv-paste";
 import { VoiceRoutingDialog } from "./features/voice-routing/VoiceRoutingDialog";
 import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { VideoPhotosDialog } from "./features/video-photos/VideoPhotosDialog";
+import { appendableVersion, listBooklets } from "./features/booklet/booklet-list";
+import { bookletFileName, bookletTitle } from "./features/booklet/booklet-name";
+import { revisionPatch } from "./features/asset-browser/opened-copy-sync";
+import { carryMediaTrust } from "./features/source-trust/copy-mark";
 import { InkHost } from "./features/ink/InkHost";
 import { openInkSpace } from "./features/ink/insert-ink-image";
 import { usePenSeen } from "./features/ink/InkSurface";
@@ -11878,6 +11882,10 @@ export function NoteApp() {
   }, [listMaterialPeekEntry, listMaterialPeekFocus]);
   /** 写真を取り出している動画（ダイアログを開いている間だけ） */
   const [videoPhotosEntry, setVideoPhotosEntry] = useState<MediaIndexEntry | null>(null);
+  /** 続きのページを足す冊子。動画を選ぶ小窓を出し、選んだあとは写真を取り出す画面に渡す */
+  const [appendBookletId, setAppendBookletId] = useState<string | null>(null);
+  /** 小窓から新しく入れた動画（小窓は素材の番号を返さないので控える） */
+  const uploadedVideoRef = useRef<MediaIndexEntry | null>(null);
   const [ingestToast, setIngestToastRaw] = useState<IngestToastState>(null);
   // 受信箱の音声の文字起こしの知らせ（ナレッジ生成のトーストとは別。取得中・完了・閉じるまで残る知らせ）
   const [inboxTranscribeToast, setInboxTranscribeToast] = useState<InboxTranscribeToastState>(null);
@@ -12338,6 +12346,14 @@ export function NoteApp() {
   const fm = useFileManager(authenticated, {
     onMediaDiscovered: (entries) => intakeOcr.enqueue(selectDiscoveredOcrTargets(entries)),
   });
+  const handleTakeVideoPhotos = useCallback((entry: MediaIndexEntry) => {
+    if (entry.type === "video") {
+      setAppendBookletId(null);
+      setVideoPhotosEntry(entry);
+      return;
+    }
+    setAppendBookletId(appendableVersion(fm.mediaIndex?.media ?? [], entry)?.fileId ?? null);
+  }, [fm.mediaIndex]);
   // 横に開いたノートからも、続きのノートを作る・分けるを呼べるようにする（lib/note-branch-host.ts）
   useEffect(() => {
     setNoteBranchHost({
@@ -22211,7 +22227,7 @@ export function NoteApp() {
             onExtractDocxImages={handleExtractDocxImages}
             onExpandOffice={handleExpandOfficeEntry}
             onExcelToCalcNote={handleExcelToCalcNote}
-            onTakeVideoPhotos={setVideoPhotosEntry}
+            onTakeVideoPhotos={handleTakeVideoPhotos}
             resolveKnowledgeWikiId={(entry) => {
               if (entry.type === "url" && entry.url) {
                 return appKnowledgeMap.get(`url:${entry.url}`)?.[0]?.noteId;
@@ -23972,6 +23988,21 @@ export function NoteApp() {
           onLater={materialOffers.later}
           onOpenIntake={intake.openIntake}
         />
+        {appendBookletId && !videoPhotosEntry && (
+          <MediaPickerModal
+            // リンクした動画は中身を読めないので出さない
+            mediaIndex={fm.mediaIndex ? { ...fm.mediaIndex, media: fm.mediaIndex.media.filter((m) => !m.link) } : null}
+            mediaType="video"
+            onSelect={(entry) => setVideoPhotosEntry(entry.fileId ? entry : uploadedVideoRef.current)}
+            // 選んだときも閉じる知らせが来るので、足す先は選ばずに閉じたときだけ忘れる
+            onClose={() => setVideoPhotosEntry((cur) => { if (!cur) setAppendBookletId(null); return cur; })}
+            onUpload={async (file) => {
+              const { entry, url } = await fm.handleUploadAsset(file);
+              uploadedVideoRef.current = entry;
+              return url;
+            }}
+          />
+        )}
         {videoPhotosEntry && (
           <VideoPhotosDialog
             key={videoPhotosEntry.fileId}
@@ -23983,6 +24014,28 @@ export function NoteApp() {
             }}
             onSavePhoto={async (file) => {
               await fm.handleUploadMedia(file, { derivedFromAssets: [videoPhotosEntry.fileId] });
+            }}
+            booklets={listBooklets(fm.mediaIndex?.media ?? []).map((m) => ({ id: m.fileId, name: bookletTitle(m.name), pageCount: m.booklet!.pages }))}
+            appendTo={appendBookletId ?? undefined}
+            loadBooklet={async (id) => {
+              const entry = fm.mediaIndex?.media.find((m) => m.fileId === id);
+              if (!entry) throw new Error(`冊子がありません: ${id}`);
+              const provider = getActiveProvider();
+              return (await fetch(await provider.getMediaBlobUrl(provider.extractFileId(entry.url) ?? id, entry.mimeType))).blob();
+            }}
+            onSaveBooklet={async ({ blob, name, pages, appendTo }) => {
+              const previous = appendTo ? fm.mediaIndex?.media.find((m) => m.fileId === appendTo) : undefined;
+              if (appendTo && !previous) throw new Error(`冊子がありません: ${appendTo}`);
+              const file = new File([blob], previous?.name ?? bookletFileName(name), { type: "application/pdf" });
+              const parents = [...(previous ? [previous.fileId] : []), videoPhotosEntry.fileId];
+              const { fileId, duplicate } = await fm.handleUploadAsset(file, {
+                derivedFromAssets: parents,
+                booklet: { pages },
+                ...(previous ? { revisionOf: previous.fileId } : {}),
+              });
+              if (!previous || duplicate) return;
+              await carryMediaTrust(previous.fileId, fileId);
+              await fm.patchMediaEntry(fileId, { ...revisionPatch(previous), derivedFromAssets: parents });
             }}
             // ノートに貼ってある動画は、ノートから見えなくなるのでゴミ箱を勧めない
             onTrashVideo={(fm.mediaIndex?.media.find((m) => m.fileId === videoPhotosEntry.fileId) ?? videoPhotosEntry).usedIn.length > 0 ? undefined : async () => {
@@ -23996,7 +24049,7 @@ export function NoteApp() {
                 onUndo: () => fm.handleRestoreMediaFromTrash(entry),
               });
             }}
-            onClose={() => setVideoPhotosEntry(null)}
+            onClose={() => { setVideoPhotosEntry(null); setAppendBookletId(null); }}
           />
         )}
         <IngestToast
@@ -24126,7 +24179,7 @@ export function NoteApp() {
           onClose={() => setListMaterialPeekEntry(null)}
           mediaIndex={fm.mediaIndex ?? null}
           onExpandOffice={handleExpandOfficeEntry}
-          onTakeVideoPhotos={setVideoPhotosEntry}
+          onTakeVideoPhotos={handleTakeVideoPhotos}
           onExcelToCalcNote={async (entry) => {
             const res = await handleExcelToCalcNote(entry);
             // 作ったノートへ移るので、素材のピークは閉じる
