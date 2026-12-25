@@ -3735,9 +3735,9 @@ export function rebuildSourceTopicDocument(
  * 止まると最長 90 分そこで待つ。revise-topic には同じ守りを先に入れていたが、窓ごとに 1 回
  * 呼ぶ振り分けには無く、資料 353 件の手入れで 22〜92 分の無音の待ちが 5 回起きた
  * （2026-11-26）。振り分けは既存トピックの一覧を毎回渡すので revise より入力が長い —
- * 上限は revise と同じ 5 分に置く。
+ * 上限は revise と同じ 10 分に置く（やり直しまで待てる長さ）。
  */
-export const TOPIC_ROUTING_CALL_TIMEOUT_MS = 5 * 60_000;
+export const TOPIC_ROUTING_CALL_TIMEOUT_MS = 10 * 60_000;
 /** 時間切れのときだけやり直す回数。無限に待たせないため 1 回だけ */
 export const TOPIC_ROUTING_RETRIES = 1;
 
