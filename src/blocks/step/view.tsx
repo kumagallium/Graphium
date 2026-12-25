@@ -16,6 +16,7 @@
 //   コントロールはその制約も回避する。
 
 import { createReactBlockSpec } from "@blocknote/react";
+import { EXTERNAL_BLOCK_BREAK } from "../external-code";
 import { defaultProps } from "@blocknote/core";
 import { TextSelection } from "prosemirror-state";
 import {
@@ -366,6 +367,15 @@ export const StepBlock = createReactBlockSpec(
     content: "inline" as const,
   },
   {
+    // ほかのアプリへ貼る形（text/html・text/plain）。Markdown の書き出しと同じに、題を見出しにする
+    // （to-markdown.ts）。カードの番号・欄の名前・ボタンは画面の部品なので出さない。
+    // 中のブロックは BlockNote がこの見出しの後ろに並べる。先頭の改行は external-code.tsx を見ること
+    toExternalHTML: (props) => (
+      <div>
+        {EXTERNAL_BLOCK_BREAK}
+        <h2 ref={props.contentRef} />
+      </div>
+    ),
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();

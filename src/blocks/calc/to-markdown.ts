@@ -12,6 +12,7 @@ const MAX_ALIGN_WIDTH = 200;
 
 /**
  * 書き出す文字（式の右に結果を添えたもの）。式が空なら空文字。
+ * Markdown の書き出しと、ほかのアプリへ貼る形（view.tsx の toExternalHTML）が同じ文字を使う
  */
 export function calcExportText(props: { source?: unknown; results?: unknown } | null | undefined): string {
   const source = String(props?.source ?? "");

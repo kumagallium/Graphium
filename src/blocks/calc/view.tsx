@@ -34,6 +34,8 @@ import { AnchoredPortal } from "../../ui/anchored-portal";
 import { revealStepTable } from "../step/reveal";
 import { sliceView, type CalcView } from "./table-view";
 import { CalcStoppedError, evaluateCalcView } from "./eval-client";
+import { calcExportText } from "./to-markdown";
+import { ExternalCode } from "../external-code";
 import { calcInputsChanged, noteCalcInputs, readCalcInputs, unseenCalcInputs, type CalcInputs } from "./stale-results";
 import { CalcTableView } from "./calc-table-view";
 import { CalcLineageRow } from "./calc-lineage-row";
@@ -125,6 +127,10 @@ export const CalcBlock = createReactBlockSpec(
     content: "none" as const,
   },
   {
+    // ほかのアプリへ貼る形（text/html・text/plain）。Markdown の書き出しと同じ文字（式と結果）をコードとして出す
+    // （to-markdown.ts）。画面の部品（ボタン・入力欄の案内）は出さない。言語は text —— 付けないと、
+    // 貼った先のコードブロックが既定の言語（JavaScript）の色分けになる
+    toExternalHTML: (props) => <ExternalCode language="text" text={calcExportText(props.block.props)} />,
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();

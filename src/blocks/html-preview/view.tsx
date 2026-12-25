@@ -6,6 +6,7 @@
 // 配色は design.md のトークン（--color-*）のみを使う。
 
 import { createReactBlockSpec } from "@blocknote/react";
+import { ExternalCode } from "../external-code";
 import { useEffect, useState } from "react";
 import { AppWindow } from "lucide-react";
 import { HtmlPreviewRunner } from "../../features/html-preview/HtmlPreviewRunner";
@@ -23,6 +24,9 @@ export const HtmlPreviewBlock = createReactBlockSpec(
     content: "none" as const,
   },
   {
+    // ほかのアプリへ貼る形（text/html・text/plain）。Markdown の書き出しと同じに、元の HTML をコードとして出す
+    // （to-markdown.ts。動く画面にはしない）。画面の部品（ボタン）は出さない
+    toExternalHTML: (props) => <ExternalCode language="html" text={htmlSourceOf(props.block.props)} />,
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();
