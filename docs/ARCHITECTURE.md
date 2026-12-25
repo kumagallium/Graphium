@@ -880,8 +880,8 @@ talks to LLM and embedding backends.
   data table does not touch the asset: the declared values are shown as an
   extra *computed column* on the right, marked with a calculator badge, so
   the formula stays visible in the calc block and the note still stores no
-  rows. Charts and other calc blocks read computed columns like any other
-  column. The reverse moves exist too: a note table can be turned into a
+  rows. Charts, other calc blocks and the Word / Markdown export of an open
+  note read computed columns like any other column. The reverse moves exist too: a note table can be turned into a
   data table (its rows leave the note as a CSV asset) and back again while it
   stays under the note-table row cap, and a data table can be written out with
   its computed columns as a new, derived asset. Large bodies (over 2 million

@@ -25,6 +25,11 @@ export type MarkdownBlockContext = {
    * 呼び出し元が tableMeta を渡さなかった場合は undefined。
    */
   tableNames?: ReadonlyMap<string, string>;
+  /**
+   * 計算が表へ書き戻す宣言（tableMetaStore.calcWritebacks）。データ表に計算で足した列は
+   * ブロックにも素材にも無く、この宣言にだけある。画面を開いていない経路では undefined。
+   */
+  calcWritebacks?: Record<string, unknown[]>;
 };
 
 /**

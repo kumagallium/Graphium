@@ -105,6 +105,25 @@ describe("dataTableToMarkdown", () => {
     expect(out[2].type).toBe("table");
   });
 
+  it("計算で足した列は、素材の列の右に並ぶ。ほかの表宛ての列は入らない", () => {
+    primeAssetText("asset-1", csvWithRows(80));
+    const texts = Array.from({ length: 80 }, (_, i) => String((180 + i) * 2));
+    const out = dataTableToMarkdown({ ...block(), id: "dt" } as any, {
+      ...ctx,
+      calcWritebacks: {
+        c1: [
+          { tableBlockId: "dt", column: "double", texts },
+          { tableBlockId: "other", column: "x", texts },
+        ],
+      },
+    });
+    const text = (r: number) => out[1].content.rows[r].cells.map((c: any) => c[0]?.text ?? "");
+    expect(text(0)).toEqual(["time", "temp_c", "double"]);
+    expect(text(1)).toEqual(["08:00", "180", "360"]);
+    expect(text(50)).toEqual(["08:49", "229", "458"]);
+    expect(out[1].content.rows).toHaveLength(1 + DATA_TABLE_EXPORT_ROW_LIMIT);
+  });
+
   it("derivation が無ければ条件の行は出ない", () => {
     primeAssetText("asset-1", csvWithRows(10));
     const out = dataTableToMarkdown(block() as any, ctx);

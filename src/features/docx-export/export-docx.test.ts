@@ -8,6 +8,8 @@ vi.mock("../../lib/download-file", () => ({ downloadBlob: (...a: unknown[]) => d
 import { exportNoteToDocx, buildNoteDocxBlob, DOCX_MIME, bytesToDocxImage, defaultLoadMedia } from "./export-docx";
 import { sanitizeFilename } from "../markdown-export/filenames";
 import { unzipSync, strFromU8 } from "fflate";
+import { primeAssetText } from "../data-import/asset-text";
+import { serializeDataTableSource } from "../../blocks/data-table/model";
 
 const blocks = [{ type: "paragraph", content: [{ type: "text", text: "本文", styles: {} }], children: [] }];
 
@@ -55,6 +57,28 @@ describe("buildNoteDocxBlob", () => {
   it("題が空でも作れる", async () => {
     const blob = await buildNoteDocxBlob({ title: "", blocks: [] });
     expect(blob.size).toBeGreaterThan(0);
+  });
+});
+
+describe("データ表に計算で足した列", () => {
+  it("Word の表に入る（ステップなどの子ブロックの中でも）", async () => {
+    primeAssetText("asset-calc", "temp,rho\n300,2\n400,4");
+    const source = serializeDataTableSource({
+      kind: "delimited-file",
+      fileName: "rho.csv",
+      fileId: "asset-calc",
+      importedAt: "2026-12-25T00:00:00.000Z",
+      options: { headerRow: 1, endRow: 3, delimiter: "comma", collapseConsecutive: false },
+    });
+    const dataTable = { id: "dt", type: "dataTable", props: { source }, children: [] };
+    const blob = await buildNoteDocxBlob({
+      title: "題",
+      blocks: [{ ...blocks[0], children: [dataTable] }],
+      calcWritebacks: { calc: [{ tableBlockId: "dt", column: "sigma", texts: ["0.5", "0.25"] }] },
+    });
+    const xml = strFromU8(unzipSync(new Uint8Array(await blob.arrayBuffer()))["word/document.xml"]);
+    const cells = [...xml.matchAll(/<w:tc>.*?<\/w:tc>/gs)].map((m) => m[0].replace(/<[^>]+>/g, ""));
+    expect(cells).toEqual(["temp", "rho", "sigma", "300", "2", "0.5", "400", "4", "0.25"]);
   });
 });
 
