@@ -6,6 +6,7 @@
 
 import type { StepAttributes } from "../context-label/label-attributes";
 import type { MediaInlineLabel, TableMeta } from "../../lib/document-types";
+import { normalizeSharedTemplate } from "./page-template-shape";
 import type { PageTemplate } from "./types";
 
 /**
@@ -49,8 +50,9 @@ export function serializeTemplate(template: PageTemplate): string {
 }
 
 /**
- * JSON文字列からテンプレートをデシリアライズ
+ * JSON文字列からテンプレートをデシリアライズ。型の合わない欄は落とし、
+ * 本文（blocks）が無ければ投げる
  */
 export function deserializeTemplate(json: string): PageTemplate {
-  return JSON.parse(json) as PageTemplate;
+  return normalizeSharedTemplate(JSON.parse(json));
 }

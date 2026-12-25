@@ -8,6 +8,7 @@
 // 複数行のときは Markdown として読み、カーソルのリスト項目を最初の項目にして
 // ブロック（入れ子のリスト・見出し・引用など）に分けて差し込む。
 
+import { keepForeignBlocks } from "../../lib/markdown-block-allowlist";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
 
 type ListType = "bulletListItem" | "numberedListItem" | "checkListItem";
@@ -18,7 +19,7 @@ const WORD_BULLET_RE = /^(\s*)[•‣◦▪●・](?:\s+|(?=\S))/;
 
 /** 末尾の改行を除いた結果が 2 行以上か */
 export function isMultilinePaste(plain: string): boolean {
-  return /\r?\n/.test(plain.replace(/[\r\n]+$/g, "").replace(/^(?:[ \t]*\r?\n)+/, ""));
+  return /\r?\n/.test(plain.replace(/(?<![\r\n])[\r\n]+$/g, "").replace(/^(?:[ \t]*\r?\n)+/, ""));
 }
 
 /**
@@ -31,7 +32,7 @@ export function isMultilinePaste(plain: string): boolean {
 export function toListPasteMarkdown(plain: string, listType: ListType): string {
   const lines = plain
     .replace(/\r\n?/g, "\n")
-    .replace(/\n+$/g, "")
+    .replace(/(?<!\n)\n+$/g, "")
     .replace(/^(?:[ \t]*\n)+/, "")
     .split("\n")
     .map((line) => line.replace(/\t/g, "    ").replace(WORD_BULLET_RE, "$1* "));
@@ -68,7 +69,9 @@ export function pasteMultilineIntoEmptyListItem(
   const markdown = toListPasteMarkdown(plain, listType);
   let parsed: any[];
   try {
-    parsed = parseMarkdownToBlocksWithMath(editor, markdown);
+    // 貼った文字は外から来た中身。エディタの貼り付けを通らずに入るので、ここで行内の要素と
+    // 文字の書式も標準のものだけにする（生のタグで、利用者の記録を指す印を作らせない）
+    parsed = keepForeignBlocks(parseMarkdownToBlocksWithMath(editor, markdown));
   } catch {
     return false;
   }

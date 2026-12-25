@@ -9,12 +9,13 @@ import {
   FilePanelController,
   FormattingToolbarController,
   TableHandlesController,
+  LinkToolbarController,
   useBlockNoteEditor,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { blockNoteShadCNComponents } from "./blocknote-shadcn-overrides";
 import { SortableTableHandle } from "@features/table-meta/sort-handle";
-import { BlockNoteSchema, createCodeBlockSpec, createHeadingBlockSpec, defaultBlockSpecs, defaultStyleSpecs, defaultInlineContentSpecs } from "@blocknote/core";
+import { BlockNoteSchema, createCodeBlockSpec, createExtension, createHeadingBlockSpec, defaultBlockSpecs, defaultStyleSpecs, defaultInlineContentSpecs } from "@blocknote/core";
 import { extraCoreBlockSpecs } from "../blocks/core-extra";
 import { codeBlockOptions } from "@blocknote/code-block";
 
@@ -57,7 +58,8 @@ import {
   type ActiveImageDrag,
 } from "@features/inline-image/spec";
 import { getCellSlashMenuItems } from "@features/asset-browser/slash-menu-items";
-import { NodeSelection } from "prosemirror-state";
+import { DOMParser as PMDOMParser, Fragment, Slice, type Node as PMNode } from "prosemirror-model";
+import { NodeSelection, Plugin, Selection, TextSelection } from "prosemirror-state";
 import { handleImageDblclick } from "../blocks/image-peek";
 import { getActiveProvider, mediaUrlForActiveProvider } from "../lib/storage/registry";
 import {
@@ -70,8 +72,19 @@ import { fixedFloatingPlatform } from "./fixed-floating-platform";
 import { touchViewportFollowExtension } from "./touch-viewport-follow";
 import { createGraphiumHighlighter } from "./shiki-bundle";
 import { suggestionMenuImeKeyAction } from "../lib/ime-enter";
-import { Component, FC, type CSSProperties, MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, FC, type CSSProperties, MutableRefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { McpAppAutoLoadContext } from "../blocks/mcp-app/auto-load";
+import { gateSharedSlice, sharedTableIds } from "../blocks/shared-slice-gate";
+import { OwnSharedContentContext } from "../lib/own-shared-content";
+import { hasImageDragMark, readTrustedDrag, setClipMark, type ClipOrigin } from "../lib/clipboard-trust";
+import { currentDrag, joinDragSession, type DragParticipant } from "../lib/drag-session";
+import { insertScope, stricterOrigin, type InsertOrigin } from "../lib/insert-scope";
+import { keepForeignSlice } from "../lib/markdown-block-allowlist";
+import { foreignHtmlSupportOf, removeForeignDataAttributes, sanitizeForeignHtml } from "../lib/foreign-html";
+import { graphiumPasteHandler, isInTableCell } from "../lib/foreign-paste";
+import { writeReadOnlyCopy } from "./read-only-copy";
 import { isInitialContentError, repairBlocksForSchema } from "./repair-initial-content";
+import { keepUnrepairedBody } from "../lib/table-row-identity";
 import type { CustomBlockEntry } from "./schema";
 import type { SlashMenuItem } from "./slash-menu-types";
 import type { SideMenuProps, FormattingToolbarProps } from "@blocknote/react";
@@ -86,6 +99,7 @@ import { keepTextDeleteBesideColumnListExtension } from "./keep-text-delete-besi
 import { mergeColumnAtEdgeExtension } from "./merge-column-at-edge";
 import { mergeIntoTextContainerExtension, withMergeDropCursor } from "./merge-into-text-container";
 import { withReorderDropLabel } from "./reorder-drop-label";
+import { withForeignBlocksBetween, withRefusedDrops } from "./drop-position-guards";
 import { enterInTextContainerExtension } from "./enter-in-text-container";
 import { tableEndKeysExtension } from "./table-end-keys";
 import { selectCellKeysExtension } from "../features/table-meta/select-cell-keys";
@@ -106,6 +120,7 @@ import { assembleSlashItems, getDefaultSlashItems } from "./slash-menu-assemble"
 import { attachBelowBodyClick } from "./below-body-click";
 import type { Dictionary } from "@blocknote/core";
 import { openLinkInSidePeekExtension } from "./open-link-in-side-peek";
+import { SafeLinkToolbar } from "./safe-link-toolbar";
 import { stepTitleAutoformatGuardExtension } from "../blocks/step/step-title-autoformat-guard";
 import { stepTitleEnterExtension } from "../blocks/step/step-title-enter";
 import { stepNestingGuardExtension } from "../blocks/step/step-nesting-guard";
@@ -243,7 +258,7 @@ function GraphiumSideMenuController({ sideMenu }: { sideMenu: FC<SideMenuProps> 
   return <SideMenuController sideMenu={sideMenu} floatingUIOptions={floatingUIOptions as any} />;
 }
 
-function moveNativeImageIntoCell(view: any, event: DragEvent, editor: any): boolean {
+function moveNativeImageIntoCell(view: any, event: DragEvent, editor: any, startedHere: boolean): boolean {
   // ⠿ ハンドルのドラッグ（blocknote/html）は moveImageBlockIntoCell が先に受けるが、
   // drop 時に selection が失われて素通りすることがある。dragstart 時の記録があれば
   // こちらで受ける（cellPos が無ければ false のままなので、セル外への通常の
@@ -257,9 +272,11 @@ function moveNativeImageIntoCell(view: any, event: DragEvent, editor: any): bool
   if (!nodeType) return false;
   event.preventDefault();
   clearCellDropState();
-  // 掴んだ元を消す。セルの中の画像なら inline をそのまま、本文なら画像ブロックごと
-  const inlineRange = dragged.inCell ? draggedInlineRange(view, dragged) : null;
-  const sourceBlock = dragged.inCell ? null : draggedImageBlock(view, editor, dragged);
+  // 掴んだ元を消す。セルの中の画像なら inline をそのまま、本文なら画像ブロックごと。
+  // 元を探すのは、このエディタで始まったドラッグだけ。ほかのエディタ・ほかのタブから運んだ画像の元は
+  // この文書に無い（探すと、同じ素材・同じ id の別の画像を元と取り違えて消す）
+  const inlineRange = startedHere && dragged.inCell ? draggedInlineRange(view, dragged) : null;
+  const sourceBlock = startedHere && !dragged.inCell ? draggedImageBlock(view, editor, dragged) : null;
   const tr = view.state.tr;
   tr.insert(cellPos, nodeType.create({ fileId: dragged.fileId, name: dragged.name }));
   if (inlineRange) {
@@ -272,9 +289,12 @@ function moveNativeImageIntoCell(view: any, event: DragEvent, editor: any): bool
   return true;
 }
 
-function moveImageBlockIntoCell(view: any, event: DragEvent): boolean {
+function moveImageBlockIntoCell(view: any, event: DragEvent, startedHere: boolean): boolean {
   // ブロックのドラッグでなければ関与しない（ファイル drop や外部 HTML と区別する）
   if (!event.dataTransfer?.types?.includes("blocknote/html")) return false;
+  // 動かすのは、このエディタの今の選択（掴んだブロック）。このエディタで始まったドラッグだけを扱う
+  // （種類の名前は外のページも付けられる。外から来たドロップで、選んでいた画像を動かさない）
+  if (!startedHere) return false;
   // ドロップの時点では、⠿ の dragstart が張った NodeSelection が別の selection に
   // 置き換わっていることがある（実測: drop ハンドラ内では TextSelection）。
   // その場合はここでは扱えないので、dragstart 時に控えた記録
@@ -318,7 +338,7 @@ function moveImageBlockIntoCell(view: any, event: DragEvent): boolean {
  * セルの中の画像を外に出した場合と、本文の画像を画像自体で掴んで動かした場合の両方。
  * セル内に落ちたときは扱わない（セル間の移動は inline のままでよい）。
  */
-function moveCellImageToBlock(view: any, event: DragEvent, editor: any): boolean {
+function moveCellImageToBlock(view: any, event: DragEvent, editor: any, startedHere: boolean): boolean {
   if (!editor) return false;
   const payload = draggedImagePayload(event);
   if (!payload) return false;
@@ -337,8 +357,9 @@ function moveCellImageToBlock(view: any, event: DragEvent, editor: any): boolean
     }
   }
   if (!targetBlockId) return false;
-  const inlineRange = payload.inCell ? draggedInlineRange(view, payload) : null;
-  const sourceBlock = payload.inCell ? null : draggedImageBlock(view, editor, payload);
+  // 掴んだ元を探すのは、このエディタで始まったドラッグだけ（moveNativeImageIntoCell と同じ理由）
+  const inlineRange = startedHere && payload.inCell ? draggedInlineRange(view, payload) : null;
+  const sourceBlock = startedHere && !payload.inCell ? draggedImageBlock(view, editor, payload) : null;
   // 本文の画像を本文へ落としただけ（元が見つからない・落とし先が元自身）なら何もしない。
   // ここで preventDefault だけして取りこぼすと、既定処理が画像の名前を文字として挿す
   if (!payload.inCell && (!sourceBlock || sourceBlock.id === targetBlockId)) {
@@ -378,21 +399,28 @@ function moveCellImageToBlock(view: any, event: DragEvent, editor: any): boolean
   return true;
 }
 
+/** セルの中の画像を掴んだドラッグの中身（素材の id・名前・位置の JSON）の長さの上限 */
+const IMAGE_DRAG_BODY_MAX = 4096;
+
 /**
  * 掴んでいる画像素材。カスタム MIME → 控えておいたドラッグ → ネイティブの順に見る。
  * デスクトップ（WKWebView）では dataTransfer のカスタム MIME が drop 側で空になり、
  * 控えた値だけが頼りになる（読めないと画像が名前の文字列に化ける）。
  */
 function draggedImagePayload(event: DragEvent): ActiveImageDrag | null {
-  const raw = event.dataTransfer?.getData(INLINE_IMAGE_DRAG_MIME);
-  if (raw) {
+  const data = event.dataTransfer;
+  const raw = data?.getData(INLINE_IMAGE_DRAG_MIME);
+  // 種類の名前は外のページも付けられる。このアプリが置いた印の合う中身だけを読む
+  // （同じ端末の別のタブから掴んだ画像も印が合う。lib/clipboard-trust.ts）
+  if (raw && raw.length <= IMAGE_DRAG_BODY_MAX && hasImageDragMark(data, raw)) {
     try {
-      const parsed = JSON.parse(raw) as { fileId?: string; name?: string; pos?: number | null };
-      if (parsed.fileId) {
+      const parsed: unknown = JSON.parse(raw);
+      const body = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+      if (typeof body.fileId === "string" && body.fileId) {
         return {
-          fileId: parsed.fileId,
-          name: parsed.name ?? "",
-          pos: typeof parsed.pos === "number" ? parsed.pos : null,
+          fileId: body.fileId,
+          name: typeof body.name === "string" ? body.name : "",
+          pos: typeof body.pos === "number" && Number.isInteger(body.pos) ? body.pos : null,
           inCell: true,
         };
       }
@@ -400,7 +428,8 @@ function draggedImagePayload(event: DragEvent): ActiveImageDrag | null {
       // 壊れていたら以降の手段に任せる
     }
   }
-  const active = getActiveImageDrag();
+  // 控えは、このページで始まったドラッグが続いている間だけ読む（終わったドラッグの控えを使わない）
+  const active = currentDrag() ? getActiveImageDrag() : null;
   if (active) return active;
   const native = draggedImageFileId(event);
   return native ? { fileId: native.fileId, name: native.name, pos: null, inCell: false } : null;
@@ -583,17 +612,17 @@ function runDragScroll() {
     return;
   }
   const delta = DRAG_SCROLL_SPEED * target.dir;
-  if (target.el instanceof Window) target.el.scrollBy(0, delta);
+  if (isWindow(target.el)) target.el.scrollBy(0, delta);
   else target.el.scrollTop += delta;
 }
+
+/** スクロール領域がウィンドウそのものか（scrollContainerOf は、領域が無ければ window を返す） */
+const isWindow = (el: HTMLElement | Window): el is Window => el === window;
 
 /** ポインタが上下の端にある間だけスクロールを回す */
 function updateDragScroll(view: any, y: number) {
   const el = scrollContainerOf(view.dom as HTMLElement);
-  const rect =
-    el instanceof Window
-      ? { top: 0, bottom: window.innerHeight }
-      : (el as HTMLElement).getBoundingClientRect();
+  const rect = isWindow(el) ? { top: 0, bottom: window.innerHeight } : el.getBoundingClientRect();
   let dir: -1 | 1 | 0 = 0;
   if (y < rect.top + DRAG_SCROLL_MARGIN) dir = -1;
   else if (y > rect.bottom - DRAG_SCROLL_MARGIN) dir = 1;
@@ -736,6 +765,29 @@ function imageFilesFrom(dt: DataTransfer | null | undefined): File[] {
   return fromFiles.filter(isImageFile);
 }
 
+/** ファイルより先に BlockNote が読む種類（これらが一緒にあれば、ファイルではなくそちらを読む。core の acceptedMIMETypes の並び） */
+const TYPES_READ_BEFORE_FILES = ["vscode-editor-data", "blocknote/html", "text/markdown", "text/html", "text/plain"];
+
+/**
+ * よそ（OS・ほかのアプリ・ほかのタブ）から来たファイルのドラッグを、この画面が取り込めないか。
+ *
+ * 取り込めないのに受け付けたまま・または何もせずに放すと、ブラウザが落としたファイルを開く
+ * （アプリの画面が、そのファイルに置き換わる）。当てはまるときは「置けない」と示して、ブラウザにも渡さない。
+ *   - 読み取り専用の画面: ファイルはどれも取り込めない
+ *   - 編集できる画面: ファイルだけのドラッグ（BlockNote が取り込みに回す形）なのに、取り込み口が無い
+ * このページで始まったドラッグは対象外（ノートの中の画像を掴むと、環境によって画像のファイルも乗る。
+ * ページの中で始まったドラッグでは、ブラウザはファイルを開かない）
+ */
+function refusesOutsideFiles(view: any, dt: DataTransfer | null | undefined, canUpload: boolean): boolean {
+  const types = [...(dt?.types ?? [])];
+  if (!types.includes("Files")) return false;
+  if (currentDrag()) return false;
+  if (!view.editable) return true;
+  // ほかのタブで掴んだセルの画像は、素材の id で入る（取り込み口は要らない）
+  if (types.includes(INLINE_IMAGE_DRAG_MIME)) return false;
+  return !canUpload && !TYPES_READ_BEFORE_FILES.some((type) => types.includes(type));
+}
+
 /**
  * 落とした位置のセル。座標が罫線やセルの継ぎ目に乗ると posAtCoords が
  * セルの外を指すので、イベントの発生要素からも辿って補う。
@@ -820,6 +872,102 @@ const FIXED_MENU_FLOATING_UI = {
   elementProps: { style: { zIndex: FIXED_MENU_Z_INDEX } },
 };
 
+/** このエディタの今の選択をクリップボード用の HTML にすると、渡された文字列と同じになるか */
+function serializesSelectionTo(view: any, html: string): boolean {
+  try {
+    const selection = view?.state?.selection;
+    if (!html || !selection || selection.empty) return false;
+    return view.serializeForClipboard(selection.content()).dom.innerHTML === html;
+  } catch {
+    return false;
+  }
+}
+
+/** BlockNote がブロックの id を振る型（blockContainer と、段組みの入れ物） */
+function idBearingTypes(editor: any): ReadonlySet<string> {
+  const types = editor?._tiptapEditor?.extensionManager?.extensions?.find((e: any) => e.name === "uniqueID")
+    ?.options?.types;
+  return new Set<string>(Array.isArray(types) ? types : ["blockContainer"]);
+}
+
+/** ブロックの id を外した写し。ほかの文書から来た中身は、id を持ち込まない（入れたあとに振り直される） */
+function withoutBlockIds(slice: Slice, types: ReadonlySet<string>): Slice {
+  const strip = (fragment: Fragment): Fragment => {
+    let out: PMNode[] | null = null;
+    fragment.forEach((node, _offset, index) => {
+      const content = node.isLeaf || node.isText ? node.content : strip(node.content);
+      const attrs = types.has(node.type.name) && node.attrs.id != null ? { ...node.attrs, id: null } : node.attrs;
+      const next = attrs === node.attrs && content === node.content ? node : node.type.create(attrs, content, node.marks);
+      if (next !== node && !out) {
+        out = [];
+        for (let i = 0; i < index; i++) out.push(fragment.child(i));
+      }
+      out?.push(next);
+    });
+    return out ? Fragment.fromArray(out) : fragment;
+  };
+  const content = strip(slice.content);
+  return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
+}
+
+/** 選択を、いまの位置のカーソルに畳む */
+function collapseSelection(view: any): void {
+  const { selection, doc, tr } = view.state;
+  if (selection.empty) return;
+  const near = Selection.near(selection.$anchor);
+  view.dispatch(tr.setSelection(near.empty ? near : TextSelection.create(doc, selection.anchor)));
+}
+
+/**
+ * ほかの所から運ばれた中身をセルの外へ落とす前に、このエディタのカーソルをセルの外へ移す。
+ *
+ * BlockNote は、貼り付けとドロップの中身を「いまの選択が表のセルの中か」で作り替える（セルの中なら、
+ * ブロックを 1 つの段落の行に潰す。文字を持たないブロックは消える）。ドロップは選択の位置には入らないので、
+ * カーソルがたまたまセルにあるだけで（先頭が表のノートは、開いた直後からそうなる）、セルの外へ落とした
+ * ブロックまで潰れる。このエディタで始まったドラッグには使わない（選択が、動かす元そのもの）。
+ * セルの外に文字のブロックが 1 つも無い文書では、移す先が無いので何もしない
+ */
+function leaveCellBeforeDropOutside(view: any, event: any): void {
+  const { selection, doc, tr } = view.state;
+  if (!isInTableCell(selection.$from)) return;
+  let at: { pos: number } | null = null;
+  try {
+    at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+  } catch {
+    return;
+  }
+  if (!at) return;
+  const $drop = doc.resolve(at.pos);
+  if (isInTableCell($drop)) return;
+  const outside = (dir: 1 | -1) => {
+    const found = Selection.findFrom($drop, dir, true);
+    return found && !isInTableCell(found.$from) ? found : null;
+  };
+  // 落とす位置の近く（後ろ → 前）。両隣が表なら、文書の中で最初の、セルの外の文字のブロック
+  let next: Selection | null = outside(1) ?? outside(-1);
+  if (!next) {
+    doc.descendants((node: PMNode, pos: number) => {
+      if (next || node.type.name === "table") return false;
+      if (!node.isTextblock) return true;
+      next = TextSelection.create(doc, pos + 1);
+      return false;
+    });
+  }
+  if (next) view.dispatch(tr.setSelection(next));
+}
+
+/**
+ * 解析に渡された木（の、解析する部分より上も含めた全体）に、ProseMirror の切り出しの文脈の印があるか。
+ * ProseMirror は、木の根から印を探して読み、指定があれば内側の要素まで降りてから解析に渡す。
+ * 渡された要素の中だけを見ると、降りる前の階にある印を見落とす
+ */
+function carriesSliceContext(dom: Node): boolean {
+  let root: Node = dom;
+  while (root.parentNode) root = root.parentNode;
+  const match = (root as Partial<Element>).matches?.("[data-pm-slice]");
+  return !!match || !!(root as Partial<ParentNode>).querySelector?.("[data-pm-slice]");
+}
+
 function SandboxEditorInner({
   blocks = [],
   initialContent: rawInitialContent,
@@ -884,8 +1032,10 @@ function SandboxEditorInner({
   // 呼び出し側には描画ごとに新しい配列を渡すもの（SidePeek）があるので、内容の参照で
   // 作り直すと描画のたびに修復をやり直してしまう
   const repairedRef = useRef<ReturnType<typeof repairBlocksForSchema> | null>(null);
+  const unrepairedRef = useRef<any[] | null>(null);
   if (repairContent && !repairedRef.current && rawInitialContent?.length) {
     repairedRef.current = repairBlocksForSchema(schema, rawInitialContent);
+    unrepairedRef.current = rawInitialContent;
   }
   const repaired = repairContent ? repairedRef.current : null;
   const initialContent = repaired ? repaired.blocks : rawInitialContent;
@@ -909,6 +1059,95 @@ function SandboxEditorInner({
   const uploadFileRef = useRef(uploadFile);
   uploadFileRef.current = uploadFile;
 
+  // 他人の中身を描く画面（自動読み込みを止めている）か。コピー・ドラッグに添える印の種類が変わる。
+  // 共有の画面でも、自分が共有したままの中身なら、自分のノートと同じに扱う
+  const autoLoads = useContext(McpAppAutoLoadContext);
+  const ownShared = useContext(OwnSharedContentContext);
+  const trustedSource = autoLoads || ownShared;
+  const trustedSourceRef = useRef(trustedSource);
+  trustedSourceRef.current = trustedSource;
+  // ドロップを処理している間だけ入る。origin は中身の出どころ（foreign は外から来たもの）。
+  // html は、ドラッグの中身を HTML から読むときの「確かめた中身」（text/html の代わりに読む）。
+  // tables は、他人の中身（shared）の中の表の id の並び（blocks/shared-slice-gate.ts）
+  const dropRef = useRef<{
+    origin: ClipOrigin | "foreign";
+    html: string | null;
+    tables: (string | null)[] | null;
+  } | null>(null);
+  // そのドロップの行き先が表のセルか（セルにはブロックを置けない）
+  const dropIntoCellRef = useRef(false);
+  // いま入れている中身の出どころ（処理中のドロップか、自前で処理している貼り付け）。厳しい方を返す。
+  // どちらも名乗っていない挿入は、外から来た中身として扱う（入口を足したときに名乗り忘れても、
+  // 独自のブロックが入らないだけで済む）
+  const insertingOrigin = (): InsertOrigin => {
+    const drop = dropRef.current?.origin ?? null;
+    const paste = insertScope()?.origin ?? null;
+    if (drop && paste) return stricterOrigin(drop, paste);
+    return drop ?? paste ?? "foreign";
+  };
+
+  // ドラッグの控え（lib/drag-session.ts）に、このエディタとして加わる。
+  // どのエディタから始まったドラッグかで、中身の出どころ（自分のノート・他人の中身）が決まる
+  const dragParticipantRef = useRef<DragParticipant | null>(null);
+  dragParticipantRef.current ??= {
+    // 本文と、本文の外に出すこのエディタの持ち物（⠿ のつまみ・書式バーなど）
+    owns: (target) => {
+      try {
+        return !!target && !!(editorRef.current as any)?.isWithinEditor?.(target);
+      } catch {
+        return false;
+      }
+    },
+    trusted: () => trustedSourceRef.current,
+    view: () => {
+      try {
+        return (editorRef.current as any)?.prosemirrorView ?? null;
+      } catch {
+        return null;
+      }
+    },
+    selects: (blocks) => serializesSelectionTo((editorRef.current as any)?.prosemirrorView, blocks),
+    // ⠿ のつまみ（サイドメニュー）で掴んだブロックの中の画像を控える。
+    // つまみはエディタ DOM の外にあり、PM の handleDOMEvents.dragstart では拾えない。
+    // ここは BlockNote が dataTransfer（blocknote/html）と NodeSelection を設定し終えた後に呼ばれる。
+    // ドロップの時点では selection が別のものに置き換わっていることがある（実測）ので、
+    // ここで素材を控えておき、drop 側（moveNativeImageIntoCell）は記録から処理する
+    onStart: (event) => {
+      try {
+        if (!event.dataTransfer?.types?.includes("blocknote/html")) return;
+        if (getActiveImageDrag()) return; // エディタ内の dragstart で記録済み
+        const view = (editorRef.current as any)?._tiptapEditor?.view;
+        const sel: any = view?.state?.selection;
+        const dragged = sel?.node;
+        if (!dragged) return;
+        let imageNode: any = dragged.type?.name === "image" ? dragged : null;
+        if (!imageNode) {
+          dragged.descendants?.((n: any) => {
+            if (imageNode) return false;
+            if (n.type?.name === "image") imageNode = n;
+            return !imageNode;
+          });
+        }
+        if (!imageNode || typeof imageNode.attrs?.url !== "string" || !imageNode.attrs.url) return;
+        const fileId = getActiveProvider().extractFileId(imageNode.attrs.url);
+        if (!fileId) return;
+        setActiveImageDrag({
+          fileId,
+          name: String(imageNode.attrs.name ?? ""),
+          pos: null,
+          inCell: false,
+          blockId: dragged.attrs?.id ?? null,
+        });
+      } catch {
+        // 記録は最善努力。失敗しても既定のドラッグは邪魔しない
+      }
+    },
+    onEnd: () => {
+      setActiveImageDrag(null);
+      clearCellDropState();
+    },
+  };
+
   const editor = useCreateBlockNote({
     schema,
     initialContent: editorRef.current
@@ -916,12 +1155,25 @@ function SandboxEditorInner({
       : initialContent?.length ? (initialContent as any) : undefined,
     dictionary: getBlockNoteDictionary(locale),
     uploadFile,
+    // このアプリがコピーしたもの（印が中身と合う）だけをブロックの形のまま貼る。
+    // 外から来たものは data-* を外し、Markdown は標準の型だけにする（lib/clipboard-trust.ts）
+    pasteHandler: graphiumPasteHandler,
     // セル内への画像 drop / paste はインライン画像として受ける（セル外は既定処理）。
     // handleDrop/handlePaste では届かない — BlockNote 自身のファイル処理が
     // handleDOMEvents 段で先にイベントを消費する。直接 props の handleDOMEvents は
     // プラグイン（BlockNote）より優先されるので、ここで先取りして true を返す
     _tiptapOptions: {
       editorProps: {
+        // ドロップの HTML（貼り付けは pasteHandler 側）。印が合った中身があれば、それだけを読む。
+        // 外から来たものは、ブロックの印を信用しない。数式と図は中身の文字から読み戻す（lib/foreign-html.ts）
+        transformPastedHTML: (html: string) => {
+          const drop = dropRef.current;
+          if (!drop) return html;
+          if (drop.html !== null) return drop.html;
+          // 確かめた中身が無いのに HTML を読むドロップは、出どころによらず外から来た中身として扱う
+          drop.origin = "foreign";
+          return sanitizeForeignHtml(html, foreignHtmlSupportOf(editorRef.current, dropIntoCellRef.current));
+        },
         handleDOMEvents: {
           // 画像そのものを掴んだドラッグ（img のネイティブドラッグ）を控えておく。
           // この経路は blocknote/html もカスタム MIME も乗らないことがあり、
@@ -1015,6 +1267,21 @@ function SandboxEditorInner({
           },
           // 受け入れ先のセルを枠で示す（既定のドロップカーソル処理は邪魔しない）
           dragover: (view: any, event: any) => {
+            // 取り込めないファイルは「置けない」と示す。既定の動作を止めたうえで効果を none にすると、
+            // drop は起きず、ブラウザも落としたファイルを開かない
+            if (refusesOutsideFiles(view, event?.dataTransfer, !!uploadFileRef.current)) {
+              event.preventDefault();
+              try {
+                event.dataTransfer.dropEffect = "none";
+              } catch {
+                // 効果を書けない環境でも、drop の側で既定の動作を止める
+              }
+              clearCellDropState();
+              return true;
+            }
+            // 読み取り専用の画面は、ノートの中の画像のドラッグを受け付けない。受け付けると drop が起きて、
+            // ドラッグ元のエディタが「よそへ運ばれた」と読んで元のブロックを消す（こちらは何も入れないので、失われる）
+            if (!view.editable) return false;
             if (!isImageDrag(view, event)) return false;
             // ファイルのドラッグは preventDefault しないと drop が発火しない。
             // セルの内外で出し分けると境目で挙動が変わるので、画像のドラッグなら常に呼ぶ
@@ -1036,13 +1303,82 @@ function SandboxEditorInner({
             return false;
           },
           drop: (view: any, event: any) => {
+            // 取り込めないファイルは、ブラウザの既定の動作（そのファイルを開く）にも渡さない。
+            // ふつうは dragover で「置けない」と示すので、ここまで来ない（来たときの受け皿）
+            if (refusesOutsideFiles(view, event?.dataTransfer, !!uploadFileRef.current)) {
+              event.preventDefault();
+              clearCellDropState();
+              return true;
+            }
+            // 読み取り専用の画面には何も入れない（下の画像の受け口は、編集できるかを見ずに文書を書き換える）
+            if (!view.editable) {
+              clearCellDropState();
+              return false;
+            }
+            // このページで始まって、まだ続いているドラッグ（lib/drag-session.ts）
+            const session = currentDrag();
+            // 終わったドラッグの控えは使わない。残っていると、落とした中身の代わりに前のドラッグの
+            // 中身が入り、選んでいた範囲が消える
+            if (!session) view.dragging = null;
+            const startedHere = !!session?.startedIn(dragParticipantRef.current!);
+            // 中身の出どころを決める。既定処理が読み終わるまでだけ控える
+            //   - このエディタで始まったドラッグの控えがある: この文書の中の移動。そのまま通す
+            //   - ほかのエディタで始まったドラッグの控えがある（ブロックを掴んだドラッグ）: 始まった画面の
+            //     出どころ。どのエディタも名乗っていなければ外扱い
+            //   - 控えが無い: 中身を HTML から読む。印が合えば確かめた中身だけを読む。印を読めない環境では、
+            //     このページで始まったドラッグが覚えている中身を読む。どちらも無ければ外扱い
+            // 他人の中身を描く画面から始まったもの（shared）は、関所を通す
+            const dragging = view.dragging;
+            let drop: NonNullable<typeof dropRef.current>;
+            if (dragging && startedHere) {
+              drop = { origin: "own", html: null, tables: null };
+            } else if (dragging) {
+              // ほかのエディタで始まったドラッグ（ブロックを掴むと、BlockNote が全エディタに控えを置く）
+              const origin = session?.origin ?? "foreign";
+              const carried: Slice | null = dragging.slice ?? null;
+              const tables = origin === "shared" && carried ? sharedTableIds(carried) : null;
+              if (carried) {
+                // 控えの中身は、ほかの受け口（引用への合流・段組み）が関所を通す前の形で読む。
+                // ブロックの id は持ち込まない: 同じ id のブロックがこの文書にあると、掴まれたのが
+                // この文書のブロックだと取り違えて、そのブロックを動かす・消す。外扱いの中身は先に絞る
+                const bare = withoutBlockIds(carried, idBearingTypes(editorRef.current));
+                view.dragging = { ...dragging, slice: origin === "foreign" ? keepForeignSlice(bare) : bare };
+              }
+              // このエディタの選択は、掴まれた中身ではない。残すと、ProseMirror が移動の元として消す
+              // （元のブロックは、ドラッグ元のエディタが自分で消す）
+              collapseSelection(view);
+              drop = { origin, html: null, tables };
+            } else {
+              const marked = readTrustedDrag(event?.dataTransfer);
+              if (marked) drop = { origin: marked.origin, html: marked.html, tables: null };
+              else if (session?.origin && session.html !== null) {
+                drop = { origin: session.origin, html: session.html, tables: null };
+              } else drop = { origin: "foreign", html: null, tables: null };
+            }
+            // ほかの所から来た中身は、このエディタの選択の位置には入らない（BlockNote は、選択がセルの中だと
+            // 落とした中身を行に潰す）
+            if (!startedHere) leaveCellBeforeDropOutside(view, event);
+            dropRef.current = drop;
+            dropIntoCellRef.current = false;
+            if (drop.origin === "foreign") {
+              try {
+                const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+                dropIntoCellRef.current = !!at && isInTableCell(view.state.doc.resolve(at.pos));
+              } catch {
+                // 行き先が取れなければ、本文への貼り付けと同じ形にする
+              }
+            }
+            // 既定処理（この聞き手の続きで、同期に走る）が読み終わったら外す
+            queueMicrotask(() => {
+              if (dropRef.current === drop) dropRef.current = null;
+            });
             // ノート内のドラッグ（移動）を先に見て、当たらなければ外から来たファイルとして扱う。
             // 逆にすると、画像を掴んだドラッグに画像データが乗る環境（デスクトップ）で、
             // すでに素材にある画像を毎回登録し直してしまう（文字認識まで走る）
             const handled =
-              moveImageBlockIntoCell(view, event) ||
-              moveCellImageToBlock(view, event, editorRef.current) ||
-              moveNativeImageIntoCell(view, event, editorRef.current) ||
+              moveImageBlockIntoCell(view, event, startedHere) ||
+              moveCellImageToBlock(view, event, editorRef.current, startedHere) ||
+              moveNativeImageIntoCell(view, event, editorRef.current, startedHere) ||
               insertCellImagesFromFiles(view, event?.dataTransfer, event, uploadFileRef.current);
             if (!handled && isImageDrag(view, event)) {
               // 受け入れ表示（バー）を出したのに取りこぼした状態。BlockNote の既定処理に
@@ -1057,6 +1393,8 @@ function SandboxEditorInner({
             return handled;
           },
           paste: (view: any, event: any) => {
+            // 読み取り専用の画面には入れない
+            if (!view.editable) return false;
             const handled = insertCellImagesFromFiles(
               view,
               event?.clipboardData,
@@ -1082,9 +1420,17 @@ function SandboxEditorInner({
       width: 4,
       color: "var(--color-primary)",
       // 引用・Callout の本体の上では線を消して対象を囲む（merge-into-text-container.ts）。
-      // 上下の並べ替えの線には「ここに移動」を添える（reorder-drop-label.ts）
+      // 上下の並べ替えの線には「ここに移動」を添える（reorder-drop-label.ts）。
+      // ほかのエディタから運んだブロックは「中」でなく間に入れ、取り込めないファイルには線を出さない
+      // （drop-position-guards.ts）
       hooks: {
-        computeDropPosition: withReorderDropLabel(withMergeDropCursor(columnDropCursorPosition)),
+        computeDropPosition: withRefusedDrops(
+          withForeignBlocksBetween(
+            withReorderDropLabel(withMergeDropCursor(columnDropCursorPosition)),
+            () => !!currentDrag()?.startedIn(dragParticipantRef.current!),
+          ),
+          (ctx) => refusesOutsideFiles(ctx.view, ctx.event.dataTransfer, !!uploadFileRef.current),
+        ),
       },
     },
     // Tab / Shift-Tab を常にインデント操作に振る。
@@ -1111,6 +1457,65 @@ function SandboxEditorInner({
     // 使い方が定着しているので、0.55 までの既定（左右 250px）を保つ
     sideMenu: { hoverMargin: 250 },
     extensions: [
+      // 貼り付け・ドロップで入る中身の関所。
+      //   - 外から来た中身（foreign）: 解析に渡す木と、解析した結果と、エディタに入る直前の形を、
+      //     標準の型のブロック・行内の要素・文字の書式だけにする（lib/markdown-block-allowlist.ts）
+      //   - 他人の中身を描く画面から来た中身（shared）: MCP の画面を開くまで読み込まない形にし、
+      //     書き込み先を一緒に運んだ表だけにする（blocks/shared-slice-gate.ts）
+      // editorProps の transformPasted は BlockNote が上書きするので plugin で足す
+      // （BlockNote の整形と id の外しの後、最後に走る）
+      createExtension({
+        key: "graphiumForeignDrop",
+        prosemirrorPlugins: [
+          new Plugin({
+            props: {
+              // 貼り付け・ドロップの HTML を解析する所（ProseMirror は parseSlice だけを呼ぶ）
+              clipboardParser: {
+                parseSlice: (dom: Element, options: any): Slice => {
+                  const origin = insertingOrigin();
+                  // 文字だけの中身は、ProseMirror が行ごとの段落に組み立ててから渡す（外の HTML は入らない）。
+                  // 付いている書式は、入れる位置の書式（利用者の文書のもの）。そのまま通す
+                  let plain = false;
+                  if (origin === "foreign") {
+                    // 文字列の段の印外しを通ったのに、切り出しの文脈の印が残っている = 解析し直すと形が
+                    // 変わる HTML。この印は ProseMirror が解析より先に読み、解析した結果を印の言う型の
+                    // ノードで包む。中身ごと受け取らない
+                    if (carriesSliceContext(dom)) return Slice.empty;
+                    // 文脈の印が無いのに空白を保つ指定が付くのは、文字だけの中身のときだけ
+                    plain = options?.preserveWhitespace === true;
+                    // ドロップは、外の HTML の文字列をそのまま解析する。文字列の段で外した data-* が
+                    // 解析し直しで戻っていても、ここで読まれない（貼り付けは、絞ったブロックから
+                    // 組み立て直した HTML を解析するので、外さない）
+                    if (dropRef.current && !plain) removeForeignDataAttributes(dom);
+                  }
+                  const schema = options?.context?.doc?.type?.schema ?? (editorRef.current as any)?.pmSchema;
+                  const slice = PMDOMParser.fromSchema(schema).parseSlice(dom, options);
+                  if (origin === "foreign") return plain ? slice : keepForeignSlice(slice);
+                  if (origin === "shared") {
+                    // ブロックの id は、このあと BlockNote が外す。一緒に運んだ表を、いま控える
+                    const tables = sharedTableIds(slice);
+                    if (dropRef.current?.origin === "shared") dropRef.current.tables = tables;
+                    const scope = insertScope();
+                    if (scope?.origin === "shared") scope.tables = tables;
+                  }
+                  return slice;
+                },
+              } as any,
+              // plain は、文字だけの中身か（HTML を読んでいない）
+              transformPasted: (slice, _view, plain) => {
+                const origin = insertingOrigin();
+                // 文字だけの中身は、どの出どころでもそのまま通す
+                if (plain) return slice;
+                if (origin === "foreign") return keepForeignSlice(slice);
+                if (origin === "shared") {
+                  return gateSharedSlice(slice, dropRef.current?.tables ?? insertScope()?.tables ?? null);
+                }
+                return slice;
+              },
+            },
+          }),
+        ],
+      }),
       // コードブロック・数式のシンタックスハイライト（min-light）
       graphiumSyntaxHighlighter,
       imeConfirmEnterGuardExtension,
@@ -1170,50 +1575,35 @@ function SandboxEditorInner({
     ],
   }, [locale]);
 
+  // 修復して開いた本文は表示用。保存が修復後の本文で元を上書きしないよう、修復前を控える
+  if (repaired && unrepairedRef.current) keepUnrepairedBody(editor, unrepairedRef.current);
+
   // 言語切替での再生成時に内容を引き継げるよう、最新のエディタを保持する
   useEffect(() => {
     editorRef.current = editor;
   }, [editor]);
 
-  // ⠿ ハンドル（サイドメニュー）のドラッグを控える。
-  // ハンドルはエディタ DOM の外にあり、PM の handleDOMEvents.dragstart では拾えない。
-  // window のバブル段階なら、BlockNote が dataTransfer（blocknote/html）と
-  // NodeSelection を設定し終えた後に観測できる。ドロップの時点では selection が
-  // 別のものに置き換わっていることがある（実測）ので、ここで素材を控えておき、
-  // drop 側（moveNativeImageIntoCell）は記録から処理する
+  // ドラッグの控えに加わる。始まった所で出どころを決め、中身に印を添え、終わりで全エディタの
+  // ドラッグ中の中身の控えを外すのは lib/drag-session.ts（ページに 1 組の聞き手）
+  useEffect(() => joinDragSession(dragParticipantRef.current!), []);
+
+  // コピー・切り取りに出どころの印を添える。BlockNote が中身を書いた後（document のバブル段階）に足す。
+  // 切り取りは対象が先に消えるので、発火時点の経路でこのエディタ発かを見る。
+  // 読み取り専用では BlockNote がコピーを作らないので、ここで同じ中身を置く。
+  // 他人の中身を描く画面のコピーは shared の印にする（貼る側が関所を通す）
   useEffect(() => {
-    const onWindowDragStart = (event: DragEvent) => {
-      try {
-        if (!event.dataTransfer?.types?.includes("blocknote/html")) return;
-        if (getActiveImageDrag()) return; // エディタ内の dragstart で記録済み
-        const view = (editorRef.current as any)?._tiptapEditor?.view;
-        const sel: any = view?.state?.selection;
-        const dragged = sel?.node;
-        if (!dragged) return;
-        let imageNode: any = dragged.type?.name === "image" ? dragged : null;
-        if (!imageNode) {
-          dragged.descendants?.((n: any) => {
-            if (imageNode) return false;
-            if (n.type?.name === "image") imageNode = n;
-            return !imageNode;
-          });
-        }
-        if (!imageNode || typeof imageNode.attrs?.url !== "string" || !imageNode.attrs.url) return;
-        const fileId = getActiveProvider().extractFileId(imageNode.attrs.url);
-        if (!fileId) return;
-        setActiveImageDrag({
-          fileId,
-          name: String(imageNode.attrs.name ?? ""),
-          pos: null,
-          inCell: false,
-          blockId: dragged.attrs?.id ?? null,
-        });
-      } catch {
-        // 記録は最善努力。失敗しても既定のドラッグは邪魔しない
-      }
+    const onCopy = (event: ClipboardEvent) => {
+      const dom = (editorRef.current as any)?.domElement;
+      if (!dom || !event.composedPath().includes(dom)) return;
+      if (!event.defaultPrevented && !(event.type === "copy" && writeReadOnlyCopy(editorRef.current, event))) return;
+      setClipMark(event.clipboardData, trustedSourceRef.current ? "own" : "shared");
     };
-    window.addEventListener("dragstart", onWindowDragStart, false);
-    return () => window.removeEventListener("dragstart", onWindowDragStart, false);
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCopy);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCopy);
+    };
   }, []);
 
   // 外部メディアゲートの scope をエディタに刻む。
@@ -1464,8 +1854,11 @@ function SandboxEditorInner({
       filePanel={false}
       // 内蔵のテーブルハンドルを無効化し、下で並べ替え付きのカスタムハンドルを描画する
       tableHandles={false}
+      // リンクのツールバーは「開く」を差し替えた版を下で描画する（safe-link-toolbar.tsx）
+      linkToolbar={false}
       onChange={onChange}
     >
+      <LinkToolbarController linkToolbar={SafeLinkToolbar} />
       {/* 列ハンドルメニューに 昇順 / 降順 の並べ替えを足したテーブルハンドル */}
       <TableHandlesController tableHandle={SortableTableHandle} />
       {/* 複数ブロック選択: ハイライト + フローティングツールバー */}

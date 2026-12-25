@@ -7,7 +7,10 @@ import { base64ToBytes } from "../../lib/base64";
 import { downloadBlob } from "../../lib/download-file";
 import { isTauri } from "../../lib/platform";
 import { getBlobRoot, LocalFolderBlobProvider, type BlobRef, type SharedEntry } from "../../lib/storage/shared";
+import { isOwnSharedBody } from "../../lib/storage/shared/own-body";
+import { gateTemplateLocalRefs, isLocalItemId } from "../sharing/local-refs";
 import { getSharedEntryRoot, readSharedEntryBody } from "../sharing/shared-library-store";
+import { templateToPseudoDocument } from "../sharing/shared-template-doc";
 import { t as tStatic } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { buildDocumentFromTemplateDef } from "./from-page-template";
@@ -61,46 +64,13 @@ async function fetchLocalBytes(ref: { url: string; fileId: string }): Promise<Ui
   return new Uint8Array(await res.arrayBuffer());
 }
 
-/** [blockId, 値] の組だけを残す（共有の中身は他人が書けるので、形を信用しない） */
-function pairsOnly<T>(v: unknown): [string, T][] {
-  if (!Array.isArray(v)) return [];
-  return v.filter(
-    (p): p is [string, T] => Array.isArray(p) && p.length === 2 && typeof p[0] === "string" && p[1] != null,
-  );
-}
-
-/**
- * 共有テンプレートの形を確かめる。本文（blocks）が配列でなければ読めないものとして投げ、
- * ラベル・連動属性は形の合う組だけ残す。閲覧画面はこれをそのままエディタへ渡すので、
- * 形の崩れた中身で画面全体が落ちないようにする
- */
-export function normalizeSharedTemplate(template: PageTemplate): PageTemplate {
-  if (!template || typeof template !== "object" || !Array.isArray(template.blocks)) {
-    throw new Error("Not a valid template");
-  }
-  const labels = pairsOnly<unknown>(template.labels).filter(
-    (p): p is [string, string] => typeof p[1] === "string",
-  );
-  const attributes = pairsOnly<PageTemplate["attributes"][number][1]>(template.attributes).filter(
-    ([, a]) => typeof a === "object" && !Array.isArray(a),
-  );
-  const isRecord = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-  return {
-    ...template,
-    name: typeof template.name === "string" ? template.name : "",
-    pageTitle: typeof template.pageTitle === "string" ? template.pageTitle : "",
-    labels,
-    attributes,
-    tableMeta: isRecord(template.tableMeta) ? template.tableMeta : undefined,
-    mediaInlineLabels: isRecord(template.mediaInlineLabels) ? template.mediaInlineLabels : undefined,
-  };
-}
-
 /** 書き出し・複製・閲覧で共通の「テンプレートの中身」 */
 export type ResolvedTemplateSource = {
   title: string;
   description?: string;
   template: PageTemplate;
+  /** 中身がこの利用者のものか（公式・自分のテンプレートと、自分が共有したままの共有テンプレート） */
+  own: boolean;
   /** 共有テンプレートの素材（shared-blob:）のバイト列。共有以外は無い */
   fetchBlobBytes?: (hash: string) => Promise<{ bytes: Uint8Array; filename?: string; mime?: string } | null>;
 };
@@ -126,10 +96,10 @@ export async function resolveTemplateSource(src: ExportSource): Promise<Resolved
       attributes: [],
       tableMeta: page.tableMeta,
     });
-    return { title, description, template };
+    return { title, description, template, own: true };
   }
   if (src.kind === "user") {
-    return { title: src.record.title, description: src.record.description, template: src.record.template };
+    return { title: src.record.title, description: src.record.description, template: src.record.template, own: true };
   }
   const extra = (src.entry.extra ?? {}) as Record<string, unknown>;
   const { body, verified } = await readSharedEntryBody(src.entry);
@@ -137,7 +107,7 @@ export async function resolveTemplateSource(src: ExportSource): Promise<Resolved
   if (!verified && !(await confirmAction(tStatic("library.templateHashMismatchConfirm")))) {
     return null;
   }
-  const template = normalizeSharedTemplate(deserializeTemplate(new TextDecoder().decode(body)));
+  const template = deserializeTemplate(new TextDecoder().decode(body));
   const title = typeof extra.title === "string" && extra.title ? extra.title : template.name;
   const description = typeof extra.description === "string" ? extra.description : undefined;
   let fetchBlobBytes: ResolvedTemplateSource["fetchBlobBytes"];
@@ -150,19 +120,25 @@ export async function resolveTemplateSource(src: ExportSource): Promise<Resolved
       return ref ? { bytes: await provider.get(ref), filename: ref.filename, mime: ref.mime } : null;
     };
   }
-  return { title, description, template, fetchBlobBytes };
+  const own = await isOwnSharedBody(src.entry.id, body);
+  return { title, description, template, own, fetchBlobBytes };
 }
 
 /** 素材を同梱したテンプレートのファイル形にする（書き出しと複製で共通） */
-function buildFileFrom(resolved: ResolvedTemplateSource) {
-  return buildTemplateFile({
+async function buildFileFrom(resolved: ResolvedTemplateSource) {
+  // 共有テンプレートの本文は他人が書ける。同梱するのは共有された素材だけにし、この端末の素材は読み出さない
+  const { template, dropped } = resolved.own
+    ? { template: resolved.template, dropped: 0 }
+    : gateTemplateLocalRefs(resolved.template);
+  const built = await buildTemplateFile({
     title: resolved.title,
     description: resolved.description,
-    template: resolved.template,
+    template,
     extractFileId: (url) => getActiveProvider().extractFileId(url),
     fetchLocalBytes,
     fetchBlobBytes: resolved.fetchBlobBytes,
   });
+  return built.ok ? { ...built, missing: built.missing + dropped } : built;
 }
 
 /** テンプレートをファイルに書き出す（公式・自分・共有のどれでも） */
@@ -211,6 +187,8 @@ export async function duplicateTemplateToUser(
     const prepared = await prepareTemplateImport(built.file, {
       uploadMedia: async (f) => ({ url: await deps.uploadMedia(f) }),
       existingTitles: existing,
+      // 外すものは、ファイルの形にするとき（buildFileFrom）に外してある
+      localRefs: { own: [templateToPseudoDocument(built.file.template)] },
     });
     if (!prepared.ok) return { status: "failed", error: prepared.detail };
     const record = await saveImportedUserTemplate({
@@ -257,10 +235,12 @@ export async function importTemplateFromFile(
     }
     const provider = getUserTemplateProvider();
     if (!provider) return { status: "rejected", messageKey: "templateList.import.error.unsupported" };
-    const existing = (await listUserTemplates(provider)).map((r) => r.title);
+    const mine = await listUserTemplates(provider);
     const prepared = await prepareTemplateImport(parsed.file, {
       uploadMedia: async (f) => ({ url: await deps.uploadMedia(f) }),
-      existingTitles: existing,
+      existingTitles: mine.map((r) => r.title),
+      // 自分のテンプレートを書き出したファイルを読み込み直しても、その表や図は外さない
+      localRefs: { isLocalId: isLocalItemId, own: mine.map((r) => templateToPseudoDocument(r.template)) },
     });
     if (!prepared.ok) {
       return { status: "rejected", messageKey: "templateList.import.error.corrupt" };

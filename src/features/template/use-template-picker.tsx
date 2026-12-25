@@ -29,6 +29,11 @@ type Options = {
   /** 共有テンプレート内の画像・ファイルを自分の素材へ取り込む経路 */
   uploadFile?: (file: File) => Promise<string>;
   /**
+   * 保存済みノートを開くときと同じブロックの整え。テンプレートの本文は他人が書けるので、
+   * 挿す前に通す（insert.ts は blocks/registry を直接読まないので、ホストから受け取る）
+   */
+  sanitizeBlocks: (blocks: any[]) => any[];
+  /**
    * 種類を持つテンプレート（計画テンプレート = "plan"）を差し込んだとき、開いているノートを
    * その種類にする。計画の表を差し込んでも普通のノートのままだと、表の行が工程にならず、
    * 「…」の「計画として扱う」に気づかないと計画として使えないため。
@@ -43,7 +48,7 @@ type Options = {
  */
 export function useTemplatePicker(
   editor: any | null,
-  { stores, uploadFile, onApplyKind }: Options,
+  { stores, uploadFile, sanitizeBlocks, onApplyKind }: Options,
 ): { open: boolean; dialog: ReactNode } {
   const [open, setOpen] = useState(false);
   // スラッシュを打ったブロック（挿入位置）。ピッカーを出している間にカーソルが
@@ -53,6 +58,8 @@ export function useTemplatePicker(
   storesRef.current = stores;
   const uploadFileRef = useRef(uploadFile);
   uploadFileRef.current = uploadFile;
+  const sanitizeBlocksRef = useRef(sanitizeBlocks);
+  sanitizeBlocksRef.current = sanitizeBlocks;
   const onApplyKindRef = useRef(onApplyKind);
   onApplyKindRef.current = onApplyKind;
 
@@ -97,7 +104,8 @@ export function useTemplatePicker(
       // 画面から外れたエディタに挿しても何も出ず、注釈だけが（いま開いている
       // 別のノートの）ストアに残る
       if (!editor.domElement?.isConnected) return;
-      insertPageTemplate(editor, triggerBlock, template, storesRef.current);
+      const blocks = sanitizeBlocksRef.current(template.blocks);
+      insertPageTemplate(editor, triggerBlock, { ...template, blocks }, storesRef.current);
     },
     [editor, takeTriggerBlock],
   );
@@ -112,7 +120,8 @@ export function useTemplatePicker(
       if (!record) return;
       // チームの経路と同じく、待つ間にピークを閉じた・ノートを切り替えたときは挿さない
       if (!editor.domElement?.isConnected) return;
-      insertPageTemplate(editor, triggerBlock, record.template, storesRef.current);
+      const blocks = sanitizeBlocksRef.current(record.template.blocks);
+      insertPageTemplate(editor, triggerBlock, { ...record.template, blocks }, storesRef.current);
     },
     [editor, takeTriggerBlock],
   );

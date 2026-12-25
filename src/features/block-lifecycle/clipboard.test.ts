@@ -8,9 +8,14 @@ import {
   embedPayloadInHtml,
   extractPayloadFromHtml,
   carriesBlockStructure,
+  readClipboardPayload,
+  GRAPHIUM_CLIPBOARD_MIME,
   GRAPHIUM_CLIPBOARD_VERSION,
+  MAX_PAYLOAD_BLOCKS,
+  MAX_PAYLOAD_LINKS,
   type GraphiumClipboardPayload,
 } from "./clipboard";
+import { CLIP_MARK_MIME, setClipMark } from "../../lib/clipboard-trust";
 import type { BlockLink } from "../block-link/link-types";
 import type { StepAttributes } from "../context-label/label-attributes";
 
@@ -266,6 +271,95 @@ describe("carriesBlockStructure", () => {
 
 // ── parseClipboardPayload ──
 
+describe("parseClipboardPayload: 外から来た形", () => {
+  // クリップボードの text/html のコメントには、外のページも同じ形を置ける
+  const base = { version: 1, blockIds: ["a", "b"], labels: {}, links: [] };
+
+  it("文字でないラベル・原型の名前のキーは落とす", () => {
+    const raw = `{"version":1,"blockIds":["a"],"links":[],"labels":{"a":"procedure","b":{"x":1},"c":5,"d":null,"__proto__":"procedure","constructor":"procedure"}}`;
+    const parsed = parseClipboardPayload(raw)!;
+    expect(Object.keys(parsed.labels)).toEqual(["a"]);
+    expect(parsed.labels.a).toBe("procedure");
+    expect(parseClipboardPayload(JSON.stringify({ ...base, labels: ["procedure"] }))).toBeNull();
+  });
+
+  it("連動属性は、知っている欄の決まった値だけを残す", () => {
+    const attributes = {
+      a: { checked: true, executor: "ai", status: "done", extra: { deep: 1 } },
+      b: { checked: "yes", executor: { x: 1 }, status: "unknown" },
+      c: "procedure",
+      d: { status: "skipped" },
+    };
+    const parsed = parseClipboardPayload(JSON.stringify({ ...base, attributes }))!;
+    expect(parsed.attributes).toEqual({ a: { checked: true, executor: "ai", status: "done" }, d: { status: "skipped" } });
+    expect(parseClipboardPayload(JSON.stringify({ ...base, attributes: [1] }))!.attributes).toBeUndefined();
+  });
+
+  it("形の違うリンクは落とし、合うものはそのまま残す", () => {
+    const good = { id: "l1", sourceBlockId: "a", targetBlockId: "b", type: "informed_by", createdBy: "human", layer: "prov" };
+    const links = [
+      good,
+      null,
+      "a",
+      { sourceBlockId: "a", targetBlockId: 5, type: "used", createdBy: "human" },
+      { sourceBlockId: "a", targetBlockId: "b", type: { x: 1 }, createdBy: "human" },
+      { sourceBlockId: "a", targetBlockId: "b", type: "used", createdBy: ["human"] },
+      { sourceBlockId: "a", targetBlockId: "b", type: "used", createdBy: "human", targetNoteId: { x: 1 } },
+    ];
+    expect(parseClipboardPayload(JSON.stringify({ ...base, links }))!.links).toEqual([good]);
+  });
+
+  it("形の違う中身を当てても、復元の途中で止まらない", () => {
+    const parsed = parseClipboardPayload(
+      JSON.stringify({ ...base, labels: { a: { x: 1 }, b: "procedure" }, links: [null, { sourceBlockId: "a" }], attributes: { b: 5 } }),
+    )!;
+    const labels: [string, unknown][] = [];
+    applyClipboardPayload(new Map([["a", "A"], ["b", "B"]]), parsed, {
+      setLabel: (id, label) => labels.push([id, label]),
+      setAttributes: () => {
+        throw new Error("形の違う属性が渡った");
+      },
+      addLink: () => {
+        throw new Error("形の違うリンクが渡った");
+      },
+    });
+    expect(labels).toEqual([["B", "procedure"]]);
+  });
+
+  it("層が決まった値でないリンクは、層の欄だけを外す（受け取る側が種類から決める）", () => {
+    const links = [
+      { sourceBlockId: "a", targetBlockId: "b", type: "informed_by", createdBy: "human", layer: "zzz" },
+      { sourceBlockId: "a", targetBlockId: "b", type: "reference", createdBy: "human", layer: "knowledge" },
+      { sourceBlockId: "a", targetBlockId: "b", type: "used", createdBy: "human", layer: "__proto__" },
+    ];
+    expect(parseClipboardPayload(JSON.stringify({ ...base, links }))!.links).toEqual([
+      { sourceBlockId: "a", targetBlockId: "b", type: "informed_by", createdBy: "human" },
+      links[1],
+      { sourceBlockId: "a", targetBlockId: "b", type: "used", createdBy: "human" },
+    ]);
+  });
+
+  it("リンク・@リンクは上限の本数まで。ブロックの並びが上限を超える束は使わない", () => {
+    const link = { sourceBlockId: "a", targetBlockId: "b", type: "reference", createdBy: "human" };
+    const mention = { sourceBlockId: "a", targetNoteId: "n1" };
+    const many = MAX_PAYLOAD_LINKS + 50;
+    const parsed = parseClipboardPayload(
+      JSON.stringify({ ...base, links: Array(many).fill(link), mentionLinks: Array(many).fill(mention) }),
+    )!;
+    expect(parsed.links).toHaveLength(MAX_PAYLOAD_LINKS);
+    expect(parsed.mentionLinks).toHaveLength(MAX_PAYLOAD_LINKS);
+    // 上限ちょうどまでは、今までどおり全部残る
+    const exact = parseClipboardPayload(JSON.stringify({ ...base, links: Array(MAX_PAYLOAD_LINKS).fill(link) }))!;
+    expect(exact.links).toHaveLength(MAX_PAYLOAD_LINKS);
+
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => "b" + i);
+    expect(parseClipboardPayload(JSON.stringify({ ...base, blockIds: ids(MAX_PAYLOAD_BLOCKS) }))!.blockIds).toHaveLength(
+      MAX_PAYLOAD_BLOCKS,
+    );
+    expect(parseClipboardPayload(JSON.stringify({ ...base, blockIds: ids(MAX_PAYLOAD_BLOCKS + 1) }))).toBeNull();
+  });
+});
+
 describe("parseClipboardPayload", () => {
   it("正しい JSON を復元する", () => {
     const payload: GraphiumClipboardPayload = {
@@ -374,5 +468,72 @@ describe("applyClipboardPayload", () => {
     expect(target.setLabel).not.toHaveBeenCalledWith("new2", expect.anything());
     // 両端マッピングが揃わないリンクは追加しない
     expect(target.addLink).not.toHaveBeenCalled();
+  });
+});
+
+// ── readClipboardPayload ──
+
+describe("readClipboardPayload（このアプリがコピーした中身と一緒に来た束だけを読む）", () => {
+  const PAYLOAD: GraphiumClipboardPayload = {
+    version: GRAPHIUM_CLIPBOARD_VERSION,
+    blockIds: ["a"],
+    labels: { a: "procedure" },
+    links: [],
+  };
+  const BLOCKS = '<div data-node-type="blockContainer" data-id="a"><p>手順</p></div>';
+  const clip = (entries: Record<string, string>) => {
+    const data: Record<string, string> = { ...entries };
+    return {
+      getData: (type: string) => data[type] ?? "",
+      setData: (type: string, value: string) => {
+        data[type] = value;
+      },
+    } as unknown as DataTransfer;
+  };
+  /** 束を自作の種類で持つ貼り付け */
+  const withMime = () => clip({ "blocknote/html": BLOCKS, [GRAPHIUM_CLIPBOARD_MIME]: JSON.stringify(PAYLOAD) });
+  /** 束を text/html のコメントで持つ貼り付け */
+  const withComment = () => clip({ "blocknote/html": BLOCKS, "text/html": embedPayloadInHtml(PAYLOAD, "<p>手順</p>") });
+
+  it.each([
+    ["自作の種類", withMime],
+    ["text/html のコメント", withComment],
+  ])("印が合えば、%sの束を読む", (_name, make) => {
+    const data = make();
+    setClipMark(data);
+    expect(readClipboardPayload(data)).toMatchObject({ blockIds: ["a"], labels: { a: "procedure" } });
+  });
+
+  it("共有の画面からコピーした中身（他人の中身の印）でも読む", () => {
+    const data = withMime();
+    setClipMark(data, "shared");
+    expect(readClipboardPayload(data)?.labels).toEqual({ a: "procedure" });
+  });
+
+  it.each([
+    ["自作の種類", withMime],
+    ["text/html のコメント", withComment],
+  ])("印が無ければ、%sの束を読まない（どちらも外のページが置ける）", (_name, make) => {
+    expect(readClipboardPayload(make())).toBeNull();
+  });
+
+  it("印が別の中身のものなら読まない", () => {
+    const data = withMime();
+    setClipMark(data);
+    data.setData("blocknote/html", `${BLOCKS}<p>足した行</p>`);
+    expect(readClipboardPayload(data)).toBeNull();
+  });
+
+  it("印の形だけを真似た値では読まない", () => {
+    const data = withMime();
+    data.setData(CLIP_MARK_MIME, `own:${"0".repeat(64)}`);
+    expect(readClipboardPayload(data)).toBeNull();
+  });
+
+  it("束が無ければ null（印が合っていても）", () => {
+    const data = clip({ "blocknote/html": BLOCKS });
+    setClipMark(data);
+    expect(readClipboardPayload(data)).toBeNull();
+    expect(readClipboardPayload(null)).toBeNull();
   });
 });

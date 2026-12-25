@@ -23,6 +23,8 @@ import {
   makeSharedBlobUrl,
   rewriteMediaUrls,
 } from "../sharing/auto-blob";
+import type { LocalRefPolicy } from "../../blocks/foreign-refs";
+import { gateTemplateLocalRefs } from "../sharing/local-refs";
 import {
   collectSharedBlobHashes,
   materializeSharedBlobs,
@@ -31,6 +33,8 @@ import {
   sniffMimeType,
 } from "../sharing/materialize-blobs";
 import type { PageTemplate } from "./types";
+import { isMediaInlineLabel, normalizeSharedTemplate } from "./page-template-shape";
+import { gateForeignTemplateBlocks } from "./foreign-template-gate";
 import { templateVersionFor, type TemplateVersion } from "./template-version";
 
 export const TEMPLATE_FILE_FORMAT = "graphium-template";
@@ -317,25 +321,32 @@ export function parseTemplateFile(text: string): ParseTemplateFileResult {
   for (const field of ["labels", "attributes"] as const) {
     const v = tpl[field];
     if (v === undefined) continue;
-    if (!Array.isArray(v) || !v.every((e) => Array.isArray(e) && e.length >= 2 && typeof e[0] === "string")) {
+    // labels の値は文字列、attributes の値はオブジェクト
+    const isValue = field === "labels" ? (x: unknown) => typeof x === "string" : isObject;
+    if (
+      !Array.isArray(v) ||
+      !v.every((e) => Array.isArray(e) && e.length >= 2 && typeof e[0] === "string" && isValue(e[1]))
+    ) {
       return { ok: false, reason: "invalid", detail: field };
     }
   }
   for (const field of ["tableMeta", "mediaInlineLabels"] as const) {
     const v = tpl[field];
     if (v === undefined) continue;
-    if (!isObject(v) || !Object.values(v).every(isObject)) return { ok: false, reason: "invalid", detail: field };
+    const isValue = field === "mediaInlineLabels" ? isMediaInlineLabel : isObject;
+    if (!isObject(v) || !Object.values(v).every(isValue)) return { ok: false, reason: "invalid", detail: field };
   }
   const description = typeof raw.description === "string" ? raw.description.trim() : "";
   const title = raw.title.trim();
-  const template: PageTemplate = {
-    ...(tpl as unknown as PageTemplate),
+  // 表の注釈などの型が違う欄は、ここで落とす
+  const template = normalizeSharedTemplate({
+    ...tpl,
     name: typeof tpl.name === "string" ? tpl.name : title,
     savedAt: typeof tpl.savedAt === "string" ? tpl.savedAt : new Date().toISOString(),
     pageTitle: typeof tpl.pageTitle === "string" ? tpl.pageTitle : title,
-    labels: Array.isArray(tpl.labels) ? (tpl.labels as PageTemplate["labels"]) : [],
-    attributes: Array.isArray(tpl.attributes) ? (tpl.attributes as PageTemplate["attributes"]) : [],
-  };
+    labels: Array.isArray(tpl.labels) ? tpl.labels : [],
+    attributes: Array.isArray(tpl.attributes) ? tpl.attributes : [],
+  });
   return {
     ok: true,
     file: {
@@ -358,7 +369,7 @@ export type ImportTemplateFileResult =
       description?: string;
       /** 素材を手元のものに付け替えた本文 */
       template: PageTemplate;
-      /** 付け替えられなかった素材の数 */
+      /** 読み込むと「見つからない」になる素材の数 */
       missing: number;
     }
   | { ok: false; reason: "corrupt"; detail: string };
@@ -373,6 +384,8 @@ export async function prepareTemplateImport(
   deps: {
     uploadMedia: (file: File) => Promise<{ url: string }>;
     existingTitles: Iterable<string>;
+    /** 素材・ノートを id で指す参照のうち、残してよいものを決める材料。省くと、この端末に無いものだけを残す */
+    localRefs?: LocalRefPolicy;
   },
 ): Promise<ImportTemplateFileResult> {
   const bytesByHash = new Map<string, Uint8Array>();
@@ -396,7 +409,8 @@ export async function prepareTemplateImport(
     });
   }
 
-  const materialized = await materializeSharedBlobs(blocksDoc(file.template), {
+  const { template: received, dropped } = gateTemplateLocalRefs(file.template, deps.localRefs);
+  const materialized = await materializeSharedBlobs(blocksDoc(received), {
     blobs,
     fetchBytes: async (ref) => {
       const bytes = bytesByHash.get(ref.hash);
@@ -417,7 +431,9 @@ export async function prepareTemplateImport(
     ok: true,
     title,
     ...(file.description ? { description: file.description } : {}),
-    template: { ...file.template, name: title, blocks: finalDoc.pages[0].blocks },
-    missing: materialized.missing.length,
+    // ファイルは他人が作れるので、MCP の画面は押すまで読み込まない（共有の複製も同じ道を通る）。
+    // テンプレートの外の表・ブロック・ノートを指す書き込み先と控えも外す
+    template: { ...received, name: title, blocks: gateForeignTemplateBlocks(finalDoc.pages[0].blocks) },
+    missing: materialized.missing.length + dropped,
   };
 }

@@ -9,6 +9,7 @@ import {
   templateFileName,
   uniqueTemplateTitle,
 } from "./template-file";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
 import type { PageTemplate } from "./types";
 
 // 1x1 の PNG（マジックバイトで image/png と判定される）
@@ -103,6 +104,43 @@ describe("書き出し → 読み込みの往復", () => {
       "https://example.com/x.png",
     ]);
     expect(prepared.missing).toBe(0);
+  });
+
+  it("読み込んだファイルの mcpApp には「開くまで読み込まない」印が付く", async () => {
+    const built = await buildTemplateFile({
+      title: "T",
+      template: template([{ id: "m", type: "mcpApp", props: { server: "s" }, children: [] }]),
+      extractFileId,
+      fetchLocalBytes: async () => PNG,
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const prepared = await prepareTemplateImport(built.file, { uploadMedia: async () => ({ url: "local:x" }), existingTitles: [] });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    expect((prepared.template.blocks[0] as any).props.openGate).toBe("ai");
+  });
+
+  it("ファイルの本文が、この端末の素材を指していても引けない。同梱の素材は今までどおり手元に入る", async () => {
+    const built = await buildTemplateFile({
+      title: "T",
+      template: template([imageBlock("local:abc")]),
+      extractFileId,
+      fetchLocalBytes: async () => PNG,
+    });
+    if (!built.ok) throw new Error("build");
+    built.file.template.blocks.push({ id: "x", type: "image", props: { url: "file-media://mine", name: "x.png" }, children: [] });
+    setAiGateIndexes({ notes: [], media: [{ fileId: "mine" }] });
+    try {
+      const prepared = await prepareTemplateImport(built.file, {
+        uploadMedia: async () => ({ url: "file-media://uploaded-1" }),
+        existingTitles: [],
+      });
+      if (!prepared.ok) throw new Error(prepared.detail);
+      expect(prepared.template.blocks.map((b) => b.props.url)).toEqual(["file-media://uploaded-1", ""]);
+    } finally {
+      __resetAiGateForTest();
+    }
   });
 
   it("共有テンプレートの shared-blob を置き場から読んで同梱する。読めない分は missing", async () => {

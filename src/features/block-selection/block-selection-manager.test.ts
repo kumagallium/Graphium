@@ -7,6 +7,25 @@ describe("buildSelectionHighlightCss", () => {
     expect(buildSelectionHighlightCss(["a"], new Set())).toBe("");
   });
 
+  it("id に引用符・波括弧・改行があっても、規則の形は変わらない（選ぶ範囲を広げない・規則を差し込めない）", () => {
+    // 引用符で囲んだ文字列を空にして、残った骨組みを比べる
+    const skeleton = (css: string) => css.replace(/"(?:[^"\\\n]|\\[\s\S])*"/g, '""');
+    const hostile = [
+      'x"],html,*,[q="',
+      'x"]{} html{background-image:url(https://attacker.example/leak)} [a="',
+      "x\n{} body{display:none} .q{",
+      "a\\",
+      "</style><script>alert(1)</script>",
+    ];
+    for (const blockMode of [false, true]) {
+      for (const bad of hostile) {
+        const css = buildSelectionHighlightCss(["a", bad], new Set([bad]), blockMode);
+        expect(skeleton(css), JSON.stringify(bad)).toBe(skeleton(buildSelectionHighlightCss(["a", "b"], new Set(["b"]), blockMode)));
+        expect(css).not.toContain("\n{} body");
+      }
+    }
+  });
+
   it("画像・動画には中身の上に色を重ね、枠を付ける", () => {
     const css = buildSelectionHighlightCss(["a", "b"], new Set());
     expect(css).toContain(
