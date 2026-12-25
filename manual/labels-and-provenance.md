@@ -53,7 +53,7 @@ When the work moves to another day, or someone else takes over partway, you can 
 - One step can have any number of continuations — for example, when you cut a sample in two and take each half its own way.
 - You cannot split where a step above receives from a step below, or where another note receives from, or continues, one of the steps that would move.
 
-### Compare notes side by side {#compare-notes}
+### Compare notes side by side <Badge type="tip" text="Added in v0.234.3 (2026-12-25)" /> {#compare-notes}
 
 When you repeat the same work with one thing changed, you can see what you changed and how the result moved in one table.
 
