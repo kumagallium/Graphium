@@ -16,9 +16,9 @@
 
 import type { CoreLabel } from "../context-label/labels";
 import { CORE_LABELS } from "../context-label/labels";
-import { formatAttributeBinding } from "../inline-label/attribute-binding";
+import { formatAttributeBinding, PARENT_ACTIVITY_MARKER } from "../inline-label/attribute-binding";
 import { STYLE_TO_LABEL, type InlineLabel } from "../inline-label/style-label-map";
-import { decideValueOwner, type OwnerSegment } from "../inline-label/value-owner";
+import { decideValueOwner, isOperationValue, type OwnerSegment } from "../inline-label/value-owner";
 import { convertProcedureHeadingsToSteps } from "../../lib/document-migration";
 
 const CORE_LABEL_SET = new Set<string>(CORE_LABELS);
@@ -69,7 +69,8 @@ export function extractLabelMarkersFromBlocks(blocks: any[]): {
 } {
   const labels: ExtractedLabel[] = [];
 
-  const walk = (nodes: any[], parentPath: number[]): any[] =>
+  // above: 上の段で最初に出てくる物の種類（近い段が先）
+  const walk = (nodes: any[], parentPath: number[], above?: InlineLabel): any[] =>
     nodes.map((node, idx) => {
       const path = [...parentPath, idx];
       // 1) ブロックレベルマーカー
@@ -78,12 +79,12 @@ export function extractLabelMarkersFromBlocks(blocks: any[]): {
         labels.push({ path, label: next.label });
       }
       // 2) インライン span マーカー（content の書き換え）
-      const blockWithInline = applyInlineSpansToBlock(next.block);
+      const blockWithInline = applyInlineSpansToBlock(next.block, above);
       const children = Array.isArray(blockWithInline?.children)
         ? blockWithInline.children
         : null;
       if (children && children.length > 0) {
-        return { ...blockWithInline, children: walk(children, path) };
+        return { ...blockWithInline, children: walk(children, path, firstThing(blockWithInline.content) ?? above) };
       }
       return blockWithInline;
     });
@@ -142,7 +143,7 @@ function stripMarkerFromBlock(block: any): { block: any; label: CoreLabel | null
  *     入力なら、`inlineMaterial` style 付きの "NaCl" + " の" + `inlineOutput`
  *     style 付きの "溶液" の 3 セグメントに分割される。
  */
-function applyInlineSpansToBlock(block: any): any {
+function applyInlineSpansToBlock(block: any, above?: InlineLabel): any {
   if (!block) return block;
   const content = block.content;
   if (!Array.isArray(content) || content.length === 0) return block;
@@ -163,25 +164,43 @@ function applyInlineSpansToBlock(block: any): any {
     }
   }
   if (!changed) return block;
-  return { ...block, content: writeValueOwners(newContent) };
+  return { ...block, content: writeValueOwners(newContent, above) };
+}
+
+/** リンクの中の文字も、値と物の間の言い回しとして数える */
+const textOf = (item: any): string =>
+  typeof item?.text === "string" ? item.text : Array.isArray(item?.content) ? item.content.map(textOf).join("") : "";
+
+/** content で最初に出てくる物の種類 */
+function firstThing(content: unknown): InlineLabel | undefined {
+  if (!Array.isArray(content)) return undefined;
+  for (const item of content) {
+    for (const key of Object.keys(item?.styles ?? {})) {
+      const label = STYLE_TO_LABEL[key] as InlineLabel | undefined;
+      if (label && label !== "attribute") return label;
+    }
+  }
+  return undefined;
 }
 
 /**
  * 値（条件）の付き先を、手で印を付けたときと同じ決まりで書く。
- * 同じブロックに物が無いときは書かず、読み手の「上の段の物 → 条件」に任せる。
+ * 同じブロックに物が無いときは、装置の下の温度・時間だけを条件と書き、あとは読み手の「上の段の物 → 条件」に任せる。
  */
-function writeValueOwners(content: any[]): any[] {
+function writeValueOwners(content: any[], above?: InlineLabel): any[] {
   const segments: OwnerSegment[] = content.map((item) => {
     const style = Object.keys(item?.styles ?? {}).find((key) => STYLE_TO_LABEL[key]);
     return style
       ? { text: item.text, label: STYLE_TO_LABEL[style] as InlineLabel, entityId: item.styles[style] }
-      : { text: typeof item?.text === "string" ? item.text : "" };
+      : { text: textOf(item) };
   });
-  if (!segments.some((s) => s.label && s.label !== "attribute")) return content;
+  const hasThing = firstThing(content) !== undefined;
   return content.map((item, index) => {
     const { label, entityId } = segments[index];
     if (label !== "attribute" || !entityId) return item;
-    const value = formatAttributeBinding({ entityId, parentEntityId: decideValueOwner(segments, index) });
+    if (!hasThing && !(above === "tool" && isOperationValue(item.text))) return item;
+    const parentEntityId = hasThing ? decideValueOwner(segments, index) : PARENT_ACTIVITY_MARKER;
+    const value = formatAttributeBinding({ entityId, parentEntityId });
     return { ...item, styles: { ...item.styles, inlineAttribute: value } };
   });
 }

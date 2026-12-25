@@ -8,7 +8,8 @@ import { inlineLabelStyleSpecs } from "./styles";
 import { StepBlock } from "../../blocks/step/view";
 import { computeStepFields } from "../../blocks/step/step-fields";
 import { toggleInlineLabelForSelection, type InlineLabelKey } from "./shortcuts";
-import { readValueOwner, resetValueOwner, setValueOwner } from "./value-owner-doc";
+import { keepValueOwner, readValueOwner, resetValueOwner, setValueOwner, settlePastedValues, snapshotValues } from "./value-owner-doc";
+import { mergeEntityIds } from "./entity-merge";
 import { regenInlineEntitiesInBlocks } from "./regen-on-paste";
 import { parseAttributeBinding } from "./attribute-binding";
 
@@ -158,5 +159,101 @@ describe("写したときの付き先", () => {
     regenInlineEntitiesInBlocks(editor, new Set(["copy"]));
     expect(fields()).toEqual({ BaCO3: ["12 g"], 乳鉢: [], 条件: ["30 分", "1 g"] });
     expect(JSON.stringify(editor.document)).not.toContain("ent_b");
+  });
+});
+
+const m = (text: string, styles: Record<string, string> = {}) => ({ type: "text", text, styles });
+const mat = (text: string, id: string) => m(text, { inlineMaterial: id });
+const val = (text: string, raw: string) => m(text, { inlineAttribute: raw });
+const merge = (editor: any, from: string, to: string) => {
+  mergeEntityIds(editor, "attribute", from, to);
+  keepValueOwner(editor, from, to);
+};
+
+describe("自動で変えてはいけない値", () => {
+  it("いま付けた値とまとめた古い値は、書き換えない", () => {
+    const { editor, mark, fields, valueId } = setup([
+      p([mat("BaCO3", "ent_b"), m(" を "), val("12 g", "ent_old"), m("、"), m("乳鉢", { inlineTool: "ent_t" }), m("と水")]),
+      p("別の 7 g"),
+    ]);
+    mark("attribute", "7 g");
+    merge(editor, "ent_old", valueId("7 g"));
+    mark("material", "水");
+    expect(fields()["乳鉢"]).toHaveLength(1);
+    expect(fields().BaCO3).toEqual([]);
+  });
+
+  it("人が条件を選んだ値は、自動の値とまとめても変わらない", () => {
+    const { editor, mark, valueId, ownerName } = setup([p("TiO2 を 5 g"), p("別の 6 g")]);
+    mark("attribute", "5 g");
+    setValueOwner(editor, valueId("5 g"), "activity");
+    mark("attribute", "6 g");
+    merge(editor, valueId("5 g"), valueId("6 g"));
+    mark("material", "TiO2");
+    expect(ownerName("5 g")).toBe("activity");
+  });
+
+  it("自動に戻すのを取り消したら、人の選択として扱う", async () => {
+    const { editor, mark, valueId, ownerName } = setup([p("BaCO3 を 12 g と水")]);
+    mark("material", "BaCO3");
+    mark("attribute", "12 g");
+    setValueOwner(editor, valueId("12 g"), "activity");
+    await pause();
+    resetValueOwner(editor, valueId("12 g"));
+    expect(ownerName("12 g")).toBe("BaCO3");
+    editor.undo();
+    mark("material", "水");
+    expect(ownerName("12 g")).toBe("activity");
+  });
+});
+
+describe("離れた所にある物", () => {
+  it("下の段の値に先に印を付け、あとで上の段の物に付けても決め直す", () => {
+    const { mark, fields } = setup([p("強力粉", [p("300 g")])]);
+    mark("attribute", "300 g");
+    mark("material", "強力粉");
+    expect(fields()).toEqual({ 強力粉: ["300 g"], 条件: [] });
+  });
+
+  it("別の段落の物の印を外すと、そこへ付けていた値も決め直す", () => {
+    const { mark, fields } = setup([
+      p([mat("BaCO3", "ent_b")]),
+      p([m("乳鉢", { inlineTool: "ent_t" }), m("へ "), val("12 g", "ent_v@ent_b")]),
+    ]);
+    mark("material", "BaCO3");
+    expect(fields()).toEqual({ 乳鉢: [], 条件: ["12 g"] });
+  });
+
+  it("文字の印が無いブロックの下では、付き先を書かない", () => {
+    const { editor, mark } = setup([p("写真", [p("300 g")])]);
+    mark("attribute", "300 g");
+    expect(JSON.stringify(editor.document)).not.toContain("@");
+  });
+});
+
+describe("文の中へ値だけを貼ったとき", () => {
+  it("貼った先の文で決め直し、元の値はそのまま残る", () => {
+    const { editor, fields } = setup([
+      p([mat("BaCO3", "ent_b"), m(" を "), val("12 g", "ent_v@ent_b")]),
+      p([mat("TiO2", "ent_a"), m(" を ")], [], "to"),
+    ]);
+    const before = snapshotValues(editor);
+    editor.updateBlock("to", { content: [mat("TiO2", "ent_a"), m(" を "), val("12 g", "ent_v@ent_b")] });
+    settlePastedValues(editor, before);
+    expect(fields()).toEqual({ BaCO3: ["12 g"], TiO2: ["12 g"], 条件: [] });
+  });
+});
+
+describe("一覧に出す付き先は、欄の読み方と同じ", () => {
+  const cases: [string, any[], string][] = [
+    ["同じ物が 2 回出てくる", [mat("TiO2", "ent_a"), m(" と、それから "), val("12 g", "ent_v"), m(" の "), mat("BaCO3", "ent_b"), m(" と残りの "), mat("TiO2", "ent_a")], "12 g"],
+    ["同じ値が 2 回出てくる", [mat("AAA", "ent_a"), m(" "), val("5 g", "ent_v"), m(" と、長い文のあとで "), mat("BBB", "ent_b"), m(" "), val("5 g", "ent_v")], "5 g"],
+    ["値と物の印が重なる", [m("BaCO3", { inlineMaterial: "ent_b", inlineAttribute: "ent_v" }), m(" と "), mat("TiO2", "ent_a")], "BaCO3"],
+  ];
+  it.each(cases)("%s", (_, content, value) => {
+    const { fields, ownerName } = setup([p(content)]);
+    const owner = Object.entries(fields()).find(([, values]) => values.length > 0)![0];
+    // 欄は、同じ物が 2 回出てくると名前をつなげて出す
+    expect(owner.startsWith(ownerName(value))).toBe(true);
   });
 });

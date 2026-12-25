@@ -33,7 +33,7 @@ import {
   type EntityWithContext,
 } from "./attribute-binding";
 import { ValueOwnerMenu } from "./value-owner-menu";
-import { readValueOwner, resetValueOwner, setValueOwner, type ValueOwnerInfo } from "./value-owner-doc";
+import { keepValueOwner, readValueOwner, resetValueOwner, setValueOwner, type ValueOwnerInfo } from "./value-owner-doc";
 import { useT, getDisplayLabelName } from "../../i18n";
 import { useLabelStore, useProvLabelsEnabled } from "../context-label/store";
 
@@ -331,6 +331,7 @@ function buildMergeSection(
     emptyMessage: t("linking.noMergeCandidates"),
     onSelect: (c) => {
       mergeEntityIds(editor, anchor.label, anchor.entityId, c.id);
+      keepValueOwner(editor, anchor.entityId, c.id);
     },
   };
 }

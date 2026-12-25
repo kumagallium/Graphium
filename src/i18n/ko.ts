@@ -274,7 +274,7 @@ export const ko: Record<string, string> = {
   "linking.noPrevStepCandidates": "이전 스텝으로 고를 수 있는 스텝 라벨 블록이 없습니다.",
 
   // アクション
-  "linking.resetBinding": "자동 추론(가장 가까운 엔티티)으로 되돌리기",
+  "linking.resetBinding": "자동 연결로 되돌리기",
   "linking.occurrences": "블록 {count}개",
   "linking.searchPlaceholder": "후보 검색…",
 

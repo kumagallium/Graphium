@@ -851,7 +851,8 @@ same referent share an `entityId` so the PROV generator emits one
 step itself, i.e. a condition). The editor writes the owner when the mark is
 made, from the wording around it (`src/features/inline-label/value-owner.ts`):
 temperatures, times, speeds and pressures are conditions, "12 g of X" belongs
-to X, and an unclear value is a condition. Inline markers in chat answers use
+to X, and an unclear value is a condition. In a block nested under one
+without an item the owner is left out. Inline markers in chat answers use
 the same rules, and the condition placeholder of the built-in template is
 written as `@activity`. A value with no `@` comes from an earlier version or from an
 extraction that did not state an owner. Readers attach it to the nearest

@@ -270,4 +270,15 @@ describe("AI の文の値の付き先", () => {
   it("同じブロックに物が無ければ書かない", () => {
     expect(spans("[[a]]300 g[[/a]]")[0].styles.inlineAttribute).not.toContain("@");
   });
+
+  it("装置の下の段の温度は条件、材料の下の段の量は書かない", () => {
+    const block = (text: string, children: any[] = []) => ({ id: text, type: "bulletListItem", content: [{ type: "text", text, styles: {} }], children });
+    const { blocks } = extractLabelMarkersFromBlocks([
+      block("[[t]]電気炉[[/t]]", [block("[[a]]900 ℃[[/a]]")]),
+      block("[[m]]強力粉[[/m]]", [block("[[a]]300 g[[/a]]")]),
+    ]);
+    const raw = (i: number) => blocks[i].children[0].content[0].styles.inlineAttribute;
+    expect(raw(0)).toMatch(/@activity$/);
+    expect(raw(1)).not.toContain("@");
+  });
 });

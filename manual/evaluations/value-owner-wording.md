@@ -14,7 +14,7 @@
 | Compared | The previous way (the nearest item in the paragraph) and the wording rules |
 | Scoring | For each value: attached to the right place, attached to a wrong item, or put in the conditions when it belonged to an item |
 
-For values that belong to several items ("mixed at 98:2"), all the right items were listed, and putting the value in the conditions was counted as "went to the conditions".
+For values that belong to several items ("mixed at 98:2"), all the right items were listed, and putting the value in the conditions was counted as "went to the conditions". Attaching it to only one of them was counted as "wrong item" (3 values in each set with the nearest-item way).
 
 ## Results
 
@@ -50,4 +50,4 @@ The 28 values that went to the conditions were mostly of these kinds:
 - The sentences were written by an AI. With the way real notes are written, the shares will differ.
 - The same AI wrote both sets, so their wording may be alike.
 - Each set was scored once. The numbers are too small to compare languages or fields.
-- Languages other than Japanese and English were not measured, and the rules only cover wording in those two.
+- Languages other than Japanese and English were not measured. Korean has only basic rules, and their accuracy has not been checked.

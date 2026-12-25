@@ -6,6 +6,7 @@
 
 import type { Node as PMNode, ResolvedPos } from "prosemirror-model";
 import { parseAttributeBinding, formatAttributeBinding, PARENT_ACTIVITY_MARKER } from "./attribute-binding";
+import { makeEntityId } from "./styles";
 import { STYLE_TO_LABEL, type InlineLabel } from "./style-label-map";
 import { decideValueOwner, isOperationValue, type OwnerSegment } from "./value-owner";
 
@@ -17,18 +18,21 @@ type DocSegment = OwnerSegment & {
   /** 値だけ: 書かれている付き先（無ければ null） */
   parent?: string | null;
   /** 値と物の印が同じ文字に重なっているときの、その物 */
-  overlap?: string;
+  overlap?: { label: InlineLabel; entityId: string };
 };
 
 export type Thing = { entityId: string; text: string; label: InlineLabel };
 export type ValueOwnerInfo = { owner: string; options: Thing[] };
 
-/** 自動で決めた値（このエディタを開いているあいだだけ覚える）。人が選んだ値は入れない */
-const autoDecided = new WeakMap<object, Set<string>>();
+/**
+ * 自動で決めた値と、そのとき書いた付き先（このエディタを開いているあいだだけ覚える）。
+ * いま書かれている付き先が覚えたものと違えば、取り消しなどで人の選択に戻った値なので、自動とは扱わない
+ */
+const autoDecided = new WeakMap<object, Map<string, string | null>>();
 const autoOf = (editor: object) => {
-  let set = autoDecided.get(editor);
-  if (!set) autoDecided.set(editor, (set = new Set()));
-  return set;
+  let map = autoDecided.get(editor);
+  if (!map) autoDecided.set(editor, (map = new Map()));
+  return map;
 };
 
 function marksOf(node: PMNode) {
@@ -57,7 +61,7 @@ function segmentsOf(textblock: PMNode, start: number): DocSegment[] {
     if (last && last.label === label && last.entityId === entityId) {
       last.text += text;
       last.to = start + offset + node.nodeSize;
-      last.overlap ??= binding ? thing?.entityId : undefined;
+      if (binding) last.overlap ??= thing;
       return;
     }
     out.push({
@@ -66,7 +70,7 @@ function segmentsOf(textblock: PMNode, start: number): DocSegment[] {
       entityId,
       from: start + offset,
       to: start + offset + node.nodeSize,
-      ...(binding ? { parent: binding.parentEntityId, overlap: thing?.entityId } : {}),
+      ...(binding ? { parent: binding.parentEntityId, overlap: thing } : {}),
     });
   });
   return out;
@@ -75,8 +79,9 @@ function segmentsOf(textblock: PMNode, start: number): DocSegment[] {
 const thingsIn = (segments: DocSegment[]): Thing[] => {
   const seen = new Map<string, Thing>();
   for (const s of segments) {
-    if (s.label && s.label !== "attribute" && s.entityId && !seen.has(s.entityId))
-      seen.set(s.entityId, { entityId: s.entityId, text: s.text.trim(), label: s.label });
+    // 値と物の印が同じ文字に重なっていれば、その物も数える
+    const thing = s.overlap ?? (s.label && s.label !== "attribute" && s.entityId ? { entityId: s.entityId, label: s.label } : null);
+    if (thing && !seen.has(thing.entityId)) seen.set(thing.entityId, { ...thing, text: s.text.trim() });
   }
   return [...seen.values()];
 };
@@ -100,15 +105,28 @@ function thingAbove($pos: ResolvedPos): Thing | undefined {
   return undefined;
 }
 
-function decide(doc: PMNode, segments: DocSegment[], index: number): string {
+/** null は「書かない」。読み手の「上の段の物 → 条件」に任せる */
+function decide(doc: PMNode, segments: DocSegment[], index: number): string | null {
   const value = segments[index];
-  if (value.overlap) return value.overlap;
-  if (thingsIn(segments).length === 0) {
-    const above = thingAbove(doc.resolve(value.from));
-    if (!above || (above.label === "tool" && isOperationValue(value.text))) return PARENT_ACTIVITY_MARKER;
-    return above.entityId;
+  if (value.overlap) return value.overlap.entityId;
+  if (thingsIn(segments).length > 0) return decideValueOwner(segments, index);
+  const $pos = doc.resolve(value.from);
+  const above = thingAbove($pos);
+  if (above) return above.label === "tool" && isOperationValue(value.text) ? PARENT_ACTIVITY_MARKER : above.entityId;
+  // 画像や表など、文字の印でない物の下にあるかもしれない段では決めつけない
+  return isNested($pos) ? null : PARENT_ACTIVITY_MARKER;
+}
+
+/** ステップの直下でなく、ほかのブロックの下にあるか */
+function isNested($pos: ResolvedPos): boolean {
+  let own = true;
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    const node = $pos.node(depth);
+    if (node.type.name !== "blockContainer") continue;
+    if (!own) return node.firstChild?.type.name !== "step";
+    own = false;
   }
-  return decideValueOwner(segments, index);
+  return false;
 }
 
 function findThing(doc: PMNode, entityId: string): Thing | undefined {
@@ -121,14 +139,33 @@ function findThing(doc: PMNode, entityId: string): Thing | undefined {
   return found;
 }
 
-function writeOwner(tr: any, segment: DocSegment, owner: string) {
+function writeOwner(tr: any, segment: DocSegment, owner: string | null, id = segment.entityId!) {
   const type = tr.doc.type.schema.marks[VALUE_STYLE];
-  const stringValue = formatAttributeBinding({ entityId: segment.entityId!, parentEntityId: owner });
+  const stringValue = formatAttributeBinding({ entityId: id, parentEntityId: owner });
   tr.addMark(segment.from, segment.to, type.create({ stringValue }));
 }
 
+/** 選択範囲の段落と、その下の段の段落の位置 */
+function textblocksAround(doc: PMNode, from: number, to: number): Map<number, PMNode> {
+  const out = new Map<number, PMNode>();
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isTextblock) return true;
+    out.set(pos, node);
+    const $pos = doc.resolve(pos);
+    if ($pos.parent.type.name === "blockContainer") {
+      const start = $pos.start();
+      $pos.parent.descendants((child, offset) => {
+        if (child.isTextblock) out.set(start + offset, child);
+        return !child.isTextblock;
+      });
+    }
+    return false;
+  });
+  return out;
+}
+
 /**
- * 選択範囲の印を付け外しし、同じ段落の値の付き先を決める。取り消しは 1 回で両方が戻る。
+ * 選択範囲の印を付け外しし、同じ段落と下の段の値の付き先を決める。取り消しは 1 回で両方が戻る。
  * 決め直すのは、いま付けた値・自動で決めたままの値・付き先の物が無くなった値だけ。
  */
 export function applyInlineLabel(editor: any, styleKey: string, entityId: string | null): void {
@@ -139,7 +176,6 @@ export function applyInlineLabel(editor: any, styleKey: string, entityId: string
     const removed = new Set<string>();
     if (entityId) {
       tr.addMark(from, to, type.create({ stringValue: entityId }));
-      if (styleKey === VALUE_STYLE) auto.add(entityId);
     } else {
       tr.doc.nodesBetween(from, to, (node: PMNode) => {
         const { thing } = marksOf(node);
@@ -147,45 +183,142 @@ export function applyInlineLabel(editor: any, styleKey: string, entityId: string
       });
       tr.removeMark(from, to, type);
     }
+    for (const id of removed) if (findThing(tr.doc, id)) removed.delete(id);
 
-    const $from = tr.doc.resolve(from);
-    if (!$from.parent.isTextblock) return;
-    const segments = segmentsOf($from.parent, $from.start());
-    segments.forEach((segment, index) => {
-      if (segment.label !== "attribute" || !segment.entityId) return;
-      const lost = !!segment.parent && removed.has(segment.parent) && !findThing(tr.doc, segment.parent);
-      if (!lost && !auto.has(segment.entityId)) return;
-      const owner = decide(tr.doc, segments, index);
-      if (owner !== segment.parent) writeOwner(tr, segment, owner);
-    });
+    const doc: PMNode = tr.doc;
+    const settle = (textblock: PMNode, pos: number, near: boolean) => {
+      const segments = segmentsOf(textblock, pos + 1);
+      segments.forEach((segment, index) => {
+        const id = segment.entityId;
+        if (segment.label !== "attribute" || !id) return;
+        const parent = segment.parent ?? null;
+        const fresh = styleKey === VALUE_STYLE && id === entityId;
+        const stillAuto = near && auto.has(id) && auto.get(id) === parent;
+        if (!fresh && !stillAuto && !(parent && removed.has(parent))) return;
+        const owner = decide(doc, segments, index);
+        auto.set(id, owner);
+        if (owner !== parent) writeOwner(tr, segment, owner);
+      });
+    };
+    const near = textblocksAround(doc, from, to);
+    near.forEach((textblock, pos) => settle(textblock, pos, true));
+    // 外した物に、別の段落から付いていた値
+    if (removed.size > 0) {
+      doc.descendants((node, pos) => {
+        if (node.isTextblock && !near.has(pos)) settle(node, pos, false);
+        return !node.isTextblock;
+      });
+    }
   });
 }
 
-/** 値の付き先を書き換える（人が選んだ、または自動に戻した） */
-function rewriteOwner(editor: any, valueId: string, owner: string | "auto"): void {
+/** その値の印すべてに付き先を書く */
+function rewriteOwner(editor: any, valueId: string, ownerOf: (doc: PMNode, segments: DocSegment[], index: number) => string | null) {
   editor.transact((tr: any) => {
-    const hits: { segment: DocSegment; owner: string }[] = [];
-    tr.doc.descendants((node: PMNode, pos: number) => {
+    const doc: PMNode = tr.doc;
+    doc.descendants((node, pos) => {
       if (!node.isTextblock) return true;
       const segments = segmentsOf(node, pos + 1);
       segments.forEach((segment, index) => {
-        if (segment.label !== "attribute" || segment.entityId !== valueId) return;
-        hits.push({ segment, owner: owner === "auto" ? decide(tr.doc, segments, index) : owner });
+        if (segment.label === "attribute" && segment.entityId === valueId)
+          writeOwner(tr, segment, ownerOf(doc, segments, index));
       });
       return false;
     });
-    for (const hit of hits) writeOwner(tr, hit.segment, hit.owner);
   });
 }
 
+/** 人が選んだ付き先を書く。以後、自動では変えない */
 export function setValueOwner(editor: any, valueId: string, owner: string): void {
   autoOf(editor).delete(valueId);
-  rewriteOwner(editor, valueId, owner);
+  rewriteOwner(editor, valueId, () => owner);
 }
 
+/** 言い回しで決める状態に戻す */
 export function resetValueOwner(editor: any, valueId: string): void {
-  autoOf(editor).add(valueId);
-  rewriteOwner(editor, valueId, "auto");
+  rewriteOwner(editor, valueId, (doc, segments, index) => {
+    const owner = decide(doc, segments, index);
+    autoOf(editor).set(valueId, owner);
+    return owner;
+  });
+}
+
+/** 別の値と 1 つにまとめた値は、人が選んだものや古い値を含みうるので、自動で変える対象から外す */
+export function keepValueOwner(editor: any, ...valueIds: string[]): void {
+  for (const id of valueIds) autoOf(editor).delete(id);
+}
+
+type ValueSnapshot = Map<string, Set<string>>;
+
+function eachValueBlock(doc: PMNode, visit: (blockId: string, segments: DocSegment[]) => void) {
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    visit(doc.resolve(pos).parent.attrs.id ?? "", segmentsOf(node, pos + 1));
+    return false;
+  });
+}
+
+/** 貼り付けの前に、どのブロックにどの値があるかを控える */
+export function snapshotValues(editor: any): ValueSnapshot {
+  const out: ValueSnapshot = new Map();
+  eachValueBlock(editor.prosemirrorState.doc, (blockId, segments) => {
+    out.set(blockId, new Set(segments.flatMap((s) => (s.label === "attribute" && s.entityId ? [s.entityId] : []))));
+  });
+  return out;
+}
+
+/**
+ * すでにある文の中へ値だけを貼ったとき、元の文の物に付いたままにせず、貼った先の文で決め直す。
+ * 元の値も残っていれば、別の値として新しい ID にする。新しくできたブロックは regen-on-paste が扱う
+ */
+export function settlePastedValues(editor: any, before: ValueSnapshot): void {
+  const auto = autoOf(editor);
+  const arrived: { segments: DocSegment[]; index: number; id: string }[] = [];
+  const count = new Map<string, number>();
+  const doc: PMNode = editor.prosemirrorState.doc;
+  eachValueBlock(doc, (blockId, segments) => {
+    const known = before.get(blockId);
+    for (const id of new Set(segments.map((s) => (s.label === "attribute" ? s.entityId : undefined))))
+      if (id) count.set(id, (count.get(id) ?? 0) + 1);
+    if (!known) return;
+    const here = new Set(thingsIn(segments).map((t) => t.entityId));
+    segments.forEach(({ label, entityId, parent }, index) => {
+      if (label !== "attribute" || !entityId || known.has(entityId)) return;
+      if (!parent || parent === PARENT_ACTIVITY_MARKER || here.has(parent)) return;
+      arrived.push({ segments, index, id: entityId });
+    });
+  });
+  if (arrived.length === 0) return;
+  editor.transact((tr: any) => {
+    for (const { segments, index, id } of arrived) {
+      const owner = decide(doc, segments, index);
+      const next = count.get(id)! > 1 ? makeEntityId("attribute") : id;
+      auto.set(next, owner);
+      writeOwner(tr, segments[index], owner, next);
+    }
+  });
+}
+
+/** 段落の印を、図や欄と同じまとめ方（種類と ID ごとに 1 区間・文字以外は長さ 0）で並べる */
+function spansOf(textblock: PMNode) {
+  type Span = { label: InlineLabel; entityId: string; start: number; end: number; parent: string | null };
+  const out = new Map<string, Span>();
+  let offset = 0;
+  textblock.forEach((node) => {
+    const end = offset + (node.isText ? node.text!.length : 0);
+    const { value, thing } = marksOf(node);
+    const binding = value ? parseAttributeBinding(value) : null;
+    const add = (label: InlineLabel, entityId: string, parent: string | null) => {
+      const span = out.get(`${label}:${entityId}`);
+      if (!span) return out.set(`${label}:${entityId}`, { label, entityId, start: offset, end, parent });
+      span.end = end;
+      span.parent = parent ?? span.parent;
+    };
+    if (thing && node.isText) add(thing.label, thing.entityId, null);
+    if (binding?.entityId && node.isText) add("attribute", binding.entityId, binding.parentEntityId);
+    offset = end;
+  });
+  return [...out.values()];
 }
 
 /**
@@ -195,10 +328,10 @@ export function resetValueOwner(editor: any, valueId: string): void {
 export function readValueOwner(doc: PMNode, pos: number, valueId: string): ValueOwnerInfo | null {
   const $pos = doc.resolve(pos);
   if (!$pos.parent.isTextblock) return null;
-  const segments = segmentsOf($pos.parent, $pos.start());
-  const value = segments.find((s) => s.label === "attribute" && s.entityId === valueId);
+  const spans = spansOf($pos.parent);
+  const value = spans.find((s) => s.label === "attribute" && s.entityId === valueId);
   if (!value) return null;
-  const options = thingsIn(segments);
+  const options = thingsIn(segmentsOf($pos.parent, $pos.start()));
   if (value.parent === PARENT_ACTIVITY_MARKER) return { owner: PARENT_ACTIVITY_MARKER, options };
   if (value.parent) {
     const written = options.find((o) => o.entityId === value.parent) ?? findThing(doc, value.parent);
@@ -206,20 +339,17 @@ export function readValueOwner(doc: PMNode, pos: number, valueId: string): Value
       return { owner: written.entityId, options: options.includes(written) ? options : [...options, written] };
     }
   }
-  if (value.overlap) return { owner: value.overlap, options };
-  if (options.length === 0) {
-    const above = thingAbove($pos);
-    return above ? { owner: above.entityId, options: [above] } : { owner: PARENT_ACTIVITY_MARKER, options };
-  }
-  let nearest = options[0].entityId;
+  let nearest: string | undefined;
   let best = Number.POSITIVE_INFINITY;
-  for (const s of segments) {
-    if (!s.label || s.label === "attribute" || !s.entityId) continue;
-    const gap = Math.max(s.from - value.to, value.from - s.to);
+  for (const span of spans) {
+    if (span.label === "attribute") continue;
+    const gap = Math.max(0, span.start - value.end, value.start - span.end);
     if (gap < best) {
       best = gap;
-      nearest = s.entityId;
+      nearest = span.entityId;
     }
   }
-  return { owner: nearest, options };
+  if (nearest) return { owner: nearest, options };
+  const above = thingAbove($pos);
+  return above ? { owner: above.entityId, options: [above] } : { owner: PARENT_ACTIVITY_MARKER, options };
 }
