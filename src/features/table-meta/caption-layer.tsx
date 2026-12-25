@@ -10,6 +10,7 @@
 // テーブルには拡大表示ボタンだけを出す — 名前を付ける入口は ⠿ メニューの
 // 「テーブルに名前を付ける」で、そこから編集要求が来たときだけ入力欄を出す。
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -34,7 +35,7 @@ import { collectTableBlocks, readCellText } from "./table-cells";
 import { selectColumnNames } from "./select-column";
 import { calcWrittenCells, type CalcCellWrite } from "./calc-cells";
 import { useTableMetaStore } from "./store";
-import { findColumnNameByType, hasColumnType, type TableSource } from "./types";
+import { columnTypeEntries, findColumnNameByType, hasColumnType, type TableSource } from "./types";
 import { DOC_TABLE_DEFAULT_MAX_ROWS } from "../data-import/target";
 import { describeDerivation } from "../data-extract/describe";
 
@@ -246,7 +247,7 @@ export function TableCaptionLayer({
       if (!block || block.type !== "table") return;
 
       const blockEl = root.querySelector(
-        `[data-id="${blockId}"][data-node-type="blockOuter"]`
+        `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`
       );
       if (!blockEl) {
         domMissing = true;
@@ -466,7 +467,7 @@ export function TableCaptionLayer({
       (pos) =>
         // 外枠の高さを抑えるのではなく行そのものを隠す。表の実寸が縮むので、
         // BlockNote が表の脇・下に出す列／行の追加ボタンも一緒に縮む
-        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tbody tr:nth-child(n+${FIRST_HIDDEN_ROW}){display:none;}`
+        `[${SCOPE_ATTR}="${scopeId}"] [data-id=${cssAttrValue(pos.blockId)}] .tableWrapper tbody tr:nth-child(n+${FIRST_HIDDEN_ROW}){display:none;}`
     )
     .join("");
 
@@ -483,14 +484,14 @@ export function TableCaptionLayer({
   const marginCss = captions
     .map(
       (pos) =>
-        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"][data-node-type="blockOuter"]{margin-top:26px;transition:none;}`
+        `[${SCOPE_ATTR}="${scopeId}"] [data-id=${cssAttrValue(pos.blockId)}][data-node-type="blockOuter"]{margin-top:26px;transition:none;}`
     )
     .join("");
   // 名前付きの表を選んだときの枠。キャプション行はブロックの上余白（26px）に浮かんでいるので、
   // 本文の枠（.bn-block-content の outline）では覆えない。::before を上に伸ばして描く
   const ringCss = captions
     .map((pos) => {
-      const outer = `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"][data-node-type="blockOuter"]`;
+      const outer = `[${SCOPE_ATTR}="${scopeId}"] [data-id=${cssAttrValue(pos.blockId)}][data-node-type="blockOuter"]`;
       const selected = `${outer}:has(> .bn-block > .bn-block-content[data-content-type="table"].ProseMirror-selectednode)`;
       return (
         `${selected}{position:relative;}` +
@@ -507,7 +508,7 @@ export function TableCaptionLayer({
     .filter((pos) => hasColumnType(store.metas.get(pos.blockId), "note-link"))
     .map(
       (pos) =>
-        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tr td:first-child{font-weight:600;background-color:var(--table-key-bg);color:var(--color-secondary-foreground);}`
+        `[${SCOPE_ATTR}="${scopeId}"] [data-id=${cssAttrValue(pos.blockId)}] .tableWrapper tr td:first-child{font-weight:600;background-color:var(--table-key-bg);color:var(--color-secondary-foreground);}`
     )
     .join("");
 
@@ -518,7 +519,7 @@ export function TableCaptionLayer({
     .flatMap((pos) =>
       pos.numericCols.map(
         (col) => {
-          const cells = `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tbody > tr > :nth-child(${col + 1})`;
+          const cells = `[${SCOPE_ATTR}="${scopeId}"] [data-id=${cssAttrValue(pos.blockId)}] .tableWrapper tbody > tr > :nth-child(${col + 1})`;
           return `${cells}:not([data-text-alignment]){text-align:right;}${cells}::after{right:auto !important;left:4px;}`;
         }
       )
@@ -531,7 +532,7 @@ export function TableCaptionLayer({
   const calcCellSelectors = captions.flatMap((pos) =>
     pos.calcCells.map(
       ({ row, col }) =>
-        `[${SCOPE_ATTR}="${scopeId}"] [data-id="${pos.blockId}"] .tableWrapper tbody > tr:nth-child(${row + 1}) > :nth-child(${col + 1})`
+        `[${SCOPE_ATTR}="${scopeId}"] [data-id=${cssAttrValue(pos.blockId)}] .tableWrapper tbody > tr:nth-child(${row + 1}) > :nth-child(${col + 1})`
     )
   );
   const calcCellCss =
@@ -733,7 +734,7 @@ export function TableCaptionLayer({
                 data-tooltip={t("tableMeta.calcWriterHint")}
                 onClick={() => {
                   document
-                    .querySelector(`[data-id="${w.calcId}"]`)
+                    .querySelector(`[data-id=${cssAttrValue(w.calcId)}]`)
                     ?.scrollIntoView({ behavior: "smooth", block: "center" });
                 }}
                 style={{
@@ -802,7 +803,7 @@ export function TableCaptionLayer({
               });
             }
             // 保護は列ごとに 1 つ（計算が書くセルは電卓の印で分かるので、ここは明示の保護だけ）
-            const protectedNames = Object.entries(meta?.columns ?? {})
+            const protectedNames = columnTypeEntries(meta?.columns)
               .filter(([name, types]) => name !== "" && types.includes("protected"))
               .map(([name]) => name);
             const flash = flashedProtected === blockId;

@@ -21,6 +21,7 @@ import {
   handoffCandidates,
   receiveCrossNoteOutput,
   receivedRowIdentities,
+  receivedRowsKey,
   setPageOrigin,
   subscribePageOrigin,
 } from "./step-handoff";
@@ -271,6 +272,16 @@ describe("receivedRowIdentities", () => {
       link({ type: "references" as BlockLink["type"], targetNoteId: SOURCE, sourceEntityId: "row_c" }),
     ]);
     expect([...rows]).toEqual(["row_a"]);
+  });
+
+  it("同じリンクの配列からは作り直さない。鍵は並びによらない", () => {
+    const link = (row: string): BlockLink =>
+      ({ id: row, sourceBlockId: "s", targetBlockId: "t", type: "informed_by", layer: "prov", createdBy: "human", targetNoteId: SOURCE, sourceEntityId: row }) as BlockLink;
+    const links = [link("row_b"), link("row_a")];
+    expect(receivedRowIdentities(links)).toBe(receivedRowIdentities(links));
+    expect(receivedRowsKey(receivedRowIdentities(links))).toBe("row_a\nrow_b");
+    expect(receivedRowsKey(receivedRowIdentities([...links].reverse()))).toBe("row_a\nrow_b");
+    expect(receivedRowsKey(receivedRowIdentities([]))).toBe("");
   });
 });
 

@@ -11,7 +11,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { FileCode2, Save, Search, Upload } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { getLatestMediaIndex, type MediaIndexEntry } from "../../features/asset-browser/media-index";
-import { savePanelHeight } from "./panel-props";
+import { MCP_APP_OPEN_GATE_AI, savePanelHeight } from "./panel-props";
 import { McpAppPanel } from "../../features/mcp-apps/McpAppPanel";
 import { parsePanelHeight } from "../../features/mcp-apps/sandbox";
 import { t, useLocaleSubscription } from "../../i18n";
@@ -78,6 +78,7 @@ export function HtmlBlockView({
   blockId,
   canEdit,
   loadHtml = loadHtmlMaterial,
+  openedByParent = false,
 }: {
   props: Record<string, unknown>;
   editor?: any;
@@ -86,6 +87,8 @@ export function HtmlBlockView({
   canEdit: boolean;
   /** ストーリー・テスト用の差し替え */
   loadHtml?: (fileId: string) => Promise<string>;
+  /** 呼び出し側の門（view.tsx）で利用者が押して開いた */
+  openedByParent?: boolean;
 }) {
   useLocaleSubscription();
   const autoLoad = useContext(McpAppAutoLoadContext);
@@ -110,7 +113,9 @@ export function HtmlBlockView({
   const [newerState, setNewerState] = useState<"idle" | "busy" | "failed">("idle");
   const [tablesOpen, setTablesOpen] = useState(false);
   // 渡す表は、自分のノート（autoLoad）で利用者が選んだものだけ。他人のノートでは選んであっても渡さない
-  const active = autoLoad || opened;
+  // 「開くまで読み込まない」印が付いた画面は、自分のノートでも押すまで本文を読まない
+  const gated = props.openGate === MCP_APP_OPEN_GATE_AI && !opened && !openedByParent;
+  const active = (autoLoad || opened) && !gated;
   // 棚に同じ名前の新しい版があるか（編集できるときだけ。勝手には切り替えず、押したときだけ下書きとして出す）。
   // 索引は更新のたびに新しい配列になるので、配列が変わったときだけ引き直す
   const indexMedia = getLatestMediaIndex()?.media;
@@ -189,7 +194,7 @@ export function HtmlBlockView({
         server={label}
         tool={name}
         input={savedInput ?? undefined}
-        note={t("customBlock.html.gateNote")}
+        note={gated && autoLoad ? t("mcpApp.gateNoteAiHtml") : t("customBlock.html.gateNote")}
         kind="html"
         onOpen={() => setOpened(true)}
       />

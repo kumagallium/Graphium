@@ -218,3 +218,13 @@ describe("resultPartsToAiText", () => {
     expect(resultPartsToAiText({}, 2, 2000)).toBe("");
   });
 });
+
+describe("resultPartsToAiText（バッククォートの連なりが非常に多い文字）", () => {
+  it("例外にならず、中身より長いフェンスで囲む", () => {
+    const json = "\`\`\`\` " + "\` ".repeat(250_000);
+    const t = performance.now();
+    const out = resultPartsToAiText({ json, images: [] } as any, 10, 1_000_000);
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(out).toContain("\`\`\`\`\`");
+  });
+});

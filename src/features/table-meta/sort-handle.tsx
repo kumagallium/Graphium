@@ -30,6 +30,7 @@ import { columnBehaviorMenuState, freeColumnName } from "./column-behavior";
 import { computeTableDisplayNames } from "./auto-name";
 import { useTableMetaStoreOptional } from "./store";
 import { withProtectionBypass } from "./column-protection";
+import { ownGet } from "../../lib/own-table";
 import { columnChoices } from "./select-column";
 import { CALC_UNITS_HEADER } from "../../blocks/calc/header-unit";
 
@@ -53,7 +54,7 @@ function SortColumnItems({ orientation }: { orientation: "row" | "column" }) {
   const block: any = editor.getBlock(blockId);
   const headers: string[] = (block?.content?.rows?.[0]?.cells ?? []).map((c: any) => readCellText(c));
   const showCalc = Boolean(store) && (headers[colIndex] ?? "").trim() !== "";
-  const behaviors = store ? columnBehaviorMenuState(headers, store.getSnapshot()[blockId], colIndex) : null;
+  const behaviors = store ? columnBehaviorMenuState(headers, ownGet(store.getSnapshot(), blockId)!, colIndex) : null;
   const showAttributes = Boolean(behaviors && (behaviors.dateTime || behaviors.noteLink || behaviors.protect || behaviors.select));
 
   return (
@@ -99,7 +100,7 @@ function SelectColumnItem({ blockId, colIndex }: { blockId: string; colIndex: nu
   const block: any = editor.getBlock(blockId);
   const rows: any[] = block?.content?.rows ?? [];
   const headers: string[] = (rows[0]?.cells ?? []).map((c: any) => readCellText(c));
-  const meta = store.getSnapshot()[blockId];
+  const meta = ownGet(store.getSnapshot(), blockId);
   const mode = columnBehaviorMenuState(headers, meta, colIndex).select;
   if (!mode) return null;
   const active = mode === "disable";
@@ -145,7 +146,7 @@ function DateTimeColumnItem({ blockId, colIndex }: { blockId: string; colIndex: 
   const columnName = headers[colIndex] ?? "";
   if (!store) return null;
 
-  const mode = columnBehaviorMenuState(headers, store.getSnapshot()[blockId], colIndex).dateTime;
+  const mode = columnBehaviorMenuState(headers, ownGet(store.getSnapshot(), blockId)!, colIndex).dateTime;
   if (!mode) return null;
   const active = mode === "disable";
   const blocked = mode === "blocked";
@@ -187,7 +188,7 @@ function NoteLinkColumnItem({ blockId, colIndex }: { blockId: string; colIndex: 
   const headers: string[] = (block?.content?.rows?.[0]?.cells ?? []).map((c: any) => readCellText(c));
   if (!store) return null;
 
-  const mode = columnBehaviorMenuState(headers, store.getSnapshot()[blockId], colIndex).noteLink;
+  const mode = columnBehaviorMenuState(headers, ownGet(store.getSnapshot(), blockId)!, colIndex).noteLink;
   if (!mode) return null;
   const active = mode === "disable";
   const blocked = mode === "blocked";
@@ -229,7 +230,7 @@ function ProtectColumnItem({ blockId, colIndex }: { blockId: string; colIndex: n
   const headers: string[] = (block?.content?.rows?.[0]?.cells ?? []).map((c: any) => readCellText(c));
   if (!store) return null;
 
-  const mode = columnBehaviorMenuState(headers, store.getSnapshot()[blockId], colIndex).protect;
+  const mode = columnBehaviorMenuState(headers, ownGet(store.getSnapshot(), blockId)!, colIndex).protect;
   if (!mode) return null;
   const active = mode === "disable";
   const columnName = headers[colIndex];

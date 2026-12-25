@@ -22,6 +22,8 @@
 //   式だけだと、mathjs のバージョン差や将来の関数変更で「当時の値」が
 //   再現できなくなる。実験ノートとしては評価時の値が一次記録になる。
 // - mathjs は評価が初めて走る瞬間に動的 import する（mathjs-loader）
+// - 式の値の計算は Web Worker で時間を切って行う（eval-client.ts）。画面のスレッドでは、
+//   式を解析して数式の見た目を作るだけ
 // - 配色は design.md のトークン（--color-*）のみを使う
 
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
@@ -30,7 +32,9 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Library, Sigma } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { revealStepTable } from "../step/reveal";
-import { buildCalcView, sliceView, type CalcView } from "./table-view";
+import { sliceView, type CalcView } from "./table-view";
+import { CalcStoppedError, evaluateCalcView } from "./eval-client";
+import { calcInputsChanged, noteCalcInputs, readCalcInputs, unseenCalcInputs, type CalcInputs } from "./stale-results";
 import { CalcTableView } from "./calc-table-view";
 import { CalcLineageRow } from "./calc-lineage-row";
 import { calcLineageOf } from "./provenance";
@@ -87,6 +91,7 @@ import { setCalcTranslator } from "./engine";
 const FORMULA_LINES_MAX = 400;
 
 import { CalcSourceEditor, labelColumnWidth, type CalcLineExtra, type CalcSourceEditorHandle } from "./source-editor";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 // エンジンの結果の文言（エラー・外挿の警告）を、利用者の言語で出す
 setCalcTranslator(t);
@@ -165,15 +170,36 @@ export const CalcBlock = createReactBlockSpec(
       const editorHandle = useRef<CalcSourceEditorHandle | null>(null);
       // 評価の順序が入れ替わっても古い結果で上書きしないための世代カウンタ
       const evalGen = useRef(0);
+      // 時間切れで止めた式（と表）。同じものは自動ではやり直さない
+      const [stopped, setStopped] = useState(false);
+      const [retry, setRetry] = useState(0);
+      const stoppedKey = useRef<string | null>(null);
+      const manualRun = useRef(false);
+      // いまの results がどの入力のものか。入力が変わって評価に失敗したら、前の答えを残さない
+      const resultsInputs = useRef<CalcInputs>(unseenCalcInputs(source));
+      // 自分が最後に書いた（または受け取った）results。違えば外から届いたもの
+      const seenResults = useRef(savedResults);
 
       // 外部（undo・別ペイン編集）で source が変わったら下書きも追従させる
       const lastCommitted = useRef(source);
       useEffect(() => {
-        if (source !== lastCommitted.current) {
+        const sourceArrived = source !== lastCommitted.current;
+        if (sourceArrived) {
           lastCommitted.current = source;
           setDraft(source);
         }
-      }, [source]);
+        // 式と答えが一緒に外から届いた（取り消し・同期）ときだけ、その答えをいまの式のものとして
+        // 受け取り、評価に失敗しても空で上書きしない。
+        // 答えだけが届いたときは画面にも基準にも入れない（結果の保存は履歴で別の 1 手なので、
+        // 取り消しで表や式より古い答えだけが戻る）。式だけのときは、前の答えは失敗時に消える
+        if (savedResults !== seenResults.current) {
+          seenResults.current = savedResults;
+          if (sourceArrived) {
+            resultsInputs.current = unseenCalcInputs(source);
+            setResults(parseCalcResults(savedResults));
+          }
+        }
+      }, [source, savedResults]);
 
       // 名前も同じパターン（IME 入力中に updateBlock しないよう blur/Enter で確定）
       const ime = useImeEnterGuard();
@@ -198,6 +224,7 @@ export const CalcBlock = createReactBlockSpec(
         nextTargets?: CalcTargets,
       ) => {
         lastCommitted.current = nextSource;
+        if (nextResults) seenResults.current = JSON.stringify(nextResults);
         (props.editor as any).updateBlock(props.block, {
           props: {
             source: nextSource,
@@ -247,7 +274,7 @@ export const CalcBlock = createReactBlockSpec(
         const doc = (props.editor as any)?.document;
         if (!Array.isArray(doc) || lineageSource.trim() === "") return null;
         const names = computeTableDisplayNames(doc, tableStore?.getCaption ?? (() => ""));
-        return calcLineageOf(doc, props.block.id, names);
+        return calcLineageOf(doc, props.block.id, names, (props.editor as any).prosemirrorState?.doc);
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [lineageSource, lineageTargets, tableStore?.calcSources, tableStore?.metas, tableStore?.tableBlockIds, props.block.id]);
 
@@ -265,10 +292,12 @@ export const CalcBlock = createReactBlockSpec(
       const borrowedSignature = JSON.stringify(borrowed);
       const fullSource = [...borrowed.map((b) => b.line), draft].join("\n");
       const anyHeaderUnits = headerUnits || borrowed.some((b) => b.headerUnits);
-      /** 行ごとの、表の見出しの単位の使い方。上から借りた行は、元のブロックと同じ */
+      /** 行ごとの、表の見出しの単位の使い方（別スレッドへ渡せる形）。上から借りた行は、元のブロックと同じ */
       const unitOptions = {
         unitsFirst: linked,
-        headerUnits: anyHeaderUnits ? (i: number) => (i < borrowed.length ? borrowed[i].headerUnits === true : headerUnits) : undefined,
+        headerUnitLines: anyHeaderUnits
+          ? fullSource.split("\n").map((_, i) => (i < borrowed.length ? borrowed[i].headerUnits === true : headerUnits))
+          : undefined,
       };
 
       // 上の計算が作っている名前（棚の候補から外す。同じ名前を写すと上の値を隠してしまう）
@@ -306,7 +335,7 @@ export const CalcBlock = createReactBlockSpec(
         // 表名を確定した瞬間に、その表が無名（自動名）ならキャプションへ昇格して
         // 固定する。自動名は文書順で振り直されるため、参照がズレるのを防ぐ
         if (suggest.kind === "table" && tableStore) {
-          const blockId = tableStore.tableBlockIds?.[item];
+          const blockId = ownGet(tableStore.tableBlockIds, item);
           if (blockId && !tableStore.getCaption(blockId)) {
             tableStore.setCaption(blockId, item);
           }
@@ -412,7 +441,7 @@ export const CalcBlock = createReactBlockSpec(
       const readCellsInDraft = useMemo(() => extractReadCells(fullSource), [fullSource]);
       const setTarget = (varName: string, target: { tableBlockId: string; column: string } | null) => {
         const next: CalcTargets = { ...targets };
-        if (target) next[varName] = target;
+        if (target) ownSet(next, varName, target);
         else delete next[varName];
         commit(draft, undefined, next);
         setPicker(null);
@@ -451,11 +480,11 @@ export const CalcBlock = createReactBlockSpec(
           document.removeEventListener("keydown", onKey, true);
         };
       }, [picker, pickerAnchor]);
-      const pickedBlockId = picker?.tableName ? tableStore?.tableBlockIds?.[picker.tableName] : undefined;
+      const pickedBlockId = picker?.tableName ? ownGet(tableStore?.tableBlockIds, picker.tableName) : undefined;
       const pickedIsDataTable =
         !!pickedBlockId && !!tableStore?.dataTableBlockIds?.includes(pickedBlockId);
       const pickedColumns = picker?.tableName
-        ? Object.keys(tableStore?.tableColumns?.[picker.tableName] ?? {})
+        ? Object.keys(ownGet(tableStore?.tableColumns, picker.tableName) ?? {})
         : [];
       const newColumnTrimmed = newColumnName.trim();
       const canAddNewColumn =
@@ -515,12 +544,22 @@ export const CalcBlock = createReactBlockSpec(
           return;
         }
         const gen = ++evalGen.current;
+        const inputs = readCalcInputs(draft, JSON.stringify([borrowedSignature, linked, headerUnits]), fullSource, tableIndex, rowNames);
+        noteCalcInputs(resultsInputs.current, inputs);
+        const key = JSON.stringify([fullSource, tableSignature, linked, unitOptions.headerUnitLines ?? null]);
+        if (stoppedKey.current === key) return;
+        stoppedKey.current = null;
+        setStopped(false);
+        // 式の評価は Worker で行う（eval-client.ts）。次の評価に移るときは、前のものを捨てる
+        const abort = new AbortController();
+        const run = { signal: abort.signal, manual: manualRun.current };
         const evaluateNow = async () => {
           if (!editable) {
             // 読むだけの画面では、計算し直した値が保存された値と同じときだけ表で見せる。
             // 違えば（表が届いていない・計算の作りが変わった）、記録した値のほうを見せる
-            const whole = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, unitOptions);
+            const whole = await evaluateCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, unitOptions, run);
             if (gen !== evalGen.current) return;
+            manualRun.current = false;
             const own = whole.lines.slice(borrowed.length);
             const saved = parseCalcResults(savedResults);
             const same = own.length === saved.length && own.every((l, i) => l.kind === saved[i].kind && (l.kind !== "value" || l.text === saved[i].text));
@@ -547,16 +586,18 @@ export const CalcBlock = createReactBlockSpec(
           const sourceLines = draft.split("\n");
           // 書き戻すのは、このブロックで代入した変数だけ（上から借りた同じ名前の値を書かない）
           const assigned = new Set(sourceLines.map(assignedVariableOf));
-          const outcome = await buildCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, {
+          const outcome = await evaluateCalcView(fullSource, tableIndex ?? undefined, rowNames ?? undefined, {
             ...unitOptions,
             ...(headerUnits
               ? { exportColumns: Object.fromEntries(plans.flatMap((p) => (p.tableName ? [[p.name, { table: p.tableName, column: p.target.column }]] : []))) }
               : {}),
             exportNames: Object.keys(targets).filter((n) => assigned.has(n)),
             references: references.filter((r) => assigned.has(r.name)),
-          });
+          }, run);
           const { exports } = outcome;
           if (gen !== evalGen.current) return;
+          manualRun.current = false;
+          resultsInputs.current = inputs;
           showView(outcome);
           // 基準行の計算値が表の値と違えば、その変数を代入している行に注意を出す。
           // 基準行は書かないので、ずれは表には出ない — 式が基準を再現できていない兆し
@@ -579,7 +620,7 @@ export const CalcBlock = createReactBlockSpec(
           if (tableStore) {
             const requests: CalcWritebackRequest[] = [];
             for (const plan of plans) {
-              const texts = exports[plan.name];
+              const texts = ownGet(exports, plan.name)!;
               if (!texts || plan.unresolved) continue;
               requests.push({
                 ...plan.target,
@@ -596,13 +637,38 @@ export const CalcBlock = createReactBlockSpec(
           }
         };
         const timer = setTimeout(() => {
-          evaluateNow().catch(() => {
-            if (gen === evalGen.current) showView(null);
+          evaluateNow().catch((e) => {
+            if (abort.signal.aborted || gen !== evalGen.current) return;
+            manualRun.current = false;
+            if (e instanceof CalcStoppedError) {
+              stoppedKey.current = key;
+              setStopped(true);
+            }
+            // 時間切れでも Worker の失敗（オフラインなど）でも、式・上の計算・読んでいる表が
+            // 変わったあとに前の答えを残さない。開いただけのときは、保存してある値（当時の記録）を消さない
+            if (editable && calcInputsChanged(resultsInputs.current, inputs)) {
+              resultsInputs.current = inputs;
+              setResults([]);
+              if (draft === lastCommitted.current) commit(draft, []);
+            }
+            // 前に宣言した書き戻しは外す（古い値を表へ書き続けない）
+            tableStore?.setCalcWriteback(props.block.id, null);
+            showView(null);
           });
         }, 200);
-        return () => clearTimeout(timer);
+        return () => {
+          clearTimeout(timer);
+          abort.abort();
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [draft, editable, mayEvaluate, linked, headerUnits, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName]);
+      }, [draft, editable, mayEvaluate, linked, headerUnits, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName, retry]);
+
+      const retryEvaluation = () => {
+        manualRun.current = true;
+        stoppedKey.current = null;
+        setStopped(false);
+        setRetry((n) => n + 1);
+      };
 
       // ブロックが消えたら宣言も消す（残ると表が同期され続ける）
       useEffect(() => {
@@ -757,7 +823,7 @@ export const CalcBlock = createReactBlockSpec(
         () =>
           lines.map((line, i) => {
             const varName = assignedVariableOf(line);
-            const target = varName ? targets[varName] : undefined;
+            const target = varName ? ownGet(targets, varName)! : undefined;
             return {
               canWriteback: results[i]?.kind === "value",
               varName,
@@ -1124,9 +1190,9 @@ export const CalcBlock = createReactBlockSpec(
                     </div>
                     {Object.keys(tableStore?.tableColumns ?? {}).map((name) => {
                       const isOpen = picker.tableName === name;
-                      const current = targets[picker.varName];
+                      const current = ownGet(targets, picker.varName)!;
                       const isTargetTable =
-                        !!current && tableStore?.tableBlockIds?.[name] === current.tableBlockId;
+                        !!current && ownGet(tableStore?.tableBlockIds, name) === current.tableBlockId;
                       return (
                         <button
                           key={name}
@@ -1138,7 +1204,7 @@ export const CalcBlock = createReactBlockSpec(
                           }}
                           onClick={() => {
                             // 書き戻し先に選ばれた表も名前を固定する（表示の一貫性）
-                            const blockId = tableStore?.tableBlockIds?.[name];
+                            const blockId = ownGet(tableStore?.tableBlockIds, name);
                             if (blockId && tableStore && !tableStore.getCaption(blockId)) {
                               tableStore.setCaption(blockId, name);
                             }
@@ -1153,7 +1219,7 @@ export const CalcBlock = createReactBlockSpec(
                         </button>
                       );
                     })}
-                    {targets[picker.varName] && (
+                    {ownGet(targets, picker.varName) && (
                       <button
                         type="button"
                         style={{ ...styles.writebackItem, ...styles.writebackClear }}
@@ -1166,15 +1232,15 @@ export const CalcBlock = createReactBlockSpec(
                   {picker.tableName !== null && (
                     <div style={{ ...styles.writebackPanel, ...styles.writebackPanelNext }}>
                       <div style={styles.writebackLabel}>{t("calc.writebackPickColumn")}</div>
-                      {Object.keys(tableStore?.tableColumns?.[picker.tableName] ?? {}).map((column) => {
+                      {Object.keys(ownGet(tableStore?.tableColumns, picker.tableName) ?? {}).map((column) => {
                         // cell() で 1 セルだけ読んでいる列は、ふつうの表なら書ける（その行を飛ばす）。
                         // データ表の計算列は行を飛ばせない（linked.ts が全行を作る）ので読み先として扱う
                         const reads =
                           readColumns.has(`${picker.tableName} ${column}`) ||
                           (pickedIsDataTable &&
                             readCellsInDraft.some((c) => c.table === picker.tableName && c.column === column));
-                        const blockId = tableStore?.tableBlockIds?.[picker.tableName ?? ""];
-                        const current = targets[picker.varName];
+                        const blockId = ownGet(tableStore?.tableBlockIds, picker.tableName ?? "");
+                        const current = ownGet(targets, picker.varName)!;
                         const isCurrent =
                           !!current && current.tableBlockId === blockId && current.column === column;
                         // データ表の既存列は書き換えられない（自分が足した列だけは選び直せる）
@@ -1238,6 +1304,14 @@ export const CalcBlock = createReactBlockSpec(
                 </AnchoredPortal>
               )}
           </div>
+          {stopped && !empty && (
+            <div data-calc-ui data-test="calc-stopped" role="alert" style={styles.stopped}>
+              <span>{t("calc.stopped")}</span>
+              <button type="button" data-test="calc-retry" onClick={retryEvaluation} style={styles.editBtn}>
+                {t("calc.stopped.retry")}
+              </button>
+            </div>
+          )}
           {editable && !empty && !writingNow && (
             <button
               type="button"
@@ -1446,6 +1520,7 @@ const styles: Record<string, React.CSSProperties> = {
     opacity: 0.4,
     cursor: "not-allowed",
   },
+  stopped: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-warning)" },
   emptyNote: {
     fontSize: 12,
     color: "var(--color-text-tertiary)",

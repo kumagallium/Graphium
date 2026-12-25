@@ -21,6 +21,7 @@ import { roundForDisplay } from "./result-display";
 import { trailingComment } from "./chain";
 import { mergedUnits, nameWithoutUnit } from "./header-unit";
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
+import { ownGet } from "../../lib/own-table";
 
 type ItemBase = {
   id: string;
@@ -379,7 +380,7 @@ function assemble(
     };
     walk(row.rhs);
     if (others || found.length !== 1 || !row.assigned || found[0].cell !== undefined) continue;
-    const raw = tables?.[found[0].table]?.[found[0].column];
+    const raw = ownGet(ownGet(tables, found[0].table), found[0].column);
     const values = toPlainArray(row.obs.value);
     if (!raw || !values || values.length !== raw.values.length) continue;
     const same = (upTo: number) =>
@@ -527,7 +528,7 @@ function assemble(
   }
   // 入力を左に寄せる。途中と結果は式の順のまま
   for (const g of groups.values()) {
-    const names = g.tables.length === 1 ? rowNames?.[g.tables[0]] : undefined;
+    const names = g.tables.length === 1 ? ownGet(rowNames, g.tables[0]) : undefined;
     if (names && names.some((n) => n !== "") && names.length >= g.rowCount && !g.columns.some((c) => c.cells.every((v, i) => sameCell(v, names[i])))) {
       g.rowLabels = names.slice(0, VIEW_ROWS);
     }

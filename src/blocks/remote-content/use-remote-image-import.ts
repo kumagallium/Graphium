@@ -5,7 +5,9 @@
 // 外部を参照しないので、バーもプレースホルダも出ない。
 //
 // エディタの変更ハンドラ 1 箇所に挿すことで、貼り付け・ドロップ・Markdown 取り込み・
-// AI の回答挿入・FilePanel の Embed タブを一度に覆う（挿入経路ごとに書くと必ず漏れる）。
+// FilePanel の Embed タブを一度に覆う（挿入経路ごとに書くと必ず漏れる）。
+// ただし AI が作った中身の画像は対象外（URL を決めたのが利用者でないため。差し込み側が
+// ai-insert.ts で URL を控える）。
 //
 // 扱う入力は 2 種類あり、理由も落ち方も別:
 //
@@ -33,6 +35,7 @@ import {
   saveDataImageAsMedia,
   saveRemoteImageAsMedia,
 } from "../../features/asset-browser/remote-image";
+import { isRemoteImageHeld } from "./ai-insert";
 import { clearRemoteImportPending, markRemoteImportPending } from "./store";
 
 type ImportTarget = {
@@ -254,7 +257,10 @@ export function useRemoteImageImport({
     }
 
     const known = knownRef.current;
-    const fresh = targets.filter((i) => !known.has(i.id));
+    // AI が作った画像は取りに行かない（ai-insert.ts）。data URL は要求が出ないので今までどおり
+    const fresh = targets.filter(
+      (i) => !known.has(i.id) && !(i.kind === "remote" && isRemoteImageHeld(i.url)),
+    );
     // 一度見たブロックは（取り込みに失敗しても）二度と拾わない。変更のたびに
     // 走るハンドラなので、失敗を再試行すると打鍵ごとに要求を出すことになる。
     for (const i of targets) known.add(i.id);

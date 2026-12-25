@@ -12,6 +12,7 @@
 // 旧ノートが壊れない）。テーブルの参照は blockId — 表示名（表 1 等の自動名）は
 // 毎回計算するだけなので、テーブルの並べ替えで参照は壊れない。
 
+import { safeCssColor } from "../../lib/css-attr";
 import { isNumericColumn, type ChartType, type TableData, type XAxisKind } from "./chart-data";
 import { CHART_ASPECT_RATIOS, type ChartAspect } from "./chart-theme";
 import type { DelimitedImportOptions } from "../../features/data-import/types";
@@ -358,6 +359,7 @@ export type ChartSeriesConfig = {
 
 /** 段の名前をどこに出すか。inline = 各段の右端に直接（論文図の作法） */
 import type { DisplayLabel } from "./rich-label";
+import { ownGet } from "../../lib/own-table";
 
 export type { DisplayLabel } from "./rich-label";
 
@@ -672,10 +674,14 @@ export const LEGEND_POSITIONS: LegendPosition[] = [
   "inside-bottom-right",
 ];
 
+/** 1 つのグラフで読む系列の数の上限 */
+const MAX_SERIES = 2_000;
+
 function parseSeries(raw: unknown): ChartSeriesConfig[] {
   if (!Array.isArray(raw)) return [];
   const out: ChartSeriesConfig[] = [];
   for (const value of raw) {
+    if (out.length >= MAX_SERIES) break;
     if (typeof value !== "object" || value === null) continue;
     const v = value as any;
     if (typeof v.sourceBlockId !== "string" || typeof v.yColumn !== "string") continue;
@@ -685,7 +691,9 @@ function parseSeries(raw: unknown): ChartSeriesConfig[] {
       yColumn: v.yColumn,
     };
     if (typeof v.label === "string" && v.label.trim() !== "") entry.label = v.label;
-    if (typeof v.color === "string" && v.color.trim() !== "") entry.color = v.color;
+    // 色は見た目（凡例の印・図の線）にそのまま入るので、色の書き方だけを通す（それ以外は系列の既定色）
+    const color = safeCssColor(v.color);
+    if (color) entry.color = color;
     if (v.axis === "right") entry.axis = "right";
     if (SERIES_TYPES.includes(v.type)) entry.type = v.type;
     // 倍率 0 以下は系列を消してしまうので読み捨てる（1 として扱う）
@@ -918,11 +926,12 @@ function migrateLegacyConfig(parsed: any, legacySourceBlockId: string): ChartSer
   const options = typeof parsed.seriesOptions === "object" && parsed.seriesOptions !== null
     ? parsed.seriesOptions
     : {};
-  return yColumns.map((yColumn) => {
-    const o = (options as any)[yColumn] ?? {};
+  return yColumns.slice(0, MAX_SERIES).map((yColumn) => {
+    const o = ownGet<any>((options as any), yColumn) ?? {};
     const entry: ChartSeriesConfig = { sourceBlockId: legacySourceBlockId, xColumn, yColumn };
     if (typeof o.label === "string" && o.label.trim() !== "") entry.label = o.label;
-    if (typeof o.color === "string" && o.color.trim() !== "") entry.color = o.color;
+    const color = safeCssColor(o.color);
+    if (color) entry.color = color;
     if (o.axis === "right") entry.axis = "right";
     return entry;
   });

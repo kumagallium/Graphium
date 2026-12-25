@@ -29,9 +29,9 @@ export const pythonToMarkdown: BlockToMarkdown = (block, ctx) => {
   const out: MarkdownBlock[] = [fence];
   const o = parsePythonOutput(block.props?.output);
   if (o) {
-    const body = [o.stdout.replace(/\n+$/, ""), o.repr ? `→ ${o.repr}` : ""].filter((s) => s !== "").join("\n");
+    const body = [o.stdout.replace(/(?<!\n)\n+$/, ""), o.repr ? `→ ${o.repr}` : ""].filter((s) => s !== "").join("\n");
     if (body) out.push(textFence(body));
-    if (o.error.trim()) out.push(textFence(o.error.replace(/\n+$/, "")));
+    if (o.error.trim()) out.push(textFence(o.error.replace(/(?<!\n)\n+$/, "")));
   }
   return [...out, ...ctx.children];
 };

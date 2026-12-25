@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GraphiumDocument } from "./document-types";
 import {
   extractTableCellText,
@@ -127,6 +127,37 @@ describe("normalizeTableRowIdentities", () => {
     const secondIdentity = second[0].content.rows[1].cells[0].content[0].styles[TABLE_ROW_IDENTITY_STYLE];
 
     expect(secondIdentity).toBe(firstIdentity);
+  });
+
+  it("id で引けない表があっても投げず、保存に使う blocks を返す", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const source = documentWithRows([
+      { cells: [cell("名前")] },
+      { cells: [cell("試料")] },
+    ]);
+    const identityOf = (blocks: any[]) => blocks[0].content.rows[1].cells[0].content[0].styles[TABLE_ROW_IDENTITY_STYLE];
+    // 文字列でない id・空の id では、書き戻しを呼ばない
+    for (const id of [5, 0, true, null, "", undefined, { a: 1 }]) {
+      const calls: unknown[] = [];
+      const editor = {
+        document: (source.pages[0].blocks as any[]).map((block) => ({ ...block, id })),
+        updateBlock(blockId: string) {
+          calls.push(blockId);
+        },
+      };
+      expect(identityOf(syncTableRowIdentitiesToEditor(editor))).toMatch(/^row_/);
+      expect(calls).toEqual([]);
+    }
+    // 文字列の id で引けなかった（エディタが投げた）ときも、投げない
+    const editor = {
+      document: (source.pages[0].blocks as any[]).map((block) => ({ ...block, id: "gone" })),
+      updateBlock(blockId: string) {
+        throw new Error(`Block with ID ${blockId} not found`);
+      },
+    };
+    expect(identityOf(syncTableRowIdentitiesToEditor(editor))).toMatch(/^row_/);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 

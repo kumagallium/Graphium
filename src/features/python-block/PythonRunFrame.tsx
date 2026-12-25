@@ -12,6 +12,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PYTHON_FRAME_SANDBOX, SANDBOX_READY_TYPE, htmlGateFor } from "../mcp-apps/sandbox";
 import { frameReadyIsTrusted, needsFrameProof, useFrameSrc } from "../mcp-apps/isolated-frame";
+import { useBackendProof } from "../mcp-apps/backend-proof";
 import { logFrameLost, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
 import {
   PYTHON_READY_TIMEOUT_MS,
@@ -45,6 +46,8 @@ export function PythonRunFrame({
   // 切符の URL は 1 回限りなので、届かなかったら新しい切符で 1 回だけやり直す
   const [attempt, setAttempt] = useState(0);
   const frameSrc = useFrameSrc(String(attempt), true, (issuer) => issuer.issuePython(), pythonSandboxSrc);
+  // デスクトップ版は、3001 の相手が自分の sidecar だと確かめてから枠を出す（コードと表を渡すため）
+  const proof = useBackendProof(attempt);
   const watchRef = useRef<FrameWatch | null>(null);
   const readyRef = useRef(false);
   // 1 つの枠で結果を受けるのは 1 回だけ（枠の中のコードが結果を何度も送っても、2 回目以降は捨てる）
@@ -129,20 +132,23 @@ export function PythonRunFrame({
   // 隔離ページに届かない環境: ready が来なければ説明にする
   useEffect(() => {
     readyRef.current = false;
+    // 確かめている間は数えない（枠を付けてから数える）
+    if (proof !== "ok") return;
     const timer = setTimeout(() => {
       if (readyRef.current) return;
       if (needsFrameProof() && attempt === 0) setAttempt(1);
       else cbRef.current.onProblem("unreachable");
     }, PYTHON_READY_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [attempt]);
+  }, [attempt, proof]);
 
-  const failed = frameSrc.status === "failed" ? (frameSrc.lost ? "lost" : "unreachable") : null;
+  const failed =
+    frameSrc.status === "failed" ? (frameSrc.lost ? "lost" : "unreachable") : proof === "failed" ? "unreachable" : null;
   useEffect(() => {
     if (failed) cbRef.current.onProblem(failed);
   }, [failed]);
 
-  if (frameSrc.status !== "ready") return null;
+  if (frameSrc.status !== "ready" || proof !== "ok") return null;
   return (
     <iframe
       key={attempt}

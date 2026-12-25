@@ -7,22 +7,35 @@
 import { parseCalcResults } from "./engine";
 import { codeBlock, type BlockToMarkdown } from "../markdown-block";
 
-export const calcToMarkdown: BlockToMarkdown = (block, ctx) => {
-  const source = String(block.props?.source ?? "");
-  if (!source.trim()) return [];
+/** 結果の桁を揃える位置の上限。1 行だけとても長い式があるとき、ほかの行を同じ長さの空白で埋めない */
+const MAX_ALIGN_WIDTH = 200;
+
+/**
+ * 書き出す文字（式の右に結果を添えたもの）。式が空なら空文字。
+ */
+export function calcExportText(props: { source?: unknown; results?: unknown } | null | undefined): string {
+  const source = String(props?.source ?? "");
+  if (!source.trim()) return "";
 
   const lines = source.split("\n");
   // 評価スナップショットは行と 1:1（evaluateSource が全行を map して返す）
-  const results = parseCalcResults(String(block.props?.results ?? ""));
+  const results = parseCalcResults(String(props?.results ?? ""));
   const values = lines.map((_, i) =>
     results[i]?.kind === "value" ? (results[i].text ?? "").trim() : "",
   );
 
   // 結果の桁を揃えると、秤量メモとして目で追える
-  const width = Math.max(...lines.map((line, i) => (values[i] ? line.length : 0)), 0);
+  // 行が非常に多いと引数への展開が例外になるので、1 行ずつ比べる
+  let width = 0;
+  for (let i = 0; i < lines.length; i++) if (values[i]) width = Math.max(width, Math.min(lines[i].length, MAX_ALIGN_WIDTH));
   const rendered = lines.map((line, i) =>
     values[i] ? `${line.padEnd(width)}  // ${values[i]}` : line,
   );
+  return rendered.join("\n");
+}
 
-  return [codeBlock(rendered.join("\n"), ctx.children)];
+export const calcToMarkdown: BlockToMarkdown = (block, ctx) => {
+  const text = calcExportText(block.props);
+  if (!text) return [];
+  return [codeBlock(text, ctx.children)];
 };

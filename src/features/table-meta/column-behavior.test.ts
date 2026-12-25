@@ -89,4 +89,14 @@ describe("columnBehaviorMenuState / 選択肢から選ぶ", () => {
     });
     expect(columnBehaviorMenuState(["a", "a"], undefined, 0).select).toBeNull();
   });
+
+  it("列名がオブジェクトが元から持つ名前（constructor など）でも投げず、ふつうの列と同じに扱う", () => {
+    // 列の属性の表を素の添字で引くと、継承した関数が返って .includes が無く落ちる
+    for (const name of ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"]) {
+      const state = () => columnBehaviorMenuState([name, "日時"], dateTimeOnSecond, 0);
+      expect(state, name).not.toThrow();
+      expect(state(), name).toEqual(columnBehaviorMenuState(["収率", "日時"], dateTimeOnSecond, 0));
+      expect(columnBehaviorMenuState([name], { columns: {} }, 0).select, name).toBe("enable");
+    }
+  });
 });

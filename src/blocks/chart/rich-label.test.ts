@@ -226,3 +226,21 @@ describe("toggleItalic（入力欄の ⌘I）", () => {
     expect(out.value).toBe("\\it{\\it{a}b\\it{c}}");
   });
 });
+
+describe("長すぎる名前", () => {
+  it("2,000 字までは記法として読み、超えるとそのままの文字にする", () => {
+    const at = "x^2" + "a".repeat(1997);
+    expect(hasRichMarkup(at)).toBe(true);
+    const over = at + "a";
+    expect(hasRichMarkup(over)).toBe(false);
+    expect(plainOf({ text: over, authored: true })).toBe(over);
+    expect(textOf({ text: over, authored: true })).toBe(over);
+  });
+
+  it("深い入れ子でも落ちず、すぐ終わる", () => {
+    const text = "\\it{".repeat(20_000);
+    const t = performance.now();
+    expect(plainOf({ text, authored: true })).toBe(text);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

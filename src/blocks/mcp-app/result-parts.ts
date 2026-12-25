@@ -13,6 +13,8 @@
 import { DOC_TABLE_HARD_MAX_ROWS } from "../../features/data-import/target";
 import { stripControlChars } from "../../features/mcp-apps/panel-message";
 import type { MarkdownBlock } from "../markdown-block";
+import { ownGet } from "../../lib/own-table";
+import { fenceLengthFor } from "../../lib/code-fence";
 
 /** 表の列の上限（これを超える列は捨てる） */
 export const RESULT_TABLE_MAX_COLUMNS = 50;
@@ -134,7 +136,7 @@ function tableFromValue(value: unknown, headers: [string, string]): ResultTable 
   if (!isPlainObject(value)) return null;
   const keys = Object.keys(value);
   // FastMCP は list を返す道具の structuredContent を { result: [...] } で包む
-  if (keys.length === 1 && Array.isArray(value[keys[0]])) return recordsToTable(value[keys[0]] as unknown[]);
+  if (keys.length === 1 && Array.isArray(ownGet(value, keys[0]))) return recordsToTable(ownGet(value, keys[0]) as unknown[]);
   if (wrappedPrimitive(value) !== undefined) return null;
   return objectToKeyValueTable(value, headers);
 }
@@ -304,8 +306,7 @@ export function resultTableToMarkdown(table: ResultTable, maxRows: number): stri
 
 /** 中身のバッククォートの最長より長いフェンス（中身で閉じられないように） */
 function fenceFor(body: string): string {
-  const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));
-  return "`".repeat(Math.max(3, longest + 1));
+  return "`".repeat(fenceLengthFor(body));
 }
 
 /**

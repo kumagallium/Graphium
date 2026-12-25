@@ -11,7 +11,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const platform = vi.hoisted(() => ({ tauri: false }));
+const platform = vi.hoisted(() => ({ tauri: false, viewer: false }));
+vi.mock("../lib/viewer-window", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/viewer-window")>()),
+  getViewerTarget: () => (platform.viewer ? { kind: "note", id: "n1" } : null),
+}));
 vi.mock("../lib/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/platform")>()),
   isTauri: () => platform.tauri,
@@ -43,9 +47,20 @@ const titles = (items: { title: string }[]) => items.map((item) => item.title);
 
 afterEach(() => {
   platform.tauri = false;
+  platform.viewer = false;
 });
 
 describe("getCommonSlashMenuItems", () => {
+  it("録音の項目はメインの画面だけに出る（別ウィンドウには出さない）", () => {
+    platform.tauri = true;
+    expect(getCommonSlashMenuItems({ includeCite: false })).toContain(meetingTranscriptSlashItem);
+    platform.viewer = true;
+    const items = getCommonSlashMenuItems({ includeCite: false });
+    expect(items).not.toContain(meetingTranscriptSlashItem);
+    // ほかの項目は変わらない
+    expect(items).toContain(sharedCitationSlashItem);
+  });
+
   it("チャートはどのエディタでも出る（SidePeek でも作れる）", () => {
     expect(getCommonSlashMenuItems({ includeCite: false })).toContain(chartSlashItem);
     expect(getCommonSlashMenuItems({ includeCite: true })).toContain(chartSlashItem);

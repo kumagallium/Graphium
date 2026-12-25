@@ -38,6 +38,15 @@ export const DiagramBlock = createReactBlockSpec(
     content: "none" as const,
   },
   {
+    // ほかへ渡す HTML（コピー・書き出し）は、描画の途中の画面ではなく図の文を出す。
+    // mermaid のコードブロックの形にしておくと、貼り付けで図に戻る（lib/foreign-html.ts）
+    toExternalHTML: (props) => (
+      <pre>
+        <code className={isSupportedDiagramKind(props.block.props.kind) ? "language-mermaid" : undefined}>
+          {diagramSourceOf(props.block.props)}
+        </code>
+      </pre>
+    ),
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();

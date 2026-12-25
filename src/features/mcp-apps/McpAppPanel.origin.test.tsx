@@ -33,6 +33,12 @@ const settings = vi.hoisted(() => ({
 vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => settings.servers, isPanelOriginEnabled: () => settings.panelOrigin }));
 vi.mock("../../lib/external-link", () => ({ openExternalUrl: vi.fn() }));
 const platform = { tauri: false };
+// デスクトップ版の 3001 の相手の確認（backend-proof.ts）。null は「確かめられない」
+const backendAuth = vi.hoisted(() => ({ token: "tok-test" as string | null }));
+vi.mock("../../lib/api-auth-fetch", async (orig) => ({
+  ...(await orig<typeof import("../../lib/api-auth-fetch")>()),
+  getVerifiedTauriApiToken: async () => backendAuth.token,
+}));
 vi.mock("../../lib/platform", async (orig) => ({
   ...(await orig<typeof import("../../lib/platform")>()),
   isTauri: () => platform.tauri,

@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { ShieldCheck, X } from "lucide-react";
 import { PANEL_SANDBOX, SANDBOX_HTML_TYPE, SANDBOX_READY_TYPE, htmlGateFor } from "../mcp-apps/sandbox";
 import { frameReadyIsTrusted, needsFrameProof, useIsolatedFrameSrc } from "../mcp-apps/isolated-frame";
+import { useBackendProof } from "../mcp-apps/backend-proof";
 import { FRAME_MAX_LOADS, logFrameLost, sandboxTokenOf, startFrameWatch, type FrameWatch } from "../mcp-apps/frame-watch";
 import { useT } from "../../i18n";
 import {
@@ -44,6 +45,8 @@ export function HtmlPreviewFrame({
   // 枠を作り直した回数（切符の URL は 1 回限りなので、届かなかったら新しい切符で 1 回だけやり直す）
   const [attempt, setAttempt] = useState(0);
   const frameSrc = useIsolatedFrameSrc(undefined, attempt);
+  // デスクトップ版は、3001 の相手が自分の sidecar だと確かめてから枠を出す
+  const proof = useBackendProof(attempt);
   // 枠の load の回数と、遷移の見張り
   const loadsRef = useRef(0);
   const watchRef = useRef<FrameWatch | null>(null);
@@ -100,17 +103,17 @@ export function HtmlPreviewFrame({
   // 隔離ページに届かない環境: ready が来なければ説明にする
   useEffect(() => {
     // 切符を待っている間は数えない（枠を付けてから数える）
-    if (state !== "waiting" || frameSrc.status === "pending") return;
+    if (state !== "waiting" || frameSrc.status === "pending" || proof !== "ok") return;
     const timer = setTimeout(() => {
       if (stateRef.current !== "waiting") return;
       if (needsFrameProof() && attempt === 0) setAttempt(1);
       else setState("unreachable");
     }, HTML_PREVIEW_READY_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [state, attempt, frameSrc.status]);
+  }, [state, attempt, frameSrc.status, proof]);
 
   const lost = frameSrc.status === "failed" && frameSrc.lost;
-  if (state === "unreachable" || state === "navigated" || frameSrc.status === "failed") {
+  if (state === "unreachable" || state === "navigated" || frameSrc.status === "failed" || proof === "failed") {
     return (
       <div className="mt-1 text-xs text-muted-foreground" role="note" data-test="html-preview-notice">
         {lost ? t("mcpApp.frameLost") : state === "navigated" ? t("htmlPreview.navigated") : t("htmlPreview.unreachable")}
@@ -137,7 +140,7 @@ export function HtmlPreviewFrame({
           resize: "vertical",
         }}
       >
-        {frameSrc.status === "ready" && <iframe
+        {frameSrc.status === "ready" && proof === "ok" && <iframe
           key={attempt}
           ref={setIframeEl}
           title={title ?? t("htmlPreview.frameTitle")}

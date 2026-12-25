@@ -64,6 +64,31 @@ function oneLine(v: unknown, max: number): string {
 }
 
 /**
+ * `<name …>…</name …>` を前から順に取り出す。/<name\b([^>]*)>([\s\S]*?)<\/name\b[^>]*>/gi と同じ区切り方。
+ * 閉じの無い開きが並んでも読み直さない（HTML は他人が書き、512 KB まで来る。前提: name は英字だけ）
+ */
+function* htmlElements(html: string, name: "script" | "title"): Generator<{ attrs: string; body: string }> {
+  const open = new RegExp(`<${name}\\b`, "gi");
+  const close = new RegExp(`</${name}\\b`, "gi");
+  let from = 0;
+  for (;;) {
+    open.lastIndex = from;
+    const o = open.exec(html);
+    if (!o) return;
+    // ここから下が見つからないときは、後ろの開きにも見つからないので打ち切る
+    const gt = html.indexOf(">", open.lastIndex);
+    if (gt < 0) return;
+    close.lastIndex = gt + 1;
+    const c = close.exec(html);
+    if (!c) return;
+    const end = html.indexOf(">", close.lastIndex);
+    if (end < 0) return;
+    yield { attrs: html.slice(o.index + o[0].length, gt), body: html.slice(gt + 1, c.index) };
+    from = end + 1;
+  }
+}
+
+/**
  * HTML の中の <script type="application/json" id="graphium-block"> を読む。
  * 無い・JSON でない・名前が無いときは null（呼び出し側がファイル名などで補う）
  */
@@ -72,15 +97,12 @@ export function parseBlockManifest(html: string): HtmlBlockManifest | null {
   // 属性の順序・引用符の違いを許す。id と type の両方が合う script を探す。
   // ここは名前を読むだけで、HTML の無害化には使わない（描くのは隔離した枠の中）。
   // 閉じタグはブラウザと同じく </script の後ろに何が付いても閉じとみなす
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html))) {
-    const attrs = m[1];
+  for (const { attrs, body } of htmlElements(html, "script")) {
     if (!/\bid\s*=\s*["']?graphium-block["'\s>]/i.test(`${attrs} `)) continue;
     if (!/\btype\s*=\s*["']?application\/json["'\s>]/i.test(`${attrs} `)) continue;
     let data: unknown;
     try {
-      data = JSON.parse(m[2]);
+      data = JSON.parse(body);
     } catch {
       return null;
     }
@@ -100,9 +122,9 @@ export function parseBlockManifest(html: string): HtmlBlockManifest | null {
 
 /** HTML の <title> を 1 行で（無ければ ""）。名前の書き置きが無いときの補い */
 export function htmlTitleOf(html: string): string {
-  const m = /<title\b[^>]*>([\s\S]*?)<\/title\b[^>]*>/i.exec(html ?? "");
+  const m = htmlElements(html ?? "", "title").next().value;
   // &amp; は最後に戻す（先に戻すと &amp;lt; が < になる二重の戻し）
-  return m ? oneLine(m[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), MAX_NAME) : "";
+  return m ? oneLine(m.body.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), MAX_NAME) : "";
 }
 
 /** ブロックに出す名前: 書き置き → <title> → ファイル名（拡張子を除く） → "HTML" */

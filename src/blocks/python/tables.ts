@@ -375,6 +375,54 @@ export function remapPythonOutputWrites(raw: unknown, idMap: ReadonlyMap<string,
   return changed ? stringifyPythonOutput({ ...o, ...(writes ? { writes } : {}), ...(tableWrites ? { tableWrites } : {}) }) : null;
 }
 
+/**
+ * 表の中身をほかから入れ替えたあと（変更の提案の取り込みなど）の props.output。残した書き込みの値を、
+ * 渡した表のいまの中身に合わせる（宣言は開いている間ずっと当て続けるので、前の値のままだと入れ直してしまう）。
+ * 合わせるのは、行の構成が、この結果を出した実行のときのままの書き込みだけ（ran は、同じ結果をほかで出した
+ * ときの props.output。そちらの行の構成も当たるものとする）。行が変わったものは今までどおり止まり、実行し直す案内が出る。
+ * 残せる形に収まらない書き込みは外す（次に実行したときに聞き直す）。変化が無ければ null
+ */
+export function syncPythonOutputWrites(raw: unknown, tables: readonly TableText[], ran?: unknown): string | null {
+  const o = parsePythonOutput(raw);
+  if (!o) return null;
+  const { writes = [], tableWrites = [], ...rest } = o;
+  const byId = new Map(tables.map((t) => [t.blockId, t]));
+  const ranRows = new Map(pythonOutputColumnWrites(parsePythonOutput(ran)).map((w) => [pythonWriteKey(w), w.rows]));
+  /** この書き込みが止まらずに当たる表 */
+  const liveTable = (w: PythonOutputWrite): TableText | undefined => {
+    const t = byId.get(w.tableBlockId);
+    const rows = t && pythonRowsSignature(t, w.column);
+    return rows !== undefined && (rows === w.rows || rows === ranRows.get(pythonWriteKey(w))) ? t : undefined;
+  };
+  const columnOf = (t: TableText, name: string) => t.headers.findIndex((h) => h.trim() === name);
+  const build = (w: PythonOutputWrite[], tw: PythonOutputTableWrite[]) =>
+    stringifyPythonOutput({ ...rest, ...(w.length > 0 ? { writes: w } : {}), ...(tw.length > 0 ? { tableWrites: tw } : {}) });
+  /** 保存形。読み直して同じ値に戻らない形（長すぎるセルなど）なら null */
+  const buildIfReadable = (w: PythonOutputWrite[], tw: PythonOutputTableWrite[]): string | null => {
+    const next = build(w, tw);
+    const back = parsePythonOutput(next);
+    return back && stringifyPythonOutput(back) === next ? next : null;
+  };
+  const synced = writes.map((w) => {
+    const t = liveTable(w);
+    const col = t ? columnOf(t, w.column) : -1;
+    return t && col >= 0 ? { ...w, texts: t.rows.map((r) => r[col] ?? ""), rows: pythonRowsSignature(t, w.column) } : w;
+  });
+  const syncedTables = tableWrites.map((w) => {
+    const t = tableWriteAsColumnWrites(w).map(liveTable).find(Boolean);
+    if (!t) return w;
+    const cols = w.headers.map((h) => columnOf(t, h));
+    return { ...w, rows: t.rows.map((r, i) => cols.map((col, c) => (col >= 0 ? r[col] : w.rows[i]?.[c]) ?? "")) };
+  });
+  const outside = (w: { tableBlockId: string }) => !byId.has(w.tableBlockId);
+  const kept =
+    buildIfReadable(synced, syncedTables) ??
+    // 残せないものだけを外す。合わせて上限を超えるなら、渡した表の分をまとめて外す
+    buildIfReadable(synced.filter((w) => buildIfReadable([w], [])), syncedTables.filter((w) => buildIfReadable([], [w]))) ??
+    build(writes.filter(outside), tableWrites.filter(outside));
+  return kept === raw ? null : kept;
+}
+
 /** props.output が書き込む先の表の id */
 export function pythonOutputWriteTableIds(raw: unknown): string[] {
   const o = parsePythonOutput(raw);

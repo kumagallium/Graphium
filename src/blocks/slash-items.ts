@@ -24,6 +24,7 @@ import type { SlashMenuFront } from "../base/slash-menu-merge";
 import type { Dictionary } from "@blocknote/core";
 import { t } from "../i18n";
 import { isTauri } from "../lib/platform";
+import { getViewerTarget } from "../lib/viewer-window";
 import { getMediaSlashMenuItems } from "../features/asset-browser/slash-menu-items";
 import { getMemoSlashMenuItem } from "../features/mobile-capture/slash-menu-item";
 import { getCiteSlashMenuItems, type CitePickerKind } from "../features/cite-picker/slash-menu-items";
@@ -81,7 +82,8 @@ export function getCommonSlashMenuItems(options: {
     // 音声（/音声）: 押されたエディタに準備中のブロックを置くだけ。録音はブロックの
     // 「録音を始める」から始まり、書き込みはブロックが描かれたエディタで反映されるので、
     // SidePeek でも動く。録音はデスクトップ版だけ
-    ...(isTauri() ? [meetingTranscriptSlashItem] : []),
+    // 録音の命令はメインの画面からしか受け付けないので、別ウィンドウには出さない
+    ...(isTauri() && !getViewerTarget() ? [meetingTranscriptSlashItem] : []),
   ];
 }
 

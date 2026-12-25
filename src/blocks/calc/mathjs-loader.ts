@@ -9,7 +9,7 @@
 // 前提なら、機能の欠けによる「単位が計算できない」事故の方が高くつく。
 
 import type { MathJsInstance } from "mathjs";
-import { installSizeGuards } from "./size-guard";
+import { guardExpressions, guardMatrixGrowth, guardedFactories, installSizeGuards } from "./size-guard";
 import { isCjkNameChar } from "./familiar";
 
 let mathPromise: Promise<MathJsInstance> | null = null;
@@ -18,7 +18,8 @@ export function loadMathJs(): Promise<MathJsInstance> {
   if (!mathPromise) {
     mathPromise = (async () => {
       const { create, all } = await import("mathjs");
-      const math = create(all, {
+      // 結果が引数より大きくなる演算と添字は、作る関数の段で上限を付ける（size-guard.ts）
+      const math = create(guardedFactories(all), {
         // BigNumber は単位計算との相性・表示の複雑さが増すだけなので number で運用
         number: "number",
       });
@@ -26,6 +27,10 @@ export function loadMathJs(): Promise<MathJsInstance> {
       // math.import を使うので、import を塞ぐより先に入れる
       // 状態を書き換える関数（createUnit・config など）は、式の側でエンジンが止める（engine.ts）
       installSizeGuards(math as unknown as Parameters<typeof installSizeGuards>[0]);
+      // 添字への代入・resize で行列が広がる入口にも上限を付ける
+      guardMatrixGrowth(math);
+      // 配列のリテラル・値のメソッドにも上限を付ける
+      guardExpressions(math);
       // 日本語・韓国語の名前（`厚さ = 1 mm`）を変数として読む。この設定はこのインスタンスだけに効く
       const parse = math.parse as unknown as { isAlpha: (c: string, prev: string, next: string) => boolean };
       const isAlpha = parse.isAlpha;

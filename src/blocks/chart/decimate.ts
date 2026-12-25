@@ -15,6 +15,14 @@ import type { ChartDataResult, ChartType } from "./chart-data";
 /** 1 系列あたり描く点の上限。これを超えたら描画用のデータだけを間引く */
 export const CHART_MAX_DRAWN_POINTS = 4000;
 
+/** 1 つの図で描く点の合計の上限。系列が 100 本までなら、1 系列あたりの上限は変わらない */
+export const CHART_MAX_DRAWN_TOTAL = 400_000;
+
+/** 系列の数に応じた、1 系列あたり描く点の上限 */
+export function maxDrawnPoints(seriesCount: number): number {
+  return Math.min(CHART_MAX_DRAWN_POINTS, Math.max(2, Math.floor(CHART_MAX_DRAWN_TOTAL / Math.max(1, seriesCount))));
+}
+
 type Point = [number, number];
 
 /**

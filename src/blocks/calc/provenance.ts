@@ -14,7 +14,7 @@
 // - 静的な読み取りなので、変数経由の間接参照（t = "表"; table[t]…）は拾わない。
 //   書き戻し（writeback.ts の extractReadColumns）と同じ範囲
 
-import { CALC_SCOPE_NOTE, collectCalcSources, definedBy, namesInLine, sourcesAbove, trailingComment, type CalcSource } from "./chain";
+import { CALC_SCOPE_NOTE, collectCalcSources, definedBy, namesInLine, trailingComment, type CalcSource } from "./chain";
 import { displayResult } from "./result-display";
 
 /** ブロックの外へ出た値 1 つ */
@@ -48,18 +48,15 @@ export type CalcProvenance = {
 
 /** 式が読んでいる表の名前（table["表"]["列"]・col("表", "列")・cell("表", "行", "列")） */
 export function tablesReadBy(source: string): string[] {
-  const out: string[] = [];
-  const add = (name: string) => {
-    if (!out.includes(name)) out.push(name);
-  };
+  const out = new Set<string>();
   for (const line of source.split("\n")) {
     const t = line.trimStart();
     if (t.startsWith("#") || t.startsWith("//")) continue;
-    for (const m of line.matchAll(/table\[\s*"([^"]+)"\s*\]/g)) add(m[1]);
-    for (const m of line.matchAll(/\bcol(?:umn)?\(\s*"([^"]+)"\s*,/g)) add(m[1]);
-    for (const m of line.matchAll(/\bcell\(\s*"([^"]+)"\s*,/g)) add(m[1]);
+    for (const m of line.matchAll(/table\[\s*"([^"]+)"\s*\]/g)) out.add(m[1]);
+    for (const m of line.matchAll(/\bcol(?:umn)?\(\s*"([^"]+)"\s*,/g)) out.add(m[1]);
+    for (const m of line.matchAll(/\bcell\(\s*"([^"]+)"\s*,/g)) out.add(m[1]);
   }
-  return out;
+  return [...out];
 }
 
 const isComment = (line: string) => {
@@ -97,12 +94,36 @@ function savedValues(raw: unknown): (string | undefined)[] {
   }
 }
 
-/** 上のブロックのうち、名前を値として作っている、いちばん近いもの */
-function nearestDefining(above: readonly CalcSource[], name: string): string | null {
-  for (let i = above.length - 1; i >= 0; i--) {
-    if (above[i].source.split("\n").some((line) => valueNameOf(line) === name)) return above[i].id;
-  }
-  return null;
+/**
+ * 「ブロックより上で、名前を値として作っている、いちばん近いもの」を引く関数を作る。
+ * 名前ごとに上のブロックを読み直すと件数の 2 乗になるので、どのブロックが何を作るかを先に 1 回だけ集める
+ */
+function nearestDefiningIn(shared: readonly CalcSource[]): (blockId: string, name: string) => string | null {
+  const position = new Map<string, number>();
+  const definers = new Map<string, number[]>();
+  shared.forEach((s, i) => {
+    if (!position.has(s.id)) position.set(s.id, i);
+    for (const line of s.source.split("\n")) {
+      const name = valueNameOf(line);
+      if (!name) continue;
+      const at = definers.get(name);
+      if (!at) definers.set(name, [i]);
+      else if (at[at.length - 1] !== i) at.push(i);
+    }
+  });
+  return (blockId, name) => {
+    const self = position.get(blockId) ?? 0;
+    const at = definers.get(name) ?? [];
+    // 自分の位置より手前の、最後のもの（位置は昇順に並んでいる）
+    let lo = 0;
+    let hi = at.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (at[mid] < self) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 ? shared[at[lo - 1]].id : null;
+  };
 }
 
 /** 文書の中の計算ブロックを集める（カラムや子の中も見る・文書の順） */
@@ -120,27 +141,30 @@ function collectCalcBlocks(blocks: any[]): any[] {
 
 /** 文書の中の計算ブロックそれぞれの来歴（式が空のブロックは除く） */
 export function calcProvenanceOf(blocks: any[]): CalcProvenance[] {
-  const shared = collectCalcSources(blocks);
+  const nearestDefining = nearestDefiningIn(collectCalcSources(blocks));
   const out: CalcProvenance[] = [];
   for (const block of collectCalcBlocks(blocks)) {
     const source = String(block.props?.source ?? "");
     if (source.trim() === "") continue;
     const lines = source.split("\n");
+    const uses = lines.map(usesOf);
     const saved = savedValues(block.props?.results);
 
     // 上から借りた値: 自分の中でまだ作っていない名前を使った行があり、上のブロックがそれを作っている
     const borrowed: { blockId: string; name: string }[] = [];
-    const above = block.props?.scope === CALC_SCOPE_NOTE ? sourcesAbove(shared, block.id) ?? [] : [];
-    const local = new Set<string>();
-    for (const line of lines) {
-      for (const name of usesOf(line)) {
-        if (local.has(name) || borrowed.some((b) => b.name === name)) continue;
-        const from = above.length > 0 ? nearestDefining(above, name) : null;
+    const linked = block.props?.scope === CALC_SCOPE_NOTE;
+    /** 借りたかどうかを決め終えた名前（自分で作った名前も、ここから先は借りない） */
+    const settled = new Set<string>();
+    lines.forEach((line, i) => {
+      for (const name of linked ? uses[i] : []) {
+        if (settled.has(name)) continue;
+        settled.add(name);
+        const from = nearestDefining(block.id, name);
         if (from) borrowed.push({ blockId: from, name });
       }
       const d = isComment(line) ? null : definedBy(line);
-      if (d) local.add(d.name);
-    }
+      if (d) settled.add(d.name);
+    });
 
     // 結果: 名前付きの値のうち、それより後の行が使っていないもの
     const values = new Map<string, CalcProvValue>();
@@ -158,9 +182,13 @@ export function calcProvenanceOf(blocks: any[]): CalcProvenance[] {
         ...(shown?.count ? { count: shown.count } : {}),
       });
     });
+    const lastUse = new Map<string, number>();
+    uses.forEach((names, i) => {
+      for (const name of names) lastUse.set(name, i);
+    });
     const results: string[] = [];
     for (const [name, at] of lastLine) {
-      const usedLater = lines.slice(at + 1).some((line) => usesOf(line).includes(name));
+      const usedLater = (lastUse.get(name) ?? -1) > at;
       if (!usedLater) results.push(name);
     }
 
@@ -239,6 +267,12 @@ export function calcOutflowOf(blocks: any[], calcs: readonly CalcProvenance[]): 
   const chartReads: CalcOutflow["chartReads"] = [];
   const chartTableReads: CalcOutflow["chartTableReads"] = [];
   const writtenTables = new Set(writebacks.map((w) => w.tableBlockId));
+  /** もう控えた「元 × 列 × チャート」 */
+  const seenReads = new Set<string>();
+  const firstRead = (...key: string[]) => {
+    const k = JSON.stringify(key);
+    return !seenReads.has(k) && !!seenReads.add(k);
+  };
   for (const block of all) {
     if (block.type !== "chart") continue;
     let config: any = null;
@@ -256,16 +290,14 @@ export function calcOutflowOf(blocks: any[], calcs: readonly CalcProvenance[]): 
     const title = typeof config?.caption === "string" ? config.caption.trim() : "";
     for (const s of series) {
       if (writtenTables.has(s.sourceBlockId)) {
-        if (!chartTableReads.some((r) => r.tableBlockId === s.sourceBlockId && r.chartId === block.id)) {
-          chartTableReads.push({ tableBlockId: s.sourceBlockId, chartId: block.id, title });
-        }
+        if (firstRead(s.sourceBlockId, block.id)) chartTableReads.push({ tableBlockId: s.sourceBlockId, chartId: block.id, title });
         continue;
       }
       const calc = calcById.get(s.sourceBlockId);
       if (!calc) continue;
       for (const col of s.columns) {
         if (typeof col !== "string" || !calc.values.has(col)) continue;
-        if (chartReads.some((r) => r.calcId === calc.blockId && r.name === col && r.chartId === block.id)) continue;
+        if (!firstRead(calc.blockId, col, block.id)) continue;
         exportValue(calc.blockId, col);
         chartReads.push({ calcId: calc.blockId, name: col, chartId: block.id, title });
       }
@@ -320,16 +352,44 @@ export type CalcLineage = {
   passes: CalcLineageItem[];
 };
 
+/** 文書全体の計算の来歴（calcLineageOf の土台） */
+type CalcGraph = {
+  calcs: CalcProvenance[];
+  /** id → 来歴（同じ id が 2 つあれば、先に出たもの） */
+  byId: Map<string, CalcProvenance>;
+  outflow: CalcOutflow;
+};
+
+function calcGraphOf(blocks: any[]): CalcGraph {
+  const calcs = calcProvenanceOf(blocks);
+  const byId = new Map<string, CalcProvenance>();
+  for (const c of calcs) if (!byId.has(c.blockId)) byId.set(c.blockId, c);
+  return { calcs, byId, outflow: calcOutflowOf(blocks, calcs) };
+}
+
+/** 文書の版ごとの控え。計算ブロックは開くとき・式が変わったときに全部が引くので、文書 1 つにつき 1 回だけ作る */
+const graphByVersion = new WeakMap<object, CalcGraph>();
+
 /**
  * 計算ブロック blockId が読んだものと渡した先。tableNames は表の表示名（blockId → 名前）。
+ * version は、中身が同じ間は同じものを指す目印（エディタの文書）。渡すと文書全体の読み取りを使い回す。
  * 式が空・計算ブロックでないときは null
  */
-export function calcLineageOf(blocks: any[], blockId: string, tableNames: ReadonlyMap<string, string>): CalcLineage | null {
-  const calcs = calcProvenanceOf(blocks);
-  const self = calcs.find((c) => c.blockId === blockId);
+export function calcLineageOf(
+  blocks: any[],
+  blockId: string,
+  tableNames: ReadonlyMap<string, string>,
+  version?: object,
+): CalcLineage | null {
+  let graph = version && graphByVersion.get(version);
+  if (!graph) {
+    graph = calcGraphOf(blocks);
+    if (version) graphByVersion.set(version, graph);
+  }
+  const { calcs, byId, outflow: { writebacks, chartReads } } = graph;
+  const self = byId.get(blockId);
   if (!self) return null;
-  const { writebacks, chartReads } = calcOutflowOf(blocks, calcs);
-  const calcName = (id: string) => calcs.find((c) => c.blockId === id)?.name.trim() ?? "";
+  const calcName = (id: string) => byId.get(id)?.name.trim() ?? "";
   const tableIdByName = new Map<string, string>();
   for (const [id, name] of tableNames) if (!tableIdByName.has(name)) tableIdByName.set(name, id);
 

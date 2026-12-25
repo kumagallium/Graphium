@@ -36,12 +36,14 @@ import {
   type ChartSeriesData,
   type TableData,
   type XAxisKind,
+  MAX_UNTHINNED_VALUES,
 } from "./chart-data";
 import {
   CHART_MAX_DRAWN_POINTS,
   decimateSeriesPoints,
   decimateSeriesPointsWithIndex,
   errorBarsOmitted,
+  maxDrawnPoints,
   needsDecimation,
   type SeriesDecimateSpec,
 } from "./decimate";
@@ -155,6 +157,7 @@ import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import type { CalcChartSource } from "../../features/table-meta/types";
 import { withCalcHeaders, withCalcNames } from "./calc-source";
 import { computeTableDisplayNames } from "../../features/table-meta/auto-name";
+import { ownGet } from "../../lib/own-table";
 
 /**
  * ノート内の table ブロックを（文書順で）集める。
@@ -397,7 +400,9 @@ export function useChartData(
     dec = {
       base: base.result,
       sig,
-      value: base.result.kind === "ok" && needsDecimation(base.result, config.chartType, perSeries),
+      value:
+        base.result.kind === "ok" &&
+        needsDecimation(base.result, config.chartType, perSeries, maxDrawnPoints(config.series.length)),
     };
     decimatedRef.current = dec;
   }
@@ -516,7 +521,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
     const cache = new Map<string, TableData | null>();
     return (key: string): TableData | null => {
       if (isAssetSourceKey(key)) return assetTables.resolve(key);
-      const calc = calcCharts?.[key];
+      const calc = ownGet(calcCharts, key);
       if (calc) return calc.read();
       if (!cache.has(key)) {
         const block = (editor as any).getBlock?.(key);
@@ -735,7 +740,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   const assetsPending =
     picking > 0 ||
     // 計算は評価が済むまで待つ（計算しない画面では、計算ブロックが「無い」と公開する）
-    (!!tableMetaStore && config.series.some((s) => !calcCharts?.[s.sourceBlockId] && isCalc(s.sourceBlockId))) ||
+    (!!tableMetaStore && config.series.some((s) => !ownGet(calcCharts, s.sourceBlockId) && isCalc(s.sourceBlockId))) ||
     config.series.some(
       (s) => isAssetSourceKey(s.sourceBlockId) && assetTables.statusOf(s.sourceBlockId) === "pending"
     );
@@ -864,7 +869,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
         {(decimated || barsOmitted) && (
           <div data-test="chart-decimated-notice" style={styles.note}>
             {decimated &&
-              t("chart.decimatedNotice", { max: CHART_MAX_DRAWN_POINTS.toLocaleString() })}
+              t("chart.decimatedNotice", { max: maxDrawnPoints(config.series.length).toLocaleString() })}
             {decimated && barsOmitted && " "}
             {barsOmitted && t("chart.errorBarsOmittedNotice")}
           </div>
@@ -1067,6 +1072,9 @@ export function buildChart(
   area: ChartArea
 ): ChartFigure {
   const isHistogram = config.chartType === "histogram";
+  // 1 系列あたり描く点の上限と、間引く前の点の合計
+  const maxPoints = maxDrawnPoints(config.series.length);
+  const pointTotal = result.series.reduce((n, s) => n + s.points.length, 0);
   // 箱ひげ図。グループの列を選んだ系列が 1 つでもあれば、箱を系列ごとに横へ並べて色で分ける。
   // 無ければ系列 1 つが箱 1 つで、横軸のラベルが系列の名前になる（凡例は同じ情報なので出さない）
   const isBox = config.chartType === "box";
@@ -2119,7 +2127,10 @@ export function buildChart(
       const skipDecimate =
         isHistogram ||
         result.xAxis === "category" ||
-        (seriesType === "bar" && style.stacked && stackedBarLengths.size > 1);
+        (seriesType === "bar" &&
+          style.stacked &&
+          stackedBarLengths.size > 1 &&
+          pointTotal <= MAX_UNTHINNED_VALUES);
       // 行の順につなぐ線は X の昇順ではないので、X の範囲では切らない（行の順のまま間引く）
       const connectData = seriesType === "line" && sc?.connect === "data" && result.xAxis !== "category";
       const decimateRange = connectData ? null : { min: xMin, max: xMax };
@@ -2133,13 +2144,13 @@ export function buildChart(
                 points,
                 seriesType,
                 decimateRange,
-                CHART_MAX_DRAWN_POINTS,
+                maxPoints,
                 connectData
               );
               drawnIndices = r.indices;
               return r.points;
             })()
-          : decimateSeriesPoints(points, seriesType, decimateRange, CHART_MAX_DRAWN_POINTS, connectData);
+          : decimateSeriesPoints(points, seriesType, decimateRange, maxPoints, connectData);
       const drawnErrors = s.errors ? (drawnIndices ? (drawnIndices as number[]).map((j) => s.errors![j] ?? null) : s.errors) : null;
       // 誤差棒を描く系列か。積み上げた棒・分布は描かない。間引けない系列（カテゴリ軸など）は
       // 点が上限を超えると描かない（全点にひげを描くと固まるため）。ツールチップの誤差も同じ条件
