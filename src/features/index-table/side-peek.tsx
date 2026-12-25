@@ -4,6 +4,7 @@
 // ラベル機能（ProvIndicatorLayer）対応
 
 import { useEscapeClose } from "../../hooks/use-escape-close";
+import { splitConfirmMessage } from "../derivation/split-confirm";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -2340,11 +2341,8 @@ function SidePeekInner({
               autoSaveTimerRef.current = null;
             },
             confirm: async (plan) => {
-              if (plan.droppedLinks === 0 && plan.calcAtRisk === 0) return true;
-              const lines = [tStatic("step.splitConfirm")];
-              if (plan.droppedLinks > 0) lines.push(tStatic("step.splitConfirmLinks", { count: String(plan.droppedLinks) }));
-              if (plan.calcAtRisk > 0) lines.push(tStatic("step.splitConfirmCalcs", { count: String(plan.calcAtRisk) }));
-              return confirmAction(lines.join("\n"), { confirmLabel: tStatic("step.splitConfirmGo") });
+              const message = splitConfirmMessage(plan);
+              return message ? confirmAction(message, { confirmLabel: tStatic("step.splitConfirmGo") }) : true;
             },
           });
           if (result.status === "refused") {

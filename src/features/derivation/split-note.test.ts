@@ -128,13 +128,24 @@ describe("planNoteSplit", () => {
     expect(plan.droppedLinks).toBe(0);
   });
 
-  it("前のステップにできたものが無い線は、またげないので外して数える", () => {
+  it("切り口の、前のステップにできたものが無い線は、派生元として残るので数えない", () => {
     const doc = note();
     doc.pages[0].blocks[2].children = [];
     const plan = planNoteSplit(doc, "p", "xrd", newId);
     if (!plan.ok) throw new Error(plan.reason);
     expect(plan.movedPage.provLinks.filter((l) => l.targetNoteId === "p")).toEqual([]);
-    expect(plan.droppedLinks).toBe(1);
+    expect(plan.fromStepId).toBe("fire");
+    expect(plan.lostOrders).toEqual([]);
+    expect(plan.droppedLinks).toBe(0);
+  });
+
+  it("切り口より下のステップの、順番だけの線は残せないので、題を返す", () => {
+    const doc = note({ provLinks: [link("l2", "fire", "mix"), link("l9", "xrd", "weigh")] as any });
+    const plan = planNoteSplit(doc, "p", "fire", newId);
+    if (!plan.ok) throw new Error(plan.reason);
+    expect(plan.lostOrders).toHaveLength(1);
+    expect(plan.lostOrders[0].from).not.toBe("");
+    expect(plan.lostOrders[0].to).not.toBe("");
   });
 
   it("元の文書は変えない", () => {

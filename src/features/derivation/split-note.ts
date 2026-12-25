@@ -10,7 +10,8 @@
 //   - 移る側のステップが、残る側のステップを前のステップにしている線 → ノートをまたぐ
 //     受け渡しに置き換える。前のステップのできたものを 1 つずつ、移る側のステップの
 //     「使ったもの」の行として受け取る（同じ名前の行があればその行、無ければ行を足す）。
-//     前のステップにできたものが無い（順番だけの）線は、またげないので外す
+//     前のステップにできたものが無い（順番だけの）線は、またげないので外す。ただし、
+//     切り口のステップの線は「どのステップの続きか」（派生元）として残るので、失うものは無い
 //   - 残る側のステップが、移る側のステップを前のステップにしている → 分けない
 //     （分けるとノートどうしが輪になる）
 //   - それ以外の、境目をまたぐ線 → 運べないので外す（数を返す。呼び出し側が先に知らせる）
@@ -50,7 +51,9 @@ export type SplitPlan =
       cutTitle: string;
       /** ノートをまたぐ受け渡しに置き換えた線の数 */
       handoffs: number;
-      /** 境目をまたぐので外した線の数 */
+      /** 順番だけの線のうち、派生元としても残らないもの（前のステップの題 → 次のステップの題） */
+      lostOrders: { from: string; to: string }[];
+      /** 境目をまたぐので外した、そのほかのリンクの数 */
       droppedLinks: number;
       /** 上の計算の値を読めなくなる計算ブロックの数 */
       calcAtRisk: number;
@@ -235,12 +238,25 @@ export function planNoteSplit(
   // 受け取る物ごとに、移る側のステップの「使ったもの」の行を決める（無ければ行を足す。表が無ければ作る）
   type Receipt = { link: BlockLink; output: CrossNoteOutputOccurrence; tableId: string; rowIndex: number };
   const receipts: Receipt[] = [];
+  const fromStepId: string =
+    forward.find((link) => link.sourceBlockId === splitBlockId)?.targetBlockId ??
+    keptSteps[keptSteps.length - 1].id;
+  const lostOrders: { from: string; to: string }[] = [];
   for (const link of forward) {
     const step = findBlock(movedBlocks, link.sourceBlockId);
     const stepOutputs = outputs.filter((o) => o.stepId === link.targetBlockId);
     // 前のステップにできたものが無い（順番だけの線）は、ノートをまたげない
-    if (!step || stepOutputs.length === 0) {
+    if (!step) {
       droppedLinks += 1;
+      continue;
+    }
+    if (stepOutputs.length === 0) {
+      if (link.sourceBlockId !== splitBlockId || link.targetBlockId !== fromStepId) {
+        lostOrders.push({
+          from: inlineText(findBlock(keptBlocks, link.targetBlockId)?.content),
+          to: inlineText(step.content),
+        });
+      }
       continue;
     }
     if (!Array.isArray(step.children)) step.children = [];
@@ -309,10 +325,6 @@ export function planNoteSplit(
 
   const cut = blocks[index];
   const cutTitle = inlineText(cut?.content);
-  const fromStepId =
-    forward.find((link) => link.sourceBlockId === splitBlockId)?.targetBlockId ??
-    keptSteps[keptSteps.length - 1].id;
-
   const movedPage: GraphiumPage = {
     ...(movedExtra as Partial<GraphiumPage>),
     id: "main",
@@ -331,6 +343,7 @@ export function planNoteSplit(
     fromStepId,
     cutTitle,
     handoffs: receipts.length,
+    lostOrders,
     droppedLinks,
     calcAtRisk: countNoteCalcs(keptBlocks) > 0 ? countNoteCalcs(finalMovedBlocks) : 0,
   };

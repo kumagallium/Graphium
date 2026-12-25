@@ -43,7 +43,7 @@ When the work moves to another day, or someone else takes over partway, you can 
 | Start the part you have not written yet | Press **Continue in a new page** under the last step | An empty note. The original stays as it is |
 
 - The new note opens beside the original. Under the step it came from, a **Continues in “…”** row stays; press it to open the rest.
-- When you split, the first moved step receives the **Made** items of the step before it as its **Used** items. If the step before it has nothing under Made, the connection cannot be kept, and Graphium asks before splitting.
+- When you split, the first moved step receives the **Made** items of the step before it as its **Used** items. If the step before it has nothing under Made, the new note only records which step it continues.
 - The new note goes into the same folders as the original. If the original carries an AI mark such as **Don't reference**, the new note gets the same mark.
 - Right after splitting, **Undo** at the bottom right puts everything back. If you have written more in either note since the split, Graphium does not undo, so that nothing you wrote is lost.
 - If the original note is a row in the table of a [plan note](/notes-and-editor#folders), a row for the new note is added right below it.

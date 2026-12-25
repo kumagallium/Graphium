@@ -26,7 +26,7 @@ function findTable(blocks: readonly any[], id: string): any | null {
 }
 
 /**
- * 見本のセルと同じ形で、文字だけを入れ替えたセル。
+ * 見本のセルと同じ形で、文字だけを入れ替えたセル。「@」で始まる名前（ノートへのリンク）は必ず青くする。
  * keepStyles のときは文字の色などを引き継ぐ（ノートのある行の名前は青い）。行の id は引き継がない
  */
 function cellLike(like: any, text: string, keepStyles = false): any {
@@ -34,6 +34,7 @@ function cellLike(like: any, text: string, keepStyles = false): any {
   const { [TABLE_ROW_IDENTITY_STYLE]: _identity, ...styles } = (keepStyles
     ? (inlines.find((inline) => inline?.type === "text")?.styles ?? {})
     : {}) as Record<string, unknown>;
+  if (text.startsWith("@")) styles.textColor = "blue";
   const content = text ? [{ type: "text", text, styles }] : [];
   if (like && !Array.isArray(like) && like.type === "tableCell") return { ...like, content };
   return content;

@@ -880,6 +880,7 @@ import { generateProvDocument } from "./features/prov-generator/generator";
 import { pageToGeneratorInput } from "./features/prov-generator/page-input";
 import { buildPlanFlowGraph, collectOperationRows, collectOperationRowsFromBlocks, PLAN_FLOW_MAX_DEPTH } from "./features/network-graph/plan-flow";
 import { getLatestProcessIndex, requestLatestProcessIndexRefresh } from "./features/network-graph/process-index";
+import { splitConfirmMessage } from "./features/derivation/split-confirm";
 import {
   setContinueInNewNoteFn,
   setNoteDerivations,
@@ -1303,7 +1304,7 @@ type NoteEditorProps = {
       fallbackTitle: string;
       nameHeader?: string;
       bodyWidth?: BodyWidth;
-      confirm: (plan: { droppedLinks: number; calcAtRisk: number }) => Promise<boolean>;
+      confirm: (plan: { lostOrders: { from: string; to: string }[]; droppedLinks: number; calcAtRisk: number }) => Promise<boolean>;
       onCreated?: (newId: string) => void;
     },
   ) => Promise<
@@ -8349,11 +8350,8 @@ function NoteEditorInner({
             onCreated: (newId) => setPendingPeek(fileId, newId),
             // 聞くのは、外れる線・止まる計算があるときだけ
             confirm: async (plan) => {
-              if (plan.droppedLinks === 0 && plan.calcAtRisk === 0) return true;
-              const lines = [tStatic("step.splitConfirm")];
-              if (plan.droppedLinks > 0) lines.push(tStatic("step.splitConfirmLinks", { count: String(plan.droppedLinks) }));
-              if (plan.calcAtRisk > 0) lines.push(tStatic("step.splitConfirmCalcs", { count: String(plan.calcAtRisk) }));
-              return confirmAction(lines.join("\n"), { confirmLabel: tStatic("step.splitConfirmGo") });
+              const message = splitConfirmMessage(plan);
+              return message ? confirmAction(message, { confirmLabel: tStatic("step.splitConfirmGo") }) : true;
             },
           });
           if (result.status === "refused") {

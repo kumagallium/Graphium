@@ -21,7 +21,7 @@ export type NoteBranchHost = {
       fallbackTitle: string;
       nameHeader?: string;
       bodyWidth?: any;
-      confirm: (plan: { droppedLinks: number; calcAtRisk: number }) => Promise<boolean>;
+      confirm: (plan: { lostOrders: { from: string; to: string }[]; droppedLinks: number; calcAtRisk: number }) => Promise<boolean>;
       onCreated?: (newId: string) => void;
     },
   ) => Promise<

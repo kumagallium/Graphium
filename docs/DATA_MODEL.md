@@ -321,7 +321,8 @@ and so on) goes with its block. An `informed_by` line that crosses the
 boundary becomes a cross-note one: each output of the earlier step is added
 as an input row of the later step, with `sourceEntityId` pointing at the
 output. A line whose earlier step has no output cannot be expressed that
-way and is dropped, after asking the user. The new note copies the
+way. For the step at the cut, `derivedFromBlockId` still records which
+step it continues; any other such line is dropped, after asking the user. The new note copies the
 original's `noteContexts` and its own AI-handling mark. A split is refused
 when another note receives from, or was derived from, a step that would
 move: those notes keep pointing at the original.
