@@ -2598,6 +2598,7 @@ function SidePeekInner({
       title: docRef.current?.title ?? "",
       editor: sidePeekEditor,
       tableMeta: tableMetaStoreRef.current.getSnapshot(),
+      calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
     }).catch((e) => console.error("[markdown-export] export failed:", e));
   }, [sidePeekEditor]);
   // ⋯ の「Word で書き出し」。Markdown と同じ入力で、チャートはピークのエディタの DOM から画像にする
@@ -2615,6 +2616,7 @@ function SidePeekInner({
         }),
         blocks: sidePeekEditor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
+        calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す（ページに保存されている注釈）
         imageAnnotations: sanitizeAnnotationMap(docRef.current?.pages?.[0]?.imageAnnotations),
         captureBlockImage: async (blockId) => {

@@ -11,6 +11,7 @@ import { textParagraph, type BlockToMarkdown, type MarkdownBlock } from "../mark
 import { defaultCaption } from "../../features/data-import/to-table-block";
 import { describeDerivation } from "../../features/data-extract/describe";
 import { peekDataTable } from "./data";
+import { linkedColumnsFor, mergeLinkedColumns } from "./linked";
 import { parseDataTableSource } from "./model";
 
 /** Markdown に出すデータ行の上限 */
@@ -41,7 +42,9 @@ export const dataTableToMarkdown: BlockToMarkdown = (block, ctx) => {
   const source = parseDataTableSource(block.props?.source);
   if (!source) return [...ctx.children];
   const caption = String(block.props?.caption ?? "").trim() || defaultCaption(source.fileName);
-  const data = peekDataTable(source);
+  // 計算で足した列も、画面と同じ規則（linked.ts）で右端に並べる
+  const data =
+    mergeLinkedColumns(peekDataTable(source), linkedColumnsFor(String(block.id ?? ""), ctx.calcWritebacks))?.data ?? null;
   const out: MarkdownBlock[] = [
     textParagraph(
       t("dataTable.exportHeading", { caption, fileName: source.fileName }),

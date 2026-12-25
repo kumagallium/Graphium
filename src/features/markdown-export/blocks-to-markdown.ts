@@ -59,6 +59,9 @@ export function buildTableNames(
  * ブロックの外（ページのサイドストア）にあるため、ブロック配列だけでは解決
  * できない。渡さない場合はチャートが列名で代替する。
  *
+ * calcWritebacks を渡すと、データ表に計算で足した列も表に入る。値は開いている画面の
+ * 計算が宣言するもので、保存したブロックだけからは作れない。
+ *
  * ページの一部だけを変換するとき（ブロックのコピー・AI への引用）は
  * documentBlocks にページ全体を渡す。「表 N」の自動名は文書順で決まるので、
  * 選択範囲だけで数えると画面と違う番号になる。
@@ -66,12 +69,17 @@ export function buildTableNames(
 export async function blocksToMarkdown(
   editor: Pick<MarkdownCapableEditor, "blocksToMarkdownLossy">,
   blocks: unknown,
-  options?: { tableMeta?: Record<string, TableMeta>; documentBlocks?: unknown },
+  options?: {
+    tableMeta?: Record<string, TableMeta>;
+    documentBlocks?: unknown;
+    calcWritebacks?: Record<string, unknown[]>;
+  },
 ): Promise<string> {
   const sanitized = sanitizeBlocksForMarkdown(
     blocks,
     DEFAULT_SCHEMA_INFO,
     buildTableNames(options?.documentBlocks ?? blocks, options?.tableMeta),
+    options?.calcWritebacks,
   );
   if (sanitized.length === 0) return "";
   // 変換の中で HTML を読み直すとき、画面の document に <img> を作らせない（inert-media-elements.ts）

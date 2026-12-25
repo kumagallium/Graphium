@@ -239,6 +239,7 @@ function AiAssistantMenuItem() {
         // 「表 N」の自動名は文書順で決まるので、番号付けはページ全体で行う
         const markdown = await blocksToMarkdown(editor, targetBlocks, {
           tableMeta: tableMetaStore?.getSnapshot(),
+          calcWritebacks: tableMetaStore?.calcWritebacks,
           documentBlocks: editor.document,
         });
         aiAssistant.openChat({

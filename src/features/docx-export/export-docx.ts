@@ -30,6 +30,8 @@ export type DocxExportOptions = {
   dateLine?: string;
   blocks: unknown;
   tableMeta?: Record<string, TableMeta>;
+  /** 計算が表へ書き戻す宣言。データ表に計算で足した列を表に入れるために要る */
+  calcWritebacks?: Record<string, unknown[]>;
   /** チャートなど、画面の描画を画像にして返す。null ならフォールバック（表と説明文）を出す */
   captureBlockImage?: (blockId: string) => Promise<DocxImage | null>;
   loadMedia?: (url: string) => Promise<DocxImage | null>;
@@ -168,7 +170,7 @@ function headingStyle(size: number, spacing: { before: number; after: number }) 
 /** ノートを .docx の Blob にする */
 export async function buildNoteDocxBlob(options: DocxExportOptions): Promise<Blob> {
   const { title, blocks, tableMeta } = options;
-  const normalized = normalizeBlocksForDocx(blocks, buildTableNames(blocks, tableMeta));
+  const normalized = normalizeBlocksForDocx(blocks, buildTableNames(blocks, tableMeta), options.calcWritebacks);
   const { children, numbering } = await renderBlocksToDocx(normalized, {
     captureBlockImage: options.captureBlockImage,
     loadMedia: options.loadMedia ?? defaultLoadMedia,

@@ -21,9 +21,10 @@ export async function exportNoteToMarkdown(options: {
   title: string;
   editor: MarkdownCapableEditor;
   tableMeta?: Record<string, TableMeta>;
+  calcWritebacks?: Record<string, unknown[]>;
 }): Promise<void> {
-  const { title, editor, tableMeta } = options;
-  const markdown = await blocksToMarkdown(editor, editor.document, { tableMeta });
+  const { title, editor, tableMeta, calcWritebacks } = options;
+  const markdown = await blocksToMarkdown(editor, editor.document, { tableMeta, calcWritebacks });
   const content = buildMarkdownFileContent(title, markdown);
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
   await downloadBlob(blob, `${sanitizeFilename(title)}.md`);

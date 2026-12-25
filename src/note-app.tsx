@@ -5916,6 +5916,7 @@ function NoteEditorInner({
         title,
         editor,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
+        calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
       });
     } catch (e) {
       console.error("[markdown-export] export failed:", e);
@@ -6131,6 +6132,7 @@ function NoteEditorInner({
           const pageMarkdown = editorRef.current
             ? await blocksToMarkdown(editorRef.current, editorRef.current.document, {
                 tableMeta: tableMetaStoreRef.current.getSnapshot(),
+                calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
               })
             : "";
           userMessage = buildQuotedChatMessage({
@@ -6148,6 +6150,7 @@ function NoteEditorInner({
           const allBlocks = editorRef.current.document;
           const rawMarkdown = await blocksToMarkdown(editorRef.current, allBlocks, {
             tableMeta: tableMetaStoreRef.current.getSnapshot(),
+            calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
           });
           // ナレッジのページには、外した資料の「@題」が残っていることがある
           const pageMarkdown = isWikiDoc ? maskKnowledgeText(rawMarkdown) : rawMarkdown;
@@ -8672,6 +8675,7 @@ function NoteEditorInner({
         dateLine: currentDateLine(),
         blocks: editor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
+        calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す
         imageAnnotations: sanitizeAnnotationMap(imageAnnotationStore.getSnapshot()),
         captureBlockImage: async (blockId) => {
