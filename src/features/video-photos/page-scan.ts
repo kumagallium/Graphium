@@ -16,9 +16,9 @@ export type ScanFrame = {
 };
 
 export type ScanEvent =
-  | { type: "found"; index: number; time: number; similar: boolean }
+  | { type: "found"; index: number; time: number; similar: boolean; frame: ScanFrame }
   /** 同じ見開きの、もっと鮮明なコマが見つかった */
-  | { type: "better"; index: number; time: number };
+  | { type: "better"; index: number; time: number; frame: ScanFrame };
 
 /** 直前のコマとの明るさの差の平均。これより小さければ止まっている */
 const STILL_DIFF = 1.5;
@@ -141,6 +141,17 @@ export function inkSimilarity(a: Float32Array, b: Float32Array, w: number, h: nu
   return best.v;
 }
 
+function grayDiff(a: Float32Array, b: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum / a.length;
+}
+
+/** 同じ場面を写したコマか（白いページは文字で比べられないので、明るさの差でも見る） */
+export function sameScene(a: ScanFrame, b: ScanFrame): boolean {
+  return grayDiff(a.gray, b.gray) < STILL_DIFF || inkSimilarity(inkOf(a), inkOf(b), a.width, a.height) > SAME_PAGE;
+}
+
 /** コマを時刻の順に渡すと、見つかった見開きを返す */
 export class PageScanner {
   private prev: Float32Array | null = null;
@@ -152,9 +163,7 @@ export class PageScanner {
   push(frame: ScanFrame): ScanEvent[] {
     let diff = Infinity;
     if (this.prev) {
-      let sum = 0;
-      for (let i = 0; i < frame.gray.length; i++) sum += Math.abs(frame.gray[i] - this.prev[i]);
-      diff = sum / frame.gray.length;
+      diff = grayDiff(frame.gray, this.prev);
     }
     this.prev = frame.gray;
     // 木の机のように背景が肌に近い色のときも、いつも写っている分は手とみなさない
@@ -183,10 +192,10 @@ export class PageScanner {
     if (this.last && same > SAME_PAGE) {
       if (best.sharpness <= this.last.sharpness) return [];
       this.last = { ink, sharpness: best.sharpness };
-      return [{ type: "better", index: this.count - 1, time: best.time }];
+      return [{ type: "better", index: this.count - 1, time: best.time, frame: best }];
     }
     this.last = { ink, sharpness: best.sharpness };
-    return [{ type: "found", index: this.count++, time: best.time, similar: same > MAYBE_SAME_PAGE }];
+    return [{ type: "found", index: this.count++, time: best.time, similar: same > MAYBE_SAME_PAGE, frame: best }];
   }
 }
 

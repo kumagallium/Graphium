@@ -1,5 +1,6 @@
 // 動画のコマを画面の中（<video> と canvas）で取り出す。外の道具は使わない
-import { analyzeFrame, findGutter, PageScanner, toGray, type ScanEvent } from "./page-scan";
+import { walkFrames } from "./frame-walk";
+import { analyzeFrame, findGutter, PageScanner, sameScene, toGray, type ScanEvent } from "./page-scan";
 import type { PhotoRotation } from "./types";
 
 /** 取り出したコマ。full は元の大きさ、thumbUrl は一覧用の小さい版 */
@@ -9,6 +10,8 @@ const SCAN_STEP_SECONDS = 0.2;
 const SCAN_EDGE = 960;
 const THUMB_EDGE = 960;
 const JPEG_QUALITY = 0.92;
+/** 1 枚の写真を撮り直す回数の上限 */
+const SHOT_ATTEMPTS = 3;
 
 const abortError = () => new DOMException("aborted", "AbortError");
 
@@ -93,125 +96,63 @@ export type ScanHandlers = {
   onEvent: (event: ScanEvent, frame: CapturedFrame) => void;
 };
 
-/** 早送りの速さ */
-const SCAN_RATES = [1, 2, 4, 8];
-/** 2 倍までは、どのブラウザもコマを飛ばさない（WebKit は 2 倍を超えると約 1 秒おきになる） */
-const FIRST_RATE = 1;
-/** 続けてこれだけ間に合ったら、1 段速くしてみる */
-const FRAMES_BEFORE_FASTER = 15;
-/** コマの間がこれより空いたら、空いた所の前まで戻って速さを下げる（短く開いたページを落とさない） */
-const MAX_GAP_SECONDS = 0.35;
-/** 頭出しの速さを測るコマ数と、早送りに切り替える 1 コマあたりの時間 */
-const SEEK_TRIAL_FRAMES = 10;
-const SLOW_SEEK_MS = 80;
-/** この間コマが来なければ、再生では拾えないとみなして頭出しに切り替える（窓が隠れているときなど） */
-const STALL_MS = 3000;
-
 /**
- * 早送りしながら、およそ SCAN_STEP_SECONDS ごとに visit を呼ぶ。
- * 4K の動画は 1 コマの頭出しに何十コマも解き直すので、端から再生するほうがずっと速い。
- * 最後まで行けば true、コマが来なくなったら false（続きの時刻は visit が覚えている）
+ * 動画を端から SCAN_STEP_SECONDS ごとに頭出しして、めくったページを拾う。
+ * 早送り再生は使わない（窓が隠れるとコマが飛ぶ。4K で測っても頭出しと速さは変わらなかった）。
+ * signal で止めると、それまでに見つけた分を残して終わる
  */
-function playThrough(video: HTMLVideoElement, signal: AbortSignal, visit: (time: number) => void): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    let rate = FIRST_RATE;
-    let fastest = SCAN_RATES.length - 1;
-    let kept = 0;
-    let last = -Infinity;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const finish = (run: () => void) => {
-      clearTimeout(timer);
-      video.removeEventListener("ended", onEnd);
-      signal.removeEventListener("abort", onAbort);
-      video.pause();
-      run();
-    };
-    const onEnd = () => finish(() => resolve(true));
-    const onAbort = () => finish(() => reject(abortError()));
-    const watch = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => finish(() => resolve(false)), STALL_MS);
-    };
-    const onFrame = (_now: number, meta: VideoFrameCallbackMetadata) => {
-      if (signal.aborted || video.ended) return;
-      watch();
-      const gap = meta.mediaTime - last;
-      if (gap >= SCAN_STEP_SECONDS - 0.01) {
-        if (gap > MAX_GAP_SECONDS && Number.isFinite(gap) && rate > 0) {
-          fastest = --rate;
-          kept = 0;
-          video.playbackRate = SCAN_RATES[rate];
-          video.currentTime = last;
-          video.requestVideoFrameCallback(onFrame);
-          return;
-        }
-        if (++kept >= FRAMES_BEFORE_FASTER && rate < fastest) {
-          video.playbackRate = SCAN_RATES[++rate];
-          kept = 0;
-        }
-        last = meta.mediaTime;
-        try {
-          visit(meta.mediaTime);
-        } catch (err) {
-          return finish(() => reject(err));
-        }
-      }
-      video.requestVideoFrameCallback(onFrame);
-    };
-    video.addEventListener("ended", onEnd);
-    signal.addEventListener("abort", onAbort);
-    video.requestVideoFrameCallback(onFrame);
-    video.playbackRate = SCAN_RATES[rate];
-    watch();
-    video.play().catch(() => finish(() => (signal.aborted ? reject(abortError()) : resolve(false))));
-  });
-}
-
-/** 動画を端から見て、めくったページを拾う。signal で止めると、それまでに見つけた分を残して終わる */
 export async function scanPages(url: string, { signal, onProgress, onEvent }: ScanHandlers): Promise<void> {
-  const video = await openVideo(url, signal);
-  // 再生を止めずに写真を撮れるよう、撮影には別の動画を使う
+  let video = await openVideo(url, signal);
+  // 走査を止めずに写真を撮れるよう、撮影には別の動画を使う
   let camera: HTMLVideoElement | null = null;
   try {
     const { duration, videoWidth, videoHeight } = video;
     if (!Number.isFinite(duration) || !videoWidth) throw new Error("video not readable");
     camera = await openVideo(url, signal);
-    const shooter = camera;
     const f = Math.min(1, SCAN_EDGE / Math.max(videoWidth, videoHeight));
     const { canvas, ctx } = makeCanvas(videoWidth * f, videoHeight * f);
+    const pixelsOf = (source: HTMLVideoElement) => {
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
     const scanner = new PageScanner();
     let shots: Promise<void> = Promise.resolve();
     let shotError: unknown = null;
-    const shoot = (events: ScanEvent[]) => {
-      for (const event of events) {
-        shots = shots.then(async () => {
-          await seek(shooter, event.time);
-          onEvent(event, await captureFrame(shooter));
-        }).catch((err) => { shotError ??= err; });
+    // 撮影用の動画も古い絵を出すことがあるので、拾ったコマと同じ場面かを確かめてから写真にする
+    const shootOne = async (event: ScanEvent) => {
+      for (let attempt = 0; attempt < SHOT_ATTEMPTS; attempt++) {
+        if (attempt > 0 && camera) {
+          closeVideo(camera);
+          camera = await openVideo(url);
+        }
+        const shooter = camera;
+        if (!shooter) break;
+        await seek(shooter, event.time);
+        const shown = analyzeFrame(pixelsOf(shooter), canvas.width, canvas.height, event.time);
+        if (sameScene(event.frame, shown)) return onEvent(event, await captureFrame(shooter));
       }
+      throw new Error("could not capture the page");
     };
-    let next = 0;
-    const visit = (time: number) => {
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      shoot(scanner.push(analyzeFrame(data, canvas.width, canvas.height, time)));
-      next = time + SCAN_STEP_SECONDS;
-      onProgress(Math.min(1, time / duration));
+    const shoot = (events: ScanEvent[]) => {
+      for (const event of events) shots = shots.then(() => shootOne(event)).catch((err) => { shotError ??= err; });
     };
     try {
-      // 小さい動画は頭出しのほうが、4K のように重い動画は早送りのほうが速い。最初の数コマで測って選ぶ
-      let canPlay = typeof video.requestVideoFrameCallback === "function";
-      let spent = 0;
-      for (let n = 1; next < duration; n++) {
-        const started = performance.now();
-        await seek(video, next, signal);
-        spent += performance.now() - started;
-        visit(next);
-        if (canPlay && n === SEEK_TRIAL_FRAMES && spent / n > SLOW_SEEK_MS) {
-          canPlay = false;
-          if (await playThrough(video, signal, visit)) break;
-        }
-      }
+      await walkFrames({
+        count: Math.ceil(duration / SCAN_STEP_SECONDS),
+        read: async (n) => {
+          await seek(video, n * SCAN_STEP_SECONDS, signal);
+          return pixelsOf(video);
+        },
+        reopen: async () => {
+          closeVideo(video);
+          video = await openVideo(url, signal);
+        },
+        visit: (pixels, n) => {
+          const time = n * SCAN_STEP_SECONDS;
+          shoot(scanner.push(analyzeFrame(pixels, canvas.width, canvas.height, time)));
+          onProgress(Math.min(1, time / duration));
+        },
+      });
     } catch (err) {
       if (!signal.aborted) throw err;
     } finally {

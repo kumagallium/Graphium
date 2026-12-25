@@ -1,6 +1,7 @@
 // 動画から写真を取り出すダイアログの中身（抜き出し・書き出し）。素材への保存は呼び出し側が持つ
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
+import { holdBackgroundWork } from "../../lib/background-work";
 import { VideoPhotosDialogView, type PageScan, type VideoPhotosStage } from "./VideoPhotosDialogView";
 import { readFrameRate } from "./mp4-frame-rate";
 import { steadyGutters } from "./page-scan";
@@ -85,6 +86,8 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
     setNotice(undefined);
     setProgress(0);
     setScan("running");
+    // 待つ間に窓が隠れても、遅くなったり止められたりしないようにする
+    const release = holdBackgroundWork();
     try {
       await scanPages(videoUrl, {
         signal: abort.signal,
@@ -109,6 +112,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
       setScan("done");
       setNotice(t("videoPhotos.scanFailed"));
     } finally {
+      release();
       scanAbortRef.current = null;
     }
   }, [videoUrl, t]);
@@ -166,6 +170,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
     setSaving(true);
     setNotice(undefined);
     const kept = photos.filter((p) => !p.excluded);
+    const release = holdBackgroundWork();
     try {
       for (const [i, photo] of kept.entries()) {
         const full = fullRef.current.get(photo.id);
@@ -191,6 +196,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
       console.warn("[video-photos] 素材に入れられませんでした:", err);
       if (aliveRef.current) setNotice(t("videoPhotos.saveFailed"));
     } finally {
+      release();
       if (aliveRef.current) setSaving(false);
     }
   };
