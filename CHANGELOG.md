@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.233.1](https://github.com/kumagallium/Graphium/compare/v0.233.0...v0.233.1) - 2026-12-25
+
+- [docs] Mark v0.233.0 features in the manual and refresh step figures by @kumagallium in https://github.com/kumagallium/Graphium/pull/2662
+- [fix] Keep the reading position when a note is split by @kumagallium in https://github.com/kumagallium/Graphium/pull/2664
+
 ## [v0.233.0](https://github.com/kumagallium/Graphium/compare/v0.232.10...v0.233.0) - 2026-12-25
 
 - [fix] Retry cut-off replies for procedures, plans, topic pages and translation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2657
