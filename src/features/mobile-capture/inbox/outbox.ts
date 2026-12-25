@@ -90,7 +90,7 @@ function toBase64(bytes: Uint8Array): string {
 export function activeOutboxRoot(inboxRoot: string | null): string | null {
   const root = getOutboxRoot();
   if (!root) return null;
-  const trim = (p: string) => p.replace(/\/+$/, "");
+  const trim = (p: string) => p.replace(/(?<!\/)\/+$/, "");
   return inboxRoot && trim(inboxRoot) === trim(root) ? null : root;
 }
 

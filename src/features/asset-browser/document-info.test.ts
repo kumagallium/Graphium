@@ -846,3 +846,23 @@ describe("recleanFileAuthors（保存済みの著者を整え直す）", () => {
     expect(store.writes).toBe(0);
   });
 });
+
+/** 件数の欄だけを最大にした、項目の無い ZIP64 */
+function zipClaimingManyEntries(): Uint8Array {
+  const b = new Uint8Array(98);
+  const v = new DataView(b.buffer);
+  v.setUint32(0, 0x06064b50, true);
+  v.setUint32(32, 0xffffffff, true);
+  v.setUint32(56, 0x07064b50, true);
+  v.setUint32(76, 0x06054b50, true);
+  v.setUint16(84, 0xffff, true);
+  return b;
+}
+
+describe("壊れた目次の .pptx", () => {
+  it("件数の欄が偽られていても、ページ数はすぐに無しになる", async () => {
+    const t = performance.now();
+    expect(await countDocumentPages(zipClaimingManyEntries(), pptxEntry)).toBeUndefined();
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

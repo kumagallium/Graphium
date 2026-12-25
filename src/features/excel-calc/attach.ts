@@ -20,6 +20,7 @@ import {
 } from "../ai-assistant/edit-proposal/calc-proposal";
 import type { PlanSheet } from "./plan";
 import { translateWorkbook, type UntranslatedColumn } from "./translate";
+import { ownSet } from "../../lib/own-table";
 
 type T = (key: string, params?: Record<string, string>) => string;
 
@@ -123,7 +124,7 @@ export async function attachTranslatedCalc(
   const targets: Record<string, { tableBlockId: string; column: string }> = {};
   for (const m of matched) {
     const tableBlockId = tableIdBySheet.get(m.table);
-    if (tableBlockId) targets[m.variable] = { tableBlockId, column: m.column };
+    if (tableBlockId) ownSet(targets, m.variable, { tableBlockId, column: m.column });
   }
 
   const left: LeftColumn[] = [

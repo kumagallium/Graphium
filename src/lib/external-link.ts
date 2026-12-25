@@ -67,9 +67,30 @@ export function isSameOriginHref(href: string, base: string = window.location.hr
   }
 }
 
-/** HTML の <a href> と SVG の <a href> / <a xlink:href> のどれからでも href 文字列を取る。 */
-function anchorHref(anchor: Element): string | null {
-  return anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
+const SVG_NS = "http://www.w3.org/2000/svg";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
+
+/** 要素がリンクなら行き先の文字列、そうでなければ null。SVG の <a> は xlink:href も見る。 */
+function linkHref(el: Element): string | null {
+  if (el.localName !== "a" && el.localName !== "area") return null;
+  const href = el.getAttribute("href");
+  if (href !== null || el.namespaceURI !== SVG_NS) return href;
+  return el.getAttribute("xlink:href") ?? el.getAttributeNS(XLINK_NS, "href");
+}
+
+/**
+ * 押された場所から上へたどり、行き先を持ついちばん近い <a> / <area> を返す。
+ * 行き先の無い <a> で止まらない（外側のリンクが、ブラウザの既定の動作として働くため）。
+ */
+export function findClosestLink(target: EventTarget | null): { element: Element; href: string } | null {
+  const node = target as Node | null;
+  if (!node) return null;
+  let el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  for (; el; el = el.parentElement) {
+    const href = linkHref(el);
+    if (href !== null) return { element: el, href };
+  }
+  return null;
 }
 
 /**
@@ -87,12 +108,11 @@ export function installExternalLinkHandler(): void {
     (e) => {
       // 修飾キー併用（新規タブ等の OS 操作）は尊重して素通し
       if (e.defaultPrevented || e.button !== 0) return;
-      const target = e.target as HTMLElement | null;
       // SVG の <a>（href が SVGAnimatedString・xlink:href のみの場合もある）と <area> も拾う。
       // 拾わないと既定動作でメインウィンドウ自体が外部ページへ遷移する。
-      const anchor = target?.closest?.("a, area") as Element | null;
-      if (!anchor) return;
-      const href = anchorHref(anchor);
+      const link = findClosestLink(e.target);
+      if (!link) return;
+      const { element: anchor, href } = link;
       if (!href) return;
       if (!isExternalHttpUrl(href)) {
         // 許可リストにない絶対スキーム（javascript: / vbscript: / smb: / file: / ms-msdt: など

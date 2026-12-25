@@ -2,9 +2,11 @@
 //
 // PdfViewer と対称な体験を URL アセットに与える。
 // - サーバーの /api/url/reader を叩いて Readability 抽出結果を取得
-// - 本文 HTML を sandbox 化したコンテナに描画（サーバー側で sanitize 済み）
-//   本文画像はサーバーが /api/url/image-proxy 経由に書き換えて返すので、ここでは
-//   ルート相対のパスを apiBase() で解決するだけ（Tauri では 127.0.0.1:3001 になる）
+// - 本文 HTML は、画面のパーサで読んだ木を許可リストで清めてから DOM として差し込む（reader-dom.ts）。
+//   サーバーも清めて返すが、サーバーの解析器と画面の解析器は同じとは限らないので、サーバーの検査だけには頼らない。
+//   文字列のまま innerHTML / dangerouslySetInnerHTML に入れないこと
+//   本文画像はサーバーが /api/url/image-proxy 経由に書き換えて返す。差し込むときに
+//   apiBase() 基準へ解決する（Tauri では 127.0.0.1:3001 になる）
 // - PdfViewer と同じ mouseup + selectionchange パターンで選択検出
 // - 選択確定時に SelectionPill を出して onSaveSelectionAsMemo に流す
 //
@@ -13,7 +15,7 @@
 
 import { safeExternalHref } from "../../lib/safe-href";
 import { interceptSvgAnchorClick } from "../../lib/svg-anchor-click";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw, ImageDown, Loader2, Check } from "lucide-react";
 import { useT } from "../../i18n";
 import { apiBase } from "../../lib/platform";
@@ -24,13 +26,8 @@ import { SelectionPill, type CitationSource, type PillState } from "./SelectionP
 import { UrlPreviewCard } from "./url-preview-card";
 import { buildTextFragment } from "./text-fragment";
 import { getInProcessBackend } from "../../lib/in-process-backend";
-import {
-  deferProxiedImageSrc,
-  deferredImageUrl,
-  loadDeferredImages,
-  resolveProxiedImageSrc,
-  unwrapProxiedImageUrl,
-} from "./reader-image-src";
+import { deferredImageUrl, loadDeferredImages, unwrapProxiedImageUrl } from "./reader-image-src";
+import { buildReaderFragment, findReaderAnchorTarget, READER_ANCHOR_ATTR } from "./reader-dom";
 import { PdfViewer } from "./PdfViewer";
 import { FindInMaterialButton } from "./FindInMaterial";
 
@@ -75,6 +72,7 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
   const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const articleRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [pill, setPill] = useState<PillState | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -255,26 +253,40 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
     setReloadKey((k) => k + 1);
   }, []);
 
-  // 本文中の image-proxy パスを実際に叩ける URL に解決する。
+  // 本文を清めて差し込む。画面のパーサで読んだ木を許可リストで清め、その木をそのまま入れる
+  // （reader-dom.ts）。本文中の image-proxy のパスは、ここで実際に叩ける URL に解決する。
   // サーバーはルート相対（/api/url/image-proxy?url=...）で返すので、Web ではそのまま、
-  // Tauri では http://127.0.0.1:3001/api/... になる。早期 return より前に呼ぶ必要が
-  // あるので status を見て分岐する。
-  const articleHtml = useMemo(
-    () => {
-      if (status.kind !== "ready") return "";
-      return getInProcessBackend()
-        ? deferProxiedImageSrc(status.article.content)
-        : resolveProxiedImageSrc(status.article.content, apiBase());
-    },
-    [status],
-  );
-  useEffect(() => {
-    if (!articleHtml || !getInProcessBackend() || !articleRef.current) return;
-    return loadDeferredImages(articleRef.current);
-  }, [articleHtml]);
+  // Tauri では http://127.0.0.1:3001/api/... になる。中核が画面と同じプロセスにあるときは
+  // ブラウザが image-proxy を読めないので、差し込んだあとに中身を取って入れる。
+  // 早期 return より前に置く必要があるので status を見て分岐する。
+  useLayoutEffect(() => {
+    const host = bodyRef.current;
+    if (!host || status.kind !== "ready") return;
+    const inProcess = Boolean(getInProcessBackend());
+    const fragment = buildReaderFragment(status.article.content, { imageBase: inProcess ? null : apiBase() });
+    while (host.firstChild) host.removeChild(host.firstChild);
+    host.appendChild(fragment);
+    if (!inProcess) return;
+    return loadDeferredImages(host);
+  }, [status]);
+
+  // 記事の中のリンク（脚注など）は記事の中で動かす。画面のアドレスのハッシュはアプリの画面切り替えに
+  // 使っているので、記事のリンクには書き換えさせない。行き先は reader-dom.ts が控えの属性に入れている。
+  // それ以外のリンク（HTML・SVG）は interceptSvgAnchorClick が扱う
+  const handleArticleClick = (e: React.MouseEvent) => {
+    const anchor = (e.target as Element | null)?.closest?.(`a[${READER_ANCHOR_ATTR}]`) ?? null;
+    if (!anchor) {
+      interceptSvgAnchorClick(e);
+      return;
+    }
+    e.preventDefault();
+    const root = bodyRef.current;
+    if (!root) return;
+    findReaderAnchorTarget(root, anchor.getAttribute(READER_ANCHOR_ATTR) ?? "")?.scrollIntoView({ block: "start" });
+  };
 
   // ── 記事内画像 → Graphium 保存 ──
-  // 本文は dangerouslySetInnerHTML なので、article コンテナ上のイベント委譲で
+  // 本文は React の外で差し込む DOM なので、article コンテナ上のイベント委譲で
   // <img> hover を検出し、画像右上角に保存ボタンを重ねて出す。
   const cancelImgClear = () => {
     if (imgClearTimer.current !== undefined) {
@@ -497,7 +509,7 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
         <article
           ref={articleRef}
           data-graphium-reader-root
-          onClick={interceptSvgAnchorClick}
+          onClick={handleArticleClick}
           onMouseOver={handleArticleImgOver}
           onMouseOut={handleArticleImgOut}
           lang={article.lang ?? undefined}
@@ -505,12 +517,8 @@ export function UrlReaderView({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset
           className="graphium-reader-article"
         >
           {article.title && <h1 className="graphium-reader-title">{article.title}</h1>}
-          <div
-            className="graphium-reader-body"
-            // サーバー側で sanitize 済み（sanitizeReaderHtml）。
-            // ここで dangerouslySetInnerHTML を使う前提はサーバーを信頼すること。
-            dangerouslySetInnerHTML={{ __html: articleHtml }}
-          />
+          {/* 中身は上の useLayoutEffect が、清めた DOM として入れる（React には子を持たせない） */}
+          <div ref={bodyRef} className="graphium-reader-body" />
         </article>
       </div>
 

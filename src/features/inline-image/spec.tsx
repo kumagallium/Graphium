@@ -14,6 +14,7 @@ import { createReactInlineContentSpec } from "@blocknote/react";
 import { useEffect, useRef, useState } from "react";
 import { ImageOff } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { setImageDragMark } from "../../lib/clipboard-trust";
 import { getIndexTableCallbacks } from "../index-table/context";
 import { t } from "../../i18n";
 
@@ -278,10 +279,10 @@ export const InlineImage = createReactInlineContentSpec(
                   } catch {
                     pos = null;
                   }
-                  e.dataTransfer.setData(
-                    INLINE_IMAGE_DRAG_MIME,
-                    JSON.stringify({ fileId, name, pos })
-                  );
+                  const body = JSON.stringify({ fileId, name, pos });
+                  e.dataTransfer.setData(INLINE_IMAGE_DRAG_MIME, body);
+                  // 受け手は、このアプリが置いた印の合う中身だけを読む（種類の名前は外のページも付けられる）
+                  setImageDragMark(e.dataTransfer, body);
                   // デスクトップ（WKWebView）は drop 側でカスタム MIME を読めないので、
                   // 素の変数にも控える（editor.tsx の draggedImagePayload が読む）
                   setActiveImageDrag({ fileId, name, pos, inCell: true });

@@ -4,6 +4,7 @@
 import { readAppDataFileStrict } from "../../lib/storage/app-data-file";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { normalizeNoteContexts } from "../note-context/context-tags";
+import { repairCaptureIndex } from "./capture-shape";
 import type { MediaType } from "../asset-browser/media-index";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
@@ -234,6 +235,11 @@ async function findIndexFileId(): Promise<string | null> {
 
 /** キャプチャインデックスを読み込み */
 export async function readCaptureIndex(): Promise<CaptureIndex | null> {
+  return repairCaptureIndex(await readStoredCaptures());
+}
+
+/** 保存されている中身をそのまま読む */
+async function readStoredCaptures(): Promise<CaptureIndex | null> {
   const provider = getActiveProvider();
   if (provider.readAppData) {
     return (await provider.readAppData("captures")) as CaptureIndex | null;
@@ -247,7 +253,11 @@ export async function readCaptureIndex(): Promise<CaptureIndex | null> {
 
 /** readCaptureIndex と同じだが、「無い」と「読めない」を分ける: 無ければ null、読めなければ例外 */
 export async function readCaptureIndexChecked(): Promise<CaptureIndex | null> {
-  return readAppDataFileStrict<CaptureIndex>("captures", INDEX_FILE_NAME);
+  const raw = await readAppDataFileStrict<unknown>("captures", INDEX_FILE_NAME);
+  const index = repairCaptureIndex(raw);
+  // オブジェクトでない中身は「無い」でなく「読めない」（上書きさせない）
+  if (raw != null && !index) throw new Error("captures index is not an object");
+  return index;
 }
 
 /**
@@ -257,7 +267,8 @@ export async function readCaptureIndexChecked(): Promise<CaptureIndex | null> {
  * 読めないときは false（確かめられないときは投げる）
  */
 export async function isCaptureStoreEmpty(): Promise<boolean> {
-  const stored = await readCaptureIndex();
+  // 直す前の中身で数える（型の合わない索引を「空」と見て上書きしない）
+  const stored = await readStoredCaptures();
   if (stored) return stored.captures.length === 0;
   const keys = await getActiveProvider().listAppDataKeys?.("captures");
   return !keys?.includes("captures");

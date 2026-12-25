@@ -9,6 +9,7 @@ import { useT } from "../../i18n";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DELIMITED_FILE_ACCEPT } from "../data-import/file-kind";
 import type { MediaIndex, MediaIndexEntry, MediaType } from "./media-index";
+import { foldTitleSpaces } from "../../lib/blank-text";
 import { buildVersionGroups } from "./material-versions";
 import {
   fetchUrlMetadata,
@@ -384,7 +385,8 @@ export function MediaPickerModal({
                         mediaType === "document" ? mimeToMediaType(file.type, file.name) : mediaType;
                       onSelect({
                         fileId: "",
-                        name: file.name,
+                        // 一覧に足した名前と同じ形にする（本文の @名前 が食い違わないように）
+                        name: foldTitleSpaces(file.name) || file.name,
                         type: resolvedType,
                         mimeType: file.type,
                         url,

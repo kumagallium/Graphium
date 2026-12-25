@@ -12,6 +12,8 @@
 //
 // Phase 3 で UrlReaderView から呼ばれる。
 
+import { encodeUriPart } from "../../lib/encode-uri";
+
 const SHORT_THRESHOLD = 80; // chars。これ以下なら全体をそのまま textStart に
 const RANGE_HEAD = 16; // 長文時の textStart 取り分（先頭側 N chars）
 const RANGE_TAIL = 16; // 長文時の textEnd 取り分（末尾側 N chars）
@@ -46,8 +48,8 @@ export function buildTextFragment(selection: string, fullText: string): string |
   }
 
   // 長文 → textStart,textEnd
-  const head = clean.slice(0, RANGE_HEAD).trim();
-  const tail = clean.slice(-RANGE_TAIL).trim();
+  const head = dropSplitEnds(clean.slice(0, RANGE_HEAD)).trim();
+  const tail = dropSplitEnds(clean.slice(-RANGE_TAIL)).trim();
   if (!head || !tail) return `text=${encodePart(clean.slice(0, SHORT_THRESHOLD))}`;
 
   return `text=${encodePart(head)},${encodePart(tail)}`;
@@ -55,6 +57,11 @@ export function buildTextFragment(selection: string, fullText: string): string |
 
 function collapseWhitespace(s: string): string {
   return s.replace(/\s+/g, " ").trim();
+}
+
+/** 長さで切った端に残る、絵文字などの片割れを落とす（残すとページの文と一致しない） */
+function dropSplitEnds(s: string): string {
+  return s.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
 }
 
 function countOccurrences(haystack: string, needle: string): number {
@@ -79,8 +86,8 @@ function pickContext(
   if (idx === -1) return null;
   const prefixStart = Math.max(0, idx - CONTEXT_LEN);
   const suffixEnd = Math.min(norm.length, idx + selection.length + CONTEXT_LEN);
-  const prefix = norm.slice(prefixStart, idx).trim();
-  const suffix = norm.slice(idx + selection.length, suffixEnd).trim();
+  const prefix = dropSplitEnds(norm.slice(prefixStart, idx)).trim();
+  const suffix = dropSplitEnds(norm.slice(idx + selection.length, suffixEnd)).trim();
   return { prefix, suffix };
 }
 
@@ -89,7 +96,7 @@ function pickContext(
  * `,` と `-` と `&` は特殊文字なので明示エスケープ。
  */
 function encodePart(s: string): string {
-  return encodeURIComponent(s)
+  return encodeUriPart(s)
     .replace(/,/g, "%2C")
     .replace(/-/g, "%2D")
     .replace(/&/g, "%26");

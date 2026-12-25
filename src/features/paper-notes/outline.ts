@@ -2,6 +2,7 @@
 // 並びの番号は配列の順（1 から）。0 は本文の先頭を表す（並びには出さない）
 
 import { collectAllSteps } from "../../blocks/step/view";
+import { ownGet, ownHas } from "../../lib/own-table";
 
 export type PaperPlaceLine =
   // lockedCols: 紙から値を入れない列（1 から。列の保護・計算が書き込む列）
@@ -203,7 +204,7 @@ type Translate = (key: string, params?: Record<string, string>) => string;
 
 /** {名前} を 1 回の置換で埋める。利用者の文字に {text} などが入っていても、あとから置換されない */
 export function fillTemplate(template: string, vars: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+  return template.replace(/\{(\w+)\}/g, (m, k: string) => (ownHas(vars, k) ? ownGet(vars, k)! : m));
 }
 
 /** 行の名前（その行の左端のセルの文字。空なら「{n} 行目」）。row は 1 から */

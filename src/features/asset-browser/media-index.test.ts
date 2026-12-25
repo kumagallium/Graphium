@@ -2192,3 +2192,63 @@ describe("countByType（版の畳み込み）", () => {
     expect(counts.document).toBe(0);
   });
 });
+
+describe("ensureMediaIndex（読めない形の文書が混じっているとき）", () => {
+  const IMG_URL = "local-media://img-1";
+  const image = { id: "block-1", type: "image", props: { url: IMG_URL } };
+
+  // 作り直しが走る古い版の索引（素材の URL はここから引く）
+  const stale: MediaIndex = {
+    version: 4,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    media: [
+      {
+        fileId: "img-1",
+        name: "scan.png",
+        type: "image",
+        mimeType: "image/png",
+        url: IMG_URL,
+        thumbnailUrl: IMG_URL,
+        uploadedAt: "2026-01-01T00:00:00.000Z",
+        usedIn: [],
+      },
+    ],
+  };
+
+  const rebuild = (docs: Record<string, unknown>) => {
+    clearMediaIndexCache();
+    vi.mocked(getActiveProvider).mockReturnValue({
+      readAppData: vi.fn().mockResolvedValue(stale),
+      writeAppData: vi.fn().mockResolvedValue(undefined),
+      listMediaFiles: vi.fn().mockResolvedValue([
+        { id: "img-1", name: "scan.png", mimeType: "image/png", createdTime: "2026-01-01T00:00:00.000Z" },
+      ]),
+    } as any);
+    return ensureMediaIndex(
+      Object.keys(docs).map((id) => ({ id, name: id })),
+      new Map(),
+      async (id) => docs[id] as any,
+    );
+  };
+
+  it("表の行の形が違っても、同じノートの画像の使われ方を拾う", async () => {
+    const table = { id: "t", type: "table", content: { type: "tableContent", rows: [{ cells: 5 }, null, { cells: "x" }] } };
+    const index = await rebuild({ "note-1": { title: "表のノート", pages: [{ blocks: [table, image] }] } });
+    expect(index.media.find((m) => m.fileId === "img-1")?.usedIn).toEqual([
+      { noteId: "note-1", noteTitle: "表のノート", blockId: "block-1" },
+    ]);
+  });
+
+  it("読めない文書はその文書だけ飛ばし、ほかのノートから一覧を作る", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const index = await rebuild({
+      "note-bad": { title: "読めないノート", pages: [{ blocks: [null] }] },
+      "note-1": { title: "ふつうのノート", pages: [{ blocks: [image] }] },
+    });
+    expect(index.media.find((m) => m.fileId === "img-1")?.usedIn).toEqual([
+      { noteId: "note-1", noteTitle: "ふつうのノート", blockId: "block-1" },
+    ]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});

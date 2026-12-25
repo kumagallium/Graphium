@@ -11,6 +11,7 @@ import { EditProposalList } from "../ai-assistant/edit-proposal/EditProposalList
 import { useEditProposalStatuses } from "../ai-assistant/edit-proposal/controller";
 import { proposalFromChartOffer } from "./use-chart-offers";
 import type { ChartOffer } from "./offer-file";
+import { ownGet } from "../../lib/own-table";
 
 export type ChartOfferSectionProps = {
   offers: ChartOffer[];
@@ -30,7 +31,7 @@ export function ChartOfferSection({ offers, onSettled, onOpenNote, expireDays }:
   const settledRef = useRef(new Set<string>());
   useEffect(() => {
     for (const o of offers) {
-      const s = statuses[o.id];
+      const s = ownGet(statuses, o.id)!;
       if ((s === "applied" || s === "declined") && !settledRef.current.has(o.id)) {
         settledRef.current.add(o.id);
         setKept((prev) => [...prev, o]);

@@ -16,6 +16,8 @@ export const BLOCKED_MATERIAL_EXTS: ReadonlySet<string> = new Set([
   "library-ms", "settingcontent-ms",
   "xlam", "ppam", "appx", "msix", "appinstaller", "appref-ms", "application", "pkg", "dmg", "desktop", "webloc", "scf", "ps1xml",
   "psd1",
+  // Python のアーカイブ（.py と違い、開くと実行する形）・キー操作の自動化・Windows サンドボックスの設定
+  "pyz", "pyzw", "ahk", "wsb",
 ]);
 
 /** 名前の拡張子（小文字）が断る対象なら、その拡張子。先頭がドットの名前（".bat"）は全体を拡張子とみなす */

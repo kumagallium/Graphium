@@ -8,6 +8,7 @@ import { Cpu, Loader2 } from "lucide-react";
 import { useT } from "@/i18n";
 import type { RunGroup } from "./series-note";
 import { isRunFinished, type InstrumentRunStatus } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 export type InstrumentRunSectionProps = {
   groups: RunGroup[];
@@ -44,7 +45,7 @@ export function InstrumentRunSection({ groups, busy, onAdopt, onDismiss, notices
           );
           const titles = group.runs.slice(0, TITLES_SHOWN).map((r, i) => r.title || t("instrument.untitledRun", { n: String(i + 1) }));
           const more = group.runs.length - titles.length;
-          const notice = notices?.[group.key];
+          const notice = ownGet(notices, group.key);
           const unfinished = group.runs.filter((r) => !isRunFinished(r)).length;
           const ready = group.runs.length - unfinished;
           return (

@@ -1,6 +1,7 @@
 // .graphium-media-index.json の型定義と Drive 読み書き
 // 全メディアファイルのメタデータを1ファイルに集約し、ギャラリー表示を高速化する
 
+import { foldTitleSpaces } from "../../lib/blank-text";
 import { parseExternalSource } from "../network-graph/external-source";
 import { isLegacyOfficeMime } from "../../lib/legacy-office";
 import { registerExitFlush } from "../../lib/flush-on-exit";
@@ -29,6 +30,7 @@ import {
   hasWellFormedAssetUsageFields,
   mediaMapFromRelations,
 } from "./asset-usage-from-relations";
+import { repairMediaIndex } from "./media-index-shape";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
@@ -726,17 +728,24 @@ async function findIndexFileId(): Promise<string | null> {
  * ホスト名が送られ続ける。ディスクの中身がプロセスに入る経路はここだけなので、
  * 読み込み側の正規化もここ 1 箇所でよい。
  */
-async function readStoredMediaIndex(): Promise<MediaIndex | null> {
+async function readStoredMediaIndex(requireRows = false): Promise<MediaIndex | null> {
   const provider = getActiveProvider();
+  let raw: unknown;
   if (provider.readAppData) {
-    const data = (await provider.readAppData("media-index")) as MediaIndex | null;
-    return data ? normalizeMediaIndex(data) : null;
+    raw = await provider.readAppData("media-index");
+  } else {
+    const fileId = await findIndexFileId();
+    if (!fileId) return null;
+    const res = await authedFetch(`${DRIVE_API}/files/${fileId}?alt=media`);
+    raw = await res.json();
   }
-  const fileId = await findIndexFileId();
-  if (!fileId) return null;
-  const res = await authedFetch(`${DRIVE_API}/files/${fileId}?alt=media`);
-  const data = (await res.json()) as MediaIndex | null;
-  return data ? normalizeMediaIndex(data) : null;
+  // 合流の土台にする読み込みでは、行の並びが無い形を「読めない」と扱う（空の索引を土台にしない）
+  if (requireRows && !Array.isArray((raw as { media?: unknown } | null)?.media)) return null;
+  const data = repairMediaIndex(raw);
+  if (!data) return null;
+  const index = normalizeMediaIndex(data);
+  rememberDiskRows(index);
+  return index;
 }
 
 /**
@@ -797,15 +806,7 @@ export async function saveMediaIndex(index: MediaIndex, options?: SaveMediaIndex
   // 書き込みを投げる前に同期的に控える。ここを await の後ろに置くと、
   // 保存を待っている間に読んだ相手が古い土台の上で更新を組み立ててしまう。
   if (batchDepth > 0) {
-    // 自分が消した行を覚える。削除の既存ヘルパ（removeMediaEntry）が明示的に伝えるのが本筋。
-    // それを通らない削除の保険として、件数が減ったときだけ前後を比べる（追加だけの保存では走査しない）
-    const prev = latestIndex;
-    if (prev && normalized.media.length < prev.media.length) {
-      const now = new Set(normalized.media.map((m) => m.fileId));
-      // 合流で足した他人の行は、描画側の古い土台（mediaIndexRef）に無いだけで落ちることがある。
-      // それは「自分が消した」ではないので数えない（次の書き込みでまたディスクから足される）
-      for (const m of prev.media) if (!now.has(m.fileId) && !batchMergedIds.has(m.fileId)) batchRemovedIds.add(m.fileId);
-    }
+    trackOwnChanges(latestIndex, normalized);
     latestIndex = normalized;
     batchPending += 1;
     // 遅らせてよい保存は、間隔か件数がたまるまでメモリに控えるだけ。それ以外はすぐ書く
@@ -817,19 +818,30 @@ export async function saveMediaIndex(index: MediaIndex, options?: SaveMediaIndex
     }
     return flushBatch();
   }
+  const prev = latestIndex;
   latestIndex = normalized;
   const run = enqueueWrite(normalized);
-  // まとめ書きを抜けたあとの最初の保存で全体が書かれる。書き残しの印は成功してから消す
-  if (batchPending > 0) {
-    run.then(() => {
-      if (batchDepth === 0) batchPending = 0;
-    }, () => {});
-  }
+  const seqAtSave = changeSeq;
+  // まとめ書きを抜けたあとの最初の保存で全体が書かれる。書き残しの印は成功してから消す。
+  // 失敗した分は自分の変更として控え、次のまとめ書きの合流でディスクの古い内容に戻さない
+  run.then(
+    () => {
+      if (batchDepth > 0) return;
+      batchPending = 0;
+      settleOwnChanges(seqAtSave);
+    },
+    () => trackOwnChanges(prev, normalized),
+  );
   return run;
 }
 
-function enqueueWrite(normalized: MediaIndex): Promise<void> {
-  const run = writeChain.then(() => writeMediaIndexNow(latestIndex ?? normalized));
+/** snapshot を渡すと、その内容をそのまま書く（合流した結果を、あとから来た保存で差し替えない） */
+function enqueueWrite(normalized: MediaIndex, snapshot = false): Promise<void> {
+  const run = writeChain.then(async () => {
+    const target = snapshot ? normalized : (latestIndex ?? normalized);
+    await writeMediaIndexNow(target);
+    rememberDiskRows(target);
+  });
   // 失敗しても鎖は切らない（次の保存が永久に待たされないように）
   writeChain = run.catch(() => {});
   return run;
@@ -860,8 +872,22 @@ let batchTimer: ReturnType<typeof setTimeout> | null = null;
 let batchFlushing: Promise<void> | null = null;
 /** フラッシュが走っている間に要求が来た。終わったあとに 1 回だけやり直す */
 let batchFlushAgain = false;
-/** このまとめ書きの間に自分が消した素材の id。合流でディスクから復活させない */
-const batchRemovedIds = new Set<string>();
+/**
+ * まだディスクへ書けていない自分の変更（素材の id → 変えた順番）。合流はディスクの今の内容を土台にして、
+ * ここにある id の分だけを重ねる。書き込みに成功した分は消す
+ */
+const ownChangedIds = new Map<string, number>();
+/** 同じく、自分が消した素材の id。合流でディスクから復活させない */
+const ownRemovedIds = new Map<string, number>();
+let changeSeq = 0;
+/**
+ * このまとめ書きで自分が新しく足した素材の id。書けたあとに、ほかの書き手が古い全体を書き戻すと
+ * 行が消えるので、まとめ書きが終わるまでは、ディスクに無ければ足し直す
+ * （そのため、ほかの書き手がこの間に消した行も、終わりの書き込みで戻る）
+ */
+const batchAddedIds = new Set<string>();
+/** ディスクから読んだ・ディスクへ書いた行。古い土台がそのまま持ち込んでも、自分の変更とは数えない */
+let diskRows = new WeakSet<MediaIndexEntry>();
 /** 合流でディスクから足した行の id */
 const batchMergedIds = new Set<string>();
 /** 正規化済みの行（同一オブジェクトなら再度の正規化は不要。行は不変として扱われる） */
@@ -872,9 +898,86 @@ function resetBatchState(): void {
   batchPending = 0;
   batchFlushAgain = false;
   clearBatchTimer();
-  batchRemovedIds.clear();
+  ownChangedIds.clear();
+  ownRemovedIds.clear();
+  batchAddedIds.clear();
   batchMergedIds.clear();
   normalizedEntries = new WeakSet();
+  diskRows = new WeakSet();
+}
+
+function rememberDiskRows(index: MediaIndex): void {
+  if (!Array.isArray(index?.media)) return;
+  for (const m of index.media) diskRows.add(m);
+}
+
+/**
+ * 保存の前後を比べて、自分が足した・書き換えた・消した id を控える。
+ * 前提: 呼び手は行を書き換えず作り直して渡す。足し直す・元に戻すときも、読んだ・書いた行オブジェクトを
+ * そのまま渡すと自分の変更に数えない
+ */
+function trackOwnChanges(prev: MediaIndex | null, next: MediaIndex): void {
+  if (!Array.isArray(next?.media)) return;
+  const prevRows = prev?.media ?? [];
+  let byId: Map<string, MediaIndexEntry> | null = null;
+  next.media.forEach((m, i) => {
+    if (m === prevRows[i] || diskRows.has(m)) return;
+    byId ??= new Map(prevRows.map((p) => [p.fileId, p]));
+    const before = byId.get(m.fileId);
+    if (before && (before === m || JSON.stringify(before) === JSON.stringify(m))) return;
+    if (!before && prev && batchDepth > 0) batchAddedIds.add(m.fileId);
+    ownChangedIds.set(m.fileId, ++changeSeq);
+    ownRemovedIds.delete(m.fileId);
+  });
+  // 削除は removeMediaEntry が明示的に伝えるのが本筋。それを通らない削除の保険として、件数が減ったときだけ比べる
+  if (next.media.length >= prevRows.length) return;
+  const now = new Set(next.media.map((m) => m.fileId));
+  for (const m of prevRows) {
+    // 合流で足した他人の行は、描画側の古い土台（mediaIndexRef）に無いだけで落ちることがある。
+    // それは「自分が消した」ではないので数えない（次の書き込みでまたディスクから足される）
+    if (now.has(m.fileId) || batchMergedIds.has(m.fileId)) continue;
+    ownRemovedIds.set(m.fileId, ++changeSeq);
+    ownChangedIds.delete(m.fileId);
+    batchAddedIds.delete(m.fileId);
+  }
+}
+
+/** 書けたところまでの控えを消す */
+function settleOwnChanges(upToSeq: number): void {
+  for (const ids of [ownChangedIds, ownRemovedIds]) {
+    for (const [id, seq] of ids) if (seq <= upToSeq) ids.delete(id);
+  }
+}
+
+/** ディスクの内容を土台に、自分が変えた id の分だけを重ねる。並びはディスクのまま、自分が足した行は後ろ */
+function overlayOwnChanges(stored: MediaIndex, mem: MediaIndex): MediaIndex {
+  const own = new Map<string, MediaIndexEntry>();
+  const onDisk = new Set(stored.media.map((m) => m.fileId));
+  for (const m of mem.media) {
+    if (ownChangedIds.has(m.fileId) || (batchAddedIds.has(m.fileId) && !onDisk.has(m.fileId))) own.set(m.fileId, m);
+  }
+  const have = new Set(mem.media.map((m) => m.fileId));
+  const media: MediaIndexEntry[] = [];
+  const placed = new Set<string>();
+  for (const row of stored.media) {
+    if (!have.has(row.fileId)) {
+      if (ownRemovedIds.has(row.fileId)) continue;
+      batchMergedIds.add(row.fileId);
+    }
+    const mine = own.get(row.fileId);
+    if (!mine) {
+      media.push(row);
+    } else if (!placed.has(row.fileId)) {
+      media.push(mine);
+      placed.add(row.fileId);
+    }
+  }
+  for (const [id, m] of own) if (!placed.has(id)) media.push(m);
+  return {
+    ...stored,
+    updatedAt: stored.updatedAt > mem.updatedAt ? stored.updatedAt : mem.updatedAt,
+    media,
+  };
 }
 
 /** テスト用: まとめ書きの深さ（漏れの検査に使う） */
@@ -888,7 +991,9 @@ export function getMediaIndexBatchDepth(): number {
  */
 function noteBatchRemoval(fileId: string): void {
   if (batchDepth === 0) return;
-  batchRemovedIds.add(fileId);
+  ownRemovedIds.set(fileId, ++changeSeq);
+  ownChangedIds.delete(fileId);
+  batchAddedIds.delete(fileId);
   batchMergedIds.delete(fileId);
 }
 
@@ -952,23 +1057,24 @@ function flushBatch(): Promise<void> {
 }
 
 /**
- * 1 回分: 前の書き込みの終わりを待ってからディスクを 1 回読み、他の書き手（sidecar の MCP・
- * 別ウィンドウ）が足した行のうち「メモリに無く、自分が消してもいない」ものをメモリへ足し、書く。
- * 同じ id が両方にある行はメモリを採る（このまとめ書き中に自分が触った方が新しい）
+ * 1 回分: 前の書き込みの終わりを待ってからディスクを読み、その内容を土台に、自分が足した・
+ * 書き換えた・消した id の分だけを重ねて書く。自分が触っていない行は、他の書き手（別ウィンドウ・
+ * 別の端末）が足した・変えた・消したとおりのままにする
  */
 async function flushOnce(): Promise<void> {
   const pendingAtStart = batchPending;
   try {
-    await writeChain;
-    const stored = await readStoredMediaIndex();
-    const mem = latestIndex;
-    if (stored && mem) {
-      const have = new Set(mem.media.map((m) => m.fileId));
-      const extra = stored.media.filter((m) => !have.has(m.fileId) && !batchRemovedIds.has(m.fileId));
-      if (extra.length > 0) {
-        for (const m of extra) batchMergedIds.add(m.fileId);
-        latestIndex = normalizeMediaIndexIncremental({ ...mem, media: [...mem.media, ...extra] });
-      }
+    // 読んでいる間に別の保存が書き込みの列に入ったら、読み直す（古い内容を土台にしない）
+    let chain: Promise<void>;
+    let stored: MediaIndex | null;
+    do {
+      chain = writeChain;
+      await chain;
+      stored = await readStoredMediaIndex(true);
+    } while (chain !== writeChain);
+    if (stored && latestIndex) {
+      latestIndex = overlayOwnChanges(stored, latestIndex);
+      for (const m of latestIndex.media) normalizedEntries.add(m);
     }
   } catch (err) {
     // 読めなくても書く（従来の経路と同じくメモリを正とする）
@@ -978,8 +1084,10 @@ async function flushOnce(): Promise<void> {
     batchPending = Math.max(0, batchPending - pendingAtStart);
     return;
   }
-  await enqueueWrite(latestIndex);
+  const seqAtWrite = changeSeq;
+  await enqueueWrite(latestIndex, true);
   // 成功してから印を消す（書いている間に来た保存の分は残す）
+  settleOwnChanges(seqAtWrite);
   batchPending = Math.max(0, batchPending - pendingAtStart);
 }
 
@@ -999,7 +1107,7 @@ registerExitFlush(flushPendingMediaIndex);
 export function beginMediaIndexBatch(): void {
   if (batchDepth === 0) {
     batchLastFlushAt = Date.now();
-    batchRemovedIds.clear();
+    batchAddedIds.clear();
     batchMergedIds.clear();
     normalizedEntries = new WeakSet();
   }
@@ -1016,8 +1124,11 @@ export async function endMediaIndexBatch(): Promise<void> {
   batchDepth -= 1;
   if (batchDepth > 0) return;
   clearBatchTimer();
-  if (batchPending > 0 || batchFlushing) await flushBatch();
-  batchRemovedIds.clear();
+  try {
+    if (batchPending > 0 || batchFlushing) await flushBatch();
+  } finally {
+    batchAddedIds.clear();
+  }
   batchMergedIds.clear();
 }
 
@@ -1092,10 +1203,13 @@ export function addMediaEntry(
   index: MediaIndex,
   entry: MediaIndexEntry,
 ): MediaIndex {
+  // 外から来た名前は改行などを含むことがある。新しく足すときに 1 行へそろえる
+  const name =
+    foldTitleSpaces(entry.name ?? "") || (entry.type === "url" ? extractDomain(entry.url) : entry.name);
   return {
     ...index,
     updatedAt: new Date().toISOString(),
-    media: [...index.media, entry],
+    media: [...index.media, name === entry.name ? entry : { ...entry, name }],
   };
 }
 
@@ -1158,6 +1272,7 @@ export async function persistUrlMetaPatch(
   ) {
     return false;
   }
+  const newName = foldTitleSpaces(opts.nameIfPlaceholder ?? "");
   const index = await readMediaIndex();
   if (!index) return false;
   let changed = false;
@@ -1168,7 +1283,7 @@ export async function persistUrlMetaPatch(
       ...patch,
     };
     const name =
-      opts.nameIfPlaceholder && hasPlaceholderUrlName(m) ? opts.nameIfPlaceholder : m.name;
+      newName && hasPlaceholderUrlName(m) ? newName : m.name;
     // 値が完全に同じなら no-op（無駄な書き込みを避ける）
     if (
       m.name === name &&
@@ -1654,7 +1769,7 @@ export function collectInlineImageFileIdsFromBlocks(blocks: any[]): Set<string> 
     // link の中身・tableCell の content・tableContent の rows/cells を辿る
     if (Array.isArray(content.content)) visitInline(content.content);
     if (Array.isArray(content.rows)) {
-      for (const row of content.rows) for (const cell of row?.cells ?? []) visitInline(cell);
+      for (const row of content.rows) for (const cell of Array.isArray(row?.cells) ? row.cells : []) visitInline(cell);
     }
   };
   const visit = (list: any[]) => {
@@ -2333,8 +2448,16 @@ export async function ensureMediaIndex(
       else usageByFileId.set(fileId, [usage]);
       addedFileIds.add(fileId);
     };
-    // 1 文書につき 1 回だけ読む（ブロックの URL と、文書単位の参照の両方）
-    const { mediaMap, docRefIds: docAssetRefs } = collectAssetUsage(target.usageNoteId, doc);
+    // 1 文書につき 1 回だけ読む（ブロックの URL と、文書単位の参照の両方）。
+    // 読めない形の文書は、その文書だけ飛ばす（1 件のために、素材の一覧全体を作れなくしない）
+    let usage: ReturnType<typeof collectAssetUsage>;
+    try {
+      usage = collectAssetUsage(target.usageNoteId, doc);
+    } catch (e) {
+      console.warn("[media-index] この文書の素材の使われ方を読めませんでした", target.usageNoteId, e);
+      continue;
+    }
+    const { mediaMap, docRefIds: docAssetRefs } = usage;
     if (page?.blocks) {
       for (const [url, blockId] of mediaMap) {
         const fileId = urlToFileId.get(url);
@@ -2884,7 +3007,7 @@ export async function fetchUrlMetadata(url: string): Promise<{
   if (parseYouTubeVideoId(url)) {
     const video = await fetchYouTubeMeta(url);
     return video
-      ? { title: video.title, description: video.channel, ogImage: video.thumbnail, domain }
+      ? { title: foldTitleSpaces(video.title) || domain, description: video.channel, ogImage: video.thumbnail, domain }
       : { title: domain, domain };
   }
   try {
@@ -2899,7 +3022,8 @@ export async function fetchUrlMetadata(url: string): Promise<{
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, "text/html");
     const ogTitle = doc.querySelector('meta[property="og:title"]')?.getAttribute("content");
-    const title = ogTitle || doc.querySelector("title")?.textContent?.trim() || domain;
+    const title =
+      foldTitleSpaces(ogTitle ?? "") || foldTitleSpaces(doc.querySelector("title")?.textContent ?? "") || domain;
     const description =
       doc.querySelector('meta[property="og:description"]')?.getAttribute("content") ||
       doc.querySelector('meta[name="description"]')?.getAttribute("content") ||
@@ -3001,7 +3125,7 @@ export function extractMediaFromBlocks(blocks: any[]): Map<string, string> {
       inlines.push(...block.content);
     } else if (block.content && Array.isArray(block.content.rows)) {
       for (const row of block.content.rows) {
-        for (const cell of row?.cells ?? []) {
+        for (const cell of Array.isArray(row?.cells) ? row.cells : []) {
           // セルは行内要素の配列か、{ type: "tableCell", content: [...] }
           if (Array.isArray(cell)) inlines.push(...cell);
           else if (Array.isArray(cell?.content)) inlines.push(...cell.content);

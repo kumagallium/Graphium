@@ -19,6 +19,7 @@ import {
   type IntakeKind,
 } from "./preflight";
 import { freeBytesOfDataDir, isNativeScanAvailable, openWithoutReading, statScannedSizes } from "./native-scan";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** 始める前の確認で待っている選択 */
 type PendingConfirm = {
@@ -283,6 +284,6 @@ export function useIntake(
 
 function addSkippedByExt(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
   const merged = { ...a };
-  for (const [ext, count] of Object.entries(b)) merged[ext] = (merged[ext] ?? 0) + count;
+  for (const [ext, count] of Object.entries(b)) ownSet(merged, ext, (ownGet(merged, ext) ?? 0) + count);
   return merged;
 }

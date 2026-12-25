@@ -40,6 +40,7 @@ import { useMemoConnectSources } from "../memo-connections/connect-sources";
 import { findConnectedNote } from "../memo-connections/connect-targets";
 import { connectedNoteId, setMemoConnectionKept, setMemoConnectionNote, useMemoConnections } from "../memo-connections/memo-connection-store";
 import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForMemo, useReactions } from "../reactions/reaction-store";
+import { ownGet } from "../../lib/own-table";
 
 /** 索引を渡されないとき（Storybook など）。名前はメモに残っている写しで出す */
 const NO_SOURCE_LOOKUP: MemoSourceLookup = { noteTitle: () => undefined, asset: () => undefined };
@@ -804,7 +805,7 @@ export function MemoGalleryView({
             items={connectionItems}
             onNoteChange={(key, note) => void setMemoConnectionNote(key, note)}
             onRemove={(key) => {
-              const rec = connections[key];
+              const rec = ownGet(connections, key)!;
               if (rec) void setMemoConnectionKept(rec.a, rec.b, false, "list");
             }}
             renderReactions={(id) => <MemoReactions captureId={id} via="connections" quiet />}

@@ -22,6 +22,7 @@ import { ProposalDiffPanel, ProposalDiffTextContext } from "../sharing/ProposalD
 import { computeProposalDiff, summarizeProposalDiff, type ProposalDiff } from "../sharing/proposal-diff";
 import { countSelected, defaultProposalSelection, toggleProposalSelection } from "../sharing/proposal-selection";
 import type { AdoptProposalOutcome } from "../sharing/NoteProposalsPanel";
+import { carryOverTableExtras } from "./carry-over-table";
 import type { NoteRevisionOffer, RevisionOfferPage } from "./offer-file";
 
 /** note-app の取り込み処理へ渡すもの */
@@ -213,7 +214,9 @@ function OfferDetail({
 
   const docs = useMemo(() => {
     if (!mine) return null;
-    return { base: docFromOfferPage(mine, offer.base), theirs: docFromOfferPage(mine, offer.proposed) };
+    // 案の表は Markdown 由来でリンクと画像を持てないので、文字が同じ所は元の中身を引き継いでから比べる
+    const proposed = { ...offer.proposed, blocks: carryOverTableExtras(offer.base.blocks, offer.proposed.blocks) };
+    return { base: docFromOfferPage(mine, offer.base), theirs: docFromOfferPage(mine, proposed) };
   }, [mine, offer]);
   const diff = useMemo(() => (docs && mine ? computeProposalDiff({ base: docs.base, mine, theirs: docs.theirs }) : null), [docs, mine]);
   const summary = useMemo(() => (diff ? summarizeProposalDiff(diff) : null), [diff]);

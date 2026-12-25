@@ -6,6 +6,7 @@
 
 import { searchableRows } from "../searchable-rows";
 import { decodeUtf16, tidyText } from "./binary";
+import { ownTable } from "../own-table";
 
 export type DisguisedTextOptions = {
   maxChars: number;
@@ -50,7 +51,7 @@ function decodeText(bytes: Uint8Array): string | null {
 }
 
 /** 測定値の表や欧文でよく使う、名前つきの文字（大文字と小文字は区別する） */
-const ENTITIES: Record<string, string> = {
+const ENTITIES: Record<string, string> = ownTable({
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
   deg: "°", plusmn: "±", micro: "µ", times: "×", divide: "÷", middot: "·", permil: "‰", minus: "−", le: "≤", ge: "≥",
   ne: "≠", asymp: "≈", infin: "∞", radic: "√", sup1: "¹", sup2: "²", sup3: "³", frac12: "½", frac14: "¼", frac34: "¾",
@@ -60,7 +61,7 @@ const ENTITIES: Record<string, string> = {
   Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
   aring: "å", Aring: "Å", auml: "ä", ouml: "ö", uuml: "ü", Auml: "Ä", Ouml: "Ö", Uuml: "Ü", szlig: "ß", eacute: "é",
   egrave: "è", ecirc: "ê", agrave: "à", ccedil: "ç", ntilde: "ñ", oslash: "ø", Oslash: "Ø", yen: "¥", copy: "©", reg: "®",
-};
+});
 
 /** タグを外して文字だけにする。閉じ忘れたタグだらけのファイルでも、1 回の走査で終わる書き方にしてある */
 function stripMarkup(html: string, maxChars: number): string {

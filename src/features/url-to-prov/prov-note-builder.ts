@@ -12,6 +12,7 @@ import { convertProcedureHeadingsToSteps } from "../../lib/document-migration";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { normalizeLabel, CORE_LABELS, type CoreLabel } from "../context-label/labels";
 import { PARENT_ACTIVITY_MARKER } from "../inline-label/attribute-binding";
+import { ownSet } from "../../lib/own-table";
 import { t } from "../../i18n";
 import { moveMarksToStepTables } from "./marks-to-tables";
 
@@ -284,7 +285,7 @@ function convertBlock(b: ProvIngesterBlock, ctx: BuildContext): any | null {
   // Phase E: block-level の inline-scope ラベル（旧 schema 互換）は labels に登録せず、
   // テキスト全体に inline style として書き戻す。procedure だけ block-level に残す。
   if (coreLabel && !INLINE_SCOPE_LABELS.has(coreLabel)) {
-    ctx.labels[id] = coreLabel;
+    ownSet(ctx.labels, id, coreLabel);
   }
 
   if (isProcedureHeading) {
@@ -371,10 +372,9 @@ function buildSpanContent(spans: ProvSpan[], ctx: BuildContext): any[] {
     if (label) {
       const entityId = makeInlineEntityId(label);
       // 工程条件は Activity 直結（attribute-binding の "@activity" 形式）
-      styles[INLINE_LABEL_TO_STYLE_KEY[label]] =
-        label === "attribute" && span.attachTo === "activity"
+      ownSet(styles, INLINE_LABEL_TO_STYLE_KEY[label], label === "attribute" && span.attachTo === "activity"
           ? `${entityId}@${PARENT_ACTIVITY_MARKER}`
-          : entityId;
+          : entityId);
       if (
         span.derivedFrom &&
         (label === "material" || label === "tool") &&

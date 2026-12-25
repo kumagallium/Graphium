@@ -9,6 +9,8 @@
 // カンマ区切りの素のテキストは表とみなさない。文章にもカンマは普通に入るので、
 // 誤爆で普通の貼り付けを取り込みダイアログに奪うほうが痛い。
 
+import { ownTable } from "../../lib/own-table";
+
 export type PastedTable = {
   /** 見出し行を含む行数 */
   rows: number;
@@ -17,14 +19,14 @@ export type PastedTable = {
   tsv: string;
 };
 
-const CELL_ENTITIES: Record<string, string> = {
+const CELL_ENTITIES: Record<string, string> = ownTable({
   "&nbsp;": " ",
   "&amp;": "&",
   "&lt;": "<",
   "&gt;": ">",
   "&quot;": '"',
   "&#39;": "'",
-};
+});
 
 // 他のページの作者が中身を決められる HTML を走査するので、入力の大きさと行・セル数に上限を置く。
 // タグの走査は indexOf で `>` までを 1 回ずつ進める線形の形にする（属性がどれだけ長くても、

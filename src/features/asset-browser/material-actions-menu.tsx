@@ -28,7 +28,7 @@ import { loadAuthorIdentity } from "../identity";
 import { getSharedRoot, getBlobRoot, getSharedFolders } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { displayTypeOf } from "../linked-files/display-type";
-import { notifySharedLibraryChanged, needsSharedFolderChoice, resolveShareTarget, shareMedia, shareReference, ShareToFolderDialog } from "../sharing";
+import { notifySharedLibraryChanged, needsSharedFolderChoice, resolveShareTarget, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage, isOwnCopyUnplaced } from "../sharing";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { canExpandOffice, hasExpandedOffice, isFilelessMediaEntry, isPptxEntry, isWordDocxEntry } from "./media-index";
 import { assetFolderValues, type NoteFolderLookup } from "./asset-folders";
@@ -242,7 +242,8 @@ export function MaterialActionsMenu({
 
   const handleShare = useCallback(async (chosenRoot?: string) => {
     if (!sharedRoot || !sharedAuthor) return;
-    if (!chosenRoot && needsSharedFolderChoice(!!entry.sharedRef)) {
+    // 初回と、共有コピーがどこにも無い再共有（共有をやめた後など）は、置き場を選んでもらう
+    if (!chosenRoot && (needsSharedFolderChoice(!!entry.sharedRef) || (await isOwnCopyUnplaced(entry.sharedRef?.id)))) {
       setFolderDialogOpen(true);
       return;
     }
@@ -250,9 +251,9 @@ export function MaterialActionsMenu({
     setShareError(null);
     try {
       // 初回は選んだ共有フォルダへ。再共有は自分の共有コピーがあるフォルダへ（届かないときは書かない）
-      const target = await resolveShareTarget(entry.sharedRef?.id, chosenRoot);
+      const target = await resolveShareTarget(entry.sharedRef, chosenRoot);
       if (!target) {
-        setShareError(t("share.failed.folderUnreachable"));
+        setShareError(shareTargetFailureMessage(entry.sharedRef?.id));
         return;
       }
       // 置き場は共有フォルダごと。このフォルダに無ければ、黙らずに理由を出す
@@ -587,6 +588,7 @@ export function MaterialActionsMenu({
       )}
       <ShareToFolderDialog
         open={folderDialogOpen}
+        sharedId={entry.sharedRef?.id}
         itemTitle={entry.name}
         busy={shareBusy}
         onConfirm={(root) => handleShare(root)}

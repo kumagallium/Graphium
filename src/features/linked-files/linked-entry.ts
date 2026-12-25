@@ -85,7 +85,9 @@ export function addLinkedEntry(
     return { index: restored, entry: untrashedEntry(existing), added: true };
   }
   if (existing) return { index, entry: existing, added: false };
-  return { index: addMediaEntry(index, entry), entry, added: true };
+  const next = addMediaEntry(index, entry);
+  // 足すときに名前が 1 行へそろうので、足した項目のほうを返す
+  return { index: next, entry: next.media[next.media.length - 1], added: true };
 }
 
 /** まとめてリンクした結果。outside はどの置き場の中でもなかった件数 */

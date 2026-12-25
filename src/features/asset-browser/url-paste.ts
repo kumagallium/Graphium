@@ -2,6 +2,7 @@
 // メインエディタ（note-app.tsx）とサイドピーク（side-peek.tsx）の両方から使う。
 // 挙動を 2 箇所で揃えるため、位置計算・挿入・素材登録はすべてここに集約する。
 
+import { cssAttrValue } from "../../lib/css-attr";
 import {
   extractDomain,
   fetchUrlMetadata,
@@ -42,7 +43,7 @@ export function computeUrlPasteMenuPosition(
   // 空ブロックの collapsed caret などで rect が (0,0) になる場合は
   // ブロック要素の位置にフォールバックする
   if (x === 0 && y === 0) {
-    const blockEl = editor?.domElement?.querySelector(`[data-id="${blockId}"]`);
+    const blockEl = editor?.domElement?.querySelector(`[data-id=${cssAttrValue(blockId)}]`);
     const rect = blockEl?.getBoundingClientRect();
     if (rect && (rect.left !== 0 || rect.bottom !== 0)) {
       x = rect.left;
