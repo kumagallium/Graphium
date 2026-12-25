@@ -35,6 +35,7 @@ import {
   Link2,
   ListChecks,
   Plus,
+  Scissors,
   Search,
 } from "lucide-react";
 import { useLinkStore } from "../../features/block-link/store";
@@ -42,7 +43,6 @@ import { useLabelStore } from "../../features/context-label/store";
 import { deriveActivityName } from "../../features/context-label/activity-name";
 import {
   appendEntitySpanToStep,
-  appendExternalInputRowToStep,
   collectStepOutputs,
   findLabeledTableInStep,
   removeExternalInputRow,
@@ -51,12 +51,10 @@ import {
   updateExternalInputRowText,
 } from "./step-io";
 import {
-  addTableColumn,
   addTableColumns,
   appendEntityRowToTable,
   ensureParameterTable,
   readTable,
-  setTableCellAt,
 } from "../../features/network-graph/table-row-edit";
 import { StepHistoryPicker } from "../../features/network-graph/StepHistoryPicker";
 import {
@@ -72,7 +70,6 @@ import {
   requestLatestProcessIndexRefresh,
   resolveCrossNoteOutput,
   subscribeLatestProcessIndex,
-  wouldCreateCrossNoteCycle,
   type CrossNoteOutputOccurrence,
   type InheritableEntity,
 } from "../../features/network-graph/process-index";
@@ -81,6 +78,19 @@ import { t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { StepFieldsView, useStepNumber } from "./step-fields-view";
 import { takePreviousStep } from "./insert-step";
+import {
+  canSplitNoteAt,
+  collectStepContinuations,
+  getContinueInNewNoteFn,
+  getNoteDerivations,
+  getSplitNoteFn,
+  mergeStepContinuations,
+  receiveCrossNoteOutput,
+  subscribeContinueInNewNoteFn,
+  subscribeNoteDerivations,
+  subscribeSplitNoteFn,
+} from "./step-handoff";
+import { setStepContinuations, setStepContinueAction } from "./step-continuation-plugin";
 import { isDefaultStepTitle } from "./default-title";
 
 /** inline content からプレーンテキストを取り出す */
@@ -406,6 +416,45 @@ export const StepBlock = createReactBlockSpec(
         () => groupCrossNoteOutputs(crossNoteOutputs),
         [crossNoteOutputs],
       );
+      // このステップの物を受け取っている、ほかのノート（続きのノート）。「次のステップ」の口に出す
+      const noteDerivations = useSyncExternalStore(
+        subscribeNoteDerivations,
+        () => getNoteDerivations(linkStore.noteId),
+        () => getNoteDerivations(linkStore.noteId),
+      );
+      const continuations = useMemo(
+        () =>
+          mergeStepContinuations(
+            collectStepContinuations(processIndex, linkStore.noteId, props.block.id),
+            noteDerivations,
+            props.block.id,
+          ),
+        [processIndex, linkStore.noteId, props.block.id, noteDerivations],
+      );
+      // ステップの下に「続きは『…』へ」の行を出す（装飾。文書は変えない）
+      useEffect(() => {
+        const view = props.editor.prosemirrorView;
+        if (view) setStepContinuations(view, props.block.id, continuations);
+      }, [props.editor, props.block.id, continuations]);
+      // ステップの境目の「ここでノートを分ける」（提案・試作）。受け口のある画面でだけ出す
+      const splitNote = useSyncExternalStore(
+        subscribeSplitNoteFn,
+        () => getSplitNoteFn(linkStore.noteId),
+        () => getSplitNoteFn(linkStore.noteId),
+      );
+      // 口の中の「新しいノートで続ける」（提案・試作）
+      const continueInNewNote = useSyncExternalStore(
+        subscribeContinueInNewNoteFn,
+        () => getContinueInNewNoteFn(linkStore.noteId),
+        () => getContinueInNewNoteFn(linkStore.noteId),
+      );
+      // 最後のステップの下の入口は装飾で出すので、出してよいかをエディタへ知らせる
+      useEffect(() => {
+        const view = props.editor.prosemirrorView;
+        if (view) setStepContinueAction(view, continueInNewNote);
+      }, [props.editor, continueInNewNote]);
+      const canSplitHere =
+        !!splitNote && canSplitNoteAt(props.editor.document as any[], props.block.id);
       const selectedExternalNote =
         crossNoteGroups.find((note) => note.noteId === selectedExternalNoteId) ?? null;
       const selectedExternalStep =
@@ -728,79 +777,19 @@ export const StepBlock = createReactBlockSpec(
           removeExternalLink(existing);
           return;
         }
-        if (
-          wouldCreateCrossNoteCycle(
-            processIndex,
-            linkStore.noteId,
-            output.noteId,
-            linkStore.links,
-          )
-        ) {
-          setCycleWarn(true);
-          return;
-        }
-        setCycleWarn(false);
-        // 受け取りは [インプット] 表の行にする（D-1 / 2026-08-23 合意）。
-        // 行は tableRowIdentity で追跡し、それをリンクの sourceEntityId に持つ
-        const appended = appendExternalInputRowToStep(
-          props.editor,
-          props.block.id,
-          output.label,
-          (stepId) =>
-            findLabeledTableInStep(
-              (props.editor as any).document ?? [],
-              labelStore.labels,
-              stepId,
-              "material",
-            ),
-          t("graphTable.nameColumn"),
-        );
-        if (!appended) return;
-        if (appended.created) labelStore.setLabel(appended.tableBlockId, "material");
-        // 参照元 output の属性を、選択時点のスナップショットとして列にコピーする
-        // （2026-08-24 合意）。以後このノートで自由に編集でき、参照元は変わらない。
-        // 参照元の「現在値」はフローパネル側に読み取り専用で並記される。
-        const keyedAttrs = output.attrs.filter((attr) => attr.key);
-        if (keyedAttrs.length > 0) {
-          let table = readTable(props.editor, appended.tableBlockId);
-          const rowIdx = table ? table.rows.findIndex((r) => r[0] === output.label) : -1;
-          if (table && rowIdx >= 0) {
-            for (const attr of keyedAttrs) {
-              let colIdx = table!.headers.indexOf(attr.key!);
-              if (colIdx < 0) {
-                addTableColumn(props.editor, appended.tableBlockId, attr.key!);
-                colIdx = table!.headers.length;
-                table = readTable(props.editor, appended.tableBlockId) ?? table;
-              }
-              setTableCellAt(props.editor, appended.tableBlockId, rowIdx, colIdx, attr.value);
-            }
-          }
-        }
-        // @ノートリンクと同じ「青 = リンク」の表現。クリック解決は
-        // note-app / side-peek の @ハンドラが data-row-identity で行う
-        setExternalInputRowLinkColor(props.editor, appended.rowIdentity, "blue");
-        const sourceEntityId = appended.rowIdentity;
-        const result = linkStore.addLink({
-          sourceBlockId: props.block.id,
-          targetBlockId: output.stepId,
-          targetNoteId: output.noteId,
-          targetEntityId: output.entityIdentity,
-          targetEntityIndex: output.outputIndex,
-          targetEntityCount: output.outputCount,
-          targetEntityStable: output.identityStable,
-          targetSourceModifiedAt: output.sourceModifiedAt,
-          sourceEntityId,
-          targetEntityLabel: output.label,
-          targetNoteTitle: output.noteTitle,
-          targetStepTitle: output.stepName,
-          type: "informed_by",
-          createdBy: "human",
+        // 受け取りの中身は step-handoff.ts（続きのページの候補と同じ処理）
+        const result = receiveCrossNoteOutput({
+          editor: props.editor,
+          stepBlockId: props.block.id,
+          output,
+          processIndex,
+          labels: () => labelStore.labels,
+          setLabel: labelStore.setLabel,
+          linkStore,
+          nameColumn: t("graphTable.nameColumn"),
         });
-        if (result.error) {
-          removeExternalInputRow(props.editor, sourceEntityId);
-          return;
-        }
-        closeExternalPicker();
+        setCycleWarn(result === "cycle");
+        if (result === "done") closeExternalPicker();
       };
 
       // 参照元 output の改名は、保存後に届く process index 更新へ追随する。
@@ -897,6 +886,19 @@ export const StepBlock = createReactBlockSpec(
           data-test="step-block"
           className="gph-step-header"
         >
+          {/* ステップの境目の入口。見出しか境目にポインタを置くと、境目に出る */}
+          {canSplitHere && (
+            <div contentEditable={false} className="gph-step-split">
+              <button
+                type="button"
+                data-test="step-split-here"
+                onClick={() => splitNote?.(props.block.id)}
+              >
+                <Scissors size={12} strokeWidth={2.2} />
+                {t("step.splitHere")}
+              </button>
+            </div>
+          )}
           {/* 見出しの帯。幅が足りないときはチップ群が下の行へ落ちる（タイトルを潰さない） */}
           <div className="gph-step-band">
           {/* アイコン + ステップ名を 1 ユニットで折り返す（アイコンだけ孤立させない）。
@@ -1488,7 +1490,7 @@ export const StepBlock = createReactBlockSpec(
             <button
               type="button"
               onClick={() => {
-                if (nextLinks.length === 0) {
+                if (nextLinks.length === 0 && continuations.length === 0) {
                   createNextStep();
                   return;
                 }
@@ -1496,10 +1498,16 @@ export const StepBlock = createReactBlockSpec(
                 setPickerOpen(false);
                 setCycleWarn(false);
               }}
-              data-tooltip={nextLinks.length > 0 ? t("step.nextStep") : undefined}
+              data-tooltip={
+                nextLinks.length > 0
+                  ? t("step.nextStep")
+                  : continuations.length > 0
+                    ? t("step.continuedIn")
+                    : undefined
+              }
               aria-expanded={nextOpen}
               data-test="step-next"
-              data-linked={nextLinks.length > 0 || undefined}
+              data-linked={nextLinks.length > 0 || continuations.length > 0 || undefined}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -1516,21 +1524,26 @@ export const StepBlock = createReactBlockSpec(
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
-                border: `1px solid ${nextLinks.length > 0 ? "var(--color-label-activity)" : "var(--color-border)"}`,
+                border: `1px solid ${nextLinks.length > 0 || continuations.length > 0 ? "var(--color-label-activity)" : "var(--color-border)"}`,
                 background: "var(--color-background)",
                 color:
-                  nextLinks.length > 0
+                  nextLinks.length > 0 || continuations.length > 0
                     ? "var(--gph-step-activity-ink)"
                     : "var(--color-muted-foreground)",
               }}
             >
-              {nextLinks.length === 0 && (
+              {nextLinks.length === 0 && continuations.length === 0 && (
                 <Plus size={11} strokeWidth={2.4} style={{ flex: "0 0 auto" }} />
               )}
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {nextLinks.length > 0
-                  ? `${titleOf(nextLinks[0].sourceBlockId)}${nextLinks.length > 1 ? ` +${nextLinks.length - 1}` : ""} →`
-                  : t("step.nextStep")}
+                {(() => {
+                  // 同じノートの次のステップを先に、無ければ続きのノートの題を出す
+                  const more = nextLinks.length + continuations.length - 1;
+                  const rest = more > 0 ? ` +${more}` : "";
+                  if (nextLinks.length > 0) return `${titleOf(nextLinks[0].sourceBlockId)}${rest} →`;
+                  if (continuations.length > 0) return `${continuations[0].title}${rest} ↗`;
+                  return t("step.nextStep");
+                })()}
               </span>
             </button>
             {nextOpen && (
@@ -1565,6 +1578,24 @@ export const StepBlock = createReactBlockSpec(
                     {t("step.createNext")}
                   </span>
                 </button>
+                {/* 続きを別のノートで書く（下のステップは動かさない） */}
+                {continueInNewNote && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-test="step-continue-in-new-note"
+                    onClick={() => {
+                      setNextOpen(false);
+                      continueInNewNote(props.block.id);
+                    }}
+                    style={{ ...pickerStyles.item, color: "var(--color-primary)" }}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <ExternalLink size={12} strokeWidth={2.4} />
+                      {t("step.continueInNewNote")}
+                    </span>
+                  </button>
+                )}
                 {nextRows.map((c) => {
                   const active = nextLinks.some((l) => l.sourceBlockId === c.blockId);
                   return (
@@ -1589,6 +1620,26 @@ export const StepBlock = createReactBlockSpec(
                     </button>
                   );
                 })}
+                {/* 続きのノート（このステップの物を受け取っている、ほかのノート）。押すと開く。
+                    開く配線は、形が決まってから入れる（data-open-note-id を拾う） */}
+                {continuations.length > 0 && (
+                  <>
+                    <div style={pickerStyles.header}>{t("step.continuedIn")}</div>
+                    {continuations.map((c) => (
+                      <button
+                        key={c.noteId}
+                        type="button"
+                        role="menuitem"
+                        data-open-note-id={c.noteId}
+                        onClick={() => setNextOpen(false)}
+                        style={pickerStyles.item}
+                      >
+                        <span style={pickerStyles.itemLabel}>{c.title}</span>
+                        <ExternalLink size={13} strokeWidth={2.2} />
+                      </button>
+                    ))}
+                  </>
+                )}
               </AnchoredPortal>
             )}
           </div>

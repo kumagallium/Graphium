@@ -879,8 +879,20 @@ import { buildPlanProvJsonLd, type PlanProvExportInput } from "./features/prov-e
 import { generateProvDocument } from "./features/prov-generator/generator";
 import { pageToGeneratorInput } from "./features/prov-generator/page-input";
 import { buildPlanFlowGraph, collectOperationRows, collectOperationRowsFromBlocks, PLAN_FLOW_MAX_DEPTH } from "./features/network-graph/plan-flow";
-import { getLatestProcessIndex } from "./features/network-graph/process-index";
+import { getLatestProcessIndex, requestLatestProcessIndexRefresh } from "./features/network-graph/process-index";
+import { splitConfirmMessage } from "./features/derivation/split-confirm";
+import {
+  setContinueInNewNoteFn,
+  setNoteDerivations,
+  setPageOrigin,
+  setPendingPeek,
+  takePendingPeek,
+  setSplitNoteFn,
+  type NoteDerivation,
+} from "./blocks/step/step-handoff";
 import { isPlanNote, resolveNoteKind, type NoteKind } from "./features/note-context/reserved-folders";
+import { setMainNoteSaver, setNoteBranchHost, setPlanRowApplier, type UndoSplit } from "./lib/note-branch-host";
+import { addPlanRowBelow, removePlanRowsOf } from "./features/derivation/plan-row";
 import { PlanNoteChip } from "./components/plan-note-mark";
 
 // hooks
@@ -1277,6 +1289,32 @@ type NoteEditorProps = {
   onDeriveNote: (title: string, sourceBlockId: string, sourceBodyWidth?: BodyWidth) => void;
   /** `@` メニューの「新規ノートを作成」用。空ノートを作って ID を返す（ナビゲーションしない） */
   onCreateLinkedNote?: (title: string) => Promise<string | null>;
+  /** ステップの続きを書く新しいノートを作る（開かない・元のノートは書き換えない） */
+  onCreateContinuationNote?: (args: {
+    sourceNoteId: string;
+    sourceBlockId: string;
+    title: string;
+    bodyWidth?: BodyWidth;
+  }) => Promise<string | null>;
+  /** ステップの境目でノートを分ける（use-file-manager の handleSplitNote） */
+  onSplitNote?: (
+    fileId: string,
+    splitBlockId: string,
+    opts: {
+      fallbackTitle: string;
+      nameHeader?: string;
+      bodyWidth?: BodyWidth;
+      confirm: (plan: { lostOrders: { from: string; to: string }[]; droppedLinks: number; calcAtRisk: number }) => Promise<boolean>;
+      onCreated?: (newId: string) => void;
+    },
+  ) => Promise<
+    | { status: "done"; newId: string; title: string; before: GraphiumDocument; kept: GraphiumDocument }
+    | { status: "refused"; reason: string }
+    | { status: "cancelled" }
+    | { status: "failed" }
+  >;
+  /** 分けたノートを元に戻す */
+  onUndoSplitNote?: UndoSplit;
   /** AI 派生ノートを作成し、生成された新ファイル ID を返す */
   onAiDeriveNote: (doc: GraphiumDocument) => Promise<string>;
   /** チャットの回答から計画ノート＋行ごとの工程ノートを作る（AI UI が有効なときだけ） */
@@ -1975,6 +2013,9 @@ function NoteEditorInner({
   saveRetrySignal,
   onDeriveNote,
   onCreateLinkedNote,
+  onCreateContinuationNote,
+  onSplitNote,
+  onUndoSplitNote,
   onAiDeriveNote,
   onCreatePlanNote,
   onCreateKnowledgeNote,
@@ -2260,7 +2301,19 @@ function NoteEditorInner({
   resolveAssetLinkRef.current = (fileId: string) => mediaIndex?.media.find((m) => m.fileId === fileId) ?? null;
   // 初期値を URL から取る。ノートを開き直すとこのコンポーネントは作り直されるので、
   // 命令口（openSidePeekRef）だけに頼ると ref 登録前に届いたピーク指定を取りこぼす。
-  const [sidePeekNoteId, setSidePeekNoteId] = useState<string | null>(() => readPeekFromHash());
+  const splitJustAppliedRef = useRef(false);
+  const [sidePeekNoteId, setSidePeekNoteId] = useState<string | null>(() => {
+    // ノートを分けた直後・元に戻した直後は、預かった指定が URL より先
+    const pending = takePendingPeek(fileId);
+    if (pending !== undefined) splitJustAppliedRef.current = true;
+    return pending !== undefined ? pending : readPeekFromHash();
+  });
+  // 分けた直後・元に戻した直後は、ノートをまたぐ受け渡しを読めるように工程の索引を最新にする
+  useEffect(() => {
+    if (!splitJustAppliedRef.current) return;
+    const timer = setTimeout(() => requestLatestProcessIndexRefresh(), 400);
+    return () => clearTimeout(timer);
+  }, []);
   // @ メニューの「新しいノートを作成」で名前を入力するダイアログ（IME 安全）
   const { promptNoteName, dialog: newNoteNameDialog } = useNewNoteNamePrompt();
   // @ で引用したドキュメント素材（PDF/docx）をクリックしたときに開く素材サイドピーク
@@ -8062,6 +8115,15 @@ function NoteEditorInner({
           return;
         }
       }
+      // 「続きは『…』へ」の行と、口の中の続きのノート → 横に開く
+      const openNoteEl = target.closest("[data-open-note-id]");
+      const openNoteId = openNoteEl?.getAttribute("data-open-note-id");
+      if (openNoteId) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSidePeekNoteId(openNoteId);
+        return;
+      }
       // 外部参照インプット行（data-row-identity）は、@と同じ青リンクとして
       // 参照元ノートを Side Peek で開く。テーブル内なのでメンション判定より先に見る
       const rowIdentityEl = target.closest("[data-row-identity]");
@@ -8145,6 +8207,206 @@ function NoteEditorInner({
     });
     return () => { setOpenLinkDropdownFn(null); };
   }, [onDeriveNote]);
+
+  // ── ステップの続きを別のノートへ（提案・試作） ──
+  // 入口を出すのは、書ける自分のノートだけ（読むだけ・ゴミ箱・ナレッジ・スキル・テンプレート・
+  // AI が作ったページ・複製したノートでは出さない）
+  const canBranchNote =
+    !!fileId &&
+    !readOnlyPage &&
+    !isWikiDoc &&
+    !templateEditing &&
+    !initialDoc?.forkedFrom &&
+    initialDoc?.source !== "ai" &&
+    initialDoc?.source !== "skill";
+  // このノートのステップから作ったノートを、ステップの表示へ知らせる
+  const publishDerivations = useCallback(() => {
+    if (!fileId) return;
+    const rows: NoteDerivation[] = [];
+    for (const link of noteLinksRef.current) {
+      const entry = noteIndex?.notes.find((n) => n.noteId === link.targetNoteId);
+      if (!entry || entry.derivedFromNoteId !== fileId || entry.deletedAt) continue;
+      rows.push({ stepId: link.sourceBlockId, noteId: entry.noteId, title: entry.title });
+    }
+    setNoteDerivations(fileId, rows);
+  }, [fileId, noteIndex]);
+  useEffect(() => {
+    publishDerivations();
+    return () => {
+      if (fileId) setNoteDerivations(fileId, null);
+    };
+  }, [publishDerivations, fileId]);
+
+  // このノートが計画で、行のノートが分かれた・続きができたとき: 開いている表へ行を足す
+  // （ファイルへ書くと、このエディタの次の保存で消える）。外すときは newTitle が null
+  useEffect(() => {
+    if (!fileId || readOnlyPage || isWikiDoc || templateEditing) return;
+    setPlanRowApplier(fileId, (sourceNoteId, newNoteId, newTitle) => {
+      const editor = editorRef.current;
+      if (!editor || restoreLockRef.current || noWriteRef.current) return false;
+      const current = captureDocument();
+      const next =
+        newTitle === null
+          ? removePlanRowsOf(current, newNoteId)
+          : addPlanRowBelow(current, sourceNoteId, newNoteId, newTitle);
+      // 足す・外すものが無い（このエディタが正なので、ファイルへも書かせない）
+      if (!next) return true;
+      const before = new Map<string, string>();
+      const walk = (blocks: readonly any[], visit: (block: any) => void) => {
+        for (const block of blocks) {
+          visit(block);
+          if (Array.isArray(block?.children)) walk(block.children, visit);
+        }
+      };
+      walk(current.pages[0]?.blocks ?? [], (block) => {
+        if (block?.type === "table") before.set(block.id, JSON.stringify(block.content));
+      });
+      walk(next.pages[0]?.blocks ?? [], (block) => {
+        if (block?.type !== "table" || before.get(block.id) === JSON.stringify(block.content)) return;
+        editor.updateBlock(block.id, { content: block.content });
+      });
+      tableMetaStoreRef.current.restore(next.pages[0]?.tableMeta ?? {});
+      noteLinksRef.current = next.noteLinks ?? [];
+      markDirty();
+      setTimeout(() => saveNowRef.current?.(), 0);
+      return true;
+    });
+    return () => setPlanRowApplier(fileId, null);
+  }, [fileId, readOnlyPage, isWikiDoc, templateEditing, captureDocument, markDirty]);
+
+  // 「元に戻す」が、このエディタの未保存を書き切ってから比べられるようにする
+  useEffect(() => {
+    if (!fileId || noWrite) return;
+    setMainNoteSaver(fileId, saveAndWait);
+    return () => setMainNoteSaver(fileId, null);
+  }, [fileId, noWrite, saveAndWait]);
+
+  // 「続きを新しいノートで書く」: 空のノートを作って横に開く。このノートはそのまま
+  useEffect(() => {
+    if (!canBranchNote || !fileId || !onCreateContinuationNote) return;
+    setContinueInNewNoteFn(fileId, (stepId) => {
+      void (async () => {
+        const block = editorRef.current?.getBlock(stepId);
+        if (!block) return;
+        const title = `↳ ${extractBlockTitle(block) || tStatic("editor.derivedNote")}`;
+        const newId = await onCreateContinuationNote({
+          sourceNoteId: fileId,
+          sourceBlockId: stepId,
+          title,
+          bodyWidth: { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current },
+        });
+        if (!newId) return;
+        noteLinksRef.current = [
+          ...noteLinksRef.current,
+          { targetNoteId: newId, sourceBlockId: stepId, type: "derived_from" },
+        ];
+        // 一覧に載るのを待たずに、元のステップの下へ「続き」を出す
+        setNoteDerivations(fileId, [
+          ...noteLinksRef.current
+            .map((link) => {
+              if (link.targetNoteId === newId) return { stepId, noteId: newId, title };
+              const entry = noteIndex?.notes.find((n) => n.noteId === link.targetNoteId);
+              return entry && entry.derivedFromNoteId === fileId && !entry.deletedAt
+                ? { stepId: link.sourceBlockId, noteId: entry.noteId, title: entry.title }
+                : null;
+            })
+            .filter((row): row is NoteDerivation => !!row),
+        ]);
+        markDirty();
+        setTimeout(() => saveNowRef.current?.(), 0);
+        // 元のステップのできたものを、新しいノートの最初のステップの候補に出す
+        setPageOrigin(newId, { noteId: fileId, stepId });
+        setSidePeekNoteId(newId);
+        // 新しいノートの最初のステップに、元のステップのできたものを候補で出せるようにする
+        setTimeout(() => requestLatestProcessIndexRefresh(), 400);
+      })();
+    });
+    return () => setContinueInNewNoteFn(fileId, null);
+  }, [canBranchNote, fileId, onCreateContinuationNote, noteIndex, markDirty]);
+
+  // 「ここでノートを分ける」: 切り口から下を新しいノートへ移し、横に開く。
+  // 手順は版に戻すときと同じ（入力を止める → 未保存を書き切る → 古いエディタの書き込みを止める）
+  useEffect(() => {
+    if (!canBranchNote || !fileId || !onSplitNote) return;
+    setSplitNoteFn(fileId, (stepId) => {
+      void (async () => {
+        const editor = editorRef.current;
+        if (!editor || restoreLockRef.current || noWriteRef.current) return;
+        const wasEditable = editor.isEditable;
+        editor.isEditable = false;
+        restoreLockRef.current = true;
+        setRestoring(true);
+        let done = false;
+        try {
+          if (!(await saveAndWait())) throw new Error("未保存の編集を保存できませんでした");
+          const peek = flushPeekSaves(fileId);
+          if (peek && !(await peek).saved) throw new Error("横で開いているノートを保存できませんでした");
+          restoringRef.current = true;
+          const result = await onSplitNote(fileId, stepId, {
+            fallbackTitle: tStatic("editor.derivedNote"),
+            nameHeader: tStatic("graphTable.nameColumn"),
+            bodyWidth: { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current },
+            // このエディタは作り直される。作り直されたエディタが、移した先を横に開く
+            onCreated: (newId) => setPendingPeek(fileId, newId),
+            // 聞くのは、外れる線・止まる計算があるときだけ
+            confirm: async (plan) => {
+              const message = splitConfirmMessage(plan);
+              return message ? confirmAction(message, { confirmLabel: tStatic("step.splitConfirmGo") }) : true;
+            },
+          });
+          if (result.status === "refused") {
+            alert(
+              tStatic(
+                result.reason === "receives-from-below"
+                  ? "step.splitRefusedBelow"
+                  : result.reason === "others-receive"
+                    ? "step.splitRefusedOthers"
+                    : result.reason === "others-continue"
+                    ? "step.splitRefusedContinued"
+                    : result.reason === "newer"
+                      ? "noteVersionGate.notChanged"
+                      : "step.splitFailed",
+              ),
+            );
+            return;
+          }
+          if (result.status === "failed") {
+            alert(tStatic("step.splitFailed"));
+            return;
+          }
+          if (result.status !== "done") return;
+          done = true;
+          showUndoNotice({
+            message: tStatic("editor.splitNoteDone", { title: result.title }),
+            onUndo: () => {
+              // 元に戻すとエディタがもう一度作り直される。横のノートは閉じる
+              setPendingPeek(fileId, null);
+              void onUndoSplitNote?.(fileId, result)
+                .then((undone) => {
+                  if (undone === "edited") alert(tStatic("step.splitUndoEdited"));
+                })
+                .catch((err) => {
+                  console.error("分けたノートを元に戻せませんでした:", err);
+                  alert(tStatic("step.splitUndoFailed"));
+                });
+            },
+          });
+        } catch (err) {
+          console.error("ノートを分けられませんでした:", err);
+          alert(tStatic("step.splitFailed"));
+        } finally {
+          // 分けられたときは締めを解かない（このエディタは作り直されて消える。解くと古い内容で上書きする）
+          if (!done) {
+            restoringRef.current = false;
+            editor.isEditable = wasEditable;
+            restoreLockRef.current = false;
+            setRestoring(false);
+          }
+        }
+      })();
+    });
+    return () => setSplitNoteFn(fileId, null);
+  }, [canBranchNote, fileId, onSplitNote, onUndoSplitNote, saveAndWait]);
 
   // ブロックメニュー「メモ」→ ブロック紐付きメモ入力を開く
   // onCreateNoteMemo が無い文脈（保存経路が無い）では登録しない = メニュー項目も出ない
@@ -10051,6 +10313,32 @@ function NoteEditorInner({
                       markDirty();
                     }}
                   />
+                {/* ステップから作ったノートの、元のノートへ戻る行 */}
+                {initialDoc?.derivedFromNoteId &&
+                  initialDoc.derivedFromBlockId &&
+                  (() => {
+                    const from = noteIndex?.notes.find((n) => n.noteId === initialDoc.derivedFromNoteId);
+                    // 計画の行から作ったノートは「続き」ではないので出さない
+                    if (!from || from.deletedAt || isPlanNote(from)) return null;
+                    const stepName = getLatestProcessIndex()
+                      ?.processes.find((p) => p.noteId === from.noteId)
+                      ?.graph.steps.find((s) => s.id === initialDoc.derivedFromBlockId)?.name;
+                    return (
+                      <div style={{ paddingTop: 6 }}>
+                        <button
+                          type="button"
+                          className="gph-note-continued-from"
+                          data-test="note-continued-from"
+                          onClick={() => setSidePeekNoteId(from.noteId)}
+                        >
+                          ←{" "}
+                          {stepName
+                            ? t("step.continuedFrom", { note: from.title, step: stepName })
+                            : t("step.continuedFromNote", { note: from.title })}
+                        </button>
+                      </div>
+                    );
+                  })()}
               </div>
             )}
             {/* table / audio / file の配置揃えを CSS で適用（サイドストア駆動） */}
@@ -11955,6 +12243,15 @@ export function NoteApp() {
   const fm = useFileManager(authenticated, {
     onMediaDiscovered: (entries) => intakeOcr.enqueue(selectDiscoveredOcrTargets(entries)),
   });
+  // 横に開いたノートからも、続きのノートを作る・分けるを呼べるようにする（lib/note-branch-host.ts）
+  useEffect(() => {
+    setNoteBranchHost({
+      createContinuation: fm.handleCreateContinuationNote,
+      splitNote: fm.handleSplitNote,
+      undoSplit: fm.handleUndoSplitNote,
+    });
+    return () => setNoteBranchHost(null);
+  }, [fm.handleCreateContinuationNote, fm.handleSplitNote, fm.handleUndoSplitNote]);
   // 使わない設定の種別を除いたナレッジの一覧。点検・手入れ・関連ページなど「並べて見せる・
   // まとめて処理する」ところで使う。チャットの検索・索引の手入れ・書き出しは fm.wikiFiles の
   // まま（データは残しているため）
@@ -23121,6 +23418,9 @@ export function NoteApp() {
             canFlushOnUnmount={fm.shouldFlushEditor}
             saveRetrySignal={fm.editorSaveRetrySignal}
             onDeriveNote={fm.handleDeriveNote}
+            onCreateContinuationNote={fm.handleCreateContinuationNote}
+            onSplitNote={fm.handleSplitNote}
+            onUndoSplitNote={fm.handleUndoSplitNote}
             onCreatePlanNote={preciseUiEnabled ? handleCreatePlanFromChat : undefined}
             onCreateLinkedNote={fm.handleCreateLinkedNote}
             onDeriveWholeNote={fm.handleDeriveWholeNote}

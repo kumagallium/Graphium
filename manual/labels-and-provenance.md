@@ -34,6 +34,23 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 
 Chaining steps gives you the run order for free — that order becomes the arrows in the graph. Because a label needs a step to attach to, the [labeling UI](#inline-labels) only appears while your cursor is inside one. Outside of steps, Graphium stays a plain, quiet editor.
 
+### Continue in another note {#continue-in-another-note}
+
+When the work moves to another day, or someone else takes over partway, you can put the rest in a note of its own.
+
+| What you want | What to do | What you get |
+|---|---|---|
+| Move steps you have already written | Point at the boundary between two steps and press **Split the page here** | The steps below the boundary move to a new note |
+| Start the part you have not written yet | Press **Continue in a new page** under the last step | An empty note. The original stays as it is |
+
+- The new note opens beside the original. Under the step it came from, a **Continues in “…”** row stays; press it to open the rest.
+- When you split, the first moved step receives the **Made** items of the step before it as its **Used** items. If the step before it has nothing under Made, the new note only records which step it continues.
+- The new note goes into the same folders as the original. If the original carries an AI mark such as **Don't reference**, the new note gets the same mark.
+- Right after splitting, **Undo** at the bottom right puts everything back. If you have written more in either note since the split, Graphium does not undo, so that nothing you wrote is lost.
+- If the original note is a row in the table of a [plan note](/notes-and-editor#folders), a row for the new note is added right below it.
+- One step can have any number of continuations — for example, when you cut a sample in two and take each half its own way.
+- You cannot split where a step above receives from a step below, or where another note receives from, or continues, one of the steps that would move.
+
 ### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
 Under each step title are three fields: **Used** (materials and tools), **Conditions**, and **Made** (outputs). You can fill them in without building a table.
