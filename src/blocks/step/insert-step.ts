@@ -52,15 +52,20 @@ export function planNextStep(doc: any[], cursorBlockId: string): StepInsertPlan 
   return { referenceId: cursorBlockId, previousStepId: previous?.id ?? null };
 }
 
+/** 自分か子孫にステップを含むか */
+function hasStep(blocks: any[]): boolean {
+  return (blocks ?? []).some((b) => b?.type === "step" || hasStep(b?.children ?? []));
+}
+
 /**
- * ステップの中に入れるステップの入れ先。手前に中のステップがあればつなぐ。
- * ステップの外と、題の上（中の位置が決まらない）では null
+ * ステップを含むブロック（テンプレートなど）を挿すときの、外へ出す先。
+ * ステップの中（題も含む）へそのまま挿すと、ステップの中にステップができる。
+ * そのときだけ、いちばん近いステップを返す（その直後＝同じ階層に挿す。「次のステップ」と同じ入れ方）。
+ * 当てはまらなければ null（カーソルの位置にそのまま挿してよい）
  */
-export function planInnerStep(doc: any[], cursorBlockId: string): StepInsertPlan | null {
-  const found = findBlock(doc, cursorBlockId);
-  if (!found?.step || found.block.type === "step") return null;
-  const previous = previousSiblingStep(found.siblings, found.index);
-  return { referenceId: cursorBlockId, previousStepId: previous?.id ?? null };
+export function enclosingStepForStepBlocks(doc: any[], cursorBlockId: string, blocks: any[]): any | null {
+  if (!hasStep(blocks)) return null;
+  return findBlock(doc, cursorBlockId)?.step ?? null;
 }
 
 /** スラッシュだけの空の段落を片付けてよいか。ステップの中身が空になるときは残す */

@@ -50,7 +50,7 @@ import {
 import { MAX_VOICE_TURN_RECENT, MAX_VOICE_TURN_TEXT_CHARS } from "../../features/voice-writing/turn-types.js";
 import { maskText, parseMaskTerms } from "../../lib/meeting-mask.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
-import { meetingCutOffRetryEffort, shortThinkingEffort, type ShortThinkingEffort } from "../services/short-thinking.js";
+import { askWithCutOffRetry, shortThinkingEffort } from "../services/short-thinking.js";
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
@@ -63,22 +63,6 @@ import { appendSkillSection } from "../services/skill-section.js";
  */
 export function cleanupOutputCap(inputTokens: number, budget: "tight" | "roomy"): number {
   return inputTokens * 3 + (budget === "tight" ? 1024 : 12288);
-}
-
-/**
- * 考えるだけで出力の上限を使い切って切れたら、考える量を抑えて 1 回だけやり直す。
- * retried は、やり直した結果を返したとき true（読めなかったら「切れた」と伝えるために使う）
- */
-async function askWithCutOffRetry<R extends { finishReason?: string }>(
-  modelConfig: Parameters<typeof shortThinkingEffort>[0],
-  firstEffort: ShortThinkingEffort | undefined,
-  ask: (reasoningEffort: ShortThinkingEffort | undefined) => Promise<R>,
-): Promise<{ result: R; retried: boolean }> {
-  const first = await ask(firstEffort);
-  if (first.finishReason !== "length") return { result: first, retried: false };
-  const retryEffort = meetingCutOffRetryEffort(modelConfig, firstEffort);
-  if (!retryEffort) return { result: first, retried: false };
-  return { result: await ask(retryEffort), retried: true };
 }
 
 const app = new Hono();

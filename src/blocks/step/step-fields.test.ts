@@ -55,6 +55,55 @@ describe("computeStepFields: 表", () => {
     }
   });
 
+  it("他のノートから受け取った行は、名前がリンクの色でも欄に出す", () => {
+    const received = (name: string, id: string, color: string) => cell(name, { textColor: color, tableRowIdentity: id });
+    const block = table("m", [
+      ["名前", "質量"],
+      [received("焼成粉末", "row_a", "blue"), "4.8 g"],
+      [received("混合粉", "row_b", "red"), "2 g"],
+      [cell("エタノール", { tableRowIdentity: "row_c" }), "10 mL"],
+    ]);
+    const f = run([block], [["m", "material"]], { receivedRows: new Set(["row_a", "row_b"]) });
+    expect(f.hiddenTableIds).toEqual(["m"]);
+    expect(f.below.used).toEqual([]);
+    expect(f.used.map((r) => [r.name, r.received ?? null, r.extras.map((e) => `${e.name}=${e.value}`)])).toEqual([
+      ["焼成粉末", { rowIdentity: "row_a", broken: false }, ["質量=4.8 g"]],
+      // 赤はリンク切れ（元が見つからない）
+      ["混合粉", { rowIdentity: "row_b", broken: true }, ["質量=2 g"]],
+      ["エタノール", null, ["質量=10 mL"]],
+    ]);
+    // 足す・直すの判定も、欄に出ている表として扱う
+    expect(f.canAdd.material).toBe(true);
+  });
+
+  it("受け取りの一覧に無いリンクの色・名前以外のリンクの色は、表のまま残す", () => {
+    const linked = (name: string, id: string) => cell(name, { textColor: "blue", tableRowIdentity: id });
+    const cases: [string, any, Set<string> | undefined][] = [
+      // 一覧を渡さない（今までどおり）
+      ["一覧なし", table("m", [["名前"], [linked("焼成粉末", "row_a")]]), undefined],
+      // 別の行の ID
+      ["別の行", table("m", [["名前"], [linked("焼成粉末", "row_a")]]), new Set(["row_z"])],
+      // 受け取った行でも、名前以外のセルがリンクの色
+      ["2 列目が青", table("m", [["名前", "出どころ"], [linked("焼成粉末", "row_a"), cell("@別のノート", { textColor: "blue" })]]), new Set(["row_a"])],
+      // 受け取った行でも、太字などの飾りがある
+      ["太字", table("m", [["名前"], [cell("焼成粉末", { textColor: "blue", tableRowIdentity: "row_a", bold: true as any })]]), new Set(["row_a"])],
+      // 見出しの行は受け取りにしない
+      ["見出し", table("m", [[linked("名前", "row_a")], ["A"]]), new Set(["row_a"])],
+    ];
+    for (const [name, block, receivedRows] of cases) {
+      const f = run([block], [["m", "material"]], { receivedRows });
+      expect(f.hiddenTableIds, name).toEqual([]);
+      expect(f.used, name).toEqual([]);
+      expect(f.below.used, name).toEqual(["m"]);
+    }
+    // 条件の表では認めない
+    const cond = run([table("a", [["温度"], [linked("900 ℃", "row_a")]])], [["a", "attribute"]], {
+      receivedRows: new Set(["row_a"]),
+    });
+    expect(cond.hiddenTableIds).toEqual([]);
+    expect(cond.conditions).toEqual([]);
+  });
+
   it("字下げでメモを付けた表は、メモごと隠れないように表のまま残す", () => {
     const withMemo = { ...table("m", [["名前"], ["A"]]), children: [para("memo", [text("湿気に注意")])] };
     const f = run([withMemo], [["m", "material"]]);

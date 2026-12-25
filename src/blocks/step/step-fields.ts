@@ -9,7 +9,7 @@ import { STYLE_TO_LABEL, type InlineLabel } from "../../features/inline-label/st
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
 import { isTableMetaEmpty } from "../../features/table-meta/types";
 import type { TableMeta } from "../../lib/document-types";
-import { TABLE_ROW_IDENTITY_STYLE } from "../../lib/table-row-identity";
+import { TABLE_ROW_IDENTITY_STYLE, tableRowIdentityOfCell } from "../../lib/table-row-identity";
 import { findLabeledTableInStep } from "./step-table";
 
 export type EntityKind = "material" | "tool" | "output";
@@ -42,7 +42,14 @@ export type EntityRow = {
   attrs: MarkRef[];
   /** 段落全体・画像に付けたラベル由来。欄は出すだけ */
   readonly?: boolean;
+  /**
+   * 他のノートのステップから受け取った物。名前は元に従うので欄では直さない。
+   * broken は元が見つからない（リンク切れ）
+   */
+  received?: ReceivedRow;
 };
+
+export type ReceivedRow = { rowIdentity: string; broken: boolean };
 
 export type CondRow = {
   key: string;
@@ -84,6 +91,11 @@ export type StepFieldsInput = {
   metas?: Map<string, TableMeta>;
   /** 計算ブロックが書き込む表。欄で直すと上書き・保護と衝突するので表のまま残す */
   calcTableIds?: Set<string>;
+  /**
+   * 他のノートから受け取った行（表の行 ID）。名前が青・赤（リンクの表現）でも欄に出す。
+   * 渡さなければ、今までどおり表のまま残す
+   */
+  receivedRows?: ReadonlySet<string>;
 };
 
 export function findBlock(blocks: any[], id: string): any | null {
@@ -139,6 +151,27 @@ function isPlainCell(cell: any): boolean {
   });
 }
 
+/**
+ * 他のノートから受け取った行の、名前のセルか。行 ID が受け取りの一覧にあり、
+ * 中身が文字だけ（色はリンクの青か、リンク切れの赤）のときだけ認める
+ */
+function receivedCell(cell: any, received: ReadonlySet<string> | undefined): ReceivedRow | null {
+  if (!received?.size) return null;
+  const rowIdentity = tableRowIdentityOfCell(cell);
+  if (!rowIdentity || !received.has(rowIdentity)) return null;
+  if ((cell?.props?.colspan ?? 1) > 1 || (cell?.props?.rowspan ?? 1) > 1) return null;
+  const content = cellContent(cell);
+  if (!content?.length) return null;
+  let broken = false;
+  for (const c of content) {
+    if (c?.type !== "text") return null;
+    const styles = c.styles ?? {};
+    if (Object.keys(styles).some((k) => !PLAIN_STYLE_KEYS.has(k))) return null;
+    if (styles.textColor === "red") broken = true;
+  }
+  return { rowIdentity, broken };
+}
+
 function cellText(cell: any): string {
   return (cellContent(cell) ?? [])
     .map((c: any) => (c?.type === "text" ? c.text : ""))
@@ -146,7 +179,13 @@ function cellText(cell: any): string {
     .trim();
 }
 
-type ParsedTable = { id: string; headers: string[]; rows: string[][] };
+type ParsedTable = {
+  id: string;
+  headers: string[];
+  rows: string[][];
+  /** rows と同じ並び。他のノートから受け取った行だけ入る */
+  received: (ReceivedRow | null)[];
+};
 
 /** 欄で扱う表の、名前を除いた列数の上限。超える表は表のまま残す */
 export const MAX_PARAM_COLUMNS = 5;
@@ -185,13 +224,25 @@ function readFieldTable(
   const meta = input.metas?.get(id);
   if (meta && !isTableMetaEmpty(meta)) return null;
   if (input.calcTableIds?.has(id)) return null;
-  if (!rows.every((r) => (r.cells ?? []).every(isPlainCell))) return null;
+  // 受け取った行の名前（1 列目）だけは、リンクの色でも欄に出す。条件の表には無い
+  const received = rows.map((r, rowIndex) =>
+    rowIndex > 0 && label !== "attribute" ? receivedCell(r.cells?.[0], input.receivedRows) : null,
+  );
+  const plain = rows.every((r, rowIndex) =>
+    (r.cells ?? []).every((cell: any, colIndex: number) => (colIndex === 0 && !!received[rowIndex]) || isPlainCell(cell)),
+  );
+  if (!plain) return null;
   const headers = (rows[0].cells ?? []).map(cellText);
   if (label === "attribute") {
     // 段階（データ行が 2 行以上）は、小さな表に収まる大きさだけ
     if (rows.length > 2 && (headers.length > MAX_STAGE_COLUMNS || rows.length - 1 > MAX_STAGES)) return null;
   } else if (headers.length < 1 || headers.length > MAX_PARAM_COLUMNS + 1) return null;
-  return { id, headers, rows: rows.slice(1).map((r) => (r.cells ?? []).map(cellText)) };
+  return {
+    id,
+    headers,
+    rows: rows.slice(1).map((r) => (r.cells ?? []).map(cellText)),
+    received: received.slice(1),
+  };
 }
 
 type ProseMark = {
@@ -336,6 +387,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
         table: { tableId: table.id, rowIndex },
         markIds: [],
         attrs: [],
+        ...(table.received[rowIndex] ? { received: table.received[rowIndex]! } : {}),
       });
     });
     if (shown === 0) continue;

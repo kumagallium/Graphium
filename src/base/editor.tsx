@@ -95,6 +95,7 @@ import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
 import { blockUnderlayExtension } from "@/features/context-label/block-underlay-plugin";
 import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plugin";
+import { stepContinuationExtension } from "@/blocks/step/step-continuation-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
@@ -107,6 +108,7 @@ import type { Dictionary } from "@blocknote/core";
 import { openLinkInSidePeekExtension } from "./open-link-in-side-peek";
 import { stepTitleAutoformatGuardExtension } from "../blocks/step/step-title-autoformat-guard";
 import { stepTitleEnterExtension } from "../blocks/step/step-title-enter";
+import { stepNestingGuardExtension } from "../blocks/step/step-nesting-guard";
 import { columnResizeExtension } from "../blocks/multi-column/column-resize";
 import { dropToColumnsExtension, columnDropCursorPosition } from "../blocks/multi-column/drop-to-columns";
 import { columnProtectionExtension } from "../features/table-meta/column-protection";
@@ -1123,6 +1125,8 @@ function SandboxEditorInner({
       blockUnderlayExtension,
       // ステップの欄に出した表を隠す（装飾で付ける。文書は変えない）
       stepHiddenTablesExtension,
+      // ステップの下の「続きは『…』へ」の行（装飾で出す。文書は変えない）
+      stepContinuationExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
       // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）
@@ -1140,6 +1144,11 @@ function SandboxEditorInner({
       // step タイトルでの Enter を「カードの外に兄弟を作る」でなく
       // 「先頭の子ブロックへ入る」にする（step-title-enter.ts 参照）
       stepTitleEnterExtension,
+      // ステップは 1 段に並べる。Tab・Shift+Tab・書式バーの字下げボタン・並べ替えのキー
+      // （Shift+Mod+↑/↓）で、ステップが今より深い入れ子にならないようにする。
+      // エディタを作るときに掛かるので、ボタンは最初の描画から押せない表示になる
+      // （step-nesting-guard.ts 参照）
+      stepNestingGuardExtension(),
       // カラム境界ドラッグでの幅リサイズ（multi-column/column-resize.ts 参照）
       columnResizeExtension,
       // ブロックの左右端へのドロップでカラム生成（multi-column/drop-to-columns.ts 参照）

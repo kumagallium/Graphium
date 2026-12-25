@@ -287,7 +287,7 @@ type GraphiumDocument = {
 
 | Kind | Written by | Direction |
 |---|---|---|
-| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
+| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note, splitting a note at a step, "Continue in a new page" under a step — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
 | **Connection** | An `@` mention in the body, pasting a note link, linking a table row to an existing note | None. A later note often mentions an earlier one ("as in @Trial 5"), so the data alone cannot say which came first |
 
 An entry X → Y is a derivation exactly when Y's `derivedFromNoteId` is X;
@@ -311,6 +311,26 @@ the rule as follows:
 - The index mirrors `derivedFromNoteId` and marks the `outgoingLinks` that
   come from `noteLinks` (v33, §5.1), so the global graph and the MCP server
   can tell the two apart without reading every note.
+
+**Splitting a note at a step** (`src/features/derivation/split-note.ts`)
+moves the steps below a boundary to a new note. It adds no new fields:
+the new note stores `derivedFromNoteId` / `derivedFromBlockId` (the last
+step that stays), and the original gets the matching `noteLinks` entry.
+Everything keyed by block id (labels, provLinks, table annotations, memos
+and so on) goes with its block. An `informed_by` line that crosses the
+boundary becomes a cross-note one: each output of the earlier step is added
+as an input row of the later step, with `sourceEntityId` pointing at the
+output. A line whose earlier step has no output cannot be expressed that
+way. For the step at the cut, `derivedFromBlockId` still records which
+step it continues; any other such line is dropped, after asking the user. The new note copies the
+original's `noteContexts` and its own AI-handling mark. A split is refused
+when another note receives from, or was derived from, a step that would
+move: those notes keep pointing at the original.
+
+When the original note is a row of a plan note (`tableMeta.noteLinks`), a
+row for the new note is inserted right below it, together with the plan's
+`noteLinks` entry (`src/features/derivation/plan-row.ts`). The new note's
+`derivedFromNoteId` stays the original note, not the plan.
 
 **Removing a connection.** The `@Title` in the body is plain blue text, so
 deleting it used to leave the connection in `noteLinks`. When a save is
@@ -1067,6 +1087,21 @@ containment is inferred, never stated by the user:
 - Blocks inside a `step` belong to that step's Activity. Containment is
   the parent–child relation itself, so moving a block in or out with the
   drag handle rebinds it. Nested steps bind to the innermost one.
+  Steps are meant to sit at one level. The slash menu has no nested-step
+  item (v0.232.5 added one; it was withdrawn a few releases later). Tab,
+  Shift+Tab and the toolbar's indent and outdent buttons do nothing when
+  they would leave any step with more enclosing steps than it had before.
+  In the same situation the move-up/down shortcut swaps the selection
+  with the neighbouring step, or does nothing when the neighbour is not a
+  step. A template that contains steps is inserted after the step the
+  cursor is in, at that step's level. Drag and drop, paste, AI answers
+  inserted into a step and text edits that join blocks (for example
+  Backspace at the start of a block that has a step among its children)
+  are not restricted. A note that already holds a step inside another
+  step keeps working: the inner step's Activity carries
+  `graphium:partOf` → the enclosing step's Activity. An inner step that
+  sits directly in the outer step's body moves out with Shift+Tab, and
+  the blocks below it in that body move into it.
 - Blocks outside any step fall back to heading levels, which feed a
   `scopeStack` that infers containment from document structure.
 
