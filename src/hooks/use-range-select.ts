@@ -55,6 +55,10 @@ export function useRangeSelect(
   selectedRef.current = selectedIds;
   // mousedown したが閾値未満で待機している状態
   const pendingRef = useRef<{ idx: number; x: number; y: number } | null>(null);
+  // チェックボックスを押した位置。ここからポインタが実際に動くまでは範囲を伸ばさない。
+  // 1 件目を選ぶと一覧の上に一括操作のバーが出て行が下へずれ、止まったままのポインタの下に
+  // 1 つ上の行が来る。その mouseenter をドラッグと数えると、押していない行まで選ばれる
+  const checkboxDownRef = useRef<{ x: number; y: number } | null>(null);
   // mouseup 直後の click を一度だけ抑制するフラグ
   const justDraggedRef = useRef(false);
   // Shift 範囲の起点。最後にトグル／ドラッグ開始した位置
@@ -157,6 +161,7 @@ export function useRangeSelect(
       pendingRef.current = null;
       // Shift 範囲はドラッグを始めずにその場で確定する
       if (e.shiftKey && applyShiftRange(index)) return;
+      checkboxDownRef.current = { x: e.clientX, y: e.clientY };
       beginDrag(index);
     },
     [applyShiftRange, beginDrag],
@@ -164,7 +169,7 @@ export function useRangeSelect(
 
   const onRowMouseEnter = useCallback(
     (index: number) => {
-      if (!drag || !baselineRef.current) return;
+      if (!drag || !baselineRef.current || checkboxDownRef.current) return;
       const ids = idsRef.current;
       const lo = Math.min(drag.startIdx, index);
       const hi = Math.max(drag.startIdx, index);
@@ -187,6 +192,10 @@ export function useRangeSelect(
   // 閾値判定の mousemove と、共通 mouseup
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
+      const down = checkboxDownRef.current;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= DRAG_THRESHOLD_PX) {
+        checkboxDownRef.current = null;
+      }
       const p = pendingRef.current;
       if (!p || drag) return;
       const dx = e.clientX - p.x;
@@ -198,6 +207,7 @@ export function useRangeSelect(
     const onUp = () => {
       const wasDragging = drag !== null;
       pendingRef.current = null;
+      checkboxDownRef.current = null;
       if (wasDragging) {
         setDrag(null);
         baselineRef.current = null;
@@ -206,9 +216,13 @@ export function useRangeSelect(
       }
     };
     window.addEventListener("mousemove", onMove);
+    // 行の mouseenter は mousemove より先に来る。速く動かしたときの最初の行を落とさないよう、
+    // その前（capture の mouseover）でも動いたかを見る
+    window.addEventListener("mouseover", onMove, true);
     window.addEventListener("mouseup", onUp);
     return () => {
       window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseover", onMove, true);
       window.removeEventListener("mouseup", onUp);
     };
   }, [drag, beginDrag, suppressNextClick]);
