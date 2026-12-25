@@ -6,7 +6,7 @@ import { LocaleProvider, syncLocale } from "../../i18n";
 import { VoiceWritingButton, VoiceWritingButtonView, canUseVoiceWriting, isMeetingBusy, isVoiceWritingShortcut } from "./VoiceWritingButton";
 
 vi.mock("./controller", () => ({ startVoiceWriting: vi.fn(), stopVoiceWriting: vi.fn() }));
-vi.mock("../meeting-recorder/use-meeting-recorder", () => ({ useMeetingRecorder: () => ({ phase: "idle" }) }));
+vi.mock("../meeting-recorder/use-meeting-recorder", () => ({ useMeetingPhase: () => "idle" }));
 
 afterEach(cleanup);
 syncLocale("ja");

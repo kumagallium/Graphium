@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import * as store from "./store";
+import type { MeetingRecorderState } from "./types";
 
 export function useMeetingRecorder() {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
@@ -24,6 +25,15 @@ export function useMeetingRecorder() {
  */
 export function useTranscribeJobs(): Readonly<Record<string, "done" | "failed" | "cancelled">> {
   const read = () => store.getState().lastJobByFile;
+  return useSyncExternalStore(store.subscribe, read, read);
+}
+
+/**
+ * 録音の段階だけを読む。録音中に毎秒何度も届く音量・経過時間・発言では値が変わらないので、
+ * ノートの画面のような大きな部品から呼んでも描き直しが増えない
+ */
+export function useMeetingPhase(): MeetingRecorderState["phase"] {
+  const read = () => store.getState().phase;
   return useSyncExternalStore(store.subscribe, read, read);
 }
 
