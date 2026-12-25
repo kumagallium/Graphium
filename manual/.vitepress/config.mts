@@ -143,6 +143,7 @@ const enSidebar = [
         text: 'Importing images and data',
         collapsed: true,
         items: [
+          { text: 'Pages from a video of a notebook', link: '/evaluations/notebook-video-pages' },
           { text: 'Text recognition of scanned older papers', link: '/evaluations/scanned-paper-ocr' },
           { text: 'Labels inside figures', link: '/evaluations/ocr-figure-labels' },
           { text: 'Finding a transcribed line on the photo', link: '/evaluations/handwriting-line-position' },
@@ -302,6 +303,7 @@ const jaSidebar = [
         text: '画像とデータの取り込み',
         collapsed: true,
         items: [
+          { text: 'めくって撮った動画からページを取り出す', link: '/ja/evaluations/notebook-video-pages' },
           { text: 'スキャンした古い論文の文字認識', link: '/ja/evaluations/scanned-paper-ocr' },
           { text: '図の中のラベル', link: '/ja/evaluations/ocr-figure-labels' },
           { text: '書き起こした行を写真の中で示す', link: '/ja/evaluations/handwriting-line-position' },

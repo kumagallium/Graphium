@@ -5195,7 +5195,23 @@ The same `src/` tree is built four different ways.
   another device still copying into a synced folder
 - `read_media_file` returns Base64 in one JavaScript string, so it refuses a
   file over 380 MB on Windows and 1.5 GB elsewhere, from its metadata and
-  without reading it
+  without reading it. Materials over 64 MB are read with `read_media_chunk`
+  instead: raw bytes, 16 MB per call (the command refuses more than 32 MB),
+  resolved by the same `find_media_data_file` lookup, and joined as Blob
+  parts. Over 1.5 GB the chunked path steps aside and `read_media_file`
+  refuses, so a huge file is never loaded into the web view. If a chunk comes
+  back short, or the size differs after the last one, the read fails rather
+  than returning a truncated or mixed file
+- **Taking photos from a video** (`src/features/video-photos/`) runs entirely
+  in the web view with `<video>` and a canvas; no external tool and no AI. It
+  seeks every 0.2 s, treats frames with little movement and no skin-colored
+  area as one still scene, and compares the ink of neighboring scenes to tell
+  spreads apart (`page-scan.ts`). WebKit can report a finished seek while it
+  keeps drawing an old frame, or never report it, when the computer is busy.
+  So identical frames in a row make `frame-walk.ts` reopen the video and read
+  again from there, every wait has a 10 s limit, and a captured photo is
+  compared with the scanned frame before it is kept. The saved images record
+  the video in `derivedFromAssets`
 - Tauri commands (`list_note_files`, etc.) are defined in `lib.rs` and
   matched by TypeScript wrappers. App-data commands: `list_app_data_keys`
   (key names under a prefix, extension stripped) and `delete_app_data`

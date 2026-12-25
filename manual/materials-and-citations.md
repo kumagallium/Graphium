@@ -128,6 +128,39 @@ This is the way in for what is in front of you right now. To bring in files you 
 - While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
 - On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
 
+### Taking photos from a video {#photos-from-a-video}
+
+Film a paper notebook or a book while you turn the pages, and Graphium turns the video into photos in your materials, one per spread or one per page. It saves photographing a pile of old lab notebooks page by page. You can also use it to keep a single frame of any video as a photo.
+
+![The screen for taking photos from a video. On the left, the video with an Add this moment button and arrows to step by frame. On the right, six spreads that were picked up, each with its time and a line down the middle where it will be split. The button at the bottom right says Add 12 to materials](/screenshots/photos-from-video.png)
+
+1. Add the video to your materials. A video filmed on your phone can also be sent with **Library** on the [phone capture screen](/mobile).
+2. Open the video in **Materials → Videos**, and choose **Take photos from a video** in the **⋯** menu.
+3. For a notebook or a book, press **Pick up all turned pages**. Graphium looks for moments that are still and have no hand in them, and lines up one photo per spread. If you press **Stop** partway, the photos found so far are kept.
+4. Leave out a photo with **×**. For a moment that is missing, stop the video there and press **Add this moment**. **‹** and **›** move one frame at a time.
+5. Tick **Split spreads into left and right pages** to cut each spread at the fold. If the photos are turned the wrong way, press **Rotate all**.
+6. Press **Add … to materials**. The photos go into **Images**, with a record of the video they came from.
+
+When the photos are in, Graphium asks whether to move the original video to the trash. The photos stay either way. It does not ask when a note uses the video.
+
+The text in the new photos is read on your device automatically, like any other image. If handwriting is not picked up, connect an AI model, select the photos and press **Read with AI** ([reading text from images](#reading-text-from-images-ocr)).
+
+**Filming so the pages are picked up well**
+
+- **Film in 4K.** In a shrunken video, small numbers are misread more often. [Here is what I measured](/evaluations/notebook-video-pages).
+- Film from straight above and keep the notebook still. After each turn, take your hand out of the picture and wait one or two seconds.
+- Before sending the video, check that it has not been shrunk. Attaching it to a chat or an email can make it smaller.
+
+**Good to know**
+
+- Picking up pages happens on your computer only. The video is not sent to an AI. The photos are sent only if you have turned on **Also read added images with AI** in the settings (off by default), like any other image you add.
+- A 4K video of about three minutes took between 1 and 1.5 minutes.
+- When similar spreads follow each other, a photo may be marked **Same as before?**. Compare them and leave out the duplicate.
+- When pages with little writing follow each other, one can be taken for the spread before it and skipped. Check the number of photos and that the pages run on before you add them.
+- Only still moments are picked up automatically. Graphium does not choose the decisive moment of something that moves; add that one by hand.
+- The desktop app opens videos up to 1.5 GB. The 4K video I measured was 629 MB for 3 min 18 s. For longer ones, film in parts.
+- Videos that are [linked rather than copied](#linked-files) cannot be used.
+
 ### Finding tables by their contents <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#searching-tables}
 
 The words inside a CSV, TSV or other delimited file, and inside an Excel file, are searchable from `⌘K`: sheet names, column names, and the text in the cells. The sheets of an `.xlsx` show up as their CSV materials. Tables that were already in your library are read in the background after you update the app. Japanese files saved in Shift_JIS are read too.
