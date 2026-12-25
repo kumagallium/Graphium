@@ -17,6 +17,7 @@ import {
   PLANNED_COLOR,
   StepFlowView,
 } from "./step-flow-view";
+import { ownGet } from "../../lib/own-table";
 
 function HereBadge({ label }: { label: string }) {
   return (
@@ -160,7 +161,7 @@ function childGroupsOf(stack: LineageStackModel, node: StackNode): { key: string
       const items: LineItem[] = [];
       const seen = new Set<string>();
       for (const id of g.children) {
-        const c = stack.nodes[id];
+        const c = ownGet(stack.nodes, id)!;
         if (!c || seen.has(id)) continue;
         seen.add(id);
         items.push({ id, title: c.title, kind: c.kind });
@@ -459,15 +460,15 @@ export function LineageFlowView({
 
   // 作り直された model に無い id が混ざっていたら、そこで切る
   const validPath = useMemo(() => {
-    const i = path.findIndex((id) => !stack.nodes[id]);
+    const i = path.findIndex((id) => !ownGet(stack.nodes, id));
     return i < 0 ? path : path.slice(0, i);
   }, [path, stack]);
 
   /** 経路を chain まで伸ばす。stack に無い（上限で省いた）ノートは builder に作らせる */
   const extendPath = (levelIndex: number, chain: string[]) => {
-    const known = chain.every((id) => !!stack.nodes[id]);
+    const known = chain.every((id) => !!ownGet(stack.nodes, id));
     // 作っていないノードは、ほかの手がかり（素データにある）が無ければ何もしない
-    if (!known && !(onFocusPath && chain.every((id) => !!stack.nodes[id] || (canFocus?.(id) ?? true)))) return;
+    if (!known && !(onFocusPath && chain.every((id) => !!ownGet(stack.nodes, id) || (canFocus?.(id) ?? true)))) return;
     const next = [...validPath.slice(0, levelIndex + 1), ...chain];
     setPath(next);
     if (!known) onFocusPath?.(next);
@@ -490,7 +491,7 @@ export function LineageFlowView({
     if (!target) return;
     // 「ノートを開く」: 経路には積まず、サイドピークで開く。stack に無ければ何もしない
     if (ref.action === "open") {
-      const node = stack.nodes[target];
+      const node = ownGet(stack.nodes, target)!;
       if (node && onOpen && (canOpen?.(node) ?? true)) onOpen(node);
       return;
     }
@@ -546,7 +547,7 @@ export function LineageFlowView({
     ) : null;
 
   const rows = validPath.map((id, i) => {
-    const node = stack.nodes[id];
+    const node = ownGet(stack.nodes, id)!;
     const flow = getLevelFlow(id, validPath[i + 1], inlineOpen.get(id));
     if (i < lastIndex) {
       // 元にしたもの。押すとそこを注目に戻す。同じ元から作ったほかのものは畳む
@@ -622,7 +623,7 @@ export function LineageFlowView({
     );
   });
 
-  const focusNode = lastIndex >= 0 ? stack.nodes[validPath[lastIndex]] : undefined;
+  const focusNode = lastIndex >= 0 ? ownGet(stack.nodes, validPath[lastIndex])! : undefined;
   const focusHasDiagram = !!focusNode && hasDiagram(getLevelFlow(focusNode.id));
 
   const header = (

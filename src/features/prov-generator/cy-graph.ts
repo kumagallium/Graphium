@@ -5,6 +5,7 @@
 
 import cytoscape from "cytoscape";
 import ELK from "elkjs/lib/elk.bundled.js";
+import { ownTable } from "../../lib/own-table";
 
 // ── design.md ラベル色パレット ──
 export const THEME = {
@@ -32,10 +33,10 @@ export const THEME = {
 } as const;
 
 // ── ELK layered レイアウト / Cytoscape スタイル ──
-const NODE_SIZES: Record<string, { width: number; height: number }> = {
+const NODE_SIZES: Record<string, { width: number; height: number }> = ownTable({
   "prov:Activity": { width: 150, height: 60 },
   "prov:Entity": { width: 150, height: 50 },
-};
+});
 const DEFAULT_NODE_SIZE = { width: 140, height: 50 };
 
 export async function applyElkLayout(cy: cytoscape.Core) {

@@ -17,6 +17,7 @@ import type { StorageProvider } from "../../lib/storage/types";
 import type { GraphiumDocument, GraphiumFile } from "../../lib/document-types";
 import { downloadBlob } from "../../lib/download-file";
 import { assignZipNames, stripStorageExt } from "./filenames";
+import { ownSet } from "../../lib/own-table";
 
 /** 一括エクスポートの結果サマリ（UI 表示用） */
 export type BulkExportResult = {
@@ -76,7 +77,7 @@ async function addGroup(
   );
   for (const c of converted) {
     const name = names.get(c.id)!;
-    entries[folder ? `${folder}/${name}` : name] = strToU8(c.content);
+    ownSet(entries, folder ? `${folder}/${name}` : name, strToU8(c.content));
   }
   return { exported: converted.length, failed };
 }

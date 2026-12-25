@@ -23,16 +23,17 @@ import { LabelGalleryView } from "../asset-browser/LabelGalleryView";
 import { ProcessGalleryView } from "./ProcessGalleryView";
 import { buildStepLineage } from "./step-lineage";
 import type { ProcessIndex } from "./process-index";
+import { ownTable } from "../../lib/own-table";
 
 // ラベル色（FileSidebar / LabelGalleryView / SharedLabelsTab と同じ値）
-const LABEL_HEX: Record<string, string> = {
+const LABEL_HEX: Record<string, string> = ownTable({
   procedure: "#5b8fb9",
   material: "#4B7A52",
   tool: "#c08b3e",
   attribute: "#c08b3e",
   output: "#c26356",
   result: "#c26356",
-};
+});
 
 /** 流れのチップの色。どのラベルにも属さないので中立の色にする */
 const FLOWS_HEX = "#6b7b70";

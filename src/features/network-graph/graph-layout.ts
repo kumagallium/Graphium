@@ -14,6 +14,8 @@
 import { readAppDataFile, writeAppDataFile } from "../../lib/storage/app-data-file";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
+import { ownGet, ownSet } from "../../lib/own-table";
+import { isPlainObject } from "../../lib/shape";
 
 const APP_DATA_KEY = "graph-layouts";
 const DRIVE_FILE_NAME = ".graphium-graph-layouts.json";
@@ -77,6 +79,20 @@ export const assetGraphScope = (assetId: string): string => `asset:${assetId}`;
 let cache: GraphLayoutFile | null = null;
 let loading: Promise<GraphLayoutFile> | null = null;
 
+/** 座標の控えの形が合わないスコープ・ノードを捨てる（自動の並びに戻るだけ） */
+function dropBrokenLayouts(layouts: Record<string, unknown>): void {
+  for (const [scope, layout] of Object.entries(layouts)) {
+    if (!isPlainObject(layout) || !isPlainObject(layout.positions)) {
+      delete layouts[scope];
+      continue;
+    }
+    for (const [node, p] of Object.entries(layout.positions)) {
+      if (!isPlainObject(p) || !Number.isFinite(p.x) || !Number.isFinite(p.y)) delete layout.positions[node];
+    }
+    if (typeof layout.updatedAt !== "number") layout.updatedAt = 0;
+  }
+}
+
 function emptyFile(): GraphLayoutFile {
   return { version: GRAPH_LAYOUT_VERSION, layouts: {} };
 }
@@ -101,7 +117,8 @@ export async function ensureGraphLayouts(
     let file = emptyFile();
     try {
       const read = await readAppDataFile<GraphLayoutFile>(APP_DATA_KEY, DRIVE_FILE_NAME, provider);
-      if (read && read.version === GRAPH_LAYOUT_VERSION && read.layouts) {
+      if (read && read.version === GRAPH_LAYOUT_VERSION && isPlainObject(read.layouts)) {
+        dropBrokenLayouts(read.layouts);
         file = read;
       }
     } catch {
@@ -116,7 +133,7 @@ export async function ensureGraphLayouts(
 
 /** ロード済みの配置を同期で引く。未ロードなら null */
 export function getGraphLayout(scope: string): GraphLayoutPositions | null {
-  const layout = cache?.layouts[scope];
+  const layout = ownGet(cache?.layouts, scope);
   if (!layout) return null;
   return layout.positions;
 }
@@ -185,11 +202,11 @@ export function saveGraphLayout(
   provider: StorageProvider = getActiveProvider(),
 ): void {
   const file = cache ?? (cache = emptyFile());
-  const merged = { ...(file.layouts[scope]?.positions ?? {}), ...positions };
+  const merged = { ...(ownGet(file.layouts, scope)?.positions ?? {}), ...positions };
   if (Object.keys(merged).length === 0) {
     delete file.layouts[scope];
   } else {
-    file.layouts[scope] = { positions: merged, updatedAt: Date.now() };
+    ownSet(file.layouts, scope, { positions: merged, updatedAt: Date.now() });
     pruneScopes(file);
   }
   scheduleFlush(provider);
@@ -207,6 +224,6 @@ export function clearGraphLayout(
 
 /** 保存済みの配置を持っているか（「リセット」ボタンの出し分けに使う） */
 export function hasGraphLayout(scope: string): boolean {
-  const layout = cache?.layouts[scope];
+  const layout = ownGet(cache?.layouts, scope);
   return !!layout && Object.keys(layout.positions).length > 0;
 }

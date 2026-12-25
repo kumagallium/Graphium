@@ -19,6 +19,8 @@
 // BlockNote の toExternalHTML / render＝同期関数なので、この窓の中で他のコードが
 // createElement を呼ぶことはない。書き出し以外の経路には触らない。
 
+import { ownSet } from "../../lib/own-table";
+
 /** HTML 名前空間の外に要素を作るための URI。実在の語彙ではなく、識別のためだけの文字列 */
 const INERT_NAMESPACE = "urn:graphium:markdown-export";
 
@@ -115,7 +117,7 @@ function wrapSpec(spec: AnySpec): AnySpec {
 export function inertMediaBlockSpecs<T extends Record<string, unknown>>(specs: T): T {
   const out: Record<string, unknown> = {};
   for (const [type, spec] of Object.entries(specs)) {
-    out[type] = wrapSpec(spec);
+    ownSet(out, type, wrapSpec(spec));
   }
   return out as T;
 }

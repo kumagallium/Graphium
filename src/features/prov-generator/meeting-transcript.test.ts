@@ -88,3 +88,38 @@ describe("meetingTranscript の PROV 射影", () => {
     expect(ids.some((i) => i.startsWith("transcription_") || i.startsWith("media_"))).toBe(false);
   });
 });
+
+// 保存された開始時刻・長さをそのまま日時にすると、文字列でない値・日時の範囲を超える値で投げ、
+// そのノートの来歴の生成がまるごと止まる（開いた画面だけでなく、まとめての書き出しや MCP からも読まれる）
+describe("meetingTranscript の日時が読めない値でも、来歴の生成を止めない", () => {
+  const actOf = (props: Record<string, unknown>) => {
+    const doc = generateProvDocument({
+      blocks: [meetingBlock({ recordingId: "r", fileId: "f", ...props }), para("p1", "本文")],
+      labels: new Map(),
+      links: [],
+    });
+    return (doc["@graph"] as any[]).find((n) => n["@id"] === "transcription_mt-1");
+  };
+
+  it("開始時刻が文字列でない・日時として読めないときは、時刻を出さない", () => {
+    for (const startedAt of [5, true, {}, [], { toString: 1 }, "valueOf", "", null]) {
+      const act = actOf({ startedAt, durationMs: 60_000 });
+      expect(act, String(JSON.stringify(startedAt))).toBeDefined();
+      expect(act["prov:startTime"]).toBeUndefined();
+      expect(act["prov:endTime"]).toBeUndefined();
+    }
+  });
+
+  it("長さが日時の範囲を超える・数でないときは、終わりの時刻だけ出さない", () => {
+    for (const durationMs of [1e300, Infinity, "1e300", {}, [], { toString: 1 }, true, null, -5]) {
+      const act = actOf({ startedAt: "2026-10-20T01:00:00.000Z", durationMs });
+      expect(act["prov:startTime"], String(JSON.stringify(durationMs))).toBe("2026-10-20T01:00:00.000Z");
+      expect(act["prov:endTime"]).toBeUndefined();
+    }
+  });
+
+  it("数字の文字列の長さは、数として読む（これまでどおり）", () => {
+    const act = actOf({ startedAt: "2026-10-20T01:00:00.000Z", durationMs: "60000" });
+    expect(act["prov:endTime"]).toBe("2026-10-20T01:01:00.000Z");
+  });
+});

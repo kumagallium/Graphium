@@ -16,6 +16,7 @@ import type {
   StackOpenTarget,
   StackStep,
 } from "./lineage-stack-model";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export type LineageStackLabels = {
   wholeNote: string;
@@ -292,7 +293,7 @@ export function buildLineageStackWith(input: BuildLineageStackInput, viewOf: Doc
       for (const id of sorted) {
         if (pathSet.has(id)) {
           children.push(id);
-        } else if (inBox < GROUP_LIMIT && levelLeft > 0 && (nodes[id] || nodeCount < NODE_LIMIT)) {
+        } else if (inBox < GROUP_LIMIT && levelLeft > 0 && (ownGet(nodes, id) || nodeCount < NODE_LIMIT)) {
           children.push(id);
           inBox++;
           levelLeft--;
@@ -418,9 +419,9 @@ export function buildLineageStackWith(input: BuildLineageStackInput, viewOf: Doc
 
   // ── BFS で root から組み立てる ──
   const ensureNode = (id: string) => {
-    if (nodes[id]) return;
+    if (ownGet(nodes, id)) return;
     nodeCount++;
-    nodes[id] = makeNode(id);
+    ownSet(nodes, id, makeNode(id));
     queue.push(id);
   };
 
@@ -437,12 +438,12 @@ export function buildLineageStackWith(input: BuildLineageStackInput, viewOf: Doc
   }
   // 経路上のノードは子として列挙されなくても必ず nodes に入れる
   for (const id of [...initialPath, ...(input.focusPath ?? [])]) {
-    if (id !== VIRTUAL_ROOT_ID && !nodes[id]) ensureNode(id);
+    if (id !== VIRTUAL_ROOT_ID && !ownGet(nodes, id)) ensureNode(id);
   }
 
   for (let i = 0; i < queue.length; i++) {
     const id = queue[i];
-    const node = nodes[id];
+    const node = ownGet(nodes, id)!;
     const onPath = pathSet.has(id);
     if (!onPath && nodeCount >= NODE_LIMIT) {
       // 上限超過: 子を持つのに展開しなかった印を残す（「派生なし」と取り違えさせない）
@@ -454,9 +455,9 @@ export function buildLineageStackWith(input: BuildLineageStackInput, viewOf: Doc
 
   // 経路の次の札が箱に無ければ（docs 欠損など）ノートの箱に足して、その場に開けるようにする
   for (let i = 0; i < initialPath.length - 1; i++) {
-    const parent = nodes[initialPath[i]];
+    const parent = ownGet(nodes, initialPath[i])!;
     const next = initialPath[i + 1];
-    if (!parent || !nodes[next]) continue;
+    if (!parent || !ownGet(nodes, next)) continue;
     if (!parent.groups.some((g) => g.children.includes(next))) {
       const g = parent.groups.find((x) => x.key === "notes");
       if (g) g.children.push(next);

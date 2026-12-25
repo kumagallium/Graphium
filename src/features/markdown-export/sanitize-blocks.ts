@@ -19,6 +19,8 @@ import { inlineMathToMarkdown } from "../math/markdown-math";
 import { blockMarkdownConverters } from "../../blocks/markdown";
 import { scriptStyleToMarkdown } from "../../lib/script-styles";
 import { inlineContentToText } from "./inline-text";
+import { ownSet } from "../../lib/own-table";
+import { boundTableNumbers } from "../../lib/table-bounds";
 
 /** BlockNote の inline content（text / link / その他）1 要素 */
 type InlineItem = Record<string, any>;
@@ -39,14 +41,14 @@ function sanitizeStyles(styles: Record<string, unknown> | undefined, knownStyles
   if (!styles) return {};
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(styles)) {
-    if (knownStyles.has(key)) out[key] = value;
+    if (knownStyles.has(key)) ownSet(out, key, value);
   }
   return out;
 }
 
 /** Markdown の画像記法の alt に入れる文字列のエスケープ（記法を抜けられる文字を無効化し、改行は空白にする） */
 function escapeMarkdownAlt(value: string): string {
-  return value.replace(/\s*[\r\n]+\s*/g, " ").replace(/[\\[\]()<>]/g, (c) => `\\${c}`);
+  return value.replace(/(?<!\s)\s*[\r\n]+\s*/g, " ").replace(/[\\[\]()<>]/g, (c) => `\\${c}`);
 }
 
 /**
@@ -125,8 +127,10 @@ export function extractInlineText(content: unknown): string {
 }
 
 /** table content（{ type: "tableContent", rows: [...] }）のセルをサニタイズする */
-function sanitizeTableContent(content: any, knownStyles: ReadonlySet<string>): any {
-  if (!content || typeof content !== "object" || !Array.isArray(content.rows)) return content;
+function sanitizeTableContent(raw: any, knownStyles: ReadonlySet<string>): any {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.rows)) return raw;
+  // セルの結合数と見出しの行数・列数は、表の中に収まる値だけを渡す
+  const content = boundTableNumbers(raw);
   return {
     ...content,
     rows: content.rows.map((row: any) => ({
@@ -155,6 +159,7 @@ export function sanitizeBlocksForMarkdown(
   blocks: unknown,
   schemaInfo: SanitizeSchemaInfo,
   tableNames?: ReadonlyMap<string, string>,
+  hideMedia?: (fileId: string) => boolean,
   calcWritebacks?: Record<string, unknown[]>,
 ): AnyBlock[] {
   if (!Array.isArray(blocks)) return [];
@@ -164,13 +169,13 @@ export function sanitizeBlocksForMarkdown(
   for (const block of blocks) {
     if (!block || typeof block !== "object") continue;
     const b = block as AnyBlock;
-    const children = sanitizeBlocksForMarkdown(b.children, schemaInfo, tableNames, calcWritebacks);
+    const children = sanitizeBlocksForMarkdown(b.children, schemaInfo, tableNames, hideMedia, calcWritebacks);
 
     // カスタムブロック: ブロック定義の隣に置いた落とし込みを使う
     const convert = typeof b.type === "string" ? blockMarkdownConverters[b.type] : undefined;
     if (convert) {
       out.push(
-        ...convert(b, { children, inlines: sanitizeInlines(b.content, knownStyles), tableNames, calcWritebacks }),
+        ...convert(b, { children, inlines: sanitizeInlines(b.content, knownStyles), tableNames, hideMedia, calcWritebacks }),
       );
       continue;
     }

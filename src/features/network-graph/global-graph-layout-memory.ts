@@ -15,6 +15,8 @@
 // - 座標はノード id → 座標だけ。ノートの中身は入れない
 
 import type { GraphLayoutPositions } from "./graph-layout";
+import { ownSet } from "../../lib/own-table";
+import { isPlainObject } from "../../lib/shape";
 
 const STORAGE_KEY = "graphium-global-graph-autolayout";
 /** 保存形式の版。座標の意味が変わったら上げる（読み込み時に捨てる） */
@@ -75,7 +77,9 @@ function load(): Entry[] {
     const parsed = JSON.parse(raw) as Stored;
     if (parsed?.version === VERSION && Array.isArray(parsed.entries)) {
       cache = parsed.entries.filter(
-        (e) => e && typeof e.sig === "string" && e.positions && typeof e.positions === "object",
+        (e) =>
+          e && typeof e.sig === "string" && isPlainObject(e.positions) &&
+          Object.values(e.positions).every((p) => isPlainObject(p) && Number.isFinite(p.x) && Number.isFinite(p.y)),
       );
     }
   } catch {
@@ -142,7 +146,7 @@ export function rememberGlobalLayout(
   for (const [id, p] of Object.entries(positions)) {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
     // 小数 1 桁で十分（保存の大きさを抑える）
-    rounded[id] = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 };
+    ownSet(rounded, id, { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 });
     count++;
   }
   if (count === 0) return;

@@ -20,6 +20,8 @@ import { extractNoteRelations } from "../relations/extract-note-relations";
 import type { WikiEntityInfo } from "./export-jsonld";
 import type { NoteProvExtras } from "./note-export";
 import { legacyNoteEdges, legacyProvLines } from "./relation-lines-legacy";
+import { ownGet } from "../../lib/own-table";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 /** 関係の相手の ID（ノート・素材など ID を持つ端） */
 const idOf = (r: { to: object }): string => (r.to as unknown as { id: string }).id;
@@ -43,7 +45,7 @@ const ASSET_SOURCE_KINDS: ReadonlySet<ExternalSourceKind> = new Set<ExternalSour
   "conversation",
 ]);
 
-const nfc = (s: string) => s.normalize("NFC").trim();
+const nfc = (s: string) => normalizeNfc(s).trim();
 
 /** インライン内容の青い `@ラベル` を集める（別のスタイルで分かれた青文字はつなげて読む） */
 function collectMentionLabels(content: unknown, out: Set<string>): void {
@@ -137,12 +139,12 @@ export function hasWellFormedRelationFields(doc: GraphiumDocument, noteId?: stri
   if (!isObj(doc)) return false;
   const d = doc as unknown as Rec;
   const link = (idKeys: string[], textKeys: string[]) => (el: unknown) =>
-    isObj(el) && idKeys.every((k) => idOrAbsent(el[k])) && textKeys.every((k) => textOrAbsent(el[k]));
+    isObj(el) && idKeys.every((k) => idOrAbsent(ownGet(el, k))) && textKeys.every((k) => textOrAbsent(ownGet(el, k)));
   const single = (v: unknown) => typeof v === "string" && v !== "";
 
-  if (!["derivedFromNoteId", "partOfPlanNoteId", "sourceUrl", "sourcePdfFileId", "sourceDocumentFileId", "sourceTextFileId"].every((k) => idOrAbsent(d[k]))) return false;
-  if (!["sourceTitle", "sourcePdfName", "sourceDocumentName"].every((k) => textOrAbsent(d[k]))) return false;
-  if (!objOf(d.templateFrom, (t) => ["sharedId", "userTemplateId", "officialTemplateId"].every((k) => idOrAbsent(t[k])) && textOrAbsent(t.title))) return false;
+  if (!["derivedFromNoteId", "partOfPlanNoteId", "sourceUrl", "sourcePdfFileId", "sourceDocumentFileId", "sourceTextFileId"].every((k) => idOrAbsent(ownGet(d, k)))) return false;
+  if (!["sourceTitle", "sourcePdfName", "sourceDocumentName"].every((k) => textOrAbsent(ownGet(d, k)))) return false;
+  if (!objOf(d.templateFrom, (t) => ["sharedId", "userTemplateId", "officialTemplateId"].every((k) => idOrAbsent(ownGet(t, k))) && textOrAbsent(t.title))) return false;
   if (!objOf(d.forkedFrom, (f) => idOrAbsent(f.sharedId))) return false;
   if (!objOf(d.importSource, (i) => idOrAbsent(i.contentHash) && textOrAbsent(i.path))) return false;
   if (!listOf(d.noteContexts, single)) return false;

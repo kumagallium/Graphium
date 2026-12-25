@@ -24,6 +24,7 @@ import { stripDocKeyPrefix } from "./note-export";
 import { collectQuoteBlockIds, liveMemoQuoteEntries } from "../memo-quote/memo-quote";
 import type { WikiEntityInfo } from "./export-jsonld";
 import { collectProvExtrasLines } from "./relation-lines";
+import { ownGet } from "../../lib/own-table";
 
 export type CollectNoteProvExtrasInput = {
   doc: GraphiumDocument;
@@ -306,7 +307,7 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
           const rowB = rows.find((r) => r.noteId === noteId);
           const rowA = rows.find((r) => r.noteId === link.targetNoteId);
           if (!rowA || !rowB) continue;
-          const name = rowB.inputLabels?.[normalizeOperationName(rowA.name)];
+          const name = ownGet(rowB.inputLabels, normalizeOperationName(rowA.name));
           if (name) return name;
         }
         return undefined;

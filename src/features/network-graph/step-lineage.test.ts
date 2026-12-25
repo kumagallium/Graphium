@@ -82,6 +82,16 @@ describe("buildStepLineage", () => {
     expect(shape(derived).flat().map((s) => s.trim()).sort()).toEqual(["A", "B"]);
   });
 
+  it("続きが 2 万枚 1 列に並んでいても、落ちずに順に並ぶ", () => {
+    const ids = Array.from({ length: 20_000 }, (_, i) => `n${i}`);
+    const notes = Object.fromEntries(ids.map((id, i) => [id, { from: ids[i - 1] }]));
+    const groups = buildStepLineage([...ids].reverse().map((id) => proc(id)), index(notes));
+    expect(groups).toHaveLength(1);
+    const rows = flattenLineage(groups[0].root);
+    expect(rows.map((row) => row.node.noteId)).toEqual(ids);
+    expect(rows[rows.length - 1].depth).toBe(ids.length - 1);
+  });
+
   it("ノートの索引がまだ無くても、受け渡しだけでまとめる", () => {
     expect(shape(buildStepLineage([proc("A"), proc("B", { receives: ["A"] })], null))).toEqual([["A", "  B"]]);
   });

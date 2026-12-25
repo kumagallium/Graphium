@@ -29,6 +29,7 @@ import {
   type WikiEntityInfo,
 } from "./export-jsonld";
 import { getGeneratorInfo } from "./generator-info";
+import { ownTable } from "../../lib/own-table";
 
 const enc = encodeURIComponent;
 
@@ -130,6 +131,8 @@ export type NoteProvExportInput = {
   noteId: string;
   /** 本文 hash と純テキスト用 */
   page: GraphiumPage;
+  /** page が一部を落とした写しのときの元のページ。本文の IRI（hash）を保存版と揃える */
+  hashPage?: GraphiumPage;
   wikiEntities?: WikiEntityInfo[];
   crossNoteLinks?: BlockLink[];
   extras?: NoteProvExtras;
@@ -412,7 +415,7 @@ export function dedupeStubs(graph: W3CProvNode[]): W3CProvNode[] {
 
 // ── 素材 ──
 
-const EXT_MIME: Record<string, string> = {
+const EXT_MIME: Record<string, string> = ownTable({
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -432,7 +435,7 @@ const EXT_MIME: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-};
+});
 
 /** dc:format に出す MIME。分かるものだけ（mimeType → pdf → 名前の拡張子） */
 function guessMime(a: AssetExportEntry): string | undefined {
@@ -768,7 +771,7 @@ export function buildNoteProvGraph(input: NoteProvExportInput): W3CProvNode[] {
   if (includeBody && bodyText.trim() !== "") {
     bodyNode = {
       "@type": "Entity",
-      "@id": `${noteIri}/text/${computePageHashSync(page)}`,
+      "@id": `${noteIri}/text/${computePageHashSync(input.hashPage ?? page)}`,
       "prov:specializationOf": ref(noteIri),
       "prov:value": bodyText,
       "dc:format": "text/plain",

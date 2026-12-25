@@ -15,6 +15,7 @@
 
 import { extractRelations, isCalculationNode, isSystemActivity, type ProvJsonLd, type ProvJsonLdNode, type ProvAttribute } from "../prov-generator/generator";
 import { t } from "../../i18n";
+import { ownGet } from "../../lib/own-table";
 
 export type ActivityIoKind = "material" | "tool" | "output";
 export type ActivityIo = {
@@ -176,9 +177,9 @@ function extractAttrs(n: ProvJsonLdNode): ActivityParam[] {
     if (
       key.startsWith("graphium:") &&
       !RESERVED_KEYS.has(key) &&
-      typeof n[key as `graphium:${string}`] === "string"
+      typeof ownGet<any>(n, key as `graphium:${string}`) === "string"
     ) {
-      out.push({ label: `${key.replace("graphium:", "")}: ${n[key as `graphium:${string}`]}` });
+      out.push({ label: `${key.replace("graphium:", "")}: ${ownGet<any>(n, key as `graphium:${string}`)}` });
     }
   }
   for (const attr of (n["graphium:attributes"] ?? []) as ProvAttribute[]) {
@@ -632,11 +633,24 @@ const NUMBER_COLON = /(?<![A-Za-z\d.])\d+(?:\.\d+)?\s*[:：]\s*\d/;
 /** 両側が数字ではないコロン */
 const WORD_COLON = /(?<![\d\s])\s*[:：]|[:：]\s*(?![\d\s])/;
 
+/**
+ * /^([^:：]{1,24})[:：]\s*(.+)$/ と同じ結果（値の後ろに改行があると正規表現は長い空白で 2 乗になる）。
+ * m[2] は呼び元が trim する前提の形
+ */
+function matchAttrLabel(label: string): [string, string, string] | null {
+  const head = /^([^:：]{1,24})[:：]/.exec(label);
+  if (!head) return null;
+  const rest = label.slice(head[0].length);
+  if (rest === "") return null;
+  const value = rest.slice(Math.min(rest.length - rest.trimStart().length, rest.length - 1));
+  return /[\n\r\u2028\u2029]/.test(value) ? null : [label, head[1], value];
+}
+
 /** 「key: value」形式の属性ラベルを 2 列表示用に分解する（全角コロン対応）。
  *  コロンが無い / key が長すぎる（文中コロンの誤爆）場合は value のみ扱い。
  *  比や時刻（混合比 1:3、Mg : Si = 2 : 1）は割らずに全体を値にする。 */
 export function splitAttrLabel(label: string): { key: string | null; value: string } {
-  const m = label.match(/^([^:：]{1,24})[:：]\s*(.+)$/);
+  const m = matchAttrLabel(label);
   if (m) {
     const colon = label.search(/[:：]/);
     // 最初のコロンが数の間にある

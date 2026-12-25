@@ -13,6 +13,7 @@
 // 毎レンダーでグラフ全体が再構築されてしまう。
 // ──────────────────────────────────────────────
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { revealStepTable } from "../../blocks/step/reveal";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import {
@@ -60,6 +61,7 @@ import {
   getIndexTableCallbacks,
   openEditorSidePeek,
 } from "../index-table/context";
+import { ownSet } from "../../lib/own-table";
 
 /** 文書順で最後の step ブロック id。新しい手順の挿入位置に使う。
  *  中のステップは数えない（大きな作業の内訳の中に、次のステップが入ってしまうため） */
@@ -330,7 +332,7 @@ export function ActivityGraphEditor({
 
   const onJumpToBlock = useCallback((blockId: string) => {
     const el = document.querySelector(
-      `[data-id="${blockId}"][data-node-type="blockOuter"]`,
+      `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`,
     );
     if (!el) return;
     revealStepTable(el);
@@ -339,7 +341,7 @@ export function ActivityGraphEditor({
     // フォーカス移動で step ブロックの DOM が再マウントされ、要素に直接
     // 付けた outline は数百 ms で消えてしまう（実測）ため。
     const styleEl = document.createElement("style");
-    styleEl.textContent = `[data-id="${blockId}"][data-node-type="blockOuter"] { outline: 2px solid #5b8fb9; border-radius: 4px; }`;
+    styleEl.textContent = `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"] { outline: 2px solid #5b8fb9; border-radius: 4px; }`;
     document.head.appendChild(styleEl);
     setTimeout(() => styleEl.remove(), 1500);
   }, []);
@@ -491,7 +493,7 @@ export function ActivityGraphEditor({
       // それはもう「表にある」— 薄い行として二重に出さない
       const ownRowNames: Record<string, Set<string>> = {};
       for (const [kind, table] of Object.entries(tables)) {
-        ownRowNames[kind] = new Set((table?.rows ?? []).map((r) => (r[0] ?? "").trim()));
+        ownSet(ownRowNames, kind, new Set((table?.rows ?? []).map((r) => (r[0] ?? "").trim())));
       }
       // 共有行の実体がどの step の表にあるか（「◯◯ にあります」+ ジャンプ用）
       const homeStepOf = (tableBlockId: string): { id: string; name: string } | null => {
@@ -548,7 +550,7 @@ export function ActivityGraphEditor({
         // entity @id が旧行名のままになり tableRef が取れないことがあるため、
         // 「この step につながっているか」だけで拾う
         if (!connectedIds.has(e.id)) continue;
-        externalOrigins[e.label.trim()] = e.externalOrigin;
+        ownSet(externalOrigins, e.label.trim(), e.externalOrigin);
       }
 
       const ref = selection.kind === "entity" ? selection.entity.tableRef : undefined;

@@ -17,6 +17,7 @@ import type {
 import { downloadBlob } from "../../lib/download-file";
 import { parseExternalSource } from "../network-graph/external-source";
 import type { BlockLink } from "../block-link/link-types";
+import { ownSet, ownTable } from "../../lib/own-table";
 
 // ── W3C PROV-JSON-LD 出力型 ──
 
@@ -38,11 +39,11 @@ export type W3CProvDocument = {
 
 // ── @type 変換マップ ──
 
-const TYPE_MAP: Record<string, string> = {
+const TYPE_MAP: Record<string, string> = ownTable({
   "prov:Entity": "Entity",
   "prov:Activity": "Activity",
   "prov:Agent": "Agent",
-};
+});
 
 // ── Graphium 内部形式 → W3C PROV-JSON-LD 変換 ──
 
@@ -98,7 +99,7 @@ export function extractExtensionProps(node: ProvJsonLdNode): Record<string, any>
   const ext: Record<string, any> = {};
   for (const [key, value] of Object.entries(node)) {
     if (key.startsWith("graphium:") && !SKIP_KEYS.has(key)) {
-      ext[key] = value;
+      ownSet(ext, key, value);
     }
   }
   return ext;
@@ -110,7 +111,7 @@ function prefixKeyOf(idPrefix: string): string {
   return idPrefix
     .replace(/^graphium:/, "")
     .replace(/[^A-Za-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+    .replace(/^_+|(?<!_)_+$/g, "");
 }
 
 /** Content Provenance の @graph ノードを W3C 形式に変換し、関係を分離。

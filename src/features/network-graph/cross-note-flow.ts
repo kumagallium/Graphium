@@ -5,12 +5,13 @@ import type {
   FlowStep,
 } from "./activity-graph-adapter";
 import {
-  resolveCrossNoteOutput,
+  createCrossNoteOutputResolver,
   type ProcessIndex,
 } from "./process-index";
+import { encodeUriPart } from "../../lib/encode-uri";
 
 export function externalStepId(noteId: string, stepId: string): string {
-  return `external-step:${encodeURIComponent(noteId)}:${stepId}`;
+  return `external-step:${encodeUriPart(noteId)}:${stepId}`;
 }
 
 /**
@@ -37,9 +38,10 @@ export function addCrossNoteOriginsToFlowGraph(
   const stepIds = new Set(steps.map((step) => step.id));
   const edgeIds = new Set(edges.map((edge) => edge.id));
 
+  const resolve = createCrossNoteOutputResolver(processIndex);
   for (const link of relevant) {
     const noteId = link.targetNoteId!;
-    const resolved = resolveCrossNoteOutput(processIndex, {
+    const resolved = resolve({
       noteId,
       sourceModifiedAt: link.targetSourceModifiedAt,
       stepId: link.targetBlockId,

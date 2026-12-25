@@ -10,6 +10,8 @@
 // 出力は docx ライブラリに依存しない素の木（OmmlNode）。Word の要素にするのは blocks-to-docx.ts。
 // 要素の並び順は OOXML の定義（shared-math.xsd）のとおりにする（Word は順序の違いで開けなくなる）。
 
+import { ownSet, ownTable } from "../../lib/own-table";
+
 /** Word の数式の要素 1 個 */
 export type OmmlNode = {
   name: string;
@@ -38,9 +40,9 @@ type MNode = {
   text: string;
 };
 
-const ENTITIES: Record<string, string> = {
+const ENTITIES: Record<string, string> = ownTable({
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0",
-};
+});
 
 function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (full, body: string) => {
@@ -58,7 +60,8 @@ function decodeEntities(s: string): string {
 }
 
 const TOKEN_RE = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+="[^"]*")*)\s*(\/?)>|([^<]+)/gy;
-const ATTR_RE = /([\w:.-]+)="([^"]*)"/g;
+// 名前の途中からは始めない（長い名前の並びで 2 乗になる）
+const ATTR_RE = /(?<![\w:.-])([\w:.-]+)="([^"]*)"/g;
 
 /** 入れ子の深さの上限（深すぎる式は docx の書き出しで再帰が尽きるので、ここで止める） */
 const MAX_DEPTH = 60;
@@ -91,7 +94,7 @@ export function parseMathML(markup: string): MNode {
       continue;
     }
     const attrs: Record<string, string> = {};
-    for (const a of attrText.matchAll(ATTR_RE)) attrs[a[1]] = decodeEntities(a[2]);
+    for (const a of attrText.matchAll(ATTR_RE)) ownSet(attrs, a[1], decodeEntities(a[2]));
     const node: MNode = { tag, attrs, children: [], text: "" };
     top.children.push(node);
     if (!selfClosing) {
@@ -173,7 +176,7 @@ function mergeRuns(nodes: OmmlNode[]): OmmlNode[] {
 /** mathvariant → 文字の体裁。知らない値は写せない式として扱う */
 function styleOfVariant(variant: string | undefined): RunStyle {
   if (!variant) return {};
-  const table: Record<string, RunStyle> = {
+  const table: Record<string, RunStyle> = ownTable({
     normal: { sty: "p" },
     bold: { sty: "b" },
     italic: { sty: "i" },
@@ -188,7 +191,7 @@ function styleOfVariant(variant: string | undefined): RunStyle {
     "sans-serif-italic": { scr: "sans-serif", sty: "i" },
     "sans-serif-bold-italic": { scr: "sans-serif", sty: "bi" },
     monospace: { scr: "monospace", sty: "p" },
-  };
+  });
   const style = table[variant];
   if (!style) throw new MathUnsupportedError(`mathvariant ${variant}`);
   return style;
@@ -286,7 +289,7 @@ function arg(name: string, nodes: MNode[], depth: number): OmmlNode {
   return el(name, children.length > 0 ? children : [emptyRun()]);
 }
 
-const DELIMITER_CHARS: Record<string, string> = { "∣": "|", "∥": "‖" };
+const DELIMITER_CHARS: Record<string, string> = ownTable({ "∣": "|", "∥": "‖" });
 const delimiterChar = (n: MNode | undefined) => {
   if (!isFence(n)) return "";
   const c = n!.text.replace(INVISIBLE_RE, "");
@@ -320,7 +323,7 @@ function convertFenced(node: MNode, depth: number): OmmlNode {
 }
 
 /** 上に載る記号 → 結合文字（m:acc の m:chr） */
-const ACCENT_CHARS: Record<string, string> = {
+const ACCENT_CHARS: Record<string, string> = ownTable({
   "^": "\u0302", "\u02c6": "\u0302",
   "~": "\u0303", "\u02dc": "\u0303",
   "\u02c9": "\u0304", "\u00af": "\u0304",
@@ -334,7 +337,7 @@ const ACCENT_CHARS: Record<string, string> = {
   "\u20d7": "\u20d7", "→": "\u20d7",
   "←": "\u20d6",
   "↔": "\u20e1",
-};
+});
 const OVERLINE = "‾";
 const OVER_BRACE = "⏞";
 const UNDER_BRACE = "⏟";

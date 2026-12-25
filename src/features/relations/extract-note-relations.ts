@@ -45,6 +45,7 @@ import { parseExternalSource } from "../network-graph/external-source";
 import { assetFileIdFromKey, collectChartAssetFileIds, parseChartBlockConfig } from "../../blocks/chart/chart-config";
 import { parseDataTableSource } from "../../blocks/data-table/source";
 import { pythonOutputImageIds } from "../python-block/python";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 type Rec = Record<string, unknown>;
 
@@ -56,7 +57,7 @@ const asRec = (v: unknown): Rec => (isRec(v) ? v : {});
 /** 欄にある（undefined でない）値だけを写す */
 function pick(obj: Rec, keys: string[]): Rec {
   const out: Rec = {};
-  for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+  for (const k of keys) if (ownGet(obj, k) !== undefined) ownSet(out, k, ownGet(obj, k)!);
   return out;
 }
 
@@ -419,7 +420,7 @@ export function extractNoteRelations(
   ];
   const wm = wikiSites.some(want) ? asRec(d.wikiMeta) : {};
   // 各欄は、その site を読むときだけ読む
-  const wmField = (site: RelationSite, key: string): unknown => (want(site) ? wm[key] : undefined);
+  const wmField = (site: RelationSite, key: string): unknown => (want(site) ? ownGet(wm, key) : undefined);
   for (const v of asArray(wmField("wikiMeta.derivedFromNotes", "derivedFromNotes"))) {
     if (!isStr(v)) continue;
     const { ref, prefixed } = refFromId(v);
@@ -553,8 +554,8 @@ function parseIdListProp(raw: unknown): string[] {
 function pickStrNum(obj: Rec, keys: [from: string, to: string][]): Rec {
   const out: Rec = {};
   for (const [k, as] of keys) {
-    const v = obj[k];
-    if (typeof v === "string" || typeof v === "number") out[as] = v;
+    const v = ownGet(obj, k);
+    if (typeof v === "string" || typeof v === "number") ownSet(out, as, v);
   }
   return out;
 }
@@ -563,8 +564,8 @@ function pickStrNum(obj: Rec, keys: [from: string, to: string][]): Rec {
 function pickScalars(obj: Rec, map: [from: string, to: string][]): Rec {
   const out: Rec = {};
   for (const [k, as] of map) {
-    const v = obj[k];
-    if (typeof v === "string" || typeof v === "number") out[as] = v;
+    const v = ownGet(obj, k);
+    if (typeof v === "string" || typeof v === "number") ownSet(out, as, v);
   }
   return out;
 }

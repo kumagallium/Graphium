@@ -18,6 +18,8 @@ export type ExportDialogProps = {
   count: number | "all";
   /** 素材の数の見込み（素材の索引から数える） */
   estimateMaterials: () => Promise<number>;
+  /** 対象のうち「参照しない」の件数。渡さない・0 のときは選択を出さない */
+  countExcluded?: () => Promise<number>;
   /** 書き出す */
   onExport: (options: BundleOptions, onProgress: (p: BundleProgress) => void) => Promise<BundleResult>;
   /** フォルダへ書き出せるか（デスクトップ版だけ）。true のとき「保存の形」を選べる */
@@ -39,7 +41,7 @@ const PROGRESS_KEYS = {
   writing: "exportBundle.progressWriting",
 } as const;
 
-export function ExportDialog({ open, onClose, count, estimateMaterials, onExport, canWriteFolder = false }: ExportDialogProps) {
+export function ExportDialog({ open, onClose, count, estimateMaterials, onExport, canWriteFolder = false, countExcluded }: ExportDialogProps) {
   const t = useT();
   const [options, setOptions] = useState<BundleOptions>(() => loadExportOptions());
   const [materialCount, setMaterialCount] = useState<number | null>(null);
@@ -49,6 +51,12 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
   const [error, setError] = useState<string | null>(null);
   const estimateRef = useRef(estimateMaterials);
   estimateRef.current = estimateMaterials;
+  // 「参照しない」を含めないか。開くたびにオンへ戻す（前回オフにした選びは持ち越さない）
+  const [excludeUntrusted, setExcludeUntrusted] = useState(true);
+  // 件数。"unknown" は数えられなかった（選択は出したままにする）
+  const [excludedCount, setExcludedCount] = useState<number | "unknown">(0);
+  const countExcludedRef = useRef(countExcluded);
+  countExcludedRef.current = countExcluded;
 
   // 開くたびに前回の選択から始め、結果を消す
   useEffect(() => {
@@ -58,7 +66,13 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
     setError(null);
     setProgress(null);
     setMaterialCount(null);
+    setExcludeUntrusted(true);
+    setExcludedCount(0);
     let alive = true;
+    countExcludedRef
+      .current?.()
+      .then((n) => alive && setExcludedCount(n))
+      .catch(() => alive && setExcludedCount("unknown"));
     estimateRef.current()
       .then((n) => alive && setMaterialCount(n))
       .catch(() => alive && setMaterialCount(null));
@@ -78,7 +92,7 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
     const effective: BundleOptions = { ...options, output: folder ? "folder" : "zip" };
     saveExportOptions(effective);
     try {
-      const r = await onExport(effective, setProgress);
+      const r = await onExport({ ...effective, excludeAiExcluded: excludeUntrusted }, setProgress);
       // フォルダ選択をやめたときは何も出さない
       if (!r.cancelled) setResult(r);
     } catch (e) {
@@ -135,6 +149,23 @@ export function ExportDialog({ open, onClose, count, estimateMaterials, onExport
             </label>
           ))}
         </div>
+        {excludedCount !== 0 && (
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid="export-exclude-untrusted"
+              checked={excludeUntrusted}
+              onChange={(e) => setExcludeUntrusted(e.target.checked)}
+              disabled={busy}
+              className="mt-0.5 accent-primary"
+            />
+            <span className="text-sm text-foreground">
+              {excludedCount === "unknown"
+                ? t("exportBundle.excludeUntrustedUnknown")
+                : t("exportBundle.excludeUntrusted", { count: String(excludedCount) })}
+            </span>
+          </label>
+        )}
         {canWriteFolder && (
           <fieldset className="space-y-1" disabled={busy}>
             <legend className="text-xs text-muted-foreground mb-1">{t("exportBundle.outputLabel")}</legend>
