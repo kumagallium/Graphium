@@ -9,6 +9,9 @@
 //   2. 実際に渡す値の中に URL がある（findUrlsInValue）。引数の名前や形に関係なく、文字列の中も探す
 // どちらも、読み切れないとき（深すぎる・大きすぎる・参照が解けない）は「URL を受け取る」とみなす。
 
+import { ownGet, ownSet } from "./own-table";
+import { normalizeNfkc } from "./normalize-text";
+
 /** URL を表す JSON Schema の format */
 const URL_FORMATS = new Set([
   "uri",
@@ -70,11 +73,11 @@ const MAX_DEPTH = 64;
 export function nameLooksLikeUrl(name: string): boolean {
   const words = name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/(?<=[A-Z])(?=[A-Z][a-z])/g, " ")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     // 後ろの数字は外して見る（url2・pageUrl2）
-    .map((w) => w.replace(/\d+$/, ""))
+    .map((w) => w.replace(/(?<!\d)\d+$/, ""))
     .filter(Boolean);
   return words.some((w) => URL_NAME_WORDS.has(w) || (w.length >= 6 && URL_NAME_SUFFIX.test(w)));
 }
@@ -95,7 +98,7 @@ function resolveLocalRef(root: unknown, ref: string): unknown {
   for (const raw of path) {
     const key = raw.replace(/~1/g, "/").replace(/~0/g, "~");
     if (!isObject(cur) && !Array.isArray(cur)) return undefined;
-    cur = (cur as Record<string, unknown>)[key];
+    cur = ownGet((cur as Record<string, unknown>), key);
     if (cur === undefined) return undefined;
   }
   return cur;
@@ -154,17 +157,17 @@ export function schemaTakesUrl(schema: unknown): boolean {
     if (isObject(node.propertyNames) && walk(node.propertyNames, depth + 1)) return true;
     if (Array.isArray(node.required) && node.required.some((r) => typeof r === "string" && nameLooksLikeUrl(r))) return true;
     for (const key of ["items", "additionalItems", "contains", "unevaluatedProperties", "unevaluatedItems", "if", "then", "else", "not"]) {
-      const sub = node[key];
+      const sub = ownGet(node, key);
       if (Array.isArray(sub)) {
         for (const s of sub) if (walk(s, depth + 1)) return true;
       } else if (walk(sub, depth + 1)) return true;
     }
     for (const key of ["anyOf", "oneOf", "allOf", "prefixItems"]) {
-      const list = node[key];
+      const list = ownGet(node, key);
       if (Array.isArray(list)) for (const s of list) if (walk(s, depth + 1)) return true;
     }
     for (const key of ["$defs", "definitions", "dependentSchemas"]) {
-      const defs = node[key];
+      const defs = ownGet(node, key);
       if (isObject(defs)) for (const s of Object.values(defs)) if (walk(s, depth + 1)) return true;
     }
     return false;
@@ -206,8 +209,7 @@ function decodePercent(text: string): string {
 
 /** 見る前にそろえる: 全角を半角へ（NFKC）、句点に似た点を「.」へ、見えない文字を外す */
 function normalizeForScan(text: string): string {
-  return text
-    .normalize("NFKC")
+  return normalizeNfkc(text)
     .replace(/[。｡]/g, ".")
     .replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, "");
 }
@@ -306,7 +308,7 @@ export function stableStringify(value: unknown): string {
     seen.add(v);
     if (Array.isArray(v)) return v.map(norm);
     const out: Record<string, unknown> = {};
-    for (const k of Object.keys(v as Record<string, unknown>).sort()) out[k] = norm((v as Record<string, unknown>)[k]);
+    for (const k of Object.keys(v as Record<string, unknown>).sort()) ownSet(out, k, norm((v as Record<string, unknown>)[k]));
     return out;
   };
   return JSON.stringify(norm(value)) ?? "";

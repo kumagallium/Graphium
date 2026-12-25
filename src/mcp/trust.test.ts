@@ -403,7 +403,8 @@ describe("「参照しない」の印と MCP", () => {
     }
     expect(describeSource("n-ex", root)).toEqual({ id: "n-ex", kind: "unknown", title: "n-ex" });
     const note = await callTool("get_note", { noteId: "t-part" });
-    expect(note).toContain("PDF m-ex");
+    // 外した出典は、名前も ID も出さない
+    expect(note).not.toContain("m-ex");
     expect(note).not.toContain("参照しない");
     expect(note).not.toContain(EXCLUDED_PDF_NAME);
   });

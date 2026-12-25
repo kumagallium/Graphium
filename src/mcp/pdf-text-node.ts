@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { boundedPdfPageCount } from "../lib/pdf-page-limit";
 
 export type NodeExtractedPdf = {
   title: string;
@@ -72,7 +73,8 @@ export async function extractPdfTextNode(bytes: Uint8Array): Promise<NodeExtract
   });
   const doc = await loadingTask.promise;
   try {
-    const pageCount: number = doc.numPages;
+    // ページ数は PDF が自分で名乗る数。上限までを読む（名乗りだけ大きいファイルで終わらなくなるのを防ぐ）
+    const pageCount: number = boundedPdfPageCount(doc.numPages);
     const parts: string[] = [];
     for (let i = 1; i <= pageCount; i++) {
       const page = await doc.getPage(i);

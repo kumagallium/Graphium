@@ -18,6 +18,7 @@
 // 実体とメタの書式・拡張子の決め方は src-tauri/src/lib.rs（media_ext / find_media_data_file /
 // save_media_file_sync）に揃える。片方を変えたら両方直すこと。
 
+import { foldTitleSpaces } from "../lib/blank-text";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { randomUUID } from "node:crypto";
@@ -36,6 +37,7 @@ import { writeFileAtomic } from "./upkeep/atomic-write";
 import { acquireWriteLock } from "./upkeep/guard";
 import { appDataDir, resolveGraphiumRoot, vaultExists } from "./vault";
 import { BLOCKED_MATERIAL_EXTS } from "../lib/blocked-material-exts";
+import { MAX_ARG_ITEMS, MAX_ARG_NAME, MAX_ARG_PATH } from "./input-limits";
 
 /** get_media_file の inline と add_material で扱う bytes の上限 */
 export const MAX_MEDIA_BYTES = 32 * 1024 * 1024;
@@ -131,7 +133,9 @@ function readMediaMeta(dir: string, fileId: string): MediaMeta | null {
 /** 本体ファイルに使えない拡張子（`.txt` は Reader 原文専用） */
 const RESERVED_MEDIA_EXTS = new Set(["txt"]);
 
-const EXT_FROM_MIME: Record<string, string> = {
+// MIME・拡張子は呼び出し側が決める文字列なので、表はプロトタイプを持たない形にする
+// （"constructor" や "__proto__" で引いても何も返らない）
+const EXT_FROM_MIME: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/gif": "gif",
@@ -157,13 +161,16 @@ const EXT_FROM_MIME: Record<string, string> = {
   "text/csv": "csv",
   "text/tab-separated-values": "tsv",
   "application/json": "json",
-};
+});
 
 /** 名前の拡張子 → MIME（mimeType を省いたときの補完。無ければ application/octet-stream） */
-const MIME_FROM_EXT: Record<string, string> = Object.fromEntries(
-  Object.entries(EXT_FROM_MIME)
-    .filter(([mime]) => mime !== "audio/x-wav")
-    .map(([mime, ext]) => [ext, mime]),
+const MIME_FROM_EXT: Record<string, string> = Object.assign(
+  Object.create(null) as Record<string, string>,
+  Object.fromEntries(
+    Object.entries(EXT_FROM_MIME)
+      .filter(([mime]) => mime !== "audio/x-wav")
+      .map(([mime, ext]) => [ext, mime]),
+  ),
 );
 MIME_FROM_EXT.jpeg = "image/jpeg";
 MIME_FROM_EXT.txt = "text/plain";
@@ -467,7 +474,7 @@ async function addMaterialLocked(input: AddMaterialInput, root: string): Promise
     revisionOf = input.revisionOf;
   }
   // 末尾のドット・空白は OS が落とすので（"evil.cmd." は evil.cmd になる）、検査の前に落とす
-  const name = typeof input.name === "string" ? trimTrailingDotsAndSpaces(input.name.trim()) : "";
+  const name = typeof input.name === "string" ? trimTrailingDotsAndSpaces(foldTitleSpaces(input.name)) : "";
   if (!name || name.includes("\0")) throw new MediaToolError("name が空です");
   if (typeof input.bytes_base64 !== "string" || input.bytes_base64.length === 0) {
     throw new MediaToolError("bytes_base64 が空です");
@@ -650,8 +657,8 @@ export function registerMediaTools(server: McpServer): void {
         "拡張子（exts。ドット付き小文字で渡す。比較は大文字小文字を区別しない）・フォルダ・種類で絞れる。アーカイブ済みと URL・メモは出ない。" +
         "人が探すときは search_media を使う。add_material で足した直後の素材は、Graphium が索引を作り直すまで出ない。",
       inputSchema: {
-        exts: z.array(z.string()).optional().describe('拡張子で絞る（例 [".csv", ".tsv", ".xlsx"]）'),
-        folder: z.string().optional().describe("フォルダ名で絞る"),
+        exts: z.array(z.string().max(MAX_ARG_NAME)).max(MAX_ARG_ITEMS).optional().describe('拡張子で絞る（例 [".csv", ".tsv", ".xlsx"]）'),
+        folder: z.string().max(MAX_ARG_NAME).optional().describe("フォルダ名で絞る"),
         type: z.enum(MEDIA_TYPES).optional().describe("素材の種類で絞る"),
         limit: z.number().int().min(1).max(LIST_MAX_LIMIT).optional().describe(`最大件数（既定 ${LIST_DEFAULT_LIMIT}）`),
       },
@@ -669,7 +676,7 @@ export function registerMediaTools(server: McpServer): void {
         `inline: true のとき、${MAX_MEDIA_BYTES / 1024 / 1024} MiB 以下なら bytes_base64 に中身を入れる（超えると省く）。` +
         "id は list_media か add_material の返りのもの。索引でなく media/ を直接引くので、アーカイブ済みでも id が分かれば返す。",
       inputSchema: {
-        id: z.string().describe("素材の id"),
+        id: z.string().max(MAX_ARG_NAME).describe("素材の id"),
         inline: z.boolean().optional().describe("中身を base64 で含める（既定 false）"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -692,12 +699,12 @@ export function registerMediaTools(server: McpServer): void {
         "画像をノートの本文に入れるときは、返りの id で、行だけの ![説明](material:<id>) を本文に書く（新しいノートは create_note の body、既にあるノートは propose_note_revision の markdown）。",
       inputSchema: {
         bytes_base64: z.string().describe("ファイルの中身（base64）"),
-        name: z.string().describe("ファイル名（拡張子を含む。例 price.csv）"),
-        mimeType: z.string().optional().describe("MIME タイプ（省くと名前から推定）"),
-        path: z.string().optional().describe("受け付けない（指定すると失敗する）"),
-        folder: z.string().optional().describe("受け付けない（v1 では指定すると失敗する）"),
+        name: z.string().max(MAX_ARG_NAME).describe("ファイル名（拡張子を含む。例 price.csv）"),
+        mimeType: z.string().max(MAX_ARG_NAME).optional().describe("MIME タイプ（省くと名前から推定）"),
+        path: z.string().max(MAX_ARG_PATH).optional().describe("受け付けない（指定すると失敗する）"),
+        folder: z.string().max(MAX_ARG_NAME).optional().describe("受け付けない（v1 では指定すると失敗する）"),
         revisionOf: z
-          .string()
+          .string().max(MAX_ARG_NAME)
           .optional()
           .describe("この素材が新しいバージョンになる、前の素材の id（add_material が返した id だけ。省くとつながりは付かない）"),
       },

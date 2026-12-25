@@ -19,8 +19,9 @@ import {
   type WikiSnapshot,
 } from "../server/services/wiki-linter";
 import { noteToMarkdown } from "./note-text";
+import { hiddenRefs, withoutHiddenRefs, type HiddenRefs } from "./trashed-links";
 import { excludedSets, maskKnowledgeDocText } from "./trust";
-import { notesDir, readNote, readNoteIndex, resolveGraphiumRoot, scanUnlistedDocuments, wikiDir } from "./vault";
+import { isNoteTrashed, notesDir, readNote, readNoteIndex, resolveGraphiumRoot, scanUnlistedDocuments, wikiDir } from "./vault";
 
 const BODY_PREVIEW_CHARS = 240;
 
@@ -72,17 +73,25 @@ function relatedClaimsOf(doc: GraphiumDocument): string[] {
 }
 
 /** ファイルから WikiSnapshot を 1 件組む（buildWikiSnapshots と同じ項目）。wikiMeta が無ければ null */
-export function buildSnapshot(id: string, doc: GraphiumDocument, modifiedAt: string, root?: string): WikiSnapshot | null {
+export function buildSnapshot(
+  id: string,
+  doc: GraphiumDocument,
+  modifiedAt: string,
+  root = resolveGraphiumRoot(),
+  hidden?: HiddenRefs,
+): WikiSnapshot | null {
   const meta = doc.wikiMeta;
   if (!meta || !SNAPSHOT_KINDS.has(meta.kind)) return null;
   const kind = meta.kind as WikiSnapshot["kind"];
+  // 本文の抜粋だけは出口を通した写しから作る（ほかの欄を写しにすると点検の判定が変わる）
+  const shown = withoutHiddenRefs(doc, root, hidden);
   return {
     id,
     title: doc.title ?? "(untitled)",
     kind,
     derivedFromNotes: meta.derivedFromNotes ?? [],
     relatedClaims: relatedClaimsOf(doc),
-    bodyPreview: maskKnowledgeDocText(noteToMarkdown(doc, { scripts: false }), doc, root).slice(0, BODY_PREVIEW_CHARS),
+    bodyPreview: maskKnowledgeDocText(noteToMarkdown(shown, { scripts: false }), shown, root).slice(0, BODY_PREVIEW_CHARS),
     level: kind === "claim" ? meta.level : undefined,
     // topic / answer のメンバー知見（空かどうかが「空のページ」の判定になる）
     derivedFromClaims: kind === "topic" || kind === "answer" ? (meta.derivedFromClaims ?? []) : undefined,
@@ -95,10 +104,11 @@ export function buildSnapshot(id: string, doc: GraphiumDocument, modifiedAt: str
 
 export function buildSnapshots(root: string, wikiIds: string[]): WikiSnapshot[] {
   const out: WikiSnapshot[] = [];
+  const hidden = hiddenRefs(root);
   for (const id of wikiIds) {
     const doc = readNote(id, root);
     if (!doc) continue;
-    const snap = buildSnapshot(id, doc, fileMtimeIso(id, root), root);
+    const snap = buildSnapshot(id, doc, fileMtimeIso(id, root), root, hidden);
     if (snap) out.push(snap);
   }
   return out;
@@ -146,6 +156,8 @@ export function checkKnowledge(root = resolveGraphiumRoot()): string {
   for (const issue of local) {
     const ids = issue.affectedWikiIds;
     const first = ids[0];
+    // 矛盾の相手がゴミ箱にあれば、ID を出さない
+    if (ids.some((id) => isNoteTrashed(id, root))) continue;
     switch (issue.type) {
       case "orphan": {
         const kind = byId.get(first)?.kind;

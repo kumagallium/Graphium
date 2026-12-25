@@ -15,7 +15,7 @@ import { recordRevision } from "../../features/document-provenance/tracker";
 import { assertWritableDocumentVersion } from "../../lib/document-version-gate";
 import { stampDocumentVersion } from "../../lib/document-version";
 import { resetSearchIndex } from "../search";
-import { readNote, wikiDir } from "../vault";
+import { readNoteIncludingTrashed, wikiDir } from "../vault";
 import { writeFileAtomic } from "./atomic-write";
 import { removeEntry, upsertEntry } from "./index-store";
 
@@ -46,7 +46,7 @@ export async function saveWikiFileToVault(
   let toWrite = doc;
   if (options?.activityType) {
     // 書く直前にディスクから読んだ内容を「前のページ」にする（save-answer.ts と同じ呼び方）
-    const prevPage = readNote(wikiId, root)?.pages[0] ?? null;
+    const prevPage = readNoteIncludingTrashed(wikiId, root)?.pages[0] ?? null;
     toWrite = await recordRevision(doc, prevPage, options.activityType, {
       agentLabel: options.agentLabel,
       force: true,

@@ -14,8 +14,9 @@ import { parseExternalSource } from "../features/network-graph/external-source";
 import { WINDOW_OVERLAP, splitIntoWindows } from "../features/wiki/source-windows";
 import { extractPdfTextNode } from "./pdf-text-node";
 import { describeLinkedFile, isMediaTrashed, readMediaIndex } from "./sources";
-import { isMediaExcluded, isSourceIdExcluded } from "./trust";
-import { notesDir, readNote, readNoteIndex, readNoteRaw, resolveGraphiumRoot, wikiDir } from "./vault";
+import { readNoteForOutput } from "./trashed-links";
+import { isMediaExcluded, isSourceIdExcluded, trustStateKey } from "./trust";
+import { isNoteTrashed, notesDir, readNote, readNoteIndex, readNoteRaw, resolveGraphiumRoot, wikiDir } from "./vault";
 import { extractDocxText } from "../lib/docx-text";
 import { isLegacyOfficeMime, LEGACY_OFFICE_MAX_BYTES } from "../lib/legacy-office";
 import { extractLegacyOfficeText, LegacyOfficeError, type LegacyOfficeFailure } from "../lib/legacy-office/extract";
@@ -134,6 +135,8 @@ function buildDeps(root: string): ResolveSourceTextDeps {
   const entries = new Map((index?.notes ?? []).map((n) => [n.noteId, n]));
   return {
     findNote: (id) => {
+      // ゴミ箱は表記違いの ID でも当てる
+      if (isNoteTrashed(id, root)) return { deletedAt: entries.get(id)?.deletedAt ?? "trashed" };
       const entry = entries.get(id);
       if (entry) return { deletedAt: entry.deletedAt };
       // 索引に載っていないノート（作ったばかりなど）はファイルの有無で見る
@@ -141,7 +144,7 @@ function buildDeps(root: string): ResolveSourceTextDeps {
     },
     isWikiId: (id) =>
       !existsSync(join(notesDir(root), `${id}.json`)) && existsSync(join(wikiDir(root), `${id}.json`)),
-    loadNoteDoc: async (id) => readNote(id, root),
+    loadNoteDoc: async (id) => readNoteForOutput(id, root),
     loadMediaBytes: async (fileId) => {
       const path = findMediaFile(fileId, root);
       return path ? new Uint8Array(readFileSync(path)) : undefined;
@@ -279,7 +282,8 @@ export async function resolveFullSourceText(
     stamp = mtimeOf(path);
   }
 
-  const key = `${sourceId}@${stamp}`;
+  // ノートの本文は外した相手の名前を落として組むので、索引や印が変わったら作り直す
+  const key = `${sourceId}@${stamp}${kind === "note" ? `@${trustStateKey(root)}` : ""}`;
   let extracted = cacheGet(key);
   if (!extracted) {
     let result;

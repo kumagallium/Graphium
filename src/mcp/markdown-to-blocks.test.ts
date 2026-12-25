@@ -704,3 +704,20 @@ describe("mermaid のコードフェンスは diagram ブロックになる", ()
     expect((back[0].props as Record<string, unknown>).source).toBe(source);
   });
 });
+
+describe("長い並びで固まらないように直した読み方も、save.mjs と同じブロックを出す", () => {
+  const parts = ["#", "##", " ", "\u3000", "a", "[", "]", "(", ")", "](", "\\[", "\\]", "\\(", "\\)", "$", "*", "`", "\n", "- "];
+  let seed = 3;
+  const rand = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const bodies = Array.from({ length: 30 }, () =>
+    Array.from({ length: 20 }, () =>
+      (rand(2) ? "# " : "") + Array.from({ length: 1 + rand(12) }, () => parts[rand(parts.length)]).join(""),
+    ).join("\n\n"),
+  );
+
+  it("記号をでたらめに並べた本文", () => {
+    for (const body of bodies) {
+      expect(withoutIds(blocksFromSaveMjs(body)), JSON.stringify(body)).toEqual(withoutIds(markdownToBlocks(body)));
+    }
+  }, 60_000);
+});

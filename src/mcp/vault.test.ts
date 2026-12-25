@@ -11,9 +11,11 @@ import {
   readNoteIndex,
   activeNotes,
   readNote,
+  readNoteRaw,
   scanUnlistedDocuments,
   vaultFileCounts,
 } from "./vault";
+import { noteToMarkdown } from "./note-text";
 import type { GraphiumIndex, NoteIndexEntry } from "../features/navigation/index-file";
 
 function makeEntry(overrides: Partial<NoteIndexEntry> = {}): NoteIndexEntry {
@@ -139,6 +141,76 @@ describe("vault", () => {
 
     it("どちらにも無ければ null を返す", () => {
       expect(readNote("missing", dir)).toBeNull();
+    });
+
+    it("オブジェクトでない JSON はノートとして読まない", () => {
+      const notesDirPath = join(dir, "notes");
+      mkdirSync(notesDirPath, { recursive: true });
+      for (const [id, body] of [["text", "abc"], ["nothing", null], ["list", [{ title: "x", pages: [] }]], ["number", 5]] as const) {
+        writeFileSync(join(notesDirPath, `${id}.json`), JSON.stringify(body), "utf8");
+        expect(readNote(id, dir)).toBeNull();
+        expect(readNoteRaw(id, dir)).toBeNull();
+      }
+    });
+
+    it("ページの並びが無いもの（題と種類だけの最小の形）は、ページ 0 枚のノートとして読む", () => {
+      const notesDirPath = join(dir, "notes");
+      mkdirSync(notesDirPath, { recursive: true });
+      for (const [id, body] of [
+        ["no-pages", { title: "x", wikiMeta: { kind: "claim" } }],
+        ["num-pages", { title: "x", wikiMeta: { kind: "claim" }, pages: 5 }],
+        ["text-pages", { title: "x", wikiMeta: { kind: "claim" }, pages: "abc" }],
+      ] as const) {
+        writeFileSync(join(notesDirPath, `${id}.json`), JSON.stringify(body), "utf8");
+        // 題や種類はそのまま読め、ページを辿っても例外にならない
+        expect(readNote(id, dir)).toEqual({ title: "x", wikiMeta: { kind: "claim" }, pages: [] });
+        expect(readNoteRaw(id, dir)).toEqual({ title: "x", wikiMeta: { kind: "claim" }, pages: [] });
+      }
+    });
+
+    it("型の違う値が入ったノートは、本文を辿れる形に整えて返す", () => {
+      const notesDirPath = join(dir, "notes");
+      mkdirSync(notesDirPath, { recursive: true });
+      const doc = {
+        version: 6,
+        title: 5,
+        pages: [
+          null,
+          {
+            blocks: [
+              null,
+              "text",
+              { id: 7, type: "paragraph", props: "x", content: { toString: 1 }, children: 3 },
+              { id: "t", type: "table", content: { type: "tableContent", rows: [{ cells: 5 }, null] } },
+              { id: "ok", type: "paragraph", props: {}, content: [{ type: "text", text: "本文", styles: {} }], children: [] },
+            ] as unknown[],
+          },
+        ],
+      };
+      writeFileSync(join(notesDirPath, "odd.json"), JSON.stringify(doc), "utf8");
+
+      const result = readNote("odd", dir)!;
+      expect(result.title).toBe("");
+      expect(result.pages).toHaveLength(1);
+      const blocks = result.pages[0].blocks as any[];
+      expect(blocks.map((b) => typeof b)).toEqual(["object", "object", "object"]);
+      expect(blocks[0]).toMatchObject({ id: "", type: "paragraph", props: {}, children: [] });
+      expect(blocks[2]).toEqual(doc.pages[1]!.blocks[4]);
+      // 辿る読み手が投げない
+      expect(() => noteToMarkdown(result)).not.toThrow();
+      expect(noteToMarkdown(result)).toContain("本文");
+    });
+
+    it("形の合っているノートは、読んだままの中身で返す", () => {
+      const notesDirPath = join(dir, "notes");
+      mkdirSync(notesDirPath, { recursive: true });
+      const doc = {
+        version: 6,
+        title: "ふつう",
+        pages: [{ id: "p", title: "", blocks: [{ id: "a", type: "paragraph", props: { textAlignment: "left" }, content: [{ type: "text", text: "x", styles: {} }], children: [] }] }],
+      };
+      writeFileSync(join(notesDirPath, "plain.json"), JSON.stringify(doc), "utf8");
+      expect(readNote("plain", dir)).toEqual(doc);
     });
   });
 

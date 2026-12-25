@@ -143,7 +143,14 @@ function tableRows(content: unknown): PreviewRun[][][] {
 export function localMediaIdOf(url: string): string | null {
   const trimmed = url.trim();
   const local = /^(?:file-media|local-media|media-server|media):\/\/([^/?#]+)/i.exec(trimmed);
-  if (local) return decodeURIComponent(local[1]);
+  if (local) {
+    // 復号できない % の並び（"local-media://%" など）は素材の id にならない。投げずに「手元でない」とする
+    try {
+      return decodeURIComponent(local[1]);
+    } catch {
+      return null;
+    }
+  }
   const drive = /^https:\/\/lh3\.googleusercontent\.com\/d\/([A-Za-z0-9_-]+)/.exec(trimmed);
   if (drive) return drive[1];
   return null;
@@ -176,7 +183,7 @@ function walk(blocks: any[], depth: number, w: Walk): void {
     }
     if (!block || typeof block !== "object") continue;
     const type = String(block.type ?? "");
-    const label = block.id && w.labels[block.id] ? normalizeLabel(w.labels[block.id]) : undefined;
+    const label = block.id && Object.prototype.hasOwnProperty.call(w.labels, block.id) && w.labels[block.id] ? normalizeLabel(w.labels[block.id]) : undefined;
     const withLabel = <T extends object>(b: T): T => (label ? { ...b, label } : b);
     const push = (b: PreviewBlock) => {
       w.out.push(b);

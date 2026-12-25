@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { MaintenanceHost } from "../../features/knowledge-maintenance/recorder";
-import { readNote } from "../vault";
+import { readNoteIncludingTrashed } from "../vault";
 import { createFsMaintenanceStorage } from "./fs-storage";
 import { getFlags, setFlag } from "./index-store";
 import { saveWikiFileToVault } from "./save";
@@ -25,7 +25,8 @@ export function createMcpMaintenanceHost(root: string, deps: McpHostDeps = {}): 
     lastSaveError: () => lastSaveError,
     provider: () => storage,
     flushEditors: async () => {},
-    loadWikiDocFresh: async (id) => readNote(id, root),
+    // 取り消しはゴミ箱へ移したページ（統合で吸収した側など）も読む
+    loadWikiDocFresh: async (id) => readNoteIncludingTrashed(id, root),
     getIndexFlags: (id) => getFlags(root, id),
     // 保存の例外はここで握って stderr に出し false を返す。isSaving が常に false なので、
     // recorder は MaintenanceSaveFailedError で即座に諦める（再試行しない）。原因は stderr で分かる

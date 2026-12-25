@@ -15,6 +15,7 @@ import { tokenize } from "../features/lexical-search/tokenizer";
 import type { NoteIndexEntry } from "../features/navigation/index-file";
 import { collectFolderScopeIds } from "../features/note-context/folder-scope";
 import { noteToMarkdown } from "./note-text";
+import { hiddenRefs, rebuiltEntry, withoutHiddenEntryRefs, withoutHiddenRefs, type HiddenRefs } from "./trashed-links";
 import { isDocExcluded, maskKnowledgeDocText, trustStateKey } from "./trust";
 import {
   activeNotes,
@@ -157,6 +158,11 @@ function indexText(doc: IndexedDocument | null, root: string): string {
   return doc ? maskKnowledgeDocText(noteToMarkdown(doc, { scripts: false }), doc, root) : "";
 }
 
+/** 索引に入れる写し（ゴミ箱と「参照しない」の相手を指す欄を落とした本体） */
+function shownDoc(doc: IndexedDocument, root: string, hidden?: HiddenRefs): GraphiumDocument {
+  return withoutHiddenRefs(doc as GraphiumDocument, root, hidden);
+}
+
 /**
  * vault からインデックスを組む（初回の検索時と、note-index.json が書き直された後の検索時）。
  * ノート本体まで読むのでヒット率は本体の全文検索に近い。
@@ -174,10 +180,14 @@ function buildIndex(root: string): IndexCache {
 
   const docs: SearchDoc[] = [];
   const entryMap = new Map<string, NoteIndexEntry>();
+  const hidden = hiddenRefs(root);
 
-  for (const entry of entries) {
+  // 検索と横断の道具が読む行は、ここで知らせない相手を指す欄を落としておく
+  for (const listedEntry of withoutHiddenEntryRefs(entries, root, hidden)) {
+    const raw = readNote(listedEntry.noteId, root);
+    const doc = raw ? shownDoc(raw, root, hidden) : null;
+    const entry = raw && doc ? rebuiltEntry(listedEntry, raw, doc) : listedEntry;
     entryMap.set(entry.noteId, entry);
-    const doc = readNote(entry.noteId, root);
     docs.push({
       id: entry.noteId,
       title: entry.title ?? "",
@@ -259,7 +269,7 @@ export function addCreatedNoteToIndex(
   // 外れたフォルダに作ったノートは、作った直後から検索に出さない
   if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc, root), labels: "", steps: "", kind: "note" });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(shownDoc(doc, root), root), labels: "", steps: "", kind: "note" });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,
@@ -293,7 +303,7 @@ export function addCreatedWikiToIndex(
   if (cache.mini.has(noteId)) return;
   if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(doc, root), labels: "", steps: "", kind });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(shownDoc(doc, root), root), labels: "", steps: "", kind });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,

@@ -1,8 +1,11 @@
 // MCP の資料取得が、この PC 内・LAN・メタデータ宛（リダイレクト先を含む）へ出ないことの回帰テスト
 
-import { describe, expect, it, vi } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { assertPublicUrl, fetchPublicUrlText, isBlockedIp } from "./public-url-fetch";
+import { host } from "../server/host";
+import { assertPublicUrl, fetchPublicUrlHtml, fetchPublicUrlText, isBlockedIp } from "./public-url-fetch";
 
 const publicLookup = async () => [{ address: "93.184.216.34" }];
 
@@ -39,7 +42,8 @@ describe("assertPublicUrl", () => {
     await expect(assertPublicUrl("https://evil.example/", async () => [{ address: "93.184.216.34" }, { address: "127.0.0.1" }])).rejects.toThrow();
   });
   it("公開のホストは通す", async () => {
-    await expect(assertPublicUrl("https://example.com/a", publicLookup)).resolves.toBeUndefined();
+    await expect(assertPublicUrl("https://example.com/a", publicLookup)).resolves.toEqual(["93.184.216.34"]);
+    await expect(assertPublicUrl("http://93.184.216.34/", publicLookup)).resolves.toBeNull();
   });
 });
 
@@ -68,5 +72,144 @@ describe("fetchPublicUrlText", () => {
   it("リダイレクトの回数に上限がある", async () => {
     const fetchFn = vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://example.com/loop" } })) as unknown as typeof fetch;
     await expect(fetchPublicUrlText("https://example.com/loop", { fetchFn, lookup: publicLookup })).rejects.toThrow(/多すぎ/);
+  });
+});
+
+describe("fetchPublicUrlHtml の取得の上限と種類", () => {
+  const originalPinned = host.net.fetchPinned;
+  afterEach(() => {
+    host.net.fetchPinned = originalPinned;
+    vi.unstubAllGlobals();
+  });
+
+  /** 固定する口を、127.0.0.1 の一時サーバーへ向ける代役にする（実際の宛先へは出ない） */
+  async function serve(handler: Parameters<typeof createServer>[1]) {
+    const server = createServer(handler);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const { port } = server.address() as AddressInfo;
+    const asked: [string, readonly string[]][] = [];
+    host.net.fetchPinned = (input, init, addresses) => {
+      asked.push([input, addresses]);
+      return originalPinned!(`http://pinned.test:${port}${new URL(input).pathname}`, init, ["127.0.0.1"]);
+    };
+    const close = () => {
+      server.closeAllConnections();
+      server.close();
+    };
+    return { asked, close };
+  }
+
+  const MiB = 1024 * 1024;
+
+  /** 9 MiB を流す。読み手が放したかを返す */
+  async function serveLarge() {
+    const state = { dropped: false, sent: 0 };
+    const s = await serve((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.on("close", () => {
+        state.dropped = !res.writableFinished;
+      });
+      const chunk = Buffer.alloc(64 * 1024, "a");
+      const push = () => {
+        while (!res.destroyed && state.sent < 9 * MiB) {
+          state.sent += chunk.length;
+          if (!res.write(chunk)) return;
+        }
+        // 終わらせない（読み手が放すまで開いたままにする）
+      };
+      res.on("drain", push);
+      push();
+    });
+    return { ...s, state };
+  }
+
+  it("上限を超える応答はエラーにし、読み切らずに接続を放す", async () => {
+    const s = await serveLarge();
+    try {
+      await expect(fetchPublicUrlHtml("http://big.test/", { lookup: publicLookup })).rejects.toThrow("ページが大きすぎます");
+      await vi.waitFor(() => expect(s.state.dropped).toBe(true));
+    } finally {
+      s.close();
+    }
+  });
+
+  it("headBytes を渡すと、先頭だけを読んで接続を放す", async () => {
+    const s = await serveLarge();
+    try {
+      const r = await fetchPublicUrlHtml("http://big.test/", { lookup: publicLookup, headBytes: 2 * MiB });
+      expect(r.html.length).toBe(2 * MiB);
+      await vi.waitFor(() => expect(s.state.dropped).toBe(true));
+    } finally {
+      s.close();
+    }
+  });
+
+  it("画像・音声・動画・フォント・圧縮ファイルの応答はエラー", async () => {
+    const s = await serve((req, res) => res.writeHead(200, { "content-type": req.url!.slice(1) }).end("bin"));
+    try {
+      for (const type of ["image/png", "audio/mpeg", "video/mp4", "font/woff2", "application/zip", "application/gzip", "Application/X-7Z-Compressed"]) {
+        await expect(fetchPublicUrlHtml(`http://bin.test/${type}`, { lookup: publicLookup }), type).rejects.toThrow("Web ページではない");
+      }
+    } finally {
+      s.close();
+    }
+  });
+
+  it("文字の種類・XML・JSON と、決めつけられない種類は通す", async () => {
+    const s = await serve((req, res) => res.writeHead(200, { "content-type": req.url!.slice(1) }).end("body"));
+    try {
+      for (const type of [
+        "text/markdown; charset=utf-8",
+        "text/csv",
+        "application/rss+xml",
+        "application/xml",
+        "application/json",
+        "application/ld+json",
+        "application/vnd.api+json",
+        "application/javascript",
+        "application/octet-stream",
+        "image/svg+xml",
+      ]) {
+        const r = await fetchPublicUrlHtml(`http://text.test/${type.split(";")[0]}`, { lookup: publicLookup });
+        expect(r.html, type).toBe("body");
+      }
+    } finally {
+      s.close();
+    }
+  });
+
+  it("種類の無い応答は通す", async () => {
+    const s = await serve((_req, res) => res.writeHead(200).end("plain"));
+    try {
+      expect((await fetchPublicUrlHtml("http://none.test/", { lookup: publicLookup })).html).toBe("plain");
+    } finally {
+      s.close();
+    }
+  });
+
+  it("転送のたびにアドレスを確かめ直し、その段のアドレスにだけつなぐ", async () => {
+    const s = await serve((req, res) => {
+      if (req.url === "/a") res.writeHead(302, { location: "http://second.test/b" }).end();
+      else res.writeHead(200, { "content-type": "text/html" }).end("done");
+    });
+    const looked: string[] = [];
+    const lookup = async (name: string) => {
+      looked.push(name);
+      return [{ address: name === "first.test" ? "203.0.113.1" : "203.0.113.2" }];
+    };
+    const plain = vi.fn();
+    vi.stubGlobal("fetch", plain);
+    try {
+      const r = await fetchPublicUrlHtml("http://first.test/a", { lookup });
+      expect(r).toEqual({ html: "done", finalUrl: "http://second.test/b" });
+      expect(looked).toEqual(["first.test", "second.test"]);
+      expect(s.asked).toEqual([
+        ["http://first.test/a", ["203.0.113.1"]],
+        ["http://second.test/b", ["203.0.113.2"]],
+      ]);
+      expect(plain).not.toHaveBeenCalled();
+    } finally {
+      s.close();
+    }
   });
 });

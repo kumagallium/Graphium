@@ -117,5 +117,23 @@
       ]
     }
   },
-  "raw": "<app と同じ>"
+  "raw": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "trashed-note",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "trashed-note",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  }
 }

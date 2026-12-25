@@ -17,6 +17,7 @@ import { DEFAULT_LIMIT, listTodos } from "./list-todos";
 import { listSourceCheck } from "./source-check-list";
 import type { ToolContext } from "./tools";
 import { readNote, readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
+import { MAX_ARG_ITEMS, MAX_ARG_NAME, MAX_ARG_PATH, MAX_ARG_QUERY } from "./input-limits";
 
 /** ツールの返り値（テキスト 1 本）を組む */
 function text(body: string) {
@@ -49,7 +50,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext = {}): voi
         "チャットは includeChats: true のときだけ含める（既定は含めない）。本文は includeBody: false で省ける。" +
         "図で見たいときは get_note_steps の format: \"mermaid\"。",
       inputSchema: {
-        noteId: z.string().describe("ノート ID"),
+        noteId: z.string().max(MAX_ARG_NAME).describe("ノート ID"),
         scope: z.enum(["note", "plan"]).optional().describe("note: ノート 1 件 / plan: 計画と工程ノートの全体。省略時は対象が計画ノートなら plan"),
         includeChats: z.boolean().optional().describe("AI チャットを含めるか（既定 false）"),
         includeBody: z.boolean().optional().describe("ノート本文を含めるか（既定 true）"),
@@ -92,19 +93,19 @@ export function registerReadTools(server: McpServer, ctx: ToolContext = {}): voi
         includeUntyped: z.boolean().optional().describe("型の語が無い知見も含める（type: null。既定 false）"),
         includeInferred: z.boolean().optional().describe("確認待ち（inferred）の知見も含める（既定 false）"),
         includeTopics: z.boolean().optional().describe("トピックも topics.json として出す。概念・材料・手法などの札と、派生元の知見への参照を持つ"),
-        ids: z.array(z.string()).optional().describe("対象の知見／トピックの ID。省略すると wiki/ の全知見"),
+        ids: z.array(z.string().max(MAX_ARG_NAME)).max(MAX_ARG_ITEMS).optional().describe("対象の知見／トピックの ID。省略すると wiki/ の全知見"),
         onlyUnsent: z.boolean().optional().describe("mark_asterism_sent で記録済みの知見を除く（既定 false。二重送信を防ぐ）"),
         asterism: z
           .object({
-            vocabBaseIri: z.string().optional(),
-            claimBaseIri: z.string().optional(),
-            noteUrlBase: z.string().optional().describe("source_url の土台（Graphium アプリの URL）。省略時は公開アプリ"),
+            vocabBaseIri: z.string().max(MAX_ARG_NAME).optional(),
+            claimBaseIri: z.string().max(MAX_ARG_NAME).optional(),
+            noteUrlBase: z.string().max(MAX_ARG_NAME).optional().describe("source_url の土台（Graphium アプリの URL）。省略時は公開アプリ"),
             typeSlugs: z
               .object({
-                observation: z.string().optional(),
-                interpretation: z.string().optional(),
-                rule: z.string().optional(),
-                judgment: z.string().optional(),
+                observation: z.string().max(MAX_ARG_NAME).optional(),
+                interpretation: z.string().max(MAX_ARG_NAME).optional(),
+                rule: z.string().max(MAX_ARG_NAME).optional(),
+                judgment: z.string().max(MAX_ARG_NAME).optional(),
               })
               .optional(),
           })
@@ -143,7 +144,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext = {}): voi
         "資料の id は get_topic・search_media に出てくる。",
       inputSchema: {
         sourceId: z
-          .string()
+          .string().max(MAX_ARG_PATH)
           .describe("資料の id: pdf:<fileId> / document:<fileId> / url:<URL>（登録済みのもの）/ conversation:<fileId> / ノート ID"),
         window: z.number().int().min(0).optional().describe("窓の番号（0 始まり。既定 0）"),
         page: z
@@ -196,7 +197,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext = {}): voi
         "「前にこれをどう決めたか」（type: conversation で会話だけに絞れる）のようなときに使う。" +
         "結果の id はそのまま get_source_text に渡せる。アーカイブした素材は出ない。",
       inputSchema: {
-        query: z.string().describe("検索語。自然文でも単語でもよい"),
+        query: z.string().max(MAX_ARG_QUERY).describe("検索語。自然文でも単語でもよい"),
         type: z.enum(MEDIA_TYPES).optional().describe("素材の種類で絞る"),
         limit: z.number().int().min(1).max(100).optional().describe("最大件数（既定 20）"),
       },
@@ -270,8 +271,8 @@ export function registerReadTools(server: McpServer, ctx: ToolContext = {}): voi
         "チェックを付ける・項目を足すツールは無い（記録はユーザーがノートで行う）。" +
         "「今やることある？」「このフォルダのやり残しは？」に使う。",
       inputSchema: {
-        folder: z.string().optional().describe("このフォルダ（と子フォルダ）のノートだけに絞る"),
-        noteId: z.string().optional().describe("このノートだけに絞る"),
+        folder: z.string().max(MAX_ARG_NAME).optional().describe("このフォルダ（と子フォルダ）のノートだけに絞る"),
+        noteId: z.string().max(MAX_ARG_NAME).optional().describe("このノートだけに絞る"),
         includeDone: z.boolean().optional().describe("チェック済みの項目も含める（既定 false）"),
         limit: z.number().int().positive().optional().describe(`返す項目数の上限（既定 ${DEFAULT_LIMIT}）`),
       },
