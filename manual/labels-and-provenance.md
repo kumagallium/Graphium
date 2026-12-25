@@ -176,7 +176,19 @@ A few rules about where inline labels work:
 - **Not inside table cells.** To bring a table into the graph, label the whole table instead (see below).
 - **Removing is always allowed**, even outside a step: select the highlighted text and click the same label button (or press its shortcut) again to toggle it off. You can also click the small label badge on a labeled block and choose **Remove label**.
 
-Clicking an existing highlight opens a **Link & merge** popover, where you can merge two highlights that refer to the same thing or change which entity a highlight binds to. Most of the time you won't need it — the defaults do the right thing.
+#### What a value belongs to {#value-owner}
+
+When you label an amount, a temperature or a time as **Parameter**, the wording decides what it belongs to. In "12 g of flour", 12 g belongs to the flour. In "bake for 30 min", 30 min is one of the step's **Conditions**. When the wording is unclear, the value also goes to the conditions. You can label the value first and the item after it.
+
+Click a value, and the name of what it **Belongs to** appears above it, with that word outlined. If it is wrong, click the name and pick an item from the same paragraph, or **Condition (not tied to an item)**. To attach it to an item in another paragraph or another step, use **Choose from other steps…**.
+
+![A clicked value. The name of what it belongs to appears above it and that word is outlined; clicking the name opens the list of choices](/screenshots/value-owner-menu.png)
+
+Labels you already have keep what they belong to. If an earlier value ended up on the wrong item, you can change it the same way. We [measured how well the wording rules work](/evaluations/value-owner-wording).
+
+#### Merging highlights that mean the same thing
+
+Click a highlight other than a value and press **Link & merge** to merge two highlights that refer to the same thing. For a value, it is inside **Choose from other steps…**. Most of the time you won't need it.
 
 ### Labeling a whole media block
 

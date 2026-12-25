@@ -65,6 +65,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| What a value in the text (an amount, a temperature, a time) belongs to is decided by the wording, not by the nearest item, and goes to the step's conditions when unclear. Clicking the value shows what it belongs to and lets you change it (next release) | On 60 sentences written by an AI and not seen before, with 131 values, values attached to a wrong item fell from 60 to 3. 28 went to the conditions | [What an amount or a time belongs to](/evaluations/value-owner-wording) (2026-12-25) |
 | A skill is added to the end of the internal instructions. The output format does not change. A field's conventions are not built into the app | With 12 papers and two models, a materials skill removed measurement steps (26% to 0% with Claude Opus 4.7) and I saw no visible drop in recall or in-scope F1, and a bakery skill had no visible effect (0 baking words in 24 runs). Precision rose only because the output moved toward the reference's scope, and a procedure heading came out in all 120 runs | [Skills in procedure extraction](/evaluations/skills-in-procedure-extraction) (2026-12-21) |
 | Plan notes get a "Where this plan comes from" section | Claude and Copilot's `gpt-5.6-luna` caught every planted mistake (a small measurement) | [Checking where a plan comes from](/evaluations/plan-grounding-check) (2026-11-06) |
 | Procedure extraction asks the AI to name what is handed from one step to the next | After I scored by meaning instead of exact match, the weak spots turned out to be the links between steps and the conditions | [Extraction accuracy by meaning](/evaluations/extraction-accuracy-by-meaning) (2026-11-06) |
@@ -153,6 +154,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-25 | [Can the wording tell what an amount or a time belongs to?](/evaluations/value-owner-wording) | Papers and plans |
 | 2026-12-23 | [Hosted open models, measured one by one: which features work?](/evaluations/hosted-models-by-name) | Choosing a model |
 | 2026-12-23 | [Does the answer reach the AI when a long file is attached to a chat?](/evaluations/long-attached-material) | Answers and search |
 | 2026-12-23 | [Does telling the AI about the Trusted mark change its answers?](/evaluations/trusted-sources-in-chat) | Answers and search |

@@ -3,7 +3,8 @@
  *
  * 次の図を実アプリから撮る（全部パン作りの世界観・英語 UI）:
  *   step-block / step-history-names / step-history-picker / process-list /
- *   cross-note-output-picker / cross-note-input-row / add-to-knowledge-chip / step-split-note
+ *   cross-note-output-picker / cross-note-input-row / add-to-knowledge-chip / step-split-note /
+ *   value-owner-menu
  *
  * （plan-flow-planned_en / graph-arrange_en は Storybook・既存の工程グラフと見比べて現行 UI と同じだったので対象外）
  *
@@ -16,6 +17,7 @@
  *
  * オプション:
  *   --port <port>   web のポート（既定 5189）
+ *   --host <host>   web のホスト（既定 127.0.0.1。localhost だけで待つ vite には localhost）
  *   --api <port>    API のポート（既定 3001 は触らないので必須扱い。ノート索引の反映確認に使う）
  *   --data <dir>    API が使っている DATA_DIR（必須）
  *   --only <name>   1 枚だけ撮る（上の図名。複数はカンマ区切り）
@@ -51,7 +53,7 @@ if (!dataDir) {
   console.error("--data <DATA_DIR> が要ります（API が使っている隔離データ）");
   process.exit(1);
 }
-const BASE = `http://127.0.0.1:${port}/Graphium/app/`;
+const BASE = `http://${opt("--host", "127.0.0.1")}:${port}/Graphium/app/`;
 const want = (n) => only.length === 0 || only.includes(n);
 
 // ── 見本ノートの書き足し ──────────────────────────────────────────
@@ -108,6 +110,7 @@ const ID = {
   blankStep: "e3000000-0000-4000-8000-000000000003", // 名前が空のステップ（過去の手順名ピッカー用）
   chain: "e4000000-0000-4000-8000-000000000004", // Mix → Ferment → Bake（step-block 用・ナレッジ未追加）
   split: "e5000000-0000-4000-8000-000000000005", // Bake の前で分けるノート（step-split-note・process-list 用）
+  owner: "e6000000-0000-4000-8000-000000000006", // 量と時間に印の付いた Knead（value-owner-menu 用）
 };
 
 function seedNotes() {
@@ -419,7 +422,57 @@ async function shootChip() {
   await ctx.close();
 }
 
+// ── 9. value-owner-menu ─────────────────────────────────────────
+// 値をクリックして付き先の名前を出し、候補の一覧を開いたところ
+async function shootValueOwner() {
+  writeFileSync(
+    join(dataDir, "notes", `${ID.owner}.json`),
+    JSON.stringify(
+      mkDoc("Milk bread", [
+        step("e6000000-0000-4000-8000-0000000000a1", "Knead", [
+          para(
+            "e6000000-0000-4000-8000-0000000000b1",
+            t("Put "),
+            t("bread flour", { inlineMaterial: "ent_flour" }),
+            t(" ("),
+            t("500 g", { inlineAttribute: "ent_flour_g@ent_flour" }),
+            t(") and "),
+            t("milk", { inlineMaterial: "ent_milk" }),
+            t(" ("),
+            t("350 g", { inlineAttribute: "ent_milk_g@ent_milk" }),
+            t(")"),
+            t(" in a "),
+            t("mixer", { inlineTool: "ent_mixer" }),
+            t(", and knead for "),
+            t("10 min", { inlineAttribute: "ent_time@activity" }),
+            t("."),
+          ),
+        ]),
+      ]),
+    ),
+  );
+  await new Promise((r) => setTimeout(r, 2500));
+  const { ctx, page } = await newSession({ height: 800 });
+  await openNote(page, ID.owner);
+  await waitSaved(page);
+  await page.locator('[data-inline-label="attribute"]', { hasText: "500 g" }).click();
+  await page.locator('[data-test="value-owner-floating"] button').click();
+  await page.getByRole("menuitemradio").first().waitFor({ state: "visible" });
+  const card = await stepCard(page, "Knead").boundingBox();
+  const menu = await page.getByRole("menu", { name: "Belongs to" }).boundingBox();
+  await page.mouse.move(card.x + card.width - 5, menu.y + menu.height + 60);
+  await page.waitForTimeout(400);
+  await shotBox(page, "value-owner-menu", {
+    x: card.x - 10,
+    y: card.y - 10,
+    width: card.width + 20,
+    height: menu.y + menu.height + 24 - (card.y - 10),
+  });
+  await ctx.close();
+}
+
 try {
+  if (want("value-owner-menu")) await shootValueOwner();
   // process-list は未完成の見本ノート（空名の trial #9・Mix だけの trial #8）を一覧に出さないよう、最初に撮る
   if (want("process-list")) {
     seedFilter = [ID.starter, ID.chain, ID.split];
@@ -428,7 +481,7 @@ try {
     await shootProcessList();
   }
   seedFilter = null;
-  seedNotes();
+  if (only.join() !== "value-owner-menu") seedNotes();
   if (want("step-split-note") && !want("process-list")) await shootSplitNote();
   if (want("step-block")) await shootStepBlock();
   if (want("step-history-names") || want("step-history-picker")) await shootStepHistory();
