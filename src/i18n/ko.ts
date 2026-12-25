@@ -1186,7 +1186,7 @@ export const ko: Record<string, string> = {
   "settings.modelFit.level.good": "알맞음",
   "settings.modelFit.level.partial": "조건부",
   "settings.modelFit.level.poor": "알맞지 않음",
-  "settings.modelFit.note.meeting": "정리하기는 발언을 바꾸지 않는 충실함이 필요하므로 강한 모델이 알맞습니다. 공개 대형 모델 중에는 긴 회의에서는 결과가 돌아오지 않는 것이 있습니다.",
+  "settings.modelFit.note.meeting": "정리하기는 발언을 바꾸지 않는 충실함이 필요하므로 강한 모델이 알맞습니다. 공개 대형 모델은 회의가 길고 복잡할수록 오류와 누락이 늘어납니다.",
   "settings.modelFit.link": "측정 결과",
   "settings.standardModel": "지식화 모델",
   "settings.standardModel.summary": "자료를 읽고 토픽 페이지를 쓰는 작업에 씁니다. 점검과 출처 대조는 기본 모델로 동작합니다",

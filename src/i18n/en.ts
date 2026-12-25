@@ -1268,7 +1268,7 @@ export const en: Record<string, string> = ownTable({
   "settings.modelFit.level.good": "fits",
   "settings.modelFit.level.partial": "with limits",
   "settings.modelFit.level.poor": "not a good fit",
-  "settings.modelFit.note.meeting": "Clean up must not change what people said, so a strong model suits it. With a long meeting, some open large models never return a result.",
+  "settings.modelFit.note.meeting": "Clean up must not change what people said, so a strong model suits it. With open large models, errors and gaps grow as a meeting gets longer and more complex.",
   "settings.modelFit.link": "What we measured",
   "settings.standardModel": "Knowledge model",
   "settings.standardModel.summary": "Used to read your material and write topic pages. Lint and source checks run on the base model",

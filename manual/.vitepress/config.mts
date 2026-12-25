@@ -120,6 +120,7 @@ const enSidebar = [
         text: 'Choosing a model',
         collapsed: true,
         items: [
+          { text: 'How the open models differ', link: '/evaluations/hosted-models-differences' },
           { text: 'Hosted open models by name', link: '/evaluations/hosted-models-by-name' },
           { text: 'gemma on a lab workstation', link: '/evaluations/workstation-gemma' },
           { text: 'Cloud and local models by feature', link: '/evaluations/cloud-and-local-models-by-feature' },
@@ -280,6 +281,7 @@ const jaSidebar = [
         text: 'モデルの選び方',
         collapsed: true,
         items: [
+          { text: '公開モデルの差が見える題材で', link: '/ja/evaluations/hosted-models-differences' },
           { text: '公開モデルをモデル名ごとに', link: '/ja/evaluations/hosted-models-by-name' },
           { text: '研究室のワークステーションの gemma', link: '/ja/evaluations/workstation-gemma' },
           { text: 'クラウド・手元のモデルと AI 機能', link: '/ja/evaluations/cloud-and-local-models-by-feature' },
