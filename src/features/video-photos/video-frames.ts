@@ -10,14 +10,19 @@ const SCAN_STEP_SECONDS = 0.2;
 const SCAN_EDGE = 960;
 const THUMB_EDGE = 960;
 const JPEG_QUALITY = 0.92;
-/** 1 枚の写真を撮り直す回数の上限 */
-const SHOT_ATTEMPTS = 3;
+/** 動画の合図（頭出しが終わった、など）をこれだけ待っても来なければ、開き直す */
+const EVENT_TIMEOUT_MS = 10_000;
+/** 開き直して試す回数の上限 */
+const ATTEMPTS = 3;
 
 const abortError = () => new DOMException("aborted", "AbortError");
 
+/** 合図を 1 回待つ。負荷が高いと WebKit は合図を出さないまま止まることがあるので、待つ時間に上限を付ける */
 function once(video: HTMLVideoElement, event: string, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = (run: () => void) => () => {
+      clearTimeout(timer);
       video.removeEventListener(event, ok);
       video.removeEventListener("error", ng);
       signal?.removeEventListener("abort", stop);
@@ -30,6 +35,7 @@ function once(video: HTMLVideoElement, event: string, signal?: AbortSignal): Pro
     video.addEventListener(event, ok);
     video.addEventListener("error", ng);
     signal?.addEventListener("abort", stop);
+    timer = setTimeout(done(() => reject(new Error(`video did not respond: ${event}`))), EVENT_TIMEOUT_MS);
   });
 }
 
@@ -41,7 +47,12 @@ async function openVideo(url: string, signal?: AbortSignal): Promise<HTMLVideoEl
   const ready = once(video, "loadeddata", signal);
   video.src = url;
   video.load();
-  await ready;
+  try {
+    await ready;
+  } catch (err) {
+    closeVideo(video);
+    throw err;
+  }
   return video;
 }
 
@@ -55,6 +66,17 @@ async function seek(video: HTMLVideoElement, time: number, signal?: AbortSignal)
   const done = once(video, "seeked", signal);
   video.currentTime = time;
   await done;
+}
+
+/** 失敗したら（2 回目からは again = true で）試し直す。止められたときは試し直さない */
+async function retry<T>(run: (again: boolean) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run(attempt > 1);
+    } catch (err) {
+      if (signal?.aborted || attempt >= ATTEMPTS) throw err;
+    }
+  }
 }
 
 function makeCanvas(width: number, height: number) {
@@ -119,34 +141,35 @@ export async function scanPages(url: string, { signal, onProgress, onEvent }: Sc
     let shots: Promise<void> = Promise.resolve();
     let shotError: unknown = null;
     // 撮影用の動画も古い絵を出すことがあるので、拾ったコマと同じ場面かを確かめてから写真にする
-    const shootOne = async (event: ScanEvent) => {
-      for (let attempt = 0; attempt < SHOT_ATTEMPTS; attempt++) {
-        if (attempt > 0 && camera) {
-          closeVideo(camera);
+    const shootOne = (event: ScanEvent) =>
+      retry(async (again) => {
+        if (again || !camera) {
+          if (camera) closeVideo(camera);
+          camera = null;
           camera = await openVideo(url);
         }
-        const shooter = camera;
-        if (!shooter) break;
-        await seek(shooter, event.time);
-        const shown = analyzeFrame(pixelsOf(shooter), canvas.width, canvas.height, event.time);
-        if (sameScene(event.frame, shown)) return onEvent(event, await captureFrame(shooter));
-      }
-      throw new Error("could not capture the page");
-    };
+        await seek(camera, event.time);
+        const shown = analyzeFrame(pixelsOf(camera), canvas.width, canvas.height, event.time);
+        if (!sameScene(event.frame, shown)) throw new Error("could not capture the page");
+        onEvent(event, await captureFrame(camera));
+      });
     const shoot = (events: ScanEvent[]) => {
       for (const event of events) shots = shots.then(() => shootOne(event)).catch((err) => { shotError ??= err; });
+    };
+    const reopen = async () => {
+      closeVideo(video);
+      video = await openVideo(url, signal);
     };
     try {
       await walkFrames({
         count: Math.ceil(duration / SCAN_STEP_SECONDS),
-        read: async (n) => {
-          await seek(video, n * SCAN_STEP_SECONDS, signal);
-          return pixelsOf(video);
-        },
-        reopen: async () => {
-          closeVideo(video);
-          video = await openVideo(url, signal);
-        },
+        read: (n) =>
+          retry(async (again) => {
+            if (again) await reopen();
+            await seek(video, n * SCAN_STEP_SECONDS, signal);
+            return pixelsOf(video);
+          }, signal),
+        reopen: () => retry(reopen, signal),
         visit: (pixels, n) => {
           const time = n * SCAN_STEP_SECONDS;
           shoot(scanner.push(analyzeFrame(pixels, canvas.width, canvas.height, time)));
