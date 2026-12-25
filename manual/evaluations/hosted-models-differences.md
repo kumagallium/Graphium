@@ -27,7 +27,7 @@ I measured in two halves: 10 tasks first, then the other 24.
 I checked the judge in two ways.
 
 - **I showed it examples with gaps and errors planted in them.** In the 84 examples of the second half, it found all 55 missing points and all 38 wrong sentences. In the 210 of the first half, it found every planted error and raised one false alarm.
-- **I had an AI from another company (`gpt-6-astra`) score too.** On 72 outputs of the second half, the two agreed on .98 of the points (κ .96) and on .92 of whether there was an error (κ .83). The mean difference in the quality score was −.01. In the first half, they compared 120 pairs of outputs and agreed on .88 (κ .80).
+- **I had an AI from another company (`gpt-6-astra`) score too.** On 72 outputs of the second half, the two agreed on .98 of the points (κ .96) and on .92 of whether there was an error (κ .83). On average, the second judge’s quality score was .01 lower. In the first half, they compared 120 pairs of outputs and agreed on .88 (κ .80).
 
 ## Results
 
@@ -94,7 +94,7 @@ These are the gaps between first and last place on tasks of the second half. The
 - **For cleaning up a meeting**, the upper three are not all high. In the first half, Kimi and gemma scored high, and gemma was above DeepSeek and GLM.
 - **Translation** (first half) was .95 or higher for every model except MedLLM, so it showed almost no difference.
 - Note titles were scored only as right or wrong, so the scores are coarse. The tests confirmed a difference for 2 of the 21 pairs.
-- For surveying a long source, world grounding, finding an MCP server by description, and the glossary for translation, the tests confirmed no difference between models.
+- For surveying a long source, world grounding, finding an MCP server by description, and the glossary for translation, I could not confirm a difference between models with the tests. That does not mean the models are the same.
 
 ### Scores by task
 
@@ -181,12 +181,12 @@ I measured the five models that can read images.
 
 ### What is behind the low scores
 
-- On lint, gpt-oss and MedLLM missed problems. They also wrongly reported 14-16 orphan pages each time.
+- On lint, gpt-oss and MedLLM missed problems. They also raised false alarms, 14.8 and 16.9 per run on average. Most were about orphan pages.
 - On checking a plan’s grounds, gpt-oss often marked a conflict as "no grounds". It does point something out, but as the wrong kind.
 
 ## Speed
 
-The median seconds per item. It changes with how busy the API is.
+The median seconds per item. It changes with how busy the API is. In the first row, gpt-oss and MedLLM cover only the 21 tasks without images.
 
 | Task | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM |
 |---|---|---|---|---|---|---|---|
@@ -254,7 +254,7 @@ Some things are not fixed yet.
 - **The scores of the six judged tasks in the first half were not checked by a second judge.** The second judge only compared pairs of outputs.
 - **No person scored anything.** AI also checked the correct answers and the scoring.
 - I tested the judge with errors that are easy to see, so the test may be lenient.
-- **The high marker was close to full marks.** `Claude Opus 5.6` scored .99-1.00 in the first half, so these inputs cannot separate stronger models.
+- **The high marker was close to full marks.** `Claude Opus 5.6` scored .99-1.00 in the first half, so these inputs are too easy to measure a model of that level.
 - I did not test the differences between levels.
 - For meeting summaries, research before answering and plans from an answer, the differences between models were small compared with the spread between items.
 - At the easy level, the glossary for translation counts everyday words picked from the text as errors, and the upper three scored low there. World grounding also depends on what the search returns that day.
