@@ -10,6 +10,9 @@
 import { isTopicType, type TopicType } from "../../lib/document-types";
 import { generationLanguageName } from "../../lib/language.js";
 import { extractJsonObjectFromProse, parseJsonLenient } from "./llm-json.js";
+import { matchCodeFence, matchWholeLangFence } from "../../lib/llm-fence.js";
+import { boundedStarts, linearRegExp } from "../../lib/linear-scan.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 // ── Topic Consolidator（既存話題どうしの統合）──
 // 表記ゆれの機械的な名寄せ（正規化タイトル一致）だけでは、語順違い・助詞の
@@ -107,7 +110,7 @@ ${proposedText}`;
 export function parseTopicConsolidatorOutput(text: string): Record<string, string> | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -131,7 +134,7 @@ export function parseTopicConsolidatorOutput(text: string): Record<string, strin
     }
     return out;
   } catch (err) {
-    console.error("Topic consolidator 出力のパース失敗:", err);
+    console.error("Topic consolidator 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }
@@ -264,7 +267,7 @@ function parseRouterJson(jsonText: string): unknown {
 export function parseTopicRouterOutput(text: string): TopicRouterOutput | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -304,7 +307,7 @@ export function parseTopicRouterOutput(text: string): TopicRouterOutput | undefi
       types,
     };
   } catch (err) {
-    console.error("Topic router 出力のパース失敗:", err);
+    console.error("Topic router 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }
@@ -459,7 +462,7 @@ ${newSource.text}
 export function parseSourceTopicReviserOutput(text: string): { body: string } | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -476,7 +479,7 @@ export function parseSourceTopicReviserOutput(text: string): { body: string } | 
       console.warn("Source topic reviser: JSON ではなく Markdown の本文が返ったので、そのまま本文として受けた");
       return { body: markdownBody };
     }
-    console.error("Source topic reviser 出力のパース失敗:", err);
+    console.error("Source topic reviser 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }
@@ -488,7 +491,7 @@ export function parseSourceTopicReviserOutput(text: string): { body: string } | 
  */
 function sourceTopicMarkdownBody(text: string): string | undefined {
   let md = text.trim();
-  const fenced = md.match(/^```[\w-]*\s*\n([\s\S]*?)\n?```$/);
+  const fenced = matchWholeLangFence(md);
   if (fenced) md = fenced[1].trim();
   if (!/^#{1,6}\s/.test(md)) return undefined;
   if (!md.includes("[[source:")) return undefined;
@@ -552,7 +555,7 @@ ${firstWindowText}`;
 export function parseSourceSurveyOutput(text: string): { survey: string } | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -561,7 +564,7 @@ export function parseSourceSurveyOutput(text: string): { survey: string } | unde
     if (!survey) return undefined;
     return { survey };
   } catch (err) {
-    console.error("Source survey 出力のパース失敗:", err);
+    console.error("Source survey 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }
@@ -665,7 +668,7 @@ ${bodiesText}`;
 export function parseTopicMergerOutput(text: string): { body: string } | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -675,7 +678,7 @@ export function parseTopicMergerOutput(text: string): { body: string } | undefin
     if (!body) return undefined;
     return { body };
   } catch (err) {
-    console.error("Topic merger 出力のパース失敗:", err);
+    console.error("Topic merger 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }
@@ -789,7 +792,7 @@ ${sourcesText}
 export function parseAnswerRewriterOutput(text: string): { title: string; body: string } | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -800,7 +803,7 @@ export function parseAnswerRewriterOutput(text: string): { title: string; body: 
     const title = typeof parsed.title === "string" ? parsed.title.trim() : "";
     return { title, body };
   } catch (err) {
-    console.error("Answer rewriter 出力のパース失敗:", err);
+    console.error("Answer rewriter 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }
@@ -810,7 +813,9 @@ export function parseAnswerRewriterOutput(text: string): { title: string; body: 
  * [Source: "title"]）が本文に含まれるかどうかを調べる。
  */
 function hasCitationMarker(body: string): boolean {
-  return /\[\[source:[^\]]+\]\]/.test(body) || /\[Source:\s*"[^"]+"\]/.test(body);
+  // 閉じの無い開きが並ぶ本文でも時間が伸びないように、一致し得る位置だけを見る（式は走査の控えを持つので毎回作る）
+  const marker = linearRegExp(/\[\[source:[^\]]+\]\]/g, boundedStarts("[[source:", /\]/, "]]"));
+  return body.search(marker) >= 0 || /\[Source:\s*"[^"]+"\]/.test(body);
 }
 
 /**
@@ -924,7 +929,7 @@ ${source.text}`;
 export function parseSourceSummaryOutput(text: string): { body: string } | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -933,7 +938,7 @@ export function parseSourceSummaryOutput(text: string): { body: string } | undef
     if (!body) return undefined;
     return { body };
   } catch (err) {
-    console.error("Source summary 出力のパース失敗:", err);
+    console.error("Source summary 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }
@@ -970,7 +975,7 @@ ${topics.map((t) => `- ${t.title} (id: ${t.id})${t.oneLiner ? `: ${t.oneLiner}` 
 export function parseTopicTyperOutput(text: string, knownIds: Iterable<string>): Record<string, TopicType> | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) jsonText = jsonMatch[1].trim();
     const parsed = parseJsonLenient(jsonText) as any;
     const raw = parsed && typeof parsed === "object" ? (parsed as any).types : undefined;
@@ -982,7 +987,7 @@ export function parseTopicTyperOutput(text: string, knownIds: Iterable<string>):
     }
     return out;
   } catch (err) {
-    console.error("Topic typer 出力のパース失敗:", err);
+    console.error("Topic typer 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }

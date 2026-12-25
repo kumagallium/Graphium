@@ -3,6 +3,7 @@
 
 import type { ModelConfig } from "../config/models.js";
 import { recordUsage } from "./llm-usage.js";
+import { redactError } from "./log-redact.js";
 import { CodedError } from "../../lib/ai-error-codes.js";
 
 export type EmbeddingResult = {
@@ -125,6 +126,9 @@ export async function generateEmbeddings(
   const { vectors, tokens, truncated } = await embedInBatches(texts, async (values) => {
     const result = await embedMany({ model, values });
     return { vectors: result.embeddings, tokens: result.usage?.tokens ?? 0 };
+  }).catch((err) => {
+    // 接続先の応答や fetch の例外が返した API キーは、応答にもログにも出さない
+    throw redactError(err, config.apiKey ?? "");
   });
   const durationMs = Date.now() - startedAt;
   if (truncated > 0) {

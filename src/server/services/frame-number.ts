@@ -17,7 +17,7 @@ const SIGN = "[+\\-＋－−]";
 const DOT = "[.．]";
 const COMMA = "[,，]";
 const NUMBER_RE = new RegExp(
-  `^\\s*(<=|>=|＜＝|＞＝|[<>＜＞≤≦≥≧])?\\s*` +
+  `^\\s*(?:(<=|>=|＜＝|＞＝|[<>＜＞≤≦≥≧])\\s*)?` +
     `(${SIGN}?(?:${D1}${D}{0,2}(?:${COMMA}${D}{3})+|${D}+)(?:${DOT}${D}+)?(?:[eE]${SIGN}?${D}+)?)` +
     `(.*)$`,
   "s",
@@ -69,7 +69,7 @@ function isPlainUnit(unit: string): boolean {
   if (unit.toUpperCase() === "N/A") return false;
   const parts = unit.split(/[/·]/);
   return parts.every((part) => {
-    const base = part.replace(/\^?[²³¹⁻]+$/u, "");
+    const base = part.replace(/(?:\^|(?<![²³¹⁻]))[²³¹⁻]+$/u, "");
     if (base.length === 0) return false;
     return UNIT_TOKENS.has(base) || SYMBOL_UNIT_RE.test(base);
   });

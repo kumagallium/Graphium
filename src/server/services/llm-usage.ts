@@ -252,16 +252,22 @@ function normalizeSummary(row: AIUsageMonthlySummary): AIUsageMonthlySummary {
   return { ...row, costByCurrency: cost > 0 ? { usd: cost } : {} };
 }
 
+/** すでに残った型の違う見出しは、読み出しで "unknown" にする（画面がそのまま表示するため。ファイルは書き換えない） */
+function withTextLabels<T extends { feature: string; provider: string; modelId: string }>(row: T): T {
+  const text = (v: unknown) => (typeof v === "string" ? v : "unknown");
+  return { ...row, feature: text(row.feature), provider: text(row.provider), modelId: text(row.modelId) };
+}
+
 /** raw イベント一覧。古い順。旧形式は読み出し時に新形式へ正規化する。 */
 export function loadUsageLog(): AIUsageEvent[] {
   if (getServerMode() === "vercel") return [];
-  return readLog().map(normalizeEvent);
+  return readLog().map((ev) => withTextLabels(normalizeEvent(ev)));
 }
 
 /** 月次サマリ一覧。旧形式は読み出し時に新形式へ正規化する。 */
 export function loadUsageSummary(): AIUsageMonthlySummary[] {
   if (getServerMode() === "vercel") return [];
-  return readSummary().map(normalizeSummary);
+  return readSummary().map((row) => withTextLabels(normalizeSummary(row)));
 }
 
 function monthKey(iso: string): string {

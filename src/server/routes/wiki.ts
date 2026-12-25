@@ -4,6 +4,7 @@
 
 import { Hono } from "hono";
 import { createModel } from "../services/llm.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { runAgentLoop } from "../services/agent-loop.js";
 import {
@@ -234,7 +235,7 @@ app.post("/ingest", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki ingest error:", err);
+    console.error("Wiki ingest error:", describeErrorForLog(err));
     // runAgentLoop 由来の CodedError（認証エラー等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -293,7 +294,7 @@ app.post("/frames", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki frames error:", err);
+    console.error("Wiki frames error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -332,7 +333,7 @@ app.post("/embed", async (c) => {
       modelVersion: result.modelVersion,
     });
   } catch (err) {
-    console.error("Wiki embed error:", err);
+    console.error("Wiki embed error:", describeErrorForLog(err));
     // generateEmbeddings 由来の CodedError（EMBEDDING_MODEL_UNSUPPORTED 等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -358,11 +359,15 @@ app.post("/lint", async (c) => {
     recentLog?: string;
     /** 進み具合を GET /lint/progress/:id で見るための ID（クライアントが作る。省略可） */
     progressId?: string;
-  }>();
+  }>().catch(() => null);
 
-  if (!body.wikis || body.wikis.length === 0) {
+  if (!body || !Array.isArray(body.wikis) || body.wikis.length === 0 || body.wikis.some((w) => !w || typeof w !== "object")) {
     return c.json({ error: "wikis is required" }, 400);
   }
+
+  // id・題・更新日時は文字列として扱うので、文字列でないものは空にそろえる
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  body.wikis = body.wikis.map((w) => ({ ...w, id: text(w.id), title: text(w.title), modifiedAt: text(w.modifiedAt) }));
 
   // ローカル検出（LLM 不要）
   const localIssues = detectLocalIssues(body.wikis);
@@ -443,7 +448,7 @@ app.post("/lint", async (c) => {
       } catch (err) {
         // 利用者が止めたときは残りの窓を送らない
         if (c.req.raw.signal.aborted) throw err;
-        console.error("Wiki lint error (window):", err);
+        console.error("Wiki lint error (window):", describeErrorForLog(err));
         failed++;
         lastError = err;
       }
@@ -513,7 +518,7 @@ app.post("/lint", async (c) => {
         }
       } catch (err) {
         // 利用者が止めたときは記録しない（応答は捨てられる）
-        if (!c.req.raw.signal.aborted) console.error("Wiki lint error (gap coverage):", err);
+        if (!c.req.raw.signal.aborted) console.error("Wiki lint error (gap coverage):", describeErrorForLog(err));
       }
     }
   }
@@ -634,7 +639,7 @@ app.post("/rewrite", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki rewrite error:", err);
+    console.error("Wiki rewrite error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -699,7 +704,7 @@ app.post("/consolidate-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki consolidate-topics error:", err);
+    console.error("Wiki consolidate-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -816,7 +821,7 @@ app.post("/route-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki route-topics error:", err);
+    console.error("Wiki route-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -891,7 +896,7 @@ app.post("/revise-topic", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki revise-topic error:", err);
+    console.error("Wiki revise-topic error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -954,7 +959,7 @@ app.post("/reconcile", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki reconcile error:", err);
+    console.error("Wiki reconcile error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1006,7 +1011,7 @@ app.post("/survey-source", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki survey-source error:", err);
+    console.error("Wiki survey-source error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1062,7 +1067,7 @@ app.post("/summarize-source", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki summarize-source error:", err);
+    console.error("Wiki summarize-source error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1114,7 +1119,7 @@ app.post("/type-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki type-topics error:", err);
+    console.error("Wiki type-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1172,7 +1177,7 @@ app.post("/link-claims-to-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki link-claims-to-topics error:", err);
+    console.error("Wiki link-claims-to-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1234,7 +1239,7 @@ app.post("/merge-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki merge-topics error:", err);
+    console.error("Wiki merge-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1297,7 +1302,7 @@ app.post("/rewrite-answer", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki rewrite-answer error:", err);
+    console.error("Wiki rewrite-answer error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1379,7 +1384,7 @@ app.post("/atomize", async (c) => {
         atoms = applyTransferVerdicts(atoms, transferPlan, parseTransferJudgeOutput(judgeRes.message));
       } catch (err) {
         // ジャッジ失敗時は保守的に全 transfer を外す（こじつけを残すより安全）。
-        console.error("Wiki transfer-judge error:", err);
+        console.error("Wiki transfer-judge error:", describeErrorForLog(err));
         atoms = applyTransferVerdicts(atoms, transferPlan, null);
       }
     }
@@ -1411,7 +1416,7 @@ app.post("/atomize", async (c) => {
       } catch (err) {
         // fail-open: ジャッジ失敗時は Atom をそのまま返す（検証できないフォールを黙って
         // 削るより、atomizer の誠実な当て推量を残すほうが安全）。
-        console.error("Wiki fold-judge error:", err);
+        console.error("Wiki fold-judge error:", describeErrorForLog(err));
       }
     }
 
@@ -1442,12 +1447,12 @@ app.post("/atomize", async (c) => {
       await runRelift(planReliftResidual(atoms));
     } catch (err) {
       // relift 失敗時も B の Atom を消さずそのまま返す。
-      console.error("Wiki relift error:", err);
+      console.error("Wiki relift error:", describeErrorForLog(err));
     }
 
     return c.json({ atoms, reinforcements, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("Wiki atomize error:", err);
+    console.error("Wiki atomize error:", describeErrorForLog(err));
     // degrade（200 + 空 atoms）だが code は添えておく（クライアントで i18n 変換される）
     return c.json({ atoms: [], ...errorBody(err) });
   }
@@ -1491,7 +1496,7 @@ app.post("/judge-atom-duplicates", async (c) => {
     const verdicts = parseAtomDuplicateJudgeOutput(result.message);
     return c.json({ verdicts, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("Wiki judge-atom-duplicates error:", err);
+    console.error("Wiki judge-atom-duplicates error:", describeErrorForLog(err));
     // fail-closed（黙って統合しない側に倒す）: 呼び出し側が verdicts 欠落を "different" として扱う
     return c.json({ verdicts: [], ...errorBody(err) });
   }
@@ -1552,7 +1557,7 @@ app.post("/judge-atom-reinforcements", async (c) => {
       tokenUsage: result.tokenUsage,
     });
   } catch (err) {
-    console.error("Wiki judge-atom-reinforcements error:", err);
+    console.error("Wiki judge-atom-reinforcements error:", describeErrorForLog(err));
     // fail-closed: 審査できなかった申し出は足さない
     return c.json({ reinforcements: [], ...errorBody(err) });
   }
@@ -1605,7 +1610,7 @@ app.post("/check-sources", async (c) => {
       tokenUsage: result.tokenUsage,
     });
   } catch (err) {
-    console.error("Wiki check-sources error:", err);
+    console.error("Wiki check-sources error:", describeErrorForLog(err));
     // LLM 呼び出し失敗 → degrade（world-grounding と同じ精神）
     return c.json({ result: null, ...errorBody(err) });
   }

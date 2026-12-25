@@ -18,6 +18,7 @@ import {
   type VoiceTurnRecent,
   type VoiceTurnResult,
 } from "../../features/voice-writing/turn-types.js";
+import { matchWholeCodeFence } from "../../lib/llm-fence.js";
 
 const EDIT_ACTIONS: readonly VoiceTurnEditAction[] = ["bullets", "numbered", "table", "heading"];
 
@@ -106,7 +107,7 @@ export function parseVoiceTurnOutput(
   stepCount = 0,
 ): VoiceTurnResult | null {
   let text = raw.trim();
-  const fenced = text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/);
+  const fenced = matchWholeCodeFence(text);
   if (fenced) text = fenced[1].trim();
   const candidates = [text];
   const first = text.indexOf("{");

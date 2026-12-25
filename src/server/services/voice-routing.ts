@@ -10,6 +10,7 @@ import {
 } from "./meeting-summary.js";
 import { MAX_CLEANUP_TOTAL_CHARS, MAX_CLEANUP_UTTERANCES } from "./meeting-cleanup.js";
 import { generationLanguageName, type GenerationLanguage } from "../../lib/language.js";
+import { matchWholeCodeFence } from "../../lib/llm-fence.js";
 
 export type VoiceRoutingStep = { n: number; title: string };
 export type VoiceRoutingEntry = {
@@ -111,7 +112,7 @@ export function parseVoiceRoutingOutput(
   startStep: number,
 ): { entries: VoiceRoutingEntry[]; currentStep: number } | null {
   let text = raw.trim();
-  const fenced = text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/);
+  const fenced = matchWholeCodeFence(text);
   if (fenced) text = fenced[1].trim();
   const candidates = [text];
   const first = text.indexOf("{");

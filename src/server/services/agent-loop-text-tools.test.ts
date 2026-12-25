@@ -82,3 +82,21 @@ describe("neutralizeToolTags（道具の結果が枠を閉じて偽の呼び出�
     expect(neutralizeToolTags("<p>hello</p><a href='x'>y</a>")).toBe("<p>hello</p><a href='x'>y</a>");
   });
 });
+
+describe("閉じの無い tool_call", () => {
+  it("長い空白や開きが並んでも固まらない", () => {
+    const texts = ["<tool_call>" + " ".repeat(300_000), "<tool_call>".repeat(60_000)];
+    const start = performance.now();
+    for (const t of texts) {
+      expect(extractToolCalls(t)).toEqual([]);
+      expect(stripToolCallBlocks(t)).toBe(t.trim());
+    }
+    expect(performance.now() - start).toBeLessThan(3_000);
+  });
+
+  it("前後の文は残し、区切りだけを落とす", () => {
+    const text = 'a <tool_call> {"name":"x"} </tool_call> b <tool_call></tool_call> c <tool_call>';
+    expect(stripToolCallBlocks(text)).toBe("a  b  c <tool_call>");
+    expect(extractToolCalls(text).map((c) => c.rawBlock)).toEqual(['<tool_call> {"name":"x"} </tool_call>']);
+  });
+});

@@ -11,6 +11,7 @@
 import { Hono } from "hono";
 import { resolveModelConfig } from "../services/header-model.js";
 import { generateEmbeddings } from "../services/embedding.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 
 const app = new Hono();
 
@@ -37,7 +38,7 @@ app.post("/test", async (c) => {
     // プロバイダーが返したエラー文をそのまま伝える。
     // 「This model is not available.」など、ユーザーが原因を判別しやすい文面を保つ。
     const message = err instanceof Error ? err.message : String(err);
-    console.error("[embeddings/test] failed:", err);
+    console.error("[embeddings/test] failed:", describeErrorForLog(err));
     return c.json({ ok: false, error: message }, 400);
   }
 });

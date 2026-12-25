@@ -5,11 +5,14 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createContext, Script, type Context } from "node:vm";
 import { Agent, fetch as undiciFetch } from "undici";
 import { deleteApiKey, getApiKey, isKeychainEnabled, setApiKey } from "../config/keychain.js";
 import { openStdioChild } from "../services/mcp-stdio-node.js";
 import { nodeSubscriptions } from "../services/subscriptions-node.js";
+import { DeadlineExceededError } from "./deadline.js";
 import { getNodeDataDir, setNodeDataDir } from "./node-data-dir.js";
+import { envProxyFor, fetchPinned } from "./pinned-fetch.js";
 import type { Host } from "./types.js";
 
 function ensureDataDir(): void {
@@ -34,7 +37,30 @@ export function writePrivateFileSync(path: string, data: string | Uint8Array): v
   }
 }
 
+// 時間の上限つきの実行に使う入れ物。vm の timeout は同期の処理を外から打ち切れる。
+// 文脈とスクリプトは 1 回だけ作って使い回し、呼ぶたびに run を入れ替える
+let deadlineRunner: { context: Context & { run?: () => unknown }; script: Script } | undefined;
+
+function runWithDeadline<T>(fn: () => T, ms: number): T {
+  if (!Number.isFinite(ms) || ms <= 0) return fn();
+  const timeout = Math.min(Math.max(1, Math.round(ms)), 2 ** 31 - 1);
+  deadlineRunner ??= { context: createContext(Object.create(null)), script: new Script("run()") };
+  const { context, script } = deadlineRunner;
+  // 入れ子のときに、外側の run を戻す
+  const previous = context.run;
+  context.run = fn;
+  try {
+    return script.runInContext(context, { timeout }) as T;
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT") throw new DeadlineExceededError();
+    throw e;
+  } finally {
+    context.run = previous;
+  }
+}
+
 export const host: Host = {
+  compute: { runWithDeadline },
   privateFiles: {
     readText(name) {
       try {
@@ -71,8 +97,11 @@ export const host: Host = {
       timingSafeEqual(createHash("sha256").update(a, "utf8").digest(), createHash("sha256").update(b, "utf8").digest()),
   },
   net: {
-    // 名前はここで引ける（resolveAddresses が null を返さない）。つなぐ側の確認はしていない
+    // 名前はここで引ける（resolveAddresses が null を返さない）。つなぐ側では宛先の判定をせず、
+    // 中核が確かめたアドレスにだけつなぐ（fetchPinned）
     checksTargetsOnConnect: false,
+    fetchPinned,
+    namesResolvedByProxy: (url) => envProxyFor(url, process.env, process.execArgv) !== undefined,
     // Node 標準の fetch（undici）は、応答ヘッダーを既定で 300 秒しか待たない。上限だけを延ばした Agent を
     // この fetch に閉じ込める。グローバルの dispatcher は変えないので、ほかの通信の待ち時間は変わらない
     createLongWaitFetch(timeoutMs) {

@@ -121,7 +121,7 @@ export function pickQueryParam(tool: GroundingSearchTool): string {
 const URL_RE = /https?:\/\/[^\s"'<>\]}\\]+/gi;
 
 function trimUrl(u: string): string {
-  let url = u.replace(/[.,;:!?'"]+$/, "");
+  let url = u.replace(/(?<![.,;:!?'"])[.,;:!?'"]+$/, "");
   // 散文中の `(... https://example.com)` のような末尾 `)` は落とす。
   // ただし `(planet)` 型（`(` を含む）は残す。
   if (url.endsWith(")") && !url.includes("(")) url = url.slice(0, -1);
@@ -138,7 +138,7 @@ export function normalizeUrlForMatch(url: string): string | null {
     const u = new URL(url);
     if (u.protocol !== "http:" && u.protocol !== "https:") return null;
     u.hash = "";
-    let s = `${u.protocol}//${u.host.toLowerCase()}${u.pathname}`.replace(/\/+$/, "");
+    let s = `${u.protocol}//${u.host.toLowerCase()}${u.pathname}`.replace(/(?<!\/)\/+$/, "");
     if (u.search) s += u.search;
     return s;
   } catch {

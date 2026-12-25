@@ -32,6 +32,7 @@ import { modelAcceptsImages } from "../../lib/model-vision.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
 import { appendSkillSection } from "../services/skill-section.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 import { cutOffRetryEffort } from "../services/short-thinking.js";
 
 const app = new Hono();
@@ -131,7 +132,7 @@ app.post("/read", async (c) => {
     }
     return c.json({ ...parsed, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("paper-notes read error:", err);
+    console.error("paper-notes read error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -174,7 +175,7 @@ app.post("/transcribe", async (c) => {
     if (markdown === null) return c.json({ error: "The AI's reply could not be read." }, 502);
     return c.json({ markdown, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("paper-notes transcribe error:", err);
+    console.error("paper-notes transcribe error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -233,7 +234,7 @@ app.post("/locate", async (c) => {
     if (lineBoxes === null) return c.json({ error: "The AI's reply could not be read." }, 502);
     return c.json({ lineBoxes, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("paper-notes locate error:", err);
+    console.error("paper-notes locate error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });

@@ -55,6 +55,7 @@ import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
 import { appendSkillSection } from "../services/skill-section.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 
 /**
  * このパソコンで動くモデルの清書 1 回分の出力上限。清書は入力とほぼ同じ長さなので入力の 3 倍に、
@@ -165,7 +166,7 @@ app.post("/summarize", async (c) => {
     const summary = mask ? maskSummary(parsed, (s) => maskText(s, maskTerms, language)) : parsed;
     return c.json({ ...summary, masked: mask, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting summarize error:", err);
+    console.error("meeting summarize error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -267,7 +268,7 @@ app.post("/summarize-merge", async (c) => {
     const summary = mask ? maskSummary(kept, (s) => maskText(s, maskTerms, language)) : kept;
     return c.json({ ...summary, masked: mask, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting summarize-merge error:", err);
+    console.error("meeting summarize-merge error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -360,7 +361,7 @@ app.post("/cleanup", async (c) => {
       reasoningTokens: typeof result.tokenUsage?.reasoning_tokens === "number" ? result.tokenUsage.reasoning_tokens : null,
     });
   } catch (err) {
-    console.error("meeting cleanup error:", err);
+    console.error("meeting cleanup error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -431,7 +432,7 @@ app.post("/route-steps", async (c) => {
     }
     return c.json({ ...parsed, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting route-steps error:", err);
+    console.error("meeting route-steps error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -532,7 +533,7 @@ app.post("/voice-turn", async (c) => {
     if (!parsed) return c.json({ error: "The AI's reply could not be read." }, 502);
     return c.json({ result: parsed, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting voice-turn error:", err);
+    console.error("meeting voice-turn error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
