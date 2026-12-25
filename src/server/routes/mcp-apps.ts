@@ -286,7 +286,8 @@ app.post("/tools", async (c) => {
 // 一言から引数を埋める（ノートの「道具の画面」の「一言で頼む」）。
 // 道具は利用者が選んだもの 1 つだけ。AI には道具を持たせず、返すのは「欄に入れる値」の提案。
 // 呼ぶのは利用者が値を見て「描く」を押したとき（/call-tool）で、ここでは呼ばない。
-const FILL_TIMEOUT_MS = 60_000;
+// 考えてから答えるモデルは、欄の多い道具で 1 分を超えることがある（2026-12-26 測定で 2 件）
+const FILL_TIMEOUT_MS = 180_000;
 
 app.post("/fill-args", async (c) => {
   const body = await readBody(c);

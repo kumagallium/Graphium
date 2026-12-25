@@ -15,7 +15,7 @@ import {
   buildMcpSearchTermsUserMessage,
   parseMcpSearchTerms,
 } from "../services/mcp-search-terms.js";
-import { errorBody, noModelRegisteredBody } from "../../lib/ai-error-codes.js";
+import { errorBody, noModelRegisteredBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { describeErrorForLog } from "../services/log-redact.js";
 
 const app = new Hono();
@@ -45,8 +45,11 @@ app.post("/registry/terms", async (c) => {
       modelConfig,
       abortSignal: c.req.raw.signal,
       temperature: 0, // 同じ言葉なら同じ語が出るように
-      maxOutputTokens: 1000, // 返すのは 5 語まで。長く書かせない（考える型のモデルの思考の分は残す）
+      // 出力の上限は付けない。考えてから答えるモデルは思考も上限に数えられ、1000 では 24 問中 21 問で
+      // 語を 1 つも書けないまま終わった（2026-12-26 測定）。語の数は parseMcpSearchTerms が絞る
     });
+    // 考えるだけで接続先の上限を使い切ったら、「合う語が無い」と見分けられるように断る
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     return c.json({ terms: parseMcpSearchTerms(result.message ?? ""), tokenUsage: result.tokenUsage, model: result.model });
   } catch (err) {
     console.error("mcp registry terms error:", describeErrorForLog(err));
