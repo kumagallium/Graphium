@@ -50,7 +50,7 @@ import {
 import { MAX_VOICE_TURN_RECENT, MAX_VOICE_TURN_TEXT_CHARS } from "../../features/voice-writing/turn-types.js";
 import { maskText, parseMaskTerms } from "../../lib/meeting-mask.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
-import { askWithCutOffRetry, shortThinkingEffort } from "../services/short-thinking.js";
+import { askWithCutOffRetry, askWithCutOffRetryAddingUsage, shortThinkingEffort } from "../services/short-thinking.js";
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
@@ -407,7 +407,7 @@ app.post("/route-steps", async (c) => {
   try {
     const model = await createModel(modelConfig);
     const userMessage = buildMeetingSummaryUserMessage(utterances, language);
-    const result = await runAgentLoop({
+    const { result, retried } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       // 出力は入力とほぼ同じ長さ（発話ごとに 1 要素）。このパソコンのモデルが同じ文を繰り返し続けても
@@ -420,14 +420,16 @@ app.post("/route-steps", async (c) => {
       maxSteps: 1,
       feature: "meeting.routeSteps",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
 
     // 出力が上限で切れていたら、後半の欠けた振り分けになるので失敗にして理由を伝える
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const parsed = parseVoiceRoutingOutput(result.message ?? "", utterances, steps.length, startStep);
     if (!parsed) {
+      if (retried) return c.json(outputTruncatedBody(), 502);
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }
     return c.json({ ...parsed, model: result.model, tokenUsage: result.tokenUsage });
@@ -507,7 +509,7 @@ app.post("/voice-turn", async (c) => {
   try {
     const model = await createModel(modelConfig);
     const userMessage = buildVoiceTurnUserMessage(utterance, recent);
-    const result = await runAgentLoop({
+    const { result, retried } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       ...(isLocalApiBase(modelConfig.apiBase)
@@ -518,9 +520,10 @@ app.post("/voice-turn", async (c) => {
       maxSteps: 1,
       feature: "meeting.voiceTurn",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
 
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const parsed = parseVoiceTurnOutput(
@@ -530,7 +533,10 @@ app.post("/voice-turn", async (c) => {
       recent.map((r) => r.text),
       steps.length,
     );
-    if (!parsed) return c.json({ error: "The AI's reply could not be read." }, 502);
+    if (!parsed) {
+      if (retried) return c.json(outputTruncatedBody(), 502);
+      return c.json({ error: "The AI's reply could not be read." }, 502);
+    }
     return c.json({ result: parsed, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
     console.error("meeting voice-turn error:", describeErrorForLog(err));

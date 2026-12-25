@@ -8,6 +8,7 @@
 // - 受け付けない接続先では agent-loop が指定なしでやり直す
 
 import type { ModelConfig } from "../config/models.js";
+import type { AgentRunResult } from "./agent-loop.js";
 import { isNearbyApiBase } from "./local-model.js";
 
 /** none = 考えない / low = 少なめに考える */
@@ -47,7 +48,7 @@ export function cutOffRetryEffort(
 
 /**
  * 考えるだけで出力の上限を使い切って返事が切れたとき、やり直しに付ける指定
- * （会議の清書・要約、手順の抽出、実験計画、トピックページ、翻訳で使う）。
+ * （会議・声・紙の取り込み、手順の抽出、実験計画、トピック、点検、翻訳、つなぎ先の道具などで使う）。
  * 1 回目と同じ指定になるなら undefined（やり直しても同じ結果になる）。
  * - 確かめてあるモデルは、その指定（考えない）を使う
  * - ほかのクラウドのモデルは「少なめに考える」を試す。受け付けない接続先では agent-loop が指定なしで
@@ -78,4 +79,30 @@ export async function askWithCutOffRetry<R extends { finishReason?: string }>(
   const retryEffort = first.finishReason === "length" ? reducedThinkingRetryEffort(modelConfig, firstEffort) : undefined;
   if (!retryEffort) return { result: first, retried: false, effort: firstEffort };
   return { result: await ask(retryEffort), retried: true, effort: retryEffort };
+}
+
+type TokenUsage = AgentRunResult["tokenUsage"];
+
+function addUsage(first: TokenUsage | undefined, second: TokenUsage | undefined): TokenUsage | undefined {
+  if (!first || !second) return second ?? first;
+  const sum: Record<string, unknown> = { ...second };
+  for (const [key, value] of Object.entries(first)) {
+    if (typeof value === "number") sum[key] = ((sum[key] as number | undefined) ?? 0) + value;
+  }
+  return sum as TokenUsage;
+}
+
+/** askWithCutOffRetry（1 回目は指定なし）の、切れた 1 回目の使用量も答えに足すもの */
+export async function askWithCutOffRetryAddingUsage<R extends { finishReason?: string; tokenUsage?: TokenUsage }>(
+  modelConfig: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
+  ask: (reasoningEffort: ShortThinkingEffort | undefined) => Promise<R>,
+): Promise<{ result: R; retried: boolean }> {
+  let first: R | undefined;
+  const { result, retried } = await askWithCutOffRetry(modelConfig, undefined, async (reasoningEffort) => {
+    const answer = await ask(reasoningEffort);
+    first ??= answer;
+    return answer;
+  });
+  if (!retried) return { result, retried };
+  return { result: { ...result, tokenUsage: addUsage(first?.tokenUsage, result.tokenUsage) }, retried };
 }
