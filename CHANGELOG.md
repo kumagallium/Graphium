@@ -2,6 +2,7 @@
 
 ## [v0.234.2](https://github.com/kumagallium/Graphium/compare/v0.234.1...v0.234.2) - 2026-12-25
 
+- [fix] Tighten how content from outside, shared folders and local requests are handled
 - [docs] Mark taking photos from a video as added in v0.234.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2672
 - [docs] Mark v0.234 features in the manual by @kumagallium in https://github.com/kumagallium/Graphium/pull/2673
 - [fix] Keep the note from scrolling by itself while recording by @kumagallium in https://github.com/kumagallium/Graphium/pull/2665
