@@ -251,11 +251,14 @@ export const en: Record<string, string> = {
   "linking.currentNone": "(none)",
   "linking.currentSelf": "(standalone — no merge)",
   "linking.currentNearest": "(automatically linked to the nearest item)",
-  "linking.currentActivity": "→ Parent step (directly)",
 
   // セクション見出し（意図ベース）
+  "linking.ownerTitle": "Belongs to",
+  "linking.ownerCondition": "Condition (not tied to an item)",
+  "linking.ownerConditionShort": "Condition",
+  "linking.ownerMore": "Choose from other steps…",
   "linking.sectionMerge": "Merge with another highlight",
-  "linking.sectionChangeBinding": "Change binding target",
+  "linking.sectionChangeBinding": "Change what it belongs to",
   "linking.sectionSameScope": "Same step (other blocks)",
   "linking.sectionOtherBlocks": "Other steps",
   "linking.sectionPickPrevStep": "Pick a previous step",
@@ -266,7 +269,6 @@ export const en: Record<string, string> = {
   "linking.noPrevStepCandidates": "No previous step to choose from.",
 
   // アクション
-  "linking.bindToActivity": "→ Link directly to the parent step",
   "linking.resetBinding": "Reset to automatic linking",
   "linking.occurrences": "{count} block(s)",
   "linking.searchPlaceholder": "Search candidates...",

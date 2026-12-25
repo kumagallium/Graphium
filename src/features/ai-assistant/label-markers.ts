@@ -16,6 +16,9 @@
 
 import type { CoreLabel } from "../context-label/labels";
 import { CORE_LABELS } from "../context-label/labels";
+import { formatAttributeBinding } from "../inline-label/attribute-binding";
+import { STYLE_TO_LABEL, type InlineLabel } from "../inline-label/style-label-map";
+import { decideValueOwner, type OwnerSegment } from "../inline-label/value-owner";
 import { convertProcedureHeadingsToSteps } from "../../lib/document-migration";
 
 const CORE_LABEL_SET = new Set<string>(CORE_LABELS);
@@ -160,7 +163,27 @@ function applyInlineSpansToBlock(block: any): any {
     }
   }
   if (!changed) return block;
-  return { ...block, content: newContent };
+  return { ...block, content: writeValueOwners(newContent) };
+}
+
+/**
+ * 値（条件）の付き先を、手で印を付けたときと同じ決まりで書く。
+ * 同じブロックに物が無いときは書かず、読み手の「上の段の物 → 条件」に任せる。
+ */
+function writeValueOwners(content: any[]): any[] {
+  const segments: OwnerSegment[] = content.map((item) => {
+    const style = Object.keys(item?.styles ?? {}).find((key) => STYLE_TO_LABEL[key]);
+    return style
+      ? { text: item.text, label: STYLE_TO_LABEL[style] as InlineLabel, entityId: item.styles[style] }
+      : { text: typeof item?.text === "string" ? item.text : "" };
+  });
+  if (!segments.some((s) => s.label && s.label !== "attribute")) return content;
+  return content.map((item, index) => {
+    const { label, entityId } = segments[index];
+    if (label !== "attribute" || !entityId) return item;
+    const value = formatAttributeBinding({ entityId, parentEntityId: decideValueOwner(segments, index) });
+    return { ...item, styles: { ...item.styles, inlineAttribute: value } };
+  });
 }
 
 /**

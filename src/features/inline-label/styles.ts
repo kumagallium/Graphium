@@ -48,6 +48,8 @@ function buildSpec(label: InlineLabel) {
           BASE_STYLE,
           `background-color: ${colors.bg};`,
           `border-bottom: 1px solid ${colors.border};`,
+          // 付き先を示す枠（inline-anchor-controller）が、種類ごとの色を引くのに使う
+          `--inline-label-border: ${colors.border};`,
         ].join(" ");
         return { dom: span, contentDOM: span };
       },

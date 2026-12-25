@@ -254,3 +254,20 @@ describe("convertExtractedProcedureBlocksToSteps", () => {
     expect(res.labels).toEqual([]);
   });
 });
+
+describe("AI の文の値の付き先", () => {
+  const spans = (text: string) =>
+    extractLabelMarkersFromBlocks([{ id: "p", type: "paragraph", content: [{ type: "text", text, styles: {} }], children: [] }])
+      .blocks[0].content;
+
+  it("量は原料に、時間は条件に付ける", () => {
+    const content = spans("[[m]]BaCO3[[/m]] を [[a]]12 g[[/a]]、[[t]]乳鉢[[/t]]で [[a]]30 分[[/a]] 混ぜる");
+    const styleOf = (text: string) => content.find((c: any) => c.text === text).styles;
+    expect(styleOf("12 g").inlineAttribute.split("@")[1]).toBe(styleOf("BaCO3").inlineMaterial);
+    expect(styleOf("30 分").inlineAttribute).toMatch(/@activity$/);
+  });
+
+  it("同じブロックに物が無ければ書かない", () => {
+    expect(spans("[[a]]300 g[[/a]]")[0].styles.inlineAttribute).not.toContain("@");
+  });
+});

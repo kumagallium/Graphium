@@ -251,11 +251,14 @@ export const ja: Record<string, string> = {
   "linking.currentNone": "(なし)",
   "linking.currentSelf": "(単独 — 同一化なし)",
   "linking.currentNearest": "(いちばん近い項目に自動でつなぐ)",
-  "linking.currentActivity": "→ 親のステップに直結",
 
   // セクション見出し（意図ベース）
+  "linking.ownerTitle": "付き先",
+  "linking.ownerCondition": "条件（物に付けない）",
+  "linking.ownerConditionShort": "条件",
+  "linking.ownerMore": "ほかのステップから選ぶ…",
   "linking.sectionMerge": "別のハイライトと同一化",
-  "linking.sectionChangeBinding": "紐付け先を変更",
+  "linking.sectionChangeBinding": "付き先を変える",
   "linking.sectionSameScope": "同じステップ内（他ブロック）",
   "linking.sectionOtherBlocks": "他のステップ",
   "linking.sectionPickPrevStep": "前のステップを選ぶ",
@@ -266,7 +269,6 @@ export const ja: Record<string, string> = {
   "linking.noPrevStepCandidates": "前のステップの候補になる見出しがありません。",
 
   // アクション
-  "linking.bindToActivity": "→ 親のステップに直接つなぐ",
   "linking.resetBinding": "自動でつなぐ状態に戻す",
   "linking.occurrences": "{count} ブロック",
   "linking.searchPlaceholder": "候補を検索...",

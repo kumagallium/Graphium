@@ -47,6 +47,8 @@ const OBTAINED = /^[^。.]{0,8}(?:得た|得られた|回収|obtained)[^。.]{0,
 /** 値と値のつなぎ。「5 g、純度 99%」 */
 const BETWEEN_VALUES = /^\s*[、,，/／・]?\s*$/;
 
+export const isOperationValue = (text: string) => OPERATION_VALUE.test(text);
+
 const isThing = (segment: OwnerSegment | undefined) => !!segment?.label && segment.label !== "attribute";
 
 /** 次の印と、そこまでの地の文 */
@@ -102,7 +104,7 @@ function before(segments: OwnerSegment[], index: number) {
 export function decideValueOwner(segments: OwnerSegment[], index: number): string {
   const value = segments[index];
   if (!value || value.label !== "attribute") return PARENT_ACTIVITY_MARKER;
-  const operation = OPERATION_VALUE.test(value.text);
+  const operation = isOperationValue(value.text);
 
   const bracketed = markBeforeBracket(segments, index);
   const outer = segments[bracketed];

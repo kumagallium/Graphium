@@ -6,6 +6,7 @@
 // ⌘⇧ 付きにする。T はブラウザ予約（タブ復元）で奪えないので ツール は E(quipment)。
 
 import { LABEL_TO_STYLE, makeEntityId, type InlineLabelKey } from "./styles";
+import { applyInlineLabel } from "./value-owner-doc";
 import { isSelectionInsideStep, isSelectionInStepTitle } from "../../blocks/step/view";
 import { formatShortcut, shortcutKeycaps } from "../../lib/shortcut-label";
 
@@ -58,11 +59,8 @@ export function toggleInlineLabelForSelection(
   if (isSelectionInTableCell(editor)) return false;
   const activeStyles = editor.getActiveStyles?.() ?? {};
   const isActive = Boolean(activeStyles[styleKey]);
-  if (isActive) {
-    editor.removeStyles({ [styleKey]: activeStyles[styleKey] } as any);
-  } else {
-    editor.addStyles({ [styleKey]: makeEntityId(label) } as any);
-  }
+  // 値（パラメータ）の付き先も、印の付け外しと同じ取り消しの単位で決める
+  applyInlineLabel(editor, styleKey, isActive ? null : makeEntityId(label));
   return true;
 }
 

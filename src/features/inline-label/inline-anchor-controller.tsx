@@ -3,6 +3,8 @@
 //   - クリック → モーダル直開きは廃止（テキスト編集を阻害しない）
 //   - カーソルが highlight 内にある時だけ、近傍に小さな「🔗 紐付け」ボタンを表示
 //   - そのボタンを押すと RelationshipPicker が開く
+//   - 値（パラメータ）では、ボタンの代わりに付き先の名前（ValueOwnerMenu）を出し、
+//     付き先の語も光らせる
 
 import { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -23,7 +25,6 @@ import { LABEL_TO_STYLE } from "./styles";
 import { STYLE_TO_LABEL } from "./style-label-map";
 import { parseAttributeBinding } from "./attribute-binding";
 import {
-  setAttributeParent,
   findAttributeBlockId,
   getAttributeBinding,
   collectEntitiesWithContext,
@@ -31,6 +32,8 @@ import {
   PARENT_ACTIVITY_MARKER,
   type EntityWithContext,
 } from "./attribute-binding";
+import { ValueOwnerMenu } from "./value-owner-menu";
+import { readValueOwner, resetValueOwner, setValueOwner, type ValueOwnerInfo } from "./value-owner-doc";
 import { useT, getDisplayLabelName } from "../../i18n";
 import { useLabelStore, useProvLabelsEnabled } from "../context-label/store";
 
@@ -60,12 +63,11 @@ type AnchorState = {
   label: InlineLabel;
   entityId: string;
   text: string;
+  /** 値だけ: いまの付き先（付き先の書かれていない古い値は、図と同じ読み方で求めたもの） */
+  owner?: ValueOwnerInfo | null;
 };
 
-type FloatingButtonState = {
-  label: InlineLabel;
-  entityId: string;
-  text: string;
+type FloatingButtonState = AnchorState & {
   // ビューポート座標（fixed）
   top: number;
   left: number;
@@ -155,6 +157,8 @@ export function InlineAnchorController() {
         label,
         entityId,
         text,
+        owner:
+          label === "attribute" ? readValueOwner(tiptap.state.doc, sel.from, entityId) : null,
         top: coords.top,
         left: coords.left,
       });
@@ -186,9 +190,50 @@ export function InlineAnchorController() {
   // 来歴ラベル機能がオフなら 🔗 紐付けボタン・RelationshipPicker を出さない。
   if (!provLabelsEnabled) return null;
 
+  const openPicker = () => {
+    if (!floating) return;
+    const { label, entityId, text, owner } = floating;
+    setAnchor({ label, entityId, text, owner });
+    setFloating(null);
+  };
+
+  const chooseOwner = (owner: string) => {
+    if (!floating) return;
+    setValueOwner(editor, floating.entityId, owner);
+    // 印の書き換えではカーソルが動かず selectionUpdate が来ないので、ここで読み直す
+    const { doc, selection } = (editor as any)._tiptapEditor.state;
+    setFloating({ ...floating, owner: readValueOwner(doc, selection.from, floating.entityId) });
+  };
+
   return (
     <>
-      {floating && !anchor &&
+      {floating?.owner && !anchor &&
+        createPortal(
+          <div
+            className="fixed z-[9998]"
+            style={{ top: floating.top - 32, left: floating.left }}
+            // 一覧を押したときも本文のカーソルを奪わない（blur すると一覧ごと消える）
+            onMouseDown={(e) => e.preventDefault()}
+            data-test="value-owner-floating"
+          >
+            <style>{ownerHighlightCss(floating.entityId, floating.owner.owner)}</style>
+            <ValueOwnerMenu
+              key={floating.entityId}
+              owner={floating.owner.owner}
+              options={floating.owner.options}
+              labels={{
+                title: t("linking.ownerTitle"),
+                condition: t("linking.ownerCondition"),
+                conditionShort: t("linking.ownerConditionShort"),
+                more: t("linking.ownerMore"),
+              }}
+              onSelect={chooseOwner}
+              onMore={openPicker}
+            />
+          </div>,
+          document.body,
+        )}
+      {floating && !floating.owner && !anchor &&
         createPortal(
           <button
             type="button"
@@ -196,14 +241,7 @@ export function InlineAnchorController() {
               // カーソル位置を奪わない
               e.preventDefault();
             }}
-            onClick={() => {
-              setAnchor({
-                label: floating.label,
-                entityId: floating.entityId,
-                text: floating.text,
-              });
-              setFloating(null);
-            }}
+            onClick={openPicker}
             className="fixed z-[9998] flex items-center gap-1 px-2 py-1 text-[11px] rounded-full bg-background border border-border shadow-md hover:bg-accent hover:text-accent-foreground cursor-pointer"
             style={{
               // カーソル行の上に出す（高さ 22px 想定で上にオフセット）
@@ -246,6 +284,16 @@ export function InlineAnchorController() {
       )}
     </>
   );
+}
+
+/** 値と付き先の語を枠で囲む。本文の DOM は触らない（ProseMirror が管理しているため） */
+function ownerHighlightCss(valueId: string, owner: string): string {
+  return [valueId, owner]
+    .map(
+      (id) =>
+        `[data-inline-label][data-entity-id="${CSS.escape(id)}"]{box-shadow:0 0 0 2px var(--inline-label-border);-webkit-box-decoration-break:clone;box-decoration-break:clone}`,
+    )
+    .join("");
 }
 
 // ──────────────────────────────────
@@ -299,7 +347,7 @@ function buildBindingSections(
     labels,
   );
 
-  const currentParent = binding?.parentEntityId ?? null;
+  const currentParent = anchor.owner?.owner ?? binding?.parentEntityId ?? null;
 
   // スコープキー: procedure-label 付きブロック ID（fallback: heading パス）。
   // attribute だけのブロック（entity を持たない）は all に出てこないので、
@@ -356,7 +404,7 @@ function buildBindingSections(
       id: ACTIVITY_CANDIDATE_ID,
       chips: [
         {
-          text: t("linking.bindToActivity"),
+          text: t("linking.ownerCondition"),
           style: { bg: ACTIVITY_BG, border: ACTIVITY_BORDER },
         },
       ],
@@ -371,7 +419,7 @@ function buildBindingSections(
       kind: "chip",
       label: t("linking.current"),
       chip: {
-        text: t("linking.currentActivity"),
+        text: t("linking.ownerCondition"),
         style: { bg: ACTIVITY_BG, border: ACTIVITY_BORDER },
       },
     };
@@ -402,7 +450,7 @@ function buildBindingSections(
   const onSelectBinding = (c: PickerCandidate) => {
     const parent =
       c.id === ACTIVITY_CANDIDATE_ID ? PARENT_ACTIVITY_MARKER : c.id;
-    setAttributeParent(editor, anchor.entityId, parent);
+    setValueOwner(editor, anchor.entityId, parent);
   };
 
   // サブセクション（同スコープ / 他スコープ）
@@ -443,7 +491,7 @@ function buildBindingSections(
       resetAction: currentParent
         ? {
             label: t("linking.resetBinding"),
-            onClick: () => setAttributeParent(editor, anchor.entityId, null),
+            onClick: () => resetValueOwner(editor, anchor.entityId),
           }
         : undefined,
       subsections: subsections.length > 0 ? subsections : undefined,

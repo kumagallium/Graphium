@@ -18,6 +18,7 @@
 import {
   parseAttributeBinding,
   formatAttributeBinding,
+  PARENT_ACTIVITY_MARKER,
 } from "./attribute-binding";
 
 const INLINE_STYLE_TO_ROLE: Record<string, "material" | "tool" | "attribute" | "output"> = {
@@ -59,6 +60,32 @@ export function regenInlineEntitiesInBlocks(
     return newId;
   };
 
+  // 写した範囲の中にある物（entityId → 種類）。値の付き先を、写した側の物へ付け替えるのに使う
+  const copiedThings = new Map<string, string>();
+  const collect = (content: any[]): void => {
+    for (const c of content) {
+      if (c?.type === "link" && Array.isArray(c.content)) collect(c.content);
+      for (const styleKey of ["inlineMaterial", "inlineTool", "inlineOutput"]) {
+        const id = c?.styles?.[styleKey];
+        if (typeof id === "string" && id) copiedThings.set(id, styleKey);
+      }
+    }
+  };
+  const collectBlocks = (blocks: any[]): void => {
+    for (const block of blocks) {
+      if (block?.id && newBlockIds.has(block.id) && Array.isArray(block.content)) collect(block.content);
+      if (Array.isArray(block?.children)) collectBlocks(block.children);
+    }
+  };
+  collectBlocks(editor.document);
+
+  /** 付き先の無い古い値はそのまま。写した範囲の外の物に付いていた値は、近い物に寄せず条件にする */
+  const copiedParent = (parent: string | null): string | null => {
+    if (!parent) return null;
+    const styleKey = copiedThings.get(parent);
+    return styleKey ? remapEntityId(styleKey, parent) : PARENT_ACTIVITY_MARKER;
+  };
+
   const rewriteStyles = (
     styles: Record<string, unknown> | undefined,
   ): Record<string, unknown> | null => {
@@ -69,12 +96,11 @@ export function regenInlineEntitiesInBlocks(
       const oldRaw = next[styleKey];
       if (typeof oldRaw === "string" && oldRaw) {
         if (styleKey === "inlineAttribute") {
-          // 親 Entity 明示指定はコピー範囲外を指す可能性があるため破棄して最寄り推論に戻す
-          const { entityId } = parseAttributeBinding(oldRaw);
+          const { entityId, parentEntityId } = parseAttributeBinding(oldRaw);
           if (entityId) {
             next[styleKey] = formatAttributeBinding({
               entityId: remapEntityId(styleKey, entityId),
-              parentEntityId: null,
+              parentEntityId: copiedParent(parentEntityId),
             });
             changed = true;
           }
