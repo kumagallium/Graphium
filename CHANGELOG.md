@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.234.1](https://github.com/kumagallium/Graphium/compare/v0.234.0...v0.234.1) - 2026-12-25
+
+- [feat] Open example notes beside your own note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2670
+
 ## [v0.234.0](https://github.com/kumagallium/Graphium/compare/v0.233.1...v0.234.0) - 2026-12-25
 
 - [feat] Attach a labeled value by its wording, and show what it belongs to by @kumagallium in https://github.com/kumagallium/Graphium/pull/2666
