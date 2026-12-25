@@ -983,7 +983,8 @@ import { resolveSelectionQuote } from "./features/asset-browser/selection-memo";
 import { appendMemoQuoteToDoc } from "./features/memo-quote/append-quote-to-doc";
 import { QuoteDestinationModal } from "./features/cite-picker/QuoteDestinationModal";
 import { buildSelectionSourceAsset } from "./features/asset-browser/selection-memo";
-import { jumpToSearchTerm } from "./features/search-jump/jump";
+import { jumpToBlock, jumpToSearchTerm } from "./features/search-jump/jump";
+import { CompareNotesView } from "./features/compare";
 import { searchFocusFor } from "./features/search-jump/focus";
 import { focusFromSourceCheck, type MaterialFocus, type SourceCheckOpenAt } from "./features/asset-browser/pdf-quote-anchor";
 
@@ -1558,6 +1559,8 @@ type NoteEditorProps = {
    *  NoteEditorInner が useEffect で setSidePeekNoteId を登録する。
    *  composerSubmitRef と同じ流儀。 */
   openSidePeekRef?: React.MutableRefObject<((noteId: string | null) => void) | null>;
+  /** ノートを並べて比べる画面を開く（複製したノートの題の下のボタン） */
+  onCompareNotes?: (noteIds: string[]) => void;
   /** エディタ内でサイドピークが開閉・切り替わったことを NoteApp へ知らせる。
    *  NoteApp はこれを受けて URL に peek を反映し、履歴を 1 段積む
    *  （ピークも「開いたものは戻れる」に揃えるため）。 */
@@ -2110,6 +2113,7 @@ function NoteEditorInner({
   provWikiEntities,
   onExportPlanProv,
   openSidePeekRef,
+  onCompareNotes,
   onSidePeekChange,
   composerCitationRef,
   composerInsertSharedRef,
@@ -10360,6 +10364,31 @@ function NoteEditorInner({
                       markDirty();
                     }}
                   />
+                {/* 丸ごと複製したノートの、元のノートと「並べて比べる」。比べる値はステップに書くので、
+                    両方にステップがあるときだけ出す */}
+                {initialDoc?.derivedFromNoteId &&
+                  !initialDoc.derivedFromBlockId &&
+                  initialDoc.source !== "ai" &&
+                  !isWikiDoc &&
+                  fileId &&
+                  (() => {
+                    const from = noteIndex?.notes.find((n) => n.noteId === initialDoc.derivedFromNoteId);
+                    const self = noteIndex?.notes.find((n) => n.noteId === fileId);
+                    if (!from?.steps?.length || !self?.steps?.length) return null;
+                    if (from.deletedAt || from.archivedAt || isPlanNote(from) || isPlanNote(self)) return null;
+                    return (
+                      <div style={{ paddingTop: 6, display: "flex", flexWrap: "wrap", gap: 8 }} data-test="note-copied-from">
+                        <button type="button" className="gph-note-continued-from" onClick={() => setSidePeekNoteId(from.noteId)}>
+                          ← {t("compare.copiedFrom", { note: from.title })}
+                        </button>
+                        {onCompareNotes && (
+                          <button type="button" className="gph-note-continued-from" onClick={() => onCompareNotes([from.noteId, fileId])}>
+                            {t("compare.title")}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 {/* ステップから作ったノートの、元のノートへ戻る行 */}
                 {initialDoc?.derivedFromNoteId &&
                   initialDoc.derivedFromBlockId &&
@@ -11641,6 +11670,8 @@ export function NoteApp() {
   // 記録の画面（ノート・素材・メモ・AI のページを残した順に並べる）。recordsQuery は
   // Cmd+K の「記録で見る」から来たときに入れておく探す言葉
   const [showRecords, setShowRecords] = useState(false);
+  // ノートを並べて比べる画面（比べるノートの id。開いていなければ null）
+  const [compareIds, setCompareIds] = useState<string[] | null>(null);
   const [recordsQuery, setRecordsQuery] = useState("");
   // Inbox 同期フォルダのルート（localStorage 由来）。null なら未接続。
   // これを源に FolderInbox を作るので、フォルダ変更で受信箱の読み取り面ごと差し替わる。
@@ -13583,6 +13614,7 @@ export function NoteApp() {
     fm.setActiveWikiKind(null);
     setShowMemos(false);
     setShowRecords(false);
+    setCompareIds(null);
     setShowMobile(false);
     setShowTrash(false);
     setShowSharedLibrary(false);
@@ -14207,6 +14239,7 @@ export function NoteApp() {
     setActiveLabel: (label: string | null) => fm.setActiveLabel(label),
     setShowMemos: (show: boolean) => setShowMemos(show),
     setShowRecords: (show: boolean) => setShowRecords(show),
+    openCompare: (ids: string[]) => setCompareIds(ids),
     // 受信箱は Tauri 専用。web で #mobile を直接叩かれても開かない
     //（サイドバーにも出さない）。
     setShowMobile: (show: boolean) => setShowMobile(show && isTauri()),
@@ -14938,6 +14971,26 @@ export function NoteApp() {
     setListSidePeekNoteId(noteId);
     openPeek(noteId);
   }, [openPeek]);
+
+  // ノートを並べて比べる。入口は一覧の複数選択と、複製したノートの題の下
+  const openCompare = useCallback((ids: string[]) => {
+    closeAllViews();
+    setListSidePeekNoteId(null);
+    setListMaterialPeekEntry(null);
+    compareEnteredSeqRef.current = router.getSeq();
+    setCompareIds(ids);
+    router.navigate({ view: "compare", ids });
+  }, [closeAllViews, router]);
+
+  // 比べる画面に入る前の履歴の深さ（横に開くと段が積まれるので、「戻る」でまとめて戻す）
+  const compareEnteredSeqRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!compareIds) compareEnteredSeqRef.current = null;
+  }, [compareIds]);
+  const compareCandidates = useMemo(
+    () => (fm.noteIndex?.notes ?? []).filter((n) => !n.deletedAt && !n.archivedAt && n.source !== "ai" && n.source !== "skill"),
+    [fm.noteIndex],
+  );
 
   // 見本を横に開く（ホームとテンプレートの画面。空のノートからは、そのノートの横に開く）
   const openExampleKey = exampleOfPeekId(listSidePeekNoteId)?.key ?? null;
@@ -21896,6 +21949,8 @@ export function NoteApp() {
   // 条件を満たすとき、一覧ピークは画面下ではなく GlobalGraphView の peek 枠に描く（二重描画しない）
   const graphLineageEnabled = showGlobalGraph && isDesktop;
   const graphLineageSideBySide = graphLineageEnabled && graphSelectedId !== null;
+  // 比べる画面では、横のノートを表に重ねず隣に並べる（CompareNotesView の sidePeek 枠に描く）
+  const compareSideBySide = compareIds !== null && isDesktop;
   const handleGraphOpenMedia = (fileId: string) => {
     // 素材ノードクリック → グラフを離れず素材サイドピークでプレビュー
     //（ノートノードと同じ方針。Full view はピーク内の Maximize から）。
@@ -22599,6 +22654,7 @@ export function NoteApp() {
               setFolderContextFilter(next);
               setSelectedFolder(null);
             }}
+            onCompareNotes={openCompare}
             onOpenNote={(noteId, query) => { openListPeek(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
             onOpenNoteFull={(noteId, query) => { navigateToNote(noteId); jumpToSearchTerm(noteId, query ?? ""); }}
             activeNoteId={listSidePeekNoteId}
@@ -22708,6 +22764,31 @@ export function NoteApp() {
                 enqueueIngest(`memo:${id}`, doc.title, doc);
               }
             } : undefined}
+          />
+        ) : compareIds ? (
+          <CompareNotesView
+            noteIds={compareIds}
+            notes={compareCandidates}
+            loadDoc={fm.loadDoc}
+            onBack={() => {
+              // 開く前の画面（一覧か、複製したノート）へ戻る。URL から直接開いたときは一覧へ
+              const steps = router.getSeq() - (compareEnteredSeqRef.current ?? router.getSeq());
+              if (steps > 0) {
+                router.backBy(steps);
+                return;
+              }
+              closeAllViews();
+              setListSidePeekNoteId(null);
+              fm.setShowNoteList(true);
+              router.navigate({ view: "notes" });
+            }}
+            onChangeNoteIds={(ids) => {
+              setCompareIds(ids);
+              router.replace({ ...router.parseHash(), view: "compare", ids });
+            }}
+            onOpenNote={(noteId) => { setListMaterialPeekEntry(null); openListPeek(noteId); }}
+            onOpenStep={(noteId, stepId) => { setListMaterialPeekEntry(null); openListPeek(noteId); jumpToBlock(noteId, stepId); }}
+            sidePeek={compareSideBySide ? ({ floating }) => renderListSidePeek({ inline: true, floating }) : undefined}
           />
         ) : showRecords ? (
           // 記録: ノートの索引・素材の索引・メモの一覧を読むだけ（どれも書き換えない）。
@@ -23837,6 +23918,7 @@ export function NoteApp() {
             onPeekSaved={fm.reindexNoteFromDoc}
             onPropagateMentionRename={fm.propagateMentionRename}
             openSidePeekRef={openSidePeekRef}
+            onCompareNotes={openCompare}
             onSidePeekChange={openPeek}
             openMaterialPeekRef={openMaterialPeekRef}
             composerCitationRef={composerCitationRef}
@@ -23959,7 +24041,7 @@ export function NoteApp() {
           </div>
         )}
       </main>
-      {!graphLineageSideBySide && renderListSidePeek({ inline: false, floating: false })}
+      {!graphLineageSideBySide && !compareSideBySide && renderListSidePeek({ inline: false, floating: false })}
       {/* テンプレート一覧のピーク（読み取り専用）。ノートではないので、保存・別ウィンドウ・
           ⋯ の操作は出さない。拡大は、自分のものは編集画面・公式と共有は全画面の閲覧画面へ */}
       {showTemplateList && templatePeek && (

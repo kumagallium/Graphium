@@ -22,6 +22,8 @@ export type ViewRoute =
   | { view: "memos" }
   // 記録の画面（ノート・素材・メモ・AI のページを残した順に並べる）
   | { view: "records" }
+  // 選んだノートを並べて比べる画面（ids はノートの id）
+  | { view: "compare"; ids: string[] }
   | { view: "mobile" }
   | { view: "shared-library" }
   // 共有エントリの全画面表示。引用カードの `#shared/<id>`（router に登録しない
@@ -54,6 +56,7 @@ function viewToHash(route: ViewRoute): string {
     case "labels": return `#labels/${encodeUriPart(route.label)}`;
     case "memos": return "#memos";
     case "records": return "#records";
+    case "compare": return `#compare/${route.ids.map(encodeUriPart).join("/")}`;
     case "mobile": return "#mobile";
     case "shared-library": return "#shared-library";
     case "shared-entry": return `#shared-entry/${route.id}`;
@@ -140,6 +143,11 @@ function parseHash(hash: string): AppRoute {
       return withPeek({ view: "memos" });
     case "records":
       return withPeek({ view: "records" });
+    case "compare": {
+      const ids = parts.slice(1).map(decodePart).filter(Boolean);
+      if (ids.length > 0) return withPeek({ view: "compare", ids });
+      break;
+    }
     case "mobile":
       return withPeek({ view: "mobile" });
     case "shared-library":
@@ -191,6 +199,8 @@ export type RouteActions = {
   setShowMemos: (show: boolean) => void;
   /** 記録の画面を開閉する（未指定なら #records は何も開かない） */
   setShowRecords?: (show: boolean) => void;
+  /** ノートを並べて比べる画面を開く（未指定なら何も開かない） */
+  openCompare?: (ids: string[]) => void;
   setShowMobile: (show: boolean) => void;
   setShowSharedLibrary?: (show: boolean) => void;
   /** 共有エントリの全画面表示を開く（未指定なら Library にフォールバックする） */
@@ -276,6 +286,10 @@ export function useHashRouter(actions: RouteActions, ready: boolean = true) {
       case "records":
         actions.clearViews();
         actions.setShowRecords?.(true);
+        break;
+      case "compare":
+        actions.clearViews();
+        actions.openCompare?.(route.ids);
         break;
       case "mobile":
         actions.clearViews();

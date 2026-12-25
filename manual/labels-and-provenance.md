@@ -53,6 +53,25 @@ When the work moves to another day, or someone else takes over partway, you can 
 - One step can have any number of continuations — for example, when you cut a sample in two and take each half its own way.
 - You cannot split where a step above receives from a step below, or where another note receives from, or continues, one of the steps that would move.
 
+### Compare notes side by side {#compare-notes}
+
+When you repeat the same work with one thing changed, you can see what you changed and how the result moved in one table.
+
+| Where you are | What to press |
+|---|---|
+| A note you made with **Duplicate as new note** | **Compare side by side** under the title |
+| The note list | Select two or more notes that have steps, then **Compare side by side** in the bar |
+
+![Three Country loaf notes in one table. The columns are Water amount, Temperature, Loaf height and Score, and the values that changed from the note above are highlighted. The note of the selected value is open on the right at its Bake step](/screenshots/compare-notes.png)
+
+- Each row is a note, from the oldest at the top. The columns are only the values that differ. Highlighted values changed from the note above.
+- Values that are the same in every note are gathered under the table.
+- Click a value to open its step next to the table. When you correct it there, the table follows.
+- **Add a note** puts another note in the table. You can compare up to 30 notes.
+- The table only reads your notes and is not saved. It is built from the notes each time you open it.
+
+What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit.
+
 ### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
 Under each step title are three fields: **Used** (materials and tools), **Conditions**, and **Made** (outputs). You can fill them in without building a table.
