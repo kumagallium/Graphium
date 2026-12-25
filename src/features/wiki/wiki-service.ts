@@ -4088,9 +4088,10 @@ export async function assignTopicTypes(
 /**
  * revise-topic 1 回あたりの待ち時間の上限。実測では 1 回は通常 20〜45 秒（最長でも 45 秒ほど）。
  * サーバー側の LLM HTTP タイムアウトは 30 分で、実機で 26 分応答なしのまま止まったことがあるため、
- * クライアント側で 5 分に切って待ちぼうけを防ぐ。
+ * クライアント側で 10 分に切って待ちぼうけを防ぐ。5 分だと、考えるだけで出力の上限を使い切るモデル
+ * （上限に当たるまで 4〜5 分）で、サーバーが考える量を抑えてやり直す前に打ち切ってしまう。
  */
-export const REVISE_TOPIC_CALL_TIMEOUT_MS = 5 * 60_000;
+export const REVISE_TOPIC_CALL_TIMEOUT_MS = 10 * 60_000;
 /** 時間切れのときだけやり直す回数。無限に待たせないため 1 回だけ */
 export const REVISE_TOPIC_RETRIES = 1;
 

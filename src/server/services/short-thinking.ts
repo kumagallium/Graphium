@@ -46,14 +46,15 @@ export function cutOffRetryEffort(
 }
 
 /**
- * 長い会議の清書・要約が、考えるだけで出力の上限を使い切って切れたとき、やり直しに付ける指定。
+ * 考えるだけで出力の上限を使い切って返事が切れたとき、やり直しに付ける指定
+ * （会議の清書・要約、手順の抽出、実験計画、トピックページ、翻訳で使う）。
  * 1 回目と同じ指定になるなら undefined（やり直しても同じ結果になる）。
  * - 確かめてあるモデルは、その指定（考えない）を使う
  * - ほかのクラウドのモデルは「少なめに考える」を試す。受け付けない接続先では agent-loop が指定なしで
  *   やり直すので、害は「もう一度切れる」だけ。切れたままよりは返る見込みがある
  * 初めから付けないのは、考える量を減らすと答えの質が落ちるモデルがあるため
  */
-export function meetingCutOffRetryEffort(
+export function reducedThinkingRetryEffort(
   model: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
   firstEffort: ShortThinkingEffort | undefined,
 ): ShortThinkingEffort | undefined {
@@ -61,4 +62,20 @@ export function meetingCutOffRetryEffort(
   if (isNearbyApiBase(model.apiBase)) return undefined;
   const effort: ShortThinkingEffort = cutOffRetryEffort(model) ?? "low";
   return effort === firstEffort ? undefined : effort;
+}
+
+/**
+ * 上限で切れたら、考える量を抑えて 1 回だけやり直す。
+ * - retried は、やり直した結果を返したとき true（読めなかったら「切れた」と伝えるために使う）
+ * - effort は最後に使った指定。同じ処理の中で続けて頼むときに渡すと、また切れるのを避けられる
+ */
+export async function askWithCutOffRetry<R extends { finishReason?: string }>(
+  modelConfig: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
+  firstEffort: ShortThinkingEffort | undefined,
+  ask: (reasoningEffort: ShortThinkingEffort | undefined) => Promise<R>,
+): Promise<{ result: R; retried: boolean; effort: ShortThinkingEffort | undefined }> {
+  const first = await ask(firstEffort);
+  const retryEffort = first.finishReason === "length" ? reducedThinkingRetryEffort(modelConfig, firstEffort) : undefined;
+  if (!retryEffort) return { result: first, retried: false, effort: firstEffort };
+  return { result: await ask(retryEffort), retried: true, effort: retryEffort };
 }
