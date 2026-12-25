@@ -2694,12 +2694,11 @@ export function AssetGalleryView({
                               </span>
                             ) : null;
                           })()}
-                          {(versionGroups.versionsOf.get(entry.fileId)?.length ?? 1) > 1 && (
-                            <VersionCountBadge count={versionGroups.versionsOf.get(entry.fileId)!.length} className="ml-1" />
-                          )}
                           {/* まだどのフォルダにも入っていない行は、ホバーで「＋ フォルダ」
                               （ノート一覧のフォルダ列と同じ）。名前の行に置き、行の高さを変えない */}
                           {onEditMediaContexts && foldersOf(entry).length === 0 && (
+                            // 見えないあいだは幅を取らない（狭い一覧で、名前がそのぶん切れる）
+                            <span className="shrink-0 w-0 overflow-hidden group-hover:w-auto group-hover:overflow-visible focus-within:w-auto focus-within:overflow-visible [@media(hover:none)]:w-auto [@media(hover:none)]:overflow-visible">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2715,15 +2714,19 @@ export function AssetGalleryView({
                             >
                               ＋ {t("nav.noteContexts")}
                             </button>
+                            </span>
                           )}
                         </div>
-                        {/* 「リンク」の札と状態の印は名前の下の行に置く。名前と同じ行に並べると、
+                        {/* 「リンク」の札と状態の印、版の数は名前の下の行に置く。名前と同じ行に並べると、
                             右に詳細を開いた狭い幅で名前が押しつぶされて読めなくなる */}
-                        {isLinkedEntry(entry) && (
+                        {(isLinkedEntry(entry) || (versionGroups.versionsOf.get(entry.fileId)?.length ?? 1) > 1) && (
                           <div className="mt-0.5 flex items-center gap-1 min-w-0">
-                            <LinkedBadge />
-                            {linkStates.get(entry.fileId) && linkStates.get(entry.fileId) !== "ok" && (
+                            {isLinkedEntry(entry) && <LinkedBadge />}
+                            {isLinkedEntry(entry) && linkStates.get(entry.fileId) && linkStates.get(entry.fileId) !== "ok" && (
                               <LinkStateBadge state={linkStates.get(entry.fileId)!} className="shrink min-w-0" />
+                            )}
+                            {(versionGroups.versionsOf.get(entry.fileId)?.length ?? 1) > 1 && (
+                              <VersionCountBadge count={versionGroups.versionsOf.get(entry.fileId)!.length} />
                             )}
                           </div>
                         )}
