@@ -7326,6 +7326,13 @@ Key pieces:
   takes the place of the block; a still image that cannot be read is simply not shown. On Fork, the HTML is saved again as a `.html` material
   of the receiver's own and the fileId is replaced.
 
+**Comparing notes** (`src/features/compare/`, route `#compare/<id>/<id>…`) is a read-only
+view derived from note bodies on open; nothing is stored. `compareNotes` reads each step
+through `computeStepFields`, the same function the step fields use, and lines values up by
+step name (and its occurrence), the item the value belongs to, and the parameter name (the
+unit when there is none). It never pairs values by position alone: two different quantities
+in one column would be a silent error, while two columns are visible.
+
 The Library mirrors the personal side's left navigation: alongside
 Notes / Knowledge / Assets it has a **Steps** tab that reuses the
 personal `StepsHubView` as-is — the flows (`ProcessGalleryView`,

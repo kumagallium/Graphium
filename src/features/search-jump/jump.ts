@@ -51,9 +51,20 @@ function flash(blockId: string): () => void {
 }
 
 export function jumpToSearchTerm(noteId: string, query: string): void {
+  jumpTo(noteId, searchJumpTerms(query).phrase ? (root) => findTermBlock(root, query) : null);
+}
+
+/** 決まったブロックへ移る（ノートを並べて比べる画面から、値のあるステップを開くとき） */
+export function jumpToBlock(noteId: string, blockId: string): void {
+  jumpTo(noteId, (root) =>
+    Array.from(root.querySelectorAll('[data-node-type="blockOuter"]')).find((el) => el.getAttribute("data-id") === blockId) ?? null,
+  );
+}
+
+function jumpTo(noteId: string, find: ((root: Element) => Element | null) | null): void {
   cancelCurrent?.();
   cancelCurrent = null;
-  if (!searchJumpTerms(query).phrase) return;
+  if (!find) return;
 
   const startedAt = Date.now();
   let retries = 0;
@@ -69,14 +80,16 @@ export function jumpToSearchTerm(noteId: string, query: string): void {
     let hasContent = false;
     for (const root of roots) {
       if (root.querySelector(".bn-block-content")) hasContent = true;
-      block = findTermBlock(root, query);
+      block = find(root);
       if (block) break;
     }
     if (block) {
       // 2 回続けて同じブロックが見つかったら（配置が落ち着いたら）送る
       if (block === found) {
         revealStepTable(block);
-        block.scrollIntoView?.({ block: "center" });
+        // 画面より長いブロック（ステップなど）は、真ん中でなく頭をそろえる
+        const tall = block.getBoundingClientRect().height > window.innerHeight * 0.6;
+        block.scrollIntoView?.({ block: tall ? "start" : "center" });
         clearFlash = flash(block.getAttribute("data-id") ?? "");
         return;
       }
