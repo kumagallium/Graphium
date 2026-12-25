@@ -128,7 +128,7 @@ This is the way in for what is in front of you right now. To bring in files you 
 - While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
 - On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
 
-### Taking photos from a video {#photos-from-a-video}
+### Taking photos from a video <Badge type="tip" text="Added in v0.234.0 (2026-12-25)" /> {#photos-from-a-video}
 
 Film a paper notebook or a book while you turn the pages, and Graphium turns the video into photos in your materials, one per spread or one per page. It saves photographing a pile of old lab notebooks page by page. You can also use it to keep a single frame of any video as a photo.
 

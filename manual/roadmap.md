@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.234.0** | 2026-12-25 | [Take photos from a video](/materials-and-citations#photos-from-a-video). Film a notebook or a book while turning the pages, and add photos of the spreads or pages to your materials. |
 | **v0.233.0** | 2026-12-25 | [Continue in another note](/labels-and-provenance#continue-in-another-note). Split a note between two steps when the day or the person changes. What the last step made carries over. |
 | **v0.233.0** | 2026-12-25 | [See steps as flows](/labels-and-provenance#process-list). A continuing note sits under the one it came from, and steps across several notes read as one figure. |
 | **v0.232.2** | 2026-12-23 | [Units in table headers](/notes-and-editor#header-units). Write the unit once in a column header, such as `Mass [g]`, and calculations read the numbers with it |
