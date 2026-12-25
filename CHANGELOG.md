@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.234.3](https://github.com/kumagallium/Graphium/compare/v0.234.2...v0.234.3) - 2026-12-25
+
+- [feat] Compare notes side by side by the values in their steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2675
+- [refactor] Move "Add from a recording" into the note's bottom-right tools by @kumagallium in https://github.com/kumagallium/Graphium/pull/2678
+- [fix] Leave notes without step values out of the comparison table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2677
+- [fix] Select only the clicked row in lists by @kumagallium in https://github.com/kumagallium/Graphium/pull/2679
+
 ## [v0.234.2](https://github.com/kumagallium/Graphium/compare/v0.234.1...v0.234.2) - 2026-12-25
 
 - [fix] Tighten how content from outside, shared folders and local requests are handled
