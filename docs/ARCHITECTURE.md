@@ -1356,7 +1356,17 @@ to which Activity:
 
 - **`step` containers.** A pre-pass walks the block tree and binds every
   descendant of a `step` to that step's Activity. The innermost enclosing
-  step wins, so nested steps behave as expected.
+  step wins, so nested steps behave as expected. Steps are meant to sit at
+  one level: when a command would leave any step with more enclosing steps
+  than before, Tab, Shift+Tab and the indent and outdent buttons do
+  nothing, and the move shortcuts swap the selection with the neighbouring
+  step (or do nothing when the neighbour is not a step).
+  `src/blocks/step/step-nesting-guard.ts` finds out by trying the default
+  command on a discarded transaction and comparing. The slash menu has no
+  nested-step item, and a template that contains steps goes after the step
+  the cursor is in. Drag and drop, paste, inserted AI answers and text
+  edits that join blocks are not restricted, and nested steps in existing
+  notes are kept as they are.
 - **Headings.** A `scopeStack` infers containment from heading structure
   for blocks that are not inside any step.
 

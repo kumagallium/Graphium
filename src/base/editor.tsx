@@ -107,6 +107,7 @@ import type { Dictionary } from "@blocknote/core";
 import { openLinkInSidePeekExtension } from "./open-link-in-side-peek";
 import { stepTitleAutoformatGuardExtension } from "../blocks/step/step-title-autoformat-guard";
 import { stepTitleEnterExtension } from "../blocks/step/step-title-enter";
+import { stepNestingGuardExtension } from "../blocks/step/step-nesting-guard";
 import { columnResizeExtension } from "../blocks/multi-column/column-resize";
 import { dropToColumnsExtension, columnDropCursorPosition } from "../blocks/multi-column/drop-to-columns";
 import { columnProtectionExtension } from "../features/table-meta/column-protection";
@@ -1140,6 +1141,11 @@ function SandboxEditorInner({
       // step タイトルでの Enter を「カードの外に兄弟を作る」でなく
       // 「先頭の子ブロックへ入る」にする（step-title-enter.ts 参照）
       stepTitleEnterExtension,
+      // ステップは 1 段に並べる。Tab・Shift+Tab・書式バーの字下げボタン・並べ替えのキー
+      // （Shift+Mod+↑/↓）で、ステップが今より深い入れ子にならないようにする。
+      // エディタを作るときに掛かるので、ボタンは最初の描画から押せない表示になる
+      // （step-nesting-guard.ts 参照）
+      stepNestingGuardExtension(),
       // カラム境界ドラッグでの幅リサイズ（multi-column/column-resize.ts 参照）
       columnResizeExtension,
       // ブロックの左右端へのドロップでカラム生成（multi-column/drop-to-columns.ts 参照）

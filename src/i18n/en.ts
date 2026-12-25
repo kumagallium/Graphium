@@ -626,8 +626,6 @@ export const en: Record<string, string> = {
   "slash.calloutSub": "Insert a note box with an icon",
   "slash.step": "Step",
   "slash.stepSub": "One piece of work (weigh, mix, bake…)",
-  "slash.innerStep": "Step inside this step",
-  "slash.innerStepSub": "A smaller piece of work within the current step",
   "slash.math": "Formula",
   "slash.mathSub": "Show a formula on its own line (LaTeX)",
   "slash.diagram": "Diagram (Mermaid)",

@@ -69,7 +69,10 @@ function makeEditor(initial: any[]) {
     },
     removeBlocks(blocks: any[]) {
       const ids = new Set(blocks.map((b) => b.id));
-      doc = doc.filter((b) => !ids.has(b.id));
+      // BlockNote と同じく、子孫にあるブロックも消す
+      const prune = (list: any[]): any[] =>
+        list.filter((b) => !ids.has(b.id)).map((b) => ({ ...b, children: prune(b.children ?? []) }));
+      doc = prune(doc);
     },
     getBlock(id: string) {
       return findBlock(doc, id);
@@ -169,6 +172,42 @@ describe("insertTemplateDef（公式テンプレート）", () => {
     ]);
     // procedure / plan / result は step への変換で消費され、ラベルとしては残らない
     expect(calls.labels).toEqual([]);
+  });
+
+  it("ステップを含むテンプレートをステップの中で挿すと、そのステップの直後（同じ階層）に出す", () => {
+    const step = (id: string, children: any[]) => ({ id, type: "step", content: [], children });
+    const editor = makeEditor([step("s1", [paragraph("memo", "メモ"), paragraph("slash", "/")])]);
+    const insertBlocks = vi.spyOn(editor, "insertBlocks");
+    const { stores } = recordingStores();
+
+    insertTemplateDef(editor, editor.getBlock("slash"), officialTemplate("experiment"), stores, identity);
+
+    expect(insertBlocks.mock.calls[0][1].id).toBe("s1");
+    expect(editor.document[0].id).toBe("s1");
+    // 元のステップの中にステップは入らない。スラッシュだけの行は片付ける
+    expect(editor.document[0].children.map((b: any) => b.id)).toEqual(["memo"]);
+    expect(editor.document.slice(1).filter((b) => b.type === "step")).toHaveLength(2);
+  });
+
+  it("外へ出したとき、ステップの本文が空になるなら、スラッシュだけの行は残す", () => {
+    const step = (id: string, children: any[]) => ({ id, type: "step", content: [], children });
+    const editor = makeEditor([step("s1", [paragraph("slash", "/")])]);
+    const { stores } = recordingStores();
+
+    insertTemplateDef(editor, editor.getBlock("slash"), officialTemplate("experiment"), stores, identity);
+
+    expect(editor.document[0].children.map((b: any) => b.id)).toEqual(["slash"]);
+  });
+
+  it("ステップを含まないテンプレートは、今までどおりステップの中のその場に挿す", () => {
+    const step = (id: string, children: any[]) => ({ id, type: "step", content: [], children });
+    const editor = makeEditor([step("s1", [paragraph("slash", "/")])]);
+    const insertBlocks = vi.spyOn(editor, "insertBlocks");
+    const { stores } = recordingStores();
+
+    insertTemplateDef(editor, editor.getBlock("slash"), officialTemplate("plan"), stores, identity);
+
+    expect(insertBlocks.mock.calls[0][1].id).toBe("slash");
   });
 
   it("カーソルは focusPath のブロック（「背景・目的」の本文）に置く", () => {

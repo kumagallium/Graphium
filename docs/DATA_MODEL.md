@@ -1067,6 +1067,21 @@ containment is inferred, never stated by the user:
 - Blocks inside a `step` belong to that step's Activity. Containment is
   the parent–child relation itself, so moving a block in or out with the
   drag handle rebinds it. Nested steps bind to the innermost one.
+  Steps are meant to sit at one level. The slash menu has no nested-step
+  item (v0.232.5 added one; it was withdrawn a few releases later). Tab,
+  Shift+Tab and the toolbar's indent and outdent buttons do nothing when
+  they would leave any step with more enclosing steps than it had before.
+  In the same situation the move-up/down shortcut swaps the selection
+  with the neighbouring step, or does nothing when the neighbour is not a
+  step. A template that contains steps is inserted after the step the
+  cursor is in, at that step's level. Drag and drop, paste, AI answers
+  inserted into a step and text edits that join blocks (for example
+  Backspace at the start of a block that has a step among its children)
+  are not restricted. A note that already holds a step inside another
+  step keeps working: the inner step's Activity carries
+  `graphium:partOf` → the enclosing step's Activity. An inner step that
+  sits directly in the outer step's body moves out with Shift+Tab, and
+  the blocks below it in that body move into it.
 - Blocks outside any step fall back to heading levels, which feed a
   `scopeStack` that infers containment from document structure.
 

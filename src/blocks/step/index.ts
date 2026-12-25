@@ -1,14 +1,13 @@
 import { StepBlock, buildDefaultStepTitle, selectStepTitle } from "./view";
 import {
   canRemoveEmptyLine,
-  planInnerStep,
   planNextStep,
   requestPreviousStep,
   type StepInsertPlan,
 } from "./insert-step";
 import type { CustomBlockEntry } from "../../base/schema";
 import { t } from "../../i18n";
-import { ListTree, Workflow } from "lucide-react";
+import { Workflow } from "lucide-react";
 import { slashIcon } from "../../base/slash-menu-icon";
 
 // ブロック登録エントリー
@@ -76,21 +75,7 @@ export const stepSlashItem = {
   get subtext() { return t("slash.stepSub"); },
   get group() { return t("slash.advancedGroup"); },
   icon: slashIcon(Workflow),
-  // 中のステップと取り違えないよう、ステップの中でも同じ階層に足して前のステップとつなぐ
+  // ステップは 1 段に並べる。ステップの中で選んでも、同じ階層の次に足して前のステップとつなぐ
   onItemClick: (editor: any) => insertStep(editor, planNextStep(editor.document ?? [], cursorBlockId(editor))),
   aliases: ["step", "procedure", "ステップ", "手順", "工程", "てじゅん"],
-};
-
-// ステップの中にさらにステップを入れる（大きな作業の内訳）。ステップの中にいるときだけ出す
-export const innerStepSlashItem = {
-  get title() { return t("slash.innerStep"); },
-  get subtext() { return t("slash.innerStepSub"); },
-  get group() { return t("slash.advancedGroup"); },
-  icon: slashIcon(ListTree),
-  isAvailable: (editor: any) => planInnerStep(editor.document ?? [], cursorBlockId(editor)) !== null,
-  onItemClick: (editor: any) => {
-    const plan = planInnerStep(editor.document ?? [], cursorBlockId(editor));
-    if (plan) insertStep(editor, plan);
-  },
-  aliases: ["substep", "inner step", "中のステップ", "サブステップ", "内訳"],
 };

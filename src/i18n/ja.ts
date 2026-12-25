@@ -626,8 +626,6 @@ export const ja: Record<string, string> = {
   "slash.calloutSub": "アイコン付きの注記ボックスを挿入",
   "slash.step": "ステップ",
   "slash.stepSub": "1 つの作業のまとまり（量り取る・混ぜる・焼く など）",
-  "slash.innerStep": "中のステップ",
-  "slash.innerStepSub": "いまのステップの内訳として、中に足します",
   "slash.math": "数式",
   "slash.mathSub": "独立した行に数式を表示（LaTeX）",
   "slash.diagram": "図（Mermaid）",
