@@ -168,9 +168,22 @@ export function InlineAnchorController() {
     // selectionUpdate で十分。`transaction` は文字挿入のたびにも発火し、
     // IME 中に setState を連発して composition を乱すので張らない。
     tiptap.on("selectionUpdate", update);
+    // 付き先の選び直しと取り消しは、カーソルが動かず selectionUpdate が来ない。付き先だけ読み直す。
+    // 出ていないとき・変わっていないときは同じ値を返し、入力中の再描画を増やさない
+    const refreshOwner = () => {
+      if (tiptap.view?.composing) return;
+      setFloating((prev) => {
+        if (!prev?.owner) return prev;
+        const { doc, selection } = tiptap.state;
+        const owner = readValueOwner(doc, selection.from, prev.entityId);
+        return JSON.stringify(owner) === JSON.stringify(prev.owner) ? prev : owner && { ...prev, owner };
+      });
+    };
+    tiptap.on("update", refreshOwner);
     const onBlur = () => setFloating(null);
     tiptap.on("blur", onBlur);
     return () => {
+      tiptap.off("update", refreshOwner);
       tiptap.off("selectionUpdate", update);
       tiptap.off("blur", onBlur);
     };
@@ -197,14 +210,6 @@ export function InlineAnchorController() {
     setFloating(null);
   };
 
-  const chooseOwner = (owner: string) => {
-    if (!floating) return;
-    setValueOwner(editor, floating.entityId, owner);
-    // 印の書き換えではカーソルが動かず selectionUpdate が来ないので、ここで読み直す
-    const { doc, selection } = (editor as any)._tiptapEditor.state;
-    setFloating({ ...floating, owner: readValueOwner(doc, selection.from, floating.entityId) });
-  };
-
   return (
     <>
       {floating?.owner && !anchor &&
@@ -227,7 +232,7 @@ export function InlineAnchorController() {
                 conditionShort: t("linking.ownerConditionShort"),
                 more: t("linking.ownerMore"),
               }}
-              onSelect={chooseOwner}
+              onSelect={(owner) => setValueOwner(editor, floating.entityId, owner)}
               onMore={openPicker}
             />
           </div>,
