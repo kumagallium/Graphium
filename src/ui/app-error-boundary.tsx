@@ -87,6 +87,17 @@ export function CrashScreen({ crash }: { crash: CrashRecord }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const text = formatCrash(crash);
+  // 開くだけで落ちるノートやタブがあると、再読み込みでは同じ画面に戻る。ハッシュを消して読み直す
+  const openHome = () => {
+    // 次の起動で直前のノートを開き直さない（use-file-manager が控える「最後に開いたノート」）
+    try {
+      localStorage.removeItem("graphium_last_file");
+    } catch {
+      // 消せなくても読み直しはする
+    }
+    history.replaceState(null, "", location.pathname + location.search);
+    location.reload();
+  };
   const copy = () => {
     void navigator.clipboard?.writeText(text).then(
       () => setCopied(true),
@@ -103,6 +114,9 @@ export function CrashScreen({ crash }: { crash: CrashRecord }) {
         <p className="text-sm text-muted-foreground">{t("crash.body")}</p>
         <div className="flex gap-2">
           <Button onClick={() => location.reload()}>{t("startup.reload")}</Button>
+          <Button variant="outline" onClick={openHome}>
+            {t("crash.home")}
+          </Button>
           <Button variant="outline" onClick={copy}>
             {copied ? t("crash.copied") : t("crash.copy")}
           </Button>

@@ -21,6 +21,8 @@
 // ──────────────────────────────────────────────
 
 import type { GraphiumDocument } from "./document-types";
+import { repairDocumentShape, repairDocumentSkeleton } from "./document-shape";
+import { isPlainObject } from "./shape";
 import { normalizeLabel, classifyLabel } from "../features/context-label/labels";
 import { resolveNoteKind } from "../features/note-context/reserved-folders";
 import { repairRawTitleCitations } from "../features/wiki/repair-raw-citations";
@@ -38,6 +40,13 @@ const INLINE_TYPE_LABELS = new Set(["material", "tool", "attribute", "output"]);
  */
 export function migrateToLatest(doc: GraphiumDocument, selfId?: string): GraphiumDocument {
   if (!doc || typeof doc !== "object") return doc;
+
+  // 修理するのはノートの形のものだけ。ノートでない JSON は、修理の無かった頃と同じ扱いのまま
+  // （移行が断るか、索引が飛ばす）
+  const repair = looksLikeDocument(doc);
+
+  // 移行の前: どの版にも共通の骨組みだけを直す（古い版の欄は移行が読むので、ここでは触らない）
+  if (repair) repairDocumentSkeleton(doc);
 
   // v1 → v2: links を provLinks / knowledgeLinks に分離
   migrateLinksToV2(doc);
@@ -72,6 +81,9 @@ export function migrateToLatest(doc: GraphiumDocument, selfId?: string): Graphiu
   // Claim（主張）に統一する。version フィールドとは独立に毎回チェックする
   // ことで、古いファイルを読むたびに idempotent に正規化する。
   migrateConceptKindToClaim(doc);
+
+  // 移行のあと: 欄を今の型どおりに直す（型の合わない欄は落とす）。以下の整えはこの形を前提にする
+  if (repair) repairDocumentShape(doc);
 
   // 未知の inline style を strip する（version 非依存、毎回 idempotent）。
   // 過去に bug や手動編集で `inlineProcedure` のような schema 外の style キーが
@@ -113,6 +125,18 @@ export function migrateToLatest(doc: GraphiumDocument, selfId?: string): Graphiu
   }
 
   return doc;
+}
+
+/**
+ * ノートの形か（pages が配列で、空か、オブジェクトのページを 1 つは持つ）。
+ *
+ * 置き場に紛れた別のアプリの JSON などは修理しない。修理すると pages が補われて空のノートに見え、
+ * 一覧に出て、開いて保存したときに元のファイルを上書きしてしまう。
+ */
+function looksLikeDocument(doc: unknown): boolean {
+  if (!isPlainObject(doc)) return false;
+  const pages = doc.pages;
+  return Array.isArray(pages) && (pages.length === 0 || pages.some(isPlainObject));
 }
 
 /** ナレッジのページの出典とリンクから `note:` の接頭辞を外す（ノートの id は接頭辞なしが正） */
@@ -325,10 +349,11 @@ function ensureBlockLinkFields(link: any): any {
 /** v1 → v2: ページ内の links を provLinks / knowledgeLinks に分解 */
 function migrateLinksToV2(doc: GraphiumDocument): void {
   for (const page of doc.pages ?? []) {
-    if (page.links && !page.provLinks) {
+    if (Array.isArray(page.links) && !page.provLinks) {
       const provLinks: any[] = [];
       const knowledgeLinks: any[] = [];
       for (const link of page.links) {
+        if (!link || typeof link !== "object") continue;
         const isProv = !link.type || [
           "derived_from", "used", "generated", "reproduction_of", "informed_by",
         ].includes(link.type);

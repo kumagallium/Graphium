@@ -55,6 +55,18 @@ describe("AppErrorBoundary", () => {
     expect(saved?.componentStack).toContain("ThrowInEffect");
   });
 
+  it("「ホームを開く」はハッシュを消して読み直す", () => {
+    const reload = vi.fn();
+    const replace = vi.spyOn(history, "replaceState");
+    vi.stubGlobal("location", { pathname: "/Graphium/", search: "?a=1", hash: "#note/x", reload });
+    const { getByText } = mount(<ThrowInRender />);
+    getByText(t("crash.home")).click();
+    expect(replace).toHaveBeenCalledWith(null, "", "/Graphium/?a=1");
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    replace.mockRestore();
+  });
+
   it("formatCrash は時刻・メッセージ・場所・スタックを 1 つにまとめる", () => {
     const s = formatCrash({ at: "2026-11-24T00:00:00Z", message: "m", location: "#note/x", stack: "S", componentStack: "C" });
     expect(s).toContain("2026-11-24T00:00:00Z m");

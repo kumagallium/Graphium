@@ -1,6 +1,8 @@
 // 最近のノート履歴を localStorage で管理するストア
 
 import { t } from "../../i18n";
+import { str } from "../../lib/shape";
+import { storedRecords } from "../../lib/stored-shape";
 
 export type RecentNote = {
   noteId: string;
@@ -20,7 +22,11 @@ function isWikiId(noteId: string): boolean {
 // localStorage から読み込み
 export function getRecentNotes(): RecentNote[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]") as RecentNote[];
+    const raw = storedRecords<RecentNote>(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"), {
+      required: ["noteId"],
+      fixes: { title: str, lastAccessedAt: str },
+      defaults: { title: () => "", lastAccessedAt: () => "" },
+    });
     return raw.filter((n) => !isWikiId(n.noteId));
   } catch {
     return [];

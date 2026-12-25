@@ -345,3 +345,33 @@ describe("buildRestoredDocument: 知らない欄と 2 ページ目以降", () =>
     expect(current).toEqual(currentCopy);
   });
 });
+
+describe("読めない要素を含む版の一覧", () => {
+  const KEY = "snapshot-index:note-x";
+  const broken = [null, { snapshotId: "別の欄名" }, { id: "s1", version: "3", savedAt: 5, label: { a: 1 } }];
+
+  async function seeded(value: unknown) {
+    const provider = makeProvider();
+    await provider.writeAppData!(KEY, structuredClone(value));
+    return provider;
+  }
+
+  it("版を足す・名前を変える・消す操作で、ほかの要素と欄がそのまま残る", async () => {
+    const provider = await seeded(broken);
+    const { meta } = await takeSnapshot(provider, "note-x", makeDoc("a"));
+    let raw = (await provider.readAppData!(KEY)) as any[];
+    expect(raw.slice(0, 3)).toEqual(broken);
+    await renameSnapshot(provider, "note-x", meta.id, "名前");
+    raw = (await provider.readAppData!(KEY)) as any[];
+    expect(raw.slice(0, 3)).toEqual(broken);
+    expect(raw[3].label).toBe("名前");
+    await deleteSnapshot(provider, "note-x", meta.id);
+    expect(await provider.readAppData!(KEY)).toEqual(broken);
+  });
+
+  it("並びでない形は上書きしない", async () => {
+    const provider = await seeded({ a: 1 });
+    await expect(takeSnapshot(provider, "note-x", makeDoc("a"))).rejects.toThrow();
+    expect(await provider.readAppData!(KEY)).toEqual({ a: 1 });
+  });
+});

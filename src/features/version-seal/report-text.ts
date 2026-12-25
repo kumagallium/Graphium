@@ -17,8 +17,14 @@ export function formatSealReport(report: SealReport, t: T): string {
   const { local, receipts, chain } = report;
 
   if (!local.found) lines.push(t("version.seal.reportMissing"));
-  else if (!local.manifestIntact) lines.push(t("version.seal.reportTampered"));
-  else lines.push(t("version.seal.reportIntact"));
+  else {
+    if (!local.manifestIntact) lines.push(t("version.seal.reportTampered"));
+    // 「変わっていません」は、封印ファイルと版の本文の両方が合うときだけ出す
+    if (local.body === "changed") lines.push(t("version.seal.reportBodyChanged"));
+    else if (local.manifestIntact) {
+      lines.push(t(local.body === "same" ? "version.seal.reportIntact" : "version.seal.reportBodyUnverifiable"));
+    }
+  }
 
   if (receipts.length === 0) lines.push(t("version.seal.reportNoProof"));
   for (const r of receipts) {

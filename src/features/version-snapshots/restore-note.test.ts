@@ -100,6 +100,45 @@ describe("restoreNoteToSnapshot", () => {
   });
 });
 
+describe("restoreNoteToSnapshot: 版の読み方を渡したとき", () => {
+  it("渡した読み方で読んだ中身に戻す（画面で見せた版と同じ中身）", async () => {
+    const env = makeProvider(makeDoc("今の本文"));
+    const taken = await takeSnapshot(env.provider, "n1", makeDoc("版のファイルの中身"));
+    const loadVersion = vi.fn(async () => makeDoc("固定したときの中身"));
+
+    const res = await restoreNoteToSnapshot({
+      provider: env.provider,
+      noteId: "n1",
+      snapshotId: taken.meta.id,
+      beforeLabel: "戻す前",
+      write: env.write,
+      loadVersion,
+    });
+
+    expect(res.status).toBe("restored");
+    expect(loadVersion).toHaveBeenCalledWith(env.provider, taken.meta.id);
+    expect(textOf(env.current())).toBe("固定したときの中身");
+    // 戻す直前の状態は、読み方に関わらず版に残る
+    const kept = (await listSnapshots(env.provider, "n1")).find((m) => m.label === "戻す前");
+    expect(textOf(await loadSnapshot(env.provider, kept!.id))).toBe("今の本文");
+  });
+
+  it("渡した読み方が版を返さなければ、何も書かない", async () => {
+    const env = makeProvider(makeDoc("今の本文"));
+    const res = await restoreNoteToSnapshot({
+      provider: env.provider,
+      noteId: "n1",
+      snapshotId: "any",
+      beforeLabel: "戻す前",
+      write: env.write,
+      loadVersion: async () => null,
+    });
+    expect(res.status).toBe("missing");
+    expect(env.write).not.toHaveBeenCalled();
+    expect(await listSnapshots(env.provider, "n1")).toHaveLength(0);
+  });
+});
+
 describe("buildRestoredNote", () => {
   it("フォルダ・会話・派生の線は今のまま残し、本文と題は版のものにする", () => {
     const current = makeDoc("今", {

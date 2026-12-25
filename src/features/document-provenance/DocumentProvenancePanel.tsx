@@ -14,6 +14,7 @@ import {
   runsTouchPage,
   type MaintenanceListBinding,
 } from "../knowledge-maintenance/MaintenanceRunList";
+import { ownGet } from "../../lib/own-table";
 
 /** 取り込みソース（EditActivity.used）の表示用解決結果 */
 export type ResolvedRevisionSource = {
@@ -123,6 +124,8 @@ function diffTypeStyle(type: BlockContentDiff["type"]) {
     case "add": return { icon: "+", color: "text-green-600 dark:text-green-400" };
     case "remove": return { icon: "−", color: "text-red-600 dark:text-red-400" };
     case "modify": return { icon: "~", color: "text-blue-600 dark:text-blue-400" };
+    // 新しい版が足した種類（この版は知らない）。印を中立にして、ブロックの id だけを見せる
+    default: return { icon: "·", color: "text-muted-foreground" };
   }
 }
 
@@ -439,7 +442,7 @@ export function DocumentProvenancePanel({
               onDelete={onDeleteSnapshot ? () => onDeleteSnapshot(item.snap.id) : undefined}
               seal={
                 item.snap.seal
-                  ? (sealSummaries?.[item.snap.id] ?? {
+                  ? (ownGet(sealSummaries, item.snap.id) ?? {
                     pending: item.snap.seal.receipts.filter((r) => r.status !== "confirmed").length,
                   })
                   : undefined

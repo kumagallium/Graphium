@@ -18,10 +18,13 @@ import {
   checkSealChain,
   checkSealLocally,
   loadSealText,
+  loadSnapshotPreferringSeal,
   NotSealableError,
   sealKey,
   sealSnapshot,
 } from "./seal-store";
+import { verifySealReport } from "./seal-actions";
+import { formatSealReport } from "./report-text";
 
 /**
  * appData を in-memory で持つ最小プロバイダ。
@@ -340,5 +343,97 @@ describe("buildSealManifest", () => {
       const { generator: _g, ...rest } = manifest;
       expect(rest).toEqual((await buildSealManifest(base)).manifest);
     });
+  });
+});
+
+describe("版の本文と固定した内容の照合", () => {
+  async function sealedNote() {
+    const env = makeProvider();
+    const { meta } = await takeSnapshot(env.provider, "n1", makeDoc("一次発酵 60 分"));
+    await sealSnapshot(env.provider, { noteId: "n1", snapshotId: meta.id, author });
+    const [stored] = await listSnapshots(env.provider, "n1");
+    return { ...env, meta: stored };
+  }
+  const report = async (provider: StorageProvider, meta: { id: string }) => {
+    const r = await verifySealReport(provider, "n1", meta.id);
+    return formatSealReport(r!, (k) => k);
+  };
+
+  it("書き換えていなければ「変わっていません」", async () => {
+    const { provider, meta } = await sealedNote();
+    expect((await checkSealLocally(provider, meta)).body).toBe("same");
+    const text = await report(provider, meta);
+    expect(text).toContain("version.seal.reportIntact");
+    expect(text).not.toContain("version.seal.reportBodyChanged");
+  });
+
+  it("版のファイルだけを書き換えると「違います」になり、固定した中身は読める", async () => {
+    const { provider, meta } = await sealedNote();
+    await provider.writeAppData!(`snapshot:${meta.id}`, makeDoc("一次発酵 90 分"));
+    const check = await checkSealLocally(provider, meta);
+    expect(check.manifestIntact).toBe(true);
+    expect(check.body).toBe("changed");
+    const text = await report(provider, meta);
+    expect(text).toContain("version.seal.reportBodyChanged");
+    expect(text).not.toContain("version.seal.reportIntact");
+    const doc = await loadSnapshotPreferringSeal(provider, meta.id);
+    expect((doc!.pages[0].blocks[0] as any).content[0].text).toBe("一次発酵 60 分");
+  });
+
+  it("封印ファイルだけを書き換えた場合は、その中身を読まない", async () => {
+    const { provider, meta } = await sealedNote();
+    const manifest = JSON.parse((await loadSealText(provider, meta.id))!);
+    manifest.document = makeDoc("一次発酵 90 分");
+    await provider.writeAppData!(sealKey(meta.id), JSON.stringify(manifest));
+    const doc = await loadSnapshotPreferringSeal(provider, meta.id);
+    expect((doc!.pages[0].blocks[0] as any).content[0].text).toBe("一次発酵 60 分");
+  });
+
+  it("版のファイルが無いときも「違います」", async () => {
+    const { provider, meta } = await sealedNote();
+    await provider.writeAppData!(`snapshot:${meta.id}`, null);
+    expect((await checkSealLocally(provider, meta)).body).toBe("changed");
+  });
+
+  it("文書の入っていない封印は落ちずに「確かめられない」とし、版のファイルを読む", async () => {
+    const { provider, meta } = await sealedNote();
+    const manifest = JSON.parse((await loadSealText(provider, meta.id))!);
+    delete manifest.document;
+    const text = JSON.stringify(manifest);
+    await provider.writeAppData!(sealKey(meta.id), text);
+    const old = { ...meta, seal: { ...meta.seal!, sealHash: await sha256HexOfText(text) } };
+    const check = await checkSealLocally(provider, old);
+    expect(check.body).toBe("unverifiable");
+    const out = formatSealReport({ local: check, receipts: [], chain: { count: 1, problems: [] } }, (k) => k);
+    expect(out).toContain("version.seal.reportBodyUnverifiable");
+    expect(out).not.toContain("version.seal.reportIntact");
+    expect(await loadSnapshotPreferringSeal(provider, meta.id)).not.toBeNull();
+  });
+
+  it("封印していない版は版のファイルを読む", async () => {
+    const { provider } = makeProvider();
+    const { meta } = await takeSnapshot(provider, "n1", makeDoc("こね 10 分"));
+    const doc = await loadSnapshotPreferringSeal(provider, meta.id);
+    expect((doc!.pages[0].blocks[0] as any).content[0].text).toBe("こね 10 分");
+  });
+});
+
+describe("整えの対象になる値を含む版の封印", () => {
+  it("版のファイルを変えていなければ、本文の照合は same", async () => {
+    const { provider } = makeProvider({});
+    const odd = {
+      version: 6,
+      title: "t",
+      pages: [{ id: "main", title: "t", blocks: [], labels: {}, provLinks: [{ id: "l", sourceBlockId: "a" }], knowledgeLinks: [] }],
+      sourceUrl: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      modifiedAt: "2026-01-01T00:00:00.000Z",
+    } as any;
+    const { meta } = await takeSnapshot(provider, "n1", structuredClone(odd));
+    await sealSnapshot(provider, { noteId: "n1", snapshotId: meta.id, author: null });
+    const sealed = (await listSnapshots(provider, "n1")).find((m) => m.id === meta.id)!;
+    const check = await checkSealLocally(provider, sealed);
+    expect(check.manifest?.document).toEqual(odd);
+    expect(check.body).toBe("same");
   });
 });

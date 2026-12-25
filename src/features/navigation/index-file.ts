@@ -27,6 +27,9 @@ import { isHumanActivityType } from "../document-provenance/tracker";
 import { extractNoteRelations } from "../relations/extract-note-relations";
 import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelations } from "./index-links-from-relations";
 import { calcIndexValuesOf } from "../../blocks/calc/provenance";
+import { shapeIndex, shapeIndexEntry } from "./index-entry-shape";
+import { isPrototypeKey, ownGet } from "../../lib/own-table";
+import { urlBasename } from "../../lib/media-block-name";
 import { parseParameterTableRows, parseStructuredTable } from "../prov-generator/generator";
 
 // ── 型定義 ──
@@ -562,13 +565,14 @@ export async function readIndexFile(): Promise<GraphiumIndex | null> {
   // プロバイダーが readAppData をサポートしていればそちらを使う
   const provider = getActiveProvider();
   if (provider.readAppData) {
-    return (await provider.readAppData("note-index")) as GraphiumIndex | null;
+    // 控えは型どおりに整えて渡す（型の合わない欄が画面を落とさないように）
+    return shapeIndex(await provider.readAppData("note-index"));
   }
   // Drive API 経由（Google Drive プロバイダー）
   const fileId = await findIndexFileId();
   if (!fileId) return null;
   const res = await authedFetch(`${DRIVE_API}/files/${fileId}?alt=media`);
-  return res.json();
+  return shapeIndex(await res.json());
 }
 
 // インデックスファイルを保存（新規作成 or 上書き）
@@ -751,11 +755,14 @@ export function buildIndexEntry(
   doc: GraphiumDocument,
   file?: GraphiumFile,
 ): NoteIndexEntry {
-  return buildIndexEntryWith(noteId, doc, file, outgoingLinksOf);
+  // ノートの欄を写すだけなので、型の合わない値はここで落とす
+  const shaped = shapeIndexEntry(buildIndexEntryWith(noteId, doc, file, outgoingLinksOf));
+  if (!shaped) throw new Error("索引化できないノートです（ノートの ID がありません）");
+  return shaped;
 }
 
 /**
- * buildIndexEntry の本体。outgoingLinks の作り方だけ差し替えられる（新旧の突き合わせテスト用。
+ * buildIndexEntry の本体（型の整えをかける前）。outgoingLinks の作り方だけ差し替えられる（新旧の突き合わせテスト用。
  * 線以外の欄・例外の出方は、どの作り方でも同じ）
  */
 export function buildIndexEntryWith(
@@ -836,12 +843,14 @@ export function buildIndexEntryWith(
       for (const [blockId, entry] of Object.entries(page.mediaInlineLabels)) {
         if (!entry?.label) continue;
         const block = blockById.get(blockId);
-        const url: string | undefined = block?.props?.url;
+        const url: string | undefined =
+          typeof block?.props?.url === "string" ? block.props.url : undefined;
+        const name: string | undefined =
+          typeof block?.props?.name === "string" ? block.props.name : undefined;
         const text =
-          block?.props?.name ||
-          (url
-            ? decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "")
-            : "") ||
+          name ||
+          // 復号できない % を含む url（"50%off.png" など）で、ノートごと索引から落とさない
+          (url ? urlBasename(url) : "") ||
           blockId.slice(0, 8);
         inlineLabels.push({
           blockId,
@@ -855,10 +864,15 @@ export function buildIndexEntryWith(
     // ラベルを収集（子ブロックも再帰的に検索、テーブル・子要素のテキストも取得）
     // ブロックが削除済みでラベルだけ残っている場合はスキップ（ゴーストラベル除去）
     // v2 以前の旧データが混入してもインデックスは内部キーで統一するため normalize する。
-    for (const [blockId, label] of Object.entries(page.labels || {})) {
-      const block = findBlockById(page.blocks || [], blockId);
+    const labelEntries = Object.entries(page.labels || {});
+    // ラベルごとに木を頭から探すと 2 乗になるので、1 回たどって引く
+    const labelTargets = labelEntries.length > 0 ? firstBlockById(page.blocks || []) : undefined;
+    for (const [blockId, label] of labelEntries) {
+      const block = labelTargets?.get(blockId);
       if (!block) continue;
-      const preview = extractBlockText(block).slice(0, 80);
+      // props.text が文字列でないブロックで、ノートごと索引から落とさない
+      const rawPreview = extractBlockText(block);
+      const preview = typeof rawPreview === "string" ? rawPreview.slice(0, 80) : "";
       labels.push({ blockId, label: normalizeLabel(label as string), preview });
     }
   }
@@ -976,7 +990,7 @@ function collectInlineLabels(
       const collect = (text: string, styles: Record<string, any> | undefined) => {
         if (!styles) return;
         for (const styleKey of Object.keys(STYLE_TO_LABEL)) {
-          const entityId = styles[styleKey];
+          const entityId = ownGet<any>(styles, styleKey);
           if (typeof entityId !== "string" || !entityId) continue;
           const label = STYLE_TO_LABEL[styleKey];
           const key = `${label}::${entityId}`;
@@ -1034,7 +1048,7 @@ function collectTableRowLabels(
     // 行の形が崩れた表で、ノートごと索引から落とさない
     const readable =
       Array.isArray(rows) && rows.length <= MAX_INDEXED_TABLE_ROWS + 1 && rows.every((r: any) => Array.isArray(r?.cells));
-    const raw = readable ? labels[b.id] : undefined;
+    const raw = readable && typeof b.id === "string" ? ownGet(labels, b.id) : undefined;
     const label = raw ? normalizeLabel(raw) : undefined;
     const attribute = (key: string, value: string, owner: string) =>
       out.push({ blockId: b.id, label: "attribute", text: `${key}: ${value}`, entityId: `${owner}:${key}` });
@@ -1139,16 +1153,15 @@ export function buildKnowledgeMap(index: GraphiumIndex | null): Map<string, Note
   return map;
 }
 
-// ブロック配列から ID で再帰的に検索
-function findBlockById(blocks: any[], id: string): any | undefined {
+// ブロックの木の「id → 最初に現れたブロック」（文書の順。子は親の直後）
+function firstBlockById(blocks: any[], out = new Map<string, any>()): Map<string, any> {
   for (const block of blocks) {
-    if (block.id === id) return block;
-    if (block.children?.length) {
-      const found = findBlockById(block.children, id);
-      if (found) return found;
-    }
+    // null の混じった木でも、ノートごと索引から落とさない
+    if (!block) continue;
+    if (!out.has(block.id)) out.set(block.id, block);
+    if (Array.isArray(block.children)) firstBlockById(block.children, out);
   }
-  return undefined;
+  return out;
 }
 
 // BlockNote のインラインコンテンツからテキストを抽出
@@ -1160,9 +1173,10 @@ function extractInlineText(content: any): string {
   if (Array.isArray(content)) return inlineContentToText(content);
   // テーブルコンテンツ: { type: "tableContent", rows: [{ cells: [[...]] }] }
   if (content.type === "tableContent" && Array.isArray(content.rows)) {
+    // 行が null・cells が配列でない表でも索引づくりは止めない
     return content.rows
       .map((row: any) =>
-        (row.cells ?? [])
+        (Array.isArray(row?.cells) ? row.cells : [])
           .map((cell: any) => extractInlineText(cell))
           .join(" ")
       )
@@ -1219,6 +1233,8 @@ export async function ensureIndex(
   docCache: Map<string, GraphiumDocument>,
   prefetchedIndex?: GraphiumIndex | null,
 ): Promise<GraphiumIndex> {
+  // "constructor" などの id は、id で引く控えから別物が返るので索引に入れない（ファイルは消さない）
+  files = files.filter((file) => !isPrototypeKey(file.id));
   const existing = prefetchedIndex !== undefined ? prefetchedIndex : await readIndexFile();
 
   // 既存インデックスが最新かチェック（バージョン一致 + ファイル数一致 + 更新日が全て含まれている）

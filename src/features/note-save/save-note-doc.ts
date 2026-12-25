@@ -30,6 +30,7 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { notifyViewerNoteSaved } from "../../lib/viewer-window";
+import { ownSet } from "../../lib/own-table";
 
 /**
  * linkStore などから保存時のリンクを取り出すための最小インターフェース。
@@ -93,7 +94,7 @@ export function buildSavedPageFields({
   const labelSnapshot = labelStore.getSnapshot();
   const labels: Record<string, string> = {};
   for (const [k, v] of labelSnapshot.labels) {
-    labels[k] = v;
+    ownSet(labels, k, v);
   }
 
   const allLinks = linkStore.getAllLinks();

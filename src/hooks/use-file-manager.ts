@@ -66,7 +66,8 @@ import {
   buildDerivedDocument,
   appendDerivedNoteLink,
 } from "../features/derivation/clone-document";
-import { loadSnapshot, takeSnapshot } from "../features/version-snapshots/snapshot-store";
+import { takeSnapshot } from "../features/version-snapshots/snapshot-store";
+import { loadSnapshotPreferringSeal } from "../features/version-seal/seal-store";
 import { snapshotBeforeAiRewrite } from "../features/version-snapshots/ai-rewrite";
 import { findSnapshotsReferencingAsset, findSnapshotsReferencingAssets } from "../features/version-snapshots/snapshot-refs";
 import { countUserTemplatesReferencingAsset, findAssetUrlsInUserTemplates } from "../features/template/user-template-store";
@@ -181,6 +182,7 @@ import {
 import { t as tStatic } from "../i18n";
 import { allSettledWithLimit, FILE_LOAD_CONCURRENCY } from "../lib/async-pool";
 import { createKeyedSerial } from "../lib/keyed-serial";
+import { ownGet } from "../lib/own-table";
 import { deleteSavedPreview } from "../blocks/chart/data-preview-persist";
 import { kindBeforeFolderChange, stampNewNoteKind } from "../features/note-context/reserved-folders";
 
@@ -2113,7 +2115,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       if (!sourceNoteId) return;
       setDeriving(true);
       try {
-        const snapDoc = await loadSnapshot(getActiveProvider(), snapshotId);
+        const snapDoc = await loadSnapshotPreferringSeal(getActiveProvider(), snapshotId);
         if (!snapDoc) throw new Error("版の読み込みに失敗しました");
         // derived_from リンクの追記は「現在の」元ノートに対して行う
         const sourceDoc = await loadFile(sourceNoteId);
@@ -3040,7 +3042,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         );
         // 貼付直後の自動 OCR がプロバイダから読み戻さずに済むよう File 実体を預ける
         registerPendingOcrFile(result.url, file);
-        return { url: result.url, fileId: result.fileId, entry, duplicate: false };
+        // 返すのは一覧に足した項目（名前は 1 行にそろえてある）
+        const added = updated.media[updated.media.length - 1];
+        return { url: result.url, fileId: result.fileId, entry: added, duplicate: false };
       })();
       if (contentHash) {
         const inFlight = inFlightAssetUploadsRef.current;
@@ -3267,7 +3271,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // 続きは元のノートと同じフォルダに置き、「AI の扱い」の印も引き継ぐ。
         // 引き継がないと、「参照しない」のノートを分けた途端に、移した本文が AI に渡りうる。
         // 印を読めないときは作らない（空として進めない）
-        const trust = (await ensureTrustFile()).notes[args.sourceNoteId] ?? null;
+        const trust = ownGet((await ensureTrustFile()).notes, args.sourceNoteId) ?? null;
         const folders = normalizeNoteContexts(
           args.noteContexts ??
             noteIndexRef.current?.notes.find((n) => n.noteId === args.sourceNoteId)?.noteContexts ??
