@@ -1,10 +1,9 @@
-// ノートのヘッダー（「…」の左）に置く「声で書く」の分割ボタン。
-// 左のマイクで始める・止める。右の ▾ には「録音から入れる…」を入れる（出せる項目が他に無ければ ▾ は出さない）。
-// 見た目は「+ ノート ▾」の分割ボタンと同じ考え方で、大きさはヘッダーの「…」ボタンに揃える。
+// ノートのヘッダーに置く「声で書く」。始める・止めるの受け口（⌘⇧D・メニュー・右下の道具）と、
+// 終わった理由・案内の表示を持つ。マイクのボタンはふだん右下の道具にあり、ここには出さない（hideMic）。
+// 「録音から入れる…」も右下の道具にある（note-app の noteTools）。
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ChevronDown, FileAudio, Mic, Square } from "lucide-react";
+import { Mic, Square } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { onMenuAction } from "../../lib/menu-events";
@@ -111,16 +110,12 @@ export function VoiceWritingButtonView({
   disabledReason,
   error,
   notice = null,
-  showMenuButton,
-  canImport,
   onToggle,
-  onImport,
-  initialMenuOpen = false,
   hideMic = false,
 }: {
   /**
    * マイクを出さない（マイクは右下の道具にある。同じ入口を 2 か所に置かない）。
-   * 「録音から入れる…」は、ここに 1 つのボタンとして残す。終わった理由・案内もここに出す
+   * 終わった理由・案内だけをここに出す
    */
   hideMic?: boolean;
   /** このノートで声で書いている */
@@ -131,61 +126,18 @@ export function VoiceWritingButtonView({
   error: VoiceWritingError | null;
   /** 数秒だけ出す案内（出さないときは null） */
   notice?: VoiceWritingNotice | null;
-  /** ▾ を出すか */
-  showMenuButton: boolean;
-  /** 「録音から入れる…」を出してよいか。メニューを描くたび（開いている間だけ）に評価する */
-  canImport?: () => boolean;
   onToggle: () => void;
-  onImport?: () => void;
-  /** Storybook 用: 最初からメニューを開いておく */
-  initialMenuOpen?: boolean;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(initialMenuOpen);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const disabled = !!disabledReason;
   const shortcut = formatShortcut(["mod", "shift", "D"]);
 
-  // メニューを開いている間は、外を押す・Esc で閉じる。位置は ▾ の右端に合わせる
-  useEffect(() => {
-    if (!open) return;
-    const rect = rootRef.current?.getBoundingClientRect();
-    if (rect) setPos({ top: rect.bottom + 4, left: Math.max(8, rect.right - 224) });
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   const label = active ? t("voiceWriting.stop") : t("voiceWriting.start");
-  const itemClass =
-    "w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-foreground rounded hover:bg-muted transition-colors disabled:text-muted-foreground disabled:cursor-not-allowed";
 
   return (
-    <div ref={rootRef} className="relative flex shrink-0 items-center">
-      {hideMic && onImport && (canImport?.() ?? true) && (
-        <button
-          type="button"
-          aria-label={t("voiceWriting.importRecording")}
-          data-tooltip={t("voiceWriting.importRecording")}
-          onClick={onImport}
-          className={`rounded-md p-1.5 ${buttonClass}`}
-        >
-          <FileAudio size={16} />
-        </button>
-      )}
+    // マイクが無いときも、案内を出す位置のためにボタン 1 つぶんの高さを残す。
+    // 幅は 0 なので、ヘッダーの並びのすき間（gap-2 md:gap-3）を打ち消して、空きを作らない
+    <div className={`relative flex shrink-0 items-center${hideMic ? " -ml-2 h-7 md:-ml-3" : ""}`}>
       {!hideMic && (
       <button
         type="button"
@@ -196,63 +148,11 @@ export function VoiceWritingButtonView({
         onClick={() => {
           if (!disabled) onToggle();
         }}
-        className={`p-1.5 ${showMenuButton ? "rounded-l-md" : "rounded-md"} ${buttonClass}`}
+        className={`rounded-md p-1.5 ${buttonClass}`}
       >
         {active ? <Square size={16} className="fill-current text-destructive" /> : <Mic size={16} />}
       </button>
       )}
-      {!hideMic && showMenuButton && (
-        <button
-          type="button"
-          aria-label={t("voiceWriting.menu")}
-          aria-expanded={open}
-          aria-haspopup="menu"
-          onClick={() => setOpen((v) => !v)}
-          className={`-ml-px shrink-0 rounded-r-md px-0.5 py-2 ${buttonClass}`}
-        >
-          <ChevronDown size={12} />
-        </button>
-      )}
-      {open &&
-        createPortal(
-          <div
-            ref={panelRef}
-            role="menu"
-            className="gph-touch-menu fixed z-[9999] w-56 rounded-lg border border-border bg-popover py-1 shadow-md"
-            style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
-          >
-            <button
-              role="menuitem"
-              className={itemClass}
-              aria-disabled={disabled || undefined}
-              data-tooltip={disabledReason ?? undefined}
-              onClick={() => {
-                if (disabled) return;
-                setOpen(false);
-                onToggle();
-              }}
-            >
-              <Mic size={14} />
-              <span className="flex-1 text-left">{label}</span>
-              <kbd className="ml-2 shrink-0 font-sans text-[10px] text-muted-foreground">{shortcut}</kbd>
-            </button>
-            {onImport && (canImport?.() ?? true) && (
-              <button
-                role="menuitem"
-                className={itemClass}
-                data-tooltip={t("voiceRouting.menuHint")}
-                onClick={() => {
-                  setOpen(false);
-                  onImport();
-                }}
-              >
-                <FileAudio size={14} />
-                <span className="flex-1 text-left">{t("voiceWriting.importRecording")}</span>
-              </button>
-            )}
-          </div>,
-          document.body,
-        )}
       {!error && notice && (
         <span
           role="status"
@@ -278,8 +178,6 @@ export function VoiceWritingButtonView({
 export function VoiceWritingButton({
   noteId,
   getEditor,
-  onImport,
-  canImport,
   aiEnabled = false,
   onAsk,
   ensureNoteId,
@@ -299,10 +197,6 @@ export function VoiceWritingButton({
   /** 今開いているノートの id（保存前の新しいノートは null） */
   noteId: string | null;
   getEditor: () => any;
-  /** 「録音から入れる…」（振り分けダイアログを開く）。渡さなければ ▾ ごと出さない */
-  onImport?: () => void;
-  /** 「録音から入れる…」を出してよいか。メニューを開くたびに評価する（ステップが 1 つ以上あるか） */
-  canImport?: () => boolean;
 }) {
   const t = useT();
   const voice = useVoiceWriting();
@@ -426,10 +320,7 @@ export function VoiceWritingButton({
       disabledReason={disabledReason}
       error={shownError}
       notice={shownNotice}
-      showMenuButton={!!onImport}
-      canImport={canImport}
       onToggle={toggle}
-      onImport={onImport}
       hideMic={hideMic}
     />
   );

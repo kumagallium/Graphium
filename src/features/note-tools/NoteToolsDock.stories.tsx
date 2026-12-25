@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Camera, MoreHorizontal, PenLine, StickyNote } from "lucide-react";
+import { Camera, FileAudio, Mic, MoreHorizontal, PenLine, ScanText, StickyNote } from "lucide-react";
 import { CaptureDockView } from "./CaptureDock";
 import { NoteToolsDockView, type NoteTool } from "./NoteToolsDock";
 
@@ -30,6 +30,22 @@ export const Open: Story = { args: { open: true } };
 export const KeyboardUp: Story = { args: { keyboardUp: true } };
 // 狭い幅（iPhone など）: キーボードが出ていても畳んだ丸で始める
 export const KeyboardUpCompact: Story = { args: { keyboardUp: true, compact: true } };
+
+// 全部の道具が並んだ姿（デスクトップ版・iPad で AI を使う設定のとき）。幅が足りない iPhone では 2 段になる
+export const AllTools: Story = {
+  args: {
+    open: true,
+    tools: [
+      { id: "memo", icon: <StickyNote size={20} />, label: "Write a memo", onClick: () => {}, dividerAfter: true },
+      { id: "ink", icon: <PenLine size={20} />, label: "Handwriting", onClick: () => {} },
+      { id: "photo", icon: <Camera size={20} />, label: "Add a photo", onClick: () => {} },
+      { id: "paper", icon: <ScanText size={20} />, label: "Import handwriting", onClick: () => {} },
+      { id: "voice", icon: <Mic size={20} />, label: "Write by voice", onClick: () => {} },
+      { id: "recording", icon: <FileAudio size={20} />, label: "Add from a recording…", onClick: () => {} },
+      { id: "more", icon: <MoreHorizontal size={20} />, label: "Insert a block", onClick: () => {} },
+    ],
+  },
+};
 
 // どの画面からでもメモ・素材に入れる入口（CaptureDock）。ノート以外の画面と PC で出る
 const noop = () => {};

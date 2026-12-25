@@ -247,13 +247,13 @@ With an AI model connected, a question or request to the AI is not written into 
 When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
 
 ::: info Desktop app only
-This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the **Add from a recording…** button, to the left of the "…" at the top right of the note. The button appears only when an AI model is connected. It also works in a note with no steps (a step block); see [Notes without steps](#route-no-steps). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
+This needs the [desktop app](/desktop-app) and a connected AI model. Open the circle at the bottom right of the note and press **Add from a recording…**, next to the microphone (**Write by voice**). The button appears only when an AI model is connected. It also works in a note with no steps (a step block); see [Notes without steps](#route-no-steps). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
 :::
 
 ### How it goes
 
 1. While you work, record by voice. Audio imported from your phone and a voice-note recording both work. The recording has to be a **transcribed audio material**
-2. Press the **Add from a recording…** button at the top right of the note. A screen titled **Sort a voice recording** opens
+2. Open the circle at the bottom right of the note and press **Add from a recording…**. A screen titled **Sort a voice recording** opens
 3. Choose the recording
 4. The AI decides the step for each utterance
 5. Check the result in the list
