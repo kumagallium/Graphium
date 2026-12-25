@@ -250,8 +250,8 @@ export function keepValueOwner(editor: any, ...valueIds: string[]): void {
 
 type ValueSnapshot = Map<string, Set<string>>;
 
-function eachValueBlock(doc: PMNode, visit: (blockId: string, segments: DocSegment[]) => void) {
-  doc.descendants((node, pos) => {
+function eachValueBlock(doc: PMNode | undefined, visit: (blockId: string, segments: DocSegment[]) => void) {
+  doc?.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     visit(doc.resolve(pos).parent.attrs.id ?? "", segmentsOf(node, pos + 1));
     return false;
@@ -261,7 +261,7 @@ function eachValueBlock(doc: PMNode, visit: (blockId: string, segments: DocSegme
 /** 貼り付けの前に、どのブロックにどの値があるかを控える */
 export function snapshotValues(editor: any): ValueSnapshot {
   const out: ValueSnapshot = new Map();
-  eachValueBlock(editor.prosemirrorState.doc, (blockId, segments) => {
+  eachValueBlock(editor.prosemirrorState?.doc, (blockId, segments) => {
     out.set(blockId, new Set(segments.flatMap((s) => (s.label === "attribute" && s.entityId ? [s.entityId] : []))));
   });
   return out;
@@ -275,7 +275,7 @@ export function settlePastedValues(editor: any, before: ValueSnapshot): void {
   const auto = autoOf(editor);
   const arrived: { segments: DocSegment[]; index: number; id: string }[] = [];
   const count = new Map<string, number>();
-  const doc: PMNode = editor.prosemirrorState.doc;
+  const doc: PMNode | undefined = editor.prosemirrorState?.doc;
   eachValueBlock(doc, (blockId, segments) => {
     const known = before.get(blockId);
     for (const id of new Set(segments.map((s) => (s.label === "attribute" ? s.entityId : undefined))))
@@ -288,8 +288,10 @@ export function settlePastedValues(editor: any, before: ValueSnapshot): void {
       arrived.push({ segments, index, id: entityId });
     });
   });
-  if (arrived.length === 0) return;
+  if (!doc || arrived.length === 0) return;
   editor.transact((tr: any) => {
+    // 直前の貼り付けの続きとして履歴に入れ、取り消し 1 回で貼り付けごと戻す
+    tr.setMeta("appendedTransaction", tr);
     for (const { segments, index, id } of arrived) {
       const owner = decide(doc, segments, index);
       const next = count.get(id)! > 1 ? makeEntityId("attribute") : id;
