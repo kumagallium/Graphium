@@ -68,6 +68,7 @@ When you repeat the same work with one thing changed, you can see what you chang
 - Values that are the same in every note are gathered under the table.
 - Click a value to open its step next to the table. When you correct it there, the table follows.
 - **Add a note** puts another note in the table. You can compare up to 30 notes.
+- A note with no values in its steps is left out of the table, and its name is shown above it.
 - The table only reads your notes and is not saved. It is built from the notes each time you open it.
 
 What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit.

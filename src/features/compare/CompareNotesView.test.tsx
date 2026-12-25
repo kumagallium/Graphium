@@ -82,3 +82,16 @@ it("ノートが保存されたら読み直す", async () => {
   rerender(<CompareNotesView {...props} notes={[entry("first", "2026-01"), entry("second", "2026-02", "2026-04")]} />);
   await waitFor(() => expect(screen.getByText("260 °C")).toBeTruthy());
 });
+
+it("値の無いノートは表に入れずに名前を出し、同じ値は下にまとめたままにする", async () => {
+  const plain = { version: 6, title: "plain", pages: [{ id: "main", title: "plain", blocks: [], labels: {} }] } as any;
+  const { container } = show(["first", "second", "plain"], {
+    notes: [...notes, entry("plain", "2026-01-15")],
+    loadDoc: async (id) => (id === "plain" ? plain : docs[id]),
+  });
+  await screen.findByTestId("compare-table");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(container.querySelectorAll("tbody tr:first-child td")).toHaveLength(2);
+  expect(screen.getByRole("status").textContent).toContain("plain");
+  expect(screen.getByTestId("compare-same").textContent).toContain("40 min");
+});

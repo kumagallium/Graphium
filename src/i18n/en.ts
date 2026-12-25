@@ -6131,6 +6131,7 @@ export const en: Record<string, string> = ownTable({
   "compare.allSame": "No values differ.",
   "compare.noValues": "There are no values to compare. This view compares what you wrote under Used, Conditions and Made in steps.",
   "compare.needTwo": "You need at least two notes to compare.",
+  "compare.leftOut": "Not in the table, because their steps have no values: {titles}",
   "compare.failed": "Could not load: {titles}",
   "compare.add": "Add a note",
   "compare.remove": "Remove “{title}”",

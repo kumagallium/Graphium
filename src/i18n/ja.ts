@@ -6132,6 +6132,7 @@ export const ja: Record<string, string> = {
   "compare.allSame": "違う値はありません。",
   "compare.noValues": "比べられる値がありません。ステップの「使ったもの」「条件」「できたもの」に書いた値を比べます。",
   "compare.needTwo": "比べるには、ノートが 2 件以上必要です。",
+  "compare.leftOut": "ステップに値が無いので、表に入れていないノート: {titles}",
   "compare.failed": "読み込めなかったノート: {titles}",
   "compare.add": "ノートを足す",
   "compare.remove": "「{title}」を外す",
