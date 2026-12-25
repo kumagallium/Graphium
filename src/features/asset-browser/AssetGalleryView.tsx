@@ -824,6 +824,8 @@ export type AssetGalleryViewProps = {
    */
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
+  /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -989,6 +991,7 @@ export function AssetGalleryView({
   onExtractDocxImages,
   onExpandOffice,
   onExcelToCalcNote,
+  onTakeVideoPhotos,
   getKnowledgeKind,
   focusFileId,
   focusFullMode,
@@ -2055,6 +2058,7 @@ export function AssetGalleryView({
         onExtractDocxImages={onExtractDocxImages}
         onExpandOffice={onExpandOffice}
         onExcelToCalcNote={onExcelToCalcNote}
+        onTakeVideoPhotos={onTakeVideoPhotos}
         mediaIndex={mediaIndex}
         getKnowledgeKind={getKnowledgeKind}
         onSwitchAsset={(nextEntry) => {
@@ -2933,6 +2937,7 @@ export function AssetGalleryView({
           onExtractDocxImages={onExtractDocxImages}
           onExpandOffice={onExpandOffice}
           onExcelToCalcNote={onExcelToCalcNote}
+          onTakeVideoPhotos={onTakeVideoPhotos}
           mediaIndex={mediaIndex}
           getKnowledgeKind={getKnowledgeKind}
           onSwitchAsset={(nextEntry) => setDetailEntry(nextEntry)}

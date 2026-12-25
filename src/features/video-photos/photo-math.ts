@@ -22,3 +22,10 @@ export function outputCount(photos: VideoPhoto[], split: boolean): number {
 export function insertByTime(photos: VideoPhoto[], added: VideoPhoto): VideoPhoto[] {
   return [...photos, added].sort((a, b) => a.time - b.time);
 }
+
+/** 素材の名前。どの動画の何秒かが分かり、名前の順に並べても動画の順になる */
+export function photoFileName(videoName: string, order: number, time: number, side?: "L" | "R"): string {
+  const base = videoName.replace(/\.[A-Za-z0-9]{2,4}$/, "") || "video";
+  const at = formatVideoTime(time).replace(/:/g, "m").replace(/^(\d+)m(\d+)m/, "$1h$2m");
+  return `${base}_${String(order).padStart(3, "0")}${side ?? ""}_${at}s.jpg`;
+}

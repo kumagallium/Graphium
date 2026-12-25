@@ -11,6 +11,8 @@ export type VideoPhoto = {
   excluded?: boolean;
   /** 直前の候補と同じ場面かもしれない（ノートがずれたときなど） */
   similar?: boolean;
+  /** 左右に分ける位置（0〜1）。無ければ真ん中 */
+  gutter?: number;
   /** 自動で拾ったのではなく、利用者が足した */
   manual?: boolean;
 };

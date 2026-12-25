@@ -41,11 +41,14 @@ export type VideoPhotosDialogViewProps = {
   rotation?: PhotoRotation;
   onRotate?: () => void;
   saving?: boolean;
+  /** うまくいかなかったことの知らせ。写真は残したまま続けられる */
+  notice?: string;
   onSave?: () => void;
   // done
   savedCount?: number;
   /** 動画の大きさ（例「629 MB」） */
   videoSize?: string;
+  /** 渡さなければ、動画をゴミ箱に移すかは聞かない */
   onTrashVideo?: () => void;
   // error
   errorMessage?: string;
@@ -67,7 +70,7 @@ function PhotoImage({ photo, rotation, split, className }: {
     <span className={`relative block overflow-hidden ${className ?? ""}`} style={{ aspectRatio: `${w} / ${h}` }}>
       <img src={photo.url} alt="" draggable={false} className="absolute left-1/2 top-1/2 max-w-none" style={img} />
       {split && (
-        <span aria-hidden className="absolute inset-y-0 left-1/2 border-l-2 border-dashed border-primary" />
+        <span aria-hidden className="absolute inset-y-0 -translate-x-1/2 border-l-2 border-dashed border-primary" style={{ left: `${(photo.gutter ?? 0.5) * 100}%` }} />
       )}
     </span>
   );
@@ -169,7 +172,7 @@ function ScanProgress({ progress, found, onStop }: { progress: number; found: nu
 function ReviewStage({
   photos = [], videoUrl, videoRef, selectedId, onSelect, onToggle, onCapture, onStep,
   scan = "idle", progress = 0, onScan, onStopScan,
-  split = false, onSplitChange, rotation = 0, onRotate, saving = false, onSave, onClose,
+  split = false, onSplitChange, rotation = 0, onRotate, saving = false, notice, onSave, onClose,
 }: VideoPhotosDialogViewProps) {
   const t = useT();
   const ownRef = useRef<HTMLVideoElement>(null);
@@ -247,7 +250,8 @@ function ReviewStage({
           )}
         </div>
       </div>
-      <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3">
+        {notice && <p role="alert" className="mr-auto text-xs text-destructive">{notice}</p>}
         <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>{t("videoPhotos.cancel")}</Button>
         <Button size="sm" onClick={onSave} disabled={saving || scan === "running" || count === 0}>
           {saving && <Loader2 className="animate-spin" />}
@@ -258,19 +262,24 @@ function ReviewStage({
   );
 }
 
-function DoneStage({ savedCount = 0, videoSize, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
+function DoneStage({ savedCount = 0, videoSize, notice, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
   const t = useT();
   return (
     <div className="flex flex-col gap-4 p-5">
       <p className="flex items-center gap-2 text-sm text-foreground">
         <Check size={16} className="text-primary" />{t("videoPhotos.saved", { n: String(savedCount) })}
       </p>
-      <p className="text-sm text-muted-foreground">
-        {videoSize ? t("videoPhotos.trashAskSize", { size: videoSize }) : t("videoPhotos.trashAsk")}
-      </p>
+      {onTrashVideo && (
+        <p className="text-sm text-muted-foreground">
+          {videoSize ? t("videoPhotos.trashAskSize", { size: videoSize }) : t("videoPhotos.trashAsk")}
+        </p>
+      )}
+      {notice && <p role="alert" className="text-xs text-destructive">{notice}</p>}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={onTrashVideo}>{t("videoPhotos.trash")}</Button>
-        <Button size="sm" onClick={onClose}>{t("videoPhotos.keep")}</Button>
+        {onTrashVideo && (
+          <Button variant="outline" size="sm" onClick={onTrashVideo}>{t("videoPhotos.trash")}</Button>
+        )}
+        <Button size="sm" onClick={onClose}>{t(onTrashVideo ? "videoPhotos.keep" : "videoPhotos.close")}</Button>
       </div>
     </div>
   );
