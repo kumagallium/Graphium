@@ -135,3 +135,26 @@ describe("資料に見つからなかった一節の注記", () => {
     expect(r.nums).toEqual(["1"]);
   });
 });
+
+describe("大量の引用と注記", () => {
+  const NOTE = "（AI が写した一節が資料に見つからない）";
+  const gray = { type: "text", text: NOTE, styles: { textColor: "gray" } };
+
+  it("注記の付かない引用の後ろに注記が並んでもすぐ組み立てる", () => {
+    const n = 800;
+    const content = [
+      ...Array.from({ length: n }, () => [blue("@資料A"), plain("。")]).flat(),
+      // 末尾の引用だけが注記を持つ
+      blue("@資料A"),
+      ...Array.from({ length: n }, () => [gray, plain("。")]).flat(),
+    ];
+    const doc = docOf([{ type: "paragraph", content }, ...references(["資料A"])]);
+    const t = performance.now();
+    const found = buildCitationNumberDecorations(doc).find() as any[];
+    expect(performance.now() - t).toBeLessThan(3_000);
+    const nums = found.map((d) => d.type?.attrs?.["data-cite-num"]).filter(Boolean);
+    expect(nums).toHaveLength(n + 1);
+    expect(nums.filter((x) => x === "1*")).toEqual(["1*"]);
+    expect(found.filter((d) => d.type?.attrs?.class === "gm-cite-note")).toHaveLength(1);
+  });
+});

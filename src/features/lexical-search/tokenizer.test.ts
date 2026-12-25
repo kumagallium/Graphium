@@ -66,3 +66,21 @@ describe("tokenize (fallback without Intl.Segmenter)", () => {
     expect(tokenize("湿度")).toEqual(["湿度"]);
   });
 });
+
+describe("結合文字が長く続く文", () => {
+  it("31 字以上続かない文は NFKC と同じ結果", () => {
+    for (const s of ["e" + "\u0301".repeat(30), "ｶﾞｷﾞ ① ㎎ Å", "a\u0301\u0323b"]) {
+      expect(normalizeText(s)).toBe(s.normalize("NFKC").toLowerCase());
+    }
+  });
+
+  it("20 万字続いても時間が伸びない", () => {
+    for (const marks of ["\u0301\u0323", "ﾞ\u0301"]) {
+      const s = "a" + marks.repeat(100_000);
+      const t = performance.now();
+      const out = normalizeText(s);
+      expect(performance.now() - t).toBeLessThan(3_000);
+      expect(out.length).toBeGreaterThanOrEqual(s.length - 1);
+    }
+  });
+});

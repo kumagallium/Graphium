@@ -55,7 +55,9 @@ vi.mock("../../base/editor", async () => {
           document: initialContent,
           getBlock: (id: string) => initialContent.find((b) => b.id === id) ?? null,
           blocksToMarkdownLossy: async (blocks: any[]) =>
-            blocks.map((b) => b?.content?.[0]?.text ?? "").join("\n\n"),
+            blocks
+              .map((b) => (Array.isArray(b?.content) ? (b.content[0]?.text ?? "") : JSON.stringify(b?.content ?? "")))
+              .join("\n\n"),
         });
       }, [initialContent, onEditorReady]);
       return (
@@ -98,6 +100,11 @@ import { createEmptySharedProjection, projectSharedNote } from "./shared-project
 import { SHARED_SEEN_KEY, parseSeenStore } from "./shared-seen";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { SharedEntry } from "../../lib/storage/shared";
+import { serializeDataTableSource } from "../../blocks/data-table/source";
+import { clearAssetTextCache, primeAssetText } from "../data-import/asset-text";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -361,6 +368,43 @@ describe("SharedNoteView の段落引用（chat タブ）", () => {
     expect(screen.getByTestId("ai-panel-quoted").textContent).toBe("1050 ℃ で 2 時間保持した");
     // コメントの付け先（常時ハイライト）にはならない
     expect(highlightCss()).not.toContain('data-id="b-sinter"');
+  });
+
+  it.each([
+    ["「参照しない」の素材のデータ表は、行を引用に入れない", true],
+    ["印の無い素材のデータ表は、今までどおり行も入る", false],
+  ])("%s", async (_name, excluded) => {
+    primeAssetText("m1", "time,temp\n1,98765");
+    setAiGateIndexes({ notes: [], media: [{ fileId: "m1" }], memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: excluded ? { m1: "excluded" } : { other: "excluded" } });
+    const source = serializeDataTableSource({
+      kind: "delimited-file",
+      fileName: "log.csv",
+      fileId: "m1",
+      importedAt: "2026-12-01T00:00:00.000Z",
+      options: { headerRow: 1, endRow: 9, delimiter: "comma", collapseConsecutive: false },
+    });
+    const table = { id: "d1", type: "dataTable", props: { source }, children: [] };
+    const doc = { ...DOC, pages: [{ ...DOC.pages[0], blocks: [...DOC.pages[0].blocks, table] }] };
+    const { container } = renderView({
+      aiAvailable: true,
+      chatDeps: memoryChatDeps().deps,
+      initialRailTab: "chat",
+      readEntryBody: async () => ({ body: encode(doc), verified: true }),
+    });
+    await screen.findByText("1050 ℃ で 2 時間保持した");
+    await screen.findByTestId("ai-panel-mock");
+
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-id="d1"]')!);
+    });
+
+    const quoted = screen.getByTestId("ai-panel-quoted").textContent!;
+    expect(quoted).toContain("log.csv");
+    expect(quoted.includes("98765")).toBe(!excluded);
+    clearAssetTextCache();
+    __resetAiGateForTest();
+    __setTrustFileForTest(null);
   });
 
   it("chat タブを閉じれば段落クリックはコメントの付け先に戻る", async () => {

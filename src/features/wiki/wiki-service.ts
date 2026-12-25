@@ -2,6 +2,8 @@
 // Ingest フロー・Wiki ドキュメント構築・Embedding 保存のオーケストレーション
 
 import type { WikiIndexForQuery } from "./retriever";
+import { inlineTokens } from "../../lib/inline-tokens";
+import { boundedStarts, linearRegExp, type StartFinder } from "../../lib/linear-scan";
 import { isTopicType, lowestEpistemicStatus, type ClaimLevel, type ClaimRole, type EpistemicStatus, type FrameValue, type GraphiumDocument, type StatementForm, type TopicType, type WikiKind, type WikiMeta, type WikiMetaSummary } from "../../lib/document-types";
 import type { ClaimSnapshot } from "../../server/services/wiki-types";
 import { embeddingStore } from "../../lib/embedding-store";
@@ -877,7 +879,7 @@ function withCitableSources(noteIndex: NoteIndex | undefined, sources: CitableSo
     if (!s.id || s.id.startsWith("chat:")) continue;
     const titles = [s.title, s.title.replace(SOURCE_EXT_RE, ""), ...(s.aliases ?? [])].filter((t): t is string => !!t);
     // macOS のファイル名は濁点が分かれた形（NFD）で入ることがある。AI は合わさった形（NFC）で書く
-    for (const title of new Set([...titles, ...titles.map((t) => t.normalize("NFC"))])) {
+    for (const title of new Set([...titles, ...titles.map((t) => normalizeNfc(t))])) {
       entries.push({ id: s.id, title, label: s.title });
     }
   }
@@ -964,13 +966,31 @@ type ConvertResult = {
   knowledgeLinks: any[];
 };
 
+/** SINGLE_CHAT_RE が一致し得る開始位置。閉じの `]` は前から 1 回だけ探す（開きのたびに末尾まで読み直さない） */
+function singleChatStarts(text: string): StartFinder {
+  let close = -1;
+  return (from) => {
+    // 一致は `[` の 1 字前から始まる（文の先頭だけは `[` そのもの）
+    for (let k = text.indexOf("[Chat:", from === 0 ? 0 : from + 1); k >= 0; k = text.indexOf("[Chat:", k + 1)) {
+      if (close < k + 6) {
+        close = text.indexOf("]", k + 6);
+        if (close < 0) return -1;
+      }
+      if (text[close + 1] === "]") return Math.max(k - 1, 0);
+    }
+    return -1;
+  };
+}
+
+const SINGLE_CHAT_RE = linearRegExp(/(^|[^\[])\[(Chat:[^\]]*?)\]\]/g, singleChatStarts);
+
 /**
  * LLM が稀に出す不正フォーマットを正規化する
  * 例: `[Chat: ...]]`（単一の `[`）→ `[[Chat: ...]]`
  */
 function normalizeInlineMarkup(text: string): string {
   // 行頭または非 `[` 文字の後に出現する `[Chat: ...]]` を `[[Chat: ...]]` に補正
-  return text.replace(/(^|[^\[])\[(Chat:[^\]]*?)\]\]/g, "$1[[$2]]");
+  return text.replace(SINGLE_CHAT_RE, "$1[[$2]]");
 }
 
 /**
@@ -1110,23 +1130,9 @@ export function parseInlineCitations(
   let stash = math;
   if (!stash) ({ text: normalized, math: stash } = stashLineMath(normalized));
 
-  // 優先順: [[...]] > [text](url) > **bold** > *italic* > `code` > <sup>/<sub>
-  // - italic は単独 `*` の対なので、空白のみを内包しないよう制限する
-  // - bold/italic は最短マッチ（lazy）にして、`**foo** **bar**` のような連続パターンに対応
-  // - <sup>/<sub> も 1 つのトークンにする。文字として残すと、中の * 同士
-  //   （「A<sup>*</sup> と B<sup>*</sup>」）が斜体の対に化ける
-  // - 数式は先に目印（{{GWMATH_n}}）へ退避してあるので、式の中の * や _ はここに来ない
-  // - リンクの URL は 1 段の対になった丸括弧を含められる（Wikipedia の Foo_(bar) が
-  //   「Foo_(bar」と余った「)」に割れないように。CommonMark と同じ扱い）
-  // - 引用の題には `[` `]` が入ってよい（「[第三部] …」のような題）。題の途中の `]` は
-  //   「後ろに `]` が続かない `]`」として読み、終わりは「後ろに `]` が続かない `]]`」とする
-  //   （題が `]` で終わると `…[1]]]` と 3 つ並ぶので、手前の `]` は題に含める）
-  const TOKEN_RE = /\[\[((?:[^\]]|\](?!\])|\](?=\]\](?!\])))+?)\]\](?!\])|\[([^\]]+?)\]\(((?:[^()]|\([^()]*\))+?)\)|\*\*([^*]+?)\*\*|\*([^*\s](?:[^*]*?[^*\s])?)\*|`([^`]+?)`|<(sup|sub)(?:\s[^<>]*)?>(?:(?!<\/?(?:sup|sub)\b)[^\n])+?<\/\7\s*>/gi;
-
+  // 切り方の決まりは inline-tokens.ts
   let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = TOKEN_RE.exec(normalized)) !== null) {
+  for (const match of inlineTokens(normalized)) {
     if (match.index > lastIndex) {
       pushFormattedText(inlineContent, normalized.slice(lastIndex, match.index), {}, stash);
     }
@@ -1149,7 +1155,7 @@ export function parseInlineCitations(
       pushFormattedText(inlineContent, match[0], {}, stash);
     }
 
-    lastIndex = TOKEN_RE.lastIndex;
+    lastIndex = match.index + match[0].length;
   }
 
   if (lastIndex < normalized.length) {
@@ -1390,7 +1396,7 @@ function convertSectionsToBlocks(
           content: parsedItem.inlineContent,
           children: [],
         });
-        knowledgeLinks.push(...parsedItem.knowledgeLinks);
+        for (const link of parsedItem.knowledgeLinks) knowledgeLinks.push(link);
         continue;
       }
 
@@ -1406,7 +1412,7 @@ function convertSectionsToBlocks(
         content: parsed.inlineContent,
         children: [],
       });
-      knowledgeLinks.push(...parsed.knowledgeLinks);
+      for (const link of parsed.knowledgeLinks) knowledgeLinks.push(link);
     }
   }
 
@@ -1646,10 +1652,13 @@ function blockOwnText(block: any): string {
   return block.props?.text ? String(block.props.text) : "";
 }
 
+const INDENT_DEPTH_MAX = 64;
+
 /** 入れ子の深さぶん、各行の頭を 2 字ずつ下げる（複数行の表・コード・改行入りの段落も行ごとに） */
 function indentLines(text: string, depth: number): string {
   if (depth === 0) return text;
-  const pad = "  ".repeat(depth);
+  // 深い入れ子に長いコードがあると字下げだけでメモリが尽きるので、段数は頭打ちにする
+  const pad = "  ".repeat(Math.min(depth, INDENT_DEPTH_MAX));
   return text
     .split("\n")
     .map((line) => pad + line)
@@ -2073,6 +2082,8 @@ export async function ingestFromChat(
 
 import type { LintReport, WikiSnapshot } from "../../server/services/wiki-linter";
 import { wikiLog } from "./wiki-log";
+import { ownSet, ownTable } from "../../lib/own-table";
+import { normalizeNfc, normalizeNfkc } from "../../lib/normalize-text";
 // 機械的な自動アーカイブ判定は LLM 不要な純関数なので、サーバー往復せずクライアントで直接使う
 // （detectLocalIssues は LLM lint と同じ /lint エンドポイント経由のまま。こちらは副作用
 //  ＝アーカイブが client の fm フック / IndexedDB(wikiLog) にしかないため呼び出し元も client）。
@@ -3140,7 +3151,7 @@ export function extractTopicOneLiner(doc: GraphiumDocument): string {
  * 表示用タイトルは常に元の文字列を使う（正規化結果を保存しない）。
  */
 export function normalizeTopicTitle(title: string): string {
-  return title.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  return normalizeNfkc(title).replace(/\s+/g, "").toLowerCase();
 }
 
 /**
@@ -3218,7 +3229,7 @@ export async function consolidateTopics(
 export type TopicMemberRef = { id: string; title: string };
 
 /** `[[claim:<id>]]` を検出する正規表現（id は空白・`]` を含まない） */
-const CLAIM_CITATION_RE = /\[\[claim:([^\]]+?)\]\]/g;
+const CLAIM_CITATION_RE = linearRegExp(/\[\[claim:([^\]]+?)\]\]/g, boundedStarts("[[claim:", /\]/, "]]"));
 
 /**
  * Topic Writer が `[[claim:<id>]]` 形式で出した引用を、メンバー知見の現在のタイトルへ
@@ -3485,11 +3496,11 @@ export function keepKnownPassages(previousBodies: string[], body: string): strin
 }
 
 /** References の「今の本文では引用していない」注記（ページの言語。無い言語は英語） */
-const UNCITED_REFERENCE_NOTE: Record<string, string> = {
+const UNCITED_REFERENCE_NOTE: Record<string, string> = ownTable({
   ja: "（読んだ資料。今の本文では引用していない）",
   en: " (read, but not cited in the current text)",
   ko: " (읽었지만 현재 본문에서는 인용하지 않음)",
-};
+});
 
 /**
  * 新形式トピック末尾の References ブロックを構築する。資料 1 件につき 1 行、
@@ -3953,10 +3964,10 @@ export async function routeTopicsForSource(
   const update = (data.update ?? []).filter((id) => existingIds.has(id));
   const create = data.create ?? [];
   const createTypes: Record<string, TopicType> = {};
-  for (const [name, type] of Object.entries(data.createTypes ?? {})) if (isTopicType(type)) createTypes[name] = type;
+  for (const [name, type] of Object.entries(data.createTypes ?? {})) if (isTopicType(type)) ownSet(createTypes, name, type);
   // 既存トピックの種類は、存在する id だけ受け取る（LLM の幻覚 id は捨てる）
   const types: Record<string, TopicType> = {};
-  for (const [id, type] of Object.entries(data.types ?? {})) if (existingIds.has(id) && isTopicType(type)) types[id] = type;
+  for (const [id, type] of Object.entries(data.types ?? {})) if (existingIds.has(id) && isTopicType(type)) ownSet(types, id, type);
   const omittedTopics = typeof data.omittedTopics === "number" && data.omittedTopics > 0 ? data.omittedTopics : undefined;
   return { update, create, createTypes, types, ...(omittedTopics ? { omittedTopics } : {}) };
 }
@@ -4076,7 +4087,7 @@ export async function assignTopicTypes(
       }
       const data = await res.json() as { types?: Record<string, unknown> };
       const ids = new Set(batch.map((t) => t.id));
-      for (const [id, type] of Object.entries(data.types ?? {})) if (ids.has(id) && isTopicType(type)) types[id] = type;
+      for (const [id, type] of Object.entries(data.types ?? {})) if (ids.has(id) && isTopicType(type)) ownSet(types, id, type);
       onProgress?.(Math.min(i + batch.length, topics.length), topics.length);
     } catch (err) {
       return { types, calls, failureError: err };

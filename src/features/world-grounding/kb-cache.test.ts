@@ -288,3 +288,16 @@ describe("appendToKbCache / removeFromKbCache / loadKbCache (PR 2C)", () => {
     expect(existing?.verdict).toBe("established");
   });
 });
+
+describe("旧キーの移行と読めないキャッシュ", () => {
+  it("今のキャッシュの entries が配列でないときは、移行も上書きもしない", async () => {
+    await clearKbCacheForTest();
+    const current = { version: 1, entries: 5 };
+    const legacy = { version: 1, entries: [{ id: "old", claim: "c", keywords: ["k"] }] };
+    inMemoryStore["grounding-kb-cache"] = current;
+    inMemoryStore["grounding-kb-cache-materials"] = legacy;
+    expect(await loadKbCache()).toBeNull();
+    expect(inMemoryStore["grounding-kb-cache"]).toBe(current);
+    expect(inMemoryStore["grounding-kb-cache-materials"]).toBe(legacy);
+  });
+});

@@ -15,6 +15,7 @@
 // ため（会話本文を毎回運ばせたくない）。対象ごとに分けておけば、会話の寿命はその対象の
 // 寿命に自然と一致する。
 
+import { scopeChats } from "../../lib/document-shape";
 import type { ScopeChat } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
 
@@ -28,8 +29,11 @@ export async function loadAppDataChats(
   key: string,
 ): Promise<ScopeChat[]> {
   const raw = await provider.readAppData?.(key);
-  if (!Array.isArray(raw)) return [];
-  return raw as ScopeChat[];
+  // 描く欄・AI へ送る欄（role を含む）の型を、ノートの中の会話と同じ規則で直す。
+  // 控えは共有フォルダや同期の先で他人が書き換えうるので、そのまま画面と AI に渡さない
+  const chats = (scopeChats(raw) as ScopeChat[] | undefined) ?? [];
+  // id の無い会話は、選ぶことも消すこともできないので落とす
+  return chats.filter((chat) => typeof chat.id === "string" && chat.id !== "");
 }
 
 /**

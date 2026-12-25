@@ -1,9 +1,11 @@
 // トピックの本文に別のトピックの題が出てきたら、そのトピックへのリンク記録を書く（純関数）。
 // AI は使わず、文字列の一致だけで決める。記録は knowledgeLinks に via: "title-mention" の
 // 目印つきで置き、索引の outgoingLinks（一覧のリンク／被参照・全体グラフの参照の辺）に流れる。
+import { bracketRefStarts, linearRegExp } from "../../lib/linear-scan";
 import type { BlockLink } from "../../lib/block-link-types";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { extractBlockText } from "../navigation/index-file";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type TopicCandidate = { id: string; title: string };
 
@@ -11,14 +13,19 @@ type Matcher = { id: string; base: string; ascii: boolean; re: RegExp | null; co
 
 const MIN_BASE_LENGTH = 3;
 
+/** 出典の印 [[...]]（中身が空でもよい） */
+const WIKI_REF_RE = linearRegExp(/\[\[(?:[^\]]|\](?!\])|\](?=\]\](?!\])))*\]\](?!\])/g, (text) =>
+  bracketRefStarts(text, true),
+);
+
 /** NFKC にして出典の印 [[...]] を取り除く */
 function normalizeBody(body: string): string {
-  return body.normalize("NFKC").replace(/\[\[(?:[^\]]|\](?!\])|\](?=\]\](?!\])))*\]\](?!\])/g, " ");
+  return normalizeNfkc(body).replace(WIKI_REF_RE, " ");
 }
 
 /** NFKC にして末尾の括弧書き（1 つ）を外した題 */
 function baseOfTitle(title: string): string {
-  return title.normalize("NFKC").replace(/\s*\([^()]*\)\s*$/, "").trim();
+  return normalizeNfkc(title).replace(/(?<!\s)\s*\([^()]*\)\s*$/, "").trim();
 }
 
 function escapeRegExp(s: string): string {
@@ -63,7 +70,7 @@ type SelfOptions = { selfTitle?: string };
 
 function isSelfTitle(title: string, selfTitle?: string): boolean {
   if (selfTitle === undefined) return false;
-  return title.normalize("NFKC").trim() === selfTitle.normalize("NFKC").trim();
+  return normalizeNfkc(title).trim() === normalizeNfkc(selfTitle).trim();
 }
 
 /** 本文で言及されているトピック id（candidates の順・重複なし） */

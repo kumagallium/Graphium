@@ -17,6 +17,12 @@ describe("comparatorLabel", () => {
     expect(comparatorLabel("eq", label)).toBe("=");
     expect(comparatorLabel("increases", label)).toBe("L:increases");
   });
+
+  it("Object.prototype の名前の比較子でも、関数やオブジェクトを返さない", () => {
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf"]) {
+      expect(comparatorLabel(name as never, label)).toBe(`L:${name}`);
+    }
+  });
 });
 
 describe("formatFrameValue", () => {

@@ -3,6 +3,7 @@
 // ノート一覧と素材の一覧で同じ動きにするため、1 つのフックにまとめる。
 // 呼び出し側は action を BulkActionBar の more に足し、menu をどこかに描くだけ。
 // 付けたあとも選択は残す（続けてフォルダ分けなどができるように）。
+// 素材の一覧は版を 1 行にまとめて見せるので、素材の印は、その素材のすべての版に付け外しする。
 
 import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { BadgeCheck } from "lucide-react";
@@ -10,8 +11,10 @@ import type { BulkAction } from "@/ui/bulk-action-bar";
 import type { Rect } from "@/ui/floating-position";
 import { t as tStatic, useT } from "../../i18n";
 import { TrustBulkMenu } from "./TrustBulkMenu";
+import { directMediaTrust, useAiExcluded, withLinkedMediaVersions } from "./ai-gate";
 import { commonTrust, type SourceTrust } from "./trust";
 import { setMediaTrust, setNotesTrust, useTrustFile } from "./trust-store";
+import { ownGet } from "../../lib/own-table";
 
 type MenuState = { top: number; left: number; anchorRect: Rect };
 
@@ -39,16 +42,20 @@ export function useTrustBulkAction(
 ): { action: BulkAction; menu: ReactNode } {
   const t = useT();
   const file = useTrustFile();
+  // 版のつながりは素材の索引で決まるので、索引が変わったときも計算し直す
+  const excluded = useAiExcluded();
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const marks = kind === "notes" ? file.notes : file.media;
   // 選んだ全部が同じ印のときだけチェックを出す（そのファイル自身の印。フォルダから効いている分は数えない）
-  const trust = useMemo(() => commonTrust(ids.map((id) => marks[id] ?? null)), [ids, marks]);
+  const trust = useMemo(
+    () => commonTrust(ids.map((id) => (kind === "notes" ? (ownGet(file.notes, id) ?? null) : directMediaTrust(id)))),
+    [ids, kind, file, excluded],
+  );
 
   const apply = useCallback(
     (next: SourceTrust | null) => {
-      const save = kind === "notes" ? setNotesTrust : setMediaTrust;
+      const saved = kind === "notes" ? setNotesTrust(ids, next) : setMediaTrust(withLinkedMediaVersions(ids), next);
       // 保存できなかったら黙って流さず知らせる（付けたつもりで AI に渡るのを防ぐ）
-      void save(ids, next).catch(() => window.alert(tStatic("trust.saveFailed")));
+      void saved.catch(() => window.alert(tStatic("trust.saveFailed")));
     },
     [ids, kind],
   );

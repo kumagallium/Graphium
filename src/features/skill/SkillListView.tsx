@@ -12,14 +12,15 @@ import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 import type { GenerationLanguage } from "../../lib/language";
+import { ownTable } from "../../lib/own-table";
 
 /** スキルの適用言語の表示名（i18n キー） */
 // 同梱の文体スキルは、保存してある値は変えずに表示だけ訳す。
 // 利用者が題や説明を書き換えていたら、書き換えた方を出す
-const VOICE_SKILL_KEYS: Record<string, { title: string; description: string }> = {
+const VOICE_SKILL_KEYS: Record<string, { title: string; description: string }> = ownTable({
   "default-voice-ja": { title: "skill.voiceJa", description: "skill.voiceJaDescription" },
   "default-voice-en": { title: "skill.voiceEn", description: "skill.voiceEnDescription" },
-};
+});
 
 function systemSkillDisplay(
   meta: { systemSkillId?: string; title: string; description: string },
@@ -34,11 +35,11 @@ function systemSkillDisplay(
   };
 }
 
-const SKILL_LANGUAGE_LABEL_KEYS: Record<GenerationLanguage, string> = {
+const SKILL_LANGUAGE_LABEL_KEYS: Record<GenerationLanguage, string> = ownTable({
   ja: "skill.langJa",
   en: "skill.langEn",
   ko: "skill.langKo",
-};
+});
 
 /** 日付を YYYY-MM-DD 形式でフォーマット */
 function formatDate(isoDate: string): string {
@@ -218,7 +219,7 @@ export function SkillListView({
                         </span>
                       )}
                       {entry.language && (
-                        <span data-tooltip={t("skill.languageTooltip", { language: t(SKILL_LANGUAGE_LABEL_KEYS[entry.language]) })} className="px-1.5 py-0.5 rounded text-[9px] bg-muted text-muted-foreground uppercase">
+                        <span data-tooltip={t("skill.languageTooltip", { language: SKILL_LANGUAGE_LABEL_KEYS[entry.language] ? t(SKILL_LANGUAGE_LABEL_KEYS[entry.language]) : String(entry.language) })} className="px-1.5 py-0.5 rounded text-[9px] bg-muted text-muted-foreground uppercase">
                           {entry.language}
                         </span>
                       )}

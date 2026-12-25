@@ -16,6 +16,7 @@ import {
   useEditProposalStatuses,
 } from "./controller";
 import { EditProposalCard } from "./EditProposalCard";
+import { ownGet } from "../../../lib/own-table";
 
 /** 案の中のチャートの設定（新しいチャート・見た目の変更）。図を描く表を集めるのに使う */
 function chartConfigsOf(p: ChatEditProposal): string[] {
@@ -84,7 +85,7 @@ export function EditProposalList({
     // チャット全体が横にはみ出す。列の幅に収める
     <div className="mt-2 w-full min-w-0 space-y-2">
       {proposals.map((p) => {
-        const appliedIds = p.changes.filter((c) => statuses[c.id] === "applied").map((c) => c.id);
+        const appliedIds = p.changes.filter((c) => ownGet(statuses, c.id) === "applied").map((c) => c.id);
         return (
           <ProposalWithChart
             key={p.id}

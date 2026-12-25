@@ -31,6 +31,7 @@ import { customBlockEntries } from "../../blocks/registry";
 import { inlineMathSpecs } from "../inline-math/spec";
 import { inlineLabelStyleSpecs } from "../inline-label/styles";
 import { blocksToMarkdown } from "./blocks-to-markdown";
+import { rememberTranscript } from "../../blocks/meeting-transcript/transcript-cache";
 
 /** 本番のエディタ（base/editor.tsx）と同じスキーマを組む */
 function createFullEditor() {
@@ -172,6 +173,13 @@ describe("blocksToMarkdown（フルスキーマのエディタ経由）", () => 
     ]);
     expect(out.indexOf("左")).toBeGreaterThanOrEqual(0);
     expect(out.indexOf("右")).toBeGreaterThan(out.indexOf("左"));
+  });
+
+  it("hideMedia の録音は発言を書かない。指定が無ければ書く", async () => {
+    rememberTranscript("rec-hide", [{ track: "system", startMs: 0, text: "見送りです" }]);
+    const blocks = [{ type: "meetingTranscript", props: { fileId: "rec-hide", startedAt: "2026-12-01T10:00:00+09:00" }, children: [] }];
+    expect(await md(blocks)).toContain("見送りです");
+    expect(await blocksToMarkdown(createFullEditor(), blocks, { hideMedia: (id) => id === "rec-hide" })).not.toContain("見送りです");
   });
 
   it("内部リンク（@メンション）は [[タイトル]] になる", async () => {

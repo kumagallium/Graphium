@@ -47,18 +47,24 @@ const OBTAINED = /^[^。.]{0,8}(?:得た|得られた|回収|obtained)[^。.]{0,
 /** 値と値のつなぎ。「5 g、純度 99%」 */
 const BETWEEN_VALUES = /^\s*[、,，/／・]?\s*$/;
 
+/** 付き先を探すのは、値の前後のこの数の区切りまで（1 つの段落に印がいくつあっても、決める手間が増えないように） */
+const REACH = 100;
+
 export const isOperationValue = (text: string) => OPERATION_VALUE.test(text);
 
 const isThing = (segment: OwnerSegment | undefined) => !!segment?.label && segment.label !== "attribute";
+
+/** 決まりは空白の長さを区別しない。続いた空白は 1 つにしてから照らす */
+const squeeze = (gap: string) => gap.replace(/\s+/g, " ");
 
 /** 次の印と、そこまでの地の文 */
 function next(segments: OwnerSegment[], index: number) {
   let gap = "";
   for (let i = index + 1; i < segments.length; i++) {
-    if (segments[i].label) return { segment: segments[i], gap };
+    if (segments[i].label) return { segment: segments[i], gap: squeeze(gap) };
     gap += segments[i].text;
   }
-  return { segment: undefined, gap };
+  return { segment: undefined, gap: squeeze(gap) };
 }
 
 /** 値が括弧の中にあれば、開き括弧の直前の印（物か、物に付く値）の位置。無ければ -1 */
@@ -85,7 +91,7 @@ function before(segments: OwnerSegment[], index: number) {
   for (let i = index - 1; i >= 0; i--) {
     const { text, label } = segments[i];
     if (label) {
-      if (depth === 0) return { index: i, segment: segments[i], gap };
+      if (depth === 0) return { index: i, segment: segments[i], gap: squeeze(gap) };
       continue;
     }
     for (let c = text.length - 1; c >= 0; c--) {
@@ -94,7 +100,7 @@ function before(segments: OwnerSegment[], index: number) {
       else if (depth === 0) gap = text[c] + gap;
     }
   }
-  return { index: -1, segment: undefined, gap };
+  return { index: -1, segment: undefined, gap: squeeze(gap) };
 }
 
 /**
@@ -102,6 +108,11 @@ function before(segments: OwnerSegment[], index: number) {
  * 返すのは物の entityId か、条件を表す "activity"。
  */
 export function decideValueOwner(segments: OwnerSegment[], index: number): string {
+  const from = Math.max(0, index - REACH);
+  return ownerWithin(segments.slice(from, index + REACH + 1), index - from);
+}
+
+function ownerWithin(segments: OwnerSegment[], index: number): string {
   const value = segments[index];
   if (!value || value.label !== "attribute") return PARENT_ACTIVITY_MARKER;
   const operation = isOperationValue(value.text);
@@ -110,7 +121,7 @@ export function decideValueOwner(segments: OwnerSegment[], index: number): strin
   const outer = segments[bracketed];
   if (outer) {
     // 「A 1.22 g（10 mmol）」は、括弧の前の値と同じ物
-    if (outer.label === "attribute") return decideValueOwner(segments, bracketed);
+    if (outer.label === "attribute") return ownerWithin(segments, bracketed);
     // 装置の括弧書きの温度・時間（電気炉（900 ℃））は作業の条件
     if (outer.entityId && !(operation && outer.label === "tool")) return outer.entityId;
   }
@@ -126,7 +137,7 @@ export function decideValueOwner(segments: OwnerSegment[], index: number): strin
   }
   // 「A を 5 g、純度 99%」: 前の値と同じ物に付く
   if (prev.segment?.label === "attribute" && (BETWEEN_VALUES.test(prev.gap) || PROPERTY.test(prev.gap))) {
-    const owner = decideValueOwner(segments, prev.index);
+    const owner = ownerWithin(segments, prev.index);
     if (owner !== PARENT_ACTIVITY_MARKER) return owner;
   }
   // 「5 g TiO2」

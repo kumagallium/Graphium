@@ -41,6 +41,8 @@ import { peekDataTableFromBlock, peekDelimitedAsset } from "../../../blocks/data
 import { dataTableDisplayNameOf } from "../../../blocks/data-table/source";
 import { computeTableDisplayNames } from "../../table-meta/auto-name";
 import { stripInvisible } from "./calc-proposal";
+import { isMediaExcludedFromAi } from "../../source-trust/ai-gate";
+import { ownGet, ownTable } from "../../../lib/own-table";
 
 export const CHART_BLOCK_TYPE = "chart";
 
@@ -102,9 +104,10 @@ function findBlock(blocks: any[], id: string): any | null {
 
 /**
  * 系列の参照先（キー → 名前と列名）を、文書のブロックから解く。
- * ノート内の表・データ表・素材。読めないもの（読み込み前の素材など）は列が空になる
+ * ノート内の表・データ表・素材。読めないもの（読み込み前の素材など）は列が空になる。
+ * AI に見せるときは hideMedia を渡し、「参照しない」の素材の列名も空にする
  */
-function resolveTables(blocks: any[], config: ChartBlockConfig): Map<string, TableInfo> {
+function resolveTables(blocks: any[], config: ChartBlockConfig, hideMedia?: (fileId: string) => boolean): Map<string, TableInfo> {
   const out = new Map<string, TableInfo>();
   const names = computeTableDisplayNames(blocks, () => "");
   for (const s of config.series) {
@@ -115,7 +118,7 @@ function resolveTables(blocks: any[], config: ChartBlockConfig): Map<string, Tab
       const source = config.assetSources.find((a) => a.fileId === fileId);
       let headers: string[] = [];
       try {
-        headers = source ? (peekDelimitedAsset(fileId, source.options)?.headers ?? []) : [];
+        headers = source && !hideMedia?.(fileId) ? (peekDelimitedAsset(fileId, source.options)?.headers ?? []) : [];
       } catch {
         headers = [];
       }
@@ -145,7 +148,7 @@ function tableInfoOf(block: any, names: Map<string, string>): TableInfo | null {
 /** 文書の中の、チャートの参照先にできる表の一覧（ブロック ID → 名前と列名） */
 function plottableTables(blocks: any[], captions: Record<string, string> = {}): Map<string, TableInfo> {
   // 名前は計算ブロックが col("名前", …) で引く名前と同じ規則（キャプションが先）
-  const names = computeTableDisplayNames(blocks, (id) => captions[id] ?? "");
+  const names = computeTableDisplayNames(blocks, (id) => ownGet(captions, id) ?? "");
   const out = new Map<string, TableInfo>();
   const walk = (list: any[]) => {
     for (const b of list ?? []) {
@@ -228,7 +231,7 @@ export function describeChartForAi(block: any, blocks: any[]): string {
     );
   }
   config.series.forEach((s, i) => lines.push(describeSeries(s, i)));
-  const tables = resolveTables(blocks, config);
+  const tables = resolveTables(blocks, config, isMediaExcludedFromAi);
   const done = new Set<string>();
   for (const s of config.series) {
     if (done.has(s.sourceBlockId)) continue;
@@ -265,7 +268,7 @@ function droppedKeys(input: unknown, parsed: unknown, path: string, out: string[
     if (!Object.prototype.hasOwnProperty.call(kept, key)) {
       out.push(at);
     } else if (isPlainObject(input[key])) {
-      droppedKeys(input[key], kept[key], at, out);
+      droppedKeys(input[key], ownGet(kept, key), at, out);
     }
   }
 }
@@ -425,7 +428,7 @@ export function buildChartStyleChange(opts: {
   const columnEdits = new Map<number, ColumnEdit>();
   if (opts.series !== undefined && opts.series !== null) {
     if (!Array.isArray(opts.series)) return { ok: false, error: "series must be an array." };
-    const tables = resolveTables(opts.blocks, current);
+    const tables = resolveTables(opts.blocks, current, isMediaExcludedFromAi);
     for (const [n, item] of opts.series.entries()) {
       if (!isPlainObject(item)) return { ok: false, error: `series #${n + 1} must be an object.` };
       const extra = Object.keys(item).filter((k) => !SERIES_KEYS.has(k));
@@ -753,12 +756,12 @@ const KIND_KEYS: Record<string, string> = {
   value: "chart.kindValue",
   category: "chart.kindCategory",
 };
-const MARK_KIND_KEYS: Record<ChartMark["kind"], string> = {
+const MARK_KIND_KEYS: Record<ChartMark["kind"], string> = ownTable({
   "x-line": "chart.markXLine",
   "y-line": "chart.markYLine",
   "x-band": "chart.markXBand",
   "y-band": "chart.markYBand",
-};
+});
 const LINE_TYPE_KEYS: Record<string, string> = { solid: "chart.lineSolid", dashed: "chart.lineDashed", dotted: "chart.lineDotted" };
 const LEVEL_KEYS: Record<string, string> = { thin: "chart.widthThin", medium: "chart.sizeMedium", thick: "chart.widthThick" };
 const SIZE_KEYS: Record<string, string> = { small: "chart.sizeSmall", medium: "chart.sizeMedium", large: "chart.sizeLarge" };
@@ -851,7 +854,7 @@ export function summarizeChartChange(beforeRaw: string, afterRaw: string, t: T):
   const auto = t("chart.autoPlaceholder");
   const on = (v: boolean | undefined) => t(v ? "editProposal.chartOn" : "editProposal.chartOff");
   const mapped = (keys: Record<string, string>, fallback?: string) => (v: string | undefined) => {
-    const k = keys[v ?? fallback ?? ""];
+    const k = ownGet(keys, v ?? fallback ?? "")!;
     return k ? t(k) : (v ?? auto);
   };
   const of = (a: string, b: string) => t("editProposal.chartOf", { a, b });

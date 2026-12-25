@@ -9,7 +9,7 @@ import { parseYouTubeVideoId } from "../../lib/youtube";
 import { fetchYouTubeMeta } from "./youtube-meta";
 import { cutAt, readOcrEntry, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import { getActiveProvider, mediaUrlForActiveProvider } from "../../lib/storage/registry";
-import { acceptRevisionOf, buildVersionGroups } from "./material-versions";
+import { acceptRevisionOf, buildVersionGroups, linkedVersionsOf } from "./material-versions";
 import { revisionPatch } from "./opened-copy-sync";
 import { isDelimitedDataFile } from "../data-import/file-kind";
 import { normalizeNoteContexts } from "../note-context/context-tags";
@@ -2074,6 +2074,11 @@ export type EditMediaContexts = (
  * 続けて付け外ししたときに直前の変更を古い値で上書きしてしまう。だから値ではなく
  * 編集（関数）を受け取り、最新のインデックスに当てる。
  * 変わった件数も返すので、変化なしなら保存を省ける。
+ *
+ * 外したフォルダは、つながっているほかの版からも外す。一覧は版を 1 行にまとめ、どれかの版が
+ * 入っているフォルダの下にその行を見せる（フォルダの「参照しない」も、どれかの版から全部に効く）。
+ * 見えている版からだけ外すと、外したはずのフォルダに残り、外す手がかりも行に出ない。
+ * 種類の違う版は一覧で別の行になるので、変えない。
  */
 export function editMediaEntriesContexts(
   index: MediaIndex,
@@ -2081,17 +2086,38 @@ export function editMediaEntriesContexts(
   edit: MediaContextsEdit,
 ): { index: MediaIndex; changed: number } {
   const targets = new Set(fileIds);
+  const keyOf = (folder: string) => folder.trim().toLowerCase();
   let changed = 0;
-  const media = index.media.map((m) => {
-    if (!targets.has(m.fileId)) return m;
-    const next = normalizeNoteContexts(edit(m.noteContexts));
+  const withContexts = (m: MediaIndexEntry, next: string[] | undefined): MediaIndexEntry => {
     const prev = m.noteContexts ?? [];
     const same =
       prev.length === (next?.length ?? 0) && prev.every((c, i) => c === next?.[i]);
     if (same) return m;
     changed++;
     return { ...m, noteContexts: next };
+  };
+  // ほかの版の fileId → その版からも外すフォルダ
+  const leaving = new Map<string, Set<string>>();
+  let media = index.media.map((m) => {
+    if (!targets.has(m.fileId)) return m;
+    const next = normalizeNoteContexts(edit(m.noteContexts));
+    const kept = new Set(next?.map(keyOf));
+    const removed = (m.noteContexts ?? []).map(keyOf).filter((key) => !kept.has(key));
+    if (removed.length > 0) {
+      for (const version of linkedVersionsOf(index.media).get(m.fileId) ?? []) {
+        if (targets.has(version.fileId) || version.type !== m.type) continue;
+        leaving.set(version.fileId, new Set([...(leaving.get(version.fileId) ?? []), ...removed]));
+      }
+    }
+    return withContexts(m, next);
   });
+  if (leaving.size > 0) {
+    media = media.map((m) => {
+      const folders = leaving.get(m.fileId);
+      if (!folders || !m.noteContexts?.some((c) => folders.has(keyOf(c)))) return m;
+      return withContexts(m, normalizeNoteContexts(m.noteContexts.filter((c) => !folders.has(keyOf(c)))));
+    });
+  }
   if (changed === 0) return { index, changed };
   return { index: { ...index, updatedAt: new Date().toISOString(), media }, changed };
 }

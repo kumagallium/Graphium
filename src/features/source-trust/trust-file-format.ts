@@ -14,6 +14,7 @@
 // 知っている版より新しいファイルは、意味が変わっているかもしれないので読めない扱いにする。
 
 import { trustKey, type SourceTrust } from "./trust";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export const TRUST_FILE_VERSION = 1;
 
@@ -47,7 +48,7 @@ function parseMarks(raw: unknown, normalizeKey: (key: string) => string): Record
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const k = normalizeKey(key);
     // そろえると同じ鍵になる項目が食い違うときは「参照しない」を残す
-    if (k && isTrust(value) && out[k] !== "excluded") out[k] = value;
+    if (k && isTrust(value) && ownGet(out, k) !== "excluded") ownSet(out, k, value);
   }
   return out;
 }

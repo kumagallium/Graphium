@@ -11,6 +11,7 @@ import type { ChatEditProposal } from "../../../lib/document-types";
 import { getActiveProvider } from "../../../lib/storage/registry";
 import { applyEditChange } from "./edit-ops";
 import type { EditProposalStatus } from "./EditProposalCard";
+import { ownGet, ownSet } from "../../../lib/own-table";
 
 export type EditTarget = ChatEditProposal["target"];
 
@@ -118,12 +119,14 @@ function ensureLoaded(): Promise<void> {
       try {
         const raw = await getActiveProvider().readAppData?.(STATUS_KEY);
         if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-          statuses = { ...(raw as Record<string, EditProposalStatus>), ...statuses };
+          const kept: Record<string, EditProposalStatus> = {};
+          for (const [id, v] of Object.entries(raw as Record<string, unknown>)) if (typeof v === "string") ownSet(kept, id, v as EditProposalStatus);
+          statuses = { ...kept, ...statuses };
         }
         const afters = await getActiveProvider().readAppData?.(AFTER_KEY);
         if (afters && typeof afters === "object" && !Array.isArray(afters)) {
           const kept: Record<string, string> = {};
-          for (const [id, v] of Object.entries(afters as Record<string, unknown>)) if (typeof v === "string") kept[id] = v;
+          for (const [id, v] of Object.entries(afters as Record<string, unknown>)) if (typeof v === "string") ownSet(kept, id, v);
           editedAfters = { ...kept, ...editedAfters };
         }
       } catch {
@@ -139,7 +142,7 @@ function setStatuses(ids: string[], status: EditProposalStatus): void {
   const next = { ...statuses };
   for (const id of ids) {
     if (status === "pending") delete next[id];
-    else next[id] = status;
+    else ownSet(next, id, status);
   }
   statuses = next;
   for (const l of listeners) l();
@@ -150,7 +153,7 @@ function setStatuses(ids: string[], status: EditProposalStatus): void {
 
 /** チャートの案の after を、カードで選び直したものに置き換える（未決の変更だけ受け付ける） */
 export function setEditedAfter(changeId: string, after: string): void {
-  if ((statuses[changeId] ?? "pending") !== "pending") return;
+  if ((ownGet(statuses, changeId) ?? "pending") !== "pending") return;
   editedAfters = { ...editedAfters, [changeId]: after };
   for (const l of listeners) l();
   void getActiveProvider()
@@ -160,11 +163,11 @@ export function setEditedAfter(changeId: string, after: string): void {
 
 /** 案に、選び直した after を当てる（チャートの案だけ。ほかの変更は案のまま） */
 export function withEditedAfters(proposal: ChatEditProposal): ChatEditProposal {
-  if (!proposal.changes.some((c) => editedAfters[c.id] !== undefined)) return proposal;
+  if (!proposal.changes.some((c) => ownGet(editedAfters, c.id) !== undefined)) return proposal;
   return {
     ...proposal,
     changes: proposal.changes.map((c) =>
-      (c.op === "chart" || c.op === "block") && editedAfters[c.id] !== undefined ? { ...c, after: editedAfters[c.id] } : c,
+      (c.op === "chart" || c.op === "block") && ownGet(editedAfters, c.id) !== undefined ? { ...c, after: ownGet(editedAfters, c.id)! } : c,
     ),
   };
 }
@@ -186,7 +189,7 @@ export function useEditedAfters(): Readonly<Record<string, string>> {
 /** 変更 1 つの今の状態（画面の外から読む。声での返事が使う）。読み込みを待ってから返す */
 export async function readEditProposalStatus(changeId: string): Promise<EditProposalStatus> {
   await ensureLoaded();
-  return statuses[changeId] ?? "pending";
+  return ownGet(statuses, changeId) ?? "pending";
 }
 
 /** 変更 ID → 状態（読み込み前は空） */

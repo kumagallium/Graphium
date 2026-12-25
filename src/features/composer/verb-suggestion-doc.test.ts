@@ -202,3 +202,16 @@ describe("deriveSuggestionTitle", () => {
     expect(deriveSuggestionTitle("   ")).toBe("(無題)");
   });
 });
+
+describe("cleanSuggestionText: 閉じの無い印", () => {
+  it("閉じている印は中身だけにし、閉じの無い印は残す", () => {
+    expect(cleanSuggestionText("[[m]]塩[[/m]] と [[t]]鍋")).toBe("塩 と [[t]]鍋");
+  });
+
+  it("開きが大量に並んでもすぐ終わる", () => {
+    const text = "[[m]]".repeat(100_000);
+    const t = performance.now();
+    expect(cleanSuggestionText(text)).toBe(text);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

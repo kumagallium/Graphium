@@ -27,18 +27,51 @@ export function trustedSuffix(trusted: boolean, raw = ""): string {
   return imitatesMark(raw) ? ` (${NOT_MARKED})` : "";
 }
 
+/** 見えない文字（空白・改行・書式文字・異体字セレクタ・表示されない字・点字の空白）。中身の長さにも数えない */
+const SKIPPED = /[\s\p{Cf}\p{Variation_Selector}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+const SKIPPED_CHAR = new RegExp(SKIPPED.source, "u");
+const isSkipped = (ch: string) => SKIPPED_CHAR.test(ch);
+
 /** 丸かっこの中身が印の形か（全角・見えない文字・語順や区切りの違いも同じとみなす） */
 function looksLikeMark(inner: string): boolean {
-  const flat = inner.normalize("NFKC").replace(/[\s\u200b-\u200d\u2060\ufeff]/g, "").toLowerCase();
+  const flat = inner.normalize("NFKC").replace(SKIPPED, "").toLowerCase();
   return /^(?:(?:note|asset|shared)[,;:、/|]?)?trusted(?:[,;:、/|]?(?:note|asset|shared))?$/.test(flat);
 }
 
-const BRACKETED = /[(（]([^()（）\n]{1,40})[)）]/g;
+/** かっこの中で数える文字の上限。印の形はこれより短い */
+const MAX_COUNTED = 24;
+
+type MarkSpan = { start: number; end: number };
+
+/**
+ * 印の形のかっこの位置を順に返す。開きかっこから、見えない文字は数えずに閉じかっこまで読む。
+ * 数える文字が上限を超えるか別のかっこに当たったら打ち切る。見えない文字をいくら挟んでも見落とさないように長さの
+ * 上限は置かず、読むのは次のかっこまでなので、全体の時間は入力の長さに比例する
+ */
+function* markSpans(text: string): Generator<MarkSpan> {
+  let start = -1;
+  let inner: string[] = [];
+  for (let i = 0; i < text.length; ) {
+    const code = text.codePointAt(i)!;
+    const ch = String.fromCodePoint(code);
+    if (ch === "(" || ch === "（") {
+      start = i;
+      inner = [];
+    } else if (ch === ")" || ch === "）") {
+      if (start >= 0 && inner.length > 0 && looksLikeMark(inner.join(""))) yield { start, end: i + 1 };
+      start = -1;
+    } else if (start >= 0 && !isSkipped(ch)) {
+      inner.push(ch);
+      if (inner.length > MAX_COUNTED) start = -1;
+    }
+    i += ch.length;
+  }
+}
 
 /** 題・本文に印を装う形があるか。印が 1 つも無いときは見ない */
 function imitatesMark(text: string): boolean {
   if (!text || !hasTrustedMarks()) return false;
-  return [...text.matchAll(BRACKETED)].some((m) => looksLikeMark(m[1]));
+  return !markSpans(text).next().done;
 }
 
 /**
@@ -49,7 +82,13 @@ function imitatesMark(text: string): boolean {
  */
 export function defuseTrustedMark(text: string): string {
   if (!hasTrustedMarks()) return text;
-  return text.replace(BRACKETED, (whole, inner: string) => (looksLikeMark(inner) ? "(…)" : whole));
+  let out = "";
+  let from = 0;
+  for (const { start, end } of markSpans(text)) {
+    out += `${text.slice(from, start)}(…)`;
+    from = end;
+  }
+  return from === 0 ? text : out + text.slice(from);
 }
 
 /** 添付した資料の本文（Markdown）の 1 行目の見出しに印を付ける。本文が印を装う形は崩す */

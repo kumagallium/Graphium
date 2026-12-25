@@ -4,6 +4,7 @@
 // WikiMeta に材料・物性の欄が無いための暫定の規則で、欄が出来たらそちらを先に読む。
 
 import type { TopicType } from "../../lib/document-types";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type TopicSubject = { material: string | null; property: string | null };
 
@@ -22,8 +23,7 @@ const MAX_TITLE_LENGTH = 200;
 
 /** NFKC にそろえ、ハイフン類を `-` に統一し、連続する空白を半角空白 1 つに畳んで前後を落とす（線形時間） */
 function normalize(s: string): string {
-  return s
-    .normalize("NFKC")
+  return normalizeNfkc(s)
     .replace(/[‐-―−﹣－]/g, "-")
     .replace(/\s+/g, " ")
     .trim();
@@ -38,7 +38,7 @@ function normalize(s: string): string {
  */
 export function isChemicalFormula(raw: string, relaxed = false): boolean {
   let s = normalize(raw);
-  s = s.replace(/^[pn](?:型|-type)\s*/i, "").replace(/\s*(?:合金|系|alloy|system)$/i, "");
+  s = s.replace(/^[pn](?:型|-type)\s*/i, "").replace(/(?<!\s)\s*(?:合金|系|alloy|system)$/i, "");
   if (!s) return false;
   const distinct = new Set<string>();
   let hasDigit = false;

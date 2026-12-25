@@ -5,7 +5,7 @@
 // 印が無ければ今まで通り / 印を書き換えれば次の呼び出しで効く。
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -273,6 +273,23 @@ describe("「参照しない」の印と MCP", () => {
     const hidden = await getSourceText({ sourceId: "pdf:m-ex" }, root);
     const missing = await getSourceText({ sourceId: "pdf:m-nothing" }, root);
     expect(hidden.replace("m-ex", "ID")).toBe(missing.replace("m-nothing", "ID"));
+  });
+
+  it("外した素材の新しい版も、印が付いていなくても出ない（アプリの一覧では 1 つの素材に見えるため）", async () => {
+    const path = join(root, "appdata", "media-index.json");
+    const index = JSON.parse(readFileSync(path, "utf8")) as { media: Record<string, unknown>[] };
+    const next = { ...index.media[0], fileId: "m-ex2", name: "測定レポートの新しい版.pdf", usedIn: [], revisionOf: "m-ex" };
+    writeFileSync(path, JSON.stringify({ ...index, media: [...index.media, next] }));
+    writeFileSync(join(root, "media", "m-ex2.pdf"), "%PDF-1.4 dummy");
+    writeFileSync(join(root, "media", "m-ex2.meta.json"), JSON.stringify({ id: "m-ex2", name: "m-ex2.pdf", mimeType: "application/pdf" }));
+    resetAll();
+    expect(listMedia({}, root).items.map((i) => i.id)).toContain("m-ex2");
+
+    writeTrust(MARKS);
+    expect(isMediaExcluded("m-ex2", root)).toBe(true);
+    expect(listMedia({}, root).items.map((i) => i.id)).toEqual(["m-ok"]);
+    expect(searchMedia("レポート", {}, root).map((h) => h.id)).toEqual(["pdf:m-ok"]);
+    await expect(getMediaFile({ id: "m-ex2" }, root)).rejects.toThrow("素材が見つかりません: m-ex2");
   });
 
   // 道具が受け取る ID はそのままファイル名になる。大文字小文字を区別しないファイルシステム

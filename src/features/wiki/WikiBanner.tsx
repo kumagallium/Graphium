@@ -50,6 +50,7 @@ import { SynthesisModeModal } from "./SynthesisModeModal";
 import { SourceCheckBadge } from "../source-check/ui/SourceCheckBadge";
 import { SourceCheckDetailSection } from "../source-check/ui/SourceCheckDetailSection";
 import type { SourceCheckOpenAt } from "../asset-browser/pdf-quote-anchor";
+import { ownGet, ownTable } from "../../lib/own-table";
 
 function TypeBadge({
   label,
@@ -899,7 +900,7 @@ function WorldVerdictBadge({
   const palette: Record<
     GroundingValidityVerdict,
     { color: string; bg: string; border: string }
-  > = {
+  > = ownTable({
     established: {
       color: "var(--forest-ink)",
       bg: "var(--forest-soft, var(--paper))",
@@ -920,8 +921,10 @@ function WorldVerdictBadge({
       bg: "var(--paper)",
       border: "var(--ember, var(--rule))",
     },
-  };
+  });
   const p = palette[verdict];
+  // 定義に無い verdict（ファイルを直接書いた値など）は出さない
+  if (!p) return null;
   const label = t(`wikiBanner.worldVerdict.${verdict}` as any);
   const checkedBy = validity.checkedBy ?? "";
   const checkedAt = validity.checkedAt
@@ -1846,7 +1849,8 @@ function EpistemicStatusBadge({ status }: { status: EpistemicStatus }) {
       Icon: ShieldCheck,
     },
   };
-  const p = palette[status];
+  const p = ownGet(palette, status);
+  if (!p) return null;
   const label = t(`wikiTypes.epistemicStatus.${status}` as never);
   const hint = t("wikiBanner.epistemicStatusHint");
   return (
@@ -1930,7 +1934,8 @@ function ModalQualifierBadge({ qualifier }: { qualifier: ModalQualifier }) {
       border: "var(--ember, var(--rule))",
     },
   };
-  const p = palette[qualifier];
+  const p = ownGet(palette, qualifier);
+  if (!p) return null;
   const label = t(`wikiTypes.modalQualifier.${qualifier}` as never);
   const hint = t("wikiBanner.modalQualifierHint");
   return (
@@ -2060,7 +2065,7 @@ function BackingSection({ backing }: { backing: BackingEntry[] }) {
 function BackingSourceChip({ source }: { source: string }) {
   const t = useT();
   // 既知 source は固定パレット。未知 source は中立的に。
-  const palette: Record<string, { color: string; border: string; Icon: typeof BookOpen }> = {
+  const palette: Record<string, { color: string; border: string; Icon: typeof BookOpen }> = ownTable({
     textbook: {
       color: "var(--forest-ink)",
       border: "var(--forest, var(--rule))",
@@ -2076,7 +2081,7 @@ function BackingSourceChip({ source }: { source: string }) {
       border: "var(--rule)",
       Icon: LinkIcon,
     },
-  };
+  });
   const p = palette[source] ?? {
     color: "var(--ink-2)",
     border: "var(--rule)",

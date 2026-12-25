@@ -126,3 +126,24 @@ describe("extractWikiSections", () => {
     expect(sections).toEqual([{ documentId: "w1", sectionId: "h", text: "claim: 焼結の知見 > 測定値: 圧力 | 相 / 105 Pa | α 相" }]);
   });
 });
+
+describe("長い題の文書", () => {
+  it("節の前に付ける題は先頭 500 字まで", () => {
+    const blocks = [
+      { id: "lead", type: "paragraph", content: "前置き" },
+      ...Array.from({ length: 3000 }, (_, i) => [
+        { id: "h" + i, type: "heading", props: { level: 2 }, content: "見出し" },
+        { id: "b" + i, type: "paragraph", content: "本文" },
+      ]).flat(),
+    ];
+    const doc = wikiDoc(blocks);
+    doc.title = "題".repeat(200_000);
+    const t = performance.now();
+    const sections = extractWikiSections("w", doc);
+    const total = sections.reduce((n, s) => n + s.text.length, 0);
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(sections).toHaveLength(3001);
+    expect(sections[1].text).toBe(`claim: ${"題".repeat(500)} > 見出し: 本文`);
+    expect(total).toBeLessThan(3001 * 600);
+  });
+});

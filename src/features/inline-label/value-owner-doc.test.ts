@@ -242,6 +242,32 @@ describe("文の中へ値だけを貼ったとき", () => {
     settlePastedValues(editor, before);
     expect(fields()).toEqual({ BaCO3: ["12 g"], TiO2: ["12 g"], 条件: [] });
   });
+
+  it("表のセルに前からある値は変えない。セルへ貼った値だけを決め直す", () => {
+    const owned = val("12 g", "ent_v@ent_b");
+    const table = (...cells: any[][]) => ({ type: "tableContent", rows: [{ cells }] });
+    const { editor } = setup([
+      p([mat("BaCO3", "ent_b")]),
+      { id: "t", type: "table", content: table([owned], [m("x")]), children: [] },
+      p("別の段落", [], "to"),
+    ]);
+    const values = () => {
+      const out: string[] = [];
+      editor.prosemirrorState.doc.descendants((node: any) => {
+        for (const mark of node.marks ?? []) if (mark.type.name === "inlineAttribute") out.push(mark.attrs.stringValue);
+      });
+      return out;
+    };
+    let before = snapshotValues(editor);
+    editor.updateBlock("to", { content: "別の段落に貼った文" });
+    settlePastedValues(editor, before);
+    expect(values()).toEqual(["ent_v@ent_b"]);
+
+    before = snapshotValues(editor);
+    editor.updateBlock("t", { type: "table", content: table([owned], [m("x"), owned]) });
+    settlePastedValues(editor, before);
+    expect(values()).toEqual(["ent_v@ent_b", expect.stringMatching(/^(?!ent_v@).+@activity$/)]);
+  });
 });
 
 describe("一覧に出す付き先は、欄の読み方と同じ", () => {

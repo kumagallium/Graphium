@@ -7,7 +7,8 @@ import { useMemo, useState } from "react";
 import { ChevronDown, GitMerge, Loader2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
-import type { ThingGroup } from "./thing-groups";
+import { splitOfTitle, type ThingGroup } from "./thing-groups";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 /** 1 組の実行結果 */
 export type ThingGroupResult = { keepId: string; ok: boolean };
@@ -38,10 +39,10 @@ const SHOWN_WHEN_TRUNCATED = 3;
 
 /** 題が「X の」で始まるものは「〜の…」に縮める（X は組の題。表記ゆれがあるときは縮めずそのまま） */
 function shortenMemberTitle(title: string, thing: string): string {
-  const nfkc = title.normalize("NFKC");
-  const x = thing.normalize("NFKC");
-  const m = /^(.+?)\s*の\s*(.+)$/.exec(nfkc);
-  if (m && m[1].trim() === x) return `〜の${m[2]}`;
+  const nfkc = normalizeNfkc(title);
+  const x = normalizeNfkc(thing);
+  const m = splitOfTitle(nfkc);
+  if (m && m[0].trim() === x) return `〜の${m[1]}`;
   return title;
 }
 

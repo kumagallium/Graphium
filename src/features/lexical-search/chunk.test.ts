@@ -135,3 +135,50 @@ describe("chunkPlainText", () => {
     expect(chunkPlainText("  \n \n")).toEqual([]);
   });
 });
+
+// 見出しの level をそのまま "#" を並べる回数に使うと、負の数で投げ、大きな数で何億文字もの行ができて
+// 裏の索引づくりが終わらなくなる（共有フォルダのノートも開かずに索引へ入る）
+describe("chunkNoteDocument: 見出しの level が読めない値", () => {
+  const BROKEN_LEVELS: unknown[] = [-1, 0, 1.5, 7, 500_000_000, 1e21, Infinity, NaN, "x", "", null, true, { toString: 1 }];
+
+  it("負の数・巨大な数・数でない値でも投げず、# は 6 個まで", () => {
+    for (const level of BROKEN_LEVELS) {
+      const chunks = chunkNoteDocument(doc([heading("h", "見出し", level as number), para("p", "本文")]));
+      expect(chunks, String(JSON.stringify(level))).toHaveLength(1);
+      expect(chunks[0].text).toMatch(/^#{1,6} 見出し\n本文$/);
+      expect(chunks[0].heading).toBe("見出し");
+    }
+  });
+
+  it("正しい level（1〜6・数字の文字列）は、その数だけ # を並べる", () => {
+    for (const level of [1, 2, 3, 4, 5, 6]) {
+      for (const value of [level, String(level)]) {
+        const chunks = chunkNoteDocument(doc([heading("h", "見出し", value as number)]));
+        expect(chunks[0].text).toBe(`${"#".repeat(level)} 見出し`);
+      }
+    }
+  });
+
+  it("文字にできない id のブロックでも投げない", () => {
+    const blocks = [{ id: { toString: 1 }, type: "paragraph", content: [{ type: "text", text: "本文" }] }];
+    expect(chunkNoteDocument(doc(blocks)).map((c) => c.text)).toEqual(["本文"]);
+  });
+});
+
+// 片ごとに保存される「見出しの文脈」が見出しの全文だと、長い見出し 1 つで索引が長さの 2 乗に膨らむ
+describe("chunkNoteDocument: とても長い見出し", () => {
+  it("片に付く文脈は短く切る（見出しの行そのものは、片の本文に全部残る）", () => {
+    const long = "あ".repeat(30_000);
+    const chunks = chunkNoteDocument(doc([heading("h", long, 2), para("p", "本文")]));
+    expect(chunks.length).toBeGreaterThan(30);
+    for (const c of chunks) expect((c.heading ?? "").length).toBeLessThanOrEqual(201);
+    expect(chunks.map((c) => c.text).join("").replace(/\n/g, "")).toContain(long.slice(0, 2_000));
+    expect(chunks.reduce((n, c) => n + c.text.length, 0)).toBeGreaterThanOrEqual(long.length);
+  });
+
+  it("200 字までの見出しは、そのまま文脈になる", () => {
+    const title = "い".repeat(200);
+    const chunks = chunkNoteDocument(doc([heading("h", title, 2), para("p", "本文")]));
+    expect(chunks[0].heading).toBe(title);
+  });
+});

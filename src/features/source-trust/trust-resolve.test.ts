@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyTrustFile, isTrustFileEmpty, parseTrustFile, type TrustFile } from "./trust-file-format";
 import {
+  mediaFoldersOf,
   collectExcluded,
   collectExcludedMediaIds,
   collectExcludedNoteIds,
@@ -8,6 +9,7 @@ import {
   resolveItemTrust,
   resolveMediaTrust,
   resolveNoteTrust,
+  resolveVersionedMediaTrust,
   type TrustMediaEntry,
   type TrustNoteEntry,
 } from "./trust-resolve";
@@ -210,6 +212,66 @@ describe("collectExcluded", () => {
   });
 });
 
+describe("素材の版は 1 つの素材として扱う", () => {
+  // v1 ← v2 ← v3（v3 が最新）。other は関係の無い素材
+  const media: TrustMediaEntry[] = [
+    { fileId: "v1", usedIn: [{ noteId: "old1" }] },
+    { fileId: "v2", revisionOf: "v1" },
+    { fileId: "v3", revisionOf: "v2" },
+    { fileId: "other" },
+  ];
+  const notes: TrustNoteEntry[] = [
+    { noteId: "old1", noteContexts: ["過去の記録"] },
+    // 新しい版だけから作った知見
+    { noteId: "claimNew", wikiKind: "concept", derivedFromNotes: ["pdf:v3"] },
+  ];
+  const all = new Set(["v1", "v2", "v3"]);
+  const versions = media.slice(0, 3);
+
+  it("どの版に「参照しない」を付けても、ほかの版と、そこだけから作った知見が外れる", () => {
+    for (const marked of ["v1", "v2", "v3"]) {
+      const { mediaIds, noteIds } = collectExcluded(notes, media, fileOf({ media: { [marked]: "excluded" } }));
+      expect(mediaIds, marked).toEqual(all);
+      expect(noteIds, marked).toEqual(new Set(["claimNew"]));
+    }
+  });
+
+  it("前の版を使っているノートのフォルダの印も、新しい版に効く", () => {
+    const f = fileOf({ folders: { 過去の記録: "excluded" } });
+    expect(collectExcluded(notes, media, f).mediaIds).toEqual(all);
+  });
+
+  it("「信頼できる」はほかの版へ広げない。片方が「参照しない」なら、信頼できる版も外す", () => {
+    const trusted = fileOf({ media: { v1: "trusted" } });
+    expect(collectExcluded(notes, media, trusted).mediaIds.size).toBe(0);
+    expect(resolveVersionedMediaTrust(media[1], versions, trusted)).toBeNull();
+    expect(resolveVersionedMediaTrust(media[0], versions, trusted)).toEqual({ trust: "trusted", inherited: false });
+    const both = fileOf({ media: { v1: "excluded", v3: "trusted" } });
+    expect(collectExcluded(notes, media, both).mediaIds).toEqual(all);
+    expect(resolveVersionedMediaTrust(media[2], versions, both)).toEqual({ trust: "excluded", inherited: false });
+  });
+
+  it("版に直接付いた印か、フォルダから効いている印かを見分ける", () => {
+    const folderOnly = fileOf({ folders: { 過去の記録: "excluded" } });
+    const folders = new Map([["old1", ["過去の記録"]]]);
+    expect(resolveVersionedMediaTrust(media[2], versions, folderOnly, folderMarksOf(folderOnly), folders)).toEqual({
+      trust: "excluded",
+      inherited: true,
+    });
+    const withOwn = fileOf({ folders: { 過去の記録: "excluded" }, media: { v2: "excluded" } });
+    expect(resolveVersionedMediaTrust(media[2], versions, withOwn, folderMarksOf(withOwn), folders)).toEqual({
+      trust: "excluded",
+      inherited: false,
+    });
+  });
+
+  it("つながりの無い素材は、今までと同じ答え", () => {
+    const f = fileOf({ media: { other: "excluded" } });
+    expect(collectExcluded(notes, media, f).mediaIds).toEqual(new Set(["other"]));
+    expect(resolveVersionedMediaTrust(media[3], undefined, f)).toEqual({ trust: "excluded", inherited: false });
+  });
+});
+
 describe("メモは付け先に従う", () => {
   const file = fileOf({ folders: { 秘密: "excluded" }, notes: { secret: "excluded" }, media: { pdfX: "excluded" } });
   const notes: TrustNoteEntry[] = [
@@ -241,5 +303,16 @@ describe("メモは付け先に従う", () => {
     expect(noteIds.has("onlyMemo")).toBe(true);
     expect(noteIds.has("chained")).toBe(true);
     expect(noteIds.has("mixed")).toBe(false);
+  });
+});
+
+describe("大きな入力（素材のフォルダ）", () => {
+  it("フォルダが 20 万件あっても例外にならず、順も同じ", () => {
+    const folders = Array.from({ length: 200_000 }, (_, i) => "f" + i);
+    const t = performance.now();
+    const out = mediaFoldersOf({ noteContexts: ["own"], usedIn: [{ noteId: "n" }] } as any, new Map([["n", folders]]));
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(out).toHaveLength(200_001);
+    expect([out[0], out[1], out[200_000]]).toEqual(["own", "f0", "f199999"]);
   });
 });

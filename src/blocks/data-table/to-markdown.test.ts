@@ -54,6 +54,23 @@ describe("dataTableToMarkdown", () => {
     expect(out[1].content[0].styles.italic).toBe(true);
   });
 
+  it("hideMedia の素材は、読めていても表を書かない（まだ読めていないときと同じ形）", () => {
+    const unread = dataTableToMarkdown(block() as any, ctx);
+    primeAssetText("asset-1", csvWithRows(10));
+    expect(dataTableToMarkdown(block() as any, { ...ctx, hideMedia: (id) => id === "asset-1" })).toEqual(unread);
+    expect(dataTableToMarkdown(block() as any, { ...ctx, hideMedia: (id) => id === "other" })[1].type).toBe("table");
+  });
+
+  it("hideMedia の素材には、計算で足した列も書かない", () => {
+    const b = { ...block(), id: "dt" } as any;
+    const unread = dataTableToMarkdown(b, ctx);
+    primeAssetText("asset-1", csvWithRows(2));
+    const calcWritebacks = { c1: [{ tableBlockId: "dt", column: "double", texts: ["360", "362"] }] };
+    const write = (hidden: string) => dataTableToMarkdown(b, { ...ctx, calcWritebacks, hideMedia: (id) => id === hidden });
+    expect(write("asset-1")).toEqual(unread);
+    expect(write("other")[1].content.rows[0].cells).toHaveLength(3);
+  });
+
   it("読めている（10 行）場合は見出し + table（全行）で、続き行の注記は出ない", () => {
     primeAssetText("asset-1", csvWithRows(10));
     const out = dataTableToMarkdown(block() as any, ctx);

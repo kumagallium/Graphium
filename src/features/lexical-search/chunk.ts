@@ -9,6 +9,7 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import { extractInlineText } from "../markdown-export/sanitize-blocks";
 import { resultPartsFromProps } from "../../blocks/mcp-app/result-parts";
+import { headingLevelOf } from "../../lib/heading-level";
 
 export type TextChunk = {
   /** チャンク id。ノートは先頭ブロック id、素材は `c0`, `c1`, … */
@@ -91,12 +92,13 @@ function flattenToLines(blocks: any[], out: Line[]): void {
   for (const b of blocks ?? []) {
     if (!b || typeof b !== "object") continue;
     const text = blockText(b);
-    const isHeading = b.type === "heading";
+    // level は 1〜6 にそろえて読む（そのまま回数に使うと、負の数で投げ、大きな数で何億文字もの行ができる）
+    const level = b.type === "heading" ? headingLevelOf(b, 2) : undefined;
     if (text) {
       out.push({
-        blockId: String(b.id ?? ""),
-        text: isHeading ? `${"#".repeat(Number(b.props?.level ?? 2))} ${text}` : text,
-        headingLevel: isHeading ? Number(b.props?.level ?? 2) : undefined,
+        blockId: typeof b.id === "string" || typeof b.id === "number" ? String(b.id) : "",
+        text: level !== undefined ? `${"#".repeat(level)} ${text}` : text,
+        headingLevel: level,
       });
     }
     if (Array.isArray(b.children) && b.children.length > 0) flattenToLines(b.children, out);
@@ -127,6 +129,15 @@ export function splitLongText(text: string, maxChars: number): string[] {
   return parts;
 }
 
+/** 片に付ける見出しの文脈の長さの上限 */
+const MAX_HEADING_CONTEXT = 200;
+
+/** 見出しの行から、片に付ける文脈（先頭の # を外した文字）を作る */
+function headingContext(line: string): string {
+  const text = line.replace(/^#+\s*/, "");
+  return text.length > MAX_HEADING_CONTEXT ? `${text.slice(0, MAX_HEADING_CONTEXT)}…` : text;
+}
+
 /** 行の列をチャンクに畳む。見出しで区切りつつ、小さすぎる塊は作らない */
 function foldLines(lines: Line[], opts: Required<ChunkOptions>): TextChunk[] {
   const chunks: TextChunk[] = [];
@@ -150,15 +161,17 @@ function foldLines(lines: Line[], opts: Required<ChunkOptions>): TextChunk[] {
   for (const line of lines) {
     const isSectionHeading = line.headingLevel !== undefined && line.headingLevel <= 2;
     if (isSectionHeading && curChars >= opts.minCharsBeforeHeadingBreak) flush();
-    if (line.headingLevel !== undefined) lastHeading = line.text.replace(/^#+\s*/, "");
+    // 見出しの文字は 1 行につき 1 回だけ取り出す。片ごとに取り出すと、長い見出しで長さの 2 乗の時間がかかる。
+    // 片に付ける文脈は短く切る（片ごとに保存されるので、長い見出しがそのまま片の数だけ写ると索引が膨らむ）
+    if (line.headingLevel !== undefined) lastHeading = headingContext(line.text);
 
     const pieces = splitLongText(line.text, opts.maxChars);
     for (const piece of pieces) {
       if (curId !== null && curChars > 0 && curChars + piece.length > opts.targetChars) flush();
       if (curId === null) {
         curId = line.blockId || `c${chunks.length}`;
-        // 見出し行そのものから始まるチャンクは、その見出しを文脈にする
-        curHeading = line.headingLevel !== undefined ? line.text.replace(/^#+\s*/, "") : lastHeading;
+        // 見出し行そのものから始まるチャンクは、その見出しを文脈にする（上で lastHeading に入れてある）
+        curHeading = lastHeading;
       }
       curLines.push(piece);
       curChars += piece.length;

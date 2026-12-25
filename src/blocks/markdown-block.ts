@@ -26,6 +26,11 @@ export type MarkdownBlockContext = {
    */
   tableNames?: ReadonlyMap<string, string>;
   /**
+   * 中身を書かない素材か（fileId で聞く）。AI に渡す本文を作る側と、「参照しない」を含めない書き出しが渡す。
+   * 素材の中身を読んで書くブロック（データ表・会議の文字起こし）は、true ならまだ読めていないときと同じ形で書く
+   */
+  hideMedia?: (fileId: string) => boolean;
+  /**
    * 計算が表へ書き戻す宣言（tableMetaStore.calcWritebacks）。データ表に計算で足した列は
    * ブロックにも素材にも無く、この宣言にだけある。画面を開いていない経路では undefined。
    */

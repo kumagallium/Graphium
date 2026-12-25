@@ -40,6 +40,7 @@ import type { ThingGroup } from "./thing-groups";
 import { UpkeepFillGapsSection, UpkeepOneByOneDivider, UpkeepRebuildSection, type UpkeepJob } from "./UpkeepJobSections";
 import { BulkRegenerateBlock } from "./BulkRegenerateBlock";
 import type { UpkeepJobsView } from "./use-upkeep-jobs";
+import { ownGet, ownTable } from "../../lib/own-table";
 
 type Props = {
   report: LintReport | null;
@@ -183,23 +184,23 @@ function mergeKindOf(
   return null;
 }
 
-const ISSUE_ICONS: Record<LintIssueType, typeof AlertTriangle> = {
+const ISSUE_ICONS: Record<LintIssueType, typeof AlertTriangle> = ownTable({
   contradiction: ShieldAlert,
   orphan: Unlink,
   gap: Lightbulb,
   stale: Clock,
   redundant: Copy,
   "missing-source": AlertTriangle,
-};
+});
 
-const ISSUE_TYPE_I18N_KEY: Record<LintIssueType, string> = {
+const ISSUE_TYPE_I18N_KEY: Record<LintIssueType, string> = ownTable({
   contradiction: "wikiLint.type.contradiction",
   orphan: "wikiLint.type.orphan",
   gap: "wikiLint.type.gap",
   stale: "wikiLint.type.stale",
   redundant: "wikiLint.type.redundant",
   "missing-source": "wikiLint.type.missingSource",
-};
+});
 
 // 各 issue type で適用可能な fix アクション（PR-B6 v1）
 //
@@ -208,7 +209,7 @@ const ISSUE_TYPE_I18N_KEY: Record<LintIssueType, string> = {
 // - gap: AI による穴埋めは v2 以降 → Open のみ
 // - stale: Regenerate（最新 source から再生成）/ Archive / Open
 // - redundant: Auto-merge は v2 以降 → Archive で片側を隠す or Open で比較
-const FIX_ACTIONS_BY_TYPE: Record<LintIssueType, ReadonlyArray<"open" | "regenerate" | "archive" | "rebuild">> = {
+const FIX_ACTIONS_BY_TYPE: Record<LintIssueType, ReadonlyArray<"open" | "regenerate" | "archive" | "rebuild">> = ownTable({
   contradiction: ["open"],
   orphan: ["open", "archive"],
   gap: ["open"],
@@ -217,13 +218,13 @@ const FIX_ACTIONS_BY_TYPE: Record<LintIssueType, ReadonlyArray<"open" | "regener
   // missing-source: 資料から作り直す（rebuildTopicFromSources、資料が読めるところまで組み直す）。
   // 確認ダイアログは呼び出し元（onRebuildTopicWiki）側で AI 呼び出し回数を見せてから出す。
   "missing-source": ["open", "rebuild"],
-};
+});
 
-const SEVERITY_STYLES: Record<LintSeverity, string> = {
+const SEVERITY_STYLES: Record<LintSeverity, string> = ownTable({
   error: "text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-900/40",
   warning: "text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-900/40",
   info: "text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-900/40",
-};
+});
 
 export type WikiLintTab = "check" | "operations";
 
@@ -1069,9 +1070,10 @@ function IssueCard({
   };
 }) {
   const t = useT();
-  const Icon = ISSUE_ICONS[issue.type];
-  const label = t(ISSUE_TYPE_I18N_KEY[issue.type] as any);
-  const style = SEVERITY_STYLES[issue.severity];
+  // 応答の種類・重さは別の版のサーバーが知らない値を返しうるので、サーバー側の既定（gap・info）で受ける
+  const Icon = ISSUE_ICONS[issue.type] ?? ISSUE_ICONS.gap;
+  const label = t(ISSUE_TYPE_I18N_KEY[issue.type] ?? ISSUE_TYPE_I18N_KEY.gap);
+  const style = SEVERITY_STYLES[issue.severity] ?? SEVERITY_STYLES.info;
   // 各 wiki ごとに「実行中アクション」を持つ（同時並行で同じ wiki に別アクションが走らないように）
   const [pendingByWiki, setPendingByWiki] = useState<Record<string, "regenerate" | "archive" | "rebuild" | null>>({});
   const [merging, setMerging] = useState(false);
@@ -1094,7 +1096,7 @@ function IssueCard({
     wikiId: string,
     action: "regenerate" | "archive" | "rebuild",
   ) => {
-    if (pendingByWiki[wikiId]) return;
+    if (ownGet(pendingByWiki, wikiId)) return;
     // 確認ダイアログ。i18n 文の {title} 補間用のヒントは issue.title or wikiId 接頭辞。
     // rebuild（資料から作り直す）は AI 呼び出し回数の計算が必要なため、確認ダイアログは
     // 呼び出し元（onRebuildTopicWiki）側で表示する — ここでは実行するだけ。
@@ -1247,7 +1249,7 @@ function IssueCard({
           {issue.affectedWikiIds.length > 0 && (
             <div className="space-y-1.5">
               {issue.affectedWikiIds.map((id) => {
-                const pending = pendingByWiki[id];
+                const pending = ownGet(pendingByWiki, id)!;
                 const alreadyArchived = archivedThisSession.has(id);
                 // 「冗長」の場合: 残り 1 件以下では Archive ボタンを無効化（知識消失防止）
                 const archiveDisabledByGuard = hasArchive && redundantGuardActive && !alreadyArchived;

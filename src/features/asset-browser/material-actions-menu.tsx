@@ -94,6 +94,13 @@ export type MaterialActionsMenuProps = {
   onRequestRename?: (name: string) => void;
 };
 
+/** 「計算をノートにする」で作れなかったときの案内 */
+const EXCEL_CALC_NOTICES = {
+  noFormulas: "excelCalc.noFormulas",
+  failed: "excelCalc.failed",
+  trustUnreadable: "trust.loadFailed",
+} as const;
+
 export function MaterialActionsMenu({
   entry,
   noteFolderLookup,
@@ -209,7 +216,7 @@ export function MaterialActionsMenu({
     setNotice(null);
     try {
       const res = await onExcelToCalcNote(entry);
-      if (!res.ok) setNotice(t(res.reason === "noFormulas" ? "excelCalc.noFormulas" : "excelCalc.failed"));
+      if (!res.ok) setNotice(t(EXCEL_CALC_NOTICES[res.reason]));
     } catch (err) {
       setExpandOfficeError(err instanceof Error ? err.message : String(err));
     } finally {

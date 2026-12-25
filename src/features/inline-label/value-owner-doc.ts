@@ -250,19 +250,30 @@ export function keepValueOwner(editor: any, ...valueIds: string[]): void {
 
 type ValueSnapshot = Map<string, Set<string>>;
 
-function eachValueBlock(doc: PMNode | undefined, visit: (blockId: string, segments: DocSegment[]) => void) {
+/** 段落のある場所の鍵。表のセルは id を持たないので、表の id に行と列の順番を足して見分ける */
+function placeOf($pos: ResolvedPos): string {
+  let inner = "";
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    const id = $pos.node(depth).attrs.id;
+    if (typeof id === "string" && id) return id + inner;
+    inner = `/${$pos.index(depth - 1)}${inner}`;
+  }
+  return inner;
+}
+
+function eachValueBlock(doc: PMNode | undefined, visit: (place: string, segments: DocSegment[]) => void) {
   doc?.descendants((node, pos) => {
     if (!node.isTextblock) return true;
-    visit(doc.resolve(pos).parent.attrs.id ?? "", segmentsOf(node, pos + 1));
+    visit(placeOf(doc.resolve(pos)), segmentsOf(node, pos + 1));
     return false;
   });
 }
 
-/** 貼り付けの前に、どのブロックにどの値があるかを控える */
+/** 貼り付けの前に、どのブロック（表ではどのセル）にどの値があるかを控える */
 export function snapshotValues(editor: any): ValueSnapshot {
   const out: ValueSnapshot = new Map();
-  eachValueBlock(editor.prosemirrorState?.doc, (blockId, segments) => {
-    out.set(blockId, new Set(segments.flatMap((s) => (s.label === "attribute" && s.entityId ? [s.entityId] : []))));
+  eachValueBlock(editor.prosemirrorState?.doc, (place, segments) => {
+    out.set(place, new Set(segments.flatMap((s) => (s.label === "attribute" && s.entityId ? [s.entityId] : []))));
   });
   return out;
 }
@@ -276,8 +287,8 @@ export function settlePastedValues(editor: any, before: ValueSnapshot): void {
   const arrived: { segments: DocSegment[]; index: number; id: string }[] = [];
   const count = new Map<string, number>();
   const doc: PMNode | undefined = editor.prosemirrorState?.doc;
-  eachValueBlock(doc, (blockId, segments) => {
-    const known = before.get(blockId);
+  eachValueBlock(doc, (place, segments) => {
+    const known = before.get(place);
     for (const id of new Set(segments.map((s) => (s.label === "attribute" ? s.entityId : undefined))))
       if (id) count.set(id, (count.get(id) ?? 0) + 1);
     if (!known) return;

@@ -19,10 +19,31 @@
 
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { KbEntry, KbFile } from "./distilled-kb-retriever";
+import { objects } from "../../lib/document-shape";
+import { bool, num, str, strArray } from "../../lib/shape";
+import { storedRecords, type RecordShape } from "../../lib/stored-shape";
 
 const CACHE_KEY = "grounding-kb-cache";
 /** PR 2C migration: 旧 domain 別キーから新キーへ吸い上げる。 */
 const LEGACY_DOMAIN_KEYS = ["grounding-kb-cache-materials"];
+
+// 1 件の形。照合は id と keywords をそのまま使うので、崩れた要素・欄はここで落とす
+const ENTRY_SHAPE: RecordShape = {
+  required: ["id"],
+  fixes: {
+    verdict: str,
+    claim: str,
+    rationale: str,
+    keywords: strArray,
+    sources: objects({ title: str, url: str }),
+    version: num,
+    generatedByModel: str,
+    grounded: bool,
+  },
+  defaults: { claim: () => "", rationale: () => "", keywords: () => [] },
+};
+
+const entriesOf = (value: unknown): KbEntry[] => storedRecords<KbEntry>(value, ENTRY_SHAPE);
 
 /** マイグレーション済みかをセッション単位で記憶する（appdata 読みを毎回走らせない） */
 let migrationDone = false;
@@ -40,7 +61,9 @@ async function migrateLegacyKbCache(): Promise<void> {
   if (!provider.readAppData || !provider.writeAppData) return;
   try {
     const current = (await provider.readAppData(CACHE_KEY)) as KbFile | null;
-    const baseEntries: KbEntry[] = current?.entries ?? [];
+    // 今のキャッシュの並びが読めない形なら移行しない（旧データだけで上書きしないため）
+    if (current?.entries != null && !Array.isArray(current.entries)) return;
+    const baseEntries = entriesOf(current?.entries);
     const existingIds = new Set(baseEntries.map((e) => e.id));
     const migratedEntries: KbEntry[] = [...baseEntries];
     let anyMigrated = false;
@@ -49,7 +72,7 @@ async function migrateLegacyKbCache(): Promise<void> {
       if (!legacy || !Array.isArray(legacy.entries) || legacy.entries.length === 0) {
         continue;
       }
-      for (const entry of legacy.entries) {
+      for (const entry of entriesOf(legacy.entries)) {
         if (existingIds.has(entry.id)) continue;
         migratedEntries.push(entry);
         existingIds.add(entry.id);
@@ -85,6 +108,7 @@ export async function loadKbCache(): Promise<KbFile | null> {
     const raw = (await provider.readAppData(CACHE_KEY)) as KbFile | null;
     if (!raw || typeof raw !== "object" || raw.version !== 1) return null;
     if (!Array.isArray(raw.entries)) return null;
+    raw.entries = entriesOf(raw.entries);
     return raw;
   } catch (err) {
     console.warn("[world-grounding] kb-cache load failed:", err);

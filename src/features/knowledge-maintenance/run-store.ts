@@ -12,9 +12,29 @@ import {
   type MaintenanceStorage,
 } from "./types";
 import { isExpired, isValidWikiId, parseMaintenanceKey } from "./run-format";
+import { object, objects, repairDocumentShape, type Fix } from "../../lib/document-shape";
+import { str } from "../../lib/shape";
+import { storedRecord } from "../../lib/stored-shape";
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+// 画面が文字列として描く欄。型違いの欄は消す（必須の形は下の検査が見る）
+const titled: Fix = objects({ title: str });
+const OPERATION_FIXES: Record<string, Fix> = {
+  firstWriteAt: str,
+  endedAt: str,
+  note: str,
+  status: str,
+  subject: object({ wikiId: str, title: str }),
+  related: titled,
+  pages: titled,
+  created: titled,
+};
+const RUN_FIXES: Record<string, Fix> = {
+  endedAt: str,
+  actor: object({ via: str, client: str, model: str }),
+};
 
 /** pages / flags / related の要素の形を確かめる。満たさなければ false（その実行を読めない扱いにする） */
 function hasValidOperationParts(op: Record<string, unknown>, runKey: string): boolean {
@@ -83,8 +103,10 @@ export async function loadRun(storage: MaintenanceStorage, key: string): Promise
     // 未知の kind の操作は、実行を読めない扱いにせず、その操作だけ除く（表示・取り消しの対象から外す）
     if (!(MAINTENANCE_OPERATION_KINDS as readonly string[]).includes(op.kind)) continue;
     if (!hasValidOperationParts(op, key)) return null;
+    storedRecord(op, { fixes: OPERATION_FIXES });
     known.push(op as unknown as MaintenanceOperation);
   }
+  storedRecord(raw, { fixes: RUN_FIXES });
   return { ...(raw as unknown as MaintenanceRun), operations: known };
 }
 
@@ -115,6 +137,8 @@ export async function loadPageCopy(
   // wikiId は新しい appData API のキー規則と同じ形、doc は最低限 title と pages を持つこと
   if (!isValidWikiId(raw.wikiId) || !isObject(raw.doc)) return null;
   if (!Array.isArray(raw.doc.pages) || typeof raw.doc.title !== "string") return null;
+  // 写しは取り消しで本文に戻るので、ノートの読み込みと同じ整えに通す
+  repairDocumentShape(raw.doc);
   return raw as unknown as MaintenancePageCopyFile;
 }
 

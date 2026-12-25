@@ -12,10 +12,11 @@ import { useMemo, useState } from "react";
 import { useRangeSelect } from "../../../hooks/use-range-select";
 import { Archive as ArchiveIcon, Check, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import type { SourceCheckVerdict } from "../../../lib/document-types";
-import { sourceCheckVerdictPalette } from "./SourceCheckBadge";
+import { sourceCheckPaletteOf } from "./SourceCheckBadge";
 import { useT } from "../../../i18n";
 import { confirmAction } from "../../../ui/confirm-dialog";
 import type { NeedsReviewEntry } from "../needs-review";
+import { ownGet } from "../../../lib/own-table";
 
 export type SourceCheckReviewListProps = {
   items: NeedsReviewEntry[];
@@ -40,7 +41,8 @@ export type SourceCheckReviewListProps = {
 };
 
 function verdictBadge(t: ReturnType<typeof useT>, verdict: SourceCheckVerdict) {
-  const p = sourceCheckVerdictPalette[verdict];
+  const p = sourceCheckPaletteOf(verdict);
+  if (!p) return null;
   return (
     <span
       className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium border shrink-0"
@@ -99,7 +101,7 @@ export function SourceCheckReviewList({
   };
 
   const runRowAction = async (id: string, action: "dismiss" | "archive" | "recheck") => {
-    if (pendingById[id]) return;
+    if (ownGet(pendingById, id)) return;
     if (action === "archive") {
       const titleHint = items.find((i) => i.id === id)?.title ?? id.slice(0, 12);
       if (!(await confirmAction(t("wikiLint.action.confirmArchive", { title: titleHint }), { destructive: true }))) return;
@@ -145,7 +147,7 @@ export function SourceCheckReviewList({
       </div>
       <div className="divide-y divide-border">
         {items.map((item, idx) => {
-          const pending = pendingById[item.id];
+          const pending = ownGet(pendingById, item.id)!;
           const recheckDisabled = Boolean(pending) || batchRunning || runningId === item.id;
           return (
             <div

@@ -1486,6 +1486,32 @@ describe("mergeTopicsExplicit", () => {
     expect(t1?.wikiMeta?.derivedFromNotes).toEqual(["s1", "s2"]);
   });
 
+  it("資料からの組み直しでも、送る直前に「参照しない」を確かめ、外れた資料は送らない", async () => {
+    const docs = new Map<string, GraphiumDocument>();
+    docs.set("wiki:t1", makeTopicDoc("t1", "焼結条件と粒成長", ["c1"]));
+    docs.set("wiki:t2", makeTopicDoc("t2", "SPS 焼結の粒成長抑制", ["c2"]));
+    docs.set("wiki:c1", makeClaimDoc("c1", "知見1", ["t1"]));
+    docs.set("wiki:c2", makeClaimDoc("c2", "知見2", ["t2"]));
+    docs.get("wiki:c1")!.wikiMeta!.derivedFromNotes = ["s1"];
+    docs.get("wiki:c2")!.wikiMeta!.derivedFromNotes = ["s2"];
+    const sent: string[] = [];
+    (global.fetch as any).mockImplementation(async (_url: string, init?: any) => {
+      sent.push(String(init?.body));
+      return { ok: true, json: async () => ({ body: "## 定義\n統合後の本文" }) };
+    });
+    const deps = makeMergeDeps(docs, {
+      resolveSource: vi.fn(async (id: string) => ({ title: `資料${id}`, text: `本文${id}` })),
+      isSourceExcluded: async (id) => id === "s2",
+    });
+    const result = await mergeTopicsExplicit("t1", ["t2"], [
+      { id: "t1", title: "焼結条件と粒成長", memberClaimIds: ["c1"] },
+      { id: "t2", title: "SPS 焼結の粒成長抑制", memberClaimIds: ["c2"] },
+    ], deps);
+    expect(result).toMatchObject({ rebuilt: 1, failed: 0 });
+    expect(sent.some((b) => b.includes("本文s1"))).toBe(true);
+    expect(sent.some((b) => b.includes("本文s2"))).toBe(false);
+  });
+
   it("旧形式の知見の付け替え保存が例外: その吸収元はゴミ箱へ送らず failed に数え、ほかの吸収元は処理する", async () => {
     const docs = new Map<string, GraphiumDocument>();
     docs.set("wiki:t1", makeTopicDoc("t1", "焼結条件と粒成長", ["c1"]));

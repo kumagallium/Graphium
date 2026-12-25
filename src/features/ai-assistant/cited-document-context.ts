@@ -94,8 +94,8 @@ export function gatherDerivedMemos(
   return captureIndex.captures.filter((c) => {
     const byAsset = mediaFileId != null && c.sourceAsset?.fileId === mediaFileId;
     const byNote = c.sourceNote?.fileId === noteId;
-    // 付け先が「参照しない」のメモは渡さない（素材側から集めても、付け先ノートで外れる）
-    return (byAsset || byNote) && !isMemoExcludedFromAi(c.id);
+    // ゴミ箱のメモ（渡る索引はゴミ箱を含む）と、付け先が「参照しない」のメモは渡さない
+    return (byAsset || byNote) && !c.deletedAt && !isMemoExcludedFromAi(c.id);
   });
 }
 
@@ -403,7 +403,8 @@ export async function assembleCitedDocumentContext(
       try {
         const loader = deps.provider.loadWikiFile ?? deps.provider.loadFile;
         const wikiDoc = await loader.call(deps.provider, entry.noteId);
-        const text = blocksToPlainText(wikiDoc);
+        // 出典が混ざったページに残る「参照しない」の資料の @題 は、AI に送る前に落とす
+        const text = maskKnowledgeText(blocksToPlainText(wikiDoc));
         if (text) knowledge.push({ title: entry.title, text });
       } catch {
         // ロード失敗は無視

@@ -54,3 +54,23 @@ describe("xlsxSearchText", () => {
     expect(await xlsxSearchText(bytes)).toBe("");
   });
 });
+
+/** 件数の欄だけを最大にした、項目の無い ZIP64 */
+function zipClaimingManyEntries(): Uint8Array {
+  const b = new Uint8Array(98);
+  const v = new DataView(b.buffer);
+  v.setUint32(0, 0x06064b50, true);
+  v.setUint32(32, 0xffffffff, true);
+  v.setUint32(56, 0x07064b50, true);
+  v.setUint32(76, 0x06054b50, true);
+  v.setUint16(84, 0xffff, true);
+  return b;
+}
+
+describe("壊れた目次の .xlsx", () => {
+  it("件数の欄が偽られていても、すぐに読むのをやめる", async () => {
+    const t = performance.now();
+    await expect(xlsxSearchText(zipClaimingManyEntries())).rejects.toThrow("invalid zip data");
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

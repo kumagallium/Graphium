@@ -17,7 +17,8 @@ export const meetingTranscriptToMarkdown: BlockToMarkdown = (block, ctx) => {
   if (props.maskSensitive === true) {
     return [textParagraph(header), textParagraph(t("meetingBlock.maskedExportHint"), {}, ctx.children)];
   }
-  const segments = props.expanded ? undefined : recallTranscript(String(props.fileId ?? ""));
+  const fileId = String(props.fileId ?? "");
+  const segments = props.expanded || ctx.hideMedia?.(fileId) ? undefined : recallTranscript(fileId);
   if (!segments || segments.length === 0) {
     // 発言は素材側にある。一括書き出し（ノートを開いていない）では読めないので、その旨を添える
     if (props.expanded) return [textParagraph(header, {}, ctx.children)];

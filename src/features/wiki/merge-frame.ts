@@ -2,6 +2,7 @@
 // 規則の出典: docs/internal/handoff_to_claude_code_judgment_rule_frames.md §5.5
 
 import type { DecisionFrame, WikiMeta } from "../../lib/document-types";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** いずれかの frame（decision / rule / observation）を持つか。WikiMetaSummary.hasFrames の算出に使う */
 export function hasAnyFrame(wikiMeta: WikiMeta | undefined | null): boolean {
@@ -29,7 +30,7 @@ function mergeOne<T extends Reviewable>(existing: T | undefined, incoming: T | u
     const out: Record<string, unknown> = { ...existing };
     for (const [k, v] of Object.entries(incoming)) {
       if (k === "reviewState") continue;
-      if (isEmpty(out[k]) && !isEmpty(v)) out[k] = v;
+      if (isEmpty(ownGet(out, k)) && !isEmpty(v)) ownSet(out, k, v);
     }
     out.reviewState = "confirmed";
     return out as T;

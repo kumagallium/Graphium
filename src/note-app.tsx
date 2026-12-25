@@ -617,6 +617,7 @@ import {
   useTrustFile,
 } from "./features/source-trust/trust-store";
 import { folderDeleteBlocked } from "./features/source-trust/folder-delete-guard";
+import { isMaterialCopySourceExcluded, isSharedCopySourceExcluded } from "./features/source-trust/copy-mark";
 import { trustKey } from "./features/source-trust/trust";
 import { tableColumnNamesForAi } from "./features/source-trust/excluded-tables";
 import { defuseTrustedMark, markTrustedSection, trustedSuffix } from "./features/source-trust/trusted-mark";
@@ -14851,11 +14852,19 @@ export function NoteApp() {
         } catch (err) {
           console.warn("[note-app] Excel の式を計算ブロックに移せませんでした:", err);
         }
-        const newId = await fm.handleCreateNoteFromImport(doc);
+        // 全部の表と式を写すので、Excel が「参照しない」なら、できるノートにも付ける（印を読めなければ作らない）
+        let excludeFromAi: boolean;
+        try {
+          excludeFromAi = await isMaterialCopySourceExcluded(entry.fileId);
+        } catch (err) {
+          console.warn("[note-app] AI の扱いを読めませんでした:", err);
+          return { ok: false, reason: "trustUnreadable" };
+        }
+        const newId = await fm.handleCreateNoteFromImport(doc, { excludeFromAi });
         if (chatPrompt && isAgentConfigured()) {
           const blocked = await queueMaterialNoteChat(newId, chatPrompt, entry.fileId);
           if (blocked) {
-            pushAiBlockedToast(`excel-calc:${newId}`, title, tStatic(blocked === "excluded" ? "trust.materialBlocked" : "trust.loadFailed"));
+            pushAiBlockedToast(`excel-calc:${newId}`, title, tStatic(blocked === "excluded" ? "trust.chatBlocked" : "trust.loadFailed"));
           }
         }
         navigateToNote(newId);
@@ -15887,6 +15896,17 @@ export function NoteApp() {
   // 同じ操作を出すため関数に切り出した。挙動を 2 箇所に持つと、片方だけ直したときに
   // 「一覧では成功するが全画面では黙って失敗する」ようなズレが生まれる。
 
+  // 複製の途中の失敗を知らせてから投げ直す。呼び出し側の画面は例外を握るだけで、知らせをこちらに任せている
+  const alertForkFailure = useCallback(async <T,>(task: Promise<T>): Promise<T> => {
+    try {
+      return await task;
+    } catch (err) {
+      console.error("共有の写しからの複製に失敗:", err);
+      alert(tStatic("process.forkFailed"));
+      throw err;
+    }
+  }, []);
+
   const handleSharedForkNote = useCallback(async (sharedId: string) => {
     // 失敗は throw で呼び出し側に伝える。黙って return すると、
     // プロセスタブの派生ボタン（onForkProcess）が成否を判定できず
@@ -15894,6 +15914,8 @@ export function NoteApp() {
     // fork 元はそのエントリがある共有フォルダから読む
     const root = getSharedEntryRoot(sharedId);
     if (!root) throw new Error("Shared root is not configured.");
+    // 自分が共有した写しで、手元の元のノートが「参照しない」なら、複製にも付ける（印を読めなければ作らない）
+    const excludeFromAi = await alertForkFailure(isSharedCopySourceExcluded(sharedId));
     // 表の行のつながりのうち、この端末に無いノート（共有した人の手元のノート）を指すものは外す。
     // 写した計画の行から、自分の記録を始められるようにする
     const localNoteIds = new Set(fm.files.map((f) => f.id));
@@ -15926,11 +15948,12 @@ export function NoteApp() {
     }
     // fork の初回リビジョンの prov:used に元の共有エントリを残す
     // （テンプレートからの新規ノートと同じ作法。fork だけ来歴が繋がらない状態を解消する）
-    const newFileId = await fm.handleCreateNoteFromImport(docToSave, {
+    const newFileId = await alertForkFailure(fm.handleCreateNoteFromImport(docToSave, {
       sources: [`shared:${sharedId}`],
       // fork は共有した人の幅のまま（設定「新しいノートを A4 の幅で始める」は当てない）
       widthFromSettings: false,
-    });
+      excludeFromAi,
+    }));
     // 「変更の提案」の 3 者比較の土台として、fork した時点の本文を手元に控える。
     // 失敗しても fork は成立している（控えが無ければ 2 者比較に落ちるだけ）
     await saveForkBase(newFileId, {
@@ -15940,11 +15963,12 @@ export function NoteApp() {
     });
     setShowGlobalGraph(false);
     navigateToNote(newFileId);
-  }, [fm, navigateToNote]);
+  }, [fm, navigateToNote, alertForkFailure]);
 
   const handleSharedForkKnowledge = useCallback(async (sharedId: string) => {
     const root = getSharedEntryRoot(sharedId);
     if (!root) return;
+    const excludeFromAi = await alertForkFailure(isSharedCopySourceExcluded(sharedId));
     const result = await forkSharedKnowledge(sharedId, {
       root,
       localRefs: (doc, shared) => localRefPolicyFor(doc, shared, (id) => loadNoteDocByFullKey(id, fm.getCachedDoc)),
@@ -15971,10 +15995,10 @@ export function NoteApp() {
     if (missing > 0) {
       alert(tStatic("library.forkKnowledgeMediaMissing", { count: String(missing) }));
     }
-    const newWikiId = await fm.handleCreateWikiFile(docToSave);
+    const newWikiId = await alertForkFailure(fm.handleCreateWikiFile(docToSave, { excludeFromAi }));
     setShowGlobalGraph(false);
     navigateToNote(`wiki:${newWikiId}`);
-  }, [fm, navigateToNote]);
+  }, [fm, navigateToNote, alertForkFailure]);
 
   // テンプレートから新規ノート。fork（記録のコピー）とは別物で、
   // 雛形として本文・ラベル・表のふるまいだけを引き継ぐ。

@@ -9,6 +9,7 @@ import { canCaptureSystem } from "./capture-system";
 import { formatElapsed, formatElapsedShort } from "./format-elapsed";
 import type { MeetingStorageState } from "./types";
 import { useMeetingRecorder } from "./use-meeting-recorder";
+import { ownGet } from "../../lib/own-table";
 
 export type MeetingRecorderViewProps = {
   elapsedMs: number;
@@ -174,7 +175,7 @@ export function MeetingRecorderSidebar({ variant }: { variant: "inline" | "rail"
   const t = useT();
   const rec = useMeetingRecorder();
   if (rec.phase !== "recording" && rec.phase !== "stopping") return null;
-  const liveJob = rec.liveJobId ? rec.transcribes[rec.liveJobId] : undefined;
+  const liveJob = rec.liveJobId ? ownGet(rec.transcribes, rec.liveJobId)! : undefined;
   const View = variant === "inline" ? MeetingRecorderInline : MeetingRecorderRail;
   return (
     <View
