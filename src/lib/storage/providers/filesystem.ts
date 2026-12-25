@@ -81,6 +81,29 @@ async function saveMediaBytes(fileId: string, file: File): Promise<void> {
   });
 }
 
+/** これより大きい素材は分けて読む */
+const LARGE_MEDIA_BYTES = 64 * 1024 * 1024;
+const MEDIA_CHUNK_BYTES = 16 * 1024 * 1024;
+
+/**
+ * 大きい素材を生バイトで分けて読む。Base64 の 1 本の文字列だと、元の何倍ものメモリを使い、
+ * Windows では 380 MB を超えると受け取れないため。
+ * 小さい素材・大きさが分からないときは null（呼び出し側がまとめて読む）
+ */
+async function readLargeMedia(fileId: string): Promise<BlobPart[] | null> {
+  const size = await invoke<number | null>("meeting_media_file_size", { fileId }).catch(() => null);
+  if (typeof size !== "number" || size <= LARGE_MEDIA_BYTES) return null;
+  const parts: BlobPart[] = [];
+  for (let offset = 0; offset < size; offset += MEDIA_CHUNK_BYTES) {
+    const length = Math.min(MEDIA_CHUNK_BYTES, size - offset);
+    const chunk = await invoke<ArrayBuffer>("read_media_chunk", { fileId, offset, length });
+    if (chunk.byteLength !== length) throw new Error("メディア読み取り失敗: 途中で大きさが変わりました");
+    // 読んだそばから Blob に移し、JavaScript 側に全体を溜めない
+    parts.push(new Blob([chunk]));
+  }
+  return parts;
+}
+
 // 認証状態リスナー
 let authListeners: Array<(state: AuthState) => void> = [];
 let signedIn = false;
@@ -216,14 +239,16 @@ export class LocalFilesystemProvider implements StorageProvider {
     const cached = mediaBlobCache.get(fileId);
     if (cached) return cached;
 
-    // Rust から Base64 エンコードされたデータを取得
-    const base64Data = await invoke<string>("read_media_file", { fileId });
-
-    // Base64 → Blob → URL
-    const binary = atob(base64Data);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+    // 大きい素材（スマホの 4K の動画など）は分けて読む。それ以外は Base64 でまとめて受け取る
+    let parts: BlobPart[] | null = await readLargeMedia(fileId);
+    if (!parts) {
+      const base64Data = await invoke<string>("read_media_file", { fileId });
+      const binary = atob(base64Data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      parts = [bytes];
     }
 
     // MIME は索引のヒントがあればそれを、無ければ一覧（短時間キャッシュ）から引く
@@ -233,7 +258,7 @@ export class LocalFilesystemProvider implements StorageProvider {
       mimeType = allMedia.find((m) => m.id === fileId)?.mime_type ?? "application/octet-stream";
     }
 
-    const blob = new Blob([bytes], { type: mimeType });
+    const blob = new Blob(parts, { type: mimeType });
     const blobUrl = URL.createObjectURL(blob);
     mediaBlobCache.set(fileId, blobUrl);
     return blobUrl;

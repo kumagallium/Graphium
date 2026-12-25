@@ -1965,6 +1965,42 @@ async fn read_media_file(file_id: String) -> Result<String, String> {
     .map_err(|e| format!("メディア読み取りタスク失敗: {e}"))?
 }
 
+/// read_media_chunk が 1 回で返す上限（バイト）
+const MAX_MEDIA_CHUNK_BYTES: u64 = 32 * 1024 * 1024;
+
+/// ファイルの一部を読む。終わりを越えた分は短く返し、始まりが終わりより後ろなら空を返す。
+fn read_file_chunk(path: &Path, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    if length > MAX_MEDIA_CHUNK_BYTES {
+        return Err("一度に読む量が大きすぎます".to_string());
+    }
+    let mut file = fs::File::open(path).map_err(|e| format!("メディア読み取り失敗: {e}"))?;
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| format!("メディア読み取り失敗: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(length)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("メディア読み取り失敗: {e}"))?;
+    Ok(bytes)
+}
+
+/// 素材の本体の一部を生バイトで返す。スマホで撮った 4K の動画（数百 MB）のように、
+/// Base64 の 1 本の文字列では重い・受け取れない大きさの素材を、分けて渡すために使う。
+#[tauri::command]
+async fn read_media_chunk(
+    file_id: String,
+    offset: u64,
+    length: u64,
+) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = find_media_data_file(&media_dir()?, &file_id)
+            .ok_or_else(|| format!("メディアが見つかりません: {file_id}"))?;
+        read_file_chunk(&path, offset, length).map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|e| format!("メディア読み取りタスク失敗: {e}"))?
+}
+
 /// 「アプリで開く」で OS に渡さない拡張子（小文字・ドット無し）。実行ファイル・スクリプト・
 /// ショートカット・インストーラー・アプリ束など、開いただけでコードが動きうるもの。
 /// コピーには Mark-of-the-Web / quarantine が付かないので、警告なしで動いてしまう。
@@ -7390,6 +7426,7 @@ pub fn run() {
             probe_raw_body,
             copy_scanned_file_to_media,
             read_media_file,
+            read_media_chunk,
             open_media_in_app,
             list_changed_opened_copies,
             read_opened_copy,
@@ -8472,6 +8509,17 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         fs::write(&path, b"1234").unwrap();
         assert_eq!(read_media_within(&path, 4).unwrap(), b"1234");
         assert!(read_media_within(&path, 3).unwrap_err().contains("大きすぎて"));
+    }
+
+    #[test]
+    fn read_file_chunk_reads_parts_and_stops_at_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.bin");
+        fs::write(&path, b"123456789").unwrap();
+        assert_eq!(read_file_chunk(&path, 0, 4).unwrap(), b"1234");
+        assert_eq!(read_file_chunk(&path, 8, 4).unwrap(), b"9");
+        assert!(read_file_chunk(&path, 20, 4).unwrap().is_empty());
+        assert!(read_file_chunk(&path, 0, MAX_MEDIA_CHUNK_BYTES + 1).is_err());
     }
 
     #[test]

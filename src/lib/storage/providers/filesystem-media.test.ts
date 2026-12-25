@@ -88,3 +88,54 @@ describe("uploadMedia", () => {
     expect(result.url).toBe(`file-media://${result.fileId}`);
   });
 });
+
+describe("getMediaBlobUrl", () => {
+  const MB = 1024 * 1024;
+  let made: Blob[] = [];
+  beforeEach(() => {
+    invoke.mockReset();
+    made = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((b) => {
+      made.push(b as Blob);
+      return `blob:${made.length}`;
+    });
+  });
+
+  it("大きい素材は分けて読み、すき間なく元の大きさになる", async () => {
+    const size = 70 * MB + 5;
+    invoke.mockImplementation(async (cmd: string, args: { length: number }) =>
+      cmd === "meeting_media_file_size" ? size : new ArrayBuffer(args.length));
+    const p = await provider();
+    await p.getMediaBlobUrl("id1", "video/quicktime");
+    const chunks = invoke.mock.calls.filter((c) => c[0] === "read_media_chunk").map((c) => c[1]);
+    let next = 0;
+    for (const c of chunks) {
+      expect(c.offset).toBe(next);
+      next += c.length;
+    }
+    expect(next).toBe(size);
+    expect(made[0].size).toBe(size);
+    expect(made[0].type).toBe("video/quicktime");
+    expect(commands()).not.toContain("read_media_file");
+  });
+
+  it("小さい素材と、大きさが分からないときは、これまでどおりまとめて読む", async () => {
+    for (const sizeAnswer of [async () => 3, async () => null, async () => { throw "未対応"; }]) {
+      invoke.mockReset();
+      made = [];
+      invoke.mockImplementation(async (cmd: string) => (cmd === "meeting_media_file_size" ? sizeAnswer() : "AQID"));
+      const p = await provider();
+      await p.getMediaBlobUrl("id1", "image/png");
+      expect(commands()).toEqual(["meeting_media_file_size", "read_media_file"]);
+      expect(made[0].size).toBe(3);
+    }
+  });
+
+  it("途中で短く返ってきたら、欠けた素材を出さずに失敗にする", async () => {
+    invoke.mockImplementation(async (cmd: string) =>
+      cmd === "meeting_media_file_size" ? 70 * MB : new ArrayBuffer(10));
+    const p = await provider();
+    await expect(p.getMediaBlobUrl("id1", "video/mp4")).rejects.toThrow();
+    expect(made).toHaveLength(0);
+  });
+});
