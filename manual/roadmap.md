@@ -28,6 +28,8 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.233.0** | 2026-12-25 | [Continue in another note](/labels-and-provenance#continue-in-another-note). Split a note between two steps when the day or the person changes. What the last step made carries over. |
+| **v0.233.0** | 2026-12-25 | [See steps as flows](/labels-and-provenance#process-list). A continuing note sits under the one it came from, and steps across several notes read as one figure. |
 | **v0.232.2** | 2026-12-23 | [Units in table headers](/notes-and-editor#header-units). Write the unit once in a column header, such as `Mass [g]`, and calculations read the numbers with it |
 | **v0.232.1** | 2026-12-23 | [Saved Python code](/notes-and-editor#python-saved-code). Name code you use often and copy it into other notes. Copying does not run it, and past notes never change. |
 | **v0.232.0** | 2026-12-23 | [Share a folder of notes](/storage-and-sync#share-a-folder). See which notes are not shared yet or have changed since, then share them together |

@@ -34,7 +34,7 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 
 Chaining steps gives you the run order for free — that order becomes the arrows in the graph. Because a label needs a step to attach to, the [labeling UI](#inline-labels) only appears while your cursor is inside one. Outside of steps, Graphium stays a plain, quiet editor.
 
-### Continue in another note {#continue-in-another-note}
+### Continue in another note <Badge type="tip" text="Added in v0.233.0 (2026-12-25)" /> {#continue-in-another-note}
 
 When the work moves to another day, or someone else takes over partway, you can put the rest in a note of its own.
 
@@ -42,6 +42,8 @@ When the work moves to another day, or someone else takes over partway, you can 
 |---|---|---|
 | Move steps you have already written | Point at the boundary between two steps and press **Split the page here** | The steps below the boundary move to a new note |
 | Start the part you have not written yet | Press **Continue in a new page** under the last step | An empty note. The original stays as it is |
+
+![After splitting before Bake: a “Continues in” row stays under Ferment in Country loaf, and the Bake note open beside it already lists Fermented dough under Used](/screenshots/step-split-note.png)
 
 - The new note opens beside the original. Under the step it came from, a **Continues in “…”** row stays; press it to open the rest.
 - When you split, the first moved step receives the **Made** items of the step before it as its **Used** items. If the step before it has nothing under Made, the new note only records which step it continues.
@@ -513,9 +515,9 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 
 <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way. In the **Parameter** tab, a row that is only a value also shows, in small type and where it is known, what the value belongs to (the input or tool) and which step it is in.
 
-![The step list, with the steps of the selected note drawn beside it](/screenshots/process-list.png)
+![The step list. The Bake note is indented under Country loaf, the note it continues, and the steps of both notes are drawn as one figure on the right](/screenshots/process-list.png)
 
-- When a flow continues in another note, that note is indented under the one it continues. The first row shows how many notes the flow has, such as **3 notes**. Notes made from a plan note are grouped under the plan.
+- <Badge type="tip" text="Changed in v0.233.0 (2026-12-25)" /> When a flow continues in another note, that note is indented under the one it continues. The first row shows how many notes the flow has, such as **3 notes**. Notes made from a plan note are grouped under the plan.
 - A note is grouped when it was made from another note, or when its steps receive from exactly one other note. A note that receives from two or more notes, or that was made by copying, is listed as a flow of its own.
 - The counts in the sidebar and on the **Flows** tab are numbers of flows, not notes.
 - Under the title, a row shows the **flow** of its steps (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.

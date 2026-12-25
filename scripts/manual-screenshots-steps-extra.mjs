@@ -3,7 +3,7 @@
  *
  * 次の図を実アプリから撮る（全部パン作りの世界観・英語 UI）:
  *   step-block / step-history-names / step-history-picker / process-list /
- *   cross-note-output-picker / cross-note-input-row / add-to-knowledge-chip
+ *   cross-note-output-picker / cross-note-input-row / add-to-knowledge-chip / step-split-note
  *
  * （plan-flow-planned_en / graph-arrange_en は Storybook・既存の工程グラフと見比べて現行 UI と同じだったので対象外）
  *
@@ -29,7 +29,7 @@
  * - 保存は "Saved" を待つ（"Unsaved" を写さない）
  */
 import { chromium } from "playwright";
-import { mkdirSync, writeFileSync, readdirSync, readFileSync } from "fs";
+import { mkdirSync, writeFileSync, readdirSync, readFileSync, rmSync } from "fs";
 import { resolve, dirname, join } from "path";
 import { fileURLToPath } from "url";
 
@@ -107,6 +107,7 @@ const ID = {
   mixTrial: "e2000000-0000-4000-8000-000000000002", // 受け取る側の Mix
   blankStep: "e3000000-0000-4000-8000-000000000003", // 名前が空のステップ（過去の手順名ピッカー用）
   chain: "e4000000-0000-4000-8000-000000000004", // Mix → Ferment → Bake（step-block 用・ナレッジ未追加）
+  split: "e5000000-0000-4000-8000-000000000005", // Bake の前で分けるノート（step-split-note・process-list 用）
 };
 
 function seedNotes() {
@@ -147,6 +148,37 @@ function seedNotes() {
     ]),
   );
   saveChain(false);
+}
+
+// Mix → Ferment → Bake。Bake の前で別のノートに分ける（撮るたびに分ける前へ戻し、前回の続きのノートを消す）
+function saveSplitSource() {
+  const dir = join(dataDir, "notes");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    if (JSON.parse(readFileSync(join(dir, f), "utf8")).derivedFromNoteId === ID.split) rmSync(join(dir, f));
+  }
+  const id = (n) => `e5000000-0000-4000-8000-0000000000${n}`;
+  const [mix, fer, bak] = [id("a1"), id("a2"), id("a3")];
+  saveNote(
+    ID.split,
+    mkDoc(
+      "Country loaf",
+      [
+        step(mix, "Mix", [
+          para(id("b1"), t("Mixed until no dry flour was left.")),
+          table(id("c1"), [["Name", "Amount"], ["Bread flour", "300 g"], ["Water", "225 g"]]),
+          table(id("c2"), [["Name"], ["Dough"]]),
+        ]),
+        step(fer, "Ferment", [
+          para(id("b2"), t("Left overnight in the fridge.")),
+          table(id("c3"), [["Temperature", "Time"], ["5 °C", "12 h"]]),
+          table(id("c4"), [["Name"], ["Fermented dough"]]),
+        ]),
+        step(bak, "Bake", [para(id("b3"), t("Preheat the oven with the pot inside."))]),
+      ],
+      { [id("c1")]: "material", [id("c2")]: "output", [id("c3")]: "attribute", [id("c4")]: "output" },
+      [informedBy(fer, mix), informedBy(bak, fer)],
+    ),
+  );
 }
 
 // Mix → Ferment → Bake。ナレッジには追加していない（ヘッダーが "Add to Knowledge" になる）。
@@ -297,6 +329,31 @@ async function shootStepHistory() {
   await ctx.close();
 }
 
+// ── 8. step-split-note ──────────────────────────────────────────
+// 実際に「Split the page here」を押し、元のノートと横に開いた続きのノートを 1 枚に写す
+async function shootSplitNote() {
+  saveSplitSource();
+  await new Promise((r) => setTimeout(r, 2500));
+  const { ctx, page } = await newSession({ height: 720 });
+  await openNote(page, ID.split);
+  await waitSaved(page);
+  const here = page.locator('[data-test="step-split-here"]').nth(1);
+  await here.scrollIntoViewIfNeeded();
+  const b = await here.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+  await page.waitForTimeout(500);
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await page.locator(".bn-editor").nth(1).getByText("Fermented dough", { exact: true }).first().waitFor({ state: "visible" });
+  // 続きのノートの保存と、右下のお知らせが消えるのを待つ
+  await page.getByText("Unsaved", { exact: true }).first().waitFor({ state: "detached", timeout: 20000 }).catch(() => {});
+  await page.getByText(/^Moved this and below/).first().waitFor({ state: "detached", timeout: 30000 }).catch(() => {});
+  // 元のステップの下の「Continues in」の行が見える位置へ
+  await page.getByText(/^Continues in/).first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await shotBox(page, "step-split-note", { x: 256, y: 0, width: 984, height: 640 });
+  await ctx.close();
+}
+
 // ── 4. process-list ─────────────────────────────────────────────
 async function shootProcessList() {
   const { ctx, page } = await newSession({ height: 640 });
@@ -305,9 +362,8 @@ async function shootProcessList() {
   await page.waitForTimeout(2500);
   await page.getByText("Steps", { exact: true }).first().click();
   await page.waitForTimeout(2500);
-  // 1 件目を選んで右にフローを出す
-  // 5 工程ある Trial 3 を選んで、右にフローを出す
-  await page.getByText("Trial 3 - 75% hydration, bread flour", { exact: true }).first().click();
+  // 続きを別のノートに分けた Country loaf を選び、2 ノートの流れを右に出す
+  await page.getByText("Country loaf", { exact: true }).first().click();
   await page.waitForTimeout(2500);
   await shotBox(page, "process-list", { x: 256, y: 0, width: 1024, height: 640 });
   await ctx.close();
@@ -366,12 +422,14 @@ async function shootChip() {
 try {
   // process-list は未完成の見本ノート（空名の trial #9・Mix だけの trial #8）を一覧に出さないよう、最初に撮る
   if (want("process-list")) {
-    seedFilter = [ID.starter, ID.chain];
+    seedFilter = [ID.starter, ID.chain, ID.split];
     seedNotes();
+    await shootSplitNote();
     await shootProcessList();
   }
   seedFilter = null;
   seedNotes();
+  if (want("step-split-note") && !want("process-list")) await shootSplitNote();
   if (want("step-block")) await shootStepBlock();
   if (want("step-history-names") || want("step-history-picker")) await shootStepHistory();
   if (want("cross-note-output-picker") || want("cross-note-input-row")) await shootCrossNote();
