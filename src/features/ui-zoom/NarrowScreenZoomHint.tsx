@@ -7,6 +7,7 @@
 
 import { X } from "lucide-react";
 import { Button } from "@ui/button";
+import { HINT_LAYER } from "@ui/z-layers";
 import { useT } from "../../i18n";
 import { formatZoomPercent } from "./format";
 import { ZOOM_HINT_APPLY_LEVEL } from "./notice";
@@ -30,9 +31,9 @@ export function NarrowScreenZoomHint({
   const t = useT();
 
   return (
-    // トーストより 1 段下の z（同じ角に重なったときはトーストが上）
+    // トーストとダイアログより下（同じ角に重なったときは、そちらが上）
     <div
-      className="gph-toast fixed bottom-4 right-4 z-[9998] w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover shadow-lg p-4 space-y-3"
+      className={`gph-toast fixed bottom-4 right-4 ${HINT_LAYER} w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover shadow-lg p-4 space-y-3`}
       role="region"
       aria-label={t("zoom.hint.title")}
     >
