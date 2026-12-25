@@ -3,6 +3,8 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { canvasStubPath, moduleSearchGuardBanner, stubRuntimeUndici } from "./bundle-guards.mjs";
+import { checkBundleRequires } from "./check-bundle-requires.mjs";
 
 await build({
   entryPoints: ["src/server/index.ts"],
@@ -15,9 +17,12 @@ await build({
   external: ["node:*"],
   // koffi（@github/copilot-sdk の FFI モード専用ネイティブ依存）はスタブへ差し替える。
   // 理由と経緯は scripts/koffi-stub.mjs のコメントを参照。
+  // canvas（linkedom が try で読むネイティブ依存）も同じく差し替え、実行時に探しに行かせない。
   alias: {
     koffi: fileURLToPath(new URL("./koffi-stub.mjs", import.meta.url)),
+    canvas: canvasStubPath,
   },
+  plugins: [stubRuntimeUndici],
   // バナーで import.meta.url 対応
   //
   // 追加で:
@@ -30,6 +35,8 @@ await build({
   //    無音終了を防ぐ。
   banner: {
     js: [
+      // モジュール探索を bundle のフォルダの中に限る（createRequire より前に置く）
+      moduleSearchGuardBanner(),
       // createRequire を最初に作って、同期 require が使えるようにする。
       "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
       // ESM bundle では `__dirname` / `__filename` が module スコープに存在しない。
@@ -67,6 +74,9 @@ await build({
   minify: true,
   sourcemap: false,
 });
+
+// 組み込み以外の実行時の読み込みが残っていたら、ここでビルドを止める
+checkBundleRequires("src-tauri/sidecar/server.mjs");
 
 console.log("Server bundled to src-tauri/sidecar/server.mjs");
 

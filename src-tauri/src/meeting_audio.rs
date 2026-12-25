@@ -519,22 +519,40 @@ mod mac_perm {
     }
 }
 
+// 録音まわりの命令は main からだけ受ける（別ウィンドウは外から来た内容を表示するので、
+// マイクと画面収録に触らせない。voice_input と同じ線引き）
+
 /// iPad: マイクだけ。確認の答えを待つので、主スレッドの外で聞く
 #[cfg(target_os = "ios")]
 #[tauri::command]
-pub async fn meeting_rec_permission(request: Option<bool>, capture_system: Option<bool>) -> PermissionStatus {
+pub async fn meeting_rec_permission(
+    window: tauri::WebviewWindow,
+    request: Option<bool>,
+    capture_system: Option<bool>,
+) -> Result<PermissionStatus, String> {
+    crate::require_main_window(&window)?;
     let _ = capture_system;
     let mic = if request == Some(true) {
         tauri::async_runtime::spawn_blocking(crate::ios_audio::request_mic_permission).await.unwrap_or("unknown")
     } else {
         crate::ios_audio::mic_permission()
     };
-    PermissionStatus { screen: "granted", mic }
+    Ok(PermissionStatus { screen: "granted", mic })
 }
 
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
-pub fn meeting_rec_permission(request: Option<bool>, capture_system: Option<bool>) -> PermissionStatus {
+pub fn meeting_rec_permission(
+    window: tauri::WebviewWindow,
+    request: Option<bool>,
+    capture_system: Option<bool>,
+) -> Result<PermissionStatus, String> {
+    crate::require_main_window(&window)?;
+    Ok(permission_status(request, capture_system))
+}
+
+#[cfg(not(target_os = "ios"))]
+fn permission_status(request: Option<bool>, capture_system: Option<bool>) -> PermissionStatus {
     // 相手側を録らないなら画面収録は不要。granted 扱いで返し、OS のダイアログも出さない
     if capture_system == Some(false) {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -569,7 +587,8 @@ pub fn meeting_rec_permission(request: Option<bool>, capture_system: Option<bool
 
 /// システム設定の「画面収録」ペインを開く。iPad は設定アプリの Graphium のページ（マイクの許可）。ほかは何もしない。
 #[tauri::command]
-pub fn meeting_rec_open_screen_settings() -> Result<(), String> {
+pub fn meeting_rec_open_screen_settings(window: tauri::WebviewWindow) -> Result<(), String> {
+    crate::require_main_window(&window)?;
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
@@ -1360,9 +1379,11 @@ pub fn stop_if_running(app: &tauri::AppHandle) {
 #[tauri::command]
 pub fn meeting_rec_start(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     state: tauri::State<'_, MeetingRecState>,
     options: Option<crate::meeting_transcribe::RecOptions>,
 ) -> Result<StartResult, String> {
+    crate::require_main_window(&window)?;
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     {
         imp::start(app, &state, options)
@@ -1377,7 +1398,8 @@ pub fn meeting_rec_start(
 /// 停止はキャプチャスレッドの join（最長で next_event の待ち時間ぶん）を伴うので、
 /// メインスレッドを塞がないよう blocking プールで行う（save_media_file と同じ作法）。
 #[tauri::command]
-pub async fn meeting_rec_stop(app: tauri::AppHandle) -> Result<StopResult, String> {
+pub async fn meeting_rec_stop(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<StopResult, String> {
+    crate::require_main_window(&window)?;
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     {
         use tauri::Manager;

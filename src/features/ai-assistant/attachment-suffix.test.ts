@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAttachmentSuffix,
   formatAttachmentTitle,
-  stripAttachmentSuffix, contentForModel, questionForModel } from "./attachment-suffix";
+  stripAttachmentSuffix, chatSourceTitle, contentForModel, questionForModel } from "./attachment-suffix";
 
 describe("attachment-suffix", () => {
   it("組み立て→除去で元の質問文に戻る（ラウンドトリップ）", () => {
@@ -49,6 +49,20 @@ describe("contentForModel", () => {
 
   it("外れた添付が無ければそのまま", () => {
     expect(contentForModel({ content, attachments }, () => false)).toBe(content);
+  });
+});
+
+describe("chatSourceTitle", () => {
+  it("最初の発言の先頭 30 字。発言が無ければ Chat", () => {
+    expect(chatSourceTitle([{ content: "あ".repeat(40) }, { content: "次" }])).toBe("あ".repeat(30));
+    expect(chatSourceTitle([])).toBe("Chat");
+  });
+
+  it("contentForModel を通した発言から作れば、外れた添付の題は入らない", () => {
+    const attachments = [{ id: "x", title: "SECRET" }];
+    const message = { content: `質問${buildAttachmentSuffix(attachments)}`, attachments };
+    expect(chatSourceTitle([message])).toContain("SECRET");
+    expect(chatSourceTitle([{ content: contentForModel(message, () => true) }])).toBe("質問");
   });
 });
 

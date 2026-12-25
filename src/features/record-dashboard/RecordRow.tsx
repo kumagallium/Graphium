@@ -31,6 +31,7 @@ import { type RecordCopy, useRecordCopy } from "./copy";
 import { useLocale } from "../../i18n";
 import { dayKeyOf, formatDate, formatTime } from "./model";
 import type { RecordItem, RecordMediaType, RecordOrigin, RecordWho } from "./types";
+import { ownTable } from "../../lib/own-table";
 
 /** 出どころごとのアイコンと色の系統。色は 3 系統＋無彩色に抑える */
 export const ORIGIN_STYLE: Record<RecordOrigin, { icon: LucideIcon; tone: "plain" | "rose" | "amber" | "sky" | "forest" }> = {
@@ -48,7 +49,7 @@ export const ORIGIN_STYLE: Record<RecordOrigin, { icon: LucideIcon; tone: "plain
   shared: { icon: Users, tone: "plain" },
 };
 
-const MEDIA_ICON: Record<RecordMediaType, LucideIcon> = {
+const MEDIA_ICON: Record<RecordMediaType, LucideIcon> = ownTable({
   image: ImageIcon,
   video: Film,
   audio: Mic,
@@ -58,7 +59,7 @@ const MEDIA_ICON: Record<RecordMediaType, LucideIcon> = {
   data: Table2,
   conversation: MessagesSquare,
   other: File,
-};
+});
 
 /** 探す言葉に当たる部分に印を付ける */
 export function Marked({ text, query }: { text: string; query?: string }) {

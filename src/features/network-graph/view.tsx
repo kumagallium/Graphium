@@ -58,6 +58,7 @@ import {
   useGraphCarryOver,
   useGraphLayout,
 } from "./use-graph-layout";
+import { ownGet } from "../../lib/own-table";
 
 // fcose レイアウト登録（重複防止）
 ensureCytoscapePlugins();
@@ -508,7 +509,7 @@ export function NetworkGraphPanel({
       carried || persisted ? { ...(carried ?? {}), ...(persisted ?? {}) } : null;
     const { unplacedIds, placedCount } = applySavedPositions(elements, basePositions);
     // 手で整えた並び（保存）を持つノードが 1 つでもあれば自動レイアウトは流さない
-    const persistedCount = persisted ? data.nodes.filter((n) => persisted[n.id]).length : 0;
+    const persistedCount = persisted ? data.nodes.filter((n) => ownGet(persisted, n.id)!).length : 0;
     const useSavedLayout = persistedCount > 0;
     // ノードが増えていない組み直し（中身の変化・削除だけ）も並べ直す理由が無い
     const contentOnlyRebuild = !!carry && unplacedIds.length === 0;

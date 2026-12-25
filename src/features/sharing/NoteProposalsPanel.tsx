@@ -18,6 +18,8 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §25b
 
+import { cssAttrValue } from "../../lib/css-attr";
+import { repairDocumentShape } from "../../lib/document-shape";
 import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GitPullRequestArrow } from "lucide-react";
@@ -26,6 +28,7 @@ import { cn } from "../../lib/utils";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlobRef, SharedEntry } from "../../lib/storage/shared";
 import { ProposalDiffPanel } from "./ProposalDiffPanel";
+import { dropProposalLocalRefs } from "./local-refs";
 import { proposalEntriesFor, proposalStatus, readProposalExtra } from "./share-proposal";
 import type { ProposalStatus } from "./share-proposal";
 import {
@@ -234,7 +237,7 @@ function formatDate(iso: string): string {
 /** 紐付け先ブロックへスクロールする（ハイライトは親の highlightBlockIds が担う） */
 function scrollToBlock(blockId: string): void {
   const el = document.querySelector(
-    `[data-id="${blockId}"][data-node-type="blockOuter"]`,
+    `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`,
   ) as HTMLElement | null;
   revealStepTable(el);
   el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -473,7 +476,8 @@ function ProposalDetail({
     if (!onAdopt || !diff || !mine || !body || selectedCount === 0) return;
     let theirs: GraphiumDocument | null = null;
     try {
-      theirs = JSON.parse(body) as GraphiumDocument;
+      // 差分の表示（useProposalDiff）と同じ関所を通す
+      theirs = dropProposalLocalRefs(repairDocumentShape(JSON.parse(body) as GraphiumDocument), mine);
     } catch {
       theirs = null;
     }

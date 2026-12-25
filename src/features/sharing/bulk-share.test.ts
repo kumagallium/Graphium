@@ -111,6 +111,7 @@ function makeDeps(overrides: Partial<BulkShareDeps> = {}): {
   const deps: BulkShareDeps = {
     root: "/shared",
     author,
+    unsharedSources: "strip",
     loadNote: async (id) => notes.get(id) ?? null,
     saveNote: async (id, doc) => {
       savedNotes.set(id, doc);

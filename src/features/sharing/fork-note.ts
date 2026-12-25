@@ -15,6 +15,10 @@ import {
   type SharedEntry,
 } from "../../lib/storage/shared";
 import { detachForeignRowLinks } from "./detach-foreign-row-links";
+import { countDroppedMaterials, type SharedContent } from "./local-refs";
+import { localRefJudgeOf, type LocalRefPolicy } from "../../blocks/foreign-refs";
+import { gateForeignDocument } from "../../lib/gate-foreign-doc";
+import { repairDocumentShape } from "../../lib/document-shape";
 
 export type ForkSharedNoteOptions = {
   /** Settings の shared root */
@@ -25,6 +29,11 @@ export type ForkSharedNoteOptions = {
    * 外さないと、写した計画の行から自分のノートを作れない。渡さなければ何も外さない
    */
   isLocalNote?: (noteId: string) => boolean;
+  /**
+   * 本文が指す素材・ノートの id のうち、残してよいものを決める材料（local-refs.ts の localRefPolicyFor）。
+   * 渡さなければ、id で指す参照はすべて外す
+   */
+  localRefs?: (doc: GraphiumDocument, shared: SharedContent) => Promise<LocalRefPolicy>;
 };
 
 export type ForkSharedNoteResult =
@@ -39,6 +48,8 @@ export type ForkSharedNoteResult =
        * 元の文字列を渡す（同じ基準版の提案が 1 個の blob に畳まれる）。
        */
       body: string;
+      /** 写しで「見つからない」になる素材の数（この端末のものを指していたので外した分） */
+      dropped: number;
     }
   | { ok: false; error: string };
 
@@ -65,7 +76,8 @@ export async function forkSharedNote(
     const bodyJson = new TextDecoder().decode(body);
     let parsed: GraphiumDocument;
     try {
-      parsed = JSON.parse(bodyJson) as GraphiumDocument;
+      // 他人が書ける本文なので、型の合わない欄を落としてから写す
+      parsed = repairDocumentShape(JSON.parse(bodyJson) as GraphiumDocument);
     } catch (e) {
       return {
         ok: false,
@@ -106,10 +118,21 @@ export async function forkSharedNote(
       modifiedAt: now,
       // documentProvenance は元のものを引き継ぐと history が混線するためリセット
       documentProvenance: undefined,
+      // 会話（chats）は残す。送り手が「AI チャットと編集来歴を含める」を選んだときに入っている。
+      // 発言の役は repairDocumentShape が利用者と AI の 2 つに限り、中の MCP の画面は gateForeignDocument が外す
     };
 
-    const doc = options.isLocalNote ? detachForeignRowLinks(forked, options.isLocalNote) : forked;
-    return { ok: true, doc, original: entry, body: bodyJson };
+    // この端末のものを指す参照は、自分のノートにあるものだけ残す（自分が共有したままの本文なら、何も外れない）
+    const policy = await options.localRefs?.(forked, { entry, body });
+    const judge = localRefJudgeOf(policy);
+    // 行のつながりを外すときは「@名前」の青い文字も戻すので、関所より先に、同じ判定で済ませる
+    const { isLocalNote } = options;
+    const detached = isLocalNote
+      ? detachForeignRowLinks(forked, (id) => isLocalNote(id) && judge.keep("rowNote", id))
+      : forked;
+    // 他人が決めた MCP の画面は押すまで読み込まない
+    const doc = gateForeignDocument(detached, policy);
+    return { ok: true, doc, original: entry, body: bodyJson, dropped: countDroppedMaterials(forked, policy) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

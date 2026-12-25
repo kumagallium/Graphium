@@ -1,6 +1,7 @@
 // Storybook 用の仮の記録。パン作りと料理の、架空の内容。実在の人・組織は出てこない。
 // 並びは新しい順ではなく、ここでは読みやすさのために日付ごとに書いている（表示側で並べ直す）。
 import type { RecordItem, SampleLocale } from "./types";
+import { ownTable } from "../../lib/own-table";
 
 /** ストーリーで「いま」とする時刻（今日・昨日の判定に使う） */
 export const SAMPLE_NOW = "2026-11-17T22:00:00";
@@ -457,12 +458,12 @@ export const SAMPLE_FOLDERS: Record<SampleLocale, { loaf: string; classroom: str
  */
 export function folderRecords(locale: SampleLocale): RecordItem[] {
   const f = SAMPLE_FOLDERS[locale];
-  const byId: Record<string, readonly string[]> = {
+  const byId: Record<string, readonly string[]> = ownTable({
     r01: [f.loaf], r03: [f.loaf], r04: [f.loaf], r05: [f.loaf], r06: [f.loaf], r07: [f.loaf], r09: [f.loaf], r10: [f.loaf], r14: [f.loaf],
     // 1 つの記録が 2 つのフォルダに入っている例
     r02: [f.classroom, f.loaf], r08: [f.classroom],
     r11: [f.curry], r13: [f.curry],
-  };
+  });
   return longHistoryRecords(locale).map((item): RecordItem => {
     const long = /^long-(\d+)-(\d+)-/.exec(item.id);
     const folders = long

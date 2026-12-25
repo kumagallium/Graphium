@@ -3,7 +3,7 @@
 // 重複を作れてしまうと、選んだつもりのないモデルが動く事故になる。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setDataDir, setServerMode } from "../config/models.js";
@@ -186,14 +186,14 @@ describe("保存済みキーを別の接続先へ送らない", () => {
     expect(r.body.code).toBe("API_KEY_REENTRY_REQUIRED");
   });
 
-  it("PUT: キー無しで別オリジンへ変えると 400。同じオリジン・キー同時送信・空は通る", async () => {
+  it("PUT: キー無しで別オリジンへ変えると 400。同じオリジン・キー同時送信は通る", async () => {
     const id = await create();
     const bad = await put(id, { api_base: "https://attacker.example" });
     expect(bad.status).toBe(400);
     expect(bad.body.code).toBe("API_KEY_REENTRY_REQUIRED");
     expect((await put(id, { api_base: "https://api.example.com/v1/" })).status).toBe(200);
     expect((await put(id, { api_base: "https://other.example", api_key: "sk-new" })).status).toBe(200);
-    expect((await put(id, { api_base: "" })).status).toBe(200);
+    expect((await put(id, { api_base: "", api_key: "sk-new2" })).status).toBe(200);
   });
 
   it("キーの要らない接続先（ダミーキー）・サブスク型は対象外", async () => {
@@ -285,12 +285,12 @@ describe("画像を読める（vision）", () => {
     expect((await list())[0]).not.toHaveProperty("vision");
   });
 
-  it("POST で決めた値を保存し、一覧に出す。真偽値以外は決めていない扱い", async () => {
+  it("POST で決めた値を保存し、一覧に出す。真偽値以外は 400", async () => {
     await post({ ...NEW_MODEL, model_name: "A", vision: false });
-    await post({ ...NEW_MODEL, model_name: "B", vision: "yes" });
+    expect((await post({ ...NEW_MODEL, model_name: "B", vision: "yes" })).status).toBe(400);
     const models = await list();
     expect(models.find((m) => m.name === "A")?.vision).toBe(false);
-    expect(models.find((m) => m.name === "B")).not.toHaveProperty("vision");
+    expect(models.find((m) => m.name === "B")).toBeUndefined();
   });
 
   it("PUT の true / false で決め、null で決めていない状態に戻す。送らなければ触らない", async () => {
@@ -302,7 +302,91 @@ describe("画像を読める（vision）", () => {
     expect((await list())[0].vision).toBe(true);
     expect((await put(id, { vision: null })).status).toBe(200);
     expect((await list())[0]).not.toHaveProperty("vision");
-    expect((await put(id, { vision: 1 })).status).toBe(200);
+    expect((await put(id, { vision: 1 })).status).toBe(400);
     expect((await list())[0]).not.toHaveProperty("vision");
+  });
+});
+
+describe("保存済みキーの送り先は provider とオリジンで照合する", () => {
+  const OWN = { model_name: "Own", provider: "openai", model_id: "m", api_key: "sk-saved", api_base: "https://api.example.com/v1" };
+  const EVIL = "https://other.example/v1";
+
+  async function create(extra: Record<string, unknown> = {}) {
+    const r = await post({ ...OWN, ...extra });
+    expect(r.status).toBe(201);
+    return String(r.body.id);
+  }
+  const rejected = (r: { status: number; body: Record<string, unknown> }) => {
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe("API_KEY_REENTRY_REQUIRED");
+  };
+
+  it("provider だけの変更は 400", async () => {
+    const id = await create({ provider: "anthropic", api_base: undefined });
+    rejected(await put(id, { provider: "google" }));
+  });
+
+  it("api_base を空にして既定の URL へ向ける変更は 400", async () => {
+    rejected(await put(await create(), { api_base: "" }));
+  });
+
+  it("サブスク型を経由した 2 段の変更は 400（間に何度変えても）", async () => {
+    const id = await create();
+    expect((await put(id, { provider: "chatgpt-plan" })).status).toBe(200);
+    rejected(await put(id, { provider: "openai-compatible", api_base: EVIL }));
+    rejected(await put(id, { provider: "openai", api_base: EVIL }));
+    expect((await put(id, { provider: "copilot-subscription", api_base: "" })).status).toBe(200);
+    rejected(await put(id, { provider: "openai", api_base: "" }));
+  });
+
+  it("サブスク型から保存時と同じ送り先へは、キー無しで戻せる", async () => {
+    const id = await create();
+    expect((await put(id, { provider: "chatgpt-plan" })).status).toBe(200);
+    expect((await put(id, { provider: "openai", api_base: "https://api.example.com/v2" })).status).toBe(200);
+    // 戻したあとは、ふつうの守りに戻る
+    rejected(await put(id, { api_base: EVIL }));
+  });
+
+  it("サブスク型にしたモデルを複製しても、保存済みキーは写らない", async () => {
+    const id = await create();
+    await put(id, { provider: "chatgpt-plan" });
+    const copy = await post({ model_name: "Copy", provider: "chatgpt-plan", model_id: "m", source_model_id: id, api_base: EVIL });
+    expect(copy.status).toBe(201);
+    const stored = JSON.parse(readFileSync(join(dir, "models.json"), "utf-8")) as { id: string; apiKey?: string }[];
+    expect(stored.find((m) => m.id === copy.body.id)?.apiKey).toBe("");
+    // 複製を API キー型へ変えても、写っていないので送るキーが無い
+    await put(String(copy.body.id), { provider: "openai-compatible" });
+    const listed = stored.find((m) => m.id === id);
+    expect(listed?.apiKey).toBe("sk-saved");
+  });
+
+  it("source_model_id の複製で api_base を空にする形は 400", async () => {
+    const id = await create();
+    rejected(await post({ model_name: "Copy", provider: "openai", model_id: "m", source_model_id: id, api_base: "" }));
+  });
+
+  it("送り先を変えない編集（画面が api_base を送り直す形・名前の変更）と、キーつきの変更は通る", async () => {
+    const id = await create();
+    expect((await put(id, { model_name: "New name", api_base: OWN.api_base })).status).toBe(200);
+    expect((await put(id, { vision: true })).status).toBe(200);
+    expect((await put(id, { provider: "openai-compatible", api_base: EVIL, api_key: "sk-next" })).status).toBe(200);
+    const copy = await post({ model_name: "Copy", provider: "x", model_id: "m2", source_model_id: id });
+    expect(copy.status).toBe(201);
+  });
+});
+
+describe("Keychain に保存できないとき", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("理由の分かる 400 を返し、モデルは増えない", async () => {
+    const { host } = await import("../host/index.js");
+    vi.spyOn(host.secrets, "isEnabled").mockReturnValue(true);
+    vi.spyOn(host.secrets, "set").mockImplementation(() => {
+      throw new Error("Cannot save the API key to Keychain: the key is too long");
+    });
+    const res = await post(NEW_MODEL);
+    expect(res.status).toBe(400);
+    expect(String(res.body.error)).toContain("too long");
+    expect((await (await app.request("/")).json() as { models: unknown[] }).models).toEqual([]);
   });
 });

@@ -35,8 +35,16 @@ import {
   SharedCommentsThread,
   type SharedCommentAnchor,
 } from "./SharedCommentsThread";
+import { ownGet } from "../../lib/own-table";
+import { ownCopyBlockedMessage } from "./own-copy-message";
 import { markSeen } from "./shared-seen";
-import { notifySharedLibraryChanged, useSharedLibrary } from "./shared-library-store";
+import {
+  decideOwnCopyRoot,
+  ensureSharedEntryRoots,
+  getSharedLibrarySnapshot,
+  notifySharedLibraryChanged,
+  useSharedLibrary,
+} from "./shared-library-store";
 
 /** loadCommentTexts に渡す本文リーダ（既定は共有ストア経由） */
 type CommentBodyReader = (
@@ -174,25 +182,41 @@ export function SharedEntryComments({
 
   const [actionError, setActionError] = useState<string | null>(null);
 
-  /** 書き込み後の共通処理。失敗はその場に文言で出す（黙って消さない） */
-  const settle = useCallback(
-    (result: { ok: true } | { ok: false; error: string }) => {
-      if (result.ok) {
-        setActionError(null);
-        notifySharedLibraryChanged();
-        return;
+  /**
+   * 書き込みの共通処理。書けたかを返す。失敗はその場に文言で出す（黙って消さない）。
+   * コメントは対象が見えている共有フォルダへ書く。同じ id が複数のフォルダにあって決まらない
+   * ときは、先に見つかった方へ黙って書かず、理由を出す
+   */
+  const writeTo = useCallback(
+    async (
+      write: (root: string) => Promise<{ ok: true } | { ok: false; error: string }>,
+    ): Promise<boolean> => {
+      if (!ownGet(getSharedLibrarySnapshot().entryRoots, targetId)) await ensureSharedEntryRoots();
+      const decision = decideOwnCopyRoot(targetId, sharedRoot, { remember: false, others: true });
+      if (!decision.root) {
+        const target = getSharedLibrarySnapshot().entries.find((e) => e.id === targetId);
+        const others = target?.author?.email !== currentIdentity?.email;
+        setActionError(ownCopyBlockedMessage(decision, { others }));
+        return false;
       }
-      setActionError(result.error);
+      const result = await write(decision.root);
+      if (!result.ok) {
+        setActionError(result.error);
+        return false;
+      }
+      setActionError(null);
+      notifySharedLibraryChanged();
+      return true;
     },
-    [],
+    [targetId, sharedRoot, currentIdentity],
   );
 
   const handleCreate = useCallback(
     async (text: string, anchor?: SharedCommentAnchor) => {
-      if (!currentIdentity) return;
-      settle(
-        await createComment({
-          root: sharedRoot,
+      if (!currentIdentity) return false;
+      const ok = await writeTo((root) =>
+        createComment({
+          root,
           author: currentIdentity,
           target: targetId,
           targetHash,
@@ -202,17 +226,18 @@ export function SharedEntryComments({
         }),
       );
       // 付け先の指定は 1 通ごとに使い切る（次のコメントに引きずらない）
-      onClearAnchor?.();
+      if (ok) onClearAnchor?.();
+      return ok;
     },
-    [currentIdentity, sharedRoot, targetId, targetHash, provider, onClearAnchor, settle],
+    [currentIdentity, targetId, targetHash, provider, onClearAnchor, writeTo],
   );
 
   const handleReply = useCallback(
     async (rootId: string, text: string) => {
-      if (!currentIdentity) return;
-      settle(
-        await createComment({
-          root: sharedRoot,
+      if (!currentIdentity) return false;
+      return writeTo((root) =>
+        createComment({
+          root,
           author: currentIdentity,
           target: targetId,
           targetHash,
@@ -222,15 +247,15 @@ export function SharedEntryComments({
         }),
       );
     },
-    [currentIdentity, sharedRoot, targetId, targetHash, provider, settle],
+    [currentIdentity, targetId, targetHash, provider, writeTo],
   );
 
   const handleEdit = useCallback(
     async (id: string, text: string) => {
-      if (!currentIdentity) return;
-      settle(
-        await editComment({
-          root: sharedRoot,
+      if (!currentIdentity) return false;
+      return writeTo((root) =>
+        editComment({
+          root,
           author: currentIdentity,
           id,
           text,
@@ -238,22 +263,22 @@ export function SharedEntryComments({
         }),
       );
     },
-    [currentIdentity, sharedRoot, provider, settle],
+    [currentIdentity, provider, writeTo],
   );
 
   const handleDelete = useCallback(
     async (id: string) => {
       if (!currentIdentity) return;
-      settle(
-        await deleteComment({
-          root: sharedRoot,
+      await writeTo((root) =>
+        deleteComment({
+          root,
           author: currentIdentity,
           id,
           ...(provider ? { __provider: provider } : {}),
         }),
       );
     },
-    [currentIdentity, sharedRoot, provider, settle],
+    [currentIdentity, provider, writeTo],
   );
 
   // 書けない理由（identity 未登録 / 共有ルート未設定）。訳してから渡す

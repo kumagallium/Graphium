@@ -9,7 +9,8 @@
 // 行わない。取り込んだ CSV を見た人が違和感を持つかもしれないが、変換を誤ると
 // 逆に数値の意味を壊すため、生の値をそのまま出すに留める）。
 
-import { unzipSync } from "fflate";
+import { unzipOffice } from "../../lib/office-unzip";
+import { ownGet } from "../../lib/own-table";
 
 export type XlsxSheet = {
   name: string;
@@ -29,7 +30,7 @@ export type XlsxReadResult = {
 };
 
 export function textOf(entries: Record<string, Uint8Array>, path: string): string | null {
-  const raw = entries[path];
+  const raw = ownGet(entries, path)!;
   if (!raw) return null;
   return new TextDecoder().decode(raw);
 }
@@ -250,18 +251,27 @@ function worksheetToCsv(
 
 /** .xlsx の bytes を読み、シートごとに CSV 文字列を組み立てる */
 export function readXlsx(bytes: Uint8Array): XlsxReadResult {
-  const entries = unzipSync(bytes);
+  // 1 回目はブックの目次だけ、2 回目は目次が指すシートと共有文字列だけを広げる（画像などは読まない）
+  const entries = unzipOffice(bytes, (n) => n === "xl/workbook.xml" || n === "xl/_rels/workbook.xml.rels");
   const parser = new DOMParser();
 
   const workbookXml = textOf(entries, "xl/workbook.xml");
   const relsXml = textOf(entries, "xl/_rels/workbook.xml.rels");
   if (!workbookXml || !relsXml) return { sheets: [] };
 
-  const sharedStringsXml = textOf(entries, "xl/sharedStrings.xml");
-  const sharedStrings = sharedStringsXml ? parseSharedStrings(sharedStringsXml, parser) : [];
-
   const sheetDefs = parseWorkbookSheets(workbookXml, parser);
   const rels = parseWorkbookRels(relsXml, parser);
+  const sheetPath = (target: string) =>
+    target.startsWith("worksheets/") ? `xl/${target}` : target.startsWith("/xl/") ? target.slice(1) : target;
+  const needed = new Set(["xl/sharedStrings.xml"]);
+  for (const def of sheetDefs) {
+    const target = rels.get(def.rId);
+    if (target) needed.add(sheetPath(target));
+  }
+  Object.assign(entries, unzipOffice(bytes, (n) => needed.has(n)));
+
+  const sharedStringsXml = textOf(entries, "xl/sharedStrings.xml");
+  const sharedStrings = sharedStringsXml ? parseSharedStrings(sharedStringsXml, parser) : [];
 
   const sheets: XlsxSheet[] = [];
   let budget = MAX_BOOK_PADDING;
@@ -271,7 +281,7 @@ export function readXlsx(bytes: Uint8Array): XlsxReadResult {
   for (const def of sheetDefs) {
     const target = rels.get(def.rId);
     if (!target) continue;
-    const path = target.startsWith("worksheets/") ? `xl/${target}` : target.startsWith("/xl/") ? target.slice(1) : target;
+    const path = sheetPath(target);
     // 読むシート数・合計マス数の上限を超えたら、以降は読まずに打ち切る
     if (sheets.length >= MAX_SHEETS || budget <= 0) {
       bookTruncated = true;

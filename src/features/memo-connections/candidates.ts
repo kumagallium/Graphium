@@ -10,6 +10,7 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
 import { splitMemoBody } from "../asset-browser/memo-body";
 import type { MemoConnectionCandidate } from "./MemoConnectionSuggestions";
 import { connectedNoteId, memoConnectionKey, noteConnectionId, type MemoConnectionOrigin, type MemoConnectionRecord } from "./memo-connection-store";
+import { ownSet } from "../../lib/own-table";
 
 export const MEMO_CONNECTION_CANDIDATES_APP_DATA_KEY = "memo-connection-candidates";
 
@@ -91,7 +92,7 @@ export function parseMemoConnectionCandidateFileFull(raw: unknown): MemoConnecti
     const checked: Record<string, string> = {};
     if (typeof a.checked === "object" && a.checked !== null && !Array.isArray(a.checked)) {
       for (const [id, stamp] of Object.entries(a.checked as Record<string, unknown>)) {
-        if (typeof stamp === "string") checked[id] = stamp;
+        if (typeof stamp === "string") ownSet(checked, id, stamp);
       }
     }
     file.ai = {

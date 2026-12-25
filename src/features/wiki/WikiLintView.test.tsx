@@ -490,3 +490,18 @@ describe("WikiLintView — おまかせで整える", () => {
 });
 
 afterEach(() => __setConfirmResponderForTest(null));
+
+describe("WikiLintView - 表に無い種類・重さ", () => {
+  it.each(["future_type", "constructor"])("type と severity が %s でも例外にならず描ける", (value) => {
+    const issue = {
+      type: value as never,
+      severity: value as never,
+      title: "知らない種類の指摘",
+      description: "d",
+      suggestion: "s",
+      affectedWikiIds: ["w1"],
+    };
+    renderView(baseReport({ issues: [issue] }));
+    expect(screen.getByText("知らない種類の指摘")).toBeTruthy();
+  });
+});

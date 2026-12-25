@@ -17,6 +17,7 @@ import type { GraphiumIndex } from "../navigation/index-file";
 import { parseExternalSource, type ExternalSourceKind } from "../network-graph/external-source";
 import type { WikiEntityInfo } from "./export-jsonld";
 import type { NoteProvExtras } from "./note-export";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 const ASSET_SOURCE_KINDS: ReadonlySet<ExternalSourceKind> = new Set<ExternalSourceKind>([
   "pdf",
@@ -26,7 +27,7 @@ const ASSET_SOURCE_KINDS: ReadonlySet<ExternalSourceKind> = new Set<ExternalSour
   "conversation",
 ]);
 
-const nfc = (s: string) => s.normalize("NFC").trim();
+const nfc = (s: string) => normalizeNfc(s).trim();
 
 function collectMentionLabels(content: unknown, out: Set<string>): void {
   if (!Array.isArray(content)) return;

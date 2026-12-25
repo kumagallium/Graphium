@@ -65,7 +65,7 @@ body:
     attributes:
       label: Logs
       description: |
-        Paste any relevant logs.
+        Paste any relevant logs. Before posting, please check that they contain no API keys, tokens or note content.
         - **Desktop (macOS)**: the AI backend (sidecar) log is at `~/Library/Logs/Graphium/sidecar.log`
         - **Desktop (Windows)**: `%LOCALAPPDATA%\com.graphium.app\logs\sidecar.log`
         - **Browser / Docker**: browser DevTools console output, or `docker compose logs`

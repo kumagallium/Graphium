@@ -15,18 +15,18 @@ import {
   SharedCitationCard,
   type CitationStatus,
 } from "../../features/sharing/SharedCitationCard";
-import type { SharedEntryType } from "../../lib/storage/shared";
 import { resolveCitation, type CitationResolution } from "./resolve";
-import { entryToCachedProps } from "./props";
+import { entryToCachedProps, readCachedProps } from "./props";
+import { SharedItemBoundary } from "../../features/sharing/SharedItemBoundary";
 import { hasSharedEntryOpenCallback, openSharedEntry } from "./callbacks";
 import { t, useLocaleSubscription } from "../../i18n";
 
 function SharedCitationView({ block, editor }: { block: any; editor: any }) {
   // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
   useLocaleSubscription();
+  // ノートに保存済みの控えは型を信じず、描ける形に直して使う
   const {
     sharedId,
-    citedHash,
     entryType,
     cachedTitle,
     cachedAuthor,
@@ -34,7 +34,7 @@ function SharedCitationView({ block, editor }: { block: any; editor: any }) {
     citedVersion,
     fileName,
     fileSizeLabel,
-  } = block.props;
+  } = readCachedProps(block.props);
 
   const [resolution, setResolution] = useState<CitationResolution | null>(null);
 
@@ -71,9 +71,11 @@ function SharedCitationView({ block, editor }: { block: any; editor: any }) {
 
   return (
     <div className="w-full" data-shared-citation-id={sharedId}>
+      {/* このカードの描画に失敗しても、ノートとアプリは動かし続ける */}
+      <SharedItemBoundary>
       <SharedCitationCard
         title={cachedTitle || t("citation.untitled")}
-        entryType={(entryType || "note") as SharedEntryType}
+        entryType={entryType}
         authorName={cachedAuthor}
         updatedAt={cachedUpdatedAt}
         status={status}
@@ -91,6 +93,7 @@ function SharedCitationView({ block, editor }: { block: any; editor: any }) {
             : undefined
         }
       />
+      </SharedItemBoundary>
     </div>
   );
 }

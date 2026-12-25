@@ -119,13 +119,14 @@ export function buildStepLineage(
     });
 }
 
-/** 木を上から順に並べる。depth は字下げの段 */
+/** 木を上から順に並べる。depth は字下げの段。続きが何千枚も 1 列に並んでも落ちないよう、再帰しない */
 export function flattenLineage(root: LineageNode): { node: LineageNode; depth: number }[] {
   const rows: { node: LineageNode; depth: number }[] = [];
-  const walk = (node: LineageNode, depth: number) => {
-    rows.push({ node, depth });
-    for (const child of node.children) walk(child, depth + 1);
-  };
-  walk(root, 0);
+  const rest = [{ node: root, depth: 0 }];
+  for (let row = rest.pop(); row; row = rest.pop()) {
+    rows.push(row);
+    const { node, depth } = row;
+    for (let i = node.children.length - 1; i >= 0; i--) rest.push({ node: node.children[i], depth: depth + 1 });
+  }
   return rows;
 }

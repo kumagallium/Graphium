@@ -16,6 +16,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { SharedEntry } from "../../lib/storage/shared";
+import { clipText } from "../../lib/normalize-text";
 import { findIncomingReferences, type GraphiumIndex } from "../navigation/index-file";
 import { collectOperationRows, normalizeOperationName } from "../network-graph/plan-flow";
 
@@ -161,7 +162,7 @@ export function parsePlanRowRef(raw: unknown): PlanRowRef | null {
     planIds,
     tableBlockId: r.tableBlockId,
     ...(isIdLike(r.rowId) ? { rowId: r.rowId } : {}),
-    rowName: r.rowName.slice(0, ROW_NAME_MAX_LENGTH),
+    rowName: clipText(r.rowName, ROW_NAME_MAX_LENGTH),
   };
 }
 

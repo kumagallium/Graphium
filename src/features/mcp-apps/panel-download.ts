@@ -1,4 +1,5 @@
 import { stripControlChars } from "./panel-message";
+import { ownTable } from "../../lib/own-table";
 // 画面（MCP Apps）が頼むファイル保存（ui/download-file）の下ごしらえ。
 // 規格の contents（EmbeddedResource | ResourceLink）から、保存の候補・断る理由・リンクの数を決める純粋な関数。
 // 実際の保存・確認の行は McpAppPanel 側。リンク（resource_link）は Graphium が外へ取りに行く形なので候補にしない。
@@ -32,7 +33,7 @@ export type DownloadPlan = {
 };
 
 /** 拡張子が無いときに足す、代表的な mimeType の拡張子 */
-const EXT_BY_MIME: Record<string, string> = {
+const EXT_BY_MIME: Record<string, string> = ownTable({
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/svg+xml": "svg",
@@ -42,7 +43,7 @@ const EXT_BY_MIME: Record<string, string> = {
   "text/plain": "txt",
   "text/html": "html",
   "text/markdown": "md",
-};
+});
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -92,7 +93,7 @@ export function fileNameFor(uri: unknown, mimeType: string): string {
   let stem = Array.from(tail ? name.slice(0, -tail.length) : name).slice(0, DOWNLOAD_NAME_MAX - tail.length);
   const enc = new TextEncoder();
   while (stem.length > 1 && enc.encode(stem.join("")).length + tail.length > DOWNLOAD_NAME_MAX_BYTES) stem = stem.slice(0, -1);
-  name = (stem.join("") + tail).replace(/[. ]+$/, "");
+  name = (stem.join("") + tail).replace(/(?<![. ])[. ]+$/, "");
   return name || "download";
 }
 

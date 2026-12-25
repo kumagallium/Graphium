@@ -10,7 +10,7 @@
 //
 //   Atom が安定すれば、Atom を組み合わせる Synthesis も安定する。
 
-import { jsonrepair } from "jsonrepair";
+import { jsonrepair } from "../../lib/bounded-json-repair.js";
 import { CodedError } from "../../lib/ai-error-codes.js";
 import type { AtomRelation, AtomType, AtomShape, AtomTransfer, EpistemicStatus, ShapeFamily } from "../../lib/document-types.js";
 import {
@@ -22,6 +22,8 @@ import {
 } from "../../lib/document-types.js";
 import type { ClaimSnapshot } from "./wiki-types.js";
 import { generationLanguageName } from "../../lib/language.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 /** Atom の推論的役割（提案 v4 Phase 1.2）として認める値の一覧 */
 const ATOM_TYPE_VALUES: AtomType[] = [
@@ -475,7 +477,7 @@ export function parseAtomizerOutput(
 ): AtomCandidate[] {
   {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) jsonText = jsonMatch[1].trim();
 
     let parsed: unknown;
@@ -492,7 +494,7 @@ export function parseAtomizerOutput(
         repaired = true;
         console.warn("Atomizer 出力の JSON を jsonrepair で修復してパースした（途中切断の可能性）");
       } catch {
-        console.error("Atomizer 出力のパース失敗（修復不能）:", err);
+        console.error("Atomizer 出力のパース失敗（修復不能）:", describeErrorForLog(err));
         throw new AtomizerOutputParseError(err, jsonText.slice(0, 200));
       }
     }
@@ -692,7 +694,7 @@ export function parseAtomizerReinforcements(
   let parsed: unknown;
   try {
     let jsonText = text.trim();
-    const m = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const m = matchCodeFence(jsonText);
     if (m) jsonText = m[1].trim();
     try {
       parsed = JSON.parse(jsonText);
@@ -792,7 +794,7 @@ export function buildReliftUserMessage(items: ReliftInput[]): string {
 export function parseReliftOutput(text: string): ReliftResult[] {
   try {
     let jsonText = text.trim();
-    const m = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const m = matchCodeFence(jsonText);
     if (m) jsonText = m[1].trim();
     const parsed = JSON.parse(jsonText);
     const arr = parsed.atoms ?? parsed;
@@ -805,7 +807,7 @@ export function parseReliftOutput(text: string): ReliftResult[] {
         body: String(a.body).trim(),
       }));
   } catch (err) {
-    console.error("Relift 出力のパース失敗:", err);
+    console.error("Relift 出力のパース失敗:", describeErrorForLog(err));
     return [];
   }
 }
@@ -846,7 +848,7 @@ export function buildTransferJudgeUserMessage(items: TransferJudgeInput[]): stri
 export function parseTransferJudgeOutput(text: string): TransferJudgeResult[] {
   try {
     let jsonText = text.trim();
-    const m = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const m = matchCodeFence(jsonText);
     if (m) jsonText = m[1].trim();
     const parsed = JSON.parse(jsonText);
     const arr = parsed.items ?? parsed;
@@ -859,7 +861,7 @@ export function parseTransferJudgeOutput(text: string): TransferJudgeResult[] {
         reason: typeof a.reason === "string" ? a.reason : "",
       }));
   } catch (err) {
-    console.error("Transfer judge 出力のパース失敗:", err);
+    console.error("Transfer judge 出力のパース失敗:", describeErrorForLog(err));
     return [];
   }
 }
@@ -920,7 +922,7 @@ export function buildFoldJudgeUserMessage(items: FoldJudgeInput[]): string {
 export function parseFoldJudgeOutput(text: string): FoldJudgeResult[] {
   try {
     let jsonText = text.trim();
-    const m = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const m = matchCodeFence(jsonText);
     if (m) jsonText = m[1].trim();
     const parsed = JSON.parse(jsonText);
     const arr = parsed.items ?? parsed;
@@ -937,7 +939,7 @@ export function parseFoldJudgeOutput(text: string): FoldJudgeResult[] {
         reason: typeof a.reason === "string" ? a.reason : "",
       }));
   } catch (err) {
-    console.error("Fold judge 出力のパース失敗:", err);
+    console.error("Fold judge 出力のパース失敗:", describeErrorForLog(err));
     return [];
   }
 }
@@ -1031,7 +1033,7 @@ existing:  "${p.existing.title}" — ${p.existing.body}`;
 export function parseAtomDuplicateJudgeOutput(text: string): AtomDuplicateJudgeResult[] {
   try {
     let jsonText = text.trim();
-    const m = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const m = matchCodeFence(jsonText);
     if (m) jsonText = m[1].trim();
     let parsed: unknown;
     try {
@@ -1054,7 +1056,7 @@ export function parseAtomDuplicateJudgeOutput(text: string): AtomDuplicateJudgeR
         reason: typeof a.reason === "string" ? a.reason : "",
       }));
   } catch (err) {
-    console.warn("Atom duplicate judge 出力のパース失敗（fail-closed: different 扱い）:", err);
+    console.warn("Atom duplicate judge 出力のパース失敗（fail-closed: different 扱い）:", describeErrorForLog(err));
     return [];
   }
 }

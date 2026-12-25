@@ -29,6 +29,7 @@ import { findFirstTermMatch } from "./pdf-term-focus";
 import { usePdfSearch } from "./use-pdf-search";
 import { FIND_OWN_ATTR } from "./content-search";
 import { SearchBar } from "../document-search/SearchBar";
+import { boundedPdfPageCount } from "../../lib/pdf-page-limit";
 
 export type PdfViewerProps = {
   entry: MediaIndexEntry;
@@ -468,7 +469,8 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
   }, []);
 
   const onDocumentLoad = useCallback(({ numPages: total }: { numPages: number }) => {
-    setNumPages(total);
+    // ページ数は PDF が自分で名乗る数。その数だけページの枠を並べるので、上限までにする
+    setNumPages(boundedPdfPageCount(total));
     setError(null);
   }, []);
 

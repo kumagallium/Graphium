@@ -85,7 +85,16 @@ revision/activity. Ordinary Skill metadata updates still preserve the existing
 Schema language.
 
 Each note is a single JSON file (or one row in IndexedDB for the `local`
-provider). The top-level shape:
+provider). When a note is loaded, a field whose type does not match the shape
+below is removed or replaced with an empty value. Unknown fields are kept, and
+so is a string this build does not know in a field with a fixed set of values
+(such as `source`, `kind` and `paperSize`), so that a value written by a newer
+build survives a save by an older one. The one exception is the `role` of a
+saved chat message (§2.5): anything other than `"user"` is read as
+`"assistant"`. A JSON file that is not note-shaped (`pages` is not an array, or
+holds no page object) is left as it is and does not appear in the note list.
+
+The top-level shape:
 
 ```ts
 type GraphiumDocument = {
@@ -1898,7 +1907,9 @@ entry. Notes persist their chats as part of saving the note; neither of
 those two views has an explicit save action, so both write on a short
 debounce whenever the conversation changes and flush once more when the
 view closes (`useAppDataChatPersistence`). Deleting the last chat writes
-`null`, the same logical delete used for snapshots.
+`null`, the same logical delete used for snapshots. Both app-data chat
+stores are shaped when read, the same way as a note's `chats`: a value that
+is not an array reads as no chats, and an entry without an `id` is dropped.
 
 A chat can be **forked**: the messages up to a chosen point are copied
 into a new `ScopeChat` (new `id`, `forkedFrom` pointing at the parent)
@@ -2329,7 +2340,8 @@ cites it — no `usedIn`, no shared entry, no note revision snapshot and no
 template refer to it. Otherwise the edits are registered as a new material
 that carries `revisionOf: <previous fileId>` (the PROV `wasRevisionOf`
 relation) and the same id in `derivedFromAssets`, so the asset graph links the
-two; the name, folders (`noteContexts`), `sourceInfo` and the source date are carried over, and
+two; the name, folders (`noteContexts`), `sourceInfo`, the source date and
+the material's own mark for AI (§5.5) are carried over, and
 the earlier material is left untouched. The field is optional and older
 indexes simply lack it. Like `derivedFromAssets`, it is kept in the media
 index and is not yet written into the PROV export.
@@ -2355,10 +2367,12 @@ unarchived member (by `uploadedAt`) of the same `type`; a group whose
 versions differ in type keeps one entry per type. Folded members are not
 archived or changed, and are listed under **Versions** in the material's
 details. The list's search and folder filter also match on a folded member's
-name and folders. Notes keep pointing at the `fileId` they stored: a note's
-block holds one version through `props.url`, and replacing it with the newest
-one is a user action that only rewrites that block's `url` and `name` (the
-media index is not changed; `usedIn` follows at the next save). A
+name and folders, so taking a material out of a folder also takes out its other
+versions of the same `type` (`editMediaEntriesContexts`); putting it in a
+folder changes that version only. Notes keep pointing at the `fileId` they
+stored: a note's block holds one version through `props.url`, and replacing it
+with the newest one is a user action that only rewrites that block's `url` and
+`name` (the media index is not changed; `usedIn` follows at the next save). A
 `revisionOf` that names the entry itself or a missing entry is ignored;
 entries whose `revisionOf` form a cycle are still one group.
 
@@ -4674,6 +4688,15 @@ A single JSON file aggregates the metadata of every note, Wiki document,
 and Skill. It powers the left-nav list, search, back-link computation,
 and label filters.
 
+The media index and the memo (captures) index are also shaped when read: a
+field whose type does not match is removed or replaced with an empty value,
+items that cannot be referred to (not an object, or without an id / `fileId`)
+are dropped, and unknown fields are kept.
+
+When an index entry is built or read back, each field is shaped to its
+declared type and fields whose type does not match are dropped (the process
+index in §5.3 does the same).
+
 ```ts
 type GraphiumIndex = {
   version: number;     // INDEX_SCHEMA_VERSION
@@ -5245,6 +5268,13 @@ app and the MCP server):
 3. When a file's folders disagree, `excluded` wins.
 4. A material's folders are the ones set on it plus the folders of the
    notes that use it — the same folders the materials list shows it under.
+   Materials linked by `revisionOf` (**Material versions**, §2.7) count as one
+   for `excluded`: when it applies to any version, by its own mark or a
+   folder's, every version is left out, including archived ones, one that
+   carries its own `trusted` mark, and one of another `type` that the list
+   keeps on its own row. `trusted` does not spread to the other versions by
+   this rule. Marking a material in the list writes the mark to every
+   version, since they count as one.
 5. A Knowledge page (claim, topic, insight, answer) ignores folder marks.
    It is left out when it has its own `excluded` mark, or when **every**
    source it derives from (`derivedFromNotes` / `derivedFromClaims`,
@@ -5265,7 +5295,18 @@ app and the MCP server):
    not left out unless a mark for that anchor is still in the file.
 7. A note made from a left-out source (a translation, an extracted
    procedure) is a note of its own and is not left out by that; only the
-   source's original text is withheld.
+   source's original text is withheld. A copy of the whole source is the
+   exception: duplicating a note, one of its saved versions, or the shared
+   copy of a note that is on this device writes `excluded` on the new note
+   when the original is left out, and so does turning a left-out Excel
+   file's calculations into a note, which copies all of its tables and
+   formulas. The new note is not put in the original's folders, so a
+   folder's mark is written as the note's own. A note that continues
+   another one takes the original's mark and its folders. If the marks
+   cannot be read or written, the copy is not made. The mark is written when
+   the copy is made, so copies made by an app version without this rule have
+   none. Saving a note as a template does not carry the mark over, and neither
+   does making a note from that template.
 
 **What `excluded` does.** The file is not handed to AI on these paths:
 chat context and the tools the chat model can call, explicit `@`
@@ -5284,13 +5325,31 @@ found by search, not named in the operation log, and cannot be read by
 id — ids are matched without regard to letter case, Unicode form or a
 file extension, since a tool's id becomes a file name). Voice writing in
 a left-out note still works: what the person says is sent, the note's
-existing content is not. One path is not covered: summarizing or
-cleaning up a meeting transcript block acts on the block the person is
-looking at and does not consult the marks. A left-out URL source keeps
+existing content is not. Cleaning up or summarizing a meeting transcript
+block is refused when its recording is left out. When only the note that
+holds the block is left out, the recording's transcript is still sent, without
+that note's title and text as hints (a memo note taken during the meeting is
+judged by its own mark). A block whose transcript an earlier app version
+expanded into paragraphs of the note (`expanded`) is summarized from those
+paragraphs, so that is refused when the note is left out. A left-out URL source keeps
 its URL in a visible page's source list (the URL is the source's id);
 its title and text are not shown. A copy of a page that was shared
-before the mark was set is not recalled from the shared folder, and the
-shared-library chat and embeddings do not consult the marks. An answer
+is not recalled from the shared folder, so other people and their AI can
+still read it. In your own app, while the note or material it was made
+from is still on this device (the note index links a note by
+`sharedEntryId`, the media index links a material by `sharedRef.id`), the
+copy of a left-out note or material is left out as well: cross-search (its
+passages, sections and title), the chat beside the opened copy (including
+turning that chat into knowledge) and the embeddings made on this device.
+Copies shared by other people, copies whose original was permanently
+deleted, and copies shared as proposals or templates carry no such link
+and are not left out. A copy of a note or material that is in the trash is
+left out of cross-search and the embeddings, with or without a mark (unless
+another note or material that is not in the trash links to the same copy).
+Opening such a copy and asking in the chat beside it still sends it, the
+same as asking beside a note opened from the trash. Turning off shared
+content for AI in settings covers the cross-search and embeddings for all
+shared entries. An answer
 the model already gave stays in that conversation's history and is sent
 again with the next turn, even if a source it drew on is marked later.
 In a left-out note, actions that start from its chat (saving an answer
@@ -6159,12 +6218,14 @@ extra.planRow?: {
   note you own, the original or a fork, in the desktop app. A read-only view
   of the plan in the shared folder lists the matching records by row name.
 
-**Forking and row links.** `forkSharedNote` drops, from the fork, the table
-row links (`tableMeta.noteLinks`) that point at notes which do not exist on
-the forking device, turns those rows' first cells from "@name" back into
-"name" (the row identity and other cell styles stay), and removes the
-matching entries from the document's `noteLinks`. Row links to notes that do
-exist locally (forking your own shared note) are kept.
+**Forking and row links.** `forkSharedNote` keeps, in the fork, only the table
+row links (`tableMeta.noteLinks`) that you made yourself: the note must exist on
+the forking device, and one of your own notes for this entry (the note you
+shared, or an earlier fork) must link a row to it too. For the other links it
+turns the rows' first cells from "@name" back into "name" (the row identity and
+other cell styles stay), and removes the matching entries from the document's
+`noteLinks`. Forking your own shared note, with its body as you shared it, keeps
+every link to a note on the device.
 
 #### Checklist count of a shared note (`extra.checklist`)
 
@@ -6562,7 +6623,10 @@ forkedFrom?: {
 The fork is treated as a separate identity from the original; PROV
 records the lineage between them (the fork's first revision lists
 `shared:<sharedId>` in `prov:used`, the same way a note created from a
-shared template does).
+shared template does). A fork starts without the shared body's
+`documentProvenance` (edit history), which belongs to the original. If the
+sender included the note's `chats`, the fork keeps them without their MCP
+panels.
 
 Forking also stashes the shared body it just read, so a later proposal
 can diff against the version that was forked:

@@ -27,6 +27,7 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import { t } from "../../i18n";
 import { splitAttrLabel, type FlowEntity } from "./activity-graph-adapter";
 import { KIND_PALETTE, selectionRing } from "./flow-palette";
+import { ownTable } from "../../lib/own-table";
 
 export type EntityFlowNodeData = {
   entity: FlowEntity;
@@ -47,13 +48,13 @@ export type EntityFlowNodeData = {
 export type EntityFlowNodeType = Node<EntityFlowNodeData, "entity">;
 
 
-const MEDIA_ICONS: Record<string, typeof ImageIcon> = {
+const MEDIA_ICONS: Record<string, typeof ImageIcon> = ownTable({
   image: ImageIcon,
   video: Film,
   audio: Music,
   pdf: FileText,
   file: FileText,
-};
+});
 
 const miniBtnStyle: CSSProperties = {
   display: "inline-flex",

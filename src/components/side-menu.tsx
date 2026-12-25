@@ -54,6 +54,8 @@ import {
   runOcrForImage,
   OCR_CAPABLE_BLOCK_TYPES,
 } from "../features/media-ocr";
+import { ownGet } from "../lib/own-table";
+import { quoteMediaHider } from "../features/source-trust/quote-gate";
 
 // 派生ノート作成用のグローバルコールバック
 let openLinkDropdownFn: ((params: {
@@ -236,11 +238,14 @@ function AiAssistantMenuItem() {
           block.type === "heading" || block.type === "step"
             ? collectBlockScope(editor.document, block)
             : [block];
+        const hideMedia = await quoteMediaHider(targetBlocks);
+        if (!hideMedia) return;
         // 「表 N」の自動名は文書順で決まるので、番号付けはページ全体で行う
         const markdown = await blocksToMarkdown(editor, targetBlocks, {
           tableMeta: tableMetaStore?.getSnapshot(),
           calcWritebacks: tableMetaStore?.calcWritebacks,
           documentBlocks: editor.document,
+          hideMedia,
         });
         aiAssistant.openChat({
           sourceBlockIds: targetBlocks.map((b: any) => b.id),
@@ -559,7 +564,7 @@ export function AlignmentMenuItems() {
   // textAlignment プロパティを持つブロックは標準プロパティで、持たないブロックは
   // サイドストアで配置を保存する。ストアが無い文脈では非対応ブロックは出さない。
   const supportsNativeAlign = Boolean(
-    (editor as any).schema?.blockSchema?.[block.type]?.propSchema?.textAlignment,
+    ownGet<any>((editor as any).schema?.blockSchema, block.type)?.propSchema?.textAlignment,
   );
   const useStore = !supportsNativeAlign;
   if (useStore && !alignStore) return null;

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // shareTemplate のテスト。share-note.test.ts と同じく Tauri invoke をモックする。
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -10,6 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { shareTemplate } from "./share-template";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
+import { isOwnSharedBody } from "../../lib/storage/shared/own-body";
 import type { AuthorIdentity } from "../document-provenance/types";
 import type { PageTemplate } from "../template/types";
 
@@ -219,6 +221,15 @@ describe("shareTemplate — body / extra", () => {
     expect(fs.entries.size).toBe(2);
     // ノート側の共有状態は触らない
     expect(doc.sharedRef).toBeUndefined();
+  });
+
+  it("共有した本文を、自分のものとして控える", async () => {
+    const page = makePage();
+    const shared = await shareTemplate(makeDoc(page), page, { sharedRoot: "/tmp/shared", author, title: "T" });
+    if (!shared.ok) throw new Error(shared.error);
+    const stored = JSON.parse([...fs.entries.values()][0]);
+    const body = Uint8Array.from(atob(stored.body_base64), (c) => c.charCodeAt(0));
+    expect(await isOwnSharedBody(shared.entry.id, body)).toBe(true);
   });
 
   it("ページ以外（他ページ・チャット・来歴）は body に入らない", async () => {

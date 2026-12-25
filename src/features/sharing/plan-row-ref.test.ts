@@ -323,6 +323,9 @@ describe("他の人が書いた封筒への防御", () => {
     expect(parsed?.planIds[0]).toBe("plan-0");
     expect(parsed?.rowId).toBeUndefined();
     expect(parsed?.rowName.length).toBe(ROW_NAME_MAX_LENGTH);
+    // 上限の位置に絵文字があるときは、その字ごと落とす
+    const name = "あ".repeat(ROW_NAME_MAX_LENGTH - 1);
+    expect(parsePlanRowRef({ planIds: ["p"], tableBlockId: "t", rowName: `${name}🍞` })?.rowName).toBe(name);
     expect(parsePlanRowRef({ planIds: ["p"], tableBlockId: "t".repeat(500), rowName: "a" })).toBeNull();
   });
 

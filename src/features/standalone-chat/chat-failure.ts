@@ -2,9 +2,11 @@
 // （原因の厳密な特定ではない）。既存のエラーコード（ai-error-codes.ts）があればそれを先に使い、
 // 無いときだけ生のメッセージの文字列から素朴に判定する。
 
+import { ownTable } from "../../lib/own-table";
+
 export type ChatFailureKind = "unreachable" | "limit" | "auth" | "notConfigured" | "unknown";
 
-const KIND_BY_CODE: Record<string, ChatFailureKind> = {
+const KIND_BY_CODE: Record<string, ChatFailureKind> = ownTable({
   NO_MODEL_REGISTERED: "notConfigured",
   CHATGPT_PLAN_LIMIT_REACHED: "limit",
   COPILOT_SUBSCRIPTION_AUTH_EXPIRED: "auth",
@@ -16,7 +18,7 @@ const KIND_BY_CODE: Record<string, ChatFailureKind> = {
   LOCAL_MODEL_UNAVAILABLE: "unreachable",
   CHATGPT_PLAN_UNAVAILABLE: "unreachable",
   AI_CALL_TIMEOUT: "unreachable",
-};
+});
 
 // HTTP の状態コードは、数字として独立しているときだけ見る
 // （"140123 tokens" の中の 401 を認証の失敗と取り違えないため）

@@ -19,6 +19,8 @@ import { inlineContentToText, type InlineTextOptions } from "../features/markdow
 import { mathBlockToMarkdown } from "../features/math/markdown-math";
 import { oneLineText } from "../features/mcp-apps/panel-message";
 import { resultPartsFromProps, resultPartsToAiText } from "../blocks/mcp-app/result-parts";
+import { headingLevelOf } from "../lib/heading-level";
+import { fenceLengthFor } from "../lib/code-fence";
 
 const FOR_AI: InlineTextOptions = { scripts: true };
 
@@ -117,8 +119,8 @@ export function blocksToMarkdown(
 
     switch (type) {
       case "heading": {
-        const level = Number(block.props?.level) || 2;
-        if (text) out.push(`${"#".repeat(Math.min(level, 6))} ${text}`);
+        // level は 1〜6 にそろえて読む（負の数で repeat が投げる）
+        if (text) out.push(`${"#".repeat(headingLevelOf(block, 2))} ${text}`);
         break;
       }
       case "bulletListItem":
@@ -149,8 +151,7 @@ export function blocksToMarkdown(
         // 文の中に ``` があっても閉じられないよう、外側の fence を内側の最長より長くする
         const source = typeof block.props?.source === "string" ? block.props.source : "";
         if (!source.trim()) break;
-        const longest = Math.max(0, ...(source.match(/`+/g) ?? []).map((run: string) => run.length));
-        const fence = "`".repeat(Math.max(3, longest + 1));
+        const fence = "`".repeat(fenceLengthFor(source));
         out.push(`${fence}mermaid\n${source}\n${fence}`);
         break;
       }
@@ -159,8 +160,7 @@ export function blocksToMarkdown(
         // 動かさず、元の HTML をコードとして出す
         const source = typeof block.props?.source === "string" ? block.props.source : "";
         if (!source.trim()) break;
-        const longest = Math.max(0, ...(source.match(/`+/g) ?? []).map((run: string) => run.length));
-        const fence = "`".repeat(Math.max(3, longest + 1));
+        const fence = "`".repeat(fenceLengthFor(source));
         out.push(`${fence}html\n${source}\n${fence}`);
         break;
       }
@@ -168,8 +168,7 @@ export function blocksToMarkdown(
         // Python ブロックのコードは props.code にある（content は無い）。動かさず、コードとして出す
         const code = typeof block.props?.code === "string" ? block.props.code : "";
         if (!code.trim()) break;
-        const longest = Math.max(0, ...(code.match(/`+/g) ?? []).map((run: string) => run.length));
-        const fence = "`".repeat(Math.max(3, longest + 1));
+        const fence = "`".repeat(fenceLengthFor(code));
         out.push(`${fence}python\n${code}\n${fence}`);
         break;
       }

@@ -20,6 +20,7 @@ import { formatWikiMentionLabel } from "./mention-menu";
 import type { TableMeta } from "../../lib/document-types";
 import { collectTableBlocks, readCellText } from "../table-meta/table-cells";
 import { renamePlanRowInTable } from "../network-graph/plan-flow";
+import { ownSet } from "../../lib/own-table";
 
 type InlineRun = {
   type?: string;
@@ -309,11 +310,11 @@ export function renameMentionRowsInTables(
               .sort((a, b) => b.prefix.length - a.prefix.length)
               .find((p) => key.startsWith(p.prefix) && key !== p.to && cellTexts.has(p.to)));
       if (hit && !Object.prototype.hasOwnProperty.call(meta.noteLinks, hit.to)) {
-        noteLinks[hit.to] = noteId;
+        ownSet(noteLinks, hit.to, noteId);
         rowRenames.push({ from: key, to: hit.to });
         changed = true;
       } else {
-        noteLinks[key] = noteId;
+        ownSet(noteLinks, key, noteId);
       }
     }
     if (changed) nextMetas.set(blockId, { ...meta, noteLinks });

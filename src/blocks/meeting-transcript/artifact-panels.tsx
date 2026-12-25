@@ -9,6 +9,7 @@ import { t } from "../../i18n";
 import { mmss } from "../../features/meeting-recorder/transcript-format";
 import type { ArtifactSource, CleanupDoc, SummaryDoc } from "../../features/meeting-recorder/artifacts";
 import { SEARCH_SCOPE_ATTR } from "../../features/document-search/block-text-search";
+import { ownGet } from "../../lib/own-table";
 
 /** ノート内検索（Cmd+F）の対象にする囲い（ボタンや案内の文は含めない） */
 const searchScope = { [SEARCH_SCOPE_ATTR]: "" };
@@ -293,7 +294,7 @@ export function CleanupPanel(p: {
         {p.cleanup.paragraphs.map((para) => (
           <div key={para.id} className={`whitespace-pre-wrap leading-relaxed ${para.raw ? "text-muted-foreground" : ""}`}>
             <TimeChip startMs={para.startMs} onSeek={p.onSeek} />{" "}
-            {para.track && <span className="font-medium">{p.labels[para.track]}: </span>}
+            {para.track && <span className="font-medium">{ownGet(p.labels, para.track)!}: </span>}
             {para.text}
           </div>
         ))}

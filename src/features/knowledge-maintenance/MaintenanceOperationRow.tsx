@@ -12,10 +12,11 @@ import { useT } from "../../i18n";
 import { formatDateTime } from "../version-snapshots/SnapshotRow";
 import { describeOperation } from "./summary";
 import type { MaintenanceOperation, MaintenanceOperationKind, MaintenanceOperationState } from "./types";
+import { ownTable } from "../../lib/own-table";
 
 type TFn = ReturnType<typeof useT>;
 
-const KIND_ICONS: Record<MaintenanceOperationKind, typeof Undo2> = {
+const KIND_ICONS: Record<MaintenanceOperationKind, typeof Undo2> = ownTable({
   merge_topics: GitMerge,
   merge_atoms: GitMerge,
   regenerate: RefreshCw,
@@ -27,7 +28,7 @@ const KIND_ICONS: Record<MaintenanceOperationKind, typeof Undo2> = {
   mcp_generate_insights: Sparkles,
   mcp_generate_topics: Sparkles,
   undo: Undo2,
-};
+});
 
 /** describeOperation の params（数値）を t() に渡せる文字列にそろえる */
 function toStringParams(params: Record<string, string | number>): Record<string, string> {
@@ -81,7 +82,8 @@ export function MaintenanceOperationRow({
   actorLabel,
 }: MaintenanceOperationRowProps) {
   const t = useT();
-  const Icon = KIND_ICONS[operation.kind];
+  // 表に無い種類（新しい版が書いた記録など）でも行を描けるよう、既定のアイコンにする
+  const Icon = KIND_ICONS[operation.kind] ?? RefreshCw;
   const sentence = operationSentence(operation, t);
 
   // タイトルを押せる部分にする。タイトルの位置は、目印の文字を入れて翻訳した文を割って求める

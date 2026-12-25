@@ -366,3 +366,15 @@ describe("extractSourceTopicStatements - 新形式トピック（topicMarkdown�
     expect(extractSourceTopicStatements(doc)).toEqual([]);
   });
 });
+
+describe("extractTopicStatements: 閉じの無い [[claim:", () => {
+  it("開きが大量に並んでもすぐ終わる", () => {
+    const doc = {
+      pages: [{ blocks: [{ id: "b1", type: "paragraph", props: {}, content: [{ type: "text", text: "[[claim:".repeat(40_000), styles: {} }], children: [] }], knowledgeLinks: [] }],
+      wikiMeta: { derivedFromClaims: ["c1"], derivedFromNotes: [], kind: "topic" },
+    } as unknown as GraphiumDocument;
+    const t = performance.now();
+    expect(extractTopicStatements(doc)).toEqual([]);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

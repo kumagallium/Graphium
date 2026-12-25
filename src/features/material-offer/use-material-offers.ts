@@ -28,6 +28,7 @@ import { safeForPreview } from "./image-size";
 import { blockedExtOfName } from "../../lib/blocked-material-exts";
 import { computeBlobHash } from "../../lib/storage/shared/hash";
 import type { MaterialOffer } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 /** 見張る間隔 */
 export const OFFER_POLL_MS = 4000;
@@ -136,7 +137,7 @@ export function useMaterialOffers({ enabled, deps }: { enabled: boolean; deps: M
     );
     // 画像の縮小図は 1 度だけ作る
     for (const m of next) {
-      if (previewsRef.current[m.id] || noPreviewRef.current.has(m.id)) continue;
+      if (ownGet(previewsRef.current, m.id) || noPreviewRef.current.has(m.id)) continue;
       if (!PREVIEW_MIME.has(m.mimeType) || m.size > PREVIEW_MAX_BYTES) {
         noPreviewRef.current.add(m.id);
         continue;
@@ -192,7 +193,7 @@ export function useMaterialOffers({ enabled, deps }: { enabled: boolean; deps: M
     const alive = new Set(metas.map((m) => m.id));
     const gone = Object.keys(previews).filter((id) => !alive.has(id));
     if (gone.length === 0) return;
-    for (const id of gone) URL.revokeObjectURL(previews[id]);
+    for (const id of gone) URL.revokeObjectURL(ownGet(previews, id)!);
     setPreviews((p) => Object.fromEntries(Object.entries(p).filter(([id]) => alive.has(id))));
   }, [metas, previews]);
 
@@ -246,7 +247,7 @@ export function useMaterialOffers({ enabled, deps }: { enabled: boolean; deps: M
   );
 
   const pasteFor = useCallback(
-    (offer: MaterialOffer) => pasteToNote[offer.id] ?? Boolean(offer.pasteDefault),
+    (offer: MaterialOffer) => ownGet(pasteToNote, offer.id) ?? Boolean(offer.pasteDefault),
     [pasteToNote],
   );
 
@@ -301,7 +302,7 @@ export function useMaterialOffers({ enabled, deps }: { enabled: boolean; deps: M
       client: m.client,
       offeredAt: m.offeredAt,
       ...(m.noteId && noteTitle ? { noteId: m.noteId, noteTitle, pasteDefault: isFreshNote(note?.createdAt, m.offeredAt) } : {}),
-      ...(previews[m.id] ? { previewUrl: previews[m.id] } : {}),
+      ...(ownGet(previews, m.id) ? { previewUrl: ownGet(previews, m.id)! } : {}),
     };
   });
 

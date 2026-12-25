@@ -33,6 +33,8 @@ import {
   setWikiTitleMap,
   type RetrievedPassage,
 } from "./retriever";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
 const dense = (documentId: string, sectionId: string, score: number, text = `${documentId}/${sectionId}`): SearchResult => ({
   documentId,
@@ -239,6 +241,8 @@ describe("retrieveWikiContext（共有ライブラリのレーン）", () => {
 
   beforeEach(async () => {
     searchMock.mockReset();
+    // 印を読めていないと共有の写しは渡さないので、「印なし」を読んだ状態にする
+    __setTrustFileForTest(emptyTrustFile());
     setWikiTitleMap(new Map());
     setWikiIndexForRetriever("");
     // 埋め込みは使わない（fetch を落として dense = [] にする）
@@ -261,6 +265,7 @@ describe("retrieveWikiContext（共有ライブラリのレーン）", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     __setSharedLibraryLoaderForTest(null, { root: null });
+    __setTrustFileForTest(null);
   });
 
   /** kinds に含まれる種類のヒットだけ返す（索引の振る舞いを最小限で真似る） */

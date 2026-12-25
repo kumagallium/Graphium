@@ -145,6 +145,60 @@ describe("UpdateSharedNoteDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("同じ共有物が 2 つの共有フォルダにあるときは、書かずに理由を出す", async () => {
+    __setSharedLibraryLoaderForTest(
+      async () => ({
+        entries: {
+          note: [TARGET],
+          knowledge: [],
+          reference: [],
+          "data-manifest": [],
+          template: [],
+          report: [],
+          comment: [],
+          proposal: [],
+        },
+        errors: {},
+      }),
+      { roots: ["/tmp/shared-root", "/tmp/other-root"] },
+    );
+    const { update, onClose } = renderDialog();
+    fireEvent.click(screen.getByText(t("share.update.dialog.submit")));
+    // 反映先は他の人の共有物なので、作者でない人向けの案内になる
+    expect(
+      await screen.findByText(t("share.failed.otherFolderNotMine", { folder: "shared-root, other-root" })),
+    ).toBeTruthy();
+    expect(update).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("他の人の共有物は、無関係な共有フォルダが届かなくても反映できる", async () => {
+    __setSharedLibraryLoaderForTest(
+      async (root) => {
+        if (root === "/tmp/other-root") throw new Error("not mounted");
+        return {
+          entries: {
+            note: [TARGET],
+            knowledge: [],
+            reference: [],
+            "data-manifest": [],
+            template: [],
+            report: [],
+            comment: [],
+            proposal: [],
+          },
+          errors: {},
+        };
+      },
+      { roots: ["/tmp/shared-root", "/tmp/other-root"] },
+    );
+    const { update, onUpdated } = renderDialog();
+    fireEvent.click(screen.getByText(t("share.update.dialog.submit")));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledTimes(1));
+    const [, options] = update.mock.calls[0] as unknown as [GraphiumDocument, Record<string, unknown>];
+    expect(options.root).toBe("/tmp/shared-root");
+  });
+
   it("反映先が共有ライブラリに無ければ反映させない", () => {
     renderDialog({ entries: [] });
     expect(screen.getByText(t("share.update.dialog.noTarget"))).toBeTruthy();

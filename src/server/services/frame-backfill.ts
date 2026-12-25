@@ -18,6 +18,7 @@ import {
   type IngesterObservationFrame,
   type IngesterRuleFrame,
 } from "./wiki-ingester.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
 
 /** 出典 1 件あたりに LLM へ渡す最大文字数（超えた分は切り詰めて truncatedSources に報告する） */
 export const FRAME_SOURCE_MAX_CHARS = 40_000;
@@ -132,7 +133,7 @@ export function parseFrameBackfillOutput(
   let parsed: unknown;
   try {
     let jsonText = text.trim();
-    const m = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const m = matchCodeFence(jsonText);
     if (m) jsonText = m[1];
     parsed = JSON.parse(jsonText);
   } catch {

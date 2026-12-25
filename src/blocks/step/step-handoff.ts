@@ -103,12 +103,26 @@ export function receiveCrossNoteOutput(args: {
 }
 
 /** このノートのリンクのうち、他のノートから受け取った行（表の行 ID）の一覧 */
-export function receivedRowIdentities(links: readonly BlockLink[]): Set<string> {
+export function receivedRowIdentities(links: readonly BlockLink[]): ReadonlySet<string> {
+  const known = receivedByLinks.get(links);
+  if (known) return known;
   const rows = new Set<string>();
   for (const link of links) {
     if (link.type === "informed_by" && link.targetNoteId && link.sourceEntityId) rows.add(link.sourceEntityId);
   }
+  receivedByLinks.set(links, rows);
   return rows;
+}
+
+// 一覧はノートで 1 つ。ステップの数だけ作り直さないように、リンクの配列ごとに覚える
+const receivedByLinks = new WeakMap<readonly BlockLink[], ReadonlySet<string>>();
+const keyByReceived = new WeakMap<ReadonlySet<string>, string>();
+
+/** 受け取った行の一覧の鍵（中身が同じなら同じ文字列） */
+export function receivedRowsKey(received: ReadonlySet<string>): string {
+  let key = keyByReceived.get(received);
+  if (key === undefined) keyByReceived.set(received, (key = [...received].sort().join("\n")));
+  return key;
 }
 
 // ── 続きのページの候補 ──

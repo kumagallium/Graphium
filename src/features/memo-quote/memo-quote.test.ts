@@ -127,6 +127,12 @@ describe("memoQuoteStyleCss", () => {
     expect(memoQuoteStyleCss([])).toBe("");
   });
 
+  it("id の改行でも、文字列の外へ出ない（改行で文字列が切れて、後ろが別の規則になるのを防ぐ）", () => {
+    const css = memoQuoteStyleCss(["x\n{} body{display:none} .q{"]);
+    expect(css.split("\n")).toHaveLength(1);
+    expect(css).toContain('[data-id="x\\a {} body{display:none} .q{"]');
+  });
+
   it("id の引用符・バックスラッシュはエスケープして、規則を壊さない", () => {
     const css = memoQuoteStyleCss(['x"] { color: red } [data-id="y']);
     // 引用符の前に \ が入る（属性値の中に閉じ込められる）

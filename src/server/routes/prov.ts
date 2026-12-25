@@ -55,6 +55,7 @@ import {
 } from "../../lib/ai-error-codes.js";
 import type { ModelConfig } from "../config/models.js";
 import { appendSkillSection } from "../services/skill-section.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 import { askWithCutOffRetry, type ShortThinkingEffort } from "../services/short-thinking.js";
 
 const app = new Hono();
@@ -213,7 +214,7 @@ app.post("/ingest-url", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("PROV ingest-url error:", err);
+    console.error("PROV ingest-url error:", describeErrorForLog(err));
     // runAgentLoop 由来の CodedError（認証エラー等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -286,7 +287,7 @@ app.post("/ingest-pdf", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("PROV ingest-pdf error:", err);
+    console.error("PROV ingest-pdf error:", describeErrorForLog(err));
     // runAgentLoop 由来の CodedError（認証エラー等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -322,7 +323,7 @@ app.post("/align-labels", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("PROV align-labels error:", err);
+    console.error("PROV align-labels error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -407,7 +408,7 @@ app.post("/plan-from-answer", async (c) => {
       },
     });
   } catch (err) {
-    console.error("PROV plan-from-answer error:", err);
+    console.error("PROV plan-from-answer error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -438,7 +439,7 @@ app.post("/plan-check", async (c) => {
     });
     return c.json({ items: parsePlanCheckOutput(result.message, input), tokenUsage: result.tokenUsage, model: result.model });
   } catch (err) {
-    console.error("PROV plan-check error:", err);
+    console.error("PROV plan-check error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });

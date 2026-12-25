@@ -1185,3 +1185,42 @@ describe("findIncomingReferencesMap", () => {
     }
   });
 });
+
+describe("buildIndexEntry: ラベルの相手のブロックを引く", () => {
+  const file = { id: "n", name: "n.graphium.json", modifiedTime: "2026-01-01", createdTime: "2026-01-01" };
+  const docOf = (blocks: unknown[], labels: Record<string, string>) =>
+    ({
+      version: 5,
+      title: "t",
+      createdAt: "2026-01-01",
+      modifiedAt: "2026-01-01",
+      pages: [{ id: "p", title: "t", blocks, labels, provLinks: [], knowledgeLinks: [] }],
+    }) as unknown as GraphiumDocument;
+  const para = (id: string, text: string, children: unknown[] = []) => ({
+    id,
+    type: "paragraph",
+    props: {},
+    content: [{ type: "text", text, styles: {} }],
+    children,
+  });
+
+  it("同じ id が 2 つあるときは文書の順で先のもの（子は次の兄弟より先）", () => {
+    const entry = buildIndexEntry("n", docOf([para("a", "親", [para("x", "子")]), para("x", "兄弟")], { x: "material" }), file);
+    expect(entry.labels.map((l) => l.preview)).toEqual(["子"]);
+  });
+
+  it("null の混じった木でも投げずに読む", () => {
+    const entry = buildIndexEntry("n", docOf([null, para("x", "本文")], { x: "material" }), file);
+    expect(entry.labels.map((l) => l.preview)).toEqual(["本文"]);
+  });
+
+  it("ブロックもラベルも多いノートがすぐ読める", () => {
+    const blocks = Array.from({ length: 50_000 }, (_, i) => ({ id: `k${i}`, type: "paragraph", props: {}, content: [] }));
+    const labels = Object.fromEntries(Array.from({ length: 100_000 }, (_, i) => [`g${i}`, "material"]));
+    const doc = docOf(blocks, labels);
+    const t = performance.now();
+    const entry = buildIndexEntry("n", doc, file);
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(entry.labels).toEqual([]);
+  });
+});

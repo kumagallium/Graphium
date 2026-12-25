@@ -5,11 +5,15 @@
 // 同じサーバーに複数ブラウザ・端末からアクセスしても同じデータが見える。
 
 import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
+import { safeMediaType } from "../../safe-media-type";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
+import { assertNotePages } from "../../document-shape";
 import { assertWritableDocumentVersion } from "../../document-version-gate";
 import { stampDocumentVersion } from "../../document-version";
 import { assertValidAppDataKey } from "../app-data-key";
+import { isPlainObject, str } from "../../shape";
+import { storedRecords } from "../../stored-shape";
 
 const TOKEN_KEY = "graphium_server_token";
 // 機能検出キャッシュ（同一セッション内で再問い合わせしない）
@@ -68,11 +72,25 @@ export async function fetchCapabilities(): Promise<
     }
     if (!res.ok) return null;
     const data = (await res.json()) as { serverStorage: boolean; requiresAuth: boolean };
+    if (!isPlainObject(data)) return null;
     cachedCapabilities = data;
     return data;
   } catch {
     return null;
   }
+}
+
+/**
+ * 一覧の応答を整える。並びでない応答は「読めない」として投げる（空の一覧として扱うと、
+ * 索引の組み直しがノートを無いものとして扱う）。id の無い要素は落とす
+ */
+function fileList<T>(body: unknown): T[] {
+  if (!Array.isArray(body)) throw new Error("一覧の応答を読めませんでした");
+  return storedRecords<T>(body, {
+    required: ["id"],
+    fixes: { name: str, mimeType: str, modifiedTime: str, createdTime: str },
+    defaults: { name: () => "" },
+  });
 }
 
 async function authedFetchInternal(path: string, init?: RequestInit): Promise<Response> {
@@ -139,14 +157,13 @@ export class ServerFilesystemProvider implements StorageProvider {
 
   async listFiles(): Promise<GraphiumFile[]> {
     const res = await authedFetchInternal("/api/storage/notes");
-    const files = (await res.json()) as ServerFileInfo[];
-    return files;
+    return fileList<ServerFileInfo>(await res.json());
   }
 
   async loadFile(fileId: string): Promise<GraphiumDocument> {
     const res = await authedFetchInternal(`/api/storage/notes/${encodeURIComponent(fileId)}`);
     const json = (await res.json()) as GraphiumDocument;
-    return migrateToLatest(json, fileId);
+    return assertNotePages(migrateToLatest(json, fileId));
   }
 
   async loadFileRaw(fileId: string): Promise<GraphiumDocument> {
@@ -206,7 +223,11 @@ export class ServerFilesystemProvider implements StorageProvider {
     const cached = mediaBlobCache.get(fileId);
     if (cached) return cached;
     const res = await authedFetchInternal(`/api/storage/media/${encodeURIComponent(fileId)}`);
-    const blob = await res.blob();
+    const raw = await res.blob();
+    // blob: の URL を単体で開いても文書として動かないよう、種類を整えてから URL にする
+    // （応答の種類は、古いサーバーだと取り込んだ側の申告のまま来る）
+    const type = safeMediaType(raw.type);
+    const blob = raw.type === type ? raw : new Blob([raw], { type });
     const url = URL.createObjectURL(blob);
     mediaBlobCache.set(fileId, url);
     return url;
@@ -231,6 +252,8 @@ export class ServerFilesystemProvider implements StorageProvider {
   }
 
   extractFileId(url: string): string | null {
+    // url は他人の JSON のブロックからも来る（文字列とは限らない）。文字列でなければ、手元の素材を指していない
+    if (typeof url !== "string") return null;
     const match = url.match(/^media-server:\/\/(.+)$/);
     if (match) return match[1];
     // Legacy 互換: Google Drive プロバイダ時代に登録されたエントリは
@@ -328,7 +351,7 @@ export class ServerFilesystemProvider implements StorageProvider {
     { id: string; name: string; mimeType: string; createdTime: string }[]
   > {
     const res = await authedFetchInternal("/api/storage/media");
-    return (await res.json()) as ServerMediaInfo[];
+    return fileList<ServerMediaInfo>(await res.json());
   }
 
   // --- メディア原文テキスト（B-persist: URL Reader 原文などの永続保存） ---
@@ -375,12 +398,12 @@ export class ServerFilesystemProvider implements StorageProvider {
 
   async listWikiFiles(): Promise<GraphiumFile[]> {
     const res = await authedFetchInternal("/api/storage/wiki");
-    return (await res.json()) as ServerFileInfo[];
+    return fileList<ServerFileInfo>(await res.json());
   }
 
   async loadWikiFile(fileId: string): Promise<GraphiumDocument> {
     const res = await authedFetchInternal(`/api/storage/wiki/${encodeURIComponent(fileId)}`);
-    return migrateToLatest((await res.json()) as GraphiumDocument, fileId);
+    return assertNotePages(migrateToLatest((await res.json()) as GraphiumDocument, fileId));
   }
 
   async createWikiFile(_title: string, content: GraphiumDocument): Promise<string> {
@@ -416,7 +439,7 @@ export class ServerFilesystemProvider implements StorageProvider {
 
   async listSkillFiles(): Promise<GraphiumFile[]> {
     const res = await authedFetchInternal("/api/storage/skills");
-    return (await res.json()) as ServerFileInfo[];
+    return fileList<ServerFileInfo>(await res.json());
   }
 
   async loadSkillFile(fileId: string): Promise<GraphiumDocument> {

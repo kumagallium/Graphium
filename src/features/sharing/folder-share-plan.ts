@@ -4,6 +4,7 @@
 // 変更の有無も、「変更の提案」として共有中のノートも見分けられないため。
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { ownGet } from "../../lib/own-table";
 import type { NoteIndexEntry } from "../navigation/index-file";
 import { folderShareKey, type FolderShareLinks } from "./folder-share-link";
 import { isChangedSinceShared } from "./shared-content";
@@ -51,7 +52,7 @@ export function collectFolderShareNotes<T extends IndexNote>(
       }
       if (!k.startsWith(`${key}/`)) continue;
       const name = context.trim().slice(context.trim().indexOf("/") + 1).trim();
-      if (links[k]) {
+      if (ownGet(links, k)) {
         separate.set(k, name);
         continue;
       }
@@ -80,7 +81,7 @@ export function markMissingCopies(
   entryRoots: Readonly<Record<string, string>>,
 ): FolderShareItem[] {
   return items.map((i) =>
-    (i.status === "changed" || i.status === "current") && !(i.sharedId && entryRoots[i.sharedId])
+    (i.status === "changed" || i.status === "current") && !(i.sharedId && ownGet(entryRoots, i.sharedId))
       ? { ...i, status: "missing" }
       : i,
   );

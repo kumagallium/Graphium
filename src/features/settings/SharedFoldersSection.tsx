@@ -42,6 +42,7 @@ import { loadAuthorIdentity } from "../identity";
 import { notifySharedLibraryChanged, useSharedLibrary } from "../sharing/shared-library-store";
 import { SharedRootUnreachable } from "../sharing/SharedRootUnreachable";
 import { SETTINGS_CARD_CLASS, SETTINGS_INNER_CARD_CLASS } from "./SettingsGroup";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export type SharedFoldersSectionProps = {
   /** 一覧が変わったとき（親が「共有フォルダがあるか」で他の項目を出し分けるため） */
@@ -87,12 +88,12 @@ export function SharedFoldersSection({ onChange, __test }: SharedFoldersSectionP
   const countsByRoot = useMemo(() => {
     const out: Record<string, Record<string, number>> = {};
     for (const e of source.entries) {
-      const root = source.entryRoots[e.id];
+      const root = ownGet(source.entryRoots, e.id)!;
       if (!root) continue;
       const kind = COUNT_KINDS.find((k) => k.types.includes(e.type));
       if (!kind) continue;
-      out[root] ??= {};
-      out[root][kind.key] = (out[root][kind.key] ?? 0) + 1;
+      if (ownGet(out, root) == null) ownSet(out, root, {});
+      ownSet(ownGet(out, root)!, kind.key, (ownGet(ownGet(out, root)!, kind.key) ?? 0) + 1);
     }
     return out;
   }, [source.entries, source.entryRoots]);
@@ -194,8 +195,8 @@ export function SharedFoldersSection({ onChange, __test }: SharedFoldersSectionP
             folder={folder}
             isDefault={i === 0}
             showDefault={folders.length > 1}
-            reach={reach[folder.root] ?? "checking"}
-            counts={countsByRoot[folder.root]}
+            reach={ownGet(reach, folder.root) ?? "checking"}
+            counts={ownGet(countsByRoot, folder.root)!}
             open={openId === folder.id}
             naming={namingId === folder.id}
             onToggle={() => setOpenId((cur) => (cur === folder.id ? null : folder.id))}
@@ -289,8 +290,8 @@ function SharedFolderRow({
   const pickFolder = __test?.pickFolder ?? pickSharedRoot;
   const pickBlob = __test?.pickFolder ?? pickBlobRoot;
 
-  const countText = COUNT_KINDS.filter((k) => (counts?.[k.key] ?? 0) > 0)
-    .map((k) => `${t(k.labelKey)} ${counts![k.key]}`)
+  const countText = COUNT_KINDS.filter((k) => (ownGet(counts, k.key) ?? 0) > 0)
+    .map((k) => `${t(k.labelKey)} ${ownGet(counts!, k.key)!}`)
     .join("・");
 
   const runTest = useCallback(async () => {

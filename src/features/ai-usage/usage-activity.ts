@@ -8,6 +8,8 @@
 
 import type { StorageProvider } from "../../lib/storage/types";
 import { AI_USAGE_KEY_PREFIX, isAiUsageFile, type AiUsageFile } from "./usage-log";
+import { ownTable } from "../../lib/own-table";
+import { isPlainObject } from "../../lib/shape";
 
 /** 見る範囲（日数）。これより古い記録は読まない */
 export const USAGE_WINDOW_DAYS = 30;
@@ -17,7 +19,7 @@ export const USAGE_HALF_LIFE_DAYS = 7;
 export const USAGE_MAX_FILES = 400;
 
 /** 使われ方ごとの重み。回答に引用された方を、外の AI が開いただけより重く見る */
-const EVENT_WEIGHT = { cite: 1, read: 0.6 } as const;
+const EVENT_WEIGHT = ownTable({ cite: 1, read: 0.6 } as const);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -84,6 +86,8 @@ export function computeUsageActivity(
   const nowMs = now.getTime();
   for (const f of files) {
     for (const e of f.events) {
+      // 壊れた 1 件で全体を空にしない
+      if (!isPlainObject(e) || typeof e.t !== "string" || typeof e.ref !== "string") continue;
       const t = Date.parse(e.t);
       if (!Number.isFinite(t)) continue;
       const age = nowMs - t;

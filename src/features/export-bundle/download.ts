@@ -24,9 +24,11 @@ import {
   type BulkProvEntries,
 } from "../prov-export/bulk-export";
 import { runFolderExport } from "./folder-output";
+import { ensureAiGate, maskKnowledgeText } from "../source-trust/ai-gate";
 import type { MaterialReader } from "../prov-export/bulk-materials";
 import type { KnowledgeSource } from "../prov-export/bulk-knowledge";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { ownSet } from "../../lib/own-table";
 
 /** 一覧が固まらないよう、この件数ごとに描画へ手番を返す */
 const YIELD_EVERY = 10;
@@ -41,6 +43,8 @@ export type BundleOptions = {
   /** ナレッジのページ（AI がまとめたページ）。Markdown か来歴のどちらかが選ばれているときだけ意味を持つ */
   knowledge: boolean;
   materials: boolean;
+  /** 「参照しない」のノート・素材・メモを入れない。既定は入れない（false を明示したときだけ全部入れる） */
+  excludeAiExcluded?: boolean;
   /** 保存の形。"folder" はデスクトップ版だけ（素材の大きさに上限が無い）。無ければ "zip" */
   output?: "zip" | "folder";
 };
@@ -138,6 +142,27 @@ export async function estimateMaterialCount(target: ExportTarget): Promise<numbe
 }
 
 /**
+ * 対象のうち「参照しない」で外れる件数（選ぶ画面に出す）。ノート・ナレッジのページと、
+ * 対象のノートが使う素材を数える。印が読めなければ例外
+ */
+export async function countExcludedInTarget(provider: StorageProvider, target: ExportTarget): Promise<number> {
+  const excluded = await ensureAiGate();
+  if (excluded.noteIds.size === 0 && excluded.mediaIds.size === 0) return 0;
+  const noteIds = target === "all" ? (await provider.listFiles()).map((f) => f.id) : target;
+  const noteIndex = await readOrNull(readIndexFile);
+  const media: MediaIndexEntry[] = (await readOrNull(readMediaIndex))?.media ?? [];
+  const knowledge = await knowledgeSourceFor(provider, target, noteIndex);
+  const ids = new Set([...noteIds, ...(knowledge?.ids ?? [])]);
+  const notes = [...ids].filter((id) => excluded.noteIds.has(id)).length;
+  const selected = target === "all" ? null : new Set(target);
+  const materials = media.filter(
+    (m) =>
+      excluded.mediaIds.has(m.fileId) && (m.usedIn ?? []).some((u) => (selected ? selected.has(u.noteId) : true)),
+  ).length;
+  return notes + materials;
+}
+
+/**
  * 選んだものが 1 種類で、書き出せたノートが 1 件・計画も素材も無いなら、ZIP にせずそのファイルだけ落とす。
  * 失敗した件数は画面に出す
  */
@@ -219,6 +244,8 @@ export async function exportBundle(
 ): Promise<BundleResult> {
   const noteIds = target === "all" ? (await provider.listFiles()).map((f) => f.id) : target;
   const ctx = await readContext();
+  // 印を読めなければ例外（外したものを入れたまま書き出さない）
+  const excluded = options.excludeAiExcluded === false ? undefined : await ensureAiGate();
   // ナレッジは Markdown か来歴のどちらかが選ばれているときだけ意味を持つ
   const knowledge =
     options.knowledge && (options.markdown || options.prov) ? await knowledgeSourceFor(provider, target, ctx.noteIndex, onProgress) : undefined;
@@ -226,8 +253,16 @@ export async function exportBundle(
     buildProvZipFiles(noteIds, (id) => provider.loadFile(id), ctx, new Date(), {
       prov: options.prov,
       ...(knowledge ? { knowledge } : {}),
+      ...(excluded ? { excluded } : {}),
       ...(options.markdown
-        ? { markdown: async (doc, title) => buildMarkdownFileContent(title, await graphiumDocToMarkdown(doc)) }
+        ? {
+            markdown: async (doc, title) => {
+              // 外した素材を開くデータ表の行・録音の発言も書かない
+              const body = await graphiumDocToMarkdown(doc, excluded && { hideMedia: (fileId) => excluded.mediaIds.has(fileId) });
+              // AI が作ったページには、外した資料の題が「@題」で残りうる
+              return buildMarkdownFileContent(title, excluded && doc.wikiMeta ? maskKnowledgeText(body) : body);
+            },
+          }
         : {}),
       ...(materials ? { materials } : {}),
       onProgress,
@@ -277,9 +312,9 @@ export async function exportBundle(
   }
   // 索引を先頭に置く（ZIP を開いたとき最初に目に入るように）
   const entries: Zippable = { [PROV_ZIP_INDEX]: strToU8(result.files.get(PROV_ZIP_INDEX) ?? "") };
-  for (const [path, text] of result.files) if (path !== PROV_ZIP_INDEX) entries[path] = strToU8(text);
+  for (const [path, text] of result.files) if (path !== PROV_ZIP_INDEX) ownSet(entries, path, strToU8(text));
   // 素材の実体は圧縮しない（画像・PDF・音声・動画はたいてい圧縮済みで、縮まずに時間だけかかる）
-  for (const [path, bytes] of result.binaries) entries[path] = [bytes, { level: 0 }];
+  for (const [path, bytes] of result.binaries) ownSet(entries, path, [bytes, { level: 0 }]);
   const zipped = zipSync(entries);
   const blob = new Blob([zipped as unknown as BlobPart], { type: "application/zip" });
   await downloadBlob(blob, `graphium-export-${dateStamp()}.zip`);

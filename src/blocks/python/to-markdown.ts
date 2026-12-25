@@ -17,21 +17,33 @@ function textFence(text: string): MarkdownBlock {
   };
 }
 
+/**
+ * 書き出す文字（コードと、残した実行結果のテキスト）。コードが空なら null。
+ * Markdown の書き出しと、ほかのアプリへ貼る形（view.tsx の toExternalHTML）が同じ文字を使う
+ */
+export function pythonExportTexts(
+  props: { code?: unknown; output?: unknown } | null | undefined,
+): { code: string; outputs: string[] } | null {
+  const code = typeof props?.code === "string" ? props.code : "";
+  if (!code.trim()) return null;
+  const outputs: string[] = [];
+  const o = parsePythonOutput(props?.output);
+  if (o) {
+    const body = [o.stdout.replace(/(?<!\n)\n+$/, ""), o.repr ? `→ ${o.repr}` : ""].filter((s) => s !== "").join("\n");
+    if (body) outputs.push(body);
+    if (o.error.trim()) outputs.push(o.error.replace(/(?<!\n)\n+$/, ""));
+  }
+  return { code, outputs };
+}
+
 export const pythonToMarkdown: BlockToMarkdown = (block, ctx) => {
-  const code = typeof block.props?.code === "string" ? block.props.code : "";
-  if (!code.trim()) return [...ctx.children];
+  const parts = pythonExportTexts(block.props);
+  if (!parts) return [...ctx.children];
   const fence: MarkdownBlock = {
     type: "codeBlock",
     props: { language: "python" },
-    content: [{ type: "text", text: code, styles: {} }],
+    content: [{ type: "text", text: parts.code, styles: {} }],
     children: [],
   };
-  const out: MarkdownBlock[] = [fence];
-  const o = parsePythonOutput(block.props?.output);
-  if (o) {
-    const body = [o.stdout.replace(/\n+$/, ""), o.repr ? `→ ${o.repr}` : ""].filter((s) => s !== "").join("\n");
-    if (body) out.push(textFence(body));
-    if (o.error.trim()) out.push(textFence(o.error.replace(/\n+$/, "")));
-  }
-  return [...out, ...ctx.children];
+  return [fence, ...parts.outputs.map(textFence), ...ctx.children];
 };

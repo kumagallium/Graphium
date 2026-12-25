@@ -69,6 +69,7 @@ import {
   handoffCandidates,
   receiveCrossNoteOutput,
   receivedRowIdentities,
+  receivedRowsKey,
   subscribePageOrigin,
 } from "./step-handoff";
 import { columnsClass, stageCellClass } from "./stage-layout";
@@ -112,7 +113,7 @@ function readDocument(editor: any): any[] {
 function useStepFields(editor: any, stepId: string, received: ReadonlySet<string>): StepFields {
   const { labels } = useLabelStore();
   // 中身が同じなら同じ文字列にして、関係ないリンクの変化では読み直さない
-  const receivedKey = useMemo(() => [...received].sort().join("\n"), [received]);
+  const receivedKey = receivedRowsKey(received);
   const tableMeta = useTableMetaStoreOptional();
   const mediaLabels = useMediaInlineLabelStoreOptional()?.labels;
   const metas = tableMeta?.metas;

@@ -13,6 +13,7 @@
 //
 // ここは React にも IndexedDB にも Tauri にも依存しない（テストしやすさのため）。
 
+import { repairDocumentShape } from "../../lib/document-shape";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { LexicalSourceInput } from "../lexical-search/lexical-index";
 import { chunkNoteDocument, chunkPlainText } from "../lexical-search/chunk";
@@ -20,6 +21,7 @@ import { extractWikiSections } from "../wiki/section-extract";
 import { normalizeNoteContexts } from "../note-context/context-tags";
 import type { SharedEntry } from "../../lib/storage/shared";
 import { checklistCountOfDocument, type SharedChecklistCount } from "./checklist-count";
+import { ownGet } from "../../lib/own-table";
 
 /** 索引対象にする共有エントリの type（template / report は共有導線が無いので対象外） */
 export const SHARED_INDEXABLE_TYPES = ["note", "knowledge", "reference", "data-manifest"] as const;
@@ -30,7 +32,7 @@ export function sharedEntryFingerprint(entry: SharedEntry): string {
 }
 
 function extraString(entry: SharedEntry, key: string): string {
-  const v = (entry.extra as Record<string, unknown> | undefined)?.[key];
+  const v = ownGet((entry.extra as Record<string, unknown> | undefined), key);
   return typeof v === "string" ? v.trim() : "";
 }
 
@@ -43,7 +45,7 @@ function extraString(entry: SharedEntry, key: string): string {
 export function parseSharedBody(body: Uint8Array): GraphiumDocument | null {
   try {
     const doc = JSON.parse(new TextDecoder().decode(body)) as GraphiumDocument;
-    return doc && typeof doc === "object" && Array.isArray(doc.pages) ? doc : null;
+    return doc && typeof doc === "object" && Array.isArray(doc.pages) ? repairDocumentShape(doc) : null;
   } catch {
     return null;
   }

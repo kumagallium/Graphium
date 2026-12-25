@@ -8,6 +8,7 @@
 // - クリップボードには 3 つの形で置く: Graphium のブロック（貼ると数式ブロックになる）・
 //   HTML・文字（`$$ … $$`。ほかのアプリではこの文字が貼られる）
 
+import { setClipMark } from "../../lib/clipboard-trust";
 import { escapeText, type FormulaLine } from "./formula-tex";
 
 /** 一度に写す式の数の上限 */
@@ -83,7 +84,12 @@ export async function writeMathClipboard(data: MathClipboard, doc: Document = do
   let done = false;
   const onCopy = (e: ClipboardEvent) => {
     if (!e.clipboardData) return;
-    if (data.internal !== null) e.clipboardData.setData("blocknote/html", data.internal);
+    if (data.internal !== null) {
+      e.clipboardData.setData("blocknote/html", data.internal);
+      // このアプリが作った中身の印。無いと、貼る側で外から来たものとして扱われる。
+      // 中身は呼び出し側が組み立てた数式ブロックだけなので、どの画面から写しても own でよい
+      setClipMark(e.clipboardData, "own", data.internal);
+    }
     e.clipboardData.setData("text/html", data.html);
     e.clipboardData.setData("text/plain", data.plain);
     e.preventDefault();

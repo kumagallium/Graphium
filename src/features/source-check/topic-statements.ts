@@ -20,6 +20,8 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import { inlineContentToText } from "../markdown-export/inline-text";
 import { SOURCE_CITATION_RE, splitPassage } from "../../lib/source-citations";
+import { ownGet, ownSet } from "../../lib/own-table";
+import { boundedStarts, linearRegExp } from "../../lib/linear-scan";
 
 export type TopicStatement = {
   /** 照合する文（プレーンテキスト。引用部分は除く） */
@@ -73,13 +75,16 @@ function isBlueCitationElement(el: any): boolean {
   );
 }
 
+// 閉じの無い開きが並んでも読み直さないように、開始位置を絞る
+const LEGACY_CLAIM_RE = linearRegExp(/\[\[claim:([^\]]+)\]\]/g, boundedStarts("[[claim:", /\]/, "]]"));
+
 /** `[[claim:<id>]]` 形式の未解決引用を text から取り除きつつ、該当 id を集める */
 function extractLegacyClaimRefs(
   text: string,
   derivedFromClaims: ReadonlySet<string>,
 ): { text: string; claimIds: string[] } {
   const claimIds: string[] = [];
-  const next = text.replace(/\[\[claim:([^\]]+)\]\]/g, (whole, id) => {
+  const next = text.replace(LEGACY_CLAIM_RE, (whole, id) => {
     if (derivedFromClaims.has(id)) {
       claimIds.push(id);
       return "";
@@ -207,7 +212,7 @@ export function extractSourceTopicStatements(doc: GraphiumDocument): TopicStatem
       sourceIds.push(id);
       const { passage, unverified } = splitPassage(rawPassage);
       const into = unverified ? unverifiedPassages : passages;
-      if (passage && !into[id]) into[id] = passage;
+      if (passage && !ownGet(into, id)) ownSet(into, id, passage);
       return "";
     }).trim();
 

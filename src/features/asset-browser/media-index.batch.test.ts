@@ -85,8 +85,15 @@ function installFakeStorage(initial: MediaIndex) {
     const cur = JSON.parse(stored) as MediaIndex;
     stored = JSON.stringify({ ...cur, media: [...cur.media, entry] });
   };
+  const otherWriter = (change: (media: MediaIndexEntry[]) => MediaIndexEntry[]) => {
+    const cur = JSON.parse(stored) as MediaIndex;
+    stored = JSON.stringify({ ...cur, media: change(cur.media) });
+  };
+  const corrupt = (text: string) => {
+    stored = text;
+  };
   const storedIds = () => new Set((JSON.parse(stored) as MediaIndex).media.map((m) => m.fileId));
-  return { stats, control, otherWriterAdds, storedIds, storedCount: () => (JSON.parse(stored) as MediaIndex).media.length };
+  return { stats, control, otherWriterAdds, otherWriter, corrupt, stored: () => JSON.parse(stored) as MediaIndex, storedIds, storedCount: () => (JSON.parse(stored) as MediaIndex).media.length };
 }
 
 /** 1 件の登録（アップロード経路: メモリを土台に足して保存）の模擬 */
@@ -467,4 +474,92 @@ describe.skipIf(!process.env.BENCH)("計測", () => {
       appendFileSync(process.env.BENCH_OUT ?? "/dev/stderr", `[bench ${mode}] ${JSON.stringify(results)}\n`);
     }, 600_000);
   }
+});
+
+// 別の書き手（別ウィンドウ・別の端末）の変更を、まとめ書きの古い内容で戻さない
+describe("まとめ書き中の別の書き手", () => {
+  const rows = (fake: ReturnType<typeof installFakeStorage>) => new Map(fake.stored().media.map((m) => [m.fileId, m]));
+  const cases: [string, (media: MediaIndexEntry[]) => MediaIndexEntry[], (r: Map<string, MediaIndexEntry>) => void][] = [
+    [
+      "既存の行に deletedAt を付ける",
+      (media) => media.map((m) => (m.fileId === "f2" ? { ...m, deletedAt: "2026-02-02T00:00:00.000Z" } : m)),
+      (r) => expect(r.get("f2")?.deletedAt).toBe("2026-02-02T00:00:00.000Z"),
+    ],
+    ["行を足す", (media) => [...media, makeEntry(555)], (r) => expect(r.has("f555")).toBe(true)],
+    ["行を消す", (media) => media.filter((m) => m.fileId !== "f3"), (r) => expect(r.has("f3")).toBe(false)],
+  ];
+
+  for (const [title, change, check] of cases) {
+    it(`${title}: 両方の変更が残る`, async () => {
+      const fake = installFakeStorage(baseIndex(5));
+      const stale = (await readMediaIndex())!;
+      beginMediaIndexBatch();
+      await addOne(1, "read-save");
+      fake.otherWriter(change);
+      await addOne(2, "read-save");
+      // 古い土台（描画側の控え）を元にした保存でも、触っていない行は戻さない
+      const current = (await readMediaIndex())!;
+      const added = current.media.filter((m) => m.fileId.startsWith("f100"));
+      await saveMediaIndex(
+        { ...stale, updatedAt: new Date(Date.now() + 20).toISOString(), media: [...stale.media, ...added] },
+        { deferrable: true },
+      );
+      await endMediaIndexBatch();
+      check(rows(fake));
+      expect(rows(fake).has("f100001")).toBe(true);
+      expect(rows(fake).has("f100002")).toBe(true);
+    });
+  }
+
+  it("書いたあとに別の書き手が変えた自分の行は、次の書き込みで戻さない", async () => {
+    const fake = installFakeStorage(baseIndex(2));
+    await readMediaIndex();
+    beginMediaIndexBatch();
+    await addOne(1, "read-save");
+    await flushPendingMediaIndex();
+    fake.otherWriter((media) => media.map((m) => (m.fileId === "f100001" ? { ...m, name: "other.png" } : m)));
+    await addOne(2, "read-save");
+    await endMediaIndexBatch();
+    expect(rows(fake).get("f100001")?.name).toBe("other.png");
+  });
+
+  it("自分が書き換えた行は、自分の内容が残る", async () => {
+    const fake = installFakeStorage(baseIndex(3));
+    const base = (await readMediaIndex())!;
+    beginMediaIndexBatch();
+    await saveMediaIndex(
+      { ...base, updatedAt: new Date(Date.now() + 1).toISOString(), media: base.media.map((m) => (m.fileId === "f1" ? { ...m, name: "mine.png" } : m)) },
+      { deferrable: true },
+    );
+    fake.otherWriter((media) => [...media, makeEntry(555)]);
+    await endMediaIndexBatch();
+    expect(rows(fake).get("f1")?.name).toBe("mine.png");
+    expect(rows(fake).has("f555")).toBe(true);
+  });
+
+  it("行の並びが無い形のファイルは土台にせず、メモリの内容を書く", async () => {
+    const fake = installFakeStorage(baseIndex(3));
+    await readMediaIndex();
+    beginMediaIndexBatch();
+    await addOne(1, "read-save");
+    fake.corrupt("{}");
+    await endMediaIndexBatch();
+    expect(fake.storedCount()).toBe(4);
+  });
+});
+
+describe("まとめ書き中の書き戻し", () => {
+  it("取り込みで足した行は、書けたあとに古い全体で書き戻されても残る", async () => {
+    const fake = installFakeStorage(baseIndex(3));
+    await readMediaIndex();
+    beginMediaIndexBatch();
+    await addOne(1, "read-save");
+    await flushPendingMediaIndex();
+    fake.otherWriter((media) => media.filter((m) => m.fileId !== "f100001"));
+    await addOne(2, "read-save");
+    await endMediaIndexBatch();
+    expect(fake.storedIds().has("f100001")).toBe(true);
+    expect(fake.storedIds().has("f100002")).toBe(true);
+    expect(fake.storedCount()).toBe(5);
+  });
 });

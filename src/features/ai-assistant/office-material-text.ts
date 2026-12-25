@@ -4,7 +4,7 @@
 // 表の数値もそのまま渡す。図・画像は渡らない（文字だけ）。
 // 種類は拡張子や MIME ではなく中身で見分ける（.doc の名前の .docx や、パスワード付きの .docx も正しく扱える）。
 
-import { unzipSync } from "fflate";
+import { inspectOffice } from "../../lib/office-unzip";
 
 /** これ以上の大きさのファイルは読まない（索引の PDF・Office の上限と同じ） */
 export const OFFICE_CHAT_MAX_BYTES = 40 * 1024 * 1024;
@@ -31,14 +31,11 @@ function isZip(bytes: Uint8Array): boolean {
 function inspectZip(bytes: Uint8Array): { kind: "docx" | "xlsx" | "pptx" | null; xmlBytes: number } {
   let kind: "docx" | "xlsx" | "pptx" | null = null;
   let xmlBytes = 0;
-  unzipSync(bytes, {
-    filter: (file) => {
-      if (/\.(xml|rels)$/i.test(file.name)) xmlBytes += file.originalSize;
-      if (file.name.startsWith("word/")) kind ??= "docx";
-      else if (file.name.startsWith("xl/")) kind ??= "xlsx";
-      else if (file.name.startsWith("ppt/")) kind ??= "pptx";
-      return false;
-    },
+  inspectOffice(bytes, (file) => {
+    if (/\.(xml|rels)$/i.test(file.name)) xmlBytes += file.originalSize;
+    if (file.name.startsWith("word/")) kind ??= "docx";
+    else if (file.name.startsWith("xl/")) kind ??= "xlsx";
+    else if (file.name.startsWith("ppt/")) kind ??= "pptx";
   });
   return { kind, xmlBytes };
 }
@@ -82,6 +79,8 @@ export async function extractOfficeMaterialText(blob: Blob): Promise<OfficeTextR
     return await readText(new Uint8Array(await blob.arrayBuffer()));
   } catch (err) {
     const reason = (err as { reason?: unknown } | null)?.reason;
-    return { ok: false, reason: reason === "encrypted" ? "encrypted" : "unreadable" };
+    // "too-large" は展開の上限（lib/office-unzip）で止めたもの
+    if (reason === "encrypted" || reason === "too-large") return { ok: false, reason };
+    return { ok: false, reason: "unreadable" };
   }
 }

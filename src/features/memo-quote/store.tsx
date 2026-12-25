@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import type { MemoQuoteRef } from "../../lib/document-types";
+import { ownSet } from "../../lib/own-table";
 
 export type MemoQuoteStore = {
   /** blockId → 紐づけ */
@@ -60,7 +61,7 @@ export function MemoQuoteProvider({ children }: { children: ReactNode }) {
 
   const getSnapshot = useCallback((): Record<string, MemoQuoteRef> => {
     const obj: Record<string, MemoQuoteRef> = {};
-    for (const [k, v] of quotes) obj[k] = v;
+    for (const [k, v] of quotes) ownSet(obj, k, v);
     return obj;
   }, [quotes]);
 

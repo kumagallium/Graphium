@@ -17,7 +17,7 @@ type State = {
   action: StepNoteAction | null;
   decorations: DecorationSet;
 };
-type Meta = { stepId: string; rows: StepContinuation[] } | { action: StepNoteAction | null };
+type Meta = { changed: [stepId: string, rows: StepContinuation[]][] } | { action: StepNoteAction | null };
 
 export const stepContinuationKey = new PluginKey<State>("stepContinuation");
 
@@ -106,11 +106,12 @@ export function createStepContinuationPlugin(): Plugin<State> {
       apply(tr, prev) {
         const meta = tr.getMeta(stepContinuationKey) as Meta | undefined;
         if (!meta && !tr.docChanged) return prev;
-        const byStep = meta && "stepId" in meta ? new Map(prev.byStep) : prev.byStep;
+        const changed = meta && "changed" in meta ? meta.changed : [];
+        const byStep = changed.length > 0 ? new Map(prev.byStep) : prev.byStep;
         const action = meta && "action" in meta ? meta.action : prev.action;
-        if (meta && "stepId" in meta) {
-          if (meta.rows.length > 0) byStep.set(meta.stepId, meta.rows);
-          else byStep.delete(meta.stepId);
+        for (const [stepId, rows] of changed) {
+          if (rows.length > 0) byStep.set(stepId, rows);
+          else byStep.delete(stepId);
         }
         return { byStep, action, decorations: build(tr.doc, byStep, action) };
       },
@@ -121,13 +122,26 @@ export function createStepContinuationPlugin(): Plugin<State> {
   });
 }
 
-/** このステップの続きのノートを知らせる（同じ中身なら何もしない） */
+const queued = new WeakMap<EditorView, Map<string, StepContinuation[]>>();
+
+/**
+ * このステップの続きのノートを知らせる（同じ中身なら何もしない）。同じ描画で来た分は 1 回にまとめて流す。
+ * ステップごとに流すと、続きの多いノートを開くときに、装飾の作り直しがステップの数だけ起きる
+ */
 export function setStepContinuations(view: EditorView, stepId: string, rows: StepContinuation[]): void {
+  const waiting = queued.get(view);
+  if (waiting) {
+    waiting.set(stepId, rows);
+    return;
+  }
+  const batch = new Map([[stepId, rows]]);
+  queued.set(view, batch);
   setTimeout(() => {
+    queued.delete(view);
     if (view.isDestroyed) return;
-    const current = stepContinuationKey.getState(view.state)?.byStep.get(stepId) ?? [];
-    if (signature(current) === signature(rows)) return;
-    view.dispatch(view.state.tr.setMeta(stepContinuationKey, { stepId, rows } satisfies Meta));
+    const current = stepContinuationKey.getState(view.state)?.byStep;
+    const changed = [...batch].filter(([id, next]) => signature(current?.get(id) ?? []) !== signature(next));
+    if (changed.length > 0) view.dispatch(view.state.tr.setMeta(stepContinuationKey, { changed } satisfies Meta));
   }, 0);
 }
 

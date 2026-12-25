@@ -63,8 +63,12 @@ function blocksToPlainText(blocks: unknown): string {
  * 保存済みドキュメントを Markdown 本文（タイトル見出し無し）に変換する。
  * 複数ページのノートはページタイトルを H2 で区切って連結する。
  * ヘッドレス変換が失敗したノートはプレーンテキスト抽出にフォールバックする。
+ * hideMedia は、中身を書かない素材の判定（blocks/markdown-block.ts）。
  */
-export async function graphiumDocToMarkdown(doc: GraphiumDocument): Promise<string> {
+export async function graphiumDocToMarkdown(
+  doc: GraphiumDocument,
+  options?: { hideMedia?: (fileId: string) => boolean },
+): Promise<string> {
   const pages = Array.isArray(doc.pages) ? doc.pages : [];
   const sections: string[] = [];
 
@@ -73,6 +77,7 @@ export async function graphiumDocToMarkdown(doc: GraphiumDocument): Promise<stri
     try {
       body = await blocksToMarkdown(getHeadlessEditor(), page.blocks, {
         tableMeta: page.tableMeta,
+        hideMedia: options?.hideMedia,
       });
     } catch (e) {
       console.warn("[markdown-export] blocksToMarkdownLossy failed, falling back to plain text:", e);

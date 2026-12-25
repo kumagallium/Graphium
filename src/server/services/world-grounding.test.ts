@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildWorldGroundingSystemPrompt,
@@ -270,5 +270,14 @@ describe("system prompt: PR 2C で domain hard-coding / tags 生成 / out-of-dom
   it("null verdict の意味が「知識ベースに信頼できる根拠なし」に変わっている", () => {
     const sys = buildWorldGroundingSystemPrompt("en");
     expect(sys).toMatch(/does not contain reliable evidence/);
+  });
+});
+
+describe("parseWorldGroundingOutput のログ", () => {
+  it("読めなかった出力の中身をログに残さない", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(parseWorldGroundingOutput("SECRETBODY of the model output")).toBeNull();
+    expect(spy.mock.calls.flat().join(" ")).not.toContain("SECRET");
+    spy.mockRestore();
   });
 });

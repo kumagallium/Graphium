@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // forkSharedKnowledge のテスト。share → fork のラウンドトリップで
 // wikiMeta の環境依存フィールドがリセットされることを確認する。
 
@@ -13,6 +14,7 @@ import { shareKnowledge } from "./share-knowledge";
 import { shareNote } from "./share-note";
 import { forkSharedKnowledge } from "./fork-knowledge";
 import type { GraphiumDocument } from "../../lib/document-types";
+import type { LocalRefPolicy } from "../../blocks/foreign-refs";
 import type { AuthorIdentity } from "../document-provenance/types";
 
 const author: AuthorIdentity = { name: "Ada", email: "a@b.co" };
@@ -90,7 +92,7 @@ function makeWikiDoc(overrides: Partial<GraphiumDocument> = {}): GraphiumDocumen
 
 describe("forkSharedKnowledge", () => {
   it("round-trips share → fork and resets environment-bound wikiMeta fields", async () => {
-    const shared = await shareKnowledge(makeWikiDoc(), { root: "/shared", author });
+    const shared = await shareKnowledge(makeWikiDoc(), { root: "/shared", author, hideSourceIds: "keep" as const });
     expect(shared.ok).toBe(true);
     if (!shared.ok) return;
 
@@ -126,12 +128,88 @@ describe("forkSharedKnowledge", () => {
     expect(meta.editedSections).toEqual(["b1"]);
   });
 
+  it("送り手が含めた会話（chats）は残る。役は利用者と AI だけになり、MCP の画面は外れる", async () => {
+    const chats = [
+      {
+        id: "c1",
+        scopeBlockId: "",
+        scopeType: "page",
+        messages: [
+          { role: "user", content: "Which furnace?", timestamp: "t1" },
+          {
+            role: "assistant",
+            content: "The tube furnace.",
+            timestamp: "t2",
+            appPanels: [{ server: "s", tool: "t", resourceUri: "ui://s/t", input: {} }],
+          },
+          { role: "system", content: "not a role a saved chat can have", timestamp: "t3" },
+        ],
+        createdAt: "t",
+        modifiedAt: "t",
+      },
+    ] as unknown as GraphiumDocument["chats"];
+    const options = { root: "/shared", author, hideSourceIds: "keep" as const };
+
+    // 既定では送り手の側で外れる
+    const plain = await shareKnowledge(makeWikiDoc({ chats }), options);
+    expect(plain.ok).toBe(true);
+    if (!plain.ok) return;
+    const withoutChats = await forkSharedKnowledge(plain.entry.id, { root: "/shared" });
+    expect(withoutChats.ok && withoutChats.doc.chats).toBeUndefined();
+
+    const shared = await shareKnowledge(makeWikiDoc({ chats }), { ...options, includePrivateHistory: true });
+    expect(shared.ok).toBe(true);
+    if (!shared.ok) return;
+    const fork = await forkSharedKnowledge(shared.entry.id, { root: "/shared" });
+    expect(fork.ok).toBe(true);
+    if (!fork.ok) return;
+    expect(fork.doc.chats?.[0].messages.map((m) => m.role)).toEqual(["user", "assistant", "assistant"]);
+    expect(JSON.stringify(fork.doc.chats)).toContain("The tube furnace.");
+    expect(JSON.stringify(fork.doc.chats)).not.toContain("ui://");
+  });
+
+  it("素材を id で指す参照は、渡した判定で残すものを決める。渡さなければすべて外す", async () => {
+    const shared = await shareKnowledge(makeWikiDoc({ sourcePdfFileId: "pdf-1" }), { root: "/shared", author, hideSourceIds: "keep" as const });
+    expect(shared.ok).toBe(true);
+    if (!shared.ok) return;
+    const kept = async (localRefs?: () => Promise<{ isLocalId: (id: string) => boolean }>) => {
+      const fork = await forkSharedKnowledge(shared.entry.id, { root: "/shared", localRefs });
+      if (!fork.ok) throw new Error(fork.error);
+      return fork.doc.sourcePdfFileId;
+    };
+    expect(await kept(async () => ({ isLocalId: () => false }))).toBe("pdf-1");
+    expect(await kept(async () => ({ isLocalId: () => true }))).toBeUndefined();
+    expect(await kept()).toBeUndefined();
+  });
+
+  it("引用したメモの紐づけは引き継がない。外れた素材の数が分かる", async () => {
+    const base = makeWikiDoc();
+    const image = { id: "i1", type: "image", props: { url: "file-media://img-1" }, children: [] };
+    const pages = [{ ...base.pages[0], blocks: [image], memoQuotes: { i1: { captureId: "m1", quotedAt: "t" } } }] as unknown as GraphiumDocument["pages"];
+    const theirs = makeWikiDoc({ pages });
+    const shared = await shareKnowledge(theirs, { root: "/shared", author, hideSourceIds: "keep" as const });
+    if (!shared.ok) throw new Error(shared.error);
+    // 共有する側で外れるので、紐づけの残った本文に置き直す（ほかの人・ほかの道具が書いたもの）
+    const [[key, stored]] = fs.entries;
+    const body = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(theirs))));
+    fs.entries.set(key, JSON.stringify({ ...JSON.parse(stored), body_base64: body }));
+
+    const forkWith = async (policy: LocalRefPolicy) => {
+      const fork = await forkSharedKnowledge(shared.entry.id, { root: "/shared", localRefs: async () => policy });
+      if (!fork.ok) throw new Error(fork.error);
+      expect(fork.doc.pages[0].memoQuotes).toBeUndefined();
+      return fork.dropped;
+    };
+    expect(await forkWith({ isLocalId: () => true })).toBe(1);
+    expect(await forkWith({ own: [theirs] })).toBe(0);
+  });
+
   it("rejects non-knowledge entries", async () => {
     const noteDoc: GraphiumDocument = {
       ...makeWikiDoc({ wikiMeta: undefined, source: undefined }),
       title: "A note",
     };
-    const shared = await shareNote(noteDoc, { root: "/shared", author });
+    const shared = await shareNote(noteDoc, { root: "/shared", author, hideSourceIds: "keep" as const });
     expect(shared.ok).toBe(true);
     if (!shared.ok) return;
 

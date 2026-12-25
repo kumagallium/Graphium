@@ -39,3 +39,26 @@ describe("decideValueOwner", () => {
     expect(owners(sentence)).toEqual(expected);
   });
 });
+
+describe("長い段落でも、決める手間は増えない", () => {
+  const thing: OwnerSegment = { text: "A", label: "material", entityId: "A" };
+  const value = (i: number): OwnerSegment => ({ text: "5 g", label: "attribute", entityId: `v${i}` });
+
+  it("物と値のあいだの空白が長くても、決まりは同じ", () => {
+    const blank = " ".repeat(2_500);
+    const start = performance.now();
+    expect(decideValueOwner([thing, { text: `${blank}を${blank}` }, value(0)], 2)).toBe("A");
+    expect(decideValueOwner([thing, { text: `${blank}x` }, value(0)], 2)).toBe("activity");
+    expect(decideValueOwner([thing, { text: `x 膜厚${blank}x` }, value(0)], 2)).toBe("activity");
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
+  it("値がいくつ続いても、近くの値は同じ物に付く", () => {
+    const segments: OwnerSegment[] = [thing];
+    for (let i = 0; i < 1_000; i++) segments.push({ text: "、" }, value(i));
+    const start = performance.now();
+    const all = segments.flatMap((s, i) => (s.label === "attribute" ? [decideValueOwner(segments, i)] : []));
+    expect(new Set(all.slice(0, 40))).toEqual(new Set(["A"]));
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+});

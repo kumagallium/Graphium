@@ -40,6 +40,7 @@ import { hasColumnType, findColumnNameByType } from "../table-meta/types";
 import { tableRowIdentityOfCell } from "../../lib/table-row-identity";
 import { isPlanNote } from "../note-context/reserved-folders";
 import { t } from "../../i18n";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 // ── 表の行 ──
 
@@ -178,16 +179,16 @@ export function renamePlanRowInTable(
       const next: Record<string, V> = {};
       for (const [k, v] of Object.entries(rec)) {
         if (k === fromKey) {
-          if (!Object.prototype.hasOwnProperty.call(rec, toKey)) next[toKey] = v;
+          if (!Object.prototype.hasOwnProperty.call(rec, toKey)) ownSet(next, toKey, v);
         } else {
-          next[k] = v;
+          ownSet(next, k, v);
         }
       }
       return next;
     };
     const outer = renameKeys(meta.edgeLabels);
     const labels: Record<string, Record<string, string>> = {};
-    for (const [consumer, producers] of Object.entries(outer)) labels[consumer] = renameKeys(producers);
+    for (const [consumer, producers] of Object.entries(outer)) ownSet(labels, consumer, renameKeys(producers));
     if (changed) nextMeta = { ...meta, edgeLabels: labels };
   }
   return { content: nextContent, meta: nextMeta };
@@ -196,9 +197,9 @@ export function renamePlanRowInTable(
 /** noteLinks から行名でノート ID を引く。"名前" ⇄ "@名前" のどちらのキーでも解決する */
 function resolveRowNoteId(noteLinks: Record<string, string> | undefined, name: string): string | null {
   if (!noteLinks) return null;
-  if (noteLinks[name]) return noteLinks[name];
+  if (ownGet(noteLinks, name)) return ownGet(noteLinks, name)!;
   if (name.startsWith("@")) {
-    return noteLinks[name.slice(1)] ?? null;
+    return ownGet(noteLinks, name.slice(1)) ?? null;
   }
   return noteLinks[`@${name}`] ?? null;
 }
@@ -300,7 +301,7 @@ export function collectOperationRowsFromBlocks(
       }
 
       const inputLabels =
-        meta?.edgeLabels && Object.prototype.hasOwnProperty.call(meta.edgeLabels, normalized) ? meta.edgeLabels[normalized] : undefined;
+        meta?.edgeLabels && Object.prototype.hasOwnProperty.call(meta.edgeLabels, normalized) ? ownGet(meta.edgeLabels, normalized)! : undefined;
       rows.push({
         rowIndex: i,
         tableBlockId: blockId,
@@ -805,7 +806,7 @@ export function buildPlanFlowGraph(input: {
     if (!consumer?.inputLabels || !producer) continue;
     // 行名がそのままキーになるので、"constructor" などの継承プロパティを拾わないよう自前のキーだけ見る
     const key = normalizeOperationName(producer.name);
-    const label = Object.prototype.hasOwnProperty.call(consumer.inputLabels, key) ? consumer.inputLabels[key] : undefined;
+    const label = Object.prototype.hasOwnProperty.call(consumer.inputLabels, key) ? ownGet(consumer.inputLabels, key)! : undefined;
     if (typeof label !== "string") continue;
     if (label) edge.userLabel = label;
   }

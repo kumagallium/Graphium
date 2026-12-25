@@ -103,7 +103,7 @@ export function curatedToOption(server: CuratedServer, locale: string): ConnectO
 function comparableUrl(url: string): string | null {
   try {
     const u = new URL(url);
-    return `${u.protocol}//${u.host.toLowerCase()}${u.pathname}`.replace(/\/+$/, "");
+    return `${u.protocol}//${u.host.toLowerCase()}${u.pathname}`.replace(/(?<!\/)\/+$/, "");
   } catch {
     return null;
   }

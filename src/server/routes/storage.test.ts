@@ -267,3 +267,32 @@ describe("DATA_DIR の新規作成と HEAD capabilities", () => {
     }
   });
 });
+
+describe("GET /media/:id の応答の種類", () => {
+  const put = (id: string, type: string) =>
+    app.request(`/media?id=${id}&name=${id}.bin`, { method: "POST", headers: { "content-type": type }, body: "x" });
+
+  it("文書やスクリプトとして解釈される申告は、動かない種類で返す", async () => {
+    for (const [id, declared, served] of [
+      ["h", "text/html", "text/plain"],
+      ["j", "application/javascript", "application/octet-stream"],
+      ["x", "application/xhtml+xml", "application/octet-stream"],
+      ["b", "image/png, text/html", "application/octet-stream"],
+    ]) {
+      await put(id, declared);
+      const res = await app.request(`/media/${id}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type"), declared).toBe(served);
+    }
+    // 保存してある申告（一覧に出る種類）は変えない
+    const list = (await (await app.request("/media")).json()) as { id: string; mimeType: string }[];
+    expect(list.find((m) => m.id === "h")?.mimeType).toBe("text/html");
+  });
+
+  it("画像・SVG・PDF はそのままの種類で返す", async () => {
+    for (const [id, type] of [["p", "image/png"], ["s", "image/svg+xml"], ["d", "application/pdf"]]) {
+      await put(id, type);
+      expect((await app.request(`/media/${id}`)).headers.get("content-type")).toBe(type);
+    }
+  });
+});

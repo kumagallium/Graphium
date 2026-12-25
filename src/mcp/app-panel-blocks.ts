@@ -32,6 +32,7 @@ import {
 } from "../blocks/mcp-app/panel-props";
 import { sanitizeOfferText } from "../features/material-offer/offer-file";
 import { markdownToBlocks, type Block } from "./markdown-to-blocks";
+import { MAX_ARG_NAME } from "./input-limits";
 
 /** 1 回で置けるパネルの数（結果は 1 つ 512 KB まで載るので、ノートが重くなりすぎない数） */
 export const MAX_PANELS = 10;
@@ -184,10 +185,10 @@ export const panelsSchema = z
   .array(
     z.object({
       server: z
-        .string()
+        .string().max(MAX_ARG_NAME)
         .describe("パネルを出した MCP サーバーの名前（Graphium の設定 → MCP でつないでいる名前。例: chempane）"),
-      tool: z.string().describe("呼んだ道具の名前"),
-      resourceUri: z.string().describe("その道具の定義の _meta.ui.resourceUri（ui:// で始まる）"),
+      tool: z.string().max(MAX_ARG_NAME).describe("呼んだ道具の名前"),
+      resourceUri: z.string().max(MAX_ARG_NAME).describe("その道具の定義の _meta.ui.resourceUri（ui:// で始まる）"),
       input: z.record(z.string(), z.unknown()).optional().describe("道具に渡した引数（そのまま）"),
       result: z
         .record(z.string(), z.unknown())

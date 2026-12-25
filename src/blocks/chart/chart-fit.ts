@@ -5,6 +5,8 @@
 // 描くのは両端の 2 点だけでよい — ECharts は軸の変換を通してから点を結ぶので、
 // 対数の軸でも図の上では直線になる。
 
+import { ownTable } from "../../lib/own-table";
+
 /**
  * 当てはめ線・目印を載せた系列の id の頭。凡例は legend.data に載せた名前だけを出すので
  * 載らない。ツールチップは id の頭で見分けて除く（誤差の系列と同じ扱い）
@@ -79,9 +81,9 @@ export function fitLinear(
   return { slope, intercept, r2, n, from: at(lo), to: at(hi) };
 }
 
-const SUPERSCRIPTS: Record<string, string> = {
+const SUPERSCRIPTS: Record<string, string> = ownTable({
   "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
-};
+});
 
 /** 有効数字 3 桁。とても大きい・小さい値は指数で書く */
 function sig3(v: number): string {

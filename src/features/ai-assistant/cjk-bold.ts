@@ -15,11 +15,48 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
 const isSpace = (c: string) => c === "" || /\s/.test(c);
 const isPunct = (c: string) => c !== "" && PUNCT.test(c);
 
-/** インラインコードの範囲（`…`）。中の `**` は数えない */
-function inlineCodeRanges(line: string): [number, number][] {
+/**
+ * インラインコードの範囲（`…`）。中の `**` は数えない。
+ *
+ * 結果は /(`+)[\s\S]*?[^`]\1(?!`)/g の一致と同じ。長い入力でも固まらないように、並びを 1 回数えてから対を探す。
+ * 開きの並び（長さ L）は、後ろの並びのうち「長さが L 以下でいちばん長いもの」の、最初の 1 つと対になる
+ */
+export function inlineCodeRanges(line: string): [number, number][] {
+  // バッククォートの並び（始まりと長さ）
+  const starts: number[] = [];
+  const lens: number[] = [];
+  for (let i = line.indexOf("`"); i >= 0; ) {
+    let j = i + 1;
+    while (j < line.length && line[j] === "`") j++;
+    starts.push(i);
+    lens.push(j - i);
+    i = line.indexOf("`", j);
+  }
+  // 長さごとの並びの番号（昇順）と、その中で読み進めた所
+  const byLen = new Map<number, number[]>();
+  lens.forEach((len, n) => {
+    const list = byLen.get(len);
+    if (list) list.push(n);
+    else byLen.set(len, [n]);
+  });
+  const read = new Map<number, number>();
   const ranges: [number, number][] = [];
-  for (const m of line.matchAll(/(`+)[\s\S]*?[^`]\1(?!`)/g)) {
-    ranges.push([m.index, m.index + m[0].length]);
+  for (let n = 0; n < starts.length; ) {
+    let close = -1;
+    for (let k = lens[n]; k >= 1 && close < 0; k--) {
+      const list = byLen.get(k);
+      if (!list) continue;
+      let at = read.get(k) ?? 0;
+      while (at < list.length && list[at] <= n) at++;
+      read.set(k, at);
+      if (at < list.length) close = list[at];
+    }
+    if (close < 0) {
+      n++;
+      continue;
+    }
+    ranges.push([starts[n], starts[close] + lens[close]]);
+    n = close + 1;
   }
   return ranges;
 }
@@ -30,9 +67,12 @@ function fixLine(line: string): string {
   const codes = inlineCodeRanges(line);
   const inserts: number[] = [];
   let open = -1;
+  let code = 0;
   for (const m of line.matchAll(/(?<![*\\])\*\*(?!\*)/g)) {
     const at = m.index;
-    if (codes.some(([s, e]) => at >= s && at < e)) continue;
+    // 範囲は左から順に、重ならずに並ぶ。読み進めた所から見る
+    while (code < codes.length && codes[code][1] <= at) code++;
+    if (code < codes.length && at >= codes[code][0]) continue;
     const prev = line[at - 1] ?? "";
     const next = line[at + 2] ?? "";
     if (open >= 0 && !isSpace(prev)) {
@@ -51,9 +91,16 @@ function fixLine(line: string): string {
       open = at;
     }
   }
-  let out = line;
-  for (const at of inserts.sort((a, b) => b - a)) out = out.slice(0, at) + MARK + out.slice(at);
-  return out;
+  if (inserts.length === 0) return line;
+  // 前から順に組み立てる（差し込むたびに行を作り直すと、差し込みの数だけ行の長さぶんの時間が掛かる）
+  const parts: string[] = [];
+  let from = 0;
+  for (const at of inserts.sort((a, b) => a - b)) {
+    parts.push(line.slice(from, at), MARK);
+    from = at;
+  }
+  parts.push(line.slice(from));
+  return parts.join("");
 }
 
 /** 回答の Markdown に目印を足す。コードブロック（書いている途中で閉じていないものも）は触らない */

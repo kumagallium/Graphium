@@ -83,3 +83,13 @@ describe("insertImagesAtCaptions", () => {
     expect(r.inserted).toBe(1);
   });
 });
+
+describe("長い空白のある行", () => {
+  it("図番号が無くても固まらず、「.」の前後の空白は今までどおり読む", () => {
+    const start = performance.now();
+    expect(isCaptionBlock(para("fig" + " ".repeat(300_000)))).toBe(false);
+    expect(isCaptionBlock(para("表" + " ".repeat(300_000)))).toBe(false);
+    expect(performance.now() - start).toBeLessThan(3_000);
+    expect(isCaptionBlock(para("Fig . 2 XRD patterns"))).toBe(true);
+  });
+});

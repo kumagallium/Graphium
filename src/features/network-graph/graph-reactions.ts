@@ -6,6 +6,7 @@
 import type cytoscape from "cytoscape";
 import { reactionTargetForWiki, type ReactionTarget } from "../reactions/reaction-store";
 import type { ReactionValue } from "../reactions/ReactionButtons";
+import { ownGet } from "../../lib/own-table";
 
 type ReactionMap = Readonly<Record<ReactionTarget, readonly ReactionValue[]>>;
 
@@ -31,7 +32,7 @@ export function reactionTargetForGraphNode(id: string, isWiki: boolean): Reactio
 export function graphHasReactions(nodes: readonly { id: string; isWiki?: boolean }[], reactions: ReactionMap): boolean {
   return nodes.some((n) => {
     const target = reactionTargetForGraphNode(n.id, !!n.isWiki);
-    return target !== null && (reactions[target]?.length ?? 0) > 0;
+    return target !== null && (ownGet(reactions, target)?.length ?? 0) > 0;
   });
 }
 
@@ -46,7 +47,7 @@ export function applyReactionMarks(cy: cytoscape.Core, reactions: ReactionMap, o
       if (n.hasClass("cluster-hub")) return;
       n.removeClass(ALL_CLASSES);
       const target = reactionTargetForGraphNode(n.id(), !!n.data("isWiki"));
-      const kinds = target ? reactions[target] ?? [] : [];
+      const kinds = target ? ownGet(reactions, target) ?? [] : [];
       for (const k of kinds) n.addClass(REACTION_CLASS[k]);
       if (opts.dimOthers && kinds.length === 0) n.addClass(DIM_CLASS);
     });

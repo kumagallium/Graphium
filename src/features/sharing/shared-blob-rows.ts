@@ -13,6 +13,7 @@
 import type { BlobRef, SharedEntry } from "../../lib/storage/shared";
 import { mimeToMediaType, type MediaType } from "../asset-browser/media-index";
 import { mimeFromExtension } from "../mobile-capture/inbox/mime";
+import { ownTable } from "../../lib/own-table";
 
 /** 素材タブの 1 行にまとめた blob（同じ hash のものは 1 つに畳んである）。 */
 export type SharedBlobRow = {
@@ -39,14 +40,14 @@ export type SharedAssetItem =
  * 共有ノートには論文や実験の Office 文書も貼られるので、ここだけ拡張子→MIME を補う。
  * MIME → 種別の判定そのものは mimeToMediaType に委ねる（分類の真実は 1 つに保つ）。
  */
-const OFFICE_EXT_TO_MIME: Record<string, string> = {
+const OFFICE_EXT_TO_MIME: Record<string, string> = ownTable({
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls: "application/vnd.ms-excel",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ppt: "application/vnd.ms-powerpoint",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-};
+});
 
 function officeMimeFromExtension(filename: string): string | null {
   const dot = filename.lastIndexOf(".");

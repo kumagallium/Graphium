@@ -224,3 +224,19 @@ describe("splitScriptTags", () => {
     expect(splitScriptTags("")).toEqual([]);
   });
 });
+
+describe("splitScriptTags: 閉じの無いタグ", () => {
+  it("閉じているタグは分け、閉じの無いタグは文字のまま", () => {
+    expect(splitScriptTags("<sub><sup>2</sup>")).toEqual([
+      { text: "<sub>", style: null },
+      { text: "2", style: "superscript" },
+    ]);
+  });
+
+  it("開きが大量に並んでもすぐ終わる", () => {
+    const text = "<sup>".repeat(110_000);
+    const t = performance.now();
+    expect(splitScriptTags(text)).toEqual([{ text, style: null }]);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

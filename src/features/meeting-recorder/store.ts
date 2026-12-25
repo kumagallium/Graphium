@@ -11,6 +11,7 @@ import { ensureTranscribeModel, getModelDownloadState } from "./model-auto-downl
 import type { MeetingModelSize, PendingBlockWrite, MeetingRecorderState, MeetingRecStopResult, MeetingTranscribeSegment, MeetingTranscribeState } from "./types";
 import { sortSegments, type TranscriptSegment } from "./transcript-format";
 import { holdBackgroundWork } from "../../lib/background-work";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 function resultFileIds(r: MeetingRecStopResult): string[] {
   return r.fileId ? [r.fileId] : [];
@@ -177,9 +178,9 @@ function withBlockWrite(
   patch: Partial<PendingBlockWrite>,
 ): Record<string, PendingBlockWrite> {
   const next = { ...state.pendingBlockWrites };
-  const merged: PendingBlockWrite = { ...next[recordingId], ...patch, recordingId };
+  const merged: PendingBlockWrite = { ...ownGet(next, recordingId)!, ...patch, recordingId };
   delete next[recordingId]; // 末尾に入れ直して新しい順を保つ
-  next[recordingId] = merged;
+  ownSet(next, recordingId, merged);
   const keys = Object.keys(next);
   for (const k of keys.slice(0, Math.max(0, keys.length - PENDING_WRITE_LIMIT))) delete next[k];
   return next;
@@ -195,7 +196,7 @@ function stopBlockWrite(result: MeetingRecStopResult): Pick<MeetingRecorderState
 
 /** ブロックが書き込みを適用したら呼ぶ。start は開始情報、stop は長さ / reset を消す */
 export function consumeBlockWrite(recordingId: string, part: "start" | "stop"): void {
-  const cur = state.pendingBlockWrites[recordingId];
+  const cur = ownGet(state.pendingBlockWrites, recordingId)!;
   if (!cur) return;
   const next: PendingBlockWrite = { ...cur };
   if (part === "start") delete next.start;
@@ -205,7 +206,7 @@ export function consumeBlockWrite(recordingId: string, part: "start" | "stop"): 
   }
   const rest = { ...state.pendingBlockWrites };
   if (!next.start && next.durationMs === undefined && !next.reset) delete rest[recordingId];
-  else rest[recordingId] = next;
+  else ownSet(rest, recordingId, next);
   set({ pendingBlockWrites: rest });
 }
 
@@ -213,7 +214,7 @@ export function consumeBlockWrite(recordingId: string, part: "start" | "stop"): 
 const LIVE_FILE_LIMIT = 5;
 function appendLiveSegments(fileId: string, track: "system" | "mic" | null, segs: MeetingTranscribeSegment[]): void {
   const added = segs.map((s) => ({ track, startMs: s.startMs, endMs: s.endMs, text: s.text }));
-  const merged = sortSegments([...(state.liveSegments[fileId] ?? []), ...added]);
+  const merged = sortSegments([...(ownGet(state.liveSegments, fileId) ?? []), ...added]);
   const next: Record<string, TranscriptSegment[]> = { ...state.liveSegments };
   delete next[fileId]; // 末尾に入れ直して「新しい順」を保つ
   next[fileId] = merged;
@@ -289,7 +290,7 @@ function omitKeys<T>(rec: Record<string, T>, keys: string[]): Record<string, T> 
 }
 
 function onJobEvent(jobId: string, ev: JobEvent): void {
-  const job = state.transcribes[jobId];
+  const job = ownGet(state.transcribes, jobId)!;
   if (job) {
     const next = applyJobEvent(job, ev);
     if (next !== job) {
@@ -300,7 +301,7 @@ function onJobEvent(jobId: string, ev: JobEvent): void {
         const files = new Set(next.fileIds);
         if (jobId === state.liveJobId && state.startInfo) files.add(state.startInfo.fileId);
         lastJobByFile = { ...lastJobByFile };
-        for (const f of files) lastJobByFile[f] = next.status;
+        for (const f of files) ownSet(lastJobByFile, f, next.status);
       }
       // やり直しが途中で終わったら、途中までの発言は手放す（保存してある前の結果と重ねて二重に出さない）
       const liveSegments =
@@ -327,7 +328,7 @@ function adoptTranscribeJob(
   baseLastJobByFile: Record<string, "done" | "failed" | "cancelled"> = state.lastJobByFile,
 ): Partial<MeetingRecorderState> {
   if (!jobId) return {};
-  if (state.transcribes[jobId]) return {};
+  if (ownGet(state.transcribes, jobId)) return {};
   if (finishedJobs.has(jobId)) return {};
   let job: MeetingTranscribeState = { jobId, status: "running", ratio: 0, segmentCount: 0, fileIds };
   for (const ev of pendingByJob.get(jobId) ?? []) job = applyJobEvent(job, ev);
@@ -337,7 +338,7 @@ function adoptTranscribeJob(
   // 終わりを待つ側・読み直す側が取り逃さないようにする。通常の終端と同じ形）
   markFinished(jobId);
   const lastJobByFile = { ...baseLastJobByFile };
-  for (const f of job.fileIds) lastJobByFile[f] = job.status;
+  for (const f of job.fileIds) ownSet(lastJobByFile, f, job.status);
   return { transcribes: { ...state.transcribes, [jobId]: job }, lastJobByFile };
 }
 
@@ -374,7 +375,7 @@ export async function startTranscribeFor(fileIds: string[]): Promise<boolean> {
 
 /** そのジョブが終わった（成功・失敗・取り消し）か。終わったあとに表示を手放されたジョブも終わりとみなす */
 function isJobFinished(jobId: string): boolean {
-  const job = state.transcribes[jobId];
+  const job = ownGet(state.transcribes, jobId)!;
   return job ? job.status !== "running" : finishedJobs.has(jobId);
 }
 
@@ -408,7 +409,7 @@ export function transcribeToastKey(job: MeetingTranscribeState): "meeting.transc
 
 /** 終わったジョブ（done / failed / cancelled）の表示を手放す（トースト表示後） */
 export function clearTranscribe(jobId: string): void {
-  const job = state.transcribes[jobId];
+  const job = ownGet(state.transcribes, jobId)!;
   if (!job || job.status === "running") return;
   const { [jobId]: _gone, ...rest } = state.transcribes;
   set({ transcribes: rest });

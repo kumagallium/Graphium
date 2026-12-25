@@ -52,7 +52,9 @@ function stripHtml(s: string): string {
   let t = s;
   for (let prev = ""; prev !== t; ) {
     prev = t;
-    t = t.replace(/<[^>]+>/g, "");
+    // 最後の「>」より後ろには掛けない（閉じの無い「<」が並ぶと 2 乗になる）
+    const end = t.lastIndexOf(">") + 1;
+    t = t.slice(0, end).replace(/<[^>]+>/g, "") + t.slice(end);
   }
   // エンティティは 1 パスでデコード（`&amp;lt;` を `<` に二重デコードしない）
   return t

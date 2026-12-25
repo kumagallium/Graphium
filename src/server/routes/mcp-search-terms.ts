@@ -16,6 +16,7 @@ import {
   parseMcpSearchTerms,
 } from "../services/mcp-search-terms.js";
 import { errorBody, noModelRegisteredBody } from "../../lib/ai-error-codes.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 
 const app = new Hono();
 
@@ -48,7 +49,7 @@ app.post("/registry/terms", async (c) => {
     });
     return c.json({ terms: parseMcpSearchTerms(result.message ?? ""), tokenUsage: result.tokenUsage, model: result.model });
   } catch (err) {
-    console.error("mcp registry terms error:", err);
+    console.error("mcp registry terms error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });

@@ -10,6 +10,7 @@ import { Loader2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { getSharedFolders, getSharedRoot } from "../../lib/storage/shared";
 import { SharedFolderPicker } from "./SharedFolderPicker";
+import { isOwnCopyFolderUnregistered } from "./share-target";
 
 export type ShareToFolderDialogProps = {
   open: boolean;
@@ -26,6 +27,8 @@ export type ShareToFolderDialogProps = {
   mode?: "share" | "move";
   /** 選択肢から外す共有フォルダ（移すときの「いまのフォルダ」） */
   excludeRoot?: string | null;
+  /** 共有済みのものを出し直すときの共有 id（出した先が登録から外れていれば、そう伝える） */
+  sharedId?: string | null;
 };
 
 export function ShareToFolderDialog({
@@ -36,6 +39,7 @@ export function ShareToFolderDialog({
   busy,
   mode = "share",
   excludeRoot,
+  sharedId,
 }: ShareToFolderDialogProps) {
   const t = useT();
   const isMove = mode === "move";
@@ -52,6 +56,8 @@ export function ShareToFolderDialog({
   }, [open, excludeRoot, isMove]);
 
   if (!open) return null;
+  // 出した先が登録から外れたときは、残りが 1 件でも示して、押して確定してもらう
+  const unregistered = !isMove && isOwnCopyFolderUnregistered(sharedId);
   return (
     <div
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
@@ -80,8 +86,9 @@ export function ShareToFolderDialog({
             alwaysShow
           />
         ) : (
-          <SharedFolderPicker value={root} onChange={setRoot} disabled={busy} />
+          <SharedFolderPicker value={root} onChange={setRoot} disabled={busy} alwaysShow={unregistered} />
         )}
+        {unregistered && <p className="text-xs text-foreground">{t("share.folder.unregisteredNotice")}</p>}
         {isMove && <p className="text-[11px] text-muted-foreground">{t("share.move.note")}</p>}
         <div className="flex justify-end gap-2">
           <button

@@ -24,6 +24,8 @@
 // rtf.js (EMFJS) はベクター型の描画時のみ dynamic import で遅延ロードする
 // （バンドル ~100KB を通常起動パスに載せない。DIB 抽出やテストでは不要）。
 
+import { ownTable } from "../../lib/own-table";
+
 /** EMF の MIME か（.docx の Content_Types は image/x-emf を使う） */
 export function isEmfMime(mime: string): boolean {
   const m = mime.toLowerCase();
@@ -283,7 +285,7 @@ export type EmfTextRun = {
  * そのまま出すと豆腐になる。研究文書で頻出するギリシャ文字と主要記号を変換する。
  * （Adobe Symbol encoding のうち実用部分。表に無い文字はそのまま残す）
  */
-const SYMBOL_TO_UNICODE: Record<string, string> = {
+const SYMBOL_TO_UNICODE: Record<string, string> = ownTable({
   A: "Α", B: "Β", G: "Γ", D: "Δ", E: "Ε", Z: "Ζ", H: "Η", Q: "Θ", I: "Ι",
   K: "Κ", L: "Λ", M: "Μ", N: "Ν", X: "Ξ", O: "Ο", P: "Π", R: "Ρ", S: "Σ",
   T: "Τ", U: "Υ", F: "Φ", C: "Χ", Y: "Ψ", W: "Ω",
@@ -296,7 +298,7 @@ const SYMBOL_TO_UNICODE: Record<string, string> = {
   "\xAE": "→", "\xAC": "←", "\xAD": "↑", "\xAF": "↓", "\xD7": "⋅",
   "\xB7": "·", "\xC5": "⊕", "\xC4": "⊗", "\xD8": "¬", "\xD5": "∏",
   "\xE5": "∑", "\xF2": "∫", "\xB6": "∂", "\xD1": "∇", "\xCE": "∈",
-};
+});
 
 function symbolToUnicode(text: string): string {
   let out = "";

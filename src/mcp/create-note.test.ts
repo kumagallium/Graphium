@@ -300,3 +300,17 @@ describe("create-note", () => {
     });
   });
 });
+
+describe("create-note の題", () => {
+  it("改行を含む題は 1 行にして保存し、空白だけの題は断る", () => {
+    const dir = mkdtempSync(join(tmpdir(), "graphium-mcp-title-"));
+    try {
+      const result = createNote({ title: "前半\r\n\t後半\u2028末尾", body: "本文" }, dir);
+      expect(result.title).toBe("前半 後半 末尾");
+      expect(JSON.parse(readFileSync(result.filePath, "utf8")).title).toBe("前半 後半 末尾");
+      expect(() => createNote({ title: " \n\u2029 ", body: "本文" }, dir)).toThrow("title is required");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

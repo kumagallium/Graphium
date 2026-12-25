@@ -117,3 +117,24 @@ describe("buildLineageTree — 本文の @ のつながりは系譜に入れな�
     expect(fromKid?.parents[0].relations).toEqual(expect.arrayContaining(["derivedFrom", "noteLink"]));
   });
 });
+
+describe("buildLineageTree — 点の総数の上限", () => {
+  const clique = (n: number) => {
+    const ids = Array.from({ length: n }, (_, i) => `n${i}`);
+    const docs = new Map(ids.map((id) => [id, claim(id, id, ids.filter((x) => x !== id))]));
+    return buildLineageTree(ids[0], ids.map(file), docs);
+  };
+
+  it("上限に届かない木は、全部の経路を展開する", () => {
+    // 3 枚が互いに引く: 根 1 + 親 2 + その先（2 通りずつ）
+    expect(flatten(clique(3)).length).toBe(11);
+  });
+
+  it("互いに引くページが多くても、上限で展開を止めてすぐ返る", () => {
+    const t = performance.now();
+    const nodes = flatten(clique(11));
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(nodes.length).toBeGreaterThanOrEqual(20_000);
+    expect(nodes.length).toBeLessThan(20_200);
+  });
+});

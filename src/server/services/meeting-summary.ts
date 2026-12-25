@@ -5,6 +5,7 @@
 import { jsonrepair } from "jsonrepair";
 import { buildMeetingMaskSection } from "../../lib/meeting-mask.js";
 import { generationLanguageName, type GenerationLanguage } from "../../lib/language.js";
+import { matchWholeCodeFence } from "../../lib/llm-fence.js";
 
 export type MeetingTrack = "system" | "mic" | null;
 
@@ -157,7 +158,7 @@ export function isMeetingInputTooLarge(
 }
 
 /** 文の中に書かれた根拠（"… [u10, u11]"）。中身が発言 id だけの括弧に限る */
-const INLINE_SOURCES = /\s*[[［(（]\s*(u\d+(?:\s*[,、，]\s*u\d+)*)\s*[\]］)）]/g;
+const INLINE_SOURCES = /(?<!\s)\s*[[［(（]\s*(u\d+(?:\s*[,、，]\s*u\d+)*)\s*[\]］)）]/g;
 
 /**
  * 文の中に書かれた根拠を抜き出し、文からは取り除く。
@@ -249,7 +250,7 @@ export function parseMeetingSummaryOutput(raw: string, originalIds: string[]): M
   const idMap = new Map(originalIds.map((id, i) => [shortId(i), id] as const));
 
   let text = raw.trim();
-  const fenced = text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/);
+  const fenced = matchWholeCodeFence(text);
   if (fenced) text = fenced[1].trim();
 
   const candidates = [text];
@@ -408,7 +409,7 @@ export function parseMeetingMergeOutput(raw: string, input: MeetingSummary): Mee
   const byId = new Map(entries.map((e) => [e.id, e] as const));
 
   let text = raw.trim();
-  const fenced = text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/);
+  const fenced = matchWholeCodeFence(text);
   if (fenced) text = fenced[1].trim();
   const candidates = [text];
   const first = text.indexOf("{");

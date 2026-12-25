@@ -7,6 +7,7 @@
 // 呼び出し 1 回は名前の一覧だけなので小さい（論文本文は渡さない）。
 
 import { jsonrepair } from "jsonrepair";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type AlignKind = "step" | "material" | "tool" | "output" | "attributeKey";
 
@@ -59,7 +60,7 @@ const FORM_WORDS = new Set([
 ]);
 
 function wordsOf(s: string): string[] {
-  return s.normalize("NFKC").toLowerCase().split(/[\s_\-‐-―/・,()（）]+/).filter(Boolean);
+  return normalizeNfkc(s).toLowerCase().split(/[\s_\-‐-―/・,()（）]+/).filter(Boolean);
 }
 
 /**

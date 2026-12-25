@@ -36,6 +36,7 @@ import { ValueOwnerMenu } from "./value-owner-menu";
 import { keepValueOwner, readValueOwner, resetValueOwner, setValueOwner, type ValueOwnerInfo } from "./value-owner-doc";
 import { useT, getDisplayLabelName } from "../../i18n";
 import { useLabelStore, useProvLabelsEnabled } from "../context-label/store";
+import { ownGet } from "../../lib/own-table";
 
 const LABEL_BORDER: Record<InlineLabel, string> = {
   material: "#4B7A52",
@@ -105,7 +106,7 @@ export function InlineAnchorController() {
       let label: InlineLabel | null = null;
       let raw: string | null = null;
       for (const styleKey of Object.keys(STYLE_TO_LABEL)) {
-        const v = activeStyles[styleKey];
+        const v = ownGet(activeStyles, styleKey);
         if (typeof v === "string" && v) {
           label = STYLE_TO_LABEL[styleKey] as InlineLabel;
           raw = v;

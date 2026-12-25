@@ -65,7 +65,7 @@ const MAX_CUSTOM_TITLE_CHARS = 300;
 const CREATE_NOTE_TOOL_RE = /^mcp__(?:plugin_[\w-]+_)?graphium__create_note$/;
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 /** 結果の「ファイル: <パス>/notes/<id>.json」の行（題・フォルダ名は改行を含められるので、行頭に固定する） */
-const RESULT_FILE_LINE_RE = new RegExp(`^\\s*ファイル:.*[\\/\\\\](${UUID})\\.json\\s*$`, "gim");
+const RESULT_FILE_LINE_RE = new RegExp(`^[^\\S\\r\\n\\u2028\\u2029]*ファイル:.*[\\/\\\\](${UUID})\\.json\\s*$`, "gim");
 
 /**
  * create_note の結果の文から、作ったノートの id を取り出す。
@@ -77,7 +77,7 @@ export function createdNoteIdOfResult(text: string): string | null {
   let last: string | null = null;
   for (const m of text.matchAll(RESULT_FILE_LINE_RE)) last = m[1];
   if (!last) return null;
-  if (!new RegExp(`^\\s*noteId:\\s*${last}\\s*$`, "im").test(text)) return null;
+  if (!new RegExp(`^[^\\S\\r\\n\\u2028\\u2029]*noteId:\\s*${last}\\s*$`, "im").test(text)) return null;
   return last.toLowerCase();
 }
 /** 結び付けるノートの数の上限（記録が壊れていても素材の一覧を膨らませない） */
@@ -134,7 +134,7 @@ function cleanUserText(raw: string): string {
 function stripLeadingMachineBlocks(text: string): string {
   let rest = text;
   for (let i = 0; i < MAX_LEADING_BLOCKS; i += 1) {
-    const m = /^<([A-Za-z]\w*[-_][\w-]*)[\s>]/.exec(rest);
+    const m = /^<([A-Za-z][A-Za-z0-9]*[-_][\w-]*)[\s>]/.exec(rest);
     if (!m) return rest;
     const close = `</${m[1]}>`;
     const at = rest.indexOf(close);

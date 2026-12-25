@@ -13,6 +13,7 @@ import { useT } from "../../i18n";
 import type { MediaIndexEntry } from "./media-index";
 import { isSameName, titleToName } from "./document-info";
 import { readMaterialTitle } from "./material-title";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export type RowState =
   | { status: "pending" }
@@ -73,7 +74,7 @@ export function BulkTitleRenameDialog({
   const checkedItems = useMemo(
     () =>
       targetsRef.current.flatMap((entry) => {
-        const r = rows[entry.fileId];
+        const r = ownGet(rows, entry.fileId)!;
         return r?.status === "ready" && r.checked && r.newName.trim()
           ? [{ entry, newName: r.newName.trim() }]
           : [];
@@ -124,7 +125,7 @@ export function BulkTitleRenameDialog({
         </p>
         <div className="flex-1 overflow-auto border border-border rounded">
           {targetsRef.current.map((entry) => {
-            const r = rows[entry.fileId];
+            const r = ownGet(rows, entry.fileId)!;
             const reason = reasonOf(r);
             return (
               <div
@@ -204,7 +205,7 @@ export function markDuplicates(
   if (same.length === 0) return rows;
   const next = { ...rows };
   for (const [id, r] of [[addedId, added] as const, ...same]) {
-    if (r.status === "ready") next[id] = { ...r, checked: false, duplicate: true };
+    if (r.status === "ready") ownSet(next, id, { ...r, checked: false, duplicate: true });
   }
   return next;
 }

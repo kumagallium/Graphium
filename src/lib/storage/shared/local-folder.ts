@@ -27,6 +27,9 @@ import type {
 import { computeSharedEntryHash, computeBlobHash } from "./hash";
 import { isValidSharedId } from "./id";
 import { bytesToBase64 } from "@/lib/base64";
+import { normalizeEnvelope } from "./normalize";
+import { forgetOwnSharedBody } from "./own-body";
+import { forgetOwnCopyRoot, getOwnCopyRoot, rememberOwnCopyRoot } from "./own-copy-root";
 
 // SharedEntry.type ("note" 等、単数) と shared フォルダ名 ("notes" 等、複数) の対応。
 // Tauri 側コマンドはフォルダ名を期待する（lib.rs の SHARED_ENTRY_TYPES）。
@@ -67,7 +70,29 @@ function parseStored(json: string): StoredEntry {
   if (typeof parsed.body_base64 !== "string") {
     throw new Error("Invalid shared entry JSON: missing body_base64");
   }
-  return parsed;
+  // 封筒の欄の型はここ（読む入口）で確かめる。以降の画面はこの形を信じる
+  const entry = normalizeEnvelope(parsed.entry);
+  if (!entry) throw new Error("Invalid shared entry JSON: unreadable envelope");
+  return { entry, body_base64: parsed.body_base64 };
+}
+
+/** 一覧で読めずに外したもの（フォルダ内の 1 種類ぶん） */
+export type SharedListSkips = {
+  /** 読めなかったファイルの id */
+  skippedIds: string[];
+  /** 上の一覧に入りきらない読み落としがある */
+  truncated: boolean;
+};
+
+/** `shared_list` の戻り値を読む。配列だけを返す形（古い形）も受ける */
+function parseListResult(raw: unknown): { jsons: string[] } & SharedListSkips {
+  const strings = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  if (Array.isArray(raw)) return { jsons: strings(raw), skippedIds: [], truncated: false };
+  const r = raw as { entries?: unknown; skipped?: unknown; truncated?: unknown } | null;
+  // どちらの形でもないものは「空の一覧」にせず失敗にする
+  if (!r || !Array.isArray(r.entries)) throw new Error("Invalid shared list response");
+  return { jsons: strings(r.entries), skippedIds: strings(r.skipped), truncated: r.truncated === true };
 }
 
 /**
@@ -134,7 +159,7 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
    * 設計判断: 一致比較は email 値のみ。name は表示名なので比較対象外。
    * email 値は normalize 済み（trim 済み）の前提。
    */
-  private async assertCanModify(folder: string, id: string): Promise<void> {
+  private async assertCanModify(folder: string, id: string): Promise<boolean> {
     if (!this.identity) {
       throw new Error(
         "LocalFolderSharedProvider requires identity for write/delete. " +
@@ -150,21 +175,37 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
       });
     } catch {
       // 存在しない = 最初の write。チェック不要
-      return;
+      return false;
     }
     const existing = parseStored(existingJson);
     const existingEmail = existing.entry.author?.email ?? "";
     if (existingEmail !== this.identity.email) {
       throw new AuthorMismatchError(id, existingEmail, this.identity.email);
     }
+    return true;
   }
 
-  async list(prefix: SharedEntryType): Promise<SharedEntry[]> {
+  /**
+   * @param onUnreadable 形が読めず一覧から外したファイルがあれば、1 件ごとに呼ぶ
+   * @param onSkipped ファイルとして読めなかったものがあれば呼ぶ。渡さない呼び出し元には、
+   *   それも onUnreadable で伝える（読み落としを「無い」と扱わせないため）
+   */
+  async list(
+    prefix: SharedEntryType,
+    onUnreadable?: () => void,
+    onSkipped?: (skips: SharedListSkips) => void,
+  ): Promise<SharedEntry[]> {
     const folder = TYPE_TO_FOLDER[prefix];
-    const jsons = await invoke<string[]>("shared_list", {
-      root: this.root,
-      entryType: folder,
-    });
+    const { jsons, skippedIds, truncated } = parseListResult(
+      await invoke<unknown>("shared_list", { root: this.root, entryType: folder }),
+    );
+    if (skippedIds.length > 0 || truncated) {
+      if (onSkipped) onSkipped({ skippedIds, truncated });
+      else {
+        for (let i = 0; i < skippedIds.length; i++) onUnreadable?.();
+        if (truncated) onUnreadable?.();
+      }
+    }
     const candidates: { entry: SharedEntry; json: string; unshared: boolean }[] = [];
     for (const j of jsons) {
       try {
@@ -176,6 +217,7 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
         candidates.push({ entry: parsed.entry, json: j, unshared: parsed.entry.status === "unshared" });
       } catch {
         // 壊れたファイルはスキップ（list の安定性優先）
+        onUnreadable?.();
       }
     }
     // 同じ id を名乗る entry が複数あるとき（クラウド同期の競合コピー・手での複製・別名のファイルに
@@ -238,8 +280,10 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
     // author-owned 強制: 既存 entry の author email と一致するか確認。
     // 受け付け中のノートへの更新（asContributor）は、この判定を Rust（shared_write）に任せる
     // （受け付け中・作者や作成日時を変えていない・expectedHash 付きの条件をそこで確かめる）
+    // このフォルダに新しく置く書き込みか（初回の共有・別のフォルダへの移動）
+    let creating = false;
     if (options?.asContributor !== true) {
-      await this.assertCanModify(folder, entry.id);
+      creating = !(await this.assertCanModify(folder, entry.id));
       // 新規 entry の author もこの identity と一致していなければエラー（他人名義での偽造防止）
       if (this.identity && entry.author?.email !== this.identity.email) {
         throw new Error(
@@ -273,6 +317,9 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
       }
       throw e;
     }
+    // 出した先を控える。既にあるファイルの上書きでは変えない
+    // （ほかのフォルダに置かれた同じ id の封筒を、控えに取り込まないため）
+    if (creating) rememberOwnCopyRoot(entry.id, this.root);
   }
 
   async delete(id: string): Promise<void> {
@@ -303,6 +350,9 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
       authorEmail: this.identity?.email,
       tombstoneContent: JSON.stringify(tombstone),
     });
+    forgetOwnCopyRoot(id, this.root);
+    // ほかの共有フォルダへ移した続きで消したときは、本文の控えは残す
+    if (getOwnCopyRoot(id) === null) forgetOwnSharedBody(id);
   }
 
   /** 前の版（受け付け中のノートの上書き前の控え）のファイル名。新しい順 */

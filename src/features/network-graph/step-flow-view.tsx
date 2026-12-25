@@ -70,6 +70,7 @@ import { seedUnplacedFlowNodes, useGraphLayout } from "./use-graph-layout";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import { useResizableWidth } from "../../hooks/use-resizable-width";
 import { useResizableHeight } from "../../hooks/use-resizable-height";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 const ACTIVITY_BLUE = KIND_PALETTE.activity.main;
 const MATERIAL_GREEN = KIND_PALETTE.material.main;
@@ -789,7 +790,7 @@ function StepFlowCanvas({
       const stepNodes: Node[] = graph.steps.map((s) => ({
         id: s.id,
         type: "step" as const,
-        position: saved?.[s.id] ?? prevPos.get(s.id) ?? { x: 0, y: 0 },
+        position: ownGet(saved, s.id) ?? prevPos.get(s.id) ?? { x: 0, y: 0 },
         ...(prevMeasured.get(s.id) ? { measured: prevMeasured.get(s.id) } : {}),
         data: {
           activity: s,
@@ -824,7 +825,7 @@ function StepFlowCanvas({
       const entityNodes: Node[] = graph.entities.map((e) => ({
         id: e.id,
         type: "entity" as const,
-        position: saved?.[e.id] ?? prevPos.get(e.id) ?? { x: 0, y: 0 },
+        position: ownGet(saved, e.id) ?? prevPos.get(e.id) ?? { x: 0, y: 0 },
         ...(prevMeasured.get(e.id) ? { measured: prevMeasured.get(e.id) } : {}),
         data: {
           entity: e,
@@ -945,7 +946,7 @@ function StepFlowCanvas({
     // 帯があっても同じ（工程ノードは絶対座標で持ち、帯は中のノードから決める）
     const savedNow = savedPositionsRef.current;
     const placedCount = savedNow
-      ? [...graph.steps, ...graph.entities].filter((n) => savedNow[n.id]).length
+      ? [...graph.steps, ...graph.entities].filter((n) => ownGet(savedNow, n.id)!).length
       : 0;
     usingSavedLayoutRef.current = placedCount > 0;
     // 形が前回と同じなら、位置は prevPos で引き継がれている。新しく並べ直す
@@ -1484,7 +1485,7 @@ function StepFlowCanvas({
           // 帯は保存しない（中の工程ノードの位置から毎回決める）
           const positions: Record<string, { x: number; y: number }> = {};
           for (const n of getNodes()) {
-            if (n.type !== "band") positions[n.id] = { x: n.position.x, y: n.position.y };
+            if (n.type !== "band") ownSet(positions, n.id, { x: n.position.x, y: n.position.y });
           }
           usingSavedLayoutRef.current = true;
           saveLayoutRef.current(positions, true);
@@ -1497,7 +1498,7 @@ function StepFlowCanvas({
           }
           const positions: Record<string, { x: number; y: number }> = {};
           for (const n of getNodes()) {
-            if (n.type !== "band") positions[n.id] = { x: n.position.x, y: n.position.y };
+            if (n.type !== "band") ownSet(positions, n.id, { x: n.position.x, y: n.position.y });
           }
           usingSavedLayoutRef.current = true;
           // 掴んだノード以外も動いていれば、範囲選択を使えた人

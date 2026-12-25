@@ -3,6 +3,8 @@
 // さらに横にノートが開いて本文の幅が変わるので、scrollTop の数値では合わない。
 // 画面に見えているブロックを 1 つ目印にし、作り直したあとで同じ高さに合わせる。
 
+import { cssAttrValue } from "./css-attr";
+
 export type ScrollAnchor = {
   blockId: string;
   /** ブロックのどちらの端を合わせるか */
@@ -14,8 +16,7 @@ export type ScrollAnchor = {
 const BLOCK = '[data-node-type="blockOuter"][data-id]';
 
 function blockEl(pane: HTMLElement, blockId: string): HTMLElement | null {
-  const safe = blockId.replace(/["\\]/g, "\\$&");
-  return pane.querySelector<HTMLElement>(`[data-node-type="blockOuter"][data-id="${safe}"]`);
+  return pane.querySelector<HTMLElement>(`[data-node-type="blockOuter"][data-id=${cssAttrValue(blockId)}]`);
 }
 
 /** 高さのあるブロックだけ（欄にまとめた表は、置き場があっても見えていない） */

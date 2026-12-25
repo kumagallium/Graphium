@@ -30,7 +30,8 @@ import {
   type ShareNoteOptions,
   type ShareNoteResult,
 } from "./share-note";
-import { unshareEntry, type UnshareEntryResult } from "./unshare-entry";
+import { t } from "../../i18n";
+import { askShareChoices } from "./share-source-choice";
 
 /** 提案封筒の extra。対象と、比較の土台（基準版）を持つ。 */
 export type SharedProposalExtra = {
@@ -83,7 +84,10 @@ export type ProposalInput = {
   base?: string | GraphiumDocument;
 };
 
-export type ShareProposalOptions = ShareNoteOptions;
+/** 提案は、扱いが渡されなければ shareProposal が利用者に聞いて決める */
+export type ShareProposalOptions = Omit<ShareNoteOptions, "hideSourceIds"> & {
+  hideSourceIds?: ShareNoteOptions["hideSourceIds"];
+};
 export type ShareProposalResult = ShareNoteResult;
 
 /** base の blob に付けるファイル名（blob 一覧で何の控えか分かるように） */
@@ -120,6 +124,19 @@ export async function shareProposal(
     };
   }
 
+  // 共有先に無い資料の扱いを先に決める（やめたときは、基準版の blob も置かない）
+  let hideSourceIds = options.hideSourceIds;
+  if (hideSourceIds === undefined) {
+    const decided = await askShareChoices(doc, options.root, {
+      selfIds: [input.target],
+      alreadySharedFrom: { root: options.root, id: input.target },
+      isKnowledge: false,
+      t,
+    });
+    if (!decided) return { ok: false, error: t("share.cancelledByConfirm") };
+    hideSourceIds = decided;
+  }
+
   let baseRef: BlobRef | undefined;
   const baseJson = normalizeBase(input.base);
   if (baseJson && options.blobRoot) {
@@ -143,7 +160,7 @@ export async function shareProposal(
     ...(baseRef ? { baseRef } : {}),
   };
 
-  return shareGraphiumDocument(doc, "proposal", extra, options, [input.target]);
+  return shareGraphiumDocument(doc, "proposal", extra, { ...options, hideSourceIds }, [input.target]);
 }
 
 /**
@@ -159,24 +176,6 @@ export async function updateProposal(
     return { ok: false, error: "This note is not shared as a proposal yet." };
   }
   return shareProposal(doc, input, options);
-}
-
-export type WithdrawProposalOptions = {
-  root: string;
-  author: AuthorIdentity;
-  blobRoot?: string;
-};
-
-/**
- * 提案を取り下げる（tombstone 化）。他の種別の共有解除と同じ経路を使うので、
- * 参照されなくなった基準版 blob もここで GC される。
- * 手元ノートの sharedRef を外すのは呼び出し側の担当（他の unshare と同じ作法）。
- */
-export function withdrawProposal(
-  proposalId: string,
-  options: WithdrawProposalOptions,
-): Promise<UnshareEntryResult> {
-  return unshareEntry(proposalId, options);
 }
 
 // ── 読み出し（純関数。封筒だけで数えられるようにする） ──

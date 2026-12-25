@@ -3,6 +3,43 @@
 import { apiBase } from "../../lib/platform";
 import { serverAuthHeaders } from "../../lib/storage/providers/server-fs";
 import type { InstrumentDevice, InstrumentRun } from "./types";
+import { object } from "../../lib/document-shape";
+import { isPlainObject, num, str } from "../../lib/shape";
+import { storedRecord, storedRecords, type RecordShape } from "../../lib/stored-shape";
+
+// 一覧と取り込みが文字列として使う欄。parameters は文字列・数・真偽の値だけ残す
+const RUN_SHAPE: RecordShape = {
+  required: ["id"],
+  fixes: {
+    deviceId: str,
+    deviceName: str,
+    series: str,
+    title: str,
+    status: str,
+    startedAt: str,
+    endedAt: str,
+    parameters: (v) => {
+      if (!isPlainObject(v)) return undefined;
+      object(Object.fromEntries(Object.keys(v).map((k) => [k, (x: unknown) => (["string", "number", "boolean"].includes(typeof x) ? x : undefined)])))(v);
+      return v;
+    },
+    table: str,
+    tableChars: num,
+    note: str,
+    idempotencyKey: str,
+    receivedAt: str,
+    updatedAt: str,
+  },
+  defaults: {
+    deviceId: () => "",
+    deviceName: () => "",
+    series: () => "",
+    title: () => "",
+    status: () => "unknown",
+    parameters: () => ({}),
+    receivedAt: () => "",
+  },
+};
 
 /** 読み取りは失敗しても投げない（通信の失敗・sidecar の無い環境・壊れた応答は null） */
 async function getJson<T>(path: string): Promise<T | null> {
@@ -22,13 +59,13 @@ export async function fetchInstrumentInbox(): Promise<InstrumentRun[] | null> {
   const body = await getJson<{ runs?: InstrumentRun[] }>("/instrument/inbox");
   if (!body) return null;
   // 一覧は要約だけ（パラメーター・メモ・結果の表は取り込むときに fetchInstrumentRun で読む）
-  return Array.isArray(body.runs) ? body.runs.map((r) => ({ ...r, parameters: r.parameters ?? {} })) : [];
+  return storedRecords<InstrumentRun>(body.runs, RUN_SHAPE);
 }
 
 /** 1 件を結果の表つきで読む（取り込むときだけ）。読めなければ null */
 export async function fetchInstrumentRun(id: string): Promise<InstrumentRun | null> {
   const body = await getJson<{ run?: InstrumentRun }>(`/instrument/inbox/${encodeURIComponent(id)}`);
-  return body?.run ?? null;
+  return storedRecord<InstrumentRun>(body?.run, RUN_SHAPE) ?? null;
 }
 
 /**

@@ -7,6 +7,8 @@
 // 配色は design.md のトークン（--color-*）のみを使う。
 
 import { createReactBlockSpec } from "@blocknote/react";
+import { pythonExportTexts } from "./to-markdown";
+import { EXTERNAL_BLOCK_BREAK, ExternalCodeBlock } from "../external-code";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Library, Play, Sparkles, Square, Terminal, X } from "lucide-react";
 import { PythonRunFrame, type PythonFrameProblem } from "../../features/python-block/PythonRunFrame";
@@ -101,6 +103,20 @@ export const PythonBlock = createReactBlockSpec(
     content: "none" as const,
   },
   {
+    // ほかのアプリへ貼る形（text/html・text/plain）。Markdown の書き出しと同じに、コードと残した実行結果の
+    // テキストをコードとして出す（to-markdown.ts。図は出さない）。画面の部品（ボタン・入力欄）は出さない
+    toExternalHTML: (props) => {
+      const parts = pythonExportTexts(props.block.props);
+      return (
+        <div>
+          {EXTERNAL_BLOCK_BREAK}
+          <ExternalCodeBlock language="python" text={parts?.code ?? ""} />
+          {(parts?.outputs ?? []).map((text, i) => (
+            <ExternalCodeBlock key={i} language="text" text={text} />
+          ))}
+        </div>
+      );
+    },
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();

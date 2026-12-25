@@ -4,7 +4,7 @@
 // 一覧に無い値もそのまま書ける（一覧を直しても、書いてある値は変えない）。
 // 一覧は TableMeta.choices に列名で持つ。
 
-import type { TableMeta } from "./types";
+import { columnTypeEntries, columnTypesOf, type TableMeta } from "./types";
 
 /** 一覧に持てる数と、1 件の長さの上限（取り込んだノートの異常な一覧で画面を止めない） */
 export const MAX_CHOICES = 200;
@@ -31,14 +31,14 @@ const hasOwn = (obj: object, key: string) => Object.prototype.hasOwnProperty.cal
 export function columnChoices(meta: TableMeta | undefined, columnName: string): string[] | null {
   const columns = meta?.columns;
   if (!columnName || !columns || !hasOwn(columns, columnName)) return null;
-  if (!columns[columnName]?.includes("select")) return null;
+  if (!columnTypesOf(columns, columnName).includes("select")) return null;
   const choices = meta?.choices;
   return normalizeChoices(choices && hasOwn(choices, columnName) ? choices[columnName] : []);
 }
 
 /** 選択肢の列の名前 */
 export function selectColumnNames(meta: TableMeta | undefined): string[] {
-  return Object.entries(meta?.columns ?? {})
+  return columnTypeEntries(meta?.columns)
     .filter(([name, types]) => name !== "" && types.includes("select"))
     .map(([name]) => name);
 }

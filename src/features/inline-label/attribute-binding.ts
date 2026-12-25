@@ -40,6 +40,7 @@ export function formatAttributeBinding(binding: AttributeBinding): string {
 }
 
 import { STYLE_TO_LABEL, type InlineLabel } from "./style-label-map";
+import { ownGet } from "../../lib/own-table";
 
 /**
  * 同一ブロック内の Entity 系（material/tool/output）ハイライトを列挙する。
@@ -125,7 +126,7 @@ export function collectEntitiesWithContext(
       if (c?.type === "text" && c.styles) {
         for (const styleKey of Object.keys(STYLE_TO_LABEL)) {
           if (styleKey === "inlineAttribute") continue;
-          const v = c.styles[styleKey];
+          const v = ownGet<any>(c.styles, styleKey);
           if (typeof v !== "string" || !v) continue;
           const label = STYLE_TO_LABEL[styleKey] as InlineLabel;
           const text = typeof c.text === "string" ? c.text : "";

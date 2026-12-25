@@ -326,7 +326,7 @@ export function ImageAnnotationLayer({
     const te = textEditRef.current;
     if (!te) return;
     setTextEdit(null);
-    const value = te.value.replace(/\s+$/, "");
+    const value = te.value.trimEnd();
     if (te.id) {
       if (value.trim() === "") {
         emit(items.filter((a) => a.id !== te.id));

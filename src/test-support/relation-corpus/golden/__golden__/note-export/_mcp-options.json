@@ -508,9 +508,6 @@
               "@id": "graphium:note/ghost-note"
             },
             {
-              "@id": "graphium:note/claim-trashed"
-            },
-            {
               "@id": "graphium:note/claim-archived"
             },
             {
@@ -603,16 +600,6 @@
           "label": [
             {
               "@value": "消えたノート"
-            }
-          ],
-          "graphium:external": true
-        },
-        {
-          "@type": "Entity",
-          "@id": "graphium:note/claim-trashed",
-          "label": [
-            {
-              "@value": "捨てた知見"
             }
           ],
           "graphium:external": true
@@ -939,9 +926,6 @@
               "@id": "graphium:note/ghost-note"
             },
             {
-              "@id": "graphium:note/claim-trashed"
-            },
-            {
               "@id": "graphium:note/claim-archived"
             },
             {
@@ -1016,16 +1000,6 @@
           "label": [
             {
               "@value": "消えたノート"
-            }
-          ],
-          "graphium:external": true
-        },
-        {
-          "@type": "Entity",
-          "@id": "graphium:note/claim-trashed",
-          "label": [
-            {
-              "@value": "捨てた知見"
             }
           ],
           "graphium:external": true
@@ -1352,9 +1326,6 @@
               "@id": "graphium:note/ghost-note"
             },
             {
-              "@id": "graphium:note/claim-trashed"
-            },
-            {
               "@id": "graphium:note/claim-archived"
             },
             {
@@ -1429,16 +1400,6 @@
           "label": [
             {
               "@value": "消えたノート"
-            }
-          ],
-          "graphium:external": true
-        },
-        {
-          "@type": "Entity",
-          "@id": "graphium:note/claim-trashed",
-          "label": [
-            {
-              "@value": "捨てた知見"
             }
           ],
           "graphium:external": true

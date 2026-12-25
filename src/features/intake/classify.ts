@@ -14,6 +14,7 @@ import { isMarkdownFile } from "../markdown-import/import";
 import { DELIMITED_EXTENSIONS } from "../data-import/file-kind";
 import { mimeToMediaType } from "../asset-browser/media-index";
 import type { IntakeFile } from "./types";
+import { ownTable } from "../../lib/own-table";
 
 export type ClassifiedIntakeFiles = {
   notes: IntakeFile[];
@@ -29,7 +30,7 @@ function isHiddenPath(path: string): boolean {
 // 拡張子 → MIME の最小限の対応表。ドロップ由来の File は環境によって
 // file.type が空文字になることがあり、その場合に mimeToMediaType へ渡す
 // フォールバックとして使う
-const EXTENSION_TO_MIME: Record<string, string> = {
+const EXTENSION_TO_MIME: Record<string, string> = ownTable({
   pdf: "application/pdf",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -72,7 +73,7 @@ const EXTENSION_TO_MIME: Record<string, string> = {
   ppt: "application/vnd.ms-powerpoint",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   xls: "application/vnd.ms-excel",
-};
+});
 
 /** ファイル名の拡張子から MIME タイプを推定する。不明なら空文字を返す */
 export function guessMimeType(fileName: string): string {

@@ -42,7 +42,11 @@ import { canTranscribeImage } from "../features/paper-notes/image-transcribe";
 import { ImageTranscribeToolbarButton } from "../features/paper-notes/ImageTranscribeToolbarButton";
 import { InkRewriteToolbarButton } from "../features/ink/InkRewriteToolbarButton";
 import { getActiveProvider } from "../lib/storage/registry";
+import { withSafeDownloadButton } from "../base/safe-download-button";
 import { withScriptStyleButtons } from "../base/script-style-button";
+import { ownGet } from "../lib/own-table";
+import { usePeekNoteId } from "../lib/peek-note-id";
+import { quoteSelectedText } from "../features/source-trust/quote-gate";
 import { withLocalizedPreviewButton } from "../base/file-preview-button";
 
 type InlineLabelKey = keyof typeof LABEL_TO_STYLE;
@@ -104,7 +108,7 @@ export function getNodeSelectionBlockType(editor: any): string | null {
 export function isToolbarlessBlockSelection(editor: any): boolean {
   const blockType = getNodeSelectionBlockType(editor);
   if (!blockType || MEDIA_BLOCK_TYPES.has(blockType)) return false;
-  return editor?.schema?.blockSchema?.[blockType]?.content === "none";
+  return ownGet<any>(editor?.schema?.blockSchema, blockType)?.content === "none";
 }
 
 /**
@@ -151,6 +155,7 @@ function getSelectedMediaBlock(
 export function NoteFormattingToolbar(props: FormattingToolbarProps) {
   const editor = useBlockNoteEditor<any, any, any>();
   const aiAssistant = useAiAssistant();
+  const peekNoteId = usePeekNoteId();
   const mediaStore = useMediaInlineLabelStoreOptional();
   const ocrStore = useMediaOcrStoreOptional();
   const annotationStore = useImageAnnotationStoreOptional();
@@ -203,15 +208,13 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
   if (isToolbarlessBlockSelection(editor)) return null;
 
   const handleAiClick = async () => {
-    const selectedText = window.getSelection()?.toString()?.trim();
-    if (!selectedText) return;
-
     const selection = editor.getSelection();
     const blockIds = selection?.blocks?.map((b: any) => b.id) ?? [];
-
+    const quoted = await quoteSelectedText(editor, peekNoteId);
+    if (!quoted) return;
     aiAssistant.openChat({
       sourceBlockIds: blockIds,
-      quotedMarkdown: selectedText,
+      quotedMarkdown: quoted,
     });
   };
 
@@ -261,7 +264,8 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
           gap: inherit で BlockNote 側のアイテム間隔をそのまま引き継ぐ。 */}
       <div className="flex items-center" style={{ gap: "inherit" }}>
         {/* 上付き・下付きは取り消し線の直後（サイドピークの既定ツールバーと同じ並び） */}
-        {withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))}
+        {/* ダウンロードは開き方を差し替えた版（safe-download-button.tsx）。プレビューの切り替えは訳した版 */}
+        {withSafeDownloadButton(withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems))))}
         {/* 画像から文字を読む / 読んだ文字を見る。画像をクリックすれば必ず目に入るので、
             ドラッグハンドルのメニューより見つけやすい主導線になる。 */}
         {ocrStore && mediaSel?.blockType === "image" && selectedImageUrl && (

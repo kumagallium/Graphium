@@ -8,7 +8,8 @@
 // どちらも「分かれば使う、分からなければ何もしない」。読めない・壊れているときは
 // undefined を返し、登録や一覧表示を止めない。
 
-import { unzipSync, strFromU8 } from "fflate";
+import { strFromU8 } from "fflate";
+import { inspectOffice, unzipOffice } from "../../lib/office-unzip";
 import {
   getLatestMediaIndex,
   readMediaIndex,
@@ -32,6 +33,7 @@ import {
   pdfInfoCreatedFromBytes,
   pdfXmpCreatedFromBytes,
 } from "../../lib/embedded-created-date";
+import { ownGet } from "../../lib/own-table";
 
 type EntryLike = { type: MediaIndexEntry["type"]; mimeType: string };
 type NamedEntryLike = EntryLike & { name: string };
@@ -58,7 +60,8 @@ export function canExtractTitle(entry: EntryLike): boolean {
 
 /** 必要なファイルだけを展開する（大きな zip を丸ごとメモリに広げない） */
 function unzipSome(bytes: Uint8Array, wanted: (name: string) => boolean): Record<string, Uint8Array> {
-  return unzipSync(bytes, { filter: (f) => wanted(f.name) });
+  // 大きすぎる項目は広げずに投げる（呼び出し側は「読めなかった」扱い）
+  return unzipOffice(bytes, wanted);
 }
 
 function parseXml(bytes: Uint8Array): Document {
@@ -473,12 +476,9 @@ function extractDocxTitle(bytes: Uint8Array): string | undefined {
 
 function countPptxSlides(bytes: Uint8Array): number | undefined {
   let count = 0;
-  // filter 内で名前だけ数え、展開はしない
-  unzipSync(bytes, {
-    filter: (f) => {
-      if (slideNumberOf(f.name) !== null) count += 1;
-      return false;
-    },
+  // 名前だけ数え、展開はしない
+  inspectOffice(bytes, (f) => {
+    if (slideNumberOf(f.name) !== null) count += 1;
   });
   return count > 0 ? count : undefined;
 }
@@ -501,7 +501,7 @@ function extractPptxTitle(bytes: Uint8Array): string | undefined {
     Object.keys(files)
       .filter((p) => slideNumberOf(p) !== null)
       .sort((a, b) => (slideNumberOf(a) ?? 0) - (slideNumberOf(b) ?? 0));
-  const first = order.map((p) => files[p]).find(Boolean);
+  const first = order.map((p) => ownGet(files, p)!).find(Boolean);
   if (!first) return undefined;
 
   try {

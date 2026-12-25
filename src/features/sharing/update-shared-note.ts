@@ -12,6 +12,8 @@
 //
 // 判定の本体は Rust（shared_write）。ここは手順と、衝突の返し方だけを持つ。
 
+import { dropLocalRefsFromDocument, type LocalRefPolicy } from "../../blocks/foreign-refs";
+import { repairDocumentShape } from "../../lib/document-shape";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { withoutUnknownFields } from "../../lib/document-unknown-fields";
 import type { AuthorIdentity } from "../document-provenance/types";
@@ -23,6 +25,7 @@ import {
   type BlobRef,
   type SharedEntry,
 } from "../../lib/storage/shared";
+import { forgetOwnSharedBody, rememberOwnSharedBody } from "../../lib/storage/shared/own-body";
 import { appendHistory } from "./share-history";
 import { saveForkBase } from "./fork-base";
 import {
@@ -31,7 +34,8 @@ import {
   stripPrivateHistory,
   type ShareNoteOptions,
 } from "./share-note";
-import { stripMemoTraces } from "./strip-memo-traces";
+import { stripMemoTraces, stripUnsharedSources } from "./strip-memo-traces";
+import { droppedBlobHashes, withRetiredBlobs } from "./unshare-entry";
 import {
   isNewerDocumentVersion,
   isNewerSharedBody,
@@ -40,6 +44,7 @@ import {
 } from "../../lib/document-version-gate";
 import { buildChecklistMirror } from "./checklist-count";
 import { carrySharedBodyUnknownFields } from "./entry-unknown-fields";
+import type { SharedContent } from "./local-refs";
 import { syncReadableCopy, type ReadableCopyContext, type ReadableCopyStatus } from "./readable-copy";
 
 export { canUpdateSharedNote };
@@ -50,6 +55,11 @@ export type SharedUpdateOptions = {
   author: AuthorIdentity;
   /** 読める写しの材料（restoreSharedVersion が、戻した版の写しを置くのに使う。無ければ写しは置かず古い写しを消す） */
   readable?: ReadableCopyContext;
+  /**
+   * 戻した版の本文が指す素材・ノートの id のうち、読める写しに中身を書き出してよいものを決める材料
+   * （local-refs.ts の localRefPolicyFor）。渡さなければ、id で指すものの中身は写しに書き出さない
+   */
+  localRefs?: (doc: GraphiumDocument, shared: SharedContent) => Promise<LocalRefPolicy>;
 };
 
 export type UpdateSharedNoteOptions = ShareNoteOptions & {
@@ -146,7 +156,7 @@ export async function updateSharedNoteFromCopy(
     // 共有の本文が読めたか（読めたときだけ、共有側の知らない欄を保つ）
     let existingDocParsed = false;
     try {
-      existingDoc = JSON.parse(new TextDecoder().decode(existingBody)) as GraphiumDocument;
+      existingDoc = repairDocumentShape(JSON.parse(new TextDecoder().decode(existingBody)) as GraphiumDocument);
       existingDocParsed = true;
     } catch {
       // 共有の本文が読めなくても更新は通す（題と noteContexts を引き継げないだけ）
@@ -224,6 +234,9 @@ export async function updateSharedNoteFromCopy(
       throw e;
     }
     const written: SharedEntry = { ...entry, hash };
+    // 手元の写しだけで作った本文なら控える（share-note.ts と同じ規則）
+    if (sharedDoc === entryDoc) rememberOwnSharedBody(existing.id, bodyHash);
+    else forgetOwnSharedBody(existing.id);
 
     // 読める写し（失敗しても更新は成功のまま。結果として返す）。
     // 作者名は共有の作者のまま。履歴・メモの痕跡は共有コピーと同じ範囲で落とす
@@ -234,7 +247,10 @@ export async function updateSharedNoteFromCopy(
     delete provBase.sharedRef;
     if (existingDoc.noteContexts !== undefined) provBase.noteContexts = existingDoc.noteContexts;
     else delete provBase.noteContexts;
-    const provDoc = stripMemoTraces(stripPrivateHistory(provBase));
+    const memoFree = stripMemoTraces(stripPrivateHistory(provBase));
+    // 外すと選んだ資料は、読める写しの来歴にも出さない
+    const provDoc =
+      options.hideSourceIds !== "keep" ? stripUnsharedSources(memoFree, options.hideSourceIds) : memoFree;
     const readableCopy = (
       await syncReadableCopy({
         root: options.root,
@@ -303,10 +319,12 @@ export async function restoreSharedVersion(
         bodyHash: await computeBlobHash(body),
       },
     };
-    const hash = await computeSharedEntryHash(entry, body);
+    // 戻す版が指さない blob は、共有解除・次の更新で片付けられるように残す
+    const next = withRetiredBlobs(entry, droppedBlobHashes(current, entry));
+    const hash = await computeSharedEntryHash(next, body);
     const asContributor = !sameEmail(current.author?.email, options.author.email);
     try {
-      await provider.write(entry, body, {
+      await provider.write(next, body, {
         expectedHash: current.hash,
         ...(asContributor ? { asContributor: true } : {}),
       });
@@ -316,13 +334,15 @@ export async function restoreSharedVersion(
       }
       throw e;
     }
-    const written: SharedEntry = { ...entry, hash };
+    const written: SharedEntry = { ...next, hash };
 
     // 読める写しを戻した版に合わせる（失敗しても戻すのは成功のまま。結果として返す）。
-    // 共有の本文は履歴・手元の関係を落とした形なので、そのまま写しの材料にできる
+    // 共有の本文は履歴・手元の関係を落とした形なので、写しの材料にできる。ただし、写しには表の行や
+    // 文字起こしの中身も書き出すので、この端末のものを指す参照は自分のノートにあるものだけにする
     let readableCopy: ReadableCopyStatus;
     try {
-      const entryDoc = JSON.parse(new TextDecoder().decode(body)) as GraphiumDocument;
+      const restored = repairDocumentShape(JSON.parse(new TextDecoder().decode(body)) as GraphiumDocument);
+      const entryDoc = dropLocalRefsFromDocument(restored, await options.localRefs?.(restored, { entry: previous, body }));
       const title = entryDoc.title || (typeof entry.extra?.title === "string" ? entry.extra.title : "");
       const provDoc = stripMemoTraces(stripPrivateHistory(entryDoc));
       readableCopy = (

@@ -4,70 +4,19 @@
 // サーバー（url-reader.ts の sanitizeReaderHtml）は本文の <img src> と
 // インライン SVG の <image href> を、ルート相対の /api/url/image-proxy?url=... で返す。
 // クライアントの役目は 2 つだけ:
-//   1. 描画前に apiBase() 基準の URL に解決する（Tauri では 127.0.0.1:3001）
+//   1. 描画前に apiBase() 基準の URL に解決する（Tauri では 127.0.0.1:3001）。
+//      これは本文を清めて差し込むとき（reader-dom.ts の buildReaderFragment）に行う
 //   2. 「Graphium に保存」に渡すときは元のリモート URL に戻す。戻さないと
 //      note-app 側がプロキシ URL をさらにプロキシに包み、ファイル名の導出も壊れる
 //
 // この 2 つは互いの逆関数なので、往復が壊れないことをここで固定する。
 
 import { describe, it, expect, vi } from "vitest";
-import { deferProxiedImageSrc, deferredImageUrl, loadDeferredImages, resolveProxiedImageSrc, unwrapProxiedImageUrl } from "./reader-image-src";
+import { buildReaderFragment } from "./reader-dom";
+import { deferredImageUrl, loadDeferredImages, unwrapProxiedImageUrl } from "./reader-image-src";
 
 const REMOTE = "https://cdn.example.com/photo.jpg?w=800&h=600";
 const ROOT_RELATIVE = `/api/url/image-proxy?url=${encodeURIComponent(REMOTE)}`;
-
-describe("resolveProxiedImageSrc", () => {
-  it("Tauri の apiBase（絶対 URL）に解決する", () => {
-    const out = resolveProxiedImageSrc(
-      `<p>x</p><img src="${ROOT_RELATIVE}" loading="lazy">`,
-      "http://127.0.0.1:3001/api",
-    );
-    expect(out).toContain(
-      `src="http://127.0.0.1:3001/api/url/image-proxy?url=${encodeURIComponent(REMOTE)}"`,
-    );
-  });
-
-  it("Web の apiBase（/api）では実質 no-op", () => {
-    const html = `<img src="${ROOT_RELATIVE}">`;
-    expect(resolveProxiedImageSrc(html, "/api")).toBe(html);
-  });
-
-  it("本文中の複数画像をすべて置換する", () => {
-    const html = `<img src="${ROOT_RELATIVE}"><p>間の文</p><img src="${ROOT_RELATIVE}">`;
-    const out = resolveProxiedImageSrc(html, "http://127.0.0.1:3001/api");
-    expect(out.split("http://127.0.0.1:3001/api/url/image-proxy").length - 1).toBe(2);
-    expect(out).toContain("<p>間の文</p>");
-  });
-
-  it("属性値でない同じ文字列（本文の散文）は書き換えない", () => {
-    const html = "<p>/api/url/image-proxy?url=... という話</p>";
-    expect(resolveProxiedImageSrc(html, "http://127.0.0.1:3001/api")).toBe(html);
-  });
-
-  it("インライン SVG の <image href> も解決する（SVG は src を解釈しない）", () => {
-    const out = resolveProxiedImageSrc(
-      `<svg width="600" height="300"><image href="${ROOT_RELATIVE}" width="600" height="300"/></svg>`,
-      "http://127.0.0.1:3001/api",
-    );
-    expect(out).toContain(
-      `href="http://127.0.0.1:3001/api/url/image-proxy?url=${encodeURIComponent(REMOTE)}"`,
-    );
-  });
-
-  it("同じ本文の <img src> と SVG <image href> を両方まとめて解決する", () => {
-    const out = resolveProxiedImageSrc(
-      `<img src="${ROOT_RELATIVE}"><svg><image href="${ROOT_RELATIVE}"/></svg>`,
-      "http://127.0.0.1:3001/api",
-    );
-    expect(out.split("http://127.0.0.1:3001/api/url/image-proxy").length - 1).toBe(2);
-    expect(out).not.toContain('="/api/url/image-proxy');
-  });
-
-  it("プロキシパス以外の href（本文リンク）は触らない", () => {
-    const html = '<a href="https://example.com/source">出典</a>';
-    expect(resolveProxiedImageSrc(html, "http://127.0.0.1:3001/api")).toBe(html);
-  });
-});
 
 describe("unwrapProxiedImageUrl", () => {
   it("Tauri の絶対プロキシ URL から元のリモート URL を取り出す", () => {
@@ -97,11 +46,10 @@ describe("unwrapProxiedImageUrl", () => {
   });
 
   it("resolve → unwrap の往復で元の URL に戻る", () => {
-    const resolved = resolveProxiedImageSrc(
-      `<img src="${ROOT_RELATIVE}">`,
-      "http://127.0.0.1:3001/api",
-    );
-    const src = /src="([^"]+)"/.exec(resolved)?.[1] ?? "";
+    const root = document.createElement("div");
+    root.appendChild(buildReaderFragment(`<img src="${ROOT_RELATIVE}">`, { imageBase: "http://127.0.0.1:3001/api" }));
+    const src = root.querySelector("img")?.getAttribute("src") ?? "";
+    expect(src.startsWith("http://127.0.0.1:3001/api/url/image-proxy?url=")).toBe(true);
     expect(unwrapProxiedImageUrl(src)).toBe(REMOTE);
   });
 });
@@ -111,7 +59,7 @@ describe("画像を後から入れる（バックエンドが同じプロセス�
 
   it("ブラウザに読ませず控えに移し、取れたら入れ、元の URL へ戻せる", async () => {
     const root = document.createElement("div");
-    root.innerHTML = deferProxiedImageSrc(html);
+    root.appendChild(buildReaderFragment(html, { imageBase: null }));
     const img = root.querySelector("img")!;
     expect(img.getAttribute("src")).toBeNull();
     const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
@@ -128,9 +76,10 @@ describe("画像を後から入れる（バックエンドが同じプロセス�
 
   it("記事が仕込んだ控えの属性は、image-proxy 宛て以外を読まない", async () => {
     const root = document.createElement("div");
-    root.innerHTML = deferProxiedImageSrc(
-      `<img data-graphium-src="https://tracker.example/p.gif"><img data-graphium-src="/api/models"><image data-graphium-href="/api/usage"></image>${html}`,
-    );
+    // 清め直しを通さずに控えの属性が紛れ込んだ場合の、読み込み側だけの守りを見る
+    root.innerHTML =
+      `<img data-graphium-src="https://tracker.example/p.gif"><img data-graphium-src="/api/models"><image data-graphium-href="/api/usage"></image>` +
+      `<p>x</p><img alt="a" data-graphium-src="${ROOT_RELATIVE}"><svg><image data-graphium-href="${ROOT_RELATIVE}"></image></svg>`;
     const calls: string[] = [];
     loadDeferredImages(root, (async (u: string) => (calls.push(u), new Response("", { status: 415 }))) as unknown as typeof fetch);
     await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
@@ -140,7 +89,7 @@ describe("画像を後から入れる（バックエンドが同じプロセス�
 
   it("取れなかった画像は空のまま、ほかは続ける", async () => {
     const root = document.createElement("div");
-    root.innerHTML = deferProxiedImageSrc(html);
+    root.appendChild(buildReaderFragment(html, { imageBase: null }));
     const calls: string[] = [];
     loadDeferredImages(root, (async (u: string) => (calls.push(u), new Response("", { status: 415 }))) as unknown as typeof fetch);
     await vi.waitFor(() => expect(calls).toHaveLength(2));

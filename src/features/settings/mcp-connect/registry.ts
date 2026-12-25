@@ -12,6 +12,7 @@
 
 import { hasUnsafeChars } from "../mcp-command-confirm";
 import type { McpRemoteServer, McpStdioServer, McpTransport } from "../store";
+import { ownGet, ownSet } from "../../../lib/own-table";
 
 /** レジストリの入力欄の定義（headers の 1 件） */
 export type RegistryInput = {
@@ -196,7 +197,7 @@ export function toServerName(raw: string): string {
   const slug = last
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+|(?<!-)-+$/g, "");
   return slug || "mcp";
 }
 
@@ -308,7 +309,7 @@ const OFFICIAL_BASE_URLS = {
 function isOfficialRegistry(kind: "npm" | "pypi", base: unknown): boolean {
   if (base === undefined) return true;
   if (typeof base !== "string") return false;
-  return (OFFICIAL_BASE_URLS[kind] as readonly string[]).includes(base.trim().replace(/\/+$/, "").toLowerCase());
+  return (OFFICIAL_BASE_URLS[kind] as readonly string[]).includes(base.trim().replace(/(?<!\/)\/+$/, "").toLowerCase());
 }
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // 起動の仕方・通信・保存場所を変えてしまう環境変数は、系統ごと欄にしない（詳しい設定から）。大小文字は問わない
@@ -563,7 +564,7 @@ export function mergeTermResults(perTerm: readonly (readonly RegistryResult[])[]
 
 /** 必須の欄が埋まっているか（固定値の欄は埋まっているとみなす） */
 export function hasRequiredValues(option: ConnectOption, values: Record<string, string>): boolean {
-  return option.fields.every((f) => !f.required || f.fixed !== undefined || (values[f.header] ?? "").trim() !== "");
+  return option.fields.every((f) => !f.required || f.fixed !== undefined || (ownGet(values, f.header) ?? "").trim() !== "");
 }
 
 /** 入れた値から登録する 1 件を作る。空の欄は送らない */
@@ -576,11 +577,11 @@ export function buildRemoteEntry(
   let apiKey: string | undefined;
   const headers: Record<string, string> = {};
   for (const f of option.fields) {
-    const v = (f.fixed ?? values[f.header] ?? "").trim();
+    const v = (f.fixed ?? ownGet(values, f.header)! ?? "").trim();
     if (!v) continue;
     // Bearer 以外の方式（Basic など）を貼られたら、そのまま Authorization に入れる
     if (f.bearer && !/^(basic|token|digest)\s/i.test(v)) apiKey = v.replace(/^Bearer\s+/i, "");
-    else headers[f.header] = v;
+    else ownSet(headers, f.header, v);
   }
   return {
     type: "remote",

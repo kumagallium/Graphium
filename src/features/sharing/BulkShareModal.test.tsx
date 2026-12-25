@@ -63,6 +63,13 @@ function renderModal(onClose = () => {}, list: BulkShareTarget[] = targets) {
   );
 }
 
+/** 始める前の下調べが終わるのを待つ（終わるまで開始ボタンは押せない） */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 /** 表示テキストでボタンを引く */
 function button(container: HTMLElement, label: string): HTMLButtonElement {
   const hit = [...container.querySelectorAll("button")].find(
@@ -121,6 +128,7 @@ describe("BulkShareModal — 開始前の確認画面", () => {
 
   it("既定のまま開始すると includePrivateHistory: false で共有する", async () => {
     const { container } = renderModal();
+    await settle();
     await act(async () => {
       fireEvent.click(button(container, t("share.bulk.start")));
     });
@@ -134,6 +142,7 @@ describe("BulkShareModal — 開始前の確認画面", () => {
   it("チェックを付けて開始すると includePrivateHistory: true で共有する", async () => {
     const { container } = renderModal();
     fireEvent.click(checkbox(container));
+    await settle();
     await act(async () => {
       fireEvent.click(button(container, t("share.bulk.start")));
     });
@@ -166,6 +175,7 @@ describe("BulkShareModal — 開始前の確認画面", () => {
       shared: 2,
     } satisfies BulkShareSummary);
     const { container } = renderModal();
+    await settle();
     await act(async () => {
       fireEvent.click(button(container, t("share.bulk.start")));
     });

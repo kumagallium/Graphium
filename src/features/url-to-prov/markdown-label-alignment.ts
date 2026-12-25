@@ -14,30 +14,43 @@
 
 import type { ProvVocabulary, VocabularyKind } from "./label-vocabulary";
 import { unifyHandoffNames, type LabelMapping } from "./label-alignment";
+import { ownGet, ownTable } from "../../lib/own-table";
+import { linearRegExp, taggedSpanStarts } from "../../lib/linear-scan";
 
 /** 手順の見出し: `## [[label:procedure]] 名前`（step も同じ扱い） */
-const STEP_HEADING_RE = /^(#{1,6}[ \t]+\[\[label:(?:procedure|step)\]\][ \t　]?)(.*?)([ \t]*)$/gm;
+// 行末の空白はここで分けない（長い空白の行で時間が 2 乗になるため、splitStepName で分ける）
+const STEP_HEADING_RE = /^(#{1,6}[ \t]+\[\[label:(?:procedure|step)\]\][ \t　]?)(.*)$/gm;
+/** 行末の空白・タブ。連なりの頭からだけ始める */
+const TRAILING_BLANK_RE = /(?<![ \t])[ \t]+$/;
 /** インラインの印: `[[m]]…[[/m]]` など（label-markers.ts の INLINE_SPAN_RE と同じ形） */
-const INLINE_SPAN_RE = /\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g;
+const INLINE_SPAN_RE = linearRegExp(/\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g, taggedSpanStarts("mtao"));
 /** コードブロックの開始の行（リストの中で字下げされたものも含む） */
 const FENCE_OPEN_RE = /^[ \t]*(`{3,}|~{3,})/;
 /** コードブロックの終わりの行（言語名などは付かない） */
 const FENCE_CLOSE_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
 
-const SPAN_KIND: Record<string, "material" | "tool" | "output" | null> = {
+const SPAN_KIND: Record<string, "material" | "tool" | "output" | null> = ownTable({
   m: "material",
   t: "tool",
   o: "output",
   a: null,
-};
+});
 
 function norm(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+/** 見出しの残りを、名前と行末の空白に分ける */
+function splitStepName(rest: string): { name: string; tail: string } {
+  const at = rest.search(TRAILING_BLANK_RE);
+  return at < 0 ? { name: rest, tail: "" } : { name: rest.slice(0, at), tail: rest.slice(at) };
+}
+
 /** 手順の見出しとして寄せてよい名前か。印や見出しのアンカー（{#id}）を含むものは触らない */
 function plainStepName(name: string): boolean {
-  return !name.includes("[[") && !/\{#[^}]*\}/.test(name);
+  // アンカーは開きと閉じの位置で見る（AI の返した名前に開きが並んでも固まらない）
+  const anchor = name.indexOf("{#");
+  return !name.includes("[[") && !(anchor >= 0 && name.includes("}", anchor + 2));
 }
 
 /** `rpm: 300` → { key, rest }（label-alignment.ts の splitAttribute と同じ規則） */
@@ -112,7 +125,10 @@ export function collectMarkdownLabels(markdown: string): ProvVocabulary {
     out[kind].push(s);
   };
   mapOutsideCode(markdown, (text) => {
-    for (const m of text.matchAll(STEP_HEADING_RE)) if (plainStepName(m[2])) push("step", m[2]);
+    for (const m of text.matchAll(STEP_HEADING_RE)) {
+      const { name } = splitStepName(m[2]);
+      if (plainStepName(name)) push("step", name);
+    }
     for (const m of text.matchAll(INLINE_SPAN_RE)) {
       const kind = SPAN_KIND[m[1]];
       if (kind) push(kind, m[2]);
@@ -137,12 +153,13 @@ export function applyLabelMappingToMarkdown(markdown: string, rawMapping: LabelM
   const mapping = unifyHandoffNames(collectMarkdownLabels(markdown), rawMapping);
   const map = (kind: VocabularyKind, s: string): string | null => {
     const key = norm(s);
-    const hit = mapping[kind]?.[key];
+    const hit = ownGet(mapping[kind], key);
     return hit && hit !== key ? hit : null;
   };
   return mapOutsideCode(markdown, (text) =>
     text
-      .replace(STEP_HEADING_RE, (whole, head: string, name: string, tail: string) => {
+      .replace(STEP_HEADING_RE, (whole, head: string, rest: string) => {
+        const { name, tail } = splitStepName(rest);
         const to = plainStepName(name) ? map("step", name) : null;
         return to ? `${head}${to}${tail}` : whole;
       })

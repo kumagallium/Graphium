@@ -11,6 +11,7 @@
 import { CHART_BLOCK_TYPE, newChartSourceIds, summarizeNewChart, validateNewChart, type NewChartSummary } from "./chart-style";
 import { CALC_BLOCK_TYPE, buildCalcProps, calcPayloadRefs, readCalcCheck, readCalcWriteTo, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
 import { PYTHON_BLOCK_TYPE, buildPythonProps, pythonPayloadRefs, pythonTableNamesInCode } from "./python-proposal";
+import { ownTable } from "../../../lib/own-table";
 
 type T = (key: string, params?: Record<string, string>) => string;
 
@@ -33,7 +34,7 @@ type NewBlockKind = {
   summarize(props: Record<string, unknown>, t: T): NewBlockSummary | null;
 };
 
-const KINDS: Record<string, NewBlockKind> = {
+const KINDS: Record<string, NewBlockKind> = ownTable({
   [CHART_BLOCK_TYPE]: {
     build(props, blocks) {
       const config = typeof props.config === "string" ? validateNewChart(props.config, blocks) : null;
@@ -77,7 +78,7 @@ const KINDS: Record<string, NewBlockKind> = {
       return built ? { kind: "python", code: built.code, tables: pythonTableNamesInCode(built.code) } : null;
     },
   },
-};
+});
 
 /** 案の after を読む。形が違う・登録の無い種類は null */
 export function parseNewBlock(after: string | undefined): NewBlockPayload | null {

@@ -19,6 +19,7 @@ import { guardScriptTagEscapes, markScriptTags, restoreScriptTags } from "../../
 import { pushToFreeSlot, takenSlots } from "../../lib/placeholder-slots";
 import { decodeEntitiesInBlocks } from "../../lib/markdown-entities";
 import { liftMermaidBlocks } from "../diagram/lift-mermaid";
+import { keepMarkdownBlocks } from "../../lib/markdown-block-allowlist";
 
 /** 退避した数式 1 個 */
 export type MathStash = {
@@ -237,7 +238,9 @@ function expandSentinelInlines(inlines: any[], math: MathStash[], inLink = false
  */
 export function parseMarkdownToBlocksWithMath(editor: any, markdown: string): any[] {
   const { text, math } = stashMath(markdown);
-  const blocks = editor.tryParseMarkdownToBlocks(markScriptTags(text)) as any[];
+  // Markdown の記法から生まれない型は落とす（生の HTML で動くブロックを作らせない。
+  // lib/markdown-block-allowlist.ts）。数式・図の変換より前に通す
+  const blocks = keepMarkdownBlocks(editor.tryParseMarkdownToBlocks(markScriptTags(text)) as any[]);
   // 上付き・下付きの目印を先に戻す。目印の間に数式のセンチネルがあっても、
   // そのテキスト片を restoreMath が inlineMath に展開できる。
   // 文字参照（&amp; など）は BlockNote 0.51 からのパーサが戻さないので、ここで戻す

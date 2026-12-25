@@ -25,6 +25,7 @@
 //    middleware が使われ続ける。
 
 import { HEADING_HANDLE_SHIFT } from "../lib/pane-layout";
+import { ownGet } from "../lib/own-table";
 
 /** ▶（.gph-heading-toggle）の幅ぶん、見出しのハンドルを左へ逃がす量（px）。
  *  狭いペインの余白（lib/pane-layout.ts の NARROW_GUTTER_LEFT）もこの値で取っているので、定義は向こうに 1 つ */
@@ -38,7 +39,7 @@ type SideMenuBlock = {
 
 /** BlockNote 0.56 の SideMenuController と同じ、見出し以外の縦のずらし（px） */
 export function defaultCrossAxisOffset(editor: any, block: SideMenuBlock): number {
-  const spec = editor?.schema?.blockSpecs?.[block.type];
+  const spec = ownGet<any>(editor?.schema?.blockSpecs, block.type);
   const acceptsFile = spec?.implementation?.meta?.fileBlockAccept !== undefined;
   if (acceptsFile && !block.props?.url) return 12;
   if (block.type === "file") return 4;

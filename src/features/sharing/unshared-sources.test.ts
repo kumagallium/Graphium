@@ -248,14 +248,35 @@ describe("反証で見つかった形", () => {
     expect(json).not.toContain("@未共有");
   });
 
-  it("共有フォルダが 1 件なら、一覧に載る前の共有も共有先にあると数える", async () => {
+  it("共有の記録があるだけでは「ある」と決めず、写しが見当たらなければ読み直して確かめる", async () => {
     const deps = {
       loadDoc: async () => ({ sharedRef: { id: "just-shared" } }) as unknown as GraphiumDocument,
       entryRoots: {},
     };
-    expect((await resolveUnsharedSourceIds(["a"], "/lab", { ...deps, roots: ["/lab"] })).size).toBe(0);
-    // 2 件以上なら置き場所が分からないものは「無い」に数える
-    expect((await resolveUnsharedSourceIds(["a"], "/lab", { ...deps, roots: ["/lab", "/dept"] })).size).toBe(1);
+    // 読み直す手段が無ければ「無い」に数える（共有をやめたノートの題や一節を、聞かずに出さない）
+    expect((await resolveUnsharedSourceIds(["a"], "/lab", deps)).size).toBe(1);
+    // 読み直して共有先に写しがあれば「ある」（共有した直後で、控えがまだ古かっただけ）
+    let reloads = 0;
+    const found = async () => {
+      reloads++;
+      return { "just-shared": "/lab" };
+    };
+    expect((await resolveUnsharedSourceIds(["a", "b"], "/lab", { ...deps, reloadEntryRoots: found })).size).toBe(0);
+    expect(reloads).toBe(1);
+    // 読み直しても無い・別の共有フォルダにある・読み直しに失敗した、はどれも「無い」
+    expect((await resolveUnsharedSourceIds(["a"], "/lab", { ...deps, reloadEntryRoots: async () => ({}) })).size).toBe(1);
+    expect(
+      (await resolveUnsharedSourceIds(["a"], "/lab", { ...deps, reloadEntryRoots: async () => ({ "just-shared": "/dept" }) })).size,
+    ).toBe(1);
+    const failing = async (): Promise<Record<string, string>> => {
+      throw new Error("offline");
+    };
+    expect((await resolveUnsharedSourceIds(["a"], "/lab", { ...deps, reloadEntryRoots: failing })).size).toBe(1);
+    // 控えで分かるとき（共有先にある・別の共有フォルダにある）は読み直さない
+    reloads = 0;
+    await resolveUnsharedSourceIds(["a"], "/lab", { ...deps, entryRoots: { "just-shared": "/lab" }, reloadEntryRoots: found });
+    await resolveUnsharedSourceIds(["a"], "/lab", { ...deps, entryRoots: { "just-shared": "/dept" }, reloadEntryRoots: found });
+    expect(reloads).toBe(0);
   });
 
   it("共有エントリの id を直接指すリンクは、置き場所だけで決める", async () => {

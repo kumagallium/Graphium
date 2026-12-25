@@ -151,4 +151,13 @@ describe("仕分け", () => {
     const items = (["changed", "current", "new"] as const).map((status) => ({ noteId: status, title: "", status, sharedId: `s-${status}` }));
     expect(markMissingCopies(items, { "s-current": ROOT }).map((i) => i.status)).toEqual(["missing", "current", "new"]);
   });
+
+  it("共有の id がオブジェクトが元から持つ名前（constructor など）でも、写しがあるとは数えない", () => {
+    // 控えの表を素の添字で引くと、継承した関数が返って「写しがある」に化け、やめた共有が「変更あり」として戻る
+    for (const sharedId of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      const items = [{ noteId: "n", title: "", status: "changed" as const, sharedId }];
+      expect(markMissingCopies(items, {}).map((i) => i.status), sharedId).toEqual(["missing"]);
+      expect(markMissingCopies(items, { other: ROOT }).map((i) => i.status), sharedId).toEqual(["missing"]);
+    }
+  });
 });

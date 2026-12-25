@@ -13,7 +13,8 @@ import {
   type AsterismSkipReason,
 } from "../features/wiki/asterism-export";
 import { readSentLedger, SentLedgerCorruptError } from "./asterism-sent";
-import { readNote, readNoteIndex, resolveGraphiumRoot, wikiDir } from "./vault";
+import { hiddenRefs, readNoteForOutput } from "./trashed-links";
+import { readNoteIndex, resolveGraphiumRoot, wikiDir, withoutTrashedSources } from "./vault";
 
 /** 設定が渡されないときの既定（全て空。type の IRI は展開できず null になる） */
 export const EMPTY_ASTERISM: AsterismSettings = {
@@ -86,12 +87,14 @@ export function exportAsterismClaims(
       throw e;
     }
   }
+  const shown = hiddenRefs(root);
   const alreadySent: { id: string; reason: AsterismSkipReason }[] = [];
   const items: { id: string; meta: WikiMeta; title?: string }[] = [];
   for (const id of targets) {
     // wiki/ 直下のものだけを対象にする（notes/ のノートは知見ではない）
     if (!wikiIds.has(id) || hidden.has(id)) continue;
-    const doc = readNote(id, root);
+    // ゴミ箱と「参照しない」を指す欄（出どころ・外部の参照など）を落とした写しから書き出す
+    const doc = readNoteForOutput(id, root, shown);
     if (!doc?.wikiMeta) continue;
     if (Object.prototype.hasOwnProperty.call(sent, id) &&
       (doc.wikiMeta.kind === "claim" || (input.includeTopics && doc.wikiMeta.kind === "topic"))
@@ -99,7 +102,7 @@ export function exportAsterismClaims(
       alreadySent.push({ id, reason: "already-sent" });
       continue;
     }
-    items.push({ id, meta: doc.wikiMeta, title: doc.title });
+    items.push({ id, meta: withoutTrashedSources(doc.wikiMeta, root), title: doc.title });
   }
 
   const asterism = resolveAsterism(input.asterism);
@@ -116,8 +119,8 @@ export function exportAsterismClaims(
   if (input.includeTopics) {
     const all: { id: string; meta: WikiMeta; title?: string }[] = [];
     for (const id of allIds) {
-      const doc = readNote(id, root);
-      if (doc?.wikiMeta?.kind === "claim") all.push({ id, meta: doc.wikiMeta, title: doc.title });
+      const doc = readNoteForOutput(id, root, shown);
+      if (doc?.wikiMeta?.kind === "claim") all.push({ id, meta: withoutTrashedSources(doc.wikiMeta, root), title: doc.title });
     }
     const elig = buildAsterismBundle(all, asterism, common);
     eligibleClaimIds = new Set();

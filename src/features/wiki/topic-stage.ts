@@ -44,6 +44,7 @@ import { saveWikiWithRetry } from "./claim-topic-link";
 // wiki-topic-writer.ts はプロンプト文字列を組むだけの純関数（サーバー専用の依存を持たない）
 // なので client バンドルへそのまま import してよい（wiki-linter からの再 export と同じ扱い）。
 import { buildWindowTextWithSurvey } from "../../server/services/wiki-topic-writer";
+import { ownGet } from "../../lib/own-table";
 
 /**
  * 失敗の理由を結果に残す関数を作る。最初の 1 件を残す（同じ原因 — たとえば設定の
@@ -100,7 +101,7 @@ export function planExistingTopicMerges(
 ): Map<string, string> {
   const groups = new Map<string, ExistingTopicForMerge[]>();
   for (const topic of existingTopics) {
-    const canonical = mapping[topic.title] ?? topic.title;
+    const canonical = ownGet(mapping, topic.title) ?? topic.title;
     const key = normalizeTopicTitle(canonical);
     const list = groups.get(key) ?? [];
     list.push(topic);
@@ -162,6 +163,8 @@ export type ConsolidateExistingTopicsDeps = {
   knowledgeSchema: string;
   /** 利用者のスキル（用途 knowledge、明示したものだけ）。トピックの改訂・統合に足す。未指定なら足さない */
   skills?: AppliedSkill[];
+  /** 「参照しない」になった資料か。資料から組み直すときに、送信の直前ごとに聞く（RebuildTopicFromSourcesDeps と同じ） */
+  isSourceExcluded?: (sourceId: string) => Promise<boolean>;
   log?: (...args: unknown[]) => void;
   /**
    * 組（残す側 1 件）ごとに呼ばれ、その組で使う保存・ゴミ箱送りの関数を返す（保守の操作の記録用）。
@@ -417,6 +420,7 @@ export async function applyTopicMerges(
             model: deps.model,
             knowledgeSchema: deps.knowledgeSchema,
             skills: deps.skills,
+            isSourceExcluded: deps.isSourceExcluded,
             log: deps.log,
           });
           if (rebuildResult.rebuilt) {
@@ -770,7 +774,7 @@ export function rerouteSameTitleCreates(
     const hit = findSameTitleTopic(name, candidates);
     if (hit) {
       if (!update.includes(hit.id)) update.push(hit.id);
-      const type = route.createTypes[name];
+      const type = ownGet(route.createTypes, name)!;
       if (type && !hit.topicType && !types[hit.id]) types[hit.id] = type;
       rerouted++;
       log?.("新規の題が既存と同じなので改訂に回した:", name, "→", hit.title);
@@ -1024,13 +1028,13 @@ export async function runSourceTopicStage(
             deps.noteIndex,
             deps.locale,
           ), [source]);
-          applyTopicType(newDoc, route.createTypes[name]);
+          applyTopicType(newDoc, ownGet(route.createTypes, name)!);
           const topicId = await deps.handleCreateWikiFile(newDoc, {
             activityType: "wiki_ingest",
             sources: [source.id],
           });
           deps.onTopicSaved?.(topicId, newDoc, source.id, "create");
-          existingTopicRefs.push({ id: topicId, title: name, ...(route.createTypes[name] ? { topicType: route.createTypes[name] } : {}) });
+          existingTopicRefs.push({ id: topicId, title: name, ...(ownGet(route.createTypes, name) ? { topicType: ownGet(route.createTypes, name)! } : {}) });
           result.createdTopics.push({ id: topicId, title: name });
           result.created++;
           result.touchedTopicIds.push(topicId);
@@ -1297,13 +1301,13 @@ export async function runSourceTopicStage(
             deps.noteIndex,
             deps.locale,
           ), [source]);
-          applyTopicType(newDoc, route.createTypes[name]);
+          applyTopicType(newDoc, ownGet(route.createTypes, name)!);
           const topicId = await deps.handleCreateWikiFile(newDoc, {
             activityType: "wiki_ingest",
             sources: [source.id],
           });
           deps.onTopicSaved?.(topicId, newDoc, source.id, "create");
-          existingTopicRefs.push({ id: topicId, title: name, ...(route.createTypes[name] ? { topicType: route.createTypes[name] } : {}) });
+          existingTopicRefs.push({ id: topicId, title: name, ...(ownGet(route.createTypes, name) ? { topicType: ownGet(route.createTypes, name)! } : {}) });
           createdNames.set(name, topicId);
           touched.set(topicId, { body: revisedBody, persistedBody: revisedBody, priorDoc: newDoc });
           result.createdTopics.push({ id: topicId, title: name });

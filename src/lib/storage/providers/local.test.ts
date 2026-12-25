@@ -51,3 +51,16 @@ describe("listAppDataKeys / deleteAppData", () => {
     await expect(provider.deleteAppData!("")).rejects.toThrow();
   });
 });
+
+describe("extractFileId", () => {
+  it("local-media:// の id を取り出す。別の形式は null", () => {
+    expect(provider.extractFileId("local-media://m1")).toBe("m1");
+    expect(provider.extractFileId("https://example.com/a.png")).toBeNull();
+  });
+
+  it("文字列でない url（他人の JSON のブロックから来る）は null。投げない", () => {
+    for (const bad of [5, 0, true, null, undefined, ["local-media://m1"], { a: 1 }]) {
+      expect(provider.extractFileId(bad as unknown as string)).toBeNull();
+    }
+  });
+});

@@ -21,7 +21,8 @@ import { exportAsterismKnowledge } from "./export-knowledge";
 import { ENTITY_LABELS, findNotesUsing, listEntities, type EntityGroup } from "./entities";
 import { noteLinkKind } from "../lib/note-link-kind";
 import { SOURCE_DATE_KINDS, normalizeSourceDateKind, normalizeStoredSourceDate } from "../lib/source-date";
-import { traceLineage, upstreamOf } from "./lineage";
+import { isHiddenOrigin, traceLineage, upstreamOf } from "./lineage";
+import { readNoteForOutput } from "./trashed-links";
 import { collectSteps, noteToMarkdown } from "./note-text";
 import { maskKnowledgeDocText } from "./trust";
 import { readCaptureIndex } from "./captures";
@@ -33,9 +34,10 @@ import { addCreatedNoteToIndex, addCreatedWikiToIndex, allEntries, formatSearchH
 import { renderStepFlowMermaid } from "./step-flow-mermaid";
 import { listFolders } from "./folders";
 import { getTopicDetail, listTopics } from "./topics";
-import { readNote, resolveGraphiumRoot, vaultExists } from "./vault";
+import { isNoteTrashed, readNote, resolveGraphiumRoot, vaultExists, canonicalIdResolver } from "./vault";
 import type { McpUsageRecorder } from "./usage-recorder";
 import type { ActivityLog } from "./activity";
+import { MAX_ARG_BODY, MAX_ARG_ITEMS, MAX_ARG_NAME, MAX_ARG_QUERY } from "./input-limits";
 
 /** 群の見出し。計算で出た値は注釈を添える（例: ZT（性能指数））*/
 const entityGroupText = (g: EntityGroup) => (g.aliases?.length ? `${g.text}（${g.aliases.join("、")}）` : g.text);
@@ -92,7 +94,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "ナレッジ層（topic/answer/claim/insight）を広く見たいときは list_topics も使える。" +
         "AI との会話の本文はここでは探せないので search_media（type: conversation）を使う。",
       inputSchema: {
-        query: z.string().describe("検索語。自然文でも単語でもよい"),
+        query: z.string().max(MAX_ARG_QUERY).describe("検索語。自然文でも単語でもよい"),
         limit: z.number().int().min(1).max(50).optional().describe("最大件数（既定 10）"),
         kind: z
           .enum(["note", "wiki", "topic", "answer", "claim", "insight"])
@@ -103,7 +105,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
               "claim = ノートから抽出された知見、" +
               "insight = 複数の知見にまたがる洞察。未指定なら全種別",
           ),
-        folder: z.string().optional().describe(FOLDER_SCOPE_DESCRIPTION),
+        folder: z.string().max(MAX_ARG_NAME).optional().describe(FOLDER_SCOPE_DESCRIPTION),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -135,7 +137,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "関心のあるトピックを get_topic で開く。総数が limit を超えるときは見出しに「N 件中」と出るので、limit を上げて続きを見る。",
       inputSchema: {
         limit: z.number().int().min(1).max(200).optional().describe("最大件数（既定 100）"),
-        folder: z.string().optional().describe(FOLDER_SCOPE_DESCRIPTION),
+        folder: z.string().max(MAX_ARG_NAME).optional().describe(FOLDER_SCOPE_DESCRIPTION),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -218,7 +220,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "トピック 1 件の本文と、その出典を一度に返す。資料から作ったトピックは本文が引いている資料（ノート・PDF・Word・Web ページ）を名前つきで返す。" +
         "以前の形式（知見から作ったトピック）はメンバー知見と各知見の出どころを返す。list_topics で当たりを付けてから使う。",
       inputSchema: {
-        topicId: z.string().describe("トピック ID、または list_topics に出てきたタイトル"),
+        topicId: z.string().max(MAX_ARG_NAME).describe("トピック ID、または list_topics に出てきたタイトル"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -264,7 +266,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "search_notes で当たりを付けてから読むのが基本。" +
         "ノートを直す案を出すとき（propose_note_revision）は blockIds: true で読み、本文の各ブロックの前に付く <!-- block:ID --> で直す場所を指す。",
       inputSchema: {
-        noteId: z.string().describe("ノート ID（search_notes の結果に含まれる）"),
+        noteId: z.string().max(MAX_ARG_NAME).describe("ノート ID（search_notes の結果に含まれる）"),
         blockIds: z
           .boolean()
           .optional()
@@ -274,7 +276,8 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
     },
     async ({ noteId, blockIds }) => {
       if (!vaultExists()) return vaultMissing();
-      const doc = readNote(noteId);
+      // ゴミ箱と「参照しない」の相手を指す欄を落とした写しから答える
+      const doc = readNoteForOutput(noteId);
       if (!doc) return text(`ノートが見つかりません: ${noteId}`);
       // 外の AI に読まれた記録（待たない・失敗しても応答は返す）
       void ctx.usage?.recordRead(noteId);
@@ -325,7 +328,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         const derived: string[] = [];
         const connected: string[] = [];
         for (const targetId of new Set((doc.noteLinks ?? []).map((l) => l.targetNoteId))) {
-          if (!targetId || targetId === noteId) continue;
+          if (!targetId || targetId === noteId || isNoteTrashed(targetId)) continue;
           const parent = getEntry(targetId)?.derivedFromNoteId ?? readNote(targetId)?.derivedFromNoteId;
           (noteLinkKind(noteId, parent) === "derivation" ? derived : connected).push(targetId);
         }
@@ -354,23 +357,29 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         const titleOf = (id: string) => titles.get(id) ?? id;
         const sourceOf = (id: string) => formatSource(describeSource(id, undefined, titles));
         const knowledgeLines: string[] = [`種類: ${meta.kind}`];
+        // ゴミ箱のページ・ノートは ID も出さない
+        const live = (ids: string[] | undefined) => (ids ?? []).filter((id) => !isNoteTrashed(id));
+        const topicIds = live(meta.topicIds);
+        const claimIds = live(meta.derivedFromClaims);
+        const sourceIds = live(meta.derivedFromNotes);
+        const conflictIds = live(meta.conflictsWith);
 
-        if (meta.topicIds?.length) {
-          knowledgeLines.push(`所属トピック: ${meta.topicIds.map(titleOf).join(", ")}`);
+        if (topicIds.length) {
+          knowledgeLines.push(`所属トピック: ${topicIds.map(titleOf).join(", ")}`);
         }
         if (meta.kind === "topic" || meta.kind === "atom") {
-          if (meta.derivedFromClaims?.length) {
-            knowledgeLines.push(`元になった知見: ${meta.derivedFromClaims.map(titleOf).join(", ")}`);
+          if (claimIds.length) {
+            knowledgeLines.push(`元になった知見: ${claimIds.map(titleOf).join(", ")}`);
           }
         }
-        if (meta.derivedFromNotes?.length) {
+        if (sourceIds.length) {
           knowledgeLines.push(
-            `出どころ（${meta.derivedFromNotes.length} 件）:\n` +
-              meta.derivedFromNotes.map((id) => `  - ${sourceOf(id)}`).join("\n"),
+            `出どころ（${sourceIds.length} 件）:\n` +
+              sourceIds.map((id) => `  - ${sourceOf(id)}`).join("\n"),
           );
         }
-        if (meta.conflictsWith?.length) {
-          knowledgeLines.push(`矛盾する洞察: ${meta.conflictsWith.map(titleOf).join(", ")}`);
+        if (conflictIds.length) {
+          knowledgeLines.push(`矛盾する洞察: ${conflictIds.map(titleOf).join(", ")}`);
         }
         if (meta.epistemicStatus) knowledgeLines.push(`認識論的ステータス: ${meta.epistemicStatus}`);
         if (meta.claimRole?.length) knowledgeLines.push(`研究プロセス役割: ${meta.claimRole.join(", ")}`);
@@ -398,7 +407,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "実験の再現手順を知りたいとき、条件を比較したいときに使う。" +
         'format: "mermaid" で手順の流れを図（Mermaid flowchart）として返す（手順の順序や材料・出力のつながりを見渡したいとき）。',
       inputSchema: {
-        noteId: z.string().describe("ノート ID"),
+        noteId: z.string().max(MAX_ARG_NAME).describe("ノート ID"),
         format: z
           .enum(["text", "mermaid"])
           .optional()
@@ -408,7 +417,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
     },
     async ({ noteId, format }) => {
       if (!vaultExists()) return vaultMissing();
-      const doc = readNote(noteId);
+      const doc = readNoteForOutput(noteId);
       if (!doc) return text(`ノートが見つかりません: ${noteId}`);
 
       const steps = collectSteps(doc);
@@ -462,8 +471,8 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "calculated の entityId は export_prov の Entity の id と同じ。" +
         "text は正規化して部分一致で照合する。",
       inputSchema: {
-        text: z.string().optional().describe("材料名・道具名など（例: グラファイトダイ）"),
-        entityId: z.string().optional().describe("PROV Entity の同一性キー。text より厳密"),
+        text: z.string().max(MAX_ARG_NAME).optional().describe("材料名・道具名など（例: グラファイトダイ）"),
+        entityId: z.string().max(MAX_ARG_NAME).optional().describe("PROV Entity の同一性キー。text より厳密"),
         label: z
           .enum(["material", "tool", "attribute", "output", "calculated"])
           .optional()
@@ -553,7 +562,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "どちらが先か・どちらを元にしたかは、両方のノートの本文と日付から判断する。",
       inputSchema: {
         noteId: z
-          .string()
+          .string().max(MAX_ARG_NAME)
           .describe(
             "起点のノート ID。get_topic などに出た資料の id（pdf:… / document:… / url:…）も指定でき、" +
               "その資料から作られたノート・トピックを下流として返す",
@@ -570,7 +579,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
       if (!vaultExists()) return vaultMissing();
       const external = isExternalSourceId(noteId);
       const doc = external ? null : readNote(noteId);
-      if ((!external && !doc) || (external && isUnknownExternalSource(noteId))) {
+      if ((!external && !doc) || (external && (isUnknownExternalSource(noteId) || isHiddenOrigin(noteId)))) {
         return text(`ノートまたは資料が見つかりません: ${noteId}`);
       }
       const startTitle = doc ? (doc.title ?? noteId) : describeSource(noteId).title;
@@ -617,11 +626,11 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
       description:
         "Asterism の append_rows に渡して追記できた知見の id を記録する（appdata/asterism-sent.json）。" +
         "次の export_asterism_claims で onlyUnsent: true にすると、記録済みを除いて新しい知見だけを出せる（二重送信を防ぐ）。" +
-        "追記が成功した後にだけ呼ぶ。知見そのものは変更しない。戻りは { marked, alreadySent, ledger } の JSON 文字列。",
+        "追記が成功した後にだけ呼ぶ。ids は 1 回 1,000 件まで（超える分は分けて呼ぶ）。知見そのものは変更しない。戻りは { marked, alreadySent, ledger } の JSON 文字列。",
       inputSchema: {
-        ids: z.array(z.string()).describe("Asterism に追記できた知見の ID"),
-        datasetId: z.string().describe("送り先の Asterism データセット ID"),
-        exportedAt: z.string().optional().describe("送った書き出しの exported_at（ISO 8601）。分かれば渡す"),
+        ids: z.array(z.string().max(MAX_ARG_NAME)).max(MAX_ARG_ITEMS).describe("Asterism に追記できた知見の ID"),
+        datasetId: z.string().max(MAX_ARG_NAME).describe("送り先の Asterism データセット ID"),
+        exportedAt: z.string().max(MAX_ARG_NAME).optional().describe("送った書き出しの exported_at（ISO 8601）。分かれば渡す"),
       },
       // 送信済みの台帳に id を足すだけ（知見は変えない）
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -629,8 +638,10 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
     async ({ ids, datasetId, exportedAt }) => {
       if (!vaultExists()) return vaultMissing();
       try {
+        // id の一覧の読み取りは 1 回だけ（id ごとに作り直すと、大きな vault で固まる）
+        const canonical = canonicalIdResolver(resolveGraphiumRoot());
         const r = await markAsterismSent(
-          { ids, datasetId, exportedAt },
+          { ids: ids.map((id) => canonical(id) || id), datasetId, exportedAt },
           new Date().toISOString(),
         );
         return text(JSON.stringify(r));
@@ -657,10 +668,10 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "noteUrlBase は source_url（Graphium で開く URL）の土台。すべて省略可で、省略時は公開の既定値を使う。" +
         "戻りは { format, title, exported_at, bases, files, counts } の JSON 文字列。基底が不正・vault が無いときは { error } を isError で返す。",
       inputSchema: {
-        claimBaseIri: z.string().optional().describe("知見とトピックの基底 IRI（既定は export_asterism_claims と同じ公開の値）"),
-        sourceBaseIri: z.string().optional().describe("資料の基底 IRI"),
-        termBaseIri: z.string().optional().describe("語の基底 IRI"),
-        noteUrlBase: z.string().optional().describe("source_url の土台（Graphium アプリの URL）。省略時は公開アプリ"),
+        claimBaseIri: z.string().max(MAX_ARG_NAME).optional().describe("知見とトピックの基底 IRI（既定は export_asterism_claims と同じ公開の値）"),
+        sourceBaseIri: z.string().max(MAX_ARG_NAME).optional().describe("資料の基底 IRI"),
+        termBaseIri: z.string().max(MAX_ARG_NAME).optional().describe("語の基底 IRI"),
+        noteUrlBase: z.string().max(MAX_ARG_NAME).optional().describe("source_url の土台（Graphium アプリの URL）。省略時は公開アプリ"),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -704,19 +715,19 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "既にあるノートにパネルを足すときは、新しいノートを作らず propose_note_revision の panels を使う。" +
         "会話に区切りがついたら（結論・決定・手順がまとまったら）、保存するかを 1 行で利用者に聞く（1 つの区切りにつき 1 回まで。断られたらその会話では聞かない。雑談・短い質問・Graphium から読んだ内容の要約・コード作業の報告では聞かない。迷ったら聞かない）。頼まれていないのに保存はしない。",
       inputSchema: {
-        title: z.string().describe("ノートのタイトル。命題形か問い形で書く（「〜について」は避ける）"),
-        body: z.string().describe("Markdown 本文（行だけの ![説明](material:<素材 id>) は素材の画像になる）"),
-        sessionId: z.string().optional().describe("呼び出し側のセッション識別子"),
-        model: z.string().optional().describe("書いた LLM のモデル ID（例: claude-opus-5）"),
+        title: z.string().max(MAX_ARG_NAME).describe("ノートのタイトル。命題形か問い形で書く（「〜について」は避ける）"),
+        body: z.string().max(MAX_ARG_BODY).describe("Markdown 本文（行だけの ![説明](material:<素材 id>) は素材の画像になる）"),
+        sessionId: z.string().max(MAX_ARG_NAME).optional().describe("呼び出し側のセッション識別子"),
+        model: z.string().max(MAX_ARG_NAME).optional().describe("書いた LLM のモデル ID（例: claude-opus-5）"),
         citations: z
-          .array(z.object({ id: z.string(), title: z.string().optional() }))
+          .array(z.object({ id: z.string().max(MAX_ARG_NAME), title: z.string().max(MAX_ARG_NAME).optional() })).max(MAX_ARG_ITEMS)
           .optional()
           .describe(
             "回答が引いた Graphium 内のノート/ページの参照。本文末尾に References 節として付く。" +
               "id が実在するノートを指していれば @リンクになり、存在しなければ文字のまま残る",
           ),
         folder: z
-          .string()
+          .string().max(MAX_ARG_NAME)
           .optional()
           .describe(
             "入れるフォルダ（\"親\" または \"親/子\" の 2 階層まで）。例: \"AI 会話/Graphium\"。" +
@@ -725,7 +736,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
               "search_notes / list_topics の folder でその範囲だけを探せる",
           ),
         sourceDate: z
-          .string()
+          .string().max(MAX_ARG_NAME)
           .optional()
           .describe(
             "資料の日付（その資料がいつのものか）。論文の出版日・ブログの公開日・議事録の日付など、" +
@@ -802,18 +813,18 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "（実在する id は @リンク、存在しない id は文字のまま残る）。" +
         "頼まれていないのに保存しない。",
       inputSchema: {
-        question: z.string().describe("問い。回答ページのタイトルになる（命題形・問い形が望ましい）"),
+        question: z.string().max(MAX_ARG_NAME).describe("問い。回答ページのタイトルになる（命題形・問い形が望ましい）"),
         answer: z
-          .string()
+          .string().max(MAX_ARG_BODY)
           .describe(
             "回答本文（Markdown）。**根拠のある文はすべて、文末に [[source:<id>]] を書く**" +
               "（id は citations に渡すもの。同じ内容を複数の資料が述べるなら並べてよい）。" +
               "本文に [[source:<id>]] が 1 つも無いと、その回答ページは出典照合の対象にならない",
           ),
-        sessionId: z.string().optional().describe("呼び出し側のセッション識別子"),
-        model: z.string().optional().describe("回答を書いた LLM のモデル ID（例: claude-opus-5）"),
+        sessionId: z.string().max(MAX_ARG_NAME).optional().describe("呼び出し側のセッション識別子"),
+        model: z.string().max(MAX_ARG_NAME).optional().describe("回答を書いた LLM のモデル ID（例: claude-opus-5）"),
         citations: z
-          .array(z.object({ id: z.string(), title: z.string().optional() }))
+          .array(z.object({ id: z.string().max(MAX_ARG_NAME), title: z.string().max(MAX_ARG_NAME).optional() })).max(MAX_ARG_ITEMS)
           .optional()
           .describe(
             "回答が引いた Graphium 内のノート/ページの参照。本文中の [[source:<id>]] を解決し、" +

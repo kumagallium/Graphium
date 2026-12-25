@@ -9,6 +9,7 @@
 
 import { resolveParamLinkTarget } from "./param-link";
 import { TABLE_ROW_IDENTITY_STYLE } from "../../lib/table-row-identity";
+import { ownSet } from "../../lib/own-table";
 
 /** セルからテキストを取り出す（generator の extractCellText と同じ 2 形式対応） */
 function cellText(cell: any): string {
@@ -107,7 +108,7 @@ function writeRows(editor: any, block: any, rows: any[], patch: Record<string, u
   try {
     const content: Record<string, any> = { ...block.content, rows };
     for (const [key, value] of Object.entries(patch)) {
-      if (value !== undefined) content[key] = value;
+      if (value !== undefined) ownSet(content, key, value);
     }
     editor.updateBlock(block.id, { content });
     return true;

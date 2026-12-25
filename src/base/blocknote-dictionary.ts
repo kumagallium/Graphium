@@ -10,6 +10,7 @@ import type { Dictionary } from "@blocknote/core";
 import { en as bnEn, ja as bnJa, ko as bnKo } from "@blocknote/core/locales";
 import type { Locale } from "../i18n";
 import { formatShortcut } from "../lib/shortcut-label";
+import { ownGet } from "../lib/own-table";
 
 // スラッシュメニュー: タイトルを「種類を変更」メニュー（editor.turnIntoType.*）と
 // 揃える。数字は半角、リスト名は「〜リスト」形式。
@@ -54,7 +55,7 @@ const jaSlashMenuOverrides: Dictionary["slash_menu"] = {
 const jaSlashMenu = Object.fromEntries(
   Object.entries(jaSlashMenuOverrides).map(([key, item]) => {
     const enAliases =
-      (bnEn.slash_menu as Record<string, { aliases?: string[] }>)[key]?.aliases ?? [];
+      ownGet((bnEn.slash_menu as Record<string, { aliases?: string[] }>), key)?.aliases ?? [];
     const aliases = [...(item.aliases ?? [])];
     for (const alias of enAliases) {
       if (!aliases.some((a) => a.toLowerCase() === alias.toLowerCase())) {

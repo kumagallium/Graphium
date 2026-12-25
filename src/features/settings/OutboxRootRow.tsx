@@ -71,7 +71,7 @@ function OutboxRootRowConnected() {
       const picked = await pickInboxRoot(root ?? undefined);
       if (!picked) return;
       // 受け取りと同じ場所に送ると、この端末が自分の送ったものを取り込んでしまう
-      const trim = (p: string) => p.replace(/\/+$/, "");
+      const trim = (p: string) => p.replace(/(?<!\/)\/+$/, "");
       const inbox = getInboxRoot();
       if (inbox && trim(inbox) === trim(picked)) {
         setError(t("settings.outbox.sameAsInbox"));

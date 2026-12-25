@@ -2,6 +2,7 @@
 // ここは押されたキーを Rust の書式に直すことと、表示だけを受け持つ。
 
 import { isMacLike } from "../../lib/shortcut-label";
+import { ownGet } from "../../lib/own-table";
 
 type KeyInput = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
 
@@ -39,6 +40,6 @@ const PC: Record<string, string> = { Control: "Ctrl", Alt: "Alt", Shift: "Shift"
 export function formatAccelerator(accelerator: string, mac: boolean = isMacLike()): string {
   return accelerator
     .split("+")
-    .map((p) => (mac ? MAC : PC)[p] ?? p.replace(/^(Key|Digit)/, ""))
+    .map((p) => ownGet((mac ? MAC : PC), p) ?? p.replace(/^(Key|Digit)/, ""))
     .join(mac ? "" : "+");
 }

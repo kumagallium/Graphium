@@ -10,6 +10,9 @@
 // ここで元の id に戻す。写し間違いが起きにくく、集合の外の答えも機械的に見分けられる。
 // このファイルは文字列を組むだけの純関数で、クライアントからも import できる。
 
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
+
 /** 1 つの知見に結べるトピックの上限 */
 export const MAX_TOPICS_PER_CLAIM = 3;
 /** 1 回の判定に渡せる知見の上限（1 資料の知見は実測で最大 39 件。余裕を見た安全弁） */
@@ -95,12 +98,12 @@ export function parseClaimTopicLinkerOutput(
   let raw: unknown;
   try {
     let jsonText = text.trim();
-    const fenced = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const fenced = matchCodeFence(jsonText);
     if (fenced) jsonText = fenced[1].trim();
     const parsed: unknown = JSON.parse(jsonText);
     raw = parsed && typeof parsed === "object" ? (parsed as { links?: unknown }).links : undefined;
   } catch (err) {
-    console.error("Claim topic linker 出力のパース失敗:", err);
+    console.error("Claim topic linker 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
   if (!Array.isArray(raw)) return undefined;

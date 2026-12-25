@@ -116,5 +116,17 @@
   },
   "optInvalidPort": {
     "message": "ポートは 1〜65535 の数で入れてください。"
+  },
+  "titleUnverified": {
+    "message": "相手が Graphium だと確かめられませんでした。あとで送るために保存しました。Graphium を起動してから、設定でつなぎ直してください。"
+  },
+  "titleOutdated": {
+    "message": "Graphium を最新の版に更新してください。クリップは、あとで送るために保存しました。"
+  },
+  "optUnverified": {
+    "message": "相手が Graphium だと確かめられませんでした（コードが作り直されたかもしれません）。Graphium を起動してから、つなぎ直してください。"
+  },
+  "optOutdated": {
+    "message": "Graphium を最新の版に更新してください。"
   }
 }

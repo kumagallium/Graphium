@@ -19,6 +19,7 @@ import {
 import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 import { cyrb53 } from "./asterism-knowledge";
 import { extractTopicOneLiner } from "./wiki-service";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** 候補を選ぶための最小の情報（一覧の写し。最終的な確認は実物のドキュメントで行う） */
 export type ClaimTopicLinkEntry = {
@@ -272,7 +273,7 @@ export function parseClaimTopicLinkCheckpoint(raw: unknown): ClaimTopicLinkCheck
   for (const [sourceId, value] of Object.entries(judged)) {
     const rec = value as { topics?: unknown; claims?: unknown } | null;
     if (typeof rec?.topics !== "string" || !Array.isArray(rec.claims)) continue;
-    out.judged[sourceId] = { topics: rec.topics, claims: rec.claims.filter((c): c is string => typeof c === "string") };
+    ownSet(out.judged, sourceId, { topics: rec.topics, claims: rec.claims.filter((c): c is string => typeof c === "string") });
   }
   return out;
 }
@@ -319,7 +320,7 @@ export function planClaimTopicLinkBackfill(
   for (const [sourceId, claims] of claimsBySource) {
     const topics = topicsBySource.get(sourceId);
     if (!topics) continue;
-    const record = checkpoint.judged[sourceId];
+    const record = ownGet(checkpoint.judged, sourceId)!;
     if (record && record.topics === topicsFingerprint(topics)) {
       const judged = new Set(record.claims);
       if (claims.every((id) => judged.has(id))) {
@@ -408,10 +409,10 @@ export async function runClaimTopicLinkBackfill(
       consecutiveFailures = 0;
       const linkedIds = new Set(linked.linkedClaimIds);
       const { topicIds } = selectClaimTopicLinkCandidates(sourceId, deps.listEntries());
-      checkpoint.judged[sourceId] = {
+      ownSet(checkpoint.judged, sourceId, {
         topics: topicsFingerprint(topicIds),
         claims: linked.judgedClaimIds.filter((id) => !linkedIds.has(id)),
-      };
+      });
       try {
         await deps.saveCheckpoint(checkpoint);
       } catch (err) {

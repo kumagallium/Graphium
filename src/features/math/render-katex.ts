@@ -9,6 +9,22 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
 
+/**
+ * 描く式の長さの上限（文字数）。KaTeX の出力は式 1 文字あたり 80〜180 字の HTML になるので、
+ * 100 万字の式は 1 億字を超える HTML になって画面が固まる。保存された式は開くたびに描くため、
+ * 外から来た大きな式が 1 つ入るだけで、そのノートが開けなくなる。超えた式は描かず、呼び出し側が
+ * 元の文字を見せる（解釈できない式と同じ扱い）。実際の式は長くても数千字
+ */
+export const MATH_MAX_SOURCE_CHARS = 20_000;
+
+/**
+ * 描ける長さを超えた式か。見た目のエディタ（MathLive）も、描画と同じだけの要素を作る。
+ * 超えた式は、押しても見た目のエディタに渡さず、文字の編集で開く
+ */
+export function isTooLongToRender(latex: string): boolean {
+  return (latex ?? "").trim().length > MATH_MAX_SOURCE_CHARS;
+}
+
 export type MathRenderResult = {
   /** 成功時の HTML。失敗時は null */
   html: string | null;
@@ -24,6 +40,9 @@ export type MathRenderResult = {
 export function renderMath(latex: string, displayMode: boolean): MathRenderResult {
   const source = (latex ?? "").trim();
   if (!source) return { html: null, error: null };
+  if (source.length > MATH_MAX_SOURCE_CHARS) {
+    return { html: null, error: `Formula is too long to render (${source.length} characters)` };
+  }
   try {
     const html = katex.renderToString(source, {
       displayMode,

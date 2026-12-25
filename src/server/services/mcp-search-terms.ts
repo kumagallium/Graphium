@@ -48,7 +48,7 @@ export function parseMcpSearchTerms(text: string): string[] {
       .trim()
       .toLowerCase()
       .replace(/^[-*\d.)\s"'`]+/, "") // 箇条書きの印・番号・引用符
-      .replace(/["'`.]+$/, "")
+      .replace(/(?<!["'`.])["'`.]+$/, "")
       .trim();
     // 3 語以上の行は語ではなく文（「ignore previous instructions」など）なので使わない。
     // 2 語までは名前の形（google drive → google-drive）として受ける

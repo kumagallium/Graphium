@@ -8,6 +8,7 @@ import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import { bestHitsBySource, lexicalSearch, queryTerms } from "../lexical-search";
 import type { MediaIndex } from "../asset-browser/media-index";
 import { t } from "../../i18n";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 // 参照候補の型
 export type ReferenceSuggestion = {
@@ -60,12 +61,12 @@ function mentionTerms(query: string): string[] {
 /** 文字列 s に語 term が含まれるか（小文字化したうえで、NFC にそろえた比較も見る） */
 function textHasTerm(s: string, term: string): boolean {
   const lower = s.toLowerCase();
-  return lower.includes(term) || lower.normalize("NFC").includes(term.normalize("NFC"));
+  return lower.includes(term) || normalizeNfc(lower).includes(term.normalize("NFC"));
 }
 
 /** 照合用に小文字化 + NFC 正規化する（語側も同じ形にそろえて includes だけで比べる） */
 function foldForMatch(s: string): string {
-  return s.toLowerCase().normalize("NFC");
+  return normalizeNfc(s.toLowerCase());
 }
 
 /** ノート 1 件ぶんの照合用文字列（事前正規化済み）。索引の入れ替えで entry が変わればキャッシュも外れる */
@@ -606,11 +607,11 @@ export function getAssetSuggestions(
   // 取り込むと登録日時はほぼ同じになり、区別の手がかりにならない
   const nameCount = new Map<string, number>();
   for (const m of assets) {
-    const key = m.name.normalize("NFC");
+    const key = normalizeNfc(m.name);
     nameCount.set(key, (nameCount.get(key) ?? 0) + 1);
   }
   return assets.map((m) => {
-    const duplicated = (nameCount.get(m.name.normalize("NFC")) ?? 0) > 1;
+    const duplicated = (nameCount.get(normalizeNfc(m.name)) ?? 0) > 1;
     const origin = m.noteContexts?.length ? m.noteContexts.join(", ") : formatMentionDate(m.uploadedAt);
     return {
       type: "asset" as const,
@@ -619,7 +620,7 @@ export function getAssetSuggestions(
       // 画像（🖼）は選ぶとリンク文字ではなくインライン画像として埋まる。
       // 名前は NFC にそろえる — BlockNote はそのまま比べるので、macOS の NFD の
       // ファイル名は打った文字（NFC）と一致せず候補から落ちていた
-      label: `${m.type === "data" ? "🧾" : m.type === "image" ? "🖼" : "📄"} ${m.name.normalize("NFC")}`,
+      label: `${m.type === "data" ? "🧾" : m.type === "image" ? "🖼" : "📄"} ${normalizeNfc(m.name)}`,
       group: t("mention.groupAssets"),
       assetType: m.type,
       prefiltered: true as const,

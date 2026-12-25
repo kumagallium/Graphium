@@ -34,6 +34,7 @@ import {
   normalizeUrlForMatch,
 } from "../services/grounding-search.js";
 import { runBuiltinGroundingSearch } from "../services/grounding-providers.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 
 /** 検索道具の発見（接続 + tools/list）にかけてよい時間。超えたら Web 検索なしで照合を続ける */
 export const DISCOVERY_TIMEOUT_MS = 12_000;
@@ -214,7 +215,7 @@ app.post("/check", async (c) => {
     return c.json({ ...first, grounded });
   } catch (err) {
     const message = err instanceof Error ? err.message : "unknown error";
-    console.error("[world-grounding] check error:", err);
+    console.error("[world-grounding] check error:", describeErrorForLog(err));
     // LLM 呼び出し失敗 → degrade（既存 dedup の fail-open と同じ精神）
     return c.json({ result: null, error: message, grounded });
   }

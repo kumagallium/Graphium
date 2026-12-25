@@ -21,11 +21,13 @@ import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-
 import { remapCalcTargetsInBlocks } from "../../blocks/calc/remap-targets";
 import { readCellText, readFirstColumnName } from "../table-meta/table-cells";
 import { columnChoices } from "../table-meta/select-column";
+import { columnTypeEntries } from "../table-meta/types";
 import { t as tStatic } from "../../i18n";
 import { convertExtractedProcedureBlocksToSteps } from "../ai-assistant/label-markers";
 import type { BlockLink } from "../../lib/block-link-types";
 import type { TemplateBuildResult, TemplateDef } from "./templates";
 import type { PageTemplate } from "./types";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** 新規ノートに付ける起源情報（GraphiumDocument.templateFrom と同型） */
 export type TemplateFromRef = NonNullable<GraphiumDocument["templateFrom"]>;
@@ -115,9 +117,10 @@ export function pageTemplateToBuildResult(template: PageTemplate): TemplateBuild
     if (!path) continue;
     const block = blockByPath(path);
     const firstColumn = readFirstColumnName(block);
-    const headerCells = (block?.content?.rows ?? [])[0]?.cells ?? [];
+    const cells = (block?.content?.rows ?? [])[0]?.cells;
+    const headerCells: unknown[] = Array.isArray(cells) ? cells : [];
     const headers: string[] = headerCells.map((c: any) => readCellText(c));
-    for (const [name, types] of Object.entries(meta.columns ?? {})) {
+    for (const [name, types] of columnTypeEntries(meta.columns)) {
       // 見出しに実在しない名前は付け先が決まらないので落とす
       if (!name || !headers.includes(name)) continue;
       for (const type of types) {
@@ -179,13 +182,15 @@ export function buildDocumentFromTemplate(
   }
 
   const now = new Date().toISOString();
+  // 題は文字列だけ（共有テンプレートの名前は他人が決められる）
+  const title = typeof meta.title === "string" ? meta.title : "";
   return stampDocumentVersion({
     version: BASE_DOCUMENT_VERSION,
-    title: meta.title,
+    title,
     pages: [
       {
         id: "main",
-        title: meta.title,
+        title,
         blocks,
         labels,
         provLinks: [],
@@ -262,21 +267,22 @@ export function buildDocumentFromTemplateDef(
     const block = blockAtPath(rawBlocks, c.path);
     if (!block?.id) continue;
     // columnName が見出しに実在すればその列、無ければ先頭列の名前で記録する
-    const headerCells = (block.content?.rows ?? [])[0]?.cells ?? [];
+    const cells = (block.content?.rows ?? [])[0]?.cells;
+    const headerCells: unknown[] = Array.isArray(cells) ? cells : [];
     const exists = !!c.columnName && headerCells.some((cell: any) => readCellText(cell) === c.columnName);
     const columnName = exists ? c.columnName! : readFirstColumnName(block);
     if (!columnName) continue;
     const entry = (tableMeta[block.id] ??= {});
     const columns = (entry.columns ??= {});
-    columns[columnName] = [...(columns[columnName] ?? []), c.type];
-    if (c.choices) (entry.choices ??= {})[columnName] = c.choices;
+    ownSet(columns, columnName, [...(ownGet(columns, columnName) ?? []), c.type]);
+    if (c.choices) ownSet((entry.choices ??= {}), columnName, c.choices);
   }
 
   const { blocks, labels: convertedLabels } = convertExtractedProcedureBlocksToSteps(rawBlocks, rawLabels);
   const labels: Record<string, string> = {};
   for (const { path, label } of convertedLabels) {
     const id = blockAtPath(blocks, path)?.id;
-    if (id) labels[id] = label;
+    if (id) ownSet(labels, id, label);
   }
 
   const now = new Date().toISOString();

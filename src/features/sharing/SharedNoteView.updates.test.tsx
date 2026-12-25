@@ -23,6 +23,7 @@ vi.mock("../../base/editor", () => ({
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { LocaleProvider, t } from "../../i18n";
 import { SharedNoteView } from "./SharedNoteView";
+import { __setSharedLibraryLoaderForTest } from "./shared-library-store";
 import { createEmptySharedProjection } from "./shared-projection";
 import { formatDateTime } from "../../lib/format-datetime";
 import { __setConfirmResponderForTest } from "../../ui/confirm-dialog";
@@ -148,6 +149,65 @@ describe("SharedNoteView: 他の人の更新", () => {
         screen.getByRole("switch", { name: t("sharedNote.updates.toggle") }).getAttribute("aria-checked"),
       ).toBe("true"),
     );
+  });
+
+  it("同じノートが 2 つの共有フォルダにあるときは、切り替えを書かずに理由を出す", async () => {
+    __setSharedLibraryLoaderForTest(
+      async () => ({
+        entries: {
+          note: [noteEntry()],
+          knowledge: [],
+          reference: [],
+          "data-manifest": [],
+          template: [],
+          report: [],
+          comment: [],
+          proposal: [],
+        },
+        errors: {},
+      }),
+      { roots: ["/tmp/shared-root", "/tmp/other-root"] },
+    );
+    const ops = makeOps();
+    renderView(noteEntry(), AUTHOR, ops);
+    openVersionTab();
+    fireEvent.click(await screen.findByRole("switch", { name: t("sharedNote.updates.toggle") }));
+    expect((await screen.findByTestId("shared-note-updates-message")).textContent).toContain(
+      t("share.failed.otherFolder", { folder: "other-root" }),
+    );
+    expect(ops.setAcceptsUpdates).not.toHaveBeenCalled();
+    __setSharedLibraryLoaderForTest(null, { root: null });
+  });
+
+  it("別の共有フォルダに届かなくても、出した先の控えが無いノートの切り替えは、開いているフォルダに書ける", async () => {
+    __setSharedLibraryLoaderForTest(
+      async (root) => {
+        if (root === "/tmp/other-root") throw new Error("not mounted");
+        return {
+          entries: {
+            note: [noteEntry()],
+            knowledge: [],
+            reference: [],
+            "data-manifest": [],
+            template: [],
+            report: [],
+            comment: [],
+            proposal: [],
+          },
+          errors: {},
+        };
+      },
+      { roots: ["/tmp/shared-root", "/tmp/other-root"] },
+    );
+    const ops = makeOps();
+    renderView(noteEntry(), AUTHOR, ops);
+    openVersionTab();
+    fireEvent.click(await screen.findByRole("switch", { name: t("sharedNote.updates.toggle") }));
+    await waitFor(() => expect(ops.setAcceptsUpdates).toHaveBeenCalledTimes(1));
+    expect((ops.setAcceptsUpdates as ReturnType<typeof vi.fn>).mock.calls[0][2]).toMatchObject({
+      root: "/tmp/shared-root",
+    });
+    __setSharedLibraryLoaderForTest(null, { root: null });
   });
 
   it("切り替えで衝突したら、画面内に知らせてスイッチは戻らない", async () => {

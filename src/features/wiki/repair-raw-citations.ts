@@ -16,10 +16,14 @@
 // - 足したリンク記録には直す前の文字（repaired）を残す。出典照合の指紋はその文字で計算する
 // - ナレッジページ（wikiMeta を持つ文書）だけが対象。普通のノートの `[[…]]` には触らない
 
+import { bracketRefStarts, linearRegExp } from "../../lib/linear-scan";
+import { normalizeNfc } from "../../lib/normalize-text";
 import type { GraphiumDocument } from "../../lib/document-types";
 
 /** 引用 1 つ。題の途中の `]` と、`]` で終わる題を許す（parseInlineCitations と同じ規則） */
-const RAW_CITATION_RE = /\[\[((?:[^\]]|\](?!\])|\](?=\]\](?!\])))+?)\]\](?!\])/g;
+const RAW_CITATION_RE = linearRegExp(/\[\[((?:[^\]]|\](?!\])|\](?=\]\](?!\])))+?)\]\](?!\])/g, (text) =>
+  bracketRefStarts(text),
+);
 
 /** 書いた AI に写させた一節の目印（wiki-service.ts の PASSAGE_MARK_RE と同じ形）。生の文字に残っていたら外す */
 const PASSAGE_MARK_RE = /⟦P:\d+⟧/g;
@@ -59,16 +63,22 @@ export function collectReferenceTargets(blocks: any[], links: any[]): Map<string
   const start = referencesStart(flat);
   if (start < 0) return targets;
   const level = Number(flat[start].props?.level) || 1;
+  // 行ごとにリンクを全部読み直さない（資料が数万件のページで、行の数 × リンクの数だけかかっていた）
+  const idsOfBlock = new Map<unknown, Set<string>>();
+  for (const l of links) {
+    if (typeof l?.targetNoteId !== "string" || !l.targetNoteId) continue;
+    const ids = idsOfBlock.get(l.sourceBlockId);
+    if (ids) ids.add(l.targetNoteId);
+    else idsOfBlock.set(l.sourceBlockId, new Set([l.targetNoteId]));
+  }
   for (let i = start + 1; i < flat.length; i++) {
     const b = flat[i];
     if (b.type === "heading" && (Number(b.props?.level) || 1) <= level) break;
     if (!Array.isArray(b.content)) continue;
     const mentions = b.content.filter(isBlue).map((c: any) => String(c.text).trim()).filter((t: string) => t.startsWith("@"));
-    const linkTargets = new Set(
-      links.filter((l) => l?.sourceBlockId === b.id && typeof l.targetNoteId === "string" && l.targetNoteId).map((l) => l.targetNoteId as string),
-    );
+    const linkTargets = idsOfBlock.get(b.id);
     // 1 行に @題 が 1 つ・リンク先が 1 つのときだけ対応が決まる
-    if (mentions.length !== 1 || linkTargets.size !== 1) continue;
+    if (mentions.length !== 1 || linkTargets?.size !== 1) continue;
     const label = mentions[0];
     const targetNoteId = [...linkTargets][0];
     // ナレッジページの引用は「@🤖 題」で出るが、本文の生の引用は題だけ
@@ -80,7 +90,7 @@ export function collectReferenceTargets(blocks: any[], links: any[]): Map<string
 
 /** 題の照合に使う形。macOS のファイル名は濁点が分かれた形（NFD）で入ることがある */
 function titleKey(title: string): string {
-  return title.normalize("NFC").trim();
+  return normalizeNfc(title).trim();
 }
 
 type Split = { parts: any[]; added: { targetNoteId: string; before: string; after: string }[] };
@@ -91,19 +101,26 @@ type Split = { parts: any[]; added: { targetNoteId: string; before: string; afte
  */
 const BRACKETED_RE = /(?<!\[)\[((?:\[[^[\]]+\])?[^[\]]+)\](?![\](])|【([^【】]+)】/g;
 
-function matchCitations(text: string, targets: Map<string, Target>): { at: number; length: number; target: Target }[] {
-  const found: { at: number; length: number; target: Target }[] = [];
-  const collect = (re: RegExp, titleOf: (m: RegExpMatchArray) => string) => {
+type Match = { at: number; length: number; target: Target };
+
+function matchCitations(text: string, targets: Map<string, Target>): Match[] {
+  // taken（先に取った引用）も text の一致も前から順に並ぶので、戻らずに見比べる。
+  // 全部と比べると、引用が数万個並んだ段落で、その数の 2 乗だけかかる
+  const collect = (re: RegExp, titleOf: (m: RegExpMatchArray) => string, taken: Match[]): Match[] => {
+    const found: Match[] = [];
+    let next = 0;
     for (const m of text.matchAll(re)) {
-      const target = targets.get(titleKey(titleOf(m)));
       const at = m.index ?? 0;
-      if (!target || found.some((f) => at < f.at + f.length && f.at < at + m[0].length)) continue;
-      found.push({ at, length: m[0].length, target });
+      while (next < taken.length && taken[next].at + taken[next].length <= at) next++;
+      if (next < taken.length && taken[next].at < at + m[0].length) continue;
+      const target = targets.get(titleKey(titleOf(m)));
+      if (target) found.push({ at, length: m[0].length, target });
     }
+    return found;
   };
-  if (text.includes("[[")) collect(RAW_CITATION_RE, (m) => m[1].replace(PASSAGE_MARK_RE, ""));
-  collect(BRACKETED_RE, (m) => m[1] ?? m[2]);
-  return found.sort((a, b) => a.at - b.at);
+  const wrapped = text.includes("[[") ? collect(RAW_CITATION_RE, (m) => m[1].replace(PASSAGE_MARK_RE, ""), []) : [];
+  const bracketed = collect(BRACKETED_RE, (m) => m[1] ?? m[2], wrapped);
+  return [...wrapped, ...bracketed].sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -165,8 +182,12 @@ function renameHostOnlyReference(flat: any[], refStart: number, links: any[], ta
   const title = [...titles][0];
   const before = target.label;
   const after = `@${title}`;
+  const linkOfBlock = new Map<unknown, any>();
+  for (const l of links) {
+    if (l?.targetNoteId === target.targetNoteId && !linkOfBlock.has(l.sourceBlockId)) linkOfBlock.set(l.sourceBlockId, l);
+  }
   for (const b of flat.slice(refStart + 1)) {
-    const link = links.find((l) => l?.sourceBlockId === b.id && l.targetNoteId === target.targetNoteId);
+    const link = linkOfBlock.get(b.id);
     if (!link || !Array.isArray(b.content)) continue;
     b.content = b.content.map((c: any) => (isBlue(c) && String(c.text).trim() === before ? { ...c, text: after } : c));
     link.repaired = { before, after };
@@ -224,7 +245,8 @@ export function repairRawTitleCitations(doc: GraphiumDocument): void {
           continue;
         }
         changed = true;
-        next.push(...split.parts);
+        // 引数に展開しない（要素が 10 万個を超えると RangeError で、ページごと読めなくなる）
+        for (const part of split.parts) next.push(part);
         for (const { targetNoteId, before, after } of split.added) {
           newLinks.push({
             id: newLinkId(),

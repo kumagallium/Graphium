@@ -8,6 +8,7 @@
 export { host } from "./node.js";
 export type {
   Host,
+  HostCompute,
   HostCopilotParts,
   HostEnv,
   HostHashes,

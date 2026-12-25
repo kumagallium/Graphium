@@ -33,6 +33,7 @@ import type { GraphiumDocument } from "../lib/document-types";
 // vault.ts がこのファイルを import する（readNote が外れたノートを返さないため）ので、
 // 置き場所の関数は vault.ts でなく葉のモジュールから取る（循環させない）
 import { appDataDir, resolveGraphiumRoot } from "./vault-root";
+import { normalizeNfc } from "../lib/normalize-text";
 
 /** 印のファイルが壊れていて読めないとき */
 export class TrustFileUnreadableError extends Error {
@@ -112,7 +113,7 @@ type Cached = {
  *（最初の小文字化は `ẞ` → `ß` → `ss` のため）。
  */
 export function idKey(id: string): string {
-  return id.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
+  return normalizeNfc(normalizeNfc(id).toLowerCase().toUpperCase().toLowerCase());
 }
 
 function withKeys(base: Omit<Cached, "noteKeys" | "mediaKeys">): Cached {

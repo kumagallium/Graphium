@@ -179,6 +179,10 @@ describe("localMediaIdOf", () => {
     expect(localMediaIdOf("https://example.com/d/abc")).toBeNull();
     expect(localMediaIdOf("//example.com/a.png")).toBeNull();
     expect(localMediaIdOf("")).toBeNull();
+    // 復号できない % の並びで投げない（他人のノートの url から来る）
+    expect(localMediaIdOf("local-media://%")).toBeNull();
+    expect(localMediaIdOf("media-server://a%E0%A4%A")).toBeNull();
+    expect(localMediaIdOf("file-media://a%20b")).toBe("a b");
   });
 });
 

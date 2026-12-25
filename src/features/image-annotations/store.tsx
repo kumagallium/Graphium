@@ -17,6 +17,7 @@ import {
 } from "react";
 import { sanitizeAnnotationMap } from "./geometry";
 import type { ImageAnnotation } from "./types";
+import { ownSet } from "../../lib/own-table";
 
 export type ImageAnnotationStore = {
   /** blockId → 注釈の並び（描く順。後ろが手前） */
@@ -54,7 +55,7 @@ export function ImageAnnotationProvider({ children }: { children: ReactNode }) {
 
   const getSnapshot = useCallback((): Record<string, ImageAnnotation[]> => {
     const obj: Record<string, ImageAnnotation[]> = {};
-    for (const [k, v] of annotations) obj[k] = v;
+    for (const [k, v] of annotations) ownSet(obj, k, v);
     return obj;
   }, [annotations]);
 

@@ -20,6 +20,8 @@ import { formatAttributeBinding, PARENT_ACTIVITY_MARKER } from "../inline-label/
 import { STYLE_TO_LABEL, type InlineLabel } from "../inline-label/style-label-map";
 import { decideValueOwner, isOperationValue, type OwnerSegment } from "../inline-label/value-owner";
 import { convertProcedureHeadingsToSteps } from "../../lib/document-migration";
+import { ownTable } from "../../lib/own-table";
+import { lineLabelStarts, linearRegExp, taggedSpanStarts } from "../../lib/linear-scan";
 
 const CORE_LABEL_SET = new Set<string>(CORE_LABELS);
 
@@ -29,14 +31,23 @@ const LEADING_MARKER_RE = /^\[\[label:([a-z]+)\]\][ 　]?/;
 
 // インライン span マーカー（Phase E）。`[[m]]...[[/m]]` 形式。
 // 短いタグを採用したのは LLM のトークン消費抑制とミスを減らすため。
-const INLINE_SPAN_RE = /\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g;
+// 閉じの無い開きが並んでも読み直さないよう、閉じが後ろにある開きにだけ当てる（lib/linear-scan.ts）
+const INLINE_SPAN_RE = linearRegExp(/\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g, taggedSpanStarts("mtao"));
 
-const SHORT_TO_INLINE_LABEL: Record<string, "material" | "tool" | "attribute" | "output"> = {
+// 行頭（空白・空行を挟んでもよい）のブロックマーカーと、続く空白 1 つ
+const LINE_LABEL_MARK_RE = linearRegExp(/^\s*\[\[label:[a-z]+\]\][ 　]?/gm, lineLabelStarts);
+
+/** 行頭のブロックマーカーを全部はがす（マーカーを平文のまま見せたくない追記用） */
+export function stripLineLabelMarks(markdown: string): string {
+  return markdown.replace(LINE_LABEL_MARK_RE, "");
+}
+
+const SHORT_TO_INLINE_LABEL: Record<string, "material" | "tool" | "attribute" | "output"> = ownTable({
   m: "material",
   t: "tool",
   a: "attribute",
   o: "output",
-};
+});
 
 const INLINE_LABEL_TO_STYLE_KEY: Record<"material" | "tool" | "attribute" | "output", string> = {
   material: "inlineMaterial",
@@ -260,9 +271,9 @@ function makeInlineEntityId(label: "material" | "tool" | "attribute" | "output")
 
 // 旧マーカー名 → 新内部キーのエイリアス（Phase A 後方互換）
 // 旧プロンプトを覚えた AI が `[[label:output]]` を出力した場合、これを Output Entity として扱う。
-const LEGACY_MARKER_ALIASES: Record<string, CoreLabel> = {
+const LEGACY_MARKER_ALIASES: Record<string, CoreLabel> = ownTable({
   result: "output",
-};
+});
 
 function normalizeMarkerLabel(raw: string): CoreLabel | null {
   const lower = raw.toLowerCase();

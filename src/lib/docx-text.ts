@@ -14,6 +14,7 @@
 // mammoth はブラウザでは import("mammoth")、MCP サーバー（Node）では bundle の外から動的 import で
 // 読むので、モジュールは呼び出し側から渡す。
 
+import { repackOfficeWithinLimits } from "./office-unzip";
 import { scriptStyleTag, type ScriptStyle } from "./script-styles";
 
 /** mammoth モジュール（ESM の名前空間でも CJS の default 越しでもよい） */
@@ -43,9 +44,16 @@ const STOP = Symbol("docx-text-stop");
 export async function extractDocxText(mammothModule: MammothModule, input: DocxInput): Promise<{ value: string }> {
   const mammoth = mammothModule.convertToHtml ? mammothModule : mammothModule.default;
   if (!mammoth?.convertToHtml) throw new Error("mammoth.convertToHtml is not available");
+  // 展開すると巨大な .docx は mammoth に渡さない（OfficeTooLargeError）。渡すのは詰め直した zip
+  let safeInput: DocxInput;
+  if ("arrayBuffer" in input) {
+    safeInput = { arrayBuffer: repackOfficeWithinLimits(new Uint8Array(input.arrayBuffer)).buffer };
+  } else {
+    safeInput = { buffer: repackOfficeWithinLimits(input.buffer) };
+  }
   let tree: DocxElement | undefined;
   try {
-    await mammoth.convertToHtml(input, {
+    await mammoth.convertToHtml(safeInput, {
       transformDocument: (element: unknown) => {
         tree = element as DocxElement;
         throw STOP;

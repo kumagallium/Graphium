@@ -32,7 +32,7 @@ import type { TopicSourceRef } from "../../features/wiki/wiki-service";
 import { resetSearchIndex } from "../search";
 import type { ToolContext } from "../tools";
 import { excludedSets, isDocExcluded, isNoteExcluded } from "../trust";
-import { readNoteIndex, resolveGraphiumRoot, vaultExists, wikiDir } from "../vault";
+import { isNoteTrashed, parseNoteJson, readNoteIndex, resolveGraphiumRoot, vaultExists, wikiDir, canonicalIdResolver, withCanonicalCitations } from "../vault";
 import { agentLabelFor, buildActor, stampGeneratedBy } from "./actor";
 import { createFsMaintenanceStorage } from "./fs-storage";
 import {
@@ -48,8 +48,10 @@ import { isSafePageId, type McpLiveNotice } from "../../features/mcp-live/format
 import { createMcpMaintenanceHost } from "./host";
 import { getFlags, readIndexStrict, setFlag } from "./index-store";
 import { describeActorJa, describeOperationJa, describeRefusalJa, describeStateJa } from "./messages";
+import { SOURCE_DATE_RUN_PREFIX, sourceDateOperationRows, undoSourceDate } from "./source-date-record";
 import { resolveSourceRefs } from "./source-refs";
 import { SOURCE_CITATION_RE } from "../../lib/source-citations";
+import { MAX_ARG_BODY, MAX_ARG_ITEMS, MAX_ARG_NAME, MAX_ARG_PATH } from "../input-limits";
 
 // ── 共通部品 ────────────────────────────────────────────────
 
@@ -79,7 +81,7 @@ export function readWikiDoc(root: string, id: string): GraphiumDocument | null {
   if (!existsSync(path)) return null;
   let doc: GraphiumDocument;
   try {
-    doc = JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
+    doc = parseNoteJson(readFileSync(path, "utf8"));
   } catch {
     return null;
   }
@@ -107,6 +109,11 @@ export type WriteGuardOptions = {
   /** 知らせに載せる MCP クライアント名 */
   clientName?: string;
 };
+
+/** 返事に写す題。ゴミ箱のページの題は外の AI に渡さない */
+function titleForReply(root: string, id: string, title: string): string {
+  return getFlags(root, id)?.deletedAt ? "（ゴミ箱のページ）" : title;
+}
 
 export function pageOpenMessage(title: string): string {
   return `PAGE_OPEN: 「${title}」は Graphium で開いているため、書き換えませんでした。Graphium でそのページを閉じてから、もう一度お試しください。`;
@@ -180,7 +187,7 @@ export async function stoppedIfRunning(root: string, live?: LiveContext | null):
 
 /** 資料 id を TopicSourceRef にする。解決できない id は title を id のまま使う（既存の資料用） */
 export function resolveLenient(ids: string[], root: string): TopicSourceRef[] {
-  const { refs, missing } = resolveSourceRefs(ids, root);
+  const { refs, missing } = resolveSourceRefs(ids, root, new Set(ids.map((i) => i.trim())));
   const byId = new Map<string, TopicSourceRef>(refs.map((r) => [r.id, r]));
   for (const m of missing) byId.set(m, { id: m, title: m });
   const out: TopicSourceRef[] = [];
@@ -219,7 +226,7 @@ function addBodySourceRefs(
     (id) => id && !have.has(id),
   );
   if (bodyIds.length === 0) return { ok: true, refs };
-  const { refs: found, missing } = resolveSourceRefs(bodyIds, root);
+  const { refs: found, missing } = resolveSourceRefs(bodyIds, root, new Set(lenientIds));
   const lenient = new Set(lenientIds);
   const bad = missing.filter((id) => !lenient.has(id));
   if (bad.length > 0) return { ok: false, message: unknownSourceMessage(bad) };
@@ -256,30 +263,33 @@ export type ReviseTopicInput = CommonInput & { topicId: string; body: string; so
 
 export async function reviseTopic(input: ReviseTopicInput, ctx: ToolContext, root: string): Promise<string> {
   return withWriteGuard(root, async (lock) => {
-    const { topicId, body } = input;
-    if (!body.trim()) return "EMPTY_BODY: body が空です。";
+    const canonical = canonicalIdResolver(root, undefined, { includeTrashed: true });
+    // 以後の読み書き・索引の更新は、実際のファイル名の表記で行う
+    const topicId = canonical(input.topicId);
+    if (!input.body.trim()) return "EMPTY_BODY: body が空です。";
+    const body = withCanonicalCitations(input.body, canonical);
     const existing = readWikiDoc(root, topicId);
-    if (!existing) return `NOT_FOUND: ページが見つかりません: ${topicId}`;
+    if (!existing) return `NOT_FOUND: ページが見つかりません: ${input.topicId}`;
     const kind = existing.wikiMeta?.kind;
     if (!kind || !KNOWLEDGE_KINDS.includes(kind)) {
       return `NOT_KNOWLEDGE_PAGE: トピック・問答ページ（topic / answer）だけが対象です: ${topicId}（種別: ${kind ?? "なし"}）`;
     }
     if (!isNewFormat(existing)) {
       return (
-        `OLD_FORMAT: 「${existing.title}」は古い形式のため書き直せません。` +
+        `OLD_FORMAT: 「${titleForReply(root, topicId, existing.title)}」は古い形式のため書き直せません。` +
         "Graphium の「資料から作り直す」で新しい形式にしてからもう一度お試しください。"
       );
     }
     const flags = getFlags(root, topicId);
     if (flags?.deletedAt || flags?.archivedAt) {
-      return `NOT_ACTIVE: 「${existing.title}」はゴミ箱かアーカイブにあります。restore_page で戻してから書き直してください。`;
+      return `NOT_ACTIVE: 「${titleForReply(root, topicId, existing.title)}」はゴミ箱かアーカイブにあります。restore_page で戻してから書き直してください。`;
     }
 
     // 資料: 渡されたものは全部解決できること。省略時は今の derivedFromNotes（既存の id は解決できなくても許す）
     const currentIds = existing.wikiMeta?.derivedFromNotes ?? [];
     let refs: TopicSourceRef[];
     if (input.sources) {
-      const r = resolveSourceRefs(input.sources, root);
+      const r = resolveSourceRefs(input.sources.map((id) => canonical(id.trim())), root, new Set(currentIds));
       // 素材インデックスから消えたが、ページの今の資料にある id は許す（今の一覧を写して渡す経路）
       const current = new Set(currentIds);
       const bad = r.missing.filter((id) => !current.has(id));
@@ -386,14 +396,17 @@ function claimsLinkedToTopics(root: string, topicIds: string[]): { id: string; d
 
 export async function mergeTopics(input: MergeTopicsInput, ctx: ToolContext, root: string): Promise<string> {
   return withWriteGuard(root, async (lock) => {
-    const { keepId, body } = input;
-    if (!body.trim()) return "EMPTY_BODY: body が空です。";
-    const absorbAll = [...new Set(input.absorbIds)];
+    const canonical = canonicalIdResolver(root, undefined, { includeTrashed: true });
+    // 表記をそろえてから比べる（大文字小文字だけ違う id で、同じページを自分自身に統合しない）
+    const keepId = canonical(input.keepId);
+    if (!input.body.trim()) return "EMPTY_BODY: body が空です。";
+    const body = withCanonicalCitations(input.body, canonical);
+    const absorbAll = [...new Set(input.absorbIds.map(canonical))];
     if (absorbAll.includes(keepId)) return "INVALID_ARGUMENT: keepId を absorbIds に含めないでください。";
     if (absorbAll.length === 0) return "INVALID_ARGUMENT: absorbIds が空です。";
 
     const keep = readWikiDoc(root, keepId);
-    if (!keep) return `NOT_FOUND: ページが見つかりません: ${keepId}`;
+    if (!keep) return `NOT_FOUND: ページが見つかりません: ${input.keepId}`;
     const docs = new Map<string, GraphiumDocument>();
     for (const id of [keepId, ...absorbAll]) {
       const doc = id === keepId ? keep : readWikiDoc(root, id);
@@ -403,7 +416,7 @@ export async function mergeTopics(input: MergeTopicsInput, ctx: ToolContext, roo
       }
       if (!isNewFormat(doc)) {
         return (
-          `OLD_FORMAT: 「${doc.title}」は古い形式のため統合できません。` +
+          `OLD_FORMAT: 「${titleForReply(root, id, doc.title)}」は古い形式のため統合できません。` +
           "Graphium の「資料から作り直す」で新しい形式にしてからもう一度お試しください。"
         );
       }
@@ -411,7 +424,7 @@ export async function mergeTopics(input: MergeTopicsInput, ctx: ToolContext, roo
     }
     const keepFlags = getFlags(root, keepId);
     if (keepFlags?.deletedAt || keepFlags?.archivedAt) {
-      return `NOT_ACTIVE: 残す側「${keep.title}」はゴミ箱かアーカイブにあります。restore_page で戻してください。`;
+      return `NOT_ACTIVE: 残す側「${titleForReply(root, keepId, keep.title)}」はゴミ箱かアーカイブにあります。restore_page で戻してください。`;
     }
 
     // 吸収側のうち、すでにゴミ箱・アーカイブのものは除く
@@ -514,7 +527,7 @@ export async function mergeTopics(input: MergeTopicsInput, ctx: ToolContext, roo
         `  keepId: ${keepId}`,
         `  吸収してゴミ箱へ移した: ${trashed.map((id) => `「${docs.get(id)!.title}」`).join("、")}`,
         ...(skipped.length > 0
-          ? [`  すでにゴミ箱・アーカイブのため除いた: ${skipped.map((id) => `「${docs.get(id)!.title}」`).join("、")}`]
+          ? [`  すでにゴミ箱・アーカイブのため除いた: ${skipped.map((id) => `「${titleForReply(root, id, docs.get(id)!.title)}」`).join("、")}`]
           : []),
         `  本文: ${body.length} 文字 / 資料: ${refs.length} 件`,
         `  runId: ${ended.runId}`,
@@ -537,7 +550,8 @@ export async function mergeTopics(input: MergeTopicsInput, ctx: ToolContext, roo
 
 export async function archivePage(input: { pageIds: string[] }, ctx: ToolContext, root: string): Promise<string> {
   return withWriteGuard(root, async (lock) => {
-    const ids = [...new Set(input.pageIds)];
+    const canonical = canonicalIdResolver(root, undefined, { includeTrashed: true });
+    const ids = [...new Set(input.pageIds.map(canonical))];
     if (ids.length === 0) return "INVALID_ARGUMENT: pageIds が空です。";
     const docs = new Map<string, GraphiumDocument>();
     for (const id of ids) {
@@ -591,7 +605,7 @@ export async function archivePage(input: { pageIds: string[] }, ctx: ToolContext
       return [
         `${archived.length} 件をアーカイブしました: ${archived.map((id) => `「${docs.get(id)!.title}」`).join("、")}`,
         ...(skipped.length > 0
-          ? [`すでにゴミ箱・アーカイブのため除いた: ${skipped.map((id) => `「${docs.get(id)!.title}」`).join("、")}`]
+          ? [`すでにゴミ箱・アーカイブのため除いた: ${skipped.map((id) => `「${titleForReply(root, id, docs.get(id)!.title)}」`).join("、")}`]
           : []),
         `  runId: ${ended.runId}`,
         `  operationId: ${ended.operationId}`,
@@ -613,13 +627,14 @@ export async function archivePage(input: { pageIds: string[] }, ctx: ToolContext
 /** アーカイブ・ゴミ箱から戻す。アプリのアーカイブ解除に合わせて操作の記録は残さない */
 export async function restorePage(input: { pageId: string }, _ctx: ToolContext, root: string): Promise<string> {
   return withWriteGuard(root, async () => {
-    const doc = readWikiDoc(root, input.pageId);
+    const pageId = canonicalIdResolver(root, undefined, { includeTrashed: true })(input.pageId);
+    const doc = readWikiDoc(root, pageId);
     if (!doc) return `NOT_FOUND: ページが見つかりません: ${input.pageId}`;
     const kind = doc.wikiMeta?.kind;
     if (!kind || !KNOWLEDGE_KINDS.includes(kind)) {
       return `NOT_KNOWLEDGE_PAGE: トピック・問答ページ（topic / answer）だけが対象です: ${input.pageId}（種別: ${kind ?? "なし"}）`;
     }
-    const flags = getFlags(root, input.pageId);
+    const flags = getFlags(root, pageId);
     if (!flags?.deletedAt && !flags?.archivedAt) {
       return `NOT_FLAGGED: 「${doc.title}」はゴミ箱にもアーカイブにもありません。`;
     }
@@ -628,11 +643,11 @@ export async function restorePage(input: { pageId: string }, _ctx: ToolContext, 
     const restored: string[] = [];
     try {
       if (flags.deletedAt) {
-        await setFlag(root, input.pageId, "deletedAt", null);
+        await setFlag(root, pageId, "deletedAt", null);
         restored.push("ゴミ箱");
       }
       if (flags.archivedAt) {
-        await setFlag(root, input.pageId, "archivedAt", null);
+        await setFlag(root, pageId, "archivedAt", null);
         restored.push("アーカイブ");
       }
     } catch (e) {
@@ -671,13 +686,26 @@ function touchesExcludedPage(op: MaintenanceOperation, root: string): boolean {
 }
 
 /**
+ * 一覧に出す形の操作。ゴミ箱のページは題を伏せる（操作そのものは取り消せるように残す）
+ */
+function withoutTrashedTitles(op: MaintenanceOperation, root: string): MaintenanceOperation {
+  const hide = <T extends { wikiId: string; title?: string }>(page: T): T =>
+    isNoteTrashed(page.wikiId, root) ? { ...page, title: "（ゴミ箱のページ）" } : page;
+  return {
+    ...op,
+    ...(op.subject?.wikiId ? { subject: hide(op.subject as { wikiId: string; title?: string }) as typeof op.subject } : {}),
+    related: Array.isArray(op.related) ? op.related.map(hide) : op.related,
+  };
+}
+
+/**
  * 先に取り消す操作の並び。「参照しない」のページに関わる操作は並べず、あることにも触れない。
  * 並べられるものが無ければ空文字
  */
 function describeBlockers(blockers: { runId: string; operationId: string; op: MaintenanceOperation }[], root: string): string {
   return blockers
     .filter((b) => !touchesExcludedPage(b.op, root))
-    .map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(b.op)}`)
+    .map((b) => `[${b.runId} / ${b.operationId}] ${describeOperationJa(withoutTrashedTitles(b.op, root))}`)
     .join(" / ");
 }
 
@@ -705,6 +733,7 @@ export async function listOperations(
   if (!vaultExists(root)) return vaultMissingMessage(root);
   const limit = Math.min(Math.max(input.limit ?? 20, 1), 100);
   const storage = createFsMaintenanceStorage(root);
+  const pageId = input.pageId ? canonicalIdResolver(root, undefined, { includeTrashed: true })(input.pageId) || input.pageId : undefined;
   // pageId で絞るときは、読む範囲を広げる（絞った後に limit 件を数える）
   const { runs } = await loadRecentRuns(storage, { limit: input.pageId ? 200 : limit });
   const active = activeRunIds();
@@ -714,14 +743,15 @@ export async function listOperations(
   const rows: Row[] = [];
   for (const run of runs) {
     for (const op of run.operations) {
-      if (input.pageId && !touchesPage(op, input.pageId)) continue;
+      if (pageId && !touchesPage(op, pageId)) continue;
       if (touchesExcludedPage(op, root)) continue;
       rows.push({ runId: run.id, op, at: operationOrderTime(op) });
     }
   }
+  const dateRows = await sourceDateOperationRows(root, pageId);
   rows.sort((a, b) => b.at - a.at);
   const shown = rows.slice(0, limit);
-  if (shown.length === 0) return "手入れの操作の記録はまだありません。";
+  if (shown.length === 0 && dateRows.length === 0) return "手入れの操作の記録はまだありません。";
 
   const lines = shown.map(({ runId, op }) => {
     const run = runs.find((r) => r.id === runId)!;
@@ -729,7 +759,7 @@ export async function listOperations(
     const state = info?.state ?? "applied";
     let line =
       `[${runId} / ${op.id}] ${formatTime(op.startedAt)} ${describeActorJa(run.actor)} ` +
-      `${describeOperationJa(op)} — ${describeStateJa(state)}`;
+      `${describeOperationJa(withoutTrashedTitles(op, root))} — ${describeStateJa(state)}`;
     if (state === "applied" || state === "undo_partial" || state === "interrupted") {
       const blockers = findBlockingOperations(runs, { runId, operationId: op.id }, active);
       const listed = describeBlockers(blockers, root);
@@ -737,7 +767,20 @@ export async function listOperations(
     }
     return line;
   });
-  return [`手入れの操作 ${shown.length} 件（新しい順）`, "", ...lines].join("\n");
+  // 資料の日付の変更（別の記録）も、時刻の順に混ぜる
+  const all = [
+    ...shown.map((r, i) => ({ at: r.at, line: lines[i] })),
+    ...dateRows.map((r) => ({ at: r.at, line: r.line(formatTime) })),
+  ].sort((a, b) => b.at - a.at);
+  const merged = all.slice(0, limit);
+  const out = [`手入れの操作 ${merged.length} 件（新しい順）`, "", ...merged.map((m) => m.line)];
+  // ノートを指定したときは、件数の上限で外れても、最初の資料の日付の変更（元の値を持つ記録）を添える
+  const first = input.pageId ? dateRows[dateRows.length - 1] : undefined;
+  const firstLine = first?.line(formatTime);
+  if (firstLine && !merged.some((m) => m.line === firstLine)) {
+    out.push("", "このノートの最初の資料の日付の変更:", firstLine);
+  }
+  return out.join("\n");
 }
 
 // ── undo_operation ──────────────────────────────────────────
@@ -745,7 +788,14 @@ export async function listOperations(
 export type UndoOperationInput = CommonInput & { runId: string; operationId: string; confirm?: boolean };
 
 export async function undoOperation(input: UndoOperationInput, ctx: ToolContext, root: string): Promise<string> {
-  return withWriteGuard(root, async () => {
+  return withWriteGuard(root, async (lock) => {
+    if (input.runId.startsWith(SOURCE_DATE_RUN_PREFIX)) {
+      try {
+        return await undoSourceDate(root, lock, input, ctx.getClientName?.());
+      } catch (e) {
+        return `取り消しに失敗しました: ${errMsg(e)}`;
+      }
+    }
     const target = { runId: input.runId, operationId: input.operationId };
     if (parseMaintenanceKey(target.runId)?.kind !== "run") {
       return "NOT_FOUND: runId の形が正しくありません（list_operations の [runId / operationId] を渡してください）。";
@@ -862,8 +912,8 @@ export async function undoOperation(input: UndoOperationInput, ctx: ToolContext,
 export function registerUpkeepTools(server: McpServer, ctx: ToolContext = {}): void {
   const root = () => resolveGraphiumRoot();
   const common = {
-    model: z.string().optional().describe("書いた LLM のモデル ID（例: claude-opus-5）"),
-    sessionId: z.string().optional().describe("呼び出し側のセッション識別子"),
+    model: z.string().max(MAX_ARG_NAME).optional().describe("書いた LLM のモデル ID（例: claude-opus-5）"),
+    sessionId: z.string().max(MAX_ARG_NAME).optional().describe("呼び出し側のセッション識別子"),
   };
 
   server.registerTool(
@@ -875,9 +925,9 @@ export function registerUpkeepTools(server: McpServer, ctx: ToolContext = {}): v
         "Graphium を終了してから使う（起動中は断られる）。すべて記録され、undo_operation で取り消せる。" +
         "根拠のある文の文末に [[source:<id>]] を書く。sources を省略すると今の資料の一覧をそのまま使う。",
       inputSchema: {
-        topicId: z.string().describe("書き直すページの id（list_topics の topicId）"),
-        body: z.string().describe("新しい本文（Markdown）。文末に [[source:<id>]] を付ける"),
-        sources: z.array(z.string()).optional().describe("資料の id の一覧。省略時は今の資料の一覧"),
+        topicId: z.string().max(MAX_ARG_NAME).describe("書き直すページの id（list_topics の topicId）"),
+        body: z.string().max(MAX_ARG_BODY).describe("新しい本文（Markdown）。文末に [[source:<id>]] を付ける"),
+        sources: z.array(z.string().max(MAX_ARG_PATH)).max(MAX_ARG_ITEMS).optional().describe("資料の id の一覧。省略時は今の資料の一覧"),
         ...common,
       },
       // 既存のページの本文を書き直す
@@ -894,9 +944,9 @@ export function registerUpkeepTools(server: McpServer, ctx: ToolContext = {}): v
         "複数のトピックを 1 つにまとめる。残す側の本文（Markdown）を渡すと、吸収される側はゴミ箱へ移る。" +
         "Graphium を終了してから使う（起動中は断られる）。すべて記録され、undo_operation で取り消せる。",
       inputSchema: {
-        keepId: z.string().describe("残す側のトピックの id"),
-        absorbIds: z.array(z.string()).describe("吸収されてゴミ箱へ移るトピックの id"),
-        body: z.string().describe("統合後の本文（Markdown）。文末に [[source:<id>]] を付ける"),
+        keepId: z.string().max(MAX_ARG_NAME).describe("残す側のトピックの id"),
+        absorbIds: z.array(z.string().max(MAX_ARG_NAME)).max(MAX_ARG_ITEMS).describe("吸収されてゴミ箱へ移るトピックの id"),
+        body: z.string().max(MAX_ARG_BODY).describe("統合後の本文（Markdown）。文末に [[source:<id>]] を付ける"),
         ...common,
       },
       // トピックをまとめ、吸収した側をゴミ箱へ移す
@@ -913,7 +963,7 @@ export function registerUpkeepTools(server: McpServer, ctx: ToolContext = {}): v
         "トピック／問答ページをアーカイブする（不要になったものをしまう）。" +
         "Graphium を終了してから使う（起動中は断られる）。記録され、undo_operation や restore_page で戻せる。",
       inputSchema: {
-        pageIds: z.array(z.string()).min(1).describe("アーカイブするページの id"),
+        pageIds: z.array(z.string().max(MAX_ARG_NAME)).max(MAX_ARG_ITEMS).min(1).describe("アーカイブするページの id"),
       },
       // アーカイブへ移す
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -929,7 +979,7 @@ export function registerUpkeepTools(server: McpServer, ctx: ToolContext = {}): v
         "アーカイブまたはゴミ箱にあるトピック／問答ページを元に戻す。" +
         "Graphium を終了してから使う（起動中は断られる）。この操作は操作の記録には残らない。",
       inputSchema: {
-        pageId: z.string().describe("戻すページの id"),
+        pageId: z.string().max(MAX_ARG_NAME).describe("戻すページの id"),
       },
       // 既存ページの状態を書き換える（統合で吸収されゴミ箱へ移ったページも戻せ、記録に残らず undo も効かない）ので安全側
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -942,11 +992,11 @@ export function registerUpkeepTools(server: McpServer, ctx: ToolContext = {}): v
     {
       title: "手入れの操作を一覧する",
       description:
-        "手入れの操作（書き直し・統合・アーカイブ・取り消し）の記録を新しい順に返す。Graphium アプリで行ったものも含む。" +
+        "手入れの操作（書き直し・統合・アーカイブ・資料の日付の変更・取り消し）の記録を新しい順に返す。Graphium アプリで行ったものも含む。" +
         "各行に runId / operationId と、取り消せるかの状態が付く（undo_operation にそのまま渡せる）。",
       inputSchema: {
         limit: z.number().int().min(1).max(100).optional().describe("最大件数（既定 20）"),
-        pageId: z.string().optional().describe("このページに関わる操作だけに絞る"),
+        pageId: z.string().max(MAX_ARG_NAME).optional().describe("このページに関わる操作だけに絞る"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -962,8 +1012,8 @@ export function registerUpkeepTools(server: McpServer, ctx: ToolContext = {}): v
         "Graphium を終了してから使う（起動中は断られる）。操作のあとに編集があるときは、先に影響を返すので、" +
         "確認のうえ confirm: true で呼び直す。取り消しも記録され、もう一度 undo_operation で戻せる。",
       inputSchema: {
-        runId: z.string().describe("list_operations の runId"),
-        operationId: z.string().describe("list_operations の operationId"),
+        runId: z.string().max(MAX_ARG_NAME).describe("list_operations の runId"),
+        operationId: z.string().max(MAX_ARG_NAME).describe("list_operations の operationId"),
         confirm: z.boolean().optional().describe("影響を確認したうえで実行するとき true"),
         ...common,
       },

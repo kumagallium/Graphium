@@ -1,6 +1,7 @@
 // 複数ブロック選択時に表示されるフローティングツールバー
 // 削除・色変更・AI連携の操作を提供する
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { useBlockNoteEditor } from "@blocknote/react";
 import { Trash2, Palette, Bot } from "lucide-react";
@@ -9,6 +10,9 @@ import { useBlockLifecycle } from "../block-lifecycle";
 import { blocksToMarkdown } from "../markdown-export/blocks-to-markdown";
 import { useTableMetaStoreOptional } from "../table-meta/store";
 import { useT } from "../../i18n";
+import { usePeekNoteId } from "../../lib/peek-note-id";
+import { quoteMediaHider } from "../source-trust/quote-gate";
+import { peekNoteBlockedFromAi } from "../source-trust/peek-note-gate";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { computeSelectionToolbarPosition, findFrameTop } from "./toolbar-position";
 
@@ -36,6 +40,7 @@ export function SelectionToolbar({ selectedBlockIds, onClear }: SelectionToolbar
   const aiAssistant = useAiAssistant();
   const { removeBlockMetadata } = useBlockLifecycle();
   const tableMetaStore = useTableMetaStoreOptional();
+  const peekNoteId = usePeekNoteId();
   const t = useT();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [showColors, setShowColors] = useState(false);
@@ -53,7 +58,7 @@ export function SelectionToolbar({ selectedBlockIds, onClear }: SelectionToolbar
       return;
     }
     const blockEl = (id: string) =>
-      document.querySelector(`[data-node-type="blockOuter"][data-id="${id}"]`);
+      document.querySelector(`[data-node-type="blockOuter"][data-id=${cssAttrValue(id)}]`);
     let raf = 0;
     const measure = () => {
       const firstEl = blockEl(selectedBlockIds[0]);
@@ -125,17 +130,21 @@ export function SelectionToolbar({ selectedBlockIds, onClear }: SelectionToolbar
     const blocks = selectedBlockIds
       .map((id: string) => editor.getBlock(id))
       .filter((b: any): b is NonNullable<typeof b> => b != null);
+    if (await peekNoteBlockedFromAi(peekNoteId)) return;
+    const hideMedia = await quoteMediaHider(blocks);
+    if (!hideMedia) return;
     // 「表 N」の自動名は文書順で決まるので、番号付けはページ全体で行う
     const markdown = await blocksToMarkdown(editor, blocks, {
       tableMeta: tableMetaStore?.getSnapshot(),
       calcWritebacks: tableMetaStore?.calcWritebacks,
       documentBlocks: editor.document,
+      hideMedia,
     });
     aiAssistant.openChat({
       sourceBlockIds: selectedBlockIds,
       quotedMarkdown: markdown,
     });
-  }, [editor, selectedBlockIds, aiAssistant]);
+  }, [editor, selectedBlockIds, aiAssistant, peekNoteId, tableMetaStore]);
 
   // Delete / Backspace キーハンドリング
   useEffect(() => {

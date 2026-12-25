@@ -17,6 +17,7 @@ import type {
   GroundingSource,
   GroundingValidityVerdict,
 } from "../../lib/document-types";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type KbEntry = {
   id: string;
@@ -82,7 +83,7 @@ const kbCache = new Map<string, Promise<KbFile | null>>();
 
 /** 正規化: NFKC 正規化 + lowercase + 連続空白を 1 つに */
 function normalize(text: string): string {
-  return text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  return normalizeNfkc(text).toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 /** keyword が text に部分一致するか（正規化後の素朴な includes） */

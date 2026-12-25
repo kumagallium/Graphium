@@ -6,6 +6,7 @@
 //
 // 認証は 2 系統:
 //   - 拡張機能向け（POST / と GET /ping）: ペアリングの合言葉（X-Graphium-Clip-Token）。
+//     送る前の相手の確認（GET /proof）だけは認証なし（下の説明を参照）
 //     任意の Web ページから localhost へ書き込まれないための要（CSRF 対策）。
 //     カスタムヘッダーなので preflight が要り、CORS の許可オリジンに Web ページは無いので、
 //     ページからは送れない。合言葉はさらにその上の守り
@@ -29,7 +30,7 @@ import {
   chmodSync,
 } from "node:fs";
 import { join } from "node:path";
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { getServerMode } from "../config/models.js";
 import { authTokenMatches, isRequestAuthorized } from "../auth-token.js";
 
@@ -91,13 +92,18 @@ function writeToken(token: string): void {
   }
 }
 
+/** 作ってある合言葉を読む。無ければ null（作らない） */
+function readClipToken(): string | null {
+  const path = tokenPath();
+  if (!existsSync(path)) return null;
+  const token = readFileSync(path, "utf8").trim();
+  return token.length >= 32 ? token : null;
+}
+
 /** 合言葉を読む。無ければ作る */
 export function readOrCreateClipToken(): string {
-  const path = tokenPath();
-  if (existsSync(path)) {
-    const token = readFileSync(path, "utf8").trim();
-    if (token.length >= 32) return token;
-  }
+  const existing = readClipToken();
+  if (existing) return existing;
   const token = newToken();
   writeToken(token);
   return token;
@@ -197,6 +203,20 @@ async function appAuth(c: Context, next: Next) {
 }
 
 // ── 拡張機能向け ──
+
+/** 証明に混ぜる前置き。拡張機能（extensions/chrome/lib.js）と同じ値にすること */
+export const CLIP_PROOF_PREFIX = "graphium-clip-proof:";
+
+// 拡張機能は、合言葉を送る前にここで相手を確かめる（このポートを別のプログラムが握っていても
+// 合言葉とクリップを渡さないため）。認証なしの口なので、返すのは HMAC だけ。
+// 前提: 合言葉は 256 bit の乱数（HMAC から総当たりできない）
+app.get("/proof", (c) => {
+  const nonce = c.req.query("nonce") ?? "";
+  if (!/^[0-9a-f]{32,128}$/.test(nonce)) return c.json({ error: "Invalid nonce" }, 400);
+  const token = readClipToken();
+  if (!token) return c.json({ error: "Not paired" }, 403);
+  return c.json({ proof: createHmac("sha256", token).update(CLIP_PROOF_PREFIX + nonce).digest("hex") });
+});
 
 app.get("/ping", extensionAuth, (c) => c.json({ ok: true }));
 

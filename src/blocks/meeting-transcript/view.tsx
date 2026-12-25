@@ -6,6 +6,7 @@
 import { createReactBlockSpec } from "@blocknote/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isTauri } from "../../lib/platform";
+import { getViewerTarget } from "../../lib/viewer-window";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { t, useLocaleSubscription } from "../../i18n";
 import { toGenerationLanguage } from "../../lib/language";
@@ -81,6 +82,9 @@ import {
   parseIdList,
   type SummaryLabels,
 } from "./summary";
+import { ownGet } from "../../lib/own-table";
+import { usePeekNoteId } from "../../lib/peek-note-id";
+import { isNoteExcludedFromAi, isTrashedNow, mediaAiBlockReason } from "../../features/source-trust/ai-gate";
 
 // 録音素材の blob URL（fileId ごとに 1 回だけ読む。inline-image と同じ流儀）。
 // 録音は大きいので直近 3 本まで持ち、キャッシュから外すときだけ URL を revoke する
@@ -122,15 +126,15 @@ const MEMO_HINT_MAX_CHARS = 2000;
 
 /**
  * 清書・要約の手がかり: 「メモを取る」で作ったメモのノートの本文と、このページの本文（議題など）。
- * メモのノートを先に（会議中のメモのほうが清書に効く）、合わせて MEMO_HINT_MAX_CHARS 字まで
+ * メモのノートを先に（会議中のメモのほうが清書に効く）、合わせて MEMO_HINT_MAX_CHARS 字まで。
+ * 「参照しない」・ゴミ箱のメモのノートは読まない。このページが「参照しない」なら、呼び出し側が hidePage を渡す
  */
-export async function collectMeetingHints(editor: any, block: any): Promise<string> {
+export async function collectMeetingHints(editor: any, block: any, opts: { hidePage?: boolean } = {}): Promise<string> {
   const cur = editor.getBlock?.(block.id) ?? block;
   const actions = getMeetingNoteActions();
-  const memoTexts = actions
-    ? await Promise.all(parseIdList(cur.props?.memoNoteIds).map((id) => actions.loadNoteText(id)))
-    : [];
-  const parts = [...memoTexts.filter((s): s is string => !!s && s.trim().length > 0), collectNoteMemo(editor, block)]
+  const memoIds = parseIdList(cur.props?.memoNoteIds).filter((id) => !isNoteExcludedFromAi(id) && !isTrashedNow(id));
+  const memoTexts = actions ? await Promise.all(memoIds.map((id) => actions.loadNoteText(id))) : [];
+  const parts = [...memoTexts.filter((s): s is string => !!s && s.trim().length > 0), opts.hidePage ? "" : collectNoteMemo(editor, block)]
     .map((s) => s.trim())
     .filter(Boolean);
   return [...parts.join("\n")].slice(0, MEMO_HINT_MAX_CHARS).join("");
@@ -138,6 +142,12 @@ export async function collectMeetingHints(editor: any, block: any): Promise<stri
 
 /** 清書・要約で、結果が無かったときなど、そのまま 1 行で出す文 */
 class RunMessage extends Error {}
+
+/** この録音を AI に渡せない理由の文（「参照しない」・印を読めない）。渡してよければ null */
+async function recordingBlockedMessage(fileId: string): Promise<string | null> {
+  const reason = await mediaAiBlockReason(fileId);
+  return reason && t(reason === "excluded" ? "trust.materialBlocked" : "trust.loadFailed");
+}
 
 // LinkStoreProvider の外（Storybook 等）では null。useLinkStore は外だと throw する
 function useOptionalLinkStore(): LinkStore | null {
@@ -167,6 +177,7 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
   // 清書・要約・伏せ字の言語（生成に未対応の UI 言語は en に寄せる）
   const generationLanguage = toGenerationLanguage(useLocaleSubscription());
   const linkStore = useOptionalLinkStore();
+  const peekNoteId = usePeekNoteId();
   const { recordingId, fileId, startedAt, durationMs, collapsed, expanded, showAll, maskSensitive } = block.props;
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -178,6 +189,8 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
   const aiAvailableHere = useOptionalAiAvailable(isAgentConfigured);
   const aiEnabled = aiAvailableHere && isMeetingAiEnabled();
   const tauri = isTauri();
+  // 別ウィンドウでは録音を始められない（録音の命令はメインの画面だけが受け付ける）
+  const inViewerWindow = !!getViewerTarget();
   const editable = !!editor?.isEditable;
   const [saved, setSaved] = useState<{ state: "loaded" | "missing"; segments: TranscriptSegment[] } | null>(null);
   const [expanding, setExpanding] = useState(false);
@@ -197,7 +210,7 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
   const startWrite = !recordingId && !fileId
     ? Object.values(rec.pendingBlockWrites).find((w) => w.blockId === block.id && w.start)
     : undefined;
-  const stopWrite = recordingId ? rec.pendingBlockWrites[recordingId] : undefined;
+  const stopWrite = recordingId ? ownGet(rec.pendingBlockWrites, recordingId)! : undefined;
 
   const status = deriveBlockStatus({
     pendingStart: !!startWrite,
@@ -208,7 +221,8 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
     fileId,
     transcribes: rec.transcribes,
     transcript: saved?.state ?? null,
-    lastJob: rec.lastJobByFile[fileId],
+    // fileId は保存された値。原型の名前（"constructor" など）で表を引くと、関数や原型そのものが返る
+    lastJob: ownGet(rec.lastJobByFile, fileId),
   });
   // 録音中・文字起こし中かどうか（読み直しの合図。saved には依存しない）
   const busy = status === "recording" || status === "transcribing";
@@ -316,7 +330,7 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
   }, [editable, editor, block, startWrite, stopWrite, durationMs]);
 
   // 素材から読んだ発言と、録音中に届いた発言を重複を除いて合わせる
-  const live = rec.liveSegments[fileId];
+  const live = ownGet(rec.liveSegments, fileId);
   const savedSegments = saved?.segments ?? NO_SEGMENTS;
   const segments = useMemo(() => mergeSegments(savedSegments, live), [savedSegments, live]);
   // Markdown 書き出しのキャッシュを最新に保つ（録音中に届く分も含める）
@@ -372,6 +386,12 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
     else run();
   };
 
+  /** メインのノートが「参照しない」か。録音を確かめたあと（印と索引を読み終えてから）に聞く */
+  const mainNoteHidden = (): boolean => getMeetingNoteActions()?.isCurrentNoteExcludedFromAi() ?? false;
+  /** このブロックのあるノートが「参照しない」か（サイドピークの中では、そのノートの印で決める） */
+  const hostNoteHidden = (): boolean =>
+    peekNoteId === null ? mainNoteHidden() : isNoteExcludedFromAi(peekNoteId.replace(/^wiki:/, ""));
+
   // 清書する: 文字起こしを AI に渡し、結果を素材のそばに保存する（ノートには入れない）
   const onCleanup = () => {
     if (!editable || !tauri || !fileId || segments.length === 0) return;
@@ -388,12 +408,15 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
     const target = fileId;
     const utterances = segmentsToUtterances(segments);
     const ms = getMeetingSettings();
-    const vocabulary = store.buildVocabulary(store.currentNoteTitleForHint(), ms.vocabulary);
     startRun<CleanupDoc>(
       target,
       "cleanup",
       async (onProgress) => {
-        const notes = await collectMeetingHints(editor, block);
+        const blocked = await recordingBlockedMessage(target);
+        if (blocked) throw new RunMessage(blocked);
+        // 用語の手がかりに入れる題は、メインのノートのもの
+        const vocabulary = store.buildVocabulary(mainNoteHidden() ? undefined : store.currentNoteTitleForHint(), ms.vocabulary);
+        const notes = await collectMeetingHints(editor, block, { hidePage: hostNoteHidden() });
         const result = await cleanupMeeting({
           utterances,
           language: generationLanguage,
@@ -438,7 +461,9 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
       target,
       "summary",
       async (onProgress) => {
-        const notes = await collectMeetingHints(editor, block);
+        const blocked = await recordingBlockedMessage(target);
+        if (blocked) throw new RunMessage(blocked);
+        const notes = await collectMeetingHints(editor, block, { hidePage: hostNoteHidden() });
         const result = await summarizeMeeting({
           utterances,
           language: generationLanguage,
@@ -680,6 +705,12 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
     setSummarizing(true);
     setSummaryError(null);
     try {
+      // 渡す発言はこのノートの段落なので、録音とこのノートの両方の印を見る
+      const blocked = (await recordingBlockedMessage(fileId)) ?? (hostNoteHidden() ? t("trust.chatBlocked") : null);
+      if (blocked) {
+        setSummaryError(blocked);
+        return;
+      }
       const cur = editor.getBlock?.(block.id) ?? block;
       let ids = existingIds(editor, cur.props.expandedBlockIds);
       if (!cur.props.expanded) {
@@ -739,8 +770,9 @@ export function MeetingTranscriptView({ block, editor }: { block: any; editor: a
       captureSystem={rec.captureSystem}
       onCaptureSystemChange={store.setCaptureSystem}
       recordingBusy={rec.phase !== "idle" && rec.phase !== "error"}
+      mainWindowOnly={inViewerWindow}
       onStartRecording={() => {
-        if (!editable) return;
+        if (!editable || inViewerWindow) return;
         // 始まったら、このブロック自身が録音の情報を props に埋める
         // 録音情報の書き込みはストア経由（pendingBlockWrites）。上の effect が props に適用する
         void store.startFromBlock(block.id, store.currentNoteTitleForHint()).catch((e) => console.warn("録音の開始に失敗:", e));

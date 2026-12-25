@@ -33,7 +33,7 @@ import { Button } from "@ui/button";
 import { Input } from "@ui/form-field";
 import { applyTheme, THEME_SETTINGS, type ThemeSetting } from "../../lib/theme";
 import { ApiKeyInput } from "./ApiKeyInput";
-import { secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
+import { savedPublicValues, secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
 import { loadSettings, saveSettings, saveMcpServers, getMeetingSettings, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
@@ -179,6 +179,7 @@ import { getMobileAppUrl } from "../mobile-capture/inbox/app-url";
 import { MobileConnectQrCard } from "../mobile-capture/inbox/MobileConnectQrCard";
 import { WebClipSettings } from "../web-clip/WebClipSettings";
 import { InstrumentSettings } from "../instrument-runs/InstrumentSettings";
+import { ownGet, ownSet, ownTable } from "../../lib/own-table";
 
 /**
  * 設定モーダルの寸法。タブに依らず固定（中身で決めるとタブごとに動く）。
@@ -203,7 +204,7 @@ const PROVIDERS = [
 // 入れ替わりが速く、固定ハードコードすると劣化するため静的リストは持たない。
 const COPILOT_SUBSCRIPTION_MODELS = ["default"] as const;
 
-const API_BASE_HINTS: Record<string, string> = {
+const API_BASE_HINTS: Record<string, string> = ownTable({
   openai: "https://api.openai.com/v1",
   anthropic: "https://api.anthropic.com",
   google: "https://generativelanguage.googleapis.com",
@@ -212,7 +213,7 @@ const API_BASE_HINTS: Record<string, string> = {
   "openai-compatible": "https://api.example.com/v1",
   // サブスク型では apiBase を「CLI の絶対パス」として流用する（通常は自動検出）。
   "copilot-subscription": "auto-detected — leave blank unless not found",
-};
+});
 
 // ── ヘルスチェック型 ──
 type HealthStatus = {
@@ -1806,11 +1807,11 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     // stdio は接続テストやチャットでこのパソコン上でそのまま実行されるので、足す前に
     // 実行されるコマンドを見せて確認する（新しく入る・command/args/env が変わるものだけ。まとめて 1 回）
     const needConfirm: McpStdioServer[] = [];
+    // この 1 件が置き換える保存済みの接続先
+    const savedOf = (s: McpServerEntry, i: number) =>
+      mcpEditingId && i === 0 ? mcpServers.find((o) => o.id === mcpEditingId) : mcpServers.find((o) => o.name === s.name);
     servers.forEach((s, i) => {
-      const old =
-        mcpEditingId && i === 0
-          ? mcpServers.find((o) => o.id === mcpEditingId)
-          : mcpServers.find((o) => o.name === s.name);
+      const old = savedOf(s, i);
       if (needsStdioConfirm(old, s)) needConfirm.push(s);
     });
     if (!(await confirmStdioCommands(needConfirm))) return;
@@ -1818,7 +1819,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
       try {
         // プログラムを起動する型は、この端末では動かない
         if (servers.some((s) => s.type === "stdio")) throw new Error(t("settings.mcp.connect.notOnThisDevice"));
-        const secured = await secureMcpEntries(servers);
+        const secured = await secureMcpEntries(servers, savedOf);
         if (!secured) return;
         servers = secured;
       } catch (e) {
@@ -2023,7 +2024,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         if (idx <= 0) continue;
         const k = line.slice(0, idx).trim();
         const v = line.slice(idx + 1).trim();
-        if (k) env[k] = v;
+        if (k) ownSet(env, k, v);
       }
       return {
         type: "stdio",
@@ -2071,7 +2072,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     if (__GRAPHIUM_IN_PROCESS_CORE__ && preview) {
       const oldHeaders = preview.type === "remote" && oldEntry?.type === "remote" ? oldEntry.headers : undefined;
       try {
-        secured = await secureMcpEntry(oldHeaders ? { ...preview, headers: oldHeaders } as McpServerEntry : preview);
+        const next = oldHeaders ? ({ ...preview, headers: oldHeaders } as McpServerEntry) : preview;
+        secured = await secureMcpEntry(next, savedPublicValues(oldEntry, next));
       } catch (e) {
         setMcpSecureError(e instanceof Error ? e.message : String(e));
         return;
@@ -2169,7 +2171,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   const handleUpdateMcpPackage = useCallback(
     async (id: string) => {
       const found = mcpServers.find((s) => s.id === id);
-      const update = mcpPackageUpdates[id];
+      const update = ownGet(mcpPackageUpdates, id)!;
       if (!found || found.type !== "stdio" || !update) return;
       // 知らせを出したあとで引数が変わっていたら、同じ所を指しているときだけ書き換える
       const now = parsePinnedPackage(found.command, found.args);
@@ -2200,7 +2202,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
 
   // ── 「レジストリから追加」: URL を入れて候補を取得 → 選んで remote 登録 ──
   const handleFetchCandidates = useCallback(() => {
-    const url = mcpBrowseUrl.trim().replace(/\/+$/, "");
+    const url = mcpBrowseUrl.trim().replace(/(?<!\/)\/+$/, "");
     if (!url) return;
     setMcpCandidates("loading");
     const headers: Record<string, string> = { "X-Registry-URL": url };
@@ -4544,7 +4546,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                   <div className="space-y-2 mb-2">
                     {mcpServers.map((s) => {
                       const detail = s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : maskUrlQuery(s.url);
-                      const test = mcpTestResults[s.id];
+                      const test = ownGet(mcpTestResults, s.id)!;
                       const badge = s.type === "stdio" ? "local" : s.transport;
                       return (
                         <div key={s.id} className="text-xs text-foreground">
@@ -4605,12 +4607,12 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                             </p>
                           ) : null}
                           {/* 版を固定したサーバーの新しい版。押すまでは何も変えない */}
-                          {mcpPackageUpdates[s.id] && (
+                          {ownGet(mcpPackageUpdates, s.id) && (
                             <div className="mt-1 ml-10 flex flex-wrap items-center gap-2 text-xs text-foreground" data-test="mcpPackageUpdate">
                               <span>
                                 {t("settings.mcp.packageUpdate", {
-                                  current: mcpPackageUpdates[s.id].pin.version,
-                                  latest: mcpPackageUpdates[s.id].latest,
+                                  current: ownGet(mcpPackageUpdates, s.id)!.pin.version,
+                                  latest: ownGet(mcpPackageUpdates, s.id)!.latest,
                                 })}
                               </span>
                               <button
@@ -4647,7 +4649,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                             >
                               {t("settings.mcp.clearPanelStorage")}
                             </button>
-                            {panelClearNotes[s.id] && <span role="status">{panelClearNotes[s.id]}</span>}
+                            {ownGet(panelClearNotes, s.id) && <span role="status">{ownGet(panelClearNotes, s.id)!}</span>}
                           </div>}
                         </div>
                       );
@@ -5337,12 +5339,12 @@ function KbEntryRow({
   onDelete: (entry: KbEntry) => void;
 }) {
   const { t } = useLocale();
-  const palette: Record<GroundingValidityVerdict, string> = {
+  const palette: Record<GroundingValidityVerdict, string> = ownTable({
     established: "text-emerald-700 bg-emerald-500/10",
     supported: "text-emerald-600 bg-emerald-500/5",
     weak: "text-amber-700 bg-amber-500/10",
     contested: "text-rose-700 bg-rose-500/10",
-  };
+  });
   const seed = isSeedEntry(entry);
   return (
     <div className={`${SETTINGS_INNER_CARD_CLASS} p-2 text-xs`}>

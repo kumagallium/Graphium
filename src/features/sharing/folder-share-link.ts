@@ -15,6 +15,7 @@
 import { useSyncExternalStore } from "react";
 import { getSharedFolders } from "../../lib/storage/shared/config";
 import { trustKey } from "../source-trust/trust";
+import { ownGet, ownHas, ownSet } from "../../lib/own-table";
 
 const KEY = "graphium-folder-share";
 
@@ -83,7 +84,7 @@ function write(patch: Partial<FolderShareMemory>): void {
 
 /** そのフォルダの共有先。登録から消えた共有フォルダなら null */
 export function getFolderShareRoot(path: string, links: FolderShareLinks = getFolderShareMemory().links): string | null {
-  const root = links[folderShareKey(path)];
+  const root = ownGet(links, folderShareKey(path));
   return root && getSharedFolders().some((f) => f.root === root) ? root : null;
 }
 
@@ -115,10 +116,10 @@ export function renameFolderShareLinks(from: string, to: string): void {
   const moved: [string, string][] = [];
   for (const [key, root] of Object.entries(getFolderShareMemory().links)) {
     if (key === f || key.startsWith(`${f}/`)) moved.push([t + key.slice(f.length), root]);
-    else next[key] = root;
+    else ownSet(next, key, root);
   }
   if (moved.length === 0) return;
-  for (const [key, root] of moved) next[key] ??= root;
+  for (const [key, root] of moved) if (!ownHas(next, key)) ownSet(next, key, root);
   write({ links: next });
 }
 

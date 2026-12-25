@@ -8,8 +8,9 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §3 Library / §22
 
+import { repairDocumentShape } from "../../lib/document-shape";
 import { safeExternalHref } from "../../lib/safe-href";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ExternalLink, RefreshCw } from "lucide-react";
 import {
   LocalFolderBlobProvider,
@@ -47,6 +48,9 @@ import { AiAssistantProvider } from "../ai-assistant/store";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { parseSharedTemplateBody } from "./shared-template-doc";
 import { getSharedEntryRoot, readSharedEntryBody } from "./shared-library-store";
+import { ownSet } from "../../lib/own-table";
+import { OwnSharedContentContext } from "../../lib/own-shared-content";
+import { isOwnSharedContent } from "./local-refs";
 
 /** 本文の取り寄せ（DI 用の型。既定は共有ストア経由） */
 export type SharedEntryBodyReader = (
@@ -86,18 +90,36 @@ export function useSharedEntryBodyText(
   return { body, bodyError };
 }
 
-export function SharedEntryBody({
-  entry,
-  body,
-  bodyError,
-  onEditorReady,
-}: {
+type SharedEntryBodyProps = {
   entry: SharedEntry;
   body: string | null;
   bodyError: string | null;
   /** ノート / ナレッジのプレビューのエディタ実体（段落の指定・抜粋の解決に使う） */
   onEditorReady?: (editor: any) => void;
-}) {
+};
+
+export function SharedEntryBody(props: SharedEntryBodyProps) {
+  const { entry, body } = props;
+  // 自分が共有したままの中身か。確かめ終わるまでは、他人の中身として扱う
+  const [ownBody, setOwnBody] = useState<string | null>(null);
+  useEffect(() => {
+    if (body === null) return;
+    let cancelled = false;
+    void isOwnSharedContent({ entry, body: new TextEncoder().encode(body) }).then((own) => {
+      if (!cancelled) setOwnBody(own ? body : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [entry, body]);
+  return (
+    <OwnSharedContentContext.Provider value={body !== null && ownBody === body}>
+      <SharedEntryContent {...props} />
+    </OwnSharedContentContext.Provider>
+  );
+}
+
+function SharedEntryContent({ entry, body, bodyError, onEditorReady }: SharedEntryBodyProps) {
   if (bodyError) {
     return (
       <div className="text-xs text-destructive flex items-center gap-2">
@@ -176,7 +198,7 @@ export function SharedEntryBody({
 
 type NotePreviewState =
   | { phase: "loading" }
-  | { phase: "ready"; blocks: unknown[]; imageAnnotations: Record<string, unknown> }
+  | { phase: "ready"; body: string; blocks: unknown[]; imageAnnotations: Record<string, unknown> }
   | { phase: "error" };
 
 /**
@@ -292,6 +314,9 @@ export function SharedNotePreview({
   // 読み取り専用エディタは initialContent を最初の 1 回しか使わない。本文が差し替わった
   // （他の人の更新・前の版に戻した）ときに古い内容のままにならないよう、描き直すたびに作り直す
   const [renderSeq, setRenderSeq] = useState(0);
+  // 自分が共有したままの本文か（いまの body についての答え）。body が差し替わっても、素材を読み終えるまでは
+  // 前の本文を描いているので、描いている本文が body のときだけ使う
+  const ownBody = useContext(OwnSharedContentContext);
   // 共有ライブラリのプレビューも本文を描くので、外部メディアのゲートが要る。
   // scope を渡さないと editorRemoteScope() が "" になり、ブロックはされるものの
   // プレースホルダの「読み込む」が何も起こさない（allowRemoteContentFor("") は
@@ -318,6 +343,7 @@ export function SharedNotePreview({
       try {
         doc = JSON.parse(body) as GraphiumDocument;
         if (!Array.isArray(doc.pages)) throw new Error("not a GraphiumDocument");
+        repairDocumentShape(doc);
       } catch {
         if (!cancelled) setState({ phase: "error" });
         return;
@@ -372,7 +398,7 @@ export function SharedNotePreview({
           // 他人のノートの値。Object.assign は __proto__ キーで受け皿の prototype を差し替えるので、
           // 自前のキーを 1 つずつ写す（中身の消毒はストアの restoreSnapshot が行う）
           for (const [k, v] of Object.entries(page.imageAnnotations)) {
-            if (k !== "__proto__") imageAnnotations[k] = v;
+            if (k !== "__proto__") ownSet(imageAnnotations, k, v);
           }
         }
         if (i > 0) {
@@ -390,7 +416,7 @@ export function SharedNotePreview({
           ),
         );
       });
-      setState({ phase: "ready", blocks, imageAnnotations });
+      setState({ phase: "ready", body, blocks, imageAnnotations });
       setRenderSeq((n) => n + 1);
     })();
     return () => {
@@ -436,6 +462,7 @@ export function SharedNotePreview({
                     <McpAppAutoLoadContext.Provider value={false}>
                     {/* 他人のノートの図は、押すまで描かない（コードは見せる） */}
                     <DiagramAutoLoadContext.Provider value={false}>
+                    <OwnSharedContentContext.Provider value={ownBody && state.body === body}>
                     <SandboxEditor
                       key={renderSeq}
                       blocks={customBlockEntries}
@@ -444,6 +471,7 @@ export function SharedNotePreview({
                       remoteContentScope={remoteScope}
                       onEditorReady={handleEditorReady}
                     />
+                    </OwnSharedContentContext.Provider>
                     <SharedImageAnnotationOverlay
                       editor={overlayEditor}
                       wrapperEl={overlayWrapperEl}

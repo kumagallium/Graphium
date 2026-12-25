@@ -49,10 +49,11 @@ import {
   replaceNoteContext,
   noteContextHue,
 } from "../note-context/context-tags";
+import { ownTable } from "../../lib/own-table";
 
 // ラベル色マッピング（design.md PROV-DM ラベル色準拠）
 // ノート内の SideMenu バッジと同じゴーストスタイル: 薄い背景 + ラベル色テキスト + 薄いボーダー
-const LABEL_HEX: Record<string, string> = {
+const LABEL_HEX: Record<string, string> = ownTable({
   procedure: "#5b8fb9",
   material: "#4B7A52",
   tool: "#c08b3e",
@@ -60,7 +61,7 @@ const LABEL_HEX: Record<string, string> = {
   // Output Entity は v3→v4 で "result" から改名。新キーが無いと色を失う
   output: "#c26356",
   result: "#c26356",
-};
+});
 
 // FilterPopup の左側に置く小さな色チップ
 function LabelDot({ color }: { color: string }) {

@@ -8,6 +8,7 @@ import type { GenerationLanguage } from "../lib/language";
 import type { AppliedSkill, SkillPurpose } from "../features/skill/skill-purpose";
 import { buildAppliedSkillSection } from "../features/skill/skill-purpose";
 import { pickSkillsFor, summarizeSkillPurposes, type SkillMetaSummary } from "../features/skill/skill-service";
+import { isNoteTrashed, parseNoteJson } from "./vault";
 
 /** skills/ のスキル（メタと本体）を読む。ファイル名の順に並べて、スキルの並びを実行ごとに揃える */
 export function readSkillsFromVault(root: string): { metas: Map<string, SkillMetaSummary>; docs: Map<string, GraphiumDocument> } {
@@ -17,8 +18,10 @@ export function readSkillsFromVault(root: string): { metas: Map<string, SkillMet
   if (!existsSync(dir)) return { metas, docs };
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
     const id = file.slice(0, -".json".length);
+    // ゴミ箱に入れたスキルは、課題の指示に混ぜない
+    if (isNoteTrashed(id, root)) continue;
     try {
-      const doc = JSON.parse(readFileSync(join(dir, file), "utf8")) as GraphiumDocument;
+      const doc = parseNoteJson(readFileSync(join(dir, file), "utf8"));
       if (doc.source !== "skill") continue;
       // 形の壊れたスキル（pages が無い）は飛ばす。本文を取り出す所で例外になり、道具ごと落ちるため
       if (!Array.isArray(doc.pages)) continue;

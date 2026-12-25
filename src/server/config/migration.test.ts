@@ -12,6 +12,7 @@ import {
   existsSync,
   readFileSync,
   mkdirSync,
+  symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -189,5 +190,62 @@ describe("models.readRawStored silent-fail policy", () => {
     const again = migrateLegacyDataDir(newDir, legacyDir);
     expect(again.copied).toEqual([]);
     expect(existsSync(join(newDir, "models.json"))).toBe(false);
+  });
+});
+
+describe("旧 models.json の API キーの掃除", () => {
+  const entry = (id: string, apiKey?: string) => ({ id, name: id, provider: "openai", ...(apiKey ? { apiKey } : {}) });
+  const writeTo = (dir: string, list: unknown[]) => writeFileSync(join(dir, "models.json"), JSON.stringify(list), "utf-8");
+  const legacyKeys = () =>
+    (JSON.parse(readFileSync(join(legacyDir, "models.json"), "utf-8")) as { apiKey?: string }[]).map((m) => m.apiKey);
+  const keychain = (ids: string[]) => ({ isEnabled: () => true, get: (id: string) => (ids.includes(id) ? "k" : null) });
+  const noKeychain = { isEnabled: () => false, get: () => null };
+  // 掃除はアプリの置き場の形のときだけ動く
+  let root: string;
+  beforeEach(() => {
+    root = newDir;
+    newDir = join(root, "com.graphium.app", "server-data");
+    mkdirSync(newDir, { recursive: true });
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("開発や検証用の置き場へ写した回は、旧側を書き換えない", () => {
+    writeTo(legacyDir, [entry("a", "sk-a")]);
+    migrateLegacyDataDir(root, legacyDir, noKeychain);
+    expect(readFileSync(join(root, "models.json"), "utf-8")).toContain("sk-a");
+    expect(legacyKeys()).toEqual(["sk-a"]);
+  });
+
+  it("初回の移行で新側に書けたキーは、旧側から欄だけ消える", () => {
+    writeTo(legacyDir, [entry("a", "sk-a")]);
+    migrateLegacyDataDir(newDir, legacyDir, noKeychain);
+    expect(legacyKeys()).toEqual([undefined]);
+    expect(readFileSync(join(legacyDir, "models.json"), "utf-8")).toContain('"provider": "openai"');
+    expect(readFileSync(join(newDir, "models.json"), "utf-8")).toContain("sk-a");
+  });
+
+  it("移行済みの端末は、新しい置き場にキーがあるモデルだけ消す", () => {
+    writeFileSync(join(newDir, ".legacy-migrated"), "x");
+    writeTo(legacyDir, [entry("in-chain", "sk-1"), entry("in-file", "sk-2"), entry("no-key", "sk-3"), entry("deleted", "sk-4")]);
+    writeTo(newDir, [entry("in-chain"), entry("in-file", "sk-2b"), entry("no-key")]);
+    migrateLegacyDataDir(newDir, legacyDir, keychain(["in-chain"]));
+    expect(legacyKeys()).toEqual([undefined, undefined, "sk-3", "sk-4"]);
+  });
+
+  it("新側に models.json が無ければ何も消さない", () => {
+    writeFileSync(join(newDir, ".legacy-migrated"), "x");
+    writeTo(legacyDir, [entry("a", "sk-a")]);
+    migrateLegacyDataDir(newDir, legacyDir, keychain(["a"]));
+    expect(legacyKeys()).toEqual(["sk-a"]);
+  });
+
+  it("新旧が同じ実体（リンク）なら触らない", () => {
+    writeFileSync(join(newDir, ".legacy-migrated"), "x");
+    writeTo(legacyDir, [entry("a", "sk-a")]);
+    symlinkSync(join(legacyDir, "models.json"), join(newDir, "models.json"));
+    migrateLegacyDataDir(newDir, legacyDir, noKeychain);
+    expect(legacyKeys()).toEqual(["sk-a"]);
   });
 });

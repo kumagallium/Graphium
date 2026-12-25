@@ -31,6 +31,10 @@ The request is accepted only from a `chrome-extension://` origin, waits at most 
 
 To connect by hand instead (an older Graphium, or a self-hosted server on another port), copy the pairing code (`<port>.<token>`) from **Settings → Storage → Send from your phone or browser → Web clip** and paste it under **More settings** on the options page.
 
+Before sending a clip or the code, the extension asks the app on that port to prove that it knows the
+code (a random number goes out, an HMAC comes back). It needs a Graphium version that answers this
+check; with an older one, clips stay queued and the options page asks you to update Graphium.
+
 ## Use
 
 - Select text, then click the toolbar icon. The selection becomes a memo on the page in Graphium. With nothing selected, it keeps the page only.

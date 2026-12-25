@@ -33,6 +33,7 @@ import { numericColumnsOfContent } from "../table-meta/numeric-columns";
 import { latexToOmml } from "./latex-to-omml";
 import type { OmmlNode } from "./mathml-to-omml";
 import type { NormalizedBlock } from "./normalize-blocks";
+import { ownGet } from "../../lib/own-table";
 
 /** Word に埋め込む画像（width・height は px） */
 export type DocxImage = {
@@ -110,7 +111,7 @@ const COLOR_BACKGROUND: Record<string, string> = {
 
 function resolveColor(table: Record<string, string>, value: unknown): string | undefined {
   if (typeof value !== "string" || !value || value === "default") return undefined;
-  if (table[value]) return table[value];
+  if (ownGet(table, value)) return ownGet(table, value)!;
   const hex = /^#?([0-9a-f]{6})$/i.exec(value);
   return hex ? hex[1] : undefined;
 }

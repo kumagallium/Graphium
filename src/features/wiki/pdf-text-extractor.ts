@@ -6,6 +6,7 @@ import { PDFJS_DOC_OPTIONS } from "../../lib/pdfjs-config";
 import { PDF_OCR_DEFAULT_LANGS, pickPdfOcrLangs, planPdfOcrPages } from "./pdf-ocr-plan";
 import { planPageRegions } from "./pdf-ocr-layout";
 import { pdfOpenErrorMessage } from "./pdf-open-error";
+import { boundedPdfPageCount } from "../../lib/pdf-page-limit";
 
 // 1 回の呼び出しで全文を渡す経路の上限と打ち切り注記は、Node（MCP）からも使えるよう
 // source-ingest-input.ts に置いている（このファイルは react-pdf に依存するブラウザ専用）。
@@ -70,7 +71,8 @@ export async function extractPdfText(
       throw message ? new Error(message) : err;
     }
     throwIfAborted(signal);
-    const pageCount = doc.numPages;
+    // ページ数は PDF が自分で名乗る数。上限までを読む（名乗りだけ大きいファイルで終わらなくなるのを防ぐ）
+    const pageCount = boundedPdfPageCount(doc.numPages);
     const parts: string[] = [];
 
     for (let i = 1; i <= pageCount; i++) {
@@ -284,7 +286,7 @@ export async function extractPdfPages(blob: Blob): Promise<ExtractedPdfPages> {
 }
 
 async function readPdfPages(doc: Awaited<ReturnType<typeof pdfjs.getDocument>["promise"]>): Promise<ExtractedPdfPages> {
-  const pageCount = doc.numPages;
+  const pageCount = boundedPdfPageCount(doc.numPages);
   const pages: string[] = [];
   let total = 0;
   let pagesRead = 0;

@@ -6,6 +6,7 @@ import { toAsciiJson } from "../../lib/ascii-json";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import type { ChatAppPanel } from "../../lib/document-types";
 import { aiErrorFromResponse } from "../../lib/ai-error";
+import { clipText } from "../../lib/normalize-text";
 import { getEnabledMcpServers, getDefaultLLMModel, getSelectedModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, setMcpServerSkipApproval, getDisabledTools } from "../settings/store";
 import { buildChatMcpHeaderValue } from "../settings/mcp-servers-header";
 import { requestToolApproval, type ToolApprovalAnswer, type ToolApprovalRequest } from "./tool-approval";
@@ -75,11 +76,24 @@ function apiHeaders(
 
 import type { ModelContentPart } from "../chat-images/model-content";
 import { toServerReport, type McpServerReport } from "../../lib/mcp-server-report";
+import { bool, str } from "../../lib/shape";
+import { nullableStr, storedRecords } from "../../lib/stored-shape";
 export type AgentChatMessage = {
   role: "user" | "assistant";
   /** 画像を添えたメッセージはパート配列（text + image）。それ以外は文字列 */
   content: string | ModelContentPart[];
 };
+
+/**
+ * 送る会話の role を user か assistant にそろえる。
+ *
+ * 保存された会話（ノートの中・ノートなしのチャット・素材や共有ノートの履歴）は、他人が書いた値を含みうる。
+ * "system" などを名乗る発言を、その役割のまま AI に渡さない（読み込み時の直しと、サーバーの検査との三重の守り）。
+ */
+export function withChatRoles(messages: readonly AgentChatMessage[]): AgentChatMessage[] {
+  // 型の上では user か assistant だけだが、保存された会話から来た値は型どおりとは限らない
+  return messages.map((m) => ({ ...m, role: (m.role as unknown) === "user" ? "user" : "assistant" }));
+}
 
 export type AgentRunRequest = {
   message: string;
@@ -202,7 +216,15 @@ export async function fetchModels(): Promise<ModelsResponse> {
   if (!res.ok) {
     throw new Error(`Failed to fetch models: ${res.status}`);
   }
-  return res.json();
+  const body = (await res.json()) as Partial<ModelsResponse> | null;
+  return {
+    ...body,
+    models: storedRecords<ModelInfo>(body?.models, {
+      fixes: { name: str, provider: str, model_id: str, api_base: nullableStr, id: str, vision: bool },
+      defaults: { name: () => "", provider: () => "", model_id: () => "", id: () => "" },
+    }),
+    default: typeof body?.default === "string" ? body.default : "",
+  };
 }
 
 
@@ -224,7 +246,7 @@ export async function generateTitle(
 
   if (!res.ok) {
     // フォールバック: 先頭25文字
-    return firstMessage.slice(0, 25) + (firstMessage.length > 25 ? "…" : "");
+    return clipText(firstMessage, 25) + (firstMessage.length > 25 ? "…" : "");
   }
 
   const data = await res.json();
@@ -235,13 +257,21 @@ export async function generateTitle(
 export function cleanGeneratedTitle(raw: string): string {
   // 前置き・説明が続いて複数行で返るモデルがあるので、最初の空でない行だけを題にする
   const firstLine = raw.split(/\r?\n/).find((line) => line.trim()) ?? "";
-  return firstLine
+  const unquoted = firstLine
     .replace(/\*+/g, "")
     .replace(/^#+\s*/, "")
-    .replace(/^['"""「」『』]+|['"""「」『』]+$/g, "")
-    .replace(/\s*[|｜].*$/, "")
-    .replace(/\.{2,}$/, "")
+    .replace(/^['"""「」『』]+|(?<!['"""「」『』])['"""「」『』]+$/g, "");
+  return cutAtPipe(unquoted)
+    .replace(/(?<!\.)\.{2,}$/, "")
     .trim();
+}
+
+/** /\s*[|｜].*$/ を除くのと同じ結果（正規表現は長い空白や「|」の並びで 2 乗になる） */
+function cutAtPipe(s: string): string {
+  // 「.」は改行をまたがないので、切れるのは最後の行にある最初の「|」
+  const lineStart = Math.max(...["\n", "\r", "\u2028", "\u2029"].map((c) => s.lastIndexOf(c))) + 1;
+  const at = s.slice(lineStart).search(/[|｜]/);
+  return at < 0 ? s : s.slice(0, lineStart + at).trimEnd();
 }
 
 /** ノートのタイトル生成に渡す本文の上限（文字数）。題は冒頭で決まるので全文は送らない */
@@ -303,6 +333,7 @@ export async function runAgent(
     headers: apiHeaders(agentic ? "agentic" : "chat"),
     body: JSON.stringify({
       ...runReq,
+      ...(runReq.messages ? { messages: withChatRoles(runReq.messages) } : {}),
       knowledge_schema: knowledgeSchema,
       ...(clientTools && clientTools.names.length > 0 ? { client_tools: clientTools.names } : {}),
       // 書き換えるかもしれない・URL へ送るかもしれない MCP の道具は、実行前にここで確かめる（approval_request に答える）

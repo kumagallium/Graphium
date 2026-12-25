@@ -24,6 +24,7 @@ import type { XlsxSheet } from "../office-import/xlsx";
 import type { PptxSlide } from "../office-import/pptx";
 import { useT } from "../../i18n";
 import { sanitizeHtmlFragment } from "../../lib/sanitize-html";
+import { repackOfficeWithinLimits, OfficeTooLargeError } from "../../lib/office-unzip";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -81,7 +82,7 @@ export function DocumentViewer({ entry, onSaveSelectionAsMemo }: DocumentViewerP
         } catch (err) {
           if (cancelled) return;
           console.error("[document-viewer] Office プレビュー読み込み失敗:", err);
-          setError(t("asset.previewLoadFailed"));
+          setError(t(err instanceof OfficeTooLargeError ? "asset.previewTooLarge" : "asset.previewLoadFailed"));
         }
         return;
       }
@@ -105,6 +106,9 @@ export function DocumentViewer({ entry, onSaveSelectionAsMemo }: DocumentViewerP
         const arrayBuffer = await res.arrayBuffer();
         if (cancelled) return;
 
+        // 展開すると巨大な .docx は mammoth に渡さない。渡すのは詰め直した zip
+        const safeBuffer = repackOfficeWithinLimits(new Uint8Array(arrayBuffer)).buffer;
+
         const mammoth = await import("mammoth");
         const { isRenderableImageMime, convertNonRenderableImage } = await import(
           "../docx-import/renderable-image"
@@ -118,7 +122,7 @@ export function DocumentViewer({ entry, onSaveSelectionAsMemo }: DocumentViewerP
             reader.readAsDataURL(file);
           });
         const result = await mammoth.convertToHtml(
-          { arrayBuffer },
+          { arrayBuffer: safeBuffer },
           {
             convertImage: mammoth.images.imgElement(async (image) => {
               const base64 = await image.readAsBase64String();
@@ -151,7 +155,7 @@ export function DocumentViewer({ entry, onSaveSelectionAsMemo }: DocumentViewerP
       } catch (err) {
         if (cancelled) return;
         console.error("[document-viewer] プレビュー読み込み失敗:", err);
-        setError(t("asset.previewLoadFailed"));
+        setError(t(err instanceof OfficeTooLargeError ? "asset.previewTooLarge" : "asset.previewLoadFailed"));
       }
     })();
 

@@ -635,3 +635,51 @@ describe("改ページ", () => {
     expect(out.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
   });
 });
+
+describe("表の中の数", () => {
+  // 表の中の数は、表の中に収まる値だけを変換に渡す（AI に渡す本文づくり・書き出しでも同じ）
+  const cell = (props: Record<string, unknown>, s = "a") => ({ type: "tableCell", props, content: [text(s)] });
+  const table = (rows: any[][], extra: Record<string, unknown> = {}) => ({
+    id: "t",
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((cells) => ({ cells })), ...extra },
+    children: [],
+  });
+
+  it("表からはみ出す結合数と、収まらない見出しの行数・列数は渡さない", () => {
+    const [out] = sanitizeBlocksForMarkdown(
+      [
+        table([[cell({ colspan: 2_000_000, rowspan: 50000, textColor: "red" }), cell({})], [cell({}), cell({})]], {
+          columnWidths: [null, null],
+          headerRows: 1_000_000_000,
+          headerCols: 4_294_967_295,
+        }),
+      ],
+      SCHEMA,
+    );
+    expect(out.content.rows[0].cells[0].props).toEqual({ textColor: "red" });
+    expect("headerRows" in out.content).toBe(false);
+    expect("headerCols" in out.content).toBe(false);
+    expect(out.content.columnWidths).toEqual([null, null]);
+  });
+
+  it("表の中に収まる数はそのまま渡す", () => {
+    const [out] = sanitizeBlocksForMarkdown(
+      [
+        table([[cell({ colspan: 2, rowspan: 1 }), cell({ colspan: 1, rowspan: 2 })], [cell({}), cell({})]], {
+          columnWidths: [null, null, null],
+          headerRows: 1,
+          headerCols: 1,
+        }),
+      ],
+      SCHEMA,
+    );
+    expect(out.content.rows[0].cells.map((c: any) => c.props)).toEqual([
+      { colspan: 2, rowspan: 1 },
+      { colspan: 1, rowspan: 2 },
+    ]);
+    expect(out.content.headerRows).toBe(1);
+    expect(out.content.headerCols).toBe(1);
+  });
+});

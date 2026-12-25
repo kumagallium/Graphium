@@ -66,8 +66,9 @@ import { SharedBadge } from "./share-media-dialog";
 import { MaterialActionsMenu } from "./material-actions-menu";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import type { ExcelToCalcResult } from "../excel-calc/types";
+import { ownTable } from "../../lib/own-table";
 
-const TYPE_HEX: Record<MediaType, string> = {
+const TYPE_HEX: Record<MediaType, string> = ownTable({
   image: "#5b8fb9",
   video: "#5b8fb9",
   audio: "#c08b3e",
@@ -79,7 +80,7 @@ const TYPE_HEX: Record<MediaType, string> = {
   // AI との会話。色は取り込みの画面を作るときに決める（それまでは other と同じ）
   conversation: "#7a7a7a",
   other: "#7a7a7a",
-};
+});
 
 function TypeIcon({ type, size = 14 }: { type: MediaType; size?: number }) {
   switch (type) {

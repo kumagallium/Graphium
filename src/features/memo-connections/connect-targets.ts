@@ -8,6 +8,7 @@ import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import { formatDate } from "../../lib/format-datetime";
 import type { MemoConnectSources } from "./connect-sources";
 import { noteConnectionId } from "./memo-connection-store";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type MemoConnectTarget = {
   /** 組の片方として記録する id（メモの id、または note:<ノートの id>） */
@@ -23,7 +24,7 @@ const NOTE_LIMIT = 6;
 const KNOWLEDGE_LIMIT = 4;
 
 function fold(s: string): string {
-  return s.normalize("NFKC").toLowerCase();
+  return normalizeNfkc(s).toLowerCase();
 }
 
 /** 先頭の 1 行（空行は飛ばす） */

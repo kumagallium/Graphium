@@ -25,6 +25,7 @@ export {
   AuthorMismatchError,
   SharedConflictError,
   type ProviderIdentity,
+  type SharedListSkips,
 } from "./local-folder";
 export {
   getSharedFolders,

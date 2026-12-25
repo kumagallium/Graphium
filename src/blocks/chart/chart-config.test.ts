@@ -107,6 +107,24 @@ describe("parseChartBlockConfig", () => {
     ]);
   });
 
+  it("系列の色は、色の書き方だけを読む（外の画像を読む値・宣言を足す値は既定色に戻る）", () => {
+    const bad = ["url(https://attacker.example/x.png)", "red;background:url(https://attacker.example/x)", "var(--x)", 'red"><img src=x>', 12, null, { toString: 1 }];
+    const good = ["#2563EB", "rgb(220, 38, 38)", "hsl(210 50% 40% / 0.5)", "red"];
+    for (const color of [...bad, ...good]) {
+      const kept = good.includes(color as string) ? { color } : {};
+      const now = parseChartBlockConfig(
+        JSON.stringify({ chartType: "line", series: [{ sourceBlockId: "t1", xColumn: "x", yColumn: "y", color }] }),
+        "",
+      );
+      expect(now.series, JSON.stringify(color)).toEqual([{ sourceBlockId: "t1", xColumn: "x", yColumn: "y", ...kept }]);
+      const old = parseChartBlockConfig(
+        JSON.stringify({ chartType: "line", xColumn: "x", yColumns: ["y"], seriesOptions: { y: { color } } }),
+        "t1",
+      );
+      expect(old.series, JSON.stringify(color)).toEqual([{ sourceBlockId: "t1", xColumn: "x", yColumn: "y", ...kept }]);
+    }
+  });
+
   it("旧形式の histogram は対象列が yColumn に移る", () => {
     const parsed = parseChartBlockConfig(
       JSON.stringify({ chartType: "histogram", xColumn: "痛み" }),
@@ -742,5 +760,15 @@ describe("軸の逆向き・対数・当てた図の型の記録", () => {
       const dropped = retargetSeriesGroup([{ ...s, errorColumn: "zzz" }], "u", table);
       expect("errorColumn" in dropped[0]).toBe(false);
     });
+  });
+});
+
+describe("系列の数の上限", () => {
+  it("2,000 本までは全部読み、それより後ろは読まない", () => {
+    const series = (n: number) => Array.from({ length: n }, (_, i) => ({ sourceBlockId: "t", xColumn: "x", yColumn: `y${i}` }));
+    expect(parseChartBlockConfig(JSON.stringify({ series: series(2_000) })).series).toHaveLength(2_000);
+    const over = parseChartBlockConfig(JSON.stringify({ series: series(2_001) })).series;
+    expect(over).toHaveLength(2_000);
+    expect(over[1_999].yColumn).toBe("y1999");
   });
 });

@@ -8,6 +8,7 @@
 // 変更は 1 回の書き換えにするので、1 回の「元に戻す」で戻る。
 
 import { TextSelection } from "prosemirror-state";
+import { dropTrailingNewlines } from "../../lib/linear-scan";
 import { GRAPHIUM_CLIPBOARD_MIME } from "../block-lifecycle/clipboard";
 import { calcWrittenCells } from "../table-meta/calc-cells";
 import { getTableProtection, isTableEditAllowed } from "../table-meta/column-protection";
@@ -24,7 +25,8 @@ export function parseTsvPaste(clipboard: {
   if (clipboard.html?.trim()) return null;
   // アプリ内・BlockNote のコピーは、それぞれの形で貼る
   if (clipboard.types?.some((type) => type === GRAPHIUM_CLIPBOARD_MIME || type === "blocknote/html")) return null;
-  const lines = (clipboard.text ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+  // 末尾の改行は後ろから読んで落とす（/\n+$/ は、末尾でない所に改行が長く並ぶと 2 乗の時間が掛かる）
+  const lines = dropTrailingNewlines((clipboard.text ?? "").replace(/\r\n?/g, "\n")).split("\n");
   if (lines.length < 2) return null;
   const grid = lines.map((line) => line.split("\t"));
   const width = grid[0].length;

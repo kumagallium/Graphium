@@ -20,6 +20,7 @@ import {
 } from "./model";
 import { OriginBadge, RecordRow, UpdateBadge, WhoLabel, WhoMark } from "./RecordRow";
 import type { RecordItem, RecordWho } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 /** まとめ行を開いたときに、一度に出す件数 */
 const BUNDLE_PAGE = 30;
@@ -173,7 +174,7 @@ export function RecordDay({
       <ol className={variant === "ledger" ? "rd-lrows" : "rd-rows"}>
         {entries.flatMap((entry) => {
           if (!isBundle(entry)) return [row(entry)];
-          const count = shown[entry.id] ?? 0;
+          const count = ownGet(shown, entry.id) ?? 0;
           const rest = entry.items.length - count;
           return [
             <BundleRow

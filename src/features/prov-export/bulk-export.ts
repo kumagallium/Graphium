@@ -27,6 +27,7 @@
 // 1 件の失敗では止めず、失敗した件数を返し、index.jsonld にも残す。
 
 import { isTrashedMedia } from "../asset-browser/media-index";
+import type { ExcludedSets } from "../source-trust/trust-resolve";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
@@ -72,6 +73,11 @@ export type BulkProvOptions = {
   markdown?: (doc: GraphiumDocument, title: string) => Promise<string>;
   /** 渡すと、ナレッジのページ（knowledge/<題>.md と index.jsonld の行）も入れる。来歴か Markdown のどちらかが選ばれているときだけ働く */
   knowledge?: KnowledgeSource;
+  /**
+   * 「参照しない」の ID の集合。渡すと、そのノート・ナレッジ・素材（読み取った文字も）・メモは入れない
+   *（書き出し先を外の AI に読ませても渡らないように）
+   */
+  excluded?: ExcludedSets;
   /** 進み具合（ノートを読む段・ナレッジを読む段・素材を集める段） */
   onProgress?: (p: BulkProgress) => void;
 };
@@ -114,6 +120,35 @@ const ref = (id: string) => ({ "@id": id });
  */
 export function isIriSafeId(id: string): boolean {
   return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(id);
+}
+
+/** 索引・メモから「参照しない」の分を落とした写し（題や素材の名前も出さない） */
+function withoutExcluded(ctx: BulkProvContext, excluded: ExcludedSets): BulkProvContext {
+  return {
+    ...ctx,
+    noteIndex: ctx.noteIndex && {
+      ...ctx.noteIndex,
+      notes: ctx.noteIndex.notes.filter((n) => !excluded.noteIds.has(n.noteId)),
+    },
+    mediaIndex: ctx.mediaIndex?.filter((m) => !excluded.mediaIds.has(m.fileId)),
+    captureIndex: ctx.captureIndex && {
+      ...ctx.captureIndex,
+      captures: ctx.captureIndex.captures.filter((c) => !excluded.sourceIds.has(`memo:${c.id}`)),
+    },
+  };
+}
+
+/** ナレッジのページの派生元から、外した資料を指す ID（URL を含むことがある）を落とす */
+function withoutExcludedSources(doc: GraphiumDocument, excluded: ExcludedSets): GraphiumDocument {
+  const meta = doc.wikiMeta;
+  if (!meta) return doc;
+  const keep = (ids: string[]) => ids.filter((id) => !excluded.noteIds.has(id) && !excluded.sourceIds.has(id));
+  const next = { ...meta };
+  if (meta.derivedFromNotes) next.derivedFromNotes = keep(meta.derivedFromNotes);
+  if (meta.citedKnowledgeIds) next.citedKnowledgeIds = keep(meta.citedKnowledgeIds);
+  if (meta.derivedFromClaims) next.derivedFromClaims = keep(meta.derivedFromClaims);
+  if (meta.derivedFromChats) next.derivedFromChats = keep(meta.derivedFromChats);
+  return { ...doc, wikiMeta: next };
 }
 
 /** 題が空のときはノート ID を題にする（ノートメニューの書き出し・MCP と同じ規則） */
@@ -295,13 +330,20 @@ function buildIndexJsonLd(
  * 読み込みは load（保存済みのノートを返す）。1 件の失敗は数えて続ける。
  */
 export async function buildProvZipFiles(
-  noteIds: string[],
+  allNoteIds: string[],
   load: (noteId: string) => Promise<GraphiumDocument>,
-  ctx: BulkProvContext,
+  allCtx: BulkProvContext,
   now: Date = new Date(),
   options: BulkProvOptions = {},
 ): Promise<BulkProvEntries> {
-  const loadCached = cachedLoader(load);
+  const excluded = options.excluded;
+  const noteIds = excluded ? allNoteIds.filter((id) => !excluded.noteIds.has(id)) : allNoteIds;
+  const ctx = excluded ? withoutExcluded(allCtx, excluded) : allCtx;
+  // 計画の工程ノートのように、対象の外から読むものにも効かせる
+  const loadCached = cachedLoader(async (id) => {
+    if (excluded?.noteIds.has(id)) throw new Error("excluded from AI use");
+    return load(id);
+  });
   const index = ctx.noteIndex;
   const withProv = options.prov !== false;
   const entryById = new Map((index?.notes ?? []).map((n) => [n.noteId, n]));
@@ -378,7 +420,7 @@ export async function buildProvZipFiles(
   // ナレッジのページ（来歴か Markdown のどちらかが選ばれているときだけ）
   const knowledgePages: { page: KnowledgePage; markdown?: string }[] = [];
   if (options.knowledge && (withProv || options.markdown)) {
-    const kIds = [...new Set(options.knowledge.ids)];
+    const kIds = [...new Set(options.knowledge.ids)].filter((id) => !excluded?.noteIds.has(id));
     for (let i = 0; i < kIds.length; i++) {
       const id = kIds[i];
       if ((i + 1) % YIELD_EVERY === 0) await yieldToUi();
@@ -407,7 +449,7 @@ export async function buildProvZipFiles(
           if (!withProv) continue;
         }
       }
-      knowledgePages.push({ page: { id, title, doc }, markdown });
+      knowledgePages.push({ page: { id, title, doc: excluded ? withoutExcludedSources(doc, excluded) : doc }, markdown });
     }
     options.onProgress?.({ phase: "knowledge", done: kIds.length, total: kIds.length });
   }

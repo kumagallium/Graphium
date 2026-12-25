@@ -24,6 +24,7 @@ import { parseExternalSource } from "../network-graph/external-source";
 import type { PlanSourceCheckStatement, SourceCheckPlan } from "./plan";
 import { wikiLog } from "../wiki/wiki-log";
 import { passageAppearsIn } from "../../lib/source-citations";
+import { ownGet } from "../../lib/own-table";
 
 /** wiki-log への記録。テストでモックできるよう注入式（既定は wikiLog.append） */
 export type SourceCheckLogger = (
@@ -219,7 +220,7 @@ export async function runSourceCheck(
       }
       // AI が抜粋を返さなかったとき、その文を書いたときに控えた一節が原文にあれば、それを抜粋にする
       // （判定は AI のまま変えない。「出典に書かれていない」には一節を付けない — 根拠に見えるため）
-      const passage = statement.passages?.[group.sourceId];
+      const passage = ownGet(statement.passages, group.sourceId);
       const quote = modelItem.quote
         ?? (passage && modelItem.verdict !== "not-in-source" && passageAppearsIn(passage, resolved.text) ? passage : undefined);
       const blockId = findBlockIdForQuote(resolved.blocks, quote);
@@ -236,8 +237,8 @@ export async function runSourceCheck(
         rationale: modelItem.rationale,
         quote,
         blockId,
-        ...(statement.unverifiedPassages?.[group.sourceId]
-          ? { passageNotFound: statement.unverifiedPassages[group.sourceId] }
+        ...(ownGet(statement.unverifiedPassages, group.sourceId)
+          ? { passageNotFound: ownGet(statement.unverifiedPassages, group.sourceId)! }
           : {}),
         sourceTextOrigin: resolved.origin,
         sourceTextHash,

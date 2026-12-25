@@ -17,6 +17,7 @@
 // 混同注意（docs/ARCHITECTURE.md §3.3 / document-types.ts 参照）。
 
 import { normalizeNoteContexts } from "./context-tags";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 /** 予約フォルダのキー（正規化前の表記）。この配列以外で予約語を直接書かない */
 // 旧予約フォルダの名前（各ロケールの訳語）。kind を持たない旧ノートの読み替えにだけ使う
@@ -28,7 +29,7 @@ export const PLAN_FOLDER_KEYS: readonly string[] = ["計画", "plan", "계획"];
  * trim → NFKC 正規化 → 小文字化。folder-store.ts の isSelfOrChild に NFKC を足したもの。
  */
 export function normalizeFolderKey(path: string): string {
-  return path.trim().normalize("NFKC").toLowerCase();
+  return normalizeNfkc(path.trim()).toLowerCase();
 }
 
 /**

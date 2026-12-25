@@ -22,14 +22,16 @@ import { z } from "zod";
 import { getGraphViewHtml, getKnowledgeGraphHtml } from "./apps/graph-view-html";
 import { getNotePreviewHtml } from "./apps/note-preview-html";
 import { buildFlowPayload, buildKnowledgeAppPayload, buildLineagePayload, GRAPH_REF_KEY, type GraphPayload, type GraphRef, type KnowledgeAppPayload } from "./graph-views";
-import { traceLineage } from "./lineage";
+import { isHiddenOrigin, traceLineage } from "./lineage";
+import { hiddenRefs, readNoteForOutput } from "./trashed-links";
 import { describeSource, isExternalSourceId, isUnknownExternalSource } from "./sources";
 import { buildNotePreview, flattenPreviewBlocks, type NotePreview } from "./note-preview";
 import type { ToolContext } from "./tools";
 import { findMediaDataFile, mediaDir, validateMediaId } from "./media-tools";
 import { getEntry } from "./search";
 import { isMediaExcluded } from "./trust";
-import { readNote, vaultExists } from "./vault";
+import { readNote, resolveGraphiumRoot, vaultExists } from "./vault";
+import { MAX_ARG_NAME, MAX_ARG_PATH } from "./input-limits";
 
 export const NOTE_PREVIEW_URI = "ui://graphium/note-preview.html";
 export const GRAPH_VIEW_URI = "ui://graphium/graph.html";
@@ -56,7 +58,7 @@ export const NOTE_PREVIEW_TOOL_META = {
 
 /** noteId のノートからプレビューを作る。見つからなければ null */
 export function notePreviewFor(noteId: string): NotePreview | null {
-  const doc = readNote(noteId);
+  const doc = readNoteForOutput(noteId);
   if (!doc) return null;
   return buildNotePreview({ noteId, doc: doc as any, modifiedAt: getEntry(noteId)?.modifiedAt });
 }
@@ -148,14 +150,14 @@ export function buildGraphFromRef(ref: GraphRef): { payload: GraphPayload | Know
   }
   const noteId = ref.noteId ?? "";
   if (ref.tool === "show_steps") {
-    const doc = readNote(noteId);
+    const doc = readNoteForOutput(noteId);
     if (!doc) return { error: `ノートが見つかりません: ${noteId}` };
     const payload = buildFlowPayload(doc as any);
     return payload ? { payload } : { error: `このノートには手順ブロックがありません: ${doc.title ?? noteId}` };
   }
   const external = isExternalSourceId(noteId);
   const doc = external ? null : readNote(noteId);
-  if ((!external && !doc) || (external && isUnknownExternalSource(noteId))) return { error: `ノートまたは資料が見つかりません: ${noteId}` };
+  if ((!external && !doc) || (external && (isUnknownExternalSource(noteId) || isHiddenOrigin(noteId)))) return { error: `ノートまたは資料が見つかりません: ${noteId}` };
   const startTitle = doc ? (doc.title ?? noteId) : describeSource(noteId).title;
   return { payload: buildLineagePayload(traceLineage(noteId, { direction: ref.direction, depth: ref.depth }), startTitle) };
 }
@@ -190,7 +192,7 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
         "ユーザーが「見せて」「開いて」と言ったとき、ノートを作った直後に確かめてもらいたいときに使う。" +
         "本文を読んで答えたいだけなら get_note を使う（こちらは画面向けで、文字の結果は要約だけ）。",
       inputSchema: {
-        noteId: z.string().describe("ノート ID（search_notes の結果に含まれる）"),
+        noteId: z.string().max(MAX_ARG_PATH).describe("ノート ID（search_notes の結果に含まれる）"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: NOTE_PREVIEW_TOOL_META,
@@ -215,7 +217,7 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
     {
       title: "ノートのプレビューを受け取る",
       description: "ノートのプレビューの画面が、show_note / create_note / submit_procedure の結果に載った参照から、描くデータを受け取る。画面専用。",
-      inputSchema: { noteId: z.string().describe("ノート ID") },
+      inputSchema: { noteId: z.string().max(MAX_ARG_PATH).describe("ノート ID") },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: NOTE_PREVIEW_URI, visibility: ["app"] } },
     },
@@ -284,13 +286,13 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
         "ノート 1 件の手順の流れ（材料・装置 → 手順 → 生成物のつながりと条件）を、会話の中に図として描く（対応しているクライアントのみ）。" +
         "手順ノートを作った直後（submit_procedure のあと）に、つながりを確かめてもらうときにも使う。" +
         "中身を文字で読みたいだけなら get_note_steps を使う。",
-      inputSchema: { noteId: z.string().describe("ノート ID") },
+      inputSchema: { noteId: z.string().max(MAX_ARG_PATH).describe("ノート ID") },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: GRAPH_VIEW_TOOL_META,
     },
     async ({ noteId }) => {
       if (!vaultExists()) return text("Graphium の vault が見つかりません。");
-      const doc = readNote(noteId);
+      const doc = readNoteForOutput(noteId);
       if (!doc) return text(`ノートが見つかりません: ${noteId}`);
       const payload = buildFlowPayload(doc as any);
       if (!payload) return text(`このノートには手順ブロックがありません: ${doc.title ?? noteId}`);
@@ -313,7 +315,7 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
         "ノート・ナレッジのページ・資料の来歴（派生元と派生先）を、会話の中に図として描く（対応しているクライアントのみ）。" +
         "「この結論はどこから来たのか」を見せたいときに使う。文字で知りたいだけなら trace_lineage を使う。",
       inputSchema: {
-        noteId: z.string().describe("起点のノート ID（pdf:… / document:… / url:… の資料 id も可）"),
+        noteId: z.string().max(MAX_ARG_PATH).describe("起点のノート ID（pdf:… / document:… / url:… の資料 id も可）"),
         direction: z.enum(["upstream", "downstream", "both"]).optional().describe("辿る向き（既定 both）"),
         depth: z.number().int().min(1).max(5).optional().describe("何段辿るか（既定 2）"),
       },
@@ -324,7 +326,7 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
       if (!vaultExists()) return text("Graphium の vault が見つかりません。");
       const external = isExternalSourceId(noteId);
       const doc = external ? null : readNote(noteId);
-      if ((!external && !doc) || (external && isUnknownExternalSource(noteId))) {
+      if ((!external && !doc) || (external && (isUnknownExternalSource(noteId) || isHiddenOrigin(noteId)))) {
         return text(`ノートまたは資料が見つかりません: ${noteId}`);
       }
       const startTitle = doc ? (doc.title ?? noteId) : describeSource(noteId).title;
@@ -349,7 +351,7 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
         "ユーザーが「どこを見て答えているか見ながら話したい」と言ったときに、会話の最初に開く。" +
         "folder を指定するとそのフォルダの外を薄く描く。ホストが対応していれば、会話の横に浮かせて表示できる。",
       inputSchema: {
-        folder: z.string().optional().describe("範囲にするフォルダ（\"親\" または \"親/子\"）。外は薄く描く"),
+        folder: z.string().max(MAX_ARG_NAME).optional().describe("範囲にするフォルダ（\"親\" または \"親/子\"）。外は薄く描く"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: KNOWLEDGE_GRAPH_TOOL_META,
@@ -376,10 +378,10 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
       description: "グラフの画面が、show_steps / show_lineage / show_knowledge_graph の結果に載った参照から、描くデータを受け取る。画面専用。",
       inputSchema: {
         tool: z.enum(["show_steps", "show_lineage", "show_knowledge_graph"]).describe("どの道具の図か"),
-        noteId: z.string().optional().describe("show_steps / show_lineage の起点"),
+        noteId: z.string().max(MAX_ARG_PATH).optional().describe("show_steps / show_lineage の起点"),
         direction: z.enum(["upstream", "downstream", "both"]).optional(),
         depth: z.number().int().min(1).max(5).optional(),
-        folder: z.string().optional().describe("show_knowledge_graph の範囲"),
+        folder: z.string().max(MAX_ARG_NAME).optional().describe("show_knowledge_graph の範囲"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: GRAPH_VIEW_URI, visibility: ["app"] } },
@@ -401,13 +403,16 @@ export function registerAppTools(server: McpServer, ctx: ToolContext = {}): void
       description: "全体グラフの画面が、外の AI が触れたもの（読んだ・検索に出た・たどった・書いた）を受け取る。画面専用。",
       inputSchema: {
         since: z.number().int().min(0).optional().describe("前回の返事の cursor（既定 0）"),
-        notBefore: z.string().optional().describe("これより前（ISO 時刻）の出来事は返さない"),
+        notBefore: z.string().max(MAX_ARG_NAME).optional().describe("これより前（ISO 時刻）の出来事は返さない"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: GRAPH_VIEW_URI, visibility: ["app"] } },
     },
     async ({ since, notBefore }) => {
-      const r = ctx.activity?.since(since ?? 0, notBefore ? { notBefore } : {}) ?? { events: [], cursor: since ?? 0 };
+      const read = ctx.activity?.since(since ?? 0, notBefore ? { notBefore } : {}) ?? { events: [], cursor: since ?? 0 };
+      // 記録はあとから外したものの ID も残しているので、返す前に落とす
+      const hidden = read.events.length > 0 ? hiddenRefs(resolveGraphiumRoot()) : null;
+      const r = { ...read, events: read.events.filter((e) => !hidden?.ref(e.id) && !hidden?.ref(e.from)) };
       return {
         content: [{ type: "text", text: `${r.events.length} events` }],
         structuredContent: r,

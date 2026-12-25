@@ -5,13 +5,14 @@
 
 import { mimeToMediaType, type MediaIndexEntry, type MediaType } from "../asset-browser/media-index";
 import { isLinkedEntry, isPlaceUrl } from "./link-url";
+import { ownTable } from "../../lib/own-table";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
 /** 拡張子（小文字・ドット無し）→ MIME。素材の種類判定に必要なものだけ。 */
-const EXT_MIME: Record<string, string> = {
+const EXT_MIME: Record<string, string> = ownTable({
   pdf: "application/pdf",
   docx: DOCX,
   doc: "application/msword",
@@ -40,7 +41,7 @@ const EXT_MIME: Record<string, string> = {
   flac: "audio/flac",
   ogg: "audio/ogg",
   aac: "audio/aac",
-};
+});
 
 function mimeFromFileName(name: string): string {
   const dot = name.lastIndexOf(".");

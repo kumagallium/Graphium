@@ -24,6 +24,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { stampDocumentVersion } from "../../lib/document-version";
+import { ownSet } from "../../lib/own-table";
 import { resolveNoteKind } from "../note-context/reserved-folders";
 
 /**
@@ -40,7 +41,7 @@ function canonicalize(value: unknown): unknown {
     for (const key of Object.keys(obj).sort()) {
       const v = obj[key];
       if (v === undefined) continue;
-      sorted[key] = canonicalize(v);
+      ownSet(sorted, key, canonicalize(v));
     }
     return sorted;
   }

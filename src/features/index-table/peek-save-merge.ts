@@ -6,6 +6,7 @@
 //   - applySavedToPeekDoc: 保存が終わったとき、保存を待つ間に docRef へ入った書き換えを残す
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 // ピーク自身が編集しない項目でも、ピークを開いている間にアプリ側が
 // キャッシュ経由で保存することがあり、そのまま spread すると旧い値で巻き戻る:
@@ -54,7 +55,7 @@ export function applySavedToPeekDoc(
   const baseFields = base as unknown as Record<string, unknown>;
   const savedFields = saved as unknown as Record<string, unknown>;
   for (const key of new Set([...Object.keys(base), ...Object.keys(saved)])) {
-    if (savedFields[key] !== baseFields[key]) merged[key] = savedFields[key];
+    if (ownGet(savedFields, key) !== ownGet(baseFields, key)) ownSet(merged, key, ownGet(savedFields, key));
   }
   return merged as unknown as GraphiumDocument;
 }

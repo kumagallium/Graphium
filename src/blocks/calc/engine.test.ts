@@ -1,6 +1,6 @@
 // calc ブロック評価エンジンのテスト
 import { describe, it, expect } from "vitest";
-import { evaluateSource, isCommentLine } from "./engine";
+import { evaluateSource, isCommentLine, withinEditDistance } from "./engine";
 
 describe("evaluateSource", () => {
   it("空行とコメント行を素通しする", async () => {
@@ -715,6 +715,74 @@ describe("読めないときの案内", () => {
     expect(out.lines[0].text).toContain("秤量表");
     expect(out.lines[1].text).toContain("質量(g)");
     expect(out.lines[2].text).toBe("table not found: まったく別");
+  });
+
+  it("1〜2 字違いの確かめは、全部の組を見る数え方と同じ答えになる", () => {
+    // 比較用の素朴な実装（全部の組を見る数え方）
+    const full = (a: string[], b: string[], limit: number) => {
+      let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) {
+        const next = [i];
+        for (let j = 1; j <= b.length; j++) {
+          next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        row = next;
+      }
+      return row[b.length] <= limit;
+    };
+    // 3 種類の字・長さ 5 までの総当たり（364 語どうし）
+    let words = [""];
+    const all: string[] = [];
+    for (let len = 0; len <= 5; len++) {
+      all.push(...words);
+      words = words.flatMap((w) => ["a", "b", "c"].map((c) => w + c));
+    }
+    const bad: string[] = [];
+    const chars = all.map((w) => [...w]);
+    for (const x of chars) {
+      for (const y of chars) {
+        for (const limit of [0, 1, 2]) {
+          if (withinEditDistance(x, y, limit) !== full(x, y, limit)) bad.push(`${x.join("")}|${y.join("")}|${limit}`);
+        }
+      }
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
+    // 種を決めた乱数で、長めの並び
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let i = 0; i < 20_000; i++) {
+      const x = Array.from({ length: next(40) }, () => "abc"[next(3)]);
+      // y は x を少し崩したもの（近い組を多く作る）
+      const y = x.slice();
+      for (let e = next(4); e > 0; e--) {
+        const at = next(y.length + 1);
+        const kind = next(3);
+        if (kind === 0) y.splice(at, 0, "abc"[next(3)]);
+        else if (kind === 1) y.splice(at, 1);
+        else if (at < y.length) y[at] = "abc"[next(3)];
+      }
+      for (const limit of [1, 2]) {
+        if (withinEditDistance(x, y, limit) !== full(x, y, limit)) bad.push(`${x.join("")}|${y.join("")}|${limit}`);
+      }
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
+  }, 30_000);
+
+  it("長い名前が並んでいても、候補を探して止まらない", async () => {
+    // 2 万字の列が 50 本。比較用の素朴な実装では、1 本を比べるのに数秒掛かる
+    const long = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`${"b".repeat(19_999)}${i}`, column]));
+    const started = performance.now();
+    const out = await evaluateSource(`a = col("表", "${"a".repeat(20_000)}")\nb = col("表", "abc")`, { 表: { ...long, abd: column } });
+    expect(performance.now() - started).toBeLessThan(3_000);
+    // 長い名前には候補を探さない。短い名前には、今までどおり近い名前を添える
+    expect(out.lines[0].text).not.toContain("b".repeat(50));
+    expect(out.lines[1].text).toContain("abd");
+  });
+
+  it("200 字までの名前は、今までどおり 1 字違いを拾う", async () => {
+    const name = "x".repeat(199);
+    const out = await evaluateSource(`a = col("表", "${name}y")`, { 表: { [`${name}z`]: column } });
+    expect(out.lines[0].text).toContain(`${name}z`);
   });
 
   it("言い換えても元の文を残し、知らないエラーはそのまま出す", async () => {

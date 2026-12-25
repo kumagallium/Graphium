@@ -123,6 +123,7 @@ export function isApprovalExempt(
 export type KnownFingerprints = Record<string, Record<string, string>>;
 
 const MAX_KNOWN_SERVERS = 200;
+const MAX_KNOWN_NAME_LENGTH = 200;
 const MAX_KNOWN_TOOLS = 2000;
 
 /** 要求の tool_fingerprints を読む。形が違う部分は捨てる（捨てた分は「初めて見る」扱いで知らせない） */
@@ -130,7 +131,7 @@ export function parseKnownFingerprints(raw: unknown): KnownFingerprints {
   const out: KnownFingerprints = Object.create(null);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const [server, tools] of Object.entries(raw as Record<string, unknown>).slice(0, MAX_KNOWN_SERVERS)) {
-    if (!server || server.length > 200 || !tools || typeof tools !== "object" || Array.isArray(tools)) continue;
+    if (!server || server.length > MAX_KNOWN_NAME_LENGTH || !tools || typeof tools !== "object" || Array.isArray(tools)) continue;
     const map: Record<string, string> = Object.create(null);
     for (const [tool, fp] of Object.entries(tools as Record<string, unknown>).slice(0, MAX_KNOWN_TOOLS)) {
       if (tool && tool.length <= 200 && typeof fp === "string" && fp.length <= 64) map[tool] = fp;
@@ -147,6 +148,11 @@ export function parseKnownFingerprints(raw: unknown): KnownFingerprints {
 export function changedTools(toolInfo: Record<string, MCPToolInfo>, known: KnownFingerprints): Set<string> {
   const changed = new Set<string>();
   for (const [name, info] of Object.entries(toolInfo)) {
+    // 控えに残せない長さの名前は「初めて見る」と区別できないので、毎回確かめる
+    if ((info.server?.length ?? 0) > MAX_KNOWN_NAME_LENGTH) {
+      changed.add(name);
+      continue;
+    }
     if (!Object.prototype.hasOwnProperty.call(known, info.server)) continue;
     const prev = known[info.server];
     const before = Object.prototype.hasOwnProperty.call(prev, name) ? prev[name] : undefined;

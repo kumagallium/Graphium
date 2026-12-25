@@ -3,6 +3,7 @@
 // 系列名・軸の値・単位は取り込んだノート由来（表の列見出し等）で、利用者が書いたとは
 // 限らない。HTML として差し込む値は必ず escapeHtml を通す。marker と <br/> は固定文字列。
 
+import { safeCssColor } from "../../lib/css-attr";
 import type { getLocale } from "../../i18n";
 import { escapeHtml } from "../../lib/escape-html";
 import { unstackValue, type ChartSeriesData, type XAxisKind } from "./chart-data";
@@ -20,16 +21,7 @@ const FALLBACK_MARKER_COLOR = "#888888";
  * escapeHtml では防げない。通らなければ既定色に落とす。
  */
 export function safeMarkerColor(color: unknown): string {
-  if (typeof color !== "string") return FALLBACK_MARKER_COLOR;
-  const c = color.trim();
-  if (
-    /^#[0-9a-f]{3,8}$/i.test(c) ||
-    /^(rgb|hsl)a?\(\s*[0-9.,%\s/deg-]+\)$/i.test(c) ||
-    /^[a-z]{3,30}$/i.test(c)
-  ) {
-    return c;
-  }
-  return FALLBACK_MARKER_COLOR;
+  return safeCssColor(color) ?? FALLBACK_MARKER_COLOR;
 }
 
 /** ツールチップの丸印（色は safeMarkerColor を通す。ECharts の p.marker は色をそのまま差すので使わない） */

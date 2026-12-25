@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import { BlockNoteEditor } from "@blocknote/core";
 import {
   findColumnIndexByName,
+  readCellFullText,
+  readCellLinks,
   readCellText,
   readTableData,
+  withCellContentFrom,
   withCellText,
   writeCellText,
 } from "./table-cells";
@@ -47,6 +50,14 @@ describe("readTableData", () => {
       ["1", "2", "3"],
       ["4", "", ""],
     ]);
+  });
+
+  it("1 行だけとても長い表は、空のセルで埋めずに行ごとの長さで返す", () => {
+    const long = Array.from({ length: 20_000 }, (_, i) => `h${i}`);
+    const data = readTableData(tableBlock([long, ...Array.from({ length: 20_000 }, () => ["a"])]));
+    expect(data?.header).toEqual(long);
+    expect(data?.rows).toHaveLength(20_000);
+    expect(data?.rows[0]).toEqual(["a"]);
   });
 
   it("新形式（tableCell）のセルも読める", () => {
@@ -124,6 +135,23 @@ describe("findColumnIndexByName", () => {
   it("列名が無い・見つからないときは先頭列に倒す", () => {
     expect(findColumnIndexByName(block, undefined)).toBe(0);
     expect(findColumnIndexByName(block, "存在しない列")).toBe(0);
+  });
+
+  it("表の形でないブロックでも投げず、先頭列に倒す", () => {
+    const shapes = [
+      null,
+      {},
+      { content: null },
+      { content: { rows: null } },
+      { content: { rows: "abc" } },
+      { content: { rows: [null] } },
+      { content: { rows: [{}] } },
+      { content: { rows: [{ cells: null }] } },
+      { content: { rows: [{ cells: "abc" }] } },
+      { content: { rows: [{ cells: { length: 2 } }] } },
+      { content: { rows: [{ cells: 5 }] } },
+    ];
+    for (const shape of shapes) expect(findColumnIndexByName(shape, "Name")).toBe(0);
   });
 });
 
@@ -212,5 +240,94 @@ describe("writeCellText", () => {
     expect(content.headerRows).toBe(1);
     expect(content.headerCols).toBe(1);
     expect(readCellText(content.rows[1].cells[0])).toBe("@Sample A");
+  });
+});
+
+describe("リンクと数式を含むセル", () => {
+  const text = (t: string) => ({ type: "text", text: t, styles: {} });
+  const link = (t: string, href: string) => ({ type: "link", href, content: [text(t)] });
+  const math = (latex: string) => ({ type: "inlineMath", props: { latex } });
+  const asCell = (content: any[]) => ({ type: "tableCell", props: {}, content });
+
+  it("リンクだけのセルでも文字と行き先が取れる（新旧どちらの形式でも）", () => {
+    const content = [link("測定値", "https://example.com/a")];
+    for (const c of [content, asCell(content)]) {
+      expect(readCellFullText(c)).toBe("測定値");
+      expect(readCellLinks(c)).toEqual([{ text: "測定値", href: "https://example.com/a" }]);
+    }
+  });
+
+  it("文字とリンクが混ざるセル", () => {
+    const c = asCell([text("100"), link("0", "https://example.com/b")]);
+    expect(readCellFullText(c)).toBe("1000");
+    expect(readCellLinks(c)).toEqual([{ text: "0", href: "https://example.com/b" }]);
+  });
+
+  it("数式のセル", () => {
+    const c = asCell([math("x^2")]);
+    expect(readCellFullText(c)).toBe("$x^2$");
+    expect(readCellLinks(c)).toEqual([]);
+  });
+
+  it("表のスナップショットにはリンクの文字も入り、値の読み取りは今までどおり", () => {
+    const c = asCell([text("5"), link("g", "https://example.com/c")]);
+    const block = { type: "table", content: { rows: [{ cells: [cell("質量")] }, { cells: [c] }] } };
+    expect(readTableData(block)).toEqual({ header: ["質量"], rows: [["5g"]] });
+    expect(readCellText(c)).toBe("5");
+  });
+});
+
+describe("withCellContentFrom", () => {
+  const text = (t: string, styles = {}) => ({ type: "text", text: t, styles });
+
+  it("リンクと数式を保って写し、元のセルの色と行の identity を残す", () => {
+    const target = { type: "tableCell", props: { backgroundColor: "red" }, content: [text("旧", { tableRowIdentity: "row_mine" })] };
+    const source = {
+      type: "tableCell",
+      props: {},
+      content: [
+        text("値 ", { tableRowIdentity: "row_theirs", bold: true }),
+        { type: "link", href: "https://example.com/a", content: [text("出典")] },
+        { type: "inlineMath", props: { latex: "x^3" } },
+      ],
+    };
+    const out = withCellContentFrom(target, source);
+    expect(out.props).toEqual({ backgroundColor: "red" });
+    expect(readCellFullText(out)).toBe("値 出典$x^3$");
+    expect(readCellLinks(out)).toEqual([{ text: "出典", href: "https://example.com/a" }]);
+    expect(out.content[0].styles).toEqual({ bold: true, tableRowIdentity: "row_mine" });
+    expect(out.content[2]).toEqual({ type: "inlineMath", props: { latex: "x^3" } });
+    expect(source.content[0]).toEqual(text("値 ", { tableRowIdentity: "row_theirs", bold: true }));
+  });
+
+  it("数式だけの中身でも、行の identity は残る（値としては空白が読まれない）", () => {
+    const target = { type: "tableCell", props: {}, content: [text("x", { tableRowIdentity: "row_mine" })] };
+    const out = withCellContentFrom(target, [{ type: "inlineMath", props: { latex: "x^3" } }]);
+    expect(out.content).toEqual([
+      { type: "inlineMath", props: { latex: "x^3" } },
+      text(" ", { tableRowIdentity: "row_mine" }),
+    ]);
+    expect(readCellFullText(out)).toBe("$x^3$");
+    expect(readCellText(out)).toBe("");
+    // 中身が空なら何も足さない
+    expect(withCellContentFrom(target, []).content).toEqual([]);
+  });
+
+  it("identity の無いセルには持ち込まず、旧形式のセルは配列で返す", () => {
+    const out = withCellContentFrom([text("a")], [text("b", { tableRowIdentity: "row_theirs" })]);
+    expect(out).toEqual([text("b")]);
+  });
+});
+
+describe("readTableData（大きな表）", () => {
+  it("20 万行の表を例外なく読み、列数は最大に揃える", () => {
+    const rows = Array.from({ length: 200_000 }, (_, i) => ({
+      cells: (i === 199_999 ? ["a", "b"] : ["a"]).map((text) => [{ type: "text", text, styles: {} }]),
+    }));
+    const t = performance.now();
+    const data = readTableData({ type: "table", content: { rows } });
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(data?.header).toEqual(["a", ""]);
+    expect(data?.rows).toHaveLength(199_999);
   });
 });

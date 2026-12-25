@@ -19,6 +19,7 @@ import { BASE_DOCUMENT_VERSION, migrateAndStampDocumentVersion, stampDocumentVer
 import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
 import { clearTrustFileCache, ensureTrustFile, setNotesTrust } from "../features/source-trust/trust-store";
+import { isCopySourceExcluded } from "../features/source-trust/copy-mark";
 import { getActiveProvider } from "../lib/storage/registry";
 import { drainExternalChanges, sameDocumentContent } from "../lib/external-changes";
 import { notifyViewerNoteSaved } from "../lib/viewer-window";
@@ -55,6 +56,8 @@ export type WikiSaveOptions = {
   /** 保存中（savingRef）でも捨てずに書く。メインエディタのアンマウント時の書き出し用。
    *  他の保存と並んで走るので savingRef は立てない */
   force?: boolean;
+  /** 新規作成のとき、「参照しない」を付けて始める（「参照しない」のページを写したとき） */
+  excludeFromAi?: boolean;
   /**
    * 本文も題も変えず、索引に写っていない項目（知見の topicIds など）だけを書く保存。
    * ファイル一覧・索引・素材の索引を更新しない。一覧の state を触ると索引の組み直しが走り、
@@ -66,7 +69,8 @@ import {
   buildDerivedDocument,
   appendDerivedNoteLink,
 } from "../features/derivation/clone-document";
-import { loadSnapshot, takeSnapshot } from "../features/version-snapshots/snapshot-store";
+import { takeSnapshot } from "../features/version-snapshots/snapshot-store";
+import { loadSnapshotPreferringSeal } from "../features/version-seal/seal-store";
 import { snapshotBeforeAiRewrite } from "../features/version-snapshots/ai-rewrite";
 import { findSnapshotsReferencingAsset, findSnapshotsReferencingAssets } from "../features/version-snapshots/snapshot-refs";
 import { countUserTemplatesReferencingAsset, findAssetUrlsInUserTemplates } from "../features/template/user-template-store";
@@ -181,6 +185,7 @@ import {
 import { t as tStatic } from "../i18n";
 import { allSettledWithLimit, FILE_LOAD_CONCURRENCY } from "../lib/async-pool";
 import { createKeyedSerial } from "../lib/keyed-serial";
+import { ownGet } from "../lib/own-table";
 import { deleteSavedPreview } from "../blocks/chart/data-preview-persist";
 import { kindBeforeFolderChange, stampNewNoteKind } from "../features/note-context/reserved-folders";
 
@@ -214,6 +219,21 @@ const saveFile = async (id: string, content: GraphiumDocument) => {
   notifyViewerNoteSaved(id);
 };
 const deleteFile = (id: string) => storage().deleteFile(id);
+/**
+ * 作ったばかりの写しに「参照しない」を付ける。一覧に載せる（AI から見えるようになる）前に呼ぶ。
+ * 付けられなければ写しを消して例外にする（印の無いまま残さない）
+ */
+const excludeNewCopy = async (id: string, remove: (id: string) => Promise<unknown>) => {
+  try {
+    await setNotesTrust([id], "excluded");
+  } catch (err) {
+    await remove(id).catch(() => {});
+    throw err;
+  }
+};
+/** 複製の元のノートに「参照しない」が効いているか。印を読めなければ例外（複製しない） */
+const isDerivationSourceExcluded = (noteId: string, doc: GraphiumDocument) =>
+  isCopySourceExcluded({ noteId, noteContexts: doc.noteContexts, source: doc.source, wikiKind: doc.wikiMeta?.kind });
 // 中身を持たない File（大きいファイルの直接コピー）は、実体の場所から保存する
 const uploadMediaFileWithMeta = (file: File) => {
   const path = pathSourceOf(file);
@@ -1980,6 +2000,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           alert(tStatic("noteVersionGate.notChanged"));
           return null;
         }
+        // 引き継がないと、「参照しない」のノートを複製した途端に、写した本文が AI に渡る
+        const excludeFromAi = await isDerivationSourceExcluded(sourceNoteId, sourceDoc);
         const title = derivedTitle?.trim() || `↳ ${sourceDoc.title}`;
         const now = new Date().toISOString();
 
@@ -1993,6 +2015,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         newDoc = await recordRevision(newDoc, null, "human_derivation", { sources: [sourceNoteId] });
         newDoc = normalizeTableRowIdentities(newDoc);
         const createdFileId = await createFile(newDoc.title, newDoc);
+        if (excludeFromAi) await excludeNewCopy(createdFileId, deleteFile);
         newFileId = createdFileId;
 
         // 元ノートに derived_from の noteLinks を追加して保存
@@ -2066,6 +2089,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           }
         }
         console.error("ノート全体の派生に失敗:", err);
+        // ステップの一覧から始めたときは、一覧の側が知らせる
+        if (!processFork) alert(tStatic("process.forkFailed"));
         return null;
       } finally {
         if (processFork) processMutationRef.current = false;
@@ -2112,11 +2137,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       const sourceNoteId = activeFileIdRef.current;
       if (!sourceNoteId) return;
       setDeriving(true);
+      let newFileId: string | null = null;
+      let sourceSaved = false;
       try {
-        const snapDoc = await loadSnapshot(getActiveProvider(), snapshotId);
+        const snapDoc = await loadSnapshotPreferringSeal(getActiveProvider(), snapshotId);
         if (!snapDoc) throw new Error("版の読み込みに失敗しました");
         // derived_from リンクの追記は「現在の」元ノートに対して行う
         const sourceDoc = await loadFile(sourceNoteId);
+        const excludeFromAi = await isDerivationSourceExcluded(sourceNoteId, sourceDoc);
         const title = `↳ ${snapDoc.title}`;
         const now = new Date().toISOString();
 
@@ -2129,12 +2157,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // 派生元ノート ID を EditActivity.used に残す（何から派生したかの Usage）
         newDoc = await recordRevision(newDoc, null, "human_derivation", { sources: [sourceNoteId] });
         newDoc = normalizeTableRowIdentities(newDoc);
-        const newFileId = await createFile(newDoc.title, newDoc);
+        const createdFileId = await createFile(newDoc.title, newDoc);
+        if (excludeFromAi) await excludeNewCopy(createdFileId, deleteFile);
+        newFileId = createdFileId;
 
         // 元ノートに derived_from の noteLinks を追加して保存
         let updatedSource: GraphiumDocument = {
           ...sourceDoc,
-          noteLinks: appendDerivedNoteLink(sourceDoc.noteLinks, newFileId),
+          noteLinks: appendDerivedNoteLink(sourceDoc.noteLinks, createdFileId),
           modifiedAt: now,
         };
         updatedSource = await recordRevision(
@@ -2144,25 +2174,31 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           { force: true },
         );
         await saveFile(sourceNoteId, updatedSource);
+        sourceSaved = true;
         docCacheRef.current.set(sourceNoteId, updatedSource);
         setActiveDoc(updatedSource);
 
         setFiles((prev) => [
-          { id: newFileId, name: `${newDoc.title}.graphium.json`, modifiedTime: now, createdTime: now },
+          { id: createdFileId, name: `${newDoc.title}.graphium.json`, modifiedTime: now, createdTime: now },
           ...prev,
         ]);
 
         if (noteIndexRef.current) {
-          let updatedIndex = updateIndexEntry(noteIndexRef.current, newFileId, newDoc);
+          let updatedIndex = updateIndexEntry(noteIndexRef.current, createdFileId, newDoc);
           updatedIndex = updateIndexEntry(updatedIndex, sourceNoteId, updatedSource);
           noteIndexRef.current = updatedIndex;
           setNoteIndex(updatedIndex);
           saveIndexFile(updatedIndex).catch((err) => console.warn("インデックス保存失敗:", err));
         }
 
-        handleOpenFile(newFileId);
+        handleOpenFile(createdFileId);
       } catch (err) {
+        // 元のノートを保存できなかった写しは残さない（知らせに従ってやり直すと、2 つできてしまう）
+        if (newFileId && !sourceSaved) {
+          await deleteFile(newFileId).catch((cleanupErr) => console.error("派生先ノートのクリーンアップに失敗:", cleanupErr));
+        }
         console.error("版からの派生に失敗:", err);
+        alert(tStatic("process.forkFailed"));
       } finally {
         setDeriving(false);
       }
@@ -2918,6 +2954,11 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       file: File,
       options?: {
         derivedFromAssets?: string[];
+        /**
+         * 新しい版として足すときの、元の版。あとから書き込むと、それまでのあいだ（途中で終わればそのまま）
+         * 元の版の「参照しない」が効かない素材になるので、登録と同時につなぐ
+         */
+        revisionOf?: string;
         capture?: import("../features/mobile-capture/inbox/types").CaptureMeta;
         /** 取り込みの実行からだけ true。まとめ書き中、索引のディスクへの書き込みを遅らせてよい */
         deferIndexWrite?: boolean;
@@ -3024,6 +3065,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           ...(options?.derivedFromAssets && options.derivedFromAssets.length > 0
             ? { derivedFromAssets: options.derivedFromAssets }
             : {}),
+          ...(options?.revisionOf ? { revisionOf: options.revisionOf } : {}),
           ...(options?.capture ? { capture: options.capture } : {}),
           // 送信時に指定されたフォルダをそのまま素材に付ける。モバイルで「いまは材料X」と
           // 決めておけば、取り込んだ時点で片付いている状態になる。
@@ -3040,7 +3082,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         );
         // 貼付直後の自動 OCR がプロバイダから読み戻さずに済むよう File 実体を預ける
         registerPendingOcrFile(result.url, file);
-        return { url: result.url, fileId: result.fileId, entry, duplicate: false };
+        // 返すのは一覧に足した項目（名前は 1 行にそろえてある）
+        const added = updated.media[updated.media.length - 1];
+        return { url: result.url, fileId: result.fileId, entry: added, duplicate: false };
       })();
       if (contentHash) {
         const inFlight = inFlightAssetUploadsRef.current;
@@ -3267,7 +3311,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // 続きは元のノートと同じフォルダに置き、「AI の扱い」の印も引き継ぐ。
         // 引き継がないと、「参照しない」のノートを分けた途端に、移した本文が AI に渡りうる。
         // 印を読めないときは作らない（空として進めない）
-        const trust = (await ensureTrustFile()).notes[args.sourceNoteId] ?? null;
+        const trust = ownGet((await ensureTrustFile()).notes, args.sourceNoteId) ?? null;
         const folders = normalizeNoteContexts(
           args.noteContexts ??
             noteIndexRef.current?.notes.find((n) => n.noteId === args.sourceNoteId)?.noteContexts ??
@@ -4354,6 +4398,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
          * 装置の結果の取り込みは instrument_run_adopt ＋装置名（features/instrument-runs）
          */
         activity?: { type: EditActivityType; agentLabel?: string };
+        /** 「参照しない」を付けて始める（自分の「参照しない」のノートの、共有の写しを複製したとき） */
+        excludeFromAi?: boolean;
       },
     ): Promise<string> => {
       // 本文の幅: 取り込んだ doc 自身が幅を持てばそれ、無ければ設定に従う
@@ -4374,6 +4420,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       );
       doc = normalizeTableRowIdentities(doc);
       const newFileId = await createFile(doc.title, doc);
+      if (options?.excludeFromAi) await excludeNewCopy(newFileId, deleteFile);
       const now = new Date().toISOString();
       docCacheRef.current.set(newFileId, doc);
 
@@ -4469,6 +4516,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       }
       doc = await recordRevision(doc, null, activityType, { agentLabel, force: true, sources });
       const newId = await createWikiFile(doc.title, doc);
+      if (options?.excludeFromAi) await excludeNewCopy(newId, deleteWikiFileFromStorage);
       console.log(`[wiki-debug] createWikiFile: id=${newId}, title=${doc.title}`);
       docCacheRef.current.set(`wiki:${newId}`, doc);
       // wikiMetas を即座に更新（サイドバーに反映）

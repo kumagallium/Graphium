@@ -20,9 +20,10 @@ import {
   hasStructuredHtml,
   pasteMultilineIntoEmptyListItem,
 } from "../block-lifecycle/multiline-list-paste";
-import { loadSnapshot } from "../version-snapshots/snapshot-store";
+import { loadSnapshotPreferringSeal } from "../version-seal/seal-store";
 import { EXAMPLE_PEEK_PREFIX, isNonNotePeekId, isReadOnlyPeekId } from "../../lib/peek-ids";
 import { ExamplePeekNotice, loadExampleDoc } from "../examples";
+import { PeekContentScope } from "./peek-content-scope";
 import { summarizeWikiGrowth } from "../network-graph/growth-summary";
 import { activityTypeLabelKey } from "../document-provenance/activity-label";
 import {
@@ -100,16 +101,15 @@ import type { MediaIndex, MediaIndexEntry, MediaType, AssetDisplayMode } from "@
 import type { MaterialFocus } from "@features/asset-browser/pdf-quote-anchor";
 import { parseExternalSource } from "@features/network-graph/external-source";
 import { openExternalUrl } from "../../lib/external-link";
+import { classifyEditorLink } from "../../base/open-link-in-side-peek";
 import {
-  GRAPHIUM_CLIPBOARD_MIME,
   applyClipboardPayload,
   buildClipboardPayload,
   carriesBlockStructure,
   computeIdMap,
   embedPayloadInHtml,
-  extractPayloadFromHtml,
   flattenBlockIds,
-  parseClipboardPayload,
+  readClipboardPayload,
 } from "@features/block-lifecycle/clipboard";
 import { regenInlineEntitiesInBlocks } from "@features/inline-label/regen-on-paste";
 import { settlePastedValues, snapshotValues } from "@features/inline-label/value-owner-doc";
@@ -117,6 +117,7 @@ import {
   normalizeTableRowIdentities,
   remintPastedRowIdentities,
   syncTableRowIdentitiesToEditor,
+  unrepairedBodyOf,
 } from "../../lib/table-row-identity";
 import {
   setMemoPickerCallback,
@@ -256,6 +257,7 @@ import { applyCalcWritebacks, type CalcWritebackRequest } from "../../blocks/cal
 import { hasCalcTargetWithin, remapCalcTargetsInEditor } from "../../blocks/calc/remap-targets";
 import { resolvePickerDisplayMode } from "../linked-files/display-type";
 import { sanitizeAnnotationMap } from "../image-annotations/geometry";
+import { ownGet } from "../../lib/own-table";
 
 type SidePeekProps = {
   noteId: string;
@@ -581,7 +583,10 @@ function SidePeekInner({
   // doc は読み込んだままの文書（掃除の前）を渡す。ふつうのノートは false
   const isGateLockedDoc = (d: GraphiumDocument | null | undefined): boolean =>
     isNewerDocumentVersion(d) ||
-    (!!d && unlockedUnknownRef.current !== noteId && unknownBlockTypesOf(d).length > 0);
+    (!!d && unlockedUnknownRef.current !== noteId && unknownBlockTypesOf(d).length > 0) ||
+    // エディタが保存内容から作れず、合わないブロックを文字にして開いた（base/editor.tsx の修復）。
+    // 画面にあるのは修復後の本文なので、書くと表示できなかった所がファイルから消える
+    (!!editorRef.current && unrepairedBodyOf(editorRef.current) !== undefined);
   useEffect(
     () =>
       registerOpenNoteEditor(noteId, {
@@ -637,6 +642,7 @@ function SidePeekInner({
         tableMetaStoreRef.current.setColumnChoices(blockId, columnName, choices),
     },
     uploadFile,
+    sanitizeBlocks,
     // 計画テンプレートを差し込んだら、このノートを計画にする。docRef に書けば、差し込みで走る
     // 自動保存（doSave は ...docRef.current を spread する）が一緒に書き出す
     onApplyKind: (kind) => {
@@ -993,7 +999,7 @@ function SidePeekInner({
     const loadFn = noteId.startsWith(EXAMPLE_PEEK_PREFIX)
       ? loadExampleDoc(noteId, getLocale())
       : isSnapshot
-      ? loadSnapshot(getActiveProvider(), noteId.replace(/^snapshot:/, "")).then((d) => {
+      ? loadSnapshotPreferringSeal(getActiveProvider(), noteId.replace(/^snapshot:/, "")).then((d) => {
           if (!d) throw new Error(tStatic("sidePeek.loadError"));
           return d;
         })
@@ -1236,14 +1242,12 @@ function SidePeekInner({
         cursorBlock.content.length === 0 &&
         e.clipboardData
       ) {
-        const graphiumPayload =
-          parseClipboardPayload(e.clipboardData.getData(GRAPHIUM_CLIPBOARD_MIME)) ??
-          extractPayloadFromHtml(e.clipboardData.getData("text/html"));
+        const graphiumPayload = readClipboardPayload(e.clipboardData);
         // @リンクだけのペイロード（段落の文字のコピー）はブロックの構造を運ばないので救済する
         const hasGraphiumPayload = !!graphiumPayload && carriesBlockStructure(graphiumPayload);
         const plain = e.clipboardData.getData("text/plain");
         if (!hasGraphiumPayload && plain) {
-          const cleaned = plain.replace(/\r?\n+$/g, "");
+          const cleaned = plain.replace(/\r?(?<!\n)\n+$/g, "");
           const token = cleaned.trim();
           if (token && !/\s/.test(token) && tryConvertNoteLinkPaste(e, token)) return;
           // 複数行で HTML にリストなどの構造があれば BlockNote の貼り付けに任せる
@@ -1277,9 +1281,8 @@ function SidePeekInner({
 
       // 2) Graphium ペイロード（ブロックコピー）を適用: labels / links を復元する。
       //    1) 同タブ内はカスタム MIME、2) OS clipboard 経由は text/html コメントから取り出す。
-      const graphiumRaw = e.clipboardData?.getData(GRAPHIUM_CLIPBOARD_MIME);
-      const htmlData = e.clipboardData?.getData("text/html");
-      const payload = parseClipboardPayload(graphiumRaw) ?? extractPayloadFromHtml(htmlData);
+      //    どちらも、このアプリがコピーした中身と一緒に来たときだけ読む（readClipboardPayload）
+      const payload = readClipboardPayload(e.clipboardData);
       if (payload) {
         const beforeIds = new Set(flattenBlockIds(editor.document));
         // BlockNote のネイティブパースを動かしてから、追加されたブロック ID を確定させる
@@ -1379,8 +1382,9 @@ function SidePeekInner({
       // クリックが無反応（Web）／外部ブラウザ直行（旧 Tauri 挙動）になる。
       const linkEl = target.closest("a[href]") as HTMLAnchorElement | null;
       if (linkEl && linkEl.closest('[contenteditable="true"]')) {
-        const href = linkEl.getAttribute("href") || "";
-        if (/^https?:\/\//i.test(href)) {
+        const link = classifyEditorLink(linkEl);
+        if (link.kind === "peek") {
+          const href = link.url;
           e.preventDefault();
           e.stopPropagation();
           if (onOpenMaterialPeek) {
@@ -1786,7 +1790,9 @@ function SidePeekInner({
   const unknownBlockTypes = useMemo(() => unknownBlockTypesOf(effectiveDoc), [effectiveDoc]);
   const unknownBlocksLocked = !newerVersion && unknownBlockTypes.length > 0 && unlockedUnknownFor !== noteId;
   // エディタを読むだけにするか（番号が新しい、または知らない種類のブロック）
-  const readOnlyGate = newerVersion || unknownBlocksLocked;
+  // 修復して開いたときも読むだけ（エディタは編集できない。題・フォルダ・取り込みも書かない）
+  const repairLocked = !!sidePeekEditor && unrepairedBodyOf(sidePeekEditor) !== undefined;
+  const readOnlyGate = newerVersion || unknownBlocksLocked || repairLocked;
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   const handleEditAnyway = async () => {
     const ok = await confirmAction(
@@ -1860,7 +1866,7 @@ function SidePeekInner({
     if (!editor || !base) return null;
 
     const currentBlocks = opts?.unmounting
-      ? (editor.document ?? [])
+      ? (unrepairedBodyOf(editor) ?? editor.document ?? [])
       : syncTableRowIdentitiesToEditor(editor);
     // ページ差分フィールド（labels / provLinks / knowledgeLinks / blockAlignments）は
     // メインエディタ（note-app.tsx buildDocument）と同じ組み立てを共有モジュールに集約。
@@ -2187,7 +2193,7 @@ function SidePeekInner({
       editorRef.current,
       tableMetaStoreRef.current.blockIdsWithColumnType("note-link"),
       {
-        metaOf: (id) => tableMetaStoreRef.current.getSnapshot()[id],
+        metaOf: (id) => ownGet(tableMetaStoreRef.current.getSnapshot(), id)!,
         onRenameColumn: (id, from, to) => tableMetaStoreRef.current.renameColumn(id, from, to),
         emptyHeaderName: tStatic("indexTable.colName"),
       },
@@ -3278,6 +3284,7 @@ function SidePeekInner({
               <AlignmentStyleLayer />
               {/* 外部画像のローカル取り込みの進行トースト（メインエディタと同じ右下ピル） */}
               <RemoteImportToast state={remoteImportToast} />
+              <PeekContentScope noteId={noteId}>
               <SandboxEditor
                 key={noteId}
                 editable={!archived && !trashed && !readOnlyGate && !isReadOnlyPeekId(noteId)}
@@ -3406,6 +3413,7 @@ function SidePeekInner({
                   return blobUrl;
                 }}
               />
+              </PeekContentScope>
               {/* 知見・洞察・トピックの関連・文脈（派生元・世界照合・出典照合など）。
                   フル画面の本文下（contextDrawerSlot）と同じ部品を同じ余白で置く。 */}
               {!trashed && renderWikiContext && wikiContextDoc?.source === "ai" && wikiContextDoc.wikiMeta && (

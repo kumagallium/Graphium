@@ -1,6 +1,7 @@
 // 設定画面から Rust（src-tauri/src/quick_memo.rs）を呼ぶ口
 
 import { isTauri } from "../../lib/platform";
+import { ownTable } from "../../lib/own-table";
 
 export type QuickMemoInfo = {
   /** この OS で使えるか */
@@ -28,11 +29,11 @@ export async function setQuickMemoSettings(enabled: boolean, accelerator: string
   return invoke<QuickMemoInfo>("quick_memo_set_settings", { enabled, accelerator });
 }
 
-const REASON_KEYS: Record<string, string> = {
+const REASON_KEYS: Record<string, string> = ownTable({
   invalid: "quickMemo.settings.errInvalid",
   "too-few-modifiers": "quickMemo.settings.errModifiers",
   reserved: "quickMemo.settings.errReserved",
-};
+});
 
 /** Rust が返した理由を i18n キーに。決まった理由でなければ「登録できなかった」 */
 export function quickMemoErrorKey(reason: unknown): string {

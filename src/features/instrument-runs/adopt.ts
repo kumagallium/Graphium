@@ -18,6 +18,7 @@ import {
   type ResultAsset,
   type RunGroup,
 } from "./series-note";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export const SERIES_REGISTRY_KEY = "instrument-series";
 /** 台帳に覚えておく取り込み済みの実行 id の数（シリーズごと） */
@@ -41,7 +42,7 @@ export function parseRegistry(raw: unknown): SeriesRegistry {
     const e = v as Record<string, unknown>;
     if (typeof e.noteId !== "string" || typeof e.tableBlockId !== "string") continue;
     const ids = Array.isArray(e.adoptedRunIds) ? e.adoptedRunIds.filter((x): x is string => typeof x === "string") : [];
-    out.series[key] = { noteId: e.noteId, tableBlockId: e.tableBlockId, adoptedRunIds: ids };
+    ownSet(out.series, key, { noteId: e.noteId, tableBlockId: e.tableBlockId, adoptedRunIds: ids });
   }
   return out;
 }
@@ -77,7 +78,7 @@ export type AdoptResult =
 
 export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<AdoptResult> {
   const registry = await deps.readRegistry();
-  const entry = registry.series[group.key];
+  const entry = ownGet(registry.series, group.key)!;
   const known = entry && deps.noteExists(entry.noteId) ? entry : undefined;
   const adopted = new Set(known?.adoptedRunIds ?? []);
   const runs = group.runs.filter((r) => !adopted.has(r.id));
@@ -91,7 +92,7 @@ export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<A
   const assets: Record<string, ResultAsset> = {};
   for (const run of runs) {
     // 素材の CSV も、表計算ソフトで開いたときに式が動かない形にして残す
-    if (run.table) assets[run.id] = await deps.uploadResult(resultFileName(run), safeCsv(run.table));
+    if (run.table) ownSet(assets, run.id, await deps.uploadResult(resultFileName(run), safeCsv(run.table)));
   }
   const provenance: AdoptProvenance = {
     agentLabel: group.deviceName,
@@ -119,7 +120,7 @@ export async function adoptRunGroup(group: RunGroup, deps: AdoptDeps): Promise<A
   // 台帳はノートを書けてから更新する。受け取り待ちから消すのは最後（途中で失敗しても落とさない）
   const ids = [...(known?.adoptedRunIds ?? []), ...runs.map((r) => r.id)].slice(-ADOPTED_IDS_KEEP);
   const latest = await deps.readRegistry();
-  latest.series[group.key] = { noteId, tableBlockId, adoptedRunIds: ids };
+  ownSet(latest.series, group.key, { noteId, tableBlockId, adoptedRunIds: ids });
   await deps.writeRegistry(latest);
   for (const r of group.runs) await deps.removeRun(r.id, runRev(r));
   return { status: "adopted", noteId, createdNote, count: runs.length };

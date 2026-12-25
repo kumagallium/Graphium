@@ -23,7 +23,14 @@ import {
   type SharedEntry,
 } from "../../lib/storage/shared";
 import { shareProposal, type ShareProposalResult } from "./share-proposal";
-import { getSharedEntryRoot, notifySharedLibraryChanged, useSharedLibrary } from "./shared-library-store";
+import { ownCopyBlockedMessage } from "./own-copy-message";
+import { findOwnCopyByContent } from "./share-target";
+import {
+  decideOwnCopyRoot,
+  ensureSharedEntryRoots,
+  notifySharedLibraryChanged,
+  useSharedLibrary,
+} from "./shared-library-store";
 import { sharedEntryTitle } from "./shared-entry-parts";
 import { isTargetUpdatedSinceFork, type ResolvedProposalBase } from "./proposal-base";
 
@@ -97,12 +104,21 @@ export function ProposeChangesDialog({
   const handlePropose = useCallback(async () => {
     const author = loadAuthorIdentity();
     if (!author || !target) return;
-    // 提案は元のノートがある共有フォルダへ出す（既定の共有先とは限らない）
-    const sharedRoot = getSharedEntryRoot(target.id);
-    if (!sharedRoot) return;
     setBusy(true);
     setError(null);
     try {
+      // 提案は元のノートがある共有フォルダへ出す（既定の共有先とは限らない）。同じ id が複数の
+      // フォルダにあるときは、先に見つかった方へ黙って出さない（「共有に反映」と同じ規則）
+      await ensureSharedEntryRoots();
+      const others = target.author?.email !== author.email;
+      const decision = decideOwnCopyRoot(target.id, undefined, { remember: !others, others });
+      const sharedRoot =
+        decision.root ??
+        (others ? null : await findOwnCopyByContent({ id: target.id, hash: forkedFrom?.hash }));
+      if (!sharedRoot) {
+        setError(ownCopyBlockedMessage(decision, { others }));
+        return;
+      }
       const doc = await resolveSource();
       if (!doc) {
         setError(t("share.propose.dialog.noTarget"));
@@ -139,7 +155,7 @@ export function ProposeChangesDialog({
     } finally {
       setBusy(false);
     }
-  }, [target, resolveSource, resolveBase, message, onShared, onClose, t, __share]);
+  }, [target, forkedFrom, resolveSource, resolveBase, message, onShared, onClose, t, __share]);
 
   if (!open) return null;
 

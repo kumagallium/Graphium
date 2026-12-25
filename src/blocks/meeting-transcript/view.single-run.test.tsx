@@ -41,6 +41,13 @@ const cleanupMock = vi.fn(
       finishCleanup = resolve;
     }),
 );
+// 展開した発言の要約（結果は空で返す）
+const summarizeMock = vi.fn(async (_params: unknown) => ({ overview: "", topics: [], decisions: [], todos: [], issues: [], model: "m" }));
+vi.mock("../../features/meeting-recorder/summary-service", async (orig) => ({
+  ...(await orig<typeof import("../../features/meeting-recorder/summary-service")>()),
+  summarizeMeeting: (p: unknown) => summarizeMock(p),
+}));
+
 // 清書のモデルの読み込み中のコンテキスト長（null = ローカルでない・確かめられない）
 const contextMock = vi.fn(async (): Promise<number | null> => null);
 vi.mock("../../features/meeting-recorder/cleanup-service", async (orig) => ({
@@ -50,6 +57,12 @@ vi.mock("../../features/meeting-recorder/cleanup-service", async (orig) => ({
 }));
 
 import { syncLocale, t } from "../../i18n";
+import { PeekNoteIdContext } from "../../lib/peek-note-id";
+import { __resetAiGateForTest, setAiGateIndexes } from "../../features/source-trust/ai-gate";
+import { emptyTrustFile } from "../../features/source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../../features/source-trust/trust-store";
+import { setMeetingNoteActions, type MeetingNoteActions } from "../../features/meeting-recorder/note-actions";
+import { setCurrentNoteTitle } from "../../features/meeting-recorder/store";
 import { MeetingTranscriptView } from "./view";
 import { __resetRunsForTest } from "./runs";
 
@@ -78,13 +91,18 @@ const editor = {
   updateBlock: vi.fn(),
 };
 
-/** 押したあとの非同期（コンテキスト長の問い合わせ）を進める */
+/** 押したあとの非同期（コンテキスト長の問い合わせ・AI に渡してよいかの確かめ）を進める */
 async function flush() {
   await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
+
+beforeEach(() => __setTrustFileForTest(emptyTrustFile()));
+afterEach(() => {
+  __resetAiGateForTest();
+  __setTrustFileForTest(null);
+});
 
 async function mountAndOpenCleanupTab() {
   const view = render(<MeetingTranscriptView block={block} editor={editor} />);
@@ -226,6 +244,7 @@ describe("メモを取る", () => {
       linkDerived: (id, from) => derived.push([id, from]),
       loadNoteText: async () => null,
       currentNote: () => null,
+      isCurrentNoteExcludedFromAi: () => false,
       appendToNote: async () => true,
     });
     render(<MeetingTranscriptView block={block} editor={ed} />);
@@ -252,6 +271,7 @@ describe("メモを取る", () => {
       linkDerived: () => {},
       loadNoteText: async () => null,
       currentNote: () => null,
+      isCurrentNoteExcludedFromAi: () => false,
       appendToNote: async () => true,
     });
     render(<MeetingTranscriptView block={block} editor={editor} />);
@@ -269,6 +289,7 @@ describe("メモを取る", () => {
       linkDerived: () => {},
       loadNoteText: async (id) => (id === "memo-1" ? "XRD は金曜" : null),
       currentNote: () => null,
+      isCurrentNoteExcludedFromAi: () => false,
       appendToNote: async () => true,
     });
     const withMemo = { ...block, props: { ...block.props, memoNoteIds: JSON.stringify(["memo-1"]) } };
@@ -277,6 +298,136 @@ describe("メモを取る", () => {
       getBlock: (id: string) => (id === withMemo.id ? withMemo : undefined),
     };
     expect(await collectMeetingHints(page, withMemo)).toBe("XRD は金曜\n議題: 焼成温度");
+  });
+});
+
+describe("「参照しない」の録音・ノートと、清書・要約", () => {
+  const noteActions = (over: Partial<MeetingNoteActions> = {}): MeetingNoteActions => ({
+    isMainEditor: () => true,
+    createLinkedNote: async () => null,
+    openInSidePeek: () => {},
+    linkDerived: () => {},
+    loadNoteText: async (id) => `メモ ${id}`,
+    currentNote: () => ({ id: "page-1", title: "定例" }),
+    isCurrentNoteExcludedFromAi: () => false,
+    appendToNote: async () => true,
+    ...over,
+  });
+  const page = { id: "p1", type: "paragraph", content: [{ type: "text", text: "議題: 焼成温度" }], children: [] };
+  const withMemos = {
+    ...block,
+    props: { ...block.props, memoNoteIds: JSON.stringify(["memo-ok", "memo-ex", "memo-trash"]) },
+  };
+  const pageEditor = { ...editor, document: [page, withMemos], getBlock: (id: string) => (id === withMemos.id ? withMemos : undefined) };
+  const mark = (over: Partial<ReturnType<typeof emptyTrustFile>>) => __setTrustFileForTest({ ...emptyTrustFile(), ...over });
+
+  beforeEach(() => {
+    syncLocale("ja");
+    cleanupMock.mockClear();
+    summarizeMock.mockClear();
+    contextMock.mockReset();
+    contextMock.mockResolvedValue(null);
+    finishCleanup = null;
+    __resetRunsForTest();
+    setMeetingNoteActions(noteActions());
+    setCurrentNoteTitle("定例の題");
+    setAiGateIndexes({
+      notes: [
+        { noteId: "memo-ok" },
+        { noteId: "memo-ex" },
+        { noteId: "memo-trash", deletedAt: "2026-12-01T00:00:00Z" },
+        { noteId: "peek-ex" },
+      ],
+      media: [{ fileId: "file-1" }],
+      memos: [],
+    });
+  });
+  afterEach(() => {
+    finishCleanup?.({ paragraphs: [], fixes: [], model: "m", masked: false });
+    setMeetingNoteActions(null);
+    setCurrentNoteTitle("");
+    cleanup();
+  });
+
+  const cleanUp = async (peekNoteId: string | null = null) => {
+    render(
+      <PeekNoteIdContext.Provider value={peekNoteId}>
+        <MeetingTranscriptView block={withMemos} editor={pageEditor} />
+      </PeekNoteIdContext.Provider>,
+    );
+    await flush();
+    fireEvent.click(await screen.findByRole("tab", { name: t("meetingBlock.tabCleanup") }));
+    fireEvent.click(screen.getByRole("button", { name: t("meetingBlock.cleanupRun") }));
+    await flush();
+  };
+  const sent = () => cleanupMock.mock.calls[0][0] as { notes?: string; vocabulary?: string };
+
+  it("「参照しない」の録音は送らず、理由を出す", async () => {
+    mark({ media: { "file-1": "excluded" } });
+    await cleanUp();
+    expect(cleanupMock).not.toHaveBeenCalled();
+    expect(screen.getByText(t("trust.materialBlocked"))).toBeTruthy();
+  });
+
+  it("印が無ければ、メモとページの本文と題を今までどおり手がかりにする（ゴミ箱のメモは読まない）", async () => {
+    await cleanUp();
+    expect(sent().notes).toBe("メモ memo-ok\nメモ memo-ex\n議題: 焼成温度");
+    expect(sent().vocabulary).toContain("定例の題");
+  });
+
+  it("「参照しない」のメモは読まない", async () => {
+    mark({ notes: { "memo-ex": "excluded" } });
+    await cleanUp();
+    expect(sent().notes).toBe("メモ memo-ok\n議題: 焼成温度");
+  });
+
+  it("「参照しない」のノートの中では、ページの本文と題を渡さない", async () => {
+    setMeetingNoteActions(noteActions({ isCurrentNoteExcludedFromAi: () => true }));
+    await cleanUp();
+    expect(sent().notes).toBe("メモ memo-ok\nメモ memo-ex");
+    expect(sent().vocabulary ?? "").not.toContain("定例の題");
+  });
+
+  it("サイドピークの中では、横のノート自身の印で決める", async () => {
+    mark({ notes: { "peek-ex": "excluded" } });
+    await cleanUp("peek-ex");
+    expect(sent().notes).toBe("メモ memo-ok\nメモ memo-ex");
+  });
+
+  describe("ノートに展開した発言のまとめ", () => {
+    const line = { id: "u1", type: "paragraph", props: {}, content: [{ type: "text", text: "[00:00] 相手: はじめます", styles: {} }], children: [] };
+    const expanded = { ...block, props: { ...block.props, expanded: true, expandedBlockIds: JSON.stringify(["u1"]) } };
+    const summarize = async () => {
+      const ed = {
+        ...editor,
+        document: [expanded, line],
+        getBlock: (id: string) => (id === "u1" ? line : id === expanded.id ? expanded : undefined),
+        insertBlocks: vi.fn(() => []),
+      };
+      render(<MeetingTranscriptView block={expanded} editor={ed} />);
+      await flush();
+      fireEvent.click(screen.getByRole("button", { name: t("meetingBlock.summarize") }));
+      await flush();
+    };
+
+    it("印が無ければ送る", async () => {
+      await summarize();
+      expect(summarizeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("「参照しない」の録音は送らず、理由を出す", async () => {
+      mark({ media: { "file-1": "excluded" } });
+      await summarize();
+      expect(summarizeMock).not.toHaveBeenCalled();
+      expect(screen.getByText(t("trust.materialBlocked"))).toBeTruthy();
+    });
+
+    it("「参照しない」のノートの発言は送らず、理由を出す", async () => {
+      setMeetingNoteActions(noteActions({ isCurrentNoteExcludedFromAi: () => true }));
+      await summarize();
+      expect(summarizeMock).not.toHaveBeenCalled();
+      expect(screen.getByText(t("trust.chatBlocked"))).toBeTruthy();
+    });
   });
 });
 
@@ -308,6 +459,7 @@ describe("新しいノート（議事録）に書き出す", () => {
       linkDerived: (id, from) => derived.push([id, from]),
       loadNoteText: async () => null,
       currentNote: () => ({ id: "page-1", title: "定例" }),
+      isCurrentNoteExcludedFromAi: () => false,
       appendToNote: async (noteId, blocks, links = []) => {
         appended.push({ noteId, blocks, links });
         return true;
@@ -347,6 +499,7 @@ describe("新しいノート（議事録）に書き出す", () => {
       linkDerived: () => {},
       loadNoteText: async () => null,
       currentNote: () => ({ id: "page-1", title: "定例" }),
+      isCurrentNoteExcludedFromAi: () => false,
       appendToNote: async (noteId) => {
         appended.push(noteId);
         return true;

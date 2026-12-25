@@ -11,7 +11,7 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { createReactInlineContentSpec } from "@blocknote/react";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
-import { renderMath } from "../math/render-katex";
+import { isTooLongToRender, renderMath } from "../math/render-katex";
 import { MathField } from "../math/math-field";
 import { getMathEditorMode } from "../math/editor-mode";
 import { t, useLocaleSubscription } from "../../i18n";
@@ -44,14 +44,16 @@ export const InlineMath = createReactInlineContentSpec(
       const inputRef = useRef<HTMLInputElement>(null);
       // 入力の小窓は body 直下へ出す（本文の枠で切れないように）。外側クリック判定に実 DOM が要る
       const popoverRef = useRef<HTMLDivElement>(null);
+      // 描けない長さの式は、見た目のエディタに渡さない（文字の編集で開く）
+      const visual = mode === "visual" && !isTooLongToRender(draft);
 
       useEffect(() => {
         if (!editing) setDraft(latex);
       }, [latex, editing]);
 
       useLayoutEffect(() => {
-        if (editing && mode === "latex") inputRef.current?.focus();
-      }, [editing, mode]);
+        if (editing && !visual) inputRef.current?.focus();
+      }, [editing, visual]);
 
       const commit = (value: string) => {
         (props.updateInlineContent as any)({ type: "inlineMath", props: { latex: value } });
@@ -101,7 +103,7 @@ export const InlineMath = createReactInlineContentSpec(
           </span>
           {editing && (
             <AnchoredPortal anchor={rootRef.current} containerRef={popoverRef} style={styles.popover}>
-              {mode === "visual" ? (
+              {visual ? (
                 // 記号パレットは math-field 内蔵のトグルから開く
                 <span style={styles.fieldShell}>
                   <MathField

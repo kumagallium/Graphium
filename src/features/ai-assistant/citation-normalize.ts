@@ -11,6 +11,7 @@
 // 揃える（panel.tsx replaceSourceLinks / source-mentions.ts linkifySourceMentions が
 // この形だけを解釈してクリック可能リンクにする）。解決できない引用は除去する。
 
+import { delimitedStarts, dropTrailingComment, linearRegExp, pairedStarts, sourceLabelStarts } from "../../lib/linear-scan";
 import { mediaKnowledgeSourceId } from "../wiki/ingest-skip";
 import { isTrashedMedia, type MediaIndexEntry } from "../asset-browser/media-index";
 
@@ -33,7 +34,8 @@ export function parseNumberedSources(wikiContext: string): {
   const numberToTitle = new Map<number, string>();
   // <knowledge> 側は種別ラベルを挟んで `[#N | Kind | "title"]`、<notes> 側は従来どおり
   // `[#N | "title"]`（末尾に (note) 等が付く）。中間セグメントは optional にして両方拾う。
-  const numberedPattern = /\[#(\d+)\s*\|\s*(?:[^|"]+\|\s*)?"([^"]+)"\]/g;
+  // 空白を読む所は 1 つにする（区切りの後の長い空白で時間が 2 乗にならないように）
+  const numberedPattern = /\[#(\d+)\s*\|(?:[^|"]+\|)?\s*"([^"]+)"\]/g;
   let m: RegExpExecArray | null;
   while ((m = numberedPattern.exec(wikiContext)) !== null) {
     const num = parseInt(m[1], 10);
@@ -77,13 +79,16 @@ function splitNumberLists(message: string, numberToTitle: ReadonlyMap<number, st
   );
 }
 
+// 閉じの無い開きが並んでも読み直さないように、開始位置を絞る
+const WIKI_INDEX_RE = linearRegExp(/<wiki-index>([\s\S]*?)<\/wiki-index>/g, pairedStarts([["<wiki-index>", "</wiki-index>"]]));
+
 /**
  * <wiki-index> ブロック内に列挙された全 Wiki ページタイトルを取り出す。
  * 枠は 2 つあることがある（一覧が大きいとき: 見取り図と、質問に近い題。retriever.ts）。全部の枠を読む
  */
 function parseIndexTitles(wikiContext: string): string[] {
   const indexTitles: string[] = [];
-  for (const block of wikiContext.matchAll(/<wiki-index>([\s\S]*?)<\/wiki-index>/g)) {
+  for (const block of wikiContext.matchAll(WIKI_INDEX_RE)) {
     const titleInIndex = /^- \*\*(.+?)\*\*/gm;
     let im: RegExpExecArray | null;
     while ((im = titleInIndex.exec(block[1])) !== null) {
@@ -119,7 +124,9 @@ export function normalizeWikiCitations(
     const cleaned = raw
       .trim()
       .replace(/^@/, "")
-      .replace(/^["“”'「『]+|["“”'」』]+$/g, "")
+      // 両端を分けて除く（末尾側は連なりの頭からだけ始め、長い連なりで 2 乗にならないようにする）
+      .replace(/^["“”'「『]+/, "")
+      .replace(/(?<!["“”'」』])["“”'」』]+$/, "")
       .trim();
     const exact = allValidTitles.find((t) => t === cleaned);
     if (exact) return exact;
@@ -160,8 +167,9 @@ export function normalizeWikiCitations(
   }
 
   const sources = new Set<string>();
-  const halfWidth = /\[Source:\s*"?([^"\]]+?)"?\]/g;
-  const fullWidth = /【Source:\s*([^】]+?)】/g;
+  // AI の返事に長い空白や閉じの無い開きが並んでも固まらない形。前後の空白は resolveTitle が除く
+  const halfWidth = linearRegExp(/\[Source:(?:\s*"([^"\]]+)|([^"\]]+))"?\]/g, sourceLabelStarts);
+  const fullWidth = linearRegExp(/【Source:([^】]+)】/g, delimitedStarts("【Source:", "】"));
 
   // 2) 全角【Source: ...】→ 半角 [Source: "title"]（解決できなければ除去）
   message = message.replace(fullWidth, (_full, raw: string) => {
@@ -175,8 +183,8 @@ export function normalizeWikiCitations(
 
   // 3) 半角 [Source: "..."] を正式タイトルに揃える（解決できない hallucination は除去）。
   //    解決できたタイトルは sources に集める（番号引用由来 [#N] もこの段で拾われる）。
-  message = message.replace(halfWidth, (_full, raw: string) => {
-    const resolved = resolveTitle(raw);
+  message = message.replace(halfWidth, (_full, quoted?: string, bare?: string) => {
+    const resolved = resolveTitle(quoted ?? bare ?? "");
     if (resolved) {
       sources.add(resolved);
       return `[Source: "${resolved}"]`;
@@ -365,6 +373,16 @@ export function appendKnowledgeReferenced(
  *
  * @param label ローカライズ済みの見出し（例: "🌐 Web の出典"）
  */
+const WIKI_WORTHY_INNER = /^\s*wiki_worthy:\s*(?:true|false)\s*$/;
+
+/**
+ * 返事の末尾の `<!-- wiki_worthy: true/false -->` を、前後の空白ごと落とす（表示には要らない印）。
+ * 長い空白が並ぶ返事でも時間が伸びないよう、後ろから読む（lib/linear-scan.ts）
+ */
+export function stripWikiWorthyMark(text: string): string {
+  return dropTrailingComment(text, WIKI_WORTHY_INNER);
+}
+
 export function appendWebSources(
   message: string,
   sources: ReadonlyArray<{ title?: string; url: string }>,

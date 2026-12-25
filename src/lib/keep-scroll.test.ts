@@ -38,6 +38,13 @@ describe("目印の選び方", () => {
     expect(anchorBeforeBlock(pane, "none")).toBeNull();
   });
 
+  it("id に引用符や改行があっても、そのブロックを見つける", () => {
+    const odd = 'x"]\n';
+    const pane = layout(b("s1") + b("s2"), { s1: [0, 400], [odd]: [400, 900] });
+    pane.querySelectorAll<HTMLElement>("[data-id]")[1].dataset.id = odd;
+    expect(anchorBeforeBlock(pane, odd)).toEqual({ blockId: "s1", edge: "bottom", offset: 400 });
+  });
+
   it("上端に見えている最初のブロックを使う。先頭にいるときは無し", () => {
     const pane = layout(b("a") + b("b"), { a: [0, 500], b: [500, 900] });
     expect(anchorAtTop(pane)).toBeNull();

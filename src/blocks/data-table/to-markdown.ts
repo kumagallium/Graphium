@@ -42,9 +42,11 @@ export const dataTableToMarkdown: BlockToMarkdown = (block, ctx) => {
   const source = parseDataTableSource(block.props?.source);
   if (!source) return [...ctx.children];
   const caption = String(block.props?.caption ?? "").trim() || defaultCaption(source.fileName);
-  // 計算で足した列も、画面と同じ規則（linked.ts）で右端に並べる
+  // 計算で足した列も、画面と同じ規則（linked.ts）で右端に並べる。中身を書かない素材の表には、足した列も書かない
   const data =
-    mergeLinkedColumns(peekDataTable(source), linkedColumnsFor(String(block.id ?? ""), ctx.calcWritebacks))?.data ?? null;
+    source.fileId && ctx.hideMedia?.(source.fileId)
+      ? null
+      : (mergeLinkedColumns(peekDataTable(source), linkedColumnsFor(String(block.id ?? ""), ctx.calcWritebacks))?.data ?? null);
   const out: MarkdownBlock[] = [
     textParagraph(
       t("dataTable.exportHeading", { caption, fileName: source.fileName }),

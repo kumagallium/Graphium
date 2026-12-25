@@ -65,6 +65,9 @@ export function buildTableNames(
  * ページの一部だけを変換するとき（ブロックのコピー・AI への引用）は
  * documentBlocks にページ全体を渡す。「表 N」の自動名は文書順で決まるので、
  * 選択範囲だけで数えると画面と違う番号になる。
+ *
+ * AI に渡す本文を作るときは hideMedia に「参照しない」の素材かの判定を渡す
+ * （データ表の行・録音の発言は、ノートではなく素材の中身なので）。
  */
 export async function blocksToMarkdown(
   editor: Pick<MarkdownCapableEditor, "blocksToMarkdownLossy">,
@@ -72,6 +75,7 @@ export async function blocksToMarkdown(
   options?: {
     tableMeta?: Record<string, TableMeta>;
     documentBlocks?: unknown;
+    hideMedia?: (fileId: string) => boolean;
     calcWritebacks?: Record<string, unknown[]>;
   },
 ): Promise<string> {
@@ -79,6 +83,7 @@ export async function blocksToMarkdown(
     blocks,
     DEFAULT_SCHEMA_INFO,
     buildTableNames(options?.documentBlocks ?? blocks, options?.tableMeta),
+    options?.hideMedia,
     options?.calcWritebacks,
   );
   if (sanitized.length === 0) return "";

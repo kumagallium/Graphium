@@ -16,6 +16,8 @@
 //   単色判定で除外する。ベクター figure の一部として埋め込まれた
 //   ベタ矩形だけが「画像」の場合、その PDF からは何も抽出されない。
 
+import { boundedPdfPageCount } from "../../lib/pdf-page-limit";
+
 // pdfjs はブラウザ専用（DOMMatrix 依存）。テスト環境（node）で純粋関数だけ
 // 呼びたいケースのために、トップレベル import を避けて関数内で遅延 import する。
 async function loadPdfjs() {
@@ -171,7 +173,9 @@ export async function extractEmbeddedPdfImages(
   let imageCounter = 0;
 
   try {
-    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+    // ページ数は PDF が自分で名乗る数。上限までを読む
+    const pageCount = boundedPdfPageCount(doc.numPages);
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
       if (signal?.aborted) {
         throw new DOMException("PDF image extraction aborted", "AbortError");
       }
@@ -261,7 +265,7 @@ export async function extractEmbeddedPdfImages(
       } finally {
         page.cleanup();
       }
-      onProgress?.(pageNumber, doc.numPages);
+      onProgress?.(pageNumber, pageCount);
     }
   } finally {
     await doc.destroy();

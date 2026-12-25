@@ -52,6 +52,7 @@ import {
   useUserTemplates,
   type UserTemplateRecord,
 } from "./user-template-store";
+import { ownGet } from "../../lib/own-table";
 
 /** 索引から使うのは「どのテンプレートから作ったか」と題名だけ */
 export type TemplateListNote = Pick<NoteIndexEntry, "noteId" | "title" | "templateFrom">;
@@ -147,7 +148,7 @@ function formatDate(iso: string): string {
 
 /** 共有エントリの extra から文字列を取り出す */
 function extraString(entry: SharedEntry, key: string): string {
-  const v = (entry.extra as Record<string, unknown> | undefined)?.[key];
+  const v = ownGet((entry.extra as Record<string, unknown> | undefined), key);
   return typeof v === "string" ? v : "";
 }
 
@@ -268,7 +269,7 @@ export function TemplateListView({
       if (entry.type !== "template") continue;
       const mine = !!email && entry.author?.email === email;
       const sourceNote = extraSourceNote(entry);
-      const root = sharedLibrary.entryRoots[entry.id];
+      const root = ownGet(sharedLibrary.entryRoots, entry.id)!;
       const folder = findSharedFolderByRoot(root);
       out.push({
         key: `shared:${entry.id}`,

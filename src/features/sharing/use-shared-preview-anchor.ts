@@ -14,6 +14,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §21 A / §22 B
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type React from "react";
@@ -93,12 +94,8 @@ export function useSharedPreviewAnchor(entryType: SharedEntryType): SharedPrevie
   const findBlockEl = useCallback((blockId: string): HTMLElement | null => {
     const root = previewRef.current;
     if (!root || !blockId) return null;
-    const escaped =
-      typeof CSS !== "undefined" && typeof CSS.escape === "function"
-        ? CSS.escape(blockId)
-        : blockId;
     return root.querySelector(
-      `[data-id="${escaped}"][data-node-type="blockOuter"]`,
+      `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`,
     ) as HTMLElement | null;
   }, []);
 
@@ -185,12 +182,8 @@ export function useSharedPreviewAnchor(entryType: SharedEntryType): SharedPrevie
       );
     }
     if (anchoredBlockId) {
-      const escaped =
-        typeof CSS !== "undefined" && typeof CSS.escape === "function"
-          ? CSS.escape(anchoredBlockId)
-          : anchoredBlockId;
       rules.push(
-        `${scope} [data-id="${escaped}"][data-node-type="blockOuter"] {
+        `${scope} [data-id=${cssAttrValue(anchoredBlockId)}][data-node-type="blockOuter"] {
   background: rgba(59, 130, 246, 0.08);
   border-left: 2px solid rgba(59, 130, 246, 0.5);
   transition: background 0.2s ease;

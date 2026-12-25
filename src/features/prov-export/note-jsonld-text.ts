@@ -28,6 +28,8 @@ export type NoteProvJsonLdTextInput = {
   planContext?: CollectNoteProvExtrasInput["planContext"];
   wikiEntities?: WikiEntityInfo[];
   options?: NoteProvExportInput["options"];
+  /** doc が一部を落とした写しのときの元の先頭ページ（本文の IRI を保存版と揃える） */
+  hashPage?: NoteProvExportInput["hashPage"];
   /** 素材に指定した元データを含めるか（既定は含める） */
   includeSourceData?: boolean;
 };
@@ -63,6 +65,7 @@ export function buildNoteProvJsonLdText(
     title: doc.title && doc.title.trim() ? doc.title : noteId,
     noteId,
     page,
+    hashPage: input.hashPage,
     wikiEntities: input.wikiEntities,
     crossNoteLinks,
     extras,

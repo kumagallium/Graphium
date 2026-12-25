@@ -83,6 +83,29 @@ describe("repairRawTitleCitations", () => {
     expect(JSON.stringify(doc)).toBe(before);
   });
 
+  it("[[題]]・[題]・【題】が並んでいれば、本文の順のまま 1 つずつ直す（閉じが足りないものは残す）", () => {
+    const doc = brokenSummary();
+    const [, para, , row] = doc.pages[0].blocks;
+    row.content[0].text = "@資料";
+    para.content[0].text = "a[資料]b【資料】c[[資料]]d[[資料]";
+    repairRawTitleCitations(doc);
+    expect(para.content.map((c: any) => c.text)).toEqual(["a", "@資料", "b", "@資料", "c", "@資料", "d[[資料]"]);
+  });
+
+  it("引用と参照の行が数万個あるページも、落ちずにすぐ直る", () => {
+    const doc = brokenSummary(`[[${TITLE}]]`.repeat(60_000));
+    const page = doc.pages[0];
+    for (let i = 0; i < 20_000; i++) {
+      page.blocks.push({ id: `x${i}`, type: "bulletListItem", props: {}, content: [{ type: "text", text: `@資料${i}`, styles: { textColor: "blue" } }], children: [] });
+      page.knowledgeLinks.push({ id: `kx${i}`, sourceBlockId: `x${i}`, targetBlockId: "", targetNoteId: `n${i}`, type: "reference", layer: "knowledge" });
+    }
+    const start = performance.now();
+    repairRawTitleCitations(doc);
+    expect(performance.now() - start).toBeLessThan(5_000);
+    const para = page.blocks[1].content;
+    expect(para.filter((c: any) => c.text === `@${TITLE}`)).toHaveLength(60_001);
+  });
+
   it("読み込み（migrateToLatest）で直る", () => {
     const doc = migrateToLatest(brokenSummary(), "self-id");
     expect(doc.pages[0].blocks[1].content.some((c: any) => c.text === `@${TITLE}`)).toBe(true);

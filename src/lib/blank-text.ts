@@ -33,3 +33,11 @@ export function isBlankText(text: string): boolean {
 export function visibleTextLength(text: string): number {
   return text.replace(INVISIBLE_FORMATTING_CHARS, "").length;
 }
+
+/**
+ * 題・素材名を新しく登録するときに 1 行へそろえる。空白の連なり（改行・CR・タブ・U+0085・
+ * U+2028・U+2029 を含む）を半角の空白 1 つに畳み、前後を落とす。保存済みの題の書き換えには使わない
+ */
+export function foldTitleSpaces(text: string): string {
+  return text.replace(/[\s\u0085]+/g, " ").trim();
+}

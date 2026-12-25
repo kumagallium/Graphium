@@ -20,6 +20,7 @@ import {
   type SharedEntry,
 } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
+import { updateOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import { appendHistory, existingEntryForUpdate } from "./share-history";
 import { carryUnknownEntryFields } from "./entry-unknown-fields";
 
@@ -121,6 +122,8 @@ export async function shareReference(
 
     const hash = await computeSharedEntryHash(baseSharedEntry, body);
     await provider.write(baseSharedEntry, body);
+    // 出し先を選び直して書いたときは、控えもそこに合わせる
+    if (isUpdate) updateOwnCopyRoot(id, options.sharedRoot);
 
     const sharedRef: MediaSharedRef = {
       id,

@@ -22,8 +22,12 @@ import {
 } from "../../lib/storage/shared";
 import type { ReadableCopyContext } from "./readable-copy";
 import { sharedEntryTitle } from "./shared-entry-parts";
+import { askShareChoices } from "./share-source-choice";
+import { ownCopyBlockedMessage } from "./own-copy-message";
+import { findOwnCopyByContent } from "./share-target";
 import {
-  getSharedEntryRoot,
+  decideOwnCopyRoot,
+  ensureSharedEntryRoots,
   getSharedLibrarySnapshot,
   notifySharedLibraryChanged,
   subscribeSharedLibrary,
@@ -59,6 +63,8 @@ export type UpdateSharedNoteDialogProps = {
   targetId: string;
   /** DI: 共有エントリ一覧（既定は共有ストア）。Storybook / テスト用 */
   entries?: readonly SharedEntry[];
+  /** 手元ノートの forkedFrom（反映先が自分の共有ノートのとき、写しを作った版かを確かめる） */
+  forkedFrom?: GraphiumDocument["forkedFrom"];
   /** 反映する本文を組み立てる（押した時点の最新。null なら反映しない） */
   resolveSource: () => Promise<GraphiumDocument | null>;
   /** 手元のノート id（渡すと反映後に基準版の控えを更新する） */
@@ -81,6 +87,7 @@ export function UpdateSharedNoteDialog({
   open,
   targetId,
   entries,
+  forkedFrom,
   resolveSource,
   noteId,
   readable,
@@ -102,17 +109,36 @@ export function UpdateSharedNoteDialog({
 
   const handleSubmit = useCallback(async () => {
     if (!author || !target) return;
-    const root = getSharedEntryRoot(target.id);
-    if (!root) return;
     setBusy(true);
     setError(null);
     try {
+      // 自分の共有物は再共有と同じ規則で決める。他の人の共有物は画面で選んだ相手へ書く
+      // （居場所は控えない）
+      await ensureSharedEntryRoots();
+      const others = target.author?.email !== author.email;
+      const decision = decideOwnCopyRoot(target.id, undefined, { remember: !others, others });
+      const root =
+        decision.root ??
+        (others ? null : await findOwnCopyByContent({ id: target.id, hash: forkedFrom?.hash }));
+      if (!root) {
+        setError(ownCopyBlockedMessage(decision, { others }));
+        return;
+      }
       const doc = await resolveSource();
       if (!doc) {
         setError(t("share.update.dialog.noTarget"));
         return;
       }
+      // 別フォルダへの引用と、共有先に無い資料を確かめる。やめたら何も書かない
+      const hideSourceIds = await askShareChoices(doc, root, {
+        selfIds: [noteId, target.id].filter((v): v is string => !!v),
+        alreadySharedFrom: { root, id: target.id },
+        isKnowledge: false,
+        t,
+      });
+      if (!hideSourceIds) return;
       const result = await (__update ?? updateSharedNoteFromCopy)(doc, {
+        hideSourceIds,
         root,
         author,
         blobRoot: getBlobRoot(root) ?? undefined,
@@ -137,7 +163,7 @@ export function UpdateSharedNoteDialog({
     } finally {
       setBusy(false);
     }
-  }, [author, target, resolveSource, t, __update, readable, noteId, onUpdated, onClose, onConflict]);
+  }, [author, target, forkedFrom, resolveSource, t, __update, readable, noteId, onUpdated, onClose, onConflict]);
 
   if (!open) return null;
 

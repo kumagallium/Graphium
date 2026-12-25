@@ -22,6 +22,7 @@ import {
   type SharedAssetItem,
 } from "./shared-blob-rows";
 import { countCommentsByTarget } from "./shared-comments";
+import { RenderInChild, SharedItemBoundary } from "./SharedItemBoundary";
 import {
   countProposalsByTarget,
   proposalStatus,
@@ -40,6 +41,7 @@ import { cn } from "../../lib/utils";
 import { useLocale, useT } from "../../i18n";
 import { listCollationLocale } from "../../lib/locale-format";
 import { HashBadge, type HashStatus } from "./hash-badge";
+import { ownGet } from "../../lib/own-table";
 
 // ラベル / プロセスは共有ノートの投影から描くタブで、この表は使わない。
 // タブの識別子だけ共通の型に載せる（呼び出し側のタブ状態が 1 つで済む）。
@@ -344,7 +346,7 @@ export function SharedLibraryTable({
       if (!email) continue;
       const prev = counts.get(email);
       counts.set(email, {
-        label: entry.author?.name ?? email,
+        label: entry.author?.name || email,
         count: (prev?.count ?? 0) + 1,
       });
     }
@@ -499,6 +501,11 @@ export function SharedLibraryTable({
       />
 
       <div className="flex-1 overflow-auto">
+        {(sharedSnapshot.unreadable ?? 0) > 0 && (
+          <div className="px-3 py-1.5 text-xs text-muted-foreground">
+            {t("library.unreadable", { count: String(sharedSnapshot.unreadable) })}
+          </div>
+        )}
         {items.length === 0 ? (
           <div className="text-center py-12 text-sm text-muted-foreground">{t(emptyKey)}</div>
         ) : isFilteredEmpty ? (
@@ -661,12 +668,24 @@ export function SharedLibraryTable({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((item) => {
+              {filtered.map((item) => (
+                // 1 行の描画に失敗しても、その行だけを「表示できません」にする
+                <SharedItemBoundary
+                  key={itemKey(item)}
+                  fallback={
+                    <tr>
+                      <td colSpan={99} role="alert" className="py-2 px-3 text-xs text-muted-foreground">
+                        {t("library.itemBroken")}
+                      </td>
+                    </tr>
+                  }
+                >
+                <RenderInChild render={() => {
                 // blob 行は SharedEntry ではないので、作者・共有日・フォルダ・行クリックは親ノートを使う
                 const source = itemSourceEntry(item);
                 const entry = item.kind === "entry" ? item.entry : null;
                 const isMine = !!currentIdentity && source.author?.email === currentIdentity.email;
-                const status = entry ? (hashStatus[entry.id] ?? "unknown") : "unknown";
+                const status = entry ? (ownGet(hashStatus, entry.id) ?? "unknown") : "unknown";
                 const isBusy = entry ? busyId === entry.id : importingKey === itemKey(item);
                 const kind = showKindColumn ? itemKind(item, t) : null;
                 const description = showDescriptionColumn && entry ? entryDescription(entry) : "";
@@ -693,7 +712,6 @@ export function SharedLibraryTable({
                   entry && !showTargetColumn ? (proposalCounts.get(entry.id) ?? 0) : 0;
                 return (
                   <tr
-                    key={itemKey(item)}
                     className={cn(
                       "border-b border-border/50 hover:bg-muted/50 transition-colors cursor-pointer group",
                       entry && selectedId === entry.id ? "bg-primary/5" : "",
@@ -818,7 +836,7 @@ export function SharedLibraryTable({
                     )}
                     <td className="py-2 px-3 text-xs text-muted-foreground truncate" title={source.author?.email}>
                       <span className="inline-flex items-center gap-1">
-                        <span className="truncate">{source.author?.name ?? t("library.unknownAuthor")}</span>
+                        <span className="truncate">{source.author?.name || t("library.unknownAuthor")}</span>
                         {isMine && (
                           <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[9px] uppercase tracking-wide shrink-0">
                             {t("library.you")}
@@ -954,7 +972,9 @@ export function SharedLibraryTable({
                     </td>
                   </tr>
                 );
-              })}
+                }} />
+                </SharedItemBoundary>
+              ))}
             </tbody>
           </table>
         )}

@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider, t } from "../../i18n";
 import { ProposeChangesDialog } from "./ProposeChangesDialog";
-import { __setSharedLibraryLoaderForTest, refreshSharedLibrary } from "./shared-library-store";
+import { __setSharedLibraryLoaderForTest, decideOwnCopyRoot, refreshSharedLibrary } from "./shared-library-store";
+import { ownCopyBlockedMessage } from "./own-copy-message";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { SharedEntry } from "../../lib/storage/shared";
 
@@ -129,6 +130,23 @@ describe("ProposeChangesDialog", () => {
       },
     });
     expect(screen.getByText(t("share.propose.dialog.baseStale"))).toBeTruthy();
+  });
+
+  it("元のノートと同じ id が 2 つの共有フォルダにあれば、どちらへも出さず、理由を出す", async () => {
+    const load = async () => ({
+      entries: { note: [TARGET], knowledge: [], reference: [], "data-manifest": [], template: [], report: [], comment: [], proposal: [] },
+      errors: {},
+    });
+    __setSharedLibraryLoaderForTest(load, { roots: ["/tmp/lab", "/tmp/wide"] });
+    const { share } = renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: t("share.propose.dialog.submit") }));
+    const blocked = await waitFor(() => {
+      const decision = decideOwnCopyRoot("note-1", undefined, { remember: false, others: true });
+      expect(decision).toMatchObject({ root: null, reason: "elsewhere", folders: ["/tmp/lab", "/tmp/wide"] });
+      return decision;
+    });
+    expect(await screen.findByText(ownCopyBlockedMessage(blocked, { others: true }))).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
   });
 
   it("押した時点の本文・元の id・現在の hash・題名・説明・基準版を封筒に載せる", async () => {

@@ -60,7 +60,8 @@ export type PlanSheet = {
 };
 
 const isUnitPart = (s: string) => /^[([（［].*[)\]）］]$/.test(s) || s === "-";
-const stripBrackets = (s: string) => s.replace(/^[([（［]\s*|\s*[)\]）］]$/g, "");
+// 閉じ側は空白の連なりの頭からだけ始める（長い空白で 2 乗になる）
+const stripBrackets = (s: string) => s.replace(/^[([（［]\s*/, "").replace(/(?<!\s)\s*[)\]）］]$/, "");
 // 見えない文字（制御・ゼロ幅・双方向の制御・タグ文字）は除く。Excel の中身はノートの本文になり、
 // AI も読むので、見えない指示を紛れ込ませない
 const INVISIBLE = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]|[\u{E0000}-\u{E007F}]/gu;
@@ -269,7 +270,7 @@ export function planSheet(sheet: WorkbookSheet, rows: number[] = candidateRows(s
  */
 function displayValue(raw: string): string {
   const text = clean(raw);
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text)) return text;
+  if (!/^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return text;
   const n = Number(text);
   if (!Number.isFinite(n)) return text;
   return String(Number(n.toPrecision(12)));

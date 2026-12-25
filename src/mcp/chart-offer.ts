@@ -44,7 +44,8 @@ import { getChartAppHtml } from "./apps/graph-view-html";
 import type { ToolContext } from "./tools";
 import { writeFileAtomic } from "./upkeep/atomic-write";
 import { READ_INJECTION_GUARD } from "./injection-guard";
-import { appDataDir, readNote, readNoteIndex, resolveGraphiumRoot, vaultExists } from "./vault";
+import { appDataDir, canonicalIdResolver, isNoteTrashed, notesDir, readNote, resolveGraphiumRoot, vaultExists } from "./vault";
+import { MAX_ARG_NAME } from "./input-limits";
 
 export const CHART_VIEW_URI = "ui://graphium/chart.html";
 
@@ -197,10 +198,10 @@ export function normalizeOfferedConfig(
 
 /** ゴミ箱に入っていない、ふつうのノートを読む（ナレッジのページは対象外） */
 function readUsableNote(noteId: string, root: string): { title: string; blocks: unknown[] } | { error: string } {
+  if (isNoteTrashed(noteId, root)) return { error: `NOT_FOUND: ノートはゴミ箱にあります: ${noteId}` };
   const doc = readNote(noteId, root) as { title?: string; wikiMeta?: unknown; pages?: { blocks?: unknown[] }[] } | null;
   if (!doc) return { error: `NOT_FOUND: ノートが見つかりません: ${noteId}` };
   if (doc.wikiMeta) return { error: `NOT_SUPPORTED: ナレッジのページにはチャートを足せません: ${noteId}` };
-  if (readNoteIndex(root)?.notes.find((n) => n.noteId === noteId)?.deletedAt) return { error: `NOT_FOUND: ノートはゴミ箱にあります: ${noteId}` };
   return { title: doc.title ?? "", blocks: doc.pages?.[0]?.blocks ?? [] };
 }
 
@@ -257,14 +258,16 @@ async function submitChartOfferNow(
 ): Promise<{ ok: true; offer: ChartOffer; duplicate: boolean } | { ok: false; error: string }> {
   const root = opts.root ?? resolveGraphiumRoot();
   if (!vaultExists(root)) return { ok: false, error: "Graphium の vault が見つかりません。" };
-  const note = readUsableNote(input.noteId, root);
+  // 案に書く id は、実際のファイル名の表記にそろえる
+  const noteId = canonicalIdResolver(root, [notesDir(root)])(input.noteId);
+  const note = readUsableNote(noteId, root);
   if ("error" in note) return { ok: false, error: note.error };
   const built = normalizeOfferedConfig(noteTables(note.blocks), input.config);
   if (!built.ok) return built;
   const now = opts.now ?? Date.now();
   const dir = appDataDir(root);
   const pending = readPendingChartOffers(dir, now);
-  const same = pending.find((o) => o.noteId === input.noteId && o.config === built.config);
+  const same = pending.find((o) => o.noteId === noteId && o.config === built.config);
   if (same) return { ok: true, offer: same, duplicate: true };
   if (pending.length >= CHART_OFFER_MAX_PENDING) {
     return {
@@ -275,7 +278,7 @@ async function submitChartOfferNow(
   const offer: ChartOffer = {
     version: 1,
     id: randomUUID(),
-    noteId: input.noteId,
+    noteId,
     noteTitle: note.title,
     tableBlockId: built.tableBlockId,
     config: built.config,
@@ -353,7 +356,7 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
         "見た目の細かな設定（軸名・色・凡例）は指定しない。利用者が反映したあとノートで整える。" +
         "ピークや外れ値などを指すラベル・矢印・四角・円は annotations で足せる（座標は表の値から決める）。",
       inputSchema: {
-        noteId: z.string().describe("チャートを足すノートの ID（search_notes の結果に含まれる）"),
+        noteId: z.string().max(MAX_ARG_NAME).describe("チャートを足すノートの ID（search_notes の結果に含まれる）"),
         chartType: z
           .enum(CHART_TYPES)
           .optional()
@@ -361,10 +364,10 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
         series: z
           .array(
             z.object({
-              table: z.union([z.number().int().min(1), z.string()]).describe("表の番号（上から 1, 2, …）"),
-              xColumn: z.string().optional().describe("X の列（histogram と box では不要）"),
-              yColumn: z.string().describe("Y の列"),
-              groupColumn: z.string().optional().describe("box だけ: この列の値ごとに箱を分ける"),
+              table: z.union([z.number().int().min(1), z.string().max(MAX_ARG_NAME)]).describe("表の番号（上から 1, 2, …）"),
+              xColumn: z.string().max(MAX_ARG_NAME).optional().describe("X の列（histogram と box では不要）"),
+              yColumn: z.string().max(MAX_ARG_NAME).describe("Y の列"),
+              groupColumn: z.string().max(MAX_ARG_NAME).optional().describe("box だけ: この列の値ごとに箱を分ける"),
             }),
           )
           .min(1)
@@ -378,12 +381,13 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
     async (input) => {
       const r = root();
       if (!vaultExists(r)) return text("Graphium の vault が見つかりません。", true);
-      const note = readUsableNote(input.noteId, r);
+      const noteId = canonicalIdResolver(r, [notesDir(r)])(input.noteId);
+      const note = readUsableNote(noteId, r);
       if ("error" in note) return text(note.error, true);
       const tables = noteTables(note.blocks);
       const built = buildChartConfig(tables, input);
       if (!built.ok) return guarded(`INVALID_INPUT: ${built.error}`, true);
-      void ctx.usage?.recordRead(input.noteId);
+      void ctx.usage?.recordRead(noteId);
       return {
         ...guarded(
           `ノート「${note.title}」のチャートの案を画面に出しました。まだノートには入っていません。` +
@@ -393,7 +397,7 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
               ? ` 注釈のうち落とした要素があります（直して出し直せます）: ${built.notes.join("; ")}`
               : ""),
         ),
-        structuredContent: { [CHART_REF_KEY]: { noteId: input.noteId, config: built.config } },
+        structuredContent: { [CHART_REF_KEY]: { noteId, config: built.config } },
       };
     },
   );
@@ -404,7 +408,7 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
     {
       title: "チャートの案の図のデータを受け取る",
       description: "チャートの案の画面が、propose_chart の結果に載った参照から、描く表のデータを受け取る。画面専用。",
-      inputSchema: { noteId: z.string(), config: z.string().max(32_000) },
+      inputSchema: { noteId: z.string().max(MAX_ARG_NAME), config: z.string().max(32_000) },
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: CHART_VIEW_URI, visibility: ["app"] } },
     },
@@ -441,7 +445,7 @@ export function registerChartOfferTools(server: McpServer, ctx: ToolContext = {}
       title: "チャートの案を Graphium へ送る",
       description:
         "チャートの案の画面で利用者が「Graphium に送る」を押したとき、案を Graphium の受け取り待ちに置く。ノートは書き換えない。画面専用。",
-      inputSchema: { noteId: z.string(), config: z.string().max(32_000) },
+      inputSchema: { noteId: z.string().max(MAX_ARG_NAME), config: z.string().max(32_000) },
       // 受け取り待ちに 1 件足すだけ（ノートは変えない）
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { resourceUri: CHART_VIEW_URI, visibility: ["app"] } },

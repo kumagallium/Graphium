@@ -116,5 +116,17 @@
   },
   "optInvalidPort": {
     "message": "Enter a port number from 1 to 65535."
+  },
+  "titleUnverified": {
+    "message": "Could not confirm that this is Graphium. The clip is saved to send later. Start Graphium, then connect again in the settings."
+  },
+  "titleOutdated": {
+    "message": "Please update Graphium to the latest version. The clip is saved to send later."
+  },
+  "optUnverified": {
+    "message": "Could not confirm that this is Graphium (the code may have been renewed). Start Graphium, then connect again."
+  },
+  "optOutdated": {
+    "message": "Please update Graphium to the latest version."
   }
 }

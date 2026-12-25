@@ -188,6 +188,34 @@ describe("useHashRouter のハッシュ解決", () => {
     expect(result.current.parseHash()).toEqual({ view: "wiki-editor", kind: "claim", wikiId: "k9" });
   });
 
+  it("% の並びが壊れた # でも投げない（復号できない区切りはそのまま読む）", () => {
+    // 投げると、その URL で開いたときに起動の途中（初回の復元）で落ちる
+    const { result } = renderHook(() => useHashRouter(noopActions(), true));
+    const cases: [string, unknown][] = [
+      ["#note/%", { view: "editor", fileId: "%" }],
+      ["#note/a%E0%A4%A", { view: "editor", fileId: "a%E0%A4%A" }],
+      ["#knowledge/claim/%zz", { view: "wiki-editor", kind: "claim", wikiId: "%zz" }],
+      ["#assets/image/%", { view: "assets", mediaType: "image", fileId: "%" }],
+      ["#labels/100%", { view: "labels", label: "100%" }],
+      ["#shared-entry/%", { view: "shared-entry", id: "%" }],
+      ["#chats/%", { view: "chat", chatId: "%" }],
+    ];
+    for (const [hash, route] of cases) {
+      window.location.hash = hash;
+      expect(result.current.parseHash(), hash).toEqual(route);
+    }
+    // 正しく符号化された # は今までどおり復号する
+    window.location.hash = "#note/a%20b";
+    expect(result.current.parseHash()).toEqual({ view: "editor", fileId: "a b" });
+  });
+
+  it("壊れた # で開いても、初回の復元が落ちない", () => {
+    window.location.hash = "#note/%";
+    const actions = noopActions();
+    expect(() => renderHook(() => useHashRouter(actions, true))).not.toThrow();
+    expect(actions.openFile).toHaveBeenCalledWith("%");
+  });
+
   it("共有エントリの全画面を #shared-entry/<id> として往復できる", async () => {
     const actions = { ...noopActions(), openSharedEntryView: vi.fn() };
     const { result } = renderHook(() => useHashRouter(actions, true));
@@ -239,6 +267,12 @@ describe("サイドピークの履歴", () => {
     act(() => result.current.navigate({ view: "editor", fileId: "a", peek: "p2" }));
     expect(pushSpy).toHaveBeenCalledTimes(2);
     expect(window.location.hash).toBe("#note/a?peek=p2");
+  });
+
+  it("id に壊れた文字があっても、移動で例外を投げない", () => {
+    const { result } = renderHook(() => useHashRouter(noopActions(), true));
+    act(() => result.current.navigate({ view: "editor", fileId: "a", peek: "p\uD800" }));
+    expect(window.location.hash).toBe(`#note/a?peek=p${encodeURIComponent("\uFFFD")}`);
   });
 
   it("同じピークを開き直しても積まない", () => {

@@ -1,12 +1,14 @@
 // 判断フレームの title → id 解決（保存ループの 2 パス目）。
 // 仕様: docs/internal/handoff_to_claude_code_judgment_rule_frames.md §5.3
 
+import { foldTitleSpaces } from "../../lib/blank-text";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { IngesterOutput } from "../../server/services/wiki-ingester";
 
 type TitleId = { title: string; id: string };
 
-const norm = (s: string) => s.trim().toLowerCase();
+// 知見の題は登録時に空白を畳むので、参照する側も同じ形にして照合する
+const norm = (s: string) => foldTitleSpaces(s).toLowerCase();
 
 /**
  * Ingester 出力の triggerTitles / rationaleRuleTitles を id に解決する。

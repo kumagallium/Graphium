@@ -10,6 +10,8 @@
 //   なぜ type で絞らないか: blob は content-addressed なので、同じ画像を
 //   ノートとテンプレートで共有すると hash が一致する。片方の type だけ数えると
 //   「まだ使われている blob を消す」か「永久に残す」かのどちらかになる。
+// - 更新で本文から外れた blob は、その場で片付ける（releaseBlobs）。片付けきれなかった・
+//   前の版がまだ指している分は、封筒の extra.retiredBlobs に残し、次の更新・共有解除で試し直す
 // - ローカル側の sharedRef 削除は呼び出し側で行う（ノート編集状態を直接触らないため）
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §3 Unshare
@@ -30,7 +32,8 @@ import {
  * - template: テンプレート共有の auto-blob（share-template）
  * - proposal: 変更の提案（share-proposal）。auto-blob の extra.blobs に加えて
  *   基準版の本文を置いた extra.baseRef も blob を指す
- * 他の type（reference / knowledge / report）は現状 extra.blobs を書かない。
+ * - knowledge: ナレッジのページの auto-blob（share-knowledge）
+ * 他の type（reference / report）は現状 extra.blobs を書かない。
  * 書くようになったらここに足すこと（漏れると参照中の blob を消す事故になる）。
  */
 const BLOB_REFERENCING_TYPES: SharedEntryType[] = [
@@ -38,6 +41,7 @@ const BLOB_REFERENCING_TYPES: SharedEntryType[] = [
   "note",
   "template",
   "proposal",
+  "knowledge",
 ];
 
 export type UnshareEntryOptions = {
@@ -75,7 +79,7 @@ function blobHashOf(value: unknown): string | null {
  * - extra.baseRef: 提案の基準版本文（content-addressed なので、同じ基準版から
  *   出た複数の提案が同じ hash を指す。数え漏らすと他人の提案の基準版が消える）
  */
-function extractBlobHashes(entry: SharedEntry): string[] {
+export function extractBlobHashes(entry: SharedEntry): string[] {
   const extra = (entry.extra ?? {}) as Record<string, unknown>;
   const hashes: string[] = [];
   if (Array.isArray(extra.blobs)) {
@@ -87,6 +91,91 @@ function extractBlobHashes(entry: SharedEntry): string[] {
   const baseHash = blobHashOf(extra.baseRef);
   if (baseHash) hashes.push(baseHash);
   return hashes;
+}
+
+/**
+ * 封筒の extra.retiredBlobs（本文から外れたが、置き場から消せたと確かめていない hash）。
+ * 参照としては数えない（数えると、いつまでも消えない）
+ */
+export function retiredBlobHashes(entry: SharedEntry): string[] {
+  const raw: unknown = (entry.extra as Record<string, unknown> | undefined)?.retiredBlobs;
+  return Array.isArray(raw) ? raw.filter((h): h is string => typeof h === "string" && h.length > 0) : [];
+}
+
+/** previous が指していた（指していたまま未処理だった）もののうち、next が指さない hash */
+export function droppedBlobHashes(previous: SharedEntry, next: SharedEntry): string[] {
+  const kept = new Set(extractBlobHashes(next));
+  return [...new Set([...extractBlobHashes(previous), ...retiredBlobHashes(previous)])].filter(
+    (h) => !kept.has(h),
+  );
+}
+
+/** extra.retiredBlobs を hashes にした写し。空なら欄を持たない */
+export function withRetiredBlobs(entry: SharedEntry, hashes: readonly string[]): SharedEntry {
+  const extra: Record<string, unknown> = { ...(entry.extra ?? {}) };
+  delete extra.retiredBlobs;
+  if (hashes.length > 0) extra.retiredBlobs = [...hashes];
+  return { ...entry, extra };
+}
+
+/** 受け付け中のノートの前の版が指す hash。読めなければ例外 */
+async function versionBlobHashes(provider: LocalFolderSharedProvider, id: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const name of await provider.listVersions(id)) {
+    out.push(...extractBlobHashes((await provider.readVersion(id, name)).entry));
+  }
+  return out;
+}
+
+/**
+ * hashes のうち、共有フォルダのどの共有物も前の版も指していないものを置き場から消す。
+ * 数え漏れがありうる（読めないものがある）ときは何も消さない（残すほうが安全）
+ */
+export async function releaseBlobs(
+  provider: LocalFolderSharedProvider,
+  blobRoot: string,
+  hashes: readonly string[],
+): Promise<{ deletedBlobs: string[]; retainedBlobs: string[] }> {
+  const all = [...new Set(hashes)];
+  const keepAll = { deletedBlobs: [], retainedBlobs: all };
+  if (all.length === 0) return keepAll;
+  const stillReferenced = new Set<string>();
+  let complete = true;
+  for (const type of BLOB_REFERENCING_TYPES) {
+    try {
+      const entries = await provider.list(type, () => {
+        complete = false;
+      });
+      for (const e of entries) {
+        for (const h of extractBlobHashes(e)) stillReferenced.add(h);
+        // 前の版を持つのはノートだけ
+        if (type === "note") {
+          for (const h of await versionBlobHashes(provider, e.id)) stillReferenced.add(h);
+        }
+      }
+    } catch {
+      complete = false;
+    }
+  }
+  if (!complete) return keepAll;
+
+  const blobProvider = new LocalFolderBlobProvider(blobRoot);
+  const deletedBlobs: string[] = [];
+  const retainedBlobs: string[] = [];
+  for (const hash of all) {
+    if (stillReferenced.has(hash)) {
+      retainedBlobs.push(hash);
+      continue;
+    }
+    try {
+      await blobProvider.delete(hash);
+      deletedBlobs.push(hash);
+    } catch {
+      // 個別の delete 失敗は致命ではない（blob だけ残る）。続行
+      retainedBlobs.push(hash);
+    }
+  }
+  return { deletedBlobs, retainedBlobs };
 }
 
 /**
@@ -106,51 +195,23 @@ export async function unshareEntry(
     let blobHashesToCheck: string[] = [];
     try {
       const { entry } = await provider.read(sharedId);
-      // 同じ hash を 2 通り（blobs と baseRef）で指していることがあるので畳む
-      blobHashesToCheck = [...new Set(extractBlobHashes(entry))];
+      // 更新で外れて残っている分も試し直す。同じ hash を 2 通りで指していることがあるので畳む
+      blobHashesToCheck = [...new Set([...extractBlobHashes(entry), ...retiredBlobHashes(entry)])];
+      // 前の版は共有解除で消えるので、指していた分を消す前に控える
+      if (entry.type === "note") {
+        const older = await versionBlobHashes(provider, sharedId).catch(() => []);
+        blobHashesToCheck = [...new Set([...blobHashesToCheck, ...older])];
+      }
     } catch {
       // 読み出せない（既に消えている等）場合は GC せず削除のみ試行
     }
 
     await provider.delete(sharedId);
 
-    const deletedBlobs: string[] = [];
-    const retainedBlobs: string[] = [];
-
-    if (blobHashesToCheck.length > 0 && options.blobRoot) {
-      // 残存している entry を全件読んで参照中の hash を集める。
-      // 1 type でも読めなかったら GC そのものを諦める（数え漏れたまま消すと、
-      // まだ使われている blob を落として他人の共有を壊す。残す方が安全）
-      const stillReferenced = new Set<string>();
-      let listComplete = true;
-      for (const type of BLOB_REFERENCING_TYPES) {
-        try {
-          for (const e of await provider.list(type)) {
-            for (const h of extractBlobHashes(e)) stillReferenced.add(h);
-          }
-        } catch {
-          listComplete = false;
-        }
-      }
-      if (!listComplete) {
-        return { ok: true, deletedBlobs: [], retainedBlobs: blobHashesToCheck };
-      }
-
-      const blobProvider = new LocalFolderBlobProvider(options.blobRoot);
-      for (const hash of blobHashesToCheck) {
-        if (stillReferenced.has(hash)) {
-          retainedBlobs.push(hash);
-          continue;
-        }
-        try {
-          await blobProvider.delete(hash);
-          deletedBlobs.push(hash);
-        } catch {
-          // 個別の delete 失敗は致命ではない（blob だけ残る）。続行
-          retainedBlobs.push(hash);
-        }
-      }
-    }
+    const { deletedBlobs, retainedBlobs } =
+      blobHashesToCheck.length > 0 && options.blobRoot
+        ? await releaseBlobs(provider, options.blobRoot, blobHashesToCheck)
+        : { deletedBlobs: [], retainedBlobs: [] };
 
     return { ok: true, deletedBlobs, retainedBlobs };
   } catch (e) {

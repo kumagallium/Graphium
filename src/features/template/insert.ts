@@ -7,6 +7,7 @@
 // 書いていたため、SidePeek では使えなかった（ピークで挿すと注釈がメイン側のノートに付く）。
 // ここでは挿入先のエディタと書き込み先のストアを引数で受け取り、どちらも同じ手順で挿す。
 
+import { holdRemoteImages } from "../../blocks/remote-content/ai-insert";
 import { canRemoveEmptyLine, enclosingStepForStepBlocks } from "../../blocks/step/insert-step";
 import { t as tStatic } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
@@ -23,7 +24,10 @@ import type { StepAttributes } from "../context-label/label-attributes";
 // 共有ライブラリはバレル（features/sharing）を経由しない。バレルは ShareTemplateDialog →
 // share-template → features/template を読むので循環参照になる（TemplatePickerModal と同じ）
 import { getSharedEntryRoot, readSharedEntryBody } from "../sharing/shared-library-store";
+import { isOwnSharedBody } from "../../lib/storage/shared/own-body";
+import { gateTemplateLocalRefs } from "../sharing/local-refs";
 import { materializeSharedBlobs } from "../sharing/materialize-blobs";
+import { gateForeignTemplateBlocks } from "./foreign-template-gate";
 import { readCellText, readFirstColumnName } from "../table-meta/table-cells";
 import { pageTemplateToBuildResult } from "./from-page-template";
 import { deserializeTemplate } from "./save";
@@ -141,7 +145,8 @@ function applyInsertion(
       // テーブル挿入と同じ記録の仕方）。名前は挿入した表から読む
       for (const { blockId, type, columnName, choices } of columnTypes) {
         const inserted = editor.getBlock?.(blockId);
-        const headerCells = inserted?.content?.rows?.[0]?.cells ?? [];
+        const cells = inserted?.content?.rows?.[0]?.cells;
+        const headerCells: unknown[] = Array.isArray(cells) ? cells : [];
         const exists = !!columnName && headerCells.some((c: any) => readCellText(c) === columnName);
         const name = exists ? columnName! : readFirstColumnName(inserted);
         if (type === "select") stores.setColumnChoices(blockId, name, choices ?? []);
@@ -251,6 +256,8 @@ export async function loadSharedTemplate(
   uploadFile?: (file: File) => Promise<string>,
 ): Promise<PageTemplate | null> {
   let template: PageTemplate;
+  // 差し込むと「見つからない」になる素材の数
+  let missing = 0;
   try {
     const { body, verified } = await readSharedEntryBody(entry);
     if (!verified) {
@@ -260,6 +267,8 @@ export async function loadSharedTemplate(
     }
     // バイト列を生文字列として扱うと日本語が壊れる。必ず TextDecoder で読む
     template = deserializeTemplate(new TextDecoder().decode(body));
+    // この端末のものを指す参照は外す（自分が共有したままのテンプレートなら、そのまま使う）
+    if (!(await isOwnSharedBody(entry.id, body))) ({ template, dropped: missing } = gateTemplateLocalRefs(template));
   } catch (e) {
     window.alert(tStatic("template.picker.loadFailed", { error: e instanceof Error ? e.message : String(e) }));
     return null;
@@ -297,10 +306,14 @@ export async function loadSharedTemplate(
       uploadMedia: async (file) => ({ url: await uploadFile(file) }),
     });
     template = { ...template, blocks: materialized.doc.pages[0]?.blocks ?? template.blocks };
-    if (materialized.missing.length > 0) {
-      window.alert(tStatic("template.picker.mediaMissing", { count: String(materialized.missing.length) }));
-    }
+    missing += materialized.missing.length;
   }
+  if (missing > 0) window.alert(tStatic("template.picker.mediaMissing", { count: String(missing) }));
 
-  return template;
+  // 他人が決めた MCP の画面は、押すまで読み込まない。テンプレートの外の表・ブロック・ノートを指す
+  // 書き込み先と控えは外す（foreign-template-gate.ts）
+  const blocks = gateForeignTemplateBlocks(template.blocks ?? []);
+  // 外部画像も自動では取りに行かない（URL を決めたのは作者。「読み込む」を押すまで枠のまま）
+  holdRemoteImages(blocks);
+  return { ...template, blocks };
 }

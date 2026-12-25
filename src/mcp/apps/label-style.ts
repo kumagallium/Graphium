@@ -51,9 +51,9 @@ export const LABEL_NAMES: Record<"ja" | "en", Record<string, string>> = {
 };
 
 export function labelName(label: string, lang: "ja" | "en"): string {
-  return LABEL_NAMES[lang][label] ?? label;
+  return Object.prototype.hasOwnProperty.call(LABEL_NAMES[lang], label) ? LABEL_NAMES[lang][label] : label;
 }
 
 export function labelColor(label: string): string {
-  return LABEL_COLORS[label] ?? LABEL_FALLBACK_COLOR;
+  return Object.prototype.hasOwnProperty.call(LABEL_COLORS, label) ? LABEL_COLORS[label] : LABEL_FALLBACK_COLOR;
 }

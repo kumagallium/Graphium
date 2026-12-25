@@ -37,7 +37,6 @@ export { SharedFolderPicker, SharedFolderMultiPicker, needsSharedFolderChoice, l
 export {
   shareProposal,
   updateProposal,
-  withdrawProposal,
   readProposalExtra,
   proposalEntriesFor,
   countProposalsByTarget,
@@ -47,7 +46,6 @@ export {
   type ProposalStatus,
   type ShareProposalOptions,
   type ShareProposalResult,
-  type WithdrawProposalOptions,
 } from "./share-proposal";
 export {
   saveForkBase,
@@ -186,7 +184,15 @@ export { BulkShareModal } from "./BulkShareModal";
 export { FolderShareButton } from "./FolderShareButton";
 export { FolderShareHost } from "./FolderShareHost";
 export { removeFolderShareLinksUnder, renameFolderShareLinks } from "./folder-share-link";
-export { resolveShareTarget, type ShareTarget } from "./share-target";
+export {
+  resolveShareTarget,
+  findOwnCopyByContent,
+  isOwnCopyUnplaced,
+  isOwnCopyFolderUnregistered,
+  type ShareTarget,
+} from "./share-target";
+export { ownCopyBlockedMessage, shareTargetFailureMessage } from "./own-copy-message";
+export { unshareOwnCopy, type UnshareOwnCopyResult } from "./unshare-own-copy";
 export {
   getSharedLibrarySnapshot,
   refreshSharedLibrary,
@@ -196,6 +202,8 @@ export {
   getSharedLibraryRoot,
   getSharedEntryRoot,
   resolveOwnCopyRoot,
+  decideOwnCopyRoot,
+  type OwnCopyDecision,
   ensureSharedEntryRoots,
   resolveSharedEntryRoot,
   useSharedLibrary,

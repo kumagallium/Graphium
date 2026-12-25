@@ -24,6 +24,7 @@ import { newId } from "../../lib/id";
 import { bodyWidthToDocFields, resolveBodyWidth } from "../paper-mode/body-width";
 import { migrateTableMeta } from "../table-meta/migration";
 import { remapCalcTargetsInBlocks } from "../../blocks/calc/remap-targets";
+import { ownSet } from "../../lib/own-table";
 
 /**
  * Deep-clone a BlockNote block tree, assigning a new ID to every block.
@@ -62,7 +63,7 @@ export function remapLabels(
   const out: Record<string, string> = {};
   for (const [oldId, label] of Object.entries(labels)) {
     const next = idMap.get(oldId);
-    if (next) out[next] = label;
+    if (next) ownSet(out, next, label);
   }
   return out;
 }
@@ -79,7 +80,7 @@ export function remapByBlockId<T>(
   const out: Record<string, T> = {};
   for (const [oldId, value] of Object.entries(src)) {
     const next = idMap.get(oldId);
-    if (next) out[next] = value;
+    if (next) ownSet(out, next, value);
   }
   return out;
 }
@@ -140,7 +141,7 @@ function remapTableMeta(
   const out: Record<string, TableMeta> = {};
   for (const [oldId, meta] of Object.entries(src)) {
     const next = idMap.get(oldId);
-    if (next) out[next] = { ...meta };
+    if (next) ownSet(out, next, { ...meta });
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

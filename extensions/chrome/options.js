@@ -1,5 +1,5 @@
 // 設定画面
-import { parsePairingCode } from "./lib.js";
+import { parsePairingCode, verifyServer } from "./lib.js";
 
 const $ = (id) => document.getElementById(id);
 const msg = (k, subs) => chrome.i18n.getMessage(k, subs) || k;
@@ -19,10 +19,14 @@ async function refreshQueue() {
   $("sendNow").disabled = n === 0;
 }
 
-/** @returns {"ok"|"unauthorized"|"unreachable"} */
+/** @returns {"ok"|"unauthorized"|"unreachable"|"mismatch"|"outdated"} */
 async function ping(cfg) {
+  // 合言葉は、相手を確かめられたときだけ送る
+  const verified = await verifyServer(cfg);
+  if (verified !== "ok") return verified;
   try {
     const res = await fetch(`http://127.0.0.1:${cfg.port}/api/clip/ping`, {
+      redirect: "error",
       headers: { "X-Graphium-Clip-Token": cfg.token },
     });
     if (res.status === 200) return "ok";
@@ -33,6 +37,14 @@ async function ping(cfg) {
   }
 }
 
+/** つながらなかった理由の文言キー */
+const STATUS_KEYS = {
+  unauthorized: "optUnauthorized",
+  mismatch: "optUnverified",
+  outdated: "optOutdated",
+  unreachable: "optUnreachable",
+};
+
 /** 上の「いまの状態」の行 */
 async function refreshConnState() {
   const s = await chrome.storage.local.get("pairingCode");
@@ -40,8 +52,7 @@ async function refreshConnState() {
   if (!cfg) return setStatus($("connState"), msg("optNotConnected"));
   const r = await ping(cfg);
   if (r === "ok") setStatus($("connState"), msg("optConnected"), true);
-  else if (r === "unauthorized") setStatus($("connState"), msg("optUnauthorized"), false);
-  else setStatus($("connState"), msg("optUnreachable"), false);
+  else setStatus($("connState"), msg(STATUS_KEYS[r]), false);
 }
 
 function currentPort() {
@@ -84,9 +95,15 @@ async function connect() {
       const body = await r.json().catch(() => ({}));
       if (body.status === "pending") continue;
       $("pairNumber").hidden = true;
-      if (body.status === "approved" && parsePairingCode(body.code)) {
-        await chrome.storage.local.set({ pairingCode: body.code });
-        $("code").value = body.code;
+      const issued = body.status === "approved" ? parsePairingCode(body.code) : null;
+      if (issued) {
+        // 返ってきた値をそのまま保存しない。送り先は利用者がつないだポートに固定し
+        // （相手に送り先を差し替えさせない）、その相手が合言葉を知っていることを確かめる
+        const verified = await verifyServer({ port, token: issued.token });
+        if (verified !== "ok") return setStatus($("pairStatus"), msg(STATUS_KEYS[verified]), false);
+        const code = `${port}.${issued.token}`;
+        await chrome.storage.local.set({ pairingCode: code });
+        $("code").value = code;
         setStatus($("pairStatus"), msg("optPairApproved"), true);
         await refreshConnState();
         await sendNow();
@@ -108,8 +125,7 @@ async function test() {
   if (!cfg) return setStatus($("status"), msg("optInvalid"), false);
   const r = await ping(cfg);
   if (r === "ok") setStatus($("status"), msg("optConnected"), true);
-  else if (r === "unauthorized") setStatus($("status"), msg("optUnauthorized"), false);
-  else setStatus($("status"), msg("optUnreachable"), false);
+  else setStatus($("status"), msg(STATUS_KEYS[r]), false);
 }
 
 async function save() {
@@ -126,8 +142,7 @@ async function save() {
 async function sendNow() {
   const r = await chrome.runtime.sendMessage({ type: "flush" });
   if (r?.sent > 0) setStatus($("queueStatus"), msg("optSent", [String(r.sent)]), true);
-  else if (r?.status === "unauthorized") setStatus($("queueStatus"), msg("optUnauthorized"), false);
-  else if (r?.status && r.status !== "ok") setStatus($("queueStatus"), msg("optUnreachable"), false);
+  else if (r?.status && r.status !== "ok") setStatus($("queueStatus"), msg(STATUS_KEYS[r.status] ?? "optUnreachable"), false);
   await refreshQueue();
 }
 

@@ -13,6 +13,7 @@
 // 寄せる先も無いページは灯せないので、「グラフに無い」として数だけ見出しに出す（unplottedPages）。
 
 import type { ChatMessage } from "../../lib/document-types";
+import { boundedStarts, linearRegExp } from "../../lib/linear-scan";
 import { toUsageRef } from "../ai-usage/usage-log";
 import { usageRefToGraphId } from "../ai-usage/usage-activity";
 
@@ -99,7 +100,8 @@ export function usedPagesSignature(weights: ReadonlyMap<string, number>): string
   return [...weights].map(([id, w]) => `${id}=${w}`).join("|");
 }
 
-const WEB_LINK_RE = /\]\((https?:\/\/[^)\s]+)\)/g;
+// 閉じの無いリンクが並んでも読み直さないように、開始位置を絞る
+const WEB_LINK_RE = linearRegExp(/\]\((https?:\/\/[^)\s]+)\)/g, boundedStarts("](http", /[)\s]/, ")"));
 
 /** 本文に出てくる Web の出典（Markdown リンクの URL）の数（重複なし） */
 export function countWebSources(content: string): number {
@@ -117,7 +119,8 @@ export function latestWebSourceCount(messages: readonly Pick<ChatMessage, "role"
 }
 
 /** AI に渡した文脈（retriever・道具の結果）の番号付き見出し `[#N | (Kind |) "題名"]` */
-const CONTEXT_TITLE_RE = /\[#\d+\s*\|\s*(?:[^|"]+\|\s*)?"([^"]+)"\]/g;
+// 空白を読む所は 1 つにする（区切りの後の長い空白で時間が 2 乗にならないように）
+const CONTEXT_TITLE_RE = /\[#\d+\s*\|(?:[^|"]+\|)?\s*"([^"]+)"\]/g;
 
 /** 文脈に出てくるページの題名（出てきた順・重複なし）。AI が「読んだ」ページ */
 export function contextTitles(context: string): string[] {

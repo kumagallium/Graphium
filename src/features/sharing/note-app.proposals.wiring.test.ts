@@ -71,6 +71,12 @@ describe("取り込みの手順", () => {
     expect(steps).toContain("editor.replaceBlocks(editor.document,");
   });
 
+  it("相手の本文にある外部画像を、エディタへ入れる前に自動の取り込みから外す", () => {
+    const holdAt = steps.indexOf("holdRemoteImages(request.theirs.pages[0]?.blocks)");
+    expect(holdAt).toBeGreaterThan(-1);
+    expect(steps.indexOf("editor.replaceBlocks(")).toBeGreaterThan(holdAt);
+  });
+
   it("ラベルと PROV リンクをストアへ反映する（次の保存で巻き戻さない）", () => {
     expect(steps).toContain("applyAdoptedPageAnnotations({ labelStore, linkStore, page })");
   });

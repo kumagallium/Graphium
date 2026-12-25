@@ -43,6 +43,8 @@ export type LineageRelation =
   | "external"; // pdf:/url: 外部ソース
 
 const MAX_DEPTH = 10;
+// 互いに引くページがあると経路の数だけ点が増えるので、総数にも上限を置く
+const MAX_NODES = 20_000;
 
 type ParentRef = { parentId: string; relation: LineageRelation };
 
@@ -259,11 +261,13 @@ export function buildLineageTreeWith(
     };
   };
 
+  let nodeCount = 0;
   const visit = (id: string, depth: number, ancestors: Set<string>, relations: LineageRelation[]): LineageNode => {
     const baseNode = buildNode(id, depth, relations);
+    nodeCount++;
     // 外部ソース（pdf / url / document / chat / memo）は末端ノード。これ以上は遡れない。
     if (baseNode.kind !== "note" && baseNode.kind !== "wiki") return baseNode;
-    if (depth >= MAX_DEPTH) return baseNode;
+    if (depth >= MAX_DEPTH || nodeCount > MAX_NODES) return baseNode;
     if (ancestors.has(id)) return { ...baseNode, cycle: true };
 
     const nextAncestors = new Set(ancestors);

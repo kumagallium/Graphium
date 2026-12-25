@@ -6,9 +6,14 @@
 //   - "metadata-only" : リンクローカル（169.254.0.0/16・fe80::/10）とクラウドのメタデータだけ止める。
 //                       利用者が自分で指定する URL（PDF など）に使う。LAN の文書を読む正当な使い方があるので
 //                       LAN は止めない（公開の通り道 host.net.fetchPublic を持つ端末では、つなぐ側が LAN も止める）
+// 最初の宛先が公開のアドレスなら、リダイレクト先には "strict" を当てる（公開ページから内向きへ誘導させない）。
+// ただし同じホスト・同じポート（http から https への切り替えを含む）の間は、元の方針のままにする。
 // どちらも、リダイレクトは自動で辿らず 1 段ずつ（最大 5 回）、要求を送る前に宛先を検査する。
-// ホスト名は DNS で解決した全アドレスも見る。ただし検査した後に接続先が別の IP に変わる
-// （DNS リバインディング）ことまでは防げない —— それにはソケット単位の検査が要る。
+// ホスト名は DNS で解決した全アドレスも見る。名前を引けなかった（失敗・時間切れ・答えが空）ときは止める
+// （確かめられない宛先へは行かせない）。ただし名前をプロキシが引く要求（host.net.namesResolvedByProxy）は、
+// 端末で外の名前を引けない社内の環境があるので、字面の確認だけで通す（名前の先はプロキシの判断になる）。
+// 検査した後に接続先が別の IP に変わる（DNS の答えが変わる）ことは、対応している経路では、
+// 確かめたアドレスにだけつないで防ぐ（すべての経路ではない）。
 //
 // 名前を引くのは土台の口（host.net.resolveAddresses）。名前を引く手段が無い端末（null）では、
 // つなぐ側で同じ確認をしていると端末が名乗っているとき（checksTargetsOnConnect）だけ字面の確認で通し、
@@ -36,7 +41,13 @@ function parseIpv4(host: string): [number, number, number, number] | null {
 }
 
 function isLinkLocalOrMetadataIpv4(o: [number, number, number, number]): boolean {
-  return o[0] === 169 && o[1] === 254;
+  // 100.100.100.200 は Alibaba Cloud のメタデータ
+  return (o[0] === 169 && o[1] === 254) || o.join(".") === "100.100.100.200";
+}
+
+/** GCE の IPv6 メタデータ（fd20:ce::254） */
+function isGceMetadataIpv6(h: string): boolean {
+  return expandIpv6(h)?.join(":") === [0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254].join(":");
 }
 
 function isPrivateIpv4Octets(o: [number, number, number, number]): boolean {
@@ -97,14 +108,21 @@ export function isBlockedAddress(address: string, policy: TargetPolicy): boolean
   if (!h.includes(":")) return false;
   if (/^fe[89ab][0-9a-f]:/.test(h)) return true; // link-local fe80::/10
   if (h.startsWith("fd00:ec2:")) return true; // AWS の IPv6 メタデータ
+  if (isGceMetadataIpv6(h)) return true;
   const emb = embeddedIpv4(h);
   if (emb) return policy === "strict" ? isPrivateIpv4Octets(emb) : isLinkLocalOrMetadataIpv4(emb);
   if (policy === "strict") {
     if (h === "::1" || h === "::") return true;
+    if (/^fe[c-f][0-9a-f]:/.test(h)) return true; // 旧 site-local fec0::/10
+    const g = expandIpv6(h);
+    if (g && g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // 局所の NAT64 64:ff9b:1::/48
     if (/^f[cd][0-9a-f]{2}:/.test(h)) return true; // ULA fc00::/7
   }
   return false;
 }
+
+/** 公開の DNS には無い名前（ドットの無い名前・社内や家庭の中で使われる末尾。RFC 6762 の付録 G ほか） */
+const INTERNAL_ONLY_NAME = /^[^.]+$|\.(?:local|localdomain|internal|intranet|private|corp|home|lan|home\.arpa)$/;
 
 /** URL の字面（hostname）だけで見る判定。DNS は引かない */
 export function isBlockedUrl(rawUrl: string, policy: TargetPolicy): boolean {
@@ -123,7 +141,8 @@ export function isBlockedUrl(rawUrl: string, policy: TargetPolicy): boolean {
 /** null は「この端末では名前を引けない」 */
 type Resolver = (hostname: string) => Promise<string[] | null>;
 
-const LOOKUP_TIMEOUT_MS = 3000;
+// 名前解決の失敗は「止める」ので、遅いだけの正当な名前解決を落とさない長さにする
+const LOOKUP_TIMEOUT_MS = 5000;
 
 const defaultResolver: Resolver = (hostname) => host.net.resolveAddresses(hostname, LOOKUP_TIMEOUT_MS);
 
@@ -134,38 +153,104 @@ export function setHostResolverForTest(fn?: Resolver): void {
   resolver = fn ?? defaultResolver;
 }
 
-/** 字面に加えて、DNS で解決した全アドレスも見る。解決できないホストは（接続も失敗するので）通す */
-export async function isBlockedAfterResolve(rawUrl: string, policy: TargetPolicy): Promise<boolean> {
-  if (isBlockedUrl(rawUrl, policy)) return true;
+/** "blocked" = 止める宛先 / "unresolved" = 名前を引けず、宛先を確かめられない */
+export type BlockedReason = "blocked" | "unresolved";
+
+/** 字面に加えて、DNS で解決した全アドレスも見る。通してよければ null */
+async function checkTarget(rawUrl: string, policy: TargetPolicy): Promise<BlockedReason | null> {
+  return (await inspectTarget(rawUrl, policy)).reason;
+}
+
+/**
+ * checkTarget に加えて、公開の宛先か（内向きと言い切れないか）も返す。
+ * 引いた答えに公開のアドレスが 1 つでもあれば公開とみなす（実際にはそこへつながりうる）。
+ */
+async function inspectTarget(
+  rawUrl: string,
+  policy: TargetPolicy,
+): Promise<{ reason: BlockedReason | null; isPublic: boolean; internal: string[]; addresses: string[] | null }> {
+  // addresses は名前を引いて確かめたアドレス（IP の字面・名前を引けない端末では null）
+  const stop = (reason: BlockedReason) => ({ reason, isPublic: false, internal: [] as string[], addresses: null });
+  if (isBlockedUrl(rawUrl, policy)) return stop("blocked");
   let name: string;
   try {
     name = normalizeHost(new URL(rawUrl).hostname);
   } catch {
-    return true;
+    return stop("blocked");
   }
-  if (parseIpv4(name) || name.includes(":") || name.startsWith("[")) return false; // IP リテラルは字面で判定済み
+  // IP リテラルは字面で判定済み
+  if (parseIpv4(name) || name.includes(":") || name.startsWith("[")) {
+    return { reason: null, isPublic: !isBlockedUrl(rawUrl, "strict"), internal: [], addresses: null };
+  }
   let addresses: string[] | null;
   try {
     addresses = await resolver(name);
   } catch {
-    return false;
+    addresses = [];
   }
   // 名前を引けない端末: つなぐ側で確認していると名乗っていなければ、確かめられないので止める
-  if (addresses === null) return !host.net.checksTargetsOnConnect;
-  return addresses.some((a) => isBlockedAddress(a, policy));
+  if (addresses === null) {
+    if (!host.net.checksTargetsOnConnect) return stop("blocked");
+    return { reason: null, isPublic: !isBlockedUrl(rawUrl, "strict"), internal: [], addresses: null };
+  }
+  if (addresses.length === 0) {
+    // 要求はプロキシにしか渡らない（直結になるなら fetchPinned が断る）
+    const internalOnly = INTERNAL_ONLY_NAME.test(name);
+    if (host.net.namesResolvedByProxy?.(rawUrl) && !(internalOnly && policy === "strict")) {
+      return { reason: null, isPublic: !internalOnly, internal: [], addresses: [] };
+    }
+    // 通すと、あとの接続が別の答えを引いたときに内向きの宛先へ届きうる
+    return stop("unresolved");
+  }
+  if (addresses.some((a) => isBlockedAddress(a, policy))) return stop("blocked");
+  const localName = name === "localhost" || name.endsWith(".localhost");
+  const internal = addresses.filter((a) => isBlockedAddress(a, "strict"));
+  return { reason: null, isPublic: !localName && internal.length < addresses.length, internal, addresses };
+}
+
+/** 止める宛先か（名前を引けないホストも止める） */
+export async function isBlockedAfterResolve(rawUrl: string, policy: TargetPolicy): Promise<boolean> {
+  return (await checkTarget(rawUrl, policy)) !== null;
 }
 
 /** 公開の Web を読む fetch。端末が専用の通り道を持っていればそれを使う */
 export const publicFetch: typeof globalThis.fetch = (input, init) => (host.net.fetchPublic ?? globalThis.fetch)(input, init);
 
+/**
+ * 1 本の要求を送る。端末の公開の通り道があればそれ、無ければ確かめたアドレスにだけつなぐ fetch、
+ * どちらも使えなければ標準の fetch
+ */
+function sendChecked(url: string, init: RequestInit, addresses: string[] | null): Promise<Response> {
+  if (!host.net.fetchPublic && host.net.fetchPinned && addresses) return host.net.fetchPinned(url, init, addresses);
+  return publicFetch(url, init);
+}
+
+/** 例外が「つなぐ側が宛先を止めた」ものか（undici は接続の失敗を TypeError に包み、元を cause に入れる） */
+function isBlockedByConnector(e: unknown): boolean {
+  if (!(e instanceof Error)) return false;
+  return e.name === "BlockedTargetError" || (e as { cause?: { name?: unknown } }).cause?.name === "BlockedTargetError";
+}
+
 export class BlockedTargetError extends Error {
-  constructor() {
-    super("This host is not allowed");
+  constructor(readonly reason: BlockedReason = "blocked") {
+    super(reason === "unresolved" ? "This host could not be found" : "This host is not allowed");
     this.name = "BlockedTargetError";
   }
 }
 
 const MAX_REDIRECTS = 5;
+
+/** 同じホストの中の転送か。ポートは同じか、http の既定から https の既定への切り替えだけ */
+function isSameSite(first: string, next: string): boolean {
+  try {
+    const a = new URL(first);
+    const b = new URL(next);
+    if (normalizeHost(a.hostname) !== normalizeHost(b.hostname)) return false;
+    return (a.protocol === b.protocol && a.port === b.port) || (a.protocol === "http:" && !a.port && b.protocol === "https:" && !b.port);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * リダイレクトを自動で辿らず、1 段ずつ宛先を検査してから要求を送る fetch。
@@ -177,14 +262,30 @@ export async function guardedFetch(
   policy: TargetPolicy,
 ): Promise<Response> {
   let current = rawUrl;
+  // 最初の宛先が公開なら、別のホストへのリダイレクトでは内向き（ループバック・LAN・リンクローカル）へ行かせない。
+  // 同じホストの中の転送は、公開の IPv6 と LAN の IPv4 を両方持つ機器があるので、元の方針のまま通す。
+  // ただし内向きのアドレスは、最初の名前解決にもあったものだけ（2 回目から内側を返す名前を通さない）
+  let hopPolicy = policy;
+  let publicStart = false;
+  let firstInternal = new Set<string>();
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (await isBlockedAfterResolve(current, policy)) throw new BlockedTargetError();
+    // 一度よそへ出たあとは、戻ってきても緩めない
+    if (publicStart && !isSameSite(rawUrl, current)) hopPolicy = "strict";
+    const { reason, isPublic, internal, addresses } = await inspectTarget(current, hopPolicy);
+    if (reason) throw new BlockedTargetError(reason);
+    // 注: 転送先は最初の答えを基準に確かめる。最初の要求で届く範囲より広がらない
+    if (hop === 0) {
+      publicStart = isPublic;
+      firstInternal = new Set(internal);
+    } else if (publicStart && internal.some((a) => !firstInternal.has(a))) {
+      throw new BlockedTargetError();
+    }
     let res: Response;
     try {
-      res = await publicFetch(current, { ...init, redirect: "manual" });
+      res = await sendChecked(current, { ...init, redirect: "manual" }, addresses);
     } catch (e) {
       // つなぐ側（端末の通り道）が宛先を止めた
-      if (e instanceof Error && e.name === "BlockedTargetError") throw new BlockedTargetError();
+      if (isBlockedByConnector(e)) throw new BlockedTargetError();
       throw e;
     }
     if (res.status >= 300 && res.status < 400) {
@@ -202,7 +303,7 @@ export async function guardedFetch(
       continue;
     }
     // 実装によっては最終 URL が入る。想定外の宛先に変わっていたら捨てる
-    if (res.url && res.url !== current && isBlockedUrl(res.url, policy)) {
+    if (res.url && res.url !== current && isBlockedUrl(res.url, hopPolicy)) {
       void res.body?.cancel();
       throw new BlockedTargetError();
     }

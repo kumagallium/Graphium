@@ -89,6 +89,13 @@ describe("blocksToMarkdown", () => {
     expect(blocksToMarkdown(blocks)).toBe("## 見出し");
   });
 
+  it("heading の level が負の数・巨大な数・数でない値でも投げず、# は 6 個まで", () => {
+    for (const level of [-1, 0, 1.5, 7, 500_000_000, 1e21, Infinity, "x", null, true, { toString: 1 }]) {
+      const blocks = [{ type: "heading", props: { level }, content: text("見出し") }];
+      expect(blocksToMarkdown(blocks), String(JSON.stringify(level))).toMatch(/^#{1,6} 見出し$/);
+    }
+  });
+
   it("bulletListItem を - に変換する", () => {
     const blocks = [{ type: "bulletListItem", content: text("項目1") }];
     expect(blocksToMarkdown(blocks)).toBe("- 項目1");
@@ -375,5 +382,22 @@ describe("blocksToMarkdown（HTML の画面ブロック）", () => {
     // Python ブロックもコードとして出る（空は出ない）
     expect(blocksToMarkdown([{ type: "python", props: { code: "print(1)" }, children: [] }])).toBe("```python\nprint(1)\n```");
     expect(blocksToMarkdown([{ type: "python", props: { code: "" }, children: [] }])).toBe("");
+  });
+});
+
+describe("blocksToMarkdown（バッククォートの連なりが非常に多いコード）", () => {
+  it("例外にならず、中身より長いフェンスで囲む", () => {
+    const text = "\`\`\`\` " + "\` ".repeat(250_000) + "x";
+    const t = performance.now();
+    for (const block of [
+      { type: "diagram", props: { source: text } },
+      { type: "htmlPreview", props: { source: text } },
+      { type: "python", props: { code: text } },
+    ]) {
+      const out = blocksToMarkdown([block] as any);
+      expect(out.startsWith("\`\`\`\`\`")).toBe(true);
+      expect(out.endsWith("\n\`\`\`\`\`")).toBe(true);
+    }
+    expect(performance.now() - t).toBeLessThan(3_000);
   });
 });

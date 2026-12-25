@@ -25,6 +25,7 @@ import type { GraphiumDocument, NoteLink, TableMeta } from "../../lib/document-t
 import type { GraphiumIndex } from "../navigation/index-file";
 import { noteLinkKind } from "../../lib/note-link-kind";
 import { mentionLabelsInBlock } from "./mention-paste";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 /** 相手ノートの一覧上の情報（一覧に無ければ null） */
 export type NoteLinkTargetInfo = { derivedFromNoteId?: string } | null;
@@ -57,7 +58,7 @@ export type ConnectionCleanupResult = {
   restored: NoteLink[];
 };
 
-const nfc = (s: string) => s.normalize("NFC").trim();
+const nfc = (s: string) => normalizeNfc(s).trim();
 
 /** ブロックとその子孫を平らに並べる */
 function flattenBlocks(blocks: ReadonlyArray<any>, out: any[] = []): any[] {

@@ -22,6 +22,6 @@ export function lanBaseFromInput(input: string, defaultPort: number): LanBase {
   if (THIS_DEVICE.has(host) || host.startsWith("127.")) return { ok: false, reason: "thisDevice" };
   const port = url.port || String(defaultPort);
   // 道筋が無ければ OpenAI 互換の口（/v1）を足す。書いてあればそのまま使う
-  const path = url.pathname === "/" ? "/v1" : url.pathname.replace(/\/+$/, "");
+  const path = url.pathname === "/" ? "/v1" : url.pathname.replace(/(?<!\/)\/+$/, "");
   return { ok: true, base: `${url.protocol}//${url.hostname}:${port}${path}` };
 }

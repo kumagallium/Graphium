@@ -168,13 +168,18 @@ export function buildCitationNumberDecorations(doc: PMNode): DecorationSet {
   let footnoteLang: string | null = null;
   items.forEach((it, i) => {
     if (it.kind !== "text" || (i > refIndex && i < refEnd)) return;
-    for (const run of it.runs) {
+    // 注記も引用も位置の順なので、注記の位置は前へ進めるだけでよい
+    let next = 0;
+    for (let r = 0; r < it.runs.length; r++) {
+      const run = it.runs[r];
       const n = numbers.get(numberKey(run.title));
       if (n === undefined) continue;
-      // 注記は引用のすぐ後ろ（間に空白だけ）に置かれる
-      const note = it.notes.find(
-        (s) => s.from >= run.to && doc.textBetween(run.to, s.from).trim() === "",
-      );
+      // 注記は引用のすぐ後ろ（間に空白だけ）に置かれる。後ろの最初の注記より先は、その注記の文字が挟まる
+      while (next < it.notes.length && it.notes[next].from < run.to) next++;
+      const after = it.notes[next];
+      // 次の引用が手前にあれば @ の文字が挟まるので、間の文字は読まない
+      const blocked = !after || (r + 1 < it.runs.length && it.runs[r + 1].from < after.from);
+      const note = !blocked && doc.textBetween(run.to, after.from).trim() === "" ? after : undefined;
       if (note) {
         footnoteLang ??= note.lang;
         decorations.push(Decoration.inline(note.from, note.to, { class: "gm-cite-note" }));

@@ -240,7 +240,7 @@ export type ImportStep =
  * - 名前だけがぶつかるときは「名前 (2)」のように別の名前で足す（別の送り先を同じ名前で上書きしない）
  */
 export function planImport(file: ConnectionFile, existing: ExistingModel[]): ImportStep[] {
-  const norm = (s: string | null) => (s ?? "").trim().replace(/\/+$/, "").toLowerCase();
+  const norm = (s: string | null) => (s ?? "").trim().replace(/(?<!\/)\/+$/, "").toLowerCase();
   const taken = new Set(existing.map((m) => m.name.trim().toLowerCase()));
   const { provider, apiBase } = file.connection;
   return file.connection.models.map((m) => {

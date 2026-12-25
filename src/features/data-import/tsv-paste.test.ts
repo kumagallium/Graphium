@@ -83,6 +83,17 @@ describe("parseTsvPaste", () => {
   });
 });
 
+describe("parseTsvPaste: 長い入力", () => {
+  it("改行が何万行も続く文字でも、すぐ終わる", () => {
+    const started = performance.now();
+    // 末尾でない所に長い改行がある入力
+    expect(parseTsvPaste({ text: `a${"\n".repeat(200_000)}b` })).toBeNull();
+    expect(parseTsvPaste({ text: `a\tb\n1\t2${"\n".repeat(200_000)}` })).toEqual([["a", "b"], ["1", "2"]]);
+    expect(parseTsvPaste({ text: `a\tb\r\n1\t2\r\n\r\n` })).toEqual([["a", "b"], ["1", "2"]]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
 describe("handleTsvPaste", () => {
   it("空の行に貼ると表になり、1 回の元に戻すで戻る", () => {
     const editor = createEditor([{ type: "paragraph", content: [] }]);

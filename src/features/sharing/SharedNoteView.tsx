@@ -14,6 +14,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §22 B
 
+import { repairDocumentShape } from "../../lib/document-shape";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, GitCompareArrows, History, Link2, MessageSquare, Network, Waypoints, X } from "lucide-react";
 import type { AuthorIdentity } from "../document-provenance/types";
@@ -59,6 +60,7 @@ import {
 // barrel（../ai-assistant）は循環するので実ファイルを指す
 import { AiAssistantProvider, useAiAssistant } from "../ai-assistant/store";
 import { blocksToMarkdown } from "../markdown-export/blocks-to-markdown";
+import { quoteMediaHider } from "../source-trust/quote-gate";
 import { SharedNoteChatPanel, type SharedNoteChatDeps } from "./SharedNoteChatPanel";
 import { supportsSharedChat } from "./shared-chat";
 import { getSharedEntryRoot, useSharedLibrary } from "./shared-library-store";
@@ -87,6 +89,7 @@ import { canUpdateSharedNote } from "./update-shared-note";
 import { ProposalDiffPanel } from "./ProposalDiffPanel";
 import { useProposalDiff } from "./use-proposal-diff";
 import type { ProposalDiffInput } from "./proposal-diff";
+import { ownGet } from "../../lib/own-table";
 
 /**
  * 右レールに出すパネル。既定はコメント（読んですぐ返せる状態で開く）。
@@ -373,7 +376,7 @@ function SharedNoteViewInner({
   );
 
   // 手順は投影から引く（本文を読めた共有ノートにだけ載る）
-  const processProjection = activeProjection.entries[entry.id] ?? null;
+  const processProjection = ownGet(activeProjection.entries, entry.id) ?? null;
   const processGraph = processProjection?.process?.graph ?? null;
   // StepFlowView を作り直すための key。id だけだと、共有ノートが更新されて同じ id の
   // まま別の手順構成に入れ替わったときに同じインスタンスが再利用され、新旧のノードが
@@ -437,7 +440,7 @@ function SharedNoteViewInner({
   const tableMeta = useMemo<Record<string, TableMeta>>(() => {
     if (!body) return {};
     try {
-      const doc = JSON.parse(body) as GraphiumDocument;
+      const doc = repairDocumentShape(JSON.parse(body) as GraphiumDocument);
       const merged: Record<string, TableMeta> = {};
       for (const page of doc.pages ?? []) Object.assign(merged, page.tableMeta ?? {});
       return merged;
@@ -462,10 +465,13 @@ function SharedNoteViewInner({
       try {
         const block = editor.getBlock?.(blockId);
         if (!block) return;
+        const hideMedia = await quoteMediaHider([block]);
+        if (!hideMedia) return;
         quoted = await blocksToMarkdown(editor, [block], {
           tableMeta,
           // 「表 N」の自動名は文書順で決まる。選択範囲だけで数えると画面と番号がずれる
           documentBlocks: editor.document,
+          hideMedia,
         });
       } catch {
         // 変換できない段落（未知のブロック等）は引用にしない

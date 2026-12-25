@@ -2990,9 +2990,18 @@ body.gph-col-resizing * {
   color: inherit;
 }
 /* 書き出しと末尾は余白を持たせない（題のすぐ下・スクロール末尾が浮かないように） */
+/* 記事の中身は、この箱の外に描かせない（図の変形やはみ出しで、題や出どころの表示に重ねさせない）。
+   余白の分だけ外へ広げてあるのは、端のリンクのフォーカスの枠が切れないようにするため */
+.graphium-reader-body {
+  contain: paint;
+  padding: 4px;
+  margin: -4px;
+}
 .graphium-reader-body > :first-child,
 .graphium-reader-body > :first-child > :first-child,
 .graphium-reader-body > :first-child > :first-child > :first-child { margin-top: 0; }
+/* 図（SVG の foreignObject）の中の段落に、本文の段落の余白を当てない（枠の中の文字がずれる） */
+.graphium-reader-article foreignObject p { margin: 0; }
 
 /* 声で書く: AI が整えている最中の段落（保存されない見た目だけ。終わると元の濃さへ戻る） */
 [data-voice-pending] {

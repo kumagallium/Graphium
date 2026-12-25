@@ -40,6 +40,8 @@ function blobRef(hash: string): BlobRef {
 class FakeFs {
   entries = new Map<string, string>(); // "folder/id" → StoredEntry JSON
   blobs = new Set<string>();
+  /** 受け付け中のノートの前の版（id → ファイル名 → StoredEntry JSON） */
+  versions: Record<string, Record<string, string>> = {};
   /** list を失敗させたい folder（読み出し不能の再現用） */
   failListFolders = new Set<string>();
 
@@ -89,6 +91,10 @@ class FakeFs {
         case "shared_blob_delete":
           this.blobs.delete(args.hash);
           return null;
+        case "shared_versions_list":
+          return Object.keys(this.versions[args.id] ?? {});
+        case "shared_version_read":
+          return this.versions[args.id][args.name];
         default:
           throw new Error(`unmocked: ${cmd}`);
       }

@@ -7,6 +7,7 @@
 // 変換できないもの（WMF / 不明形式 など）だけ黙ってスキップする。
 
 import mammoth from "mammoth";
+import { repackOfficeWithinLimits } from "../../lib/office-unzip";
 import {
   RENDERABLE_IMAGE_EXTS,
   convertNonRenderableImage,
@@ -38,8 +39,11 @@ export async function extractDocxImages(
   const files: File[] = [];
   const stats: DocxImageExtractStats = { attempted: 0, skipped: 0, collected: 0 };
 
+  // 展開すると巨大な .docx は mammoth に渡さない。渡すのは詰め直した zip
+  const safeBuffer = repackOfficeWithinLimits(new Uint8Array(arrayBuffer)).buffer;
+
   await mammoth.convertToHtml(
-    { arrayBuffer },
+    { arrayBuffer: safeBuffer },
     {
       convertImage: mammoth.images.imgElement(async (image) => {
         stats.attempted++;

@@ -16,6 +16,7 @@ import {
   useContext,
   useState,
 } from "react";
+import { ownSet } from "../../lib/own-table";
 /** メディアブロックに付与可能なインラインラベル（Phase D-3-β）。 */
 export type MediaInlineLabelType = "material" | "tool" | "attribute" | "output";
 
@@ -62,7 +63,7 @@ export function MediaInlineLabelProvider({ children }: { children: ReactNode }) 
 
   const getSnapshot = useCallback((): Record<string, MediaLabelEntry> => {
     const obj: Record<string, MediaLabelEntry> = {};
-    for (const [k, v] of labels) obj[k] = v;
+    for (const [k, v] of labels) ownSet(obj, k, v);
     return obj;
   }, [labels]);
 

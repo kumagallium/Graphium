@@ -39,6 +39,8 @@ import {
   type ProcessIndex,
 } from "../features/network-graph/process-index";
 import { queuePeekSave, registerLivePeek } from "../lib/peek-save-queue";
+import { TRUST_APP_DATA_KEY, type TrustFile } from "../features/source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../features/source-trust/trust-store";
 import type { StorageProvider } from "../lib/storage/types";
 import type { GraphiumDocument, GraphiumFile } from "../lib/document-types";
 
@@ -1343,6 +1345,24 @@ describe("useFileManager: 同じ中身の素材を二度登録しない", () => 
     expect(entry?.derivedFromAssets).toEqual(["pdf-a", "pdf-b"]);
   });
 
+  it("新しい版として足した素材は、登録した時点で前の版につながっている。ふつうの登録では欄を作らない", async () => {
+    setupProvider();
+    const { result } = await renderFileManager();
+    await waitFor(() => expect(result.current.mediaIndex).not.toBeNull());
+
+    let first!: { fileId: string; entry: object };
+    let next!: { fileId: string; entry: object };
+    await act(async () => {
+      first = await result.current.handleUploadAsset(imageFile("図.png", [1]));
+      next = await result.current.handleUploadAsset(imageFile("図.png", [1, 2]), {
+        derivedFromAssets: [first.fileId],
+        revisionOf: first.fileId,
+      });
+    });
+    expect(first.entry).not.toHaveProperty("revisionOf");
+    expect(next.entry).toMatchObject({ revisionOf: first.fileId, derivedFromAssets: [first.fileId] });
+  });
+
   it("アーカイブ済みの素材は使い回さない（一覧から外したものを戻さない）", async () => {
     const mock = setupProvider();
     const { result } = await renderFileManager();
@@ -2308,6 +2328,193 @@ describe("useFileManager: 新しい版のノートからは派生しない（関
       await result.current.handleDeriveWholeNote("派生");
     });
     expect(mock.calls.createFile.length).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 「参照しない」のノートの写し。印はノートの id に付くので、写しにも付けないと、
+// 外したはずの本文が、複製した先から AI に渡る
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: 「参照しない」のノートの写しにも印を付ける", () => {
+  const EXCLUDED_FOLDER = "過去の記録";
+
+  function setupMarked(seed: Record<string, GraphiumDocument>, marks: Partial<TrustFile>) {
+    const mock = setupProvider(seed);
+    // 印の読み込みはモジュールに覚えられるので、前の試験の分を捨てる
+    __setTrustFileForTest(null);
+    mock.appData.set(TRUST_APP_DATA_KEY, { version: 1, folders: {}, notes: {}, media: {}, ...marks });
+    const writes: string[] = [];
+    const flags = { failReadTrust: false, failWriteTrust: false };
+    const { readAppData, writeAppData } = mock.provider;
+    Object.assign(mock.provider, {
+      async readAppData(key: string) {
+        if (key === TRUST_APP_DATA_KEY && flags.failReadTrust) throw new Error("trust read failure");
+        return readAppData!.call(mock.provider, key);
+      },
+      async writeAppData(key: string, data: unknown) {
+        if (key === TRUST_APP_DATA_KEY) {
+          if (flags.failWriteTrust) throw new Error("trust write failure");
+          writes.push(key);
+        }
+        return writeAppData!.call(mock.provider, key, data);
+      },
+    });
+    const marksNow = () => (mock.appData.get(TRUST_APP_DATA_KEY) as TrustFile).notes;
+    return { mock, flags, writes, marksNow };
+  }
+
+  async function openAndDuplicate(id: string) {
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile(id);
+    });
+    let copyId: string | null = null;
+    await act(async () => {
+      copyId = await result.current.handleDeriveWholeNote();
+    });
+    return { result, copyId: copyId as string | null };
+  }
+
+  it("ノートの複製: 自分の印でも、フォルダの印でも、写しは「参照しない」で始まる", async () => {
+    const own = setupMarked({ src: mockDoc("外したノート") }, { notes: { src: "excluded" } });
+    const first = await openAndDuplicate("src");
+    expect(own.marksNow()).toEqual({ src: "excluded", [first.copyId!]: "excluded" });
+
+    // 写しはフォルダに入らないので、フォルダの印も写し自身の印として付ける
+    const inFolder = setupMarked(
+      { src: mockDoc("フォルダの中のノート", { noteContexts: [EXCLUDED_FOLDER] }) },
+      { folders: { [EXCLUDED_FOLDER]: "excluded" } },
+    );
+    const second = await openAndDuplicate("src");
+    expect(inFolder.mock.files.get(second.copyId!)?.doc.noteContexts).toBeUndefined();
+    expect(inFolder.marksNow()).toEqual({ [second.copyId!]: "excluded" });
+  });
+
+  it("印の無いノート・「信頼できる」のノートの写しには、何も付けない", async () => {
+    const { marksNow, writes } = setupMarked(
+      { src: mockDoc("信頼できるノート") },
+      { folders: { [EXCLUDED_FOLDER]: "excluded" }, notes: { src: "trusted" } },
+    );
+    const { copyId } = await openAndDuplicate("src");
+    expect(copyId).not.toBeNull();
+    expect(marksNow()).toEqual({ src: "trusted" });
+    expect(writes).toEqual([]);
+  });
+
+  it("印を付けられなければ、写しを残さずに知らせる。元のノートも変えない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { mock, flags } = setupMarked({ src: mockDoc("外したノート") }, { notes: { src: "excluded" } });
+    flags.failWriteTrust = true;
+    const { result, copyId } = await openAndDuplicate("src");
+    expect(copyId).toBeNull();
+    expect([...mock.files.keys()]).toEqual(["src"]);
+    expect(mock.files.get("src")?.doc.noteLinks).toBeUndefined();
+    expect(result.current.activeFileId).toBe("src");
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("印を読めなければ、写しを作らずに知らせる", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { mock, flags } = setupMarked({ src: mockDoc("ノート") }, {});
+    flags.failReadTrust = true;
+    const { copyId } = await openAndDuplicate("src");
+    expect(copyId).toBeNull();
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("前の版からの複製も、同じように付ける・残さない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { mock, flags, marksNow } = setupMarked({ src: mockDoc("いまの内容") }, { notes: { src: "excluded" } });
+    mock.appData.set("snapshot:v1", mockDoc("前の内容"));
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+
+    flags.failWriteTrust = true;
+    await act(async () => {
+      await result.current.handleDeriveFromSnapshot("v1");
+    });
+    expect([...mock.files.keys()]).toEqual(["src"]);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+
+    flags.failWriteTrust = false;
+    await act(async () => {
+      await result.current.handleDeriveFromSnapshot("v1");
+    });
+    const copyId = [...mock.files.keys()].find((id) => id !== "src")!;
+    expect(mock.files.get(copyId)?.doc.title).toBe("↳ 前の内容");
+    expect(marksNow()).toEqual({ src: "excluded", [copyId]: "excluded" });
+  });
+
+  it("前の版からの複製: 元のノートを保存できなければ、写しを残さずに知らせる（やり直しても 1 つ）", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { mock } = setupMarked({ src: mockDoc("いまの内容") }, {});
+    mock.appData.set("snapshot:v1", mockDoc("前の内容"));
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+
+    mock.flags.failSaveFile = true;
+    await act(async () => {
+      await result.current.handleDeriveFromSnapshot("v1");
+    });
+    expect(mock.calls.createFile).toHaveLength(1);
+    expect([...mock.files.keys()]).toEqual(["src"]);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+
+    mock.flags.failSaveFile = false;
+    await act(async () => {
+      await result.current.handleDeriveFromSnapshot("v1");
+    });
+    expect([...mock.files.keys()]).toHaveLength(2);
+    expect(mock.files.get("src")?.doc.noteLinks).toHaveLength(1);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("共有の写しから作るとき: 印を付けて始める指定が、ノートにもナレッジのページにも効く", async () => {
+    const { mock, flags, marksNow } = setupMarked({}, {});
+    const wiki = new Map<string, GraphiumDocument>();
+    Object.assign(mock.provider, {
+      listWikiFiles: async () => [],
+      createWikiFile: async (_title: string, doc: GraphiumDocument) => {
+        const id = `wiki-${wiki.size + 1}`;
+        wiki.set(id, doc);
+        return id;
+      },
+      deleteWikiFile: async (id: string) => void wiki.delete(id),
+    });
+    const { result } = await renderFileManager();
+
+    let noteId = "";
+    let pageId = "";
+    await act(async () => {
+      noteId = await result.current.handleCreateNoteFromImport(mockDoc("写し"), { excludeFromAi: true });
+      pageId = await result.current.handleCreateWikiFile(mockDoc("ページの写し"), { excludeFromAi: true });
+      await result.current.handleCreateNoteFromImport(mockDoc("ふつうの取り込み"));
+    });
+    expect(marksNow()).toEqual({ [noteId]: "excluded", [pageId]: "excluded" });
+
+    // 印を付けられなければ、どちらも残さない
+    flags.failWriteTrust = true;
+    const notesBefore = mock.files.size;
+    await act(async () => {
+      await expect(
+        result.current.handleCreateNoteFromImport(mockDoc("写し 2"), { excludeFromAi: true }),
+      ).rejects.toThrow("trust write failure");
+      await expect(
+        result.current.handleCreateWikiFile(mockDoc("ページの写し 2"), { excludeFromAi: true }),
+      ).rejects.toThrow("trust write failure");
+    });
+    expect(mock.files.size).toBe(notesBefore);
+    expect([...wiki.keys()]).toEqual([pageId]);
   });
 });
 

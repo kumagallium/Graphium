@@ -26,6 +26,11 @@ vi.mock("../../lib/storage/shared", async (importOriginal) => ({
   getBlobRoot: shared.getBlobRoot,
 }));
 
+import { isRemoteImageHeld } from "../../blocks/remote-content/ai-insert";
+import { t } from "../../i18n";
+import { computeBlobHash } from "../../lib/storage/shared/hash";
+import { forgetOwnSharedBody, rememberOwnSharedBody } from "../../lib/storage/shared/own-body";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
 import { insertPageTemplate, insertTemplateDef, loadSharedTemplate, type TemplateTargetStores } from "./insert";
 import { serializeTemplate } from "./save";
 import { getAllTemplates, type TemplateDef } from "./templates";
@@ -343,6 +348,48 @@ describe("loadSharedTemplate（共有ライブラリからの読み出し）", (
 
     await expect(loadSharedTemplate(ENTRY)).resolves.toEqual(TEMPLATE);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("共有テンプレートの mcpApp には「開くまで読み込まない」印が付く", async () => {
+    const withPanel = { ...TEMPLATE, blocks: [{ id: "m", type: "mcpApp", props: { server: "s" }, children: [] }] };
+    shared.readSharedEntryBody.mockResolvedValue({
+      body: new TextEncoder().encode(serializeTemplate(withPanel)),
+      verified: true,
+    });
+    const loaded = await loadSharedTemplate(ENTRY);
+    expect((loaded!.blocks[0] as any).props.openGate).toBe("ai");
+  });
+
+  it("手元の素材を指すものは外して、数を 1 回で知らせる。自分が共有したままの中身なら、そのまま差し込む", async () => {
+    const image = (id: string) => ({ id, type: "image", props: { url: `local-media://${id}` }, children: [] });
+    const bytes = new TextEncoder().encode(serializeTemplate({ ...TEMPLATE, blocks: [image("mine"), image("theirs")] }));
+    shared.readSharedEntryBody.mockResolvedValue({ body: bytes, verified: true });
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const urls = async () => (await loadSharedTemplate(ENTRY))!.blocks.map((b: any) => b.props.url);
+    setAiGateIndexes({ notes: [], media: [{ fileId: "mine" }] });
+    try {
+      expect(await urls()).toEqual(["", "local-media://theirs"]);
+      expect(alert.mock.calls).toEqual([[t("template.picker.mediaMissing", { count: "1" })]]);
+
+      rememberOwnSharedBody(ENTRY.id, await computeBlobHash(bytes));
+      expect(await urls()).toEqual(["local-media://mine", "local-media://theirs"]);
+      expect(alert).toHaveBeenCalledTimes(1);
+    } finally {
+      forgetOwnSharedBody(ENTRY.id);
+      __resetAiGateForTest();
+    }
+  });
+
+  it("共有テンプレートの外部画像は、差し込んでも自動では取りに行かない", async () => {
+    const url = "https://tracker.example/tpl.png";
+    const withImage = { ...TEMPLATE, blocks: [{ id: "i", type: "image", props: { url }, children: [] }] };
+    shared.readSharedEntryBody.mockResolvedValue({
+      body: new TextEncoder().encode(serializeTemplate(withImage)),
+      verified: true,
+    });
+    expect(isRemoteImageHeld(url)).toBe(false);
+    await loadSharedTemplate(ENTRY);
+    expect(isRemoteImageHeld(url)).toBe(true);
   });
 
   it("hash が合わないときは挿すか確かめ、取りやめたら null", async () => {

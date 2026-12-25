@@ -3,7 +3,7 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { getActiveProvider, probeServerProvider } from "../../lib/storage/registry";
-import { loadSnapshot } from "../version-snapshots/snapshot-store";
+import { loadSnapshotPreferringSeal } from "../version-seal/seal-store";
 
 // 保存先の準備は、このウィンドウで 1 度だけ行う。読み直しのたびに行うと、デスクトップ版では
 // そのたびにノートの一覧を取り直す（init が list を呼ぶ）。失敗したら次の読み込みでやり直す
@@ -32,7 +32,8 @@ export async function loadViewerDoc(id: string): Promise<GraphiumDocument> {
   await ensureProviderReady();
   const provider = getActiveProvider();
   if (id.startsWith("snapshot:")) {
-    const doc = await loadSnapshot(provider, id.slice("snapshot:".length));
+    // 封印した版は固定時の文書を出す（版のファイルが後から変わっても同じ中身になる）
+    const doc = await loadSnapshotPreferringSeal(provider, id.slice("snapshot:".length));
     if (!doc) throw new Error("snapshot not found");
     return doc;
   }

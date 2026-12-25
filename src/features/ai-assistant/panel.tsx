@@ -41,6 +41,7 @@ import { fetchModels } from "./api";
 import { ensureSidecar, getSidecarState, subscribeSidecarState } from "../../lib/sidecar";
 import { AiBackendDiagnostic } from "./AiBackendDiagnostic";
 import { formatDateTime } from "../../lib/format-datetime";
+import { linearRegExp, taggedSpanStarts } from "../../lib/linear-scan";
 import { t as tStatic, useT } from "../../i18n";
 import { VerbButtons } from "./VerbButtons";
 import { formatShortcut } from "../../lib/shortcut-label";
@@ -1505,6 +1506,9 @@ function CandidatePicker({
   );
 }
 
+// 閉じの無い開きが並んでも読み直さないように、開始位置を絞る
+const INLINE_SPAN_RE = linearRegExp(/\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g, taggedSpanStarts("mtao"));
+
 /**
  * チャット表示用にノイジーな内部マーカーを除去する。
  * 生メッセージは別に保持され、ノートにペースト/挿入する際にはそのまま使う。
@@ -1514,7 +1518,7 @@ function stripDisplayMarkers(content: string): string {
     // 行頭の `[[label:xxx]]` マーカー（ノート挿入時にラベルへ変換される）
     .replace(/\[\[label:[a-z]+\]\][ 　]?/g, "")
     // PROV inline label: [[m]]X[[/m]] / [[t]] / [[a]] / [[o]] → 中身だけ残す
-    .replace(/\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g, "$2");
+    .replace(INLINE_SPAN_RE, "$2");
 }
 
 /** [Source: "title"] リンクの解決先と開き方 */

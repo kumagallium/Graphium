@@ -41,6 +41,8 @@ export type LoadedTemplateView = {
   title: string;
   description?: string;
   doc: GraphiumDocument;
+  /** 自分の中身か（写すときに、他人の中身としての関所を通さない） */
+  own: boolean;
   attributes: [string, StepAttributes][];
   /** 見ている間だけ作った blob: URL を手放す */
   release: () => void;
@@ -85,6 +87,7 @@ export async function loadTemplateForView(src: TemplatePeekSource): Promise<Load
     title: resolved.title,
     description: resolved.description,
     doc,
+    own: resolved.own,
     attributes: structuredClone(resolved.template.attributes ?? []),
     release: () => {
       for (const u of urls) URL.revokeObjectURL(u);

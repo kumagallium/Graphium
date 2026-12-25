@@ -11,6 +11,7 @@ import { pageToGeneratorInput } from "../features/prov-generator/page-input";
 import { provDocToFlowGraph, type FlowGraphData } from "../features/network-graph/activity-graph-adapter";
 import { collectSteps } from "./note-text";
 import { allEntries } from "./search";
+import { isNoteTrashed } from "./vault";
 
 /** 描く手順の上限。超えた分は注記ノードに畳む */
 export const MAX_FLOW_STEPS = 60;
@@ -113,7 +114,7 @@ export function renderStepFlowMermaid(doc: GraphiumDocument, options: StepFlowMe
   }
   const noteNodes = new Map<string, string>();
   for (const link of doc.pages?.[0]?.provLinks ?? []) {
-    if (!link.targetNoteId) continue;
+    if (!link.targetNoteId || isNoteTrashed(link.targetNoteId)) continue;
     const stepId = stepOfBlock.get(link.sourceBlockId) ?? link.sourceBlockId;
     if (!keptStepIds.has(stepId)) continue;
     let nid = noteNodes.get(link.targetNoteId);

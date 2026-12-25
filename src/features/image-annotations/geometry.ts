@@ -15,6 +15,7 @@ import type {
   TextAnnotation,
   TextBox,
 } from "./types";
+import { ownSet } from "../../lib/own-table";
 
 export const ANNOTATION_COLORS: AnnotationColor[] = ["vermillion", "orange", "blue", "green", "black", "white"];
 /** 未知の色・新しく描くときの既定の色 */
@@ -178,7 +179,7 @@ export function sanitizeAnnotationMap(snapshot: unknown): Record<string, ImageAn
     if (total >= MAX_ANNOTATIONS_PER_NOTE) break;
     const items = sanitizeAnnotations(v).slice(0, MAX_ANNOTATIONS_PER_NOTE - total);
     if (items.length > 0) {
-      out[k] = items;
+      ownSet(out, k, items);
       total += items.length;
     }
   }
@@ -497,7 +498,7 @@ export function scalebarRatio(a: { value: number; fieldWidth: number }): number 
 export function formatScalebarNumber(v: number): string {
   const s = String(Number(v.toPrecision(10)));
   if (!s.includes("e")) return s;
-  return v.toFixed(12).replace(/\.?0+$/, "");
+  return v.toFixed(12).replace(/\.?(?<!0)0+$/, "");
 }
 
 /** 棒の上に書く文字（「500 nm」） */

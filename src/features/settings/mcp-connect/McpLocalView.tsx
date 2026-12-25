@@ -15,6 +15,7 @@ import { sanitizeForDisplay } from "../mcp-command-confirm";
 import { SETTINGS_CARD_CLASS } from "../SettingsGroup";
 import type { McpKeyPhase } from "./McpConnectView";
 import type { LocalEnvField, LocalOption } from "./registry";
+import { ownGet } from "../../../lib/own-table";
 
 const primaryButton =
   "shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50";
@@ -208,7 +209,7 @@ export function McpLocalView({
                 id={`mcp-local-${f.name}`}
                 type={f.secret ? "password" : "text"}
                 autoComplete="off"
-                value={values[f.name] ?? ""}
+                value={ownGet(values, f.name) ?? ""}
                 onChange={(e) => onValueChange(f.name, e.target.value)}
                 placeholder={f.placeholder === undefined ? undefined : sanitizeForDisplay(f.placeholder, 80)}
               />
