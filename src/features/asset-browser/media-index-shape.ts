@@ -122,6 +122,8 @@ const ENTRY_FIXES: Record<keyof MediaIndexEntry, Fix> = {
   derivedFromAssets: strArray,
   webClip: object({ noteId: str, doi: str }),
   revisionOf: str,
+  // ページ数の無い印は、まとまりごと消す（冊子として扱わない）
+  booklet: (v) => (isPlainObject(v) && typeof v.pages === "number" ? v : undefined),
   archivedAt: str,
   deletedAt: str,
   capture: object(CAPTURE_FIXES),

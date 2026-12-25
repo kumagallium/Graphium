@@ -2959,6 +2959,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
          * 元の版の「参照しない」が効かない素材になるので、登録と同時につなぐ
          */
         revisionOf?: string;
+        /** Graphium が写真を綴じて作った PDF */
+        booklet?: { pages: number };
         capture?: import("../features/mobile-capture/inbox/types").CaptureMeta;
         /** 取り込みの実行からだけ true。まとめ書き中、索引のディスクへの書き込みを遅らせてよい */
         deferIndexWrite?: boolean;
@@ -3066,6 +3068,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
             ? { derivedFromAssets: options.derivedFromAssets }
             : {}),
           ...(options?.revisionOf ? { revisionOf: options.revisionOf } : {}),
+          // 大きい PDF ではページを数えないので、綴じたときの数を使う
+          ...(options?.booklet ? { booklet: options.booklet, pageCount: options.booklet.pages } : {}),
           ...(options?.capture ? { capture: options.capture } : {}),
           // 送信時に指定されたフォルダをそのまま素材に付ける。モバイルで「いまは材料X」と
           // 決めておけば、取り込んだ時点で片付いている状態になる。

@@ -400,6 +400,12 @@ export type MediaIndexEntry = {
    */
   revisionOf?: string;
   /**
+   * Graphium が写真を綴じて作った PDF（features/booklet）。続きのページを後ろに足せる。
+   * 中身の形が分かっているのは自分で作った PDF だけなので、ほかの PDF には付けない。
+   * 外のアプリで直した版にも引き継がない。optional・後方互換（スキーマ版は上げない）。
+   */
+  booklet?: { pages: number };
+  /**
    * アーカイブ日時（ISO 8601、optional）。設定されている素材はギャラリー・
    * ピッカー・タイプ別件数から隠れるが、バイナリと URL 解決はそのまま残り、
    * 既存ノート・版スナップショットの中では表示され続ける（ノートのアーカイブと

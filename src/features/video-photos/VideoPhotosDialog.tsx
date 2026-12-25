@@ -1,5 +1,8 @@
 // 動画から写真を取り出すダイアログの中身（抜き出し・書き出し）。素材への保存は呼び出し側が持つ
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Booklet } from "../booklet/BookletBindStage";
+import { buildBookletPdf, readBookletPdf, readJpegPage, type JpegPage } from "../booklet/booklet-pdf";
+import { bookletPages } from "../booklet/page-order";
 import { useT } from "../../i18n";
 import { holdBackgroundWork } from "../../lib/background-work";
 import { VideoPhotosDialogView, type PageScan, type VideoPhotosStage } from "./VideoPhotosDialogView";
@@ -15,15 +18,23 @@ export type VideoPhotosDialogProps = {
   loadVideo: () => Promise<string>;
   /** 写真 1 枚を素材に入れる */
   onSavePhoto: (file: File) => Promise<void>;
+  /** 続きを足せる冊子（最新の版だけ） */
+  booklets?: Pick<Booklet, "id" | "name" | "pageCount">[];
+  loadBooklet: (id: string) => Promise<Blob>;
+  /** 綴じた PDF を素材に入れる。appendTo は、続きを足した元の冊子 */
+  onSaveBooklet: (pdf: { blob: Blob; name: string; pages: number; appendTo: string | null }) => Promise<void>;
+  /** 冊子の「続きのページを足す」から開いたときの、足す先 */
+  appendTo?: string;
   /** 渡したときだけ、保存のあとで元の動画をゴミ箱に移すか聞く */
   onTrashVideo?: () => Promise<void>;
   onClose: () => void;
 };
 
 const DEFAULT_FRAME_RATE = 30;
+const NO_BOOKLETS: NonNullable<VideoPhotosDialogProps["booklets"]> = [];
 const formatSize = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 
-export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVideo, onClose }: VideoPhotosDialogProps) {
+export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets = NO_BOOKLETS, loadBooklet, onSaveBooklet, appendTo, onTrashVideo, onClose }: VideoPhotosDialogProps) {
   const t = useT();
   const [stage, setStage] = useState<VideoPhotosStage>("review");
   const [errorMessage, setErrorMessage] = useState("");
@@ -206,6 +217,70 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
     }
   };
 
+  // ── 1 冊の PDF にする ──
+  const [targetId, setTargetId] = useState<string | null>(appendTo ?? null);
+  const [bookletName, setBookletName] = useState(() => videoName.replace(/\.[A-Za-z0-9]{2,4}$/, ""));
+  const [rightToLeft, setRightToLeft] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string>();
+  const [lastPage, setLastPage] = useState<{ id: string; url: string }>();
+  const target = booklets.find((b) => b.id === targetId) ?? null;
+
+  // つなぎ目を見せるため、足す先の最後のページを読む。読めなくても保存のときにもう一度確かめるので、絵を出さないだけにする
+  const loadBookletRef = useRef(loadBooklet);
+  useEffect(() => { loadBookletRef.current = loadBooklet; });
+  useEffect(() => {
+    if (stage !== "bind" || !targetId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const last = (await readBookletPdf(await loadBookletRef.current(targetId))).pop();
+        if (cancelled || !last) return;
+        const url = URL.createObjectURL(last.blob);
+        urlsRef.current.add(url);
+        setLastPage({ id: targetId, url });
+      } catch (err) {
+        console.warn("[booklet] 最後のページを読めませんでした:", err);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [stage, targetId]);
+
+  const saveBooklet = async () => {
+    setSaving(true);
+    setNotice(undefined);
+    const release = holdBackgroundWork();
+    try {
+      // 開いているあいだに、足す先が最新の版でなくなった。黙って新しい PDF にはしない
+      if (appendTo && !target) throw new Error(`足す先の冊子がありません: ${appendTo}`);
+      const before: JpegPage[] = target ? await readBookletPdf(await loadBooklet(target.id)) : [];
+      const added: JpegPage[] = [];
+      for (const photo of photos.filter((p) => !p.excluded)) {
+        const full = fullRef.current.get(photo.id);
+        // 抜けたまま綴じると、気づかないうちにページが欠ける
+        if (!full) throw new Error(`写真がありません: ${photo.id}`);
+        const blobs = await renderPhoto(full, rotation, split ? gutters.get(photo.id) ?? { left: 0.5, right: 0.5 } : null);
+        for (const blob of split && rightToLeft ? [...blobs].reverse() : blobs) added.push(await readJpegPage(blob));
+      }
+      const all = [...before, ...added];
+      const name = target?.name ?? bookletName.trim();
+      await onSaveBooklet({ blob: buildBookletPdf(all), name, pages: all.length, appendTo: target?.id ?? null });
+      if (!aliveRef.current) return;
+      setSavedMessage(t(target ? "booklet.appended" : "booklet.created", { name, n: String(all.length) }));
+      setStage("done");
+    } catch (err) {
+      console.warn("[booklet] PDF にできませんでした:", err);
+      if (aliveRef.current) setNotice(t(target || appendTo ? "booklet.appendFailed" : "booklet.createFailed"));
+    } finally {
+      release();
+      if (aliveRef.current) setSaving(false);
+    }
+  };
+
+  const shownPhotos = split ? photos.map((p) => {
+    const g = gutters.get(p.id);
+    return g ? { ...p, gutter: (g.left + g.right) / 2 } : p;
+  }) : photos;
+
   return (
     <VideoPhotosDialogView
       stage={stage}
@@ -213,10 +288,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
       videoName={videoName}
       videoUrl={videoUrl}
       videoRef={videoRef}
-      photos={split ? photos.map((p) => {
-        const g = gutters.get(p.id);
-        return g ? { ...p, gutter: (g.left + g.right) / 2 } : p;
-      }) : photos}
+      photos={shownPhotos}
       scan={scan}
       progress={progress}
       onScan={() => void startScan()}
@@ -233,6 +305,16 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, onTrashVi
       saving={saving || capturing}
       notice={notice}
       onSave={() => void save()}
+      onBind={() => { setNotice(undefined); setStage("bind"); }}
+      bookletOnly={!!appendTo}
+      bind={{
+        pages: bookletPages(shownPhotos, split, rightToLeft), rotation, split, rightToLeft, onRightToLeftChange: setRightToLeft,
+        booklets: booklets.map((b) => (b.id === lastPage?.id ? { ...b, lastPageUrl: lastPage.url } : b)),
+        targetId: target?.id ?? null, onTargetChange: setTargetId, targetFixed: !!appendTo,
+        name: bookletName, onNameChange: setBookletName, saving, notice,
+        onBack: () => { setNotice(undefined); setStage("review"); }, onSave: () => void saveBooklet(),
+      }}
+      savedMessage={savedMessage}
       savedCount={savedCount}
       videoSize={videoSize}
       onTrashVideo={onTrashVideo ? () => {

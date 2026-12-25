@@ -1,16 +1,18 @@
 // 動画から写真を取り出すダイアログ（表示だけ。コマの抜き出し・素材への保存は親が持つ）
-// 段階: review（動画を見ながら写真を足す・外す）→ done ／ error
+// 段階: review（動画を見ながら写真を足す・外す）→（bind: 1 冊の PDF にする）→ done ／ error
 // 開いてすぐ動画を使えるよう、止まっている場面を探す処理は自動で始めない（ボタンを押したときだけ）。探している間も操作できる
 
-import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { BookOpen, Camera, Check, ChevronLeft, ChevronRight, Loader2, Plus, RotateCw, X } from "lucide-react";
+import { useEffect, useRef, type RefObject } from "react";
+import { BookOpen, Camera, Check, ChevronLeft, ChevronRight, FileText, Loader2, Plus, RotateCw, X } from "lucide-react";
 import { Button } from "@/ui/button";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import { formatVideoTime, outputCount } from "./photo-math";
+import { BookletBindStage, type BookletBindStageProps } from "../booklet/BookletBindStage";
+import { PhotoImage } from "./PhotoImage";
 import type { PhotoRotation, VideoPhoto } from "./types";
 
-export type VideoPhotosStage = "review" | "done" | "error";
+export type VideoPhotosStage = "review" | "bind" | "done" | "error";
 
 /** めくったページをまとめて拾う処理の状態。途中で止めたときも done */
 export type PageScan = "idle" | "running" | "done";
@@ -44,7 +46,15 @@ export type VideoPhotosDialogViewProps = {
   /** うまくいかなかったことの知らせ。写真は残したまま続けられる */
   notice?: string;
   onSave?: () => void;
+  /** 1 冊の PDF にする段へ進む。渡さなければボタンを出さない */
+  onBind?: () => void;
+  /** 冊子の「続きのページを足す」から開いた。写真のまま入れるボタンは出さない */
+  bookletOnly?: boolean;
+  // bind
+  bind?: BookletBindStageProps;
   // done
+  /** PDF にしたときの知らせ。無ければ写真の枚数を出す */
+  savedMessage?: string;
   savedCount?: number;
   /** 動画の大きさ（例「629 MB」） */
   videoSize?: string;
@@ -53,28 +63,6 @@ export type VideoPhotosDialogViewProps = {
   // error
   errorMessage?: string;
 };
-
-/** 向きを変えた写真。枠の縦横比も一緒に変わる */
-function PhotoImage({ photo, rotation, split, className }: {
-  photo: VideoPhoto; rotation: PhotoRotation; split: boolean; className?: string;
-}) {
-  const sideways = rotation === 90 || rotation === 270;
-  const w = sideways ? photo.height : photo.width;
-  const h = sideways ? photo.width : photo.height;
-  const img: CSSProperties = {
-    width: sideways ? `${(h / w) * 100}%` : "100%",
-    height: sideways ? `${(w / h) * 100}%` : "100%",
-    transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
-  };
-  return (
-    <span className={`relative block overflow-hidden ${className ?? ""}`} style={{ aspectRatio: `${w} / ${h}` }}>
-      <img src={photo.url} alt="" draggable={false} className="absolute left-1/2 top-1/2 max-w-none" style={img} />
-      {split && (
-        <span aria-hidden className="absolute inset-y-0 -translate-x-1/2 border-l-2 border-dashed border-primary" style={{ left: `${(photo.gutter ?? 0.5) * 100}%` }} />
-      )}
-    </span>
-  );
-}
 
 function PhotoTile({ photo, selected, rotation, split, onSelect, onToggle }: {
   photo: VideoPhoto; selected: boolean; rotation: PhotoRotation; split: boolean;
@@ -141,6 +129,7 @@ export function VideoPhotosDialogView(props: VideoPhotosDialogViewProps) {
           </button>
         </div>
         {stage === "review" && <ReviewStage {...props} />}
+        {stage === "bind" && props.bind && <BookletBindStage {...props.bind} />}
         {stage === "done" && <DoneStage {...props} />}
         {stage === "error" && (
           <div className="flex flex-col gap-4 p-5">
@@ -172,7 +161,7 @@ function ScanProgress({ progress, found, onStop }: { progress: number; found: nu
 function ReviewStage({
   photos = [], videoUrl, videoRef, selectedId, onSelect, onToggle, onCapture, onStep,
   scan = "idle", progress = 0, onScan, onStopScan,
-  split = false, onSplitChange, rotation = 0, onRotate, saving = false, notice, onSave, onClose,
+  split = false, onSplitChange, rotation = 0, onRotate, saving = false, notice, onSave, onBind, bookletOnly = false, onClose,
 }: VideoPhotosDialogViewProps) {
   const t = useT();
   const ownRef = useRef<HTMLVideoElement>(null);
@@ -253,21 +242,29 @@ function ReviewStage({
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3">
         {notice && <p role="alert" className="mr-auto text-xs text-destructive">{notice}</p>}
         <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>{t("videoPhotos.cancel")}</Button>
-        <Button size="sm" onClick={onSave} disabled={saving || scan === "running" || count === 0}>
-          {saving && <Loader2 className="animate-spin" />}
-          {t("videoPhotos.save", { n: String(count) })}
-        </Button>
+        {/* 冊子の話なので、ページを拾ったあとか、冊子から開いたときだけ出す */}
+        {onBind && (scan === "done" || bookletOnly) && (
+          <Button variant={bookletOnly ? "primary" : "outline"} size="sm" onClick={onBind} disabled={saving || scan === "running" || count === 0}>
+            <FileText />{t(bookletOnly ? "booklet.next" : "booklet.bind")}
+          </Button>
+        )}
+        {!bookletOnly && (
+          <Button size="sm" onClick={onSave} disabled={saving || scan === "running" || count === 0}>
+            {saving && <Loader2 className="animate-spin" />}
+            {t("videoPhotos.save", { n: String(count) })}
+          </Button>
+        )}
       </div>
     </>
   );
 }
 
-function DoneStage({ savedCount = 0, videoSize, notice, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
+function DoneStage({ savedCount = 0, savedMessage, videoSize, notice, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
   const t = useT();
   return (
     <div className="flex flex-col gap-4 p-5">
       <p className="flex items-center gap-2 text-sm text-foreground">
-        <Check size={16} className="text-primary" />{t("videoPhotos.saved", { n: String(savedCount) })}
+        <Check size={16} className="text-primary" />{savedMessage ?? t("videoPhotos.saved", { n: String(savedCount) })}
       </p>
       {onTrashVideo && (
         <p className="text-sm text-muted-foreground">

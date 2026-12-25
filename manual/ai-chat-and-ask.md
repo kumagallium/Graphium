@@ -152,7 +152,7 @@ When you duplicate a note that **Don't reference** applies to, or [turn the calc
 
 Duplicates and calculation notes you made with an earlier version of Graphium do not have this mark. If you still have any, mark them too. A template saved from the note, and notes made from that template, do not get the mark either.
 
-Materials taken out of a source (figures from a PDF, tables from an Excel file, photos from a video) are materials of their own. A mark on the source itself does not carry over to them, and a folder mark applies only if they are in that folder. To leave them out, mark them too.
+Materials taken out of a source (figures from a PDF, tables from an Excel file, photos from a video, a PDF made from those photos) are materials of their own. A mark on the source itself does not carry over to them, and a folder mark applies only if they are in that folder. To leave them out, mark them too.
 
 A chat that started before you set the mark still sends the passages quoted in it and the answers the AI already gave, along with your next question. To keep the marked source out, start a new chat. If you mark the note a chat belongs to, that chat can no longer be sent.
 :::
