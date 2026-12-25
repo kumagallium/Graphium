@@ -21,7 +21,6 @@ import { GitBranch, GitFork, ArrowRight, CornerDownRight, ExternalLink } from "l
 import { useT } from "../../i18n";
 import { areStepsConnected, type ProcessIndex, type ProcessIndexEntry } from "./process-index";
 import { StepFlowView } from "./step-flow-view";
-import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { buildStepLineage, flattenLineage, type LineageNode } from "./step-lineage";
 import { buildStepLineageFlow } from "./step-lineage-flow";
@@ -138,32 +137,24 @@ export function ProcessGalleryView({
 
   // 右が空のままだと何を見せるペインなのか伝わらないので、明示選択が無ければ先頭を見せる。
   // effect で選択 state を書き戻さない — 絞り込みのたびに選択が動いて読めなくなる。
-  const selected =
-    groups.flatMap((g) => g.rows).find((r) => r.node.process && r.node.noteId === selectedId)?.node.process ??
-    filtered[0] ??
-    null;
-  const selectedGraph = useMemo(
-    () =>
-      selected
-        ? addCrossNoteOriginsToFlowGraph(
-            selected.graph,
-            selected.crossNoteLinks ?? [],
-            processIndex,
-          )
-        : null,
-    [processIndex, selected],
-  );
-
-  // 流れが何枚ものノートにまたがるときは、どの行を選んでも流れ全体を 1 枚で見せる
-  const selectedGroup = groups.find((g) => g.rows.some((r) => r.node.noteId === selected?.noteId));
+  const rows = groups.flatMap((g) => g.rows);
+  const selectedNode = (rows.find((r) => r.node.noteId === selectedId) ?? rows.find((r) => r.hit))?.node ?? null;
+  /** 選んだ行のノートのステップ。計画の行では null */
+  const selected = selectedNode?.process ?? null;
+  // 選んだ行とその下を 1 枚で見せる（計画なら全体、途中の行ならその枝）
   const lineageGraph = useMemo(
-    () =>
-      selectedGroup && selected
-        ? buildStepLineageFlow(selectedGroup, processIndex, noteIndex, selected.noteId)
-        : null,
-    [selectedGroup, selected, processIndex, noteIndex],
+    () => (selectedNode ? buildStepLineageFlow(selectedNode, processIndex, noteIndex) : null),
+    [selectedNode, processIndex, noteIndex],
   );
-  const tooLarge = !lineageGraph && (selectedGroup?.noteCount ?? 0) > 1;
+  // 大きすぎて 1 枚にできないときは、選んだノートの分だけを出す
+  const ownGraph = useMemo(
+    () =>
+      selectedNode?.process && !lineageGraph
+        ? buildStepLineageFlow({ ...selectedNode, children: [] }, processIndex, noteIndex)
+        : null,
+    [selectedNode, lineageGraph, processIndex, noteIndex],
+  );
+  const shownGraph = lineageGraph ?? ownGraph;
 
   const handleFork = async () => {
     if (!selected || forkingNoteId) return;
@@ -233,7 +224,7 @@ export function ProcessGalleryView({
                       depth={depth}
                       dimmed={!hit}
                       noteCount={depth === 0 && group.noteCount > 1 ? group.noteCount : undefined}
-                      selected={node.noteId === selected?.noteId}
+                      selected={node.noteId === selectedNode?.noteId}
                       onSelect={() => setSelectedId(node.noteId)}
                     />
                   ) : (
@@ -243,7 +234,8 @@ export function ProcessGalleryView({
                       depth={depth}
                       dimmed={!hit}
                       noteCount={depth === 0 ? group.noteCount : undefined}
-                      onOpen={() => onNavigateNote(node.noteId)}
+                      selected={node.noteId === selectedNode?.noteId}
+                      onSelect={() => setSelectedId(node.noteId)}
                     />
                   ),
                 )}
@@ -254,39 +246,41 @@ export function ProcessGalleryView({
 
         {/* 右: 手順フローのプレビュー（ノート編集時と同じ描画） */}
         <div className="flex-1 flex flex-col min-w-0 border-l border-border">
-          {selected ? (
+          {selectedNode ? (
             <>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 border-b border-border">
-                <span className="max-w-full text-xs font-medium text-foreground truncate">{selected.title}</span>
+                <span className="max-w-full text-xs font-medium text-foreground truncate">{selectedNode.title}</span>
                 <span className="text-[10px] text-text-tertiary shrink-0">
                   {t("process.previewReadOnly")}
                 </span>
                 <button
-                  onClick={() => onNavigateNote(selected.noteId)}
+                  onClick={() => onNavigateNote(selectedNode.noteId)}
                   className="ml-auto shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded text-primary hover:bg-primary/10 transition-colors"
                 >
                   <ExternalLink size={11} strokeWidth={2.2} />
                   {t("process.openNote")}
                 </button>
-                <button
-                  onClick={handleFork}
-                  disabled={forkingNoteId !== null}
-                  className="shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded border border-border text-foreground hover:bg-surface-hover disabled:opacity-50 disabled:cursor-wait transition-colors"
-                >
-                  <GitFork size={11} strokeWidth={2.2} />
-                  {forkingNoteId === selected.noteId
-                    ? t("process.forking")
-                    : (forkLabel ?? t("process.fork"))}
-                </button>
+                {selected && (
+                  <button
+                    onClick={handleFork}
+                    disabled={forkingNoteId !== null}
+                    className="shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded border border-border text-foreground hover:bg-surface-hover disabled:opacity-50 disabled:cursor-wait transition-colors"
+                  >
+                    <GitFork size={11} strokeWidth={2.2} />
+                    {forkingNoteId === selected.noteId
+                      ? t("process.forking")
+                      : (forkLabel ?? t("process.fork"))}
+                  </button>
+                )}
               </div>
               {forkError && (
                 <div role="alert" className="px-4 py-1.5 border-b border-border text-[11px] text-destructive">
                   {t("process.forkFailed")}
                 </div>
               )}
-              {tooLarge && (
+              {!lineageGraph && (
                 <div className="px-4 py-1.5 border-b border-border text-[11px] text-muted-foreground">
-                  {t("process.flowTooLarge")}
+                  {t(selected ? "process.flowTooLarge" : "process.planTooLarge")}
                 </div>
               )}
               <div className="flex-1 min-h-0">
@@ -297,15 +291,18 @@ export function ProcessGalleryView({
                     てから ELK を流す」作りなので、同じインスタンスに別プロセスの
                     graph を渡すと新旧のノードが混ざって数が合わず、レイアウトが
                     走らないまま全ノードが原点に重なる（実際に選択を切り替えて再現）。 */}
-                <StepFlowView
-                  key={`${lineageGraph ? `flow:${selectedGroup?.root.noteId}` : selected.noteId}:${processIndex?.updatedAt ?? ""}`}
-                  graph={lineageGraph ?? selectedGraph ?? selected.graph}
-                  variant="preview"
-                  onOpenExternalNote={onNavigateNote}
-                  // 帯の題の横の「ノートを開く」
-                  onOpenNoteRef={(ref) => ref.noteId && onNavigateNote(ref.noteId)}
-                  fitMinZoom={lineageGraph ? 0.3 : undefined}
-                />
+                {shownGraph && (
+                  <StepFlowView
+                    key={`${selectedNode.noteId}:${processIndex?.updatedAt ?? ""}`}
+                    graph={shownGraph}
+                    variant="preview"
+                    onOpenExternalNote={onNavigateNote}
+                    // 帯の題の横の「ノートを開く」
+                    onOpenNoteRef={(ref) => ref.noteId && onNavigateNote(ref.noteId)}
+                    // ノートをまたぐ図は、縮めてでも全体を収める
+                    fitMinZoom={lineageGraph && selectedNode.children.length > 0 ? 0.3 : undefined}
+                  />
+                )}
               </div>
             </>
           ) : (
@@ -348,27 +345,34 @@ function NoteCount({ n }: { n: number }) {
   );
 }
 
-/** ステップを持たない計画ノートの行。右に出す流れが無いので、押したらノートを開く */
+/** ステップを持たない計画ノートの行。押すと、計画の全体が右に出る */
 function PlanRow({
   title,
   depth,
   dimmed,
   noteCount,
-  onOpen,
+  selected,
+  onSelect,
 }: {
   title: string;
   depth: number;
   dimmed: boolean;
   noteCount?: number;
-  onOpen: () => void;
+  selected: boolean;
+  onSelect: () => void;
 }) {
   const t = useT();
   return (
     <button
-      onClick={onOpen}
-      title={t("process.openNote")}
-      className="relative w-full text-left py-3 pr-6 hover:bg-surface-hover transition-colors"
-      style={{ paddingLeft: 24 + Math.min(depth, MAX_INDENT) * INDENT }}
+      onClick={onSelect}
+      aria-current={selected}
+      className={`relative w-full text-left py-3 pr-6 transition-colors ${
+        selected ? "bg-primary/8" : "hover:bg-surface-hover"
+      }`}
+      style={{
+        paddingLeft: 24 + Math.min(depth, MAX_INDENT) * INDENT,
+        boxShadow: selected ? "inset 2px 0 0 var(--color-primary)" : undefined,
+      }}
     >
       <LineageRails depth={depth} />
       <span className="flex items-center gap-2">
@@ -379,7 +383,6 @@ function PlanRow({
           {title}
         </span>
         {noteCount !== undefined && <NoteCount n={noteCount} />}
-        <ExternalLink size={11} strokeWidth={2.2} className="ml-auto shrink-0 text-text-tertiary" />
       </span>
     </button>
   );

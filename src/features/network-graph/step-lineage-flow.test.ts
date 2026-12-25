@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { ProcessIndex, ProcessIndexEntry } from "./process-index";
-import { buildStepLineage } from "./step-lineage";
+import { buildStepLineage, flattenLineage } from "./step-lineage";
 import { buildStepLineageFlow, LINEAGE_FLOW_NODE_LIMIT } from "./step-lineage-flow";
 
 const T0 = "2026-12-01T00:00:00.000Z";
@@ -38,21 +38,39 @@ const receive = (step: string, from: string, fromStep: string, output: string, i
   id: "x", type: "informed_by", layer: "prov", sourceBlockId: step, targetBlockId: fromStep, targetNoteId: from,
   targetEntityId: `row-${output}`, targetEntityStable: true, targetSourceModifiedAt: T0, sourceEntityId: `in-${input}`,
 });
-const flowOf = (processes: ProcessIndexEntry[], index: GraphiumIndex, selected: string | null = null) =>
-  buildStepLineageFlow(buildStepLineage(processes, index)[0], idx(processes), index, selected);
+const flowOf = (processes: ProcessIndexEntry[], index: GraphiumIndex, selected?: string) => {
+  const root = buildStepLineage(processes, index)[0].root;
+  const node = selected ? flattenLineage(root).find((r) => r.node.noteId === selected)!.node : root;
+  return buildStepLineageFlow(node, idx(processes), index);
+};
 
 describe("buildStepLineageFlow", () => {
-  it("どのノートを選んでも流れ全体を 1 枚にし、選んだノートの帯に印を付ける", () => {
+  it("選んだノートとその下を、ノートごとの帯で 1 枚にする", () => {
     const processes = [proc("合成", { stepCount: 2 }), proc("焼成"), proc("測定")];
     const index = notes({ 合成: {}, 焼成: { from: "合成", at: "合成-s1" }, 測定: { from: "焼成", at: "焼成-s0" } });
-    const flow = flowOf(processes, index, "焼成")!;
+    const flow = flowOf(processes, index)!;
     expect(flow.steps.map((s) => s.name)).toEqual(["合成0", "合成1", "焼成0", "測定0"]);
-    expect(flow.steps.map((s) => s.group?.highlight)).toEqual([undefined, undefined, "focus", undefined]);
+    expect(flow.steps.map((s) => s.group?.label)).toEqual(["合成", "合成", "焼成", "測定"]);
     // 受け渡しが無くても、続きのもとになったステップから線が出る（最後のステップとは限らない）
     expect(flow.edges.map((e) => [e.kind, e.source, e.target])).toEqual([
       ["orderOnly", "合成::合成-s1", "焼成::焼成-s0"],
       ["orderOnly", "焼成::焼成-s0", "測定::測定-s0"],
     ]);
+  });
+
+  it("途中のノートを選ぶと、その枝だけにし、もとのステップを札で添える", () => {
+    const processes = [proc("合成", { stepCount: 2 }), proc("焼成"), proc("測定"), proc("粉砕")];
+    const index = notes({
+      合成: {}, 焼成: { from: "合成", at: "合成-s1" }, 測定: { from: "焼成", at: "焼成-s0" }, 粉砕: { from: "合成", at: "合成-s0" },
+    });
+    const branch = flowOf(processes, index, "焼成")!;
+    expect(branch.steps.filter((s) => !s.externalOrigin).map((s) => s.name)).toEqual(["焼成0", "測定0"]);
+    expect(branch.steps.filter((s) => s.externalOrigin).map((s) => [s.name, s.externalOrigin!.noteId])).toEqual([["合成1", "合成"]]);
+    // 末端はそのノートだけ（囲まない）。続きのもとは添える
+    const leaf = flowOf(processes, index, "粉砕")!;
+    expect(leaf.steps.map((s) => s.name)).toEqual(["粉砕0", "合成0"]);
+    expect(leaf.steps[0].group).toBeUndefined();
+    expect(leaf.edges.map((e) => [e.kind, e.target])).toEqual([["external", "粉砕::粉砕-s0"]]);
   });
 
   it("受け渡しがあれば、できたものから使ったものへつなぎ、順番だけの線は重ねない", () => {
@@ -70,9 +88,10 @@ describe("buildStepLineageFlow", () => {
     expect(flow.edges).toEqual([]);
   });
 
-  it("ノートが 1 枚だけ・大きすぎる流れでは作らない", () => {
-    expect(flowOf([proc("合成")], notes({ 合成: {} }))).toBeNull();
+  it("大きすぎる流れでは作らないが、枝を選べば作れる", () => {
     const big = [proc("合成", { stepCount: LINEAGE_FLOW_NODE_LIMIT }), proc("焼成")];
-    expect(flowOf(big, notes({ 合成: {}, 焼成: { from: "合成" } }))).toBeNull();
+    const index = notes({ 合成: {}, 焼成: { from: "合成" } });
+    expect(flowOf(big, index)).toBeNull();
+    expect(flowOf(big, index, "焼成")?.steps.map((s) => s.name)).toEqual(["焼成0"]);
   });
 });

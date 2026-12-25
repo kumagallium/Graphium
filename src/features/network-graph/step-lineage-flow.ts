@@ -1,34 +1,35 @@
-// 流れ（複数のノートにまたがるステップ）を、ノートごとの帯で 1 枚の図にする純関数。
+// 流れ（複数のノートにまたがるステップ）の、選んだ行とその下を 1 枚の図にする純関数。
+// 計画の行なら全体、途中の行ならその枝だけ、末端の行ならそのノートだけになる。
+// ノートが 2 枚以上のときは、ノートごとの帯で囲む。
 //
 // 帯の中は、ノートを開いたときのステップの図と同じもの（process-index の graph）。
 // 帯をまたぐ線は 2 種類:
 //   - 受け渡し: 前のノートの「できたもの」→ 次のノートの「使ったもの」
 //   - 続き: 受け渡しが無いとき、続きのもとになったステップ → 続きの最初のステップ（順番だけの線）
 // もとになったステップが分からないとき（ふつうの派生など）は、推測で線を引かない。
+// 図の外から来ているときは、もとのステップを 1 つだけ点線の札で添える（何の続きかが分かるように）。
 
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { FlowEdge, FlowEntity, FlowGraphData, FlowGroup, FlowStep } from "./activity-graph-adapter";
-import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
+import { addCrossNoteOriginsToFlowGraph, externalStepId } from "./cross-note-flow";
 import { createCrossNoteOutputResolver, type ProcessIndex } from "./process-index";
-import { flattenLineage, type LineageGroup } from "./step-lineage";
+import { flattenLineage, type LineageNode } from "./step-lineage";
 
-/** これより多いと 1 枚に収めても読めないので、流れ全体の図は作らない（ステップ＋もの） */
+/** これより多いと 1 枚に収めても読めないので、まとめた図は作らない（ステップ＋もの） */
 export const LINEAGE_FLOW_NODE_LIMIT = 150;
 
 const nodeId = (noteId: string, id: string) => `${noteId}::${id}`;
 const identityOf = (e: FlowEntity) => e.rowIdentity ?? e.entityId ?? e.id;
 
-/** ノートが 1 枚だけ・大きすぎるときは null（呼び出し側は、選んだノートだけの図を出す） */
+/** root とその下の図。大きすぎるときは null（呼び出し側が、下の行を選ぶよう案内する） */
 export function buildStepLineageFlow(
-  group: LineageGroup,
+  root: LineageNode,
   processIndex: ProcessIndex | null,
   noteIndex: GraphiumIndex | null,
-  selectedNoteId: string | null,
 ): FlowGraphData | null {
-  const rows = flattenLineage(group.root).flatMap(({ node }) => (node.process ? [node.process] : []));
-  if (rows.length < 2) return null;
+  const rows = flattenLineage(root).flatMap(({ node }) => (node.process ? [node.process] : []));
   const size = rows.reduce((sum, p) => sum + p.graph.steps.length + p.graph.entities.length, 0);
-  if (size > LINEAGE_FLOW_NODE_LIMIT) return null;
+  if (rows.length > 1 && size > LINEAGE_FLOW_NODE_LIMIT) return null;
 
   const processOf = new Map(rows.map((p) => [p.noteId, p]));
   const steps = new Map<string, FlowStep>();
@@ -38,14 +39,17 @@ export function buildStepLineageFlow(
 
   rows.forEach((process, index) => {
     const { noteId } = process;
-    const band: FlowGroup = {
-      id: noteId,
-      label: process.title,
-      index,
-      ...(noteId === selectedNoteId ? { highlight: "focus" as const } : {}),
-      openRef: { noteId, tableBlockId: "lineage", rowIndex: index, action: "open" },
-    };
-    // この流れの外から受け取っている物は、これまでの図と同じく、もとのステップを 1 つだけ添える
+    // ノート 1 枚だけなら囲まない（題は図の上に出ている）。計画の下が 1 枚のときは、どのノートかを示す
+    const band: FlowGroup | undefined =
+      rows.length > 1 || !root.process
+        ? {
+            id: noteId,
+            label: process.title,
+            index,
+            openRef: { noteId, tableBlockId: "lineage", rowIndex: index, action: "open" },
+          }
+        : undefined;
+    // この図の外から受け取っている物は、これまでの図と同じく、もとのステップを 1 つだけ添える
     const outside = (process.crossNoteLinks ?? []).filter((l) => l.targetNoteId && !processOf.has(l.targetNoteId));
     const graph = addCrossNoteOriginsToFlowGraph(process.graph, outside, processIndex);
     const external = new Set(graph.steps.filter((s) => s.externalOrigin).map((s) => s.id));
@@ -94,7 +98,8 @@ export function buildStepLineageFlow(
 
   const noteOf = new Map((noteIndex?.notes ?? []).map((n) => [n.noteId, n]));
   for (const process of rows) {
-    const parent = processOf.get(noteOf.get(process.noteId)?.derivedFromNoteId ?? "");
+    const parentId = noteOf.get(process.noteId)?.derivedFromNoteId;
+    const parent = processIndex?.processes.find((p) => p.noteId === parentId);
     const first = process.graph.steps[0];
     if (!parent || !first || linked.has(`${parent.noteId}->${process.noteId}`)) continue;
     const origins = (noteOf.get(parent.noteId)?.outgoingLinks ?? []).filter(
@@ -102,8 +107,28 @@ export function buildStepLineageFlow(
     );
     const step = parent.graph.steps.find((s) => origins.some((l) => l.targetBlockId === s.id));
     if (!step) continue;
-    const source = nodeId(parent.noteId, step.id);
     const target = nodeId(process.noteId, first.id);
+    if (!processOf.has(parent.noteId)) {
+      // もとのノートは図の外。受け渡しの札がすでにあれば、それで足りる
+      if ((process.crossNoteLinks ?? []).some((l) => l.targetNoteId === parent.noteId)) continue;
+      const id = externalStepId(parent.noteId, step.id);
+      steps.set(id, {
+        id,
+        name: step.name,
+        params: [],
+        externalOrigin: {
+          noteId: parent.noteId,
+          noteTitle: parent.title,
+          stepId: step.id,
+          stepTitle: step.name,
+          outputLabel: "",
+          broken: false,
+        },
+      });
+      edges.set(`external-${id}->${target}`, { id: `external-${id}->${target}`, kind: "external", source: id, target });
+      continue;
+    }
+    const source = nodeId(parent.noteId, step.id);
     edges.set(`continue:${source}->${target}`, { id: `continue:${source}->${target}`, kind: "orderOnly", source, target });
   }
 

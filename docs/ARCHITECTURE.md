@@ -7290,8 +7290,8 @@ Notes / Knowledge / Assets it has a **Steps** tab that reuses the
 personal `StepsHubView` as-is — the flows (`ProcessGalleryView`,
 grouped across notes by `buildStepLineage` in `step-lineage.ts`: a note
 goes under the note it was derived from or, failing that, under the only
-note its steps receive from; `step-lineage-flow.ts` draws the whole flow
-as one figure with a band per note)
+note its steps receive from; `step-lineage-flow.ts` draws the
+selected row and everything under it as one figure with a band per note)
 and, as tabs inside it, the labels by kind (`LabelGalleryView`). Since a shared entry is a manifest, not a body,
 these tabs are backed by a small local-only cache
 (`src/features/sharing/shared-projection.ts`, DATA_MODEL.md §7.6) built
