@@ -13,6 +13,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "../i18n";
 import { apiBase, isTauri } from "../lib/platform";
+import { str } from "../lib/shape";
+import { storedRecords } from "../lib/stored-shape";
 
 type MissingKeyModel = {
   id: string;
@@ -49,7 +51,12 @@ export function MissingApiKeyBanner() {
       const res = await fetch(`${apiBase()}/health`);
       if (!res.ok) return;
       const data = (await res.json()) as HealthResponse;
-      setMissing(data.missingKeyModels ?? []);
+      setMissing(
+        storedRecords<MissingKeyModel>(data.missingKeyModels, {
+          fixes: { name: str, provider: str },
+          defaults: { name: () => "", provider: () => "" },
+        }),
+      );
     } catch {
       // sidecar が落ちている / 起動中の場合は黙ってスキップ。
       // sidecar クラッシュ系のエラーはバナー側の責務ではなく別経路で扱う。

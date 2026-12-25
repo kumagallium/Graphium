@@ -11,6 +11,7 @@ import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-
 import { pushToFreeSlot, takenSlots } from "../../lib/placeholder-slots";
 import type { BlockLink } from "../block-link/link-types";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 export type MarkdownImportOptions = {
   /** vault 内の他ファイル取得用。フォルダ一括時に画像解決で使う */
@@ -47,7 +48,7 @@ function parseWikiLinkInner(inner: string): WikiLinkRef {
     target = target.slice(0, hash);
   }
   // NFC 正規化: NFD 混じりのソース（macOS で編集されたファイル等）を吸収する
-  return { target: target.trim().normalize("NFC"), display: (display ?? target).trim().normalize("NFC") };
+  return { target: normalizeNfc(target.trim()), display: normalizeNfc((display ?? target).trim()) };
 }
 
 /**
@@ -56,7 +57,7 @@ function parseWikiLinkInner(inner: string): WikiLinkRef {
  * 濁点入りの日本語タイトルが全て不一致になる。必ず NFC に揃えてから比較する。
  */
 function normalizeKey(s: string): string {
-  return s.trim().normalize("NFC").toLowerCase();
+  return normalizeNfc(s.trim()).toLowerCase();
 }
 
 /**

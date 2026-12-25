@@ -100,6 +100,7 @@ export async function retrieveManualContext(
 export function stripManualMarkers(answer: string): string {
   return answer
     // 前後に空白があった番号は空白 1 つに、文字に挟まれた番号は詰める
-    .replace(/[（(【]?\s*(?:\[M\d+\]\s*[,、]?\s*)+[】)）]?/g, (m) => (/^\s|\s$/.test(m) ? " " : ""))
-    .replace(/[ \t]+\n/g, "\n");
+    // 空白の連なりは頭からだけ数える（途中から始め直すと 2 乗になる）
+    .replace(/(?:[（(【]\s*|(?<!\s)\s+)?(?:\[M\d+\]\s*(?:[,、]\s*)?)+[】)）]?/g, (m) => (/^\s|\s$/.test(m) ? " " : ""))
+    .replace(/(?<![ \t])[ \t]+\n/g, "\n");
 }

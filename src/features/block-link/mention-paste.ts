@@ -31,6 +31,7 @@ import {
   type TableRowPosition,
   type UpdateNoteLinks,
 } from "./mention-insert";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 /**
  * コピーのときに buildClipboardPayload へ足す読み取り（どちらのエディタでも同じ）:
@@ -48,13 +49,13 @@ export function mentionCopyContext(
   let copiedText = "";
   try {
     const content = selection?.content?.()?.content;
-    if (content) copiedText = content.textBetween(0, content.size, "\n", "\n").normalize("NFC");
+    if (content) copiedText = normalizeNfc(content.textBetween(0, content.size, "\n", "\n"));
   } catch {
     copiedText = "";
   }
   const carriesMention = (target: string) => {
     const label = labelOfTarget(target);
-    return !!label && copiedText.includes(`@${label.normalize("NFC")}`);
+    return !!label && copiedText.includes(`@${normalizeNfc(label)}`);
   };
   // セルの範囲選択（CellSelection）はセルごとに range を持ち、$from / $to は最初のセルしか
   // 指さない。全部の range の両端が同じ行にあるときだけ「1 行の中」とみなす
@@ -136,7 +137,7 @@ export function knowledgeTargetResolver(
   return (target) => noteIndex?.notes.find((n) => n.noteId === target)?.source === "ai";
 }
 
-const nfc = (s: string) => s.normalize("NFC").trim();
+const nfc = (s: string) => normalizeNfc(s).trim();
 
 /** インライン内容の青い `@ラベル` を集める（別のスタイルで分かれた青文字はつなげて読む） */
 function collectMentionLabels(content: any[] | undefined, out: Set<string>): void {

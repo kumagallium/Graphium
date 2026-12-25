@@ -5,6 +5,7 @@
 
 import { revealStepTable } from "../../blocks/step/reveal";
 import { searchJumpTerms } from "./terms";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 const POLL_MS = 100;
 /** 本文が出るまで待つ上限 */
@@ -21,7 +22,7 @@ export const NOTE_ROOT_ATTR = "data-note-root";
 let cancelCurrent: (() => void) | null = null;
 
 const bare = (id: string) => id.replace(/^(wiki|skill):/, "");
-const fold = (s: string) => s.normalize("NFKC").toLowerCase();
+const fold = (s: string) => normalizeNfkc(s).toLowerCase();
 
 /** 語を全部含む最初のブロック。無ければ、どれか 1 語を含む最初のブロック */
 export function findTermBlock(root: Element, query: string): Element | null {

@@ -106,7 +106,7 @@ function translate(
   key: string,
   params?: Record<string, string>,
 ): string {
-  let text = pickTranslation(locale, dictionaries[locale][key], dictionaries.en[key]) ?? key;
+  let text = pickTranslation(locale, ownGet(dictionaries[locale], key)!, ownGet(dictionaries.en, key)!) ?? key;
   if (params) {
     for (const [k, v] of Object.entries(params)) {
       text = text.replace(`{${k}}`, () => v);
@@ -241,9 +241,10 @@ export function useT() {
 
 import { getCustomLabels } from "../features/settings/store";
 import { normalizeLabel } from "../features/context-label/labels";
+import { ownGet, ownTable } from "../lib/own-table";
 
 // 内部キー → i18n キー（ブラケット付き表示名）
-const LABEL_DISPLAY_MAP: Record<string, string> = {
+const LABEL_DISPLAY_MAP: Record<string, string> = ownTable({
   // コアラベル: Section 層
   procedure: "label.step.bracketed",
   // コアラベル: Phase 層
@@ -264,7 +265,7 @@ const LABEL_DISPLAY_MAP: Record<string, string> = {
   "free.background": "label.free.background",
   "free.reference": "label.free.reference",
   "free.impression": "label.free.impression",
-};
+});
 
 /** 内部ラベルキーを表示名に変換（カスタム名があればそちらを優先） */
 export function getDisplayLabel(internalLabel: string): string {
@@ -273,7 +274,7 @@ export function getDisplayLabel(internalLabel: string): string {
 
   // カスタム表示名があればそちらを返す（キーは内部キー）
   const custom = getCustomLabels();
-  if (custom[key]) return `[${custom[key]}]`;
+  if (ownGet(custom, key)) return `[${ownGet(custom, key)!}]`;
 
   const i18nKey = LABEL_DISPLAY_MAP[key];
   if (i18nKey) return t(i18nKey);
@@ -285,7 +286,7 @@ export function getDisplayLabel(internalLabel: string): string {
 export function getDisplayLabelName(internalLabel: string): string {
   const key = normalizeLabel(internalLabel);
   const custom = getCustomLabels();
-  if (custom[key]) return custom[key];
+  if (ownGet(custom, key)) return ownGet(custom, key)!;
 
   const display = getDisplayLabel(internalLabel);
   // [xxx] → xxx

@@ -12,6 +12,8 @@
 //   - LABEL_SCOPE で各ラベルの適用範囲（section/phase/inline）を定義
 // ──────────────────────────────────────────────
 
+import { ownTable } from "../../lib/own-table";
+
 // Layer 1: コアラベル
 //   Section 層: procedure（見出しブロック）
 //   Phase 層: plan / result（見出しブロック、procedure 配下）
@@ -78,7 +80,7 @@ export const LABEL_TO_ENTITY_SUBTYPE: Partial<Record<CoreLabel, EntitySubtype>> 
 //
 // NOTE: 旧 "result"（Output Entity 意味）は v3 → v4 マイグレーションで "output" に変換される。
 // 旧ブラケット形式 "[結果]" / "[Output]" 等は **Output Entity** として "output" に正規化する。
-export const ALIAS_MAP: Record<string, CoreLabel> = {
+export const ALIAS_MAP: Record<string, CoreLabel> = ownTable({
   // 旧ブラケット日本語（v2 以前のノート・エクスポート）→ Output Entity 系
   "[手順]": "procedure",
   "[材料]": "material",
@@ -153,7 +155,7 @@ export const ALIAS_MAP: Record<string, CoreLabel> = {
   // ALIAS_MAP に載せない（normalizeLabel が CoreLabel チェックでそのまま返す）。
   // 旧データ中の Output Entity 意味の "result" は document-migration v3→v4 で "output" に変換される。
   plan: "plan",
-};
+});
 
 // 構造ラベル（リンク生成に使う特殊ラベル、PROV-DM 直結のコアラベルではない）
 export const STRUCTURAL_LABELS = ["prev-procedure"] as const;

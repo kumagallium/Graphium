@@ -17,6 +17,7 @@ import { parseExternalSource } from "../network-graph/external-source";
 import { MENTIONABLE_ASSET_TYPES, resolveMentionTargetFromLinks } from "./mention-menu";
 import { isSafeStorageId } from "../../lib/storage/safe-id";
 import type { MaterialFocus } from "../asset-browser/pdf-quote-anchor";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 /** リンク記録のうち、解決に使う部分だけ */
 type LinkLike = {
@@ -90,8 +91,8 @@ export function assetIdsForName(
   name: string,
 ): string[] {
   if (!media) return [];
-  const nfc = name.normalize("NFC");
-  const named = media.filter((m) => MENTIONABLE_ASSET_TYPES.includes(m.type) && m.name.normalize("NFC") === nfc);
+  const nfc = normalizeNfc(name);
+  const named = media.filter((m) => MENTIONABLE_ASSET_TYPES.includes(m.type) && normalizeNfc(m.name) === nfc);
   const alive = named.filter((m) => !isTrashedMedia(m));
   return (alive.length > 0 ? alive : named)
     .map((m) => `${m.type}:${m.fileId}`);

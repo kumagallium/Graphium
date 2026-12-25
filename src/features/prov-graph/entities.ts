@@ -10,6 +10,7 @@
 // エントリ一覧は呼び出し側が渡す。
 
 import type { NoteIndexEntry } from "../navigation/index-file";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type EntityLabel = "material" | "tool" | "attribute" | "output";
 
@@ -29,7 +30,7 @@ export const ENTITY_KINDS: EntityKind[] = [...ENTITY_LABELS, "calculated"];
  * `_` は空白とみなす（手順抽出の項目名は、印では substrate_temperature、欄では substrate temperature）
  */
 export function normalizeEntityText(text: string): string {
-  return text.normalize("NFKC").replace(/[_\s]+/g, " ").trim().toLowerCase();
+  return normalizeNfkc(text).replace(/[_\s]+/g, " ").trim().toLowerCase();
 }
 
 export type EntityOccurrence = {

@@ -9,6 +9,10 @@ import { useState, useEffect } from "react";
 import { ExternalLink } from "lucide-react";
 import { useLocale, useT } from "../../i18n";
 import { openExternalUrl } from "../../lib/external-link";
+import { linearRegExp } from "../../lib/linear-scan";
+import { ownTable } from "../../lib/own-table";
+import { str } from "../../lib/shape";
+import { nullableStr, storedRecords } from "../../lib/stored-shape";
 import { manualPageUrl } from "../app-help/manual-url";
 
 const REPO = "kumagallium/Graphium";
@@ -44,17 +48,15 @@ function formatDate(iso: string | null): string {
 //   - インライン: `[text](url)`, `#123`, `@user`, `**bold**`
 export function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  let remaining = text;
+  let at = 0;
   let idx = 0;
-  const pattern =
-    /(\[([^\]]+)\]\(([^)]+)\))|(\*\*([^*]+)\*\*)|(#(\d+))|(@([A-Za-z0-9-]+))/;
-  while (remaining.length > 0) {
-    const m = pattern.exec(remaining);
-    if (!m) {
-      parts.push(remaining);
-      break;
-    }
-    if (m.index > 0) parts.push(remaining.slice(0, m.index));
+  // 閉じの無い「[」が並ぶと 2 乗になるので、一致し得る位置にだけ掛ける
+  const pattern = linearRegExp(
+    /(\[([^\]]+)\]\(([^)]+)\))|(\*\*([^*]+)\*\*)|(#(\d+))|(@([A-Za-z0-9-]+))/g,
+    inlineStarts,
+  );
+  for (let m = pattern.exec(text); m; m = pattern.exec(text)) {
+    if (m.index > at) parts.push(text.slice(at, m.index));
     const key = `${keyPrefix}-${idx++}`;
     if (m[1] && !safeExternalHref(m[3])) {
       // http(s) / mailto 以外（javascript: 等）はリンクにせず文字として出す
@@ -102,9 +104,35 @@ export function renderInline(text: string, keyPrefix: string): React.ReactNode[]
         </a>,
       );
     }
-    remaining = remaining.slice(m.index + m[0].length);
+    at = m.index + m[0].length;
   }
+  if (at < text.length) parts.push(text.slice(at));
   return parts;
+}
+
+/** renderInline の正規表現が一致し得る開始位置。「[」は [ラベル](URL) の形になる所だけ */
+function inlineStarts(text: string): (from: number) => number {
+  const other = /[*#@[]/g;
+  let labelEnd = -1;
+  let urlEnd = -1;
+  // 次の「]」「)」は前から 1 回だけ探す（from は増える順）
+  const next = (ch: string, at: number, from: number) => {
+    if (at >= from) return at;
+    const hit = text.indexOf(ch, from);
+    return hit < 0 ? text.length : hit;
+  };
+  return (from) => {
+    other.lastIndex = from;
+    for (let m = other.exec(text); m; m = other.exec(text)) {
+      const p = m.index;
+      if (m[0] !== "[") return p;
+      labelEnd = next("]", labelEnd, p + 1);
+      if (labelEnd === p + 1 || text[labelEnd + 1] !== "(") continue;
+      urlEnd = next(")", urlEnd, labelEnd + 2);
+      if (urlEnd > labelEnd + 2 && urlEnd < text.length) return p;
+    }
+    return -1;
+  };
 }
 
 function renderBody(body: string): React.ReactNode[] {
@@ -177,7 +205,7 @@ function renderBody(body: string): React.ReactNode[] {
 // --- フォールバック（バンドル済み commit 履歴）表示 ---
 
 const COMMIT_RE = /^\[(\w+)\]\s*([\s\S]+)/;
-const TAG_LABELS: Record<string, string> = {
+const TAG_LABELS: Record<string, string> = ownTable({
   feat: "NEW",
   fix: "FIX",
   mcp: "MCP",
@@ -185,12 +213,12 @@ const TAG_LABELS: Record<string, string> = {
   docs: "DOCS",
   refactor: "OTHER",
   chore: "OTHER",
-};
-const TAG_COLORS: Record<string, string> = {
+});
+const TAG_COLORS: Record<string, string> = ownTable({
   feat: "bg-green-50 text-green-700 border-green-200",
   fix: "bg-amber-50 text-amber-700 border-amber-200",
   docs: "bg-stone-100 text-stone-600 border-stone-200",
-};
+});
 
 interface ParsedCommit {
   tag: string;
@@ -291,7 +319,11 @@ export function ReleaseNotesPanel({ onClose }: { onClose: () => void }) {
           headers: { Accept: "application/vnd.github+json" },
         });
         if (res.ok) {
-          const data = (await res.json()) as GitHubRelease[];
+          const data = storedRecords<GitHubRelease>(await res.json(), {
+            required: ["tag_name"],
+            fixes: { name: nullableStr, body: nullableStr, published_at: nullableStr, html_url: str },
+            defaults: { html_url: () => "" },
+          });
           const published = data.filter((r) => !r.draft);
           if (!cancelled && published.length > 0) {
             setReleases(published);
@@ -308,7 +340,11 @@ export function ReleaseNotesPanel({ onClose }: { onClose: () => void }) {
           `${import.meta.env.BASE_URL}release_notes.json`,
         );
         if (!res.ok) throw new Error("fallback fetch failed");
-        const data = (await res.json()) as CommitFallback[];
+        const data = storedRecords<CommitFallback>(await res.json(), {
+          required: ["sha"],
+          fixes: { message: str, date: str },
+          defaults: { message: () => "", date: () => "" },
+        });
         if (!cancelled && data.length > 0) {
           setCommits(data.map(parseCommit));
           setMode("fallback");

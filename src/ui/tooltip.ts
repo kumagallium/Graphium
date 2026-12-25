@@ -33,6 +33,7 @@
 // data-tooltip を自動で付ける）。
 
 import { placeFloating } from "./floating-position";
+import { ownGet, ownSet } from "../lib/own-table";
 
 const SHOW_DELAY_MS = 500;
 /** data-tooltip-at="pointer" のとき、吹き出しをカーソルの絵に重ねないよう下へずらす高さ px */
@@ -60,7 +61,7 @@ function readUses(): UseCounts {
 
 /** 使い方の行をまだ出すか（使った回数が少ないうち） */
 export function shouldShowUsage(key: string): boolean {
-  const n = readUses()[key];
+  const n = ownGet(readUses(), key)!;
   return typeof n !== "number" || n < HINT_GRADUATE_USES;
 }
 
@@ -68,9 +69,9 @@ export function shouldShowUsage(key: string): boolean {
 export function recordHintUse(key: string): void {
   try {
     const uses = readUses();
-    const n = typeof uses[key] === "number" ? uses[key] : 0;
+    const n = typeof ownGet(uses, key) === "number" ? ownGet(uses, key)! : 0;
     if (n >= HINT_GRADUATE_USES) return;
-    uses[key] = n + 1;
+    ownSet(uses, key, n + 1);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(uses));
   } catch {
     // 保存できない環境では毎回使い方を出すだけ

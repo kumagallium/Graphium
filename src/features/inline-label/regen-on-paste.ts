@@ -20,13 +20,14 @@ import {
   formatAttributeBinding,
   PARENT_ACTIVITY_MARKER,
 } from "./attribute-binding";
+import { ownGet, ownSet, ownTable } from "../../lib/own-table";
 
-const INLINE_STYLE_TO_ROLE: Record<string, "material" | "tool" | "attribute" | "output"> = {
+const INLINE_STYLE_TO_ROLE: Record<string, "material" | "tool" | "attribute" | "output"> = ownTable({
   inlineMaterial: "material",
   inlineTool: "tool",
   inlineAttribute: "attribute",
   inlineOutput: "output",
-};
+});
 
 function freshEntityId(role: "material" | "tool" | "attribute" | "output"): string {
   const rand = Math.random().toString(36).slice(2, 10);
@@ -93,7 +94,7 @@ export function regenInlineEntitiesInBlocks(
     let changed = false;
     const next: Record<string, unknown> = { ...styles };
     for (const styleKey of Object.keys(INLINE_STYLE_TO_ROLE)) {
-      const oldRaw = next[styleKey];
+      const oldRaw = ownGet(next, styleKey);
       if (typeof oldRaw === "string" && oldRaw) {
         if (styleKey === "inlineAttribute") {
           const { entityId, parentEntityId } = parseAttributeBinding(oldRaw);
@@ -105,7 +106,7 @@ export function regenInlineEntitiesInBlocks(
             changed = true;
           }
         } else {
-          next[styleKey] = remapEntityId(styleKey, oldRaw);
+          ownSet(next, styleKey, remapEntityId(styleKey, oldRaw));
           changed = true;
         }
       }

@@ -16,20 +16,21 @@ export { PROV_LINK_TYPES, isProvLink } from "../../lib/block-link-types";
 
 import type { LinkType, LinkLayer, CreatedBy } from "../../lib/block-link-types";
 import { t } from "../../i18n";
+import { ownTable } from "../../lib/own-table";
 
 // リンクタイプの色と PROV-DM 対応（言語非依存）
 export const LINK_TYPE_META: Record<LinkType, {
   provDM: string;
   color: string;
   layer: LinkLayer;
-}> = {
+}> = ownTable({
   derived_from: { provDM: "wasDerivedFrom", color: "#8b7ab5", layer: "prov" },
   used: { provDM: "used", color: "#4B7A52", layer: "prov" },
   generated: { provDM: "wasGeneratedBy", color: "#c26356", layer: "prov" },
   reproduction_of: { provDM: "wasDerivedFrom", color: "#c08b3e", layer: "prov" },
   informed_by: { provDM: "wasInformedBy", color: "#5b8fb9", layer: "prov" },
   reference: { provDM: "(knowledge)", color: "#6b7f6e", layer: "knowledge" },
-};
+});
 
 // リンクタイプの表示名（i18n 対応）
 export function getLinkTypeLabel(type: LinkType): string {

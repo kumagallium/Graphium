@@ -6,6 +6,10 @@ import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { isDemoMode } from "../../lib/demo/demo-mode";
 import type { WikiKind } from "../../lib/document-types";
 import { curatedApprovalFreeToolsForUrl } from "./mcp-connect/catalog";
+import { ownSet, ownTable } from "../../lib/own-table";
+import { object } from "../../lib/document-shape";
+import { bool, isPlainObject, str, strArray } from "../../lib/shape";
+import { nullableStr, storedRecords } from "../../lib/stored-shape";
 
 const STORAGE_KEY = "graphium-settings";
 
@@ -177,7 +181,7 @@ function toStringRecord(raw: unknown): Record<string, string> | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof v === "string") out[k] = v;
+    if (typeof v === "string") ownSet(out, k, v);
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -767,7 +771,7 @@ function normalizeAtomizeIngestBudget(raw: unknown): number {
  * 内部キー（procedure 等）に移行した。localStorage に残っている旧キーを
  * 読み込み時に正規化して吸収する。
  */
-const LEGACY_LABEL_KEY_MAP: Record<string, string> = {
+const LEGACY_LABEL_KEY_MAP: Record<string, string> = ownTable({
   "[手順]": "procedure",
   "[材料]": "material",
   "[ツール]": "tool",
@@ -777,7 +781,7 @@ const LEGACY_LABEL_KEY_MAP: Record<string, string> = {
   "[条件]": "attribute",
   // Phase A: 旧内部キー "result" → "output"（Output Entity 意味）
   result: "output",
-};
+});
 
 /**
  * localStorage から読んだ mcpServers を正規化する。
@@ -879,7 +883,7 @@ function normalizeSavedRegistries(raw: unknown): SavedRegistry[] {
     if (!item || typeof item !== "object") continue;
     const s = item as Record<string, unknown>;
     if (typeof s.url !== "string" || !s.url.trim()) continue;
-    const url = s.url.replace(/\/+$/, "");
+    const url = s.url.replace(/(?<!\/)\/+$/, "");
     if (seen.has(url)) continue;
     seen.add(url);
     out.push({
@@ -896,7 +900,7 @@ function migrateCustomLabels(customLabels: CustomLabels | undefined): CustomLabe
   const next: CustomLabels = {};
   for (const [key, value] of Object.entries(customLabels)) {
     const normalized = LEGACY_LABEL_KEY_MAP[key] ?? key;
-    next[normalized] = value;
+    ownSet(next, normalized, value);
   }
   return next;
 }
@@ -962,6 +966,8 @@ export type ModelByFeatureFields = {
   memoConnectionsAi: boolean;
   agenticSearch: boolean;
   insights: boolean;
+  /** 素材の画像を AI で読むときのモデル（空なら資料から作るモデル）。引き継ぎで書くのは下の 1 つの場合だけ */
+  imageReadModel?: string;
   modelByFeatureV1: boolean;
 };
 
@@ -980,7 +986,12 @@ export type ModelByFeatureFields = {
  *   オンにしていて、チャットのモデルが空で、高度の段が基本と違う人は、チャットのモデルにその名前を書く
  *   （じっくり調べる回答のモデルを保つ。ふつうの回答も同じモデルに変わる）
  *
+ * - 画像を AI で読む（紙の書き込み・素材の「AI で読む」・入れた画像を自動で読む設定）は、段のスイッチを見ずに
+ *   高度の段のモデルで読んでいた。高度だけオフにしていた人は、資料から作る欄が標準のモデルに替わるので、
+ *   素材を読むモデルの欄が空なら、読んでいたモデルの名前をそこに書く（自動で送る先を黙って入れ替えない）
+ *
  * 保てないもの（1 つの欄に 2 つのモデルは入らない）:
+ * - 上の場合の、紙の書き込みを読む画面（専用の欄が無い）。資料から作るモデルで読むように変わる
  * - 手順の抽出は標準の段で動いていた。今は翻訳・計画と同じ欄なので、標準と高度に別々のモデルを選んでいた人は、
  *   手順の抽出が高度の段のモデルに変わる
  * - 高度の段だけオフにしていた人は、翻訳・手順の抽出が見えていた。それを残すので、計画も見えるようになる
@@ -995,6 +1006,8 @@ export function migrateModelByFeature(f: ModelByFeatureFields): ModelByFeatureFi
   // 両方オフの人は何も動いていなかったので、選んであった高度のモデル名を残す（オンに戻したときのため）
   const documents = f.preciseTierEnabled || !f.standardTierEnabled ? diff(precise) : diff(standard);
   const keepAgenticModel = f.preciseTierEnabled && f.agenticSearch && !f.chatModel && precise !== base;
+  // 画像を読むときの最初の候補は、これまで高度の段のモデル、これからは資料から作る欄（空なら基本）
+  const imageRead = f.imageReadModel || (precise !== (documents || base) ? precise : "");
   return {
     model: base,
     standardModel: f.standardModel,
@@ -1008,6 +1021,7 @@ export function migrateModelByFeature(f: ModelByFeatureFields): ModelByFeatureFi
     memoConnectionsAi: f.memoConnectionsAi && f.preciseTierEnabled,
     agenticSearch: f.agenticSearch && f.preciseTierEnabled,
     insights: f.insights && f.preciseTierEnabled,
+    ...(imageRead ? { imageReadModel: imageRead } : {}),
     modelByFeatureV1: true,
   };
 }
@@ -1021,11 +1035,32 @@ export function loadSettings(): Settings {
   };
 }
 
+/**
+ * 文字列・数・真偽・並びの欄の型が違う控えは、その欄を捨てて既定値で読む。
+ * 欄ごとの整えは後ろにもあるので、ここは既定値の型と合わないものだけを落とす
+ */
+function dropMistypedSettings(parsed: unknown): void {
+  if (!isPlainObject(parsed)) return;
+  for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
+    const value = parsed[key];
+    if (value !== undefined && typeof fallback !== "object" && typeof value !== typeof fallback) delete parsed[key];
+  }
+  if (parsed.meetingAutoDownloadDeclined !== undefined && !Array.isArray(parsed.meetingAutoDownloadDeclined)) {
+    delete parsed.meetingAutoDownloadDeclined;
+  }
+  if (parsed.disabledTools !== undefined) {
+    const tools = strArray(parsed.disabledTools);
+    if (tools === undefined) delete parsed.disabledTools;
+    else parsed.disabledTools = tools;
+  }
+}
+
 function loadStoredSettings(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<Settings> & { font?: string; synthesisModel?: string };
+    dropMistypedSettings(parsed);
     // 会議モデルの既定は、未保存（新規ユーザー）なら large-v3-turbo、保存済みで項目だけ無い人は旧既定の small
     // （勝手に 574 MB の取得を促さない）
     // 旧 `synthesisModel` を `chatSynthesisModel` に吸収（一回限りのマイグレーション）。
@@ -1059,7 +1094,7 @@ function loadStoredSettings(): Settings {
     // 旧来の専用 registryUrl 設定を、記憶レジストリ（savedRegistries）へマイグレーションする。
     // これは接続先ではなく「候補をブラウズする元」。同 URL が無ければ追加し registryUrl は空に倒す。
     const savedRegistries = normalizeSavedRegistries(parsed.savedRegistries);
-    const legacyRegistryUrl = typeof parsed.registryUrl === "string" ? parsed.registryUrl.trim().replace(/\/+$/, "") : "";
+    const legacyRegistryUrl = typeof parsed.registryUrl === "string" ? parsed.registryUrl.trim().replace(/(?<!\/)\/+$/, "") : "";
     if (legacyRegistryUrl && !savedRegistries.some((r) => r.url === legacyRegistryUrl)) {
       savedRegistries.unshift({ id: crypto.randomUUID(), url: legacyRegistryUrl });
     }
@@ -1087,6 +1122,7 @@ function loadStoredSettings(): Settings {
       memoConnectionsAi: parsed.memoConnectionsAi !== false,
       agenticSearch: exp?.agenticSearch === true,
       insights: claimsValue && feat?.insights === true,
+      imageReadModel: typeof parsed.imageReadModel === "string" ? parsed.imageReadModel : "",
       modelByFeatureV1: parsed.modelByFeatureV1 === true,
     });
     return {
@@ -1186,7 +1222,7 @@ function loadStoredSettings(): Settings {
       ...(parsed.ocrNativeEnabled === false ? { ocrNativeEnabled: false } : {}),
       // オンだけを持つ（未設定・壊れた値はオフ。黙って画像を外へ送らない）
       ...(parsed.aiImageRead === true ? { aiImageRead: true } : {}),
-      ...(typeof parsed.imageReadModel === "string" && parsed.imageReadModel ? { imageReadModel: parsed.imageReadModel } : {}),
+      ...(byFeature.imageReadModel ? { imageReadModel: byFeature.imageReadModel } : {}),
       ...(parsed.voiceWritingAi === false ? { voiceWritingAi: false } : {}),
       ...(byFeature.memoConnectionsAi ? {} : { memoConnectionsAi: false }),
       ...(parsed.autoOpenStepPanel === false ? { autoOpenStepPanel: false } : {}),
@@ -1957,7 +1993,11 @@ export function getLLMModels(): LLMModelConfig[] {
   try {
     const raw = localStorage.getItem(LLM_MODELS_KEY);
     if (!raw) return [];
-    const models = JSON.parse(raw) as LLMModelConfig[];
+    const models = storedRecords<LLMModelConfig>(JSON.parse(raw), {
+      required: ["id"],
+      fixes: { name: str, provider: str, modelId: str, apiKey: str, apiBase: nullableStr, rate: object(), vision: bool },
+      defaults: { name: () => "", provider: () => "", modelId: () => "", apiKey: () => "" },
+    });
     // 撤去済みプロバイダ（claude-subscription）のエントリは読み込み時に取り除き、
     // localStorage にも書き戻す（サーバー側 models.json の purge と対をなす web 版）。
     // 残すと一覧・既存プロバイダー選択に出続け、使うたびに失敗するだけのため。

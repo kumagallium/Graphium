@@ -9,6 +9,16 @@ import { McpConnectFlow, type McpConnectFlowProps, type McpRuntimeUvStatus } fro
 import { McpLocalView, type McpLocalViewProps } from "./McpLocalView";
 import type { LocalOption, RegistrySearchResponse } from "./registry";
 
+// iPad の場合の登録で使う、OS の入力シートと鍵の置き場の代わり
+const ipad = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: ipad.invoke }));
+vi.mock("../../../in-process/host-tauri", () => ({ TICKET_PREFIX: "graphium-credential:", refreshCredentials: async () => [] }));
+vi.mock("../../../in-process/send-consent", () => ({ confirmSendConsent: async () => true }));
+vi.mock("../../../lib/in-process-backend", async (original) => ({
+  ...(await original<typeof import("../../../lib/in-process-backend")>()),
+  getInProcessBackend: () => ({}),
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 if (!window.matchMedia) {
@@ -356,5 +366,46 @@ describe("McpConnectFlow: AI が失敗したとき", () => {
     expect(await screen.findByText(/couldn't turn that into search words|AI で言い換えられませんでした/)).toBeTruthy();
     expect(screen.queryByText(/Couldn't load the list|一覧を取れませんでした/)).toBeNull();
     expect(searchRegistry).not.toHaveBeenCalled();
+  });
+});
+
+describe("McpConnectFlow: 値の決まった欄（iPad）", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("入力の画面は鍵の欄だけになり、値の決まったヘッダーは平文のまま登録する", async () => {
+    vi.stubGlobal("__GRAPHIUM_IN_PROCESS_CORE__", true);
+    const remote = {
+      server: {
+        name: "io.github.example/fixed",
+        title: "Fixed",
+        description: "Fixed header",
+        remotes: [
+          {
+            type: "streamable-http",
+            url: "https://example.com/mcp",
+            headers: [
+              { name: "X-Toolsets", value: "repos,issues" },
+              // 秘密の印が無い欄にして、この画面の入力欄で値を入れる
+              { name: "X-API-Key", isRequired: true },
+            ],
+          },
+        ],
+      },
+    };
+    const props = renderFlow({ searchRegistry: vi.fn(async () => ({ servers: [remote], more: false })) });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "fixed" } });
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    const row = (await screen.findByText("Fixed")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: /^(Set up|設定する)$/ }));
+    expect(screen.queryByText("X-Toolsets")).toBeNull();
+
+    ipad.invoke.mockResolvedValue("graphium-credential:a1");
+    fireEvent.change(document.getElementById("mcp-connect-X-API-Key")!, { target: { value: "typed-key" } });
+    fireEvent.click(screen.getByRole("button", { name: /^(Connect and check|つないで確かめる)$/ }));
+    await waitFor(() => expect(props.onAdded).toHaveBeenCalled());
+    expect(ipad.invoke.mock.calls.map((c) => c[1].target.header)).toEqual(["X-API-Key"]);
+    expect(vi.mocked(props.onAdded).mock.calls[0][0]).toMatchObject({
+      headers: { "X-Toolsets": "repos,issues", "X-API-Key": "graphium-credential:a1" },
+    });
   });
 });

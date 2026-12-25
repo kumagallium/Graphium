@@ -943,6 +943,34 @@ describe("migrateModelByFeature — 3 段から機能ごとの上書きへ（1 �
     expect(m).toMatchObject({ preciseModel: "S", preciseTierEnabled: true, meetingAiEnabled: false, agenticSearch: false, insights: false, chatModel: "" });
   });
 
+  it("高度の段だけオフだった人は、画像を AI で読むモデルが変わらない（自動で送る先を入れ替えない）", () => {
+    // 画像の読みは、段のスイッチを見ずに高度の段のモデルを最初の候補にしていた
+    const before = { ...empty, model: "B", standardModel: "S", preciseModel: "P", preciseTierEnabled: false };
+    expect(migrateModelByFeature(before)).toMatchObject({ preciseModel: "S", imageReadModel: "P" });
+    // 標準が空（＝基本のモデル）でも同じ
+    expect(migrateModelByFeature({ ...before, standardModel: "" })).toMatchObject({ preciseModel: "", imageReadModel: "P" });
+    // 自分で選んであった人はそのまま
+    expect(migrateModelByFeature({ ...before, imageReadModel: "V" }).imageReadModel).toBe("V");
+  });
+
+  it("画像を読むモデルが変わらない人には、素材を読むモデルの欄を書かない", () => {
+    const cases = [
+      { ...empty, model: "B", standardModel: "S", preciseModel: "P" },
+      { ...empty, model: "B", standardModel: "S" },
+      { ...empty, model: "B", preciseModel: "P" },
+      { ...empty, model: "B", standardModel: "S", preciseTierEnabled: false },
+      { ...empty, model: "B", standardModel: "S", preciseModel: "S", preciseTierEnabled: false },
+      { ...empty, model: "B", standardModel: "S", preciseModel: "P", standardTierEnabled: false, preciseTierEnabled: false },
+      { ...empty, model: "B", standardModel: "S", preciseModel: "P", standardTierEnabled: false },
+    ];
+    for (const f of cases) {
+      const m = migrateModelByFeature(f);
+      expect(m).not.toHaveProperty("imageReadModel");
+      // 画像を読むときの最初の候補: これまで 高度 → 標準 → 基本、これから 資料から作る欄 → 基本
+      expect(m.preciseModel || m.model).toBe(f.preciseModel || f.standardModel || f.model);
+    }
+  });
+
   it("両方の段がオフだった人は、資料から作る機能もオフのまま", () => {
     const m = migrateModelByFeature({ ...empty, standardTierEnabled: false, preciseTierEnabled: false });
     expect(m).toMatchObject({ standardTierEnabled: false, preciseTierEnabled: false });
@@ -985,6 +1013,21 @@ describe("loadSettings — 3 段のころの設定を引き継いでも、各機
     expect(JSON.parse(localStorage.getItem("graphium-settings") ?? "{}").modelByFeatureV1).toBe(true);
     expect(names()).toEqual(expected);
   };
+
+  it("高度の段だけオフにしていた人は、素材の画像を AI で読むモデルが変わらない（保存し直しても同じ）", () => {
+    // 画像の読みは、段のスイッチを見ずに 高度 → 標準 → 基本 の順で選んでいた
+    saveOld({ model: "B", standardModel: "S", preciseModel: "P", preciseTierEnabled: false });
+    const firstChoice = () => loadSettings().imageReadModel || getPreciseModelName();
+    expect(getPreciseModelName()).toBe("S");
+    expect(firstChoice()).toBe("P");
+    saveSettings(loadSettings());
+    expect(firstChoice()).toBe("P");
+    // ふつうの人（高度がオン）には、素材を読むモデルの欄を書かない
+    localStorage.clear();
+    saveOld({ model: "B", standardModel: "S", preciseModel: "P" });
+    expect(loadSettings().imageReadModel).toBeUndefined();
+    expect(firstChoice()).toBe("P");
+  });
 
   it("標準だけ決めていた人は、高度で動いていた機能も標準のモデルのまま", () => {
     saveOld({ model: "B", standardModel: "S" });
@@ -1071,6 +1114,14 @@ describe("文字起こしモデルの「自動では取り直さない」印", (
     localStorage.setItem("graphium-settings", JSON.stringify({ meetingAutoDownloadDeclined: ["huge", 3, "small"] }));
     expect(isMeetingModelAutoDownloadDeclined("small")).toBe(true);
     expect(isMeetingModelAutoDownloadDeclined("base")).toBe(false);
+  });
+
+  it("配列でない控えでは投げない", async () => {
+    const { isMeetingModelAutoDownloadDeclined } = await import("./store");
+    for (const value of [-1, 5, true, { toString: 1 }]) {
+      localStorage.setItem("graphium-settings", JSON.stringify({ meetingAutoDownloadDeclined: value }));
+      expect(isMeetingModelAutoDownloadDeclined("small")).toBe(false);
+    }
   });
 });
 

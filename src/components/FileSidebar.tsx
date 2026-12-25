@@ -40,6 +40,7 @@ import { NavBackButton } from "./NavBackButton";
 import { PendingOfferCount } from "../features/material-offer/PendingOfferCount";
 import { useScrollMoreBelow } from "./use-scroll-more-below";
 import { formatShortcut, sidebarToggleShortcutParams } from "../lib/shortcut-label";
+import { ownTable } from "../lib/own-table";
 
 export type FileSidebarProps = {
   activeFileId: string | null;
@@ -336,7 +337,7 @@ function GroupLabel({ text, first = false }: { text: string; first?: boolean }) 
   );
 }
 // ラベル色マッピング（NoteListView と同じ）
-const LABEL_HEX: Record<string, string> = {
+const LABEL_HEX: Record<string, string> = ownTable({
   procedure: "#5b8fb9",
   material: "#4B7A52",
   tool: "#c08b3e",
@@ -344,7 +345,7 @@ const LABEL_HEX: Record<string, string> = {
   // Output Entity は v3→v4 で "result" から改名。新キーが無いと色を失う
   output: "#c26356",
   result: "#c26356",
-};
+});
 
 // メディアタイプ別のアイコンと表示順
 // PDF は Documents タブに統合（FileText アイコンで表示）。PDF/Word/Excel 等を

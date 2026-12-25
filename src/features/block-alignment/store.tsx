@@ -17,6 +17,7 @@ import {
   useContext,
   useState,
 } from "react";
+import { ownSet } from "../../lib/own-table";
 
 export type BlockAlignment = "left" | "center" | "right";
 
@@ -57,7 +58,7 @@ export function BlockAlignmentProvider({ children }: { children: ReactNode }) {
 
   const getSnapshot = useCallback((): Record<string, BlockAlignment> => {
     const obj: Record<string, BlockAlignment> = {};
-    for (const [k, v] of alignments) obj[k] = v;
+    for (const [k, v] of alignments) ownSet(obj, k, v);
     return obj;
   }, [alignments]);
 

@@ -42,6 +42,7 @@ import {
   type RegistryResult,
   type RegistrySearchResponse,
 } from "./registry";
+import { ownHas } from "../../../lib/own-table";
 
 /** パッケージの初回取得（npx / uvx）を待つ長さ。sidecar 側の上限と同じ 180 秒 */
 export const LOCAL_TEST_TIMEOUT_MS = 180_000;
@@ -221,7 +222,7 @@ export function McpConnectFlow({
     const entry = buildLocalEntry(local, values, runtimePath, crypto.randomUUID(), uniqueName(local.serverName, existingNames));
     // 実行されるコマンドを見せて確かめる。断られたら何もしない
     // 秘密でない環境変数は値も見せる（秘密のものは名前だけ）
-    const visibleEnv = local.envFields.filter((f) => !f.secret && entry.env && f.name in entry.env).map((f) => f.name);
+    const visibleEnv = local.envFields.filter((f) => !f.secret && entry.env && ownHas(entry.env, f.name)).map((f) => f.name);
     if (!(await confirmStdioCommands([entry], { visibleEnv }))) return;
     // 初回はパッケージを取ってくるので長く待つ
     setPhase({ kind: "testing" });
@@ -399,7 +400,11 @@ export function McpConnectFlow({
     let entry = built;
     if (__GRAPHIUM_IN_PROCESS_CORE__) {
       try {
-        const secured = await secureMcpEntry(built);
+        // レジストリが値まで決めている欄は秘密でないので、入力し直してもらわず平文のまま
+        const published = Object.fromEntries(
+          selected.option.fields.flatMap((f) => (f.fixed === undefined ? [] : [[f.header, f.fixed.trim()]])),
+        );
+        const secured = await secureMcpEntry(built, published);
         if (!secured || secured.type !== "remote") return;
         entry = secured;
       } catch (e) {
