@@ -29,10 +29,13 @@ import {
   type SharedEntryType,
 } from "../../lib/storage/shared";
 import { computeSharedEntryHash } from "../../lib/storage/shared/hash";
+import { __clearOwnSharedBodiesForTest } from "../../lib/storage/shared/own-body";
+import { __clearOwnCopyRootsForTest, getOwnCopyRoot, rememberOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import { isTauri } from "../../lib/platform";
 import { loadAllSharedEntries, type SharedLibraryLoadResult } from "./shared-library-loader";
 import { extractSharedDerivedMeta, type SharedDerivedMeta } from "./shared-entry-source";
 import { parseChecklistCount } from "./checklist-count";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** 本文由来のメタを id ごとに覚えたもの。hash はそれを読んだときのエントリの hash */
 export type SharedDerivedMetaMap = Record<string, SharedDerivedMeta & { hash: string }>;
@@ -47,6 +50,18 @@ export type SharedLibrarySnapshot = {
   roots: string[];
   /** エントリ id → そのエントリがある共有フォルダのパス */
   entryRoots: Record<string, string>;
+  /** 同じ id が 2 つ以上の共有フォルダで見つかったもの（id → 見つかったフォルダ） */
+  duplicateRoots?: Record<string, string[]>;
+  /** 形が読めず一覧から外したファイルの数（全フォルダの合計） */
+  unreadable?: number;
+  /** 読めないファイルがあった共有フォルダ */
+  unreadableRoots?: string[];
+  /** 読めなかったファイルの id（全フォルダ。分かるものだけ） */
+  skippedIds?: string[];
+  /** 読めないファイルのうち id の分からないものがあった共有フォルダ */
+  unidentifiedRoots?: string[];
+  /** 読み落としを数えきれなかった共有フォルダがある */
+  truncated?: boolean;
   /**
    * 既定の共有先以外で読めなかった共有フォルダ（パス → 理由）。
    * 既定の共有先のエラーは従来どおり errors に type ごとに入る（届かないときの案内もそちら）
@@ -117,11 +132,11 @@ export function parseDerivedMetaStore(raw: string | null): SharedDerivedMetaMap 
       if (!Array.isArray(noteContexts)) continue;
       // 件数はあとから足した項目。無い・形が違う控えは、件数だけ落として残す
       const count = parseChecklistCount(checklist);
-      out[id] = {
+      ownSet(out, id, {
         hash,
         noteContexts: noteContexts.filter((c): c is string => typeof c === "string"),
         ...(count ? { checklist: count } : {}),
-      };
+      });
     }
     return out;
   } catch {
@@ -222,7 +237,7 @@ class SharedLibraryStore {
 
   /** エントリがある共有フォルダ。まだ読めていなければ null */
   rootOf(id: string): string | null {
-    return this.snapshot.entryRoots[id] ?? null;
+    return ownGet(this.snapshot.entryRoots, id) ?? null;
   }
 
   async refresh(): Promise<SharedLibrarySnapshot> {
@@ -252,6 +267,12 @@ class SharedLibraryStore {
         const entries: SharedEntry[] = [];
         const entryRoots: Record<string, string> = {};
         const folderErrors: Record<string, string> = {};
+        const foundRoots = new Map<string, string[]>();
+        let unreadable = 0;
+        const unreadableRoots: string[] = [];
+        const skippedIds = new Set<string>();
+        const unidentifiedRoots: string[] = [];
+        let truncated = false;
         let errors: Partial<Record<SharedEntryType, string>> = {};
         for (const [i, l] of loads.entries()) {
           // 実ローダーは type ごとに try/catch するので、フォルダに届かなくても throw せず
@@ -266,23 +287,43 @@ class SharedLibraryStore {
               // （type ごとにエラーを出す画面のタブが嘘をつかないように）
               for (const type of ALL_ENTRY_TYPES) errors[type] = l.error ?? "";
             } else {
-              folderErrors[l.root] = l.error ?? "";
+              ownSet(folderErrors, l.root, l.error ?? "");
             }
             // 前回読めていた分は残す（一時的なマウント外れで一覧や索引から消さない）
             for (const e of this.snapshot.entries) {
-              if (this.snapshot.entryRoots[e.id] !== l.root || entryRoots[e.id]) continue;
-              entryRoots[e.id] = l.root;
+              if (ownGet(this.snapshot.entryRoots, e.id) !== l.root || ownGet(entryRoots, e.id)!) continue;
+              ownSet(entryRoots, e.id, l.root);
               entries.push(e);
             }
             continue;
           }
           const typeErrors = Object.values(l.result.errors).filter((m): m is string => !!m);
           if (i === 0) errors = l.result.errors;
-          else if (typeErrors.length > 0) folderErrors[l.root] = typeErrors[0];
+          else if (typeErrors.length > 0) ownSet(folderErrors, l.root, typeErrors[0]);
+          const invalid = l.result.unreadable ?? 0;
+          const invalidIds = l.result.unreadableIds ?? [];
+          const skipped = l.result.skippedIds ?? [];
+          unreadable += invalid + skipped.length;
+          if (invalid + skipped.length > 0) unreadableRoots.push(l.root);
+          if (invalid > invalidIds.length) unidentifiedRoots.push(l.root);
+          for (const id of [...invalidIds, ...skipped]) skippedIds.add(id);
+          if (l.result.truncated) truncated = true;
           for (const e of flatten(l.result)) {
-            // 同じ id が 2 つのフォルダにあるとき（同じ共有を別名で二重登録した等）は先の方を採る
-            if (entryRoots[e.id]) continue;
-            entryRoots[e.id] = l.root;
+            const seenIn = foundRoots.get(e.id);
+            // 数えるのはフォルダの数（1 つのフォルダの中の 2 種類は重複にしない）
+            if (seenIn) {
+              if (!seenIn.includes(l.root)) seenIn.push(l.root);
+            } else foundRoots.set(e.id, [l.root]);
+            // 同じ id が 2 つのフォルダにあるとき（同じ共有を別名で二重登録した等）は先の方を採る。
+            // ただし自分が出した先の控えがあれば、そちらを採る
+            if (ownGet(entryRoots, e.id)) {
+              if (ownGet(entryRoots, e.id) !== l.root && getOwnCopyRoot(e.id) === l.root) {
+                ownSet(entryRoots, e.id, l.root);
+                entries[entries.findIndex((x) => x.id === e.id)] = e;
+              }
+              continue;
+            }
+            ownSet(entryRoots, e.id, l.root);
             entries.push(e);
           }
           // 届いている今のうちに、どのサーバーの共有かを控える（マウントが外れたときの
@@ -297,6 +338,12 @@ class SharedLibraryStore {
           roots,
           entries,
           entryRoots,
+          duplicateRoots: Object.fromEntries([...foundRoots].filter(([, r]) => r.length > 1)),
+          unreadable,
+          unreadableRoots,
+          skippedIds: [...skippedIds],
+          unidentifiedRoots,
+          truncated,
           folderErrors,
           errors,
           loadedAt: anyLoaded ? new Date().toISOString() : this.snapshot.loadedAt,
@@ -318,6 +365,15 @@ class SharedLibraryStore {
       return this.refresh();
     }
     return done;
+  }
+
+  /**
+   * 呼んだ時点より後の状態を読む。進行中の読み込みは、始まった後の変化を含まないことがあるので、
+   * 終わるのを待ってから読み直す
+   */
+  async reload(): Promise<SharedLibrarySnapshot> {
+    if (this.inFlight) await this.inFlight;
+    return this.refresh();
   }
 
   notifyChanged(): void {
@@ -367,7 +423,7 @@ class SharedLibraryStore {
     const kept = ids.filter((id) => alive.has(id));
     if (kept.length === ids.length) return current;
     const next: SharedDerivedMetaMap = {};
-    for (const id of kept) next[id] = current[id];
+    for (const id of kept) ownSet(next, id, ownGet(current, id)!);
     persistDerivedMeta(next);
     return next;
   }
@@ -375,7 +431,7 @@ class SharedLibraryStore {
   private recordDerivedMeta(entry: SharedEntry, body: Uint8Array, verified: boolean): void {
     const meta = extractSharedDerivedMeta(entry, body, verified);
     if (!meta) return;
-    const prev = this.snapshot.derived[entry.id];
+    const prev = ownGet(this.snapshot.derived, entry.id)!;
     if (
       prev &&
       prev.hash === entry.hash &&
@@ -421,6 +477,8 @@ class SharedLibraryStore {
     this.bodyCache.clear();
     this.snapshot = EMPTY;
     this.listeners.clear();
+    __clearOwnCopyRootsForTest();
+    __clearOwnSharedBodiesForTest();
     // 派生メタの控えもテストごとに捨てる（前のテストの値が次に漏れないように）
     try {
       localStorage.removeItem(DERIVED_META_KEY);
@@ -443,6 +501,11 @@ export function getSharedLibrarySnapshot(): SharedLibrarySnapshot {
  */
 export function refreshSharedLibrary(): Promise<SharedLibrarySnapshot> {
   return store.refresh();
+}
+
+/** 呼んだ時点より後の状態を読み直す（進行中の読み込みの結果を使わない） */
+export function reloadSharedLibrary(): Promise<SharedLibrarySnapshot> {
+  return store.reload();
 }
 
 export function subscribeSharedLibrary(listener: () => void): () => void {
@@ -476,7 +539,7 @@ export function readSharedEntryBody(entry: SharedEntry): Promise<{ body: Uint8Ar
 export function getSharedNoteContexts(entry: SharedEntry, snapshot: SharedLibrarySnapshot): string[] {
   const raw = (entry.extra as Record<string, unknown> | undefined)?.noteContexts;
   if (Array.isArray(raw)) return raw.filter((c): c is string => typeof c === "string" && c.trim() !== "");
-  const derived = snapshot.derived[entry.id];
+  const derived = ownGet(snapshot.derived, entry.id)!;
   // hash が違う＝別の版を読んだときの値。表示に使うと嘘になるので捨てる
   if (derived && derived.hash === entry.hash) return derived.noteContexts;
   return [];
@@ -487,32 +550,147 @@ export function getSharedLibraryRoot(): string | null {
   return store.currentRoot();
 }
 
+/** 直近の読み出しで、そのフォルダに読めなかった種類があったか */
+function isFolderUnread(snap: SharedLibrarySnapshot, root: string): boolean {
+  return root === snap.root ? Object.keys(snap.errors).length > 0 : ownGet(snap.folderErrors, root) !== undefined;
+}
+
 /**
  * エントリがある共有フォルダのパス。再共有・共有解除・コメント・提案・引用・複製など、
  * 既にあるエントリに対する操作はこれを使う（既定の共有先とは限らない）。
  * まだ一覧を読んでいない id は既定の共有先を返す（1 件だけ登録している人は従来どおり）。
+ * 自分の出した先の控えがあり、そのフォルダが読めていないときは控えを返す
+ * （ほかのフォルダの同じ id へ操作が向かないように）。
  */
 export function getSharedEntryRoot(id: string | null | undefined): string | null {
   if (id) {
+    const recorded = getOwnCopyRoot(id);
+    if (recorded && store.currentRoots().includes(recorded) && isFolderUnread(store.getSnapshot(), recorded)) {
+      return recorded;
+    }
     const r = store.rootOf(id);
     if (r) return r;
   }
   return store.currentRoot();
 }
 
+/** 自分の共有コピーへの操作の行き先。決まらないときは理由を返す */
+export type OwnCopyDecision =
+  | { root: string }
+  /** 読めないものがあって、どこにあるか言い切れない */
+  | { root: null; reason: "unreadable" }
+  /** 複数のフォルダにある、または出した先と違うフォルダにだけある */
+  | { root: null; reason: "elsewhere"; folders: string[] }
+  /** 出した先の控えが無く、どのフォルダにも無い（共有をやめた後など）。置き場を選び直す */
+  | { root: null; reason: "unplaced" }
+  /** 控えの共有フォルダが登録に無い（外した・パスを変えた）。置き場を選び直す */
+  | { root: null; reason: "unregistered" };
+
 /**
- * 自分の共有コピー（sharedRef.id）を更新するときの書き込み先。
- *   - 一覧にある → そのエントリがあるフォルダ
- *   - 一覧に無い・読めなかったフォルダが無い → 既定の共有先（まだ共有していない / 1 件だけの人は従来どおり）
- *   - 一覧に無い・読めなかったフォルダがある → null（別のフォルダに共有コピーがあるかもしれないので、
- *     既定の共有先へ新しく書かず失敗させる。呼び出し側は share.failed.folderUnreachable を出す）
+ * この id の居場所について、一覧が言い切れないか。
+ * ほかの id の読めないファイルは数えない。id の分からない読めないファイルは、
+ * そのフォルダが見えている置き場所（known）でなければ、この id かもしれないものとして扱う。
+ */
+function isUncertainAbout(snap: SharedLibrarySnapshot, id: string, known: string | undefined): boolean {
+  return (
+    Object.keys(snap.errors).length > 0 ||
+    Object.keys(snap.folderErrors).length > 0 ||
+    snap.truncated === true ||
+    (snap.skippedIds ?? []).includes(id) ||
+    (snap.unidentifiedRoots ?? []).some((r) => r !== known)
+  );
+}
+
+/** 読めないものがあって、この id がほかにも残っているかもしれないか（共有をやめるときの知らせ用） */
+export function mayHaveUnseenCopy(id: string): boolean {
+  return isUncertainAbout(store.getSnapshot(), id, undefined);
+}
+
+/** この id が見えている共有フォルダ */
+export function sharedRootsHolding(id: string): string[] {
+  const snap = store.getSnapshot();
+  const known = ownGet(snap.entryRoots, id)!;
+  return [...new Set([...(ownGet(snap.duplicateRoots, id) ?? []), ...(known ? [known] : [])])];
+}
+
+/**
+ * 自分の共有コピー（sharedRef.id）への操作の行き先。
+ *   - 出した先の控えがあり、そのフォルダが登録に無い → 決めない（置き場を選び直す。
+ *     残りのフォルダが 1 件でも、そこに同じ id が見えていても同じ）
+ *   - 出した先の控えがある
+ *       - 控えのフォルダに見えている → そのフォルダ（読めなければ決めない）
+ *       - 見えていない: 言い切れないときは決めない。どこにも無い → 控えのフォルダ。
+ *         ほかのフォルダにだけある → 決めない（黙って移さない）
+ *   - 控えが無い
+ *       - 複数のフォルダにある → 決めない（どれが自分の出した先か分からない）
+ *       - 1 か所にある: 言い切れる → そこ（以後のために控える）。言い切れない → 共有フォルダが
+ *         2 件以上なら決めない
+ *       - どこにも無い: 言い切れなければ決めない。言い切れても、共有フォルダが 2 件以上なら
+ *         置き場を選び直す（狭い範囲に出していた本文を、黙って既定の共有先へ出さないため）。
+ *         1 件なら既定の共有先
+ *
+ * 他の人の共有物（options.others）は、利用者が画面で選んだ相手へ書くので、無関係なフォルダが
+ * 読めなくても止めない。複数のフォルダに見えるとき・その共有物自体が読めないときは決めない。
+ *
+ * @param options.remember 1 か所に決まったときに控えるか（他の人の共有物には false）
+ */
+export function decideOwnCopyRoot(
+  id: string,
+  defaultRoot: string | null = store.currentRoot(),
+  options: { remember?: boolean; others?: boolean } = {},
+): OwnCopyDecision {
+  const snap = store.getSnapshot();
+  const roots = store.currentRoots();
+  const known = ownGet(snap.entryRoots, id)!;
+  const foundIn = sharedRootsHolding(id);
+  const recorded = getOwnCopyRoot(id);
+  const unreadable: OwnCopyDecision = { root: null, reason: "unreadable" };
+  // 出した先が登録から外れた（パスを変えた）ときは、前と違うフォルダへ黙って書かない。
+  // 他の人の共有物は控えに頼らず、見えている相手へ書く
+  if (recorded && !roots.includes(recorded) && !options.others) return { root: null, reason: "unregistered" };
+  if (recorded && roots.includes(recorded)) {
+    if (ownGet(snap.folderErrors, recorded) !== undefined) return unreadable;
+    if (foundIn.includes(recorded)) return { root: recorded };
+    if (isUncertainAbout(snap, id, undefined)) return unreadable;
+    return foundIn.length === 0 ? { root: recorded } : { root: null, reason: "elsewhere", folders: foundIn };
+  }
+  if (ownGet(snap.duplicateRoots, id)) {
+    const rest = options.others ? foundIn : foundIn.filter((r) => r !== defaultRoot);
+    return { root: null, reason: "elsewhere", folders: rest.length > 0 ? rest : foundIn };
+  }
+  const uncertain =
+    options.others && known
+      ? (snap.skippedIds ?? []).includes(id) || isFolderUnread(snap, known)
+      : isUncertainAbout(snap, id, known);
+  if (known) {
+    // 言い切れるときだけ控える（一時的に見えない間の推定を固定しない）
+    if (!uncertain) {
+      if (options.remember !== false) rememberOwnCopyRoot(id, known);
+      return { root: known };
+    }
+    return roots.length > 1 ? unreadable : { root: known };
+  }
+  if (roots.length > 1) return uncertain ? unreadable : { root: null, reason: "unplaced" };
+  return defaultRoot ? { root: defaultRoot } : unreadable;
+}
+
+/**
+ * 開いている自分の共有ノートを、そのフォルダにある中身のまま書き直す操作（更新の受け付けの切り替え・
+ * 前の版へ戻す）の行き先。手元の本文は出ていかないので、控えが無くて言い切れないだけなら、
+ * 画面で開いているフォルダに書く（控えは残さない）
+ */
+export function decideOpenedCopyRoot(id: string, openedRoot: string): OwnCopyDecision {
+  const decision = decideOwnCopyRoot(id, openedRoot);
+  if (decision.root !== null || decision.reason !== "unreadable") return decision;
+  return decideOwnCopyRoot(id, openedRoot, { remember: false, others: true });
+}
+
+/**
+ * 自分の共有コピーを更新するときの書き込み先（規則は decideOwnCopyRoot）。
+ * 決まらないときは null（書かずに失敗させる。文言は own-copy-message.ts）
  */
 export function resolveOwnCopyRoot(id: string, defaultRoot: string | null = store.currentRoot()): string | null {
-  const snap = store.getSnapshot();
-  const known = snap.entryRoots[id];
-  if (known) return known;
-  if (Object.keys(snap.folderErrors).length > 0) return null;
-  return defaultRoot;
+  return decideOwnCopyRoot(id, defaultRoot).root;
 }
 
 /**

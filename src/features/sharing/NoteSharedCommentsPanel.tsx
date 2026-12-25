@@ -19,6 +19,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §21 E
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
@@ -85,7 +86,7 @@ function useCommentCounts(
 /** 紐付け先ブロックへスクロールする（ハイライトは親の highlightBlockIds が担う） */
 function scrollToBlock(blockId: string) {
   const el = document.querySelector(
-    `[data-id="${blockId}"][data-node-type="blockOuter"]`,
+    `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`,
   ) as HTMLElement | null;
   if (!el) return;
   revealStepTable(el);

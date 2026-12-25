@@ -22,7 +22,8 @@
 import { createContext, useContext } from "react";
 import { useT } from "../../i18n";
 import { cn } from "../../lib/utils";
-import { isChangeSelectable } from "./proposal-selection";
+import { blockedProposalIds, isChangeSelectable } from "./proposal-selection";
+import type { CellLink } from "../table-meta/table-cells";
 import type {
   BlockChange,
   ProposalChangeBy,
@@ -30,6 +31,7 @@ import type {
   ProposalDiffSummary,
   TableCellChange,
 } from "./proposal-diff";
+import { ownGet } from "../../lib/own-table";
 
 /**
  * 文言の差し替え（i18n のキー → 出す文）。同じ差分の部品を「AI の改訂案」でも使うため。
@@ -43,7 +45,7 @@ function useDiffT(): (key: string, params?: Record<string, string>) => string {
   const t = useT();
   const overrides = useContext(ProposalDiffTextContext);
   if (!overrides) return t;
-  return (key, params) => overrides[key] ?? t(key, params);
+  return (key, params) => ownGet(overrides, key) ?? t(key, params);
 }
 
 /** 「誰が変えたか」の色。基準版が無い（unknown）ときは色を付けない */
@@ -114,6 +116,8 @@ export function ProposalDiffPanel({
   }
 
   const changeCount = (summary?.total ?? diff.blocks.length) + (diff.title ? 1 : 0);
+  // 親の追加を外している間は、下の段の追加は押せない
+  const blocked = selectable ? blockedProposalIds(diff, selected ?? new Set<string>()) : null;
 
   return (
     <div className="flex-1 overflow-auto px-4 py-3 space-y-3" data-testid="proposal-diff-panel">
@@ -171,6 +175,8 @@ export function ProposalDiffPanel({
               <li key={change.id}>
                 <BlockChangeCard
                   change={change}
+                  blocked={!!blocked?.has(change.id)}
+                  keptBelow={keptBelowCount(change, diff, selected)}
                   hasBase={hasBase}
                   onJumpToBlock={onJumpToBlock}
                   selectable={selectable}
@@ -184,6 +190,18 @@ export function ProposalDiffPanel({
       )}
     </div>
   );
+}
+
+/**
+ * 削除の項目を取り込んでも残る、下の段のブロックの数（一緒に削除を選んでいるものは除く）。
+ * 作者側の項目（選べない）には出さない
+ */
+function keptBelowCount(change: BlockChange, diff: ProposalDiff, selected?: ReadonlySet<string>): number {
+  if (change.kind !== "removed" || change.by === "mine" || !change.descendantIds) return 0;
+  const removing = new Set(
+    diff.blocks.filter((c) => c.kind === "removed" && selected?.has(c.id)).map((c) => c.id),
+  );
+  return change.descendantIds.filter((id) => !removing.has(id)).length;
 }
 
 function PanelMessage({ children }: { children: React.ReactNode }) {
@@ -266,6 +284,8 @@ function cellLabelKey(kind: string, by: ProposalChangeBy): string {
 
 function BlockChangeCard({
   change,
+  blocked,
+  keptBelow,
   hasBase,
   onJumpToBlock,
   selectable,
@@ -273,6 +293,8 @@ function BlockChangeCard({
   onToggleSelect,
 }: {
   change: BlockChange;
+  blocked: boolean;
+  keptBelow: number;
   hasBase: boolean;
   onJumpToBlock?: (blockId: string) => void;
   selectable?: boolean;
@@ -300,6 +322,7 @@ function BlockChangeCard({
           <SelectBox
             id={change.id}
             checked={wholeSelected}
+            disabled={blocked}
             onToggle={onToggleSelect}
             title={hasCells ? t("proposal.adopt.wholeTableHint") : undefined}
           />
@@ -329,6 +352,12 @@ function BlockChangeCard({
           after={change.kind === "removed" ? undefined : change.after}
           base={hasBase ? change.base : undefined}
         />
+      )}
+
+      {keptBelow > 0 && (
+        <p className="text-[11px] text-muted-foreground" data-testid="proposal-diff-kept-below">
+          {t("proposal.diff.keptBelow", { count: String(keptBelow) })}
+        </p>
       )}
 
       {hasCells && (
@@ -371,7 +400,9 @@ function TableCellRow({
   const t = useDiffT();
   const row =
     "rowLabel" in cell
-      ? cell.rowLabel || t("proposal.diff.rowIndex", { n: String(cell.rowIndex + 1) })
+      ? cell.rowIndex < 0
+        ? t("proposal.diff.headerRow")
+        : cell.rowLabel || t("proposal.diff.rowIndex", { n: String(cell.rowIndex + 1) })
       : "";
   const column =
     "column" in cell
@@ -395,7 +426,13 @@ function TableCellRow({
         <ByBadge by={cell.by} hasBase={hasBase} />
       </div>
       {cell.kind === "cellModified" ? (
-        <TextPair before={cell.before} after={cell.after} />
+        <TextPair
+          before={cell.before}
+          after={cell.after}
+          beforeLinks={cell.beforeLinks}
+          afterLinks={cell.afterLinks}
+          note={cell.imageFileOnly ? t("proposal.diff.otherImage") : undefined}
+        />
       ) : (
         <TextLine
           label={
@@ -403,10 +440,65 @@ function TableCellRow({
               ? t("proposal.diff.before")
               : t("proposal.diff.after")
           }
-          value={cell.cells.filter((c) => c).join(" / ")}
+          value={
+            <CellsValue
+              cells={cell.cells}
+              cellLinks={cell.cellLinks}
+              headerLinks={cell.kind === "columnAdded" || cell.kind === "columnRemoved" ? cell.headerLinks : undefined}
+              headerText={cell.kind === "columnAdded" || cell.kind === "columnRemoved" ? cell.column : ""}
+            />
+          }
         />
       )}
     </div>
+  );
+}
+
+/** リンクの行き先を文字のそばに出す（押せる形にはしない）。リンクの文字がセル全体でないときは文字も添える */
+function LinkTargets({ text, links }: { text: string; links?: CellLink[] }) {
+  return (
+    <>
+      {links?.map((link, i) => (
+        <span key={i} className="break-all text-muted-foreground" data-testid="proposal-diff-link">
+          {" ("}
+          {link.text.trim() === text ? "" : `${link.text} `}
+          {"→ "}
+          {link.href}
+          {")"}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** 追加・削除の行 / 列の値を「 / 」で並べる。何も無ければ「—」 */
+function CellsValue({
+  cells,
+  cellLinks,
+  headerLinks,
+  headerText,
+}: {
+  cells: string[];
+  cellLinks?: CellLink[][];
+  headerLinks?: CellLink[];
+  headerText: string;
+}) {
+  const items = cells
+    .map((text, i) => ({ text, links: cellLinks?.[i] ?? [] }))
+    .filter((item) => item.text || item.links.length > 0);
+  // 見出しのリンクは、追加する列と削除する列のときだけ先頭に出す
+  if (headerLinks?.length) items.unshift({ text: headerText, links: headerLinks });
+  if (items.length === 0) return <>—</>;
+  return (
+    <>
+      {items.map((item, i) => (
+        <span key={i}>
+          {i > 0 && " / "}
+          {item.text}
+          <LinkTargets text={item.text} links={item.links} />
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -415,17 +507,38 @@ function TextPair({
   base,
   before,
   after,
+  beforeLinks,
+  afterLinks,
+  note,
 }: {
   base?: string;
   before?: string;
   after?: string;
+  beforeLinks?: CellLink[];
+  afterLinks?: CellLink[];
+  /** 前と後の両方に添える印（文字では違いが分からないとき） */
+  note?: string;
 }) {
   const t = useDiffT();
+  const withLinks = (value: string, links?: CellLink[]) =>
+    links?.length || note ? (
+      <>
+        {value}
+        <LinkTargets text={value} links={links} />
+        {note && ` ${note}`}
+      </>
+    ) : (
+      value
+    );
   return (
     <div className="space-y-0.5">
       {base !== undefined && <TextLine label={t("proposal.diff.base")} value={base} muted />}
-      {before !== undefined && <TextLine label={t("proposal.diff.before")} value={before} />}
-      {after !== undefined && <TextLine label={t("proposal.diff.after")} value={after} strong />}
+      {before !== undefined && (
+        <TextLine label={t("proposal.diff.before")} value={withLinks(before, beforeLinks)} />
+      )}
+      {after !== undefined && (
+        <TextLine label={t("proposal.diff.after")} value={withLinks(after, afterLinks)} strong />
+      )}
     </div>
   );
 }
@@ -437,7 +550,7 @@ function TextLine({
   strong,
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   muted?: boolean;
   strong?: boolean;
 }) {

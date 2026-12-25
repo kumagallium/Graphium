@@ -29,8 +29,8 @@ function splitAfter(path: string, marker: string): string[] | null {
  * defaultRoot: アプリの中の既定の保存先（同じなら appDefault）
  */
 export function ipadFolderLabel(path: string, defaultRoot?: string): IpadFolderLabel {
-  const p = path.replace(/\/+$/, "");
-  if (defaultRoot && p === defaultRoot.replace(/\/+$/, "")) return { place: "appDefault", parts: [] };
+  const p = path.replace(/(?<!\/)\/+$/, "");
+  if (defaultRoot && p === defaultRoot.replace(/(?<!\/)\/+$/, "")) return { place: "appDefault", parts: [] };
 
   const icloud = splitAfter(p, "/Mobile Documents/com~apple~CloudDocs");
   if (icloud) return { place: "icloud", parts: icloud };

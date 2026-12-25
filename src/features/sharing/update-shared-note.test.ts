@@ -130,7 +130,7 @@ function makeDoc(text = "hi", overrides: Partial<GraphiumDocument> = {}): Graphi
 
 /** 作者が共有し、受け付けを入れる。共有 id と作者側の doc を返す */
 async function ownerShares(accepts: boolean) {
-  const shared = await shareNote(makeDoc("v1", { noteContexts: ["lab"] as any }), { root: ROOT, author: owner });
+  const shared = await shareNote(makeDoc("v1", { noteContexts: ["lab"] as any }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
   if (!shared.ok) throw new Error("share failed");
   const id = shared.doc.sharedRef!.id;
   if (accepts) {
@@ -187,7 +187,7 @@ describe("updateSharedNoteFromCopy", () => {
     const { id } = await ownerShares(true);
     const doc = await bobForks(id, "v2");
     const writes = fs.writes.length;
-    const r = await updateSharedNoteFromCopy({ ...doc, version: (MAX_DOCUMENT_VERSION + 1) as unknown as GraphiumDocument["version"] }, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy({ ...doc, version: (MAX_DOCUMENT_VERSION + 1) as unknown as GraphiumDocument["version"] }, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(false);
     expect(fs.writes.length).toBe(writes);
   });
@@ -196,7 +196,7 @@ describe("updateSharedNoteFromCopy", () => {
     const { id } = await ownerShares(false);
     const doc = await bobForks(id);
     const writes = fs.writes.length;
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(false);
     expect((r as any).conflict).not.toBe(true);
     expect(fs.writes.length).toBe(writes);
@@ -206,7 +206,7 @@ describe("updateSharedNoteFromCopy", () => {
     const { id } = await ownerShares(true);
     const before = fs.entry(id);
     const doc = await bobForks(id, "v2");
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, noteId: "local-1" });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, noteId: "local-1", hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const after = fs.entry(id);
@@ -237,7 +237,7 @@ describe("updateSharedNoteFromCopy", () => {
     const { id } = await ownerShares(true);
     const doc = await bobForks(id);
     expect(doc.title).toBe("Procedure (forked)");
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     expect(fs.entry(id).extra?.title).toBe("Procedure");
     expect(fs.bodyDoc(id).title).toBe("Procedure");
@@ -245,7 +245,7 @@ describe("updateSharedNoteFromCopy", () => {
     if (r.ok) expect(r.doc.title).toBe("Procedure (forked)");
 
     const doc2 = { ...(r as any).doc, title: "Procedure v2" } as GraphiumDocument;
-    const r2 = await updateSharedNoteFromCopy(doc2, { root: ROOT, author: bob });
+    const r2 = await updateSharedNoteFromCopy(doc2, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r2.ok).toBe(true);
     expect(fs.entry(id).extra?.title).toBe("Procedure v2");
   });
@@ -254,10 +254,10 @@ describe("updateSharedNoteFromCopy", () => {
     const { id } = await ownerShares(true);
     const bobDoc = await bobForks(id, "bob");
     const carolDoc = await bobForks(id, "carol");
-    const first = await updateSharedNoteFromCopy(carolDoc, { root: ROOT, author: { name: "Carol", email: "c@x.co" } });
+    const first = await updateSharedNoteFromCopy(carolDoc, { root: ROOT, author: { name: "Carol", email: "c@x.co" }, hideSourceIds: "keep" as const });
     expect(first.ok).toBe(true);
     const writes = fs.writes.length;
-    const r = await updateSharedNoteFromCopy(bobDoc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(bobDoc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r).toEqual({ ok: false, conflict: true, currentHash: fs.entry(id).hash });
     expect(fs.writes.length).toBe(writes);
     expect(JSON.stringify(fs.bodyDoc(id).pages)).toContain("carol");
@@ -278,21 +278,21 @@ describe("updateSharedNoteFromCopy", () => {
       }
       return real(cmd, args);
     });
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r).toEqual({ ok: false, conflict: true, currentHash: "sha256:moved" });
   });
 
   it("履歴の updated_by は、前の更新者（なければ作者）", async () => {
     const { id } = await ownerShares(true);
     const d1 = await bobForks(id, "v2");
-    const r1 = await updateSharedNoteFromCopy(d1, { root: ROOT, author: bob });
+    const r1 = await updateSharedNoteFromCopy(d1, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r1.ok).toBe(true);
     if (!r1.ok) return;
     const h1 = fs.entry(id).history!;
     expect(last(h1).updated_by).toEqual(owner); // 作者の版が上書きされた
     const r2 = await updateSharedNoteFromCopy(
       { ...r1.doc, title: "Procedure" },
-      { root: ROOT, author: owner },
+      { root: ROOT, author: owner, hideSourceIds: "keep" as const },
     );
     expect(r2.ok).toBe(true);
     const h2 = fs.entry(id).history!;
@@ -301,7 +301,7 @@ describe("updateSharedNoteFromCopy", () => {
   });
 
   it("forkedFrom の無い doc は断る", async () => {
-    const r = await updateSharedNoteFromCopy(makeDoc(), { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(makeDoc(), { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(false);
   });
 });
@@ -312,7 +312,7 @@ describe("作者の再共有", () => {
     // setAcceptsUpdates で entry の hash は動いたが、本文は変わっていない
     expect(fs.entry(id).hash).not.toBe(ownerDoc.sharedRef!.hash);
     expect(fs.entry(id).extra?.bodyHash).toBe(ownerDoc.sharedRef!.bodyHash);
-    const r = await shareNote(makeDoc("v3", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner });
+    const r = await shareNote(makeDoc("v3", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     expect(fs.entry(id).extra?.acceptsUpdates).toBe(true);
     expect(last(fs.writes).expectedHash).toBeDefined();
@@ -323,25 +323,25 @@ describe("作者の再共有", () => {
   it("restoreSharedVersion のあとも、本文が同じなら作者の再共有は衝突しない", async () => {
     const { id, ownerDoc } = await ownerShares(true);
     const doc = await bobForks(id, "bob");
-    expect((await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob })).ok).toBe(true);
+    expect((await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const })).ok).toBe(true);
     // 作者が再共有（Bob の更新は本文が違うので衝突する）→ 戻すと本文は v1 に戻る
     const provider = await import("../../lib/storage/shared").then((m) => new m.LocalFolderSharedProvider(ROOT, owner));
     const names = await provider.listVersions(id);
     const rr = await restoreSharedVersion(id, names[0], { root: ROOT, author: owner });
     expect(rr.ok).toBe(true);
     expect(fs.entry(id).extra?.bodyHash).toBe(ownerDoc.sharedRef!.bodyHash);
-    const r = await shareNote(makeDoc("v1", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner });
+    const r = await shareNote(makeDoc("v1", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
   });
 
   it("他の人が更新したあとの作者の再共有は衝突になり、上書きしない", async () => {
     const { id, ownerDoc } = await ownerShares(true);
     const doc = await bobForks(id, "bob");
-    const upd = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const upd = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(upd.ok).toBe(true);
     // 他の人が本文を変えたので、bodyHash が違う → 手元の古い hash を渡して衝突する
     expect(fs.entry(id).extra?.bodyHash).not.toBe(ownerDoc.sharedRef!.bodyHash);
-    const r = await shareNote(makeDoc("mine", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner });
+    const r = await shareNote(makeDoc("mine", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect((r as any).conflict).toBe(true);
     expect((r as any).currentHash).toBe(fs.entry(id).hash);
     expect(JSON.stringify(fs.bodyDoc(id).pages)).toContain("bob");
@@ -349,7 +349,7 @@ describe("作者の再共有", () => {
 
   it("受け付けていないノートの再共有は従来どおり（expectedHash なし）", async () => {
     const { id, ownerDoc } = await ownerShares(false);
-    const r = await shareNote(makeDoc("v2", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner });
+    const r = await shareNote(makeDoc("v2", { sharedRef: ownerDoc.sharedRef }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     expect(last(fs.writes).expectedHash).toBeUndefined();
     expect(fs.entry(id).extra?.acceptsUpdates).toBeUndefined();
@@ -360,7 +360,7 @@ describe("restoreSharedVersion", () => {
   it("前の版の本文を今の版として書き直し、前の版は消えない", async () => {
     const { id } = await ownerShares(true);
     const doc = await bobForks(id, "bad edit");
-    const upd = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const upd = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(upd.ok).toBe(true);
     const provider = await import("../../lib/storage/shared").then((m) => new m.LocalFolderSharedProvider(ROOT, owner));
     const names = await provider.listVersions(id);
@@ -380,7 +380,7 @@ describe("restoreSharedVersion", () => {
     setSharedFolders([{ ...createSharedFolder(ROOT), readableCopies: true }]);
     const { id } = await ownerShares(true);
     const doc = await bobForks(id, "bad edit");
-    expect((await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob })).ok).toBe(true);
+    expect((await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const })).ok).toBe(true);
     fs.readable.length = 0;
     const provider = await import("../../lib/storage/shared").then((m) => new m.LocalFolderSharedProvider(ROOT, bob));
     const names = await provider.listVersions(id);
@@ -398,7 +398,7 @@ describe("restoreSharedVersion", () => {
   it("読み込み後に更新されていたら書かない", async () => {
     const { id } = await ownerShares(true);
     const doc = await bobForks(id);
-    await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     const name = last([...fs.versions.keys()]).split("/")[1];
     const real = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (cmd: string, args: any) => {
@@ -435,7 +435,7 @@ describe("この版のアプリが知らない欄と 2 ページ目以降は、�
       ],
     } as unknown as GraphiumDocument;
     const before = JSON.stringify(mine);
-    const r = await updateSharedNoteFromCopy(mine, { root: ROOT, author: bob, noteId: "local-1", readable: { noteId: "note-b" } });
+    const r = await updateSharedNoteFromCopy(mine, { root: ROOT, author: bob, noteId: "local-1", readable: { noteId: "note-b" }, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
@@ -462,13 +462,13 @@ describe("この版のアプリが知らない欄と 2 ページ目以降は、�
   });
 });
 
-describe("点検で出た指摘の回帰", () => {
+describe("読める写しと、既にある共有ノートの扱い", () => {
   it("読める写しの来歴に、更新した人の手元の関係（forkedFrom / フォルダ名）を出さず、entryHash を渡す", async () => {
     setSharedFolders([{ ...createSharedFolder(ROOT), readableCopies: true }]);
     const { id } = await ownerShares(true);
     const doc = await bobForks(id, "v2");
     const mine: GraphiumDocument = { ...doc, noteContexts: ["bob-private-folder"] as any };
-    const r = await updateSharedNoteFromCopy(mine, { root: ROOT, author: bob, readable: { noteId: "note-b" } });
+    const r = await updateSharedNoteFromCopy(mine, { root: ROOT, author: bob, readable: { noteId: "note-b" }, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.readableCopy).toBe("written");
@@ -483,7 +483,7 @@ describe("点検で出た指摘の回帰", () => {
   it("restoreSharedVersion は、書き換えられた前の版を断る", async () => {
     const { id } = await ownerShares(true);
     const doc = await bobForks(id, "v2");
-    await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     const key = [...fs.versions.keys()][0];
     const stored = JSON.parse(fs.versions.get(key)!);
     stored.body_base64 = btoa(JSON.stringify({ ...fs.bodyDoc(id), title: "tampered" }));
@@ -504,13 +504,13 @@ describe("点検で出た指摘の回帰", () => {
       fs.entries.set(`notes/${id}`, JSON.stringify(stored));
     };
     tamper([{ hash: 1 }, "x", null, { hash: "sha256:ok", uri: "u" }]);
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     expect(fs.entry(id).extra?.blobs).toEqual([{ hash: "sha256:ok", uri: "u" }]);
 
     const doc2 = (r as any).doc as GraphiumDocument;
     tamper("garbage");
-    const r2 = await updateSharedNoteFromCopy(doc2, { root: ROOT, author: bob });
+    const r2 = await updateSharedNoteFromCopy(doc2, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r2.ok).toBe(true);
     expect(fs.entry(id).extra?.blobs).toBeUndefined();
   });
@@ -528,7 +528,7 @@ describe("チェックの件数の写し（extra.checklist）", () => {
   async function ownerSharesChecks() {
     const base = makeDoc("v1");
     const doc = { ...base, pages: [{ ...base.pages[0], blocks: [check("c1", "粉を量る", false), check("c2", "こねる", false)] }] } as GraphiumDocument;
-    const shared = await shareNote(doc, { root: ROOT, author: owner });
+    const shared = await shareNote(doc, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     if (!shared.ok) throw new Error("share failed");
     const id = shared.doc.sharedRef!.id;
     const r = await setAcceptsUpdates(id, true, { root: ROOT, author: owner });
@@ -550,7 +550,7 @@ describe("チェックの件数の写し（extra.checklist）", () => {
       ...forked.doc,
       pages: [{ ...forked.doc.pages[0], blocks: [check("c1", "粉を量る", true), check("c2", "こねる", true), check("c3", "丸める", false)] }],
     } as GraphiumDocument;
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     const extra = fs.entry(id).extra!;
     expect(extra.checklist).toEqual({ checked: 2, total: 3, bodyHash: extra.bodyHash });
@@ -559,7 +559,7 @@ describe("チェックの件数の写し（extra.checklist）", () => {
   it("更新でチェックリストが無くなったら、写しも外れる", async () => {
     const id = await ownerSharesChecks();
     const doc = await bobForks(id, "no checks");
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     expect(fs.entry(id).extra?.checklist).toBeUndefined();
   });
@@ -567,7 +567,7 @@ describe("チェックの件数の写し（extra.checklist）", () => {
   it("前の版に戻すと、写しも戻した本文のものになる", async () => {
     const id = await ownerSharesChecks();
     const doc = await bobForks(id, "no checks");
-    const upd = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const upd = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(upd.ok).toBe(true);
     const provider = await import("../../lib/storage/shared").then((m) => new m.LocalFolderSharedProvider(ROOT, owner));
     const names = await provider.listVersions(id);

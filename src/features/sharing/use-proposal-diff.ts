@@ -11,6 +11,7 @@
 //   - 取り寄せの入口を 1 本にする。パネル側で個別に読むと、読み込み中の見た目と
 //     エラーの扱いが二重になる
 
+import { repairDocumentShape } from "../../lib/document-shape";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GraphiumDocument } from "../../lib/document-types";
 import {
@@ -19,6 +20,7 @@ import {
   type BlobRef,
   type SharedEntry,
 } from "../../lib/storage/shared";
+import { dropProposalLocalRefs } from "./local-refs";
 import { getSharedEntryRoot, readSharedEntryBody } from "./shared-library-store";
 import { readProposalExtra } from "./share-proposal";
 import {
@@ -71,7 +73,7 @@ export type UseProposalDiffOptions = {
 function parseDoc(json: string): GraphiumDocument | null {
   try {
     const parsed = JSON.parse(json) as GraphiumDocument;
-    return parsed && typeof parsed === "object" ? parsed : null;
+    return parsed && typeof parsed === "object" ? repairDocumentShape(parsed) : null;
   } catch {
     return null;
   }
@@ -163,7 +165,13 @@ export function useProposalDiff(options: UseProposalDiffOptions): ProposalDiffSt
   const input = useMemo<ProposalDiffInput | null>(() => {
     if (override) return override;
     if (!loaded?.mine || !theirs) return null;
-    return { base: loaded.base, mine: loaded.mine, theirs };
+    const { mine, base } = loaded;
+    // 基準版にも同じものを当てる。片方だけだと、相手が触っていない所が差分に出る
+    return {
+      base: base && dropProposalLocalRefs(base, mine),
+      mine,
+      theirs: dropProposalLocalRefs(theirs, mine),
+    };
   }, [override, loaded, theirs]);
 
   const diff = useMemo(() => (input ? computeProposalDiff(input) : null), [input]);

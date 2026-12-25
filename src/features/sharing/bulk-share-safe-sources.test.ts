@@ -80,6 +80,8 @@ function makeDeps(overrides: Partial<BulkShareDeps>) {
   const deps: BulkShareDeps = {
     root: "/shared",
     author,
+    // safeSources は、渡された選びによらず外す（"keep" を渡しても外れることを、下の試験が確かめる）
+    unsharedSources: "keep",
     loadNote: async () => null,
     saveNote: async (id, doc) => {
       savedNotes.set(id, doc);

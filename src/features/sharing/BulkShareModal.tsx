@@ -23,6 +23,8 @@ import {
   type BulkShareTarget,
 } from "./bulk-share";
 
+import { inspectBulkShare, type BulkShareInspection } from "./bulk-share-plan";
+import { crossFolderWarningText } from "./cross-folder";
 import { SharedFolderPicker } from "./SharedFolderPicker";
 import { getBlobRoot } from "../../lib/storage/shared";
 
@@ -32,7 +34,7 @@ export type BulkShareModalProps = {
    * includePrivateHistory はここでは受け取らない。確認画面のチェックボックスが
    * 唯一の入り口で、初期値は設定から読む（渡せると二重の真実になる）。
    */
-  deps: Omit<BulkShareDeps, "onProgress" | "isCancelled" | "includePrivateHistory" | "safeSources">;
+  deps: Omit<BulkShareDeps, "onProgress" | "isCancelled" | "includePrivateHistory" | "unsharedSources" | "safeSources">;
   /**
    * 確認を済ませてから開くとき（フォルダの共有）。確認画面を飛ばして、この共有先へすぐ始める。
    * 共有先に無い資料の扱いは安全な側に倒す（bulk-share の safeSources）
@@ -61,6 +63,31 @@ export function BulkShareModal({ targets, deps, confirmedRoot, onClose }: BulkSh
   // 新しく共有するものの置き場（§26 PR3）。共有済みのものは今ある共有フォルダで更新する
   const [folderRoot, setFolderRoot] = useState<string>(confirmedRoot ?? deps.root);
 
+  // 共有先に無い資料の扱い。既定は外して共有
+  const [stripUnshared, setStripUnshared] = useState(true);
+  // 下調べの結果（null の間は始めさせない）
+  const [inspection, setInspection] = useState<BulkShareInspection | null>(null);
+  // deps は描画のたびに作り直されうるので、下調べは対象と共有先が変わったときだけ
+  const depsRef = useRef(deps);
+  depsRef.current = deps;
+  useEffect(() => {
+    if (confirmedRoot) return;
+    let alive = true;
+    setInspection(null);
+    const d = depsRef.current;
+    inspectBulkShare(targets, {
+      ...d,
+      root: folderRoot,
+      blobRoot: folderRoot === d.root ? d.blobRoot : (getBlobRoot(folderRoot) ?? undefined),
+    })
+      // 調べられなくても、共有の段で 1 件ずつ同じ判定をして外す（既定）
+      .catch(() => ({ docsWithUnshared: 0, crossFolder: [] }))
+      .then((r) => alive && setInspection(r));
+    return () => {
+      alive = false;
+    };
+  }, [targets, folderRoot, confirmedRoot]);
+
   const handleTogglePrivateHistory = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const next = e.target.checked;
     setShareIncludesPrivateHistory(next);
@@ -78,6 +105,7 @@ export function BulkShareModal({ targets, deps, confirmedRoot, onClose }: BulkSh
       // 置き場は選んだ共有フォルダのもの（既定の共有先のままなら呼び出し側の値と同じ）
       blobRoot: folderRoot === deps.root ? deps.blobRoot : (getBlobRoot(folderRoot) ?? undefined),
       includePrivateHistory,
+      unsharedSources: confirmedRoot || stripUnshared ? "strip" : "keep",
       ...(confirmedRoot ? { safeSources: true } : {}),
       onProgress: (done, total, current) =>
         setPhase({ kind: "running", done, total, current }),
@@ -85,7 +113,7 @@ export function BulkShareModal({ targets, deps, confirmedRoot, onClose }: BulkSh
     }).then((summary) => {
       setPhase({ kind: "done", summary });
     });
-  }, [targets, deps, includePrivateHistory, folderRoot, confirmedRoot]);
+  }, [targets, deps, includePrivateHistory, folderRoot, stripUnshared, confirmedRoot]);
 
   // 確認済みで開いたら、すぐ始める（二度走らないのは startedRef が守る）
   useEffect(() => {
@@ -130,6 +158,28 @@ export function BulkShareModal({ targets, deps, confirmedRoot, onClose }: BulkSh
                     {t("share.bulk.includePrivateHistory")}
                   </span>
                 </label>
+              )}
+              {inspection && inspection.docsWithUnshared > 0 && (
+                <div className="rounded-md border border-border bg-background px-3 py-2 flex flex-col gap-1.5">
+                  <span className="text-xs text-foreground">
+                    {t("share.bulk.unsharedSources", { count: String(inspection.docsWithUnshared) })}
+                  </span>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      data-testid="bulk-strip-unshared"
+                      checked={stripUnshared}
+                      onChange={(e) => setStripUnshared(e.target.checked)}
+                      className="mt-0.5 accent-primary"
+                    />
+                    <span className="text-xs text-foreground">{t("share.unsharedSources.strip")}</span>
+                  </label>
+                </div>
+              )}
+              {inspection && inspection.crossFolder.length > 0 && (
+                <div className="text-xs text-muted-foreground">
+                  {crossFolderWarningText(inspection.crossFolder, folderRoot, t)}
+                </div>
               )}
             </div>
           ) : phase.kind === "running" ? (
@@ -205,7 +255,8 @@ export function BulkShareModal({ targets, deps, confirmedRoot, onClose }: BulkSh
               <button
                 type="button"
                 onClick={handleStart}
-                className="px-3 py-1.5 text-xs rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
+                disabled={!inspection}
+                className="px-3 py-1.5 text-xs rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
               >
                 {t("share.bulk.start")}
               </button>

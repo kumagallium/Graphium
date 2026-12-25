@@ -17,10 +17,16 @@ import {
   LocalFolderSharedProvider,
   type SharedEntry,
 } from "../../lib/storage/shared";
+import type { LocalRefPolicy } from "../../blocks/foreign-refs";
+import { repairDocumentShape } from "../../lib/document-shape";
+import { gateForeignDocument } from "../../lib/gate-foreign-doc";
+import { countDroppedMaterials, type SharedContent } from "./local-refs";
 
 export type ForkSharedKnowledgeOptions = {
   /** Settings の shared root */
   root: string;
+  /** 本文が指す素材・ノートの id のうち、残してよいものを決める材料（fork-note と同じ） */
+  localRefs?: (doc: GraphiumDocument, shared: SharedContent) => Promise<LocalRefPolicy>;
 };
 
 export type ForkSharedKnowledgeResult =
@@ -28,6 +34,8 @@ export type ForkSharedKnowledgeResult =
       ok: true;
       doc: GraphiumDocument;
       original: SharedEntry;
+      /** 写しで「見つからない」になる素材の数（fork-note と同じ） */
+      dropped: number;
     }
   | { ok: false; error: string };
 
@@ -54,7 +62,8 @@ export async function forkSharedKnowledge(
     let parsed: GraphiumDocument;
     try {
       const json = new TextDecoder().decode(body);
-      parsed = JSON.parse(json) as GraphiumDocument;
+      // 他人が書ける本文なので、型の合わない欄を落としてから写す
+      parsed = repairDocumentShape(JSON.parse(json) as GraphiumDocument);
     } catch (e) {
       return {
         ok: false,
@@ -85,6 +94,8 @@ export async function forkSharedKnowledge(
         authorEmail: entry.author?.email ?? "",
         forkedAt: now,
       },
+      // 引用したメモの紐づけも引き継がない（fork-note と同じ。メモは共有した人の端末にある）
+      pages: parsed.pages?.map((page) => (page.memoQuotes ? { ...page, memoQuotes: undefined } : page)),
       // ローカル間派生関係は保持しない（ローカル ID は別空間）
       derivedFromNoteId: undefined,
       derivedFromBlockId: undefined,
@@ -92,6 +103,7 @@ export async function forkSharedKnowledge(
       modifiedAt: now,
       // documentProvenance は元のものを引き継ぐと history が混線するためリセット
       documentProvenance: undefined,
+      // 会話（chats）は残す（送り手が含めたときに入っている。fork-note と同じ）
       wikiMeta: {
         ...parsed.wikiMeta,
         // 共有元環境のローカル ID 参照はすべてリセット（forkedFrom が系譜を担う）
@@ -102,6 +114,8 @@ export async function forkSharedKnowledge(
         topicIds: undefined,
         citedKnowledgeIds: undefined,
         relatedAtoms: undefined,
+        conflictsWith: undefined,
+        reconciledWith: undefined,
         // ローカル埋め込み索引・世界照合はこの環境で作り直させる
         sectionEmbeddings: undefined,
         grounding: undefined,
@@ -114,7 +128,15 @@ export async function forkSharedKnowledge(
       },
     };
 
-    return { ok: true, doc: forked, original: entry };
+    // 他人が決めた MCP の画面は、押すまで読み込まない（会話の中のものは外す）。
+    // この端末のものを指す参照は、自分のページにあるものだけ残す（自分が共有したままの本文なら、何も外れない）
+    const policy = await options.localRefs?.(forked, { entry, body });
+    return {
+      ok: true,
+      doc: gateForeignDocument(forked, policy),
+      original: entry,
+      dropped: countDroppedMaterials(forked, policy),
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

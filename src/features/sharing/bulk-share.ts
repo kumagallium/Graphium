@@ -30,31 +30,14 @@ import { shareKnowledge } from "./share-knowledge";
 import { shareMedia } from "./share-media";
 import { shareReference } from "./share-reference";
 import { isPlaceUrl } from "../linked-files/link-url";
-import {
-  ensureSharedEntryRoots,
-  getSharedLibrarySnapshot,
-  resolveOwnCopyRoot,
-} from "./shared-library-store";
-import { getBlobRoot } from "../../lib/storage/shared/config";
+import { ensureSharedEntryRoots, getSharedLibrarySnapshot } from "./shared-library-store";
+import { bulkLoadDoc, collectPeerIds, resolveBulkTarget } from "./bulk-share-plan";
+import { shareTargetFailureMessage } from "./own-copy-message";
+import type { ShareTarget } from "./share-target";
+import { findSourcesToHide, reloadEntryRootsOnce } from "./share-source-choice";
 import { crossFolderCitationText, findCrossFolderCitations } from "./cross-folder";
-import { collectReferencedSourceIds, resolveUnsharedSourceIds } from "./unshared-sources";
-
-/**
- * 一括共有の 1 件ぶんの書き込み先。新規は deps の既定の共有先、
- * 既に sharedRef があるもの（自分の共有コピーの更新）はそのコピーがあるフォルダ。
- * 届かないフォルダがあって居場所が分からないときは null（書かずに失敗させる）。
- */
-function targetFor(
-  deps: BulkShareDeps,
-  existingSharedId: string | undefined,
-  /** この回で書いたエントリの置き場所（一覧の読み直しより新しい） */
-  rootsInRun: Readonly<Record<string, string>> = {},
-): { root: string; blobRoot: string | null } | null {
-  if (!existingSharedId) return { root: deps.root, blobRoot: deps.blobRoot ?? null };
-  const root = rootsInRun[existingSharedId] ?? resolveOwnCopyRoot(existingSharedId, deps.root);
-  if (!root) return null;
-  return { root, blobRoot: root === deps.root ? deps.blobRoot ?? null : getBlobRoot(root) };
-}
+import { collectReferencedSourceIds } from "./unshared-sources";
+import { ownGet } from "../../lib/own-table";
 
 /** lookup 未指定時の空表。毎回新しい Map を作らないよう共有する */
 const EMPTY_NOTE_FOLDER_LOOKUP: NoteFolderLookup = new Map();
@@ -100,9 +83,16 @@ export type BulkShareDeps = {
    */
   includePrivateHistory?: boolean;
   /**
-   * true のとき、単発の共有で聞いている 2 つのことを、聞かずに安全な側へ倒す（フォルダの共有）。
-   *   - 共有先に無い資料の題や一節は、共有コピーから外す（「外して共有」と同じ）
+   * 共有先に無い資料の扱い（確認画面で決める。必ず渡す）。"strip" は言及を外して共有、
+   * "keep" はそのまま載せる
+   */
+  unsharedSources: "strip" | "keep";
+  /**
+   * true のとき、単発の共有で聞いていることを、聞かずに安全な側へ倒す（フォルダの共有）。
+   *   - 共有先に無い資料の題や一節は、共有コピーから外す（unsharedSources が "keep" でも外す）。
+   *     相手が共有先に入れば、次の共有でつながりが戻る
    *   - 別の共有フォルダにあるものを引用しているノートは、共有せずに理由を返す
+   *   - 共有の記録はあるのに共有フォルダに写しが見つからないノートは、選んだ共有先へ出し直さない
    */
   safeSources?: boolean;
   /** 読める写しの来歴で、つながりの相手の種類と題を引くためのノートの索引（無ければ相手は出ない） */
@@ -168,9 +158,9 @@ async function shareOneMedia(
       return { ...target, title, ok: false, error: "AI conversations cannot be shared" };
     }
 
-    const dest = targetFor(deps, entry.sharedRef?.id);
+    const dest = await resolveBulkTarget(deps, entry.sharedRef);
     if (!dest) {
-      return { ...target, title, ok: false, error: t("share.failed.folderUnreachable") };
+      return { ...target, title, ok: false, error: shareTargetFailureMessage(entry.sharedRef?.id) };
     }
     const isUrlEntry = entry.type === "url";
     if (!isUrlEntry && !dest.blobRoot) {
@@ -224,6 +214,89 @@ async function shareOneMedia(
       ok: false,
       error: e instanceof Error ? e.message : String(e),
     };
+  }
+}
+
+/** ノート / Knowledge 1 件を共有先へ書く */
+async function shareOneDoc(
+  target: BulkShareTarget,
+  doc: GraphiumDocument,
+  dest: ShareTarget,
+  hideSourceIds: ReadonlySet<string> | "keep",
+  deps: BulkShareDeps,
+) {
+  const isKnowledge = target.kind === "knowledge";
+  const share = isKnowledge ? shareKnowledge : shareNote;
+  // 計画の行の記録なら、どの計画のどの行かを添える（単発の共有と同じ）。
+  // 同じ回に計画も共有するときは、計画を先に共有してあるので（orderPlansFirst）その id が入る
+  const planRow = isKnowledge
+    ? null
+    : await resolvePlanRowForNote(target.id, doc, {
+        index: deps.noteIndex ?? null,
+        loadNote: deps.loadNote,
+      });
+  return share(doc, {
+    hideSourceIds,
+    root: dest.root,
+    author: deps.author,
+    blobRoot: dest.blobRoot,
+    includePrivateHistory: deps.includePrivateHistory,
+    // 読める写し（ノートだけ。スイッチが切の共有フォルダでは古い写しが消えるだけ）
+    readable: isKnowledge
+      ? undefined
+      : { noteId: target.id, noteIndex: deps.noteIndex ?? null, mediaIndex: deps.mediaIndex ?? null },
+    ...(planRow ? { planRow: planRow.ref } : {}),
+  });
+}
+
+/** sharedRef を手元へ書き戻す。できなければ false */
+async function saveDoc(target: BulkShareTarget, doc: GraphiumDocument, deps: BulkShareDeps): Promise<boolean> {
+  if (target.kind === "knowledge") return deps.saveKnowledge(target.id, doc);
+  await deps.saveNote(target.id, doc);
+  return true;
+}
+
+type PendingRestore = {
+  target: BulkShareTarget;
+  dest: ShareTarget;
+  /** この回に出すはずの相手がまだ共有されていなかったので外した id */
+  deferred: string[];
+  item: BulkShareItemResult;
+};
+
+/**
+ * 外して書いたあとに相手を共有できたものを、つながりを戻して書き直す。
+ * 書き直せなければ、その件を失敗にする（共有先にあるのは外した版のまま）
+ */
+async function restorePeerLinks(
+  p: PendingRestore,
+  sharedNow: ReadonlySet<string> | undefined,
+  deps: BulkShareDeps,
+  reloadEntryRoots: () => Promise<Record<string, string>>,
+): Promise<void> {
+  if (!p.deferred.some((id) => sharedNow?.has(id))) return;
+  const fail = (reason: string) => {
+    p.item.ok = false;
+    p.item.error = t("share.bulk.restoreFailed", { error: reason });
+  };
+  try {
+    const latest =
+      p.target.kind === "knowledge" ? await deps.loadKnowledge(p.target.id) : await deps.loadNote(p.target.id);
+    if (!latest?.sharedRef) return fail("Document not found");
+    const hide = await findSourcesToHide(latest, p.dest.root, {
+      selfIds: [p.target.id],
+      peerIds: sharedNow,
+      loadDoc: bulkLoadDoc(deps),
+      reloadEntryRoots,
+    });
+    const result = await shareOneDoc(p.target, latest, p.dest, hide, deps);
+    if (!result.ok) return fail(result.error);
+    if (result.readableCopy === "failed") p.item.readableCopyFailed = true;
+    if (!(await saveDoc(p.target, result.doc, deps))) {
+      return fail("Shared, but failed to record sharedRef locally");
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -286,38 +359,36 @@ export async function bulkShare(
   // 再共有の書き込み先（自分の共有コピーがあるフォルダ）を引く前に、一覧を読み終えておく
   await ensureSharedEntryRoots();
 
-  // この回で共有したエントリの置き場所。一覧の読み直しを待たずに「共有先にある」と分かるように
-  const rootsInRun: Record<string, string> = {};
-  /** この回で共有できたノート（読み直しを待たずに、共有の記録を引けるように） */
-  const sharedInRun = new Map<string, GraphiumDocument>();
-  /** 相手がまだ共有されていなかったので題を外したノート → その相手 */
-  const retries = new Map<string, string[]>();
-  const batchNoteIds = new Set(targets.filter((x) => x.kind === "note").map((x) => x.id));
-
   // 計画ノートを先に共有する。行のノートは、計画の共有の id が決まってからでないと
   // 「どの計画のどの行か」を添えられない（計画と行のノートをまとめて共有する場面）。
   // 索引が無ければ並べ替えない（受け取った順のまま）
+  // 聞かずに外す共有（フォルダの共有）では、参照される側を先に出す
   if (deps.safeSources) targets = await orderReferencedFirst(targets, deps.loadNote);
   targets = orderPlansFirst(targets, deps.noteIndex ?? null);
+  /** 共有先に無い資料を外すか。聞かずに外す共有（safeSources）は、渡された選びによらず外す */
+  const strip = deps.safeSources === true || deps.unsharedSources !== "keep";
+  // 同じ回に同じ共有先へ出すもの同士のつながりは残す。ただし共有先にあるとみなすのは実際に共有できた
+  // ものだけ（中止や失敗で、共有していない相手の題を載せない）。先に書くものは外しておき、
+  // 相手を共有できたら最後に書き直して戻す
+  const peers =
+    strip ? await collectPeerIds(targets, deps) : new Map<string, Set<string>>();
+  // この回に出すはずが、下調べの段で出し先が決まらなかった・読めなかったもの。
+  // 本番で共有できたら、そのために外したつながりも戻す
+  const planned = new Set([...peers.values()].flatMap((ids) => [...ids]));
+  const unplanned = new Set(
+    targets.filter((x) => x.kind !== "media" && !planned.has(x.id)).map((x) => x.id),
+  );
+  const sharedInRun = new Map<string, Set<string>>();
+  const pending: PendingRestore[] = [];
+  // 共有の記録はあるのに写しが見当たらない資料を確かめる読み直しは、この回で 1 回だけ
+  const reloadEntryRoots = reloadEntryRootsOnce();
 
-  const total = targets.length;
-  const queue = [...targets];
-  for (let i = 0; i < queue.length || (i === total && retries.size > 0); i++) {
-    // ひと通り終わったら、相手がこの回で同じ共有フォルダに入ったノートだけ、外した題を入れ直す
-    if (i === total) {
-      const rootOf = (id: string) => rootsInRun[sharedInRun.get(id)?.sharedRef?.id ?? ""];
-      for (const target of targets) {
-        const own = rootOf(target.id);
-        if (own && retries.get(target.id)?.some((id) => rootOf(id) === own)) queue.push(target);
-      }
-      if (queue.length === total) break;
-    }
-    const retrying = i >= total;
+  for (let i = 0; i < targets.length; i++) {
     if (deps.isCancelled?.()) {
-      cancelled = !retrying;
+      cancelled = true;
       break;
     }
-    const target = queue[i];
+    const target = targets[i];
     if (target.kind === "media") {
       // 素材はドキュメントを読まない別経路。ノート / Knowledge の流れは触らない
       const one = await shareOneMedia(target, deps, i, targets.length);
@@ -326,17 +397,13 @@ export async function bulkShare(
       continue;
     }
     const isKnowledge = target.kind === "knowledge";
-    // 入れ直しの結果は数えない（共有は済んでいる。失敗しても、題が外れたまま残るだけ）
-    const report = (r: BulkShareItemResult) => {
-      if (!retrying) results.push(r);
-    };
     let title = "";
     try {
       const doc = isKnowledge
         ? await deps.loadKnowledge(target.id)
         : await deps.loadNote(target.id);
       if (!doc) {
-        report({
+        results.push({
           ...target,
           title: target.id,
           ok: false,
@@ -345,81 +412,58 @@ export async function bulkShare(
         continue;
       }
       title = doc.title || "(untitled)";
-      if (!retrying) deps.onProgress?.(i, targets.length, title);
+      deps.onProgress?.(i, targets.length, title);
 
-      const entryRoots = deps.safeSources ? { ...getSharedLibrarySnapshot().entryRoots, ...rootsInRun } : {};
       // 共有をやめた・届かないノートを、選んだ共有先へ新しく出し直さない（folder-share-plan の missing）
-      if (deps.safeSources && doc.sharedRef && !entryRoots[doc.sharedRef.id]) {
-        report({ ...target, title, ok: false, error: t("share.folderShare.missingCopy") });
+      if (deps.safeSources && doc.sharedRef && !ownGet(getSharedLibrarySnapshot().entryRoots, doc.sharedRef.id)) {
+        results.push({ ...target, title, ok: false, error: t("share.folderShare.missingCopy") });
         continue;
       }
-      const dest = targetFor(deps, doc.sharedRef?.id, rootsInRun);
+      const dest = await resolveBulkTarget(deps, doc.sharedRef);
       if (!dest) {
-        report({ ...target, title, ok: false, error: t("share.failed.folderUnreachable") });
+        results.push({ ...target, title, ok: false, error: shareTargetFailureMessage(doc.sharedRef?.id) });
         continue;
       }
-      let hideSourceIds: Set<string> | undefined;
       if (deps.safeSources) {
-        const cross = findCrossFolderCitations(doc, dest.root, entryRoots);
+        // 別の共有フォルダのものを引用しているノートは、確かめてもらえないので共有しない
+        const cross = findCrossFolderCitations(doc, dest.root);
         if (cross.length > 0) {
-          report({ ...target, title, ok: false, error: crossFolderCitationText(cross, t) });
+          results.push({ ...target, title, ok: false, error: crossFolderCitationText(cross, t) });
           continue;
         }
-        hideSourceIds = await resolveUnsharedSourceIds(
-          collectReferencedSourceIds(doc, [target.id]),
-          dest.root,
-          {
-            // 共有フォルダにある写しだけを「共有先にある」とみなす（roots を渡すと、共有をやめたノートも含まれる）
-            entryRoots,
-            loadDoc: async (id) => sharedInRun.get(id) ?? (await deps.loadNote(id)) ?? (await deps.loadKnowledge(id)),
-          },
-        );
-        // 一緒に共有するはずの、まだ共有していないノートの題は外しておき、相手が済んでから入れ直す。
-        // 先に入れると、相手が失敗・キャンセルになったとき、共有していないノートの題だけが残る
-        if (!retrying) {
-          const waiting = [...hideSourceIds].filter((id) => batchNoteIds.has(id));
-          if (waiting.length > 0) retries.set(target.id, waiting);
-        }
       }
-      const share = isKnowledge ? shareKnowledge : shareNote;
-      // 計画の行の記録なら、どの計画のどの行かを添える（単発の共有と同じ）。
-      // 同じ回に計画も共有するときは、計画を先に共有してあるので（下の並べ替え）その id が入る
-      const planRow = isKnowledge
-        ? null
-        : await resolvePlanRowForNote(target.id, doc, {
-            index: deps.noteIndex ?? null,
-            loadNote: deps.loadNote,
-          });
-      const result = await share(doc, {
-        root: dest.root,
-        author: deps.author,
-        blobRoot: dest.blobRoot,
-        includePrivateHistory: deps.includePrivateHistory,
-        // 読める写し（ノートだけ。スイッチが切の共有フォルダでは古い写しが消えるだけ）
-        readable: isKnowledge
-          ? undefined
-          : { noteId: target.id, noteIndex: deps.noteIndex ?? null, mediaIndex: deps.mediaIndex ?? null },
-        ...(hideSourceIds && hideSourceIds.size > 0 ? { hideSourceIds } : {}),
-        ...(planRow ? { planRow: planRow.ref } : {}),
-      });
+      const hideSourceIds =
+        !strip
+          ? "keep"
+          : await findSourcesToHide(doc, dest.root, {
+              selfIds: [target.id],
+              peerIds: sharedInRun.get(dest.root),
+              loadDoc: bulkLoadDoc(deps),
+              reloadEntryRoots,
+            });
+      const result = await shareOneDoc(target, doc, dest, hideSourceIds, deps);
       if (!result.ok) {
-        report({ ...target, title, ok: false, error: result.error });
+        results.push({ ...target, title, ok: false, error: result.error });
         continue;
       }
 
-      const saved = isKnowledge
-        ? await deps.saveKnowledge(target.id, result.doc)
-        : await deps.saveNote(target.id, result.doc).then(() => true);
+      // 共有フォルダに書けた時点で、この回の相手から見て「共有先にある」
+      sharedInRun.set(dest.root, (sharedInRun.get(dest.root) ?? new Set()).add(target.id));
+      // この回に出すはずの相手がまだ共有できていないので外した分。相手を共有できたら最後に戻す
+      const deferred =
+        hideSourceIds === "keep"
+          ? []
+          : [...hideSourceIds].filter((id) => peers.get(dest.root)?.has(id) || unplanned.has(id));
+      const saved = await saveDoc(target, result.doc, deps);
       // 共有エントリ → 手元のノートの控え。ここは両方の id を知っている数少ない場所で、
       // 控えが無いと「このノートに取り込む」がノートの走査に落ちる（単発の共有と同じ扱い）
       if (result.doc.sharedRef) {
-        rootsInRun[result.doc.sharedRef.id] = dest.root;
         void saveSharedNoteLink(result.doc.sharedRef.id, target.id).catch(() => {});
       }
       if (!saved) {
         // shared 側には書けたがローカルの sharedRef 書き戻しに失敗。
         // 次回 Share で同 id に繋がらなくなるので失敗として報告する
-        report({
+        results.push({
           ...target,
           title,
           ok: false,
@@ -428,16 +472,17 @@ export async function bulkShare(
         continue;
       }
 
-      sharedInRun.set(target.id, result.doc);
-      report({
+      const item: BulkShareItemResult = {
         ...target,
         title,
         ok: true,
         isUpdate: result.isUpdate,
         ...(result.readableCopy === "failed" ? { readableCopyFailed: true } : {}),
-      });
+      };
+      results.push(item);
+      if (deferred.length > 0) pending.push({ target, dest, deferred, item });
     } catch (e) {
-      report({
+      results.push({
         ...target,
         title: title || target.id,
         ok: false,
@@ -445,6 +490,9 @@ export async function bulkShare(
       });
     }
   }
+
+  // 中止されても行う（書き直すのは共有済みのものだけで、戻す相手も共有済み）
+  for (const p of pending) await restorePeerLinks(p, sharedInRun.get(p.dest.root), deps, reloadEntryRoots);
 
   const shared = results.filter((r) => r.ok && !r.isUpdate).length;
   const updated = results.filter((r) => r.ok && r.isUpdate).length;

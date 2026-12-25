@@ -89,17 +89,17 @@ function makeDoc(overrides: Partial<GraphiumDocument> = {}): GraphiumDocument {
 describe("shareNote — 関所（新しい版のページは共有しない）", () => {
   it("版が新しいページは断り、何も書かない。版 6 以下は共有できる", async () => {
     const writes = fs.entries.size + fs.blobs.size;
-    const result = await shareNote(makeDoc({ version: (MAX_DOCUMENT_VERSION + 1) as unknown as GraphiumDocument["version"] }), { root: "/tmp/shared", author });
+    const result = await shareNote(makeDoc({ version: (MAX_DOCUMENT_VERSION + 1) as unknown as GraphiumDocument["version"] }), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(result.ok).toBe(false);
     expect(fs.entries.size + fs.blobs.size).toBe(writes);
-    const ok = await shareNote(makeDoc({ version: 6 }), { root: "/tmp/shared", author });
+    const ok = await shareNote(makeDoc({ version: 6 }), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(ok.ok).toBe(true);
   });
 });
 
 describe("shareNote — first share", () => {
   it("ok=true、新しい sharedRef が付き、isUpdate=false", async () => {
-    const result = await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    const result = await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.isUpdate).toBe(false);
@@ -111,7 +111,7 @@ describe("shareNote — first share", () => {
   });
 
   it("shared 側に書き込まれた entry には author / type / title が反映される", async () => {
-    const result = await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    const result = await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const stored = JSON.parse([...fs.entries.values()][0]);
@@ -122,14 +122,14 @@ describe("shareNote — first share", () => {
 
   it("元の doc は変更されない（immutable）", async () => {
     const original = makeDoc();
-    await shareNote(original, { root: "/tmp/shared", author });
+    await shareNote(original, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(original.sharedRef).toBeUndefined();
   });
 
   it("共有した時点のフォルダが extra.noteContexts に載る", async () => {
     const r = await shareNote(makeDoc({ noteContexts: ["卒論/焼結", "共通/装置"] }), {
       root: "/tmp/shared",
-      author,
+      author, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     const stored = JSON.parse([...fs.entries.values()][0]);
@@ -137,7 +137,7 @@ describe("shareNote — first share", () => {
   });
 
   it("フォルダ未設定のノートでも空配列が入る（列は「—」表示になる）", async () => {
-    await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     const stored = JSON.parse([...fs.entries.values()][0]);
     expect(stored.entry.extra.noteContexts).toEqual([]);
   });
@@ -145,14 +145,14 @@ describe("shareNote — first share", () => {
 
 describe("shareNote — re-share (update)", () => {
   it("isUpdate=true で同じ id を維持する", async () => {
-    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
 
     // 内容を変えて再共有
     const updated = await shareNote(
       { ...first.doc, title: "Updated title" },
-      { root: "/tmp/shared", author },
+      { root: "/tmp/shared", author, hideSourceIds: "keep" as const },
     );
     expect(updated.ok).toBe(true);
     if (!updated.ok) return;
@@ -165,13 +165,13 @@ describe("shareNote — re-share (update)", () => {
   it("再共有でフォルダが上書きされる", async () => {
     const first = await shareNote(makeDoc({ noteContexts: ["旧フォルダ"] }), {
       root: "/tmp/shared",
-      author,
+      author, hideSourceIds: "keep" as const,
     });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     const updated = await shareNote(
       { ...first.doc, noteContexts: ["新フォルダ"] },
-      { root: "/tmp/shared", author },
+      { root: "/tmp/shared", author, hideSourceIds: "keep" as const },
     );
     expect(updated.ok).toBe(true);
     const stored = JSON.parse([...fs.entries.values()][0]);
@@ -181,7 +181,7 @@ describe("shareNote — re-share (update)", () => {
 
 describe("shareNote — failure paths", () => {
   it("空 root だと ok=false", async () => {
-    const r = await shareNote(makeDoc(), { root: "", author });
+    const r = await shareNote(makeDoc(), { root: "", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(false);
   });
 
@@ -190,7 +190,7 @@ describe("shareNote — failure paths", () => {
     invokeMock.mockImplementation(async () => {
       throw new Error("disk full");
     });
-    const r = await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    const r = await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain("disk full");
   });
@@ -232,7 +232,7 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
       root: "/tmp/shared",
       author,
       blobRoot: "/tmp/blob",
-      __test: { extractFileId, fetchBytes },
+      __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -258,7 +258,7 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
       root: "/tmp/shared",
       author,
       blobRoot: "/tmp/blob",
-      __test: { extractFileId, fetchBytes },
+      __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const,
     });
     expect(original.pages[0].blocks[0].props.url).toBe(beforeUrl);
   });
@@ -267,7 +267,7 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
     const r = await shareNote(docWithMedia(), {
       root: "/tmp/shared",
       author,
-      __test: { extractFileId, fetchBytes },
+      __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/Blob root/i);
@@ -286,7 +286,7 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
     };
 
     it("置き場なし＋mcpApp だけ → 共有は通り、参照はそのまま・blobs は無い", async () => {
-      const r = await shareNote(docWith([mcpBlock]), { root: "/tmp/shared", author, __test: { extractFileId, fetchBytes: bytes } });
+      const r = await shareNote(docWith([mcpBlock]), { root: "/tmp/shared", author, __test: { extractFileId, fetchBytes: bytes }, hideSourceIds: "keep" as const });
       expect(r.ok).toBe(true);
       const { stored, blocks } = bodyBlocks();
       expect(blocks[0].props.htmlFileId).toBe("H");
@@ -294,7 +294,7 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
     });
 
     it("置き場あり → HTML が blob 化され、写しの htmlFileId が shared-blob: になる", async () => {
-      const r = await shareNote(docWith([mcpBlock]), { root: "/tmp/shared", author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes: bytes } });
+      const r = await shareNote(docWith([mcpBlock]), { root: "/tmp/shared", author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes: bytes }, hideSourceIds: "keep" as const });
       expect(r.ok).toBe(true);
       const { stored, blocks } = bodyBlocks();
       expect(blocks[0].props.htmlFileId).toMatch(/^shared-blob:sha256:[0-9a-f]{64}$/);
@@ -305,7 +305,7 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
       const r = await shareNote(docWith([{ id: "i", type: "image", props: { url: "file-media://A" } }, mcpBlock]), {
         root: "/tmp/shared",
         author,
-        __test: { extractFileId, fetchBytes: bytes },
+        __test: { extractFileId, fetchBytes: bytes }, hideSourceIds: "keep" as const,
       });
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error).toMatch(/Blob root/i);
@@ -315,7 +315,7 @@ describe("shareNote — Phase 2c-1 自動 blob 化", () => {
   it("テキストのみのノートは blobRoot 未設定でも ok=true、extra.blobs は無い", async () => {
     const r = await shareNote(makeDoc(), {
       root: "/tmp/shared",
-      author,
+      author, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -362,7 +362,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
   }
 
   it("既定では共有 body に chats / documentProvenance が無い", async () => {
-    const r = await shareNote(docWithHistory(), { root: "/tmp/shared", author });
+    const r = await shareNote(docWithHistory(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     const body = storedBody();
     expect(body.chats).toBeUndefined();
@@ -377,7 +377,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     const r = await shareNote(docWithHistory(), {
       root: "/tmp/shared",
       author,
-      includePrivateHistory: true,
+      includePrivateHistory: true, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     const body = storedBody();
@@ -387,7 +387,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
   });
 
   it("戻り値の doc には手元の chats / documentProvenance が残る", async () => {
-    const r = await shareNote(docWithHistory(), { root: "/tmp/shared", author });
+    const r = await shareNote(docWithHistory(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.doc.chats).toEqual(chats);
@@ -397,7 +397,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
 
   it("渡した doc 自体も変更されない（immutable）", async () => {
     const original = docWithHistory();
-    await shareNote(original, { root: "/tmp/shared", author });
+    await shareNote(original, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(original.chats).toEqual(chats);
     expect(original.documentProvenance).toEqual(documentProvenance);
   });
@@ -431,7 +431,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     });
 
   it("共有 body にメモの紐づけ（memoQuotes）が無い。引用ブロックの本文は残る", async () => {
-    const r = await shareNote(docWithMemoQuote(), { root: "/tmp/shared", author });
+    const r = await shareNote(docWithMemoQuote(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     const body = storedBody();
     expect(body.pages[0].memoQuotes).toBeUndefined();
@@ -449,7 +449,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     const r = await shareNote(docWithMemoQuote({ chats }), {
       root: "/tmp/shared",
       author,
-      includePrivateHistory: true,
+      includePrivateHistory: true, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     const body = storedBody();
@@ -459,7 +459,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
 
   it("手元の doc と戻り値の doc には memoQuotes が残る", async () => {
     const original = docWithMemoQuote();
-    const r = await shareNote(original, { root: "/tmp/shared", author });
+    const r = await shareNote(original, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(original.pages[0].memoQuotes).toEqual(memoQuotes);
@@ -470,7 +470,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     for (const type of ["knowledge", "proposal"] as const) {
       fs = new FakeFs();
       fs.install();
-      const r = await shareGraphiumDocument(docWithMemoQuote(), type, {}, { root: "/tmp/shared", author });
+      const r = await shareGraphiumDocument(docWithMemoQuote(), type, {}, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
       expect(r.ok).toBe(true);
       expect(storedBody().pages[0].memoQuotes).toBeUndefined();
     }
@@ -591,7 +591,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     });
     const before = JSON.stringify(original);
 
-    const r = await shareKnowledge(original, { root: "/tmp/shared", author });
+    const r = await shareKnowledge(original, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
@@ -630,7 +630,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     const r = await shareNote(makeDoc({ documentProvenance: provenance }), {
       root: "/tmp/shared",
       author,
-      includePrivateHistory: true,
+      includePrivateHistory: true, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     const body = storedBody();
@@ -641,7 +641,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
 
   it("hash は剥がした後の本文から計算される", async () => {
     const input = docWithHistory();
-    const r = await shareNote(input, { root: "/tmp/shared", author });
+    const r = await shareNote(input, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
@@ -680,7 +680,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
       __test: {
         extractFileId: (url) => url.match(/^file-media:\/\/(.+)$/)?.[1] ?? null,
         fetchBytes: async () => new Uint8Array([1, 2, 3]),
-      },
+      }, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     const body = storedBody();
@@ -756,7 +756,7 @@ describe("shareNote — 取り込んだ提案（§25b C-1）", () => {
   it("extra.adoptedProposals に取り込んだ提案の id が載る（共有コピーから来歴を落とす前に読む）", async () => {
     const result = await shareNote(makeDoc({ documentProvenance: provenanceWithAdopts }), {
       root: "/tmp/shared",
-      author,
+      author, hideSourceIds: "keep" as const,
     });
     expect(result.ok).toBe(true);
     const stored = JSON.parse([...fs.entries.values()][0]);
@@ -767,7 +767,7 @@ describe("shareNote — 取り込んだ提案（§25b C-1）", () => {
   });
 
   it("取り込みが無ければフィールドごと出さない（既存の封筒と同じ形のまま）", async () => {
-    await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     const stored = JSON.parse([...fs.entries.values()][0]);
     expect(stored.entry.extra.adoptedProposals).toBeUndefined();
   });
@@ -804,7 +804,7 @@ describe("shareNote — 読める写し", () => {
 
   it("ノートの共有で写しが置かれる（スイッチ入・context あり）", async () => {
     enable();
-    const r = await shareNote(makeDoc(), { root: ROOT, author, readable: { noteId: "note-1" } });
+    const r = await shareNote(makeDoc(), { root: ROOT, author, readable: { noteId: "note-1" }, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.readableCopy).toBe("written");
@@ -816,7 +816,7 @@ describe("shareNote — 読める写し", () => {
   });
 
   it("スイッチが切なら markdown: null で呼ばれ off になる", async () => {
-    const r = await shareNote(makeDoc(), { root: ROOT, author, readable: { noteId: "note-1" } });
+    const r = await shareNote(makeDoc(), { root: ROOT, author, readable: { noteId: "note-1" }, hideSourceIds: "keep" as const });
     expect(r.ok && r.readableCopy).toBe("off");
     expect(fs.readable[0].markdown).toBeNull();
   });
@@ -825,10 +825,10 @@ describe("shareNote — 読める写し", () => {
     enable();
     const k = await shareKnowledge(
       makeDoc({ wikiMeta: { kind: "concept" } as unknown as GraphiumDocument["wikiMeta"] }),
-      { root: ROOT, author, readable: { noteId: "k" } },
+      { root: ROOT, author, readable: { noteId: "k" }, hideSourceIds: "keep" as const },
     );
     expect(k.ok).toBe(true);
-    const p = await shareGraphiumDocument(makeDoc(), "proposal", {}, { root: ROOT, author, readable: { noteId: "p" } });
+    const p = await shareGraphiumDocument(makeDoc(), "proposal", {}, { root: ROOT, author, readable: { noteId: "p" }, hideSourceIds: "keep" as const });
     expect(p.ok).toBe(true);
     expect(fs.readable).toHaveLength(0);
     if (k.ok) expect("readableCopy" in k).toBe(false);
@@ -838,7 +838,7 @@ describe("shareNote — 読める写し", () => {
   it("includePrivateHistory が偽のとき、写しにチャットと編集の履歴由来の中身が入らない", async () => {
     enable();
     const doc = makeDoc({ chats: secretChats, documentProvenance: secretProvenance });
-    const r = await shareNote(doc, { root: ROOT, author, readable: { noteId: "note-1" } });
+    const r = await shareNote(doc, { root: ROOT, author, readable: { noteId: "note-1" }, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     const { markdown, prov } = fs.readable[0];
     for (const text of [markdown, prov]) {
@@ -862,7 +862,7 @@ describe("shareNote — 読める写し", () => {
       root: ROOT,
       author,
       includePrivateHistory: true,
-      readable: { noteId: "note-1" },
+      readable: { noteId: "note-1" }, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     const { markdown, prov } = fs.readable[0];
@@ -877,7 +877,7 @@ describe("shareNote — 読める写し", () => {
     enable();
     fs.failReadable = true;
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const r = await shareNote(makeDoc(), { root: ROOT, author, readable: { noteId: "note-1" } });
+    const r = await shareNote(makeDoc(), { root: ROOT, author, readable: { noteId: "note-1" }, hideSourceIds: "keep" as const });
     warn.mockRestore();
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -945,7 +945,7 @@ describe("shareNote — 共有先に無い資料を外す（hideSourceIds）", (
     const r = await shareNote(linked(), {
       root: "/tmp/shared",
       author,
-      readable: { noteId: "me", noteIndex, mediaIndex: null },
+      readable: { noteId: "me", noteIndex, mediaIndex: null }, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     expect(JSON.stringify(storedBody())).toContain("private-1");
@@ -958,20 +958,20 @@ describe("shareNote — 計画の行との対応（extra.planRow）", () => {
   const storedEntry = () => JSON.parse([...fs.entries.values()][0]).entry;
 
   it("渡した対応が封筒に載る", async () => {
-    const result = await shareNote(makeDoc(), { root: "/tmp/shared", author, planRow });
+    const result = await shareNote(makeDoc(), { root: "/tmp/shared", author, planRow, hideSourceIds: "keep" as const });
     expect(result.ok).toBe(true);
     expect(storedEntry().extra.planRow).toEqual(planRow);
   });
 
   it("渡さなければ項目ごと出さない（既存の封筒と同じ形のまま）", async () => {
-    await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect("planRow" in storedEntry().extra).toBe(false);
   });
 
   it("再共有で対応を組めなかったときは、前の版の対応を残す", async () => {
-    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author, planRow });
+    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author, planRow, hideSourceIds: "keep" as const });
     if (!first.ok) throw new Error("first share failed");
-    const second = await shareNote({ ...first.doc, title: "Renamed" }, { root: "/tmp/shared", author });
+    const second = await shareNote({ ...first.doc, title: "Renamed" }, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect(second.ok).toBe(true);
     expect(fs.entries.size).toBe(1);
     expect(storedEntry().extra.title).toBe("Renamed");
@@ -979,21 +979,21 @@ describe("shareNote — 計画の行との対応（extra.planRow）", () => {
   });
 
   it("再共有で新しい対応を渡したら、そちらに置き換わる", async () => {
-    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author, planRow });
+    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author, planRow, hideSourceIds: "keep" as const });
     if (!first.ok) throw new Error("first share failed");
     const next = { ...planRow, rowName: "こね（改）" };
-    await shareNote(first.doc, { root: "/tmp/shared", author, planRow: next });
+    await shareNote(first.doc, { root: "/tmp/shared", author, planRow: next, hideSourceIds: "keep" as const });
     expect(storedEntry().extra.planRow).toEqual(next);
   });
 
   it("前の版の対応が壊れた形なら引き継がない", async () => {
-    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    const first = await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     if (!first.ok) throw new Error("first share failed");
     const key = [...fs.entries.keys()][0];
     const stored = JSON.parse(fs.entries.get(key)!);
     stored.entry.extra.planRow = { planIds: "oops" };
     fs.entries.set(key, JSON.stringify(stored));
-    await shareNote(first.doc, { root: "/tmp/shared", author });
+    await shareNote(first.doc, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect("planRow" in storedEntry().extra).toBe(false);
   });
 });
@@ -1015,7 +1015,7 @@ describe("shareNote — チェックの件数の写し（extra.checklist）", ()
   it("チェックリストのあるノートは、件数と本文の指紋が封筒に載る", async () => {
     const r = await shareNote(withChecks([check("c1", "粉を量る", true), check("c2", "こねる", false)]), {
       root: "/tmp/shared",
-      author,
+      author, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     const extra = storedEntry().extra;
@@ -1023,23 +1023,23 @@ describe("shareNote — チェックの件数の写し（extra.checklist）", ()
   });
 
   it("チェックリストが無いノートには項目ごと載せない（既存の封筒と同じ形のまま）", async () => {
-    await shareNote(makeDoc(), { root: "/tmp/shared", author });
+    await shareNote(makeDoc(), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect("checklist" in storedEntry().extra).toBe(false);
   });
 
   it("再共有で数え直す。チェックリストを消したら項目ごと外れる", async () => {
-    const first = await shareNote(withChecks([check("c1", "粉を量る", false)]), { root: "/tmp/shared", author });
+    const first = await shareNote(withChecks([check("c1", "粉を量る", false)]), { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     if (!first.ok) throw new Error("first share failed");
     expect(storedEntry().extra.checklist).toMatchObject({ checked: 0, total: 1 });
 
     const ticked = { ...first.doc, pages: [{ ...first.doc.pages[0], blocks: [check("c1", "粉を量る", true)] }] } as GraphiumDocument;
-    const second = await shareNote(ticked, { root: "/tmp/shared", author });
+    const second = await shareNote(ticked, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     if (!second.ok) throw new Error("second share failed");
     const extra = storedEntry().extra;
     expect(extra.checklist).toEqual({ checked: 1, total: 1, bodyHash: extra.bodyHash });
 
     const cleared = { ...second.doc, pages: [{ ...second.doc.pages[0], blocks: makeDoc().pages[0].blocks }] } as GraphiumDocument;
-    await shareNote(cleared, { root: "/tmp/shared", author });
+    await shareNote(cleared, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     expect("checklist" in storedEntry().extra).toBe(false);
   });
 
@@ -1049,7 +1049,7 @@ describe("shareNote — チェックの件数の写し（extra.checklist）", ()
       source: "ai",
       wikiMeta: { kind: "concept" },
     } as unknown as GraphiumDocument;
-    const r = await shareKnowledge(doc, { root: "/tmp/shared", author });
+    const r = await shareKnowledge(doc, { root: "/tmp/shared", author, hideSourceIds: "keep" as const });
     // ナレッジとして共有できた場合だけ確かめる（できない文書なら、そもそも封筒が無い）
     if (r.ok) expect("checklist" in storedEntry().extra).toBe(false);
     else expect(fs.entries.size).toBe(0);
@@ -1111,7 +1111,7 @@ describe("shareNote — この版のアプリが知らない欄と 2 ページ�
   });
 
   it("共有 body に知らない欄も 2 ページ目も無い。先頭ページの本文と素材はそのまま共有される", async () => {
-    const r = await shareNote(docFromNewerApp(), { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } });
+    const r = await shareNote(docFromNewerApp(), { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const { stored, bodyJson } = bodyOf();
@@ -1133,7 +1133,7 @@ describe("shareNote — この版のアプリが知らない欄と 2 ページ�
   it("手元に返す doc と、渡した doc には、知らない欄と 2 ページ目が残る", async () => {
     const original = docFromNewerApp();
     const before = JSON.stringify(original);
-    const r = await shareNote(original, { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } });
+    const r = await shareNote(original, { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(JSON.stringify(original)).toBe(before);
@@ -1146,7 +1146,7 @@ describe("shareNote — この版のアプリが知らない欄と 2 ページ�
   });
 
   it("hash は外した後の本文から計算される", async () => {
-    const r = await shareNote(docFromNewerApp(), { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } });
+    const r = await shareNote(docFromNewerApp(), { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const { stored, bytes, bodyJson } = bodyOf();
@@ -1162,7 +1162,7 @@ describe("shareNote — この版のアプリが知らない欄と 2 ページ�
       author,
       blobRoot: "/tmp/blob",
       readable: { noteId: "note-1" },
-      __test: { extractFileId, fetchBytes },
+      __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const,
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -1177,10 +1177,10 @@ describe("shareNote — この版のアプリが知らない欄と 2 ページ�
   it("knowledge と proposal の共有 body からも外す", async () => {
     const k = await shareKnowledge(
       { ...docFromNewerApp(), source: "ai", wikiMeta: { kind: "concept" } } as unknown as GraphiumDocument,
-      { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } },
+      { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const },
     );
     expect(k.ok).toBe(true);
-    const p = await shareGraphiumDocument(docFromNewerApp(), "proposal", {}, { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes } }, ["target-1"]);
+    const p = await shareGraphiumDocument(docFromNewerApp(), "proposal", {}, { root: ROOT, author, blobRoot: "/tmp/blob", __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const }, ["target-1"]);
     expect(p.ok).toBe(true);
     expect(fs.entries.size).toBe(2);
     for (const raw of fs.entries.values()) {
@@ -1194,7 +1194,7 @@ describe("shareNote — この版のアプリが知らない欄と 2 ページ�
 
   it("知らない欄の無い 1 ページのノートは、今までと同じ本文になる", async () => {
     const doc = makeDoc({ noteContexts: ["lab"] as any });
-    const r = await shareNote(doc, { root: ROOT, author });
+    const r = await shareNote(doc, { root: ROOT, author, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     const { bodyJson } = bodyOf();
     expect(bodyJson).toBe(JSON.stringify(doc));

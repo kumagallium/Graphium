@@ -17,7 +17,6 @@ vi.mock("@tauri-apps/api/core", () => ({
 import {
   shareProposal,
   updateProposal,
-  withdrawProposal,
   readProposalExtra,
   proposalEntriesFor,
   countProposalsByTarget,
@@ -25,6 +24,7 @@ import {
   type SharedProposalExtra,
 } from "./share-proposal";
 import { shareNote } from "./share-note";
+import { unshareEntry } from "./unshare-entry";
 import { newSharedId, type SharedEntry } from "../../lib/storage/shared";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { AuthorIdentity } from "../document-provenance/types";
@@ -133,7 +133,7 @@ function makeDoc(overrides: Partial<GraphiumDocument> = {}): GraphiumDocument {
   };
 }
 
-const options = { root: "/tmp/shared", author, blobRoot: "/tmp/blobs" };
+const options = { root: "/tmp/shared", author, blobRoot: "/tmp/blobs", hideSourceIds: "keep" as const };
 const input = {
   target: TARGET_ID,
   targetHash: "sha256:" + "1".repeat(64),
@@ -288,12 +288,12 @@ describe("updateProposal — 同じ封筒に上書き", () => {
   });
 });
 
-describe("withdrawProposal", () => {
+describe("提案の取り下げ", () => {
   it("tombstone 化する（既存の共有解除と同じ経路）", async () => {
     const shared = await shareProposal(makeDoc(), input, options);
     expect(shared.ok).toBe(true);
     if (!shared.ok) return;
-    const result = await withdrawProposal(shared.entry.id, options);
+    const result = await unshareEntry(shared.entry.id, options);
     expect(result.ok).toBe(true);
     expect(fs.proposal(shared.entry.id).status).toBe("unshared");
   });

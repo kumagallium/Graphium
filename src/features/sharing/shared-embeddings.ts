@@ -21,11 +21,14 @@
 // 以前は hash だけを記録していて、切り替えても相手が中身を変えるまで古い版のベクトルが
 // 残り、検索（同じ版どうしでしか比べない）から黙って外れていた。
 
+import { repairDocumentShape } from "../../lib/document-shape";
 import { embeddingStore } from "../../lib/embedding-store";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { SharedEntry } from "../../lib/storage/shared";
 import { embedWikiSections } from "../wiki/wiki-service";
 import { currentEmbeddingEngine } from "../embedding/client";
+import { ownGet, ownSet } from "../../lib/own-table";
+import { ensureAiGate, isSharedEntryExcludedFromAi } from "../source-trust/ai-gate";
 
 /** 埋め込み済みの共有ナレッジ: id → そのとき埋め込んだ「hash#エンジン」 */
 const EMBEDDED_KEY = "graphium-shared-embedded";
@@ -61,7 +64,7 @@ function loadRecord(): Record<string, string> {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof v === "string") out[k] = v;
+      if (typeof v === "string") ownSet(out, k, v);
     }
     return out;
   } catch {
@@ -81,7 +84,7 @@ function saveRecord(record: Record<string, string>): void {
 function parseDocument(body: Uint8Array): GraphiumDocument | null {
   try {
     const doc = JSON.parse(new TextDecoder().decode(body)) as GraphiumDocument;
-    return doc && typeof doc === "object" && Array.isArray(doc.pages) ? doc : null;
+    return doc && typeof doc === "object" && Array.isArray(doc.pages) ? repairDocumentShape(doc) : null;
   } catch {
     return null;
   }
@@ -120,8 +123,12 @@ export async function syncSharedKnowledgeEmbeddings(
   //   （古い記録 = hash だけ、も一致しないので 1 度だけ作り直される）
   const engineKey = embeddingEngineKey();
   for (const entry of knowledge) {
-    if (record[entry.id] === embeddedMark(entry.hash, engineKey)) continue;
+    if (ownGet(record, entry.id) === embeddedMark(entry.hash, engineKey)) continue;
     try {
+      // 元のノートが「参照しない」の写しは埋め込みのモデルへ送らない。記録しないので、印を外せば次回作る。
+      // 印を確かめられないあいだは例外になり、送らずに次回へ回す
+      await ensureAiGate();
+      if (isSharedEntryExcludedFromAi(entry.id)) continue;
       const { body, verified } = await readBody(entry);
       const doc = verified ? parseDocument(body) : null;
       if (!doc) {
@@ -129,12 +136,14 @@ export async function syncSharedKnowledgeEmbeddings(
         // 「この hash では中身なし」と記録して hash が変わるまで読み直さない
         // （語彙索引側の chunks: [] と同じ扱い）
         await embeddingStore.deleteByDocument(entry.id);
-        record[entry.id] = embeddedMark(entry.hash, engineKey);
+        ownSet(record, entry.id, embeddedMark(entry.hash, engineKey));
         result.embedded.push(entry.id);
         continue;
       }
+      // 本文を読むあいだに印が付くことがあるので、送る直前にも確かめる
+      if (isSharedEntryExcludedFromAi(entry.id)) continue;
       await embedWikiSections(entry.id, doc);
-      record[entry.id] = embeddedMark(entry.hash, engineKey);
+      ownSet(record, entry.id, embeddedMark(entry.hash, engineKey));
       result.embedded.push(entry.id);
     } catch {
       // 読めない / 埋め込みが投げた → 記録しないので次回やり直す

@@ -17,6 +17,7 @@
 // 設計詳細: docs/internal/team-shared-storage-design.md §AuthorIdentity §改ざん検知
 
 import type { SharedEntry } from "./types";
+import { ownGet, ownSet } from "../../own-table";
 
 /** hash 計算から除外するキー（理由は冒頭コメント参照）。 */
 const HASH_EXCLUDED_KEYS = new Set<string>([
@@ -48,7 +49,7 @@ function canonicalStringify(value: unknown): string {
         (k) =>
           JSON.stringify(k) +
           ":" +
-          canonicalStringify((value as Record<string, unknown>)[k]),
+          canonicalStringify(ownGet((value as Record<string, unknown>), k)),
       )
       .join(",") +
     "}"
@@ -61,7 +62,7 @@ function metadataForHash(entry: SharedEntry): Record<string, unknown> {
   for (const [k, v] of Object.entries(entry)) {
     if (HASH_EXCLUDED_KEYS.has(k)) continue;
     if (v === undefined) continue;
-    out[k] = v;
+    ownSet(out, k, v);
   }
   return out;
 }
@@ -117,6 +118,22 @@ export async function computeSharedEntryHash(
 /** 単独の Blob bytes に対する SHA-256（BlobRef.hash 用）。 */
 export async function computeBlobHash(body: Uint8Array): Promise<string> {
   return sha256(body);
+}
+
+/**
+ * 共有したときに手元が覚えたハッシュ（recorded）と、いまの中身が同じか。
+ * 封筒が名乗るハッシュは使わず、中身から計算し直す（同じ id を置いただけのものは一致しない）。
+ * 受け付けの切り替えでは封筒のハッシュだけが動くので、本文だけのハッシュが同じでもよい
+ */
+export async function matchesRecordedShare(
+  recorded: { hash?: string; bodyHash?: string },
+  entry: SharedEntry,
+  body: Uint8Array,
+): Promise<boolean> {
+  return (
+    (!!recorded.hash && (await computeSharedEntryHash(entry, body)) === recorded.hash) ||
+    (!!recorded.bodyHash && (await computeBlobHash(body)) === recorded.bodyHash)
+  );
 }
 
 // 内部関数はテストから直接検証したいので名前付きでも公開する

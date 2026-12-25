@@ -18,6 +18,7 @@
 
 import type { GraphiumDocument, GraphiumPage, TableMeta } from "../../lib/document-types";
 import { migrateTableMeta } from "../table-meta/migration";
+import { ownSet } from "../../lib/own-table";
 
 const stripAt = (name: string) => {
   const trimmed = name.trim();
@@ -106,7 +107,7 @@ export function detachForeignRowLinks(
       const names = new Set<string>();
       for (const [name, noteId] of Object.entries(links)) {
         if (isLocalNote(noteId)) {
-          kept[name] = noteId;
+          ownSet(kept, name, noteId);
         } else {
           names.add(stripAt(name));
           removedIds.add(noteId);

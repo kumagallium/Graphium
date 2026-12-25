@@ -15,6 +15,7 @@ import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION, stampDocumentVersion } fro
 import type { GraphiumDocument } from "../../lib/document-types";
 import { carryUnknownFields } from "../../lib/document-unknown-fields";
 import type { BlobRef, SharedEntry, SharedEntryType } from "../../lib/storage/shared";
+import { ownSet } from "../../lib/own-table";
 
 /**
  * この版のアプリが知っている、封筒の直下の欄。
@@ -138,7 +139,7 @@ function pickCarry(
   for (const key of Object.keys(existing)) {
     if (hasOwn(known, key) || hasOwn(built, key)) continue;
     if (key === "__proto__") continue;
-    out[key] = existing[key];
+    ownSet(out, key, existing[key]);
   }
   return out;
 }

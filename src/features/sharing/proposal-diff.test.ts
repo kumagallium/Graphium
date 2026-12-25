@@ -253,7 +253,7 @@ describe("computeProposalDiff — 比較から外すもの", () => {
   });
 
   it("媒体ブロックの url 以外の props（caption 等）は比べる", () => {
-    const mine = makeDoc("計画", [image("img", "graphium-media://local/abc.png", { caption: "図 1" })]);
+    const mine = makeDoc("計画", [image("img", "local-media://abc.png", { caption: "図 1" })]);
     const theirs = makeDoc("計画", [image("img", "shared-blob:sha256:deadbeef", { caption: "図 1（再測定）" })]);
 
     const diff = computeProposalDiff({ mine, theirs });
@@ -352,6 +352,15 @@ describe("computeProposalDiff — 題名", () => {
 describe("computeProposalDiff — 表", () => {
   const header = ["試料", "温度", "収率"];
 
+  it("行の長さが大きくそろわない表は、セルごとに比べず、表全体の変更として出す", () => {
+    const uneven = (last: string) => table("t1", [Array.from({ length: 5_000 }, (_, i) => `h${i}`), ...Array.from({ length: 5_000 }, () => ["a"]), [last]]);
+    const t = performance.now();
+    const diff = computeProposalDiff({ mine: makeDoc("測定", [uneven("1")]), theirs: makeDoc("測定", [uneven("2")]) });
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(diff.blocks.map((b) => [b.kind, b.cells])).toEqual([["table", []]]);
+    expect(computeProposalDiff({ mine: makeDoc("測定", [uneven("1")]), theirs: makeDoc("測定", [uneven("1")]) }).blocks).toEqual([]);
+  });
+
   it("セル・行・列の変更をセル単位の子項目にする", () => {
     const mine = makeDoc("測定", [
       table("t1", [header, ["A", "80", "12"], ["B", "90", "15"]]),
@@ -404,6 +413,26 @@ describe("computeProposalDiff — 表", () => {
     const change = computeProposalDiff({ mine, theirs }).blocks[0];
 
     expect(cell(change.cells, "columnRemoved")).toMatchObject([{ column: "収率", cells: ["12"] }]);
+  });
+
+  it("画像のファイルの違いは、見えない文字が足されても印を付ける（文字が変われば付けない）", () => {
+    const withImage = (text: string, fileId: string) => {
+      const block = table("t1", [["試料", "図"], ["A", ""]]);
+      block.content.rows[1].cells[1] = [
+        { type: "text", text, styles: {} },
+        { type: "inlineImage", props: { fileId, name: "n.png" } },
+      ];
+      return makeDoc("測定", [block]);
+    };
+    const flag = (before: ReturnType<typeof withImage>, after: ReturnType<typeof withImage>) => {
+      const change = computeProposalDiff({ mine: before, theirs: after }).blocks[0];
+      return change.cells!.map((c) => (c.kind === "cellModified" ? !!c.imageFileOnly : null));
+    };
+
+    expect(flag(withImage("x", "f1"), withImage("x\u200b", "f2"))).toEqual([true]);
+    expect(flag(withImage("x", "f1"), withImage("y", "f2"))).toEqual([false]);
+    // 画像が同じなら、見えない文字だけの違いに「別の画像」の印は付けない
+    expect(flag(withImage("x", "f1"), withImage("x\u200b", "f1"))).toEqual([false]);
   });
 
   it("行 ID があれば先頭セルを書き換えても同じ行として扱う", () => {

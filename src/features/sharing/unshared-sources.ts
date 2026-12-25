@@ -12,6 +12,9 @@
 //   手元のノート・ナレッジを開いて sharedRef があり、その共有エントリが共有先と同じ共有フォルダに
 //   あること。別の共有フォルダにあるものは、共有先の読み手が読めるとは限らないので「無い」に数える
 //   （どちらが広いかは Graphium には分からない。cross-folder.ts と同じ立場）。
+//   sharedRef があるだけでは「ある」と決めない。共有をやめたノート・前に別の共有フォルダへ出していた
+//   ノートは、手元に記録だけが残る。写しが共有先に見当たらないときは、共有フォルダを読み直して確かめ、
+//   それでも無ければ「無い」に数える。
 //   開けない id（PDF・URL などの素材、消したノート）も「無い」に数える。素材の中身は共有フォルダに無い。
 //   メモ（`memo:`）は数えない。共有の共通処理が常に外す（strip-memo-traces.ts）。
 //
@@ -21,6 +24,13 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import { parseSourceCitations } from "../../lib/source-citations";
 import { chooseAction, type ChoiceAnswer } from "../../ui/confirm-dialog";
+import { ownGet } from "../../lib/own-table";
+
+/**
+ * 共有の本体に渡す「共有先に無い資料の扱い」。外す id の集合（空でもよい）か、
+ * 利用者に確かめたうえでそのまま載せる "keep"。どちらかを必ず渡す
+ */
+export type HideSourcesChoice = ReadonlySet<string> | "keep";
 
 /** 一度に開いて確かめる数の上限。超えた分は確かめずに「無い」に数える（共有を待たせない） */
 export const MAX_SOURCES_TO_CHECK = 200;
@@ -67,11 +77,12 @@ export type ResolveUnsharedDeps = {
   /** 共有エントリ id → その共有フォルダ（shared-library-store のスナップショット） */
   entryRoots: Record<string, string>;
   /**
-   * 登録している共有フォルダ（root の一覧）。1 件だけのときは、一覧の読み直しを待たずに
-   * 「sharedRef があれば共有先にある」と決める（ensureSharedEntryRoots は 1 件では読み直さず、
-   * 共有した直後のエントリがスナップショットにまだ無いことがある）
+   * 共有フォルダを読み直して、共有エントリ id → 共有フォルダを返す。sharedRef はあるのに entryRoots に
+   * 写しが見当たらない資料があったときだけ、1 回の判定で 1 回まで呼ぶ。共有した直後（控えがまだ古い）と、
+   * 共有をやめた・別の共有フォルダへ出していた（写しが無い）を見分けるために要る。
+   * 省くと読み直さず、見当たらないものは「無い」に数える
    */
-  roots?: readonly string[];
+  reloadEntryRoots?: () => Promise<Record<string, string>>;
 };
 
 /** ids のうち、共有先（targetRoot）に無いものを返す */
@@ -83,15 +94,12 @@ export async function resolveUnsharedSourceIds(
   const unshared = new Set<string>();
   const checked = ids.slice(0, MAX_SOURCES_TO_CHECK);
   for (const id of ids.slice(MAX_SOURCES_TO_CHECK)) unshared.add(id);
-  const onlyRoot = deps.roots?.length === 1 ? deps.roots[0] : null;
-  const inTarget = (sharedId: string) => {
-    const root = deps.entryRoots[sharedId];
-    return root === targetRoot || (root === undefined && onlyRoot === targetRoot);
-  };
+  /** 共有の記録はあるが、控えに写しが見当たらないもの（資料の id → 共有エントリの id） */
+  const unseen = new Map<string, string>();
   await Promise.all(
     checked.map(async (id) => {
       // 共有エントリの id を直接指している（他の人の共有など）。手元では開けないので、置き場所だけで決める
-      if (deps.entryRoots[id] === targetRoot) return;
+      if (ownGet(deps.entryRoots, id) === targetRoot) return;
       let doc: GraphiumDocument | null = null;
       try {
         doc = await deps.loadDoc(id);
@@ -99,9 +107,21 @@ export async function resolveUnsharedSourceIds(
         doc = null;
       }
       const sharedId = doc?.sharedRef?.id;
-      if (!sharedId || !inTarget(sharedId)) unshared.add(id);
+      const at = typeof sharedId === "string" && sharedId ? ownGet(deps.entryRoots, sharedId) : undefined;
+      if (at === targetRoot) return;
+      unshared.add(id);
+      if (typeof sharedId === "string" && sharedId && at === undefined) unseen.set(id, sharedId);
     }),
   );
+  if (unseen.size > 0 && deps.reloadEntryRoots) {
+    let fresh: Record<string, string> | null = null;
+    try {
+      fresh = await deps.reloadEntryRoots();
+    } catch {
+      fresh = null;
+    }
+    if (fresh) for (const [id, sharedId] of unseen) if (ownGet(fresh, sharedId) === targetRoot) unshared.delete(id);
+  }
   return unshared;
 }
 

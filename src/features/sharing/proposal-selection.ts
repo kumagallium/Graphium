@@ -10,9 +10,13 @@
 //   - 親子は排他。表ブロックは「丸ごと置き換え」（BlockChange.id）と「セル単位」
 //     （cells[].id）の 2 段があり、両方選ぶと適用側で丸ごと置換が勝つ。どちらの
 //     つもりだったのか分からない状態を UI に作らない
+//   - 追加の親を取り込まないとき、その下の追加はチェックを外し、押しても入らないようにする
+//     （取り込み側でも入らない）。親を入れ直したら、下の段の提案者だけの追加も入れ直す。
+//     ただし利用者が自分で外したものは戻さない
 //   - `by: "mine"`（元の作者だけが変えた）は取り込む対象ではない。表示はするが
 //     選べない。既定で選ぶのは `by: "theirs"` だけで、`both`（競合）と
 //     `unknown`（2 者比較）は人が判断して入れる
+//   - 表のセルで画像のファイルだけが違うもの（名前は同じ）は、既定で選ばない
 
 import type { BlockChange, ProposalChangeBy, ProposalDiff } from "./proposal-diff";
 
@@ -67,13 +71,28 @@ export function defaultProposalSelection(
         options.holdTableStructureOnConflict === true && mineChangedTableStructure(change);
       for (const cell of cells) {
         if (holdStructure && STRUCTURE_KINDS.has(cell.kind)) continue;
+        // 行内の画像は共有で実体が運ばれないので、ファイルだけの差し替えは人が選ぶ
+        if (cell.kind === "cellModified" && cell.imageFileOnly) continue;
         if (cell.by === "theirs") selected.add(cell.id);
       }
       continue;
     }
     if (change.by === "theirs") selected.add(change.id);
   }
+  // 親の追加が既定で外れているときは、下の段も外す（チェックが付いていても入らないため）
+  for (const id of blockedProposalIds(diff, selected)) selected.delete(id);
   return selected;
+}
+
+/** 親の追加が外れているので、いまは入れられない項目（その下の段の追加） */
+export function blockedProposalIds(diff: ProposalDiff, selected: ReadonlySet<string>): Set<string> {
+  const blocked = new Set<string>();
+  for (const change of diff.blocks) {
+    if (change.kind === "added" && isChangeSelectable(change.by) && !selected.has(change.id)) {
+      for (const id of change.descendantIds ?? []) blocked.add(id);
+    }
+  }
+  return blocked;
 }
 
 /** 親（ブロック項目）→ 子（セル項目）と、その逆引き */
@@ -93,9 +112,16 @@ function relations(diff: ProposalDiff): {
 }
 
 /**
+ * 利用者が自分で外した項目。選択の Set にひも付けて持つので、呼び出し側は返した Set を
+ * そのまま持ち回ればよい（差分が変わって既定の選択に戻すと、覚えも空になる）
+ */
+const uncheckedByUser = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>();
+
+/**
  * チェックの入れ外し。親子が同時に入った状態は作らない。
  *   - 親（丸ごと置き換え）を入れる → その表のセル項目を全部外す
  *   - セル項目を入れる → その表の丸ごと置き換えを外す
+ *   - 親の追加が外れている下の段の追加は、押しても変わらない
  */
 export function toggleProposalSelection(
   diff: ProposalDiff,
@@ -103,12 +129,32 @@ export function toggleProposalSelection(
   id: string,
 ): Set<string> {
   const next = new Set(selected);
+  const unchecked = new Set(uncheckedByUser.get(selected));
+  uncheckedByUser.set(next, unchecked);
   if (next.has(id)) {
     next.delete(id);
+    unchecked.add(id);
+    // 追加の親を外したら、その下の追加も外す（親を取り込まないと入らない）。
+    // 削除の項目は 1 段ずつ外せるので、子は連動させない
+    const change = diff.blocks.find((c) => c.id === id);
+    if (change?.kind === "added") {
+      for (const childId of change.descendantIds ?? []) next.delete(childId);
+    }
     return next;
   }
+  if (blockedProposalIds(diff, selected).has(id)) return next;
   const { childrenOf, parentOf } = relations(diff);
   next.add(id);
+  unchecked.delete(id);
+  // 追加の親を入れたら、下の段も既定と同じ状態に戻す（descendantIds は上の段が先に並ぶ）
+  const added = diff.blocks.find((c) => c.id === id);
+  if (added?.kind === "added") {
+    for (const childId of added.descendantIds ?? []) {
+      const child = diff.blocks.find((c) => c.id === childId);
+      if (child?.by !== "theirs" || unchecked.has(childId)) continue;
+      if (!blockedProposalIds(diff, next).has(childId)) next.add(childId);
+    }
+  }
   for (const childId of childrenOf.get(id) ?? []) next.delete(childId);
   const parent = parentOf.get(id);
   if (parent) next.delete(parent);

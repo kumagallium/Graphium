@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { ownGet } from "../../lib/own-table";
 import {
   findSharedFolderByRoot,
   getSharedFolders,
@@ -79,7 +80,7 @@ export function FolderShareHost({ path, notes, loadNote, onShare, onClose }: Fol
       skipped={skipped}
       separateFolders={target.separateFolders}
       otherFolderName={(item, root) => {
-        const at = item.sharedId ? loaded?.entryRoots[item.sharedId] : undefined;
+        const at = item.sharedId ? ownGet(loaded?.entryRoots, item.sharedId) : undefined;
         if (!at || at === root) return null;
         const folder = findSharedFolderByRoot(at);
         return folder ? sharedFolderLabel(folder) : null;

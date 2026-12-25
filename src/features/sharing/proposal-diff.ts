@@ -8,6 +8,12 @@
 //   - 題名は末尾の " (forked)" を 1 回だけ落として比べる（fork の既定名を差分にしない）
 //   - 媒体ブロックの props.url は比べない。共有側は shared-blob: に置き換わるので必ず
 //     違う値になるため。alt / caption / name などその他の props は比べる
+//   - mcpApp の openGate は比べない。端末ごとの「開くまで読み込まない」印で、中身ではないため
+//     （比べると、写したノートの提案で手元のパネルが全部「変更」になる）
+//   - 案から受け取らない欄（proposal-block-text の LOCAL_ONLY_PROPS）は比べない。Python の結果は、
+//     出た文字と読んだ表を比べる（実行し直しただけでは差分にしない。図があるときは、描き直したものを差分にする）
+//   - 表のセルは、文字に加えてリンクの行き先と行内の画像も比べる（どちらも文字に現れないため）
+//   - 行内の中身は、エディタが描く形へそろえてから読む（proposal-normalize。画面に出ない文字を取り込まないため）
 //   - ページ側の注釈（labels / provLinks / knowledgeLinks / tableMeta）は 8a では見ない
 //
 // どう対応付けるか（ブロック）:
@@ -26,9 +32,26 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import { extractInlineText } from "../../mcp/note-text";
 import { normalizeText } from "../lexical-search/tokenizer";
-import { readTableData } from "../table-meta/table-cells";
+import {
+  readCellImages,
+  readCellLinks,
+  readTableData,
+  type CellImage,
+  type CellLink,
+} from "../table-meta/table-cells";
+import { rowsTooUneven } from "../../lib/table-bounds";
 import { TABLE_ROW_IDENTITY_STYLE } from "../../lib/table-row-identity";
-import { blockToReadableText, MEDIA_BLOCK_TYPES } from "./proposal-block-text";
+import { computeTableDisplayNames } from "../table-meta/auto-name";
+import { ownGet } from "../../lib/own-table";
+import {
+  blockToReadableText,
+  LOCAL_ONLY_PROPS,
+  MEDIA_BLOCK_TYPES,
+  pythonOutputSignature,
+  visibleText,
+  withKeptMediaUrl,
+} from "./proposal-block-text";
+import { normalizeProposalBlocks } from "./proposal-normalize";
 
 // ──────────────────────────────────────────────
 // 型
@@ -64,13 +87,18 @@ export type TableCellChange =
       by: ProposalChangeBy;
       /** 行の見出し（先頭セルの文字列。空なら UI 側で行番号を出す） */
       rowLabel: string;
-      /** 行の並び（提案側優先。提案側に無ければ元側） */
+      /** 行の並び（提案側優先。提案側に無ければ元側）。見出し行は -1 */
       rowIndex: number;
       /** 列の見出し（ヘッダ文字列。空なら UI 側で列番号を出す） */
       column: string;
       columnIndex: number;
       before: string;
       after: string;
+      /** セルの中のリンク（表示用。無ければ省く）。取り込みは提案側のセルの中身をそのまま使う */
+      beforeLinks?: CellLink[];
+      afterLinks?: CellLink[];
+      /** 画像のファイルだけが違う（名前は同じなので、before / after の文字は同じになる） */
+      imageFileOnly?: boolean;
     }
   | {
       kind: "rowAdded" | "rowRemoved";
@@ -81,6 +109,8 @@ export type TableCellChange =
       rowIndex: number;
       /** その行の値（列の並び順） */
       cells: string[];
+      /** cells と同じ並びのリンク（表示用。1 つも無ければ省く）。削除する行では、取り込むと無くなる行き先 */
+      cellLinks?: CellLink[][];
     }
   | {
       kind: "columnAdded" | "columnRemoved";
@@ -91,6 +121,9 @@ export type TableCellChange =
       columnIndex: number;
       /** その列の値（行の並び順） */
       cells: string[];
+      /** 見出しのリンクと、cells と同じ並びのリンク（表示用。無ければ省く） */
+      headerLinks?: CellLink[];
+      cellLinks?: CellLink[][];
     };
 
 /** ブロック 1 個ぶんの変更。 */
@@ -121,6 +154,16 @@ export type BlockChange = {
   moved?: boolean;
   /** 表ブロックのセル単位の内訳（kind === "table"） */
   cells?: TableCellChange[];
+  /**
+   * 提案側で平坦化したときの並び順（削除には無い）。適用側はこれで「画面に出したのと同じブロック」を引く
+   * （同じ id が 2 つある提案でも、別の中身を取り込まないため）
+   */
+  theirsIndex?: number;
+  /**
+   * 削除の項目: そのブロックの下にある（子・孫の）ブロックの項目 ID。取り込んでも残る分の件数に使う。
+   * 追加の項目: この追加を取り込まないと入らない（下の段の）追加の項目 ID。チェックを一緒に外すのに使う
+   */
+  descendantIds?: string[];
 };
 
 export type ProposalDiff = {
@@ -130,6 +173,11 @@ export type ProposalDiff = {
   blocks: BlockChange[];
   /** 比べきれなかったものの理由 */
   unsupported: ProposalUnsupportedReason[];
+  /**
+   * 提案側 id → 元のノート側の id。id が違うまま対応付いたブロックだけを持つ（変更の無いブロックも含む）。
+   * 適用側は、計算の書き戻し先やリンクの行き先をこれで読み替える（差分に出した表の名前と同じ相手を指す）
+   */
+  mineIds?: ReadonlyMap<string, string>;
 };
 
 export type ProposalDiffInput = {
@@ -184,15 +232,17 @@ function stableStringify(value: unknown): string {
     .join(",")}}`;
 }
 
-/** props の署名。媒体ブロックの url だけ外す */
+/** props の署名。媒体ブロックの url など、比べない欄を外す */
 function propsSignature(block: Record<string, any>): string {
   const props = block.props;
   if (!props || typeof props !== "object") return "";
   const skipUrl = MEDIA_BLOCK_TYPES.has(block.type);
+  const skipGate = block.type === "mcpApp";
+  const localOnly = LOCAL_ONLY_PROPS.get(block.type) ?? [];
   const entries = Object.keys(props)
-    .filter((key) => !(skipUrl && key === "url"))
+    .filter((key) => !(skipUrl && key === "url") && !(skipGate && key === "openGate") && !localOnly.includes(key))
     .sort()
-    .map((key) => [key, props[key]] as const);
+    .map((key) => [key, block.type === "python" && key === "output" ? pythonOutputSignature(props[key]) : props[key]] as const);
   return stableStringify(entries);
 }
 
@@ -206,12 +256,32 @@ function blockPlainText(block: Record<string, any>): string {
   return extractInlineText(block.content, { scripts: false });
 }
 
+/** 表の中のリンクと画像を「行・列・中身」で並べる（どちらも無いセルは載せない） */
+function tableExtraSignature(block: Record<string, any>): [number, number, CellLink[], CellImage[]][] {
+  const out: [number, number, CellLink[], CellImage[]][] = [];
+  const rows: any[] = block.content?.rows ?? [];
+  rows.forEach((row, r) => {
+    (row?.cells ?? []).forEach((cell: any, c: number) => {
+      const links = readCellLinks(cell);
+      const images = readCellImages(cell);
+      if (links.length > 0 || images.length > 0) out.push([r, c, links, images]);
+    });
+  });
+  return out;
+}
+
 /** 中身が変わったかを判定するための署名（子ブロックは含めない） */
 function blockSignature(block: Record<string, any>): string {
   const type = typeof block.type === "string" ? block.type : "";
   if (type === "table") {
     const data = readTableData(block);
-    return stableStringify([type, data?.header ?? [], data?.rows ?? [], propsSignature(block)]);
+    return stableStringify([
+      type,
+      data?.header ?? [],
+      data?.rows ?? [],
+      tableExtraSignature(block),
+      propsSignature(block),
+    ]);
   }
   const content = block.content;
   // content が配列でないブロック（独自の入れ物を持つもの）は中身も署名に入れる
@@ -268,6 +338,46 @@ function flattenBlocks(blocks: any[]): FlatBlock[] {
   return out;
 }
 
+/** 元側のブロックの下（子・孫）にあるブロックの項目 ID */
+function descendantIdsOf(flat: FlatBlock, all: FlatBlock[]): string[] {
+  const inside = new Set<unknown>();
+  const visit = (list: any[]): void => {
+    for (const child of list ?? []) {
+      if (!child || typeof child !== "object") continue;
+      inside.add(child);
+      if (Array.isArray(child.children)) visit(child.children);
+    }
+  };
+  visit(Array.isArray(flat.block.children) ? flat.block.children : []);
+  return all.filter((f) => inside.has(f.block)).map((f) => `block:${blockRefOf(f, "m")}`);
+}
+
+/**
+ * 追加の項目に、下の段の追加の項目 ID を書く。間に手元にもある段があれば、そこから下は
+ * その段の下に入れられるので含めない（取り込み側の親の探し方と同じ）
+ */
+function linkAddedDescendants(theirs: FlatBlock[], added: Map<FlatBlock, BlockChange>): void {
+  const parentOf = new Map<unknown, FlatBlock>();
+  for (const flat of theirs) {
+    const visit = (list: any[]): void => {
+      for (const child of list ?? []) {
+        if (!child || typeof child !== "object") continue;
+        // レイアウトの器は段に数えず、中身の親をそのまま引き継ぐ
+        if (LAYOUT_BLOCK_TYPES.has(child.type)) visit(child.children ?? []);
+        else parentOf.set(child, flat);
+      }
+    };
+    visit(Array.isArray(flat.block.children) ? flat.block.children : []);
+  }
+  for (const [flat, change] of added) {
+    for (let p = parentOf.get(flat.block); p; p = parentOf.get(p.block)) {
+      const parentChange = added.get(p);
+      if (!parentChange) break;
+      (parentChange.descendantIds ??= []).push(change.id);
+    }
+  }
+}
+
 /**
  * 項目 ID の元にするブロック参照。id があればその id、無ければ平坦化した並び順から作る。
  * 提案側の項目は "@t<順>"、元側だけの項目は "@m<順>" として名前空間を分ける。
@@ -277,7 +387,7 @@ function blockRefOf(flat: FlatBlock, side: "t" | "m"): string {
 }
 
 function firstPageBlocks(doc: GraphiumDocument | null | undefined): any[] {
-  return doc?.pages?.[0]?.blocks ?? [];
+  return normalizeProposalBlocks(doc?.pages?.[0]?.blocks ?? []);
 }
 
 /** キー → まだ使っていない要素の待ち行列 */
@@ -407,8 +517,16 @@ function classifyChange(
 // 表（セル単位）
 // ──────────────────────────────────────────────
 
-export type TableColumn = { key: string; name: string; index: number };
-export type TableRow = { key: string; label: string; index: number; cells: Map<string, string> };
+/** links / images は見出しセルの中のリンクと画像。値（name / cells）とは分けて持つ（値は行・列の対応付けに使う） */
+export type TableColumn = { key: string; name: string; index: number; links: CellLink[]; images: CellImage[] };
+export type TableRow = {
+  key: string;
+  label: string;
+  index: number;
+  cells: Map<string, string>;
+  links: Map<string, CellLink[]>;
+  images: Map<string, CellImage[]>;
+};
 export type TableSnapshot = {
   columns: TableColumn[];
   rows: TableRow[];
@@ -445,17 +563,21 @@ function uniqueKey(used: Map<string, number>, base: string): string {
 /**
  * 表ブロックを「列（ヘッダ文字列）× 行（identity → 先頭セル文字列 → 並び）」で読む。
  * ヘッダが空の列と、identity も先頭セルも空の行は並びで対応付ける。
+ * 行の長さがそろわず、セルごとに比べると膨大になる表は null（表全体の変更として扱われる）。
  */
 export function readTableSnapshot(block: Record<string, any>): TableSnapshot | null {
   const data = readTableData(block);
   if (!data) return null;
   const rawRows: any[] = block.content?.rows ?? [];
+  if (rowsTooUneven(rawRows)) return null;
 
   const columnKeys = new Map<string, number>();
   const columns: TableColumn[] = data.header.map((name, index) => ({
     key: name ? uniqueKey(columnKeys, `name:${name}`) : `index:${index}`,
     name,
     index,
+    links: readCellLinks(rawRows[0]?.cells?.[index]),
+    images: readCellImages(rawRows[0]?.cells?.[index]),
   }));
 
   const rowKeys = new Map<string, number>();
@@ -465,8 +587,14 @@ export function readTableSnapshot(block: Record<string, any>): TableSnapshot | n
     const label = values[0] ?? "";
     const seed = identity ? `id:${identity}` : label ? `text:${label}` : `index:${index}`;
     const cells = new Map<string, string>();
-    columns.forEach((column, i) => cells.set(column.key, values[i] ?? ""));
-    return { key: uniqueKey(rowKeys, seed), label, index, cells };
+    const links = new Map<string, CellLink[]>();
+    const images = new Map<string, CellImage[]>();
+    columns.forEach((column, i) => {
+      cells.set(column.key, values[i] ?? "");
+      links.set(column.key, readCellLinks(rawCells[i]));
+      images.set(column.key, readCellImages(rawCells[i]));
+    });
+    return { key: uniqueKey(rowKeys, seed), label, index, cells, links, images };
   });
 
   return {
@@ -477,12 +605,53 @@ export function readTableSnapshot(block: Record<string, any>): TableSnapshot | n
   };
 }
 
-function cellValue(
+/** セルの「値＋リンク＋画像」。無ければ undefined。違いの判定と「誰が変えたか」はこれで比べる */
+function cellSignature(
   snapshot: TableSnapshot | null | undefined,
   rowKey: string,
   columnKey: string,
 ): string | undefined {
-  return snapshot?.rowByKey.get(rowKey)?.cells.get(columnKey);
+  const row = snapshot?.rowByKey.get(rowKey);
+  const value = row?.cells.get(columnKey);
+  if (value === undefined) return undefined;
+  return stableStringify([value, row?.links.get(columnKey) ?? [], row?.images.get(columnKey) ?? []]);
+}
+
+/** 見出しセルの「値＋リンク＋画像」 */
+function headerSignature(
+  snapshot: TableSnapshot | null | undefined,
+  columnKey: string,
+): string | undefined {
+  const column = snapshot?.columnByKey.get(columnKey);
+  return column ? stableStringify([column.name, column.links, column.images]) : undefined;
+}
+
+/** 1 つでもリンクがあるときだけ返す（表示用の欄を増やさない） */
+function linkList(links: CellLink[][]): CellLink[][] | undefined {
+  return links.some((l) => l.length > 0) ? links : undefined;
+}
+
+/** 画面に出す文字: 値の後ろに画像の名前を添える（画像は値に現れないので、何が入る・消えるかを見せる） */
+function shownText(value: string, images: CellImage[] = []): string {
+  return [value, ...images.map((image) => `[image: ${image.name}]`)].filter(Boolean).join(" ");
+}
+
+/**
+ * 画像のファイルが違い、画面に出るもの（値・リンク・画像の名前）は同じか。
+ * 見えない文字を一緒に足しても「文字も変わった」扱いにしない（印が付かず、既定で選ばれるため）
+ */
+function onlyImageFileDiffers(
+  a: [string, CellLink[], CellImage[] | undefined],
+  b: [string, CellLink[], CellImage[] | undefined],
+): boolean {
+  const files = ([, , images = []]: typeof a) => stableStringify(images.map((image) => image.fileId));
+  const shown = ([value, links, images = []]: typeof a) =>
+    stableStringify([
+      visibleText(value),
+      links.map((link) => [visibleText(link.text), link.href]),
+      images.map((image) => visibleText(image.name)),
+    ]);
+  return files(a) !== files(b) && shown(a) === shown(b);
 }
 
 /** 行の値を「その表の列順」で並べる */
@@ -490,9 +659,16 @@ function rowValues(snapshot: TableSnapshot, row: TableRow): string[] {
   return snapshot.columns.map((column) => row.cells.get(column.key) ?? "");
 }
 
-/** 列の値を「その表の行順」で並べる */
-function columnValues(snapshot: TableSnapshot, columnKey: string): string[] {
-  return snapshot.rows.map((row) => row.cells.get(columnKey) ?? "");
+/** 行の表示用の文字を「その表の列順」で並べる */
+function rowShownValues(snapshot: TableSnapshot, row: TableRow): string[] {
+  return snapshot.columns.map((column) =>
+    shownText(row.cells.get(column.key) ?? "", row.images.get(column.key)),
+  );
+}
+
+/** 列の表示用の文字を「その表の行順」で並べる */
+function columnShownValues(snapshot: TableSnapshot, columnKey: string): string[] {
+  return snapshot.rows.map((row) => shownText(row.cells.get(columnKey) ?? "", row.images.get(columnKey)));
 }
 
 function rowSignature(
@@ -501,7 +677,18 @@ function rowSignature(
 ): string | undefined {
   if (!snapshot) return undefined;
   const row = snapshot.rowByKey.get(rowKey);
-  return row ? stableStringify(rowValues(snapshot, row)) : undefined;
+  return row
+    ? stableStringify([
+        rowValues(snapshot, row),
+        rowLinks(snapshot, row),
+        snapshot.columns.map((column) => row.images.get(column.key) ?? []),
+      ])
+    : undefined;
+}
+
+/** 行のリンクを「その表の列順」で並べる */
+function rowLinks(snapshot: TableSnapshot, row: TableRow): CellLink[][] {
+  return snapshot.columns.map((column) => row.links.get(column.key) ?? []);
 }
 
 function diffTable(
@@ -529,25 +716,49 @@ function diffTable(
       inMine ? "present" : undefined,
       inTheirs ? "present" : undefined,
     );
-    if (inTheirs) {
-      changes.push({
-        kind: "columnAdded",
-        id: `col:${blockRef}:${key}`,
-        by,
-        column: inTheirs.name,
-        columnIndex: inTheirs.index,
-        cells: columnValues(theirs, key),
-      });
-    } else if (inMine) {
-      changes.push({
-        kind: "columnRemoved",
-        id: `col:${blockRef}:${key}`,
-        by,
-        column: inMine.name,
-        columnIndex: inMine.index,
-        cells: columnValues(mine, key),
-      });
+    // 追加は提案側、削除は元側の中身を出す
+    const snapshot = inTheirs ? theirs : mine;
+    const column = inTheirs ?? inMine;
+    if (!column) continue;
+    const change: TableCellChange = {
+      kind: inTheirs ? "columnAdded" : "columnRemoved",
+      id: `col:${blockRef}:${key}`,
+      by,
+      column: shownText(column.name, column.images),
+      columnIndex: column.index,
+      cells: columnShownValues(snapshot, key),
+    };
+    if (column.links.length > 0) change.headerLinks = column.links;
+    const cellLinks = linkList(snapshot.rows.map((row) => row.links.get(key) ?? []));
+    if (cellLinks) change.cellLinks = cellLinks;
+    changes.push(change);
+  }
+
+  // 見出し行: 文字が違えば列の足し引きになるので、ここに残るのはリンクだけの違い
+  for (const key of columnKeys) {
+    const inMine = mine.columnByKey.get(key);
+    const inTheirs = theirs.columnByKey.get(key);
+    if (!inMine || !inTheirs) continue;
+    const before = headerSignature(mine, key);
+    const after = headerSignature(theirs, key);
+    if (before === after) continue;
+    const change: TableCellChange = {
+      kind: "cellModified",
+      id: `cell:${blockRef}:header:${key}`,
+      by: classifyChange(hasBase, headerSignature(base, key), before, after),
+      rowLabel: "",
+      rowIndex: -1,
+      column: inTheirs.name,
+      columnIndex: inTheirs.index,
+      before: shownText(inMine.name, inMine.images),
+      after: shownText(inTheirs.name, inTheirs.images),
+      beforeLinks: inMine.links,
+      afterLinks: inTheirs.links,
+    };
+    if (onlyImageFileDiffers([inMine.name, inMine.links, inMine.images], [inTheirs.name, inTheirs.links, inTheirs.images])) {
+      change.imageFileOnly = true;
     }
+    changes.push(change);
   }
 
   // 行: 提案側の並びを先に、元側にしか無い行を後ろに
@@ -560,25 +771,31 @@ function diffTable(
     const inMine = mine.rowByKey.get(key);
     const inTheirs = theirs.rowByKey.get(key);
     if (inTheirs && !inMine) {
-      changes.push({
+      const change: TableCellChange = {
         kind: "rowAdded",
         id: `row:${blockRef}:${key}`,
         by: classifyChange(hasBase, rowSignature(base, key), undefined, rowSignature(theirs, key)),
         rowLabel: inTheirs.label,
         rowIndex: inTheirs.index,
-        cells: rowValues(theirs, inTheirs),
-      });
+        cells: rowShownValues(theirs, inTheirs),
+      };
+      const cellLinks = linkList(rowLinks(theirs, inTheirs));
+      if (cellLinks) change.cellLinks = cellLinks;
+      changes.push(change);
       continue;
     }
     if (inMine && !inTheirs) {
-      changes.push({
+      const change: TableCellChange = {
         kind: "rowRemoved",
         id: `row:${blockRef}:${key}`,
         by: classifyChange(hasBase, rowSignature(base, key), rowSignature(mine, key), undefined),
         rowLabel: inMine.label,
         rowIndex: inMine.index,
-        cells: rowValues(mine, inMine),
-      });
+        cells: rowShownValues(mine, inMine),
+      };
+      const cellLinks = linkList(rowLinks(mine, inMine));
+      if (cellLinks) change.cellLinks = cellLinks;
+      changes.push(change);
       continue;
     }
     if (!inMine || !inTheirs) continue;
@@ -586,20 +803,35 @@ function diffTable(
     for (const columnKey of columnKeys) {
       const column = theirs.columnByKey.get(columnKey);
       if (!column || !mine.columnByKey.has(columnKey)) continue;
-      const before = inMine.cells.get(columnKey) ?? "";
-      const after = inTheirs.cells.get(columnKey) ?? "";
-      if (before === after) continue;
-      changes.push({
+      const mineSig = cellSignature(mine, key, columnKey);
+      const theirsSig = cellSignature(theirs, key, columnKey);
+      if (mineSig === theirsSig) continue;
+      const change: TableCellChange = {
         kind: "cellModified",
         id: `cell:${blockRef}:${key}:${columnKey}`,
-        by: classifyChange(hasBase, cellValue(base, key, columnKey), before, after),
+        by: classifyChange(hasBase, cellSignature(base, key, columnKey), mineSig, theirsSig),
         rowLabel: inTheirs.label,
         rowIndex: inTheirs.index,
         column: column.name,
         columnIndex: column.index,
-        before,
-        after,
-      });
+        before: shownText(inMine.cells.get(columnKey) ?? "", inMine.images.get(columnKey)),
+        after: shownText(inTheirs.cells.get(columnKey) ?? "", inTheirs.images.get(columnKey)),
+      };
+      const beforeLinks = inMine.links.get(columnKey) ?? [];
+      const afterLinks = inTheirs.links.get(columnKey) ?? [];
+      if (beforeLinks.length > 0 || afterLinks.length > 0) {
+        change.beforeLinks = beforeLinks;
+        change.afterLinks = afterLinks;
+      }
+      if (
+        onlyImageFileDiffers(
+          [inMine.cells.get(columnKey) ?? "", beforeLinks, inMine.images.get(columnKey)],
+          [inTheirs.cells.get(columnKey) ?? "", afterLinks, inTheirs.images.get(columnKey)],
+        )
+      ) {
+        change.imageFileOnly = true;
+      }
+      changes.push(change);
     }
   }
 
@@ -609,6 +841,35 @@ function diffTable(
 // ──────────────────────────────────────────────
 // 本体
 // ──────────────────────────────────────────────
+
+/** 1 ページ目の表の表示名（キャプションか「表 N」）。計算ブロックが式の中で使う名前と同じ */
+function tableNamesOf(doc: GraphiumDocument): Map<string, string> {
+  const meta = doc.pages?.[0]?.tableMeta;
+  return computeTableDisplayNames(firstPageBlocks(doc), (id) => {
+    const caption: unknown = ownGet(meta, id)?.caption;
+    return typeof caption === "string" ? caption : "";
+  });
+}
+
+/**
+ * 差分に出す表の名前を配る関数を作る。同じに見える名前の表が前にもあれば「配合表 (2)」のように番号を足す
+ * （足さないと、書き戻し先の表だけを付け替えた案が、変わっていないように見える）。
+ * reserved は実在する名前の全部。番号を足した名前が、本物の名前と重ならないようにする
+ */
+function createTableNamer(reserved: Iterable<string>): (id: string, name: string) => string {
+  const real = new Set([...reserved].map(visibleText));
+  const taken = new Set<string>();
+  const counts = new Map<string, number>();
+  return (id, raw) => {
+    const name = visibleText(raw) || id;
+    let n = counts.get(name) ?? 1;
+    let shown = name;
+    while (taken.has(shown) || (shown !== name && real.has(shown))) shown = `${name} (${(n += 1)})`;
+    counts.set(name, n);
+    taken.add(shown);
+    return shown;
+  };
+}
 
 /**
  * 元のノート（mine）と提案（theirs）の差分を作る。基準版（base）があれば
@@ -628,6 +889,33 @@ export function computeProposalDiff(input: ProposalDiffInput): ProposalDiff {
   const theirsFlat = flattenBlocks(firstPageBlocks(theirs));
   const groups = alignBlocks(mineFlat, theirsFlat);
   if (base) attachBase(groups, flattenBlocks(firstPageBlocks(base)));
+
+  const mineIds = new Map<string, string>();
+  const seenTheirs = new Set<string>();
+  for (const { mine: m, theirs: t } of groups) {
+    // 提案に同じ id が 2 つあるときは、先に出たほうの対応を使う
+    if (!t || seenTheirs.has(t.id)) continue;
+    seenTheirs.add(t.id);
+    if (m && m.id !== t.id) mineIds.set(t.id, m.id);
+  }
+
+  // 計算の書き戻し先に出す表の名前。手元にある表は、手元の名前で出す（提案側の名前だと、別の表に見せられる）
+  const mineCaptions = tableNamesOf(mine);
+  const theirsCaptions = tableNamesOf(theirs);
+  const nameTable = createTableNamer([...mineCaptions.values(), ...theirsCaptions.values()]);
+  const mineTableNames = new Map<string, string>();
+  for (const { id } of mineFlat) {
+    const caption = mineCaptions.get(id);
+    if (caption !== undefined && !mineTableNames.has(id)) mineTableNames.set(id, nameTable(id, caption));
+  }
+  const theirsTableNames = new Map<string, string>();
+  for (const { id } of theirsFlat) {
+    const caption = theirsCaptions.get(id);
+    if (caption === undefined || theirsTableNames.has(id) || mineTableNames.has(mineIds.get(id) ?? id)) continue;
+    theirsTableNames.set(id, nameTable(id, caption));
+  }
+  const mineTableName = (id: string) => mineTableNames.get(id) ?? id;
+  const theirsTableName = (id: string) => mineTableNames.get(mineIds.get(id) ?? id) ?? theirsTableNames.get(id) ?? id;
 
   // 並びが動いたブロックを見つける（中身が同じでも位置が変わったもの）
   const matched = groups
@@ -658,6 +946,7 @@ export function computeProposalDiff(input: ProposalDiffInput): ProposalDiff {
   }
 
   const items: { key: number; change: BlockChange }[] = [];
+  const addedChanges = new Map<FlatBlock, BlockChange>();
   for (const group of groups) {
     const { mine: m, theirs: t, base: b } = group;
     const by = classifyChange(hasBase, b?.signature, m?.signature, t?.signature);
@@ -666,8 +955,9 @@ export function computeProposalDiff(input: ProposalDiffInput): ProposalDiff {
       const changed = m.signature !== t.signature;
       const moved = movedGroups.has(group);
       if (!changed && !moved) continue;
-      const before = blockToReadableText(m.block);
-      const after = blockToReadableText(t.block);
+      const before = blockToReadableText(m.block, mineTableName);
+      // 取り込みで入る url を出す（名前が同じ媒体は手元の url のまま）
+      const after = blockToReadableText(withKeptMediaUrl(m.block, t.block), theirsTableName);
       const isTable = m.type === "table" && t.type === "table";
       const blockRef = blockRefOf(t, "t");
       const change: BlockChange = {
@@ -679,9 +969,10 @@ export function computeProposalDiff(input: ProposalDiffInput): ProposalDiff {
         blockType: t.type,
         before,
         after,
+        theirsIndex: t.order,
       };
       if (m.id !== t.id) change.mineBlockId = m.id;
-      if (b) change.base = blockToReadableText(b.block);
+      if (b) change.base = blockToReadableText(b.block, mineTableName);
       if (changed && before === after) change.propsOnly = true;
       if (changed && moved) change.moved = true;
       if (changed && isTable) {
@@ -697,6 +988,8 @@ export function computeProposalDiff(input: ProposalDiffInput): ProposalDiff {
                 theirsSnap,
               )
             : [];
+        // 内訳があるのに「設定だけが変わった」とは言わない（読めるテキストはリンクの重複をまとめるので同じになりうる）
+        if (change.cells.length > 0) delete change.propsOnly;
       }
       items.push({ key: t.order, change });
       continue;
@@ -710,9 +1003,11 @@ export function computeProposalDiff(input: ProposalDiffInput): ProposalDiff {
         blockId: t.id,
         blockType: t.type,
         before: "",
-        after: blockToReadableText(t.block),
+        after: blockToReadableText(t.block, theirsTableName),
+        theirsIndex: t.order,
       };
-      if (b) change.base = blockToReadableText(b.block);
+      if (b) change.base = blockToReadableText(b.block, mineTableName);
+      addedChanges.set(t, change);
       items.push({ key: t.order, change });
       continue;
     }
@@ -724,16 +1019,28 @@ export function computeProposalDiff(input: ProposalDiffInput): ProposalDiff {
         by,
         blockId: m.id,
         blockType: m.type,
-        before: blockToReadableText(m.block),
+        before: blockToReadableText(m.block, mineTableName),
         after: "",
       };
-      if (b) change.base = blockToReadableText(b.block);
+      const descendantIds = descendantIdsOf(m, mineFlat);
+      if (descendantIds.length > 0) change.descendantIds = descendantIds;
+      if (b) change.base = blockToReadableText(b.block, mineTableName);
       items.push({ key: removalKey.get(group) ?? -1, change });
     }
   }
 
   items.sort((a, b) => a.key - b.key);
+  // 提案に同じ id が 2 つあると項目 ID が重なる。チェックが連動しないように分ける
+  const seenIds = new Map<string, number>();
+  for (const { change } of items) {
+    const n = seenIds.get(change.id) ?? 0;
+    seenIds.set(change.id, n + 1);
+    if (n > 0) change.id = `${change.id}~${n + 1}`;
+  }
+  // 項目 ID が決まってから、追加どうしの上下を書く
+  linkAddedDescendants(theirsFlat, addedChanges);
   const diff: ProposalDiff = { blocks: items.map((item) => item.change), unsupported };
+  if (mineIds.size > 0) diff.mineIds = mineIds;
 
   const mineTitle = stripForkSuffix(mine.title ?? "");
   const theirsTitle = stripForkSuffix(theirs.title ?? "");

@@ -6,11 +6,13 @@ import { invoke } from "@tauri-apps/api/core";
 import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
+import { assertNotePages } from "../../document-shape";
 import { assertWritableDocumentVersion } from "../../document-version-gate";
 import { stampDocumentVersion } from "../../document-version";
 import { bytesToBase64 } from "@/lib/base64";
 import { assertValidAppDataKey } from "../app-data-key";
 import { isSafeStorageId } from "../safe-id";
+import { isPrototypeKey } from "../../own-table";
 
 /** Rust 側 FileInfo の型 */
 type RustFileInfo = {
@@ -188,7 +190,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async listFiles(): Promise<GraphiumFile[]> {
     const files = await invoke<RustFileInfo[]>("list_note_files");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       modifiedTime: f.modified_time,
@@ -198,7 +200,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async loadFile(fileId: string): Promise<GraphiumDocument> {
     const json = await invoke<string>("read_note_file", { fileId });
-    return migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId);
+    return assertNotePages(migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId));
   }
 
   async loadFileRaw(fileId: string): Promise<GraphiumDocument> {
@@ -315,6 +317,8 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   extractFileId(url: string): string | null {
+    // url は他人の JSON のブロックからも来る（文字列とは限らない）。文字列でなければ、手元の素材を指していない
+    if (typeof url !== "string") return null;
     // file-media://{fileId} 形式から ID を抽出
     const match = url.match(/^file-media:\/\/(.+)$/);
     if (!match) return null;
@@ -385,7 +389,7 @@ export class LocalFilesystemProvider implements StorageProvider {
     { id: string; name: string; mimeType: string; createdTime: string }[]
   > {
     const files = await invoke<RustMediaFileInfo[]>("list_media_files_cmd");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       mimeType: f.mime_type,
@@ -433,7 +437,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async listWikiFiles(): Promise<GraphiumFile[]> {
     const files = await invoke<RustFileInfo[]>("list_wiki_files");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       modifiedTime: f.modified_time,
@@ -443,7 +447,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async loadWikiFile(fileId: string): Promise<GraphiumDocument> {
     const json = await invoke<string>("read_wiki_file", { fileId });
-    return migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId);
+    return assertNotePages(migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId));
   }
 
   async createWikiFile(title: string, content: GraphiumDocument): Promise<string> {
@@ -471,7 +475,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async listSkillFiles(): Promise<GraphiumFile[]> {
     const files = await invoke<RustFileInfo[]>("list_skill_files");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       modifiedTime: f.modified_time,

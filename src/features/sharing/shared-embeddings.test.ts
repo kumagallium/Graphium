@@ -18,6 +18,9 @@ const engine = vi.hoisted(() => ({ current: { kind: "local", name: "bge-m3", imp
 vi.mock("../embedding/client", () => ({ currentEmbeddingEngine: () => engine.current }));
 
 import { syncSharedKnowledgeEmbeddings } from "./shared-embeddings";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
 
 const EMBEDDED_KEY = "graphium-shared-embedded";
 /** 既定のエンジン（local:bge-m3）での記録値 */
@@ -54,6 +57,8 @@ const reader = (verified = true) =>
 
 beforeEach(() => {
   vi.unstubAllGlobals();
+  __resetAiGateForTest();
+  __setTrustFileForTest(emptyTrustFile());
   embedWikiSections.mockClear();
   deleteByDocument.mockClear();
   engine.current = { kind: "local", name: "bge-m3", implicit: true };
@@ -163,5 +168,20 @@ describe("syncSharedKnowledgeEmbeddings", () => {
     expect(r.failed).toEqual(["k1"]);
     expect(r.embedded).toEqual(["k2"]);
     expect(JSON.parse(store.get(EMBEDDED_KEY)!)).toEqual({ k2: mark("h2") });
+  });
+});
+
+describe("「参照しない」のノートの写し", () => {
+  it("埋め込みのモデルへ送らず、記録もしない。印を外すと次の回で作る", async () => {
+    stubLocalStorage();
+    setAiGateIndexes({ notes: [{ noteId: "n", sharedEntryId: "k1" }], media: [], memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { n: "excluded" } });
+    const entries = [entry("k1", "h1"), entry("k2", "h2")];
+
+    expect((await syncSharedKnowledgeEmbeddings(entries, reader())).embedded).toEqual(["k2"]);
+    expect(embedWikiSections.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["k2"]);
+
+    __setTrustFileForTest(emptyTrustFile());
+    expect((await syncSharedKnowledgeEmbeddings(entries, reader())).embedded).toEqual(["k1"]);
   });
 });

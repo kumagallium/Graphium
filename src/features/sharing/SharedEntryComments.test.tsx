@@ -204,6 +204,8 @@ describe("SharedEntryComments", () => {
     expect(
       await screen.findByText(t("comment.actionFailed", { error: "permission denied" })),
     ).toBeTruthy();
+    // 打った文は消さない（書き直させない）
+    expect((textarea as HTMLTextAreaElement).value).toBe("書けないコメント");
   });
 
   // ── ドック（Library 詳細パネル下部に固定した形） ──

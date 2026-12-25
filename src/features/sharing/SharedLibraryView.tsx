@@ -75,6 +75,7 @@ import {
 } from "./shared-entry-parts";
 import { proposalEntriesFor, readProposalExtra } from "./share-proposal";
 import { useSharedPreviewAnchor } from "./use-shared-preview-anchor";
+import { ownGet } from "../../lib/own-table";
 
 type Props = {
   /** Settings の shared root path */
@@ -274,7 +275,7 @@ export function SharedLibraryView({
   const entriesByType = useMemo(() => {
     if (loadEntries) return diEntriesByType;
     const visible = activeScope
-      ? shared.entries.filter((e) => shared.entryRoots[e.id] === activeScope)
+      ? shared.entries.filter((e) => ownGet(shared.entryRoots, e.id) === activeScope)
       : shared.entries;
     return groupSharedEntriesByType(visible);
   }, [loadEntries, diEntriesByType, shared.entries, shared.entryRoots, activeScope]);
@@ -445,7 +446,7 @@ export function SharedLibraryView({
     const notes = loadEntries ? (diEntriesByType.note ?? []) : shared.entries.filter((e) => e.type === "note");
     const byRoot = new Map<string, Map<string, number>>();
     for (const e of notes) {
-      const root = loadEntries ? "" : (shared.entryRoots[e.id] ?? "");
+      const root = loadEntries ? "" : (ownGet(shared.entryRoots, e.id) ?? "");
       const m = byRoot.get(root) ?? new Map<string, number>();
       for (const c of getSharedNoteContexts(e, shared)) m.set(c, (m.get(c) ?? 0) + 1);
       byRoot.set(root, m);
@@ -715,7 +716,7 @@ export function SharedLibraryView({
             scopeOf={
               multiFolder && !activeScope
                 ? (e) => {
-                    const r = shared.entryRoots[e.id];
+                    const r = ownGet(shared.entryRoots, e.id)!;
                     return r ? scopeLabel(r) : null;
                   }
                 : undefined
@@ -735,7 +736,7 @@ export function SharedLibraryView({
             !!currentIdentity &&
             selected.author?.email === currentIdentity.email
           }
-          hashStatus={hashStatus[selected.id] ?? "unknown"}
+          hashStatus={ownGet(hashStatus, selected.id) ?? "unknown"}
           // コメントはエントリがある共有フォルダへ書く
           sharedRoot={getSharedEntryRoot(selected.id) ?? sharedRoot}
           currentIdentity={currentIdentity}
