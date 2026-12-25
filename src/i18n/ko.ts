@@ -5861,6 +5861,7 @@ export const ko: Record<string, string> = {
   "compare.allSame": "다른 값이 없습니다.",
   "compare.noValues": "비교할 값이 없습니다. 단계의 사용한 것·조건·만든 것에 적은 값을 비교합니다.",
   "compare.needTwo": "비교하려면 노트가 2개 이상 필요합니다.",
+  "compare.leftOut": "단계에 값이 없어 표에 넣지 않은 노트: {titles}",
   "compare.failed": "불러오지 못한 노트: {titles}",
   "compare.add": "노트 추가",
   "compare.remove": "“{title}” 빼기",

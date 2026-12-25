@@ -63,9 +63,14 @@ export function comparableValue(value: string): string {
     .replace(/ (?!\d)|(?<!\d) /g, "");
 }
 
+/** 単位を読む値の長さの上限。長い文は「数と単位」ではなく、式に掛けると時間が長さの 2 乗で伸びる */
+const MAX_UNIT_VALUE_LENGTH = 200;
+
 /** 「750 ℃」→「℃」。数で始まらない値は空 */
 function trailingUnit(value: string): string {
-  const m = /^[<>≤≥≈~～±約+\-−]*\s*\d[\d.,]*(?:\s*[-–〜~～±×^]\s*[-−]?\d[\d.,]*)*\s*(\D.*)?$/.exec(value.trim());
+  const text = value.trim();
+  if (text.length > MAX_UNIT_VALUE_LENGTH) return "";
+  const m = /^[<>≤≥≈~～±約+\-−]*\s*\d[\d.,]*(?:\s*[-–〜~～±×^]\s*[-−]?\d[\d.,]*)*\s*(\D.*)?$/.exec(text);
   return m?.[1]?.trim() ?? "";
 }
 

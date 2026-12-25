@@ -107,6 +107,18 @@ describe("compareNotes", () => {
     expect(r.same.map((c) => c.cells[0]?.value)).toEqual(["300 ℃ → 500 ℃"]);
   });
 
+  it("項目名の無いとても長い値でも、時間が伸びない", () => {
+    const long = `1${" ".repeat(60000)}x\ny`;
+    const note = (id: string): CompareNote => ({
+      noteId: id,
+      title: id,
+      page: { blocks: [step(`${id}-1`, "焼く", [{ id: `${id}-p`, type: "paragraph", props: {}, content: [text(long, { inlineAttribute: "e1" })], children: [] }])], labels: {} },
+    });
+    const start = performance.now();
+    compareNotes([note("a"), note("b")]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("ステップの無いノート・壊れた本文でも落ちない", () => {
     expect(compareNotes([{ noteId: "a", title: "", page: {} }, { noteId: "b", title: "", page: { blocks: [null, 3 as any] } }])).toEqual({
       different: [],

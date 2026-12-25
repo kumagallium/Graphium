@@ -14,7 +14,7 @@ import { useT } from "../../i18n";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { migrateToLatest } from "../../lib/document-migration";
 import { normalizeNfkc } from "../../lib/normalize-text";
-import { compareNotes, isNumericColumn, type CompareColumn, type CompareNote } from "./compare-notes";
+import { collectNoteValues, compareNotes, isNumericColumn, type CompareColumn, type CompareNote } from "./compare-notes";
 
 /** 一度に比べられるノートの数（一覧の「並べて比べる」もこの数まで） */
 export const MAX_COMPARE_NOTES = 30;
@@ -74,7 +74,7 @@ export function CompareNotesView({
   const rows = useMemo(() => orderForCompare(noteIds, notes), [noteIds, notes]);
   // 横に開いたノートを直して保存すると modifiedAt が変わるので、読み直して表に反映する
   const version = JSON.stringify(rows.map((r) => [r.noteId, r.modifiedAt]));
-  const [loaded, setLoaded] = useState<{ notes: CompareNote[]; failed: string[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ notes: CompareNote[]; empty: string[]; failed: string[] } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
 
   const rowRef = useRef<HTMLDivElement>(null);
@@ -105,12 +105,20 @@ export function CompareNotesView({
     void Promise.all(rows.map((r) => loadDoc(r.noteId).catch(() => null))).then((docs) => {
       if (cancelled) return;
       const next: CompareNote[] = [];
+      const empty: string[] = [];
       const failed: string[] = [];
       docs.forEach((doc, i) => {
-        if (doc) next.push({ noteId: rows[i].noteId, title: rows[i].title, page: pageOf(doc) });
-        else failed.push(rows[i].title);
+        const { noteId, title } = rows[i];
+        if (!doc) {
+          failed.push(title);
+          return;
+        }
+        const note: CompareNote = { noteId, title, page: pageOf(doc) };
+        // 値の無いノートを並べると、行が空になるだけでなく、ほかで同じ値まで「違う値」の列になる
+        if (collectNoteValues(note).length > 0) next.push(note);
+        else empty.push(title);
       });
-      setLoaded({ notes: next, failed });
+      setLoaded({ notes: next, empty, failed });
     });
     return () => {
       cancelled = true;
@@ -155,12 +163,17 @@ export function CompareNotesView({
             {t("compare.failed", { titles: loaded.failed.map((x) => x || untitled).join(", ") })}
           </p>
         )}
+        {loaded && loaded.notes.length > 0 && loaded.empty.length > 0 && (
+          <p role="status" className="m-0 mb-4 text-muted-foreground">
+            {t("compare.leftOut", { titles: loaded.empty.map((x) => x || untitled).join(", ") })}
+          </p>
+        )}
         {!comparison || !loaded ? (
           <p className="m-0 text-muted-foreground">{t("common.loading")}</p>
+        ) : loaded.notes.length === 0 && loaded.empty.length > 0 ? (
+          <p className="m-0 max-w-xl leading-relaxed text-muted-foreground">{t("compare.noValues")}</p>
         ) : loaded.notes.length < 2 ? (
           <p className="m-0 text-muted-foreground">{t("compare.needTwo")}</p>
-        ) : comparison.different.length === 0 && comparison.same.length === 0 ? (
-          <p className="m-0 max-w-xl leading-relaxed text-muted-foreground">{t("compare.noValues")}</p>
         ) : (
           <>
             {comparison.different.length === 0 && <p className="m-0 mb-4">{t("compare.allSame")}</p>}
