@@ -49,6 +49,8 @@ async function openVideo(url: string, signal?: AbortSignal): Promise<HTMLVideoEl
   video.load();
   try {
     await ready;
+    // 開いた直後に 1 度描いておく。WebKit では、描かずに頭出しすると、絵が出ないままになる動画がある
+    hasPicture(video);
   } catch (err) {
     closeVideo(video);
     throw err;
@@ -61,11 +63,44 @@ function closeVideo(video: HTMLVideoElement) {
   video.load();
 }
 
-async function seek(video: HTMLVideoElement, time: number, signal?: AbortSignal) {
+async function seekOnce(video: HTMLVideoElement, time: number, signal?: AbortSignal) {
   if (Math.abs(video.currentTime - time) < 1e-6 && video.readyState >= 2) return;
   const done = once(video, "seeked", signal);
   video.currentTime = time;
   await done;
+}
+
+let probe: CanvasRenderingContext2D | null = null;
+/** 動画が絵を出しているか。絵が無いと drawImage は何も描かず、透明のまま残る（黒い場面なら不透明になる） */
+function hasPicture(video: HTMLVideoElement): boolean {
+  probe ??= makeCanvas(1, 1).ctx;
+  probe.clearRect(0, 0, 1, 1);
+  probe.drawImage(video, 0, 0, 1, 1);
+  return probe.getImageData(0, 0, 1, 1).data[3] > 0;
+}
+
+/** 絵が出ないときに、ずらしてみる幅（秒） */
+const NUDGES = [0.1, 0.3, 0.6];
+
+/**
+ * 頭出しして、絵が出たことまで確かめる。
+ * WebKit は、絵を出さないまま頭出しの「成功」を返すことがある。待っても、同じ所を行き来しても出ないが、
+ * まだ見ていない所へ動かすと出るので、ずらしてから戻す。
+ * 最初のコマが 0 秒より少し後ろにある動画では、0 秒には絵が無い。戻しても出なければ、ずらした所の絵を使う
+ */
+async function seek(video: HTMLVideoElement, time: number, signal?: AbortSignal) {
+  await seekOnce(video, time, signal);
+  if (hasPicture(video)) return;
+  for (const nudge of NUDGES) {
+    const near = time < 1 ? time + nudge : time - nudge;
+    await seekOnce(video, near, signal);
+    if (!hasPicture(video)) continue;
+    await seekOnce(video, time, signal);
+    if (hasPicture(video)) return;
+    await seekOnce(video, near, signal);
+    if (hasPicture(video)) return;
+  }
+  throw new Error("video shows no picture");
 }
 
 /** 失敗したら（2 回目からは again = true で）試し直す。止められたときは試し直さない */
@@ -99,7 +134,7 @@ function toJpeg(canvas: HTMLCanvasElement, quality = JPEG_QUALITY): Promise<Blob
 export async function captureFrame(video: HTMLVideoElement): Promise<CapturedFrame> {
   const width = video.videoWidth;
   const height = video.videoHeight;
-  if (!width || !height) throw new Error("video not ready");
+  if (!width || !height || !hasPicture(video)) throw new Error("video not ready");
   const big = makeCanvas(width, height);
   big.ctx.drawImage(video, 0, 0, width, height);
   const f = Math.min(1, THUMB_EDGE / Math.max(width, height));
