@@ -4,7 +4,7 @@
 import { cssAttrValue } from "./lib/css-attr";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type SetStateAction } from "react";
-import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone, PenLine, ScanText, Camera, MoreHorizontal } from "lucide-react";
+import { Share2, Network, ListChecks, Bot, History, FileText, PanelLeftOpen, Trash2, Archive, ArchiveRestore, StickyNote, Pin, Sparkles, Smartphone, PenLine, ScanText, Camera, FileAudio, MoreHorizontal } from "lucide-react";
 import { apiBase, isTauri, tauriDetectionDetail } from "./lib/platform";
 import { holdBackgroundWork } from "./lib/background-work";
 import { isNewerDocumentVersion, NEWER_SHARED_COPY_ERROR } from "./lib/document-version-gate";
@@ -9308,7 +9308,7 @@ function NoteEditorInner({
 
   // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
   // （AI が要る・普通のノートだけ・読むだけのページでは出さない）
-  // 書くための道具（手書き・写真・紙の写真・声で書く・「/」の一覧）は、右下にまとめる。
+  // 書くための道具（手書き・写真・紙の写真・声で書く・録音から入れる・「/」の一覧）は、右下にまとめる。
   // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンに届かなくなるため。
   // PC も同じ場所にそろえる（右下の丸は「いまこの画面に足せるもの」。ノートの中ならノートへ、外なら素材へ）。
   // 上のバーの同じボタンは、そのぶん出さない（同じ入口を 2 か所に置かない）
@@ -9388,6 +9388,19 @@ function NoteEditorInner({
           : requestVoiceWritingToggle,
       });
     }
+    // 録音から入れる（録ってある声の記録を、ステップへ振り分ける）。声で書くの隣に置く。AI が要る
+    if (canVoiceWrite && aiAvailable && agentConfigured) {
+      tools.push({
+        id: "recording",
+        icon: <FileAudio size={20} />,
+        label: t("voiceWriting.importRecording"),
+        onClick: () => {
+          void aiBlockedForNote(fileId).then((blocked) => {
+            if (!blocked) setVoiceRoutingOpen(true);
+          });
+        },
+      });
+    }
     tools.push({
       id: "more",
       icon: <MoreHorizontal size={20} />,
@@ -9400,7 +9413,7 @@ function NoteEditorInner({
       },
     });
     return tools;
-  }, [canWriteNote, canVoiceWrite, voiceTool.active, voiceTool.meetingBusy, inkUpload, penCapable, uploadAsset, aiAvailable, agentConfigured, ensureFileId, t]);
+  }, [canWriteNote, canVoiceWrite, voiceTool.active, voiceTool.meetingBusy, inkUpload, penCapable, uploadAsset, aiAvailable, agentConfigured, ensureFileId, fileId, t]);
   const toolsInDock = noteTools.length > 0;
   // 触る端末: 1 回目のタップが「乗っただけ」になり、キーボードが出ない・ボタンが反応しないのを防ぐ
   useEffect(() => {
@@ -9929,14 +9942,14 @@ function NoteEditorInner({
           />
         )}
         {/* 手書き・紙の写真の取り込みは、右下の道具にある（上のバーには置かない） */}
-        {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。▾ の「録音から入れる…」だけ AI が要る */}
+        {/* 声で書く（デスクトップ版の普通のノートだけ。AI は要らない）。
+            ボタンは右下の道具にあり、ここは ⌘⇧D の受け口と、終わった理由・案内の表示 */}
         {canVoiceWrite && (
           <VoiceWritingButton
             noteId={fileId}
             // 保存前の新しいノートでも出す。始めるときに保存し、id が付いてから書き始める
             ensureNoteId={ensureFileId}
             getEditor={() => editorRef.current}
-            onImport={aiAvailable && agentConfigured ? () => { void aiBlockedForNote(fileId).then((blocked) => { if (!blocked) setVoiceRoutingOpen(true); }); } : undefined}
             aiEnabled={!!aiAvailable && !!agentConfigured}
             onAsk={handleVoiceAsk}
             // マイクは右下の道具にある（同じ入口を 2 か所に置かない）
