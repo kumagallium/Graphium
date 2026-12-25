@@ -141,6 +141,7 @@ import {
 import { ImageAnnotationBlockLayer } from "./features/image-annotations/ImageAnnotationBlockLayer";
 import { sanitizeAnnotationMap } from "./features/image-annotations/geometry";
 import { regenInlineEntitiesInBlocks } from "./features/inline-label/regen-on-paste";
+import { settlePastedValues, snapshotValues } from "./features/inline-label/value-owner-doc";
 import {
   ProvIndicatorLayer,
   BlockHoverHighlight,
@@ -4320,8 +4321,10 @@ function NoteEditorInner({
       // 新 ID に置き換える（旧 ID 同一なら新 ID も同一になる remap）。
       // 詳細: features/inline-label/regen-on-paste.ts
       const beforeIdsForRegen = new Set(flattenBlockIds(editor.document));
+      const valuesBeforePaste = snapshotValues(editor);
       const scheduleEntityRegen = () => {
         setTimeout(() => {
+          settlePastedValues(editor, valuesBeforePaste);
           const afterIds = flattenBlockIds(editor.document);
           const newIds = new Set(afterIds.filter((id) => !beforeIdsForRegen.has(id)));
           if (newIds.size === 0) return;

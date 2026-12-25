@@ -111,6 +111,7 @@ import {
   parseClipboardPayload,
 } from "@features/block-lifecycle/clipboard";
 import { regenInlineEntitiesInBlocks } from "@features/inline-label/regen-on-paste";
+import { settlePastedValues, snapshotValues } from "@features/inline-label/value-owner-doc";
 import {
   normalizeTableRowIdentities,
   remintPastedRowIdentities,
@@ -1258,8 +1259,10 @@ function SidePeekInner({
       // 同 entityId 共有は意図しない場合が多いので、コピー範囲内では一貫した
       // 新 ID に置き換える（旧 ID 同一なら新 ID も同一になる remap）。
       const beforeIdsForRegen = new Set(flattenBlockIds(editor.document));
+      const valuesBeforePaste = snapshotValues(editor);
       const scheduleEntityRegen = () => {
         setTimeout(() => {
+          settlePastedValues(editor, valuesBeforePaste);
           const afterIds = flattenBlockIds(editor.document);
           const newIds = new Set(afterIds.filter((id) => !beforeIdsForRegen.has(id)));
           if (newIds.size === 0) return;

@@ -256,11 +256,14 @@ export const ko: Record<string, string> = {
   "linking.currentNone": "(없음)",
   "linking.currentSelf": "(단독 — 통합 안 함)",
   "linking.currentNearest": "(가장 가까운 엔티티로 자동 추론)",
-  "linking.currentActivity": "→ 활동에 직접 연결",
 
   // セクション見出し（意図ベース）
+  "linking.ownerTitle": "속한 대상",
+  "linking.ownerCondition": "조건(항목에 붙이지 않음)",
+  "linking.ownerConditionShort": "조건",
+  "linking.ownerMore": "다른 스텝에서 고르기…",
   "linking.sectionMerge": "다른 하이라이트와 통합",
-  "linking.sectionChangeBinding": "연결 대상 바꾸기",
+  "linking.sectionChangeBinding": "속한 대상 바꾸기",
   "linking.sectionSameScope": "같은 스텝(다른 블록)",
   "linking.sectionOtherBlocks": "다른 스텝",
   "linking.sectionPickPrevStep": "이전 스텝 고르기",
@@ -271,8 +274,7 @@ export const ko: Record<string, string> = {
   "linking.noPrevStepCandidates": "이전 스텝으로 고를 수 있는 스텝 라벨 블록이 없습니다.",
 
   // アクション
-  "linking.bindToActivity": "→ 활동에 직접 연결",
-  "linking.resetBinding": "자동 추론(가장 가까운 엔티티)으로 되돌리기",
+  "linking.resetBinding": "자동 연결로 되돌리기",
   "linking.occurrences": "블록 {count}개",
   "linking.searchPlaceholder": "후보 검색…",
 

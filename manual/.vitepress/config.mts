@@ -132,6 +132,7 @@ const enSidebar = [
         text: 'Papers and plans',
         collapsed: true,
         items: [
+          { text: 'What an amount or a time belongs to', link: '/evaluations/value-owner-wording' },
           { text: 'Skills in procedure extraction', link: '/evaluations/skills-in-procedure-extraction' },
           { text: 'Checking where a plan comes from', link: '/evaluations/plan-grounding-check' },
           { text: 'Extraction accuracy by meaning', link: '/evaluations/extraction-accuracy-by-meaning' },
@@ -290,6 +291,7 @@ const jaSidebar = [
         text: '論文と計画',
         collapsed: true,
         items: [
+          { text: '量や時間の付き先', link: '/ja/evaluations/value-owner-wording' },
           { text: '分野のスキルと手順の抽出', link: '/ja/evaluations/skills-in-procedure-extraction' },
           { text: '計画の根拠の照合', link: '/ja/evaluations/plan-grounding-check' },
           { text: '意味で測り直した抽出の精度', link: '/ja/evaluations/extraction-accuracy-by-meaning' },

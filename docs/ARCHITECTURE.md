@@ -2335,12 +2335,14 @@ Three rules keep the emitted labels usable as graph nodes:
   each element, because an attribute span attaches to the nearest entity
   only.
 - **Conditions of the operation bind to the step.** An attribute span
-  attaches to the nearest entity in its paragraph by default, which is
+  with no owner written attaches to the nearest entity in its paragraph, which is
   right for `purity: 99.999%` next to `Cu` and wrong for `rpm: 300` next
   to a ball mill. The prompt asks for `"attachTo": "activity"` on
   process conditions, which the note builder writes as the
   `entityId@activity` form of the inline-attribute binding
-  (`src/features/inline-label/attribute-binding.ts`).
+  (`src/features/inline-label/attribute-binding.ts`). Marks made by hand, and
+  the inline markers of chat answers, get their owner from the wording
+  instead (`src/features/inline-label/value-owner.ts`).
 - **Existing labels are offered before new ones are coined.** The client
   collects the label vocabulary already in use — step names, material /
   tool / output names, and attribute *keys* — from the note index
