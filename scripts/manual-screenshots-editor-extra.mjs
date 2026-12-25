@@ -3,7 +3,7 @@
  *
  * 対象（--only の名前）:
  *   collapsing-headings      見出しの折りたたみ（畳んだ見出しは矢印が出たまま）
- *   note-toc                 ノートの目次（本文の右上の線に載せて開いた一覧）
+ *   note-toc                 ノートの目次（本文の右上の線に載せて開いた一覧。見出しとステップ）
  *   column-drop-guide        ブロックを別のブロックの右端へドラッグ中の「横に並べる」ガイド
  *   new-note-menu            + Note の ▾ メニュー（Blank note / Voice note / From a template…）
  *   template-edit            個人テンプレートの編集画面（Editing template の帯）
@@ -362,12 +362,13 @@ figures["collapsing-headings"] = async () => {
 };
 
 // ------------------------------------------------------------------ note-toc
-// 見出しが 3 つ以上のノートで、本文の右上の線にマウスを載せて目次の一覧を開いたところ。
+// 見出しとステップが並ぶノートで、本文の右上の線にマウスを載せて目次の一覧を開いたところ。
 // マウスは線の上に置いたまま撮る（外すと一覧が閉じる）。今いる節は少し送ってから撮る
 const TOC_NOTE_ID = uuid(7151);
 figures["note-toc"] = async () => {
   await deleteNote(TOC_NOTE_ID);
   const filler = (n, text) => para(uuid(n), text);
+  const step = (n, title, children) => ({ id: uuid(n), type: "step", props: {}, content: [t(title)], children });
   await putNote(
     TOC_NOTE_ID,
     mkDoc("Country loaf — bake notes", [
@@ -377,19 +378,20 @@ figures["note-toc"] = async () => {
       filler(7155, "20% whole wheat keeps the crumb open while adding a nutty note."),
       heading(uuid(7156), "Water temperature", 3),
       filler(7157, "28 °C water brought the dough to 25 °C after mixing."),
-      heading(uuid(7158), "Mixing"),
-      filler(7159, "Autolyse for 40 min, then fold in the starter and the salt."),
-      filler(7160, "Four sets of stretch and fold, 30 min apart."),
-      heading(uuid(7161), "Bulk ferment"),
-      filler(7162, "Dough rose by about 60% in 4 h at 26 °C."),
-      heading(uuid(7163), "How to judge it", 3),
-      filler(7164, "Poke test: the dent springs back slowly and leaves a shallow mark."),
-      filler(7165, "The edge of the dough domes where it meets the tub."),
-      heading(uuid(7166), "Shaping and final proof"),
-      filler(7167, "Pre-shape, rest 20 min, shape as a boule, proof overnight at 4 °C."),
-      heading(uuid(7168), "Bake"),
-      filler(7169, "250 °C covered for 20 min, 230 °C open for 25 min."),
-      filler(7170, "Crust set deep brown; the ear opened along the whole score."),
+      heading(uuid(7158), "Procedure"),
+      step(7159, "Mix", [
+        filler(7160, "Autolyse for 40 min, then fold in the starter and the salt."),
+        filler(7161, "Four sets of stretch and fold, 30 min apart."),
+      ]),
+      step(7162, "Bulk ferment", [
+        filler(7163, "Dough rose by about 60% in 4 h at 26 °C."),
+        filler(7164, "Poke test: the dent springs back slowly."),
+      ]),
+      step(7165, "Shape and proof", [filler(7166, "Pre-shape, rest 20 min, shape as a boule, proof overnight at 4 °C.")]),
+      step(7167, "Bake", [
+        filler(7168, "250 °C covered for 20 min, 230 °C open for 25 min."),
+        filler(7169, "Crust set deep brown; the ear opened along the whole score."),
+      ]),
       heading(uuid(7171), "Tasting"),
       filler(7172, "Crumb is open and glossy, slightly tacky on day one."),
       filler(7173, "Sourness is mild; the whole wheat comes through in the crust."),
@@ -406,9 +408,14 @@ figures["note-toc"] = async () => {
   const { ctx, page } = await openApp(`#note/${TOC_NOTE_ID}`);
   const rail = page.locator("[data-note-toc] button").first();
   await rail.waitFor({ state: "visible", timeout: 20000 });
-  // 「Bulk ferment」を今いる節にする
+  // ステップのあるノートでは右の Steps パネルが自動で開く。本文を広く見せるために閉じる
+  const addStep = page.getByRole("button", { name: /Add step/ }).first();
+  await addStep.waitFor({ state: "visible", timeout: 10000 });
+  await page.getByRole("button", { name: "Steps", exact: true }).last().click();
+  await addStep.waitFor({ state: "hidden", timeout: 5000 });
+  // ステップ「Bulk ferment」を今いる節にする
   await page.locator("[data-note-root]").first().evaluate((el) => {
-    const h = Array.from(el.querySelectorAll("[data-content-type=heading]")).find((x) => x.textContent?.includes("Bulk ferment"));
+    const h = Array.from(el.querySelectorAll("[data-content-type=step]")).find((x) => x.textContent?.includes("Bulk ferment"));
     if (h) el.scrollTop += h.getBoundingClientRect().top - el.getBoundingClientRect().top - 16;
   });
   await page.waitForTimeout(500);
