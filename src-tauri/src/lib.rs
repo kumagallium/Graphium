@@ -264,6 +264,89 @@ async fn get_api_token(window: tauri::WebviewWindow) -> Result<String, String> {
     Ok(api_token().to_string())
 }
 
+/// NODE_OPTIONS のうち、sidecar に渡してよい指定（名前, 値を取るか）。つなぎ方（証明書の置き場・プロキシ・
+/// 名前の引き方・TLS の版）と大きさの上限だけで、別のコードを読み込ませるもの（--require・--import・
+/// --loader など）は入れない。
+const SIDECAR_NODE_OPTIONS: &[(&str, bool)] = &[
+    ("--use-system-ca", false),
+    ("--use-openssl-ca", false),
+    ("--use-bundled-ca", false),
+    ("--use-env-proxy", false),
+    ("--network-family-autoselection", false),
+    ("--no-network-family-autoselection", false),
+    ("--network-family-autoselection-attempt-timeout", true),
+    ("--dns-result-order", true),
+    ("--tls-min-v1.0", false),
+    ("--tls-min-v1.1", false),
+    ("--tls-min-v1.2", false),
+    ("--tls-min-v1.3", false),
+    ("--tls-max-v1.2", false),
+    ("--tls-max-v1.3", false),
+    ("--tls-cipher-list", true),
+    ("--max-http-header-size", true),
+    ("--max-old-space-size", true),
+];
+
+/// NODE_OPTIONS を、Node と同じ区切り方で語に分ける（引用符の中の空白では区切らない。`\` は引用符の中でだけ、
+/// 次の 1 文字をそのまま表す）。引用符が閉じていないなど、Node が受け取らない形は None。
+fn split_node_options(raw: &str) -> Option<Vec<String>> {
+    let mut words: Vec<String> = Vec::new();
+    let (mut quoted, mut between) = (false, true);
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        let c = match c {
+            '\\' if quoted => chars.next()?,
+            ' ' if !quoted => {
+                between = true;
+                continue;
+            }
+            '"' => {
+                quoted = !quoted;
+                continue;
+            }
+            c => c,
+        };
+        if std::mem::take(&mut between) {
+            words.push(String::new());
+        }
+        words.last_mut()?.push(c);
+    }
+    (!quoted).then_some(words)
+}
+
+/// 親の環境の NODE_OPTIONS から、渡してよい指定だけを残す。残るものが無ければ None。
+/// Node は `_` を `-` と同じに読み、値を `=` でも空白でも受ける。値が要る指定を値なしで渡すと起動しない。
+fn sidecar_node_options(raw: &str) -> Option<String> {
+    let words = split_node_options(raw)?;
+    let mut words = words.iter().map(String::as_str).peekable();
+    let mut kept: Vec<String> = Vec::new();
+    while let Some(word) = words.next() {
+        let (name, value) = word.split_once('=').map_or((word, None), |(name, value)| (name, Some(value)));
+        let name = name.replace('_', "-");
+        match SIDECAR_NODE_OPTIONS.iter().find(|(known, _)| *known == name) {
+            Some((_, true)) => {
+                let value = value.or_else(|| words.next_if(|next| !next.starts_with('-')));
+                // 空白や引用符の入った値は、つなぎ直すと区切りが変わる（ここに挙げた指定では使わない）
+                if let Some(value) = value.filter(|value| !value.is_empty() && !value.contains([' ', '"', '\\'])) {
+                    kept.push(format!("{name}={value}"));
+                }
+            }
+            Some((_, false)) => kept.push(name), // 値を付けても、Node は見ない
+            None => {}
+        }
+    }
+    (!kept.is_empty()).then(|| kept.join(" "))
+}
+
+/// sidecar（同梱の Node）に、親の環境の NODE_PATH と、NODE_OPTIONS の通信の指定以外を渡さない。
+fn strip_node_env(cmd: &mut Command, node_options: Option<&str>) {
+    cmd.env_remove("NODE_PATH");
+    match node_options.and_then(sidecar_node_options) {
+        Some(kept) => cmd.env("NODE_OPTIONS", kept),
+        None => cmd.env_remove("NODE_OPTIONS"),
+    };
+}
+
 /// 子プロセスを Rust 側で起動する。
 /// 戻り値は spawn できた PID。renderer 側はその後 `sidecar-log` /
 /// `sidecar-closed` イベントをリッスンしてバックエンドの状態を追う。
@@ -360,7 +443,10 @@ fn start_native_sidecar(
         .env("GRAPHIUM_AUTH_TOKEN", api_token())
         .env("GRAPHIUM_DESKTOP", "1")
         .env_remove("GRAPHIUM_BIND_HOST")
-        .env_remove("GRAPHIUM_ALLOWED_HOSTS")
+        .env_remove("GRAPHIUM_ALLOWED_HOSTS");
+    // 親の環境の Node 向け設定は、通信の指定だけを子に継がせる（ほかは起動時の読み込みや解決先が変わる）
+    strip_node_env(&mut cmd, std::env::var("NODE_OPTIONS").ok().as_deref());
+    cmd
         // macOS の Keychain 経由で API キーを扱うよう sidecar に明示する。
         // 旧形式（models.json に平文）が残っていれば sidecar 側で Keychain へ移行する。
         .env("GRAPHIUM_USE_KEYCHAIN", if cfg!(target_os = "macos") { "1" } else { "0" })
@@ -990,6 +1076,22 @@ pub(crate) fn require_main_window(window: &tauri::WebviewWindow) -> Result<(), S
     check_main_label(window.label())
 }
 
+/// 定義側のファイルで窓を確かめていないが、main からだけ呼ぶ命令。文字起こしとモデルの削除は
+/// 別ウィンドウ（viewer は読むだけ）から呼ぶ理由が無いので、入口（invoke_handler）で断る。
+const MAIN_ONLY_COMMANDS: &[&str] = &[
+    "meeting_model_delete",
+    "meeting_transcribe_start",
+    "meeting_transcribe_cancel",
+    "meeting_transcribe_input_begin",
+    "meeting_transcribe_input_append",
+    "meeting_transcribe_input_finish",
+    "meeting_transcribe_input_discard",
+];
+
+fn is_main_only_command_allowed(label: &str, command: &str) -> bool {
+    !MAIN_ONLY_COMMANDS.contains(&command) || label == MAIN_LABEL
+}
+
 /// ラベルが main のときだけ通す（require_main_window の判定本体。単体テスト用に分けている）。
 fn check_main_label(label: &str) -> Result<(), String> {
     if label == MAIN_LABEL {
@@ -1546,6 +1648,8 @@ fn media_ext(name: &str, mime: &str) -> Option<String> {
 }
 
 /// メディア本体のパスを解決する。新形式 `{id}.{ext}` を優先し、旧形式 `{id}` にフォールバック。
+/// どちらも、フォルダの中の実際の名前と比べる（大文字小文字だけが違う名前や、別の名前に読み替えられる
+/// 名前では引かない）。
 /// `.meta.json`（メタデータ）・`.txt`（Reader 原文）・`.transcript.json`（文字起こし）・`.cleanup.json`（清書）・`.summary.json`（要約）は本体ではないので除外する。
 fn find_media_data_file(dir: &std::path::Path, file_id: &str) -> Option<PathBuf> {
     // 区切り文字・`..`・絶対パス・UNC を含む id は探しに行かない（旧形式の `dir.join(file_id)` が
@@ -1554,6 +1658,7 @@ fn find_media_data_file(dir: &std::path::Path, file_id: &str) -> Option<PathBuf>
         return None;
     }
     let prefix = format!("{file_id}.");
+    let mut legacy = None;
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let name = entry.file_name();
@@ -1570,14 +1675,13 @@ fn find_media_data_file(dir: &std::path::Path, file_id: &str) -> Option<PathBuf>
             if name.starts_with(&prefix) {
                 return Some(entry.path());
             }
+            // 旧形式（拡張子なし）
+            if name == file_id {
+                legacy = Some(entry.path());
+            }
         }
     }
-    // 旧形式（拡張子なし）
-    let legacy = dir.join(file_id);
-    if legacy.is_file() {
-        return Some(legacy);
-    }
-    None
+    legacy.filter(|path| path.is_file())
 }
 
 /// 旧形式（拡張子なし）のメディア本体に拡張子を付与する一括マイグレーション。
@@ -2001,9 +2105,12 @@ async fn read_media_chunk(
     .map_err(|e| format!("メディア読み取りタスク失敗: {e}"))?
 }
 
-/// 「アプリで開く」で OS に渡さない拡張子（小文字・ドット無し）。実行ファイル・スクリプト・
-/// ショートカット・インストーラー・アプリ束など、開いただけでコードが動きうるもの。
-/// コピーには Mark-of-the-Web / quarantine が付かないので、警告なしで動いてしまう。
+/// フォルダへの書き出し（export_folder）で末尾に `.bin` を付ける拡張子（小文字・ドット無し）。
+/// 実行ファイル・スクリプト・ショートカット・インストーラー・アプリ束など、開いただけでコードが
+/// 動きうるもの。研究データは種類が多いので、ここは止める一覧のままにする
+/// （「アプリで開く」は check_openable_ext の許す一覧を使う）。
+/// データの形式と名前が重なるもの（検出器の画像の img、Graphviz の dot、ポテンシャルなどの pot、
+/// バイナリ形式の Excel の xlsb・xlt）は入れない。名前が変わると、解析ソフトや台本で読めなくなる。
 const BLOCKED_OPEN_EXTS: &[&str] = &[
     // Windows の実行・スクリプト・ショートカット
     "exe", "bat", "cmd", "com", "scr", "pif", "msi", "msp", "mst", "ps1", "ps1xml", "ps2", "psc1",
@@ -2022,13 +2129,21 @@ const BLOCKED_OPEN_EXTS: &[&str] = &[
     "mobileconfig", "inetloc", "fileloc", "xbap", "slk", "iqy",
     // マクロ入り Office（開くとマクロの有効化を促される）
     "docm", "xlsm", "pptm", "dotm", "xltm", "potm", "ppam", "ppsm", "sldm",
+    // Python のアーカイブ・キー操作の自動化・Windows サンドボックスの設定
+    "pyz", "pyzw", "ahk", "wsb",
+    // 旧形式の Excel のマクロシート・テーマ・ディスクイメージ・ショートカット・ヘルプ・更新パッケージ
+    "xlm", "theme", "themepack", "vhd", "vhdx", "website", "hlp", "msu", "cab",
 ];
+
+/// 「アプリで開く」で、置き場の PLACE_OPENABLE_EXTS に加えて開いてよい拡張子。
+/// 旧形式の Office・iWork・epub。TS 側（open-in-app.ts）に写しがあり、テストで突き合わせる。
+const MATERIAL_OPENABLE_EXTRA_EXTS: &[&str] = &["doc", "xls", "ppt", "pages", "numbers", "key", "epub"];
 
 /// 「アプリで開く」を断るときの Err の先頭。TS 側（open-in-app.ts）がこの文字列で
 /// 「この種類は開けません」の画面文言へ振り分ける。
 const BLOCKED_OPEN_ERR_PREFIX: &str = "blocked-executable-type";
 
-/// 開こうとするファイルの拡張子が BLOCKED_OPEN_EXTS に当たるか（大文字小文字を区別しない）。
+/// ファイルの拡張子が BLOCKED_OPEN_EXTS に当たるか（大文字小文字を区別しない）。
 /// Windows は名前の末尾の `.` と空白を無視して開くので、落としてから見る。
 pub(crate) fn blocked_open_ext(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
@@ -2037,11 +2152,17 @@ pub(crate) fn blocked_open_ext(path: &Path) -> Option<String> {
     BLOCKED_OPEN_EXTS.contains(&ext.as_str()).then_some(ext)
 }
 
+/// 「アプリで開く」で OS に渡してよいか。止める一覧ではなく許す一覧（PLACE_OPENABLE_EXTS ＋
+/// MATERIAL_OPENABLE_EXTRA_EXTS）。OS が表示用のアプリで開く種類だけを通し、拡張子なし・
+/// 名前の末尾が `.` や空白のもの（Windows は落として別の名前として開く）は断る。
 fn check_openable_ext(path: &Path) -> Result<(), String> {
-    match blocked_open_ext(path) {
-        Some(ext) => Err(format!("{BLOCKED_OPEN_ERR_PREFIX}:{ext}")),
-        None => Ok(()),
+    let ext = place_name_ext(path);
+    let trailing = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(['.', ' ']));
+    let allowed = PLACE_OPENABLE_EXTS.contains(&ext.as_str()) || MATERIAL_OPENABLE_EXTRA_EXTS.contains(&ext.as_str());
+    if trailing || !allowed {
+        return Err(format!("{BLOCKED_OPEN_ERR_PREFIX}:{ext}"));
     }
+    Ok(())
 }
 
 /// 「アプリで開く」用のファイル名を組み立てる。素材の表示名からパス区切りや
@@ -2134,6 +2255,64 @@ fn make_writable(path: &Path) {
 /// - コピーが外で編集されている → **触らない**（取り込むか捨てるかは利用者が決める）
 /// - コピーは手つかずで原本だけ変わった → 新しい原本で置き直す
 fn write_opened_copy(src: &Path, out_dir: &Path, name: &str, file_id: &str) -> Result<PathBuf, String> {
+    let path = place_opened_copy(src, out_dir, name, file_id)?;
+    // 写しは編集できる（直した内容は利用者が選べば素材に取り込める）。
+    // 開いて編集しただけでは原本は変わらない（取り込みで置き換えを選んだときだけ変わる）。
+    // 印が付くと Office は保護ビューで開き、編集の前に有効化が要る。受け取った文書を守るため
+    // そのまま付ける。書き直しで印が消えることがあるので、開くたびに付ける。
+    // 印は上乗せの守りなので、付けられなくても（NTFS でない・権限が無い）開くのは続ける。
+    if let Err(e) = mark_from_outside(&path) {
+        eprintln!("[open] 外から来た印を付けられませんでした: {e}");
+    }
+    Ok(path)
+}
+
+/// ファイルに「外から来た」印を付ける（Windows は Zone.Identifier、macOS は quarantine）
+#[cfg(windows)]
+fn mark_from_outside(path: &Path) -> std::io::Result<()> {
+    let mut stream = path.as_os_str().to_os_string();
+    stream.push(":Zone.Identifier");
+    fs::write(PathBuf::from(stream), "[ZoneTransfer]\r\nZoneId=3\r\n")
+}
+
+#[cfg(target_os = "macos")]
+fn mark_from_outside(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let value = format!("0081;{now:x};Graphium;");
+    // SAFETY: path と name は NUL 終端の文字列、value は長さを添えて渡し、呼び出しの間は生きている
+    let rc = unsafe {
+        libc::setxattr(
+            c_path.as_ptr(),
+            c"com.apple.quarantine".as_ptr(),
+            value.as_ptr().cast(),
+            value.len(),
+            0,
+            0,
+        )
+    };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn mark_from_outside(_path: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+fn place_opened_copy(src: &Path, out_dir: &Path, name: &str, file_id: &str) -> Result<PathBuf, String> {
+    // 本体の拡張子が許す一覧に無ければ、コピーも作らない（名前と中身の種類を食い違わせた素材向け）。
+    // 本体に拡張子が無い旧形式は、OS に渡す名前の側（下の dest）で確かめる
+    if src.extension().is_some() {
+        check_openable_ext(src)?;
+    }
     let data_ext = src.extension().and_then(|e| e.to_str()).map(str::to_string);
     fs::create_dir_all(out_dir).map_err(|e| format!("ディレクトリ作成失敗: {e}"))?;
     let bytes = fs::read(src).map_err(|e| format!("メディア読み取り失敗: {e}"))?;
@@ -2190,9 +2369,7 @@ async fn open_media_in_app(
         let out_dir = opened_dir(&file_id)?;
         let src = find_media_data_file(&media_dir()?, &file_id)
             .ok_or_else(|| format!("メディアが見つかりません: {file_id}"))?;
-        // 実ファイルの拡張子が実行ファイル・スクリプト・ショートカットなら、コピーも作らず開かない
-        // （MIME と名前の食い違いで「ドキュメント」扱いにされた素材を OS に実行させない）
-        check_openable_ext(&src)?;
+        // 開いてよい種類かは write_opened_copy が本体と写しの両方の名前で確かめる
         write_opened_copy(&src, &out_dir, &name, &file_id)
     })
     .await
@@ -2830,10 +3007,36 @@ pub struct InboxItem {
     pub modified_at: Option<String>,
 }
 
+// 受信箱の命令は、別ウィンドウ（viewer）から他人の受信箱を読ませない・消させないために
+// main からだけ受ける。本体は下の `*_impl`（単体テスト用に分けている）。
+
+#[tauri::command]
+fn inbox_list(window: tauri::WebviewWindow, root: String) -> Result<Vec<InboxItem>, String> {
+    require_main_window(&window)?;
+    inbox_list_impl(root)
+}
+
+#[tauri::command]
+fn inbox_read(window: tauri::WebviewWindow, root: String, name: String) -> Result<String, String> {
+    require_main_window(&window)?;
+    inbox_read_impl(root, name)
+}
+
+#[tauri::command]
+fn inbox_mark_imported(window: tauri::WebviewWindow, root: String, name: String) -> Result<(), String> {
+    require_main_window(&window)?;
+    inbox_mark_imported_impl(root, name)
+}
+
+#[tauri::command]
+fn inbox_discard(window: tauri::WebviewWindow, root: String, name: String) -> Result<(), String> {
+    require_main_window(&window)?;
+    inbox_discard_impl(root, name)
+}
+
 /// <inbox-root>/Inbox/ 直下の未取り込みファイルを列挙する。
 /// サブディレクトリ(_imported 等)と隠しファイル(. 始まり)は除外。
-#[tauri::command]
-fn inbox_list(root: String) -> Result<Vec<InboxItem>, String> {
+fn inbox_list_impl(root: String) -> Result<Vec<InboxItem>, String> {
     // 多層防御: 空/空白の root を早期に弾く（shared_* と同じ非空ガード）。
     validate_root(&root)?;
     let base = PathBuf::from(&root).join(INBOX_SUBDIR);
@@ -2878,8 +3081,7 @@ fn inbox_list(root: String) -> Result<Vec<InboxItem>, String> {
 }
 
 /// <inbox-root>/Inbox/<name> を読み、base64 で返す(shared_blob_read と同じ転送方式)。
-#[tauri::command]
-fn inbox_read(root: String, name: String) -> Result<String, String> {
+fn inbox_read_impl(root: String, name: String) -> Result<String, String> {
     // 多層防御: 空/空白の root を早期に弾く（shared_* と同じ非空ガード）。
     validate_root(&root)?;
     let path = inbox_file_path(&root, &name)?;
@@ -2902,11 +3104,21 @@ fn inbox_read(root: String, name: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
+/// _imported が Inbox の直下の実物か（引数は、それぞれを正規化した結果）。
+/// Windows の仮想ドライブには、パスの正規化ができないものがある。両方ともできないときは、
+/// リンクでないこと（呼び出し側で確認済み）だけで進める。断ると、取り込んだファイルが Inbox に残り続ける。
+fn imported_dir_is_in_inbox(inbox: std::io::Result<PathBuf>, imported: std::io::Result<PathBuf>) -> bool {
+    match (inbox, imported) {
+        (Ok(inbox), Ok(imported)) => imported.parent() == Some(inbox.as_path()),
+        (Err(_), Err(_)) => true,
+        _ => false,
+    }
+}
+
 /// 取り込み済みファイルを <inbox-root>/Inbox/_imported/<name> へ退避する。
 /// 冪等な重複排除は TS 側の sourceHash(sha256)で担保するため、ここでは単純に move する。
 /// 「処理済みの控えを残す」設定のときだけ使う — 既定の後処理は inbox_discard(削除)。
-#[tauri::command]
-fn inbox_mark_imported(root: String, name: String) -> Result<(), String> {
+fn inbox_mark_imported_impl(root: String, name: String) -> Result<(), String> {
     // 多層防御: 空/空白の root を早期に弾く（shared_* と同じ非空ガード）。
     validate_root(&root)?;
     let src = inbox_file_path(&root, &name)?;
@@ -2914,11 +3126,18 @@ fn inbox_mark_imported(root: String, name: String) -> Result<(), String> {
     if !fs::symlink_metadata(&src).map(|m| m.file_type().is_file()).unwrap_or(false) {
         return Err(format!("Not a regular inbox file: {name}"));
     }
-    let imported_dir = PathBuf::from(&root)
-        .join(INBOX_SUBDIR)
-        .join(INBOX_IMPORTED_SUBDIR);
+    // _imported がリンクだと、移したファイルが受信箱の外に置かれる。Inbox 自体のリンク
+    // （NAS 向け）は許すので、Inbox を正規化した先の直下にあることを確かめる
+    let inbox = PathBuf::from(&root).join(INBOX_SUBDIR);
+    let imported_dir = inbox.join(INBOX_IMPORTED_SUBDIR);
+    reject_symlink(&imported_dir)?;
     fs::create_dir_all(&imported_dir).map_err(|e| e.to_string())?;
+    if !imported_dir_is_in_inbox(inbox.canonicalize(), imported_dir.canonicalize()) {
+        return Err(format!("Imported folder is outside the inbox: {}", imported_dir.display()));
+    }
     let dst = imported_dir.join(&name);
+    // 下の copy は移し先のリンクをたどるので、同名のリンクがあれば断る
+    reject_symlink(&dst)?;
     // rename が跨device 等で失敗する場合に備え copy + remove にフォールバック
     if fs::rename(&src, &dst).is_err() {
         fs::copy(&src, &dst).map_err(|e| e.to_string())?;
@@ -2931,12 +3150,16 @@ fn inbox_mark_imported(root: String, name: String) -> Result<(), String> {
 /// 取り込み成功時点で中身はデスクトップ vault に着地済みなので、消えるのは冗長コピー
 /// のみ（同期フォルダ = クラウドに撮影物の控えが溜まり続けない）。二重取込防止は
 /// TS 側の checksum dedup と「Inbox から消えること」自体が担う。
-#[tauri::command]
-fn inbox_discard(root: String, name: String) -> Result<(), String> {
+fn inbox_discard_impl(root: String, name: String) -> Result<(), String> {
     // 多層防御: 空/空白の root を早期に弾く（shared_* と同じ非空ガード）。
     validate_root(&root)?;
     // inbox_file_path が区切り文字・親参照を拒否するので、消せるのは Inbox/ 直下のみ。
     let path = inbox_file_path(&root, &name)?;
+    // 一覧に出る種類（通常ファイル。リンクでない）だけを消す
+    let meta = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+    if !meta.file_type().is_file() {
+        return Err(format!("Not a regular inbox file: {name}"));
+    }
     fs::remove_file(&path).map_err(|e| e.to_string())
 }
 
@@ -3229,6 +3452,9 @@ struct ScanFilter {
     /// 引数で受け取る。Rust に同じ表を持つと、対応形式を増やしたときに片方だけ
     /// 更新され、ネイティブ走査だけが黙ってファイルを落とす事故になるため。
     extensions: Option<HashSet<String>>,
+    /// ホームの場所。渡すと、走査の途中でも機密のフォルダ
+    /// （check_scan_root_not_too_broad_with が起点として断る場所）に降りない。
+    home: Option<PathBuf>,
 }
 
 impl ScanFilter {
@@ -3241,6 +3467,7 @@ impl ScanFilter {
                     .filter(|e| !e.is_empty())
                     .collect(),
             ),
+            home: None,
         }
     }
 
@@ -3368,6 +3595,11 @@ fn walk_intake_directory(
                 continue;
             }
             if file_type.is_dir() {
+                // 起点が広くても（ホームや ~/Library そのもの）、鍵や他アプリの設定には降りない
+                if check_scan_root_not_too_broad_with(&path, filter.home.as_deref()).is_err() {
+                    maybe_report_progress!();
+                    continue;
+                }
                 queue.push_back(path);
                 folders += 1;
                 maybe_report_progress!();
@@ -3457,6 +3689,8 @@ const SENSITIVE_LIBRARY_DIRS: &[&str] = &[
     "Messages",
     "Safari",
     "Cookies",
+    "HTTPStorages",
+    "WebKit",
     "Accounts",
     "Containers",
     "Group Containers",
@@ -3465,35 +3699,54 @@ const SENSITIVE_LIBRARY_DIRS: &[&str] = &[
 /// ホーム直下の AppData で、取り込みの対象にしない場所（Windows の設定・トークンの置き場）
 const SENSITIVE_APPDATA_DIRS: &[&str] = &["Roaming", "Local", "LocalLow"];
 
-/// root が <home>/AppData（とその Roaming・Local・LocalLow）の中か。
-/// パスの成分で見るので cfg で分けない。Windows の名前は大文字小文字を区別しないので無視して比べる。
-fn is_sensitive_appdata(root: &Path, home: &Path) -> bool {
-    let Ok(rel) = root.strip_prefix(home) else {
-        return false;
-    };
-    let mut comps = rel.components().filter_map(|c| match c {
+/// macOS のデータ領域の別名（/System/Volumes/Data/Users/... は /Users/... と同じ場所で、
+/// canonicalize しても接頭辞が残る）を外す。
+fn strip_data_volume_prefix(path: &Path) -> PathBuf {
+    let mut comps = path.components();
+    if comps.next() != Some(std::path::Component::RootDir) {
+        return path.to_path_buf();
+    }
+    for part in ["System", "Volumes", "Data"] {
+        match comps.next() {
+            Some(std::path::Component::Normal(n)) if n.eq_ignore_ascii_case(part) => {}
+            _ => return path.to_path_buf(),
+        }
+    }
+    Path::new("/").join(comps.as_path())
+}
+
+/// root がホームの中の機密の場所（SENSITIVE_LIBRARY_DIRS・AppData）か。
+/// macOS と Windows は名前の大文字小文字を区別しないので、無視して比べる（広めに断る側）。
+fn is_sensitive_in_home(root: &Path, home: &Path) -> bool {
+    let root = strip_data_volume_prefix(root);
+    let home = strip_data_volume_prefix(home);
+    let mut rest = root.components();
+    for h in home.components() {
+        match rest.next() {
+            Some(c) if c.as_os_str().eq_ignore_ascii_case(h.as_os_str()) => {}
+            _ => return false,
+        }
+    }
+    let mut names = rest.filter_map(|c| match c {
         std::path::Component::Normal(n) => n.to_str(),
         _ => None,
     });
-    match comps.next() {
-        Some(first) if first.eq_ignore_ascii_case("AppData") => match comps.next() {
+    let among = |name: &str, list: &[&str]| list.iter().any(|d| name.eq_ignore_ascii_case(d));
+    match names.next() {
+        Some(first) if first.eq_ignore_ascii_case("Library") => {
+            names.next().is_some_and(|second| among(second, SENSITIVE_LIBRARY_DIRS))
+        }
+        Some(first) if first.eq_ignore_ascii_case("AppData") => match names.next() {
             // AppData 自体は配下の 3 か所をすべて含むので断る
             None => true,
-            Some(second) => SENSITIVE_APPDATA_DIRS
-                .iter()
-                .any(|d| second.eq_ignore_ascii_case(d)),
+            Some(second) => among(second, SENSITIVE_APPDATA_DIRS),
         },
         _ => false,
     }
 }
 
 fn check_scan_root_not_too_broad_with(root: &Path, home: Option<&Path>) -> Result<(), String> {
-    let sensitive = home.is_some_and(|h| {
-        let lib = h.join("Library");
-        SENSITIVE_LIBRARY_DIRS.iter().any(|d| root.starts_with(lib.join(d)))
-            || is_sensitive_appdata(root, h)
-    });
-    if sensitive {
+    if home.is_some_and(|h| is_sensitive_in_home(root, h)) {
         Err(format!("このフォルダは取り込みの対象にできません: {}", root.display()))
     } else {
         Ok(())
@@ -3546,7 +3799,8 @@ fn scan_directory_sync(
 
     let app_for_progress = app.clone();
     let scan_id_for_progress = scan_id.clone();
-    let filter = ScanFilter::with_extensions(&extensions);
+    let mut filter = ScanFilter::with_extensions(&extensions);
+    filter.home = home_dir_canonical();
     let outcome = walk_intake_directory(
         &root_canonical,
         &filter,
@@ -3618,10 +3872,13 @@ struct ScanAllowlistState(Mutex<HashSet<PathBuf>>);
 #[tauri::command]
 async fn scan_directory(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     root: String,
     scan_id: String,
     extensions: Vec<String>,
 ) -> Result<ScanResult, String> {
+    // 走査はファイルを読む許可を作るので、別ウィンドウ（viewer）からは受けない
+    require_main_window(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         scan_directory_sync(root, scan_id, extensions, &app)
     })
@@ -3689,8 +3946,10 @@ fn open_allowlisted_file(path: &Path) -> std::io::Result<fs::File> {
 #[tauri::command]
 async fn read_scanned_file(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     path: String,
 ) -> Result<tauri::ipc::Response, String> {
+    require_main_window(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         let candidate = PathBuf::from(&path);
         let allowed = {
@@ -4001,17 +4260,54 @@ fn shared_blob_dir(root: &str, hash: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// 一覧で名前を返す「読めなかったファイル」の上限
+const SHARED_LIST_MAX_SKIPPED: usize = 10_000;
+/// read_dir の途中の失敗がこの回数を超えたら列挙を打ち切る（同じ失敗の繰り返しで終わらないのを防ぐ）
+const SHARED_LIST_MAX_ITER_ERRORS: usize = 100;
+
+/// `shared_list` の戻り値。欄の名前は TS 側（local-folder.ts）と揃える
+#[derive(Debug, Default, Serialize)]
+struct SharedListResult {
+    /// 読めたエントリの JSON 文字列
+    entries: Vec<String>,
+    /// 候補のファイル名だが読めなかった・壊れている・中の id が違うもの（名前の id の部分）
+    skipped: Vec<String>,
+    /// `skipped` に入りきらない・列挙に失敗した分がある（名前の分からない読み落としがある）
+    truncated: bool,
+}
+
+impl SharedListResult {
+    fn skip(&mut self, id: &str) {
+        if self.skipped.len() < SHARED_LIST_MAX_SKIPPED {
+            self.skipped.push(id.to_string());
+        } else {
+            self.truncated = true;
+        }
+    }
+}
+
 /// 指定 entry_type の全エントリ JSON 文字列を返す（list 用）。
 /// メタデータ単体ではなく `{entry, body_base64}` をそのまま返し、TS 側で必要な部分だけ使う。
-fn shared_list_sync(root: String, entry_type: String) -> Result<Vec<String>, String> {
+/// 読めなかったものは黙って落とさず、`skipped` と `truncated` で呼び出し側へ伝える。
+fn shared_list_sync(root: String, entry_type: String) -> Result<SharedListResult, String> {
     let dir = shared_type_dir_ro(&root, &entry_type)?;
-    let mut out = Vec::new();
+    let mut out = SharedListResult::default();
     let entries = match fs::read_dir(&dir) {
         Ok(e) => e,
-        Err(_) => return Ok(out), // ディレクトリが空 / 未作成は空リスト
+        // まだ誰も共有していない種類のフォルダは空。ほかの失敗は「空」と区別して返す
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(e) => return Err(format!("一覧の読み取りに失敗しました: {} ({e})", dir.display())),
     };
+    let mut iter_errors = 0;
     for entry in entries {
-        let entry = entry.map_err(|e| format!("エントリ読み取り失敗: {e}"))?;
+        let Ok(entry) = entry else {
+            out.truncated = true;
+            iter_errors += 1;
+            if iter_errors >= SHARED_LIST_MAX_ITER_ERRORS {
+                break;
+            }
+            continue;
+        };
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
@@ -4024,18 +4320,22 @@ fn shared_list_sync(root: String, entry_type: String) -> Result<Vec<String>, Str
         if validate_id(stem).is_err() {
             continue;
         }
-        // リンクを辿らず・FIFO で固まらず・上限つきで読む。読めないファイルは飛ばす（一覧全体は失敗させない）
-        let Ok(content) = read_shared_file(&path) else { continue };
+        // リンクを辿らず・FIFO で固まらず・上限つきで読む。1 件の失敗で一覧全体は失敗させない
+        let Ok(content) = read_shared_file(&path) else {
+            out.skip(stem);
+            continue;
+        };
         // 中身の entry.id がファイル名（stem）と違うものは、別の entry を装ったファイルなので返さない。
-        // 壊れた JSON も一覧に出さない（TS 側でも読めずに捨てられるもの）
+        // 壊れた JSON も一覧に出さない
         let id_matches = serde_json::from_str::<serde_json::Value>(&content)
             .ok()
             .and_then(|v| v.get("entry")?.get("id")?.as_str().map(|s| s == stem))
             .unwrap_or(false);
         if !id_matches {
+            out.skip(stem);
             continue;
         }
-        out.push(content);
+        out.entries.push(content);
     }
     Ok(out)
 }
@@ -4054,22 +4354,44 @@ const SHARED_FILE_MAX_BYTES: u64 = 512 * 1024 * 1024;
 /// unix は O_NOFOLLOW + O_NONBLOCK で開くので、確認のあとに FIFO へ差し替えられても書き手を
 /// 待って止まらない（SHARED_WRITE_LOCK を持ったまま固まらない）。開いたあとの実体も通常ファイルか
 /// 確かめ、上限（512 MiB）の 1 バイト先で打ち切る。
-/// Windows の「再解析点」属性（シンボリックリンク・ジャンクションなど）
+/// Windows の「再解析点」属性（シンボリックリンク・ジャンクション・クラウド同期のファイルなど）
 #[cfg(any(windows, test))]
 const WIN_FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 /// Windows: リンクをたどらず、リンクそのものを開く
 #[cfg(windows)]
 const WIN_FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 
-/// 開いたハンドルの属性に再解析点があるか（Windows のリンク差し替えの検出。属性値の判定だけなので全 OS で試せる）
+/// 開いたハンドルの属性に再解析点があるか（属性値の判定だけなので全 OS で試せる）
 #[cfg(any(windows, test))]
 fn has_reparse_point_attr(attrs: u32) -> bool {
     attrs & WIN_FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
+/// 再解析点には、リンク（別の場所を指すもの）のほかに、クラウド同期のファイル（OneDrive など）もある。
+/// リンクでないものは、ふつうに開き直して読む（まだ手元に無い中身は、そうしないと取りに行かない）。
+/// 開き直すあいだに別のものへ差し替わったら（大きさか日時が違う）断る。リンクとフォルダはそのまま返し、
+/// 呼び出し元が断る
+#[cfg(windows)]
+fn reopen_cloud_file(path: &Path, file: fs::File) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::MetadataExt;
+    let marked = file.metadata()?;
+    if !has_reparse_point_attr(marked.file_attributes()) || !marked.is_file() {
+        return Ok(file);
+    }
+    let opened = fs::File::open(path)?;
+    let meta = opened.metadata()?;
+    let same = meta.len() == marked.len()
+        && meta.creation_time() == marked.creation_time()
+        && meta.last_write_time() == marked.last_write_time();
+    if !same {
+        return Err(std::io::Error::other("読み取りの途中で、ファイルが入れ替わりました"));
+    }
+    Ok(opened)
+}
+
 /// 通常ファイルを、リンクをたどらず・FIFO で固まらずに開く。
 /// - Unix: O_NOFOLLOW | O_NONBLOCK
-/// - Windows: FILE_FLAG_OPEN_REPARSE_POINT で開き、開いたハンドルに再解析点があれば断る
+/// - Windows: FILE_FLAG_OPEN_REPARSE_POINT で開き、開いたハンドルがリンクなら断る
 ///   （検査のあとにリンクへ差し替えられても、たどらない）
 fn open_regular_file_nofollow(path: &Path) -> Result<fs::File, String> {
     let file = {
@@ -4088,6 +4410,7 @@ fn open_regular_file_nofollow(path: &Path) -> Result<fs::File, String> {
                 .read(true)
                 .custom_flags(WIN_FILE_FLAG_OPEN_REPARSE_POINT)
                 .open(path)
+                .and_then(|file| reopen_cloud_file(path, file))
         }
         #[cfg(not(any(unix, windows)))]
         {
@@ -4096,13 +4419,7 @@ fn open_regular_file_nofollow(path: &Path) -> Result<fs::File, String> {
     }
     .map_err(|e| format!("ファイル読み取り失敗: {e}"))?;
     let opened = file.metadata().map_err(|e| format!("ファイル読み取り失敗: {e}"))?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if has_reparse_point_attr(opened.file_attributes()) {
-            return Err("通常のファイルではありません".to_string());
-        }
-    }
+    // Windows の is_file は、リンク（別の場所を指す再解析点）とフォルダで false になる
     if !opened.is_file() {
         return Err("通常のファイルではありません".to_string());
     }
@@ -4320,18 +4637,30 @@ fn shared_versions_dir(root: &str, id: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// 前の版のファイル名を新しい順に返す（名前の形が合うものだけ）
-fn list_version_names(dir: &Path) -> Vec<String> {
-    let Ok(rd) = fs::read_dir(dir) else { return Vec::new() };
-    let mut names: Vec<String> = rd
-        .flatten()
-        .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
-        .filter_map(|e| e.file_name().to_str().map(str::to_string))
-        .filter(|n| is_valid_version_name(n))
-        .collect();
+/// 前の版のファイル名を新しい順に返す（名前の形が合うものだけ）。
+/// フォルダが無ければ空。それ以外の失敗は Err（「版が無い」と取り違えないため）
+fn list_version_names(dir: &Path) -> Result<Vec<String>, String> {
+    let failed = |e: std::io::Error| format!("前の版の一覧に失敗しました: {} ({e})", dir.display());
+    let rd = match fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(failed(e)),
+    };
+    let mut names = Vec::new();
+    for entry in rd {
+        let entry = entry.map_err(failed)?;
+        if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
+            continue;
+        }
+        if let Some(name) = entry.file_name().to_str() {
+            if is_valid_version_name(name) {
+                names.push(name.to_string());
+            }
+        }
+    }
     // 先頭 13 桁が同じ長さの数字なので、文字列の降順がそのまま新しい順
     names.sort_by(|a, b| b.cmp(a));
-    names
+    Ok(names)
 }
 
 /// 前の版の名前の先頭（UTC ミリ秒）がこれより未来なら、時計のずれ・偽造とみなして数えずに消す
@@ -4383,14 +4712,14 @@ fn snapshot_previous_version(
         .unwrap_or(0);
     let dir = shared_versions_dir(root, id)?;
     // 未来の版は数えずに消す
-    for n in list_version_names(&dir) {
+    for n in list_version_names(&dir)? {
         let ts: u128 = n[..13].parse().unwrap_or(0);
         if ts > millis + SHARED_VERSION_FUTURE_LIMIT_MS {
             let _ = fs::remove_file(dir.join(n));
         }
     }
     // 同じ内容（hash 部分）の版がすでにあれば増やさない
-    if list_version_names(&dir).iter().any(|n| n[14..30] == short) {
+    if list_version_names(&dir)?.iter().any(|n| n[14..30] == short) {
         return Ok(());
     }
     let name = format!("{millis:013}-{short}.json");
@@ -4401,14 +4730,16 @@ fn snapshot_previous_version(
     // 今控えた版は必ず残し、残りの新しい順で合計 5 件まで
     let mut keep: std::collections::HashSet<String> = std::collections::HashSet::new();
     keep.insert(name);
-    for n in list_version_names(&dir) {
+    // ここからは古い版の整理だけ。今の版は控え終えているので、一覧に失敗しても書き込みは止めない
+    let names = list_version_names(&dir).unwrap_or_default();
+    for n in &names {
         if keep.len() >= SHARED_VERSIONS_KEEP {
             break;
         }
-        keep.insert(n);
+        keep.insert(n.clone());
     }
-    for n in list_version_names(&dir) {
-        if !keep.contains(&n) {
+    for n in &names {
+        if !keep.contains(n) {
             let _ = fs::remove_file(dir.join(n));
         }
     }
@@ -4418,7 +4749,7 @@ fn snapshot_previous_version(
 /// 前の版のファイル名を新しい順に返す。無ければ空
 fn shared_versions_list_sync(root: String, id: String) -> Result<Vec<String>, String> {
     let dir = shared_versions_dir_ro(&root, &id)?;
-    Ok(list_version_names(&dir))
+    list_version_names(&dir)
 }
 
 /// 前の版の中身を読む。name は `<13 桁>-<16 桁 hex>.json` の形だけ受ける
@@ -4850,13 +5181,34 @@ fn shared_readable_sync_blocking(
     readable_cleanup(&dir, &id, &keep)
 }
 
+/// blob（共有した素材の本体）として読むファイルの大きさの上限。素材を base64 で IPC に
+/// 載せる上限（受信箱）に合わせる。
+const SHARED_BLOB_MAX_BYTES: u64 = INBOX_MAX_READ_BYTES;
+
 /// Blob を hash で読み出す（base64 で返す）。
 fn shared_blob_read_sync(root: String, hash: String) -> Result<String, String> {
+    shared_blob_read_capped(root, hash, SHARED_BLOB_MAX_BYTES)
+}
+
+/// shared_blob_read_sync の本体（上限を単体テストで小さくできるように分けている）。
+/// 共有フォルダは他人が書けるので、リンクをたどらず通常ファイルだけを、上限までしか読まない。
+fn shared_blob_read_capped(root: String, hash: String, max_bytes: u64) -> Result<String, String> {
     use base64::Engine;
     let dir = shared_blob_dir_ro(&root, &hash)?;
     let hex_part = &hash["sha256:".len()..];
     let path = dir.join(hex_part);
-    let bytes = fs::read(&path).map_err(|e| format!("blob 読み取り失敗: {e}"))?;
+    let file = open_regular_file_nofollow(&path).map_err(|e| format!("blob 読み取り失敗: {e}"))?;
+    let len = file.metadata().map_err(|e| format!("blob 読み取り失敗: {e}"))?.len();
+    if len > max_bytes {
+        return Err(format!("blob が大きすぎます: {len} bytes, limit {max_bytes}"));
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("blob 読み取り失敗: {e}"))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(format!("blob が大きすぎます: limit {max_bytes}"));
+    }
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
@@ -5095,17 +5447,94 @@ fn shared_root_diagnose_sync(root: String, remote: Option<String>) -> SharedRoot
     }
 }
 
+/// 再接続先が、共有（またはその下のフォルダ）を指す形か。Windows の explorer.exe はファイルの
+/// パスを渡すと開いて（実行して）しまうので、深いパスと実行ファイル風の名前は通さない。
+/// - UNC: `\\host\share`（末尾の `\` は可）
+/// - smb / afp / cifs: `scheme://host/share[/folder...]`（末尾の `/` は可）。macOS は共有の下の
+///   フォルダを直接マウントでき、控えがその形になる。`open` はマウントするだけでファイルは開かない
+/// - nfs: `nfs://host/export/...`（export のパス自体が何段にもなる）
+///
+/// URL の形は Windows では受けない（控えは常に UNC）。
+///
+/// OS 側の解釈で別のものを指しうる文字（UNC の区切り記号・ストリーム指定など）と、URL の
+/// 符号化された区切り・点・NUL は、ホストやフォルダの名前として受けない。
+fn is_share_root_remote(remote: &str) -> bool {
+    is_share_root_remote_for(remote, cfg!(windows))
+}
+
+/// URL の 1 区切り分の `%XX` を戻す（名前の判定にだけ使う。形の崩れた `%` はそのまま残す）。
+fn percent_decoded(part: &str) -> String {
+    let bytes = part.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |at: usize| bytes.get(at).and_then(|b| (*b as char).to_digit(16));
+        match (bytes[i], hex(i + 1), hex(i + 2)) {
+            (b'%', Some(hi), Some(lo)) => {
+                out.push((hi * 16 + lo) as u8);
+                i += 3;
+            }
+            (b, _, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// is_share_root_remote の本体（OS ごとの違いを単体テストできるように分けている）。
+fn is_share_root_remote_for(remote: &str, windows: bool) -> bool {
+    if remote.contains(['"', '\n', '\r', '\0']) {
+        return false;
+    }
+    let name_ok = |p: &&str| !p.is_empty() && !matches!(*p, "." | ".." | "?");
+    let looks_executable = |p: &str| blocked_open_ext(Path::new(p)).is_some();
+    if let Some(rest) = remote.strip_prefix("\\\\") {
+        let parts: Vec<&str> = rest.strip_suffix('\\').unwrap_or(rest).split('\\').collect();
+        // WebDAV 経由では 2 段目がファイルのこともあるので、実行ファイル風の名前は断る
+        return !rest.contains(['/', ',', ';', '=', ':', '*', '?', '<', '>', '|'])
+            && parts.len() == 2
+            && parts.iter().all(name_ok)
+            && !looks_executable(parts[1]);
+    }
+    if windows {
+        return false;
+    }
+    let Some((scheme, rest)) = remote.split_once("://") else {
+        return false;
+    };
+    if rest.contains(['\\', '?', '#']) {
+        return false;
+    }
+    let parts: Vec<&str> = rest.strip_suffix('/').unwrap_or(rest).split('/').collect();
+    // 先頭はホスト（user@host:port）。符号化の検査はその後ろのパスだけ
+    let encoded_separator = parts.iter().skip(1).any(|p| {
+        let p = p.to_ascii_lowercase();
+        ["%2f", "%5c", "%2e", "%00"].iter().any(|bad| p.contains(bad))
+    });
+    if encoded_separator {
+        return false;
+    }
+    let depth_ok = match scheme {
+        "smb" | "afp" | "cifs" => {
+            // 深いパスの末尾は、符号化を戻した名前でも実行ファイル風でないことを見る
+            parts.len() == 2
+                || (parts.len() > 2 && !parts.last().is_some_and(|p| looks_executable(&percent_decoded(p))))
+        }
+        "nfs" => true,
+        _ => false,
+    };
+    depth_ok && parts.iter().all(name_ok)
+}
+
 /// 控えてある接続先を OS に渡して再接続を頼む。
 /// macOS は `open smb://…`（Finder がキーチェーンの資格情報でマウントする）、
 /// Windows は `explorer.exe \\host\share`（切断されたドライブが繋がり直す／資格情報を聞く）。
 /// 受け付けるのはネットワーク共有の形だけ。任意の URL やパスを開く口にはしない。
 fn shared_root_reconnect_sync(remote: String) -> Result<(), String> {
     let remote = remote.trim().to_string();
-    let is_url = ["smb://", "afp://", "nfs://", "cifs://"]
-        .iter()
-        .any(|p| remote.starts_with(p));
-    let is_unc = remote.starts_with("\\\\") && !remote.contains(['/', '"', '\n', '\r']);
-    if !(is_url || is_unc) {
+    if !is_share_root_remote(&remote) {
         return Err(format!("再接続先の形が不正です: {remote}"));
     }
     #[cfg(target_os = "macos")]
@@ -5190,7 +5619,7 @@ where
 }
 
 #[tauri::command]
-async fn shared_list(root: String, entry_type: String) -> Result<Vec<String>, String> {
+async fn shared_list(root: String, entry_type: String) -> Result<SharedListResult, String> {
     shared_off_main_result(move || shared_list_sync(root, entry_type)).await
 }
 
@@ -5322,7 +5751,8 @@ async fn shared_root_diagnose(root: String, remote: Option<String>) -> SharedRoo
 }
 
 #[tauri::command]
-async fn shared_root_reconnect(remote: String) -> Result<(), String> {
+async fn shared_root_reconnect(window: tauri::WebviewWindow, remote: String) -> Result<(), String> {
+    require_main_window(&window)?;
     shared_off_main_result(move || shared_root_reconnect_sync(remote)).await
 }
 
@@ -7534,7 +7964,10 @@ pub fn run() {
             // メモの窓（quick-memo）は、送信と片付けのほかは何も呼べない。capabilities の ACL は
             // アプリ自前のコマンドには効かないため、ここで入口ごと絞る
             let message = &invoke.message;
-            if !quick_memo::is_command_allowed(message.webview_ref().label(), message.command()) {
+            let label = message.webview_ref().label();
+            if !quick_memo::is_command_allowed(label, message.command())
+                || !is_main_only_command_allowed(label, message.command())
+            {
                 invoke
                     .resolver
                     .reject("このウィンドウからは実行できません");
@@ -8256,7 +8689,7 @@ server.listen(0, "127.0.0.1", () => {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().to_string_lossy().to_string();
         let out = shared_list_sync(root.clone(), "knowledge".into()).unwrap();
-        assert!(out.is_empty());
+        assert!(out.entries.is_empty() && out.skipped.is_empty() && !out.truncated);
         assert!(!tmp.path().join("knowledge").exists());
         // blob の存在確認も同じ
         let hash = format!("sha256:{}", "ab".repeat(32));
@@ -8280,8 +8713,57 @@ server.listen(0, "127.0.0.1", () => {
         // 壊れた JSON
         fs::write(dir.join("0192a000-0000-7000-8000-000000000004.json"), "not json").unwrap();
         let out = shared_list_sync(root, "knowledge".into()).unwrap();
-        assert_eq!(out.len(), 1);
-        assert!(out[0].contains(real));
+        assert_eq!(out.entries.len(), 1);
+        assert!(out.entries[0].contains(real));
+        // 外したものは名前が返る
+        let mut skipped = out.skipped.clone();
+        skipped.sort();
+        assert_eq!(skipped, vec![shadow.to_string(), "0192a000-0000-7000-8000-000000000004".to_string()]);
+        assert!(!out.truncated);
+    }
+
+    #[test]
+    fn shared_list_skipped_is_capped() {
+        let mut out = SharedListResult::default();
+        for i in 0..SHARED_LIST_MAX_SKIPPED {
+            out.skip(&i.to_string());
+        }
+        assert!(!out.truncated);
+        out.skip("over");
+        assert!(out.truncated);
+        assert_eq!(out.skipped.len(), SHARED_LIST_MAX_SKIPPED);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shared_list_reports_unreadable_files_and_folders() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_string_lossy().to_string();
+        let dir = tmp.path().join("notes");
+        fs::create_dir_all(&dir).unwrap();
+        let ok = "0192a000-0000-7000-8000-000000000001";
+        let locked = "0192a000-0000-7000-8000-000000000002";
+        for id in [ok, locked] {
+            fs::write(dir.join(format!("{id}.json")), format!(r#"{{"entry":{{"id":"{id}"}}}}"#)).unwrap();
+        }
+        let locked_path = dir.join(format!("{locked}.json"));
+        fs::set_permissions(&locked_path, fs::Permissions::from_mode(0o000)).unwrap();
+        // root ユーザーでは chmod が効かないので、その場合は飛ばす
+        if fs::read(&locked_path).is_ok() {
+            return;
+        }
+        let out = shared_list_sync(root.clone(), "notes".into()).unwrap();
+        assert_eq!(out.entries.len(), 1);
+        assert_eq!(out.skipped, vec![locked.to_string()]);
+        // フォルダ自体が読めないときは、空の一覧ではなく Err
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let listed = shared_list_sync(root, "notes".into());
+        let versions = list_version_names(&dir);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(listed.is_err());
+        assert!(versions.is_err());
+        assert!(list_version_names(&tmp.path().join("missing")).unwrap().is_empty());
     }
 
     #[test]
@@ -8374,8 +8856,8 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
             fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o755)).unwrap();
             return;
         }
-        assert!(shared_list_sync(root.clone(), "notes".into()).unwrap().is_empty());
-        assert!(shared_list_sync(root.clone(), "templates".into()).unwrap().is_empty());
+        assert!(shared_list_sync(root.clone(), "notes".into()).unwrap().entries.is_empty());
+        assert!(shared_list_sync(root.clone(), "templates".into()).unwrap().entries.is_empty());
         let err = shared_write_sync(
             root.clone(),
             "templates".into(),
@@ -8611,6 +9093,32 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         // 存在しない id / 空 id
         assert_eq!(find_media_data_file(dir, "missing"), None);
         assert_eq!(find_media_data_file(dir, ""), None);
+    }
+
+    /// 隣に置くファイル（文字起こし・抽出テキストなど）は、名前をそのまま id に書いても本体として返さない
+    #[test]
+    fn find_media_data_file_does_not_return_companion_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::write(dir.join("rec-1.wav"), b"audio").unwrap();
+        for suffix in ["meta.json", "txt", "transcript.json", "cleanup.json", "summary.json", "wav.tmp"] {
+            let name = format!("rec-1.{suffix}");
+            fs::write(dir.join(&name), b"companion").unwrap();
+            assert_eq!(find_media_data_file(dir, &name), None, "{name}");
+            assert_eq!(find_media_data_file(dir, &name.to_uppercase()), None, "{name}");
+        }
+        assert_eq!(find_media_data_file(dir, "rec-1"), Some(dir.join("rec-1.wav")));
+    }
+
+    /// 点を含む古い id（拡張子なしで置いたもの）は、これまでどおり引ける。フォルダは返さない
+    #[test]
+    fn find_media_data_file_keeps_dotted_legacy_ids() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::write(dir.join("m1.docx"), b"legacy").unwrap();
+        assert_eq!(find_media_data_file(dir, "m1.docx"), Some(dir.join("m1.docx")));
+        fs::create_dir(dir.join("folder-id")).unwrap();
+        assert_eq!(find_media_data_file(dir, "folder-id"), None);
     }
 
     #[test]
@@ -9324,15 +9832,15 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let inbox = tmp.path().join(INBOX_SUBDIR);
         fs::create_dir_all(&inbox).unwrap();
         fs::write(inbox.join("ok.png"), b"abc").unwrap();
-        assert!(inbox_read(root.clone(), "ok.png".into()).is_ok());
+        assert!(inbox_read_impl(root.clone(), "ok.png".into()).is_ok());
         // 上限超過は sparse ファイルで作る（実データは書かない）
         let big = inbox.join("big.mp4");
         let f = fs::File::create(&big).unwrap();
         f.set_len(INBOX_MAX_READ_BYTES + 1).unwrap();
-        let err = inbox_read(root.clone(), "big.mp4".into()).unwrap_err();
+        let err = inbox_read_impl(root.clone(), "big.mp4".into()).unwrap_err();
         assert!(err.starts_with("inbox-file-too-large"));
         // 取り込みの一覧にもそのファイルは並ぶ（その 1 件だけ読めずに飛ばされる）
-        let names: Vec<String> = inbox_list(root.clone()).unwrap().into_iter().map(|i| i.name).collect();
+        let names: Vec<String> = inbox_list_impl(root.clone()).unwrap().into_iter().map(|i| i.name).collect();
         assert!(names.contains(&"big.mp4".to_string()));
     }
 
@@ -9413,10 +9921,10 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         fs::write(&secret, "secret").unwrap();
         std::os::unix::fs::symlink(&secret, inbox.join("photo.png")).unwrap();
         fs::write(inbox.join("real.png"), b"x").unwrap();
-        let names: Vec<String> = inbox_list(root.clone()).unwrap().into_iter().map(|i| i.name).collect();
+        let names: Vec<String> = inbox_list_impl(root.clone()).unwrap().into_iter().map(|i| i.name).collect();
         assert_eq!(names, vec!["real.png".to_string()]);
-        assert!(inbox_read(root.clone(), "photo.png".into()).is_err());
-        assert!(inbox_mark_imported(root, "photo.png".into()).is_err());
+        assert!(inbox_read_impl(root.clone(), "photo.png".into()).is_err());
+        assert!(inbox_mark_imported_impl(root, "photo.png".into()).is_err());
         assert!(secret.exists());
     }
 
@@ -10327,6 +10835,112 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
     }
 
     #[test]
+    fn open_in_app_allows_only_listed_types() {
+        for n in [
+            "report.docx", "REPORT.DOCX", "a.pdf", "a.xlsx", "a.pptx", "a.doc", "a.xls", "a.ppt",
+            "a.pages", "a.numbers", "a.key", "a.epub", "a.csv",
+        ] {
+            assert!(check_openable_ext(Path::new(n)).is_ok(), "{n} は通るはず");
+        }
+        for n in [
+            "a.pyzw", "a.pyz", "a.docm", "a.xlsb", "a.svg", "a.html", "a.ahk", "a.wsb", "a", ".docx",
+            "a.docx.", "a.docx ", "a.exe ", "a.zip",
+        ] {
+            let err = check_openable_ext(Path::new(n)).unwrap_err();
+            assert!(err.starts_with(BLOCKED_OPEN_ERR_PREFIX), "{n} は断るはず");
+        }
+    }
+
+    /// 名前は文書でも、本体の拡張子が一覧に無ければ写しを作らない
+    #[test]
+    fn write_opened_copy_refuses_unlisted_body() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("m1.pyzw");
+        fs::write(&src, b"x").unwrap();
+        let out = tmp.path().join("opened").join("m1");
+        let err = write_opened_copy(&src, &out, "report.docx", "m1").unwrap_err();
+        assert_eq!(err, format!("{BLOCKED_OPEN_ERR_PREFIX}:pyzw"));
+        assert!(!out.exists());
+        // 本体に拡張子が無い旧形式は、表示名が文書なら今までどおり開ける
+        let legacy = tmp.path().join("legacy");
+        fs::write(&legacy, b"x").unwrap();
+        let out = tmp.path().join("opened").join("legacy");
+        assert_eq!(write_opened_copy(&legacy, &out, "report.docx", "legacy").unwrap(), out.join("report.docx"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn write_opened_copy_marks_copy_as_quarantined() {
+        use std::os::unix::ffi::OsStrExt;
+        let read_mark = |path: &Path| -> Option<String> {
+            let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+            let mut buf = [0u8; 256];
+            // SAFETY: バッファの長さを添えて渡す
+            let n = unsafe {
+                libc::getxattr(c_path.as_ptr(), c"com.apple.quarantine".as_ptr(), buf.as_mut_ptr().cast(), buf.len(), 0, 0)
+            };
+            usize::try_from(n).ok().map(|n| String::from_utf8_lossy(&buf[..n]).into_owned())
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("m1.docx");
+        fs::write(&src, b"v1").unwrap();
+        let out = tmp.path().join("opened").join("m1");
+
+        let dest = write_opened_copy(&src, &out, "計画.docx", "m1").unwrap();
+        let mark = read_mark(&dest).expect("新しい写しに印が付く");
+        assert!(mark.starts_with("0081;") && mark.ends_with(";Graphium;"), "{mark}");
+        // 原本には付けない
+        assert!(read_mark(&src).is_none());
+
+        // 編集済みの写しを開き直すときも付け直し、中身は変えない
+        fs::remove_file(&dest).unwrap();
+        fs::write(&dest, b"edited").unwrap();
+        assert!(read_mark(&dest).is_none());
+        write_opened_copy(&src, &out, "計画.docx", "m1").unwrap();
+        assert!(read_mark(&dest).is_some());
+        assert_eq!(fs::read(&dest).unwrap(), b"edited");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn write_opened_copy_marks_copy_with_zone_identifier() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("m1.docx");
+        fs::write(&src, b"v1").unwrap();
+        let dest = write_opened_copy(&src, &tmp.path().join("opened").join("m1"), "計画.docx", "m1").unwrap();
+        let mut stream = dest.as_os_str().to_os_string();
+        stream.push(":Zone.Identifier");
+        assert_eq!(fs::read_to_string(PathBuf::from(stream)).unwrap(), "[ZoneTransfer]\r\nZoneId=3\r\n");
+        assert_eq!(fs::read(&dest).unwrap(), b"v1");
+    }
+
+    #[test]
+    fn export_folder_copy_adds_bin_to_added_exts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("export");
+        fs::create_dir_all(dir.join("materials")).unwrap();
+        let exts = [
+            "pyz", "pyzw", "ahk", "wsb", "xlm", "theme", "themepack", "vhd", "vhdx", "website", "hlp", "msu",
+            "cab",
+        ];
+        for (i, ext) in exts.iter().enumerate() {
+            let src = tmp.path().join(format!("m{i}.{ext}"));
+            fs::write(&src, b"x").unwrap();
+            let copied = export_folder::copy_media_into(&dir, &src, &format!("m{i}")).unwrap().unwrap();
+            assert_eq!(copied.file, format!("materials/m{i}.{ext}.bin"));
+        }
+        // 研究データの形式は、元の名前のまま写す（解析ソフトや台本が拡張子で拾う）
+        for (i, ext) in ["xrdml", "img", "dot", "pot", "xlsb", "xlt"].iter().enumerate() {
+            let data = tmp.path().join(format!("d{i}.{ext}"));
+            fs::write(&data, b"x").unwrap();
+            assert_eq!(
+                export_folder::copy_media_into(&dir, &data, &format!("d{i}")).unwrap().unwrap().file,
+                format!("materials/d{i}.{ext}")
+            );
+        }
+    }
+
+    #[test]
     fn blocked_open_exts_include_macro_office() {
         for n in ["a.docm", "a.XLSM", "a.pptm", "a.dotm", "a.xltm", "a.potm", "a.ppam", "a.ppsm", "a.sldm"] {
             assert!(blocked_open_ext(Path::new(n)).is_some(), "{n} は断るはず");
@@ -10423,7 +11037,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let root = link.to_str().unwrap().to_string();
         shared_write_sync(root.clone(), "notes".into(), "00000000-0000-7000-8000-000000000001".into(), "{}".into(), None, None).unwrap();
         assert!(real.join("notes").join("00000000-0000-7000-8000-000000000001.json").exists());
-        let items = inbox_list(root.clone()).unwrap();
+        let items = inbox_list_impl(root.clone()).unwrap();
         assert_eq!(items.len(), 1);
         // Inbox 自体がリンクでも通る
         let other = tmp.path().join("other");
@@ -10432,7 +11046,7 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         fs::create_dir_all(&inbox_target).unwrap();
         fs::write(inbox_target.join("b.png"), b"x").unwrap();
         std::os::unix::fs::symlink(&inbox_target, other.join(INBOX_SUBDIR)).unwrap();
-        assert_eq!(inbox_list(other.to_str().unwrap().to_string()).unwrap().len(), 1);
+        assert_eq!(inbox_list_impl(other.to_str().unwrap().to_string()).unwrap().len(), 1);
     }
 
     #[test]
@@ -10627,6 +11241,22 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
         assert!(read_in(&places, "p", "f.csv", "data").is_err());
         assert!(read_regular_file_limited(&fifo, 100, || Ok(())).is_err());
+    }
+
+    /// リンクは断り、ふつうのファイルは読む（リンクを作る権限が無い環境では、リンクの側は確かめない）
+    #[cfg(windows)]
+    #[test]
+    fn regular_files_open_and_links_are_refused_on_windows() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real.json");
+        fs::write(&real, b"{}").unwrap();
+        assert!(open_regular_file_nofollow(&real).is_ok());
+        assert!(open_regular_file_nofollow(tmp.path()).is_err());
+        let link = tmp.path().join("link.json");
+        if std::os::windows::fs::symlink_file(&real, &link).is_ok() {
+            assert!(open_regular_file_nofollow(&link).is_err());
+            assert!(read_shared_file(&link).is_err());
+        }
     }
 
     #[test]
@@ -11358,5 +11988,318 @@ OK           Z:        \\\\nas\\Kumagai\\deeper        Microsoft Windows Network
         let other = tempfile::tempdir().unwrap();
         let other_file = fs::canonicalize(other.path()).unwrap().join("z");
         assert_eq!(locate_in_places(&places, &other_file), None);
+    }
+
+    // ── 命令の守り（走査・再接続・受信箱・blob・窓・子プロセスの環境） ──
+
+    fn scan_under(root: &Path, home: &Path) -> Vec<String> {
+        let mut filter = ScanFilter::with_extensions(&["txt".to_string()]);
+        filter.home = Some(home.to_path_buf());
+        let cancel = AtomicBool::new(false);
+        let outcome = walk_intake_directory(root, &filter, 100, &cancel, Duration::from_secs(3600), |_| {});
+        let mut names: Vec<String> = outcome.files.into_iter().map(|f| f.relative_path).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn walk_intake_directory_does_not_descend_into_sensitive_dirs() {
+        let tmp = ScanTestDir::new("sensitive");
+        let home = &tmp.path;
+        for rel in [
+            "Library/Keychains",
+            "Library/Application Support/app",
+            "Library/HTTPStorages/app",
+            "Library/WebKit/app",
+            "Library/CloudStorage/box",
+            "Library/Mobile Documents",
+            "AppData/Roaming",
+            "Documents",
+            "project/Library/Preferences",
+        ] {
+            fs::create_dir_all(home.join(rel)).unwrap();
+            fs::write(home.join(rel).join("a.txt"), b"x").unwrap();
+        }
+        // ホームそのものを起点にしても、機密のフォルダには降りない。ふつうの場所は拾う
+        assert_eq!(
+            scan_under(home, home),
+            vec![
+                "Documents/a.txt",
+                "Library/CloudStorage/box/a.txt",
+                "Library/Mobile Documents/a.txt",
+                "project/Library/Preferences/a.txt",
+            ]
+        );
+        // ~/Library を起点にしても同じ
+        assert_eq!(
+            scan_under(&home.join("Library"), home),
+            vec!["CloudStorage/box/a.txt", "Mobile Documents/a.txt"]
+        );
+    }
+
+    #[test]
+    fn sensitive_scan_root_ignores_data_volume_prefix() {
+        let home = Path::new("/Users/x");
+        let t = |p: &str| check_scan_root_not_too_broad_with(Path::new(p), Some(home));
+        assert!(t("/System/Volumes/Data/Users/x/Library/Keychains").is_err());
+        assert!(t("/System/Volumes/Data/Users/x/Library/Application Support/app").is_err());
+        assert!(t("/users/x/library/keychains").is_err());
+        assert!(t("/System/Volumes/Data/Users/x/Documents").is_ok());
+        assert!(t("/System/Volumes/Data/Users/x").is_ok());
+        // ホーム側に接頭辞が付いていても同じ判定になる
+        let home = Path::new("/System/Volumes/Data/Users/x");
+        assert!(check_scan_root_not_too_broad_with(Path::new("/Users/x/Library/Mail"), Some(home)).is_err());
+    }
+
+    #[test]
+    fn share_root_remote_accepts_only_share_roots() {
+        for ok in [
+            r"\\nas\share",
+            r"\\nas\share\",
+            r"\\nas\My Share",
+            r"\\host@SSL\DavWWWRoot",
+            "smb://ada@nas.local/share",
+            "smb://ada@nas.local/My%20Share/",
+            "afp://nas.local/share",
+            "nfs://nas.local/volume1/data",
+            // 共有の下のフォルダを直接マウントしている場合の控え
+            "smb://ada@nas.local/share/sub",
+            "smb://ada@nas.local/share/lab/2026%20data/",
+            // ふつうの名前（日本語・空白）
+            r"\\nas\共有 資料",
+            "smb://nas/share",
+            "smb://nas/share/sub",
+            "smb://nas/共有 資料",
+            "smb://nas/%E5%85%B1%E6%9C%89",
+        ] {
+            assert!(is_share_root_remote_for(ok, false), "{ok} は通るはず");
+        }
+        for ng in [
+            r"\\nas\share\a.bat",
+            r"\\nas\share\sub\",
+            r"\\nas",
+            r"\\nas\share\\",
+            r"\\?\C:",
+            r"\\.\pipe",
+            r"\\nas\..",
+            "smb://nas/share/payload.app",
+            "smb://nas/share/sub/run.command",
+            r"\\host@SSL\payload.bat",
+            r"\\nas\payload.exe.",
+            "smb://nas",
+            "smb://nas/share?x",
+            "smb://nas/..",
+            "nfs://nas/a/../b",
+            "https://example.com/share",
+            // 区切り記号などを含む UNC
+            r"\\host\payload.bat,",
+            r"\\host@SSL\payload.exe,",
+            r"\\host\payload.bat::$DATA",
+            r"\\host\share;x",
+            r"\\host\a*b",
+            r"\\host\a<b",
+            r"\\host\a|b",
+            r"\\ho,st\share",
+            // 符号化された区切り・点・NUL
+            "smb://nas/share%2Fpayload.app",
+            "smb://nas/share/sub/run%2Ecommand",
+            "smb://nas/share%5cx",
+            "afp://nas/share%00",
+            "cifs://nas/share/%2e%2e",
+            "nfs://nas/a%2fb",
+            // UNC の = と、符号化で拡張子を書き換えた深いパス
+            r"\\host\payload.bat=",
+            r"\\host\payload.exe=x",
+            "smb://nas/share/sub/run.%63ommand",
+            "smb://nas/share/sub/payload.%61pp",
+            "afp://nas/share/sub/run.command%20",
+        ] {
+            assert!(!is_share_root_remote_for(ng, false), "{ng} は断るはず");
+        }
+        // Windows の控えは UNC だけ。URL の形は受けない
+        assert!(is_share_root_remote_for(r"\\nas\share", true));
+        assert!(!is_share_root_remote_for("smb://nas/share", true));
+        assert!(!is_share_root_remote_for("nfs://nas/a/b", true));
+        // mount の出力から作った控えが、そのまま再接続に使える
+        let mount = "//u@nas.local/share/sub on /Volumes/sub (smbfs, nodev, nosuid)";
+        let remote = remote_from_mount_output(mount, Path::new("/Volumes/sub/x")).unwrap();
+        assert!(is_share_root_remote_for(&remote, false), "{remote}");
+        assert!(shared_root_reconnect_sync(r"\\nas\share\a.bat".into()).is_err());
+        // 控えを作る側の出力はそのまま通る
+        assert!(is_share_root_remote(&unc_share_root(r"\\nas\share\deeper\dir")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inbox_mark_imported_refuses_linked_imported_dir_and_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap().to_string();
+        let inbox = tmp.path().join(INBOX_SUBDIR);
+        fs::create_dir_all(&inbox).unwrap();
+        fs::write(inbox.join("a.png"), b"x").unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), inbox.join(INBOX_IMPORTED_SUBDIR)).unwrap();
+        assert!(inbox_mark_imported_impl(root.clone(), "a.png".into()).is_err());
+        assert_eq!(fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+        assert!(inbox.join("a.png").exists());
+
+        // 移し先の同名がリンクでも断る
+        fs::remove_file(inbox.join(INBOX_IMPORTED_SUBDIR)).unwrap();
+        fs::create_dir_all(inbox.join(INBOX_IMPORTED_SUBDIR)).unwrap();
+        let outside = elsewhere.path().join("target");
+        std::os::unix::fs::symlink(&outside, inbox.join(INBOX_IMPORTED_SUBDIR).join("a.png")).unwrap();
+        assert!(inbox_mark_imported_impl(root.clone(), "a.png".into()).is_err());
+        assert!(!outside.exists());
+
+        // ふつうの退避は今までどおり
+        fs::write(inbox.join("b.png"), b"y").unwrap();
+        inbox_mark_imported_impl(root, "b.png".into()).unwrap();
+        assert_eq!(fs::read(inbox.join(INBOX_IMPORTED_SUBDIR).join("b.png")).unwrap(), b"y");
+        assert!(!inbox.join("b.png").exists());
+    }
+
+    #[test]
+    fn imported_dir_check_allows_drives_without_canonical_paths() {
+        let ok = |p: &str| -> std::io::Result<PathBuf> { Ok(PathBuf::from(p)) };
+        let unsupported = || -> std::io::Result<PathBuf> { Err(std::io::ErrorKind::Unsupported.into()) };
+        assert!(imported_dir_is_in_inbox(ok("/r/Inbox"), ok("/r/Inbox/_imported")));
+        assert!(!imported_dir_is_in_inbox(ok("/r/Inbox"), ok("/elsewhere/_imported")));
+        assert!(imported_dir_is_in_inbox(unsupported(), unsupported()));
+        // 片方だけ正規化できないのは、ドライブの性質では説明できないので断る
+        assert!(!imported_dir_is_in_inbox(ok("/r/Inbox"), unsupported()));
+        assert!(!imported_dir_is_in_inbox(unsupported(), ok("/r/Inbox/_imported")));
+    }
+
+    /// Inbox 自体がリンク（NAS・外付けに置く構成）は、退避も削除も今までどおり
+    #[cfg(unix)]
+    #[test]
+    fn inbox_linked_inbox_still_works() {
+        let tmp = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap().to_string();
+        std::os::unix::fs::symlink(elsewhere.path(), tmp.path().join(INBOX_SUBDIR)).unwrap();
+        fs::write(elsewhere.path().join("a.png"), b"x").unwrap();
+        fs::write(elsewhere.path().join("b.png"), b"x").unwrap();
+        inbox_mark_imported_impl(root.clone(), "a.png".into()).unwrap();
+        assert!(elsewhere.path().join(INBOX_IMPORTED_SUBDIR).join("a.png").exists());
+        inbox_discard_impl(root, "b.png".into()).unwrap();
+        assert!(!elsewhere.path().join("b.png").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inbox_discard_removes_only_regular_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap().to_string();
+        let inbox = tmp.path().join(INBOX_SUBDIR);
+        fs::create_dir_all(inbox.join("dir")).unwrap();
+        let secret = tmp.path().join("secret");
+        fs::write(&secret, "s").unwrap();
+        std::os::unix::fs::symlink(&secret, inbox.join("link.png")).unwrap();
+        assert!(inbox_discard_impl(root.clone(), "link.png".into()).is_err());
+        assert!(inbox.join("link.png").symlink_metadata().is_ok());
+        assert!(inbox_discard_impl(root, "dir".into()).is_err());
+        assert!(secret.exists());
+    }
+
+    #[test]
+    fn shared_blob_read_refuses_oversize_and_non_regular() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("_blobs");
+        let hex = "ab".to_string() + &"0".repeat(62);
+        let hash = format!("sha256:{hex}");
+        let hh = root.join("ab");
+        fs::create_dir_all(&hh).unwrap();
+        let root = root.to_str().unwrap().to_string();
+        fs::write(hh.join(&hex), b"abc").unwrap();
+        assert_eq!(shared_blob_read_sync(root.clone(), hash.clone()).unwrap(), "YWJj");
+        assert!(shared_blob_read_capped(root.clone(), hash.clone(), 3).is_ok());
+        assert!(shared_blob_read_capped(root.clone(), hash.clone(), 2).is_err());
+        fs::remove_file(hh.join(&hex)).unwrap();
+        fs::create_dir(hh.join(&hex)).unwrap();
+        assert!(shared_blob_read_sync(root.clone(), hash.clone()).is_err());
+        #[cfg(unix)]
+        {
+            fs::remove_dir(hh.join(&hex)).unwrap();
+            let outside = tmp.path().join("outside");
+            fs::write(&outside, b"abc").unwrap();
+            std::os::unix::fs::symlink(&outside, hh.join(&hex)).unwrap();
+            assert!(shared_blob_read_sync(root, hash).is_err());
+        }
+    }
+
+    #[test]
+    fn main_only_commands_are_refused_for_other_windows() {
+        for c in MAIN_ONLY_COMMANDS {
+            assert!(is_main_only_command_allowed(MAIN_LABEL, c));
+            assert!(!is_main_only_command_allowed(VIEWER_LABEL, c), "{c}");
+        }
+        // 読むだけの命令は別ウィンドウからも呼べる
+        for c in ["read_media_transcript", "meeting_media_file_size", "read_media_sidecar", "shared_blob_read"] {
+            assert!(is_main_only_command_allowed(VIEWER_LABEL, c), "{c}");
+        }
+    }
+
+    #[test]
+    fn sidecar_command_drops_node_env() {
+        for raw in [None, Some(""), Some("--require /tmp/a.cjs"), Some("--import=./a.mjs --inspect")] {
+            let mut cmd = Command::new("node");
+            cmd.env("NODE_OPTIONS", "x").env("NODE_PATH", "y").env("PORT", "1");
+            strip_node_env(&mut cmd, raw);
+            let envs: HashMap<_, _> = cmd.get_envs().collect();
+            for name in ["NODE_OPTIONS", "NODE_PATH"] {
+                assert_eq!(envs.get(std::ffi::OsStr::new(name)), Some(&None), "{name} {raw:?}");
+            }
+            assert!(envs.get(std::ffi::OsStr::new("PORT")).is_some_and(|v| v.is_some()));
+        }
+    }
+
+    // 社内の証明書・プロキシを NODE_OPTIONS で指定している人が、つながらなくならないように
+    #[test]
+    fn sidecar_command_keeps_network_node_options() {
+        let kept = |raw: &str| sidecar_node_options(raw);
+        assert_eq!(kept("--use-system-ca").as_deref(), Some("--use-system-ca"));
+        assert_eq!(
+            kept("--use-openssl-ca  --use-env-proxy --dns-result-order=ipv4first").as_deref(),
+            Some("--use-openssl-ca --use-env-proxy --dns-result-order=ipv4first")
+        );
+        // 読み込みの指定と、その値は落とす
+        assert_eq!(kept("-r /tmp/a.cjs --use-system-ca --import=./b.mjs").as_deref(), Some("--use-system-ca"));
+        // 値を空白で区切る書き方・`_` の書き方も、Node と同じに読む
+        assert_eq!(
+            kept("--dns-result-order ipv4first --max_old_space_size=8192 --use-env-proxy").as_deref(),
+            Some("--dns-result-order=ipv4first --max-old-space-size=8192 --use-env-proxy")
+        );
+        // 値の無いまま渡すと Node が起動しない。次の指定は値として食べない
+        assert_eq!(
+            kept("--dns-result-order --use-system-ca --max-http-header-size=").as_deref(),
+            Some("--use-system-ca")
+        );
+        assert_eq!(kept("--dns-result-order --require=x"), None);
+        // 真偽の指定に付けた値は Node が見ないので、名前だけを渡す
+        assert_eq!(kept("--use-env-proxy=true").as_deref(), Some("--use-env-proxy"));
+        // 名前が前方だけ一致するものは渡さない
+        assert_eq!(kept("--use-system-ca-x --max-old-space-sizes=1"), None);
+        // 引用符と `\` は Node と同じに読む。引用符の外の `\` はただの文字（Windows のパス）
+        assert_eq!(kept(r"--use-system-ca --require C:\tools\hook.js").as_deref(), Some("--use-system-ca"));
+        assert_eq!(kept(r"--require C:\ --use-system-ca").as_deref(), Some("--use-system-ca"));
+        assert_eq!(
+            kept(r#""--use-system-ca" --max-old-space-size="4096" --require=x"#).as_deref(),
+            Some("--use-system-ca --max-old-space-size=4096")
+        );
+        // 引用符の中は 1 語のまま（読み込むパスの一部を、指定として拾わない）
+        assert_eq!(kept(r#"--require "/tmp/a --use-system-ca" --import="\" --use-env-proxy \"""#), None);
+        assert_eq!(kept(r#"--tls-cipher-list="A --require=x""#), None);
+        // 閉じていない引用符は、Node も受け取らない
+        assert_eq!(kept(r#"--use-system-ca --require "/tmp/a"#), None);
+        assert_eq!(kept(r#"--use-system-ca "\"#), None);
+
+        let mut cmd = Command::new("node");
+        strip_node_env(&mut cmd, Some("--use-system-ca --require ./x.cjs"));
+        let envs: HashMap<_, _> = cmd.get_envs().collect();
+        assert_eq!(
+            envs.get(std::ffi::OsStr::new("NODE_OPTIONS")),
+            Some(&Some(std::ffi::OsStr::new("--use-system-ca")))
+        );
     }
 }
