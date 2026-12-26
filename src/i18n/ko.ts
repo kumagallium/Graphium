@@ -3752,6 +3752,7 @@ export const ko: Record<string, string> = {
   "meetingBlock.shortAudio": "음성은 {audio}까지 저장되어 있습니다(녹음은 {total})",
   "meetingBlock.approx": "약 {time}",
   "meetingBlock.exportHint": "녹취록은 녹음 자료에 저장되어 있습니다(이 노트를 열면 내보내기에 포함됩니다)",
+  "meetingBlock.sharedExportHint": "녹취록은 녹음 자료에 저장되어 있습니다(공유에는 포함되지 않습니다)",
   "meetingBlock.maskedExportHint": "이 음성 노트는 이름과 연락처를 가리도록 설정되어 있어 발언은 포함하지 않았습니다",
   "meetingBlock.maskLabel": "이름과 연락처 가리기",
   "meetingBlock.copy": "복사",

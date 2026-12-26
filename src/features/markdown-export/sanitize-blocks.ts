@@ -161,6 +161,7 @@ export function sanitizeBlocksForMarkdown(
   tableNames?: ReadonlyMap<string, string>,
   hideMedia?: (fileId: string) => boolean,
   calcWritebacks?: Record<string, unknown[]>,
+  forShare?: boolean,
 ): AnyBlock[] {
   if (!Array.isArray(blocks)) return [];
   const { knownBlockTypes, knownStyles } = schemaInfo;
@@ -169,13 +170,13 @@ export function sanitizeBlocksForMarkdown(
   for (const block of blocks) {
     if (!block || typeof block !== "object") continue;
     const b = block as AnyBlock;
-    const children = sanitizeBlocksForMarkdown(b.children, schemaInfo, tableNames, hideMedia, calcWritebacks);
+    const children = sanitizeBlocksForMarkdown(b.children, schemaInfo, tableNames, hideMedia, calcWritebacks, forShare);
 
     // カスタムブロック: ブロック定義の隣に置いた落とし込みを使う
     const convert = typeof b.type === "string" ? blockMarkdownConverters[b.type] : undefined;
     if (convert) {
       out.push(
-        ...convert(b, { children, inlines: sanitizeInlines(b.content, knownStyles), tableNames, hideMedia, calcWritebacks }),
+        ...convert(b, { children, inlines: sanitizeInlines(b.content, knownStyles), tableNames, hideMedia, calcWritebacks, forShare }),
       );
       continue;
     }

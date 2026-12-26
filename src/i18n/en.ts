@@ -3944,6 +3944,7 @@ export const en: Record<string, string> = ownTable({
   "meetingBlock.shortAudio": "Audio is saved up to {audio} (the recording ran {total})",
   "meetingBlock.approx": "about {time}",
   "meetingBlock.exportHint": "The transcript is stored in the recording's material (it is included in an export when you open this note)",
+  "meetingBlock.sharedExportHint": "The transcript is stored in the recording's material (it is not part of the share)",
   "meetingBlock.maskedExportHint": "Utterances are left out because this voice note hides names and contact details",
   "meetingBlock.maskLabel": "Hide names and contact details",
   "meetingBlock.copy": "Copy",

@@ -68,6 +68,7 @@ export function buildTableNames(
  *
  * AI に渡す本文を作るときは hideMedia に「参照しない」の素材かの判定を渡す
  * （データ表の行・録音の発言は、ノートではなく素材の中身なので）。
+ * 共有フォルダに置く写しを作るときは forShare を true にする（blocks/markdown-block.ts）。
  */
 export async function blocksToMarkdown(
   editor: Pick<MarkdownCapableEditor, "blocksToMarkdownLossy">,
@@ -77,6 +78,7 @@ export async function blocksToMarkdown(
     documentBlocks?: unknown;
     hideMedia?: (fileId: string) => boolean;
     calcWritebacks?: Record<string, unknown[]>;
+    forShare?: boolean;
   },
 ): Promise<string> {
   const sanitized = sanitizeBlocksForMarkdown(
@@ -85,6 +87,7 @@ export async function blocksToMarkdown(
     buildTableNames(options?.documentBlocks ?? blocks, options?.tableMeta),
     options?.hideMedia,
     options?.calcWritebacks,
+    options?.forShare,
   );
   if (sanitized.length === 0) return "";
   // 変換の中で HTML を読み直すとき、画面の document に <img> を作らせない（inert-media-elements.ts）

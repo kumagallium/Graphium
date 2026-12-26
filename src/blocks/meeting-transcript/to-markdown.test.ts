@@ -34,6 +34,21 @@ describe("meetingTranscriptToMarkdown", () => {
     ]);
   });
 
+  it("共有フォルダに置く写しでは、読めていても発言を出さない（共有の本文にも無い）", () => {
+    rememberTranscript("fmd5", [{ track: "system", startMs: 0, text: "見送りです" }]);
+    const b = (props = {}) => ({ type: "meetingTranscript", props: { fileId: "fmd5", startedAt: "S", ...props } });
+    const shared = { ...ctx, forShare: true };
+    expect(meetingTranscriptToMarkdown(b(), shared).map(text)).toEqual([
+      "音声の文字起こし（S）",
+      "文字起こしは録音の素材に保存されています（共有には入りません）",
+    ]);
+    expect(meetingTranscriptToMarkdown(b({ expanded: true }), shared).map(text)).toEqual(["音声の文字起こし（S）"]);
+    expect(meetingTranscriptToMarkdown(b({ maskSensitive: true }), shared).map(text)).toEqual([
+      "音声の文字起こし（S）",
+      "名前や連絡先を伏せる設定のため、発言は含めていません",
+    ]);
+  });
+
   it("名前などを伏せるブロックは、読めていても発言を出さない（チャットなどの AI に生の発言を渡さない）", () => {
     rememberTranscript("fmd3", [{ track: "system", startMs: 0, text: "田中です" }]);
     const out = meetingTranscriptToMarkdown(

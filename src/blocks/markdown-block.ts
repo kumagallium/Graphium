@@ -31,6 +31,11 @@ export type MarkdownBlockContext = {
    */
   hideMedia?: (fileId: string) => boolean;
   /**
+   * 共有フォルダに置く写しを作るときは true。録音の発言は、ノートではなく録音の素材の側にあり、
+   * 共有の本文には入らない。写しにだけ出ないように、読めていても書かない（会議の文字起こし）
+   */
+  forShare?: boolean;
+  /**
    * 計算が表へ書き戻す宣言（tableMetaStore.calcWritebacks）。データ表に計算で足した列は
    * ブロックにも素材にも無く、この宣言にだけある。画面を開いていない経路では undefined。
    */

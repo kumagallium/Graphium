@@ -3941,6 +3941,7 @@ export const ja: Record<string, string> = {
   "meetingBlock.shortAudio": "音声は {audio} まで保存されています（録音は {total}）",
   "meetingBlock.approx": "約 {time}",
   "meetingBlock.exportHint": "文字起こしは録音の素材に保存されています（このノートを開くと書き出しに含まれます）",
+  "meetingBlock.sharedExportHint": "文字起こしは録音の素材に保存されています（共有には入りません）",
   "meetingBlock.maskedExportHint": "名前や連絡先を伏せる設定のため、発言は含めていません",
   "meetingBlock.maskLabel": "名前や連絡先を伏せる",
   "meetingBlock.copy": "コピー",
