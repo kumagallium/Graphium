@@ -131,7 +131,15 @@ import {
   requestChartAssetSource,
   type ChartAssetSourceResult,
 } from "./callbacks";
-import { ChartSettingsPanel } from "./chart-settings";
+import { ChartSettingsPanel, type ChartSettingsStart } from "./chart-settings";
+import { computeAxisRegions, nearestSeries, type AxisRegionInput, type AxisFace, type HitRect } from "./chart-hit-regions";
+import {
+  ChartQuickEditor,
+  quickTargetTitle,
+  settingsStartOf,
+  type QuickEditState,
+  type QuickTarget,
+} from "./chart-quick-edit";
 import { timeAxisLabelFormatter } from "./time-axis-format";
 import {
   crossPanelTooltipFormatter,
@@ -444,6 +452,13 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   const config = useMemo(() => withCalcHeaders(storedConfig, calcCharts), [storedConfig, calcCharts]);
 
   const [showSettings, setShowSettings] = useState(false);
+  // 設定パネルを開いたときに見せる場所（図の上の小窓の「ほかの設定」から来たとき）
+  const [settingsStart, setSettingsStart] = useState<ChartSettingsStart | undefined>(undefined);
+  // 図の上で押した所の横に出している小窓
+  const [quick, setQuick] = useState<QuickEditState | null>(null);
+  const [quickAnchor, setQuickAnchor] = useState<HTMLDivElement | null>(null);
+  const quickPanelRef = useRef<HTMLDivElement>(null);
+  const canvasHandleRef = useRef<ChartCanvasHandle | null>(null);
   // 注釈を重ね描きで編集している枠の番号（null = 編集していない）
   const [annotating, setAnnotating] = useState<number | null>(null);
   // パネルの置き場所: 画面に余白があればチャートの右外（図が隠れない）、
@@ -500,6 +515,18 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [showSettings]);
+
+  // 小窓の外を押したら閉じる
+  const quickOpen = quick !== null;
+  useEffect(() => {
+    if (!quickOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (quickPanelRef.current?.contains(e.target as Node | null)) return;
+      setQuick(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [quickOpen]);
 
   const assetTables = useAssetTables(config.assetSources);
   // 系列が選べる参照先: ノート内テーブル（文書順）+ このチャートが参照している素材
@@ -733,6 +760,10 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   }
 
   const { specs, result, decimated, errorBarsOmitted: barsOmitted } = chartData;
+  // 凡例から開いた小窓が指す系列（一時的に隠せるのは、凡例から戻せるときだけ）
+  const legendIndices =
+    quick?.target.kind === "series" && quick.target.legendName !== undefined ? quick.target.indices : null;
+  const legendHidden = legendIndices !== null && canvasHandleRef.current?.isSeriesHidden(legendIndices) === true;
 
   // 素材を読んでいる最中は「参照切れ」と区別する（読めるまでは何も描けないだけ）
   // 取り込みダイアログの確定を反映待ち（表の変換中）のときも読み込み中として扱う
@@ -776,7 +807,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   }
 
   return (
-    <div data-test="chart-block" contentEditable={false} style={styles.shell}>
+    <div data-test="chart-block" data-chart-quick={quick ? "" : undefined} contentEditable={false} style={styles.shell}>
       {editable && buttonAbove && (
         // 設定ボタンの行。ボタン自体は下のアンカーが絶対配置でこの行に重なる。
         // 印刷ではボタンと一緒に消えるよう同じ印を持つ（図の上に空白を残さない）
@@ -814,6 +845,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
             type="button"
             onClick={() => {
               computePanelPlacement();
+              setSettingsStart(undefined);
               setShowSettings((v) => !v);
             }}
             style={styles.settingsButton}
@@ -839,6 +871,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
               resolveTable={resolveTable}
               onPickAsset={canPickAsset ? pickAssetSource : undefined}
               placement={panelPlacement}
+              start={settingsStart}
               onClose={() => setShowSettings(false)}
             />
             </AnchoredPortal>
@@ -852,6 +885,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
           editable={editable}
           onCommit={(widthRatio) => updateConfig({ widthRatio })}
           caption={config.caption}
+          onEditCaption={editable && annotating === null ? (rect) => setQuick({ target: { kind: "caption" }, rect }) : undefined}
         >
           <ChartCanvas
             result={result}
@@ -863,8 +897,52 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
             onAnnotatingChange={setAnnotating}
             onAnnotationsChange={editable ? saveAnnotations : undefined}
             onMarksChange={editable ? saveMarks : undefined}
+            onQuickEdit={editable && annotating === null ? setQuick : undefined}
+            handleRef={canvasHandleRef}
           />
+          {/* 小窓の起点。直すと軸名などの位置が動くので、押した場所そのものは持たず、位置だけ写して置く */}
+          {quick && (
+            <div
+              ref={setQuickAnchor}
+              data-chart-ui="true"
+              aria-hidden="true"
+              style={{ position: "absolute", pointerEvents: "none", ...quick.rect }}
+            />
+          )}
         </ChartResizeFrame>
+        {quick && editable && (
+          <AnchoredPortal
+            anchor={quickAnchor}
+            containerRef={quickPanelRef}
+            placement={quickPlacement(quick.target)}
+            gap={8}
+          >
+            <ChartQuickEditor
+              key={JSON.stringify(quick.target)}
+              target={quick.target}
+              config={config}
+              xAxisKind={result.xAxis}
+              hasRightAxis={usesRightAxis(config) && config.chartType !== "histogram" && config.chartType !== "box"}
+              hidden={legendHidden}
+              onToggleHidden={
+                legendIndices !== null
+                  ? () => {
+                      canvasHandleRef.current?.setSeriesHidden(legendIndices, !legendHidden);
+                      setQuick(null);
+                    }
+                  : undefined
+              }
+              onChange={updateConfig}
+              onClose={() => setQuick(null)}
+              onMore={() => {
+                setSettingsStart(settingsStartOf(quick.target));
+                setQuick(null);
+                computePanelPlacement();
+                setShowSettings(true);
+              }}
+            />
+          </AnchoredPortal>
+        )}
         {/* 点が多い系列は描画用に間引く。元のデータは変わらないので、そのことだけ控えめに知らせる */}
         {(decimated || barsOmitted) && (
           <div data-test="chart-decimated-notice" style={styles.note}>
@@ -891,6 +969,15 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   );
 }
 
+/** 小窓を出す向き。なるべく図の中身に重ならない側へ */
+function quickPlacement(target: QuickTarget): "bottom-start" | "right-start" | "left-start" {
+  // スマホなどの狭い画面では横に置く余地が無く、図にかぶって結果が見えない。下に出す
+  if (target.kind === "caption" || window.innerWidth < 640) return "bottom-start";
+  if (target.kind === "series") return "right-start";
+  if (target.axis === "x") return "bottom-start";
+  return target.axis === "y" ? "left-start" : "right-start";
+}
+
 /** 図の最大幅（学術図の実寸。ChartCanvas の maxWidth と同じ） */
 const CHART_MAX_WIDTH = 720;
 
@@ -907,12 +994,15 @@ function ChartResizeFrame({
   editable,
   onCommit,
   caption,
+  onEditCaption,
   children,
 }: {
   widthRatio: number;
   editable: boolean;
   onCommit: (widthRatio: number) => void;
   caption: string;
+  /** キャプションを押して直す（編集できるときだけ） */
+  onEditCaption?: (rect: HitRect) => void;
   children: React.ReactNode;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -989,7 +1079,34 @@ function ChartResizeFrame({
       }}
     >
       {children}
-      {caption.trim() !== "" && <div style={styles.caption}>{caption}</div>}
+      {caption.trim() !== "" && (
+        <div style={{ ...styles.caption, position: "relative" }}>
+          {caption}
+          {onEditCaption && (
+            <button
+              type="button"
+              data-chart-ui="true"
+              data-chart-hotspot="caption"
+              className="gph-chart-hotspot"
+              aria-label={t("chart.quickEditCaption")}
+              onClick={(e) => onEditCaption(rectInFigure(e.currentTarget))}
+              style={{ inset: "4px 0 -2px" }}
+            />
+          )}
+        </div>
+      )}
+      {/* キャプションがまだ無い図。行を足すと図の下が動くので、図の右下の余白に重ねて出す */}
+      {caption.trim() === "" && onEditCaption && (
+        <button
+          type="button"
+          data-chart-ui="true"
+          data-chart-hotspot="caption-add"
+          className="gph-chart-add-caption"
+          onClick={(e) => onEditCaption(rectInFigure(e.currentTarget))}
+        >
+          {t("chart.quickAddCaption")}
+        </button>
+      )}
       {showHandles && handle("left")}
       {showHandles && handle("right")}
     </div>
@@ -1043,6 +1160,10 @@ export type ChartFigure = {
   buttonAbove: boolean;
   /** 注釈を描く枠ごとの情報（軸の番号・プロット枠の px・項目名）。編集の重ね描きと座標変換が使う */
   annotationPanels: AnnotationPanel[];
+  /** 図の上で押して直せる、軸名と目盛りの場所 */
+  axisRegionInput: AxisRegionInput;
+  /** option.series の並びごとの、設定の系列の番号（土台・目印・注釈などの飾りは null） */
+  seriesOwners: Array<number | null>;
 };
 
 /**
@@ -1858,6 +1979,7 @@ export function buildChart(
   const fitRowOfPanel = new Map<number, number>();
   // 注釈を描く枠の情報（枠の番号順）。1 枠の図のプロット枠は外周の余白から出す
   const annotationPanels: AnnotationPanel[] = [];
+  const seriesOwners: Array<number | null> = [];
   const plotAreaRect = {
     left: gridLeft,
     top: gridTop,
@@ -2077,6 +2199,7 @@ export function buildChart(
       // 箱ひげ図: 箱・ひげ・外れ値を 1 つの系列で描く。系列ごとの種類・見た目・誤差・当てはめ線は効かない。
       // グループのある図は、枠の中の系列を横に並べる（枠の中で何番目か）
       if (isBox) {
+        seriesOwners[optionSeries.length] = i;
         optionSeries.push({
           ...boxPlotSeries({
             name,
@@ -2185,6 +2308,7 @@ export function buildChart(
         // ツールチップでは土台の行を出さない
         tooltipSeries.push(null);
       }
+      seriesOwners[optionSeries.length] = i;
       optionSeries.push({
         name,
         type: seriesType,
@@ -2306,6 +2430,7 @@ export function buildChart(
           const corner: [number, number] = [risingOnScreen ? leftEnd[0] : rightEnd[0], topY];
           const fitRow = fitRowOfPanel.get(p) ?? 0;
           fitRowOfPanel.set(p, fitRow + 1);
+          seriesOwners[optionSeries.length] = i;
           optionSeries.push({
             id: `${FIT_SERIES_ID_PREFIX}${i}`,
             name: `${FIT_SERIES_ID_PREFIX}${i}`,
@@ -2689,7 +2814,53 @@ export function buildChart(
     yAxis: split ? yAxes : panels[0]?.useRight ? yAxes : yAxes[0],
     series: optionSeries,
   };
-  return { option, height: layoutHeight, buttonAbove, annotationPanels };
+
+  // 押して直せる場所。つないだ内側の枠は軸名も数字も出ていないので、場所も作らない
+  const face = (
+    shown: boolean,
+    detail: typeof config.xAxisDetail,
+    label: DisplayLabel,
+    range: boolean,
+    shared = false
+  ): AxisFace => {
+    const text = plainOf(label);
+    const nameShown = shown && detail.show && text !== "" && !shared;
+    return {
+      nameShown,
+      name: label.text,
+      nameWidth: nameShown ? measureAxisText(text) : 0,
+      labelsShown: shown && detail.show && detail.showLabels,
+      range,
+      nameMissing: text === "",
+    };
+  };
+  const axisRegionInput: AxisRegionInput = {
+    size: { width: layoutWidth, height: layoutHeight },
+    gaps: { x: margins.xNameGap, y: margins.yNameGap, yRight: margins.yRightNameGap },
+    sharedYName:
+      sharedYLabel && layout
+        ? { name: sharedYLabel.text, width: measureAxisText(plainOf(sharedYLabel)) }
+        : null,
+    panels: panels.map((panel, p) => ({
+      index: p,
+      grid: layout?.grids[p] ?? plotAreaRect,
+      x: face(layout?.showXAxis[p] ?? true, config.xAxisDetail, panel.xLabel, !isHistogram && !isBox && result.xAxis !== "category"),
+      // オフセット表示の縦軸は数字を出さない（名前だけ押せる）
+      y: {
+        ...face(layout?.showYAxis[p] ?? true, config.yAxisDetail, panel.yLabel, true, sharedYLabel !== null),
+        ...(panel.stackActive ? { labelsShown: false } : {}),
+      },
+      yRight: face(panel.useRight, config.yRightAxisDetail, panel.yRightLabel, true),
+    })),
+  };
+  return {
+    option,
+    height: layoutHeight,
+    buttonAbove,
+    annotationPanels,
+    axisRegionInput,
+    seriesOwners: optionSeries.map((_, k) => seriesOwners[k] ?? null),
+  };
 }
 
 // 枠内に置く凡例は、データ点と重なっても読めるよう薄い白地を敷く
@@ -2697,6 +2868,27 @@ const INSIDE_LEGEND_STYLE = {
   backgroundColor: "rgba(255,255,255,0.75)",
   padding: 6,
   borderRadius: 3,
+};
+
+/** 要素の位置を、図とキャプションを包む枠（data-chart-figure）の左上からの矩形にする */
+function rectInFigure(el: Element): HitRect {
+  const r = el.getBoundingClientRect();
+  const box = el.closest("[data-chart-figure]")?.getBoundingClientRect() ?? r;
+  return { left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height };
+}
+
+/** 描き終えた図の枠。ECharts に公開の読み口が無いので、取れなければ割り付けの枠を使う */
+function drawnGridOf(chart: any, index: number): HitRect | null {
+  const r = chart.getModel?.()?.getComponent?.("grid", index)?.coordinateSystem?.getRect?.();
+  return r && Number.isFinite(r.x + r.y + r.width + r.height)
+    ? { left: r.x, top: r.y, width: r.width, height: r.height }
+    : null;
+}
+
+/** 設定の系列（番号）を一時的に隠す・戻す（保存しない。図を描き直すと戻る） */
+export type ChartCanvasHandle = {
+  isSeriesHidden: (indices: number[]) => boolean;
+  setSeriesHidden: (indices: number[], hidden: boolean) => void;
 };
 
 /** 中身（JSON）が同じ間は同じ参照を返す */
@@ -2717,6 +2909,8 @@ export function ChartCanvas({
   onAnnotatingChange,
   onAnnotationsChange,
   onMarksChange,
+  onQuickEdit,
+  handleRef,
 }: {
   result: Extract<ChartDataResult, { kind: "ok" }>;
   config: ChartBlockConfig;
@@ -2733,6 +2927,9 @@ export function ChartCanvas({
   onAnnotationsChange?: (annotations: ChartAnnotation[]) => void;
   /** 目印の保存（注釈のツールバーの「目印」から）。無ければ「目印」ボタンは出さない */
   onMarksChange?: (marks: ChartMark[]) => void;
+  /** 図の上で軸名・目盛り・系列・凡例を押したとき。無ければ押せない（読むだけの画面） */
+  onQuickEdit?: (state: QuickEditState) => void;
+  handleRef?: React.MutableRefObject<ChartCanvasHandle | null>;
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const chartElRef = useRef<HTMLDivElement>(null);
@@ -2840,18 +3037,159 @@ export function ChartCanvas({
   // ECharts に反映し終えた図。編集の重ね描きは、反映済みの図の枠の位置でだけ座標を変換する
   // （option を渡す前の図で convertToPixel を呼ぶと、前の図の位置で変換してしまう）
   const [appliedFigure, setAppliedFigure] = useState<ChartFigure | null>(null);
+  // 描き終えた図の、実際の枠（ECharts が割り付けより縮めることがある）
+  const [drawnGrids, setDrawnGrids] = useState<Array<HitRect | null>>([]);
   // 編集中に保存した最新の注釈。枠を切り替えて編集を開き直すとき、保存が設定に反映される前でも
   // 直前の編集を失わないよう、設定より先にこれを読む。編集を終えたら捨てる
   const savedAnnotationsRef = useRef<ChartAnnotation[] | null>(null);
   useEffect(() => {
     if (annotating === null) savedAnnotationsRef.current = null;
   }, [annotating]);
+  // 折れ線は、点だけでなく線そのものも押せるようにする（既定では線はクリックを受けない）
+  const quickEditable = !!onQuickEdit;
+  const drawnOption = useMemo(
+    () =>
+      quickEditable
+        ? {
+            ...figure.option,
+            series: figure.option.series.map((s: any, i: number) =>
+              s.type === "line" && !s.silent && figure.seriesOwners[i] !== null ? { ...s, triggerEvent: "line" } : s
+            ),
+          }
+        : figure.option,
+    [figure, quickEditable]
+  );
   useEffect(() => {
     if (!chart) return;
-    chart.setOption(figure.option, true);
+    chart.setOption(drawnOption, true);
     chart.resize();
     setAppliedFigure(figure);
-  }, [chart, figure]);
+    setDrawnGrids(figure.annotationPanels.map((_, i) => drawnGridOf(chart, i)));
+  }, [chart, figure, drawnOption]);
+
+  const quickRef = useRef({ onQuickEdit, figure });
+  quickRef.current = { onQuickEdit, figure };
+  useEffect(() => {
+    if (!chart || !quickEditable) return;
+    const hiddenOf = (name: string): boolean =>
+      ((chart.getOption()?.legend ?? []) as any[]).some((l) => l?.selected?.[name] === false);
+    // 系列と、その当てはめ線・誤差棒の名前。凡例に出ない飾りも一緒に隠す
+    const namesOf = (indices: number[]): string[] => {
+      const fig = quickRef.current.figure;
+      return [
+        ...new Set(
+          (fig.option.series as any[]).flatMap((s, i) => {
+            const owner = fig.seriesOwners[i];
+            const mine =
+              (owner !== null && indices.includes(owner)) ||
+              indices.some((k) => s.id === `${ERROR_SERIES_ID_PREFIX}${k}`);
+            return mine && typeof s.name === "string" ? [s.name] : [];
+          })
+        ),
+      ];
+    };
+    const open = (target: QuickTarget, at: { x: number; y: number }) => {
+      const el = chartElRef.current;
+      const box = el?.closest("[data-chart-figure]");
+      if (!el || !box) return;
+      const c = el.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      chart.dispatchAction({ type: "hideTip" });
+      quickRef.current.onQuickEdit?.({
+        target,
+        // 押した点のまわりを少し空けて、直している点や線が小窓に隠れないようにする
+        rect: { left: c.left - b.left + at.x - 8, top: c.top - b.top + at.y - 8, width: 16, height: 16 },
+      });
+    };
+    const zr = chart.getZr();
+    let handled = false;
+    const last = { x: 0, y: 0 };
+    const onDown = (e: any) => {
+      handled = false;
+      last.x = e.offsetX;
+      last.y = e.offsetY;
+    };
+    const onSeries = (e: any) => {
+      if (e.componentType !== "series") return;
+      const owner = quickRef.current.figure.seriesOwners[e.seriesIndex] ?? null;
+      if (owner === null) return;
+      handled = true;
+      open({ kind: "series", indices: [owner] }, last);
+    };
+    // 凡例を押すと ECharts は系列を隠す。編集できる図では見た目を直す小窓にして、
+    // 隠した分は元に戻す（隠す操作は小窓に置く）
+    const onLegend = (e: any) => {
+      handled = true;
+      const wasHidden = e.selected?.[e.name] === true;
+      chart.dispatchAction({ type: wasHidden ? "legendUnSelect" : "legendSelect", name: e.name });
+      const fig = quickRef.current.figure;
+      const indices = [
+        ...new Set(
+          (fig.option.series as any[]).flatMap((s, i) =>
+            s.name === e.name && fig.seriesOwners[i] !== null ? [fig.seriesOwners[i] as number] : []
+          )
+        ),
+      ];
+      if (indices.length > 0) open({ kind: "series", indices, legendName: e.name }, last);
+    };
+    const onClick = (e: any) => {
+      if (handled) {
+        handled = false;
+        return;
+      }
+      const fig = quickRef.current.figure;
+      const at = { x: e.offsetX, y: e.offsetY };
+      const panel = fig.annotationPanels.findIndex(({ grid }, i) => {
+        const g = drawnGridOf(chart, i) ?? grid;
+        return (
+          at.x >= g.left && at.x <= g.left + g.width && at.y >= g.top && at.y <= g.top + g.height
+        );
+      });
+      if (panel < 0) return;
+      // 枠の外で切れている線の続きは見えていないので、押した枠の系列だけを探す
+      const xAxes = [fig.option.xAxis].flat() as any[];
+      const panelOf = (s: any): number => xAxes[s?.xAxisIndex ?? 0]?.gridIndex ?? 0;
+      const owners = fig.seriesOwners.map((o, i) => {
+        const s = fig.option.series[i];
+        return hiddenOf(s?.name) || panelOf(s) !== panel ? null : o;
+      });
+      const owner = nearestSeries(
+        fig.option.series,
+        owners,
+        (seriesIndex, value) => {
+          try {
+            return chart.convertToPixel({ seriesIndex }, value) ?? null;
+          } catch {
+            return null;
+          }
+        },
+        at
+      );
+      if (owner !== null) open({ kind: "series", indices: [owner] }, at);
+    };
+    zr.on("mousedown", onDown);
+    chart.on("click", onSeries);
+    chart.on("legendselectchanged", onLegend);
+    zr.on("click", onClick);
+    if (handleRef) {
+      handleRef.current = {
+        isSeriesHidden: (indices) => namesOf(indices).some(hiddenOf),
+        setSeriesHidden: (indices, hidden) => {
+          for (const name of namesOf(indices)) {
+            chart.dispatchAction({ type: hidden ? "legendUnSelect" : "legendSelect", name });
+          }
+        },
+      };
+    }
+    return () => {
+      if (handleRef) handleRef.current = null;
+      if (chart.isDisposed?.()) return;
+      zr.off("mousedown", onDown);
+      chart.off("click", onSeries);
+      chart.off("legendselectchanged", onLegend);
+      zr.off("click", onClick);
+    };
+  }, [chart, quickEditable, handleRef]);
 
   if (failed) {
     return <div style={styles.emptyState}>{t("chart.noData")}</div>;
@@ -2867,6 +3205,28 @@ export function ChartCanvas({
       {!chart && <div style={styles.loading}>{t("chart.loading")}</div>}
       {/* data-chart-plot: Word 書き出しが図の svg を取るための目印（docx-export/capture-chart.ts） */}
       <div ref={chartElRef} data-chart-plot className="gph-paper" style={{ width: "100%", height: figure.height }} />
+      {/* 軸名・目盛りの押せる場所。目盛りより軸名を上に置く（狭い図で重なるとき、軸名を優先する） */}
+      {chart && appliedFigure && onQuickEdit &&
+        computeAxisRegions(appliedFigure.axisRegionInput, drawnGrids)
+          .sort((a, b) => (a.part === b.part ? 0 : a.part === "ticks" ? -1 : 1))
+          .map((r) => {
+            const target: QuickTarget =
+              r.part === "name"
+                ? { kind: "axisName", axis: r.axis, panels: r.panels, shown: r.name }
+                : { kind: "axisRange", axis: r.axis, panels: r.panels, range: r.range, withName: r.name === "" };
+            return (
+              <button
+                key={`${r.part}-${r.axis}-${r.panels.join("-")}`}
+                type="button"
+                data-chart-ui="true"
+                data-chart-hotspot={`${r.part}-${r.axis}`}
+                className="gph-chart-hotspot"
+                aria-label={t("chart.quickEditOf", { name: quickTargetTitle(target, usesRightAxis(config)) })}
+                onClick={(e) => onQuickEdit({ target, rect: rectInFigure(e.currentTarget) })}
+                style={r.rect}
+              />
+            );
+          })}
       {/* 編集の重ね描きは、最後に描き終えた図（appliedFigure）の枠に合わせる。
           「図が最新か（appliedFigure === figure）」で出し入れすると、注釈を保存するたびに
           設定が変わって図が作り直され、その一瞬だけ重ね描きが外れて付け直される
