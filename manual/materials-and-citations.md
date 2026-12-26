@@ -510,7 +510,7 @@ Everything except **Ask AI** works without any AI setup.
 
 ![A PDF material, bread-science.pdf, open in full view: the whole PDF page is readable on the left, and the Asset graph panel on the right shows the PDF node linked to two notes, with the icon rail at the far right.](/screenshots/material-full-view.png)
 
-### Tracing an image back to its steps and conditions {#material-steps}
+### Tracing an image back to its steps and conditions <Badge type="tip" text="Added in v0.234.6 (2026-12-26)" /> {#material-steps}
 
 When you open an image from **Materials** and it sits in a step, that step and its conditions are listed right under it, along with the steps that led there. You can see how it was made without looking for the note.
 

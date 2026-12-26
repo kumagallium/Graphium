@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.234.6** | 2026-12-26 | [From an image back to its conditions](/materials-and-citations#material-steps). Open a photo and see the steps and conditions behind it, without looking for the note. |
 | **v0.234.3** | 2026-12-25 | [Compare notes side by side](/labels-and-provenance#compare-notes). Line up notes from repeated work and see which conditions you changed and how the results moved, in one table. |
 | **v0.234.0** | 2026-12-25 | [Values go to the right item](/labels-and-provenance#value-owner). In "12 g of flour", 12 g belongs to the flour. Click a value to see what it belongs to, and change it there. |
 | **v0.234.0** | 2026-12-25 | [Take photos from a video](/materials-and-citations#photos-from-a-video). Film a notebook or a book while turning the pages, and add photos of the spreads or pages to your materials. |
