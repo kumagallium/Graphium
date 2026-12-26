@@ -6,6 +6,7 @@
 // - 貼付直後に File が預けてあれば URL でなく File を runOcrForImage に渡す
 //   （デスクトップの invoke Base64 往復 = 大容量 IPC を跳ばす）
 // - ドラッグセッション中はジョブを開始せず、dragend 後に再開する
+// - 画像を差し替えたら、前の画像の文字を消して読み直す（文字はブロックに付いていて、共有にも入る）
 // - ジョブが失敗（タイムアウト含む）したら failed として数えて先へ進む（文字が無い empty とは分ける）
 //   （「文字認識中…」トーストが永久に残らない。タイムアウト自体は lib/ocr 側）
 //
@@ -31,6 +32,7 @@ vi.mock("./run-ocr", () => ({ runOcrForImage: h.runOcrForImage }));
 vi.mock("./mirror-to-media-index", () => ({ mirrorOcrToMediaIndex: vi.fn() }));
 vi.mock("../asset-browser/media-index", () => ({
   getLatestMediaIndex: () => ({ media: h.media }),
+  isLocalPreviewRef: () => false,
 }));
 vi.mock("../../lib/storage/registry", () => ({
   getActiveProvider: () => ({
@@ -294,6 +296,22 @@ describe("useAutoImageOcr", () => {
     expect(h.runOcrForImage).toHaveBeenCalledTimes(1);
   });
 
+  it("文字の記録がもうある画像（切り取って貼り直したもの）は読まない", async () => {
+    const editorRef = makeEditorRef([]);
+    const { result } = renderHook(() => useAutoImageOcr({ editorRef, noteKey: "note-1" }));
+    const scan = () =>
+      act(async () => {
+        result.current.scan();
+        await flush();
+      });
+    await scan();
+    h.entries.set("new", { text: "読んである文字" });
+    editorRef.current = makeEditorRef(["new"]).current;
+    await scan();
+    expect(h.runOcrForImage).not.toHaveBeenCalled();
+    expect(h.setEntry).not.toHaveBeenCalled();
+  });
+
   it("失敗（タイムアウト含む）したジョブは failed として数えて先へ進み、トーストが完了する", async () => {
     // 宙吊りの検知（タイムアウト）と worker の作り直しは lib/ocr の recognizeImage が
     // 持つ（ocr.test.ts）。hook から見えるのは「reject された」ことだけ
@@ -321,5 +339,139 @@ describe("useAutoImageOcr", () => {
 
     // トーストは完了状態（running: 0, failed: 1）になり、永久に残らない
     expect(result.current.toast).toEqual(expect.objectContaining({ running: 0, empty: 0, failed: 1 }));
+  });
+});
+
+describe("useAutoImageOcr: 画像を差し替えたとき", () => {
+  const read = (text: string) => ({ text, confidence: 90, lang: "jpn+eng", extractedAt: "2026-01-01T00:00:00Z" });
+  const imageAt = (url: string) => [{ id: "img", type: "image", props: { url }, children: [] }];
+  /** 1 つの画像ブロックに、url を順に入れていく。openedBlocks は、ノートを開いた時点の本文 */
+  async function setup(url: string, openedBlocks: any[] = imageAt(url)) {
+    const editorRef: { current: any } = { current: null };
+    const { result, rerender } = renderHook((props) => useAutoImageOcr({ editorRef, ...props }), { initialProps: { noteKey: "1", openedBlocks } });
+    const show = async (next: string) => {
+      editorRef.current = { document: imageAt(next) };
+      await act(async () => {
+        result.current.scan();
+        await flush();
+      });
+    };
+    await show(url);
+    return { show, rerender };
+  }
+
+  it("前の画像の文字を消して、新しい画像を読む（開いた直後からある画像でも）", async () => {
+    h.entries.set("img", { text: "前の画像の文字" });
+    h.runOcrForImage.mockResolvedValue(read("新しい画像の文字"));
+    const { show } = await setup("file-media://a");
+    expect(h.setEntry).not.toHaveBeenCalled();
+
+    await show("file-media://b");
+    expect(h.setEntry.mock.calls).toEqual([
+      ["img", null],
+      ["img", read("新しい画像の文字")],
+    ]);
+    expect(h.runOcrForImage.mock.calls).toEqual([["file-media://b"]]);
+  });
+
+  it("開いて最初の変更が差し替えでも、前の画像の文字を消して、新しい画像を読む", async () => {
+    h.entries.set("img", { text: "前の画像の文字" });
+    h.runOcrForImage.mockResolvedValue(read("新しい画像の文字"));
+    const { rerender, show } = await setup("file-media://b", imageAt("file-media://a"));
+    const swapped = [
+      ["img", null],
+      ["img", read("新しい画像の文字")],
+    ];
+    expect(h.setEntry.mock.calls).toEqual(swapped);
+
+    // 次に開いたノートでは、そのノートを開いた時点と比べる
+    rerender({ noteKey: "2", openedBlocks: imageAt("file-media://c") });
+    await show("file-media://c");
+    expect(h.setEntry.mock.calls).toEqual(swapped);
+    rerender({ noteKey: "3", openedBlocks: imageAt("file-media://b") });
+    await show("file-media://c");
+    expect(h.setEntry.mock.calls).toEqual([...swapped, ...swapped]);
+    expect(h.runOcrForImage.mock.calls).toEqual([["file-media://b"], ["file-media://c"]]);
+  });
+
+  it("id の無い古い本文の画像は、開いた時点からあるものとして扱い、読まない", async () => {
+    await setup("file-media://a", imageAt("file-media://a").map(({ id: _id, ...block }) => block));
+    expect(h.runOcrForImage).not.toHaveBeenCalled();
+    expect(h.setEntry).not.toHaveBeenCalled();
+  });
+
+  it("新しい画像に文字が無くても、前の画像の文字は残らない", async () => {
+    h.entries.set("img", { text: "前の画像の文字" });
+    h.runOcrForImage.mockResolvedValue(read(""));
+    const { show } = await setup("file-media://a");
+    await show("file-media://b");
+    expect(h.setEntry.mock.calls).toEqual([["img", null]]);
+  });
+
+  it("取り消しで前の画像に戻ったら、消した文字を戻し、読み直さない。やり直しても同じ", async () => {
+    const before = { text: "前の画像の文字" };
+    h.entries.set("img", before);
+    h.setEntry.mockImplementation((id, entry) => void (entry ? h.entries.set(id, entry) : h.entries.delete(id)));
+    h.runOcrForImage.mockResolvedValue(read("新しい画像の文字"));
+    const { show, rerender } = await setup("file-media://a");
+    await show("file-media://b");
+    await show("file-media://a");
+    expect(h.entries.get("img")).toBe(before);
+    await show("file-media://b");
+    expect(h.entries.get("img")).toEqual(read("新しい画像の文字"));
+    expect(h.runOcrForImage.mock.calls).toEqual([["file-media://b"]]);
+
+    // 別のノートでは使わない
+    rerender({ noteKey: "2", openedBlocks: imageAt("file-media://b") });
+    await show("file-media://b");
+    await show("file-media://a");
+    expect(h.entries.get("img")).not.toBe(before);
+  });
+
+  it("外部の画像に差し替えたら、前の文字は消すが読みには行かない。手元に取り込まれたら読む", async () => {
+    h.entries.set("img", { text: "前の画像の文字" });
+    h.runOcrForImage.mockResolvedValue(read("取り込んだ画像の文字"));
+    const { show } = await setup("file-media://a");
+    await show("https://example.com/photo.png");
+    expect(h.setEntry.mock.calls).toEqual([["img", null]]);
+    expect(h.runOcrForImage).not.toHaveBeenCalled();
+
+    h.entries.delete("img");
+    await show("file-media://b");
+    expect(h.runOcrForImage.mock.calls).toEqual([["file-media://b"]]);
+    expect(h.setEntry).toHaveBeenLastCalledWith("img", read("取り込んだ画像の文字"));
+  });
+
+  it("はじめから外部の画像は、読みに行かない", async () => {
+    const editorRef = makeEditorRef([]);
+    const { result } = renderHook(() => useAutoImageOcr({ editorRef, noteKey: "note-1" }));
+    const scan = () =>
+      act(async () => {
+        result.current.scan();
+        await flush();
+      });
+    await scan();
+    editorRef.current = { document: [{ id: "x", type: "image", props: { url: "https://example.com/photo.png" }, children: [] }] };
+    await scan();
+    expect(h.runOcrForImage).not.toHaveBeenCalled();
+    expect(h.setEntry).not.toHaveBeenCalled();
+  });
+
+  it("読んでいる間に差し替えられたら、前の画像の結果は書かない", async () => {
+    const jobs: Record<string, (result: unknown) => void> = {};
+    h.runOcrForImage.mockImplementation((url: string) => new Promise((resolve) => (jobs[url] = resolve)));
+    const { show } = await setup("https://example.com/photo.png");
+    await show("file-media://a");
+    await show("file-media://b");
+    await act(async () => {
+      jobs["file-media://a"](read("前の画像の文字"));
+      await flush();
+    });
+    expect(h.setEntry).not.toHaveBeenCalled();
+    await act(async () => {
+      jobs["file-media://b"](read("新しい画像の文字"));
+      await flush();
+    });
+    expect(h.setEntry.mock.calls).toEqual([["img", read("新しい画像の文字")]]);
   });
 });

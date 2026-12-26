@@ -258,6 +258,7 @@ import { applyCalcWritebacks, type CalcWritebackRequest } from "../../blocks/cal
 import { hasCalcTargetWithin, remapCalcTargetsInEditor } from "../../blocks/calc/remap-targets";
 import { resolvePickerDisplayMode } from "../linked-files/display-type";
 import { sanitizeAnnotationMap } from "../image-annotations/geometry";
+import { withSwappedReadings, type RemovedReadings } from "../media-ocr/replaced-images";
 import { ownGet } from "../../lib/own-table";
 
 type SidePeekProps = {
@@ -728,6 +729,7 @@ function SidePeekInner({
   const noteLinkTargetInfoRef = useRef<(targetNoteId: string) => NoteLinkTargetInfo>(() => null);
   noteLinkTargetInfoRef.current = noteLinkTargetInfoResolver(noteIndex);
   const removedNoteLinksRef = useRef<NoteLink[]>([]);
+  const removedReadingsRef = useRef<RemovedReadings>(new Map());
   const citeAssetInPeekRef = useRef((fileId: string) => {
     // 引用素材は docRef に積む（doSave が spread して一緒に書き出す）
     const cur = docRef.current;
@@ -1893,6 +1895,9 @@ function SidePeekInner({
     // 復元が済む前（restoredPagesRef が空）に保存が先行しても、docRef 側の既存の紐づけを消さない
     // 本文に実在する quote ブロックのものだけを書く（消したブロックの項目は quotedText にメモの全文を持つ）
     const memoQuotesSnapshot = pruneMemoQuotes(memoQuoteStoreRef.current.getSnapshot(), currentBlocks);
+    // 差し替えた画像に、前の画像の文字を残さない（ピークでは読み直さない）。取り消しで前の画像に戻ったら、その文字を戻す
+    const savedPage = base.pages[0];
+    const mediaOcr = withSwappedReadings(savedPage?.mediaOcr, savedPage?.blocks, currentBlocks, removedReadingsRef.current);
 
     // 来歴（documentProvenance）は docRef.current の spread で温存し、版は doSave が
     // 保存の列の中で刻む（recordPeekRevision）。共有モジュール（saveNoteDoc）は来歴を記録しない。
@@ -1915,6 +1920,7 @@ function SidePeekInner({
               ? base.pages[0]?.memoQuotes
               : memoQuotesSnapshot,
           tableMeta: hasTableMeta ? tableMetaSnapshot : base.pages[0]?.tableMeta,
+          ...(mediaOcr !== savedPage?.mediaOcr && { mediaOcr }),
         },
       ],
       modifiedAt: new Date().toISOString(),

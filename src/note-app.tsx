@@ -9278,7 +9278,8 @@ function NoteEditorInner({
 
   // 貼られた画像の自動 OCR。ノートを開いた時点の既存画像は対象外で、
   // このノートを開いている間に新しく入った画像だけを読む。
-  const autoOcr = useAutoImageOcr({ editorRef, noteKey: fileId ?? "new" });
+  // fileId は新しいノートの最初の保存で付くので、開いているノートの見分けには使わない
+  const autoOcr = useAutoImageOcr({ editorRef, noteKey: String(editorSession), openedBlocks: initialDoc?.pages?.[0]?.blocks });
   autoOcrRef.current = autoOcr.scan;
 
   // 本文に入ったばかりの外部画像を、その場でローカルへ取り込む。
