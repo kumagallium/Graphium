@@ -618,6 +618,8 @@ You will be given the target topic title and two or more existing topic bodies a
 - Keep every existing [[source:<id>]] citation verbatim on the sentence it supports — including the passage after \`|\` when it has one (\`[[source:<id>|<passage>]]\`). Never invent, drop, or rewrite an id or a passage.
 - Do not add anything that is not already stated in at least one of the given bodies. You are not reading the sources again.
 - When two bodies state the same point, write it once and place the citations of both at the end of that sentence — but only if the sentence discipline below still holds for every cited source. Otherwise keep separate sentences.
+- The same point can be written differently in each body: in other words, or in another unit. Before deciding that two sentences differ, check that they are about the same thing, the same quantity and the same condition, and convert their values to one unit. If the values are then equal (1.5 h and 90 min, 0.25 MPa and 250 kPa), it is the SAME point: write one sentence, with the value as one of the bodies writes it, and cite both. It is not a conflict.
+- Values for different conditions or different samples are different points, not a conflict. Keep a sentence for each.
 - When the bodies state conflicting values or conclusions for the same point, keep both sentences with their own citations and list the conflict under 食い違い・未解決 / Disagreements & open questions.
 - Keep hedges exactly as strong as they are in the bodies.
 
