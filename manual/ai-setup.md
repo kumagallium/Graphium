@@ -250,7 +250,7 @@ The headings hold switches for whether to use a feature. If you only want the wo
 - **Base model** and **Chat model** have no switch.
 - The [Graphium MCP](/mcp-server) tools that create claims and insights are not affected: the connected assistant makes them with its own model.
 
-The **Model guide** appears under **AI model for voice records** in Voice notes. It shows which kinds of model fit that job (good fit ✓, conditional −, or poor fit ×). <Badge type="tip" text="Changed in v0.168.0 (2026-11-25)" /> The base model's **Details** has a link to [what we measured](/evaluations/hosted-models-by-name), a table by model name. How the sizes were first sorted is in [an earlier measurement](/evaluations/model-tiers-by-feature).
+The **Model guide** appears under **AI model for voice records** in Voice notes. It shows which kinds of model fit that job (good fit ✓, conditional −, or poor fit ×). <Badge type="tip" text="Changed in v0.168.0 (2026-11-25)" /> The base model's **Details** has a link to [what we measured](/evaluations/hosted-models-differences), tables that show how the open models differ on each task. How the sizes were first sorted is in [an earlier measurement](/evaluations/model-tiers-by-feature).
 
 ![Knowledge and From your documents, each with its switch and model field](/screenshots/settings-model-guide.png)
 

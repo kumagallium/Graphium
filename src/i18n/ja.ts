@@ -1266,7 +1266,7 @@ export const ja: Record<string, string> = {
   "settings.modelFit.level.good": "向く",
   "settings.modelFit.level.partial": "条件つき",
   "settings.modelFit.level.poor": "向かない",
-  "settings.modelFit.note.meeting": "清書は発言を書き換えない忠実さが要るので、強いモデルが向いています。オープンな大型モデルには、長い会議だと清書やまとめが返らないものがあります。",
+  "settings.modelFit.note.meeting": "清書は発言を書き換えない忠実さが要るので、強いモデルが向いています。オープンな大型モデルは、会議が長く込み入るほど、誤りや抜けが増えます。",
   "settings.modelFit.link": "測った結果",
   "settings.standardModel": "ナレッジ化のモデル",
   "settings.standardModel.summary": "資料を読んでトピックのページを書く処理に使います。点検と出典照合は、基本のモデルで動きます",

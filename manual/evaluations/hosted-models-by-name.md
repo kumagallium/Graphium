@@ -1,5 +1,7 @@
 # Hosted open models, measured one by one: which features work? <Badge type="info" text="Measured 2026-12-23 · v0.229.0" />
 
+A later measurement: I measured seven open models again with harder inputs that show how they differ. See [How the open models differ](/evaluations/hosted-models-differences) (2026-12-24 to 26).
+
 **What I wanted to know.** The **Model guide** in Settings sorts models into four sizes. But models of the same size do not give the same results. So I measured 11 open models available through an API, one by one, on 32 tasks from the app's AI features.
 
 **In short.**
@@ -74,6 +76,8 @@ Column names are shortened: sol = `gpt-6.1-sol` (the reference), gemma = `gemma-
 | Voice | Routing speech to steps (32, .90) | ○ 1.00 | ◎ .99 | ◎ .99 | ◎ .96 | ◎ .97 | ◎ .97 | ◎ 1.00 | ◎ .99 | ◎ 1.00 |
 
 ¹ Off by default.
+
+I later fixed "Research before answering" and "Locating each line in the photo". The table above has the scores from before. The scores after are in [Research before answering](#must-search) and [locating lines](#fixed-line-position).
 
 Tasks marked ◎ or ○: sol 32 / 32, gemma 30 / 32, Q3.6 28 / 32, Q3-VL 13 / 32, oss 23 / 29, MedLLM 22 / 29, Kimi 29 / 32, GLM 31 / 32, DS 30 / 32.
 
