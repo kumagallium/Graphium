@@ -137,11 +137,11 @@ The panel is a place to write, not just a picture to read. Everything you do her
 - **Add step** — the button in the top-right adds a step block after the last step and links the two.
 - **Select a step card** to rename it, jump to its text (**Go to text**), or delete it. A step with content asks for confirmation, telling you how many blocks go with it.
 - **Connect** by dragging the dot under a node onto a step — the entity becomes that step's input. Drop it on empty canvas instead and a new step is created to receive it. When an output and an input of a later step are the same thing but show as two nodes, drag the output onto the input with the same name: the two become one node and the steps are linked. Nothing is merged when the names differ, so match the names first. They are also kept apart when the two give different values for the same column (5 g made, 2 g used). Connecting two steps records order only (the dashed edge). Cycles are blocked.
-- **Change the order from a line.** Click the line between two steps to put a step in between, or to unlink them.
+- **Change the order from a line.** <Badge type="tip" text="Added in v0.234.7 (2026-12-26)" /> Click the line between two steps to put a step in between, or to unlink them.
   - **Add a step in between**, then **New step**, inserts an empty step there. Picking a step under **Move here** moves that step — with everything in it — to that place in the note, and the steps that were around it are joined up. Only steps at the same level of the note are listed.
   - If the later step names something the earlier one made, that line stays when you put a step in between. You wrote it in the note, so reordering doesn't remove it.
   - **Unlink** removes the link between the two steps. The text stays as it is.
-- **Take a material or tool out of a step.** Click its line and choose **Remove “…” from this step**. A name highlighted in a sentence loses only its highlight; the words stay. A name in a table loses its row, so you are asked first. Other steps that use the same name are not changed.
+- **Take a material or tool out of a step.** <Badge type="tip" text="Added in v0.234.7 (2026-12-26)" /> Click its line and choose **Remove “…” from this step**. A name highlighted in a sentence loses only its highlight; the words stay. A name in a table loses its row, so you are asked first. Other steps that use the same name are not changed.
 
 After each of these, a notice at the bottom right offers **Undo**. When a step was added or moved, `⌘Z` in the note (`Ctrl+Z` on Windows/Linux) also puts back both the text and the links.
 
