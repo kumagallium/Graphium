@@ -12,6 +12,7 @@
 //
 // canonical JSON はキーをアルファベット順、配列内は順序保持、Unicode は
 // 標準の JSON.stringify に従う（U+0000–U+001F は \uXXXX エスケープ）。
+// ただし 2 つ組の片割れは U+FFFD にする（withoutBrokenChars）。
 // 0x1F (Unit Separator) は本体との区切り（衝突時の bytes shift 防止）。
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §AuthorIdentity §改ざん検知
@@ -67,6 +68,17 @@ function metadataForHash(entry: SharedEntry): Record<string, unknown> {
   return out;
 }
 
+/**
+ * JSON の文字列に残った 2 つ組の片割れ（絵文字などを長さで切ると端に残る）を、U+FFFD に置き換える。
+ * JSON.stringify は片割れを「\ud83d」の形で書くが、殻（Rust の serde_json）はそれを読めない。
+ * 1 つでもあると封筒ごと読めず、一覧に出ない・取り消せない共有になる。
+ * 書き込みと指紋の計算の両方に通す（片方だけでは、書いたものと指紋が食い違う）。
+ */
+export function withoutBrokenChars(json: string): string {
+  // JSON.stringify が \ud8〜\udf を書くのは片割れだけ。「\\」を先に読み進めて、本文にある「\ud83d」という字面は変えない
+  return json.replace(/\\(?:ud[89a-f][0-9a-f]{2}|.)/g, (escape) => (escape.length > 2 ? "\uFFFD" : escape));
+}
+
 const UNIT_SEPARATOR = new Uint8Array([0x1f]);
 
 function concatBytes(...parts: Uint8Array[]): Uint8Array {
@@ -110,7 +122,7 @@ export async function computeSharedEntryHash(
   entry: SharedEntry,
   body: Uint8Array,
 ): Promise<string> {
-  const metaJson = canonicalStringify(metadataForHash(entry));
+  const metaJson = withoutBrokenChars(canonicalStringify(metadataForHash(entry)));
   const metaBytes = new TextEncoder().encode(metaJson);
   return sha256(concatBytes(metaBytes, UNIT_SEPARATOR, body));
 }

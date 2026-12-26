@@ -26,6 +26,14 @@ describe("resolveMemoBlockLabel", () => {
     expect(resolveMemoBlockLabel(block)).toHaveLength(80);
   });
 
+  it("80 文字目が絵文字に当たっても、途中で切らない（本文・caption・name）", () => {
+    const long = `${"あ".repeat(79)}🍞の焼き色`;
+    const kept = "あ".repeat(79);
+    expect(resolveMemoBlockLabel({ type: "paragraph", content: [{ type: "text", text: long, styles: {} }] })).toBe(kept);
+    expect(resolveMemoBlockLabel({ type: "image", props: { caption: long } })).toBe(kept);
+    expect(resolveMemoBlockLabel({ type: "image", props: { name: long } })).toBe(kept);
+  });
+
   it("画像ブロックは caption を優先する", () => {
     const block = {
       type: "image",

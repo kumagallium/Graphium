@@ -24,7 +24,7 @@ import type {
   BlobRef,
   BlobStorageProvider,
 } from "./types";
-import { computeSharedEntryHash, computeBlobHash } from "./hash";
+import { computeSharedEntryHash, computeBlobHash, withoutBrokenChars } from "./hash";
 import { isValidSharedId } from "./id";
 import { bytesToBase64 } from "@/lib/base64";
 import { normalizeEnvelope } from "./normalize";
@@ -306,7 +306,7 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
         root: this.root,
         entryType: folder,
         id: entry.id,
-        content: JSON.stringify(stored),
+        content: withoutBrokenChars(JSON.stringify(stored)),
         authorEmail: this.identity?.email,
         ...(options?.expectedHash !== undefined ? { expectedHash: options.expectedHash } : {}),
       });
