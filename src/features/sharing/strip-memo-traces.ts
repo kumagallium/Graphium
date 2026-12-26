@@ -25,6 +25,7 @@
 import type { GraphiumDocument, GraphiumPage, WikiMeta } from "../../lib/document-types";
 import { getLocale } from "../../i18n";
 import { SOURCE_CITATION_RE, parseSourceCitations } from "../../lib/source-citations";
+import { parseExternalSource } from "../network-graph/external-source";
 
 const MEMO_SOURCE_PREFIX = "memo:";
 
@@ -34,7 +35,7 @@ type Hidden = (id: unknown) => boolean;
 type InlineLike = { type?: string; text?: string; styles?: { textColor?: string } };
 type BlockLike = { id?: string; content?: unknown; children?: BlockLike[] };
 
-function isMemoSource(id: unknown): boolean {
+export function isMemoSource(id: unknown): boolean {
   return typeof id === "string" && id.startsWith(MEMO_SOURCE_PREFIX);
 }
 
@@ -267,18 +268,25 @@ export function stripMemoTraces(doc: GraphiumDocument): GraphiumDocument {
 /**
  * 共有コピー用に、指定した資料（共有先に無いノート・ナレッジ・素材）をたどれる値を落とした
  * コピーを返す。外し方はメモと同じ（リンク・一節・`@<題>` の表示・照合の結果）で、加えて
- * 文書の noteLinks（つながりの線。読める写しの来歴に相手の題が出る）からも外す。
+ * 文書の noteLinks（つながりの線。読める写しの来歴に相手の題が出る）と、引用素材
+ * （citedAssetFileIds。同じく素材の名前が出る）からも外す。
  * 元の doc は変更しない。外すものが無ければ、渡された doc をそのまま返す。
  */
 export function stripUnsharedSources(doc: GraphiumDocument, ids: ReadonlySet<string>): GraphiumDocument {
   if (ids.size === 0) return doc;
   const hidden: Hidden = (id) => typeof id === "string" && ids.has(id);
-  return stripTraces(
+  const stripped = stripTraces(
     doc,
     hidden,
     { ja: "@共有していない資料", en: "@Unshared source", ko: "@공유하지 않은 자료" },
     { memo: false },
   );
+  // リンクは "pdf:<fileId>"、引用素材は "<fileId>" の形で同じ素材を指す
+  const keyOf = (id: string) => parseExternalSource(id)?.key ?? id;
+  const hiddenKeys = new Set([...ids].map(keyOf));
+  const cited = doc.citedAssetFileIds ?? [];
+  const kept = cited.filter((id) => !hiddenKeys.has(keyOf(id)));
+  return kept.length < cited.length ? { ...stripped, citedAssetFileIds: kept.length > 0 ? kept : undefined } : stripped;
 }
 
 function stripTraces(

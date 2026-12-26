@@ -607,7 +607,9 @@ Three ways in:
 
 1. Click an image block — the toolbar shows **Read text from image**.
 2. The same item lives in the block's drag-handle (⠿) menu.
-3. Images newly added while a note is open are read automatically, with a progress toast so nothing runs silently.
+3. Images newly added while a note is open are read automatically, with a progress toast so nothing runs silently. In a note open in the side peek, they are not read automatically.
+
+When you replace an image, the text read from the old one is removed. Undo with `⌘Z` brings back both the image and its text.
 
 Images that go straight into materials are read automatically too, in the background, one at a time, however they arrive: [bringing in files or a folder](#bring-in-what-you-already-have), **Upload** in the material gallery, photos sent from your phone, **Add a photo or video to materials** in the [round button at the bottom right](#add-from-any-screen), and images an AI hands over through MCP (including ones it adds directly, which are read the next time Graphium rebuilds its material list). Images that were already read are not read again. Picking an existing material from the library and inserting it into a note does not read it.
 

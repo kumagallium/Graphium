@@ -19,7 +19,7 @@ import { BASE_DOCUMENT_VERSION, migrateAndStampDocumentVersion, stampDocumentVer
 import { isNewerDocumentVersion } from "../lib/document-version-gate";
 import { clearAppDataFileCache } from "../lib/storage/app-data-file";
 import { clearTrustFileCache, ensureTrustFile, setNotesTrust } from "../features/source-trust/trust-store";
-import { isCopySourceExcluded } from "../features/source-trust/copy-mark";
+import { isChatNoteExcluded, isCopySourceExcluded } from "../features/source-trust/copy-mark";
 import { getActiveProvider } from "../lib/storage/registry";
 import { drainExternalChanges, sameDocumentContent } from "../lib/external-changes";
 import { notifyViewerNoteSaved } from "../lib/viewer-window";
@@ -2212,6 +2212,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     async (doc: GraphiumDocument): Promise<string> => {
       setDeriving(true);
       try {
+        // 引用と回答を写すので、元のノートが「参照しない」なら、できたノートもそうして始める（複製と同じ）
+        const excludeFromAi = doc.derivedFromNoteId ? await isChatNoteExcluded(doc.derivedFromNoteId) : false;
         // ドキュメント来歴: AI 派生ノート作成を記録
         const model = doc.generatedBy?.model ?? doc.generatedBy?.agent;
         doc = await recordRevision(doc, null, "ai_derivation", { agentLabel: model });
@@ -2219,6 +2221,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // 版 2 の形で組んだ文書に、読み込みと同じ移行をかけてから書く（番号は本文から 6 か 7。D-12）
         doc = migrateAndStampDocumentVersion(doc);
         const newFileId = await createFile(doc.title, doc);
+        if (excludeFromAi) await excludeNewCopy(newFileId, deleteFile);
         const now = new Date().toISOString();
 
         // 元ノートに noteLinks を追加して保存（Drive から最新を読み直して provenance を引き継ぐ）
@@ -2227,17 +2230,24 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         const activeId = activeFileIdRef.current;
         const isAuxiliaryNote = activeId?.startsWith("wiki:") || activeId?.startsWith("skill:");
         if (activeId && doc.derivedFromBlockId && !isAuxiliaryNote) {
-          const latestDoc = await loadFile(activeId);
-          const noteLinks = latestDoc.noteLinks ?? [];
-          noteLinks.push({
-            targetNoteId: newFileId,
-            sourceBlockId: doc.derivedFromBlockId,
-            type: "derived_from",
-          });
-          let updatedDoc: GraphiumDocument = { ...latestDoc, noteLinks, modifiedAt: now };
-          // ドキュメント来歴: 派生元として記録
-          updatedDoc = await recordRevision(updatedDoc, latestDoc.pages[0], "derive_source", { force: true });
-          await saveFile(activeId, updatedDoc);
+          let updatedDoc: GraphiumDocument;
+          try {
+            const latestDoc = await loadFile(activeId);
+            const noteLinks = latestDoc.noteLinks ?? [];
+            noteLinks.push({
+              targetNoteId: newFileId,
+              sourceBlockId: doc.derivedFromBlockId,
+              type: "derived_from",
+            });
+            updatedDoc = { ...latestDoc, noteLinks, modifiedAt: now };
+            // ドキュメント来歴: 派生元として記録
+            updatedDoc = await recordRevision(updatedDoc, latestDoc.pages[0], "derive_source", { force: true });
+            await saveFile(activeId, updatedDoc);
+          } catch (err) {
+            // 元のノートを保存できなかったときは、できたノートを残さない（知らせを見てやり直すと、2 つできてしまう）
+            await deleteFile(newFileId).catch((cleanupErr) => console.error("派生先ノートのクリーンアップに失敗:", cleanupErr));
+            throw err;
+          }
           docCacheRef.current.set(activeId, updatedDoc);
           setActiveDoc(updatedDoc);
         }
@@ -2263,7 +2273,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         return newFileId;
       } catch (err) {
         console.error("AI 派生ノートの作成に失敗:", err);
-        throw err; // モーダル側でエラー表示
+        // 呼び出し元（チャットのボタン）は失敗を見せないので、ここで知らせる
+        alert(tStatic("indexTable.createNoteFailed", { error: err instanceof Error ? err.message : String(err) }));
+        throw err;
       } finally {
         setDeriving(false);
       }

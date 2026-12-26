@@ -8,6 +8,7 @@ import { isTopicType, lowestEpistemicStatus, type ClaimLevel, type ClaimRole, ty
 import type { ClaimSnapshot } from "../../server/services/wiki-types";
 import { embeddingStore } from "../../lib/embedding-store";
 import { extractWikiSections, flattenColumns } from "./section-extract";
+import { DISAGREEMENT_HEADING_RE, isReferencesHeading } from "./section-headings";
 import { collectReferenceTargets } from "./repair-raw-citations";
 import type { IngesterOutput } from "../../server/services/wiki-ingester";
 import { mergeFrame } from "./merge-frame";
@@ -1264,24 +1265,6 @@ function soleDisplayMath(line: string, math: MathStash[]): string | null {
  * Ingester のセクション出力を BlockNote ブロック配列に変換する
  * [[タイトル]] をクリッカブルな @リンクに変換し、knowledgeLinks を生成する
  */
-/** 「References / 関連 / 参考文献」など、buildRelationBlocks 側が自動生成する
- * セクションと衝突する見出しを判定する。LLM が誤ってこの種のセクションを
- * 出力したときに二重 References になるのを防ぐ。 */
-function isReferencesHeading(heading: string): boolean {
-  const h = heading.trim().toLowerCase();
-  if (!h) return false;
-  return (
-    h === "references" ||
-    h === "reference" ||
-    h === "related" ||
-    h === "see also" ||
-    h === "関連" ||
-    h === "参考" ||
-    h === "参考文献" ||
-    h === "出典"
-  );
-}
-
 /** 1 行が markdown の ATX 見出し（`## xxx` / `### xxx`）かを判定し、レベルとテキストを返す。
  * LLM が section.content 内に見出し記法を埋め込んでくる事故への防御。 */
 function parseMarkdownHeading(line: string): { level: number; text: string } | null {
@@ -3276,10 +3259,6 @@ let sourceDateLookup: ((sourceId: string) => string | undefined) | null = null;
 export function setSourceDateLookup(fn: ((sourceId: string) => string | undefined) | null): void {
   sourceDateLookup = fn;
 }
-
-/** 「食い違い・未解決」の節の見出し（日英韓。改訂の指示が書かせる見出しと同じ） */
-const DISAGREEMENT_HEADING_RE = /^#{1,6}\s*(食い違い|disagreements|견해\s*차이)/i;
-
 
 /** 引用の題の後ろに付ける一節の目印（`[[題⟦P:n⟧]]`）。一節の文字（* や $ 等）を本文の書式の
  *  解釈に通さないよう、本文には番号だけを置き、一節そのものは別の配列で渡す */

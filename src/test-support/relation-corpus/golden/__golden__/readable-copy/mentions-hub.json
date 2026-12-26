@@ -74,12 +74,6 @@
             "@id": "graphium:pdf/file-pdf-1"
           },
           {
-            "@id": "graphium:image/file-img-2"
-          },
-          {
-            "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle"
-          },
-          {
             "@id": "graphium:note/claim-gluten"
           },
           {
@@ -95,16 +89,7 @@
             "@id": "graphium:note/claim-archived"
           },
           {
-            "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only"
-          },
-          {
             "@id": "graphium:note/chat%3Achat-1"
-          },
-          {
-            "@id": "graphium:document/file-doc-1"
-          },
-          {
-            "@id": "graphium:conversation/conv-claude-code-sess1"
           },
           {
             "@id": "graphium:note/shared%3Ashared-9"
@@ -119,15 +104,12 @@
           },
           {
             "@id": "graphium:note/note-b"
-          },
-          {
-            "@id": "graphium:note/note-c"
           }
         ]
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/mentions-hub/text/2a2734f586032afe55b85004c17bc787d9bdf9b82e4b2f633dd67aeb7f1b8d1a",
+        "@id": "graphium:note/mentions-hub/text/42467436ab2fef014f09265f0ded3f0546c9e52a84175b62c813f4675fda03ec",
         "prov:specializationOf": {
           "@id": "graphium:note/mentions-hub"
         },
@@ -142,17 +124,6 @@
           "@value": "2026-03-02T10:30:00.000Z",
           "@type": "xsd:dateTime"
         }
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle",
-        "label": [
-          {
-            "@value": "url:https://example.com/article"
-          }
-        ],
-        "graphium:sourceKind": "other",
-        "graphium:external": true
       },
       {
         "@type": "Entity",
@@ -207,44 +178,12 @@
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only",
-        "label": [
-          {
-            "@value": "url:https://example.com/linked-only"
-          }
-        ],
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
         "@id": "graphium:note/chat%3Achat-1",
         "label": [
           {
             "@value": "chat:chat-1"
           }
         ],
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:document/file-doc-1",
-        "label": [
-          {
-            "@value": "file-doc-1"
-          }
-        ],
-        "graphium:sourceKind": "document",
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:conversation/conv-claude-code-sess1",
-        "label": [
-          {
-            "@value": "conv-claude-code-sess1"
-          }
-        ],
-        "graphium:sourceKind": "conversation",
         "graphium:external": true
       },
       {
@@ -289,16 +228,6 @@
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/note-c",
-        "label": [
-          {
-            "@value": "note-c"
-          }
-        ],
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
         "@id": "graphium:pdf/file-pdf-1",
         "label": [
           {
@@ -311,17 +240,6 @@
           "作者A"
         ],
         "dc:date": "2020"
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:image/file-img-2",
-        "label": [
-          {
-            "@value": "断面.png"
-          }
-        ],
-        "graphium:sourceKind": "image",
-        "dc:format": "image/png"
       }
     ]
   },
@@ -397,15 +315,6 @@
         ],
         "prov:wasInfluencedBy": [
           {
-            "@id": "graphium:pdf/file-pdf-1"
-          },
-          {
-            "@id": "graphium:image/file-img-2"
-          },
-          {
-            "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle"
-          },
-          {
             "@id": "graphium:data/file-csv-1"
           },
           {
@@ -418,16 +327,7 @@
             "@id": "graphium:note/claim-archived"
           },
           {
-            "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only"
-          },
-          {
             "@id": "graphium:note/chat%3Achat-1"
-          },
-          {
-            "@id": "graphium:document/file-doc-1"
-          },
-          {
-            "@id": "graphium:conversation/conv-claude-code-sess1"
           },
           {
             "@id": "graphium:note/shared%3Ashared-9"
@@ -439,15 +339,12 @@
           },
           {
             "@id": "graphium:note/note-b"
-          },
-          {
-            "@id": "graphium:note/note-c"
           }
         ]
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/mentions-hub/text/054da665cd264dd364d34f323b49268521652efac1079e085ad8ad0ce90c971f",
+        "@id": "graphium:note/mentions-hub/text/72b3b03477871b2da8e5815b37a3b8358cb8e58ff529e55acc2621d12a54d0da",
         "prov:specializationOf": {
           "@id": "graphium:note/mentions-hub"
         },
@@ -462,17 +359,6 @@
           "@value": "2026-03-02T10:30:00.000Z",
           "@type": "xsd:dateTime"
         }
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:other/url%3Ahttps%3A%2F%2Fexample.com%2Farticle",
-        "label": [
-          {
-            "@value": "url:https://example.com/article"
-          }
-        ],
-        "graphium:sourceKind": "other",
-        "graphium:external": true
       },
       {
         "@type": "Entity",
@@ -517,44 +403,12 @@
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/url%3Ahttps%3A%2F%2Fexample.com%2Flinked-only",
-        "label": [
-          {
-            "@value": "url:https://example.com/linked-only"
-          }
-        ],
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
         "@id": "graphium:note/chat%3Achat-1",
         "label": [
           {
             "@value": "chat:chat-1"
           }
         ],
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:document/file-doc-1",
-        "label": [
-          {
-            "@value": "file-doc-1"
-          }
-        ],
-        "graphium:sourceKind": "document",
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:conversation/conv-claude-code-sess1",
-        "label": [
-          {
-            "@value": "conv-claude-code-sess1"
-          }
-        ],
-        "graphium:sourceKind": "conversation",
         "graphium:external": true
       },
       {
@@ -586,42 +440,6 @@
           }
         ],
         "graphium:external": true
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:note/note-c",
-        "label": [
-          {
-            "@value": "note-c"
-          }
-        ],
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:pdf/file-pdf-1",
-        "label": [
-          {
-            "@value": "パンの本.pdf"
-          }
-        ],
-        "graphium:sourceKind": "pdf",
-        "dc:format": "application/pdf",
-        "dc:creator": [
-          "作者A"
-        ],
-        "dc:date": "2020"
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:image/file-img-2",
-        "label": [
-          {
-            "@value": "断面.png"
-          }
-        ],
-        "graphium:sourceKind": "image",
-        "dc:format": "image/png"
       }
     ]
   }

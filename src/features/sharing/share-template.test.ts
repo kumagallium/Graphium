@@ -185,6 +185,7 @@ describe("shareTemplate — body / extra", () => {
           type: "table",
           content: { rows: [{ cells: [[{ type: "text", text: "試料" }]] }] },
         },
+        { id: "m1", type: "image", props: { url: "" } },
       ],
       tableMeta: { t1: { caption: "試料表", columns: { 試料: ["note-link"] } } },
       mediaInlineLabels: { m1: { label: "material", entityId: "e1" } },

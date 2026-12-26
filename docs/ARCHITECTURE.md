@@ -1711,6 +1711,8 @@ table):
   deleted from the body, so a reference that comes only from `knowledgeLinks`
   carries the target's title only when the body still shows that `@title` or
   the target is attached to a table row; otherwise the stub's label is its id.
+  (The provenance file beside a shared copy leaves out the records whose
+  label is known to be gone: DATA_MODEL.md §7.1.)
   When the index is not available, or the target is missing from it, a note
   and a Knowledge entry cannot be told apart and the link is written as an
   influence; so is a target with another prefix (`url:`, `memo:`, `chat:`,
@@ -7504,6 +7506,7 @@ What the diff deliberately does **not** compare:
 | Page-level annotations (`labels`, `provLinks`, `knowledgeLinks`, `tableMeta`) and column widths | Not part of the block comparison in this version; a proposal that only re-labels a step shows up as no change. |
 | Inline link targets and character styling on their own | `blockToReadableText` reads text, not marks. |
 | Values that belong to one copy: a calculation's computed answers, a Python block's record of the tables it wrote to, a meeting block's links to what it wrote out | Adopting never takes them in. A calculation's write-back targets and a Python block's kept result are compared, shown as text and taken in (a Python block that was only run again on the same tables, with the same printed output and no figures, is not a change). While the Python code stays the same, the tables you let it write to stay allowed, and its record follows the values you adopted; if the code changes, Graphium asks again before it writes to a table. |
+| Settings no longer in use: the write-back column of a variable the formulas no longer set, the axes of a chart panel that is gone, a column the chart's type does not use | A shared copy leaves them out (DATA_MODEL.md §7.1), so comparing them would report a change in blocks nobody touched. Adopting a change takes in the proposal's block without them, by the same rule as a shared copy. |
 
 The `" (forked)"` suffix a fork adds to the title is stripped once
 before titles are compared, so the default fork name is not itself a
@@ -7826,7 +7829,7 @@ backend's own origin, and only when the incoming `Origin` is the dev server's ow
 `GET` is not restricted: those routes only read, and CORS keeps the response from
 the page.
 
-User skills add no new trust boundary. A skill is the user's own instruction, it is not in a shared folder, and the `skills` field of a request is accepted only by routes that already sit behind the write-`Origin` check. The server keeps at most 20 skills per request and drops malformed ones (`sanitizeAppliedSkills`). Two places do not leave a guarantee to the order of instructions: a recording summary made with **hide names and contacts** on gets no skills at all (hiding a person's name relies on the model following the masking instruction, and a later user instruction such as "always list the participants" could win; `routes/meeting.ts`), and a shared copy never carries `generatedBy.skills` (skills are local documents and a title can name a lab or a project; `stripAppliedSkillTitles` in `features/sharing/share-note.ts`).
+User skills add no new trust boundary. A skill is the user's own instruction, it is not in a shared folder, and the `skills` field of a request is accepted only by routes that already sit behind the write-`Origin` check. The server keeps at most 20 skills per request and drops malformed ones (`sanitizeAppliedSkills`). Two places do not leave a guarantee to the order of instructions: a recording summary made with **hide names and contacts** on gets no skills at all (hiding a person's name relies on the model following the masking instruction, and a later user instruction such as "always list the participants" could win; `routes/meeting.ts`), and a shared copy never carries `generatedBy.skills` or `wikiMeta.skillsUsed` (skills are local documents and a title can name a lab or a project; `stripLocalRecords` in `features/sharing/shared-scope.ts`).
 
 The server never lets a page run script *as* an allowed origin. `image-proxy` relays outside images and
 `/api/storage/media/:id` returns imported files as stored, so an SVG or HTML

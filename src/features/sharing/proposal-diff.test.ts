@@ -290,6 +290,24 @@ describe("computeProposalDiff — 比較から外すもの", () => {
     });
   });
 
+  it("使っていない設定は比べない（共有の写しには入らないので、触っていないブロックが「変更」になる）", () => {
+    const at = { tableBlockId: "t1", column: "比率" };
+    const block = (id: string, type: string, props: object) => ({ id, type, props, children: [] });
+    const calc = (targets: object) => block("ca", "calc", { source: "a = 1", targets: JSON.stringify(targets) });
+    const chart = (more: object, columns: object = {}) =>
+      block("ch", "chart", { config: JSON.stringify({ chartType: "histogram", series: [{ sourceBlockId: "t1", yColumn: "収率", ...columns }], ...more }) });
+    const mine = makeDoc("計画", [calc({ a: at, 消した変数: at }), chart({ panelAxes: [{ yAxisName: "無くなった枠" }] }, { xColumn: "温度" })]);
+    const shared = makeDoc("計画", [calc({ a: at }), chart({ panelAxes: [] })]);
+    expect(computeProposalDiff({ base: shared, mine, theirs: shared }).blocks).toEqual([]);
+    expect(computeProposalDiff({ mine, theirs: shared }).blocks).toEqual([]);
+
+    // 使っている設定を変えた案は、提案者の変更として出る
+    const theirs = makeDoc("計画", [calc({ a: { ...at, column: "重さ" } }), chart({ xAxisName: "収率 (%)" })]);
+    const { blocks } = computeProposalDiff({ base: shared, mine, theirs });
+    expect(blocks.map(({ blockId, by }) => [blockId, by])).toEqual([["ca", "theirs"], ["ch", "theirs"]]);
+    expect(blocks[0].before).toBe("[calc]\na = 1\na → t1 / 比率");
+  });
+
   it("2 ページ目以降は比べきれないので unsupported に理由を残す", () => {
     const mine = makeDoc("計画", [para("b1", "1 ページ目")]);
     const theirs = makeDoc("計画", [para("b1", "1 ページ目を直した")], {

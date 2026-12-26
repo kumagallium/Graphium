@@ -217,6 +217,13 @@ describe("media-tools", () => {
       expect(existsSync(join(root, "appdata", "mcp-write-lock.json"))).toBe(false);
     });
 
+    it("絵文字の途中で切れた名前は、置き換えて書く（そのまま書くと、デスクトップ版が素材の一覧を読めなくなる）", async () => {
+      const r = await addMaterial({ bytes_base64: b64(csv), name: `焼き色${String.fromCharCode(0xd83c)}.csv` }, root);
+      const raw = readFileSync(join(media, `${r.id}.meta.json`), "utf8");
+      expect(raw.toLowerCase()).not.toContain("\\ud83c");
+      expect(JSON.parse(raw).name).toBe("焼き色\uFFFD.csv");
+    });
+
     it("同じ bytes の再追加は duplicate: true（別名でも合流）", async () => {
       const first = await addMaterial({ bytes_base64: b64(csv), name: "price.csv" }, root);
       const again = await addMaterial({ bytes_base64: b64(csv), name: "price.csv" }, root);

@@ -235,16 +235,16 @@ async function shareOneDoc(
         index: deps.noteIndex ?? null,
         loadNote: deps.loadNote,
       });
+  const known = { noteId: target.id, noteIndex: deps.noteIndex ?? null, mediaIndex: deps.mediaIndex ?? null };
   return share(doc, {
     hideSourceIds,
     root: dest.root,
     author: deps.author,
     blobRoot: dest.blobRoot,
     includePrivateHistory: deps.includePrivateHistory,
+    known: isKnowledge ? { ...known, noteId: `wiki:${target.id}` } : known,
     // 読める写し（ノートだけ。スイッチが切の共有フォルダでは古い写しが消えるだけ）
-    readable: isKnowledge
-      ? undefined
-      : { noteId: target.id, noteIndex: deps.noteIndex ?? null, mediaIndex: deps.mediaIndex ?? null },
+    readable: isKnowledge ? undefined : known,
     ...(planRow ? { planRow: planRow.ref } : {}),
   });
 }

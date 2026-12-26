@@ -28,7 +28,7 @@ import { join } from "node:path";
 
 import type { MediaIndexEntry, MediaType } from "../features/asset-browser/media-index";
 import { trimTrailingDotsAndSpaces } from "../lib/linear-scan";
-import { computeBlobHash } from "../lib/storage/shared/hash";
+import { computeBlobHash, withoutBrokenChars } from "../lib/storage/shared/hash";
 import { MEDIA_TYPES } from "./media-search";
 import { READ_INJECTION_GUARD } from "./injection-guard";
 import { isMediaTrashed, readMediaIndex } from "./sources";
@@ -616,7 +616,8 @@ async function addMaterialUnderLock(
   try {
     await writeAddedLedger(ledger, root);
     const meta = { id, name: input.name, mimeType: input.mimeType, createdTime: new Date().toISOString() };
-    await writeFileAtomic(join(dir, `${id}.meta.json`), JSON.stringify(meta));
+    // 絵文字の途中で切れた名前をそのまま書くと、デスクトップ版が素材の一覧をまるごと読めなくなる
+    await writeFileAtomic(join(dir, `${id}.meta.json`), withoutBrokenChars(JSON.stringify(meta)));
   } catch (e) {
     // メタが無い本体は一覧に出ない孤児になるので一緒に消す。台帳の行も戻す（次の同じ中身が、消えた本体に合流しないよう）
     await rm(dataPath, { force: true }).catch(() => undefined);

@@ -1419,6 +1419,24 @@ describe("案から受け取らない欄", () => {
     expect((doc.pages[0].blocks[1] as any).props).toMatchObject({ targets: target("t1"), results: "mine-results" });
   });
 
+  it("使っていない設定は差分に出ないので、取り込んでも入らない。表にある列の選択は残る", () => {
+    const theirs = structuredClone(mine) as any;
+    Object.assign(theirs.pages[0].blocks[1].props, {
+      source: "a = 2",
+      targets: JSON.stringify({ b: { tableBlockId: "t1", column: "比率" } }),
+    });
+    const config = (chartType: string) =>
+      JSON.stringify({ chartType, series: [{ sourceBlockId: "t1", xColumn: "比率", yColumn: "比率", errorColumn: "表に無い列" }] });
+    const own = structuredClone(mine) as any;
+    own.pages[0].blocks.push(block("ch", "chart", { config: config("line") }));
+    theirs.pages[0].blocks.push(block("ch", "chart", { config: config("histogram") }));
+    const { diff, doc } = adoptAll(own, theirs);
+    expect(diff.blocks.map((c) => [c.blockId, c.after])).toEqual([["ca", "[calc]\na = 2"], ["ch", expect.any(String)]]);
+    const [, calc, , , chart] = doc.pages[0].blocks as any[];
+    expect(calc.props).toMatchObject({ source: "a = 2", targets: "" });
+    expect(JSON.parse(chart.props.config).series).toEqual([{ sourceBlockId: "t1", xColumn: "比率", yColumn: "比率" }]);
+  });
+
   it("表の id が手元と違う案の書き戻し先は、対応する手元の表を指す", () => {
     const theirs = structuredClone(mine) as any;
     theirs.pages[0].blocks[1].props.targets = target("t9");

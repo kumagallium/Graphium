@@ -171,11 +171,12 @@ afterEach(() => {
 });
 
 describe("読める写し", () => {
-  it("自分のノートの表の行（読む範囲まで）と、録音の発言が出る", async () => {
+  it("自分のノートの表の行（読む範囲まで）が出る。録音の発言は出ない", async () => {
     await shareAs(bob, docOf([table(TABLE), recording()]));
     expect(readable[0].markdown).toContain(HEAD);
     expect(readable[0].markdown).not.toContain(TAIL);
-    expect(readable[0].markdown).toContain(SPEECH);
+    // 発言は録音の素材の側にあり、共有の本文にも入らない（readable-copy.ts）
+    expect(readable[0].markdown).not.toContain(SPEECH);
   });
 });
 
@@ -243,7 +244,7 @@ describe("ふつうの受け渡しは今までどおり", () => {
     expect(bodyOf(id).pages[0].blocks[1]).toEqual(table(THEIR_TABLE));
   });
 
-  it("自分の共有を自分で複製すると、表も録音もそのまま使え、共有し直した読める写しにも出る", async () => {
+  it("自分の共有を自分で複製すると、表も録音もそのまま使え、共有し直した読める写しにも表が出る", async () => {
     const { id, doc } = await shareAs(bob, docOf([table(TABLE), recording()]));
     myNotes.set(MY_NOTE, doc);
     const mine = await fork(id);
@@ -251,7 +252,6 @@ describe("ふつうの受け渡しは今までどおり", () => {
     readable.length = 0;
     await shareAs(bob, mine);
     expect(readable[0].markdown).toContain(HEAD);
-    expect(readable[0].markdown).toContain(SPEECH);
   });
 
   it("前の複製で自分が足した表は、最新の版から複製し直しても残る", async () => {

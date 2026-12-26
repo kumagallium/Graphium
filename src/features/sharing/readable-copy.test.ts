@@ -9,9 +9,11 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
 }));
 
-import { syncReadableCopy, type SyncReadableCopyInput } from "./readable-copy";
+import { buildReadableProv, syncReadableCopy, type SyncReadableCopyInput } from "./readable-copy";
 import { createSharedFolder, setSharedFolders } from "../../lib/storage/shared/config";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { rememberTranscript } from "../../blocks/meeting-transcript/transcript-cache";
+import { syncLocale } from "../../i18n";
 
 const ROOT = "/Volumes/Lab/Shared";
 const SHARED_ID = "0190f3a2-7b1c-7e4d-9a55-3c2f1b8d6e70";
@@ -167,6 +169,100 @@ describe("syncReadableCopy", () => {
     expect(args.markdown).toContain("残した一文");
     expect(args.prov).not.toContain("本文には書かなかった続き");
     expect(args.prov).not.toContain("cap_secret_1");
+  });
+
+  it("録音の発言は、画面で読めていても写しに書かない（共有の本文にも無い）", async () => {
+    syncLocale("ja");
+    enable(true);
+    rememberTranscript("rec-1.txt", [
+      { track: "system", startMs: 5000, text: "まだ外に出せない話です" },
+      { track: "mic", startMs: 9000, text: "分かりました" },
+    ]);
+    const recording = (id: string, props = {}) => ({
+      id,
+      type: "meetingTranscript",
+      props: { recordingId: "r1", fileId: "rec-1.txt", startedAt: "2026-12-20 10:00", ...props },
+      children: [],
+    });
+    const paragraph = (id: string, text: string, children: unknown[] = []) => ({
+      id,
+      type: "paragraph",
+      content: [{ type: "text", text, styles: {} }],
+      children,
+    });
+    const doc = makeDoc();
+    doc.pages[0].blocks = [
+      paragraph("b1", "会議の前のメモ", [recording("m2")]),
+      recording("m1"),
+      recording("m3", { expanded: true }),
+      paragraph("b2", "ノートに書き出した文"),
+    ] as never;
+    await syncReadableCopy(makeInput({ entryDoc: doc, provDoc: doc }));
+    const { markdown, prov } = invokeMock.mock.calls[0][1] as { markdown: string; prov: string };
+    for (const text of [markdown, prov]) {
+      expect(text).not.toContain("まだ外に出せない話です");
+      expect(text).not.toContain("分かりました");
+    }
+    // 録音があったことと、発言が入っていないことは分かる
+    expect(markdown.split("音声の文字起こし（2026-12-20 10:00）")).toHaveLength(4);
+    expect(markdown.split("文字起こしは録音の素材に保存されています（共有には入りません）")).toHaveLength(3);
+    expect(markdown).toContain("会議の前のメモ");
+    expect(markdown).toContain("ノートに書き出した文");
+  });
+
+  it("絵文字の途中で切れた文字があっても、写しを置ける形で渡す（題・本文・来歴・著者の名前）", async () => {
+    enable(true);
+    const half = String.fromCharCode(0xd83c);
+    const doc = makeDoc(`題${half}`);
+    doc.pages[0].blocks = [
+      { id: "b1", type: "heading", props: { level: 2 }, content: [{ type: "text", text: `焼き色${half}` }] },
+    ] as unknown as GraphiumDocument["pages"][number]["blocks"];
+    doc.pages[0].labels = { b1: "procedure" };
+    const r = await syncReadableCopy(
+      makeInput({ title: doc.title, entryDoc: doc, provDoc: doc, author: { ...author, name: `Ada${half}` } }),
+    );
+    expect(r.status).toBe("written");
+    const { title, markdown, prov } = invokeMock.mock.calls[0][1];
+    expect(title).toBe("題\uFFFD");
+    expect(markdown).toContain("焼き色\uFFFD");
+    // 来歴は JSON の文字列なので、残っていれば \ud83c の形で出る
+    for (const text of [title, markdown, prov]) {
+      expect(text).not.toContain(half);
+      expect(text.toLowerCase()).not.toContain("\\ud83c");
+    }
+  });
+});
+
+describe("buildReadableProv: 名前を出す素材", () => {
+  /** どれも、索引の上ではこのノートが使っていることになっている素材（編集の履歴だけが指すもの・本文から消したものも、そうなる） */
+  const asset = (fileId: string, more: object = {}) => ({
+    fileId,
+    type: "pdf",
+    name: `${fileId}の名前`,
+    mimeType: "application/pdf",
+    url: `media-server://${fileId}`,
+    thumbnailUrl: "",
+    uploadedAt: "2026-01-01T00:00:00Z",
+    usedIn: [{ noteId: "note-1", noteTitle: "実験メモ", blockId: "" }],
+    ...more,
+  });
+  const mediaIndex = [asset("image", { type: "image", mimeType: "image/png" }), asset("cited"), asset("linked"), asset("gone")] as any;
+  const provOf = (more: object, pageMore: object) => {
+    const doc = makeDoc();
+    doc.pages[0] = { ...doc.pages[0], ...pageMore };
+    return buildReadableProv({ ...doc, ...more }, { noteId: "note-1", mediaIndex }, "Ada")!;
+  };
+  const link = (targetNoteId: string) => ({ id: targetNoteId, sourceBlockId: "b1", targetBlockId: "", targetNoteId, type: "reference", layer: "knowledge", createdBy: "human" });
+
+  it("渡されたノートが指している素材だけ", () => {
+    const image = { id: "i1", type: "image", props: { url: "media-server://image" } };
+    const prov = provOf(
+      { citedAssetFileIds: ["cited"] },
+      { blocks: [image], labels: { i1: "output" }, knowledgeLinks: [link("pdf:linked")] },
+    );
+    for (const name of ["image", "cited", "linked"]) expect(prov).toContain(`${name}の名前`);
+    expect(prov).not.toContain("gone");
+    expect(provOf({}, {})).not.toContain("の名前");
   });
 });
 

@@ -43,6 +43,8 @@ const DOC: GraphiumDocument = {
   pages: [{ id: "p1", title: "焼結の記録 (forked)", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] }],
 } as any;
 
+const KNOWN = { noteId: "me", noteIndex: null, mediaIndex: [] };
+
 function renderDialog(overrides: Record<string, unknown> = {}) {
   const share = vi.fn(async () => ({
     ok: true as const,
@@ -65,6 +67,7 @@ function renderDialog(overrides: Record<string, unknown> = {}) {
           forkedAt: "2026-09-02T00:00:00.000Z",
         }}
         resolveSource={async () => DOC}
+        known={KNOWN}
         onClose={() => {}}
         onShared={onShared}
         __share={share as never}
@@ -182,8 +185,10 @@ describe("ProposeChangesDialog", () => {
     const { share } = renderDialog();
     fireEvent.click(screen.getByText(t("share.propose.dialog.submit")));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    const [, , options] = share.mock.calls[0] as unknown as [unknown, unknown, { root: string }];
+    const [, , options] = share.mock.calls[0] as unknown as [unknown, unknown, { root: string; known: unknown }];
     expect(options.root).toBe(DEPT);
+    // 本文から消した相手の記録を落とす材料も渡す
+    expect(options.known).toBe(KNOWN);
   });
 
   it("基準版が解決できなければ base 無しで提案する（2 者比較に落ちるだけ）", async () => {

@@ -7,6 +7,7 @@ import {
   knowledgeTargetResolver,
   mentionCopyContext,
   mentionLabelResolver,
+  mentionLabelsInBlock,
   type MentionPasteOps,
 } from "./mention-paste";
 
@@ -131,6 +132,16 @@ describe("knowledgeTargetResolver", () => {
   it("一覧に無い行き先・一覧が無いときはノート扱い", () => {
     expect(isKnowledge("gone")).toBe(false);
     expect(knowledgeTargetResolver(null)("w1")).toBe(false);
+  });
+});
+
+describe("mentionLabelsInBlock", () => {
+  it("`#` で始まるもの（見出しへの参照など）は、頼まれたときだけ入れる。表のセルも同じ", () => {
+    const content = [mention("題"), text(" と "), mention("#1 実験"), text(" と "), mention("## 条件")];
+    for (const block of [para("p", content), table("t", [[cell(content)]])]) {
+      expect([...mentionLabelsInBlock(block)]).toEqual(["題"]);
+      expect([...mentionLabelsInBlock(block, true)]).toEqual(["題", "#1 実験", "## 条件"]);
+    }
   });
 });
 

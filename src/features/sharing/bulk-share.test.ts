@@ -322,6 +322,40 @@ describe("bulkShare — media", () => {
 // 剥がし自体は share-note のテストが押さえているので、ここでは deps の値が
 // ノート / Knowledge の共有呼び出しまで届いているかだけを見る。
 
+describe("bulkShare — 本文から消した相手の記録", () => {
+  it("ノートでもナレッジでも、共有する本文に残さない（残っている相手と、そこから作ったノートへの線は残す）", async () => {
+    const at = { type: "text", text: "@残した相手", styles: { textColor: "blue" } };
+    const link = (targetNoteId: string) => ({ id: targetNoteId, sourceBlockId: "b1", targetBlockId: "", targetNoteId, type: "reference", layer: "knowledge", createdBy: "human" });
+    const line = (targetNoteId: string) => ({ targetNoteId, sourceBlockId: "b1", type: "derived_from" });
+    const withLinks = (doc: GraphiumDocument, derived: string): GraphiumDocument => ({
+      ...doc,
+      noteLinks: [line("gone"), line("kept"), line(derived)] as GraphiumDocument["noteLinks"],
+      pages: [{ ...doc.pages[0], blocks: [{ id: "b1", type: "paragraph", content: [at], children: [] }], knowledgeLinks: [link("gone"), link("kept")] as never }],
+    });
+    const notes = [
+      { noteId: "gone", title: "消した相手" },
+      { noteId: "kept", title: "残した相手" },
+      { noteId: "from-note", title: "続き", derivedFromNoteId: "n1" },
+      { noteId: "from-wiki", title: "続き 2", derivedFromNoteId: "wiki:w1" },
+    ].map((note) => ({ ...note, outgoingLinks: [] }));
+    const { deps } = makeDeps({
+      loadNote: async () => withLinks(makeNote("Note one"), "from-note"),
+      loadKnowledge: async () => withLinks(makeWiki("Claim one"), "from-wiki"),
+      noteIndex: { version: 99, notes } as unknown as GraphiumIndex,
+      unsharedSources: "keep",
+    });
+    const summary = await bulkShare([{ id: "n1", kind: "note" }, { id: "w1", kind: "knowledge" }], deps);
+    expect(summary.shared).toBe(2);
+    const bodies = [...fs.entries.values()].map((raw) => {
+      const bytes = Uint8Array.from(atob(JSON.parse(raw).body_base64), (c) => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes)) as GraphiumDocument;
+    });
+    const targets = (links: ReadonlyArray<{ targetNoteId?: string }> | undefined) => links?.map((l) => l.targetNoteId);
+    expect(bodies.map((body) => targets(body.pages[0].knowledgeLinks))).toEqual([["kept"], ["kept"]]);
+    expect(bodies.map((body) => targets(body.noteLinks))).toEqual([["kept", "from-note"], ["kept", "from-wiki"]]);
+  });
+});
+
 describe("bulkShare — includePrivateHistory の受け渡し", () => {
   const chats: NonNullable<GraphiumDocument["chats"]> = [
     {

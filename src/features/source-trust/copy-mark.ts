@@ -3,6 +3,7 @@
 // 印はファイルの id に付くので、アプリが中身を写して新しい id を作ると、写した先には印が無い。
 // そのままだと、外したはずの本文が、写した先から AI に渡る。写しを作る所は次のとおり:
 //   - ノートの複製・前の版からの複製（isCopySourceExcluded で確かめて付ける）
+//   - 会話の回答から作るノート（引用・質問・回答を写す。isChatNoteExcluded）
 //   - 自分が共有した写しからの複製（isSharedCopySourceExcluded）
 //   - Excel の計算のノート（全部の表と式を写す。isMaterialCopySourceExcluded）
 //   - ノートを分ける・続きを書く（use-file-manager の handleCreateContinuationNote が、印もフォルダも写す）
@@ -30,6 +31,12 @@ export async function isCopySourceExcluded(source: TrustNoteEntry): Promise<bool
   if (!isKnowledgePage(source)) return false;
   await ensureAiGate();
   return isNoteExcludedFromAi(source.noteId);
+}
+
+/** 会話のあるノート・ページに「参照しない」が効いているか（その会話を AI に送れるかと同じ見方） */
+export async function isChatNoteExcluded(noteId: string): Promise<boolean> {
+  await ensureAiGate();
+  return isNoteExcludedFromAi(noteId);
 }
 
 /** 共有の写しの、手元にある元のノート・ページに「参照しない」が効いているか。元が手元に無ければ false */

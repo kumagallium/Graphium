@@ -101,7 +101,8 @@ export function pickTranslation(locale: Locale, own: string | undefined, en: str
   return own;
 }
 
-function translate(
+/** 言語を指定して引く（画面の言語で引くときは t） */
+export function translate(
   locale: Locale,
   key: string,
   params?: Record<string, string>,

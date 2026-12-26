@@ -68,11 +68,6 @@
           {
             "@value": "古い形 v5"
           }
-        ],
-        "prov:wasInfluencedBy": [
-          {
-            "@id": "graphium:image/file-img-2"
-          }
         ]
       },
       {
@@ -198,17 +193,6 @@
         "@id": "_:note_legacy_v5_generation_inline_output_ent_dough_activity_h-1",
         "entity": "graphium:note/legacy-v5/inline_output_ent_dough",
         "activity": "graphium:note/legacy-v5/activity_h-1"
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:image/file-img-2",
-        "label": [
-          {
-            "@value": "断面.png"
-          }
-        ],
-        "graphium:sourceKind": "image",
-        "dc:format": "image/png"
       }
     ]
   },
@@ -281,11 +265,6 @@
           {
             "@value": "古い形 v5"
           }
-        ],
-        "prov:wasInfluencedBy": [
-          {
-            "@id": "graphium:image/file-img-2"
-          }
         ]
       },
       {
@@ -411,17 +390,6 @@
         "@id": "_:note_legacy_v5_generation_inline_output_ent_dough_activity_h-1",
         "entity": "graphium:note/legacy-v5/inline_output_ent_dough",
         "activity": "graphium:note/legacy-v5/activity_h-1"
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:image/file-img-2",
-        "label": [
-          {
-            "@value": "断面.png"
-          }
-        ],
-        "graphium:sourceKind": "image",
-        "dc:format": "image/png"
       }
     ]
   }

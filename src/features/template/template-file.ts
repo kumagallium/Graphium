@@ -35,6 +35,7 @@ import {
 import type { PageTemplate } from "./types";
 import { isMediaInlineLabel, normalizeSharedTemplate } from "./page-template-shape";
 import { gateForeignTemplateBlocks } from "./foreign-template-gate";
+import { withoutOrphansInTemplate, withoutRowNoteLinks } from "./save";
 import { templateVersionFor, type TemplateVersion } from "./template-version";
 
 export const TEMPLATE_FILE_FORMAT = "graphium-template";
@@ -230,6 +231,7 @@ function collectMediaNames(blocks: any[]): Map<string, string> {
  * 相手の環境では意味が無いものを外した写しを返す（元は変えない）。
  * - 表の行ノートリンク（tableMeta.noteLinks）は書き出した人のノート id を指すので落とす
  *   （共有テンプレートから新規ノートを作るときと同じ扱い）
+ * - 本文に無いブロックの分（消した表の名前など）も落とす。前に保存したテンプレートには残っていることがある
  * - 録音ブロック（meetingTranscript）の recordingId / fileId / startedAt は空に戻して「録音を始める」状態にする
  * - @メンションは本文では題名の文字（"@題名"）で、ノート id は本文に持たないのでそのまま
  */
@@ -245,20 +247,9 @@ export function sanitizeTemplateForExport(template: PageTemplate): PageTemplate 
       }
       return next;
     });
-  let tableMeta = template.tableMeta;
-  if (tableMeta) {
-    tableMeta = Object.fromEntries(
-      Object.entries(tableMeta).map(([id, m]) => {
-        const { noteLinks: _dropped, ...rest } = m as any;
-        return [id, rest];
-      }),
-    );
-  }
-  return {
-    ...template,
-    blocks: clean(structuredClone(template.blocks ?? [])),
-    ...(tableMeta ? { tableMeta } : {}),
-  };
+  const { tableMeta, ...rest } = template;
+  const kept = withoutOrphansInTemplate({ ...rest, ...(tableMeta ? { tableMeta: withoutRowNoteLinks(tableMeta) } : {}) });
+  return { ...kept, blocks: clean(structuredClone(kept.blocks ?? [])) };
 }
 
 export function serializeTemplateFile(file: TemplateFile): string {

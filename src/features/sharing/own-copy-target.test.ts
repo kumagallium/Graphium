@@ -266,7 +266,7 @@ describe("出した先の控えが無い共有コピーを、中身で見分け�
           null,
           kind === "update"
             ? createElement(UpdateSharedNoteDialog, { ...props, __update: write as never })
-            : createElement(ProposeChangesDialog, { ...props, __share: write as never }),
+            : createElement(ProposeChangesDialog, { ...props, known: {}, __share: write as never }),
         ),
       );
       fireEvent.click(

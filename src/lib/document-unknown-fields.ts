@@ -40,7 +40,7 @@ import { ownGet, ownSet } from "./own-table";
  * 型に欄を足したら、ここにも足す（足し忘れると型エラーになる）。ここに無い欄が「知らない欄」。
  *
  * ここに足した欄は、共有コピーにも載るようになる（共有コピーは「知っている欄から、決まった
- * ものを外す」方式 — features/sharing/share-note.ts の prepareEntryDoc）。欄を足すときに、
+ * ものを外す」方式 — features/sharing/shared-scope.ts の sharedScopeOf）。欄を足すときに、
  * 共有先へ出してよい中身かを決め、出さないならそこで外す。
  */
 const KNOWN_DOCUMENT_KEYS: Record<keyof GraphiumDocument, true> = {

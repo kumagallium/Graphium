@@ -41,6 +41,7 @@ import {
 import { queuePeekSave, registerLivePeek } from "../lib/peek-save-queue";
 import { TRUST_APP_DATA_KEY, type TrustFile } from "../features/source-trust/trust-file-format";
 import { __setTrustFileForTest } from "../features/source-trust/trust-store";
+import { __resetAiGateForTest, setAiGateIndexes } from "../features/source-trust/ai-gate";
 import type { StorageProvider } from "../lib/storage/types";
 import type { GraphiumDocument, GraphiumFile } from "../lib/document-types";
 
@@ -2341,8 +2342,9 @@ describe("useFileManager: 「参照しない」のノートの写しにも印を
 
   function setupMarked(seed: Record<string, GraphiumDocument>, marks: Partial<TrustFile>) {
     const mock = setupProvider(seed);
-    // 印の読み込みはモジュールに覚えられるので、前の試験の分を捨てる
+    // 印の読み込みと索引はモジュールに覚えられるので、前の試験の分を捨てる
     __setTrustFileForTest(null);
+    __resetAiGateForTest();
     mock.appData.set(TRUST_APP_DATA_KEY, { version: 1, folders: {}, notes: {}, media: {}, ...marks });
     const writes: string[] = [];
     const flags = { failReadTrust: false, failWriteTrust: false };
@@ -2424,6 +2426,94 @@ describe("useFileManager: 「参照しない」のノートの写しにも印を
     expect(copyId).toBeNull();
     expect(mock.calls.createFile).toEqual([]);
     expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  /** 開いているノートの会話の回答から、新しいノートを作る（引用・質問・回答が本文に入る） */
+  function answerNote(sourceNoteId: string) {
+    return mockDoc("🤖 回答", { derivedFromNoteId: sourceNoteId, derivedFromBlockId: "b1" });
+  }
+
+  it("会話の回答から作ったノート: 元のノートが外れていれば（フォルダの印でも）、「参照しない」で始まる", async () => {
+    const { mock, marksNow } = setupMarked(
+      {
+        own: mockDoc("外したノート"),
+        inFolder: mockDoc("フォルダの中のノート", { noteContexts: [EXCLUDED_FOLDER] }),
+        free: mockDoc("ふつうのノート"),
+      },
+      { folders: { [EXCLUDED_FOLDER]: "excluded" }, notes: { own: "excluded" } },
+    );
+    setAiGateIndexes({
+      notes: [{ noteId: "own" }, { noteId: "inFolder", noteContexts: [EXCLUDED_FOLDER] }, { noteId: "free" }],
+      media: [],
+      memos: [],
+    });
+    const { result } = await renderFileManager();
+    const made: Record<string, string> = {};
+    for (const id of ["own", "inFolder", "free"]) {
+      await act(async () => {
+        await result.current.handleOpenFile(id);
+      });
+      await act(async () => {
+        made[id] = await result.current.handleAiDeriveNote(answerNote(id));
+      });
+      expect(mock.files.get(id)?.doc.noteLinks).toHaveLength(1);
+    }
+    expect(marksNow()).toEqual({ own: "excluded", [made.own]: "excluded", [made.inFolder]: "excluded" });
+  });
+
+  it("会話の回答から作ったノート: 印を付けられない・読めないなら、残さずに知らせる。元のノートも変えない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { mock, flags } = setupMarked({ src: mockDoc("外したノート") }, { notes: { src: "excluded" } });
+    setAiGateIndexes({ notes: [{ noteId: "src" }], media: [], memos: [] });
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+
+    flags.failWriteTrust = true;
+    await act(async () => {
+      await expect(result.current.handleAiDeriveNote(answerNote("src"))).rejects.toThrow("trust write failure");
+    });
+    expect(mock.calls.createFile).toHaveLength(1);
+
+    flags.failReadTrust = true;
+    __setTrustFileForTest(null);
+    await act(async () => {
+      await expect(result.current.handleAiDeriveNote(answerNote("src"))).rejects.toThrow("trust read failure");
+    });
+    expect(mock.calls.createFile).toHaveLength(1);
+
+    expect([...mock.files.keys()]).toEqual(["src"]);
+    expect(mock.files.get("src")?.doc.noteLinks).toBeUndefined();
+    expect(alertSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("会話の回答から作ったノート: 元のノートを保存できなければ、残さずに知らせる（やり直しても 2 つにならない）", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { mock } = setupMarked({ src: mockDoc("元のノート") }, {});
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+
+    mock.flags.failSaveFile = true;
+    await act(async () => {
+      await expect(result.current.handleAiDeriveNote(answerNote("src"))).rejects.toThrow("save failure");
+    });
+    expect(mock.calls.createFile).toHaveLength(1);
+    expect([...mock.files.keys()]).toEqual(["src"]);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+    expect(alertSpy.mock.calls[0][0]).toContain("save failure");
+
+    mock.flags.failSaveFile = false;
+    let made = "";
+    await act(async () => {
+      made = await result.current.handleAiDeriveNote(answerNote("src"));
+    });
+    expect([...mock.files.keys()].sort()).toEqual(["src", made].sort());
+    expect(mock.files.get("src")?.doc.noteLinks).toHaveLength(1);
   });
 
   it("前の版からの複製も、同じように付ける・残さない", async () => {

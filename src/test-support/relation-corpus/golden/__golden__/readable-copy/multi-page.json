@@ -68,11 +68,6 @@
           {
             "@value": "2 ページあるノート"
           }
-        ],
-        "dcterms:references": [
-          {
-            "@id": "graphium:note/note-b"
-          }
         ]
       },
       {
@@ -92,16 +87,6 @@
           "@value": "2026-03-02T10:30:00.000Z",
           "@type": "xsd:dateTime"
         }
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:note/note-b",
-        "label": [
-          {
-            "@value": "ノートB"
-          }
-        ],
-        "graphium:external": true
       }
     ]
   },
@@ -174,11 +159,6 @@
           {
             "@value": "2 ページあるノート"
           }
-        ],
-        "dcterms:references": [
-          {
-            "@id": "graphium:note/note-b"
-          }
         ]
       },
       {
@@ -198,16 +178,6 @@
           "@value": "2026-03-02T10:30:00.000Z",
           "@type": "xsd:dateTime"
         }
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:note/note-b",
-        "label": [
-          {
-            "@value": "ノートB"
-          }
-        ],
-        "graphium:external": true
       }
     ]
   }

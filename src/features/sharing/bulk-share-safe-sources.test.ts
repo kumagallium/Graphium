@@ -96,6 +96,10 @@ function makeDeps(overrides: Partial<BulkShareDeps>) {
 describe("bulkShare safeSources（フォルダの共有）", () => {
   const linking = (title: string, targetNoteId: string) => {
     const d = makeNote(title);
+    // @ でつないだノートは、本文の青い文字とリンクの記録の両方を持つ（文字を消した相手の記録は共有しない）
+    d.pages[0].blocks = [
+      { id: "b1", type: "paragraph", content: [{ type: "text", text: "@相手のノート", styles: { textColor: "blue" } }] },
+    ] as never;
     d.pages[0].knowledgeLinks = [
       { id: `l-${title}`, sourceBlockId: "b1", targetBlockId: "", targetNoteId, type: "reference", layer: "knowledge", createdBy: "human" },
     ] as never;

@@ -5,7 +5,7 @@
 // （配列のその位置は空のまま。戻すときに中身が見つからず、本文の文字がそのまま残る）。
 
 /** 本文に書かれている、この種類の目印の番号。`\_` のように書かれたものも、後で `_` に戻るので数える */
-export function takenSlots(text: string, name: "GWMATH" | "GWCODE" | "GWLINK"): ReadonlySet<number> {
+export function takenSlots(text: string, name: "GWMATH" | "GWCODE" | "GWLINK" | "GWCITE"): ReadonlySet<number> {
   const taken = new Set<number>();
   if (!text.includes(name)) return taken;
   for (const m of text.matchAll(new RegExp(`${name}\\\\*_(\\d+)`, "g"))) taken.add(Number(m[1]));

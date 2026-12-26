@@ -140,6 +140,16 @@ describe("LocalFolderSharedProvider — write / read", () => {
     expect(got.entry.hash).toBe(expected);
   });
 
+  it("題が絵文字の途中で切れていても、殻が読める JSON を書く（指紋も合う）", async () => {
+    const provider = new LocalFolderSharedProvider("/tmp/shared", { email: author.email });
+    const entry = makeEntry({ extra: { title: "焼き色\uD83C" } });
+    await provider.write(entry, new TextEncoder().encode("body"));
+    // Rust の serde_json は、片方だけの \\ud8xx〜\\udfxx があると、その封筒を読めない
+    expect(fs.entries.get(`notes/${entry.id}`)).not.toMatch(/\\ud[89a-f]/i);
+    expect((await provider.read(entry.id)).entry.extra).toEqual({ title: "焼き色\uFFFD" });
+    expect(await provider.verifyHash(entry.id)).toBe(true);
+  });
+
   it("verifyHash は書き込み時に成功する", async () => {
     const provider = new LocalFolderSharedProvider("/tmp/shared", { email: author.email });
     const entry = makeEntry();

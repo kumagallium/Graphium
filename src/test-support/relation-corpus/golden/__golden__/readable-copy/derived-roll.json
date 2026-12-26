@@ -73,11 +73,6 @@
           {
             "@id": "graphium:note/step-bake"
           }
-        ],
-        "dcterms:references": [
-          {
-            "@id": "graphium:note/step-bake"
-          }
         ]
       },
       {
@@ -181,11 +176,6 @@
           }
         ],
         "prov:wasDerivedFrom": [
-          {
-            "@id": "graphium:note/step-bake"
-          }
-        ],
-        "dcterms:references": [
           {
             "@id": "graphium:note/step-bake"
           }
