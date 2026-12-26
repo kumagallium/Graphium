@@ -2118,8 +2118,11 @@ and phone numbers itself and answers `masked: true`, which is stored on the
 doc. "Write out" then offers only a `masked` clean copy or summary — not
 the transcript — and Markdown export writes the header plus a notice
 instead of the utterances, so AI chat and every other reader of the note's
-text get the hidden version only. The transcript next to the recording is
-unchanged.
+text get the hidden version only. The MCP server, which reads `summary.json`
+directly, follows the same rule: it holds back a summary without `masked`. It
+cannot read `maskTerms` (an app setting), so words added to the list later apply
+only once the summary is made again or re-hidden in the app. The transcript next
+to the recording is unchanged.
 
 **Summary in blocks expanded before v0.92.** On a block that was already
 expanded with "Expand to paragraphs" (v0.91), the "Summarize" button keeps

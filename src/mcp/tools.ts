@@ -24,13 +24,14 @@ import { SOURCE_DATE_KINDS, normalizeSourceDateKind, normalizeStoredSourceDate }
 import { isHiddenOrigin, traceLineage, upstreamOf } from "./lineage";
 import { readNoteForOutput } from "./trashed-links";
 import { collectSteps, noteToMarkdown } from "./note-text";
+import { collectVoiceNotes, formatVoiceNotesSection } from "./voice-notes";
 import { maskKnowledgeDocText } from "./trust";
 import { readCaptureIndex } from "./captures";
 import { collectNoteMemos, formatNoteMemosSection, formatStepMemos } from "./note-memos";
 import { saveAnswer } from "./save-answer";
 import { describeSource, formatSource, isExternalSourceId, isUnknownExternalSource } from "./sources";
 import { conversationSearchHint } from "./media-search";
-import { addCreatedNoteToIndex, addCreatedWikiToIndex, allEntries, formatSearchHit, getEntry, searchNotes } from "./search";
+import { addCreatedNoteToIndex, addCreatedWikiToIndex, allEntries, formatSearchHit, getEntry, maskedRecordings, searchNotes } from "./search";
 import { renderStepFlowMermaid } from "./step-flow-mermaid";
 import { listFolders } from "./folders";
 import { getTopicDetail, listTopics } from "./topics";
@@ -89,6 +90,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
       description:
         "Graphium の vault を全文検索する。日本語も分かち書きなしで検索できる。" +
         "タイトル・本文・手順名・PROV ラベルを対象にし、手順名とラベルは本文より重く扱う。" +
+        "録音は、AI が作ったまとめの言葉でも見つかる（文字起こしの全文は対象外）。" +
         "まず何があるか知りたいときの入口。" +
         "トピックが当たったら get_topic で開くと、本文と引いている資料を一度に読める。" +
         "ナレッジ層（topic/answer/claim/insight）を広く見たいときは list_topics も使える。" +
@@ -262,6 +264,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
       description:
         "ノート ID を指定して本文を Markdown で取得する。手順・PROV ラベル・他ノートへのリンクも併せて返す。" +
         "このノートの手順・ブロック・手順のつながり・ノート全体に付いたメモ（注意・観察・問い）も、付け先と一緒に返す。" +
+        "音声ノート（録音）があれば、録音の有無と AI が作ったまとめも、本文と分けて返す（文字起こしの全文は含まない）。" +
         "対象がトピック・知見・洞察（ナレッジ層）の場合は、所属トピックや出どころ・矛盾も併せて返す。" +
         "search_notes で当たりを付けてから読むのが基本。" +
         "ノートを直す案を出すとき（propose_note_revision）は blockIds: true で読み、本文の各ブロックの前に付く <!-- block:ID --> で直す場所を指す。",
@@ -388,6 +391,9 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
 
         parts.push(`\n## ナレッジ層\n` + knowledgeLines.map((l) => `- ${l}`).join("\n"));
       }
+
+      const voiceSection = formatVoiceNotesSection(collectVoiceNotes(doc, resolveGraphiumRoot(), maskedRecordings()));
+      if (voiceSection) parts.push(voiceSection);
 
       parts.push(`\n## 本文\n\n${maskKnowledgeDocText(noteToMarkdown(doc, undefined, blockIds === true), doc)}`);
       return textWithGuard(parts.join("\n"));
