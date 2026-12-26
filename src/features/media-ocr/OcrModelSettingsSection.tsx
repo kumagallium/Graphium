@@ -44,7 +44,7 @@ export function OcrModelSettingsView({
   onDelete: () => void;
   /** 束を最初から開いておくか（Storybook とマニュアルの図用。開閉はブラウザが覚える） */
   defaultOpen?: boolean;
-  /** 同じ束の中に続けて並べる設定（「入れた画像を AI でも読む」）。無ければ端末内モデルだけ */
+  /** 同じ束の中に続けて並べる設定（「入れた画像を AI でも文字にする」）。無ければ端末内モデルだけ */
   extra?: ReactNode;
   /** extra の状態を束の 1 行に足す文 */
   extraSummary?: string;

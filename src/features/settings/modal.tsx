@@ -817,7 +817,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 画像の文字を読む端末内モデル。AI を使わない機能なので、モデル登録の有無・バックエンドの接続に依らず音声ノートと並べて出す（デスクトップのみ）
   const ocrSection = isTauri() || models.length > 0 ? (
     <div>
-      {/* 端末内モデル（デスクトップのみ）と「入れた画像を AI でも読む」（モデルを登録しているときだけ）を 1 つの束に並べる */}
+      {/* 端末内モデル（デスクトップのみ）と「入れた画像を AI でも文字にする」（モデルを登録しているときだけ）を 1 つの束に並べる */}
       <ImageReadSettingsSection
         native={isTauri()}
         modelNames={models.map((m) => m.name)}

@@ -2,7 +2,7 @@
 // 段階: review（動画を見ながら写真を足す・外す）→（bind: 1 冊の PDF にする）→ done ／ error
 // 開いてすぐ動画を使えるよう、止まっている場面を探す処理は自動で始めない（ボタンを押したときだけ）。探している間も操作できる
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { BookOpen, Camera, Check, ChevronLeft, ChevronRight, FileText, Loader2, Plus, RotateCw, X } from "lucide-react";
 import { Button } from "@/ui/button";
 import { DIALOG_LAYER } from "@/ui/z-layers";
@@ -56,6 +56,8 @@ export type VideoPhotosDialogViewProps = {
   /** PDF にしたときの知らせ。無ければ写真の枚数を出す */
   savedMessage?: string;
   savedCount?: number;
+  /** できた PDF を AI で文字にする欄。渡さなければ出さない */
+  reading?: ReactNode;
   /** 動画の大きさ（例「629 MB」） */
   videoSize?: string;
   /** 渡さなければ、動画をゴミ箱に移すかは聞かない */
@@ -259,13 +261,14 @@ function ReviewStage({
   );
 }
 
-function DoneStage({ savedCount = 0, savedMessage, videoSize, notice, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
+function DoneStage({ savedCount = 0, savedMessage, reading, videoSize, notice, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
   const t = useT();
   return (
     <div className="flex flex-col gap-4 p-5">
       <p className="flex items-center gap-2 text-sm text-foreground">
         <Check size={16} className="text-primary" />{savedMessage ?? t("videoPhotos.saved", { n: String(savedCount) })}
       </p>
+      {reading}
       {onTrashVideo && (
         <p className="text-sm text-muted-foreground">
           {videoSize ? t("videoPhotos.trashAskSize", { size: videoSize }) : t("videoPhotos.trashAsk")}
