@@ -176,6 +176,13 @@ After picking up the turned pages, you can make one PDF with the pages in order 
 - You cannot add pages to other PDFs, such as papers, or when the newest version was edited in another app.
 - The photos are not compressed again.
 
+**To read the handwriting in the PDF**, connect an AI model, open the PDF's details and press **Read … pages with AI** in the **Text on pages** row. The pages are sent one at a time to the model that [reads images with AI](#reading-text-from-images-ocr), and nothing is sent until you press it.
+
+- You can close the details while it reads. **Stop** ends it after the page being read. Pages already read are kept, and the next press reads only the rest.
+- After you add pages to the end, the earlier pages keep their text. Only the new pages are left to read.
+- Search, **Add to Knowledge**, **Extract steps into a note**, AI chat and source check use the text. Pages the AI has not read are read on this computer when you add the PDF to Knowledge, up to 30 pages, and handwriting mostly cannot be read that way.
+- The AI can misread numbers, and a misread number goes into Knowledge as it is. Check the values you rely on against the page.
+
 ### Finding tables by their contents <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#searching-tables}
 
 The words inside a CSV, TSV or other delimited file, and inside an Excel file, are searchable from `⌘K`: sheet names, column names, and the text in the cells. The sheets of an `.xlsx` show up as their CSV materials. Tables that were already in your library are read in the background after you update the app. Japanese files saved in Shift_JIS are read too.

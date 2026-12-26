@@ -32,6 +32,7 @@ import { AiReadExcludedError } from "../media-ocr/ai-read-errors";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import { LinkedOriginSection, shouldShowLinkedOrigin } from "../linked-files/LinkedOriginSection";
+import { BookletReading } from "../booklet/BookletReading";
 import { ownTable } from "../../lib/own-table";
 
 /** AI が読んだ素材なら、そのモデルの表示名（索引から来る値なので長さを切る）。違えば null */
@@ -567,6 +568,11 @@ export function MaterialMetadataSection({
                 </button>
               )}
               {aiError && <span data-testid="ocr-ai-error" className="mt-1 block text-[11px] text-destructive">{aiError}</span>}
+            </MetaRow>
+          )}
+          {entry.booklet && (
+            <MetaRow label={t("booklet.pageText")}>
+              <BookletReading entry={{ ...entry, booklet: entry.booklet }} />
             </MetaRow>
           )}
           {derivedCount > 0 && (

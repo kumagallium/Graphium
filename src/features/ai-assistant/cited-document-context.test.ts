@@ -21,6 +21,12 @@ import {
   __clearPdfTextCacheForTest,
 } from "./cited-document-context";
 import type { GraphiumDocument } from "../../lib/document-types";
+
+const readIndex = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
+vi.mock("../asset-browser/media-index", async (orig) => ({
+  ...(await orig<typeof import("../asset-browser/media-index")>()),
+  readMediaIndex: readIndex,
+}));
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
 
@@ -591,6 +597,20 @@ describe("assembleCitedAssetContext", () => {
       },
     );
     expect(md).toContain("文字が見つからなかったため");
+  });
+
+  it("文字の無い PDF でも、素材に残した読みがあれば渡す", async () => {
+    readIndex.mockResolvedValueOnce({ media: [{ fileId: "pdf-read", ocrText: "[p. 1]\n焼成 900 ℃" }] });
+    const md = await assembleCitedAssetContext(
+      { fileId: "pdf-read", name: "book.pdf", type: "pdf" },
+      {
+        captureIndex: null,
+        provider: { getMediaBlobUrl: async () => "" },
+        loadBlob: async () => new Blob(),
+        extractPdfText: async () => ({ text: "" }),
+      },
+    );
+    expect(md).toContain("焼成 900 ℃");
   });
 
   it("URL 素材は loadUrlText の本文を組み立てる", async () => {

@@ -1784,10 +1784,12 @@ export async function ingestFromPdf(
   skills?: { title: string; prompt: string }[],
   /** スキャン PDF を OCR で読んでいる間の進み具合（done / total ページ） */
   onOcrProgress?: (done: number, total: number) => void,
+  /** 綴じた PDF で、AI がもう読んだページ */
+  pageReadings?: ReadonlyMap<number, string>,
 ): Promise<IngestResult & { pageCount: number; sourceText: string; sourceTitle: string; ocrPages?: number }> {
   const { extractPdfText } = await import("./pdf-text-extractor");
   // 文字の層が無いスキャン PDF（古い論文に多い）は、ページを端末内 OCR で読む
-  const extracted = await extractPdfText(blob, signal, { ocr: { onProgress: onOcrProgress } });
+  const extracted = await extractPdfText(blob, signal, { ocr: { onProgress: onOcrProgress }, pageReadings });
   const ocr = extracted.ocrPages ? { ocrPages: extracted.ocrPages } : {};
 
   // 本文の下限・タイトルの決め方・出力言語ヒント・全文の丸めは MCP と共用（source-ingest-input.ts）。

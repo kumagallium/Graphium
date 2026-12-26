@@ -2362,6 +2362,16 @@ fold a material or a version the person made. The new entry also takes the
 previous one's folders, `sourceInfo` and source date, when the previous entry
 is already in the index.
 
+**AI reading of a bound PDF.** The detail panel of a bound PDF (`booklet`, below)
+can send its pages to the same model, one page per request, through the same
+queue (`AiReadTarget.page`). All pages share one `ocrText`: each page starts with
+a line holding only `[p. N]`, in page order (`src/features/booklet/page-reading.ts`),
+and `ocrTextBy` holds the model that read last. A blank page keeps its marker, so
+a missing marker means "not read yet". A page that would push the text past
+100,000 characters is refused rather than cut. Adding pages copies `ocrText` and
+`ocrTextBy` to the new version, whose earlier pages are byte-identical. The markers
+are parsed only when both `booklet` and `ocrTextBy` are present.
+
 **Bound PDFs: `MediaIndexEntry.booklet`.** A PDF that Graphium made by binding
 photos (`src/features/booklet/`) carries `booklet: { pages: <number> }`.
 Pages can be added only to such a PDF, because the reader understands only the

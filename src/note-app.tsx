@@ -856,7 +856,9 @@ import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { VideoPhotosDialog } from "./features/video-photos/VideoPhotosDialog";
 import { appendableVersion, listBooklets } from "./features/booklet/booklet-list";
 import { bookletFileName, bookletTitle } from "./features/booklet/booklet-name";
+import { readingsOf } from "./features/booklet/page-reading";
 import { revisionPatch } from "./features/asset-browser/opened-copy-sync";
+import { readMediaIndex } from "./features/asset-browser/media-index";
 import { carryMediaTrust } from "./features/source-trust/copy-mark";
 import { InkHost } from "./features/ink/InkHost";
 import { openInkSpace } from "./features/ink/insert-ink-image";
@@ -18111,7 +18113,7 @@ export function NoteApp() {
             showStep(tStatic("ingest.stepOcrPages", { done: String(done), total: String(total) }));
             if (done === total) showStep(readingStep);
           };
-          const pdfResult = await ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"), onOcrProgress);
+          const pdfResult = await ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"), onOcrProgress, readingsOf((await readMediaIndex())?.media.find((m) => m.fileId === fileId)));
           // OCR で読んだ文字は素材の索引に残す。出典照合・トピックの作り直し・検索が、
           // スキャン PDF を読み直さずにこの文字を使う（resolve-source-text / lexical-search）
           if (pdfResult.ocrPages) {
@@ -22309,7 +22311,7 @@ export function NoteApp() {
                     const provider = getActiveProvider();
                     const blobUrl = await provider.getMediaBlobUrl(entry.fileId);
                     const blob = await (await fetch(blobUrl)).blob();
-                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary, procedureSkills);
+                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary, procedureSkills, readingsOf((await readMediaIndex())?.media.find((m) => m.fileId === entry.fileId)));
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -24037,7 +24039,13 @@ export function NoteApp() {
               });
               if (!previous || duplicate) return;
               await carryMediaTrust(previous.fileId, fileId);
-              await fm.patchMediaEntry(fileId, { ...revisionPatch(previous), derivedFromAssets: parents });
+              // 前のページの中身は変わらないので、AI の読みも引き継ぐ（読むのは足したページだけで済む）
+              const read = (await readMediaIndex())?.media.find((m) => m.fileId === previous.fileId);
+              await fm.patchMediaEntry(fileId, {
+                ...revisionPatch(previous),
+                derivedFromAssets: parents,
+                ...(readingsOf(read).size > 0 ? { ocrText: read!.ocrText, ocrTextBy: read!.ocrTextBy } : {}),
+              });
             }}
             // ノートに貼ってある動画は、ノートから見えなくなるのでゴミ箱を勧めない
             onTrashVideo={(fm.mediaIndex?.media.find((m) => m.fileId === videoPhotosEntry.fileId) ?? videoPhotosEntry).usedIn.length > 0 ? undefined : async () => {
