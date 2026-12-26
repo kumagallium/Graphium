@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.6](https://github.com/kumagallium/Graphium/compare/v0.234.5...v0.234.6) - 2026-12-26
+
+- [fix] Keep material rows at their normal height until hovered by @kumagallium in https://github.com/kumagallium/Graphium/pull/2690
+- [feat] Read the pages of a PDF made from photos with AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2691
+- [feat] Trace an image back to the steps and conditions behind it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2693
+
 ## [v0.234.5](https://github.com/kumagallium/Graphium/compare/v0.234.4...v0.234.5) - 2026-12-26
 
 - [docs] Name v0.234.4 in the model differences page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2686
