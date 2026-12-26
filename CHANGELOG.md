@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.234.7](https://github.com/kumagallium/Graphium/compare/v0.234.6...v0.234.7) - 2026-12-26
+
+- [docs] Mark reading a PDF made from photos with AI as added in v0.234.6 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2695
+- [docs] Mark tracing an image to its steps as added in v0.234.6 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2694
+- [feat] Reorder steps and unlink materials from a line in the Steps graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2698
+- [fix] Keep final values in meeting summaries and merge restated topic points by @kumagallium in https://github.com/kumagallium/Graphium/pull/2697
+
 ## [v0.234.6](https://github.com/kumagallium/Graphium/compare/v0.234.5...v0.234.6) - 2026-12-26
 
 - [fix] Keep material rows at their normal height until hovered by @kumagallium in https://github.com/kumagallium/Graphium/pull/2690
