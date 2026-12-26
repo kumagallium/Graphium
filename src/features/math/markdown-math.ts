@@ -32,9 +32,20 @@ export type MathStash = {
 const SENTINEL_PREFIX = "{{GWMATH_";
 const SENTINEL_SUFFIX = "}}";
 const SENTINEL_REGEX = /\{\{GWMATH_(\d+)\}\}/g;
+/** 目印と、ブロック数式の前後に足した空行 */
+const PADDED_SENTINEL_REGEX = /(?:\n\n)?\{\{GWMATH_(\d+)\}\}(?:\n\n)?/g;
 
 /** インライン数式として認める最大文字数（長すぎるものは誤検出とみなす） */
 const MAX_INLINE_LATEX = 200;
+
+/**
+ * インライン数式: $ ... $
+ * 金額（"$100 と $200"）を誤って数式にしないよう、remark-math と同じく
+ * 「開きの直後が非空白」「閉じの直前が非空白」「中に改行を含まない」を課す。
+ * さらに pandoc と同じく「閉じの直後が数字でない」も課す。これが無いと価格帯
+ * （"$50-$75"・"$5/$10"）の間が数式「50-」に化け、後ろの金額が本文から消える。
+ */
+export const INLINE_MATH_RE = /(?<![$\\])\$(?!\s)([^$\n]*[^\s$])\$(?![$\d])/g;
 
 // ─────────────────────────────────────────────
 // パース前: 数式をセンチネルへ退避
@@ -47,8 +58,10 @@ const MAX_INLINE_LATEX = 200;
  * <sup> / <sub> の中の \[ \] \( \) は数式の区切りとして扱わない（lib/script-styles.ts の
  * guardScriptTagEscapes）。書き出し側が付けたエスケープで、上付きの「[1]」は
  * 「<sup>\[1\]</sup>」と書かれる。拾うと数式「1」ができ、前後に足す空行でタグの対も割れる。
+ *
+ * written を渡すと、数式の元の書き方（区切りを含む）を、math と同じ番号で入れる。
  */
-export function stashMath(markdown: string): { text: string; math: MathStash[] } {
+export function stashMath(markdown: string, written: string[] = []): { text: string; math: MathStash[] } {
   const math: MathStash[] = [];
   const taken = takenSlots(markdown, "GWMATH");
   const { text: masked, codes } = maskCodeRegions(markdown);
@@ -56,8 +69,13 @@ export function stashMath(markdown: string): { text: string; math: MathStash[] }
   // 数式の中身。数式がタグをまたいでいたときに挟まった目印は外す
   const latexOf = (inner: string): string => guarded.restore(inner).trim();
 
-  const push = (latex: string, display: boolean): string => {
+  const push = (full: string, latex: string, display: boolean): string => {
     const idx = pushToFreeSlot(math, { latex, display }, taken);
+    // 数式の中に、先に退避した数式があることがある（「$200\(x\)は$」のように、金額の「$」を区切りと読んだとき）
+    written[idx] = unmaskCodeRegions(guarded.restore(full), codes).replace(
+      PADDED_SENTINEL_REGEX,
+      (slot, n: string) => written[Number(n)] ?? slot,
+    );
     const sentinel = `${SENTINEL_PREFIX}${idx}${SENTINEL_SUFFIX}`;
     // ブロック数式は独立した段落になるよう前後に空行を足す
     return display ? `\n\n${sentinel}\n\n` : sentinel;
@@ -68,27 +86,23 @@ export function stashMath(markdown: string): { text: string; math: MathStash[] }
   // ブロック数式: $$ ... $$ / \[ ... \]
   text = text.replace(/\$\$([\s\S]+?)\$\$/g, (full, inner: string) => {
     const latex = latexOf(inner);
-    return latex ? push(latex, true) : full;
+    return latex ? push(full, latex, true) : full;
   });
   text = replaceDelimited(text, "\\[", "\\]", (full, inner) => {
     const latex = latexOf(inner);
-    return latex ? push(latex, true) : full;
+    return latex ? push(full, latex, true) : full;
   });
 
   // インライン数式: \( ... \) （デリミタが明示的なので条件なしで拾う）
   text = replaceDelimited(text, "\\(", "\\)", (full, inner) => {
     const latex = latexOf(inner);
-    return latex && latex.length <= MAX_INLINE_LATEX ? push(latex, false) : full;
+    return latex && latex.length <= MAX_INLINE_LATEX ? push(full, latex, false) : full;
   });
 
   // インライン数式: $ ... $
-  // 金額（"$100 と $200"）を誤って数式にしないよう、remark-math と同じく
-  // 「開きの直後が非空白」「閉じの直前が非空白」「中に改行を含まない」を課す。
-  // さらに pandoc と同じく「閉じの直後が数字でない」も課す。これが無いと価格帯
-  // （"$50-$75"・"$5/$10"）の間が数式「50-」に化け、後ろの金額が本文から消える。
-  text = text.replace(/(?<![$\\])\$(?!\s)([^$\n]*[^\s$])\$(?![$\d])/g, (full, inner: string) => {
+  text = text.replace(INLINE_MATH_RE, (full, inner: string) => {
     const latex = latexOf(inner);
-    return latex && latex.length <= MAX_INLINE_LATEX ? push(latex, false) : full;
+    return latex && latex.length <= MAX_INLINE_LATEX ? push(full, latex, false) : full;
   });
 
   return { text: unmaskCodeRegions(guarded.restore(text), codes), math };

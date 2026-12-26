@@ -21,12 +21,12 @@ import { normalizeNfc } from "../../lib/normalize-text";
 import type { GraphiumDocument } from "../../lib/document-types";
 
 /** 引用 1 つ。題の途中の `]` と、`]` で終わる題を許す（parseInlineCitations と同じ規則） */
-const RAW_CITATION_RE = linearRegExp(/\[\[((?:[^\]]|\](?!\])|\](?=\]\](?!\])))+?)\]\](?!\])/g, (text) =>
+export const RAW_CITATION_RE = linearRegExp(/\[\[((?:[^\]]|\](?!\])|\](?=\]\](?!\])))+?)\]\](?!\])/g, (text) =>
   bracketRefStarts(text),
 );
 
 /** 書いた AI に写させた一節の目印（wiki-service.ts の PASSAGE_MARK_RE と同じ形）。生の文字に残っていたら外す */
-const PASSAGE_MARK_RE = /⟦P:\d+⟧/g;
+export const PASSAGE_MARK_RE = /⟦P:\d+⟧/g;
 
 /** 作り直したときと同じ「@題」の見た目 */
 const MENTION_STYLES = { textColor: "blue" } as const;
@@ -38,7 +38,7 @@ function isBlue(item: any): boolean {
 }
 
 /** 文書順にすべてのブロックを返す（段組みなどの子も含む） */
-function allBlocks(blocks: any[]): any[] {
+export function allBlocks(blocks: any[]): any[] {
   const out: any[] = [];
   const walk = (list: any[]) => {
     for (const b of list ?? []) {

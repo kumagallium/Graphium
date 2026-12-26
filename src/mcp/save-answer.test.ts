@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { withVisibleTopicMarkdown } from "../features/sharing/visible-topic-markdown";
 import { buildAnswerDocument, saveAnswer } from "./save-answer";
 import { createNote } from "./create-note";
 
@@ -76,6 +77,14 @@ describe("save-answer", () => {
       const text = JSON.stringify(page.blocks);
       expect(text).toContain("存在しない資料");
       expect(text).not.toContain("@存在しない資料");
+    });
+
+    it("手元に無い資料を引いた回答も、手を入れずに共有すれば、正本は変わらない", () => {
+      writeExistingNote(dir, "note-1", "資料1");
+      const answer = "低温がよい[[source:pdf:f1|冷蔵庫で一晩]]。\n\n- 室温なら 2 時間[[source:note-1|二時間]][[source:missing-id]]。";
+      const citations = [{ id: "note-1" }, { id: "pdf:f1", title: "配合のメモ" }, { id: "missing-id" }];
+      const doc = buildAnswerDocument({ question: "発酵は何度がよいか", answer, citations }, dir);
+      expect(withVisibleTopicMarkdown(doc)).toBe(doc);
     });
 
     it("citations が空でも例外を投げない（References も付かない）", () => {
