@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.8](https://github.com/kumagallium/Graphium/compare/v0.234.7...v0.234.8) - 2026-12-26
+
+- [feat] Let assistants connected over MCP read voice note summaries by @kumagallium in https://github.com/kumagallium/Graphium/pull/2700
+- [docs] Mark reordering steps from the graph as added in v0.234.7 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2699
+
 ## [v0.234.7](https://github.com/kumagallium/Graphium/compare/v0.234.6...v0.234.7) - 2026-12-26
 
 - [docs] Mark reading a PDF made from photos with AI as added in v0.234.6 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2695
