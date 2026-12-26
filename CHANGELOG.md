@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.9](https://github.com/kumagallium/Graphium/compare/v0.234.8...v0.234.9) - 2026-12-26
+
+- [docs] Mark voice note summaries over MCP as added in v0.234.8 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2702
+- [feat] Offer to turn a new PDF into text, and say so plainly by @kumagallium in https://github.com/kumagallium/Graphium/pull/2703
+
 ## [v0.234.8](https://github.com/kumagallium/Graphium/compare/v0.234.7...v0.234.8) - 2026-12-26
 
 - [feat] Let assistants connected over MCP read voice note summaries by @kumagallium in https://github.com/kumagallium/Graphium/pull/2700
