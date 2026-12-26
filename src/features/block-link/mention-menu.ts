@@ -314,6 +314,12 @@ export function getCreateNoteSuggestion(
 }
 
 /**
+ * 見出しへの参照の名前（`## 条件`）の形。本文では `@## 条件` になる。
+ * `#` で始まる題のノートもあるので、この形でも見出しへの参照とは限らない
+ */
+export const HEADING_LABEL_RE = /^#{1,6}\s/;
+
+/**
  * 同ノート内の見出しブロックを候補として収集する。
  * DOM から見出し要素を取得し、候補リストを構築する。
  * @param currentBlockId 現在のカーソルがあるブロック ID（自分自身を除外するため）
