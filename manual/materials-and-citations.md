@@ -161,7 +161,7 @@ The text in the new photos is read on your device automatically, like any other 
 - The desktop app opens videos up to 1.5 GB. The 4K video I measured was 629 MB for 3 min 18 s. For longer ones, film in parts.
 - Videos that are [linked rather than copied](#linked-files) cannot be used.
 
-### Making one PDF from the photos {#photos-to-pdf}
+### Making one PDF from the photos <Badge type="tip" text="Added in v0.234.4 (2026-12-26)" /> {#photos-to-pdf}
 
 After picking up the turned pages, you can make one PDF with the pages in order instead of adding the photos one by one. Use it to keep a notebook or a book as a single material.
 
