@@ -1125,7 +1125,7 @@ One table can have both a note per row and a date/time column — for example, o
 
 ![Two tables with date/time columns overlaid in one chart: pain on the left axis, pressure on the right](/screenshots/chart-dual-axis.png)
 
-#### Editing on the chart itself {#editing-on-the-chart}
+#### Editing on the chart itself <Badge type="tip" text="Added in v0.234.10 (2026-12-26)" /> {#editing-on-the-chart}
 
 The things you change most often can be edited right on the chart, without opening Settings. Click what you want to change and a small window opens beside it. Changes show in the chart as you make them. Press **Enter** or **Esc**, or click outside the window, to close it.
 
