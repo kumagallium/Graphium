@@ -127,7 +127,7 @@ import type { ReconcileInput } from "../../features/wiki/reconcile-types.js";
 import { generateEmbeddings } from "../services/embedding.js";
 import { fetchPageAsText, type FetchPageError } from "../services/url-fetcher.js";
 import type { ClaimSnapshot } from "../services/wiki-types.js";
-import { noModelRegisteredBody, errorBody, outputTruncatedBody, topicOutputUnparseableBody } from "../../lib/ai-error-codes.js";
+import { noModelRegisteredBody, errorBody, outputTruncatedBody, topicOutputUnparseableBody, aiErrorCodeOf, CodedError } from "../../lib/ai-error-codes.js";
 import { isBlankText } from "../../lib/blank-text.js";
 import {
   buildSourceCheckSystemPrompt,
@@ -150,7 +150,7 @@ import {
 } from "../services/topic-router-index.js";
 import { INGEST_INPUT_BUDGET_TOKENS } from "../services/ingest-existing-index.js";
 import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.js";
-import { askWithCutOffRetry } from "../services/short-thinking.js";
+import { askWithCutOffRetry, askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -430,21 +430,26 @@ app.post("/lint", async (c) => {
     model = await createModel(modelConfig);
     for (const userMessage of windowMessages) {
       try {
-        const result = await runAgentLoop({
-          model,
+        const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
+          model: model!,
           modelId: modelConfig.modelId,
           systemPrompt,
           messages: [{ role: "user" as const, content: userMessage }],
           maxSteps: 1,
           feature: "wiki.lint",
           modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
           abortSignal: c.req.raw.signal,
-        });
+        }));
+        usages.push(result.tokenUsage);
+        usedModel = result.model;
+        // 切れた返事を「指摘なし」と数えない
+        if (result.finishReason === "length") {
+          throw new CodedError(outputTruncatedBody().error, "AI_OUTPUT_TRUNCATED");
+        }
         const parsed = parseLinterOutput(result.message, validWikiIds, titleToId, numberToId);
         issuesPerWindow.push(parsed.issues);
         questionsPerWindow.push(parsed.questions);
-        usages.push(result.tokenUsage);
-        usedModel = result.model;
       } catch (err) {
         // 利用者が止めたときは残りの窓を送らない
         if (c.req.raw.signal.aborted) throw err;
@@ -463,7 +468,8 @@ app.post("/lint", async (c) => {
   const lintParts = windowMessages.length > 1 ? { total: windowMessages.length, failed } : undefined;
   const lintErrorFields = (err: unknown) => ({
     lintError: errorBody(err).error,
-    ...(isContextOverflowError(err) ? { lintErrorKind: "context" as const } : {}),
+    // 出力切れの文面は「context length」を含むので、入力の超過と取り違えない
+    ...(aiErrorCodeOf(err) !== "AI_OUTPUT_TRUNCATED" && isContextOverflowError(err) ? { lintErrorKind: "context" as const } : {}),
   });
 
   if (failed === windowMessages.length) {
@@ -492,17 +498,20 @@ app.post("/lint", async (c) => {
     const coverageUser = buildGapCoverageUserMessage(gapIssues, topicTitles);
     if (estimateTokens(coverageSystem) + estimateTokens(coverageUser) <= lintBudget) {
       try {
-        const result = await runAgentLoop({
-          model,
+        const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
+          model: model!,
           modelId: modelConfig.modelId,
           systemPrompt: coverageSystem,
           messages: [{ role: "user" as const, content: coverageUser }],
           maxSteps: 1,
           feature: "wiki.lint",
           modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
           abortSignal: c.req.raw.signal,
-        });
+        }));
         usages.push(result.tokenUsage);
+        // 穴は残るだけなので、知らせずに記録する
+        if (result.finishReason === "length") console.warn("Wiki lint gap coverage: the reply was cut off");
         const titleById = new Map(topicTitles.map((t) => [t.id, t.title]));
         const drop = new Set<LintIssue>();
         for (const { gapIndex, topicId } of parseGapCoverage(result.message, gapIssues, topicTitles)) {
@@ -679,7 +688,7 @@ app.post("/consolidate-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -687,8 +696,11 @@ app.post("/consolidate-topics", async (c) => {
       maxSteps: 1,
       feature: "wiki.consolidate-topics",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseTopicConsolidatorOutput(result.message);
     if (!parsed) {
@@ -770,7 +782,7 @@ app.post("/route-topics", async (c) => {
     for (let attempt = 0; ; attempt++) {
       const userMessage = buildTopicRouterUserMessage(body.source, selection.shown);
       try {
-        result = await runAgentLoop({
+        ({ result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
           model,
           modelId: modelConfig.modelId,
           systemPrompt,
@@ -778,8 +790,9 @@ app.post("/route-topics", async (c) => {
           maxSteps: 1,
           feature: "wiki.route-topics",
           modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
           abortSignal: c.req.raw.signal,
-        });
+        })));
         break;
       } catch (err) {
         if (attempt >= 2 || selection.shown.length === 0 || !isContextOverflowError(err)) throw err;
@@ -804,6 +817,8 @@ app.post("/route-topics", async (c) => {
         selection = next;
       }
     }
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseTopicRouterOutput(result.message);
     if (!parsed) {
@@ -936,7 +951,7 @@ app.post("/reconcile", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -944,8 +959,11 @@ app.post("/reconcile", async (c) => {
       maxSteps: 1,
       feature: "wiki.reconcile",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseReconcilerOutput(result.message, body.format);
     if (!parsed) {
@@ -989,7 +1007,7 @@ app.post("/survey-source", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -997,8 +1015,11 @@ app.post("/survey-source", async (c) => {
       maxSteps: 1,
       feature: "wiki.survey-source",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseSourceSurveyOutput(result.message);
     if (!parsed) {
@@ -1097,7 +1118,7 @@ app.post("/type-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1105,8 +1126,11 @@ app.post("/type-topics", async (c) => {
       maxSteps: 1,
       feature: "wiki.type-topics",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseTopicTyperOutput(result.message, body.topics.map((t) => t.id));
     if (!parsed) {
@@ -1217,7 +1241,7 @@ app.post("/merge-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1225,8 +1249,11 @@ app.post("/merge-topics", async (c) => {
       maxSteps: 1,
       feature: "wiki.merge-topics",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseTopicMergerOutput(result.message);
     if (!parsed) {
@@ -1279,7 +1306,7 @@ app.post("/rewrite-answer", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1287,8 +1314,11 @@ app.post("/rewrite-answer", async (c) => {
       maxSteps: 1,
       feature: "wiki.rewrite-answer",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseAnswerRewriterOutput(result.message);
     if (!parsed) {

@@ -413,7 +413,7 @@ describe("POST /api/paper-notes/locate", () => {
     expect((await post({ image, lines })).status).toBe(502);
   });
 
-  it("考えるだけで切れたら、確かめてあるモデルに限り、考えずにもう一度聞く", async () => {
+  it("考えるだけで切れたら、考える量を抑えてもう一度聞く（確かめてあるモデルは考えない）", async () => {
     const cut = { message: "", model: "m1", finishReason: "length" } as never;
     const ok = { message: '{"lines":[[1,100,200,500,250]]}', model: "m1", finishReason: "stop" } as never;
     vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "preview/Qwen3.6-35B-A3B", apiBase: "https://api.example.com/v1" } as never);
@@ -425,20 +425,15 @@ describe("POST /api/paper-notes/locate", () => {
     expect(calls).toHaveLength(2);
     expect(calls[0][0].reasoningEffort).toBeUndefined();
     expect(calls[1][0].reasoningEffort).toBe("none");
-    // 2 回目も切れたら 502。確かめていないモデルと手元のサーバーは、やり直さずに 502
+    // 2 回目も切れたら 502。手元のサーバーは、やり直さずに 502
     vi.mocked(runAgentLoop).mockReset();
     vi.mocked(runAgentLoop).mockResolvedValue(cut);
     expect((await post({ image, lines })).status).toBe(502);
     expect(runAgentLoop).toHaveBeenCalledTimes(2);
-    for (const model of [
-      { provider: "openai-compatible", modelId: "preview/Kimi-K2.7-Code", apiBase: "https://api.example.com/v1" },
-      { provider: "openai-compatible", modelId: "qwen/qwen3.6-35b-a3b", apiBase: "http://localhost:1234/v1" },
-    ]) {
-      vi.mocked(runAgentLoop).mockClear();
-      vi.mocked(resolveModelConfig).mockReturnValue(model as never);
-      expect((await post({ image, lines })).status).toBe(502);
-      expect(runAgentLoop).toHaveBeenCalledTimes(1);
-    }
+    vi.mocked(runAgentLoop).mockClear();
+    vi.mocked(resolveModelConfig).mockReturnValue({ provider: "openai-compatible", modelId: "qwen/qwen3.6-35b-a3b", apiBase: "http://localhost:1234/v1" } as never);
+    expect((await post({ image, lines })).status).toBe(502);
+    expect(runAgentLoop).toHaveBeenCalledTimes(1);
   });
 
   it("読めない返事・切れた返事は 502、他のサイトからは 403", async () => {

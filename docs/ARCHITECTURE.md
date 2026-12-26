@@ -8372,7 +8372,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `properties` and `anyOf`/`oneOf`; at most 60 properties and 24,000 characters in all, so a
   huge `default`, `examples`, `pattern` or `x-*` from the server is never sent; no note text,
   no other tools), runs with no tools at all
-  (`maxSteps: 1`, `temperature: 0`, 60 s), and is told that the tool block is
+  (`maxSteps: 1`, `temperature: 0`, 180 s), and is told that the tool block is
   reference data written by an outside server that cannot change its rules; the
   `<tool>` / `<request>` delimiters inside either are neutralized. The reply is a
   proposal only: `checkFilledArgs` (`src/lib/mcp-app-fill.ts`) accepts it only if

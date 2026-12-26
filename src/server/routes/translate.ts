@@ -19,7 +19,7 @@ import {
 } from "../services/translate.js";
 import { noModelRegisteredBody, errorBody } from "../../lib/ai-error-codes.js";
 import { describeErrorForLog } from "../services/log-redact.js";
-import { askWithCutOffRetry } from "../services/short-thinking.js";
+import { askWithCutOffRetry, askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -116,7 +116,7 @@ app.post("/glossary", async (c) => {
   const language = body.language || "en";
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: buildGlossarySystemPrompt(language),
@@ -124,10 +124,13 @@ app.post("/glossary", async (c) => {
       maxSteps: 1,
       feature: "translate.glossary",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0, // 用語集も毎回同じ結果になるよう決定的に
 
-    });
+    }));
+    // 用語集は無くても翻訳できるので、切れても断らずに記録だけ残す
+    if (result.finishReason === "length") console.warn("glossary: the reply was cut off");
     const glossary = parseGlossaryOutput(result.message ?? "");
     return c.json({ glossary, tokenUsage: result.tokenUsage, model: result.model });
   } catch (err) {
