@@ -10,6 +10,7 @@ import {
   uniqueTemplateTitle,
 } from "./template-file";
 import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { parsePythonOutput, stringifyPythonOutput } from "../python-block/python";
 import type { PageTemplate } from "./types";
 
 // 1x1 の PNG（マジックバイトで image/png と判定される）
@@ -271,6 +272,7 @@ describe("相手の環境で意味の無いものを外す", () => {
       ...template([
         { id: "m", type: "meetingTranscript", props: { recordingId: "r1", fileId: "f1", startedAt: "2026-01-01" } },
         { id: "c", type: "column", children: [{ id: "m2", type: "meetingTranscript", props: { recordingId: "r2", fileId: "f2", startedAt: "x" } }] },
+        { id: "tb", type: "table", content: { rows: [{ cells: [[{ type: "text", text: "名前" }]] }, { cells: [[{ type: "text", text: "row-1" }]] }] } },
       ]),
       tableMeta: { tb: { noteLinks: { "row-1": "note-abc" }, name: "表" } as any },
     };
@@ -283,6 +285,50 @@ describe("相手の環境で意味の無いものを外す", () => {
     expect(built.file.template.tableMeta!.tb).toEqual({ name: "表" });
     // 元は変えない
     expect((t0.blocks[0] as any).props.recordingId).toBe("r1");
+  });
+
+  it("行の紐付けを外すと工程図に出なくなる線は、名前も外す", async () => {
+    const rows = [["名前", "入力元"], ["混合", ""], ["焼成", ""], ["冷却", "焼成"]];
+    const cells = (row: string[]) => ({ cells: row.map((text) => [{ type: "text", text }]) });
+    const t0 = {
+      ...template([{ id: "tb", type: "table", content: { rows: rows.map(cells) } }]),
+      tableMeta: {
+        tb: {
+          columns: { 名前: ["note-link"], 入力元: ["planned-input"] },
+          noteLinks: { 混合: "note-1", 焼成: "note-2" },
+          edgeLabels: { 焼成: { 混合: "実績だけの線" }, 冷却: { 焼成: "予定の線" } },
+        },
+      } as any,
+    };
+    const built = await buildTemplateFile({ title: "T", template: t0 });
+    if (!built.ok) throw new Error("build");
+    expect(built.file.template.tableMeta!.tb).toEqual({ columns: t0.tableMeta.tb.columns, edgeLabels: { 冷却: { 焼成: "予定の線" } } });
+  });
+
+  it("本文に無いブロックの分（前に保存したテンプレートの残り）を外す", async () => {
+    const targets = JSON.stringify({ old: { tableBlockId: "gone", column: "消した変数の列" } });
+    const t0 = {
+      ...template([{ id: "b1", type: "paragraph" }, { id: "c1", type: "calc", props: { source: "d = 1", targets }, children: [] }]),
+      labels: [["b1", "[手順]"], ["gone", "消したラベル"]] as [string, string][],
+      attributes: [["gone", { executor: "消した名前" }]] as any,
+      tableMeta: { gone: { caption: "消した表" } },
+      mediaInlineLabels: { gone: { label: "output", entityId: "消した画像" } } as any,
+    };
+    const built = await buildTemplateFile({ title: "T", template: t0 });
+    if (!built.ok) throw new Error("build");
+    expect(JSON.stringify(built.file)).not.toContain("消した");
+    expect(built.file.template.labels).toEqual([["b1", "[手順]"]]);
+    expect("tableMeta" in built.file.template || "mediaInlineLabels" in built.file.template).toBe(false);
+    expect(t0.labels).toHaveLength(2);
+  });
+
+  it("Python が読んだ表の名前は、テンプレートに入っている表の分だけを渡す", async () => {
+    const inputs = { sha256: "1".repeat(64), tables: ["残す表", "消した表"], skip: [] };
+    const result = { v: 1, ranAt: "2026-01-01T00:00:00Z", codeSha256: "0".repeat(64), runtime: "pyodide 1", packages: [], stdout: "", stderr: "", repr: "1", error: "", images: [], inputs } as const;
+    const blocks = [{ id: "tb", type: "table", children: [] }, { id: "py", type: "python", props: { code: "1", output: stringifyPythonOutput(result as any) }, children: [] }];
+    const built = await buildTemplateFile({ title: "T", template: { ...template(blocks), tableMeta: { tb: { caption: "残す表" } } } });
+    if (!built.ok) throw new Error("build");
+    expect(parsePythonOutput(built.file.template.blocks[1].props.output)!.inputs).toEqual({ ...inputs, tables: ["残す表"] });
   });
 });
 

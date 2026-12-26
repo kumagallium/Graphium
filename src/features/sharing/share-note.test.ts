@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
 }));
 
-import { shareNote, shareGraphiumDocument, stripPrivateHistory, stripAppliedSkillTitles } from "./share-note";
+import { shareNote, shareGraphiumDocument } from "./share-note";
 import { shareKnowledge } from "./share-knowledge";
 import { createSharedFolder, setSharedFolders } from "../../lib/storage/shared/config";
 import { computeSharedEntryHash } from "../../lib/storage/shared";
@@ -488,10 +488,11 @@ describe("shareNote — 共有コピーに含めない情報", () => {
               id: "b1",
               type: "paragraph",
               content: [
-                { type: "text", text: "低温で長く発酵させる " },
+                { type: "text", text: "低温で長く発酵させる" },
                 { type: "text", text: "@冷蔵庫で一晩寝かせる", styles: { textColor: "blue" } },
-                { type: "text", text: " " },
+                { type: "text", text: "。粉は強力粉" },
                 { type: "text", text: "@Flour note", styles: { textColor: "blue" } },
+                { type: "text", text: "。" },
               ],
             },
             {
@@ -529,6 +530,7 @@ describe("shareNote — 共有コピーに含めない情報", () => {
               type: "reference",
               layer: "knowledge",
               createdBy: "ai",
+              targetQuote: "強力粉",
             },
             {
               id: "l3",
@@ -604,13 +606,14 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     // メモ以外の出典と、ページの文章は残る
     expect(body.wikiMeta!.derivedFromNotes).toEqual(["note-1"]);
     expect(body.wikiMeta!.topicMarkdown).toBe("低温で長く発酵させる。粉は強力粉[[source:note-1|強力粉]]。");
-    expect(body.wikiMeta!.passageContexts).toEqual([{ sourceId: "note-1", passage: "強力粉" }]);
+    expect(body.wikiMeta!.passageContexts).toBeUndefined();
     expect(body.pages[0].knowledgeLinks.map((l) => l.targetNoteId)).toEqual(["note-1", "note-1"]);
     expect((body.pages[0].blocks[0] as any).content.map((c: any) => c.text)).toEqual([
-      "低温で長く発酵させる ",
+      "低温で長く発酵させる",
       "@メモ",
-      " ",
+      "。粉は強力粉",
       "@Flour note",
+      "。",
     ]);
     expect((body.pages[0].blocks[1] as any).content[1].text).toBe("@メモ");
     // 手元のページは変えない
@@ -686,44 +689,6 @@ describe("shareNote — 共有コピーに含めない情報", () => {
     const body = storedBody();
     expect(body.chats).toBeUndefined();
     expect(body.pages[0].blocks[0].props!.url).toMatch(/^shared-blob:sha256:/);
-  });
-});
-
-describe("stripAppliedSkillTitles", () => {
-  it("generatedBy.skills だけを落とし、ほかの欄は残す", () => {
-    const doc = { title: "t", generatedBy: { agent: "prov-ingester", sessionId: "url:x", model: "m", skills: ["Lab A rules"] } } as unknown as GraphiumDocument;
-    const stripped = stripAppliedSkillTitles(doc);
-    expect(stripped.generatedBy).toEqual({ agent: "prov-ingester", sessionId: "url:x", model: "m" });
-    expect(doc.generatedBy?.skills).toEqual(["Lab A rules"]);
-  });
-  it("skills が無ければ同じ参照を返す", () => {
-    const doc = { title: "t", generatedBy: { agent: "a", sessionId: "s" } } as unknown as GraphiumDocument;
-    expect(stripAppliedSkillTitles(doc)).toBe(doc);
-  });
-});
-
-describe("stripPrivateHistory", () => {
-  it("chats と documentProvenance だけを落とし、他は同じ参照で残す", () => {
-    const doc = makeDoc({
-      chats: [],
-      documentProvenance: { revisions: [], activities: [], agents: [] },
-      noteContexts: ["卒論"],
-      sharedRef: { id: "x", type: "note", sharedAt: "2026-05-04T00:00:00Z", hash: "sha256:0" },
-    });
-    const stripped = stripPrivateHistory(doc);
-    expect(stripped.chats).toBeUndefined();
-    expect(stripped.documentProvenance).toBeUndefined();
-    expect(stripped.pages).toBe(doc.pages);
-    expect(stripped.noteContexts).toBe(doc.noteContexts);
-    expect(stripped.sharedRef).toBe(doc.sharedRef);
-    // 元は無傷
-    expect(doc.chats).toBeDefined();
-    expect(doc.documentProvenance).toBeDefined();
-  });
-
-  it("どちらも持たない doc はそのまま返す", () => {
-    const doc = makeDoc();
-    expect(stripPrivateHistory(doc)).toBe(doc);
   });
 });
 

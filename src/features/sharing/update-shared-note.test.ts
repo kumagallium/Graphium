@@ -395,6 +395,29 @@ describe("restoreSharedVersion", () => {
     expect(call.prov).toBeTruthy();
   });
 
+  it("前のバージョンの Graphium が共有した版に戻しても、読める写しの来歴に、本文から消した相手を出さない", async () => {
+    setSharedFolders([{ ...createSharedFolder(ROOT), readableCopies: true }]);
+    const { id } = await ownerShares(true);
+    // 前のバージョンは、消した相手の記録も共有の本文に入れていた
+    const old = fs.bodyDoc(id);
+    old.pages[0].knowledgeLinks = ["gone-note", "pdf:gone-asset"].map((targetNoteId) => ({
+      id: targetNoteId, sourceBlockId: "b1", targetBlockId: "", targetNoteId, type: "reference", layer: "knowledge", createdBy: "human",
+    }));
+    // 戻すのは共有した人なので、消した相手は手元にあり（名前を引ける）、手元のノートにも記録が残っている
+    const mediaIndex = [{ fileId: "gone-asset", type: "pdf", name: "消した資料.pdf", url: "media-server://gone-asset" }];
+    const mine = { readable: { noteId: id, mediaIndex } as any, localRefs: async () => ({ isLocalId: () => true, own: [old] }) };
+    const provider = await import("../../lib/storage/shared").then((m) => new m.LocalFolderSharedProvider(ROOT, owner));
+    await provider.write(fs.entry(id), new TextEncoder().encode(JSON.stringify(old)));
+    expect((await updateSharedNoteFromCopy(await bobForks(id), { root: ROOT, author: bob, hideSourceIds: "keep" as const })).ok).toBe(true);
+    const names = await provider.listVersions(id);
+    const r = await restoreSharedVersion(id, names[0], { root: ROOT, author: owner, ...mine });
+    expect(r.ok).toBe(true);
+    expect(last(fs.readable).markdown).toContain("v1");
+    expect(last(fs.readable).prov).not.toMatch(/gone-|消した資料/);
+    // 共有の本文は、戻した版の中身のまま（指紋で確かめた前の版をそのまま書く）
+    expect(fs.bodyDoc(id).pages[0].knowledgeLinks).toEqual(old.pages[0].knowledgeLinks);
+  });
+
   it("読み込み後に更新されていたら書かない", async () => {
     const { id } = await ownerShares(true);
     const doc = await bobForks(id);

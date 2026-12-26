@@ -82,6 +82,7 @@ const baseArgs = {
     forkedAt: daysAgo(2),
   },
   resolveSource: async () => DOC,
+  known: {},
   resolveBase: async () => ({ origin: "fork" as const, body: "{}" }),
   onClose: () => console.log("close"),
   onShared: () => console.log("shared"),

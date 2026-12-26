@@ -8,13 +8,16 @@
 // （table["表 1"]["列"]）とチャートが表示名で参照する以上、無名の表が参照
 // できないのは発見性を損なうため、全テーブルに広げた。
 
-import { t } from "../../i18n";
+import { getLocale, translate, type Locale } from "../../i18n";
 import { dataTableDisplayNameOf } from "../../blocks/data-table/source";
+import type { TableMeta } from "../../lib/document-types";
+import { ownGet } from "../../lib/own-table";
 
 /** 文書順にテーブルを走査し、blockId → 表示名（キャプション or 自動名「表 N」）を返す */
 export function computeTableDisplayNames(
   blocks: any[],
-  getCaption: (blockId: string) => string
+  getCaption: (blockId: string) => string,
+  locale: Locale = getLocale(),
 ): Map<string, string> {
   // 先にキャプションを集める: 参照時に自動名がキャプションへ固定された表
   // （「表 1」という名前の表）があるとき、後から上に追加された表へ同じ
@@ -54,9 +57,22 @@ export function computeTableDisplayNames(
     let autoName: string;
     do {
       n += 1;
-      autoName = t("tableMeta.autoName", { n: String(n) });
+      autoName = translate(locale, "tableMeta.autoName", { n: String(n) });
     } while (captions.has(autoName));
     names.set(b.id, autoName);
   }
   return names;
+}
+
+/** 保存した文書から表示名を作る。形の崩れたキャプションは、無いものとして読む */
+export function tableDisplayNamesOf(
+  blocks: any[],
+  tableMeta: Readonly<Record<string, TableMeta>> | undefined,
+  locale?: Locale,
+): Map<string, string> {
+  const captionOf = (blockId: string) => {
+    const caption: unknown = ownGet(tableMeta, blockId)?.caption;
+    return typeof caption === "string" ? caption : "";
+  };
+  return computeTableDisplayNames(blocks, captionOf, locale);
 }

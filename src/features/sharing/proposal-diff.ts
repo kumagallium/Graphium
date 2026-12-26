@@ -12,6 +12,8 @@
 //     （比べると、写したノートの提案で手元のパネルが全部「変更」になる）
 //   - 案から受け取らない欄（proposal-block-text の LOCAL_ONLY_PROPS）は比べない。Python の結果は、
 //     出た文字と読んだ表を比べる（実行し直しただけでは差分にしない。図があるときは、描き直したものを差分にする）
+//   - いま使っていない設定（式から消えた変数の書き戻し先・無くなった枠の軸の名前など）は比べない。共有の写しには
+//     入らないので、比べると、触っていない手元のブロックが「変更」になる
 //   - 表のセルは、文字に加えてリンクの行き先と行内の画像も比べる（どちらも文字に現れないため）
 //   - 行内の中身は、エディタが描く形へそろえてから読む（proposal-normalize。画面に出ない文字を取り込まないため）
 //   - ページ側の注釈（labels / provLinks / knowledgeLinks / tableMeta）は 8a では見ない
@@ -41,8 +43,8 @@ import {
 } from "../table-meta/table-cells";
 import { rowsTooUneven } from "../../lib/table-bounds";
 import { TABLE_ROW_IDENTITY_STYLE } from "../../lib/table-row-identity";
-import { computeTableDisplayNames } from "../table-meta/auto-name";
-import { ownGet } from "../../lib/own-table";
+import { tableDisplayNamesOf } from "../table-meta/auto-name";
+import { withoutUnusedSettings } from "../block-lifecycle/hidden-settings";
 import {
   blockToReadableText,
   LOCAL_ONLY_PROPS,
@@ -387,7 +389,7 @@ function blockRefOf(flat: FlatBlock, side: "t" | "m"): string {
 }
 
 function firstPageBlocks(doc: GraphiumDocument | null | undefined): any[] {
-  return normalizeProposalBlocks(doc?.pages?.[0]?.blocks ?? []);
+  return withoutUnusedSettings(normalizeProposalBlocks(doc?.pages?.[0]?.blocks ?? []));
 }
 
 /** キー → まだ使っていない要素の待ち行列 */
@@ -844,11 +846,7 @@ function diffTable(
 
 /** 1 ページ目の表の表示名（キャプションか「表 N」）。計算ブロックが式の中で使う名前と同じ */
 function tableNamesOf(doc: GraphiumDocument): Map<string, string> {
-  const meta = doc.pages?.[0]?.tableMeta;
-  return computeTableDisplayNames(firstPageBlocks(doc), (id) => {
-    const caption: unknown = ownGet(meta, id)?.caption;
-    return typeof caption === "string" ? caption : "";
-  });
+  return tableDisplayNamesOf(firstPageBlocks(doc), doc.pages?.[0]?.tableMeta);
 }
 
 /**

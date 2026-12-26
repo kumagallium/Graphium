@@ -43,6 +43,8 @@ import {
   withKeptMediaUrl,
 } from "./proposal-block-text";
 import { normalizeProposalBlocks } from "./proposal-normalize";
+import { withoutUnusedSettings } from "../block-lifecycle/hidden-settings";
+import { liveBlocksOf } from "../block-lifecycle/live-blocks";
 import { withCellContentFrom } from "../table-meta/table-cells";
 import { TABLE_ROW_IDENTITY_STYLE, tableRowIdentityOfCell } from "../../lib/table-row-identity";
 import {
@@ -633,8 +635,9 @@ export function applyProposalChanges(
 
   const blocks: any[] = clone(minePage.blocks ?? []);
   const usedIdentities = collectRowIdentities(mine);
-  // 差分の画面と同じ形にそろえてから取り込む（画面に出ていない文字を持ち込まない）
-  const theirsBlocks: any[] = normalizeProposalBlocks(theirsPage?.blocks ?? []);
+  // 差分の画面と同じ形にそろえてから取り込む（画面に出ていない文字や設定を持ち込まない）
+  const normalized: any[] = normalizeProposalBlocks(theirsPage?.blocks ?? []);
+  const theirsBlocks = withoutUnusedSettings(normalized, liveBlocksOf(normalized));
   const theirsFlat = flattenTheirs(theirsBlocks);
 
   // 提案側 id → 手元 id。差分の画面が使ったのと同じ対応表で引く（提案に同じ id が 2 つあるとき、

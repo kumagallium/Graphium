@@ -15,7 +15,6 @@
 import { dropLocalRefsFromDocument, type LocalRefPolicy } from "../../blocks/foreign-refs";
 import { repairDocumentShape } from "../../lib/document-shape";
 import type { GraphiumDocument } from "../../lib/document-types";
-import { withoutUnknownFields } from "../../lib/document-unknown-fields";
 import type { AuthorIdentity } from "../document-provenance/types";
 import {
   LocalFolderSharedProvider,
@@ -28,13 +27,8 @@ import {
 import { forgetOwnSharedBody, rememberOwnSharedBody } from "../../lib/storage/shared/own-body";
 import { appendHistory } from "./share-history";
 import { saveForkBase } from "./fork-base";
-import {
-  canUpdateSharedNote,
-  prepareEntryDoc,
-  stripPrivateHistory,
-  type ShareNoteOptions,
-} from "./share-note";
-import { stripMemoTraces, stripUnsharedSources } from "./strip-memo-traces";
+import { canUpdateSharedNote, prepareEntryDoc, type ShareNoteOptions } from "./share-note";
+import { sharedScopeOf } from "./shared-scope";
 import { droppedBlobHashes, withRetiredBlobs } from "./unshare-entry";
 import {
   isNewerDocumentVersion,
@@ -239,18 +233,14 @@ export async function updateSharedNoteFromCopy(
     else forgetOwnSharedBody(existing.id);
 
     // 読める写し（失敗しても更新は成功のまま。結果として返す）。
-    // 作者名は共有の作者のまま。履歴・メモの痕跡は共有コピーと同じ範囲で落とす
-    // 来歴（.prov.jsonld）にも、更新した人の手元の関係（forkedFrom / sharedRef / フォルダ名）は出さない
-    // 共有コピーと同じく、この版のアプリが知らない欄と 2 ページ目以降は外す
-    const provBase: GraphiumDocument = { ...withoutUnknownFields(doc), title };
+    // 作者名は共有の作者のまま。来歴（.prov.jsonld）も共有コピーと同じ範囲にして、更新した人の
+    // 手元の関係（forkedFrom / sharedRef / フォルダ名）は出さない
+    const provBase: GraphiumDocument = { ...doc, title };
     delete provBase.forkedFrom;
     delete provBase.sharedRef;
     if (existingDoc.noteContexts !== undefined) provBase.noteContexts = existingDoc.noteContexts;
     else delete provBase.noteContexts;
-    const memoFree = stripMemoTraces(stripPrivateHistory(provBase));
-    // 外すと選んだ資料は、読める写しの来歴にも出さない
-    const provDoc =
-      options.hideSourceIds !== "keep" ? stripUnsharedSources(memoFree, options.hideSourceIds) : memoFree;
+    const provDoc = sharedScopeOf(provBase, { hideSourceIds: options.hideSourceIds, known: options.known ?? options.readable });
     const readableCopy = (
       await syncReadableCopy({
         root: options.root,
@@ -344,7 +334,7 @@ export async function restoreSharedVersion(
       const restored = repairDocumentShape(JSON.parse(new TextDecoder().decode(body)) as GraphiumDocument);
       const entryDoc = dropLocalRefsFromDocument(restored, await options.localRefs?.(restored, { entry: previous, body }));
       const title = entryDoc.title || (typeof entry.extra?.title === "string" ? entry.extra.title : "");
-      const provDoc = stripMemoTraces(stripPrivateHistory(entryDoc));
+      const provDoc = sharedScopeOf(entryDoc, { hideSourceIds: "keep", known: options.readable });
       readableCopy = (
         await syncReadableCopy({
           root: options.root,

@@ -68,16 +68,11 @@
           {
             "@value": "捨てたメモ"
           }
-        ],
-        "dcterms:references": [
-          {
-            "@id": "graphium:note/note-a"
-          }
         ]
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/trashed-note/text/19ff97221c64cc4c6eec85fb763aeaf8e641340e21251c49b1a437722829b02c",
+        "@id": "graphium:note/trashed-note/text/cc023ca74239871c3756f8fe0cd04db133c9d730635b4b7d8f8e3c8ef859d7c8",
         "prov:specializationOf": {
           "@id": "graphium:note/trashed-note"
         },
@@ -92,16 +87,6 @@
           "@value": "2026-03-02T10:30:00.000Z",
           "@type": "xsd:dateTime"
         }
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:note/note-a",
-        "label": [
-          {
-            "@value": "ノートA"
-          }
-        ],
-        "graphium:external": true
       }
     ]
   },

@@ -135,6 +135,12 @@ describe("stripUnsharedSources", () => {
     expect(out.wikiMeta?.topicMarkdown).toContain("要約の文。");
   });
 
+  it("引用素材からも外す（リンクは pdf:<id>、引用素材は <id> の形で同じ素材を指す）", () => {
+    const doc = { ...topicDoc(), citedAssetFileIds: ["f1", "f2"] };
+    expect(stripUnsharedSources(doc, new Set(["pdf:f1"])).citedAssetFileIds).toEqual(["f2"]);
+    expect(stripUnsharedSources(doc, new Set(["pdf:f1", "pdf:f2"])).citedAssetFileIds).toBeUndefined();
+  });
+
   it("手元の文書は変えない", () => {
     const doc = topicDoc();
     const before = JSON.stringify(doc);

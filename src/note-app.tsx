@@ -2236,8 +2236,8 @@ function NoteEditorInner({
   const remoteScope = useRemoteContentScope();
   const aiAssistant = useAiAssistant();
   const isDesktop = useIsDesktop();
-  // チャット実行（chat-run-manager）用のノート識別子。doc キャッシュ・saveNoteDoc と
-  // 同じ「wiki:/skill: プレフィックス込みフルキー」。未採番の新規ノートは null。
+  // チャット実行（chat-run-manager）と共有（knownTargets）で使うノート識別子。doc キャッシュ・
+  // saveNoteDoc と同じ「wiki:/skill: プレフィックス込みフルキー」。未採番の新規ノートは null。
   const chatStorageId = fileId
     ? initialDoc?.source === "ai"
       ? `wiki:${fileId}`
@@ -5291,17 +5291,15 @@ function NoteEditorInner({
     : t("share.privateHistoryExcludedHint");
   // 共有フォルダが 2 件以上で初めて共有するときは、置き場を選ぶダイアログを挟む（§26 PR3）
   const [shareFolderDialogOpen, setShareFolderDialogOpen] = useState(false);
+  // 本文の `@…` がだれを指すかを引く材料（消した相手の記録を、共有するものに残さないため）
+  const knownTargets = useMemo(
+    () => ({ noteId: chatStorageId ?? undefined, noteIndex: rawNoteIndex ?? noteIndex ?? null, mediaIndex: mediaIndex?.media ?? null }),
+    [chatStorageId, rawNoteIndex, noteIndex, mediaIndex],
+  );
   // 共有のたびに置く「読める写し」の材料（Wiki ページには置かない）。noteId は PROV 書き出しと同じ規則
   const readableCopyContext = useMemo(
-    () =>
-      !isWikiDoc && fileId
-        ? {
-            noteId: fileId.replace(/^(wiki|skill):/, ""),
-            noteIndex: rawNoteIndex ?? noteIndex ?? null,
-            mediaIndex: mediaIndex?.media ?? null,
-          }
-        : undefined,
-    [isWikiDoc, fileId, rawNoteIndex, noteIndex, mediaIndex],
+    () => (!isWikiDoc && fileId ? { ...knownTargets, noteId: fileId.replace(/^(wiki|skill):/, "") } : undefined),
+    [isWikiDoc, fileId, knownTargets],
   );
   // 共有先に無い資料を数えて、外すか聞く（unshared-sources.ts）。null は共有をやめた
   const askHiddenSources = useCallback(
@@ -5380,6 +5378,7 @@ function NoteEditorInner({
         blobRoot: shareTarget.blobRoot ?? undefined,
         // 単発共有はダイアログを出さないので、設定のスイッチがそのまま効く（§24）
         includePrivateHistory: getShareIncludesPrivateHistory(),
+        known: knownTargets,
         readable: readableCopyContext,
         hideSourceIds,
         ...(planRow ? { planRow: planRow.ref } : {}),
@@ -5434,7 +5433,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked, markJustShared]);
+  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, knownTargets, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked, markJustShared]);
 
   // ── 別の共有フォルダへ移す（§26 PR4）──
   // 新しいフォルダへ同じ id で書いてから、元のフォルダで共有解除する（この順なら途中で失敗しても
@@ -5505,6 +5504,7 @@ function NoteEditorInner({
         author: sharedAuthor,
         blobRoot: getBlobRoot(toRoot) ?? undefined,
         includePrivateHistory: getShareIncludesPrivateHistory(),
+        known: knownTargets,
         readable: readableCopyContext,
         hideSourceIds,
         ...(movedPlanRow ? { planRow: movedPlanRow } : {}),
@@ -5534,7 +5534,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked, markJustShared]);
+  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, knownTargets, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked, markJustShared]);
 
   // ── テンプレートとして共有（PR 3）──
   // ノート共有（記録のコピー）とは別に、いま開いているページを雛形として配る。
@@ -9816,6 +9816,7 @@ function NoteEditorInner({
           isUpdate={isProposalShared}
           resolveSource={resolveProposalSource}
           resolveBase={resolveProposalBaseForNote}
+          known={knownTargets}
           onClose={() => setProposeOpen(false)}
           onShared={handleProposalShared}
         />
