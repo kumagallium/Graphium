@@ -7,7 +7,7 @@
 - **On average, the models fell into three groups.** The upper group is `DeepSeek-V4.1-Flash`, `GLM-5.3-Flash` and `Kimi-K2.7-Code`. The middle is `gemma-4-31B-it` and `Qwen3.6-35B-A3B`. The lower is `gpt-oss-120b` and `Weblab-MedLLM-gpt-oss-120b`. The order inside the upper group was not settled.
 - **The differences grew on harder inputs.** Over the 21 tasks of the second half, the averages were .82-.96 at the easy level and .53-.91 at the hardest.
 - **How much the models differ depends on the task.** On lint, related memos and checking a plan’s grounds, the upper three scored clearly higher. On assigning topic types and routing speech to steps, the differences were small.
-- **I found problems in the app while measuring.** With them [fixed](#fixed-while-measuring), `GLM` moved up a lot. The fixes will be in the next version.
+- **I found problems in the app while measuring.** With them [fixed](#fixed-while-measuring), `GLM` moved up a lot. The fixes are in v0.234.4.
 
 ## How I measured
 
@@ -211,7 +211,7 @@ When I looked into the low scores, some came from the app, not from the model. T
 
 In 10 lint runs, `GLM` was cut off but the result came back as "0 issues". Nothing on the screen showed that it had failed.
 
-**The scores and ranks above are with these fixes.** They will be in the next version. This is the average rank over the 21 tasks of the second half, before and after.
+**The scores and ranks above are with these fixes.** They are in v0.234.4. This is the average rank over the 21 tasks of the second half, before and after.
 
 | Model | Before | After |
 |---|---|---|
@@ -238,9 +238,9 @@ Some things are not fixed yet.
 | Where | Decision | Why |
 |---|---|---|
 | How models are chosen in Settings (a **Base model**, with overrides per feature) | No change | The differences follow the task, not the size. The 31B `gemma` was above the 120B `gpt-oss` |
-| The **What we measured** link in Settings | Points to this page (from the next version) | It shows the differences by task |
+| The **What we measured** link in Settings | Points to this page (from v0.234.4) | It shows the differences by task |
 | The marks in the **Model guide** | No change | This time I set no pass line, so it does not decide whether a model fits. I also did not measure models on a personal computer |
-| The note in the guide for voice notes | From "some never return a result" to "errors and gaps grow as a meeting gets longer and more complex" (from the next version) | With the retries, fewer runs fail to return. But at the hardest level, the summary scores were .02-.45 |
+| The note in the guide for voice notes | From "some never return a result" to "errors and gaps grow as a meeting gets longer and more complex" (from v0.234.4) | With the retries, fewer runs fail to return. But at the hardest level, the summary scores were .02-.45 |
 
 ## Limits
 
