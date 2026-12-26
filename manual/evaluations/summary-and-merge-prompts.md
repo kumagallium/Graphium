@@ -1,13 +1,13 @@
 # Do meeting summaries and topic merges improve when I ask for them differently? <Badge type="info" text="Measured 2026-12-26 · v0.234.5" />
 
-**What I checked.** In [the previous measurement](/evaluations/hosted-models-differences), meeting summaries and topic merges scored low with every model. When every model scores low, the cause may be how the app asks rather than the model. So I changed the instructions to the AI and compared before and after on newly made inputs.
+**What I checked.** In [the previous measurement](/evaluations/hosted-models-differences), meeting summaries and topic merges scored low with every model ([the scores before the change](/evaluations/hosted-models-differences#remeasured)). When every model scores low, the cause may be how the app asks rather than the model. So I changed the instructions to the AI and compared before and after on newly made inputs.
 
 **In short.**
 
 - **Both improved.** The share of key points found in a meeting went from .49 to .61, and the score for merging topics from .59 to .80 (average of 6 models).
 - **The share of wrong sentences stayed the same for meetings and fell for merges.** It stayed at 16% for meetings and went from 9% to 2% for merges.
 - **Long, tangled inputs are still hard.** At the hardest level, meeting summaries find only about 4 in 10 key points even after the change.
-- **Both changes are in the next release.**
+- **Both changes are in v0.234.7.**
 
 ## What I changed
 
