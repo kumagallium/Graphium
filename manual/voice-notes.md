@@ -77,7 +77,7 @@ While you record, lines appear in the block with a delay of about **20 seconds**
 
 ![The Write out menu open on a voice note block: the first level lists Transcript (original), Clean copy and Summary with Clean copy highlighted, and the second level lists To this note, To a new note, Markdown (.md) and Text (.txt).](/screenshots/voice-note-write-out.png)
 
-The words themselves live with the recording in your materials, not inside the note file, so a long meeting does not make the note heavy. If you share the note, the recording has to be shared too.
+The words themselves live with the recording in your materials, not inside the note file, so a long meeting does not make the note heavy. Sharing the note does not send the recording or its transcript. To pass on what was said, use **Write out** to put the transcript or the clean copy into the note before you share it.
 
 ## Summary and provenance {#summary}
 
