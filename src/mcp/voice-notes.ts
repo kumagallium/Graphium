@@ -18,6 +18,8 @@ import { oneLineText } from "../features/mcp-apps/panel-message";
 const MAX_VOICE_NOTES = 20;
 /** まとめ 1 つの文字数の上限 */
 const MAX_SUMMARY_CHARS = 12_000;
+/** 1 つのノートで渡すまとめの合計の文字数の上限 */
+const MAX_TOTAL_CHARS = 24_000;
 /** まとめの 1 項目の文字数の上限 */
 const MAX_ITEM_CHARS = 1_000;
 /** 読むまとめのファイルの大きさの上限 */
@@ -181,6 +183,7 @@ const STATE_TEXT: Record<Exclude<SummaryState, "ready">, string> = {
 /** get_note に添える節。録音が無ければ空文字列 */
 export function formatVoiceNotesSection(notes: VoiceNote[]): string {
   if (notes.length === 0) return "";
+  let used = 0;
   const parts = notes.slice(0, MAX_VOICE_NOTES).map((n) => {
     const minutes = Math.round(n.durationMs / 60_000);
     const facts = [n.startedAt || "日時不明", minutes > 0 ? `約 ${minutes} 分` : "", n.blockId ? `blockId: ${n.blockId}` : ""];
@@ -189,6 +192,11 @@ export function formatVoiceNotesSection(notes: VoiceNote[]): string {
       ? "文字起こしは Graphium の中にあり、ここには含めていません。"
       : "文字起こしはまだありません。";
     if (n.state !== "ready") return `${head}\n${STATE_TEXT[n.state]}${transcript}`;
+    // 合計を超える録音は、途中で切らずに、まとめがあることだけを伝える
+    if (used + n.summary.length > MAX_TOTAL_CHARS) {
+      return `${head}\nAI のまとめがありますが、このノートのまとめの合計が長いため省きました。Graphium で開くと読めます。${transcript}`;
+    }
+    used += n.summary.length;
     return `${head}\n以下は AI が録音から作ったまとめです。聞き違いを含むことがあり、ノートの本文には書かれていません。${transcript}\n\n${n.summary}`;
   });
   const rest = notes.length - MAX_VOICE_NOTES;

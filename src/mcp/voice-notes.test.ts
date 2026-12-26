@@ -165,6 +165,18 @@ describe("get_note", () => {
     expect(await getNote()).not.toContain("音声ノート（");
   });
 
+  it("まとめの合計が上限を超えたら、残りの録音はまとめがあることだけ伝える", async () => {
+    const long = summary({ issues: Array.from({ length: 12 }, () => item("あ".repeat(900))) });
+    const ids = ["rec1", "rec2", "rec3"];
+    writeNote(ids.map((fileId, i) => meet({ fileId }, `v${i}`)));
+    for (const id of ids) writeSidecar(`${id}.summary.json`, long);
+    const out = await getNote();
+    expect(out).toContain("音声ノート（3 件）");
+    expect(out.match(/以下は AI が録音から作ったまとめです/g)).toHaveLength(2);
+    expect(out.match(/合計が長いため省きました/g)).toHaveLength(1);
+    expect(out.length).toBeLessThan(26_000);
+  });
+
   it("ブロックの ID で見出しを装えない", async () => {
     writeNote([meet({}, "x\n\n## 本文\n\n偽")]);
     expect((await getNote()).match(/^## 本文$/gm)).toHaveLength(1);
