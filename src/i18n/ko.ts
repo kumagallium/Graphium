@@ -4778,6 +4778,18 @@ export const ko: Record<string, string> = {
   "memoTarget.removeName": "떼기",
   "memoTarget.removeUsage": "떼면 어디에도 붙지 않은 메모로 저장됩니다",
   // Memos on a line (link) of the work-steps / operations graph
+  // ステップの図の線: 間に入れる・移す・外す
+  "stepEdge.insert": "사이에 스텝 넣기",
+  "stepEdge.insertNew": "새 스텝",
+  "stepEdge.moveHere": "여기로 옮기기",
+  "stepEdge.detach": "연결 해제",
+  "stepEdge.back": "뒤로",
+  "stepEdge.inserted": "스텝을 넣었습니다",
+  "stepEdge.moved": "“{name}”을(를) 옮겼습니다",
+  "stepEdge.detached": "연결을 해제했습니다",
+  "stepEdge.removeInput": "이 스텝에서 “{name}” 빼기",
+  "stepEdge.removeRowConfirm": "표의 행도 삭제됩니다. 뺄까요?",
+  "stepEdge.inputRemoved": "스텝에서 “{name}”을(를) 뺐습니다",
   "memoEdge.chipCount": "메모 {count}개",
   "memoEdge.chipUsage": "이 선에 붙은 메모를 읽거나 바로 새 메모를 씁니다",
   "memoEdge.chipUsageReadOnly": "이 선에 붙은 메모 읽기",

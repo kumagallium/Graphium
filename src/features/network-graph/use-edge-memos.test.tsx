@@ -253,3 +253,47 @@ describe("useEdgeMemos", () => {
     });
   });
 });
+
+describe("ステップの間の線の操作", () => {
+  const actionsOf = (movable: { id: string; title: string }[]) => {
+    const step = { onInsertNew: vi.fn(), onMoveHere: vi.fn(), onDetach: vi.fn(), movable };
+    const actions: EdgePopoverActions = { step, pair: null, userLabel: "", remove: null };
+    return { step, actions };
+  };
+  const openWith = (actions: EdgePopoverActions) => {
+    const h = setup({ onCreateMemo: async () => {} });
+    act(() => h.edgeMemos!.onOpen(EDGE, pointToRect(10, 10), actions));
+  };
+  const byTest = (id: string) => document.querySelector<HTMLElement>(`[data-test="${id}"]`);
+
+  it("間に入れる → 移すステップを選ぶ。選ぶ間はメモの欄を隠し、戻ると出る", () => {
+    const { step, actions } = actionsOf([{ id: "s-sieve", title: "ふるう" }]);
+    openWith(actions);
+    expect(screen.queryByRole("textbox")).not.toBeNull();
+    fireEvent.click(byTest("stepEdgeInsert")!);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(byTest("stepEdgeBack")!);
+    expect(screen.queryByRole("textbox")).not.toBeNull();
+    fireEvent.click(byTest("stepEdgeInsert")!);
+    fireEvent.click(screen.getByText("ふるう"));
+    expect(step.onMoveHere).toHaveBeenCalledWith("s-sieve");
+    expect(byTest("memoPopover")).toBeNull();
+  });
+
+  it("移せるステップが無ければ、すぐ新しいステップを入れる", () => {
+    const { step, actions } = actionsOf([]);
+    openWith(actions);
+    fireEvent.click(byTest("stepEdgeInsert")!);
+    expect(step.onInsertNew).toHaveBeenCalledTimes(1);
+  });
+
+  it("つながりを外す。外せない線では出さない", () => {
+    const { step, actions } = actionsOf([]);
+    openWith(actions);
+    fireEvent.click(byTest("stepEdgeDetach")!);
+    expect(step.onDetach).toHaveBeenCalledTimes(1);
+    cleanup();
+    openWith({ ...actions, step: { ...step, onDetach: undefined } });
+    expect(byTest("stepEdgeDetach")).toBeNull();
+  });
+});

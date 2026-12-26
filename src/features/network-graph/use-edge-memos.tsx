@@ -16,7 +16,7 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { Eraser, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Eraser, Pencil, Plus, Trash2, Unlink } from "lucide-react";
 import { useT } from "../../i18n";
 import type { Rect } from "../../ui/floating-position";
 import { MemoPopover } from "../asset-browser/MemoPopover";
@@ -30,6 +30,7 @@ import {
   type EdgeMemoGraphKind,
   type EdgeMemos,
   type EdgePopoverActions,
+  type StepEdgeActions,
 } from "./edge-memo";
 
 export type UseEdgeMemosInput = {
@@ -50,6 +51,83 @@ const ICON_BUTTON =
 /** 削除の確認表示が元に戻るまで（ミリ秒） */
 export const EDGE_DELETE_CONFIRM_MS = 3000;
 
+const ROW =
+  "flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-black/5 dark:hover:bg-white/10 transition-colors [@media(hover:none)]:py-2.5";
+
+/** ステップの図の線の操作。「間に入れる」を押すと、新しく作るか、あるものを移すかを選ぶ */
+function StepEdgeRows({
+  step,
+  picking,
+  onPick,
+  onClose,
+}: {
+  step: StepEdgeActions;
+  picking: boolean;
+  onPick: (picking: boolean) => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const run = (action: () => void) => () => {
+    // 先に閉じる（操作のあとで本文へフォーカスが移るため）
+    onClose();
+    action();
+  };
+  if (!picking) {
+    return (
+      <div className="py-1 border-b border-border-subtle">
+        <button
+          type="button"
+          // 移せるステップが無ければ、選ぶものは無いのですぐ入れる
+          onClick={step.movable.length > 0 ? () => onPick(true) : run(step.onInsertNew)}
+          data-test="stepEdgeInsert"
+          className={`${ROW} text-foreground`}
+        >
+          <Plus size={13} className="shrink-0" />
+          {t("stepEdge.insert")}
+        </button>
+        {step.onDetach && (
+          <button
+            type="button"
+            onClick={run(step.onDetach)}
+            data-test="stepEdgeDetach"
+            className={ROW}
+            style={{ color: "var(--color-destructive)" }}
+          >
+            <Unlink size={13} className="shrink-0" />
+            {t("stepEdge.detach")}
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="py-1">
+      <button type="button" autoFocus onClick={run(step.onInsertNew)} data-test="stepEdgeInsertNew" className={`${ROW} text-foreground`}>
+        <Plus size={13} className="shrink-0" />
+        {t("stepEdge.insertNew")}
+      </button>
+      <div className="mt-1 border-t border-border-subtle px-3 pt-2 pb-1 text-[11px] text-muted-foreground">
+        {t("stepEdge.moveHere")}
+      </div>
+      <div style={{ maxHeight: 220, overflowY: "auto" }}>
+        {step.movable.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={run(() => step.onMoveHere(s.id))}
+            data-test="stepEdgeMove"
+            className={`${ROW} text-foreground`}
+          >
+            <span className="min-w-0 truncate" title={s.title}>
+              {s.title || t("memoEdge.unnamedStep")}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** 線のメモの小窓。actions があれば見出しの右に線の操作を置く */
 function EdgeMemoPopover({
   actions,
@@ -63,6 +141,8 @@ function EdgeMemoPopover({
   // 名前の入力中の値（null = 入力欄を開いていない）
   const [draft, setDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // 間に入れるステップを選んでいる間（メモの欄は隠す）
+  const [picking, setPicking] = useState(false);
   const listId = useId();
   useEffect(() => {
     if (!confirming) return;
@@ -76,7 +156,18 @@ function EdgeMemoPopover({
   const labelTitle = actions?.userLabel ? t("planFlow.renameEdgeLabel") : t("planFlow.addEdgeLabel");
 
   const headerAction =
-    actions && (canLabel || canRemove) ? (
+    picking ? (
+      <button
+        type="button"
+        onClick={() => setPicking(false)}
+        data-tooltip={t("stepEdge.back")}
+        aria-label={t("stepEdge.back")}
+        data-test="stepEdgeBack"
+        className={`${ICON_BUTTON} w-6`}
+      >
+        <ArrowLeft size={13} />
+      </button>
+    ) : actions && (canLabel || canRemove) ? (
       <span className="inline-flex items-center gap-0.5 shrink-0">
         {canLabel && (
           <button
@@ -130,7 +221,10 @@ function EdgeMemoPopover({
     ) : undefined;
 
   return (
-    <MemoPopover {...popoverProps} headerAction={headerAction}>
+    <MemoPopover {...popoverProps} headerAction={headerAction} hideMemos={picking}>
+      {actions?.step && (
+        <StepEdgeRows step={actions.step} picking={picking} onPick={setPicking} onClose={onClose} />
+      )}
       {actions && canLabel && draft !== null && (
         <form
           onSubmit={(e) => {

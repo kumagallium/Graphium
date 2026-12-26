@@ -4976,6 +4976,18 @@ export const ja: Record<string, string> = {
   "memoTarget.removeName": "付け先を外す",
   "memoTarget.removeUsage": "外すと、どこにも付かないメモとして保存します",
   // 作業手順・工程グラフの線（つながり）のメモ
+  // ステップの図の線: 間に入れる・移す・外す
+  "stepEdge.insert": "間にステップを入れる",
+  "stepEdge.insertNew": "新しいステップ",
+  "stepEdge.moveHere": "ここへ移す",
+  "stepEdge.detach": "つながりを外す",
+  "stepEdge.back": "戻る",
+  "stepEdge.inserted": "ステップを入れました",
+  "stepEdge.moved": "「{name}」を移しました",
+  "stepEdge.detached": "つながりを外しました",
+  "stepEdge.removeInput": "このステップから「{name}」を外す",
+  "stepEdge.removeRowConfirm": "表の行も消えます。外しますか？",
+  "stepEdge.inputRemoved": "ステップから「{name}」を外しました",
   "memoEdge.chipCount": "メモ {count} 件",
   "memoEdge.chipUsage": "押すと、この線に付けたメモを読んだり、その場で書いたりできます",
   "memoEdge.chipUsageReadOnly": "押すと、この線に付けたメモを読めます",
