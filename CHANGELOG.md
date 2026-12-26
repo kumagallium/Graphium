@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.234.4](https://github.com/kumagallium/Graphium/compare/v0.234.3...v0.234.4) - 2026-12-26
+
+- [fix] Keep the zoom hint under dialogs and material names readable by @kumagallium in https://github.com/kumagallium/Graphium/pull/2681
+- [docs] Mark comparing notes as added in v0.234.3 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2680
+- [feat] Bind photos from a video into one PDF and add pages later by @kumagallium in https://github.com/kumagallium/Graphium/pull/2682
+- [fix] Retry cut-off AI replies with less thinking on the remaining features by @kumagallium in https://github.com/kumagallium/Graphium/pull/2684
+- [docs] Show how the open models differ by task by @kumagallium in https://github.com/kumagallium/Graphium/pull/2685
+
 ## [v0.234.3](https://github.com/kumagallium/Graphium/compare/v0.234.2...v0.234.3) - 2026-12-25
 
 - [feat] Compare notes side by side by the values in their steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2675
