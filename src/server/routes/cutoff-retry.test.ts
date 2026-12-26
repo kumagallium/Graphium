@@ -66,6 +66,7 @@ describe("上限で切れた返事", () => {
     const res = await post(prov, "/plan-from-answer", { question: "q", answer: "あ".repeat(40), language: "ja" });
     expect(res.status).toBe(502);
     expect(efforts()).toEqual([undefined, "low", "low"]);
+    expect((await res.json()).code).toBe("AI_OUTPUT_TRUNCATED");
   });
 
   it("手順の抽出: やり直しても切れたら、形の失敗でなく途切れたと伝える", async () => {

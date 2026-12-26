@@ -139,8 +139,8 @@ async function generateProvBlocksWithRetry(opts: {
   return { parsed, result };
 }
 
-/** ブロックが 1 つも取れなかったときの返し方。返事が上限で切れていたなら、形の失敗でなくそう伝える（直し方が違う） */
-function emptyBlocksBody(result: AgentRunResult) {
+/** 返事から計画やブロックを読み取れなかったときの返し方。返事が上限で切れていたなら、形の失敗でなくそう伝える（直し方が違う） */
+function unreadableBody(result: AgentRunResult) {
   return result.finishReason === "length" ? outputTruncatedBody() : provStructureFailedBody();
 }
 
@@ -207,7 +207,7 @@ app.post("/ingest-url", async (c) => {
     });
 
     if (parsed.blocks.length === 0) {
-      return c.json(emptyBlocksBody(result), 502);
+      return c.json(unreadableBody(result), 502);
     }
 
     return c.json({
@@ -281,7 +281,7 @@ app.post("/ingest-pdf", async (c) => {
     });
 
     if (parsed.blocks.length === 0) {
-      return c.json(emptyBlocksBody(result), 502);
+      return c.json(unreadableBody(result), 502);
     }
 
     return c.json({
@@ -384,7 +384,7 @@ app.post("/plan-from-answer", async (c) => {
       planResult = await planOnce();
       plan = parseExperimentPlanDraft(planResult.message);
     }
-    if (!plan) return c.json(provStructureFailedBody(), 502);
+    if (!plan) return c.json(unreadableBody(planResult), 502);
 
     const { parsed, result } = await generateProvBlocksWithRetry({
       modelConfig,
@@ -399,7 +399,7 @@ app.post("/plan-from-answer", async (c) => {
       feature: "prov.plan",
       abortSignal: c.req.raw.signal,
     });
-    if (parsed.blocks.length === 0) return c.json(emptyBlocksBody(result), 502);
+    if (parsed.blocks.length === 0) return c.json(unreadableBody(result), 502);
 
     const usage = (u?: { input_tokens: number; output_tokens: number; total_tokens: number }) =>
       u ?? { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
