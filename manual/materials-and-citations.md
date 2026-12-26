@@ -176,7 +176,7 @@ After picking up the turned pages, you can make one PDF with the pages in order 
 - You cannot add pages to other PDFs, such as papers, or when the newest version was edited in another app.
 - The photos are not compressed again.
 
-**To read the handwriting in the PDF**, connect an AI model, open the PDF's details and press **Read … pages with AI** in the **Text on pages** row. The pages are sent one at a time to the model that [reads images with AI](#reading-text-from-images-ocr), and nothing is sent until you press it.
+<Badge type="tip" text="Added in v0.234.6 (2026-12-26)" /> **To read the handwriting in the PDF**, connect an AI model, open the PDF's details and press **Read … pages with AI** in the **Text on pages** row. The pages are sent one at a time to the model that [reads images with AI](#reading-text-from-images-ocr), and nothing is sent until you press it.
 
 - You can close the details while it reads. **Stop** ends it after the page being read. Pages already read are kept, and the next press reads only the rest.
 - After you add pages to the end, the earlier pages keep their text. Only the new pages are left to read.
