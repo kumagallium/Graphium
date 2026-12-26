@@ -96,6 +96,22 @@ describe("buildMeetingSummaryUserMessage", () => {
 });
 
 describe("parseMeetingSummaryOutput", () => {
+  it("話題のあとに余分な } が入っても、続きの決定・TODO を読む（作業メモは捨てる）", () => {
+    const raw = `{
+  "trail": [{ "about": "温度", "ids": ["u1"], "final": "700" }],
+  "topics": [{ "title": "条件 } の話", "points": [{ "text": "700 度にした", "sources": ["u1"] }] }]
+  },
+  "decisions": [{ "text": "温度は \\"700\\" 度", "sources": ["u1"] }],
+  "todos": [{ "text": "測る", "owner": "田中", "sources": ["u2"] }],
+  "issues": []
+}`;
+    const r = parseMeetingSummaryOutput("```json\n" + raw + "\n```", ["a", "b"]);
+    expect(r?.topics?.[0].title).toBe("条件 } の話");
+    expect(r?.decisions).toEqual([{ text: '温度は "700" 度', sources: ["a"] }]);
+    expect(r?.todos[0]).toMatchObject({ text: "測る", owner: "田中" });
+    expect(r).not.toHaveProperty("trail");
+  });
+
   it("正常（短い id を元の id に戻す）", () => {
     const r = parseMeetingSummaryOutput(
       JSON.stringify({

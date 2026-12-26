@@ -159,6 +159,7 @@ const enSidebar = [
         text: 'Voice input',
         collapsed: true,
         items: [
+          { text: 'Asking for summaries and merges', link: '/evaluations/summary-and-merge-prompts' },
           { text: 'Hearing short reply words when writing by voice', link: '/evaluations/voice-reply-hearing' },
           { text: 'Telling questions to the AI from records when writing by voice', link: '/evaluations/voice-ask-routing' },
           { text: 'Fewer records sent to the chat when writing by voice', link: '/evaluations/voice-ask-mistakes' },
@@ -320,6 +321,7 @@ const jaSidebar = [
         text: '声の入力',
         collapsed: true,
         items: [
+          { text: 'まとめと統合の頼み方', link: '/ja/evaluations/summary-and-merge-prompts' },
           { text: '声で書くときの短い返事の聞き取り', link: '/ja/evaluations/voice-reply-hearing' },
           { text: '声で書くときの AI への質問と記録の見分け', link: '/ja/evaluations/voice-ask-routing' },
           { text: '声で書くとき、記録がチャットへ渡るのを減らす', link: '/ja/evaluations/voice-ask-mistakes' },

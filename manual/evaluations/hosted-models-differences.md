@@ -1,5 +1,7 @@
 # Measuring the AI features again, with inputs that separate the open models <Badge type="info" text="Measured 2026-12-24 to 26 · v0.234.3" />
 
+A later measurement: I changed the instructions for meeting summaries ("Summary" in the tables below) and for merging topics, and compared before and after on new inputs. The average of 6 models went from .49 to .61 for meetings and from .59 to .80 for merges. The inputs differ, so these cannot be compared directly with the scores below. See [Do meeting summaries and topic merges improve when I ask for them differently?](/evaluations/summary-and-merge-prompts) (2026-12-26).
+
 **What I wanted to know.** The [measurement before this](/evaluations/hosted-models-by-name) asked whether each task works. Its inputs were easy, and it did not show how the models that passed differ from each other. So I measured seven open models again on 34 tasks, with inputs at three levels of difficulty. For the writing tasks, I also scored the content.
 
 **In short.**

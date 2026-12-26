@@ -35,6 +35,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| When merging topics, the AI converts values to one unit before comparing, writes the same content once with both citations, and keeps values for different conditions or samples apart (next release) | On 24 new items × 6 models, the score went from .59 to .80, and the share of original facts kept went from .96 to .97 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | World grounding asks again without the search results only when those results could not settle the claim. The chip then says "judged from the AI's own knowledge" | With off-topic search results passed in, correct verdicts on 40 general-knowledge claims fell from 38-39 to 19. Asking again brought it to 37, and none of 12 made-up claims was called known | [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17) |
 | Claims and insights are off by default. Existing pages are hidden, not deleted | On questions about what a paper says, no difference showed from searching the text (claims 92%, passages 90%). Of odd points hidden in records, 75% were noticed from the raw records and 31% from claims alone | [The value of claims and insights](/evaluations/claims-and-insights-value) (2026-12-17) |
 | A Full check's gap is checked against the titles of existing topics before it is shown. If the check fails, the gap is shown as it is | Subjects the old check named as "has no page" came up 9 times, and in 6 a topic about that very subject already existed. With the check, 4 of 6 gaps were dropped, and of 4 built examples each was kept or dropped as expected | [Gaps in the Full check](/evaluations/lint-gap-coverage) (2026-11-28) |
@@ -101,6 +102,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| For a meeting summary, the AI first lists matters that changed or were said indirectly, then writes only the final value, person and date (next release) | On 24 new items × 6 models, the share of key points found went from .49 to .61, and the share of wrong sentences stayed at .16 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | The summary has an overview, a summary per topic, decisions, to-dos and open questions. Topics are capped at one per 6 minutes of recording (2 to 12) | Asked only for decisions, to-dos and open questions, even the stronger model returned 13 items for a 56-minute recording. Asking for the number of topics in a sentence let the smaller model split it into 21 topics | [Short voice-note summaries](/evaluations/voice-note-summary-shape) (2026-11-30) |
 
 ### Speed and memory
@@ -156,6 +158,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-26 | [Do meeting summaries and topic merges improve when I ask for them differently?](/evaluations/summary-and-merge-prompts) | Voice notes, knowledge |
 | 2026-12-26 | [Measuring the AI features again, with inputs that separate the open models](/evaluations/hosted-models-differences) | Choosing a model |
 | 2026-12-25 | [Can the wording tell what an amount or a time belongs to?](/evaluations/value-owner-wording) | Papers and plans |
 | 2026-12-25 | [Can notebook pages be taken from a video of turning them?](/evaluations/notebook-video-pages) | Importing images and data |
