@@ -57,7 +57,7 @@ const aiRows = (enabled: boolean) => (
   </>
 );
 
-/** AI のモデルを登録しているデスクトップ版。同じ束の下に「入れた画像を AI でも読む」とモデルの欄が並ぶ（既定はオフ） */
+/** AI のモデルを登録しているデスクトップ版。同じ束の下に「入れた画像を AI でも文字にする」とモデルの欄が並ぶ（既定はオフ） */
 export const WithAiReadOff: Story = {
   args: { status: present, extra: aiRows(false), extraSummary: "AI reading: off" },
   decorators: [(Story) => <div className="w-[560px]"><Story /></div>],

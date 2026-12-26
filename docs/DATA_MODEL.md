@@ -1214,9 +1214,9 @@ copies `page.mediaOcr` onto the matching material; a value already written
 from the gallery is never overwritten.
 
 A material's text can also be read by the model the user set up. Three
-entries lead to it, all off unless the user acts: the **Read with AI** link in
-the material's detail panel, **Read with AI** on images selected in the
-material list, and the setting **Also read added images with AI** (off by
+entries lead to it, all off unless the user acts: the **Turn into text with AI** link in
+the material's detail panel, **Turn into text with AI** on images selected in the
+material list, and the setting **Also turn added images into text with AI** (off by
 default, stored as `aiImageRead: true` in the app settings). All three read
 with the model named in the app setting `imageReadModel` (the picker under the
 same setting group; empty means the translation, procedure and plan model, and
@@ -2365,8 +2365,8 @@ fold a material or a version the person made. The new entry also takes the
 previous one's folders, `sourceInfo` and source date, when the previous entry
 is already in the index.
 
-**AI reading of a bound PDF.** The detail panel of a bound PDF (`booklet`, below)
-can send its pages to the same model, one page per request, through the same
+**AI reading of a bound PDF.** The detail panel of a bound PDF (`booklet`, below),
+and the screen shown right after one is made, can send its pages to the same model, one page per request, through the same
 queue (`AiReadTarget.page`). All pages share one `ocrText`: each page starts with
 a line holding only `[p. N]`, in page order (`src/features/booklet/page-reading.ts`),
 and `ocrTextBy` holds the model that read last. A blank page keeps its marker, so

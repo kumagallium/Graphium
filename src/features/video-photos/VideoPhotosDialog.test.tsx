@@ -20,8 +20,16 @@ vi.mock("./video-frames", () => ({
   },
 }));
 
+// AI につながっているか・待ち行列に積んだもの
+const ai = vi.hoisted(() => ({ available: false, queued: [] as { fileId: string; page?: number }[] }));
+vi.mock("../ai-assistant/store", async (orig) => ({ ...(await orig<object>()), useOptionalAiAvailable: () => ai.available }));
+vi.mock("../media-ocr/ai-read-entry", () => ({ queueAiReadByUser: (targets: typeof ai.queued) => ai.queued.push(...targets) }));
+vi.mock("../source-trust/ai-gate", async (orig) => ({ ...(await orig<object>()), mediaAiBlockReason: async () => null }));
+vi.mock("../asset-browser/media-index", async (orig) => ({ ...(await orig<object>()), readMediaIndex: async () => null }));
+
 import { LocaleProvider, t } from "../../i18n";
 import { buildBookletPdf, readBookletPdf, readJpegPage } from "../booklet/booklet-pdf";
+import type { BookletEntry } from "../booklet/BookletReading";
 import { VideoPhotosDialog, type VideoPhotosDialogProps } from "./VideoPhotosDialog";
 
 beforeAll(() => {
@@ -31,11 +39,16 @@ beforeAll(() => {
   URL.createObjectURL = () => "blob:x";
   URL.revokeObjectURL = () => {};
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); ai.available = false; ai.queued = []; });
+
+const madeEntry = (pages: number, over: Partial<BookletEntry> = {}): BookletEntry => ({
+  fileId: "pdf-new", name: "ノート.pdf", type: "document", mimeType: "application/pdf", url: "media://pdf-new",
+  thumbnailUrl: "", uploadedAt: "2026-12-26T00:00:00.000Z", usedIn: [], booklet: { pages }, ...over,
+});
 
 const widths = async (pdf: Blob) => (await readBookletPdf(pdf)).map((p) => p.width);
 async function open(props: Partial<VideoPhotosDialogProps>) {
-  const onSaveBooklet = vi.fn(async (_: Parameters<VideoPhotosDialogProps["onSaveBooklet"]>[0]) => {});
+  const onSaveBooklet = vi.fn(async (pdf: Parameters<VideoPhotosDialogProps["onSaveBooklet"]>[0]) => madeEntry(pdf.pages));
   const all = {
     videoName: "ノート.mov", loadVideo: async () => "blob:video", onSavePhoto: async () => {}, onClose: () => {},
     loadBooklet: async () => buildBookletPdf([await readJpegPage(jpeg(1)), await readJpegPage(jpeg(2))]),
@@ -87,5 +100,38 @@ describe("写真を 1 冊の PDF にする", () => {
     fireEvent.click(screen.getAllByRole("button").slice(-1)[0]);
     expect(await screen.findByText(t("booklet.appendFailed"))).toBeTruthy();
     expect(onSaveBooklet).not.toHaveBeenCalled();
+  });
+});
+
+describe("PDF ができた直後に、AI で文字にする", () => {
+  it("押すまでは送らず、押すと全部のページを 1 枚ずつ積む", async () => {
+    ai.available = true;
+    await open({});
+    await press(t("booklet.bind"));
+    await press(t("booklet.saveNew", { n: "2" }));
+    const button = await screen.findByRole("button", { name: t("booklet.read", { n: "2" }) });
+    expect(ai.queued).toEqual([]);
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(ai.queued).toEqual([1, 2].map((page) => ({ fileId: "pdf-new", mimeType: "application/pdf", page }))));
+  });
+
+  it("続きを足したときは、足したページだけを積む", async () => {
+    ai.available = true;
+    await open({
+      appendTo: "a", booklets: [{ id: "a", name: "A", pageCount: 2 }],
+      onSaveBooklet: async ({ pages }) => madeEntry(pages, { ocrText: "[p. 1]\n一\n\n[p. 2]\n二", ocrTextBy: "model" }),
+    });
+    await press(t("booklet.next"));
+    await press(t("booklet.saveAppend", { from: "3", to: "4" }));
+    await press(t("booklet.readRest", { n: "2" }));
+    await vi.waitFor(() => expect(ai.queued.map((q) => q.page)).toEqual([3, 4]));
+  });
+
+  it("AI をつないでいなければ、欄ごと出さない", async () => {
+    await open({});
+    await press(t("booklet.bind"));
+    await press(t("booklet.saveNew", { n: "2" }));
+    await screen.findByText(t("booklet.created", { name: "ノート", n: "2" }));
+    expect(screen.queryByTestId("booklet-reading")).toBeNull();
   });
 });

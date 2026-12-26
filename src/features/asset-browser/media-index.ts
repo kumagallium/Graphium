@@ -353,7 +353,7 @@ export type MediaIndexEntry = {
   /**
    * ocrText を AI が読んだときの、モデルの表示名（type === "image" のとき）。
    *
-   * 素材の詳細の「AI で読む」を押したときだけ入る（写真は利用者が設定したモデルへ送られる）。
+   * 素材の詳細の「AI で文字にする」を押したときだけ入る（写真は利用者が設定したモデルへ送られる）。
    * 無ければ ocrText は端末内 OCR の読み。AI の読みは ocrText に入るので、探す・AI への本文・
    * 書き出しのどれにも端末の読みの代わりに使われる。それまでの端末の読みは ocrAltText に移して
    * 探すときに使い続ける。あとから来る端末の読み（ノートに貼った画像の自動の読み取りなど）は
@@ -1559,7 +1559,7 @@ export const MEDIA_INDEX_CHANGED_EVENT = "graphium:media-index-changed";
  * 端末が画像を読み終えた合図（detail: { fileId, mimeType }）。
  * persistOcrTextPatch が、画像の素材に端末の読みを書くたびに出す（読みが前と同じでも出す）。
  * AI の読みがある素材・利用者が端末の読みに戻したときは出さない。
- * 設定「入れた画像を AI でも読む」がこれを聞いて、AI の待ち行列に積む
+ * 設定「入れた画像を AI でも文字にする」がこれを聞いて、AI の待ち行列に積む
  */
 export const MATERIAL_DEVICE_READ_EVENT = "graphium:material-device-read";
 

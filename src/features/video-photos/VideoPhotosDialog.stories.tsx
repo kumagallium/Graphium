@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { VideoPhotosDialogView } from "./VideoPhotosDialogView";
 import { VideoPhotosHarness } from "./story-harness";
 import type { VideoPhoto } from "./types";
+import { BookletReadingView, type BookletReadingViewProps } from "../booklet/BookletReadingView";
 
 const meta: Meta<typeof VideoPhotosDialogView> = {
   title: "Molecules/VideoPhotosDialog",
@@ -51,3 +52,12 @@ export const BookletFlow: Story = { render: () => <VideoPhotosHarness found={pho
 export const BookletNew: Story = { render: () => <VideoPhotosHarness found={photos} initialScan="done" initialSplit booklets={booklets} initialStage="bind" videoName="notebook.mov" /> };
 /** 冊子の「続きのページを足す」から開いたとき */
 export const BookletAppend: Story = { render: () => <VideoPhotosHarness found={photos.slice(0, 6)} initialScan="done" initialSplit booklets={booklets} appendTo="a" initialStage="bind" videoName="notebook-2.mov" videoSize="210 MB" /> };
+
+// ── PDF ができた直後 ──
+const made = (reading: Partial<BookletReadingViewProps>): Story["args"] => ({
+  stage: "done", savedMessage: "「実験ノート A」を素材に入れました（50 ページ）", videoSize: "629 MB", onTrashVideo: () => {},
+  reading: <BookletReadingView prominent total={50} read={0} pending={0} canRead onRead={() => {}} onStop={() => {}} {...reading} />,
+});
+/** AI をつないであるとき。押すまでは何も送らない */
+export const BookletMade: Story = { args: made({}) };
+export const BookletMadeReading: Story = { args: made({ read: 12, pending: 38, model: "Claude Opus" }) };

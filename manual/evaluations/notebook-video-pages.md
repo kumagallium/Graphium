@@ -47,7 +47,7 @@
 - **The video is looked at one frame every 0.2 seconds, with no fast playback.** When the same picture keeps coming, the video is reopened and looked at again from where it stopped.
 - **The photos are shown in a list before they go into your materials.** You can leave some out and add others.
 - **The manual asks you to film in 4K.**
-- **This feature does not have the photos read by an AI.** Because misreadings remain, you decide whether to have them read after seeing the photos. If you have turned on **Also read added images with AI** in the settings (off by default), the photos are sent to the AI like any other image you add.
+- **The photos are not read by an AI unless you ask.** Because misreadings remain, you decide whether to have them read after seeing the photos. If you have turned on **Also turn added images into text with AI** in the settings (off by default), the photos are sent to the AI like any other image you add.
 
 ## Limits
 

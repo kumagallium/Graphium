@@ -1,6 +1,7 @@
 // 動画から写真を取り出すダイアログの中身（抜き出し・書き出し）。素材への保存は呼び出し側が持つ
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Booklet } from "../booklet/BookletBindStage";
+import { BookletReading, type BookletEntry } from "../booklet/BookletReading";
 import { buildBookletPdf, readBookletPdf, readJpegPage, type JpegPage } from "../booklet/booklet-pdf";
 import { bookletPages } from "../booklet/page-order";
 import { useT } from "../../i18n";
@@ -21,8 +22,8 @@ export type VideoPhotosDialogProps = {
   /** 続きを足せる冊子（最新の版だけ） */
   booklets?: Pick<Booklet, "id" | "name" | "pageCount">[];
   loadBooklet: (id: string) => Promise<Blob>;
-  /** 綴じた PDF を素材に入れる。appendTo は、続きを足した元の冊子 */
-  onSaveBooklet: (pdf: { blob: Blob; name: string; pages: number; appendTo: string | null }) => Promise<void>;
+  /** 綴じた PDF を素材に入れ、入った素材を返す。appendTo は、続きを足した元の冊子 */
+  onSaveBooklet: (pdf: { blob: Blob; name: string; pages: number; appendTo: string | null }) => Promise<BookletEntry>;
   /** 冊子の「続きのページを足す」から開いたときの、足す先 */
   appendTo?: string;
   /** 渡したときだけ、保存のあとで元の動画をゴミ箱に移すか聞く */
@@ -222,6 +223,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
   const [bookletName, setBookletName] = useState(() => videoName.replace(/\.[A-Za-z0-9]{2,4}$/, ""));
   const [rightToLeft, setRightToLeft] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string>();
+  const [savedBooklet, setSavedBooklet] = useState<BookletEntry>();
   const [lastPage, setLastPage] = useState<{ id: string; url: string }>();
   const target = booklets.find((b) => b.id === targetId) ?? null;
 
@@ -263,8 +265,9 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
       }
       const all = [...before, ...added];
       const name = target?.name ?? bookletName.trim();
-      await onSaveBooklet({ blob: buildBookletPdf(all), name, pages: all.length, appendTo: target?.id ?? null });
+      const saved = await onSaveBooklet({ blob: buildBookletPdf(all), name, pages: all.length, appendTo: target?.id ?? null });
       if (!aliveRef.current) return;
+      setSavedBooklet(saved);
       setSavedMessage(t(target ? "booklet.appended" : "booklet.created", { name, n: String(all.length) }));
       setStage("done");
     } catch (err) {
@@ -316,6 +319,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
       }}
       savedMessage={savedMessage}
       savedCount={savedCount}
+      reading={savedBooklet && <BookletReading entry={savedBooklet} prominent />}
       videoSize={videoSize}
       onTrashVideo={onTrashVideo ? () => {
         void onTrashVideo().then(onClose, () => setNotice(t("videoPhotos.trashFailed")));

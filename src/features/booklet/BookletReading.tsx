@@ -1,4 +1,4 @@
-// 綴じた PDF を AI で読む欄（中身）。1 ページずつ、画像と同じ待ち行列で読む。
+// 綴じた PDF を AI で文字にする欄（中身）。素材の詳細と、PDF ができた直後の画面に出る。1 ページずつ、画像と同じ待ち行列で読む。
 // 欄を閉じても読み続け、開き直すと続きの進みが出る。
 
 import { useEffect, useState } from "react";
@@ -14,7 +14,9 @@ import { mediaAiBlockReason } from "../source-trust/ai-gate";
 import { BookletReadingView } from "./BookletReadingView";
 import { readingsOf, unreadPages } from "./page-reading";
 
-export function BookletReading({ entry }: { entry: MediaIndexEntry & { booklet: { pages: number } } }) {
+export type BookletEntry = MediaIndexEntry & { booklet: { pages: number } };
+
+export function BookletReading({ entry, prominent }: { entry: BookletEntry; prominent?: boolean }) {
   const t = useT();
   const aiAvailable = useOptionalAiAvailable(() => false);
   const { fileId } = entry;
@@ -60,7 +62,7 @@ export function BookletReading({ entry }: { entry: MediaIndexEntry & { booklet: 
 
   return (
     <BookletReadingView
-      total={total} read={total - unread.length} pending={pending} error={error} canRead={aiAvailable}
+      total={total} read={total - unread.length} pending={pending} error={error} canRead={aiAvailable} prominent={prominent}
       text={readings.size > 0 ? latest.ocrText : undefined} model={readings.size > 0 ? latest.ocrTextBy?.slice(0, 200) : undefined}
       onRead={() => void read()} onStop={() => cancelAiReads(fileId)}
     />

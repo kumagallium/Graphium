@@ -12346,7 +12346,7 @@ export function NoteApp() {
   // 取り込み・受信箱・右下の丸の「素材」・MCP からの受け取り・索引の組み直しで見つかった
   // 素材のどれも、ここに積む（入れ方で「画像の文字で探せるか」が変わらないように）
   const intakeOcr = useQueuedBulkOcr();
-  // 設定「入れた画像を AI でも読む」がオンなら、端末が読み終えた画像を AI にも読ませる（既定はオフ）
+  // 設定「入れた画像を AI でも文字にする」がオンなら、端末が読み終えた画像を AI にも読ませる（既定はオフ）
   useAutoAiRead(aiUiEnabled);
   const fm = useFileManager(authenticated, {
     onMediaDiscovered: (entries) => intakeOcr.enqueue(selectDiscoveredOcrTargets(entries)),
@@ -24041,59 +24041,61 @@ export function NoteApp() {
           />
         )}
         {videoPhotosEntry && (
-          <VideoPhotosDialog
-            key={videoPhotosEntry.fileId}
-            videoName={videoPhotosEntry.name}
-            loadVideo={() => {
-              const provider = getActiveProvider();
-              const fileId = provider.extractFileId(videoPhotosEntry.url) ?? videoPhotosEntry.fileId;
-              return provider.getMediaBlobUrl(fileId, videoPhotosEntry.mimeType);
-            }}
-            onSavePhoto={async (file) => {
-              await fm.handleUploadMedia(file, { derivedFromAssets: [videoPhotosEntry.fileId] });
-            }}
-            booklets={listBooklets(fm.mediaIndex?.media ?? []).map((m) => ({ id: m.fileId, name: bookletTitle(m.name), pageCount: m.booklet!.pages }))}
-            appendTo={appendBookletId ?? undefined}
-            loadBooklet={async (id) => {
-              const entry = fm.mediaIndex?.media.find((m) => m.fileId === id);
-              if (!entry) throw new Error(`冊子がありません: ${id}`);
-              const provider = getActiveProvider();
-              return (await fetch(await provider.getMediaBlobUrl(provider.extractFileId(entry.url) ?? id, entry.mimeType))).blob();
-            }}
-            onSaveBooklet={async ({ blob, name, pages, appendTo }) => {
-              const previous = appendTo ? fm.mediaIndex?.media.find((m) => m.fileId === appendTo) : undefined;
-              if (appendTo && !previous) throw new Error(`冊子がありません: ${appendTo}`);
-              const file = new File([blob], previous?.name ?? bookletFileName(name), { type: "application/pdf" });
-              const parents = [...(previous ? [previous.fileId] : []), videoPhotosEntry.fileId];
-              const { fileId, duplicate } = await fm.handleUploadAsset(file, {
-                derivedFromAssets: parents,
-                booklet: { pages },
-                ...(previous ? { revisionOf: previous.fileId } : {}),
-              });
-              if (!previous || duplicate) return;
-              await carryMediaTrust(previous.fileId, fileId);
-              // 前のページの中身は変わらないので、AI の読みも引き継ぐ（読むのは足したページだけで済む）
-              const read = (await readMediaIndex())?.media.find((m) => m.fileId === previous.fileId);
-              await fm.patchMediaEntry(fileId, {
-                ...revisionPatch(previous),
-                derivedFromAssets: parents,
-                ...(readingsOf(read).size > 0 ? { ocrText: read!.ocrText, ocrTextBy: read!.ocrTextBy } : {}),
-              });
-            }}
-            // ノートに貼ってある動画は、ノートから見えなくなるのでゴミ箱を勧めない
-            onTrashVideo={(fm.mediaIndex?.media.find((m) => m.fileId === videoPhotosEntry.fileId) ?? videoPhotosEntry).usedIn.length > 0 ? undefined : async () => {
-              const entry = videoPhotosEntry;
-              await fm.handleTrashMedia(entry);
-              setListMaterialPeekEntry((cur) => (cur?.fileId === entry.fileId ? null : cur));
-              // 素材の一覧で開いている詳細も畳む
-              setAssetViewResetSeq((n) => n + 1);
-              showUndoNotice({
-                message: t("common.movedToTrash"),
-                onUndo: () => fm.handleRestoreMediaFromTrash(entry),
-              });
-            }}
-            onClose={() => { setVideoPhotosEntry(null); setAppendBookletId(null); }}
-          />
+          // 本体の囲みの外なので、AI をつないでいるかをここで渡す（PDF を文字にするボタンを出すかに使う）
+          <AiAssistantProvider aiAvailable={aiUiEnabled}>
+            <VideoPhotosDialog
+              key={videoPhotosEntry.fileId}
+              videoName={videoPhotosEntry.name}
+              loadVideo={() => {
+                const provider = getActiveProvider();
+                const fileId = provider.extractFileId(videoPhotosEntry.url) ?? videoPhotosEntry.fileId;
+                return provider.getMediaBlobUrl(fileId, videoPhotosEntry.mimeType);
+              }}
+              onSavePhoto={async (file) => {
+                await fm.handleUploadMedia(file, { derivedFromAssets: [videoPhotosEntry.fileId] });
+              }}
+              booklets={listBooklets(fm.mediaIndex?.media ?? []).map((m) => ({ id: m.fileId, name: bookletTitle(m.name), pageCount: m.booklet!.pages }))}
+              appendTo={appendBookletId ?? undefined}
+              loadBooklet={async (id) => {
+                const entry = fm.mediaIndex?.media.find((m) => m.fileId === id);
+                if (!entry) throw new Error(`冊子がありません: ${id}`);
+                const provider = getActiveProvider();
+                return (await fetch(await provider.getMediaBlobUrl(provider.extractFileId(entry.url) ?? id, entry.mimeType))).blob();
+              }}
+              onSaveBooklet={async ({ blob, name, pages, appendTo }) => {
+                const previous = appendTo ? fm.mediaIndex?.media.find((m) => m.fileId === appendTo) : undefined;
+                if (appendTo && !previous) throw new Error(`冊子がありません: ${appendTo}`);
+                const file = new File([blob], previous?.name ?? bookletFileName(name), { type: "application/pdf" });
+                const parents = [...(previous ? [previous.fileId] : []), videoPhotosEntry.fileId];
+                const { fileId, entry, duplicate } = await fm.handleUploadAsset(file, {
+                  derivedFromAssets: parents,
+                  booklet: { pages },
+                  ...(previous ? { revisionOf: previous.fileId } : {}),
+                });
+                const saved = { ...entry, booklet: { pages } };
+                if (!previous || duplicate) return saved;
+                await carryMediaTrust(previous.fileId, fileId);
+                // 前のページの中身は変わらないので、AI の読みも引き継ぐ（読むのは足したページだけで済む）
+                const read = (await readMediaIndex())?.media.find((m) => m.fileId === previous.fileId);
+                const reading = readingsOf(read).size > 0 ? { ocrText: read!.ocrText, ocrTextBy: read!.ocrTextBy } : {};
+                await fm.patchMediaEntry(fileId, { ...revisionPatch(previous), derivedFromAssets: parents, ...reading });
+                return { ...saved, ...reading };
+              }}
+              // ノートに貼ってある動画は、ノートから見えなくなるのでゴミ箱を勧めない
+              onTrashVideo={(fm.mediaIndex?.media.find((m) => m.fileId === videoPhotosEntry.fileId) ?? videoPhotosEntry).usedIn.length > 0 ? undefined : async () => {
+                const entry = videoPhotosEntry;
+                await fm.handleTrashMedia(entry);
+                setListMaterialPeekEntry((cur) => (cur?.fileId === entry.fileId ? null : cur));
+                // 素材の一覧で開いている詳細も畳む
+                setAssetViewResetSeq((n) => n + 1);
+                showUndoNotice({
+                  message: t("common.movedToTrash"),
+                  onUndo: () => fm.handleRestoreMediaFromTrash(entry),
+                });
+              }}
+              onClose={() => { setVideoPhotosEntry(null); setAppendBookletId(null); }}
+            />
+          </AiAssistantProvider>
         )}
         <IngestToast
           state={ingestToast}
