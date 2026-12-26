@@ -5,3 +5,11 @@ export class AiReadExcludedError extends Error {
     this.name = "AiReadExcludedError";
   }
 }
+
+/** 綴じた PDF の読みが、素材に残せる長さを超えた */
+export class AiReadFullError extends Error {
+  constructor() {
+    super("Reading is too long to keep");
+    this.name = "AiReadFullError";
+  }
+}

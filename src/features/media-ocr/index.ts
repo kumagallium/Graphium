@@ -28,6 +28,9 @@ export { queueAiReadByUser } from "./ai-read-entry";
 export {
   getAiReadQueueState,
   subscribeAiReadQueue,
+  pendingAiReads,
+  lastAiReadError,
+  cancelAiReads,
   type AiReadQueueState,
 } from "./ai-read-queue";
 export { ImageReadSettingsSection } from "./AiImageReadSettingSection";

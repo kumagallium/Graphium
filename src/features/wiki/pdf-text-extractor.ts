@@ -3,7 +3,7 @@
 
 import { pdfjs } from "react-pdf";
 import { PDFJS_DOC_OPTIONS } from "../../lib/pdfjs-config";
-import { PDF_OCR_DEFAULT_LANGS, pickPdfOcrLangs, planPdfOcrPages } from "./pdf-ocr-plan";
+import { MAX_OCR_PAGES, PDF_OCR_DEFAULT_LANGS, pickPdfOcrLangs, planPdfOcrPages } from "./pdf-ocr-plan";
 import { planPageRegions } from "./pdf-ocr-layout";
 import { pdfOpenErrorMessage } from "./pdf-open-error";
 import { boundedPdfPageCount } from "../../lib/pdf-page-limit";
@@ -34,6 +34,8 @@ export type ExtractPdfTextOptions = {
     /** done ページまで読んだ（total は読む予定のページ数） */
     onProgress?: (done: number, total: number) => void;
   };
+  /** 綴じた PDF で、AI がもう読んだページ（1 始まり）。文字の層の代わりに使い、端末内 OCR では読まない */
+  pageReadings?: ReadonlyMap<number, string>;
 };
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -89,8 +91,11 @@ export async function extractPdfText(
 
     // スキャン PDF は、文字の層が無いページを OCR で読んで差し替える
     let ocrPages: number | undefined;
+    // 「文字の層が無いページが半分以上か」は、AI の読みを入れる前の文字で決める
+    const thin = options.ocr ? planPdfOcrPages(parts, Infinity) : [];
+    options.pageReadings?.forEach((text, page) => { if (page <= parts.length) parts[page - 1] = text; });
     if (options.ocr) {
-      const targets = planPdfOcrPages(parts);
+      const targets = thin.filter((i) => !options.pageReadings?.has(i + 1)).slice(0, MAX_OCR_PAGES);
       if (targets.length > 0) {
         ocrPages = await ocrPdfPages(doc, targets, parts, signal, options.ocr.onProgress);
       }

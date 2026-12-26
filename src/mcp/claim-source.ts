@@ -12,12 +12,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { GraphiumDocument } from "../lib/document-types";
-import { isBlankText } from "../lib/blank-text";
+import { isBlankText, visibleTextLength } from "../lib/blank-text";
+import { sanitizeOcrText } from "../lib/ocr-text";
 import { extractDocxText } from "../lib/docx-text";
 import { syncLocale, t } from "../i18n";
 import { parseExternalSource } from "../features/network-graph/external-source";
 import { buildMemoNoteDoc } from "../features/wiki/memo-note-doc";
-import { buildConversationIngestInput, buildDocxIngestInput, buildPdfIngestInput, buildUrlIngestInput, capForSingleCall, outputLanguageHint } from "../features/wiki/source-ingest-input";
+import { buildConversationIngestInput, buildDocxIngestInput, buildPdfIngestInput, buildUrlIngestInput, capForSingleCall, MIN_VISIBLE_SOURCE_CHARS, outputLanguageHint } from "../features/wiki/source-ingest-input";
 import { extractPlainTextFromDoc, urlReferenceTitle } from "../features/wiki/wiki-service";
 import { readCaptureIndex } from "./captures";
 import { extractPdfTextNode } from "./pdf-text-node";
@@ -239,7 +240,10 @@ async function loadFileSource(
   const bytes = new Uint8Array(readFileSync(path));
   try {
     if (kind === "pdf") {
-      const input = buildPdfIngestInput(await extractPdfTextNode(bytes), entry.name || "document.pdf", language);
+      const extracted = await extractPdfTextNode(bytes);
+      // 文字の層が無い PDF は、アプリで読んで素材に残した文字を使う（get_source_text と同じ）
+      const read = visibleTextLength(extracted.text) < MIN_VISIBLE_SOURCE_CHARS ? sanitizeOcrText(entry.ocrText) : undefined;
+      const input = buildPdfIngestInput(read ? { ...extracted, text: read } : extracted, entry.name || "document.pdf", language);
       if (!input.ok) return { ok: false, message: `EMPTY_NOTE: PDF から本文を取り出せませんでした（画像だけの PDF など）: ${noteId}` };
       return {
         ok: true,

@@ -2,7 +2,7 @@
 //
 // 1 枚ずつ順に読む（モデルへの同時の呼び出しと、素材の索引への書き戻しの競合を避ける）。
 // 積む口は 2 つで、扱いが違う:
-//   - user: 利用者が選んで押した分（素材の一覧の「AI で読む」）。いつでも積める
+//   - user: 利用者が選んで押した分（素材の一覧の「AI で読む」・綴じた PDF のページ）。いつでも積める
 //   - auto: 設定「入れた画像を AI でも読む」がオンのときの、端末の読み取りのあと（use-auto-ai-read）
 //
 // 画像を黙って送りすぎないための決まり:
@@ -17,6 +17,7 @@ import { holdBackgroundWork } from "../../lib/background-work";
 import type { GenerationLanguage } from "../../lib/language";
 import { readMaterialWithAi, type AiReadTarget } from "./ai-read";
 import { AiReadExcludedError } from "./ai-read-errors";
+import { releaseBookletPages } from "../booklet/page-source";
 
 export const AI_READ_MAX_CONSECUTIVE_FAILURES = 3;
 /** 失敗が続いて止めたあと、auto の分を受け付けない時間 */
@@ -38,6 +39,9 @@ const IDLE: AiReadQueueState = { running: 0, done: 0, failed: 0, aborted: false 
 
 type Item = AiReadTarget & { source: AiReadSource };
 
+/** 同じものを二重に積まないための目印（綴じた PDF はページごと） */
+const keyOf = (t: AiReadTarget) => `${t.fileId}#${t.page ?? 0}`;
+
 let queue: Item[] = [];
 let state: AiReadQueueState = IDLE;
 let active = false;
@@ -47,6 +51,8 @@ let consecutive = 0;
 let pausedUntil = 0;
 /** auto で送った画像（このアプリを開いている間） */
 const autoSent = new Set<string>();
+/** 素材ごとの、最後の失敗（積み直すと消す） */
+const lastErrors = new Map<string, unknown>();
 const listeners = new Set<(s: AiReadQueueState) => void>();
 
 function publish(next: AiReadQueueState): void {
@@ -56,6 +62,22 @@ function publish(next: AiReadQueueState): void {
 
 export function getAiReadQueueState(): AiReadQueueState {
   return state;
+}
+
+/** この素材で、まだ読んでいない枚数（綴じた PDF ではページ数） */
+export function pendingAiReads(fileId: string): number {
+  return queue.filter((q) => q.fileId === fileId).length;
+}
+
+/** この素材の最後の失敗。無ければ undefined */
+export function lastAiReadError(fileId: string): unknown {
+  return lastErrors.get(fileId);
+}
+
+/** この素材の残りを読まずに外す。いま読んでいる 1 枚は読み終える */
+export function cancelAiReads(fileId: string): void {
+  queue = queue.filter((q, i) => q.fileId !== fileId || (active && i === 0));
+  publish({ ...state, running: queue.length });
 }
 
 export function subscribeAiReadQueue(fn: (s: AiReadQueueState) => void): () => void {
@@ -99,6 +121,7 @@ async function drain(language: () => GenerationLanguage, deps: AiReadQueueDeps):
           continue;
         }
         ok = false;
+        lastErrors.set(target.fileId, err);
         console.warn("[ai-read] AI で読めませんでした:", target.fileId, err);
       }
       queue.shift();
@@ -117,6 +140,7 @@ async function drain(language: () => GenerationLanguage, deps: AiReadQueueDeps):
     }
   } finally {
     active = false;
+    releaseBookletPages();
     release();
   }
 }
@@ -141,13 +165,14 @@ export function enqueueAiRead(
     const asked = new Set(targets.map((t) => t.fileId));
     queue = queue.map((q) => (q.source === "auto" && asked.has(q.fileId) ? { ...q, source: "user" } : q));
   }
-  const pending = new Set(queue.map((t) => t.fileId));
+  const pending = new Set(queue.map(keyOf));
   const fresh: Item[] = [];
   for (const t of targets) {
-    if (!t.fileId || pending.has(t.fileId)) continue;
+    if (!t.fileId || pending.has(keyOf(t))) continue;
     if (source === "auto" && autoSent.has(t.fileId)) continue;
-    pending.add(t.fileId);
-    fresh.push({ fileId: t.fileId, mimeType: t.mimeType, source });
+    pending.add(keyOf(t));
+    lastErrors.delete(t.fileId);
+    fresh.push({ fileId: t.fileId, mimeType: t.mimeType, ...(t.page ? { page: t.page } : {}), source });
   }
   if (fresh.length === 0) return;
   queue.push(...fresh);
@@ -164,5 +189,6 @@ export function resetAiReadQueueForTest(): void {
   consecutive = 0;
   pausedUntil = 0;
   autoSent.clear();
+  lastErrors.clear();
   listeners.clear();
 }

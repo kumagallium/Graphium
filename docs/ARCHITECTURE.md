@@ -3054,14 +3054,18 @@ Notes:
   rest is read with `eng` only (and that page is re-read), because
   `jpn+eng` turns italics and formulas in English papers into stray kana and
   kanji. PP-OCR takes no language, so it is not re-read.
+  Pages of a bound PDF that the AI has already read (`readingsOf`,
+  `src/features/booklet/page-reading.ts`) are passed in as `pageReadings`: they
+  replace the page text, are never recognized again and do not count toward
+  the 30-page limit.
   Add to Knowledge then stores the recognized text on the material
   (`MediaIndexEntry.ocrText`, `persistOcrTextPatch`), and the readers that
   re-extract a PDF later without OCR fall back to it when the text layer
   is under the 50-character floor: `resolveSourceText` (source check,
   Topic rebuilds, MCP `get_source_text`; `findMediaOcrText`, origin
   `stored`, no `pageStarts`), the search index (`desiredAssetSources`
-  indexes `ocrText` inline instead of re-reading the PDF) and multi-source
-  regenerate. pdf.js open failures are reworded by `pdfOpenErrorMessage`
+  indexes `ocrText` inline instead of re-reading the PDF), multi-source
+  regenerate, AI chat (`loadPdfFullText`) and the MCP claim tasks. pdf.js open failures are reworded by `pdfOpenErrorMessage`
   (`PasswordException` → password-protected, `InvalidPDFException` /
   `FormatError` → damaged), and `/api/wiki/fetch-url` failures by
   `urlFetchErrorMessage` (by status: 401/403/451, 404/410, other, none)

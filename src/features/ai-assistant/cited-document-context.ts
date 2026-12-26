@@ -17,7 +17,9 @@
 //   ユーザーが文書から切り出した・咀嚼した理解（メモ・洞察）をプロヴェナンス付きで束ねて
 //   渡せることに価値がある。
 
-import { isTrashedMedia } from "../asset-browser/media-index";
+import { isTrashedMedia, readMediaIndex } from "../asset-browser/media-index";
+import { visibleTextLength } from "../../lib/blank-text";
+import { sanitizeOcrText } from "../../lib/ocr-text";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, type GroundingScope } from "../../lib/grounding-scope";
 import { HTML_BLOCK_MAX_BYTES, isHtmlMaterial } from "../custom-blocks/html-block";
@@ -266,6 +268,12 @@ async function loadPdfFullText(
     const extract = deps.extractPdfText
       ?? (await import("../wiki/pdf-text-extractor")).extractPdfText;
     const { text } = await extract(blob);
+    // 文字の層が無い PDF は、素材に残した読み（AI の読み・取り込みでの文字認識）を渡す。
+    // 読みはあとから増えるので、覚えておかずに毎回引く
+    if (visibleTextLength(text) < 50) {
+      const read = await readMediaIndex().catch(() => null);
+      return sanitizeOcrText(read?.media.find((m) => m.fileId === mediaFileId)?.ocrText) ?? text;
+    }
     pdfTextCache.set(mediaFileId, text);
     return text;
   } catch {
