@@ -107,6 +107,8 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
   // チャートの設定ボタン
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
+  // Python ブロックのボタン（実行・コードを開く など）。紙には、画面で見えている結果とコードだけを残す
+  clone.querySelectorAll("[data-python-ui]").forEach((el) => el.remove());
   // 計算ブロックのボタン。紙には式と結果の両方を残す（何を計算したかの記録）。
   // 結果の表は、画面では中で送れるので、紙では全部の行が見えるように広げる
   clone.querySelectorAll("[data-calc-ui]").forEach((el) => el.remove());

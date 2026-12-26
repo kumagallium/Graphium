@@ -242,6 +242,8 @@ function propsSignature(block: Record<string, any>): string {
   const skipGate = block.type === "mcpApp";
   const localOnly = LOCAL_ONLY_PROPS.get(block.type) ?? [];
   const entries = Object.keys(props)
+    // 前の版で保存したノートには Python の caption の欄が無い。空なら、欄が無いのと同じに扱う
+    .filter((key) => !(block.type === "python" && key === "caption" && props[key] === ""))
     .filter((key) => !(skipUrl && key === "url") && !(skipGate && key === "openGate") && !localOnly.includes(key))
     .sort()
     .map((key) => [key, block.type === "python" && key === "output" ? pythonOutputSignature(props[key]) : props[key]] as const);

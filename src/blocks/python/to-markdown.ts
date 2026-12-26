@@ -2,11 +2,12 @@
 //
 // 動かさず、元のコードを ```python のコードフェンスで残す。残した実行結果（props.output）があれば、
 // そのテキスト（標準出力・最後の式の値・例外）を ```text のコードフェンスでコードの直後に足す。
-// 検証に通らない結果は足さない。図とパッケージの一覧は書き出さない（図は素材の参照で、Markdown には持ち出せない）。
+// キャプションがあれば、最後に段落で足す。検証に通らない結果は足さない。図とパッケージの一覧は書き出さない（図は素材の参照で、Markdown には持ち出せない）。
 // 文の中に ``` があっても外側の fence が自動で長くなる（Markdown の書き出し側の既定）。
 
 import type { BlockToMarkdown, MarkdownBlock } from "../markdown-block";
 import { parsePythonOutput } from "../../features/python-block/python";
+import { pythonCaptionOf } from "./caption";
 
 function textFence(text: string): MarkdownBlock {
   return {
@@ -38,12 +39,17 @@ export function pythonExportTexts(
 
 export const pythonToMarkdown: BlockToMarkdown = (block, ctx) => {
   const parts = pythonExportTexts(block.props);
-  if (!parts) return [...ctx.children];
+  const text = pythonCaptionOf(block.props).trim();
+  const caption: MarkdownBlock[] = text
+    ? [{ type: "paragraph", content: [{ type: "text", text, styles: {} }], children: [] }]
+    : [];
+  // コードを消しても、画面に見えているキャプションは落とさない
+  if (!parts) return [...caption, ...ctx.children];
   const fence: MarkdownBlock = {
     type: "codeBlock",
     props: { language: "python" },
     content: [{ type: "text", text: parts.code, styles: {} }],
     children: [],
   };
-  return [fence, ...parts.outputs.map(textFence), ...ctx.children];
+  return [fence, ...parts.outputs.map(textFence), ...caption, ...ctx.children];
 };

@@ -384,6 +384,7 @@ load time.
 | **11** | Same shape as 10; no migration. Written only for a note that has an `mcpApp` block recording where its input came from (`inputSources`) or which server version drew it (`serverReport`). Builds up to v0.222.0 do not know these, so they open a version 11 note read-only. See §8, "Version 11". |
 | **12** | Same shape as 11; no migration. Written only for a note that has a handwriting space still being written (an `ink` block). Builds up to v0.224.1 do not know the block, so they open a version 12 note read-only. See §8, "Version 12". |
 | **13** | Same shape as 12; no migration. Written only for a note that has a `calc` block using the units in table headers (`units: "header"`). Builds up to v0.232.1 do not know this, so they open a version 13 note read-only. See §8, "Version 13". |
+| **14** | Same shape as 13; no migration. Written only for a note that has a `python` block with a caption (`caption`). Builds up to v0.234.10 do not know this, so they open a version 14 note read-only. See §8, "Version 14". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
@@ -2801,14 +2802,20 @@ A custom block (`content: "none"`) that holds Python code and runs it only when 
 type PythonProps = {
   code: string;    // the Python code; "" when empty
   output: string;  // the last run result as a JSON string (shape and limits below); "" when none
+  caption: string; // the caption shown under the result; "" when none (cut at 2,000 characters on load)
 };
 ```
+
+A block with a kept result is shown as the result and its caption, and the code opens with "Show code". Whether the code
+is open is not saved. The code stays open when there is no result, when the run ended in an exception and when nothing
+was printed or drawn. "Run" is offered only while the code is open.
 
 `code` is plain text, cut at 200 K characters on load. Opening a note, including one from a shared folder, never
 runs it. Markdown export writes a ```` ```python ```` code fence (an empty `code` writes nothing) and, when a valid
 `output` is kept, a ```` ```text ```` fence after it with the standard output and the value of the last expression, and
-another one for an exception (standard error, figures and packages are not written). The MCP `get_note`, PROV plain
-text and the knowledge extraction use `code` only (as with `calc`, kept results are not included). A build that does
+another one for an exception (standard error, figures and packages are not written), and the caption as a paragraph at
+the end. The MCP `get_note`, PROV plain text and the knowledge extraction use `code` and `caption` (as with `calc`, kept
+results are not included). A build that does
 not know `python` removes the block on load.
 
 `output` is the last run result, a JSON string (`""` when none). It is written only when a run the user started
@@ -7335,13 +7342,25 @@ Builds up to v0.232.1 do not know the `units` prop of a `calc` block. `"header"`
 unit written in its header, such as `Resistivity (mΩ cm)`; `""` (the default, and every block saved before) means that
 such a column is plain numbers. Such a build would drop the prop on save and evaluate the block without the units, so the
 saved results, and the values the block writes back to a table, would change. A note that contains the following is
-therefore written as 13 (`level: 13`; `MAX_DOCUMENT_VERSION` is 13) and those builds open it read-only:
+therefore written as 13 (`level: 13`) and those builds open it read-only:
 
 | Added in | What makes a note version 13 | What an older build would lose |
 |---|---|---|
 | v0.232.2 | a `calc` block with `units: "header"` | the units of the columns, and the results that depend on them |
 
 Turning the setting off in every block takes the note back to a lower version on the next save.
+
+### Version 14
+
+Builds up to v0.234.10 do not know the `caption` prop of a `python` block (§2.11). Such a build would drop it on save. A
+note that contains the following is therefore written as 14 (`level: 14`; `MAX_DOCUMENT_VERSION` is 14) and those builds
+open it read-only:
+
+| Added in | What makes a note version 14 | What an older build would lose |
+|---|---|---|
+| the release after v0.234.10 | a `python` block with a non-empty `caption` | the caption |
+
+Clearing the caption in every block takes the note back to a lower version on the next save.
 
 ### Blocks a build does not know
 

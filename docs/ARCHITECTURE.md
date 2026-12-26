@@ -9369,6 +9369,8 @@ while the sign-in listener and the token store (`manager.ts`, `oauth.ts`,
 
 The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with Pyodide. What keeps it contained:
 
+- **"Run" is offered only while the code is on screen.** A block with a kept result shows the result alone, without the
+  button, so code received from someone else is not run unread.
 - **Opaque-origin frame plus a Worker.** The frame is `GET /python-sandbox` with `sandbox="allow-scripts"`
   (no `allow-same-origin`), so the page cannot reach the app's DOM, cookies or IndexedDB. The Python runs inside a
   classic Worker created from a blob, so it also has no access to the frame's DOM. The page is fixed: it receives

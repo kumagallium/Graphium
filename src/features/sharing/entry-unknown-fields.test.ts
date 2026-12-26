@@ -9,6 +9,7 @@ import {
   mergeCarriedBlobs,
 } from "./entry-unknown-fields";
 import type { GraphiumDocument } from "../../lib/document-types";
+import { MAX_DOCUMENT_VERSION } from "../../lib/document-version";
 import type { BlobRef, SharedEntry } from "../../lib/storage/shared";
 import { withFutureFields, lostFutureFields } from "../../lib/document-unknown-fields.test-helpers";
 
@@ -192,8 +193,8 @@ describe("carrySharedBodyUnknownFields", () => {
     const out76 = carrySharedBodyUnknownFields(built6, shared7);
     expect(lost(out76, shared7)).toEqual([]);
     expect(out76.version).toBe(6);
-    // 13（このアプリが書く上限）より新しい番号は今までどおり写さない
-    expect(carrySharedBodyUnknownFields(built6, { ...shared7, version: 14 })).toBe(built6);
+    // このアプリが書く上限より新しい番号は今までどおり写さない
+    expect(carrySharedBodyUnknownFields(built6, { ...shared7, version: MAX_DOCUMENT_VERSION + 1 })).toBe(built6);
   });
 
   it("手元の本文に版が無いときも写さない", () => {

@@ -739,20 +739,33 @@ A Python block keeps a piece of Python in the note and runs it when you press **
 
 When a run ends, its result is kept in the note: the text, the figures and the date. Open the note later and the last result is still there, without running anything.
 
-![The kept result under a Python block: the line "Last run" with the date, Pyodide's version and the libraries the code imports, then "The code has changed (this result is from the previous code)", the printed text and the figure](/screenshots/note-python-kept-result.png)
+#### The result comes first, the code opens when you need it {#python-result-first}
 
-- A line above the result says when it ran, which version of Pyodide ran it and which libraries the code imported
+When you open a note, a Python block with a result shows only the result, like a figure in a paper. The code is one click away.
+
+![A Python block in a note, showing only the printed line, the matplotlib figure and its caption. The line below says when it was run and has the button Show code](/screenshots/note-python-kept-result.png)
+
+- **Show code** opens the code and the **Run** button, and **Close** goes back to the result. **Run** is there only while the code is open, so you never run someone else's code without seeing it
+- After you press **Run**, the code stays open so you can fix it and try again. It is closed the next time you open the note
+- The code also stays open when there is no result yet, when the run ended in an error, and when nothing was printed or drawn
+- **Add caption** appears when you point at the block (on a touch screen, when you tap it). The caption goes under the result. Press it to edit it
+- If the code wrote warnings, the line says "has warnings". Open the code to read them
+- Printing and PDF follow the screen: the code is printed only if it is open. Markdown and Word always include the code; they do not include the figures
+
+#### What is kept {#python-what-is-kept}
+
+- With the code open, a line above the result says when it ran, which version of Pyodide ran it and which libraries the code imported
 - **If you change the code, the result stays** and a line says "The code has changed (this result is from the previous code)". Change it back and the line goes away. Press **Run** again to replace the result
 - A run that ends in a Python error is kept too, with the error. A run you **Stop**, one that times out, and one that could not start do not replace the earlier result
 - **People you share the note with can read the result without Python.** Opening a shared note never runs the code; they see the kept result, and can run it themselves if their app can run Python (that result is not kept in their note)
 - In a note opened read-only (one received by sharing, or one saved by a newer version), the code can be run but the result is not kept; it is only shown on the spot
 - If a figure cannot be saved, the block says "Could not keep the result in the note". The result is shown, but it is not kept
 - The figures are saved as materials, like pasted images, so they appear in the materials list. When a re-run replaces the result, the figures of the earlier result that nothing else uses any more are hidden from the materials list (archived, not deleted). A figure used in another note or elsewhere in this one stays where it is. If you undo (⌘Z, Ctrl+Z on Windows) back to the earlier result, its figures still show
-- In an older version of the app, a note with a kept result opens read-only with the "saved by a newer version" banner (versions v0.195.0 to v0.218.x; see [Data structure](/data-structure)). Update to edit it. Versions before v0.195.0 do not have that guard, and remove the Python block if you edit and save the note there
+- In an older version of the app, a note with a kept result opens read-only with the "saved by a newer version" banner (versions v0.195.0 to v0.218.x; see [Data structure](/data-structure)). Update to edit it. Versions before v0.195.0 do not have that guard, and remove the Python block if you edit and save the note there. A note with a caption on a Python block opens read-only in v0.234.10 and earlier
 
 ### Asking AI to write the code
 
-If you have set up an AI model ([AI setup](/ai-setup)), a **Ask AI** button appears in the block's header.
+If you have set up an AI model ([AI setup](/ai-setup)), an **Ask AI** button appears at the top of the block while its code is open.
 
 1. Press **Ask AI**. The chat beside the note opens with a request already started: the conditions Python runs under, the block's current code, and the names of the note's tables and their columns (not the values), so the AI can write `tables["…"]["…"]` with the right names. Nothing is sent until you press Send
 2. When the answer comes back, the code goes **into that block as a draft** with a small **AI draft** label. It shows the lines that differ from your current code

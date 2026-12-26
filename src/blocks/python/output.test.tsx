@@ -54,6 +54,10 @@ async function mount(props: Record<string, unknown>, editable = true) {
     </LocaleProvider>,
   );
   await waitFor(() => expect(editor).not.toBeNull());
+  // 結果が残っているブロックは、コードを閉じた形で始まる（result-first.test.tsx）。ここではコードの側を見るので開く
+  await waitFor(() => expect(utils.container.querySelector('[data-test="python-run"], [data-test="python-open-code"]')).toBeTruthy());
+  const openCode = utils.container.querySelector('[data-test="python-open-code"]');
+  if (openCode) fireEvent.click(openCode);
   await waitFor(() => expect(utils.container.querySelector('[data-test="python-run"]')).toBeTruthy());
   return { ...utils, editor };
 }
