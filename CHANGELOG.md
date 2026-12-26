@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.5](https://github.com/kumagallium/Graphium/compare/v0.234.4...v0.234.5) - 2026-12-26
+
+- [docs] Name v0.234.4 in the model differences page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2686
+- [docs] Mark making one PDF from photos as added in v0.234.4 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2688
+- [fix] Build shared copies only from what the note still shows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2689
+
 ## [v0.234.4](https://github.com/kumagallium/Graphium/compare/v0.234.3...v0.234.4) - 2026-12-26
 
 - [fix] Keep the zoom hint under dialogs and material names readable by @kumagallium in https://github.com/kumagallium/Graphium/pull/2681
