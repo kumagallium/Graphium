@@ -43,7 +43,7 @@ import {
   type NodeChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { LayoutGrid, Plus, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import { LayoutGrid, Plus, SlidersHorizontal, Tag, Trash2, Unlink } from "lucide-react";
 import { t } from "../../i18n";
 import { LINK_TYPE_META, getLinkTypeLabel } from "../block-link/link-types";
 import { computeStepDistinguishers, type FlowEntity, type FlowGraphData, type FlowGroup, type FlowNoteRef, type FlowStep } from "./activity-graph-adapter";
@@ -51,7 +51,7 @@ import { layoutStepFlow, type ElkLayoutNode } from "./elk-flow-layout";
 import { fitBandsToMembers, toAbsoluteLayout } from "./flow-bands";
 import { StepNodeCard } from "./step-node-card";
 import { edgeTypes as memoEdgeTypes, MEMO_EDGE_TYPE } from "./memo-edge";
-import { decideEdgeMenu, pointToRect, withEdgeMemo, type EdgeMemos, type EdgePopoverActions } from "./edge-memo";
+import { decideEdgeMenu, pointToRect, withEdgeMemo, type EdgeMemos, type EdgePopoverActions, type InputEdgeAction, type StepEdgeActions } from "./edge-memo";
 import type { StepMemos } from "./step-memo";
 import type { Rect } from "../../ui/floating-position";
 import type { MemoSourceEdge } from "../mobile-capture";
@@ -167,6 +167,10 @@ export type StepFlowViewProps = {
   connectNoteRefs?: boolean;
   /** planned エッジの削除（線を選んで「予定を外す」） */
   onRemovePlannedEdge?: (producer: string, consumer: string) => void;
+  /** ステップとステップの間の線で、間に入れる・移す・外す。null なら出さない（ステップの図の編集だけが渡す） */
+  getStepEdgeActions?: (from: string, to: string) => StepEdgeActions | null;
+  /** どのステップも作っていない材料・道具の線を、そのステップから外す。null なら外せない線 */
+  getInputEdgeAction?: (entityNodeId: string, stepId: string) => InputEdgeAction | null;
   /**
    * 工程の組（FlowEdge.pair）に線の名前を付ける。空文字なら外す。渡すと、組を持つ線を
    * 選んだメニューに「名前を付ける」が出る（計画ノートの工程フロー）
@@ -288,6 +292,33 @@ const edgeMenuItemStyle = (color: string): React.CSSProperties => ({
   whiteSpace: "nowrap",
 });
 
+/** 材料・道具をステップから外す 1 行。表の行が消えるときは、1 回目で確かめる */
+function InputEdgeMenuItem({ action, onDone }: { action: InputEdgeAction; onDone: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <button
+      type="button"
+      data-test="inputEdgeRemove"
+      onClick={() => {
+        if (action.inTable && !confirming) {
+          setConfirming(true);
+          return;
+        }
+        onDone();
+        action.onRemove();
+      }}
+      style={{ ...edgeMenuItemStyle(DANGER), maxWidth: 280 }}
+      onMouseEnter={(e) => (e.currentTarget.style.background = "var(--color-error-bg)")}
+      onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+    >
+      <Unlink size={14} style={{ flexShrink: 0 }} />
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+        {confirming ? t("stepEdge.removeRowConfirm") : t("stepEdge.removeInput", { name: action.name })}
+      </span>
+    </button>
+  );
+}
+
 type FlowRfEdge = Edge<{
   kind: string;
   deletable: boolean;
@@ -405,6 +436,8 @@ function StepFlowCanvas({
   emptyTitle,
   connectNoteRefs = false,
   onRemovePlannedEdge,
+  getStepEdgeActions,
+  getInputEdgeAction,
   onSetEdgeLabel,
   edgeLabelSuggestions,
   staticHint,
@@ -457,6 +490,8 @@ function StepFlowCanvas({
     remove: "orderOnly" | "planned" | null;
     pair: { from: string; to: string } | null;
     userLabel: string;
+    /** 材料・道具をステップから外す操作（外せる線だけ） */
+    input: InputEdgeAction | null;
   } | null>(null);
   // 線の名前の入力中の値（null = 入力欄を開いていない）
   const ime = useImeEnterGuard();
@@ -602,8 +637,8 @@ function StepFlowCanvas({
       .join("|") + (stepMemos.canWrite ? "|w" : "");
   }, [graph.steps, stepMemos]);
   // 線の操作（名前・削除）の最新の口。メモの小窓の見出しに渡す操作は、押した時点のこれを読む
-  const edgeHandlersRef = useRef({ onSetEdgeLabel, onRemoveOrderEdge, onRemovePlannedEdge, edgeLabelSuggestions });
-  edgeHandlersRef.current = { onSetEdgeLabel, onRemoveOrderEdge, onRemovePlannedEdge, edgeLabelSuggestions };
+  const edgeHandlersRef = useRef({ onSetEdgeLabel, onRemoveOrderEdge, onRemovePlannedEdge, edgeLabelSuggestions, getStepEdgeActions });
+  edgeHandlersRef.current = { onSetEdgeLabel, onRemoveOrderEdge, onRemovePlannedEdge, edgeLabelSuggestions, getStepEdgeActions };
   /** メモの小窓の見出しに置く線の操作。読むだけの画面・操作できる線でなければ undefined */
   const popoverActionsFor = (edge: {
     kind: string | undefined;
@@ -612,6 +647,8 @@ function StepFlowCanvas({
     userLabel: string | undefined;
     source: string;
     target: string;
+    /** 線の両端の組（ステップの図では作ったステップ → 使うステップ） */
+    ends: MemoSourceEdge | null;
   }): EdgePopoverActions | undefined => {
     const h = edgeHandlersRef.current;
     if (!edgeMemosRef.current?.canWrite) return undefined;
@@ -622,6 +659,8 @@ function StepFlowCanvas({
       canRemovePlanned: !!h.onRemovePlannedEdge,
       pair: h.onSetEdgeLabel && edge.pair ? edge.pair : null,
     });
+    const step = edge.ends?.graph === "steps" ? h.getStepEdgeActions?.(edge.ends.from, edge.ends.to) : null;
+    if (step) return { step, pair: null, userLabel: "", remove: null };
     if (!d) return undefined;
     const { pair } = d;
     return {
@@ -937,6 +976,7 @@ function StepFlowCanvas({
             userLabel: e.userLabel,
             source: e.source,
             target: e.target,
+            ends: edgeMemosRef.current?.target(e) ?? null,
           });
         });
       }),
@@ -1411,8 +1451,9 @@ function StepFlowCanvas({
                 ? { target: edge.data.memoTarget, count: edge.data.memoCount ?? 0, canWrite: memos.canWrite }
                 : null,
           });
-          if (!decision) return;
-          if (decision.mode === "popover" && decision.memo && memos) {
+          const input = edge.data?.kind === "used" ? (getInputEdgeAction?.(edge.source, edge.target) ?? null) : null;
+          if (!decision && !input) return;
+          if (decision?.mode === "popover" && decision.memo && memos) {
             // 付け先のある線は、メニューを出さずにメモの小窓を直接開く（押した位置が起点）。
             // 名前・削除は小窓の見出しの操作になる
             setEdgeMenu(null);
@@ -1426,6 +1467,7 @@ function StepFlowCanvas({
                 userLabel: edge.data?.userLabel,
                 source: edge.source,
                 target: edge.target,
+                ends: decision.memo.target,
               }),
             );
             return;
@@ -1439,9 +1481,10 @@ function StepFlowCanvas({
             target: edge.target,
             x: e.clientX - rect.left,
             y: e.clientY - rect.top,
-            remove: decision.remove,
-            pair: decision.pair,
+            remove: decision?.remove ?? null,
+            pair: decision?.pair ?? null,
             userLabel: edge.data?.userLabel ?? "",
+            input,
           });
         }}
         onSelectionChange={({ nodes: sel }) => {
@@ -1748,6 +1791,7 @@ function StepFlowCanvas({
               </form>
             )
           )}
+          {edgeMenu.input && <InputEdgeMenuItem action={edgeMenu.input} onDone={() => setEdgeMenu(null)} />}
           {edgeMenu.remove && edgeLabelDraft === null && (
             <button
               onClick={() => {

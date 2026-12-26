@@ -4978,6 +4978,18 @@ export const en: Record<string, string> = ownTable({
   "memoTarget.removeName": "Detach",
   "memoTarget.removeUsage": "Without it, the memo is saved on its own",
   // Memos on a line (link) of the work-steps / operations graph
+  // ステップの図の線: 間に入れる・移す・外す
+  "stepEdge.insert": "Add a step in between",
+  "stepEdge.insertNew": "New step",
+  "stepEdge.moveHere": "Move here",
+  "stepEdge.detach": "Unlink",
+  "stepEdge.back": "Back",
+  "stepEdge.inserted": "Step added",
+  "stepEdge.moved": "Moved “{name}”",
+  "stepEdge.detached": "Unlinked",
+  "stepEdge.removeInput": "Remove “{name}” from this step",
+  "stepEdge.removeRowConfirm": "Its table row is deleted too. Remove?",
+  "stepEdge.inputRemoved": "Removed “{name}” from the step",
   "memoEdge.chipCount": "{count} memo(s)",
   "memoEdge.chipUsage": "Read the memos on this line, or write a new one right here",
   "memoEdge.chipUsageReadOnly": "Read the memos on this line",

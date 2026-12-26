@@ -56,6 +56,23 @@ import { addCrossNoteOriginsToFlowGraph } from "./cross-note-flow";
 import { provFlowScope } from "./graph-layout";
 import { useEdgeMemos } from "./use-edge-memos";
 import { useStepMemos } from "./use-step-memos";
+import type { InputEdgeAction, StepEdgeActions } from "./edge-memo";
+import {
+  describeStepInput,
+  isNamedHandoff,
+  moveBlockNextTo,
+  planStepBetween,
+  nextSiblingId,
+  previousSiblingId,
+  removeStepInput,
+  stepsMovableBetween,
+  syncLinksWithHistory,
+  blockTitle,
+  type StepLinkPair,
+} from "./step-rewire";
+import { generateLinkId } from "../block-link/store";
+import type { BlockLink } from "../block-link/link-types";
+import { showUndoNotice } from "../../ui/undo-toast";
 import type { CaptureIndex, MemoSourceEdge } from "../mobile-capture";
 import {
   getIndexTableCallbacks,
@@ -254,6 +271,146 @@ export function ActivityGraphEditor({
     );
     if (link) linkStoreRef.current.removeLink(link.id);
   }, []);
+
+  /** つながりをまとめて付け替え、行き来できる関数を返す */
+  const rewireLinks = useCallback((removeIds: string[], add: StepLinkPair[]) => {
+    const removed = linkStoreRef.current.links.filter((l) => removeIds.includes(l.id));
+    const added: BlockLink[] = add.map((p) => ({
+      id: generateLinkId(),
+      sourceBlockId: p.source,
+      targetBlockId: p.target,
+      type: "informed_by",
+      layer: "prov",
+      createdBy: "human",
+    }));
+    const ids = (links: BlockLink[]) => links.map((l) => l.id);
+    const apply = (state: "before" | "after") =>
+      state === "after"
+        ? linkStoreRef.current.rewriteLinks(ids(removed), added)
+        : linkStoreRef.current.rewriteLinks(ids(added), removed);
+    apply("after");
+    return apply;
+  }, []);
+
+  /** 線の両端の間へ、あるステップを移す（step が null なら新しく作って入れる） */
+  const placeStepBetween = useCallback(
+    (from: string, to: string, step: string | null) => {
+      const editor = getEditor();
+      if (!editor) return;
+      const doc: any[] = editor.document ?? [];
+      const isNamed = (pair: StepLinkPair) =>
+        isNamedHandoff(editor, flowGraphRef.current, labelStoreRef.current.labels, pair);
+      const id = step ?? crypto.randomUUID();
+      const plan = planStepBetween({ links: linkStoreRef.current.links, from, to, step: id, isNamed });
+      if (!plan) return;
+
+      if (step === null) {
+        const title = buildDefaultStepTitle(doc);
+        editor.insertBlocks(
+          [{ id, type: "step", content: [{ type: "text", text: title, styles: {} }], children: [{ type: "paragraph" }] }],
+          from,
+          "after",
+        );
+        const apply = rewireLinks(plan.removeIds, plan.add);
+        syncLinksWithHistory(editor, () => (findBlockById(editor.document ?? [], id) ? "after" : "before"), apply);
+        selectStepTitle(editor, id);
+        showUndoNotice({
+          message: t("stepEdge.inserted"),
+          onUndo: () => {
+            if (findBlockById(editor.document ?? [], id)) editor.removeBlocks([id]);
+            apply("before");
+          },
+        });
+        return;
+      }
+
+      const name = blockTitle(findBlockById(doc, id)) || t("memoEdge.unnamedStep");
+      const previous = previousSiblingId(doc, id);
+      const next = nextSiblingId(doc, id);
+      const moved = moveBlockNextTo(editor, id, from, "after");
+      const apply = rewireLinks(plan.removeIds, plan.add);
+      if (moved) {
+        syncLinksWithHistory(
+          editor,
+          () => {
+            const now = previousSiblingId(editor.document ?? [], id);
+            return now === from ? "after" : now === previous ? "before" : null;
+          },
+          apply,
+        );
+      }
+      showUndoNotice({
+        message: t("stepEdge.moved", { name }),
+        onUndo: () => {
+          if (moved) {
+            if (previous) moveBlockNextTo(editor, id, previous, "after");
+            else if (next) moveBlockNextTo(editor, id, next, "before");
+          }
+          apply("before");
+        },
+      });
+    },
+    [getEditor, rewireLinks],
+  );
+
+  const getStepEdgeActions = useCallback(
+    (from: string, to: string): StepEdgeActions | null => {
+      const editor = getEditor();
+      if (!editor?.isEditable) return null;
+      const doc: any[] = editor.document ?? [];
+      if (!findBlockById(doc, from) || !findBlockById(doc, to)) return null;
+      const links = linkStoreRef.current.links;
+      // 間が無い（渡す側が受け取る側より後ろにある）組には出さない
+      if (!planStepBetween({ links, from, to, step: "" })) return null;
+      const own = links.find(
+        (l) => l.type === "informed_by" && !l.targetNoteId && l.sourceBlockId === to && l.targetBlockId === from,
+      );
+      return {
+        onInsertNew: () => placeStepBetween(from, to, null),
+        movable: stepsMovableBetween({ doc, links, from, to }),
+        onMoveHere: (stepId) => placeStepBetween(from, to, stepId),
+        onDetach: own
+          ? () => {
+              const apply = rewireLinks([own.id], []);
+              showUndoNotice({ message: t("stepEdge.detached"), onUndo: () => apply("before") });
+            }
+          : undefined,
+      };
+    },
+    [getEditor, placeStepBetween, rewireLinks],
+  );
+
+  const getInputEdgeAction = useCallback(
+    (entityNodeId: string, stepId: string): InputEdgeAction | null => {
+      const editor = getEditor();
+      if (!editor?.isEditable) return null;
+      const g = flowGraphRef.current;
+      const entity = g.entities.find((e) => e.id === entityNodeId);
+      // ほかのステップやノートが作った物は、ここでは外さない（つながりの側で外す）
+      if (!entity || entity.externalOrigin) return null;
+      if (g.edges.some((e) => e.kind === "generates" && e.target === entityNodeId)) return null;
+      const labels = labelStoreRef.current.labels;
+      const found = describeStepInput(editor, labels, stepId, entity.label);
+      if (!found) return null;
+      return {
+        name: entity.label,
+        inTable: found.inTable,
+        onRemove: () => {
+          const undo = removeStepInput(editor, labels, stepId, entity.label);
+          if (!undo) return;
+          bumpPanel();
+          showUndoNotice({
+            message: t("stepEdge.inputRemoved", { name: entity.label }),
+            onUndo: () => {
+              undo();
+              bumpPanel();
+            },
+          });
+        },
+      };
+    },
+    [getEditor, bumpPanel],
+  );
 
   const onAddActivity = useCallback(() => {
     const editor = getEditor();
@@ -869,6 +1026,8 @@ export function ActivityGraphEditor({
       stepMemos={stepMemos}
       onConnectSteps={onConnectSteps}
       onRemoveOrderEdge={onRemoveOrderEdge}
+      getStepEdgeActions={hasEditor ? getStepEdgeActions : undefined}
+      getInputEdgeAction={hasEditor ? getInputEdgeAction : undefined}
       onConnectEntityToStep={hasEditor ? onConnectEntityToStep : undefined}
       onMergeEntities={hasEditor ? onMergeEntities : undefined}
       onCreateStepFromEntity={hasEditor ? onCreateStepFromEntity : undefined}

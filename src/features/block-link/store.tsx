@@ -20,7 +20,7 @@ import type { BlockLink, CreatedBy, LinkLayer, LinkType } from "./link-types";
 import { isProvLink } from "./link-types";
 
 let linkIdCounter = 0;
-function generateLinkId() {
+export function generateLinkId() {
   return `link-${Date.now()}-${linkIdCounter++}`;
 }
 
@@ -67,6 +67,11 @@ export type LinkStore = {
   }) => AddLinkResult;
   /** リンクを削除 */
   removeLink: (linkId: string) => void;
+  /**
+   * まとめて外して足す（つなぎ替え）。1 本ずつ addLink すると、外す前の状態で輪を判定してしまう。
+   * 輪にならないことは呼ぶ側が確かめる。同じ id のリンクがあれば足さない（元に戻すで 2 重にしない）
+   */
+  rewriteLinks: (removeIds: readonly string[], add: readonly BlockLink[]) => void;
   /** ノート横断参照の解決結果・スナップショットだけを更新 */
   updateLink: (linkId: string, patch: CrossNoteLinkPatch) => void;
   /** 特定ブロックから出るリンク（正参照） */
@@ -156,6 +161,13 @@ export function LinkStoreProvider({
     setLinks((prev) => prev.filter((l) => l.id !== linkId));
   }, []);
 
+  const rewriteLinks = useCallback((removeIds: readonly string[], add: readonly BlockLink[]) => {
+    setLinks((prev) => {
+      const kept = prev.filter((l) => !removeIds.includes(l.id));
+      return [...kept, ...add.filter((a) => !kept.some((l) => l.id === a.id))];
+    });
+  }, []);
+
   const updateLink = useCallback((linkId: string, patch: CrossNoteLinkPatch) => {
     setLinks((prev) =>
       prev.map((link) => (link.id === linkId ? { ...link, ...patch } : link)),
@@ -211,6 +223,7 @@ export function LinkStoreProvider({
         links,
         addLink,
         removeLink,
+        rewriteLinks,
         updateLink,
         getOutgoing,
         getIncoming,
