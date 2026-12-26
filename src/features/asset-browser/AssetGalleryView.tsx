@@ -2697,8 +2697,9 @@ export function AssetGalleryView({
                           {/* まだどのフォルダにも入っていない行は、ホバーで「＋ フォルダ」
                               （ノート一覧のフォルダ列と同じ）。名前の行に置き、行の高さを変えない */}
                           {onEditMediaContexts && foldersOf(entry).length === 0 && (
-                            // 見えないあいだは幅を取らない（狭い一覧で、名前がそのぶん切れる）
-                            <span className="shrink-0 w-0 overflow-hidden group-hover:w-auto group-hover:overflow-visible focus-within:w-auto focus-within:overflow-visible [@media(hover:none)]:w-auto [@media(hover:none)]:overflow-visible">
+                            // 見えないあいだは幅を取らない（狭い一覧で、名前がそのぶん切れる）。
+                            // 折り返しを止めないと、幅 0 の中で 1 文字ずつ縦に並び、行が高くなる
+                            <span className="shrink-0 w-0 overflow-hidden whitespace-nowrap group-hover:w-auto group-hover:overflow-visible focus-within:w-auto focus-within:overflow-visible [@media(hover:none)]:w-auto [@media(hover:none)]:overflow-visible">
                             <button
                               type="button"
                               onClick={(e) => {
