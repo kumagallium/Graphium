@@ -312,6 +312,21 @@ A note made today from a 2012 paper is still about something from 2012. Graphium
 - **`sourceDateKind`** says what the date is: `published` (a paper or post), `presented` (a talk), `recorded` (the day minutes or an experiment were written down) or `other`. Pass it only when you know; without it the kind is simply unknown. Both tools take it; on `set_source_date`, leaving it out keeps the current kind and `null` removes it. Removing the date removes the kind too.
 - **`get_note`** shows the source date (and its kind) under the note's title when it has one.
 
+### Voice note summaries come along with the note {#voice-note-summaries}
+
+A [voice note](/voice-notes) keeps its summary inside the block until you write it out. The assistant can read that summary without you writing it out.
+
+| What | Does the assistant get it? |
+|---|---|
+| That a recording exists, when it was made, and how long it is | Yes, with `get_note` |
+| The **Summary** | Yes, with `get_note`, marked as made by AI and kept apart from the note's body. `search_notes` also finds the note by words in the summary |
+| The **Clean copy** and the **Transcript** | No. The assistant is only told whether a transcript exists. To share the text, write it out to the note |
+
+- **Once you write the summary out**, or write anything out to a minutes note, the assistant reads the text in the note instead. Corrections and deletions you made there are what counts.
+- **Existing summaries are included.** Summaries you made before this version can be read too. What the assistant reads goes to the AI service it runs on.
+- **To keep names out**, tick [Hide names and contact details](/voice-notes#hiding) on the block. It applies to that recording in every note. Only a summary made with hiding on is passed. One made before you ticked it is held back until you summarize again. Words you add to **Always hide these words** later, in the settings, are not applied to summaries already made; summarize those again.
+- **To keep a recording out altogether**, mark it **Don't reference**. The assistant is then not told that it exists.
+
 ### Memos come along with the steps <Badge type="tip" text="Added in v0.171.0 (2026-11-25)" /> {#memos-with-the-steps}
 
 A procedure often leaves out what you only learned by doing it: "take it out of the furnace once it is below 200 °C", "press the powder the same day". If you wrote that as a memo on a step or on a [connection between two steps](/labels-and-provenance#memos-on-connections), the assistant now reads it together with the procedure.

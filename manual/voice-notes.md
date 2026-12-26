@@ -114,7 +114,7 @@ Tick **Hide names and contact details** above the tabs of a voice note block whe
 
 - **Clean up** and **Summarize** ask the model to replace these details, and Graphium then replaces your **Always hide these words**, email addresses and phone numbers itself, in case the model missed one. The Japanese interface uses ［人名］, ［組織名］, ［連絡先］, ［番号］ and ［伏せ字］.
 - **Write out** then offers only a clean copy and a summary made with hiding on. The **Transcript** is not offered, and a clean copy or summary made before you ticked the box shows **Made before hiding** until you run it again.
-- Features that read the note — **Add to Knowledge**, AI chat, titling with AI — see only what you added to the note. AI chat no longer receives the block's utterances either.
+- Features that read the note — **Add to Knowledge**, AI chat, titling with AI — see only what you added to the note. AI chat no longer receives the block's utterances either. An assistant connected over MCP also gets the summary made with hiding on, even before you write it out ([details](/mcp-server#voice-note-summaries)).
 - The full transcript stays with the recording on this computer, so the **Transcript** tab still shows what was heard.
 
 ![The Clean copy tab of a voice note block with Hide names and contact details ticked, showing name, contact and organization placeholders in the text, and a Possibly unmasked names: Baker line with an Add to always-hide words button.](/screenshots/voice-note-hide-names.png)

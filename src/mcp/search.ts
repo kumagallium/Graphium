@@ -26,6 +26,7 @@ import {
   scanUnlistedDocuments,
   vaultFileCounts,
 } from "./vault";
+import { maskedRecordingIds, voiceNotesSearchText, voiceSummariesKey } from "./voice-notes";
 
 /**
  * ノートの種別。
@@ -71,6 +72,8 @@ type SearchDoc = {
   labels: string;
   /** 手順名を連結したもの */
   steps: string;
+  /** 録音の「まとめ」（本文には無い、AI が作った文） */
+  voice: string;
   kind: DetailedKind;
 };
 
@@ -81,7 +84,7 @@ export type SearchHit = {
   score: number;
   /** ヒット箇所の周辺テキスト */
   snippet: string;
-  /** どのフィールドで当たったか（title / text / labels / steps） */
+  /** どのフィールドで当たったか（title / text / labels / steps / voice） */
   matchedIn: string[];
 };
 
@@ -98,8 +101,8 @@ export function formatSearchHit(h: SearchHit, index: number): string {
 function miniSearchOptions() {
   return {
     idField: "id",
-    fields: ["title", "text", "labels", "steps"],
-    storeFields: ["title", "kind", "text"],
+    fields: ["title", "text", "labels", "steps", "voice"],
+    storeFields: ["title", "kind", "text", "voice"],
     tokenize: (s: string) => tokenize(s),
     processTerm: (term: string) => (term ? term : null),
     searchOptions: {
@@ -119,6 +122,10 @@ type IndexCache = {
   indexMtimeMs: number;
   /** 組んだときの「参照しない」の印の状態（trustStateKey） */
   trustKey: string;
+  /** 構築時に見た、録音のまとめのファイルの状態（voiceSummariesKey） */
+  voiceKey: string;
+  /** どれかのノートで「名前や連絡先を伏せる」にしてある録音の素材 ID */
+  maskedRecordings: ReadonlySet<string>;
   /** 構築時に見た notes/ 直下の *.json の件数。Skill など外部書き込みの検知に使う */
   notesCount: number;
   /** 構築時に見た wiki/ 直下の *.json の件数。同上 */
@@ -178,7 +185,11 @@ function buildIndex(root: string): IndexCache {
   const listed = new Set(index?.notes.map((n) => n.noteId));
   const entries = [...(index ? activeNotes(index, root) : []), ...scanUnlistedDocuments(listed, root)];
 
+  // 組んでいる間に変わったまとめを取りこぼさないよう、読む前の状態を覚える
+  const voiceKey = voiceSummariesKey(root);
   const docs: SearchDoc[] = [];
+  const shownDocs = new Map<string, GraphiumDocument>();
+  const maskedRecordings = new Set<string>();
   const entryMap = new Map<string, NoteIndexEntry>();
   const hidden = hiddenRefs(root);
 
@@ -188,14 +199,25 @@ function buildIndex(root: string): IndexCache {
     const doc = raw ? shownDoc(raw, root, hidden) : null;
     const entry = raw && doc ? rebuiltEntry(listedEntry, raw, doc) : listedEntry;
     entryMap.set(entry.noteId, entry);
+    if (doc) {
+      shownDocs.set(entry.noteId, doc);
+      for (const id of maskedRecordingIds(doc, root)) maskedRecordings.add(id);
+    }
     docs.push({
       id: entry.noteId,
       title: entry.title ?? "",
       text: indexText(doc, root),
       labels: labelsText(entry),
       steps: stepsText(entry),
+      voice: "",
       kind: detailedKindOf(entry),
     });
+  }
+
+  // 伏せる設定はノートをまたいで効くので、全部のノートを見たあとで入れる
+  for (const d of docs) {
+    const doc = shownDocs.get(d.id);
+    if (doc) d.voice = voiceNotesSearchText(doc, root, maskedRecordings);
   }
 
   const mini = new MiniSearch<SearchDoc>(miniSearchOptions());
@@ -208,6 +230,8 @@ function buildIndex(root: string): IndexCache {
     entries: entryMap,
     indexMtimeMs: noteIndexMtimeMs(root),
     trustKey: trustStateKey(root),
+    voiceKey,
+    maskedRecordings,
     notesCount: counts.notes,
     wikiCount: counts.wiki,
   };
@@ -233,7 +257,8 @@ function getIndex(root: string): IndexCache {
     cache &&
     cache.root === root &&
     cache.indexMtimeMs === noteIndexMtimeMs(root) &&
-    cache.trustKey === trustStateKey(root)
+    cache.trustKey === trustStateKey(root) &&
+    cache.voiceKey === voiceSummariesKey(root)
   ) {
     const counts = vaultFileCounts(root);
     if (cache.notesCount === counts.notes && cache.wikiCount === counts.wiki) {
@@ -269,7 +294,7 @@ export function addCreatedNoteToIndex(
   // 外れたフォルダに作ったノートは、作った直後から検索に出さない
   if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(shownDoc(doc, root), root), labels: "", steps: "", kind: "note" });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(shownDoc(doc, root), root), labels: "", steps: "", voice: "", kind: "note" });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,
@@ -303,7 +328,7 @@ export function addCreatedWikiToIndex(
   if (cache.mini.has(noteId)) return;
   if (isDocExcluded(noteId, doc as GraphiumDocument, root)) return;
 
-  cache.mini.add({ id: noteId, title: doc.title, text: indexText(shownDoc(doc, root), root), labels: "", steps: "", kind });
+  cache.mini.add({ id: noteId, title: doc.title, text: indexText(shownDoc(doc, root), root), labels: "", steps: "", voice: "", kind });
   cache.entries.set(noteId, {
     noteId,
     title: doc.title,
@@ -369,18 +394,21 @@ export function searchNotes(
 
   const hits: SearchHit[] = [];
   for (const r of results) {
-    const stored = r as unknown as { title: string; kind: DetailedKind; text: string };
+    const stored = r as unknown as { title: string; kind: DetailedKind; text: string; voice: string };
     if (!matchesKindFilter(stored.kind, kind)) continue;
     if (inScope && !inScope.has(String(r.id))) continue;
+    const matchedIn = Array.from(new Set(Object.values(r.match ?? {}).flat() as string[]));
+    // 録音のまとめだけで当たったら、本文の文と取り違えないよう断って抜き出す
+    const onlyVoice = matchedIn.length > 0 && matchedIn.every((f) => f === "voice");
     hits.push({
       noteId: String(r.id),
       title: stored.title,
       kind: stored.kind,
       score: Math.round(r.score * 100) / 100,
-      snippet: makeSnippet(stored.text || stored.title, query),
-      matchedIn: Object.keys(r.match ?? {}).length
-        ? Array.from(new Set(Object.values(r.match ?? {}).flat() as string[]))
-        : [],
+      snippet: onlyVoice
+        ? `（録音の AI のまとめ）${makeSnippet(stored.voice, query)}`
+        : makeSnippet(stored.text || stored.title, query),
+      matchedIn,
     });
     if (hits.length >= limit) break;
   }
@@ -390,6 +418,11 @@ export function searchNotes(
 /** noteId から index エントリを引く（ツール側で labels/links を使うため） */
 export function getEntry(noteId: string, root = resolveGraphiumRoot()): NoteIndexEntry | null {
   return getIndex(root).entries.get(noteId) ?? null;
+}
+
+/** どれかのノートで「名前や連絡先を伏せる」にしてある録音の素材 ID */
+export function maskedRecordings(root = resolveGraphiumRoot()): ReadonlySet<string> {
+  return getIndex(root).maskedRecordings;
 }
 
 /** 全エントリ（検索以外のツールが横断に使う） */

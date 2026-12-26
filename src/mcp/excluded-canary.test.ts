@@ -560,6 +560,11 @@ function buildVault(root: string) {
       }),
     ],
   });
+  // 録音のまとめ（外した録音のものは、有無も含めて出ない）
+  writeFileSync(
+    join(root, "media", "zzhid-audio.summary.json"),
+    JSON.stringify({ version: 1, overview: `CANARY-VOICE ${COMMON}`, decisions: [{ text: "CANARY-DECISION", sources: [] }], todos: [], issues: [] }),
+  );
   writeFileSync(join(root, "media", "zzhid-pdf.pdf"), buildMinimalPdf(["CANARY-PDFTEXT"]));
   writeFileSync(join(root, "media", "live-pdf.pdf"), buildMinimalPdf(["marchantia growth conditions are recorded here for the test"]));
   write("media/zzhid-csv.csv", "x,y\nCANARY-CELL,1\n");
