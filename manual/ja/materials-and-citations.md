@@ -685,7 +685,7 @@ Windows では、Word・Excel・PowerPoint がコピーを「保護ビュー」�
 
 ![全画面表示で開いた PDF 素材 bread-science.pdf。左に PDF の本文が切れずに収まり、右の Asset graph パネルに素材のノードとそれを使う 2 本のノートがつながって見える。右端にアイコンレールが並ぶ。](/screenshots/material-full-view.png)
 
-### 画像から、作ったステップと条件をたどる {#material-steps}
+### 画像から、作ったステップと条件をたどる <Badge type="tip" text="v0.234.6 (2026-12-26) で追加" /> {#material-steps}
 
 **素材** から、ステップの中に置いた画像を開くと、画像のすぐ下に、そのステップと、そこへ至るまでのステップが条件つきで並びます。どう作ったものかを、ノートを探さずに確かめられます。
 
