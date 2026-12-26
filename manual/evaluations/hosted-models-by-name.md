@@ -1,6 +1,6 @@
 # Hosted open models, measured one by one: which features work? <Badge type="info" text="Measured 2026-12-23 · v0.229.0" />
 
-A later measurement: I measured seven open models again with harder inputs that show how they differ. See [How the open models differ](/evaluations/hosted-models-differences) (2026-12-24 to 26).
+A later measurement: I measured seven open models again with harder inputs that show how they differ. See [How the open models differ](/evaluations/hosted-models-differences) (2026-12-24 to 27).
 
 **What I wanted to know.** The **Model guide** in Settings sorts models into four sizes. But models of the same size do not give the same results. So I measured 11 open models available through an API, one by one, on 32 tasks from the app's AI features.
 

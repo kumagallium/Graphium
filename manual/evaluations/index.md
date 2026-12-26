@@ -35,7 +35,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
-| When merging topics, the AI converts values to one unit before comparing, writes the same content once with both citations, and keeps values for different conditions or samples apart (next release) | On 24 new items × 6 models, the score went from .59 to .80, and the share of original facts kept went from .96 to .97 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
+| When merging topics, the AI converts values to one unit before comparing, writes the same content once with both citations, and keeps values for different conditions or samples apart (from v0.234.7) | On 24 new items × 6 models, the score went from .59 to .80, and the share of original facts kept went from .96 to .97 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | World grounding asks again without the search results only when those results could not settle the claim. The chip then says "judged from the AI's own knowledge" | With off-topic search results passed in, correct verdicts on 40 general-knowledge claims fell from 38-39 to 19. Asking again brought it to 37, and none of 12 made-up claims was called known | [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17) |
 | Claims and insights are off by default. Existing pages are hidden, not deleted | On questions about what a paper says, no difference showed from searching the text (claims 92%, passages 90%). Of odd points hidden in records, 75% were noticed from the raw records and 31% from claims alone | [The value of claims and insights](/evaluations/claims-and-insights-value) (2026-12-17) |
 | A Full check's gap is checked against the titles of existing topics before it is shown. If the check fails, the gap is shown as it is | Subjects the old check named as "has no page" came up 9 times, and in 6 a topic about that very subject already existed. With the check, 4 of 6 gaps were dropped, and of 4 built examples each was kept or dropped as expected | [Gaps in the Full check](/evaluations/lint-gap-coverage) (2026-11-28) |
@@ -54,7 +54,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
-| The **What we measured** link opens a page that shows, task by task, how seven open models differ (from v0.234.4). Settings stay as a base model with overrides per feature | Measured on 34 tasks at three levels of difficulty. On average over the 31 tasks without images, the models fell into three groups, and the size of the gap depended on the task. A 31B model was above a 120B one | [How the open models differ](/evaluations/hosted-models-differences) (2026-12-24 to 26) |
+| The **What we measured** link opens a page that shows, task by task, how seven open models differ (from v0.234.4). Settings stay as a base model with overrides per feature | Measured on 34 tasks at three levels of difficulty. On average over the 31 tasks without images, the models fell into three groups, and the size of the gap depended on the task. A 31B model was above a 120B one | [How the open models differ](/evaluations/hosted-models-differences) (2026-12-24 to 27) |
 | For voice notes, open large models are "conditional" | On short inputs, all five open large models passed all five voice tasks. On an 18,000-character meeting, two finished and three almost never did. A 31B model passed more tasks than a 120B one | [Hosted open models by name](/evaluations/hosted-models-by-name) (2026-12-23) |
 | The model on the lab workstation (one GPU) stays the 4-bit `gemma-4-31B-it` | It beat `gpt-oss-120b` (API) on 21 of 45 metrics and fell behind on 11. It was about level with gemma through an API. World grounding dropped to .40, and long tasks take more than 4 minutes per call | [gemma on a lab workstation](/evaluations/workstation-gemma) (2026-11-20) |
 | For the light work tier, local ~30B is "conditional". The tier structure stays, and four features were moved (duplicate-insight judging and topic routing to Light, procedure extraction to Standard, translation to Advanced) | The two ~30B models measured on a computer were close to the reference point on only 3 and 4 of the 6 tasks. The differences between models showed up between checking work and writing work, not between tiers by difficulty | [Cloud and local models by feature](/evaluations/cloud-and-local-models-by-feature) (2026-11-14) |
@@ -102,7 +102,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
-| For a meeting summary, the AI first lists matters that changed or were said indirectly, then writes only the final value, person and date (next release) | On 24 new items × 6 models, the share of key points found went from .49 to .61, and the share of wrong sentences stayed at .16 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
+| For a meeting summary, the AI first lists matters that changed or were said indirectly, then writes only the final value, person and date (from v0.234.7) | On 24 new items × 6 models, the share of key points found went from .49 to .61, and the share of wrong sentences stayed at .16 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | The summary has an overview, a summary per topic, decisions, to-dos and open questions. Topics are capped at one per 6 minutes of recording (2 to 12) | Asked only for decisions, to-dos and open questions, even the stronger model returned 13 items for a 56-minute recording. Asking for the number of topics in a sentence let the smaller model split it into 21 topics | [Short voice-note summaries](/evaluations/voice-note-summary-shape) (2026-11-30) |
 
 ### Speed and memory
@@ -158,8 +158,8 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-27 | [Measuring the AI features again, with inputs that separate the open models](/evaluations/hosted-models-differences) | Choosing a model |
 | 2026-12-26 | [Do meeting summaries and topic merges improve when I ask for them differently?](/evaluations/summary-and-merge-prompts) | Voice notes, knowledge |
-| 2026-12-26 | [Measuring the AI features again, with inputs that separate the open models](/evaluations/hosted-models-differences) | Choosing a model |
 | 2026-12-25 | [Can the wording tell what an amount or a time belongs to?](/evaluations/value-owner-wording) | Papers and plans |
 | 2026-12-25 | [Can notebook pages be taken from a video of turning them?](/evaluations/notebook-video-pages) | Importing images and data |
 | 2026-12-23 | [Hosted open models, measured one by one: which features work?](/evaluations/hosted-models-by-name) | Choosing a model |
