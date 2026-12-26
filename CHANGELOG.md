@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.234.10](https://github.com/kumagallium/Graphium/compare/v0.234.9...v0.234.10) - 2026-12-26
+
+- [feat] Edit a chart by clicking its labels, axes, series and caption by @kumagallium in https://github.com/kumagallium/Graphium/pull/2705
+
 ## [v0.234.9](https://github.com/kumagallium/Graphium/compare/v0.234.8...v0.234.9) - 2026-12-26
 
 - [docs] Mark voice note summaries over MCP as added in v0.234.8 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2702
