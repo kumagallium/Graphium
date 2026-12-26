@@ -61,6 +61,7 @@ import { linkFilesErrorNotice, linkFilesNotice, type LinkFilesOutcome } from "..
 import { useLinkStates } from "../linked-files/use-link-states";
 import { isTauri } from "../../lib/platform";
 import { MaterialSidePeek } from "./MaterialSidePeek";
+import type { MaterialStepSource } from "./MaterialStepsSection";
 import { MaterialFullView, type MaterialFullTab } from "./MaterialFullView";
 import { MemoChip, canHoverDevice } from "./MemoChip";
 import { AssetMemoPopover } from "./AssetMemoPopover";
@@ -785,6 +786,8 @@ export type AssetGalleryViewProps = {
   onOpenNoteInSidePeek?: (noteId: string) => void;
   /** AI との会話の画面: ノートの題を引く（索引に無い・ゴミ箱は undefined） */
   noteTitleOf?: (noteId: string) => string | undefined;
+  /** 素材を置いたステップと条件の一覧（省略時は出さない） */
+  stepSource?: MaterialStepSource;
   /** 開くノートサイドピークの noteId。指定時は PDF を Full view にして右パネルの左に並べる */
   notePeekId?: string | null;
   /** notePeekId のノートサイドピーク要素を生成する（呼び出し側で SidePeek を組み立てる） */
@@ -981,6 +984,7 @@ export function AssetGalleryView({
   onCreateProvNote,
   onTranslatePdf,
   onOpenNoteInSidePeek,
+  stepSource,
   noteTitleOf,
   notePeekId,
   renderNotePeek,
@@ -2047,6 +2051,7 @@ export function AssetGalleryView({
         onCreateProvNote={onCreateProvNote}
         onTranslatePdf={onTranslatePdf}
         onOpenNoteInSidePeek={onOpenNoteInSidePeek}
+        stepSource={stepSource}
         noteTitleOf={noteTitleOf}
         noteSidePeek={notePeekId && renderNotePeek ? renderNotePeek(notePeekId) : null}
         knowledgeWikiNoteId={resolveKnowledgeWikiId?.(detailEntry)}
@@ -2931,6 +2936,7 @@ export function AssetGalleryView({
           onCreateProvNote={onCreateProvNote}
           onTranslatePdf={onTranslatePdf}
           onOpenNoteInSidePeek={onOpenNoteInSidePeek}
+          stepSource={stepSource}
         noteTitleOf={noteTitleOf}
           knowledgeWikiNoteId={resolveKnowledgeWikiId?.(detailEntry)}
           onSharedRefUpdated={async (entry, sharedRef) => {

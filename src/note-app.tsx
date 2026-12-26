@@ -992,6 +992,7 @@ import { QuoteDestinationModal } from "./features/cite-picker/QuoteDestinationMo
 import { buildSelectionSourceAsset } from "./features/asset-browser/selection-memo";
 import { jumpToBlock, jumpToSearchTerm } from "./features/search-jump/jump";
 import { CompareNotesView } from "./features/compare";
+import type { MaterialStepSource } from "./features/asset-browser/MaterialStepsSection";
 import { searchFocusFor } from "./features/search-jump/focus";
 import { focusFromSourceCheck, type MaterialFocus, type SourceCheckOpenAt } from "./features/asset-browser/pdf-quote-anchor";
 
@@ -18613,6 +18614,37 @@ export function NoteApp() {
     },
     [fm.noteIndex],
   );
+  // 素材を置いたステップの一覧で使うノート。無い・ゴミ箱のノートは出さない
+  const stepNoteOf = useCallback(
+    (noteId: string) => {
+      const note = fm.noteIndex?.notes.find((n) => n.noteId === noteId);
+      return note && !note.deletedAt ? { title: note.title, modifiedAt: note.modifiedAt } : undefined;
+    },
+    [fm.noteIndex],
+  );
+  const assetStepSource = useMemo<MaterialStepSource>(
+    () => ({
+      loadDoc: fm.loadDoc,
+      noteOf: stepNoteOf,
+      onOpenStep: (noteId, stepId) => {
+        openAssetPeek(noteId);
+        jumpToBlock(noteId, stepId);
+      },
+    }),
+    [fm.loadDoc, stepNoteOf, openAssetPeek],
+  );
+  const listStepSource = useMemo<MaterialStepSource>(
+    () => ({
+      loadDoc: fm.loadDoc,
+      noteOf: stepNoteOf,
+      onOpenStep: (noteId, stepId) => {
+        setListMaterialPeekEntry(null);
+        openListPeek(noteId);
+        jumpToBlock(noteId, stepId);
+      },
+    }),
+    [fm.loadDoc, stepNoteOf, openListPeek],
+  );
   // メモ一覧の「付け先」の名前。ナレッジのページは wiki: 付きでも付かなくても引く
   const memoSourceLookup = useMemo(() => {
     const titles = new Map<string, string>();
@@ -22170,6 +22202,7 @@ export function NoteApp() {
               router.replace(action.route);
             }}
             noteTitleOf={noteTitleOf}
+            stepSource={assetStepSource}
             onOpenNoteInSidePeek={(noteId) => {
               // 利用ノードクリック等：アセット画面を離れず、右に SidePeek で開く。
               // wiki: プレフィックスは剥がさず保持する。SidePeek は noteId の
@@ -24231,6 +24264,7 @@ export function NoteApp() {
               : undefined
           }
           noteTitleOf={noteTitleOf}
+          stepSource={listStepSource}
           onOpenNoteInSidePeek={(noteId) => {
             // 素材ピーク内の利用ノードクリック → ノートの SidePeek に切り替える
             setListMaterialPeekEntry(null);

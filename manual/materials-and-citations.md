@@ -510,6 +510,22 @@ Everything except **Ask AI** works without any AI setup.
 
 ![A PDF material, bread-science.pdf, open in full view: the whole PDF page is readable on the left, and the Asset graph panel on the right shows the PDF node linked to two notes, with the icon rail at the far right.](/screenshots/material-full-view.png)
 
+### Tracing an image back to its steps and conditions {#material-steps}
+
+When you open an image from **Materials** and it sits in a step, that step and its conditions are listed right under it, along with the steps that led there. You can see how it was made without looking for the note.
+
+![A photo of a sliced loaf open in the side peek. Below it, the steps Mix the dough, Ferment and Melt the butter are listed with their conditions, then Brush and bake, marked as coming from Ferment and Melt the butter, and finally Cut and photograph, marked as this image](/screenshots/material-steps.png)
+
+- Click a step to open the note at that step.
+- Only the steps that lead to the image are listed. A step that branches off elsewhere is left out.
+- Where separate steps come together, each path is its own group, and the step that joins them says which steps it comes from.
+- The order follows **Previous step** in the note. If no previous step is set, only the step with the image is listed.
+- A previous step in another note is listed by name only. Click it to open that note.
+- When there are more than five steps, the ones in between are folded. Click **more steps** to show them.
+- An image used in several notes gets one list per note, for up to 10 notes.
+
+Videos, audio, data files and documents placed in a step work the same way. Values come from the **Conditions** field of each step; amounts written on materials are not listed. In the full view, the list is at the top of the **Asset graph** tab.
+
 ### Seeing what a material holds from the side peek {#peek-markers}
 
 You do not have to open the full view to see what a material holds. In the side peek, a row of labelled markers sits under the material's name:
