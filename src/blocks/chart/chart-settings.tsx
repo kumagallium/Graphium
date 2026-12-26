@@ -94,20 +94,24 @@ import {
 import type { ChartAspect } from "./chart-theme";
 
 /** 設定パネル内のトグルスイッチ（settings/modal.tsx の switch と同じ見た目） */
-function Toggle({
+export function Toggle({
   checked,
   onChange,
   disabled,
+  label,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   /** 他の設定に上書きされて効かない状態（オフセット表示中の目盛り表示など） */
   disabled?: boolean;
+  /** 読み上げ用の名前 */
+  label?: string;
 }) {
   return (
     <button
       type="button"
       role="switch"
+      aria-label={label}
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
@@ -570,7 +574,7 @@ const detailStyles: Record<string, React.CSSProperties> = {
 
 
 /** マーカーの形（塗り → 白抜きを形ごとに並べる。値は ECharts の symbol 名） */
-const SYMBOL_SHAPE_KEYS: Array<[SeriesSymbolShape, string]> = [
+export const SYMBOL_SHAPE_KEYS: Array<[SeriesSymbolShape, string]> = [
   ["circle", "chart.symbolCircle"],
   ["emptyCircle", "chart.symbolEmptyCircle"],
   ["rect", "chart.symbolRect"],
@@ -580,6 +584,30 @@ const SYMBOL_SHAPE_KEYS: Array<[SeriesSymbolShape, string]> = [
   ["diamond", "chart.symbolDiamond"],
   ["emptyDiamond", "chart.symbolEmptyDiamond"],
 ];
+
+/** 系列の色の選択（設定パネルと、図の上で開く小窓で同じもの） */
+export function SeriesColorSwatches({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+  return (
+    <span style={styleStyles.colorRow}>
+      {CHART_SERIES_COLORS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onChange(c)}
+          style={{
+            ...styles.colorSwatchButton,
+            background: c,
+            outline: color === c ? `2px solid ${c}` : "none",
+            outlineOffset: 1,
+          }}
+          aria-label={c}
+          aria-pressed={color === c}
+          data-tooltip={c}
+        />
+      ))}
+    </span>
+  );
+}
 
 /**
  * 系列の見た目（eureco の「オプション > スタイル」）。
@@ -592,13 +620,15 @@ function SeriesStyleEditor({
   effectiveType,
   fallbackColor,
   onChange,
+  initialOpen = false,
 }: {
   series: ChartSeriesConfig;
   effectiveType: SeriesType | "histogram";
   fallbackColor: string;
   onChange: (patch: Partial<ChartSeriesConfig>) => void;
+  initialOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const style = resolveSeriesStyle(series, effectiveType === "histogram" ? "bar" : effectiveType);
   const color = series.color || fallbackColor;
   const isLine = effectiveType === "line";
@@ -620,23 +650,7 @@ function SeriesStyleEditor({
         <div style={detailStyles.body}>
           <div style={detailStyles.row}>
             <span style={detailStyles.label}>{t("chart.seriesColor")}</span>
-            <span style={styleStyles.colorRow}>
-              {CHART_SERIES_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => onChange({ color: c })}
-                  style={{
-                    ...styles.colorSwatchButton,
-                    background: c,
-                    outline: color === c ? `2px solid ${c}` : "none",
-                    outlineOffset: 1,
-                  }}
-                  aria-label={c}
-                  data-tooltip={c}
-                />
-              ))}
-            </span>
+            <SeriesColorSwatches color={color} onChange={(c) => onChange({ color: c })} />
           </div>
 
           {isLine && (
@@ -795,6 +809,17 @@ const styleStyles: Record<string, React.CSSProperties> = {
   },
 };
 
+/** 開いたときに見せる場所（図の上の小窓の「ほかの設定」から来たとき） */
+export type ChartSettingsStart = {
+  tab: "typeSeries" | "axes" | "appearance";
+  /** 開いておく系列 */
+  series?: number;
+  /** 選んでおく枠 */
+  panel?: number;
+  /** 開いておく軸の詳細設定 */
+  axisDetail?: "x" | "y" | "yRight";
+};
+
 type Tab = "typeSeries" | "axes" | "appearance";
 
 const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram", "box"];
@@ -811,7 +836,7 @@ const CHART_TYPES: ChartType[] = ["line", "bar", "scatter", "histogram", "box"];
  * ため。入力欄は制御コンポーネントで、再レンダーで value が入れ替わると
  * キャレットが末尾へ飛ぶ。requestAnimationFrame では間に合わない。
  */
-function useItalicShortcut() {
+export function useItalicShortcut() {
   const pending = useRef<{ input: HTMLInputElement; start: number; end: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -1370,6 +1395,7 @@ export function ChartSettingsPanel({
   resolveTable,
   onPickAsset,
   placement = "overlay",
+  start,
   onClose,
 }: {
   config: ChartBlockConfig;
@@ -1386,13 +1412,14 @@ export function ChartSettingsPanel({
   onPickAsset?: (target: { kind: "add" } | { kind: "retarget"; sourceKey: string }) => void;
   /** outside = ボタンの右（チャートの外）に出す。overlay = 右上に重ねる */
   placement?: "outside" | "overlay";
+  start?: ChartSettingsStart;
   onClose: () => void;
 }) {
   const italicShortcut = useItalicShortcut();
-  const [tab, setTab] = useState<Tab>("typeSeries");
-  const [expandedSeries, setExpandedSeries] = useState<number | null>(null);
+  const [tab, setTab] = useState<Tab>(start?.tab ?? "typeSeries");
+  const [expandedSeries, setExpandedSeries] = useState<number | null>(start?.series ?? null);
   // 開いている軸の詳細設定。同時に 1 つだけ開くことで、軸タブが 1 画面に収まる
-  const [openAxisDetail, setOpenAxisDetail] = useState<"x" | "y" | "yRight" | null>(null);
+  const [openAxisDetail, setOpenAxisDetail] = useState<"x" | "y" | "yRight" | null>(start?.axisDetail ?? null);
   const axisDetailProps = (key: "x" | "y" | "yRight") => ({
     open: openAxisDetail === key,
     onToggle: () => setOpenAxisDetail((cur) => (cur === key ? null : key)),
@@ -1443,7 +1470,7 @@ export function ChartSettingsPanel({
   // どちらも枠ごとの設定なので、選んだ枠は 1 つを共有する — タブを移ったら別の枠を
   // 指している、という状態を作らない。分割を減らして枠が消えたら先頭に戻す
   const panels = panelCount(config);
-  const [editingPanelRaw, setEditingPanel] = useState(0);
+  const [editingPanelRaw, setEditingPanel] = useState(start?.panel ?? 0);
   const editingPanel = editingPanelRaw < panels ? editingPanelRaw : 0;
 
   const updateStack = (patch: Partial<StackConfig>) => {
@@ -2043,6 +2070,7 @@ export function ChartSettingsPanel({
                         </>
                       )}
                       <SeriesStyleEditor
+                        initialOpen={start?.series === i}
                         series={series}
                         effectiveType={
                           valuesOnly

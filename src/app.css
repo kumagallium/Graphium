@@ -2776,6 +2776,66 @@ body.gph-col-resizing * {
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-ring) 30%, transparent);
 }
 
+/* チャートの上の押せる場所（軸名・目盛り・キャプション）。
+   ふだんは見えず、マウスを乗せたとき・キーボードで選んだときだけ薄い枠を出す。
+   図は暗い配色でも白い紙なので、色は配色で変わらない緑を直に置く */
+.gph-chart-hotspot {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.gph-chart-hotspot:focus-visible {
+  border-color: oklch(0.48 0.09 150);
+  background: oklch(0.48 0.09 150 / 0.08);
+  outline: none;
+}
+/* 図の上で直している間は、選択の塗りを重ねない（系列の色が違って見えるため） */
+.bn-block-content:has([data-chart-quick])::after,
+.bn-block-content:has([data-chart-quick]) > *::after {
+  display: none !important;
+}
+.gph-chart-add-caption {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  z-index: 3;
+  padding: 2px 8px;
+  border: 1px solid oklch(0.48 0.09 150 / 0.35);
+  border-radius: 6px;
+  background: #fff;
+  color: oklch(0.48 0.09 150);
+  font-size: 12px;
+  cursor: pointer;
+  /* ふだんは図だけに見せる。カーソルを乗せたとき・図を選んだとき（タッチの端末）に出す */
+  opacity: 0;
+  pointer-events: none;
+}
+.ProseMirror-selectednode .gph-chart-add-caption,
+.gph-chart-add-caption:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .gph-chart-hotspot:hover {
+    border-color: oklch(0.48 0.09 150 / 0.45);
+    background: oklch(0.48 0.09 150 / 0.06);
+  }
+  [data-chart-figure]:hover .gph-chart-add-caption {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media print {
+  .gph-chart-hotspot,
+  .gph-chart-add-caption {
+    display: none;
+  }
+}
+
 /* ノートへのリンクの列（左端に固定）の列ハンドル: ドラッグできないので掴む形のカーソルを出さない */
 [data-locked-column-handle] .bn-table-handle {
   cursor: pointer;

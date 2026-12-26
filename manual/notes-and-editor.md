@@ -1125,6 +1125,23 @@ One table can have both a note per row and a date/time column — for example, o
 
 ![Two tables with date/time columns overlaid in one chart: pain on the left axis, pressure on the right](/screenshots/chart-dual-axis.png)
 
+#### Editing on the chart itself {#editing-on-the-chart}
+
+The things you change most often can be edited right on the chart, without opening Settings. Click what you want to change and a small window opens beside it. Changes show in the chart as you make them. Press **Enter** or **Esc**, or click outside the window, to close it.
+
+| Click | What you can change |
+|---|---|
+| An axis label | Its text, including LaTeX markup |
+| The numbers along an axis | The range (minimum and maximum) and the log scale. If the axis shows no label, you can write one here too |
+| A point, line, bar or box, or a name in the legend | The display label, color, marker shape and fitted line. What appears depends on the chart type |
+| The caption | Its text. If there is none yet, hover the chart (on a touch device, tap it) and click **Add caption** at the bottom right |
+
+![A point of a scatter chart has been clicked. The Series settings window beside it offers the display label, color, marker shape and fitted line, and the fitted line is drawn in the chart](/screenshots/chart-quick-edit.png)
+
+- **More settings** in the window opens the Settings panel on the tab for what you clicked.
+- **Hide for now**, in the window opened from a legend name, takes that series out of the chart so you can compare the rest. It is not saved, and the series comes back when the chart is redrawn.
+- An axis of category names, and the X axis of a histogram or box plot, has no range to set.
+
 Insert it, pick a table, and open **Settings** in the top-right corner. The panel has three tabs:
 
 - **Type & Series** — the chart type (**Line**, **Bar**, **Scatter**, **Histogram** — the distribution of a numeric column — or **Box plot**) and the **Data** that feeds it. Data is laid out source first <Badge type="tip" text="Added in v0.94.15 (2026-10-23)" />: each **source** — a table in the note, picked by caption (e.g. *Table 1*), the [results of a calculation](#chart-from-calculation), or a data asset — is a card showing its name and size (*4 columns · 3 rows*), and the series drawn from it sit inside that card. **+ Add series** in a card lists that source's numeric columns (columns already plotted are ticked); **+ Add data source** at the bottom adds another table or data asset and proposes a series for each numeric column — up to eight; for a wider file the card says how many more columns **+ Add series** can still add. The ⇄ button on a card moves all of its series to another source (columns with the same name are kept), and × removes the source with its series. A series is the unit that knows how it is drawn: expand one to set its display label, its X/Y columns, its own chart type (mix a bar series into a line chart), which Y axis it belongs to, and its **Style**. Series can point at **different tables**, so two logs can be overlaid on one figure, and assigning a series to the **right** axis gives it its own scale: pain 0–10 on the left, pressure around 1000 hPa on the right.
