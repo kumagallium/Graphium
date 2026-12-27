@@ -140,7 +140,7 @@ import { buildKnowledgeSchemaPromptSection } from "../../features/skill/skill-se
 import { appendSkillSection } from "../services/skill-section.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { capInputBudget, getModelCapacity, isSelfHostedModel, learnContextFromError } from "../services/model-capacity.js";
-import { topicExtractEffort } from "../services/short-thinking.js";
+import { askTopicWithCutOffRetry, topicExtractEffort, type ShortThinkingEffort } from "../services/short-thinking.js";
 import {
   ROUTER_BUDGET_SAFETY,
   ROUTER_OUTPUT_MARGIN_TOKENS,
@@ -172,8 +172,12 @@ const app = new Hono();
 const EXTRACT_MAX_TOPICS = 200;
 const EXTRACT_MAX_TITLE_LENGTH = 200;
 const EXTRACT_MIN_FACTS = 3;
-/** 1 回目がこれより長くかかったら読ませ直さない。読ませ直し自体の期限も同じ */
-const EXTRACT_FOLLOW_UP_LIMIT_MS = 120_000;
+/**
+ * ここまでにこれより長くかかったら読ませ直さない（startBy）。読ませ直し自体の期限が timeout。
+ * 合わせて呼び出し元の待ち時間（既定 5 分、自分で動かすサーバーは 15 分）に収める
+ */
+const EXTRACT_FOLLOW_UP_LIMITS = { startBy: 120_000, timeout: 120_000 };
+const EXTRACT_FOLLOW_UP_LIMITS_SELF_HOSTED = { startBy: 9 * 60_000, timeout: 5 * 60_000 };
 // 窓は 4,000 字なので十分な上限
 const EXTRACT_MAX_TEXT_LENGTH = 20000;
 const EXTRACT_MAX_META_LENGTH = 2000;
@@ -794,7 +798,7 @@ app.post("/route-topics", async (c) => {
     for (let attempt = 0; ; attempt++) {
       const userMessage = buildTopicRouterUserMessage(body.source, selection.shown);
       try {
-        result = await runAgentLoop({
+        ({ result } = await askTopicWithCutOffRetry(modelConfig, effort, (reasoningEffort) => runAgentLoop({
           model,
           modelId: modelConfig.modelId,
           systemPrompt,
@@ -802,9 +806,9 @@ app.post("/route-topics", async (c) => {
           maxSteps: 1,
           feature: "wiki.route-topics",
           modelConfig,
-          ...(effort ? { reasoningEffort: effort } : {}),
+          ...(reasoningEffort ? { reasoningEffort } : {}),
           abortSignal: c.req.raw.signal,
-        });
+        })));
         break;
       } catch (err) {
         if (attempt >= 2 || selection.shown.length === 0 || !isContextOverflowError(err)) throw err;
@@ -997,8 +1001,8 @@ app.post("/extract-window", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const effort = await topicExtractEffort(modelConfig);
-    const ask = async (content: string, signal: AbortSignal = c.req.raw.signal) => {
+    let effort = await topicExtractEffort(modelConfig);
+    const askOnce = async (content: string, signal: AbortSignal, reasoningEffort: ShortThinkingEffort | undefined) => {
       const result = await runAgentLoop({
         model,
         modelId: modelConfig.modelId,
@@ -1007,7 +1011,7 @@ app.post("/extract-window", async (c) => {
         maxSteps: 1,
         feature: "wiki.extract-window",
         modelConfig,
-        ...(effort ? { reasoningEffort: effort } : {}),
+        ...(reasoningEffort ? { reasoningEffort } : {}),
         abortSignal: signal,
       });
       usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
@@ -1015,10 +1019,19 @@ app.post("/extract-window", async (c) => {
       usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
       return result;
     };
+    // 一度切れたら、この区間の残りの呼び出しは初めから考えない指定で送る
+    const ask = async (content: string, signal: AbortSignal = c.req.raw.signal) => {
+      const asked = await askTopicWithCutOffRetry(modelConfig, effort, (e) => askOnce(content, signal, e));
+      effort = asked.effort;
+      return asked.result;
+    };
     const startedAt = Date.now();
     // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await ask(userMessage);
+      // 上限で切れた応答は途中までしか無い。行が読めても受け取らない（続きが黙って抜けるため）。
+      // 同じ頼み方でもう一度待つと呼び出し元の待ち時間を超えうるので、ここで失敗として返す
+      if (result.finishReason === "length") break;
       const parsed = parseWindowExtractorOutput(result.message, topics.length, sentences);
       // やり直しても行が少ないだけで形は合っていれば受け取る（参考文献だけの区間など）
       if (parsed.facts.length >= minFacts || (attempt > 0 && parsed.facts.length > parsed.badLines)) {
@@ -1028,18 +1041,23 @@ app.post("/extract-window", async (c) => {
         let followUp: { runs: number; sentences: number; facts: number } | null = null;
         const runs = findUnusedRuns(sentences, facts);
         // 1 回目に時間がかかったときは読ませ直さない（呼び出し元の待ち時間を超えると 1 回目も失われる）
-        if (runs.length && Date.now() - startedAt <= EXTRACT_FOLLOW_UP_LIMIT_MS) {
+        const limits = runs.length && (await isSelfHostedModel(modelConfig))
+          ? EXTRACT_FOLLOW_UP_LIMITS_SELF_HOSTED : EXTRACT_FOLLOW_UP_LIMITS;
+        if (runs.length && Date.now() - startedAt <= limits.startBy) {
           const only = new Set(runs.flat());
           followUp = { runs: runs.length, sentences: only.size, facts: 0 };
           const deadline = new AbortController();
           const abort = () => deadline.abort();
-          const timer = setTimeout(abort, EXTRACT_FOLLOW_UP_LIMIT_MS);
+          const timer = setTimeout(abort, limits.timeout);
           if (c.req.raw.signal.aborted) abort();
           else c.req.raw.signal.addEventListener("abort", abort, { once: true });
           try {
             const part = `${FOLLOW_UP_NOTE}\n${renderNumberedSection(items, { only }).shown}`;
             const second = await ask(buildWindowExtractorUserMessage(title, topics, part, section), deadline.signal);
-            const more = parseWindowExtractorOutput(second.message, topics.length, sentences, only);
+            // 切れた応答は、書きかけかもしれない最後の行を除いて足す
+            const secondText = second.finishReason === "length"
+              ? second.message.slice(0, Math.max(0, second.message.lastIndexOf("\n"))) : second.message;
+            const more = parseWindowExtractorOutput(secondText, topics.length, sentences, only);
             const texts = new Set(facts.map((f) => f.text));
             for (const fact of more.facts) {
               if (texts.has(fact.text)) continue;
@@ -1125,23 +1143,30 @@ app.post("/organize-topic", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const effort = await topicExtractEffort(modelConfig);
+    let effort = await topicExtractEffort(modelConfig);
     const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
     for (let attempt = 0; attempt < 2; attempt++) {
-      const result = await runAgentLoop({
-        model,
-        modelId: modelConfig.modelId,
-        systemPrompt,
-        messages: [{ role: "user" as const, content: userMessage }],
-        maxSteps: 1,
-        feature: "wiki.organize-topic",
-        modelConfig,
-        ...(effort ? { reasoningEffort: effort } : {}),
-        abortSignal: c.req.raw.signal,
+      const asked = await askTopicWithCutOffRetry(modelConfig, effort, async (reasoningEffort) => {
+        const answer = await runAgentLoop({
+          model,
+          modelId: modelConfig.modelId,
+          systemPrompt,
+          messages: [{ role: "user" as const, content: userMessage }],
+          maxSteps: 1,
+          feature: "wiki.organize-topic",
+          modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          abortSignal: c.req.raw.signal,
+        });
+        usage.input_tokens += answer.tokenUsage?.input_tokens ?? 0;
+        usage.output_tokens += answer.tokenUsage?.output_tokens ?? 0;
+        usage.total_tokens += answer.tokenUsage?.total_tokens ?? 0;
+        return answer;
       });
-      usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
-      usage.output_tokens += result.tokenUsage?.output_tokens ?? 0;
-      usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
+      const { result } = asked;
+      effort = asked.effort;
+      // 上限で切れた応答は途中までしか無いので、読めても受け取らず、失敗として返す
+      if (result.finishReason === "length") break;
       const parsed = parseOrganizeOutput(step, result.message, sentences.length, headings.length);
       if (parsed) {
         return c.json({ ...parsed, tokenUsage: usage, model: result.model });
@@ -1243,7 +1268,7 @@ app.post("/survey-source", async (c) => {
   try {
     const model = await createModel(modelConfig);
     const effort = await topicExtractEffort(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askTopicWithCutOffRetry(modelConfig, effort, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1251,9 +1276,9 @@ app.post("/survey-source", async (c) => {
       maxSteps: 1,
       feature: "wiki.survey-source",
       modelConfig,
-      ...(effort ? { reasoningEffort: effort } : {}),
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
 
     const parsed = parseSourceSurveyOutput(result.message);
     if (!parsed) {

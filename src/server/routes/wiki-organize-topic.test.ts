@@ -96,6 +96,16 @@ describe("POST /api/wiki/organize-topic", () => {
     expect(call.messages[0].content).not.toContain("[[source:");
   });
 
+  it("上限で切れた応答は読めても受け取らず、考えない指定で聞き直す", async () => {
+    const readable = { sections: [{ heading: "概要", ids: [1, 2, 3] }], duplicates: [] };
+    runAgentLoop.mockResolvedValue({ ...reply(readable), finishReason: "length" });
+    expect((await post(valid)).status).toBe(500);
+    expect(runAgentLoop.mock.calls.map((c) => c[0].reasoningEffort)).toEqual([undefined, "none"]);
+    runAgentLoop.mockReset();
+    runAgentLoop.mockResolvedValueOnce({ ...reply(readable), finishReason: "length" }).mockResolvedValueOnce(reply(readable));
+    expect((await post(valid)).status).toBe(200);
+  });
+
   it("形が合わなければ 1 回やり直し、だめなら失敗", async () => {
     runAgentLoop.mockResolvedValue(reply({ nothing: true }));
     expect((await post(valid)).status).toBe(500);

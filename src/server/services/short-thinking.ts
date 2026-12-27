@@ -67,9 +67,9 @@ export function meetingCutOffRetryEffort(
 
 /**
  * 自分で動かすサーバーで、考えずに資料を抜き出させても拾える文と正しさが落ちないと確かめたモデル
- * （2026-12-24・llama.cpp。長い資料で日英とも約 10 倍速く、伏せた採点でも劣らなかった）
+ * （llama.cpp。31B は 2026-12-24、12B は 2026-12-27。長い資料で日英とも 8〜15 倍速く、伏せた採点でも劣らなかった）
  */
-const TOPIC_EXTRACT_NO_THINKING_RULES: readonly RegExp[] = [/gemma-4-31b/i];
+const TOPIC_EXTRACT_NO_THINKING_RULES: readonly RegExp[] = [/gemma-4-(?:12b|31b)/i];
 
 /**
  * 資料をトピックに抜き出す一連の呼び出し（見取り図・振り分け・抜き出し・整理）に送る指定。
@@ -82,4 +82,23 @@ export async function topicExtractEffort(
   if (!model.apiBase || (model.provider !== "openai-compatible" && model.provider !== "openai")) return undefined;
   if (!TOPIC_EXTRACT_NO_THINKING_RULES.some((r) => r.test(model.modelId ?? ""))) return undefined;
   return (await selfHosted(model)) ? "none" : undefined;
+}
+
+/**
+ * 資料をトピックに抜き出す呼び出しが出力の上限で切れたら、考えない指定で 1 回だけ聞き直す。
+ * 考えるだけで上限を使い切るモデルは、同じ頼み方でやり直しても同じところで切れる。
+ * 自分で動かすサーバーだけ（確かめていないモデルでも、切れたままよりは返る見込みがある）。
+ * effort は、続きの呼び出しに使う指定。聞き直しも切れたら finishReason は "length" のまま返る
+ */
+export async function askTopicWithCutOffRetry<R extends { finishReason?: string }>(
+  model: ModelConfig,
+  firstEffort: ShortThinkingEffort | undefined,
+  ask: (effort: ShortThinkingEffort | undefined) => Promise<R>,
+  selfHosted: (config: ModelConfig) => Promise<boolean> = isSelfHostedModel,
+): Promise<{ result: R; effort: ShortThinkingEffort | undefined }> {
+  const first = await ask(firstEffort);
+  if (first.finishReason !== "length" || firstEffort === "none") return { result: first, effort: firstEffort };
+  if (model.provider !== "openai-compatible" && model.provider !== "openai") return { result: first, effort: firstEffort };
+  if (!(await selfHosted(model))) return { result: first, effort: firstEffort };
+  return { result: await ask("none"), effort: "none" };
 }

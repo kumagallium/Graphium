@@ -2811,10 +2811,18 @@ Notes:
   source goes straight to that fallback. Known limit: in some measured runs
   a citation was attached to a neighbouring sentence.
 - **Thinking off while extracting.** For models confirmed by measurement
-  (`topicExtractEffort` in `short-thinking.ts`, currently gemma-4-31B) on a
+  (`topicExtractEffort` in `short-thinking.ts`, currently gemma-4-31B and gemma-4-12B) on a
   self-hosted server, survey, route, extract and organize calls send
   `reasoning_effort: "none"` (survey and route also on a re-read). A server that rejects the parameter is asked
-  again without it. `revise-topic` and cloud models are unchanged.
+  again without it. For any other model on a self-hosted server, a call whose
+  reply was cut off by the output limit is asked once more with thinking off
+  (`askTopicWithCutOffRetry`), because a model that spends the whole limit on
+  thinking is cut off again if asked the same way. Extract and organize never
+  accept a cut-off reply, on any model, even when its lines can be read; a
+  window that is still cut off falls back as above. Sentences no line used are
+  asked for once more when the window has taken up to 9 minutes on a
+  self-hosted server (2 minutes elsewhere). `revise-topic` and the calls to
+  cloud models keep their own thinking settings.
 - **Trigger:** a note is ingested only when the user asks —
   **Add to Knowledge** on one note, the note list's multi-select or the
   intake's completion screen for many, or turning memos into Knowledge.

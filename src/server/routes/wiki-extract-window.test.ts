@@ -6,10 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const runAgentLoop = vi.fn();
+const LOCAL = "http://127.0.0.1:1/v1";
+const CLOUD = "https://api.example.com/v1";
+let apiBase = LOCAL;
+const isSelfHosted = vi.fn(async () => apiBase === LOCAL);
+vi.mock("../services/model-capacity.js", async (orig) => ({ ...(await orig<object>()), isSelfHostedModel: () => isSelfHosted() }));
 vi.mock("../services/agent-loop.js", async (orig) => ({ ...(await orig<object>()), runAgentLoop: (...a: unknown[]) => runAgentLoop(...a) }));
 vi.mock("../services/header-model.js", async (orig) => ({
   ...(await orig<object>()),
-  resolveModelConfig: () => ({ name: "test", provider: "openai-compatible", modelId: "gpt-oss-120b", apiKey: "test-key", apiBase: "http://127.0.0.1:1/v1" }),
+  resolveModelConfig: () => ({ name: "test", provider: "openai-compatible", modelId: "gpt-oss-120b", apiKey: "test-key", apiBase }),
 }));
 vi.mock("../services/llm.js", async (orig) => ({ ...(await orig<object>()), createModel: async () => ({}) }));
 
@@ -22,6 +27,7 @@ beforeEach(() => {
   setDataDir(dir);
   setServerMode("node");
   runAgentLoop.mockReset();
+  apiBase = LOCAL;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -164,11 +170,15 @@ describe("POST /api/wiki/extract-window", () => {
       expect(json.badLines).toBe(2);
     });
 
-    it("1 回目が遅いときは読ませ直さない", async () => {
+    it.each([
+      ["自分で動かすサーバーは 9 分", LOCAL, 9 * 60_000],
+      ["クラウドは 2 分", CLOUD, 120_000],
+    ])("1 回目が遅いときは読ませ直さない（%s）", async (_name, base, startBy) => {
+      apiBase = base;
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
         runAgentLoop.mockImplementationOnce(async () => {
-          vi.setSystemTime(Date.now() + 120_001);
+          vi.setSystemTime(Date.now() + startBy + 1);
           return reply(first);
         });
         const json = (await (await post(long)).json()) as any;
@@ -188,6 +198,48 @@ describe("POST /api/wiki/extract-window", () => {
       const json = (await res.json()) as any;
       expect(json.facts).toHaveLength(3);
       expect(json.followUp).toEqual({ runs: 1, sentences: 11, facts: 0 });
+    });
+  });
+
+  describe("出力の上限で切れた応答", () => {
+    const text = Array.from({ length: 14 }, (_, i) => `${i + 1}番目の文はここに十分な長さで書いてある。`).join("");
+    const long = { ...valid, source: { ...valid.source, text } };
+    const all = Array.from({ length: 14 }, (_, i) => `1 | ${i + 1} | ${i + 1} 番目の事実を書いた文。`).join("\n");
+    const cut = (message: string) => ({ ...reply(message), finishReason: "length" });
+    const efforts = () => runAgentLoop.mock.calls.map((c) => c[0].reasoningEffort);
+
+    it("行が読めても受け取らず、考えない指定で聞き直す", async () => {
+      runAgentLoop.mockResolvedValueOnce(cut(all.split("\n").slice(0, 4).join("\n")));
+      runAgentLoop.mockResolvedValueOnce(reply(all));
+      const json = (await (await post(long)).json()) as any;
+      expect(json.facts).toHaveLength(14);
+      expect(json.tokenUsage.total_tokens).toBe(24);
+      expect(efforts()).toEqual([undefined, "none"]);
+    });
+
+    it("聞き直しても切れたら失敗として返す", async () => {
+      runAgentLoop.mockResolvedValue(cut(all));
+      const res = await post(long);
+      expect(res.status).toBe(500);
+      expect(((await res.json()) as any).code).toBe("TOPIC_OUTPUT_UNPARSEABLE");
+      expect(efforts()).toEqual([undefined, "none"]);
+    });
+
+    it("クラウドでは聞き直さず、失敗として返す", async () => {
+      apiBase = CLOUD;
+      runAgentLoop.mockResolvedValue(cut(all));
+      expect((await post(long)).status).toBe(500);
+      expect(efforts()).toEqual([undefined]);
+    });
+
+    it("一度切れたら読ませ直しも考えない指定で送り、読ませ直しが切れたら最後の行を除いて足す", async () => {
+      runAgentLoop.mockResolvedValueOnce(cut(""));
+      runAgentLoop.mockResolvedValueOnce(reply(all.split("\n").slice(0, 3).join("\n")));
+      runAgentLoop.mockResolvedValueOnce(cut("1 | 4 | 四番目の事実を書いた文。\n1 | 5 | 五番目の事実を書いた途中の"));
+      const json = (await (await post(long)).json()) as any;
+      expect(json.facts).toHaveLength(4);
+      expect(json.facts[3].text).toBe("四番目の事実を書いた文。");
+      expect(efforts()).toEqual([undefined, "none", "none"]);
     });
   });
 
