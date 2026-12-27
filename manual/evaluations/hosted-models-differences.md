@@ -1,5 +1,7 @@
 # Measuring the AI features again, with inputs that separate the open models <Badge type="info" text="Measured 2026-12-24 to 27 · v0.234.3, part on v0.234.5" />
 
+Current summary: [Choosing a model](/evaluations/choosing-a-model). This page is the record of one measurement.
+
 **Updated 2026-12-27.** I changed the instructions to the AI for meeting summaries ("Summary" in the tables below) and for merging topics. I then measured those two tasks again with all seven models and replaced their scores. The average ranks and the averages by level are recalculated too. The other 32 tasks are unchanged. [The two tasks I replaced](#remeasured) shows the earlier values next to the new ones.
 
 **What I wanted to know.** The [measurement before this](/evaluations/hosted-models-by-name) asked whether each task works. Its inputs were easy, and it did not show how the models that passed differ from each other. So I measured seven open models again on 34 tasks, with inputs at three levels of difficulty. For the writing tasks, I also scored the content.
