@@ -86,7 +86,7 @@ describe("メモのサイドピーク", () => {
     fireEvent.click(within(peek()!).getByRole("button", { name: "Edit memo" }));
     const box = within(peek()!).getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: "Alpha 2" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(within(peek()!).getByRole("alert")).toBeTruthy());
     expect(box.value).toBe("Alpha 2");
   });

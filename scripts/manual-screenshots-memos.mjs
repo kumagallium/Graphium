@@ -5,7 +5,6 @@
  *   memo-marker-popover  ノートの画像の右上の印と、開いた小窓（メモ 2 件・書く欄）
  *   quick-memo-target    ⌘⇧M のダイアログ。付け先チップ（ブロック）が出ているところ
  *   memo-linked-quote    紐づいた引用ブロック（黄土の縦線）と、印から開いた小窓
- *   connection-memo      右パネル Steps のグラフで、つながりを押して開いたメモの小窓
  *   neighborhood-memos   右パネル Graph → Neighbors に、メモ（付箋）と画像のノードが出ている
  *   network-graph        既存の図（Neighbors サブタブ）の撮り直し。メモ入りのこのノートで撮る
  *
@@ -265,9 +264,9 @@ function floatingAncestor(el) {
 
 /** 素材の小窓 / つながりの小窓に書く */
 async function writeInPopover(page, text) {
-  const box = page.getByPlaceholder("Write a memo… ⏎ to save, Shift+⏎ for newline");
+  const box = page.getByPlaceholder("Write a memo…");
   await box.fill(text);
-  await box.press("Enter");
+  await box.press(`${MOD}+Enter`);
   await page.waitForTimeout(900);
 }
 
@@ -291,7 +290,7 @@ try {
   await writeInPopover(page, "Crumb is open and glossy. Hydration 78% worked.");
   await writeInPopover(page, "Compare with bake #2: tighter crumb near the crust.");
   // 小窓の外枠: textarea から上へたどって、最初の absolute / fixed 配置の祖先
-  const popHandle = await page.getByPlaceholder("Write a memo… ⏎ to save, Shift+⏎ for newline").evaluateHandle(floatingAncestor);
+  const popHandle = await page.getByPlaceholder("Write a memo…").evaluateHandle(floatingAncestor);
   const pop = popHandle.asElement(); // ElementHandle も boundingBox() を持つので clipOf にそのまま渡せる
   await shoot(page, "memo-marker-popover", [page.locator(".bn-editor [data-content-type='image']").first(), pop], 12);
   await page.screenshot({ path: join(TMP, "probe-a.png") });
@@ -331,12 +330,15 @@ try {
   await page.waitForTimeout(1500);
   await page.getByText("Fold every 30 minutes").first().click();
   await page.waitForTimeout(1200);
-  await page.getByText("Fold every 30 minutes for the first two hours, wet hands.").last().click(); // 本文 → 編集
+  await page.getByText("Fold every 30 minutes for the first two hours, wet hands.").last().waitFor({ state: "visible" });
+  await page.getByRole("button", { name: "Edit memo", exact: true }).last().click(); // 鉛筆 → 編集
   const editBox = page.locator("textarea").last();
   await editBox.fill("Fold every 30 minutes for the first two hours, wet hands. Then leave it alone.");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await editBox.press(`${MOD}+Enter`);
   await page.waitForTimeout(1200);
-  await page.getByText("✕", { exact: true }).first().click();
+  // 横のパネルが残っていれば閉じる（次はノートへ直接遷移するので、無ければそのまま進む）
+  const closePeek = page.getByRole("button", { name: "Close", exact: true }).last();
+  if (await closePeek.isVisible().catch(() => false)) await closePeek.click();
   await page.waitForTimeout(500);
 
   // ── c. 紐づいた引用ブロックと小窓（元のメモが直された状態） ──
@@ -356,6 +358,7 @@ try {
   await page.waitForTimeout(400);
 
   // ── d. つながりのメモ（Steps のグラフ） ──
+  if (!(await page.locator(".react-flow__pane").count())) await page.getByRole("button", { name: "Steps", exact: true }).last().click();
   await page.locator(".react-flow__edge-textwrapper, .react-flow__edgelabel-renderer").first().waitFor({ state: "attached", timeout: 10000 }).catch(() => {});
   // グラフを上へ寄せる（小窓が下に開くので、ノードが上の方にあるほうが図が小さく済む）
   const paneBox = await page.locator(".react-flow__pane").first().boundingBox();
@@ -368,9 +371,7 @@ try {
   await page.locator(".react-flow__edge-textbg").first().click({ timeout: 8000 });
   await page.waitForTimeout(600);
   await writeInPopover(page, "Let the dough rest 10 minutes before the first rise.");
-  const ePop = (await page.getByText("Mix dough → First rise", { exact: true }).first().evaluateHandle(floatingAncestor)).asElement();
-  const nodes = page.locator(".react-flow__node");
-  await shoot(page, "connection-memo", [ePop, nodes.first(), nodes.last()], 8);
+  // つながりの小窓の図（connection-memo）は manual-screenshots-graph-memos.mjs で撮る
   await page.keyboard.press("Escape");
   await page.mouse.click(paneBox.x + paneBox.width * 0.1, paneBox.y + paneBox.height * 0.9);
   await page.waitForTimeout(400);

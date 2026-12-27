@@ -801,7 +801,7 @@ describe("コメントの書き込み先", () => {
     );
     const input = screen.getByPlaceholderText(t("comment.composerPlaceholder")) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "温度を確かめて" } });
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     return input;
   };
   afterEach(cleanup);

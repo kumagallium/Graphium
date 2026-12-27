@@ -77,7 +77,7 @@ describe("searchMemoConnectTargets", () => {
 });
 
 describe("書く欄の @", () => {
-  it("Enter で相手を選び、次の Enter で保存してつなげる", async () => {
+  it("Enter で相手を選び、⌘+Enter で保存してつなげる", async () => {
     const onSubmit = vi.fn(async () => ({ id: "new" }));
     render(<MemoComposer onSubmit={onSubmit} />);
     const el = screen.getByRole("textbox") as HTMLTextAreaElement;
@@ -88,7 +88,7 @@ describe("書く欄の @", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(el.value).toBe("これと同じだった");
     expect(screen.getByText("香りの実験")).toBeTruthy();
-    fireEvent.keyDown(el, { key: "Enter" });
+    fireEvent.keyDown(el, { key: "Enter", metaKey: true });
     await waitFor(async () => expect(await saved()).toEqual(["new|note:n1"]));
     expect(onSubmit).toHaveBeenCalledWith("これと同じだった");
     await waitFor(() => expect(screen.queryByText("香りの実験")).toBeNull());
@@ -104,7 +104,7 @@ describe("書く欄の @", () => {
     expect(el.value).toBe("@香り");
   });
 
-  it("Esc は候補だけを閉じ、外へ伝えない。そのあとの Enter は保存", async () => {
+  it("Esc は候補だけを閉じ、外へ伝えない。そのあとの ⌘+Enter は保存", async () => {
     const outer = vi.fn();
     document.addEventListener("keydown", outer);
     const onSubmit = vi.fn(async () => ({ id: "new" }));
@@ -116,7 +116,7 @@ describe("書く欄の @", () => {
     document.removeEventListener("keydown", outer);
     expect(outer).not.toHaveBeenCalled();
     expect(screen.queryByRole("listbox")).toBeNull();
-    fireEvent.keyDown(el, { key: "Enter" });
+    fireEvent.keyDown(el, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("@香り"));
     expect(await saved()).toEqual([]);
   });
@@ -126,7 +126,7 @@ describe("書く欄の @", () => {
     const el = screen.getByRole("textbox") as HTMLTextAreaElement;
     type(el, "同じ@実験");
     fireEvent.keyDown(el, { key: "Enter" });
-    await act(async () => { fireEvent.keyDown(el, { key: "Enter" }); });
+    await act(async () => { fireEvent.keyDown(el, { key: "Enter", metaKey: true }); });
     expect(el.value).toBe("同じ");
     expect(screen.getByText("香りの実験")).toBeTruthy();
     expect(await saved()).toEqual([]);
@@ -138,7 +138,7 @@ describe("書く欄の @", () => {
     const el = screen.getByRole("textbox") as HTMLTextAreaElement;
     type(el, "同じ@実験");
     fireEvent.keyDown(el, { key: "Enter" });
-    fireEvent.keyDown(el, { key: "Enter" });
+    fireEvent.keyDown(el, { key: "Enter", metaKey: true });
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
@@ -158,7 +158,7 @@ it("書き直し: 文を変えずに相手だけ足せる。自分自身と付�
   type(el, "急ぐと香りが抜ける@香り");
   expect(screen.getAllByRole("option")).toHaveLength(2);
   fireEvent.keyDown(el, { key: "Enter" });
-  fireEvent.keyDown(el, { key: "Enter" });
+  fireEvent.keyDown(el, { key: "Enter", metaKey: true });
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(onEdit).not.toHaveBeenCalled();
   expect(await saved()).toEqual(["m1|m2"]);

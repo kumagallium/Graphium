@@ -154,7 +154,7 @@ describe("素材一覧のメモの印（グリッド）", () => {
 
     const box = within(dialog).getByRole("textbox");
     fireEvent.change(box, { target: { value: "新しいメモ" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() =>
       expect(onCreateMemoForAsset).toHaveBeenCalledWith(expect.objectContaining({ fileId: "img-1" }), "新しいメモ"),
     );

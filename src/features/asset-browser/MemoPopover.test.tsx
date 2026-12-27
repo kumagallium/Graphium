@@ -3,7 +3,7 @@
 //
 // 対象の不変条件:
 // - 見出し（title）と、headerAction・children を出す
-// - onCreate があれば書く欄を出し、⏎ で本文を渡す。無ければ書く欄を出さない（読むだけ）
+// - onCreate があれば書く欄を出し、⌘+Enter で本文を渡す。無ければ書く欄を出さない（読むだけ）
 // - メモの項目を押すと onOpenMemo の id を渡し、小窓を閉じる
 // - Esc・外側クリックで閉じる。小窓の中・起点の印を押しても外側クリックにならない
 // - メモが 0 件なら emptyText を出す
@@ -65,12 +65,12 @@ describe("MemoPopover", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("onCreate があれば書く欄を出し、⏎ で本文を渡す", async () => {
+  it("onCreate があれば書く欄を出し、⌘+Enter で本文を渡す", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     setup({ onCreate, placeholder: "ここに書く" });
     const box = screen.getByPlaceholderText("ここに書く");
     fireEvent.change(box, { target: { value: "新しいメモ" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith("新しいメモ"));
   });
 

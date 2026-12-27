@@ -69,12 +69,12 @@ describe("AssetMemoPopover", () => {
     expect(within(dialog).queryByRole("button", { name: "Open full screen" })).toBeNull();
   });
 
-  it("onCreate があれば書く欄が出て、⏎ で本文が渡る", async () => {
+  it("onCreate があれば書く欄が出て、⌘+Enter で本文が渡る", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     setup({ onCreate });
     const box = within(screen.getByRole("dialog")).getByRole("textbox");
     fireEvent.change(box, { target: { value: "新しいメモ" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith("新しいメモ"));
   });
 
@@ -102,7 +102,7 @@ describe("AssetMemoButton", () => {
     const dialog = await screen.findByRole("dialog", { name: "sem-900c.png" });
     const box = within(dialog).getByRole("textbox");
     fireEvent.change(box, { target: { value: "追記" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onCreateMemo).toHaveBeenCalledWith(ENTRY, "追記"));
   });
 

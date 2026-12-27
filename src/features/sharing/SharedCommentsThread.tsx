@@ -15,11 +15,12 @@
 //     ノートに貼った素材ブロックの絵の内側には、素材に付いたメモの印を出す（MemoBlockLayer）
 //   - 見た目はノートのメモタブ（NoteMemosSection / MemoComposer）に合わせる
 
-import { useMemo, useState, type KeyboardEvent, type MutableRefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { CornerDownRight, MessageSquare, Pilcrow, X } from "lucide-react";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { formatDateTime } from "../../lib/format-datetime";
 import { useT } from "../../i18n";
+import { isSubmitKey, SubmitIconButton, SubmitKeyHint, submitShortcut } from "../../ui/submit-control";
 import type { AuthorIdentity } from "../document-provenance/types";
 import {
   commentSummary,
@@ -96,15 +97,18 @@ const linkButtonStyle: React.CSSProperties = {
   fontFamily: "inherit",
 };
 
+const COMMENT_INPUT_MAX_HEIGHT = 200;
+
 /**
  * 送信できるテキスト入力（新規・返信・編集で共用）。
- * Enter で送信・Shift+Enter で改行。IME 確定の Enter は共通ガードで弾く。
+ * Enter は改行、⌘+Enter かボタンで送信（書きかけが相手に届かないように）。
+ * IME 確定の Enter は共通ガードで弾く。
  */
 function CommentInput({
   placeholder,
   initialText = "",
   autoFocus,
-  submitLabel,
+  editing = false,
   onSubmit,
   onCancel,
   textareaRef,
@@ -112,7 +116,8 @@ function CommentInput({
   placeholder: string;
   initialText?: string;
   autoFocus?: boolean;
-  submitLabel?: string;
+  /** 投稿済みのコメントを直しているとき（「投稿」でなく「保存」と出す） */
+  editing?: boolean;
   onSubmit: (text: string) => Promise<boolean | void>;
   onCancel?: () => void;
   /** 外からフォーカスを当てるための ref（ドック時の段落クリック） */
@@ -122,6 +127,15 @@ function CommentInput({
   const [text, setText] = useState(initialText);
   const [submitting, setSubmitting] = useState(false);
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  // 改行した分だけ欄を伸ばす（隠れている間は高さが 0 と出るので触らない）
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    if (el.scrollHeight > 0) el.style.height = `${Math.min(el.scrollHeight, COMMENT_INPUT_MAX_HEIGHT)}px`;
+  }, [text]);
 
   const submit = async () => {
     const trimmed = text.trim();
@@ -140,51 +154,56 @@ function CommentInput({
       onCancel();
       return;
     }
-    if (e.key !== "Enter" || e.shiftKey || isImeKey(e)) return;
+    if (!isSubmitKey(e) || isImeKey(e)) return;
     e.preventDefault();
     void submit();
   };
 
   return (
     <div onClick={(e) => e.stopPropagation()}>
-      <textarea
-        ref={textareaRef}
-        value={text}
-        autoFocus={autoFocus}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={handleKeyDown}
-        {...compositionHandlers}
-        placeholder={placeholder}
-        rows={2}
-        disabled={submitting}
+      <div
         className="
-          w-full resize-none rounded-lg border border-border-subtle bg-background
-          px-2.5 py-2 text-xs leading-relaxed text-foreground outline-none
-          placeholder:text-text-tertiary
-          focus:border-ring focus:ring-2 focus:ring-ring/20
-          disabled:opacity-60
+          flex items-start gap-2 rounded-lg border border-border-subtle bg-background px-2.5 py-1
+          focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20
         "
-        style={{ fontFamily: "inherit" }}
-      />
-      {(submitLabel || onCancel) && (
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 4 }}>
-          {onCancel && (
-            <button type="button" onClick={onCancel} style={linkButtonStyle}>
-              {t("comment.cancel")}
-            </button>
-          )}
-          {submitLabel && (
-            <button
-              type="button"
-              onClick={() => void submit()}
-              disabled={submitting || text.trim() === ""}
-              style={{ ...linkButtonStyle, color: "var(--color-foreground)" }}
-            >
-              {submitLabel}
-            </button>
-          )}
-        </div>
-      )}
+      >
+        <textarea
+          ref={(el) => {
+            ref.current = el;
+            if (textareaRef) textareaRef.current = el;
+          }}
+          value={text}
+          autoFocus={autoFocus}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={handleKeyDown}
+          {...compositionHandlers}
+          placeholder={placeholder}
+          rows={2}
+          disabled={submitting}
+          className="
+            min-w-0 flex-1 resize-none border-0 bg-transparent py-1
+            text-xs leading-relaxed text-foreground outline-none
+            placeholder:text-text-tertiary
+            disabled:opacity-60
+          "
+          style={{ fontFamily: "inherit", overflowY: "auto" }}
+        />
+        <SubmitIconButton
+          label={editing ? t("comment.save") : t("comment.post")}
+          disabled={submitting || text.trim() === ""}
+          onClick={() => void submit()}
+        />
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+        <SubmitKeyHint>
+          {t(editing ? "memo.hintDesktop" : "comment.postHint", { shortcut: submitShortcut() })}
+        </SubmitKeyHint>
+        {onCancel && (
+          <button type="button" onClick={onCancel} style={{ ...linkButtonStyle, marginLeft: "auto" }}>
+            {t("comment.cancel")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -294,7 +313,7 @@ function CommentCard({
               placeholder={t("comment.composerPlaceholder")}
               initialText={comment.text}
               autoFocus
-              submitLabel={t("comment.save")}
+              editing
               onCancel={onCancelEdit}
               onSubmit={async (text) => {
                 if ((await onEdit(comment.id, text)) === false) return false;

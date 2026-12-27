@@ -105,7 +105,7 @@ describe("useEdgeMemos", () => {
     act(() => h.edgeMemos!.onOpen(EDGE, pointToRect(0, 0)));
     const box = screen.getByRole("textbox");
     fireEvent.change(box, { target: { value: "焼成前に乾燥" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onCreateMemo).toHaveBeenCalledWith("焼成前に乾燥", EDGE));
   });
 

@@ -5,9 +5,9 @@ Much of what you take in during a day, you read in a browser: papers in their HT
 - **The page** is kept once, as a URL material in a folder called **Web clips**.
 - **The selected text** becomes a memo with the page as its source, attached to the page's material. Clip the same page again and more memos gather on the same material.
 
-No note is created. Open the page's material in the side panel and the sticky-note button in its header shows how many memos it has; press it to see the page's memos, newest first (see [More ways to reach a material's memos](/materials-and-citations#memos-from-the-library)). The memos also show in your memo collection like any other memo, so you can quote them into a note where you write your own thoughts.
+No note is created. Open the page's material in the side panel and the **Memos** button under its header shows how many memos it has; press it to see the page's memos, newest first (see [More ways to reach a material's memos](/materials-and-citations#memos-from-the-library)). The memos also show in your memo collection like any other memo, so you can quote them into a note where you write your own thoughts.
 
-![A URL material in the Web clips folder open in the side panel, with the small window from the sticky-note button in its header: the page title, a box to write a memo, and three clipped sentences as memos](/screenshots/web-clip-memos.png)
+![A URL material in the Web clips folder open in the side panel, with the small window from the Memos 3 button under its header: the page title, a box to write a memo, and three clipped sentences as memos](/screenshots/web-clip-memos.png)
 
 Web clip works with the [desktop app](/desktop-app) (and with a self-hosted server). The extension only talks to Graphium on your own computer.
 

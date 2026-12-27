@@ -156,7 +156,7 @@ describe("NoteSharedCommentsPanel", () => {
 
     const textareas = screen.getAllByPlaceholderText(t("comment.replyPlaceholder"));
     fireEvent.change(textareas[0], { target: { value: "もう一度直しました" } });
-    fireEvent.keyDown(textareas[0], { key: "Enter" });
+    fireEvent.keyDown(textareas[0], { key: "Enter", metaKey: true });
     await settle();
 
     expect(h.createCalls.length).toBe(1);
