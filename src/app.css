@@ -2836,6 +2836,25 @@ body.gph-col-resizing * {
   }
 }
 
+/* Python の結果のキャプション。ふだんは結果だけに見せ、「キャプションを書く」はカーソルを乗せたとき・
+   選んだとき・キーで移ったときに出す（タッチの端末は、ブロックを押すと出る） */
+.gph-python-add-caption {
+  opacity: 0;
+}
+.ProseMirror-selectednode .gph-python-add-caption,
+[data-test="python-block"]:focus-within .gph-python-add-caption,
+.gph-python-add-caption:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  [data-test="python-block"]:hover .gph-python-add-caption {
+    opacity: 1;
+  }
+  .gph-python-caption:hover {
+    background: var(--color-muted) !important;
+  }
+}
+
 /* ノートへのリンクの列（左端に固定）の列ハンドル: ドラッグできないので掴む形のカーソルを出さない */
 [data-locked-column-handle] .bn-table-handle {
   cursor: pointer;

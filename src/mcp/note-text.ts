@@ -18,6 +18,7 @@
 import { inlineContentToText, type InlineTextOptions } from "../features/markdown-export/inline-text";
 import { mathBlockToMarkdown } from "../features/math/markdown-math";
 import { oneLineText } from "../features/mcp-apps/panel-message";
+import { pythonCaptionOf } from "../blocks/python/caption";
 import { resultPartsFromProps, resultPartsToAiText } from "../blocks/mcp-app/result-parts";
 import { headingLevelOf } from "../lib/heading-level";
 import { fenceLengthFor } from "../lib/code-fence";
@@ -167,9 +168,12 @@ export function blocksToMarkdown(
       case "python": {
         // Python ブロックのコードは props.code にある（content は無い）。動かさず、コードとして出す
         const code = typeof block.props?.code === "string" ? block.props.code : "";
-        if (!code.trim()) break;
-        const fence = "`".repeat(fenceLengthFor(code));
-        out.push(`${fence}python\n${code}\n${fence}`);
+        if (code.trim()) {
+          const fence = "`".repeat(fenceLengthFor(code));
+          out.push(`${fence}python\n${code}\n${fence}`);
+        }
+        const caption = pythonCaptionOf(block.props).trim();
+        if (caption) out.push(caption);
         break;
       }
       case "image":

@@ -66,8 +66,8 @@ export function blockToPlainText(block: any): string {
       // HTML の画面ブロックの元の HTML（props.source。content は無い）をコードとして含める
       return propStr(block, "source");
     case "python":
-      // Python ブロックのコード（props.code。content は無い）
-      return propStr(block, "code");
+      // Python ブロックのコード（props.code。content は無い）と、結果のキャプション
+      return [propStr(block, "code"), propStr(block, "caption").trim()].filter((s) => s !== "").join("\n");
     case "diagram":
       // 図の文はコードとして含める（math と同じく props にあり content は無い）
       return propStr(block, "source");

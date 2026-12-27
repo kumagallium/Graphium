@@ -1662,7 +1662,7 @@ export function mathBlockText(block: any): string {
   // Python ブロックも、コードが props.code にあり content が無いので同じ扱い
   if (block?.type === "python") {
     const code = typeof block.props?.code === "string" ? block.props.code : "";
-    return fencedCode("python", code);
+    return [fencedCode("python", code), pythonCaptionOf(block.props).trim()].filter((s) => s !== "").join("\n\n");
   }
   if (block?.type !== "math") return "";
   return mathBlockToMarkdown(String(block.props?.latex ?? ""));
@@ -2067,6 +2067,7 @@ export async function ingestFromChat(
 
 import type { LintReport, WikiSnapshot } from "../../server/services/wiki-linter";
 import { wikiLog } from "./wiki-log";
+import { pythonCaptionOf } from "../../blocks/python/caption";
 import { ownSet, ownTable } from "../../lib/own-table";
 import { normalizeNfc, normalizeNfkc } from "../../lib/normalize-text";
 // 機械的な自動アーカイブ判定は LLM 不要な純関数なので、サーバー往復せずクライアントで直接使う

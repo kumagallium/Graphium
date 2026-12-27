@@ -12,6 +12,8 @@ import { setInProcessBackend } from "../../lib/in-process-backend";
 import { setFrameTicketIssuer } from "../../lib/isolated-frame-tickets";
 import { setPythonSaveFirstCallback } from "./callbacks";
 import { pythonBlock } from "./index";
+import { markPythonRunning } from "../../features/python-block/run-marker";
+import { stringifyPythonOutput } from "../../features/python-block/python";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -31,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount() {
+async function mount(props: Record<string, unknown> = {}) {
   let editor: object | null = null;
   const r = render(
     <LocaleProvider>
@@ -41,7 +43,7 @@ async function mount() {
             <SandboxEditor
               blocks={[pythonBlock]}
               editable
-              initialContent={[{ id: "py1", type: "python", props: { code: "import sklearn" } }]}
+              initialContent={[{ id: "py1", type: "python", props: { code: "import sklearn", ...props } }]}
               onEditorReady={(e: object) => { editor = e; }}
             />
           </LinkStoreProvider>
@@ -91,6 +93,21 @@ describe("Python を同梱している端末", () => {
     expect(c.note("python-crashed")).toContain("crashed");
     c.unmount();
     expect((await mount()).note("python-crashed")).toBeUndefined();
+  });
+
+  it("画面が落ちた知らせがある間は、前の結果があってもコードを開いて見せる", async () => {
+    const output = stringifyPythonOutput({
+      v: 1, ranAt: "2026-12-11T03:04:05.000Z", codeSha256: "a".repeat(64), runtime: "pyodide 314.0.8",
+      packages: [], stdout: "1", stderr: "", repr: "", error: "", images: [],
+    });
+    const stop = markPythonRunning("py1");
+    const left = { ...localStorage };
+    stop();
+    for (const [k, v] of Object.entries(left)) localStorage.setItem(k, v as string);
+    const { container, note } = await mount({ output });
+    expect(note("python-crashed")).toContain("crashed");
+    expect(container.querySelector("textarea")).toBeTruthy();
+    expect(container.querySelector('[data-test="python-close-code"]')).toBeNull();
   });
 
   it("入っていないパッケージの名前を出す", async () => {
