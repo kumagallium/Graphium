@@ -186,7 +186,7 @@ export const SynthesisList: Story = {
 };
 
 export const TopicList: Story = {
-  name: "話題一覧（知見数列・孤立話題を含む）",
+  name: "話題一覧（古い形式・種類なし）",
   args: {
     ...baseArgs,
     wikiKind: "topic",
@@ -458,4 +458,33 @@ export const LinkColumnsAtom: Story = {
 export const LinkColumnsSummary: Story = {
   name: "列の数字 — 要約（もとはノート 1 件）",
   args: { ...breadArgs, wikiKind: "summary", wikiFiles: BREAD_SUMMARY_FILES, wikiMetas: BREAD_SUMMARY_METAS },
+};
+
+const INDEX_TOPICS: [string, WikiMetaSummary][] = [
+  ["ti1", { title: "オートリーズ", kind: "topic", topicType: "method", lead: "粉と水だけを先に混ぜて休ませ、こねる時間を短くする工程。", derivedFromNotes: ["n1", "n2", "n3"] }],
+  ["ti2", { title: "過発酵", kind: "topic", topicType: "concept", lead: "発酵が進みすぎて生地の骨格が弱り、焼いても膨らまなくなる状態。", derivedFromNotes: ["n2"], sourceCheckVerdict: { verdict: "supported", claimHash: "h" } }],
+  ["ti3", { title: "生地温度", kind: "topic", topicType: "concept", lead: "こね上げたときの生地の温度。発酵の速さを決めるいちばんの要因で、季節ごとに水の温度で合わせる。粉の温度と室温の影響も受ける。", derivedFromNotes: ["n1", "n3"] }],
+  ["ti4", { title: "まだ種類を付けていないトピック", kind: "topic" }],
+];
+
+export const TopicIndex: Story = {
+  name: "トピックの一覧（索引の形）",
+  args: {
+    ...baseArgs,
+    wikiKind: "topic",
+    noteIndex: {
+      notes: [
+        { noteId: "n1", title: "食パン 試作1 基本の配合" },
+        { noteId: "n2", title: "食パン 試作2 一次発酵を 90 分に延ばす" },
+        { noteId: "n3", title: "夏場の仕込み水の温度を決める" },
+      ],
+    } as unknown as GraphiumIndex,
+    wikiFiles: INDEX_TOPICS.map(([id, m], i) => ({
+      id,
+      name: m.title,
+      createdTime: `2026-06-0${i + 1}T10:00:00Z`,
+      modifiedTime: `2026-06-1${i + 1}T10:00:00Z`,
+    })),
+    wikiMetas: new Map(INDEX_TOPICS),
+  },
 };

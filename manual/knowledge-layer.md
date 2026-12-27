@@ -84,10 +84,24 @@ Prompts take trial and error, so skills support the same manual version snapshot
 
 ## Browsing knowledge
 
-The sidebar's **Knowledge** tab lists **Topics**, **Q&A**, **Claims**, and **Insights** with counts (plus **Previous Summaries** if any legacy summaries remain). Click a kind to open its list view, which offers:
+The sidebar's **Knowledge** tab lists **Topics**, **Q&A**, **Claims**, and **Insights** with counts (plus **Previous Summaries** if any legacy summaries remain). Click a kind to open its list view.
 
-- Columns: **Title**, **Type**, **Sources** (how many source notes — for insights, how many claims it was drawn from; for topics, how many documents it was built from, or for older topics the member claims it groups), **Created from this** (how many Knowledge pages were made from this page — for a claim, the insights and topics built on it), **Outgoing** (how many pages this page links to in its body) / **Referenced by** (how many pages link to it in their body) — neither counts a source/derived relation, and the Notes list counts its Outgoing / Incoming the same way; Derived, Outgoing and Incoming are left out for a kind where no page has a value — **Model**, **Created**, and **Modified**. The Claims and Insights lists add **World** (latest [world-grounding](/ai-grounding) verdict) while world grounding is turned on, and the Topics and Claims lists add **Source check** (latest [source check](/ai-grounding#source-check-does-the-source-actually-say-it) result), which is never left out. When the window is narrow, **Model**, then **Created**, then **World** (where the list has it), then **Outgoing**, then **Incoming**, then **Sources** are left out so the title stays readable, and past that the title column is narrowed a little so **Modified** is not cut off (the sort basis shows above the list while its column is hidden)
-- Search, per-column type filters, sorting, and multi-select by dragging over the rows or shift-clicking a range
+The **Topics** list reads like the index of a book:
+
+- Each entry shows the title, a one-sentence definition, and the names of the notes and materials it came from. A topic without a definition section shows the first sentence of its body. With three or more sources, two names are shown, followed by "and N more".
+- Entries are grouped by [type](#topic-types), such as **Concept** or **Method / instrument**, with a count on each heading.
+- Search looks at both titles and definitions.
+- Pick the order from **Sorted by …** at the top. Picking the same one again reverses it. Sorting applies within each type heading. The type and reaction filters sit next to it.
+
+![The Topics list: under each type heading, entries with a title, a one-sentence definition and the names of the source notes](/screenshots/topic-index.png)
+
+The other kinds are shown as a table:
+
+- Columns: **Title**, **Type**, **Sources** (how many source notes — for insights, how many claims it was drawn from), **Created from this** (how many Knowledge pages were made from this page — for a claim, the insights and topics built on it), **Outgoing** (how many pages this page links to in its body) / **Referenced by** (how many pages link to it in their body) — neither counts a source/derived relation, and the Notes list counts its Outgoing / Incoming the same way; Derived, Outgoing and Incoming are left out for a kind where no page has a value — **Model**, **Created**, and **Modified**. The Claims and Insights lists add **World** (latest [world-grounding](/ai-grounding) verdict) while world grounding is turned on, and the Claims list adds **Source check** (latest [source check](/ai-grounding#source-check-does-the-source-actually-say-it) result), which is never left out; the Topics list shows it next to the title. When the window is narrow, **Model**, then **Created**, then **World** (where the list has it), then **Outgoing**, then **Incoming**, then **Sources** are left out so the title stays readable, and past that the title column is narrowed a little so **Modified** is not cut off (the sort basis shows above the list while its column is hidden)
+
+In every list you can use:
+
+- Search, type and reaction filters, sorting, and multi-select by dragging over the rows or shift-clicking a range
 - Bulk actions on selected rows: **Check world**, **Regenerate**, **Clear result**, and the trash button at the right end (moves them to the trash). For Topics (select 2 or more) **Merge** also appears, which asks which topic to keep and moves the other(s) into it
 
 Claims also show an evidence status: **?candidate** (used in only 1 note) or **✓verified** (used in 2+ notes). A claim that gets corroborated by a second independent note is promoted automatically, and its page shows a **Corroborated** badge.
@@ -149,7 +163,7 @@ When a Topic's body mentions another Topic's title, the page links to that Topic
 
 ## Topic types <Badge type="tip" text="Added in v0.89.15 (2026-10-20)" />
 
-Every Topic carries a **type**: **Concept** (a phenomenon, principle, property), **Material** (a substance, compound, sample family), **Method / instrument** (a technique, apparatus, software), **Person / organization**, or **Place**. It is a tag, not a different kind of page — a Topic about "VASP" and a Topic about "lattice thermal conductivity" are written the same way; the type just says what the page is about, so you can filter. The AI assigns it when it routes a document into a new Topic, and fills it in for an untyped Topic it happens to update; Topics made before types existed show as **Untyped** until you run **Assign topic types** in the Upkeep view under [Fill in what is missing](#fill-in-what-is-missing) (title and one-line definition only, 50 topics per AI call, count shown first) or pick a type yourself from the small selector on the page banner. Where it shows up: the **Type** column and its filter in the Knowledge list (Topics tab, including an *Untyped* entry), and the **Topics: …** toggles in the global graph's **Display** menu. Nothing else reads it — not routing, not revision, not source check.
+Every Topic carries a **type**: **Concept** (a phenomenon, principle, property), **Material** (a substance, compound, sample family), **Method / instrument** (a technique, apparatus, software), **Person / organization**, or **Place**. It is a tag, not a different kind of page — a Topic about "VASP" and a Topic about "lattice thermal conductivity" are written the same way; the type just says what the page is about, so you can filter. The AI assigns it when it routes a document into a new Topic, and fills it in for an untyped Topic it happens to update; Topics made before types existed show as **Untyped** until you run **Assign topic types** in the Upkeep view under [Fill in what is missing](#fill-in-what-is-missing) (title and one-line definition only, 50 topics per AI call, count shown first) or pick a type yourself from the small selector on the page banner. Where it shows up: the headings of the Topics list and its **Type** filter (including an *Untyped* entry), and the **Topics: …** toggles in the global graph's **Display** menu. Nothing else reads it — not routing, not revision, not source check.
 
 ## Merging topics <Badge type="tip" text="Added in v0.75.0 (2026-09-16)" />
 

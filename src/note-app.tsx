@@ -23165,6 +23165,7 @@ export function NoteApp() {
         ) : fm.activeWikiKind ? (
           <WikiListView
             noteIndex={fm.noteIndex}
+            mediaIndex={fm.mediaIndex ?? null}
             wikiKind={fm.activeWikiKind}
             wikiFiles={fm.wikiFiles}
             wikiMetas={fm.wikiMetas}

@@ -6,6 +6,7 @@ import { isFromModelKnowledge } from "../features/world-grounding/model-knowledg
 import { hiddenKnowledgeKinds } from "../features/settings/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasAnyFrame } from "../features/wiki/merge-frame";
+import { topicLeadOf } from "../features/wiki/topic-lead";
 import type { GraphiumFile, GraphiumDocument, GraphiumPage, NoteLink, WikiKind, WikiMetaSummary } from "../lib/document-types";
 import { collectBlockIds, planNoteSplit, sameBlocks, type SplitPlan, type SplitRefusal } from "../features/derivation/split-note";
 import { addPlanRowBelow, removePlanRowsOf } from "../features/derivation/plan-row";
@@ -706,6 +707,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
                 derivedFromNotes: doc.wikiMeta?.derivedFromNotes,
                 topicIds: doc.wikiMeta?.topicIds,
                 topicType: doc.wikiMeta?.kind === "topic" ? doc.wikiMeta?.topicType : undefined,
+                lead: topicLeadOf(doc),
                 theme: doc.wikiMeta?.kind === "synthesis" ? doc.wikiMeta?.theme : undefined,
                 groundingValidity: validity
                   ? {
@@ -3929,6 +3931,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
             topicType: doc.wikiMeta
               ? (doc.wikiMeta.kind === "topic" ? doc.wikiMeta.topicType : undefined)
               : existing?.topicType,
+            lead: doc.wikiMeta ? topicLeadOf(doc) : existing?.lead,
             theme:
               doc.wikiMeta?.kind === "synthesis"
                 ? (doc.wikiMeta?.theme ?? existing?.theme)
@@ -4117,6 +4120,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
             derivedFromNotes: doc.wikiMeta?.derivedFromNotes,
             topicIds: doc.wikiMeta?.topicIds,
             topicType: doc.wikiMeta?.kind === "topic" ? doc.wikiMeta?.topicType : undefined,
+            lead: topicLeadOf(doc),
             theme: doc.wikiMeta?.kind === "synthesis" ? doc.wikiMeta?.theme : undefined,
             groundingValidity: validity
               ? {
@@ -4558,6 +4562,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           derivedFromNotes: doc.wikiMeta?.derivedFromNotes,
           topicIds: doc.wikiMeta?.topicIds,
           topicType: doc.wikiMeta?.kind === "topic" ? doc.wikiMeta?.topicType : undefined,
+          lead: topicLeadOf(doc),
           theme: doc.wikiMeta?.kind === "synthesis" ? doc.wikiMeta?.theme : undefined,
           groundingValidity: validity
             ? {

@@ -2874,7 +2874,6 @@ export const ko: Record<string, string> = {
   "wikiList.filterEmpty": "거를 수 있는 값이 없습니다",
   "wikiList.colSources": "원본 수",
   "wikiList.colSourcesTooltip": "이 지식 베이스 페이지가 파생된 원본 노트 수",
-  "wikiList.colSourcesTooltipTopic": "이 토픽을 만든 문서 수(이전 형식의 토픽은 묶고 있는 지견 수)",
   "wikiList.colSourcesTooltipAtom": "이 인사이트의 바탕이 된 지견 수",
   "wikiList.colDerived": "파생",
   "wikiList.colDerivedTooltip": "이 페이지를 바탕으로 만든 지식 페이지 수(지견이라면 그것을 바탕으로 한 인사이트와 토픽)",
@@ -2887,6 +2886,10 @@ export const ko: Record<string, string> = {
   "wikiList.colCreated": "생성일",
   "wikiList.colModified": "수정일",
   "wikiList.search": "검색…",
+  "topicIndex.search": "제목과 정의로 검색",
+  "topicIndex.from": "출처: {names}",
+  "topicIndex.moreSources": "외 {count}건",
+  "topicIndex.sourceCount": "출처: {count}건",
   "wikiList.count": "({filtered}/{total})",  // 영어 유지
   "wikiList.deleteSelected": "{count}개 휴지통으로",
   "wikiList.regenerateSelected": "{count}개 재생성",
