@@ -1,5 +1,7 @@
 # How much of a paper's procedure comes out of the PDF, and how well do the names line up? <Badge type="info" text="Measured 2026-11-06 · v0.120.8" />
 
+Current summary: [Procedures and plans from papers](/evaluations/papers-and-plans). This page is the record of one measurement.
+
 **What I checked.** When you run **Extract steps into a note** on a paper's PDF, how closely do the steps, materials, instruments and conditions match the synthesis procedure the paper describes? And when you bring in several papers at once, how many names does [aligning extracted names with your library](/materials-and-citations#aligning-extracted-names) line up — and how many does it line up wrongly?
 
 **In short.** Extraction caught 60–80% of the synthesis operations the papers describe. It also turns measurement and characterization into steps, so its precision against the reference is low. Name alignment increased the names shared by two or more papers and barely changed the match with the reference. The first version increased shared names by 20–60% but got nearly one merge in ten wrong. The current, more cautious version increases them by 10–20% with 3% wrong merges.

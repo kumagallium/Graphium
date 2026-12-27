@@ -1,5 +1,7 @@
 # Can an AI point to where each transcribed line is on the photo? <Badge type="info" text="Measured 2026-12-21 · v0.224" />
 
+Current summary: [Photos, paper and text recognition](/evaluations/images-and-paper). This page is the record of one measurement.
+
 A later measurement: I measured six open models again after fixing the app. See "Where each transcribed line is" in [Hosted open models by name](/evaluations/hosted-models-by-name#fixed-line-position) (2026-12-24).
 
 **Question.** Graphium transcribes a photo of a handwritten page and shows the text next to the photo. A reader of the blog asked whether clicking a `[?]` (a word the AI could not read) jumps to that spot on the photo. It did not: you had to look for it. Can the AI that transcribed the page also say where each line is, and does asking for it make the transcription worse?

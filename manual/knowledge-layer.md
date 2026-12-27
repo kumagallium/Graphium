@@ -56,7 +56,7 @@ Reading every window costs AI calls roughly in proportion to the source's length
 - The large gain in speed is confirmed for models whose name contains `gemma-4-31B` or `gemma-4-12B`. A name spelled another way, such as `gemma4:12b`, is not covered yet. With other models that think first, the time may not change much.
 - The central topic tends to grow long, and similar sentences can remain. A citation can also point at the wrong sentence, so check what matters with [source check](/ai-grounding#source-check-does-the-source-actually-say-it).
 
-How this was measured: [Topics with a model on your own server](/evaluations/own-server-topics).
+How this was measured: [Topics with a model on your own server](/evaluations/knowledge#own-server).
 
 ## Adding a note to knowledge
 

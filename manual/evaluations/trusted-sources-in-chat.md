@@ -1,5 +1,7 @@
 # Does telling the AI about the Trusted mark change its answers? <Badge type="info" text="Measured 2026-12-23 · development build of v0.231.0" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** The Trusted mark on a source only appeared next to it in an answer; the AI was not told about it. When two sources give different values, does telling the AI about the mark make it rest its answer on the marked one? And does it stop using unmarked sources, or speak badly of them?
 
 **Short answer.** With the mark and an instruction on how to use it, two models rested their answer on the marked source in all 10 conflicts. The mark alone worked less than half the time with the smaller model. Questions answered only by an unmarked record were still answered as before.

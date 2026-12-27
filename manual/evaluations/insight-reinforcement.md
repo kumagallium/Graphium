@@ -1,5 +1,7 @@
 # Do claims from other sources reach the insights that already exist? <Badge type="info" text="Measured 2026-11-11 · v0.129.11" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** An earlier look showed that insights were not merging across sources: two insights said the same rule, and their sources did not overlap. Where does the merge break off? If I fix that, do claims from other sources get added to the existing insight, and how many of the added ones are wrong?
 
 **Short answer.** Before the fix, the entry that decides whether a claim is compared with an existing insight (closeness of wording) never opened: 0 of 10 candidates in the 12-bundle test. After the fix, the AI names the existing insight for a claim, and only claims that pass a separate check are added. In a replay that rebuilt insights from nothing, insights that span two or more sources went from 26 (13%) to 68 (35%), and claims used by insights went from 314 (21%) to 660 (44%). Of the 180 added or rejected pairs sampled from the replay's 514, the grader called 1 of 122 added pairs wrong (1%). The check also rejected many pairs that were right: of the 58 rejected pairs graded in the replay, 37 were right. I have not run this from the app's screens.

@@ -1,5 +1,7 @@
 # With 300 tools connected, can the AI still reach the one it needs? <Badge type="info" text="Measured 2026-12-15 · v0.220.4" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** Until now, Graphium sent the AI the full definition (name, description and input shape) of every tool on the MCP servers connected to the chat. What started this: with many servers connected (312 tools), a plain "hello" made the input about 200,000 tokens, and a model with a context of about 130,000 tokens could not take it. When the definitions add up to a large amount, Graphium can send, instead, a short list of tool names for each server plus two tools, one to search for tools and one to call a tool by name. Can the AI still reach the tool it needs?
 
 **Short answer.** When I stopped sending every definition and sent the list plus search and call instead, the input for a greeting went from about 92,000 tokens to about 1,900-3,200, and four models passed 10 to 11 of 11 questions.

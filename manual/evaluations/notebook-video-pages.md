@@ -1,5 +1,7 @@
 # Can notebook pages be taken from a video of turning them? <Badge type="info" text="Measured 2026-12-25 · v0.233" />
 
+Current summary: [Photos, paper and text recognition](/evaluations/images-and-paper). This page is the record of one measurement.
+
 **The question.** I film a paper notebook while turning it one spread at a time. Can photos of the pages be taken from that video without missing any? And are the photos sharp enough for an AI to read the numbers?
 
 **The short answer.** From a 4K video of one lab notebook (3 min 18 s), all 25 spreads were picked up, with none missing and none repeated. The size of the video matters for reading numbers, though. With the same video shrunk to 960×540, the number of columns whose measured values agreed with the mean fell from 25 to 14 of 34. Even in 4K, some misreadings by the AI remain.

@@ -1,5 +1,7 @@
 # Does the answer reach the AI when a long file is attached to a chat? <Badge type="info" text="Measured 2026-12-23 · development build of v0.231" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** Each material attached to a chat is passed to the AI up to about 20,000 characters. Until now that meant the first 20,000, so with a long document such as a thesis, anything written later never reached the AI. I changed it to pick the same 20,000 characters from the passages that look related to the question, and counted how often the passage with the answer was included.
 
 **Short answer.** For 60 questions asked in the language of the document, the answer passage reached the AI for 56 instead of 18. For 40 questions asked in Japanese about English documents, it went from 12 to 17, which is not much better.

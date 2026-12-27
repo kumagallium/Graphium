@@ -1,5 +1,7 @@
 # When I write on the printed plan's Operations graph, can an AI tell which operation or arrow each note is beside? <Badge type="info" text="Measured 2026-12-05 · v0.195" />
 
+Current summary: [Photos, paper and text recognition](/evaluations/images-and-paper). This page is the record of one measurement.
+
 **Question.** A plan note lists its operations in a table, and the **Operations** tab draws them as a graph: one box per operation (row), arrows from the **Input from** column. If I print that graph, take it into the lab and write next to a box or an arrow, can an AI reading a photo tell which operation or which arrow the note belongs to? If so, the note can go back as a memo on that operation's note, or on that arrow. This follows the [measurement on the step diagram](/evaluations/paper-diagram-notes).
 
 **Short answer.** On samples I made, yes for boxes with Claude, and mostly for arrows. Notes beside an operation's box went to the right operation 36 of 36 times with Claude Opus 5.5 and Claude Opus 4.7, and 32 of 36 with gemma-4-31B (the other 4 were missed, not misplaced). Notes beside an arrow went to the right arrow 32 of 32 with Opus 4.7, 30 of 32 with Opus 5.5 and 24 of 32 with gemma-4-31B. No note on a body line was taken for a note on the graph. **The writing is a handwriting-style font, not real handwriting.** **Decision:** a plan note prints its Operations graph, a note beside a box is proposed as a memo on that operation's note, and a note beside an arrow as a memo on that arrow. Every row can be re-aimed before adding.
