@@ -63,7 +63,7 @@ export const MODEL_FIT: Record<ModelSlot, Record<ModelClass, FitLevel>> = {
   meeting: { frontier: "good", openLarge: "partial", local30b: "poor", local10b: "poor" },
 };
 
-/** 検証の記録のページ（設定画面から開く） */
+/** 検証の記録のページ（設定画面から開く）。2026-12-27 から、測定ごとのページではなく、書き換えていくまとめを開く */
 export function modelFitEvaluationUrl(locale: string): string {
-  return `https://kumagallium.github.io/Graphium/manual/${locale === "ja" ? "ja/" : ""}evaluations/hosted-models-differences`;
+  return `https://kumagallium.github.io/Graphium/manual/${locale === "ja" ? "ja/" : ""}evaluations/choosing-a-model`;
 }
