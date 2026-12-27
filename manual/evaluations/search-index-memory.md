@@ -1,5 +1,7 @@
 # Why the desktop app's window was using 5 GB twenty minutes after launch <Badge type="info" text="Measured 2026-11-11 · v0.129" />
 
+Current summary: [Speed, memory and large data](/evaluations/speed-and-memory). This page is the record of one measurement.
+
 **Question.** On a vault with about 2,700 knowledge pages and 627 PDFs, the process that draws the window (the web view) was using about 5 GB some twenty minutes after the desktop app started. What was holding it, and can it be reduced?
 
 **Short answer.** The strongest suspect was restoring the full-text index at startup. Restoring an index of the same size in the same JavaScript engine took the process from 0.6 GB to about 4 GB by itself, and the memory did not come back. The live index is about 0.5 GB; the rest is throwaway allocation made while restoring. With a storage format that avoids the throwaway work, the same replay sits at about 0.7 GB right after the restore and about 1.4 GB after 200 searches (about 4.6 GB before). Round-trip tests check that the index contents and search results come out the same as before. A build with the fix, started on the same vault, kept the web view at 1.0–2.6 GB from one minute after launch (5.0–5.6 GB before).

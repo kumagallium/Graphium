@@ -1,5 +1,7 @@
 # Do claims and insights made in advance help later? <Badge type="info" text="Measured 2026-12-17 · v0.221" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** Claims are the most numerous pages in a knowledge base. If claims, and the insights built from them, are made in advance, do they help an AI answer questions later? Do they help it notice something odd that nobody asked about?
 
 **Short answer.** I found no result where they did better than searching and reading the original text. So claims and insights are now something you turn on if you want them.

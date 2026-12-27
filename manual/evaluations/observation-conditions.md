@@ -1,5 +1,7 @@
 # An observation keeps the conditions it was made under <Badge type="info" text="Measured 2026-11-30 · v0.174" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** Many claims made from experiment records are classed as a single observation (55 to 62 of 71 in [the earlier measurement](/evaluations/rule-frames)). The observation frame held only the thing observed and the result, so the "under this condition, this happened" side was dropped. If I add a condition field to the observation frame, do conditions go in correctly?
 
 **Short answer.** The field works as a place for conditions. With both models, nearly all the conditions that went in really were conditions. Whether the contents of the field were right split sharply by model: with gpt-oss-120b, 4 of 40 judged were right, and with GPT-6.2-Sol, 34 of 40. This is one field of experiment records, so I read it as a rough guide, not a settled result.

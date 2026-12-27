@@ -1,5 +1,7 @@
 # Checking a "gap" against existing topics before showing it <Badge type="info" text="Measured 2026-11-28 · v0.173.8" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** A Full (AI analysis) check reports a **Gap**: a subject that several pages touch on but that has no page of its own. I measured how often such a gap is right, and whether the wrong ones can be reduced.
 
 **Short answer.** Most subjects the old check named as "has no page" already had a topic about them. So a check against the titles of all topics was added before a gap is shown. Within what was measured, gaps that already had a topic were dropped, and gaps with no topic were kept.

@@ -1,5 +1,7 @@
 # How well does text recognition read scanned older papers? <Badge type="info" text="Measured 2026-12-22 · v0.226" />
 
+Current summary: [Photos, paper and text recognition](/evaluations/images-and-paper). This page is the record of one measurement.
+
 **The question.** A user told us that adding older papers made intake fail. A PDF made by scanning paper has no text layer, so intake got no text at all. Once pages are read as images with text recognition (OCR), how much of the body text comes out right?
 
 **In short.** Reading a whole page as it is got 6 to 7 words in 10 wrong, because the lines of the left and right columns of a two-column page were joined into one. Finding the white band between the columns and reading each column on its own cut the errors to about 2 in 10. Reading an English paper as English only brought the errors in the body text, formulas aside, down to 5–14%. Most of what is left is subscript digits in chemical formulas. From this we added reading column by column, and picking the language from the first page.

@@ -1,5 +1,7 @@
 # Keeping the source passage behind each topic sentence <Badge type="info" text="Measured 2026-11-14 · v0.132" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** A topic page rewrites what its sources say in its own words, so a sentence can't simply be matched against the source text. What if the AI that writes the sentence also copies, inside the citation, the passage of the source it is restating, word for word? Graphium could then check that passage against the source with a plain string match, the same result every time. A passage that isn't there would expose a citation that points to the wrong place. A passage that is there would tell you where in a PDF to look. Can the model copy passages exactly, and what does it cost?
 
 **Short answer.** Yes, mostly. With the final instructions, 99% of the passages (72 of 73) were found in the source text. The one that wasn't had a word "corrected" by the model. Asking for passages did not consistently reduce the number of points on the page. There were more cited sentences with passages in runs 1 and 2 and fewer in run 3 (231 without and 252 with, over three runs). It did cost about 1.5 to 1.8 times the output tokens. Topic and Q&A page revisions now ask for a passage on every citation. Before the page is saved, Graphium removes any passage it can't confirm.

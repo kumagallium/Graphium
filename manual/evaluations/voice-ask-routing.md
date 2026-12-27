@@ -1,5 +1,7 @@
 # When I write by voice, can an AI tell a question to it from a record, without being addressed? <Badge type="info" text="Measured 2026-12-03 · v0.189" />
 
+Current summary: [Voice input and voice notes](/evaluations/voice). This page is the record of one measurement.
+
 **Question.** When writing by voice with an AI model connected, can I skip "Hey AI, …"? Can the AI that looks at each utterance tell a question or request to the AI from a record to keep? Does it avoid sending records that merely look like questions (a doubt, a murmur, a call to someone in the room) to the chat? And does adding this keep the earlier judgments (dictation, reshaping, signals) intact?
 
 **Short answer.** All 10 questions and requests to the AI were sent to the chat in every run, with all 3 models. Of the 12 records that look like questions, Claude Opus 5.5 and gemma-4-31B-it kept all 12 as sentences in every run. gpt-oss-120b took "Shall we move on to the next step?" (3 runs of 3) and "I wonder if I can undo it" (2 of 3) for questions to the AI. The earlier judgments held, with one exception noted below. **Decision:** when the AI takes an utterance for a question or request to it (or for a request about a record that already exists), the sentence you said goes to the note's chat as it was said. Addressing the AI stays as a sure shortcut. Because some models send question-shaped murmurs, "undo" puts what you said back in the note.

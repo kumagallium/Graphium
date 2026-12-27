@@ -1,5 +1,7 @@
 # Does OCR skip the labels inside figures? <Badge type="info" text="Measured 2026-12-19 · v0.222" />
 
+Current summary: [Photos, paper and text recognition](/evaluations/images-and-paper). This page is the record of one measurement.
+
 **Question.** A reader of one of my articles asked about a page with a handwritten label in a figure and printed text beside it: do the labels get into the index, or is the figure's area skipped? Does Graphium's OCR read the labels?
 
 **Short answer.** It does not skip figures. Graphium's OCR has no step that finds figure areas and skips them. PP-OCR looks for text over the whole page, and every line it reads with enough confidence goes into the search index. Across the 8 images, it found the place of 73 of the 74 labels. Printed text mixed in did not make the handwritten labels worse: 3 of 10 either way. What limits handwriting is recognition, not detection. With the OS's reading added (macOS), 7 to 8 of 10 are found. Windows has PP-OCR only. Sideways text, such as a chart's y-axis title, was not read; I changed that, and the change is in the next release.

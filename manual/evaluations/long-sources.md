@@ -1,5 +1,7 @@
 # Reading a long source in windows <Badge type="info" text="Measured 2026-09 · v0.79" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** When a source becomes a topic page, the AI used to read it in one go, and anything after the first 80,000 characters was cut off. Does reading a long source in overlapping windows give more statements that the source actually supports? And does it help to let the AI skip windows that look unrelated?
 
 **Short answer.** On the one long source I tried, a 111,000-character thesis, the share of supported statements went from 40% to 84%, and almost half of them came from text that used to be cut off. Skipping "unrelated" windows saved nothing, because every window was judged related. Since [v0.80.0](/faq) a long source is read in 4,000-character windows that overlap by 400, with a short map of the whole source, and nothing is skipped.

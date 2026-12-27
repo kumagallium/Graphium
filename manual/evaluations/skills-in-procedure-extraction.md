@@ -1,5 +1,7 @@
 # Does a skill for your field change procedure extraction, and does it break anything? <Badge type="info" text="Measured 2026-12-21 · v0.224.0" />
 
+Current summary: [Procedures and plans from papers](/evaluations/papers-and-plans). This page is the record of one measurement.
+
 **What I checked.** In v0.224.0, a skill can also be added to procedure extraction (see [Where a skill applies](/ai-chat-and-ask#skill-where-to-use)). I had not measured this with real models before shipping, so I measured it. I had three questions.
 
 1. Does a skill for the field work? Of the conventions it states, does the output follow the one that is easy to count: "do not make measurement steps"?
@@ -10,7 +12,7 @@
 
 | | |
 |---|---|
-| Papers | 12 papers from the MatPROV test set whose full text I had saved (the seed paper excluded). Thermoelectric, magnetic and ferrite materials, plus quantum-critical single crystals, dielectrics, thin films and others |
+| Papers | 12 items from MatPROV whose full text I had saved (the seed paper excluded). Seven are paper PDFs and five are short texts with only the synthesis paragraph, the same set as in [Extraction accuracy by meaning](/evaluations/extraction-accuracy-by-meaning). Thermoelectric, magnetic and ferrite materials, plus quantum-critical single crystals, dielectrics, thin films and others |
 | Reference | MatPROV's reference. It holds the synthesis procedure only, not measurement or evaluation |
 | Route | The same route the app uses to extract a procedure from a PDF (English output, no vocabulary). Only the skills sent with the request changed. The server was `main` after v0.224.0, with isolated data and the API key from the Keychain |
 | Conditions | none (no skill) / materials (the skill below: make steps only for synthesis, put heating and milling conditions in attributes, name steps by the operation) / bakery (four conventions for bread baking, unrelated to a materials paper) |

@@ -1,5 +1,7 @@
 # Are short reply words heard correctly when I write by voice? <Badge type="info" text="Measured 2026-12-03 · v0.189" />
 
+Current summary: [Voice input and voice notes](/evaluations/voice). This page is the record of one measurement.
+
 **Question.** When a suggestion is on the card, I reply by voice in Japanese with a short word such as 反映して ("apply it"). On a real device, 反映してください was heard as 反礼してください and did not count as a reply. What happens in the transcription step, and does the hint given to it make a difference?
 
 **Short answer.** With the hint that was being given (number-only step titles such as "Step 1 Step 2 Step 3"), 17 of 56 recordings were heard correctly. With no hint it was 33, and with titles that are not numbers it was 35. Over the 8 recordings with no hint and with titles that are not numbers, 採用して, 適用して, 確定して and やめて were heard 8 of 8. 入れて was heard 2 of 8 and 反映して 4 of 8. **Decision:** number-only titles are no longer given as hints, a sentence that only repeats step titles is dropped, 適用して, 確定して and それで決定 are added as replies, the notice now says 採用して, and mishearings of 反映して are accepted as a reply. This was measured with synthesized speech only, not with a person's voice.

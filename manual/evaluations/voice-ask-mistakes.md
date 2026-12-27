@@ -1,5 +1,7 @@
 # When I write by voice, can fewer of my records end up in the chat? <Badge type="info" text="Measured 2026-12-21" />
 
+Current summary: [Voice input and voice notes](/evaluations/voice). This page is the record of one measurement.
+
 **Question.** When writing by voice with an AI model connected, a sentence meant as a record is sometimes taken for a question to the AI and sent to the chat. Can changing the instructions for that judgment reduce this? Does it start missing real questions?
 
 **Short answer.** It reduces it, but does not remove it. With gpt-oss-120b, on 16 records written after the instructions were final and run 3 times each, records kept in the note went from 44 to 47 of 48. In exchange, questions sent to the chat went from 30 to 27 of 30. **Decision:** use the changed instructions. Because mistakes remain, leave a mark where the sentence was, so it can be put back on the spot.

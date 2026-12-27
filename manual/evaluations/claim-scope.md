@@ -1,5 +1,7 @@
 # Claims stay inside what the note supports <Badge type="info" text="Measured 2026-11-11 · v0.129" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** Should the AI generalize at the claim step? If the instruction is rewritten as "one claim each, readable without the note, never beyond what the note supports", does claims stretching beyond the note go down, and does readability hold up? I measured this with two models.
 
 **Short answer.** The first version reduced claims stretching beyond the note but increased copies of the note's record. The second version, a two-layer "point, then record", raised the number of outputs passing every criterion from 4 of 20 to 10 of 20 with gpt-5.6-luna, and cut claims stretching beyond the note from 20% to 3%. With gpt-oss-120b the improvement was small. I adopted the second version. For both models, one run per condition was judged, and the second version's outputs were judged in a later round than the old and first-version outputs (see [Limits](#limits)).

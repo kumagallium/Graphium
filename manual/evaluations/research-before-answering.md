@@ -1,5 +1,7 @@
 # Research before answering: does it help? <Badge type="info" text="Measured 2026-11-05 · v0.118.0" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** In AI chat, [Research before answering](/ai-chat-and-ask#letting-the-ai-search-again) lets the AI search again, read whole pages and follow steps and lineage before it replies. Does that give better answers than the single search that always runs first? And is it safe to turn on by default?
 
 **Short answer.** With Claude Opus 5 it helped a lot (+8 points out of 30) and added no made-up facts. With Copilot `gpt-5.6-luna` it also helped (+6), but on one question whose answer was not in the notes it stated a value that does not exist. With `gpt-oss-120b` it did not help, and it made things up more often. That is why the setting stays **off by default**.

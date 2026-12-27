@@ -1,5 +1,7 @@
 # Can the wording tell what an amount or a time belongs to? <Badge type="info" text="Measured 2026-12-25 · v0.233" />
 
+Current summary: [Procedures and plans from papers](/evaluations/papers-and-plans). This page is the record of one measurement.
+
 **Question.** Take "Mix 5 g TiO2 and 12 g BaCO3 in a mortar for 30 min" and label the values as **Parameter**. Until now a value was attached to the nearest item. In Japanese word order, 12 g sits right next to the mortar, so it was recorded as a value of the mortar. If we look at the wording, can each value go to the right item?
 
 **Short answer.** It removes most of the errors. On 60 sentences not seen before, with 131 values, the values attached to a wrong item fell from 60 to 3, and the correct ones rose from 71 to 100. The other 28 were not attached to an item and went to the step's conditions. **What we decided:** new labels are placed by wording, and go to the conditions when the wording is unclear. Putting the cursor on a value shows what it belongs to and lets you change it.

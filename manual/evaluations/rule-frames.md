@@ -1,5 +1,7 @@
 # Rule frames keep both a condition and a consequence <Badge type="info" text="Measured 2026-11-30 · v0.174" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **A later measurement:** [An observation keeps the conditions it was made under](/evaluations/observation-conditions) follows up on the last point of "Measured again on experiment records".
 
 **Question.** How accurately is the "rule frame" (condition → consequence) attached to a claim extracted? If I fix the extraction instruction and the checks, does it get better?

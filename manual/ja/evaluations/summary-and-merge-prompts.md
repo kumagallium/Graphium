@@ -1,5 +1,7 @@
 # 会議のまとめとトピックの統合は、頼み方を直すとよくなるか <Badge type="info" text="2026-12-26 測定 · v0.234.5" />
 
+いまのまとめ: [ナレッジの作り方](/ja/evaluations/knowledge)・[声の入力と音声ノート](/ja/evaluations/voice)。このページは、そのときの測定の記録です。
+
 **確かめたこと。** [前の測定](/ja/evaluations/hosted-models-differences)では、会議のまとめとトピックの統合が、どのモデルでも低い点でした（[直す前の点](/ja/evaluations/hosted-models-differences#remeasured)）。どのモデルでも低いなら、モデルよりも、アプリの頼み方に原因があるかもしれません。そこで AI への指示を直し、直す前と後を、新しく作った題材で比べました。
 
 **ひとことで。**
