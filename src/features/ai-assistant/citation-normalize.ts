@@ -8,7 +8,7 @@
 //   - そもそも存在しないタイトルを捏造する（hallucination）
 //
 // この関数はそれらを吸収し、本文中の引用をすべて正規の `[Source: "exact title"]` 形式に
-// 揃える（panel.tsx replaceSourceLinks / source-mentions.ts linkifySourceMentions が
+// 揃える（answer-citations.ts prepareAnswerCitations / source-mentions.ts linkifySourceMentions が
 // この形だけを解釈してクリック可能リンクにする）。解決できない引用は除去する。
 
 import { delimitedStarts, dropTrailingComment, linearRegExp, pairedStarts, sourceLabelStarts } from "../../lib/linear-scan";
@@ -23,6 +23,9 @@ export interface NormalizedCitations {
   /** Retriever が LLM に渡した候補タイトル（番号付きセクション由来）。
    *  LLM が一度も引用しなかったときの fallback 一覧に使う。 */
   candidateTitles: string[];
+  /** 本文の `[Source: "title"]` の順に、題と、AI が付けた番号（題で引いたものは番号なし）。
+   *  番号から渡した断片へ戻るのに使う（answer-citations.ts） */
+  cited: { title: string; number?: number }[];
 }
 
 /** wikiContext から番号 → タイトルのマップと候補タイトル一覧を取り出す。 */
@@ -52,6 +55,10 @@ function isCopiedMark(rest: string): boolean {
     rest.replace(/[\s()（）]/g, "").replace(/^[,、]/, ""),
   );
 }
+
+/** 番号の丸括弧。出典を指す語のすぐ後のものだけを引用とみなす（「試料（#3）」は番号のまま） */
+const NUMBER_GROUP =
+  /((?:知見|洞察|トピック|ノート|素材|出典|지견|통찰|토픽|노트|자료|출처|(?<![A-Za-z])(?:finding|insight|topic|note|source)s?)\*{0,2} ?)[（(](#\d{1,2}(?: ?[,、，・] ?#\d{1,2}){0,9})[）)]/gi;
 
 const CLOSING_BRACKET: Record<string, string> = { "[": "]", "【": "】", "［": "］" };
 
@@ -138,7 +145,9 @@ export function normalizeWikiCitations(
     return prefix ?? null;
   };
 
-  let message = assistantMessage;
+  // どの番号から来た引用かを、直し終えるまで印（私用領域の文字）で運ぶ
+  let message = assistantMessage.replace(/[\uE000\uE001]/g, "");
+  const marked = (num: number, title: string) => `\uE000${num}\uE001[Source: "${title}"]`;
 
   // 1) 番号引用 [#N] / [N] → [Source: "title"]。numberToTitle に実在する番号だけ変換し、
   //    無関係な [1] 脚注などを巻き込まない。
@@ -160,10 +169,16 @@ export function normalizeWikiCitations(
       (full: string, half?: string, lenticular?: string, bracket?: string) => {
         const numStr = half ?? lenticular ?? bracket;
         if (numStr === undefined) return full;
-        const title = numberToTitle.get(parseInt(numStr, 10));
-        return title ? `[Source: "${title}"]` : full;
+        const num = parseInt(numStr, 10);
+        const title = numberToTitle.get(num);
+        return title ? marked(num, title) : full;
       },
     );
+    // 「知見（#4）」のように、出典を指す語のすぐ後に丸括弧で番号を書く形
+    message = message.replace(NUMBER_GROUP, (full: string, word: string, group: string) => {
+      const nums = [...group.matchAll(/#(\d{1,2})/g)].map((m) => parseInt(m[1], 10));
+      return nums.every((n) => numberToTitle.has(n)) ? word + nums.map((n) => marked(n, numberToTitle.get(n)!)).join("") : full;
+    });
   }
 
   const sources = new Set<string>();
@@ -192,7 +207,15 @@ export function normalizeWikiCitations(
     return "";
   });
 
-  return { message, sources: [...sources], candidateTitles };
+  const cited: NormalizedCitations["cited"] = [];
+  message = message.replace(/(?:\uE000(\d{1,2})\uE001)?\[Source: "([^"\n]{1,500})"\]/g, (_full, num: string | undefined, title: string) => {
+    cited.push(num === undefined ? { title } : { title, number: parseInt(num, 10) });
+    return `[Source: "${title}"]`;
+  });
+  // 引用の形に直らなかった番号の印は残さない
+  message = message.replace(/\uE000\d{0,2}\uE001?|\uE001/g, "");
+
+  return { message, sources: [...sources], candidateTitles, cited };
 }
 
 /** ナレッジ（answer）ページの出典 1 件（buildSourceBackedWikiDocument の TopicSourceRef と同じ形） */

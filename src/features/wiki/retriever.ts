@@ -15,6 +15,7 @@
 // 共有ナレッジ（type=knowledge）だけは手元に埋め込みを作ってあるので Wiki と同じく
 // <knowledge> 側へ、それ以外（共有ノート・URL・素材メタ）は <notes> 側へ振り分ける。
 
+import { rememberInjectedPassage } from "./injected-passages";
 import { embeddingStore, type SearchResult } from "../../lib/embedding-store";
 import { notifyEmbeddingFailure } from "../../lib/ai-error";
 import { embedTexts } from "../embedding/client";
@@ -377,7 +378,8 @@ export async function searchKnowledgeForTool(
     wikiChars += entry.length;
     n += 1;
     out += entry;
-    noteInjected(title, _sharedTitleMap.has(r.sourceId) ? `shared:${r.sourceId}` : r.sourceId);
+    noteInjected(title, wikiRefOf(r.sourceId));
+    rememberInjectedPassage({ title: headingTitle(title), text, ref: wikiRefOf(r.sourceId), blockId: r.chunkId });
   }
   let noteChars = 0;
   for (const p of passages) {
@@ -392,6 +394,7 @@ export async function searchKnowledgeForTool(
     out += entry;
     _passageTitleRefs.set(title, `${label}:${p.sourceId}`);
     noteInjected(title, `${label}:${p.sourceId}`);
+    rememberInjectedPassage({ title: headingTitle(title), text, ref: `${label}:${p.sourceId}`, blockId: p.chunkId });
   }
 
   if (n === startAt) {
@@ -517,6 +520,8 @@ export function readSourceForTool(
   const mark = trustedSuffix(isTrustedSource(sourceId), `${title}\n${body}`);
   body = defuseTrustedMark(body);
   const header = number !== undefined ? `[#${number} | "${headingTitle(title)}"]${mark}` : `["${headingTitle(title)}"]${mark}`;
+  const readRef = _sharedTitleMap.has(sourceId) || _wikiTitleMap.has(sourceId) ? wikiRefOf(sourceId) : mapped ?? (_noteTitleMap.has(sourceId) ? `note:${sourceId}` : undefined);
+  if (readRef) rememberInjectedPassage({ title: headingTitle(title), text: body, ref: readRef });
   return `${header}\n${body}`;
 }
 
@@ -700,6 +705,11 @@ const _passageTitleRefs = new Map<string, string>();
 /** このセッションで実際に注入・検索した断片の参照（題 → 参照。同じ題が複数あれば全部） */
 const _injectedRefs = new Map<string, Set<string>>();
 
+/** ナレッジの断片の参照。共有のナレッジは `shared:` を付ける */
+function wikiRefOf(sourceId: string): string {
+  return _sharedTitleMap.has(sourceId) ? `shared:${sourceId}` : sourceId;
+}
+
 function noteInjected(title: string, ref: string): void {
   const set = _injectedRefs.get(title) ?? new Set<string>();
   set.add(ref);
@@ -790,7 +800,8 @@ export function formatRetrievedContext(
     knowledge += `--- ${WIKI_KIND_HEADING[kind]} ---\n`;
     for (const s of bucket) {
       n += 1;
-      noteInjected(s.title, _sharedTitleMap.has(s.r.sourceId) ? `shared:${s.r.sourceId}` : s.r.sourceId);
+      noteInjected(s.title, wikiRefOf(s.r.sourceId));
+      rememberInjectedPassage({ title: headingTitle(s.title), text: s.text, ref: wikiRefOf(s.r.sourceId), blockId: s.r.chunkId });
       knowledge += `[#${n} | ${WIKI_KIND_LABEL[kind]} | "${headingTitle(s.title)}"]${trustedSuffix(isTrustedSource(s.r.sourceId), `${s.title}\n${s.r.text}`)}\n${s.text}\n${topicMembersLine(kind, s.r.sourceId, onlyIds)}\n`;
       if (kind === "synthesis") hasSynthesisHit = true;
     }
@@ -809,6 +820,7 @@ export function formatRetrievedContext(
     notes += entry;
     _passageTitleRefs.set(title, `${label}:${p.sourceId}`);
     noteInjected(title, `${label}:${p.sourceId}`);
+    rememberInjectedPassage({ title: headingTitle(title), text, ref: `${label}:${p.sourceId}`, blockId: p.chunkId });
   }
 
   if (!knowledge && !notes && !wikiIndexText) return null as any;

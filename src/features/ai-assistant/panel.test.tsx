@@ -33,14 +33,14 @@ describe("ChatBubble の回答表示", () => {
     expect(container.textContent).toContain("105 Pa で H2O を流す");
   });
 
-  it("上付きの中の [Source: ...] もリンクにする", () => {
+  it("上付きの中の [Source: ...] も番号のリンクにする", () => {
     const opened: string[] = [];
     const { container } = renderAnswer('焼結は 1050 ℃ で行う<sup>[Source: "焼結条件"]</sup>', {
       titleToRef: new Map([["焼結条件", "wiki-1"]]),
       onOpenWiki: (id) => opened.push(id),
     });
     const button = container.querySelector<HTMLButtonElement>("sup button");
-    expect(button?.textContent).toContain("焼結条件");
+    expect(button?.textContent).toBe("[1]");
     button?.click();
     expect(opened).toEqual(["wiki-1"]);
   });

@@ -6,9 +6,9 @@
  *       memo-picker / drag-handle-menu / template-picker / notes-list /
  *       folder-rename-inline / quick-memo / memo-gallery
  * 追加分: note-more-menu / note-a4-width / note-page-break / folder-picker / claims-picker /
- *         memo-gallery-selection / trash-archive / chat-answer
+ *         memo-gallery-selection / trash-archive / chat-answer / chat-citation
  *         （1 枚ずつ: --only note-a4-width。trash-archive は撮影用ノートを作ってゴミ箱へ送る。
- *          chat-answer は Trial 3 の chats を一時的に書き、撮影後に元の JSON へ戻す。AI は呼ばない）
+ *          chat-answer・chat-citation は Trial 3 の chats を一時的に書き、撮影後に元の JSON へ戻す。AI は呼ばない）
  * （slash-menu は manual-screenshots-slash-menu.mjs を使う）
  *
  * 使い方:
@@ -832,24 +832,35 @@ figures["trash-archive"] = async () => {
   await ctx.close();
 };
 
-// ------------------------------------------------------------------ chat-answer
-// ノートの右パネル Chat に質問 1 件と回答 1 件（回答の下の操作ボタン・出典）。
+// ------------------------------------------------------------------ chat-answer / chat-citation
+// ノートの右パネル Chat に質問 1 件と回答 1 件（本文の番号・参考一覧・操作ボタン）。
 // 会話は note JSON の chats へ直接書く（AI は呼ばない）。撮ったら元の JSON に戻す
-figures["chat-answer"] = async () => {
+const CITED = {
+  holes: { title: "Trial 2 - 70% hydration", id: "38bd1848-5f98-485e-b7a2-89c62ee58b4f", note: true, blockId: "af14c5b8-5b85-4b28-83e7-4915414c55ee",
+    text: "## Result\nHeight 10.5 cm. The holes are clearly larger than trial 1, somewhat uneven here and there\nLighter texture. Thinner crust\nSurprising how much a 5% difference in hydration changes" },
+  open: { title: "75\u202f% hydration yields the most open crumb", id: "18ce6d4b-8beb-4780-a06d-7e3e5929111d",
+    text: "A hydration level of 75\u202f% (Trial 3) produced the most open crumb observed among all trials." },
+  fold: { title: "Stretch‑and‑fold makes 75% hydration dough workable", id: "3db164c4-e702-43ce-b8db-d7dd8d43ea0c",
+    text: "Hand kneading failed at 75\u202f% hydration, so four sets of stretch‑and‑fold (30 min apart) kept the dough manageable and glossy." },
+};
+async function withTrial3Chat(viewport, shootWith) {
   const id = await findNoteId(TRIAL3);
   const orig = await (await fetch(`${API}/notes/${id}`)).text();
   const now = Date.now();
   const iso = (ms) => new Date(now - ms).toISOString();
-  // 出典は Knowledge（wiki）ページの題に完全一致させる（チャットの [Source: "…"] は wiki の題で解決される）
+  const cite = (c) => `[Source: "${c.title}"]`;
+  const all = [CITED.holes, CITED.open, CITED.fold];
   const answer = [
-    "Going from 70% to 75% hydration opened the crumb further: your notes record larger holes and a lighter loaf at 70%, and the most open crumb of the series at 75%. The wetter dough was almost liquid at first, so stretch-and-fold in the bowl made it workable.",
+    `Going from 70% to 75% hydration opened the crumb further. At 70% the holes were clearly larger than in trial 1 and the texture was lighter ${cite(CITED.holes)}, and 75% gave the most open crumb of the series ${cite(CITED.open)}. Kneading the wetter dough by hand failed, so four sets of stretch-and-fold kept it workable ${cite(CITED.fold)}.`,
     "",
     "---",
     "**📓 From your notes**",
-    '  - [Source: "Higher hydration creates larger holes and a lighter loaf"]',
-    '  - [Source: "75\u202f% hydration yields the most open crumb"]',
-    '  - [Source: "Stretch‑and‑fold makes 75% hydration dough workable"]',
+    ...all.map((c) => `  - ${cite(c)}`),
   ].join("\n");
+  const citations = {
+    passages: all.map((c) => ({ title: c.title, ref: c.note ? `note:${c.id}` : c.id, ...(c.blockId ? { blockId: c.blockId } : {}), text: c.text })),
+    marks: [0, 1, 2],
+  };
   const doc = JSON.parse(orig);
   doc.chats = [
     {
@@ -858,7 +869,7 @@ figures["chat-answer"] = async () => {
       scopeType: "page",
       messages: [
         { role: "user", content: "How did the crumb change between 70% and 75% hydration?", timestamp: iso(120000) },
-        { role: "assistant", content: answer, timestamp: iso(100000) },
+        { role: "assistant", content: answer, timestamp: iso(100000), citations },
       ],
       createdAt: iso(120000),
       modifiedAt: iso(100000),
@@ -866,29 +877,45 @@ figures["chat-answer"] = async () => {
   ];
   await fetch(`${API}/notes/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(doc) });
   try {
-    // 応答の操作列が増えて 800px では末尾が切れるので少し縦に伸ばす
-    const { ctx, page } = await openApp(`#note/${id}`, { viewport: { width: 1280, height: 900 }, models: SAMPLE_MODELS, settings: { claimsOptInV1: true, features: { claims: true, insights: true } } });
+    const { ctx, page } = await openApp(`#note/${id}`, { viewport, models: SAMPLE_MODELS, settings: { claimsOptInV1: true, features: { claims: true, insights: true } } });
     await page.waitForTimeout(2500);
-    await page.mouse.click(1970 * 0.64, 108 * 0.64); // 右レールの先頭（Chat）
+    await page.getByRole("button", { name: "Chat", exact: true }).last().click(); // 右レールの Chat
     await page.waitForTimeout(1500);
     await page.getByText("How did the crumb change", { exact: false }).first().click();
     await page.waitForTimeout(1500);
-    // 応答の下に操作列が増えて末尾へ自動スクロールされ、質問の吹き出しが上端で切れるので先頭へ戻す
+    // 末尾へ自動スクロールされ、質問の吹き出しが上端で切れるので先頭へ戻す
     await page.getByText("How did the crumb change", { exact: false }).first().evaluate((el) => {
       for (let n = el; n; n = n.parentElement) if (n.scrollTop > 0) n.scrollTop = 0;
     });
     await page.waitForTimeout(500);
     await hideHandles(page);
-    await page.mouse.move(700, 890);
-    await page.waitForTimeout(800);
-    // 左サイドバー下端でスクロール領域に断ち切られた文字が写らないよう、サイドバーを除いて切り抜く
-    const vp = page.viewportSize();
-    await shoot(page, "chat-answer", { x: 256, y: 0, width: vp.width - 256, height: vp.height });
+    await shootWith(page);
     await ctx.close();
   } finally {
     await fetch(`${API}/notes/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: orig });
   }
-};
+}
+figures["chat-answer"] = () =>
+  withTrial3Chat({ width: 1280, height: 900 }, async (page) => {
+    await page.mouse.move(700, 890);
+    await page.waitForTimeout(800);
+    // 左サイドバー下端で断ち切られた文字が写らないよう、サイドバーを除いて切り抜く
+    await shoot(page, "chat-answer", { x: 256, y: 0, width: 1024, height: 900 });
+  });
+// 番号を押して横に開いたノート（その文に色が付く）と、番号に乗せたときの小窓
+figures["chat-citation"] = () =>
+  withTrial3Chat({ width: 1440, height: 800 }, async (page) => {
+    const mark = page.getByTestId("citation-mark").first();
+    await mark.click();
+    await page.waitForTimeout(3000);
+    await page.mouse.move(700, 790);
+    await page.waitForTimeout(400);
+    await mark.hover();
+    await page.getByTestId("citation-popup").waitFor({ state: "visible" });
+    await page.waitForTimeout(500);
+    const peek = await page.locator("[data-peek-passage]").last().boundingBox();
+    await shoot(page, "chat-citation", { x: peek.x, y: 0, width: 1440 - peek.x, height: 800 });
+  });
 
 // ------------------------------------------------------------------ 実行
 const names = only.length ? only : Object.keys(figures);

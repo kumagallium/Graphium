@@ -171,7 +171,7 @@ The cross-search above runs once, with your question, before the AI starts. If y
 - **Trace the lineage** — what a note was built from (earlier notes, samples, the PDF or web page it came from) and what was built from it. Notes linked only with an `@` mention come back as connections with no direction, so the AI judges which came first from the notes themselves instead of reading the link as "built from".
 - **List the labels** — which materials, tools, conditions and outputs are labeled across your notes, for when the AI doesn't know which name to look for.
 
-These answer questions a word search handles poorly, such as "which runs used this furnace, and at what temperature?" — the AI finds the runs by the label, then reads their steps. What the AI finds this way is numbered and cited the same way as the first search, so the links in the answer open the same pages; when a note shares its title with a knowledge page (a summary is titled like the note it summarizes), the link reads "… (note)" and opens the note. The AI is asked to search with the tools at least once before it answers, and to stop at about five calls per question. If it answers without using a tool at all, Graphium asks it once more to search first and then answer, even after a message that needs no lookup such as a greeting ([what I measured](/evaluations/hosted-models-by-name#must-search)). So replies take longer and use more of your AI quota. **This note** chats never get the tools — they stay limited to what you cited.
+These answer questions a word search handles poorly, such as "which runs used this furnace, and at what temperature?" — the AI finds the runs by the label, then reads their steps. What the AI finds this way is numbered and cited the same way as the first search, so the [numbers in the answer](#checking-the-sources) open the same pages; when a note shares its title with a knowledge page (a summary is titled like the note it summarizes), it is listed as "… (note)" and opens the note. The AI is asked to search with the tools at least once before it answers, and to stop at about five calls per question. If it answers without using a tool at all, Graphium asks it once more to search first and then answer, even after a message that needs no lookup such as a greeting ([what I measured](/evaluations/hosted-models-by-name#must-search)). So replies take longer and use more of your AI quota. **This note** chats never get the tools — they stay limited to what you cited.
 
 <Badge type="tip" text="Added in v0.116.0 (2026-11-04)" /> While the AI works, the "Thinking…" line lists each lookup as it finishes ("Looked for a material, tool, or condition: Ar — 2 found"). Under the answer, **How the AI looked it up** keeps the same list, collapsed, so you can check later which notes the answer rests on.
 
@@ -185,11 +185,29 @@ Things to know before turning it on:
 
 How much it helps, and with which models, is measured in [Research before answering: does it help?](/evaluations/research-before-answering). How the tools that follow structure handle step and lineage questions is in [Provenance tools: do they answer step and lineage questions?](/evaluations/provenance-tools).
 
+## Checking what an answer cites {#checking-the-sources}
+
+When an answer cites your notes, materials or Knowledge, a small number such as [1] follows the sentence. The same numbers are listed under **Records used** at the end of the answer. A record cited twice keeps one number.
+
+![Left: a note opened beside the chat, scrolled to its Result section, with one bullet highlighted in orange. Right: the chat answer with the pointer on [1]; a small window shows the note's title, the text given to the AI with the same sentence marked, and Open this place](/screenshots/chat-citation.png)
+
+- **Rest the pointer on a number** to read the text that was given to the AI. The line closest to the sentence you are checking is marked. On a touch screen, tap the number.
+- **Click a number** to open the record. A note or a Knowledge page opens at the side, scrolls to that text and highlights it for a moment. A material opens in the material peek, from its beginning. On a touch screen, tap **Open this place** or **Open** in the small window.
+- **From the keyboard**, move to a number with `Tab` to see the small window, press `Enter` to open the record, and `Esc` to close the window.
+
+What you see is the text that was *given* to the AI. Graphium does not know which line the AI relied on. The marked line is only the one that shares the most words with the sentence, so read it before you trust it.
+
+If you edited the note after the answer, the small window still shows the text as it was given. When that text is no longer in the note, the note opens from the top with **The text given to the AI wasn't found here. It may have been edited since.**
+
+Conversations from before this feature also get numbers and the list, but they hold no record of the text. Their numbers open the record from the top.
+
+The text given to the AI is kept with the answer in your own chat. It is removed when you share a note together with its chat, because it can come from notes you have not shared.
+
 ## Web search in chat <Badge type="tip" text="Added in v0.16.6 (2026-06-30)" />
 
 Choosing **External** forces a web search. To give Graphium one, register a search MCP server (such as Tavily) in Settings → **Connections**, inside the **Connect external tools (MCP)** group.
 
-So you can tell where a statement comes from, sources at the end of an answer are labeled **📓 From your notes** for internal citations and **🌐 Web sources** for pages found on the web. Clicking an internal citation opens what it points at — a knowledge page or a note in the side peek, or an asset in the material peek.
+Pages found on the web are listed at the end of the answer under **🌐 Web sources**. Your own records are cited with numbers; see [Checking what an answer cites](#checking-the-sources).
 
 ::: warning When no web search is configured
 If you select **External** without a search MCP server, a dismissable banner appears above the input: "No web search is set up — External will answer without live web results. Add a search MCP server (e.g. Tavily)," with an **Open settings** shortcut. The question still runs — the answer just cannot include live web results.
@@ -403,7 +421,7 @@ Every AI reply has action buttons underneath:
 
 In **Insert into note** and **Replace in note**, the sources quoted in the answer become `@` links that open the note, material or knowledge page. When two or more records share a title and Graphium cannot tell which one is meant, the quote stays as text. After **Insert into note**, the screen moves to the start of the inserted text and colors it briefly.
 
-![The note's right-hand Chat panel showing one green user question with its edit pencil and one AI answer about 70% versus 75% hydration, followed by a "From your notes" list of three linked sources and the buttons Insert into note, Derive as note, Keep as knowledge and Make Knowledge, then the regenerate, fork and make-an-experiment-plan icons, beside the note body.](/screenshots/chat-answer.png)
+![The note's right-hand Chat panel showing one green user question with its edit pencil and one AI answer about 70% versus 75% hydration with the numbers [1] to [3] in the text, followed by a "Records used" list of the three records and the buttons Insert into note, Derive as note, Keep as knowledge and Make Knowledge, then the regenerate, fork and make-an-experiment-plan icons, beside the note body.](/screenshots/chat-answer.png)
 
 ### Extracting knowledge from a chat <Badge type="tip" text="Added in v0.16.8 (2026-07-02)" />
 

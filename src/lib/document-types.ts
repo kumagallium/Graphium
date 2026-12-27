@@ -1077,6 +1077,13 @@ export type ChatMessage = {
    */
   pythonAsk?: { blockId: string; context: string };
   /**
+   * 回答が引用した断片（assistant メッセージのみ）。本文の番号 [1] から、AI に渡した文と、その場所へ戻るのに使う。
+   * ほかのノートの文が入るので、会話を含めて共有するとき・他人のノートを写すときは落とす。
+   * 無い回答（この項目より前の会話など）は、番号と参考一覧だけを出す。
+   * optional な plain JSON なので旧ビルドの読み込みを壊さない（フィールド追加のみ）。
+   */
+  citations?: AnswerCitations;
+  /**
    * AI が自分で呼んだ道具の記録（assistant メッセージのみ・agentic search を使った回答だけ）。
    * 回答の下に「調べた手順」として畳んで出し、答えがどう組み立てられたかを後から辿れるようにする。
    * optional な plain JSON なので旧ビルドの読み込みを壊さない（フィールド追加のみ）。
@@ -1118,6 +1125,19 @@ export type ChatMessage = {
    */
   appPanels?: ChatAppPanel[];
 };
+
+/** AI に渡した資料の断片 1 件。text は渡したときの文（ノートを後から書き換えても変わらない） */
+export type CitedPassage = {
+  title: string;
+  /** `note:<id>` / `asset:<fileId>` / `shared:<id>` / ナレッジのページ id */
+  ref?: string;
+  /** 断片の始まりのブロック */
+  blockId?: string;
+  text: string;
+};
+
+/** 回答の引用の控え。marks は本文の `[Source: "題"]` の順に、passages の添字（無ければ -1） */
+export type AnswerCitations = { passages: CitedPassage[]; marks: number[] };
 
 /** チャットの MCP Apps のパネル 1 件（ChatMessage.appPanels）。result は MCP の CallToolResult */
 export type ChatAppPanel = {

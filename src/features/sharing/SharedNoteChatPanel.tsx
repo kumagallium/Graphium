@@ -20,6 +20,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §23
 
+import { collectAnswerCitations } from "../ai-assistant/answer-citations";
 import { useCallback, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { ChatMessage, GraphiumDocument } from "../../lib/document-types";
@@ -263,11 +264,15 @@ export function SharedNoteChatPanel({
 
         // 回答の後処理はノートのチャットと同じ（引用の正規化 → 出典 → MCP の断り）
         let assistantMessage = response.message;
+        let citations: ReturnType<typeof collectAnswerCitations>;
         if (wikiContext) {
           const { normalizeWikiCitations, appendKnowledgeReferenced } = await import(
             "../ai-assistant/citation-normalize"
           );
           const normalized = normalizeWikiCitations(assistantMessage, wikiContext);
+          citations = collectAnswerCitations(normalized.message, normalized.cited, wikiContext, {
+            refs: (await import("../wiki/retriever")).getSourceTitleToRefMap(),
+          });
           assistantMessage = appendKnowledgeReferenced(
             normalized.message,
             normalized.sources,
@@ -299,7 +304,7 @@ export function SharedNoteChatPanel({
         const cleanMessage = stripWikiWorthyMark(assistantMessage);
 
         aiAssistant.addMessage(
-          { role: "assistant", content: cleanMessage, timestamp: now().toISOString() },
+          { role: "assistant", content: cleanMessage, timestamp: now().toISOString(), ...(citations ? { citations } : {}) },
           chatId,
         );
         aiAssistant.setSessionId(response.session_id);
